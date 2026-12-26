@@ -1705,9 +1705,9 @@ public sealed partial class TepWinUIRenderer
                 }
                 if (node.GestureKind == "proposal")
                 {
-                    // ViewThatFits: report the width offered to the view, not the width it takes.
+                    // ViewThatFits: report the size offered to the view, not the size it takes.
                     var proposalHost = new TepProposalHost();
-                    proposalHost.ProposedWidthChanged += width => QueueSizeReport(proposalHost, handle, new Size(width, 0));
+                    proposalHost.ProposalChanged += size => QueueSizeReport(proposalHost, handle, size);
                     return proposalHost;
                 }
                 if (node.GestureKind == "geometry")
