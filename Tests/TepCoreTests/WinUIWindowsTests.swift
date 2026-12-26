@@ -76,6 +76,51 @@ struct WinUIWindowsTests {
         }
     }
 
+    @MainActor private final class Evaluations {
+        static var ofReader = 0, ofChild = 0
+        static var openURL: OpenURLAction?
+    }
+
+    private struct SizeReader: View {
+        @Environment(\.viewportSize) private var size
+        var body: some View {
+            let _ = size
+            let _ = Evaluations.ofReader += 1
+            Child().environment(\.lineLimit, 2)
+        }
+    }
+
+    private struct Child: View {
+        @Environment(\.openURL) private var openURL
+        var body: some View {
+            let _ = Evaluations.ofChild += 1
+            let _ = Evaluations.openURL = openURL
+            Text("Child")
+        }
+    }
+
+    private struct SizeApp: App {
+        var body: some Scene { WindowGroup("Main", id: "main") { SizeReader() } }
+    }
+
+    @Test("A new size leaves views alone that don't read it, and links still go to the host")
+    func sizesAndLinks() throws {
+        let host = Host(SizeApp())
+        defer { host.end() }
+        _ = host.registry.setViewportSizeJSON(sessionID: host.main, width: 900, height: 700)
+        (Evaluations.ofReader, Evaluations.ofChild) = (0, 0)
+        _ = host.registry.setViewportSizeJSON(sessionID: host.main, width: 920, height: 700)
+        #expect(Evaluations.ofReader > 0)
+        #expect(Evaluations.ofChild == 0)
+
+        while host.registry.popWindowCommandJSON() != nil {}
+        var wasOpened: Bool?
+        let openURL = try #require(Evaluations.openURL)
+        openURL(URL(string: "https://a.example")!) { wasOpened = $0 }
+        #expect(wasOpened == true)
+        #expect(host.registry.popWindowCommandJSON()?.contains("a.example") == true)
+    }
+
     @Test("What a window lets people do is said after the window is opened")
     func limits() throws {
         let host = Host(ProjectsApp())
