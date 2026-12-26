@@ -501,6 +501,8 @@ public struct ContextMenuPresentationView<Content: View, MenuItems: View>: _Buil
         var hidesBelow: Bool?
         var tintAbove: ColorValue?
         var tintBelow: ColorValue?
+        /// Of a tagged row, whose tag goes before the id that the menu's own number may stand for.
+        var rowIndex: Int?
 
         init() {}
 
@@ -514,6 +516,7 @@ public struct ContextMenuPresentationView<Content: View, MenuItems: View>: _Buil
             hidesBelow = look.hidesSeparatorBelow
             tintAbove = look.separatorTintAbove
             tintBelow = look.separatorTintBelow
+            rowIndex = look.listRowIndex
         }
 
         func fill(_ props: inout WidgetProperties) {
@@ -551,6 +554,10 @@ public struct ContextMenuPresentationView<Content: View, MenuItems: View>: _Buil
         func show(_ look: RowLook) {
             var props = props
             look.fill(&props)
+            if let index = look.rowIndex, let list = environment.listOfTags {
+                props.listRowIndex = index
+                props.listRowIsSelected = list.isSelected(rowAt: index)
+            }
             _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .contextMenu, properties: props), action: action)
         }
         show(look)
