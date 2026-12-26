@@ -257,12 +257,8 @@ public final class TepWinUISessionRegistry {
         nextID += 1
         var env = environment
         var fileDialogs: WinUIFileDialogs?
-        if hostCommandsEnabled {
-            env.openURL = OpenURLAction { [weak self] url in
-                self?.enqueueOpenURL(url)
-                return .handled
-            }
-        }
+        // `openURL` stays the default action, which gets to `enqueueOpenURL` too. One with a closure of its own never counts
+        // as unchanged, so that every view below an `.environment()` would be evaluated for each size of the window.
         env.clipboard = WinUIBridgedClipboard(registry: self)
         // The first window's session comes before its host asks for commands.
         if env.fileDialogHandler == nil {
