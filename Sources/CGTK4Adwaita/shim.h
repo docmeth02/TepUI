@@ -6929,19 +6929,47 @@ static inline void tepui_on_drop_leave(GtkDropTarget *t, gpointer user_data) {
     if (c && c->hover_fn) c->hover_fn(c->ctx, FALSE);
 }
 
+/// Takes texts, and files.
+static inline GtkDropTarget *tepui_drop_target_new(void) {
+    GtkDropTarget *target = gtk_drop_target_new(G_TYPE_INVALID, GDK_ACTION_COPY);
+    GType types[] = { GDK_TYPE_FILE_LIST, G_TYPE_STRING };
+    gtk_drop_target_set_gtypes(target, types, 2);
+    return target;
+}
+
+/// The text, or the URL of each file in a line. The caller frees it.
+static inline char *tepui_dropped_text(const GValue *value) {
+    if (value && G_VALUE_HOLDS(value, GDK_TYPE_FILE_LIST)) {
+        GString *all = g_string_new(NULL);
+        GSList *files = gdk_file_list_get_files((GdkFileList *)g_value_get_boxed(value));
+        for (GSList *file = files; file; file = file->next) {
+            char *uri = g_file_get_uri(G_FILE(file->data));
+            if (all->len) g_string_append_c(all, '\n');
+            g_string_append(all, uri);
+            g_free(uri);
+        }
+        g_slist_free(files);
+        return g_string_free(all, FALSE);
+    }
+    if (!value || !G_VALUE_HOLDS_STRING(value)) return NULL;
+    const char *text = g_value_get_string(value);
+    return g_strdup(text ? text : "");
+}
+
 static inline gboolean tepui_on_drop_received(GtkDropTarget *t, const GValue *value, double x, double y, gpointer user_data) {
     GtkWidget *w = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(t));
     if (w) tepui_widget_set_event_point(w, x, y);
     tepui_drop_closure *c = (tepui_drop_closure *)user_data;
     gboolean taken = FALSE;
-    if (c && c->drop_fn && value && G_VALUE_HOLDS_STRING(value)) {
-        const char *str = g_value_get_string(value);
+    char *text = c && c->drop_fn ? tepui_dropped_text(value) : NULL;
+    if (text) {
         // What it does may take the view away.
         g_object_ref(t);
-        taken = c->drop_fn(c->ctx, str ? str : "");
+        taken = c->drop_fn(c->ctx, text);
         c = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(t)) ? c : NULL;
         g_object_unref(t);
     }
+    g_free(text);
     if (c && c->hover_fn) c->hover_fn(c->ctx, FALSE);
     return taken;
 }
@@ -6974,7 +7002,7 @@ static inline void tepui_attach_drop_target(GtkWidget *w, tepui_drop_fn drop_fn,
         }
         tepui_detach_drop_target(w);
     }
-    GtkDropTarget *target = gtk_drop_target_new(G_TYPE_STRING, GDK_ACTION_COPY);
+    GtkDropTarget *target = tepui_drop_target_new();
     tepui_drop_closure *c = (tepui_drop_closure *)malloc(sizeof(tepui_drop_closure));
     if (!c) {
         g_object_unref(target);
@@ -7006,13 +7034,15 @@ static inline GdkContentProvider *tepui_on_row_drag_prepare(GtkDragSource *src, 
 static inline gboolean tepui_on_row_drop(GtkDropTarget *t, const GValue *value, double x, double y, gpointer user_data) {
     GtkWidget *content = tepui_movable_content(t);
     tepui_drop_closure *c = content ? (tepui_drop_closure *)g_object_get_data(G_OBJECT(content), "tepui-drop-closure") : NULL;
-    if (!c || !c->drop_fn || !G_VALUE_HOLDS_STRING(value)) return FALSE;
+    char *text = c && c->drop_fn ? tepui_dropped_text(value) : NULL;
+    if (!text) return FALSE;
     graphene_point_t inside, point = GRAPHENE_POINT_INIT((float)x, (float)y);
     if (gtk_widget_compute_point(gtk_widget_get_parent(content), content, &point, &inside)) {
         tepui_widget_set_event_point(content, inside.x, inside.y);
     }
-    const char *text = g_value_get_string(value);
-    return c->drop_fn(c->ctx, text ? text : "");
+    gboolean taken = c->drop_fn(c->ctx, text);
+    g_free(text);
+    return taken;
 }
 
 /// All of a list's row takes part in moving, or only takes drops, and not only what is in it.
@@ -7031,7 +7061,7 @@ static inline void tepui_row_sync_movable(GtkWidget *content, gboolean is_movabl
     }
     takes_drops = takes_drops || is_movable;
     if (takes_drops && !target) {
-        target = GTK_EVENT_CONTROLLER(gtk_drop_target_new(G_TYPE_STRING, GDK_ACTION_COPY));
+        target = GTK_EVENT_CONTROLLER(tepui_drop_target_new());
         g_signal_connect(target, "drop", G_CALLBACK(tepui_on_row_drop), NULL);
         gtk_widget_add_controller(row, target);
     } else if (!takes_drops && target) {
@@ -7045,6 +7075,20 @@ static inline void tepui_row_sync_movable(GtkWidget *content, gboolean is_movabl
         GtkEventController *own = (GtkEventController *)g_object_get_data(G_OBJECT(content), names[i]);
         if (own) gtk_event_controller_set_propagation_phase(own, (i ? takes_drops : is_movable) ? GTK_PHASE_NONE : GTK_PHASE_BUBBLE);
     }
+}
+
+static inline gboolean tepui_simulate_file_drop(GtkWidget *w, const char *first, const char *second) {
+    GtkEventController *target = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-drop-target");
+    if (!target) return FALSE;
+    GFile *files[] = { g_file_new_for_path(first), g_file_new_for_path(second) };
+    GValue value = G_VALUE_INIT;
+    g_value_init(&value, GDK_TYPE_FILE_LIST);
+    g_value_take_boxed(&value, gdk_file_list_new_from_array(files, 2));
+    gboolean taken = FALSE;
+    g_signal_emit_by_name(target, "drop", &value, 1.0, 1.0, &taken);
+    g_value_unset(&value);
+    for (int i = 0; i < 2; i++) g_object_unref(files[i]);
+    return taken;
 }
 
 static inline gboolean tepui_has_drop_target(GtkWidget *w) {

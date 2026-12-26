@@ -3838,4 +3838,31 @@ class TepComposeConformanceTest {
         assertEquals(1, bridge.clicks.size)
     }
 
+
+    class NamedFiles : android.content.ContentProvider() {
+        override fun onCreate() = true
+        override fun getType(uri: android.net.Uri) = "text/plain"
+        override fun insert(uri: android.net.Uri, values: android.content.ContentValues?) = null
+        override fun delete(uri: android.net.Uri, selection: String?, args: Array<String>?) = 0
+        override fun update(uri: android.net.Uri, values: android.content.ContentValues?, selection: String?, args: Array<String>?) = 0
+        override fun query(uri: android.net.Uri, columns: Array<String>?, selection: String?, args: Array<String>?, order: String?) =
+            android.database.MatrixCursor(arrayOf("_display_name")).apply { addRow(arrayOf(uri.getQueryParameter("name"))) }
+    }
+
+    @Test
+    fun aDroppedFileKeepsItsNameAndStaysInItsFolder() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        org.robolectric.Robolectric.setupContentProvider(NamedFiles::class.java, "names")
+        fun copy(name: String): java.io.File {
+            val uri = android.net.Uri.parse("content://names/1").buildUpon().appendQueryParameter("name", name).build()
+            org.robolectric.Shadows.shadowOf(context.contentResolver).registerInputStream(uri, "in it".byteInputStream())
+            return java.io.File(android.net.Uri.parse(copyContentUriToCache(context, uri)!!).path!!)
+        }
+        val drops = java.io.File(context.cacheDir, "tepui-drops")
+        val files = listOf("two words #1 é.txt", "two words #1 é.txt", "../../out.txt", "..").map(::copy)
+        assertEquals(listOf("two words #1 é.txt", "two words #1 é.txt", ".._.._out.txt", "drop"), files.map { it.name })
+        assertEquals("each has a folder of its own", 4, files.map { it.parentFile }.toSet().size)
+        assertTrue(files.all { it.parentFile!!.parentFile == drops && it.readText() == "in it" })
+    }
+
 }

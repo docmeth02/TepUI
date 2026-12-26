@@ -663,7 +663,19 @@ public final class NSItemProvider: @unchecked Sendable {
 
     nonisolated public convenience init?(contentsOf fileURL: URL?) {
         guard let fileURL else { return nil }
-        self.init(item: fileURL, data: try? Data(contentsOf: fileURL), types: [UTType.fileURL.identifier, UTType.url.identifier])
+        self.init(item: nil, data: Data(fileURL.absoluteString.utf8), types: [UTType.fileURL.identifier, UTType.url.identifier])
+        name = fileURL.lastPathComponent
+        // Read only when asked for.
+        let type = UTType(filenameExtension: fileURL.pathExtension) ?? .data
+        representations.insert((type.identifier, { done in
+            do { done(try Data(contentsOf: fileURL), nil) } catch { done(nil, error) }
+            return nil
+        }), at: 0)
+    }
+
+    /// A link, which is a text too.
+    nonisolated convenience init(link: URL) {
+        self.init(item: nil, data: Data(link.absoluteString.utf8), types: [UTType.url, .utf8PlainText, .plainText].map(\.identifier))
     }
 
     nonisolated public convenience init(item: (any Sendable)?, typeIdentifier: String?) {
@@ -734,6 +746,35 @@ public final class NSItemProvider: @unchecked Sendable {
     ) -> Progress {
         loadDataRepresentation(forTypeIdentifier: contentType.identifier, completionHandler: completionHandler)
     }
+
+    nonisolated public func canLoadObject<T: _ItemProviderObject>(ofClass type: T.Type) -> Bool {
+        hasItemConformingToTypeIdentifier(type._itemType.identifier)
+    }
+
+    @discardableResult
+    nonisolated public func loadObject<T: _ItemProviderObject>(
+        ofClass type: T.Type, completionHandler: @escaping @Sendable (T?, (any Error)?) -> Void
+    ) -> Progress {
+        loadDataRepresentation(forTypeIdentifier: type._itemType.identifier) { data, error in
+            completionHandler(data.flatMap { T(_itemData: $0) }, error)
+        }
+    }
+}
+
+/// What `NSItemProvider.loadObject(ofClass:)` can make.
+public protocol _ItemProviderObject {
+    static var _itemType: UTType { get }
+    init?(_itemData: Data)
+}
+
+extension String: _ItemProviderObject {
+    public static var _itemType: UTType { .plainText }
+    public init?(_itemData data: Data) { self.init(data: data, encoding: .utf8) }
+}
+
+extension URL: _ItemProviderObject {
+    public static var _itemType: UTType { .url }
+    public init?(_itemData data: Data) { self.init(dataRepresentation: data, relativeTo: nil) }
 }
 #endif
 
@@ -806,11 +847,15 @@ public extension DropDelegate {
     func dropExited(info: DropInfo) { _ = info }
 }
 
-func _makeStringItemProvider(_ value: String) -> NSItemProvider {
+/// Of what was dropped. Hosts give a file as its `file:` URL.
+func _makeItemProvider(_ value: String) -> NSItemProvider {
+    let url = URL(string: value)
+    if let url, url.isFileURL, let file = NSItemProvider(contentsOf: url) { return file }
+    let isLink = url?.host != nil && ["http", "https"].contains(url?.scheme?.lowercased())
     #if os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
-    return NSItemProvider(object: value as NSString)
+    return isLink ? NSItemProvider(object: url! as NSURL) : NSItemProvider(object: value as NSString)
     #else
-    return NSItemProvider(object: value)
+    return isLink ? NSItemProvider(link: url!) : NSItemProvider(object: value)
     #endif
 }
 

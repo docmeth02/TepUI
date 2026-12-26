@@ -849,7 +849,7 @@ internal fun Modifier.tepDragEnds(store: TepStore, bridge: TepEventBridge): Modi
 /**
  * Extracts dropped plain text and cross-window `content://` URI payloads, requesting temporary
  * `DragAndDropPermissions` from the host [Activity] and streaming any `content://` URI into a
- * private cache copy so Swift receives a readable local file path.
+ * private cache copy so Swift receives the `file:` URL of a readable file.
  */
 internal fun extractDroppedItems(
     context: Context,
@@ -868,7 +868,8 @@ internal fun extractDroppedItems(
                     add(copied ?: uri.toString())
                 } else {
                     val value = item.text?.toString() ?: uri?.toString()
-                    if (!value.isNullOrEmpty()) add(value)
+                    // Another app could name a private file of this one in a text.
+                    if (!value.isNullOrEmpty() && !value.trim().startsWith("file:", ignoreCase = true)) add(value)
                 }
             }
         }
@@ -877,20 +878,22 @@ internal fun extractDroppedItems(
     }
 }
 
-private fun copyContentUriToCache(context: Context, uri: Uri): String? {
+private var hasCleanedDrops = false
+
+internal fun copyContentUriToCache(context: Context, uri: Uri): String? {
     return runCatching {
-        val dropDir = File(context.cacheDir, "tepui-drops").apply { mkdirs() }
-        val displayName = queryDisplayName(context, uri)
-            ?.replace(Regex("[^A-Za-z0-9._-]"), "_")
-            ?.takeIf { it.isNotBlank() }
-            ?: "drop_${System.currentTimeMillis()}"
-        val outFile = File(dropDir, "${System.currentTimeMillis()}_$displayName")
+        // A folder for each, so that the file keeps its name. The first drop after a start deletes those of earlier times.
+        val drops = File(context.cacheDir, "tepui-drops")
+        if (!hasCleanedDrops) drops.deleteRecursively()
+        hasCleanedDrops = true
+        val name = queryDisplayName(context, uri)?.replace(Regex("[/\\p{Cntrl}]"), "_")?.takeIf { it.isNotBlank() && it.trim('.').isNotEmpty() }
+        val outFile = File(File(drops, java.util.UUID.randomUUID().toString()).apply { mkdirs() }, name ?: "drop")
         context.contentResolver.openInputStream(uri)?.use { input ->
             outFile.outputStream().use { output ->
                 input.copyTo(output)
             }
         } ?: return null
-        outFile.absolutePath
+        Uri.fromFile(outFile).toString()
     }.getOrNull()
 }
 

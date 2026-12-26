@@ -109,10 +109,8 @@ extension DynamicViewContent {
         of supportedContentTypes: [UTType], perform action: @escaping (Int, [NSItemProvider]) -> Void
     ) -> _InsertingRows<Self> {
         _InsertingRows(content: self) { place, dropped, finished in
-            let providers = dropped.providers.filter { provider in
-                supportedContentTypes.contains { type in
-                    provider.registeredTypeIdentifiers.contains { UTType($0)?.conforms(to: type) ?? ($0 == type.identifier) }
-                }
+            let providers = dropped.providers(of: supportedContentTypes).filter { provider in
+                supportedContentTypes.contains { provider.hasItemConformingToTypeIdentifier($0.identifier) }
             }
             guard !providers.isEmpty else { return false }
             action(place, providers)

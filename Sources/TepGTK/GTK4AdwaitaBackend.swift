@@ -4560,7 +4560,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     private func handleNativeDropReceived(_ handle: WidgetHandle, payload: String) -> Bool {
         guard !isApplyingProperties else { return false }
-        return dropHandlers[handle]?([payload]) ?? false
+        // Files come as a URL in each line.
+        let lines = payload.split(separator: "\n").map(String.init)
+        let areFiles = !lines.isEmpty && lines.allSatisfy { $0.hasPrefix("file://") }
+        return dropHandlers[handle]?(areFiles ? lines : [payload]) ?? false
     }
 
     static func modifiers(ofState state: UInt32) -> EventModifiers {

@@ -172,5 +172,19 @@ extension GTK4LiveBackendTests {
             #expect(table.drags.last?.contains("cancel") == true)
         }
     }
+
+    @Test("Files that another program drops arrive one by one")
+    func liveFileDrop() throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        final class Got { var paths: [String] = [] }
+        let reconciler = Reconciler(backend: backend), got = Got()
+        reconciler.mount(Text("here").dropDestination(for: URL.self) { urls, _ in got.paths = urls.map(\.path); return true })
+        defer { reconciler.unmount() }
+        let target = try #require(backend.liveWidgets.first { $0.value.properties.acceptsDrop == true }?.key)
+        let widget = try #require(backend.liveNativePointer(for: target))
+        #expect(tepui_simulate_file_drop(widget, "/tmp/two words.txt", "/tmp/é#2.txt") != 0)
+        #expect(got.paths == ["/tmp/two words.txt", "/tmp/é#2.txt"])
+    }
 }
 #endif

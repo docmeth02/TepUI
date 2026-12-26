@@ -196,6 +196,42 @@ struct DragAndDropTests {
         #expect(desk.moves == 1)
     }
 
+    @Test("a file of another app reaches onDrop as a file, a link as a URL, and only what is asked for")
+    func filesAndLinks() async throws {
+        final class Got { var providers: [NSItemProvider] = []; var urls: [URL] = [] }
+        let got = Got(), file = FileManager.default.temporaryDirectory.appendingPathComponent("two words #1.txt")
+        try Data("in it".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let reconciler = mount(VStack {
+            Text("a").onDrop(of: [.fileURL], isTargeted: nil) { got.providers = $0; return true }
+            Text("b").onDrop(of: [.url], isTargeted: nil) { got.providers = $0; return true }
+            Text("c").dropDestination(for: URL.self) { urls, _ in got.urls = urls; return true }
+        })
+        defer { reconciler.unmount() }
+        let all = targets().map(\.handle)
+        #expect(!backend.deliverDrop(all[0], items: ["/a text that starts with a slash"]))
+        #expect(!backend.deliverDrop(all[0], items: ["https://example.com"]))
+        #expect(got.providers.isEmpty)
+        #expect(backend.deliverDrop(all[0], items: [file.absoluteString, "a text"]))
+        let provider = try #require(got.providers.first)
+        #expect(got.providers.count == 1)
+        let address = await withCheckedContinuation { done in
+            _ = provider.loadDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier) { data, _ in done.resume(returning: data) }
+        }
+        #expect(address.flatMap { URL(dataRepresentation: $0, relativeTo: nil) }?.path == file.path)
+        let content = await withCheckedContinuation { done in
+            _ = provider.loadDataRepresentation(forTypeIdentifier: UTType.plainText.identifier) { data, _ in done.resume(returning: data) }
+        }
+        #expect(content == Data("in it".utf8))
+        #expect(backend.deliverDrop(all[1], items: ["https://example.com/a"]))
+        let link = await withCheckedContinuation { done in
+            _ = got.providers[0].loadObject(ofClass: URL.self) { url, _ in done.resume(returning: url) }
+        }
+        #expect(link?.absoluteString == "https://example.com/a")
+        #expect(backend.deliverDrop(all[2], items: [file.absoluteString]))
+        #expect(got.urls.map(\.path) == [file.path])
+    }
+
     @Test("onDrag's provider reaches onDrop and a delegate")
     func providers() throws {
         let desk = desk, provider = NSItemProvider()

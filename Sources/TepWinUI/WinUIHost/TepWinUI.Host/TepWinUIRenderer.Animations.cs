@@ -287,7 +287,7 @@ public sealed partial class TepWinUIRenderer
                 var items = new List<string>();
                 var data = args.DataView;
                 if (data.Contains(StandardDataFormats.StorageItems))
-                    items.AddRange((await data.GetStorageItemsAsync()).Select(i => i.Path));
+                    items.AddRange((await data.GetStorageItemsAsync()).Where(i => i.Path.Length > 0).Select(i => new Uri(i.Path).AbsoluteUri));
                 if (data.Contains(StandardDataFormats.WebLink))
                     items.Add((await data.GetWebLinkAsync()).AbsoluteUri);
                 if (data.Contains(StandardDataFormats.Text) && items.Count == 0)

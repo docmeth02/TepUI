@@ -699,10 +699,10 @@ struct _Dropped {
     func read<T: Transferable>(_ type: T.Type) async -> [T] { [] }
     #endif
 
-    /// As `onDrop` gets them.
-    @MainActor var providers: [NSItemProvider] {
-        let items = drag.map(\.items) ?? texts
-        return items.map { $0 as? NSItemProvider ?? _makeStringItemProvider(_DragCenter.text(of: $0)) }
+    /// As `onDrop` gets them. Of what another app sent, only what is of one of the types.
+    @MainActor func providers(of types: [UTType]) -> [NSItemProvider] {
+        if let drag { return drag.items.map { $0 as? NSItemProvider ?? _makeItemProvider(_DragCenter.text(of: $0)) } }
+        return texts.map(_makeItemProvider).filter { provider in types.contains { provider.hasItemConformingToTypeIdentifier($0.identifier) } }
     }
 }
 
@@ -895,7 +895,7 @@ extension View {
     }
 
     public func onDrop(of supportedContentTypes: [UTType], delegate: any DropDelegate) -> DropDestinationModifierView<Self> {
-        let asked = _DelegateDrop(delegate: delegate, types: supportedContentTypes.map(\.identifier))
+        let asked = _DelegateDrop(delegate: delegate, types: supportedContentTypes)
         return DropDestinationModifierView(content: self, actions: _DropActions(
             isTargeted: nil, updated: { asked.follow($0) }, perform: { asked.perform($0, $1, $2) }
         ))
@@ -912,7 +912,8 @@ extension View {
         perform action: @escaping @MainActor ([NSItemProvider], CGPoint) -> Bool
     ) -> DropDestinationModifierView<Self> {
         DropDestinationModifierView(content: self, actions: _DropActions(isTargeted: { isTargeted?.wrappedValue = $0 }) { dropped, session, finished in
-            guard action(dropped.providers, session.location) else { return false }
+            let providers = dropped.providers(of: supportedContentTypes)
+            guard !providers.isEmpty, action(providers, session.location) else { return false }
             Task { finished() }
             return true
         })
@@ -922,14 +923,14 @@ extension View {
 @MainActor
 private struct _DelegateDrop {
     let delegate: any DropDelegate
-    let types: [String]
+    let types: [UTType]
 
     private func info(_ session: DropSession, _ providers: [NSItemProvider]) -> DropInfo {
-        DropInfo(location: session.location, types: types, providers: providers)
+        DropInfo(location: session.location, types: types.map(\.identifier), providers: providers)
     }
 
     func follow(_ session: DropSession) -> DropOperation? {
-        let providers = _DragCenter.current.map { _Dropped(drag: $0, texts: []).providers } ?? []
+        let providers = _DragCenter.current.map { _Dropped(drag: $0, texts: []).providers(of: types) } ?? []
         let info = info(session, providers)
         if session.phase == .exiting {
             delegate.dropExited(info: info)
@@ -944,8 +945,8 @@ private struct _DelegateDrop {
     }
 
     func perform(_ dropped: _Dropped, _ session: DropSession, _ finished: @escaping @MainActor () -> Void) -> Bool {
-        let info = info(session, dropped.providers)
-        guard delegate.validateDrop(info: info), delegate.performDrop(info: info) else { return false }
+        let providers = dropped.providers(of: types), info = info(session, providers)
+        guard !providers.isEmpty, delegate.validateDrop(info: info), delegate.performDrop(info: info) else { return false }
         Task { finished() }
         return true
     }
