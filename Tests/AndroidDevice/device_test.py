@@ -309,8 +309,9 @@ def run():
         time.sleep(1)  # A busy emulator gets both at once, and nothing is selected yet when it copies.
         shell("input keycombination CTRL_LEFT C")
         time.sleep(1)
-    # The screen ends the focus then. With it, the keyboard would come back when the device is turned.
-    shell("input keyevent ENTER")
+    if SDK >= 29:
+        # The screen ends the focus then. With it, the keyboard would come back when the device is turned.
+        shell("input keyevent ENTER")
     if copies:
         tap("Paste")
         expect("text copied outside of Swift can be pasted", f"pasted {typed}")
@@ -412,8 +413,9 @@ def screens():
         if SDK >= 29:
             half()
             continue
-        # Without those that type, as the screen can't be read while a cursor blinks.
-        parts = re.split(r"^(?=    show\()", inspect.getsource(half), flags=re.M)
+        # Without those that type, as the screen can't be read while a cursor blinks. What switches animations on for the
+        # next one is a part of its own, and stays.
+        parts = re.split(r"^(?=    show\(|    if is_emulator\(\):\n        shell\(|    shell\(.settings put)", inspect.getsource(half), flags=re.M)
         kept = [part for part in parts if not re.search(r'input text|EditText|tap\("draft"\)', part)]
         print(f"      ({len(parts) - len(kept)} screens with text fields are left out)", flush=True)
         exec("".join(kept) + f"\n{half.__name__}()", dict(globals()))
@@ -675,7 +677,8 @@ def screens_of_the_first_half():
     back()
 
     # emulator.sh turns animations off, and then nothing moves. A real device keeps its settings.
-    if is_emulator():
+    # On Android 9 the screen can't be read while the spinner on it turns.
+    if is_emulator() and SDK >= 29:
         shell("settings put global animator_duration_scale 1")
     show("effects", "page 0")
     places = Picture().places
@@ -700,26 +703,27 @@ def screens_of_the_first_half():
     while Picture(places).at("arrives", 0.05, 0.5) != "white" and time.time() < end:
         time.sleep(1)
     Picture(places).shows("a removed view is gone in the end", "arrives", (0.05, 0.5, "white"))
-    tap("Match")
-    time.sleep(2.5)
-    picture = Picture(places)
-    picture.shows("matchedGeometryEffect moves from the old view", "matched", (0.97, 0.5, "white"), (0.03, 0.5, "white"))
-    if is_emulator():
-        # The setting is changed while the app is in the background.
-        shell("settings put global animator_duration_scale 0")
-        shell(f"am force-stop {PACKAGE}")
-        follow("tepuitest://screen/effects")
-        expect("the screen opens without animations", "page 0")
-        shell("input keyevent HOME")
-        time.sleep(3)
-        shell("settings put global animator_duration_scale 1")
-        follow("tepuitest://screen/effects")
-        expect("the app comes back", "page 0")
-        places = Picture().places
+    if SDK >= 29:
         tap("Match")
         time.sleep(2.5)
-        Picture(places).shows("views move again once animations are on", "matched", (0.97, 0.5, "white"), (0.03, 0.5, "white"))
-        shell("settings put global animator_duration_scale 0")
+        picture = Picture(places)
+        picture.shows("matchedGeometryEffect moves from the old view", "matched", (0.97, 0.5, "white"), (0.03, 0.5, "white"))
+        if is_emulator():
+            # The setting is changed while the app is in the background.
+            shell("settings put global animator_duration_scale 0")
+            shell(f"am force-stop {PACKAGE}")
+            follow("tepuitest://screen/effects")
+            expect("the screen opens without animations", "page 0")
+            shell("input keyevent HOME")
+            time.sleep(3)
+            shell("settings put global animator_duration_scale 1")
+            follow("tepuitest://screen/effects")
+            expect("the app comes back", "page 0")
+            places = Picture().places
+            tap("Match")
+            time.sleep(2.5)
+            Picture(places).shows("views move again once animations are on", "matched", (0.97, 0.5, "white"), (0.03, 0.5, "white"))
+            shell("settings put global animator_duration_scale 0")
     left, top, right, bottom = bounds(find("first page"))
     y = (top + bottom) // 2
     shell(f"input swipe 900 {y} 150 {y} 200")
