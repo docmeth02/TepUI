@@ -106,10 +106,18 @@ def expect(what, text):
     failures.append(what)
 
 
+def drag(x, y, to_x, to_y, duration=1500):
+    if SDK < 30 or duration != 1500:
+        return shell(f"input draganddrop {x} {y} {to_x} {to_y} {duration}")
+    # draganddrop moves the moment that a hold begins to count, and one drag in ten then doesn't begin.
+    moves = "; ".join(f"input motionevent MOVE {x + (to_x - x) * i // 4} {y + (to_y - y) * i // 4}" for i in range(1, 5))
+    shell(f"input motionevent DOWN {x} {y}; sleep 0.8; {moves}; input motionevent UP {to_x} {to_y}")
+
+
 def carry(item, target, x=None):
     (left, top, right, bottom), (x1, y1, x2, y2) = bounds(find(item)), bounds(find(target))
     if x: left = right = x1 = x2 = x
-    shell(f"input draganddrop {(left + right) // 2} {(top + bottom) // 2} {(x1 + x2) // 2} {(y1 + y2) // 2} 1500")
+    drag((left + right) // 2, (top + bottom) // 2, (x1 + x2) // 2, (y1 + y2) // 2)
 
 
 def tap(text):
@@ -1819,7 +1827,7 @@ def screens_of_the_second_half():
     def drop(item, y, duration=1500):
         """At the height `y` in the middle of the first row, on the screen."""
         (left, top, right, bottom) = bounds(find(item))
-        shell(f"input draganddrop {(left + right) // 2} {(top + bottom) // 2} {(left + right) // 2} {y} {duration}")
+        drag((left + right) // 2, (top + bottom) // 2, (left + right) // 2, y, duration)
         latest.clear()
     drop("own picture", first[1] + 8)
     expect("a drop on the upper half of a row goes before it", "got new at 0")
@@ -1886,7 +1894,7 @@ def screens_of_the_second_half():
             expect("the tabs of a sidebar can be edited", "Edit Tabs")
             row = lambda name: bounds([n for n in nodes() if n.get("text") == name][-1])
             corn, apples = row("Corn"), row("Apples")
-            shell(f"input draganddrop {(corn[0] + corn[2]) // 2} {(corn[1] + corn[3]) // 2} {(corn[0] + corn[2]) // 2} {apples[1] - 10} 1500")
+            drag((corn[0] + corn[2]) // 2, (corn[1] + corn[3]) // 2, (corn[0] + corn[2]) // 2, apples[1] - 10)
             time.sleep(1)
             check("and moved by dragging", row("Corn")[1] < row("Apples")[1] < row("Bread")[1], (row("Corn"), row("Apples"), row("Bread")))
             left, top, right, bottom = row("Bread")
