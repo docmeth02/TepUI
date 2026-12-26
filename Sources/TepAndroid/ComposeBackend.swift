@@ -124,6 +124,7 @@ public final class ComposeBackend: TepBackend {
     private var childMap: [WidgetHandle: [WidgetHandle]] = [:]
     private var rootHandle: WidgetHandle?
     private var pendingMutations: [ComposeMutation] = []
+    var sentPictures: [WidgetHandle: Data] = [:]
     /// Whether there are changes the host has not collected.
     var hasPendingMutations: Bool { !pendingMutations.isEmpty }
 

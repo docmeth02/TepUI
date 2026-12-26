@@ -736,7 +736,7 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
     public var text: String?
     /// Optional extra payload for `openWindow`.
     public var payload: String?
-    /// For `setFullscreen`, and whether `openWindow` opens another one.
+    /// For `setFullscreen`, whether `openWindow` opens another one, and whether an `update` keeps the picture.
     public var boolValue: Bool?
     /// For `requestFiles`.
     public var files: WireFileRequest?
@@ -989,11 +989,31 @@ public extension ComposeBackend {
     func drainEncodedBatchJSON() throws -> Data {
         let batch = WireMutationBatch(
             abiVersion: TepAndroidABI.version,
-            mutations: drainMutationBatch().map(WireMutationOp.init),
+            mutations: drainMutationBatch().map(wireOp),
             animationName: TepAnimationContext.shared.takePendingBatchAnimation()?.name,
             wantsFrames: showFrame == nil ? nil : true
         )
         return try WireJSON.encode(batch)
+    }
+
+    /// An update leaves out a picture that the host has, as pictures are large.
+    private func wireOp(_ mutation: ComposeMutation) -> WireMutationOp {
+        switch mutation {
+        case .update(let handle, var descriptor):
+            guard let picture = descriptor.properties.imageData, picture == sentPictures[handle] else { break }
+            descriptor.properties.imageData = nil
+            var op = WireMutationOp(mutation: .update(handle: handle, descriptor: descriptor))
+            op.boolValue = true
+            return op
+        default: break
+        }
+        switch mutation {
+        case .create(let handle, let descriptor), .update(let handle, let descriptor):
+            sentPictures[handle] = descriptor.properties.imageData
+        case .destroy(let handle): sentPictures[handle] = nil
+        default: break
+        }
+        return WireMutationOp(mutation: mutation)
     }
 
     /// Decodes one inbound JSON UI event or a JSON array of events from Kotlin Compose and

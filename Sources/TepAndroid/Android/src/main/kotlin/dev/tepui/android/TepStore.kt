@@ -473,8 +473,12 @@ class TepStore {
                     val handle = item.getLong("handle")
                     val payload = item.getJSONObject("widget")
                     val previous = nodes[handle]
-                    nodes[handle] = parseWidget(handle, payload, existingChildren = previous?.children ?: emptyList())
-                        .copy(scrollRequest = previous?.scrollRequest)
+                    val next = parseWidget(handle, payload, existingChildren = previous?.children ?: emptyList())
+                    nodes[handle] = next.copy(
+                        scrollRequest = previous?.scrollRequest,
+                        // Not sent again.
+                        imageDataBase64 = if (item.optBoolean("boolValue")) previous?.imageDataBase64 else next.imageDataBase64,
+                    )
                 }
                 "destroy" -> {
                     val handle = item.getLong("handle")

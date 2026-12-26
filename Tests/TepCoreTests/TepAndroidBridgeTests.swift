@@ -28,6 +28,29 @@ struct TepAndroidBridgeTests {
         #expect(text.contains("links myapp://early myapp://signed-in?code=1&state=2"))
     }
 
+    @Test("A picture is sent once, not with each update of its view")
+    func picturesOnce() throws {
+        let backend = ComposeBackend()
+        func sent(_ picture: String?, opacity: Double, isNew: Bool = false, _ handle: WidgetHandle? = nil) throws -> (WireMutationOp, WidgetHandle) {
+            var descriptor = WidgetDescriptor(kind: .image)
+            descriptor.properties.imageData = picture.map { Data($0.utf8) }
+            descriptor.properties.opacity = opacity
+            let handle = handle ?? backend.createWidget(descriptor)
+            if !isNew { backend.updateWidget(handle, descriptor: descriptor) }
+            let batch = try JSONDecoder().decode(WireMutationBatch.self, from: backend.drainEncodedBatchJSON())
+            return (try #require(batch.mutations.last), handle)
+        }
+        let (first, handle) = try sent("a", opacity: 1, isNew: true)
+        #expect(first.widget?.imageDataBase64 != nil)
+        let resized = try sent("a", opacity: 0.5, handle).0
+        #expect(resized.widget?.imageDataBase64 == nil && resized.boolValue == true && resized.widget?.opacity == 0.5)
+        let other = try sent("b", opacity: 0.5, handle).0
+        #expect(other.widget?.imageDataBase64 == Data("b".utf8).base64EncodedString() && other.boolValue == nil)
+        let none = try sent(nil, opacity: 0.5, handle).0
+        #expect(none.widget?.imageDataBase64 == nil && none.boolValue == nil)
+        #expect(try sent("b", opacity: 0.5, handle).0.widget?.imageDataBase64 != nil)
+    }
+
     @Test("C-ABI single-hop dispatch handles click, toggle, text, slider, focus, and table selection")
     func fullCAbiJsonRoundTrip() throws {
         #expect(tepui_android_abi_version() == 1)

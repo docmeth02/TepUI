@@ -1266,4 +1266,16 @@ class TepStoreTest {
         store.applyMutationBatchJson("""{"abiVersion": 1, "mutations": [{"op": "destroy", "handle": 7}]}""")
         assertEquals(null, store.createdWith[7L])
     }
+
+    @Test
+    fun anUpdateCanKeepThePicture() {
+        val store = TepStore()
+        fun apply(op: String) = store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [$op] }""")
+        apply("""{ "op": "create", "handle": 1, "widget": { "kind": "image", "imageDataBase64": "AAAA", "width": 10 } }""")
+        apply("""{ "op": "update", "handle": 1, "boolValue": true, "widget": { "kind": "image", "width": 20 } }""")
+        assertEquals("AAAA", store.nodes[1]?.imageDataBase64)
+        apply("""{ "op": "update", "handle": 1, "widget": { "kind": "image", "width": 20 } }""")
+        assertEquals(null, store.nodes[1]?.imageDataBase64)
+    }
+
 }
