@@ -3343,6 +3343,8 @@ public static class Scenarios
             ctx.Expect(inBox.All(h => Math.Abs(h - free.ActualHeight) < 0.5), $"layout.fits-buttons: three {size} buttons that fit should be {free.ActualHeight:F2} high, not {string.Join(", ", inBox.Select(h => h.ToString("F2")))}");
             ctx.Expect(ctx.TextBlockWith($"{size} low") is not null, $"layout.fits-buttons: three {size} buttons should give way in a box 2 points too low");
         }
+        foreach (var (shown, hidden) in new[] { ("Long in 132", "Short in 132"), ("Short in 124", "Long in 124") })
+            ctx.Expect(ctx.TextBlockWith(shown) is not null && ctx.TextBlockWith(hidden) is null, $"layout.fits-padding: '{shown}' should be there and '{hidden}' not");
         // layout.fits-custom-layout: two columns of one width where they fit, and one under the other elsewhere.
         foreach (var (name, width, isBeside) in new[] { ("Wide", 340, true), ("Narrow", 180, false) })
         {

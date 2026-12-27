@@ -1783,8 +1783,8 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
         }
 
         // The size the host offers this view (SwiftUI decides from the proposal): a "proposal"
-        // wrapper reports it. Until the first report, and for a height the host doesn't know, the
-        // viewport stands in.
+        // wrapper reports it, from outside of the padding, which the chosen view gets. Until the first
+        // report, and for a height the host doesn't know, the viewport stands in.
         let state: _ViewThatFitsState
         if let existing = node.stateBackings[_ViewThatFitsState.slot] as? _ViewThatFitsState {
             state = existing
@@ -1797,14 +1797,13 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
             guard axes.contains(.horizontal) else { return .infinity }
             if let w = modifiers.widthInFrame, w.isFinite { return w }
             if let mw = modifiers.maxWidthInFrame, mw.isFinite { return mw }
-            if let proposed = state.proposedWidth { return proposed }
-            return Double(environment.viewportWidth)
+            return modifiers.widthInPadding(state.proposedWidth ?? Double(environment.viewportWidth))
         }()
         let availH: Double = {
             guard axes.contains(.vertical) else { return .infinity }
             if let h = modifiers.heightInFrame, h.isFinite { return h }
             if let mh = modifiers.maxHeightInFrame, mh.isFinite { return mh }
-            return state.proposedHeight ?? Double(environment.viewportHeight)
+            return modifiers.heightInPadding(state.proposedHeight ?? Double(environment.viewportHeight))
         }()
 
         var chosenIndex = candidates.count - 1
