@@ -960,7 +960,8 @@ struct _LayoutMeasureSlot<Content: View>: _BuiltinView {
             identity: childID,
             environment: childEnvironment,
             modifiers: ModifierContext(),
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         reconciler.attachChildren([childNode], to: node)
     }

@@ -333,7 +333,8 @@ public struct Subview: _BuiltinView, Identifiable {
             identity: childIdentity,
             environment: environment,
             modifiers: modifiers,
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         reconciler.replaceChildren(of: node, with: [childNode])
     }

@@ -69,7 +69,8 @@ public struct VStack<Content: View>: _BuiltinView {
             identity: childIdentity,
             environment: environment,
             modifiers: ModifierContext(),
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         reconciler.attachChildren([childNode], to: node)
     }
@@ -137,7 +138,8 @@ public struct HStack<Content: View>: _BuiltinView {
             identity: childIdentity,
             environment: environment,
             modifiers: ModifierContext(),
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         reconciler.attachChildren([childNode], to: node)
     }
@@ -202,7 +204,8 @@ public struct ZStack<Content: View>: _BuiltinView {
             identity: childIdentity,
             environment: environment,
             modifiers: ModifierContext(),
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         reconciler.attachChildren([childNode], to: node)
     }
@@ -298,7 +301,8 @@ public struct ScrollView<Content: View>: _BuiltinView {
             identity: childIdentity,
             environment: environment,
             modifiers: contentModifiers,
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         reconciler.attachChildren([childNode], to: node)
         node.reevaluateSelf = { [weak reconciler, weak node] in
@@ -887,7 +891,8 @@ public struct Group<Content: View>: _BuiltinView {
             identity: childIdentity,
             environment: environment,
             modifiers: modifiers,
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         reconciler.replaceChildren(of: node, with: [childNode])
     }
