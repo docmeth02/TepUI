@@ -1515,6 +1515,13 @@ public struct TepAccessibilityDemoView: View {
             Text("Volume")
                 .accessibilityValue("\(volume) percent")
             Button("Louder") { volume += 10 }
+            Button("Announce") {
+                AccessibilityNotification.Announcement("Volume is \(volume) percent").post()
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 300_000_000)
+                    AccessibilityNotification.Announcement("Still \(volume) percent").post()
+                }
+            }
             HStack(spacing: 8) {
                 Button {} label: {
                     HStack {

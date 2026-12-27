@@ -20,7 +20,7 @@ public final class TepWinUISessionRegistry {
     }
 
     public struct AuxiliaryWindowCommand: Encodable, Sendable {
-        public let action: String // "open", "dismiss", "openURL", "copyClipboard", "chooseFiles", "title", "activate", "close", "hide", "show", or "window"
+        public let action: String // "open", "dismiss", "openURL", "copyClipboard", "chooseFiles", "title", "activate", "close", "hide", "show", "announce", or "window"
         public let id: String
         public let title: String?
         public let kind: String?
@@ -31,6 +31,8 @@ public final class TepWinUISessionRegistry {
         public let clipboardText: String?
         /// Whether the text stays on this PC and out of the clipboard's history.
         public let clipboardIsLocal: Bool?
+        /// What a screen reader says.
+        public let announcement: String?
         public let files: WireWindowsFileRequest?
         public let window: WireWindowState?
         /// Whether the window that opens is another of the main one's scene.
@@ -47,6 +49,7 @@ public final class TepWinUISessionRegistry {
             url: String? = nil,
             clipboardText: String? = nil,
             clipboardIsLocal: Bool? = nil,
+            announcement: String? = nil,
             files: WireWindowsFileRequest? = nil,
             window: WireWindowState? = nil,
             isLikeMain: Bool? = nil
@@ -61,6 +64,7 @@ public final class TepWinUISessionRegistry {
             self.url = url
             self.clipboardText = clipboardText
             self.clipboardIsLocal = clipboardIsLocal
+            self.announcement = announcement
             self.files = files
             self.window = window
             self.isLikeMain = isLikeMain
@@ -166,6 +170,9 @@ public final class TepWinUISessionRegistry {
         }
         UIPasteboard.general.onWriteLocalString = { [weak self] in self?.enqueueClipboardCopy($0, isLocal: true) }
         UIPasteboard.general.onReadString = { [weak self] in self?.clipboardText }
+        UIAccessibility.onPost = { [weak self] notification, argument in
+            if notification == .announcement, let text = argument as? String { self?.enqueueAnnouncement(text) }
+        }
         TepPlatformWindowManager.shared.onOpenWindow = { [weak self] request in
             guard let self else { return false }
             if let existingSessionID = self.auxiliarySessionByWindowID[request.id],
@@ -233,6 +240,12 @@ public final class TepWinUISessionRegistry {
             clipboardText: text,
             clipboardIsLocal: isLocal ? true : nil
         ))
+    }
+
+    public func enqueueAnnouncement(_ text: String) {
+        guard hostCommandsEnabled, !text.isEmpty else { return }
+        pendingWindowCommands.append(AuxiliaryWindowCommand(action: "announce", announcement: text))
+        wakeHosts() // Often posted outside of any event, such as from a task.
     }
 
     /// What pasting gives: a copy that the host hasn't made yet, or else what is on the system's clipboard.
