@@ -3919,6 +3919,11 @@ public static class Scenarios
             static bool IsPlain(DropDownButton button) => button.Background is SolidColorBrush { Color.A: 0 };
             ctx.Expect(IsPlain(menu), $"nav.title-menu: {columns} columns: only an arrow, without a button's background");
             var left = ctx.BoundsOf(title).Left;
+            if (columns < 3)
+            {
+                var edge = ctx.Find<NavigationView>(_ => true)?.Content is FrameworkElement detail ? ctx.BoundsOf(detail).Left : 0;
+                ctx.Expect(Math.Abs(left - edge - 16) < 2, $"nav.title-menu: {columns} columns: the title should start where a page's padding ends ({left - edge:F0} from the page's edge)");
+            }
 
             await ctx.InvokeButtonAsync("Center");
             await Task.Delay(300);
