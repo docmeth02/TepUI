@@ -4374,6 +4374,13 @@ private enum TepColonGuide: AlignmentID {
 }
 
 /// Where views are, in the window and in a space of the app's (`geometry.position.*`).
+private struct TepPlacedCounter: View {
+    @State private var count = 0
+    var body: some View {
+        Button("Count \(count)") { count += 1 }.frame(width: 90, height: 30).accessibilityIdentifier("counter")
+    }
+}
+
 public struct TepPositionsDemoView: View {
     @State private var top = 0.0
     @State private var isLower = false
@@ -4435,6 +4442,14 @@ public struct TepPositionsDemoView: View {
             .coordinateSpace(name: "scroller")
             .frame(width: 200, height: 100)
             Text("Scrolled \(Int(-top.rounded()))")
+            // geometry.position.placed: a view centered on a point, also once it changed by itself.
+            ZStack {
+                TepPlacedCounter().position(x: 80, y: 30)
+                Color.red.frame(width: 20, height: 10).accessibilityIdentifier("shifted").offset(x: 5, y: 7).position(x: 200, y: 30)
+                Text("measured").position(x: 260, y: 30)
+            }
+            .frame(width: 320, height: 60)
+            .background(Color.gray.opacity(0.3).accessibilityIdentifier("space"))
             Button("Lower") { isLower = true }
         }
         .padding(20)
