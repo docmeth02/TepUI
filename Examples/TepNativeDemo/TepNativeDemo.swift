@@ -3451,6 +3451,7 @@ public struct TepContainersDemoView: View {
                 VStack(spacing: 8) {
                     Text("Full Screen Cover Body")
                     Button("Close Cover") { showCover = false }
+                        .keyboardShortcut(.cancelAction)
                 }
                 .padding(16)
             }

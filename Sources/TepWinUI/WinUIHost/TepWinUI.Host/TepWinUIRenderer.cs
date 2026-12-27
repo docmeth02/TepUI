@@ -828,7 +828,12 @@ public sealed partial class TepWinUIRenderer
     /// <summary>A SwiftUI window centers its content unless the content takes all the space.</summary>
     private void ApplyRootAlignment()
     {
-        if (_store.RootHandle is not ulong root || !_elements.TryGetValue(root, out var el) || el is not FrameworkElement fe) return;
+        if (_store.RootHandle is ulong root) CenterInWindow(root);
+    }
+
+    private void CenterInWindow(ulong root)
+    {
+        if (!_elements.TryGetValue(root, out var el) || el is not FrameworkElement fe) return;
         fe.HorizontalAlignment = IsGreedy(root, horizontal: true) ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
         fe.VerticalAlignment = IsGreedy(root, horizontal: false) ? VerticalAlignment.Stretch : VerticalAlignment.Center;
     }

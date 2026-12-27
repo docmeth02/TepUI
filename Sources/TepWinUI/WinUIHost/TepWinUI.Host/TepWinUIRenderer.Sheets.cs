@@ -7,7 +7,8 @@ namespace TepWinUI.Host;
 /// <summary>
 /// The body of a <c>.sheet</c>'s dialog: the presented views, and below them a footer with the
 /// buttons of their toolbars that confirm or cancel, trailing and with Cancel last, as Windows
-/// dialogs have them. The sheet has the ideal size its content asks for, within the window.
+/// dialogs have them. The sheet has the ideal size its content asks for, within the window; a
+/// <c>.fullScreenCover</c> has the window's, below the title bar, which still moves the window.
 /// </summary>
 public sealed partial class TepWinUIRenderer
 {
@@ -121,7 +122,8 @@ public sealed partial class TepWinUIRenderer
         sheet.FooterBand.Visibility = ordered.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         if (roots.Count > 0) ClearSheetEdge(roots[0]);
-        SizeSheet(sheet, roots, dialog.XamlRoot);
+        if (node.CoversWindow) CoverWindow(sheet, roots, dialog.XamlRoot);
+        else SizeSheet(sheet, roots, dialog.XamlRoot);
         if (!ReferenceEquals(dialog.Content, sheet.Body)) dialog.Content = sheet.Body;
     }
 
@@ -213,6 +215,25 @@ public sealed partial class TepWinUIRenderer
         }
     }
 
+    private void CoverWindow(SheetParts sheet, IReadOnlyList<ulong> roots, XamlRoot root)
+    {
+        sheet.Body.Width = root.Size.Width;
+        sheet.Body.Height = root.Size.Height;
+        sheet.Body.Padding = new Thickness(0, TepWinUIWindow.TitleBarHeight, 0, 0);
+        foreach (var view in roots) CenterInWindow(view);
+        if (roots.Count == 1) LimitSheetMinimum(roots[0], root.Size.Width, root.Size.Height - TepWinUIWindow.TitleBarHeight - FooterHeight(sheet, root.Size.Width));
+    }
+
+    private static double FooterHeight(SheetParts sheet, double width)
+    {
+        if (sheet.FooterBand.Visibility != Visibility.Visible) return 0;
+        if (sheet.FooterBand.ActualHeight == 0)
+        {
+            sheet.FooterBand.Measure(new Windows.Foundation.Size(width, double.PositiveInfinity));
+        }
+        return Math.Max(sheet.FooterBand.ActualHeight, sheet.FooterBand.DesiredSize.Height);
+    }
+
     private void SizeSheet(SheetParts sheet, IReadOnlyList<ulong> roots, XamlRoot root)
     {
         var maxWidth = Math.Max(200, root.Size.Width - 2 * SheetWindowMargin);
@@ -228,15 +249,7 @@ public sealed partial class TepWinUIRenderer
         if (sheet.Content.FitsContent) sheet.Content.InvalidateMeasure();
         sheet.Body.Width = width is double w ? Math.Min(w, maxWidth) : double.NaN;
         // The height asked for is the content's: its footer comes on top.
-        var footer = 0.0;
-        if (sheet.FooterBand.Visibility == Visibility.Visible)
-        {
-            if (sheet.FooterBand.ActualHeight == 0)
-            {
-                sheet.FooterBand.Measure(new Windows.Foundation.Size(maxWidth, double.PositiveInfinity));
-            }
-            footer = Math.Max(sheet.FooterBand.ActualHeight, sheet.FooterBand.DesiredSize.Height);
-        }
+        var footer = FooterHeight(sheet, maxWidth);
         sheet.Body.Height = height is double h ? Math.Min(h + footer, maxHeight) : double.NaN;
         if (roots.Count == 1) LimitSheetMinimum(roots[0], maxWidth, maxHeight - footer);
     }
