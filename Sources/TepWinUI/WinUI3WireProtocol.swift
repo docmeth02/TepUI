@@ -9,6 +9,8 @@ public enum WinUIMutation: Equatable, Sendable {
     case setChildren(parent: WidgetHandle, children: [WidgetHandle])
     case setRoot(handle: WidgetHandle?)
     case scrollIntoView(handle: WidgetHandle, anchor: UnitPoint?)
+    /// The window's, or the system's.
+    case preferredColorScheme(ColorScheme?)
 }
 
 public struct WinUIInsetsPayload: Codable, Equatable, Sendable {
@@ -609,6 +611,8 @@ public struct WinUIMutationOp: Codable, Equatable, Sendable {
     /// For `scrollIntoView`; absent to scroll as little as it takes.
     public var anchorX: Double?
     public var anchorY: Double?
+    /// For `preferredColorScheme`, `dark` or `light`; absent for the system's.
+    public var text: String?
 
     public init(mutation: WinUIMutation) {
         switch mutation {
@@ -644,6 +648,12 @@ public struct WinUIMutationOp: Codable, Equatable, Sendable {
             self.children = nil
             self.anchorX = anchor.map { Double($0.x) }
             self.anchorY = anchor.map { Double($0.y) }
+        case .preferredColorScheme(let scheme):
+            self.op = "preferredColorScheme"
+            self.handle = nil
+            self.widget = nil
+            self.children = nil
+            self.text = scheme?.rawValue
         }
     }
 }

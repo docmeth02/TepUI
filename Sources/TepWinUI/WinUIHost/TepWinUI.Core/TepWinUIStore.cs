@@ -209,6 +209,8 @@ public sealed record TepWinUIWidgetNode(
     int SelectedIndex = 0,
     bool IsPresented = false,
     bool CoversWindow = false,
+    /// <summary>What the views of a sheet ask for, <c>dark</c> or <c>light</c>.</summary>
+    string? PreferredColorScheme = null,
     string? AlertTitle = null,
     string? AlertMessage = null,
     IReadOnlyList<TepWinUIGradientStop>? GradientStops = null,
@@ -298,6 +300,10 @@ public sealed class TepWinUIStore
     /// visible area; without one, scroll as little as it takes.
     /// </summary>
     public event Action<ulong, double?, double?>? ScrollRequested;
+
+    /// <summary>What the window's views ask for, <c>dark</c> or <c>light</c>, or null for the system's.</summary>
+    public string? PreferredColorScheme { get; private set; }
+    public event Action<string?>? PreferredColorSchemeChanged;
 
     /// <summary>Raised once after every mutation in a batch has been applied.</summary>
     public event Action? BatchApplied;
@@ -391,6 +397,10 @@ public sealed class TepWinUIStore
                     RootChanged?.Invoke(nextRoot);
                     break;
                 }
+                case "preferredColorScheme":
+                    PreferredColorScheme = GetString(item, "text");
+                    PreferredColorSchemeChanged?.Invoke(PreferredColorScheme);
+                    break;
                 case "scrollIntoView":
                     ScrollRequested?.Invoke(item.GetProperty("handle").GetUInt64(), GetDouble(item, "anchorX"), GetDouble(item, "anchorY"));
                     break;
@@ -639,6 +649,7 @@ public sealed class TepWinUIStore
             SelectedIndex: GetInt(el, "selectedIndex") ?? 0,
             IsPresented: GetBool(el, "isPresented") ?? false,
             CoversWindow: GetBool(el, "coversWindow") ?? false,
+            PreferredColorScheme: GetString(el, "preferredColorScheme"),
             AlertTitle: GetString(el, "alertTitle"),
             AlertMessage: GetString(el, "alertMessage"),
             GradientStops: gradientStops,

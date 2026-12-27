@@ -26,6 +26,12 @@ typedef void (*tepui_wakeup_callback_t)(void *userdata);
 /// background wake-up watcher. MUST ONLY be called on the UI thread (the thread Swift treats as main).
 void tepui_runtime_drain_main_queue(void);
 
+#if defined(_WIN32)
+/// Calls `call` once on this thread, from its message loop: not from inside of a work item of the UI, as a call from the
+/// main queue is. It replaces one that is still to come.
+void tepui_runtime_call_from_message_loop(uint32_t milliseconds, void (*call)(void));
+#endif
+
 /// Registers (or clears when `callback == NULL`) the host wake-up callback and starts/stops the
 /// event-driven watcher monitoring libdispatch's main queue handle.
 /// Passing `NULL` stops and joins the watcher thread before returning so no further callbacks fire.

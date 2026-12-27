@@ -123,7 +123,7 @@ public sealed partial class TepWinUIRenderer
         if (measured > 0) parts.RowHeight = measured;
         UpdateTableSpacers(parts);
 
-        var separator = ThemeBrush("DividerStrokeColorDefaultBrush");
+        var separator = ThemeBrush("DividerStrokeColorDefaultBrush", OwnThemeOf(node.Handle));
         for (var r = 0; r < node.SafeChildren.Count; r++)
         {
             var rowHandle = node.SafeChildren[r];
@@ -131,7 +131,7 @@ public sealed partial class TepWinUIRenderer
                 !_elements.TryGetValue(rowHandle, out var rowEl) || rowEl is not TepTapGestureHost rowGrid) continue;
             SetTableColumns(rowGrid, widths, minWidths, titles.Count);
             rowGrid.Background = row.IsSelected
-                ? ThemeBrush("SubtleFillColorSecondaryBrush")
+                ? ThemeBrush("SubtleFillColorSecondaryBrush", OwnThemeOf(node.Handle))
                 : new SolidColorBrush(Microsoft.UI.Colors.Transparent); // still hit-testable
             rowGrid.BorderBrush = separator;
             rowGrid.Tag = parts.WindowStart + r; // its row in the whole table

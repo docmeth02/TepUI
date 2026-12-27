@@ -29,7 +29,6 @@ public sealed partial class TepWinUIRenderer
         Width = 3,
         Height = 16,
         CornerRadius = new CornerRadius(1.5),
-        Background = ThemeBrush("AccentFillColorDefaultBrush"),
         HorizontalAlignment = HorizontalAlignment.Left,
         VerticalAlignment = VerticalAlignment.Center,
         Margin = new Thickness(-9, 0, 0, 0), // in the row's leading padding
@@ -410,11 +409,12 @@ public sealed partial class TepWinUIRenderer
                 button.BorderThickness = new Thickness(0);
                 button.CornerRadius = new CornerRadius(4);
                 button.Background = child.IsSelected
-                    ? ThemeBrush("SubtleFillColorSecondaryBrush")
+                    ? ThemeBrush("SubtleFillColorSecondaryBrush", OwnThemeOf(childHandle))
                     : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
                 button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
                 var chrome = RowChrome(button);
                 chrome.Children[0].Visibility = child.IsSelected ? Visibility.Visible : Visibility.Collapsed;
+                ((Border)chrome.Children[0]).Background = ThemeBrush("AccentFillColorDefaultBrush", OwnThemeOf(childHandle));
                 if (chrome.Children.Count > 1 && chrome.Children[1] is FrameworkElement rowContent && !child.FillMaxWidth)
                     rowContent.HorizontalAlignment = HorizontalAlignment.Left;
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(button, child.IsSelected ? "selected" : "");

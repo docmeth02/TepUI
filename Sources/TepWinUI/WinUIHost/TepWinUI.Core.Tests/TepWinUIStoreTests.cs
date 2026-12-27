@@ -20,6 +20,25 @@ public sealed class TepWinUIStoreTests
     }
 
     [Fact]
+    public void PreferredColorScheme_IsTheWindowsOrOfASheet()
+    {
+        var store = new TepWinUIStore();
+        var asked = new List<string?>();
+        store.PreferredColorSchemeChanged += asked.Add;
+        store.ApplyMutationBatchJson("""
+            { "abiVersion": 1, "mutations": [
+                { "op": "preferredColorScheme", "text": "dark" },
+                { "op": "create", "handle": 1, "widget": { "kind": "sheet", "preferredColorScheme": "light" } },
+                { "op": "create", "handle": 2, "widget": { "kind": "sheet" } }] }
+            """);
+        Assert.Equal("dark", store.PreferredColorScheme);
+        Assert.Equal("light", store.Nodes[1].PreferredColorScheme);
+        Assert.Null(store.Nodes[2].PreferredColorScheme);
+        store.ApplyMutationBatchJson("""{ "abiVersion": 1, "mutations": [{ "op": "preferredColorScheme" }] }""");
+        Assert.Equal(new[] { "dark", null }, asked);
+    }
+
+    [Fact]
     public void NativeViewData_FollowsTheSwiftView()
     {
         var store = new TepWinUIStore();

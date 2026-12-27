@@ -428,7 +428,8 @@ public sealed partial class TepWinUIRenderer
             host.RowDefinitions.Add(new RowDefinition { Height = new GridLength(8) });
             host.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             host.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            var rule = new Border { Width = 1, Background = DividerBrush() };
+            var rule = ThemedBorder("DividerStrokeColorDefaultBrush");
+            rule.Width = 1;
             Grid.SetColumn(rule, 1);
             Grid.SetRowSpan(rule, 3);
             host.Children.Add(rule);
