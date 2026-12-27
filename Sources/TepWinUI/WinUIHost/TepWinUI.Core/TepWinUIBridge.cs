@@ -406,11 +406,13 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     }
 
     /// <summary>Tells the app what the person has set up for accessibility, also for windows that open later.</summary>
-    public static void SetAccessibility(TepAccessibilitySettings settings)
+    /// <param name="textScale">How large the person wants text, 1 for the usual size.</param>
+    public static void SetAccessibility(TepAccessibilitySettings settings, double textScale)
     {
         try
         {
-            tepui_winui_set_accessibility((int)settings);
+            var percent = (int)Math.Round(textScale * 100);
+            tepui_winui_set_accessibility((int)settings + (percent == 100 ? 0 : 256 * percent));
         }
         catch (EntryPointNotFoundException)
         {

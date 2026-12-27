@@ -1396,6 +1396,23 @@ public static class Scenarios
             TepWinUIApplication.SyncAccessibility();
         }
 
+        // a11y.text-size: likewise. What Windows does to the texts themselves is not to be seen here.
+        try
+        {
+            foreach (var (scale, says) in new[] { (1.0, "Text: large, gap 10"), (2.25, "Text: accessibility5, gap 23"), (1.0, "Text: large, gap 10") })
+            {
+                TepWinUIApplication.ReadTextScale = () => scale;
+                NativeInput.SendMessageW(WinRT.Interop.WindowNative.GetWindowHandle(ctx.Window), 0x001A, 0, 0);
+                await Task.Delay(300);
+                ctx.Expect(ctx.TextBlockWith(says) is not null, $"a11y.text-size: at {scale} the app should say '{says}' ('{ctx.Find<TextBlock>(t => t.Text.StartsWith("Text: "))?.Text}')");
+            }
+        }
+        finally
+        {
+            TepWinUIApplication.ReadTextScale = TepWinUIApplication.ReadSystemTextScale;
+            TepWinUIApplication.SyncAccessibility();
+        }
+
         // a11y.value: the value is exposed with the element and follows state.
         ctx.Expect(Peer(ctx.TextBlockWith("Volume"))?.GetItemStatus() == "50 percent",
             $"a11y.value: 'Volume' should report '50 percent', got '{Peer(ctx.TextBlockWith("Volume"))?.GetItemStatus()}'");

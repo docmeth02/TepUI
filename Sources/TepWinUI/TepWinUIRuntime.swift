@@ -119,6 +119,7 @@ public final class TepWinUISessionRegistry {
     /// Whether the main window that closed took the app with it.
     private var hasEnded = false
     private var accessibility: AccessibilitySettings = []
+    private var textSize = DynamicTypeSize.large
     let canvasTexts = HostTextMeasurer()
     fileprivate var textAnswer: String?
 
@@ -296,6 +297,7 @@ public final class TepWinUISessionRegistry {
         let backend = WinUI3Backend()
         let reconciler = Reconciler(backend: backend, environment: env)
         reconciler.setAccessibility(accessibility)
+        reconciler.setDynamicTypeSize(textSize)
         reconciler.mount(rootView())
         sessions[id] = Session(id: id, backend: backend, reconciler: reconciler, fileDialogs: fileDialogs, hostWindow: hostWindow)
         return id
@@ -471,9 +473,13 @@ public final class TepWinUISessionRegistry {
     }
 
     /// What the person has set up, for the windows there are and those to come. The host drains each one's changes.
-    func setAccessibility(_ settings: AccessibilitySettings) {
+    func setAccessibility(_ settings: AccessibilitySettings, textSize: DynamicTypeSize) {
         accessibility = settings
-        for session in sessions.values { session.reconciler.setAccessibility(settings) }
+        self.textSize = textSize
+        for session in sessions.values {
+            session.reconciler.setAccessibility(settings)
+            session.reconciler.setDynamicTypeSize(textSize)
+        }
         wakeHosts()
     }
 
@@ -627,7 +633,13 @@ public func tepui_winui_dispatch_event(
 
 @_cdecl("tepui_winui_set_accessibility")
 public func tepui_winui_set_accessibility(_ settings: Int32) {
-    _ = TepUIThread.withUIThread { TepWinUISessionRegistry.shared.setAccessibility(AccessibilitySettings(rawValue: settings)) }
+    let percent = settings >> 8
+    _ = TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.setAccessibility(
+            AccessibilitySettings(rawValue: settings & 0xFF),
+            textSize: DynamicTypeSize(textScale: percent > 0 ? Double(percent) / 100 : 1)
+        )
+    }
 }
 
 @_cdecl("tepui_winui_set_text_measurer")

@@ -355,9 +355,10 @@ struct TepWinUIBridgeTests {
     func accessibilitySettingsViaCAbi() throws {
         struct Shown: View {
             @Environment(\.accessibilityReduceMotion) private var isCalm
+            @Environment(\.dynamicTypeSize) private var size
             @State private var first: Bool?
             var body: some View {
-                Text(verbatim: "calm \(isCalm), first \(first ?? false)").onAppear { first = isCalm }
+                Text(verbatim: "calm \(isCalm), first \(first ?? false), \(size)").onAppear { first = isCalm }
             }
         }
         func drained(_ session: UInt64) throws -> String {
@@ -368,12 +369,14 @@ struct TepWinUIBridgeTests {
         let early = TepWinUISessionRegistry.shared.createSession { Shown() }
         defer { tepui_winui_set_accessibility(0) }
         defer { tepui_winui_destroy_session(early) }
-        #expect(try drained(early).contains("calm false, first false"))
-        tepui_winui_set_accessibility(2)
-        #expect(try drained(early).contains("calm true, first false"))
+        #expect(try drained(early).contains("calm false, first false, large"))
+        tepui_winui_set_accessibility(2 + 256 * 200)
+        #expect(try drained(early).contains("calm true, first false, accessibility4"))
         let late = TepWinUISessionRegistry.shared.createSession { Shown() }
         defer { tepui_winui_destroy_session(late) }
-        #expect(try drained(late).contains("calm true, first true"))
+        #expect(try drained(late).contains("calm true, first true, accessibility4"))
+        tepui_winui_set_accessibility(2)
+        #expect(try drained(late).contains("calm true, first true, large"))
     }
 
     @Test("tepui_winui_set_scene_phase updates @Environment(\\.scenePhase) and runs what follows from it")
