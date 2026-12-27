@@ -179,6 +179,30 @@ struct ViewThatFitsProposalTests {
         #expect(try isWide(row, at: 300))
     }
 
+    @Test("Large buttons take the height they have")
+    func countsButtonHeights() throws {
+        func shows(_ size: ControlSize, in height: CGFloat) throws -> String? {
+            let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
+            defer { reconciler.unmount() }
+            reconciler.mount(ViewThatFits(in: .vertical) {
+                VStack(spacing: 0) {
+                    Button("one") {}
+                    Button {} label: { Text("two").font(.subheadline) }
+                    Button {} label: { Text("three") }
+                }.controlSize(size)
+                Text("low")
+            })
+            let wrapper = try #require(backend.widgets.values.first { $0.descriptor.properties.gestureKind == "proposal" })
+            backend.layOut(wrapper.handle, size: CGSize(width: 200, height: height))
+            reconciler.flushIfNeeded()
+            return backend.widgets.values.contains { $0.descriptor.properties.text == "low" } ? "low" : "buttons"
+        }
+        // 32 to 40 each, and 40 to 48 if large.
+        #expect(try shows(.regular, in: 124) == "buttons")
+        #expect(try shows(.large, in: 116) == "low")
+        #expect(try shows(.large, in: 148) == "buttons")
+    }
+
     @Test("a link takes the room of a label that is a view")
     func countsLinkLabels() throws {
         let row = Link(destination: URL(string: "https://example.com")!) { Text("Every option of this figure") }

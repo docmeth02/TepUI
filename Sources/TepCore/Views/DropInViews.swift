@@ -1662,6 +1662,37 @@ private func _drawsNoEdges(_ props: WidgetProperties) -> Bool {
     ["plain", "borderless", "link"].contains(props.buttonStyleName ?? "")
 }
 
+/// How high the system's button is with one line of text, and its room on both sides of that together.
+private func _buttonSize(_ size: ControlSize, isView: Bool) -> (height: Double, sides: Double) {
+    #if os(Android)
+    // Material makes only those with a title lower than 40.
+    switch size {
+    case .mini: (isView ? 40 : 28, 20)
+    case .small: (isView ? 40 : 32, 24)
+    case .large: (48, 56)
+    case .extraLarge: (56, 64)
+    default: (40, 48)
+    }
+    #elseif os(Linux)
+    switch size {
+    case .mini: (20, 12)
+    case .small: (26, 16)
+    case .large: (44, 40)
+    case .extraLarge: (56, 56)
+    default: (34, 34)
+    }
+    #else
+    // Of Windows, with the border.
+    switch size {
+    case .mini: (21, 14)
+    case .small: (25, 18)
+    case .large: (40, 38)
+    case .extraLarge: (48, 50)
+    default: (32, 24)
+    }
+    #endif
+}
+
 @MainActor
 private func _estimateIdealTreeSize(
     handle: WidgetHandle,
@@ -1700,12 +1731,16 @@ private func _estimateIdealTreeSize(
             : DefaultMetricEstimator.estimateLabel(title: props.title, hasImage: props.systemImage != nil, font: props.font)
         let edges = _drawsNoEdges(props) ? 0.0 : 40.0 // 12 on each side and the arrow
         natural = LayoutSize(width: label.width + edges, height: max(edges == 0 ? 0 : 32, label.height))
-    case .button where (props.title ?? "").isEmpty && !childSizes.isEmpty:
-        let label = childSizes.map(\.width).max() ?? 0
-        let height = childSizes.map(\.height).max() ?? 0
-        natural = _drawsNoEdges(props)
-            ? LayoutSize(width: label, height: height)
-            : LayoutSize(width: max(44, label + 24), height: max(32, height))
+    case .button:
+        let isView = (props.title ?? "").isEmpty && !childSizes.isEmpty
+        natural = isView
+            ? LayoutSize(width: childSizes.map(\.width).max() ?? 0, height: childSizes.map(\.height).max() ?? 0)
+            : DefaultMetricEstimator.estimateLabel(title: props.title, hasImage: props.systemImage != nil, font: props.font)
+        if !_drawsNoEdges(props) {
+            let button = _buttonSize(props.controlSize ?? .regular, isView: isView)
+            let line = DefaultMetricEstimator.estimateLabel(title: nil, hasImage: false, font: nil).height
+            natural = LayoutSize(width: max(44, natural.width + button.sides), height: button.height + max(0, natural.height - line))
+        }
     case .link where !childSizes.isEmpty, .navigationLink where !childSizes.isEmpty:
         natural = LayoutSize(width: childSizes.map(\.width).max() ?? 0, height: childSizes.map(\.height).max() ?? 0)
     default:
