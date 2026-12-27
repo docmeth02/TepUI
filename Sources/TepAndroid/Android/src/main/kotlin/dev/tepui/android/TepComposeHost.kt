@@ -3046,20 +3046,7 @@ internal fun TepRenderNode(
                     TepRenderNode(baseChild, store, bridge)
                 }
                 if (node.isPresented && sheetChild != null && store.windowCovers.containsKey(handle)) {
-                    Dialog(
-                        onDismissRequest = {},
-                        properties = DialogProperties(
-                            dismissOnBackPress = false,
-                            dismissOnClickOutside = false,
-                            usePlatformDefaultWidth = false,
-                            decorFitsSystemWindows = false,
-                        ),
-                    ) {
-                        TepDialogBehindSystemBars()
-                        Surface(modifier = Modifier.fillMaxSize().testTag("tepui.sheet").imePadding()) {
-                            CompositionLocalProvider(LocalTepOpenSheets provides null) { TepWindowContent(sheetChild, store, bridge) }
-                        }
-                    }
+                    TepFullScreen(close = null) { TepWindowContent(sheetChild, store, bridge) }
                 } else if (node.isPresented && sheetChild != null) {
                     val detents = tepFind(sheetChild, store) { it.detentFractions.isNotEmpty() || it.detentHeights.isNotEmpty() }
                     val isLocked = tepFind(sheetChild, store) { it.interactiveDismissDisabled } != null
@@ -3085,7 +3072,7 @@ internal fun TepRenderNode(
                                     color = sheetColor ?: BottomSheetDefaults.ContainerColor,
                                     onDismiss = { bridge.onClick(handle) },
                                 ) {
-                                    CompositionLocalProvider(LocalTepInModal provides true) { TepRenderNode(sheetChild, store, bridge) }
+                                    CompositionLocalProvider(LocalTepInModal provides true, LocalTepSheetClose provides null) { TepRenderNode(sheetChild, store, bridge) }
                                 }
                             }
                             onDispose { openSheets.remove(handle) }
@@ -3111,10 +3098,18 @@ internal fun TepRenderNode(
                                     .then(detents?.detentHeights?.maxOrNull()?.let { Modifier.height(it.dp) } ?: Modifier),
                             ) {
                                 Box(modifier = Modifier.testTag("tepui.sheet").padding(16.dp)) {
-                                    CompositionLocalProvider(LocalTepInModal provides true, LocalTepOpenSheets provides null) {
+                                    CompositionLocalProvider(LocalTepInModal provides true, LocalTepSheetClose provides null, LocalTepOpenSheets provides null) {
                                         TepRenderNode(sheetChild, store, bridge)
                                     }
                                 }
+                            }
+                        }
+                    } else if (heights.isEmpty() && tepFind(sheetChild, store) { it.kind == "navigationStack" } != null) {
+                        // A page with a bar of its own is Material's full-screen dialog.
+                        val close = { bridge.onClick(handle) }.takeIf { !isLocked }
+                        TepFullScreen(close, sheetColor ?: colorScheme.surface) {
+                            CompositionLocalProvider(LocalTepInModal provides true, LocalTepSheetClose provides close) {
+                                Box(if (isLocked) Modifier else Modifier.tepImmediateEsc(handle, bridge)) { TepRenderNode(sheetChild, store, bridge) }
                             }
                         }
                     } else {
@@ -3150,7 +3145,7 @@ internal fun TepRenderNode(
                                 else -> Alignment.TopCenter
                             }
                             Box(modifier = escMod.testTag("tepui.sheet").then(heightMod), contentAlignment = alignment) {
-                                CompositionLocalProvider(LocalTepInModal provides true, LocalTepOpenSheets provides null) {
+                                CompositionLocalProvider(LocalTepInModal provides true, LocalTepSheetClose provides null, LocalTepOpenSheets provides null) {
                                     TepRenderNode(sheetChild, store, bridge)
                                 }
                             }
@@ -4852,6 +4847,28 @@ private fun TepTabSectionTitle(title: String, actions: Long?, store: TepStore, b
     }
 }
 
+/** Closes the full-screen sheet that a page is in; its bar has a button for it. */
+private val LocalTepSheetClose = compositionLocalOf<(() -> Unit)?> { null }
+
+/** A view over the whole window. Without `close`, only the app closes it. */
+@Composable
+private fun TepFullScreen(close: (() -> Unit)?, color: Color = MaterialTheme.colorScheme.surface, content: @Composable () -> Unit) {
+    Dialog(
+        onDismissRequest = { close?.invoke() },
+        properties = DialogProperties(
+            dismissOnBackPress = close != null,
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        TepDialogBehindSystemBars()
+        Surface(color = color, modifier = Modifier.fillMaxSize().testTag("tepui.sheet").imePadding()) {
+            CompositionLocalProvider(LocalTepOpenSheets provides null, LocalTepSheetClose provides null, content = content)
+        }
+    }
+}
+
 /** A title, and the menu that it and the arrow after it open. */
 @Composable
 private fun TepTitleWithMenu(menus: List<Long>, store: TepStore, bridge: TepEventBridge, title: @Composable ColumnScope.() -> Unit) {
@@ -4983,7 +5000,8 @@ private fun TepNavigationPage(
     val minimizes = node.children.firstNotNullOfOrNull { child -> tepFind(child, store, stopAt = "navigationStack") { it.bars.barMinimizes != null } }
         ?.bars?.barMinimizes
     val titleMenu = hoistedParts?.titleMenu.orEmpty()
-    val hasTopBar = !isBarHidden && (title != null || titleMenu.isNotEmpty() || backButton != null ||
+    val close = LocalTepSheetClose.current.takeIf { goBack == null && hoistedParts?.leading.isNullOrEmpty() }
+    val hasTopBar = !isBarHidden && (title != null || close != null || titleMenu.isNotEmpty() || backButton != null ||
         (hoistedParts != null && (hoistedParts.leading.isNotEmpty() || hoistedParts.principal.isNotEmpty() || hoistedParts.trailing.isNotEmpty())))
     val useDesktopPaneShell = LocalTepWindowWidthDp.current >= 840.dp && !LocalTepInModal.current
     val mergedHoisted = LocalTepHoistedToolbarHandles.current + hoistedToolbarHandles.toSet()
@@ -5122,7 +5140,7 @@ private fun TepNavigationPage(
                     }
                 }
                 val navigationIcon: @Composable () -> Unit = {
-                    val hasLeading = backButton != null || (hoistedParts != null && hoistedParts.leading.isNotEmpty())
+                    val hasLeading = backButton != null || close != null || (hoistedParts != null && hoistedParts.leading.isNotEmpty())
                     if (hasLeading) {
                         Row(
                             modifier = Modifier.padding(end = 8.dp),
@@ -5133,6 +5151,8 @@ private fun TepNavigationPage(
                                 IconButton(onClick = backButton) {
                                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                                 }
+                            } else if (close != null) {
+                                IconButton(onClick = close) { Icon(Icons.Rounded.Close, contentDescription = "Close") }
                             }
                             if (hoistedParts != null && hoistedParts.leading.isNotEmpty()) {
                                 CompositionLocalProvider(LocalTepInToolbar provides true) {

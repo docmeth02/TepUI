@@ -3448,6 +3448,31 @@ class TepComposeConformanceTest {
 
     @Test
     @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+    fun aSheetWithAPageFillsAPhoneAndItsBarClosesIt() {
+        val (store, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "sheet", "isPresented": true } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Base" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "navigationStack" } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "toolbar" } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "text", "text": "Page", "navigationTitle": "Title" } }""",
+            """{ "op": "create", "handle": 6, "widget": { "kind": "button", "title": "Cancel", "toolbarPlacement": "cancellationAction" } }""",
+            """{ "op": "setChildren", "handle": 4, "children": [5] }""",
+            """{ "op": "setChildren", "handle": 3, "children": [4] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        assertEquals(800f, composeRule.onNodeWithTag("tepui.sheet").getUnclippedBoundsInRoot().bottom.value, 1f)
+        composeRule.onNodeWithContentDescription("Close").performClick()
+        assertEquals(listOf(1L), bridge.clicks)
+        // The app's own way out takes its place.
+        store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ { "op": "setChildren", "handle": 4, "children": [5, 6] } ] }""")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Cancel").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Close").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
     fun aShortPageThatScrollsStartsUnderItsBarWithTheToolbarFromInsideIt() {
         show(
             """{ "op": "create", "handle": 1, "widget": { "kind": "navigationSplitView", "compactColumn": 1 } }""",
