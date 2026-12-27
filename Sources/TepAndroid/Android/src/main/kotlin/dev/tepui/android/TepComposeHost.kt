@@ -2794,7 +2794,12 @@ internal fun TepRenderNode(
                                 shape = if (useDesktopPaneShell) RoundedCornerShape(16.dp) else RectangleShape,
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                             ) {
-                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                val page = detail?.let { node.copy(children = listOf(it), navigationTitle = null) }
+                                if (page != null && store.nodes[detail]?.kind != "navigationStack" &&
+                                    (resolveNavigationTitle(page, store) != null || findHoistableToolbars(page.children, store).isNotEmpty())
+                                ) {
+                                    TepNavigationPage(page, null, Modifier, store, bridge, alignment = Alignment.Center)
+                                } else Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                     if (detail != null) {
                                         TepRenderNode(detail, store, bridge)
                                     }

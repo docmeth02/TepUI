@@ -103,7 +103,7 @@ If you already maintain an Android app built with Skip (or handwritten Jetpack C
 
 1. **Keep the existing Android Gradle shell and app manifest intact.**
 2. **Add `TepAndroid` (`tepui-android`) and your native Swift bridge (`libMyAppBridge.so`)** alongside existing Kotlin/Compose screens.
-3. **Host shared SwiftUI screens inside existing Compose routes** using `TepComposeHost(sessionFactory = "tepui_app_create_<feature>_session")`.
+3. **Host shared SwiftUI screens inside existing Compose routes** with `TepComposeHost(store, bridge)`, or start a screen that extends `TepActivity` and gives the name of its Swift session in `sessionFactory` (`"tepui_app_create_<feature>_session"`).
 4. **Move one feature/tab at a time** from transpiled `#if SKIP` views to your unmodified shared SwiftUI target (`MyAppUI`), deleting `#if SKIP` UI branches as each screen switches over.
 5. **Fix three common `#if` guard traps inherited from Skip codebases:**
    - Replace `#if !SKIP` around Apple-only imports (`Security`, `SwiftData`, `CryptoKit`, `AuthenticationServices`, `CoreGraphics`, `ImageIO`, `WebKit`, `StoreKit`, `OSLog`, `Network`) with `#if canImport(<Module>)` or `#if os(macOS) || os(iOS)`—under TepUI, `#if !SKIP` is `true` on Android, Windows, and Linux!
@@ -132,5 +132,5 @@ When an existing Apple app relies on UIKit or AppKit types beyond TepUI's built-
 - [`docs/GettingStarted.md`](GettingStarted.md) — Prerequisites, `Package.swift` import strategies, and platform launch setup
 - [`docs/Packaging.md`](Packaging.md) — Cross-platform packaging recipes (`tepui package`, APK/AAB, DMG, AppImage/DEB/Flatpak, Windows NSIS/ZIP)
 - [`docs/PlatformMappings.md`](PlatformMappings.md) — Control, layout, and modifier mapping matrix across Apple, Android, Windows, and Linux
-- [`docs/conformance/README.md`](conformance/README.md) — Cross-platform SwiftUI conformance suite (25 live scenarios)
+- [`docs/conformance/README.md`](conformance/README.md) — Cross-platform SwiftUI conformance suite
 - [`docs/conformance/COMPATIBILITY_MATRIX.md`](conformance/COMPATIBILITY_MATRIX.md) — What works on each platform, from checks that run in CI, with known gaps

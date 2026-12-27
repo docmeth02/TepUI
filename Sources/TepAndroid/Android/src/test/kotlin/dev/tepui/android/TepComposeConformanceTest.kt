@@ -3402,6 +3402,26 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    @Config(sdk = [34], qualifiers = "w1280dp-h800dp-mdpi")
+    fun theDetailOfAWideSplitViewHasItsTitleAndToolbarInABar() {
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "navigationSplitView" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Sidebar" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "toolbar" } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "scrollView", "scrollAxes": "vertical", "navigationTitle": "Page" } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "text", "text": "Content" } }""",
+            """{ "op": "create", "handle": 6, "widget": { "kind": "button", "title": "Add", "toolbarPlacement": "primaryAction" } }""",
+            """{ "op": "setChildren", "handle": 4, "children": [5] }""",
+            """{ "op": "setChildren", "handle": 3, "children": [4, 6] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun bounds(text: String) = composeRule.onNodeWithText(text).getUnclippedBoundsInRoot()
+        assertTrue(bounds("Page").left.value > 200f && bounds("Page").bottom <= bounds("Content").top && bounds("Add").bottom <= bounds("Content").top)
+        assertTrue("one bar for both", bounds("Add").top < bounds("Page").bottom && bounds("Page").top < bounds("Add").bottom)
+    }
+
+    @Test
     @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
     fun backInASheetLeavesAPageInItFirst() {
         val (store, bridge) = show(

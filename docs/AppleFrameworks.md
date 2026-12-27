@@ -1,6 +1,6 @@
 # Moving off Apple-only frameworks
 
-TepUI brings SwiftUI to Android, Windows and Linux. It doesn't bring MapKit, HealthKit or Firebase. This guide says what
+TepUI brings SwiftUI to Android, Windows and Linux. It doesn't bring HealthKit, CloudKit or Firebase. This guide says what
 to do about each of those when you move an existing app, and what the people using your app get on each platform.
 
 For what TepUI's own SwiftUI covers, see [What works where](conformance/COMPATIBILITY_MATRIX.md).

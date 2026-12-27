@@ -85,7 +85,7 @@ swift bundler bundle -c release --bundler windowsMSI
 | `deb` | from the system, as a dependency | the distribution release it was built on, and newer |
 | `appimage` | in the file (about 60 MB) | desktops with a C library as new as the build machine's (glibc 2.38 with the default container) |
 
-CI makes both for a new app and opens them on an Ubuntu without Swift and GTK. To do the same for a change to the packager: `Tests/LinuxPackages/test.sh arm64 <empty folder>` (or `x86_64`).
+CI makes a `.deb` and an AppImage for a new app and opens them on an Ubuntu without Swift and GTK. To do the same for a change to the packager: `Tests/LinuxPackages/test.sh arm64 <empty folder>` (or `x86_64`).
 
 **`.deb`:** the dependencies and their versions come from the libraries the build uses (`dpkg-shlibdeps`). The least are GTK 4.10 and libadwaita 1.5.
 
@@ -148,11 +148,6 @@ dotnet publish Sources/TepWinUI/WinUIHost/TepWinUI.Host/TepWinUI.Host.csproj `
 MakeAppx.exe pack /d ./dist/msix-stage /p ./dist/TepDemo_x64.msix /o
 SignTool.exe sign /fd SHA256 /a /f ./certs/MyCodeSigningCert.pfx /p "$env:CERT_PASSWORD" ./dist/TepDemo_x64.msix
 ```
-
-### 3.3 Pure-Swift WinUI 3 Single-EXE (via `swift-winrt`)
-
-When using curated `swift-winrt` projections generated via [Tools/winui-projections/generate-winrt.ps1](../Tools/winui-projections/generate-winrt.ps1), your entire Windows app compiles into a single native Swift `.exe` with **no .NET runtime**:
-- Bundle the Swift runtime DLLs + `Microsoft.WindowsAppRuntime.Bootstrap.dll` (or `WindowsAppSDKSelfContained` WinUI binaries) next to your `.exe`, or wrap the staging folder in MSIX using the same `Package.appxmanifest.template`.
 
 ---
 
