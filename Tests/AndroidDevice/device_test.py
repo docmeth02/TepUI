@@ -1762,7 +1762,8 @@ def screens_of_the_second_half():
     check("a row of fixed size shows all its texts", white[2] - white[0] > 40 and white[2] <= moves[0], (white, moves))
     low, tall = bounds(find("card 1")), bounds(find("card 3"))
     check("cards in a row of fixed height start at the same height", low[1] == tall[1], (low, tall))
-    texts = [node.get("text") for node in nodes()]
+    find("Words")
+    texts = [node.get("text") for node in latest]
     check("a bar shows icons without their words, unless there is a style", "Import" not in texts and "Add" not in texts and "Words" in texts, texts)
     tap("Import")
     tap("Paste game")

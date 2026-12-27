@@ -807,8 +807,8 @@ struct GTK4HarnessMain {
                 "boxed-list class on inset List")
 
         let inbox = r.find(s) { $0.kind == .text && $0.properties.text == "Inbox" }
-        r.check("styles.badge", inbox != nil && s.backend.liveLabelText(for: inbox!) == "Inbox (3)",
-                "inbox=\(inbox.flatMap { s.backend.liveLabelText(for: $0) } ?? "nil")")
+        r.check("styles.badge", inbox.map { s.backend.liveRowBadge(of: $0) } == "3",
+                "badge=\(inbox.map { s.backend.liveRowBadge(of: $0) } ?? "nil")")
 
         let pics = r.findAllHandles(s) { h, d in
             d.kind == .image && s.backend.liveWidgetTypeName(for: h) == "GtkPicture"

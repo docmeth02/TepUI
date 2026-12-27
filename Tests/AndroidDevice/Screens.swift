@@ -337,7 +337,7 @@ private struct BackgroundsScreen: View {
             VStack {
                 Text(verbatim: "in front")
                 List {
-                    Text(verbatim: "loud").badge(41)
+                    Text(verbatim: "loud").badge(41).badgeProminence(.increased)
                     Text(verbatim: "quiet").badge(42).badgeProminence(.decreased)
                 }
             }
