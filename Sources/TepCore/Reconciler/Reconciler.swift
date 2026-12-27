@@ -17,6 +17,8 @@ public final class Reconciler {
     var isMeasurementProbe: Bool = false
     /// Nothing is shown of what this makes: what is in a frame with both sides fixed can be left out.
     var asksOnlyForSize = false
+    /// The axes in which it asks for the ideal size, so that a custom layout is offered none.
+    var idealAxes: Axis.Set = []
 
     private var nextNodeID: UInt64 = 1
     private var nodesByID: [UInt64: ViewNode] = [:]
