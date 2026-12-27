@@ -5,6 +5,7 @@ struct PlotWindow: View {
     let number: Int
     @Binding var seeds: Int
     @State private var rakings = 0
+    @State private var planted = "nothing"
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.dismiss) private var dismiss
@@ -19,6 +20,9 @@ struct PlotWindow: View {
             }
             if number > 1 { Button("Clear 1 from \(number)") { dismissWindow(id: "plot", value: 1) } }
             Button("Leave \(number)") { dismiss() }
+            Text("bulb \(number)").frame(width: 120, height: 40).draggable("bulb \(number)")
+            Text("in \(number): \(planted)").frame(width: 240, height: 60)
+                .dropDestination(for: String.self) { words, _ in planted = words.joined(); return true }
         }
     }
 }

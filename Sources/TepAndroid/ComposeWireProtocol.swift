@@ -369,6 +369,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let blurRadius: Double?
     public let glassEffect: Bool?
     public let columnVisibility: String?
+    public let removesSidebarToggle: Bool?
     public let compactColumn: Int?
     public let sidebarWidth: Double?
     public let stackSizedBy: String?
@@ -676,6 +677,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.blurRadius = p.blurRadius
         self.glassEffect = p.glassEffect
         self.columnVisibility = p.columnVisibility
+        self.removesSidebarToggle = p.removesSidebarToggle
         self.compactColumn = p.compactColumn
         self.sidebarWidth = p.sidebarWidth
         self.stackSizedBy = p.stackSizedBy

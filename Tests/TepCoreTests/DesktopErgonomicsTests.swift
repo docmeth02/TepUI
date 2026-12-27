@@ -28,6 +28,33 @@ struct DesktopErgonomicsTests {
         }
     }
 
+    @Test("A host's button shows and hides the sidebar, unless the sidebar removes it")
+    func sidebarToggle() throws {
+        struct Split: View {
+            let removes: Bool
+            var body: some View {
+                NavigationSplitView {
+                    if removes { Text("Plants").toolbar(removing: .sidebarToggle) } else { Text("Plants") }
+                } detail: { Text("Detail") }
+            }
+        }
+        for removes in [false, true] {
+            let backend = MockBackend(autoFlush: true)
+            let reconciler = Reconciler(backend: backend)
+            reconciler.mount(Split(removes: removes))
+            func split() throws -> MockBackend.WidgetRecord {
+                try #require(backend.widgets.values.first { $0.descriptor.kind == .navigationSplitView })
+            }
+            func showsSidebar() -> Bool { backend.widgets.values.contains { $0.descriptor.properties.text == "Plants" } }
+            #expect(try split().descriptor.properties.removesSidebarToggle == (removes ? true : nil))
+            backend.setToggle(try split().handle, isOn: false)
+            #expect(!showsSidebar())
+            #expect(try split().descriptor.properties.removesSidebarToggle == (removes ? true : nil))
+            backend.setToggle(try split().handle, isOn: true)
+            #expect(showsSidebar())
+        }
+    }
+
     @Test("3-column NavigationSplitView mounts sidebar, content, and detail respecting columnVisibility")
     func threeColumnSplitViewAndVisibility() {
         let backend = MockBackend()

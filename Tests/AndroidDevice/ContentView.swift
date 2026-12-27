@@ -67,7 +67,7 @@ public struct ContentView: View {
                     Text(verbatim: "saved \(scene) \(setting) \(group) \(UserDefaults.standard.integer(forKey: "direct")) \(UserDefaults(suiteName: "other.device.test")?.integer(forKey: "direct") ?? -1)")
                     Text(verbatim: "scheme \(scheme == .dark ? "dark" : "light")")
                     Text(verbatim: "task \(task)")
-                    Text(verbatim: "phases\(phases)")
+                    Text(verbatim: "phases\(phases)").lineLimit(1) // or it pushes the buttons off a small screen
                     Text(verbatim: "switch \(isOn)")
                     Button("Tap") {
                         taps += 1

@@ -641,6 +641,7 @@ private struct GardenApp: App {
 private struct GardenView: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
+    @State private var hidesMenus = false
 
     var body: some View {
         NavigationView {
@@ -651,10 +652,12 @@ private struct GardenView: View {
                 SettingsLink { Text("Preferences") }
                 Button("Open bed") { openWindow(value: 4) }
                 Button("Freeze") { Garden.shared.isFreezing = true }
+                Button("Menus") { hidesMenus.toggle() }
                 NavigationLink("Beds", destination: Text("four beds"))
             }
             Text("the second column")
         }
+        .toolbar(hidesMenus ? .hidden : .automatic, for: .windowToolbar)
     }
 }
 

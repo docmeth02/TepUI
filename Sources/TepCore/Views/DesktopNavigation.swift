@@ -65,6 +65,8 @@ public final class TepSidebarController {
     var visibilityBinding: Binding<NavigationSplitViewVisibility>?
     var hasMiddleColumn = false
     var hasMounted = false
+    /// `.toolbar(removing: .sidebarToggle)` is in the sidebar, or was when it last showed.
+    var removesToggle = false
     var compactBinding: Binding<NavigationSplitViewColumn>?
     private var compactState = NavigationSplitViewColumn.sidebar
     var clearSelection: [NavigationSplitViewColumn: @MainActor () -> Void] = [:]
@@ -316,6 +318,7 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
         controller.hasMiddleColumn = hasMiddleColumn
         defer { controller.hasMounted = true }
         let goBack: @MainActor () -> Void = { [weak controller] in controller?.goBack() }
+        let showSidebarColumn: @MainActor (Bool) -> Void = { [weak controller] in controller?.setVisibility($0 ? .all : .detailOnly) }
         TepSidebarRegistry.shared.register(controller)
 
         let visibility = controller.currentVisibility
@@ -325,13 +328,16 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
             props.sidebarWidth = width
         }
         modifiers.applying(to: &props, environment: environment)
+        let removesToggle = props.removesSidebarToggle == true
+        if removesToggle || controller.removesToggle { props.removesSidebarToggle = true }
         // A new one comes before its columns. Later there is one update, when what depends on them is known: with one
         // here too, both would differ from the one before, and hosts would get two though nothing has changed.
         if node.widgetHandle == nil {
             _ = reconciler.upsertWidget(
                 on: node,
                 descriptor: WidgetDescriptor(kind: .navigationSplitView, properties: props),
-                action: goBack
+                action: goBack,
+                boolChanged: showSidebarColumn
             )
         }
 
@@ -374,9 +380,11 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
                 parent: node
             )
             children.append(sidebarNode)
-            if props.sidebarWidth == nil, let childWidth = Self.firstSidebarWidth(in: sidebarNode) {
+            if props.sidebarWidth == nil, let childWidth = Self.first(\.sidebarWidth, in: sidebarNode) {
                 props.sidebarWidth = childWidth
             }
+            controller.removesToggle = Self.first(\.removesSidebarToggle, in: sidebarNode) == true
+            props.removesSidebarToggle = removesToggle || controller.removesToggle ? true : nil
         }
 
         if showContent {
@@ -390,7 +398,7 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
                 parent: node
             )
             children.append(contentNode)
-            props.contentColumnWidth = Self.firstSidebarWidth(in: contentNode)
+            props.contentColumnWidth = Self.first(\.sidebarWidth, in: contentNode)
         }
 
         let shown = (showSidebar ? [NavigationSplitViewColumn.sidebar] : []) + (showContent ? [.content] : []) + [.detail]
@@ -401,7 +409,8 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .navigationSplitView, properties: props),
-            action: goBack
+            action: goBack,
+            boolChanged: showSidebarColumn
         )
 
         let detailID = node.identity.appending(.slot(2))
@@ -429,14 +438,10 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
         }
     }
 
-    private static func firstSidebarWidth(in node: ViewNode) -> Double? {
-        if let w = node.lastDescriptor?.properties.sidebarWidth {
-            return w
-        }
+    private static func first<Value>(_ property: KeyPath<WidgetProperties, Value?>, in node: ViewNode) -> Value? {
+        if let value = node.lastDescriptor?.properties[keyPath: property] { return value }
         for child in node.children {
-            if let w = firstSidebarWidth(in: child) {
-                return w
-            }
+            if let value = first(property, in: child) { return value }
         }
         return nil
     }

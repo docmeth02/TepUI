@@ -11,6 +11,13 @@ if [ ! -d "$ANDROID_HOME/$(tr ';' / <<<"$IMAGE")" ] || [ ! -x "$ANDROID_HOME/emu
     (yes || true) | "$TOOLS/sdkmanager" --install emulator platform-tools "$IMAGE" >/dev/null
 fi
 echo no | "$TOOLS/avdmanager" create avd --name tepui --package "$IMAGE" --device pixel_5 --path "$ANDROID_AVD_HOME/tepui.avd" >/dev/null
+if [[ $IMAGE == *desktop* ]]; then  # A large screen and a keyboard, in place of the phone's.
+    CONFIG="$ANDROID_AVD_HOME/tepui.avd/config.ini"
+    grep -vE '^(hw\.(lcd|keyboard|mainKeys|initialOrientation|device)|skin|showDeviceFrame|disk\.dataPartition)' "$CONFIG" >"$CONFIG.new"
+    printf '%s\n' hw.lcd.width=1920 hw.lcd.height=1200 hw.lcd.density=160 hw.keyboard=yes hw.keyboard.lid=yes \
+        hw.keyboard.charmap=qwerty2 hw.initialOrientation=landscape >>"$CONFIG.new"
+    mv "$CONFIG.new" "$CONFIG"
+fi
 PORT=${PORT:-5580}
 export ANDROID_SERIAL=emulator-$PORT
 launch() {

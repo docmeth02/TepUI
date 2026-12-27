@@ -381,6 +381,15 @@ class TepStore {
 
     /** The views with `.toolbar(.hidden, for: .windowToolbar)`. */
     internal val menuBarHiders = mutableStateMapOf<Long, Unit>()
+
+    /** The split views, and views in them, with `.toolbar(removing: .sidebarToggle)`. */
+    internal val sidebarToggleRemovers = mutableStateMapOf<Long, Unit>()
+
+    private fun noteBars(handle: Long, payload: JSONObject) {
+        for ((name, views) in listOf("hidesWindowToolbar" to menuBarHiders, "removesSidebarToggle" to sidebarToggleRemovers)) {
+            if (payload.optBoolean(name)) views[handle] = Unit else views.remove(handle)
+        }
+    }
     var rootHandle by mutableStateOf<Long?>(null)
     /** Whether Swift took the key press that was last sent. */
     internal var keyWasHandled = false
@@ -479,14 +488,14 @@ class TepStore {
                     val handle = item.getLong("handle")
                     val payload = item.getJSONObject("widget")
                     nodes[handle] = parseWidget(handle, payload, existingChildren = emptyList())
-                    if (payload.optBoolean("hidesWindowToolbar")) menuBarHiders[handle] = Unit
+                    noteBars(handle, payload)
                     lastBatchAnimationName?.let { createdWith[handle] = it }
                 }
                 "update" -> {
                     val handle = item.getLong("handle")
                     val payload = item.getJSONObject("widget")
                     val previous = nodes[handle]
-                    if (payload.optBoolean("hidesWindowToolbar")) menuBarHiders[handle] = Unit else menuBarHiders.remove(handle)
+                    noteBars(handle, payload)
                     val next = parseWidget(handle, payload, existingChildren = previous?.children ?: emptyList())
                     nodes[handle] = next.copy(
                         scrollRequest = previous?.scrollRequest,
@@ -498,6 +507,7 @@ class TepStore {
                     val handle = item.getLong("handle")
                     nodes.remove(handle)
                     menuBarHiders.remove(handle)
+                    sidebarToggleRemovers.remove(handle)
                     keptStates.remove(handle)
                     createdWith.remove(handle)
                 }

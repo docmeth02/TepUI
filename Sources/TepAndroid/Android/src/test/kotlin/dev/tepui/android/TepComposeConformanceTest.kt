@@ -3613,6 +3613,49 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    @Config(sdk = [34], qualifiers = "w860dp-h800dp-mdpi")
+    fun aHiddenSidebarHasAButton() {
+        val split = """"kind": "navigationSplitView", "columnVisibility": """
+        val (store, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { $split "detailOnly" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Detail" } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        composeRule.onNodeWithContentDescription("Show Sidebar").performClick()
+        assertEquals(listOf(1L to true), bridge.boolChanges)
+        fun update(properties: String, vararg more: String) {
+            val changes = listOf("""{ "op": "update", "handle": 1, "widget": { $split $properties } }""", *more).joinToString()
+            store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ $changes ] }""")
+            composeRule.waitForIdle()
+        }
+        update(
+            """"all"""", """{ "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Plants" } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [3, 2] }""",
+        )
+        composeRule.onNodeWithContentDescription("Hide Sidebar").performClick()
+        assertEquals(1L to false, bridge.boolChanges.last())
+        update(""""all", "removesSidebarToggle": true""")
+        composeRule.onNodeWithContentDescription("Hide Sidebar").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w860dp-h800dp-mdpi")
+    fun theSidebarButtonIsInTheRowOfTheWindowsTabs() {
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "group", "gestureKind": "windowTabs", "windowTabs": { "tabs": [ { "key": "k1", "title": "Alpha", "isClosable": false } ], "selected": "k1", "canAdd": false, "canMove": false } } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "navigationSplitView", "columnVisibility": "detailOnly" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Detail" } }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        val button = composeRule.onNodeWithContentDescription("Show Sidebar").getUnclippedBoundsInRoot()
+        val tab = composeRule.onNodeWithText("Alpha").getUnclippedBoundsInRoot()
+        assertTrue("$button, $tab", button.right <= tab.left && button.top < tab.bottom && tab.top < button.bottom)
+    }
+
+    @Test
     fun windowTabsRendersMaterialTabsAndForwardsSelectCloseAdd() {
         val (_, bridge) = show(
             """{ "op": "create", "handle": 1, "widget": { "kind": "group", "gestureKind": "windowTabs", "windowTabs": { "tabs": [ { "key": "k1", "title": "Alpha", "isClosable": false }, { "key": "k2", "title": "Beta", "isClosable": true } ], "selected": "k1", "canAdd": true, "canMove": true } } }""",

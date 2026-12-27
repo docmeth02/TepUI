@@ -2647,6 +2647,20 @@ internal fun TepRenderNode(
                 }
             }
             if (isExpandedWidth) {
+                val hasToggle = !store.sidebarToggleRemovers.containsKey(handle)
+                val toggle: (@Composable () -> Unit)? = remember(handle, hasToggle, isDetailOnly) {
+                    if (!hasToggle) null else ({
+                        IconButton(onClick = { bridge.onBoolChanged(handle, isDetailOnly) }) {
+                            Icon(Icons.Rounded.Menu, contentDescription = if (isDetailOnly) "Show Sidebar" else "Hide Sidebar")
+                        }
+                    })
+                }
+                val tabRowStart = LocalTepTabRowStart.current
+                if (tabRowStart != null) {
+                    SideEffect { tabRowStart.value = toggle }
+                    DisposableEffect(tabRowStart) { onDispose { tabRowStart.value = null } }
+                }
+                val ownToggle = toggle.takeIf { tabRowStart == null }
                 val defaultSidebarWidth = if (isThreeColumn && maxWidth < 900.dp) 210.dp else 250.dp
                 val sidebarWidth = node.sidebarWidthDp?.takeIf { it > 0f }?.dp ?: defaultSidebarWidth
                 val middleWidth = if (maxWidth >= 1000.dp) 280.dp else 230.dp
@@ -2662,7 +2676,8 @@ internal fun TepRenderNode(
                             .fillMaxSize()
                             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Bottom)),
                     ) {
-                        if (splitLeadingActions.isNotEmpty() || splitTrailingActions.isNotEmpty()) {
+                        val hasTopRow = splitLeadingActions.isNotEmpty() || splitTrailingActions.isNotEmpty()
+                        if (hasTopRow || (ownToggle != null && isDetailOnly)) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -2670,6 +2685,7 @@ internal fun TepRenderNode(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
+                                ownToggle?.invoke()
                                 CompositionLocalProvider(LocalTepInToolbar provides true) {
                                     splitLeadingActions.forEachKeyed { TepRenderNode(it, store, bridge) }
                                 }
@@ -2706,13 +2722,16 @@ internal fun TepRenderNode(
                                     modifier = Modifier.width(sidebarWidth).fillMaxHeight(),
                                 ) {
                                     Column(modifier = Modifier.fillMaxSize()) {
-                                        if (splitLeadingActions.isEmpty() && splitTrailingActions.isEmpty()) {
-                                            sidebarTitle?.let { title ->
-                                                Text(
-                                                    text = title,
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                                )
+                                        if (!hasTopRow) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                ownToggle?.invoke()
+                                                sidebarTitle?.let { title ->
+                                                    Text(
+                                                        text = title,
+                                                        style = MaterialTheme.typography.titleMedium,
+                                                        modifier = Modifier.padding(horizontal = if (ownToggle == null) 16.dp else 4.dp, vertical = 12.dp),
+                                                    )
+                                                }
                                             }
                                         }
                                         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -4275,8 +4294,10 @@ private fun TepWindowTabsHost(
         }
     }
 
+    val rowStart = remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
+    val hasRow = tabs.isNotEmpty() || windowTabs.canAdd
     Column(modifier = modifier.fillMaxSize().then(keyShortcutModifier)) {
-        if (tabs.isNotEmpty() || windowTabs.canAdd) {
+        if (hasRow) {
             Surface(
                 color = colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
@@ -4289,6 +4310,7 @@ private fun TepWindowTabsHost(
                             .padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        rowStart.value?.invoke()
                         tabs.forEachIndexed { index, tab -> key(tab.key) {
                             val isSelected = tab.key == windowTabs.selected
                             val move = { to: Int -> bridge.onTextChanged(handle, "move ${tab.key} $to") }
@@ -4407,14 +4429,16 @@ private fun TepWindowTabsHost(
             }
         }
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            if (content.size <= 1) {
-                content.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
-            } else {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
-                ) {
+            CompositionLocalProvider(LocalTepTabRowStart provides rowStart.takeIf { hasRow }) {
+                if (content.size <= 1) {
                     content.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
+                    ) {
+                        content.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
+                    }
                 }
             }
         }
@@ -4722,6 +4746,9 @@ private fun Modifier.tepImmediateEsc(
 
 /** Leaves a column of a split view for the one before it, for a stack in that column. */
 private val LocalTepColumnBack = compositionLocalOf<(() -> Unit)?> { null }
+
+/** The start of the window's row of tabs, where there is one: a split view puts its sidebar button there. */
+private val LocalTepTabRowStart = compositionLocalOf<MutableState<(@Composable () -> Unit)?>?> { null }
 
 /** The title above some tabs of a sidebar, with the buttons of their section. A blank one is only a gap. */
 @Composable
