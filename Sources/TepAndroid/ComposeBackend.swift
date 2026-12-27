@@ -411,9 +411,12 @@ public final class ComposeBackend: TepBackend {
         actions[handle]?()
     }
 
+    /// While one is on, clicks are its actions, not touches.
+    var hasScreenReader = false
+
     /// Compose cannot pass touches through a control, so the control does nothing with them.
     private func isTouchable(_ handle: WidgetHandle) -> Bool {
-        liveWidgets[handle]?.properties.allowsHitTesting != false
+        hasScreenReader || liveWidgets[handle]?.properties.allowsHitTesting != false
     }
 
     public func dispatchBoolChange(handle: WidgetHandle, isOn: Bool) {

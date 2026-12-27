@@ -1392,6 +1392,13 @@ def screens_of_the_second_half():
     tap("Perform")
     expect("and what a button leaves on that loop runs", "Performed")
 
+    show("children", "picked nothing")
+    check("accessibilityChildren of a view with a menu are found", all(find(f"cell {cell}") is not None for cell in range(4)))
+    left, top, _, bottom = bounds(find("cell 1"))
+    shell(f"input swipe {left + 9} {(top + bottom) // 2} {left + 9} {(top + bottom) // 2} 900")
+    tap("Pick it")
+    expect("and touches go through them to that view", "picked it")
+
     show("schemes", "Schemes")
     find("the window")
     dark = lambda name: max(Picture().color(name, 0.5, 0.5)) < 90

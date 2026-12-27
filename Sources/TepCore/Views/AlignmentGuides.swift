@@ -84,13 +84,14 @@ public extension View {
         }
     }
 
-    /// Screen readers find `children`, which lie unseen behind this view, beside it.
+    /// Screen readers find `children`, which lie unseen in front of this view, as they skip what is behind a view that can
+    /// do something. Touches go through them.
     nonisolated func accessibilityChildren<V: View>(@ViewBuilder children: () -> V) -> some View {
         nonisolated(unsafe) let children = children(), content = self
         return _DeferredView {
-            ZStack(alignment: .center, sizedBy: "last") {
-                ZStack { children }.opacity(0.01)
+            ZStack(alignment: .center, sizedBy: "first") {
                 content
+                ZStack { children }.opacity(0.01).allowsHitTesting(false)
             }
         }
     }

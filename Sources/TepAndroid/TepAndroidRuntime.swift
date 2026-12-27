@@ -370,6 +370,7 @@ public final class TepAndroidSessionRegistry {
     public func setAccessibilityJSON(sessionID: UInt64, _ settings: AccessibilitySettings) -> String? {
         guard let session = sessions[sessionID] else { return nil }
         TepUIThread.drainMainQueue()
+        session.backend.hasScreenReader = settings.contains(.screenReader)
         session.reconciler.setAccessibility(settings)
         guard let data = try? session.backend.drainEncodedBatchJSON() else { return nil }
         return String(data: data, encoding: .utf8)
