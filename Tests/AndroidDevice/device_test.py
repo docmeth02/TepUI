@@ -1797,7 +1797,7 @@ def screens_of_the_second_half():
     height = int(re.findall(r"\d+x(\d+)", shell("wm size"))[-1])
     check("it has its lowest height at first", height * 0.6 < panel[1], panel)
     x = panel[0]
-    shell(f"input swipe {x} {panel[1]} {x} {height // 2} 600")
+    shell(f"input swipe {x} {panel[1]} {x} {height * 57 // 100} 600")
     time.sleep(1)
     tap("Draw")
     expect("also at the next height", "strokes 2, picks 1")
