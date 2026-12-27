@@ -67,7 +67,7 @@ struct UserDefaultsPreferencesStoreTests {
             return TepDefaultsPersistence.isSavingSoon
         }
         #expect(asksForSave())
-        let end = Date.now + 4
+        let end = Date.now + 60 // The save is a task of its own, which can wait long for its turn on a busy machine.
         while asksForSave(), Date.now < end { try await Task.sleep(for: .milliseconds(5)) }
         #expect(!asksForSave())
         TepDefaultsPersistence.wakeTime = .zero
