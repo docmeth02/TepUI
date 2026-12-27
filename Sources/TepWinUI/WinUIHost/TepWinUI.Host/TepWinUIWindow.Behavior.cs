@@ -2,7 +2,6 @@ using System.Runtime.InteropServices;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using TepWinUI.Core;
@@ -29,16 +28,16 @@ public sealed partial class TepWinUIWindow
         void OnGotFocus(object sender, RoutedEventArgs e)
         {
             // Not Programmatic: WinUI makes that Keyboard again unless a pointer was used last.
-            if (e.OriginalSource is Control { FocusState: FocusState.Keyboard, UseSystemFocusVisuals: true } control)
+            if (e.OriginalSource is UIElement { FocusState: FocusState.Keyboard, UseSystemFocusVisuals: true } first)
             {
-                control.Focus(FocusState.Pointer);
+                first.Focus(FocusState.Pointer);
             }
         }
         void OnKey(object sender, KeyRoutedEventArgs e)
         {
             if (e.Key is VirtualKey.Shift or VirtualKey.Control or VirtualKey.Menu or VirtualKey.LeftWindows or VirtualKey.RightWindows) return;
             Stop();
-            if (FocusManager.GetFocusedElement(content.XamlRoot) is Control { FocusState: FocusState.Pointer } control) control.Focus(FocusState.Keyboard);
+            if (FocusManager.GetFocusedElement(content.XamlRoot) is UIElement { FocusState: FocusState.Pointer } first) first.Focus(FocusState.Keyboard);
         }
         void Stop()
         {

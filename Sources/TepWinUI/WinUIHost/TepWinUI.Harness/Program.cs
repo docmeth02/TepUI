@@ -199,7 +199,7 @@ public sealed class HarnessApp : TepWinUIApplication
             Log($"on screen within {_sinceActivated.ElapsedMilliseconds} ms of activation");
             ctx.Expect(!IsCloaked(_window!) && _window is not TepWinUIWindow { WasShownUndrawn: true }, "scenes.first-frame: the window should be on the screen once its content is drawn");
             await CaptureAsync(root, "initial");
-            var focused = FocusManager.GetFocusedElement(root.XamlRoot) as Control;
+            var focused = FocusManager.GetFocusedElement(root.XamlRoot) as UIElement;
             ctx.Expect(focused is not { FocusState: FocusState.Keyboard, UseSystemFocusVisuals: true }, $"scenes.first-focus: a new window shouldn't show the keyboard's focus frame (on {focused?.GetType().Name})");
             await scenario.Check(ctx);
             if (_isClosed) _window = null; // The scenario was about closing it.

@@ -3481,7 +3481,7 @@ public static class Scenarios
             await Task.Delay(700);
         }
         static bool ShowsFocusFrame(Window window) =>
-            Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(window.Content.XamlRoot) is Control { FocusState: FocusState.Keyboard, UseSystemFocusVisuals: true };
+            Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(window.Content.XamlRoot) is UIElement { FocusState: FocusState.Keyboard, UseSystemFocusVisuals: true };
         var scale = ctx.Root.XamlRoot.RasterizationScale;
         var work = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(ctx.Window.AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest).WorkArea;
 
@@ -3490,7 +3490,7 @@ public static class Scenarios
         await ctx.PressKeyAsync(Windows.System.VirtualKey.F24);
         var second = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(ctx.Root.XamlRoot);
         ctx.Expect(ShowsFocusFrame(ctx.Window) && first == second,
-            $"scenes.first-focus: the frame should show from the first key on, around the control that had the focus ({first} and then {second}, {(second as Control)?.FocusState})");
+            $"scenes.first-focus: the frame should show from the first key on, around the control that had the focus ({first} and then {second}, {(second as UIElement)?.FocusState})");
 
         // scenes.window-limits
         var usual = TepWindows.Style(main);
