@@ -1415,6 +1415,22 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun aColorThatTellsItsSizeFillsItsStack() {
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "zStack", "width": 200.0, "height": 150.0 } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "group", "gestureKind": "geometry" } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "color" } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "text", "text": "Card" } }""",
+            """{ "op": "setChildren", "handle": 3, "children": [4] }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3, 5] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        assertEquals(Triple(3L, 200.0, 150.0), bridge.sizeChanges.last { it.first == 3L })
+    }
+
+    @Test
     fun aFixedFrameLargerThanItsStackSticksOut() {
         val (_, _) = show(
             """{ "op": "create", "handle": 1, "widget": { "kind": "vStack" } }""",

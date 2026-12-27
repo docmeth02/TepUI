@@ -3876,22 +3876,23 @@ private fun TepZStackNode(
     } else {
         val greedyKinds = setOf("color", "linearGradient", "radialGradient", "shape", "canvas")
         val hasGreedyContainerSize = node.widthDp != null || node.heightDp != null || node.fillMaxWidth || node.fillMaxHeight
-        val hasNonGreedyChild = node.children.any { id ->
-            val child = store.nodes[id]
-            child?.kind !in greedyKinds || child?.widthDp != null || child?.heightDp != null
+        fun isGreedy(id: Long): Boolean {
+            val child = store.nodes[id] ?: return false
+            if (child.widthDp != null || child.heightDp != null) return false
+            // What only tells the size of a view is as large as that.
+            if (child.kind == "group" && child.gestureKind == "geometry" && !child.measuresIdealHeight) {
+                return child.children.singleOrNull()?.let(::isGreedy) == true
+            }
+            return child.kind in greedyKinds
         }
+        val hasNonGreedyChild = node.children.any { !isGreedy(it) }
         Box(
             modifier = zModifier,
             contentAlignment = zAlignment,
             propagateMinConstraints = node.children.all { tepFillsBoth(it, store) },
         ) {
             node.children.forEachKeyed { child ->
-                val childNode = store.nodes[child]
-                val shouldMatchParent = (hasGreedyContainerSize || hasNonGreedyChild) &&
-                    childNode?.kind in greedyKinds &&
-                    childNode?.widthDp == null &&
-                    childNode?.heightDp == null
-                if (shouldMatchParent) {
+                if ((hasGreedyContainerSize || hasNonGreedyChild) && isGreedy(child)) {
                     Box(
                         modifier = Modifier.matchParentSize(),
                         propagateMinConstraints = true,
