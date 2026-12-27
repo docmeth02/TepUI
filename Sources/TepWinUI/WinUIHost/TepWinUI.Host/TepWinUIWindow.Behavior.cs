@@ -6,12 +6,47 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using TepWinUI.Core;
 using Windows.Foundation;
+using VirtualKey = Windows.System.VirtualKey;
 
 namespace TepWinUI.Host;
 
 /// <summary>What the window's scene and the views in it say about the window.</summary>
 public sealed partial class TepWinUIWindow
 {
+    /// <summary>
+    /// WinUI focuses the first control of a new window as if someone had come to it with the keyboard, with the
+    /// thick frame. The focus stays there, and the frame shows from the first key on.
+    /// </summary>
+    private static void HideFocusFrameUntilUsed(UIElement content)
+    {
+        PointerEventHandler? press = null;
+        press = (_, _) => Stop();
+        content.PreviewKeyDown += OnKey;
+        content.AddHandler(UIElement.PointerPressedEvent, press, handledEventsToo: true);
+        content.GotFocus += OnGotFocus;
+
+        void OnGotFocus(object sender, RoutedEventArgs e)
+        {
+            // Not Programmatic: WinUI makes that Keyboard again unless a pointer was used last.
+            if (e.OriginalSource is UIElement { FocusState: FocusState.Keyboard, UseSystemFocusVisuals: true } first)
+            {
+                first.Focus(FocusState.Pointer);
+            }
+        }
+        void OnKey(object sender, KeyRoutedEventArgs e)
+        {
+            if (e.Key is VirtualKey.Shift or VirtualKey.Control or VirtualKey.Menu or VirtualKey.LeftWindows or VirtualKey.RightWindows) return;
+            Stop();
+            if (FocusManager.GetFocusedElement(content.XamlRoot) is UIElement { FocusState: FocusState.Pointer } first) first.Focus(FocusState.Keyboard);
+        }
+        void Stop()
+        {
+            content.PreviewKeyDown -= OnKey;
+            content.RemoveHandler(UIElement.PointerPressedEvent, press);
+            content.GotFocus -= OnGotFocus;
+        }
+    }
+
     private TepWinUIWindowState _state = new();
     private readonly List<TepWinUIWindow> _owned = new();
     private TepWinUIWindow? _owner;

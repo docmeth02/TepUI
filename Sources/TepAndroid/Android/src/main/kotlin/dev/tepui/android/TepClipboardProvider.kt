@@ -14,6 +14,12 @@ import java.util.UUID
  * only; `tepui_clipboard_paths.xml` names the one folder there is to read from.
  */
 class TepClipboardProvider : FileProvider() {
+    /** Runs before any activity, on the only thread of the app that does something yet. */
+    override fun onCreate(): Boolean {
+        context?.let(TepJniBridge::configureEnvironment)
+        return super.onCreate()
+    }
+
     companion object {
         private fun authority(context: Context) = "${context.packageName}.tepui.clipboard"
 

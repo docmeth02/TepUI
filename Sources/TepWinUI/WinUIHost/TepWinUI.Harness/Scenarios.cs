@@ -3471,6 +3471,8 @@ public static class Scenarios
             await Task.Delay(700);
             var window = Named(title);
             ctx.Expect(window != 0, $"scenes.windows: '{button}' should open '{title}'");
+            if (TepWinUIApplication.OpenWindows.FirstOrDefault(w => WinRT.Interop.WindowNative.GetWindowHandle(w) == window) is { } opened)
+                ctx.Expect(!ShowsFocusFrame(opened), $"scenes.first-focus: '{title}' shouldn't open with the keyboard's focus frame");
             return window;
         }
         async Task PressCloseAsync(nint window)
@@ -3478,8 +3480,17 @@ public static class Scenarios
             PostMessageW(window, 0x0112, 0xF060, 0);
             await Task.Delay(700);
         }
+        static bool ShowsFocusFrame(Window window) =>
+            Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(window.Content.XamlRoot) is UIElement { FocusState: FocusState.Keyboard, UseSystemFocusVisuals: true };
         var scale = ctx.Root.XamlRoot.RasterizationScale;
         var work = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(ctx.Window.AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest).WorkArea;
+
+        // scenes.first-focus: a key that does nothing here
+        var first = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(ctx.Root.XamlRoot);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.F24);
+        var second = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(ctx.Root.XamlRoot);
+        ctx.Expect(ShowsFocusFrame(ctx.Window) && first == second,
+            $"scenes.first-focus: the frame should show from the first key on, around the control that had the focus ({first} and then {second}, {(second as UIElement)?.FocusState})");
 
         // scenes.window-limits
         var usual = TepWindows.Style(main);

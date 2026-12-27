@@ -250,11 +250,20 @@ public sealed partial class TepWinUIRenderer
             standIn.Unloaded += (_, _) => { if (_standIns.Remove((layer, standIn))) layer.Children.Remove(standIn); };
         }
 
+        /// <summary>Opened comes when the file is read, and on a slow machine its pixels are drawn a frame later or more.</summary>
         public void RemoveStandIns()
         {
-            var all = _standIns.ToList();
-            _standIns.Clear();
-            all.ForEach(s => s.Layer.Children.Remove(s.Image));
+            if (_standIns.Count == 0) return;
+            var frames = 0;
+            CompositionTarget.Rendering += AfterFrame;
+            void AfterFrame(object? sender, object e)
+            {
+                if (++frames < 4) return;
+                CompositionTarget.Rendering -= AfterFrame;
+                var all = _standIns.ToList();
+                _standIns.Clear();
+                all.ForEach(s => s.Layer.Children.Remove(s.Image));
+            }
         }
 
         public Image Show(Size laidOut)

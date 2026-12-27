@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -198,6 +199,8 @@ public sealed class HarnessApp : TepWinUIApplication
             Log($"on screen within {_sinceActivated.ElapsedMilliseconds} ms of activation");
             ctx.Expect(!IsCloaked(_window!) && _window is not TepWinUIWindow { WasShownUndrawn: true }, "scenes.first-frame: the window should be on the screen once its content is drawn");
             await CaptureAsync(root, "initial");
+            var focused = FocusManager.GetFocusedElement(root.XamlRoot) as UIElement;
+            ctx.Expect(focused is not { FocusState: FocusState.Keyboard, UseSystemFocusVisuals: true }, $"scenes.first-focus: a new window shouldn't show the keyboard's focus frame (on {focused?.GetType().Name})");
             await scenario.Check(ctx);
             if (_isClosed) _window = null; // The scenario was about closing it.
             foreach (var row in (_window?.Renderer.RowsLeftBehind() ?? []).Take(5)) ctx.Expect(false, $"rows: an update did not reach {row}");
