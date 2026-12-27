@@ -54,7 +54,7 @@ internal sealed class TepListRow : Grid
                     e.Handled = true;
                     break;
                 case VirtualKey.Up or VirtualKey.Down:
-                    e.Handled = GoToNext(e.Key == VirtualKey.Up ? FocusNavigationDirection.Up : FocusNavigationDirection.Down);
+                    e.Handled = WentOn?.Invoke(e.Key == VirtualKey.Down, IsDown(VirtualKey.Control), IsDown(VirtualKey.Shift)) == true;
                     break;
                 case VirtualKey.A when IsDown(VirtualKey.Control) && !IsDown(VirtualKey.Shift) && !IsDown(VirtualKey.Menu):
                     e.Handled = AllChosen?.Invoke() == true;
@@ -71,6 +71,12 @@ internal sealed class TepListRow : Grid
 
     /// <summary>Selects every row, and says whether the list can have several selected.</summary>
     public Func<bool>? AllChosen { get; set; }
+
+    /// <summary>
+    /// Goes to the row below (or above) and selects it, or the ones up to it with Shift. With Ctrl only
+    /// the focus goes there. False if there is none.
+    /// </summary>
+    public Func<bool, bool, bool, bool>? WentOn { get; set; }
 
     /// <summary>The list that the row is in.</summary>
     public ulong List { get; set; }
@@ -98,21 +104,6 @@ internal sealed class TepListRow : Grid
         Paint();
         if (changed && isSelected && AutomationPeer.ListenerExists(AutomationEvents.SelectionItemPatternOnElementSelected))
             FrameworkElementAutomationPeer.FromElement(this)?.RaiseAutomationEvent(AutomationEvents.SelectionItemPatternOnElementSelected);
-    }
-
-    /// <summary>Selects the next row, or the ones up to it with Shift. With Ctrl only the focus goes there.</summary>
-    private bool GoToNext(FocusNavigationDirection direction)
-    {
-        DependencyObject? list = this;
-        while (list is not null and not ScrollViewer) list = VisualTreeHelper.GetParent(list);
-        if (list is null || FocusManager.FindNextElement(direction, new FindNextElementOptions { SearchRoot = list }) is not { } next) return false;
-        var row = next;
-        while (row is not null and not TepListRow) row = VisualTreeHelper.GetParent(row);
-        if (row is not TepListRow { IsEnabled: true } reached || reached.List != List || ReferenceEquals(reached, this))
-            return next is Control control && control.Focus(FocusState.Keyboard);
-        reached.Focus(FocusState.Keyboard);
-        if (!IsDown(VirtualKey.Control)) reached.Choose(toggles: false, extends: IsDown(VirtualKey.Shift));
-        return true;
     }
 
     private void Choose(bool toggles, bool extends)

@@ -4329,6 +4329,37 @@ private struct TepListKeysDemoView: View {
     }
 }
 
+/// Rows in sections that can be closed, and more of them than are built at first.
+private struct TepListKeysLongDemoView: View {
+    @State private var many: Set<String> = []
+    @State private var isOpen = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            List(selection: $many) {
+                section("A", rows: 30)
+                section("B", rows: 5)
+                section("C", rows: 400)
+            }
+            .frame(height: 320)
+            Text(verbatim: "Many \(many.count), \(many.count == 1 ? many.first ?? "" : "")")
+        }
+    }
+
+    private func section(_ name: String, rows: Int) -> some View {
+        Section(name, isExpanded: $isOpen) {
+            ForEach((1...rows).map { "\(name)\($0)" }, id: \.self) { row in
+                HStack { Text(row); Spacer(); Text("Detail") }.selectionDisabled(row == "B2")
+            }
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_listkeyslong_session")
+public func tepui_demo_create_winui_listkeyslong_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepListKeysLongDemoView() } } ?? 0
+}
+
 @_cdecl("tepui_demo_create_winui_listkeys_session")
 public func tepui_demo_create_winui_listkeys_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepListKeysDemoView() } } ?? 0
