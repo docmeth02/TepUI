@@ -93,6 +93,83 @@ struct MeasuredLayoutTests {
         #expect(laidOut.descriptor.properties.frame?.maxWidth == .infinity)
     }
 
+    /// Its text changes by itself, not its size.
+    private struct Toggling: View {
+        @State private var isOn = false
+        var body: some View {
+            Button(isOn ? "on" : "off") { isOn.toggle() }.frame(width: 40, height: 20)
+        }
+    }
+
+    @Test("A view that changes by itself stays where a layout placed it")
+    func placedViewUpdates() throws {
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Toggling().position(x: 100, y: 50))
+        func button() throws -> MockBackend.WidgetRecord { try #require(backend.findFirst(kind: .button)) }
+        #expect(try button().descriptor.properties.offsetX == 80)
+        backend.tap(try button().handle)
+        #expect(try button().descriptor.properties.title == "on")
+        #expect(try button().descriptor.properties.offsetX == 80 && button().descriptor.properties.offsetY == 40)
+    }
+
+    @Test("A view's own offset is added to where a layout places it, once")
+    func placedOffset() throws {
+        struct Moving: View {
+            @State private var x = 100.0
+            var body: some View {
+                VStack {
+                    Button("move") { x += 10 }
+                    Color.red.frame(width: 40, height: 20).offset(x: 5, y: 7).position(x: x, y: 50)
+                }
+            }
+        }
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Moving())
+        func placed() throws -> WidgetProperties { try #require(backend.widgets.values.first { $0.descriptor.properties.offsetX != nil }).descriptor.properties }
+        #expect(try placed().offsetX == 85 && placed().offsetY == 47)
+        for x in [95.0, 105.0] {
+            backend.tap(try #require(backend.findFirst(kind: .button)).handle)
+            #expect(try placed().offsetX == x && placed().offsetY == 47)
+        }
+    }
+
+    @Test("A view of a fixed size is positioned at once, and not again for the sizes that the host reports")
+    func positionOfFixedSize() throws {
+        let backend = MockBackend(autoFlush: true)
+        backend.reportsLaidOutSizes = true
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Color.red.frame(width: 40, height: 20).position(x: 100, y: 50))
+        let placed = try #require(backend.widgets.values.first { $0.descriptor.properties.offsetX != nil })
+        #expect(placed.descriptor.properties.offsetX == 80 && placed.descriptor.properties.offsetY == 40)
+        #expect(backend.widgets.values.allSatisfy { $0.descriptor.properties.opacity != 0 })
+        reconciler.flushIfNeeded()
+        let before = reconciler.evaluationCount
+        let reporting = backend.findWidgets { $0.descriptor.properties.gestureKind == "geometry" }
+        #expect(reporting.count == 2)
+        for (index, widget) in reporting.enumerated() {
+            backend.layOut(widget.handle, size: widget.descriptor.kind == .zStack ? CGSize(width: 600 + index, height: 400) : CGSize(width: 40, height: 20))
+        }
+        reconciler.flushIfNeeded()
+        #expect(reconciler.evaluationCount == before)
+    }
+
+    @Test("A view of another size is positioned by the size that the host reports")
+    func positionOfMeasuredSize() throws {
+        let backend = MockBackend(autoFlush: true)
+        backend.reportsLaidOutSizes = true
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Text("a text").position(x: 100, y: 50))
+        func record(_ kind: WidgetKind) throws -> MockBackend.WidgetRecord { try #require(backend.findWidgets { $0.descriptor.kind == kind }.first) }
+        #expect(try record(.zStack).descriptor.properties.opacity == 0)
+        backend.layOut(try record(.zStack).handle, size: CGSize(width: 600, height: 400))
+        backend.layOut(try record(.group).handle, size: CGSize(width: 60, height: 30))
+        reconciler.flushIfNeeded()
+        #expect(try record(.text).descriptor.properties.offsetX == 70 && record(.text).descriptor.properties.offsetY == 35)
+        #expect(try record(.zStack).descriptor.properties.opacity != 0)
+    }
+
     @Test("On a host that never reports sizes, slots take the proposed width at once")
     func slotsTakeProposedWidthWithoutReports() {
         let backend = MockBackend(autoFlush: true)

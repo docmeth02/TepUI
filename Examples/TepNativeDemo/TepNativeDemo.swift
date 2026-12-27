@@ -2807,16 +2807,52 @@ public struct TepFitsButtonsDemoView: View {
         }
     }
 
+    /// Columns of one width, whose ideal is that of the widest button.
+    private struct EqualColumns: TepCore.Layout {
+        func column(_ width: CGFloat?, _ subviews: Subviews) -> CGFloat {
+            width.map { ($0 - 10) / 2 } ?? subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+        }
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            let column = column(proposal.width, subviews)
+            return CGSize(width: 2 * column + 10, height: subviews.map { $0.sizeThatFits(.init(width: column, height: nil)).height }.max() ?? 0)
+        }
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            let column = column(bounds.width, subviews)
+            for (index, view) in subviews.enumerated() {
+                view.place(at: CGPoint(x: bounds.minX + CGFloat(index) * (column + 10), y: bounds.minY), proposal: .init(width: column, height: nil))
+            }
+        }
+    }
+
+    private func pair(_ name: String, width: CGFloat) -> some View {
+        let buttons = ForEach(["Keep", "Discard"], id: \.self) { title in
+            Button {} label: { Text("\(name) \(title)").frame(maxWidth: .infinity) }
+        }
+        return ViewThatFits(in: .horizontal) {
+            EqualColumns { buttons }
+            VStack(spacing: 10) { buttons }
+        }
+        .buttonStyle(.bordered)
+        .frame(width: width)
+        .background(Color.gray.opacity(0.2))
+    }
+
     public var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            ForEach(Self.heights, id: \.size) { size, height in
-                VStack(spacing: 12) {
-                    Button("\(size.rawValue) free") {}
-                    box(size, height: height * 3 + 8)
-                    box(size, height: height * 3 + 6)
+        VStack(alignment: .leading, spacing: 20) {
+            HStack(alignment: .top, spacing: 8) {
+                ForEach(Self.heights, id: \.size) { size, height in
+                    VStack(spacing: 12) {
+                        Button("\(size.rawValue) free") {}
+                        box(size, height: height * 3 + 8)
+                        box(size, height: height * 3 + 6)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(size)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(size)
+            }
+            HStack(alignment: .top, spacing: 20) {
+                pair("Wide", width: 340)
+                pair("Narrow", width: 180)
             }
         }
         .padding(12)
@@ -4374,6 +4410,13 @@ private enum TepColonGuide: AlignmentID {
 }
 
 /// Where views are, in the window and in a space of the app's (`geometry.position.*`).
+private struct TepPlacedCounter: View {
+    @State private var count = 0
+    var body: some View {
+        Button("Count \(count)") { count += 1 }.frame(width: 90, height: 30).accessibilityIdentifier("counter")
+    }
+}
+
 public struct TepPositionsDemoView: View {
     @State private var top = 0.0
     @State private var isLower = false
@@ -4435,6 +4478,14 @@ public struct TepPositionsDemoView: View {
             .coordinateSpace(name: "scroller")
             .frame(width: 200, height: 100)
             Text("Scrolled \(Int(-top.rounded()))")
+            // geometry.position.placed: a view centered on a point, also once it changed by itself.
+            ZStack {
+                TepPlacedCounter().position(x: 80, y: 30)
+                Color.red.frame(width: 20, height: 10).accessibilityIdentifier("shifted").offset(x: 5, y: 7).position(x: 200, y: 30)
+                Text("measured").position(x: 260, y: 30)
+            }
+            .frame(width: 320, height: 60)
+            .background(Color.gray.opacity(0.3).accessibilityIdentifier("space"))
             Button("Lower") { isLower = true }
         }
         .padding(20)

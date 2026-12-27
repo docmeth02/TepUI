@@ -17,6 +17,8 @@ public final class Reconciler {
     var isMeasurementProbe: Bool = false
     /// Nothing is shown of what this makes: what is in a frame with both sides fixed can be left out.
     var asksOnlyForSize = false
+    /// The axes in which it asks for the ideal size, so that a custom layout is offered none.
+    var idealAxes: Axis.Set = []
 
     private var nextNodeID: UInt64 = 1
     private var nodesByID: [UInt64: ViewNode] = [:]
@@ -1064,6 +1066,10 @@ public final class Reconciler {
     ) -> WidgetHandle {
         var descriptor = descriptor
         node.environment.inheritedStyles.apply(to: &descriptor)
+        if let place = node.placement {
+            descriptor.properties.offsetX = (descriptor.properties.offsetX ?? 0) + Double(place.x)
+            descriptor.properties.offsetY = (descriptor.properties.offsetY ?? 0) + Double(place.y)
+        }
         if descriptor.properties.lineLimit == 0 { descriptor.properties.lineLimit = nil }
         if let direction = node.environment.ownLayoutDirection { descriptor.properties.layoutDirection = direction }
         if descriptor.kind == .shape {

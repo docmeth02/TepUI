@@ -3343,6 +3343,15 @@ public static class Scenarios
             ctx.Expect(inBox.All(h => Math.Abs(h - free.ActualHeight) < 0.5), $"layout.fits-buttons: three {size} buttons that fit should be {free.ActualHeight:F2} high, not {string.Join(", ", inBox.Select(h => h.ToString("F2")))}");
             ctx.Expect(ctx.TextBlockWith($"{size} low") is not null, $"layout.fits-buttons: three {size} buttons should give way in a box 2 points too low");
         }
+        // layout.fits-custom-layout: two columns of one width where they fit, and one under the other elsewhere.
+        foreach (var (name, width, isBeside) in new[] { ("Wide", 340, true), ("Narrow", 180, false) })
+        {
+            if (Named($"{name} Keep") is not { } first || Named($"{name} Discard") is not { } second) { ctx.Expect(false, $"layout.fits-custom-layout: the {name} buttons are missing"); continue; }
+            var (one, other) = (ctx.BoundsOf(first), ctx.BoundsOf(second));
+            var column = isBeside ? (width - 10) / 2 : width;
+            ctx.Expect(Math.Abs(one.Width - column) < 1 && Math.Abs(other.Width - column) < 1, $"layout.fits-custom-layout: each {name} button should be {column} wide ({one.Width:F1} and {other.Width:F1})");
+            ctx.Expect(isBeside ? Math.Abs(one.Top - other.Top) < 1 && other.Left > one.Right : other.Top > one.Bottom, $"layout.fits-custom-layout: the {name} buttons should be {(isBeside ? "side by side" : "one under the other")} ({one} and {other})");
+        }
     }
 
     /// <summary>
@@ -5139,6 +5148,25 @@ public static class Scenarios
         var framed = ctx.BoundsOfText("framed") ?? default;
         ctx.Expect(Math.Abs(frame.Width - 200) <= 1 && Math.Abs(framed.Left - frame.Left - 30) <= 1 && Math.Abs(framed.Bottom - frame.Bottom) <= 1.5,
             $"geometry.position.guide: a frame should place its text by the guide ({framed} in {frame})");
+
+        void IsCentered(string when, string what, Windows.Foundation.Rect box, double x, double y)
+        {
+            var space = Named("space");
+            var (left, top) = (box.Left + box.Width / 2 - space.Left, box.Top + box.Height / 2 - space.Top);
+            ctx.Expect(box.Width > 0 && Math.Abs(left - x) <= 1.5 && Math.Abs(top - y) <= 1.5,
+                $"geometry.position.placed: {when}, the {what} should be centered on {x:F0},{y:F0}, not {left:F1},{top:F1}");
+        }
+        void AllPlaced(string when)
+        {
+            IsCentered(when, "button", Named("counter"), 80, 30);
+            IsCentered(when, "view with an offset", Named("shifted"), 205, 37);
+            IsCentered(when, "text", ctx.BoundsOfText("measured") ?? default, 260, 30);
+        }
+        AllPlaced("at first");
+        await ctx.InvokeButtonAsync("Count 0");
+        await Task.Delay(300);
+        ctx.Expect(ctx.TextBlockWith("Count 1") is not null, "geometry.position.placed: the button should have counted");
+        AllPlaced("once the button changed");
 
         ctx.Expect(ctx.TextBlockWith("Scrolled 0") is not null, "geometry.position.scroll: nothing is scrolled at first");
         ctx.Find<ScrollViewer>(v => v.ScrollableHeight > 100)?.ChangeView(null, 120, null, true);

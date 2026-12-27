@@ -57,6 +57,7 @@ Also implied by the cases above, and checked on WinUI:
 | `layout.spacer.priority` | pass (`TepWinUI.Harness --scenario spacerpriority`) | not checked | not checked | not checked | not checked |
 | `geometry.position.reader` (`GeometryProxy.frame(in:)` in the window and in a `.coordinateSpace`, also after a move) | pass (`TepWinUI.Harness --scenario positions`) | not checked | not checked | not checked | not checked |
 | `geometry.position.guide` (an `AlignmentID` guide in a stack, a Layout stack, an overlay, a background or a frame) | pass (`TepWinUI.Harness --scenario positions`) | not checked | not checked | not checked | not checked |
+| `geometry.position.placed` (`.position` centers a view on a point, with its own `.offset`, also once it changed by itself) | pass (`TepWinUI.Harness --scenario positions`) | not checked | not checked | not checked | not checked |
 | `geometry.position.scroll` (a position follows the scroll view around it) | pass (`TepWinUI.Harness --scenario positions`) | not checked | not checked | not checked | not checked |
 | `layout.aspect-ratio.*` | pass (`TepWinUI.Harness --scenario aspectratio`) | pass (`GTK4LiveBackendTests`, `aspectRatios`) | pass (device, screen `ratios`) | not checked | not checked |
 | `layout.overlay.*` | pass (`TepWinUI.Harness --scenario overlaysizes`) | pass (`GTK4LiveBackendTests`, `liveLayoutCases`) | pass (device, screen `layoutCases`) | not checked | not checked |
@@ -65,6 +66,7 @@ Also implied by the cases above, and checked on WinUI:
 | `layout.fixed-size.stack` | pass (`TepWinUI.Harness --scenario fixedsize`) | pass (`GTK4LiveBackendTests`, `liveLayoutCases`) | pass (device, screen `layoutCases`) | not checked | not checked |
 | `layout.fits-height` | `ViewThatFits(in: .vertical) { ….frame(height: 300); ….frame(height: 100) }` as the overlay of a box, in a higher window | A box of 200 shows the second view and one of 400 the first, also after the box has changed. In one of 60 the second view reaches past the box evenly. In a stack or scroll view that offers no limit, the window's height decides. WinUI: harness `fitsheight`. |
 | `layout.fits-buttons` | `ViewThatFits(in: .vertical) { VStack(spacing: 4) { three buttons }; Text(…) }.controlSize(…)` for each size | In a box as high as three buttons and their spacing they are shown at their own height; in one 2 points lower the text is. WinUI: harness `fitsbuttons`. |
+| `layout.fits-custom-layout` | `ViewThatFits(in: .horizontal) { EqualColumns { two buttons }; VStack { two buttons } }`, where the `Layout` gives both columns the width of the widest button | It is asked for its ideal size, so in 340 points the buttons stand side by side, each half as wide; in 180 they stand one under the other. `FrameRoomTests`; WinUI: harness `fitsbuttons`. |
 
 For the overlay cases, Linux and Android check only the center alignment of a larger overlay, not a
 meter in a view that gets smaller, nor the size of a background behind a text.

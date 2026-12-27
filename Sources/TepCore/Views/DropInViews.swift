@@ -1694,7 +1694,7 @@ private func _buttonSize(_ size: ControlSize, isView: Bool) -> (height: Double, 
 }
 
 @MainActor
-private func _estimateIdealTreeSize(
+func _estimateIdealTreeSize(
     handle: WidgetHandle,
     backend: MockBackend
 ) -> LayoutSize {
@@ -1815,6 +1815,7 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
             let probeReconciler = Reconciler(backend: probeBackend)
             probeReconciler.isMeasurementProbe = true
             probeReconciler.asksOnlyForSize = true
+            probeReconciler.idealAxes = axes
             defer { probeReconciler.unmount() }
             // What the size comes from can change which candidate fits.
             reconciler.tracked(node) { probeReconciler.mount(EnvironmentModifierView(content: candidate) { $0 = environment }) }
