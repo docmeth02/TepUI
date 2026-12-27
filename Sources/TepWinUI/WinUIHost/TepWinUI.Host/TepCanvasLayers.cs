@@ -110,12 +110,15 @@ internal sealed class TepCanvasStep
 {
     public Matrix Matrix { get; } = Matrix.Identity;
     public Rect? Frame { get; }
-    public PathGeometry? Path { get; }
+    /// <summary>Of the frame's corners.</summary>
+    public double Radius { get; }
+    /// <summary>In the language of Path.Data.</summary>
+    public string? Path { get; }
     public bool IsInverse { get; }
 
     public TepCanvasStep(Matrix matrix) => Matrix = matrix;
-    public TepCanvasStep(Rect frame) => Frame = frame;
-    public TepCanvasStep(PathGeometry path, bool isInverse) => (Path, IsInverse) = (path, isInverse);
+    public TepCanvasStep(Rect frame, double radius = 0) => (Frame, Radius) = (frame, radius);
+    public TepCanvasStep(string path, bool isInverse) => (Path, IsInverse) = (path, isInverse);
 }
 
 /// <summary>
@@ -251,8 +254,14 @@ internal sealed class TepCanvasLayers
     private static Canvas Inside(Canvas outer, TepCanvasStep step)
     {
         if (step.Path is not null) return outer; // for all of it, later
-        var inner = step.Frame is { } frame
-            ? new Canvas { Clip = new RectangleGeometry { Rect = frame } } : new Canvas { RenderTransform = new MatrixTransform { Matrix = step.Matrix } };
+        var inner = step.Frame is not { } frame ? new Canvas { RenderTransform = new MatrixTransform { Matrix = step.Matrix } }
+            : step.Radius > 0 ? new Canvas() : new Canvas { Clip = new RectangleGeometry { Rect = frame } };
+        if (step.Radius > 0)
+        {
+            var (visual, corner) = (ElementCompositionPreview.GetElementVisual(inner), new Vector2((float)step.Radius));
+            visual.Clip = visual.Compositor.CreateRectangleClip(
+                (float)step.Frame!.Value.Left, (float)step.Frame.Value.Top, (float)step.Frame.Value.Right, (float)step.Frame.Value.Bottom, corner, corner, corner, corner);
+        }
         outer.Children.Add(inner);
         return inner;
     }
@@ -290,35 +299,12 @@ internal sealed class TepCanvasLayers
             var mask = new Canvas();
             Following(mask, steps.Take(p.index).Where(s => s.Frame is null)).Children.Add(new Microsoft.UI.Xaml.Shapes.Path
             {
-                Data = Copy(p.step.Path!), Fill = new SolidColorBrush(Microsoft.UI.Colors.Black),
+                Data = TepCanvasGeometry.Make(p.step.Path!), Fill = new SolidColorBrush(Microsoft.UI.Colors.Black),
             });
             return mask;
         });
         Show(place, [picture, .. masks], part => paths.Select((p, i) => (p.step.IsInverse, Mask: part(i + 1)))
             .Aggregate(part(0), (left, p) => D2DEffect.Composite(p.IsInverse ? 5u : 3u, left, p.Mask)));
-    }
-
-    /// <summary>A geometry can only be in one place.</summary>
-    private static PathGeometry Copy(PathGeometry geometry)
-    {
-        var copy = new PathGeometry { FillRule = geometry.FillRule };
-        foreach (var figure in geometry.Figures)
-        {
-            var other = new PathFigure { StartPoint = figure.StartPoint, IsClosed = figure.IsClosed };
-            foreach (var segment in figure.Segments)
-            {
-                other.Segments.Add(segment switch
-                {
-                    LineSegment s => new LineSegment { Point = s.Point },
-                    QuadraticBezierSegment s => new QuadraticBezierSegment { Point1 = s.Point1, Point2 = s.Point2 },
-                    BezierSegment s => new BezierSegment { Point1 = s.Point1, Point2 = s.Point2, Point3 = s.Point3 },
-                    ArcSegment s => new ArcSegment { Point = s.Point, Size = s.Size, SweepDirection = s.SweepDirection, IsLargeArc = s.IsLargeArc, RotationAngle = s.RotationAngle },
-                    _ => throw new InvalidOperationException("a segment that no canvas has"),
-                });
-            }
-            copy.Figures.Add(other);
-        }
-        return copy;
     }
 
     private void Show(Canvas place, Canvas[] parts, Func<Func<int, IGraphicsEffectSource>, IGraphicsEffectSource> effect) =>

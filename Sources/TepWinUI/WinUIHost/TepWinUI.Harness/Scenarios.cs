@@ -5230,6 +5230,84 @@ public static class Scenarios
             Is("resized", width - 6, 20, 0x0000FF);
         }
         await CheckLayersAreSharpAsync(ctx);
+        await CheckCanvasShapesAsync(ctx);
+    }
+
+    /// <summary>
+    /// Each kind of element of a path, alone in a field of 50 by 50, and a clip to a rounded rectangle, which needs no
+    /// picture of its own: a canvas that is resized is drawn anew at each step.
+    /// </summary>
+    private static async Task CheckCanvasShapesAsync(HarnessContext ctx)
+    {
+        static string At(string name, double x, double y) =>
+            FormattableString.Invariant($$"""
+            "{{name}}": { "x": {{x}}, "y": {{y}} }
+            """);
+        static string Box(string kind, double x, double y, double width, double height, string more = "") =>
+            $$"""{ "{{kind}}": { "_0": { {{At("origin", x, y)}}, "size": { "width": {{width}}, "height": {{height}} } }{{more}} } }""";
+        static string Fill(string path) =>
+            $$"""{ "fill": { "color": { "semantic": "custom", "red": 1, "green": 0, "blue": 0, "opacity": 1 }, "path": [ {{path}} ] } }""";
+        static string Move(double x, double y) => $$"""{ "move": { {{At("to", x, y)}} } }""";
+        static string Line(double x, double y) => $$"""{ "line": { {{At("to", x, y)}} } }""";
+        const string close = """{ "closeSubpath": {} }""";
+        // Where each is red and where it isn't, from the field's corner.
+        (string Name, string Path, (int X, int Y)[] Red, (int X, int Y)[] White)[] shapes =
+        [
+            ("rect", Box("rect", 10, 10, 30, 30), [(12, 12), (38, 38)], [(8, 25), (42, 25)]),
+            ("roundedRect", Box("roundedRect", 60, 10, 30, 30, ", \"cornerRadius\": 12"), [(25, 12), (12, 25), (38, 25), (25, 38)], [(11, 11), (39, 11), (11, 39), (39, 39)]),
+            ("ellipse", Box("ellipse", 110, 15, 30, 20), [(12, 25), (38, 25), (25, 17), (25, 33)], [(12, 17), (38, 33)]),
+            ("arc", $$"""{ "arc": { {{At("center", 175, 25)}}, "radius": 15, "startAngleRadians": 0, "endAngleRadians": 3.14159265, "clockwise": true } }""",
+                [(25, 28), (25, 38), (13, 27)], [(25, 22), (25, 12)]),
+            ("circle", $$"""{ "arc": { {{At("center", 225, 25)}}, "radius": 15, "startAngleRadians": 0, "endAngleRadians": 6.28318531, "clockwise": true } }""",
+                [(25, 12), (25, 38), (12, 25), (38, 25)], [(13, 13), (37, 37)]),
+            ("curves", $$"""{{Move(10, 85)}}, { "quadCurve": { {{At("control", 25, 45)}}, {{At("to", 40, 85)}} } }, {{close}}""", [(25, 33), (25, 20)], [(25, 13), (12, 20)]),
+            ("cubic", $$"""{{Move(60, 85)}}, { "curve": { {{At("control1", 60, 55)}}, {{At("control2", 90, 55)}}, {{At("to", 90, 85)}} } }""", [(25, 33), (25, 16)], [(25, 10), (12, 14)]),
+            // What follows a closed figure starts where that did.
+            ("closed", $$"""{{Move(110, 60)}}, {{Line(125, 60)}}, {{Line(110, 75)}}, {{close}}, {{Line(110, 90)}}, {{Line(140, 90)}}""", [(12, 12), (15, 35), (14, 24)], [(35, 15), (38, 12)]),
+        ];
+        var holes = $$"""
+            { "paint": { "path": [ {{Box("rect", 160, 60, 30, 30)}}, {{Box("rect", 170, 70, 10, 10)}} ], "eoFill": true,
+                "paint": { "kind": "linear", {{At("start", 160, 60)}}, {{At("end", 190, 60)}}, "stops": [ { "location": 0 }, { "location": 1 } ] } } }
+            """;
+        var clip = $$"""
+            { "save": {} }, { "translate": { "x": 200, "y": 50 } }, { "clipPath": { "path": [ {{Box("roundedRect", 10, 10, 30, 30, ", \"cornerRadius\": 12")}} ] } },
+            {{Fill(Box("rect", 0, 0, 50, 50))}}, { "restore": {} }
+            """;
+        var commands = string.Join(", ", [.. shapes.Select(s => Fill(s.Path)), holes, clip]);
+        var store = new TepWinUIStore();
+        var window = new TepWinUIWindow("Shapes", store, new SentMessages());
+        store.ApplyMutationBatchJson($$"""
+            { "abiVersion": 1, "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "canvas", "width": 260, "height": 110,
+                    "canvasColors": [ "#FFFFFFFF", {{string.Join(", ", Enumerable.Repeat("\"#FFFF0000\"", shapes.Length + 3))}} ],
+                    "canvasCommands": [ {{Fill(Box("rect", 0, 0, 260, 110))}}, {{commands}} ] } },
+                { "op": "setRoot", "handle": 1 }] }
+            """);
+        window.Activate();
+        await Task.Delay(800);
+        DependencyObject top = window.Content;
+        while (VisualTreeHelper.GetParent(top) is { } above) top = above;
+        var canvas = VisualTreeDump.Walk(top).OfType<Canvas>().First(c => c.ActualWidth == 260);
+        var scale = canvas.XamlRoot.RasterizationScale;
+        var place = canvas.TransformToVisual(null).TransformPoint(default);
+        var picture = WindowPicture.Of(window);
+        void Is(string name, int field, (int X, int Y) at, int expected)
+        {
+            var color = picture.At((place.X + field % 5 * 50 + at.X + 0.5) * scale, (place.Y + field / 5 * 50 + at.Y + 0.5) * scale);
+            ctx.Expect(color == expected, $"canvas.shapes: '{name}' should be {expected:X6} at {at.X},{at.Y}, not {color:X6}");
+        }
+        for (var i = 0; i < shapes.Length; i++)
+        {
+            foreach (var at in shapes[i].Red) Is(shapes[i].Name, i, at, 0xFF0000);
+            foreach (var at in shapes[i].White) Is(shapes[i].Name, i, at, 0xFFFFFF);
+        }
+        Is("holes", 8, (12, 25), 0xFF0000);
+        Is("holes", 8, (25, 25), 0xFFFFFF);
+        foreach (var at in new[] { (25, 12), (12, 25), (38, 25), (25, 38) }) Is("rounded clip", 9, at, 0xFF0000);
+        foreach (var at in new[] { (12, 12), (38, 12), (12, 38), (38, 38), (5, 25) }) Is("rounded clip", 9, at, 0xFFFFFF);
+        var paths = VisualTreeDump.Walk(canvas).OfType<Microsoft.UI.Xaml.Shapes.Path>().Count();
+        ctx.Expect(paths == shapes.Length + 3, $"canvas.shapes: a clip to a rounded rectangle should need no mask, but there are {paths} paths for {shapes.Length + 3} fills");
+        window.Close();
     }
 
     /// <summary>An edge on a whole pixel stays on it in a layer, however far its effects reach. At a scale of 100 % it always does.</summary>

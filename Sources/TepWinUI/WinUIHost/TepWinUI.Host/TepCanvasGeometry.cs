@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
@@ -8,19 +10,47 @@ namespace TepWinUI.Host;
 internal static class TepCanvasGeometry
 {
     /// <summary>The geometry of a wire path, or null when it draws nothing.</summary>
-    public static PathGeometry? From(JsonElement elements)
+    public static PathGeometry? From(JsonElement elements, bool isEvenOdd = false) => TextOf(elements, isEvenOdd) is { } text ? Make(text) : null;
+
+    /// <summary>
+    /// A geometry of its own, as one can only be in one place. WinUI makes it of a text at once; its figures and
+    /// segments one by one take many times as long, and a canvas that is resized makes them at each step.
+    /// </summary>
+    public static PathGeometry Make(string text) =>
+        text.Length == 0 ? new PathGeometry() : (PathGeometry)Microsoft.UI.Xaml.Markup.XamlBindingHelper.ConvertValue(typeof(Geometry), text);
+
+    /// <summary>A wire path in the language of Path.Data, or null when it draws nothing.</summary>
+    public static string? TextOf(JsonElement elements, bool isEvenOdd = false)
     {
         // Overlapping subpaths fill together, as in SwiftUI; WinUI's default leaves holes.
-        var geometry = new PathGeometry { FillRule = FillRule.Nonzero };
-        PathFigure? figure = null;
-        var current = new Point();
+        var text = new StringBuilder(isEvenOdd ? "F0" : "F1");
+        var empty = text.Length;
+        var isInFigure = false;
+        var (current, first) = (new Point(), new Point());
 
-        PathFigure Begin(Point at, bool closed = false)
+        void Add(char command, params ReadOnlySpan<double> numbers)
         {
-            figure = new PathFigure { StartPoint = at, IsClosed = closed };
-            geometry.Figures.Add(figure);
-            current = at;
-            return figure;
+            text.Append(command);
+            foreach (var number in numbers) text.Append(' ').Append(number.ToString("0.######", CultureInfo.InvariantCulture));
+        }
+
+        void Begin(Point at)
+        {
+            Add('M', at.X, at.Y);
+            (isInFigure, current, first) = (true, at, at);
+        }
+
+        void Continue()
+        {
+            if (!isInFigure) Begin(current);
+        }
+
+        void AddArc(Point to, double radiusX, double radiusY, bool clockwise) => Add('A', radiusX, radiusY, 0, 0, clockwise ? 1 : 0, to.X, to.Y);
+
+        void Close()
+        {
+            text.Append('Z');
+            (isInFigure, current) = (false, first); // what follows starts a figure of its own, from here
         }
 
         foreach (var element in elements.EnumerateArray())
@@ -31,26 +61,23 @@ internal static class TepCanvasGeometry
             }
             else if (element.TryGetProperty("line", out var line))
             {
-                var to = PointIn(line, "to");
-                (figure ?? Begin(current)).Segments.Add(new LineSegment { Point = to });
-                current = to;
+                Continue();
+                current = PointIn(line, "to");
+                Add('L', current.X, current.Y);
             }
             else if (element.TryGetProperty("quadCurve", out var quad))
             {
-                var to = PointIn(quad, "to");
-                (figure ?? Begin(current)).Segments.Add(new QuadraticBezierSegment { Point1 = PointIn(quad, "control"), Point2 = to });
-                current = to;
+                Continue();
+                var control = PointIn(quad, "control");
+                current = PointIn(quad, "to");
+                Add('Q', control.X, control.Y, current.X, current.Y);
             }
             else if (element.TryGetProperty("curve", out var curve))
             {
-                var to = PointIn(curve, "to");
-                (figure ?? Begin(current)).Segments.Add(new BezierSegment
-                {
-                    Point1 = PointIn(curve, "control1"),
-                    Point2 = PointIn(curve, "control2"),
-                    Point3 = to,
-                });
-                current = to;
+                Continue();
+                var (one, two) = (PointIn(curve, "control1"), PointIn(curve, "control2"));
+                current = PointIn(curve, "to");
+                Add('C', one.X, one.Y, two.X, two.Y, current.X, current.Y);
             }
             else if (element.TryGetProperty("arc", out var arc))
             {
@@ -65,69 +92,68 @@ internal static class TepCanvasGeometry
                 Point At(double angle) => new(center.X + Math.Cos(angle) * radius, center.Y + Math.Sin(angle) * radius);
 
                 // An arc continues the figure it is in with a line to where it starts.
-                if (figure is null) Begin(At(start));
-                else figure.Segments.Add(new LineSegment { Point = At(start) });
+                var from = At(start);
+                if (isInFigure) Add('L', from.X, from.Y);
+                else Begin(from);
                 // In halves: an arc segment cannot end where it starts, as a full circle does.
-                AddArc(figure!, At(start + sweep / 2), radius, radius, sweep > 0);
-                AddArc(figure!, At(start + sweep), radius, radius, sweep > 0);
+                AddArc(At(start + sweep / 2), radius, radius, sweep > 0);
                 current = At(start + sweep);
+                AddArc(current, radius, radius, sweep > 0);
             }
             else if (element.TryGetProperty("closeSubpath", out _))
             {
-                if (figure is null) continue;
-                figure.IsClosed = true;
-                current = figure.StartPoint;
-                figure = null; // what follows starts a figure of its own, from here
+                if (isInFigure) Close();
             }
             else if (element.TryGetProperty("rect", out var rect))
             {
-                AddRoundedRect(Begin, RectIn(rect), 0);
-                figure = null;
+                AddRoundedRect(RectIn(rect), 0);
             }
             else if (element.TryGetProperty("roundedRect", out var rounded))
             {
-                AddRoundedRect(Begin, RectIn(rounded), rounded.TryGetProperty("cornerRadius", out var r) ? r.GetDouble() : 0);
-                figure = null;
+                AddRoundedRect(RectIn(rounded), CornerRadius(rounded));
             }
             else if (element.TryGetProperty("ellipse", out var ellipse))
             {
                 var box = RectIn(ellipse);
                 var middle = box.Y + box.Height / 2;
-                var oval = Begin(new Point(box.Left, middle), closed: true);
-                AddArc(oval, new Point(box.Right, middle), box.Width / 2, box.Height / 2, clockwise: true);
-                AddArc(oval, new Point(box.Left, middle), box.Width / 2, box.Height / 2, clockwise: true);
-                figure = null;
+                Begin(new Point(box.Left, middle));
+                AddArc(new Point(box.Right, middle), box.Width / 2, box.Height / 2, clockwise: true);
+                AddArc(new Point(box.Left, middle), box.Width / 2, box.Height / 2, clockwise: true);
+                Close();
             }
         }
-        return geometry.Figures.Count == 0 ? null : geometry;
-    }
+        return text.Length == empty ? null : text.ToString();
 
-    private static void AddRoundedRect(Func<Point, bool, PathFigure> begin, Rect box, double cornerRadius)
-    {
-        var r = Math.Clamp(cornerRadius, 0, Math.Min(box.Width, box.Height) / 2);
-        var figure = begin(new Point(box.Left + r, box.Top), true);
-        void Side(double x, double y) => figure.Segments.Add(new LineSegment { Point = new Point(x, y) });
-        void Corner(double x, double y)
+        void AddRoundedRect(Rect box, double cornerRadius)
         {
-            if (r > 0) AddArc(figure, new Point(x, y), r, r, clockwise: true);
+            var r = Math.Clamp(cornerRadius, 0, Math.Min(box.Width, box.Height) / 2);
+            Begin(new Point(box.Left + r, box.Top));
+            void Corner(double x, double y)
+            {
+                if (r > 0) AddArc(new Point(x, y), r, r, clockwise: true);
+            }
+            Add('L', box.Right - r, box.Top);
+            Corner(box.Right, box.Top + r);
+            Add('L', box.Right, box.Bottom - r);
+            Corner(box.Right - r, box.Bottom);
+            Add('L', box.Left + r, box.Bottom);
+            Corner(box.Left, box.Bottom - r);
+            if (r > 0) Add('L', box.Left, box.Top + r);
+            Corner(box.Left + r, box.Top);
+            Close();
         }
-        Side(box.Right - r, box.Top);
-        Corner(box.Right, box.Top + r);
-        Side(box.Right, box.Bottom - r);
-        Corner(box.Right - r, box.Bottom);
-        Side(box.Left + r, box.Bottom);
-        Corner(box.Left, box.Bottom - r);
-        Side(box.Left, box.Top + r);
-        Corner(box.Left + r, box.Top);
     }
 
-    private static void AddArc(PathFigure figure, Point to, double radiusX, double radiusY, bool clockwise) =>
-        figure.Segments.Add(new ArcSegment
-        {
-            Point = to,
-            Size = new Size(radiusX, radiusY),
-            SweepDirection = clockwise ? SweepDirection.Clockwise : SweepDirection.Counterclockwise,
-        });
+    /// <summary>The box and corners of a path that is a single rectangle, to which WinUI can clip directly.</summary>
+    public static (Rect Box, double Radius)? RoundedRectOf(JsonElement elements)
+    {
+        if (elements.GetArrayLength() != 1) return null;
+        if (!elements[0].TryGetProperty("roundedRect", out var rounded)) return elements[0].TryGetProperty("rect", out var rect) ? (RectIn(rect), 0) : null;
+        var box = RectIn(rounded);
+        return (box, Math.Clamp(CornerRadius(rounded), 0, Math.Min(box.Width, box.Height) / 2));
+    }
+
+    private static double CornerRadius(JsonElement rounded) => rounded.TryGetProperty("cornerRadius", out var radius) ? radius.GetDouble() : 0;
 
     public static Point PointIn(JsonElement element, string name)
     {
