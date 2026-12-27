@@ -195,7 +195,9 @@ public extension View {
         onDismiss: (@MainActor () -> Void)? = nil,
         @ViewBuilder content: @escaping @MainActor () -> CoverContent
     ) -> SheetPresentationView<Self, CoverContent> {
-        sheet(isPresented: isPresented, onDismiss: onDismiss, content: content)
+        SheetPresentationView(
+            content: self, isPresented: isPresented, onDismiss: onDismiss, sheetContent: content, coversWindow: true
+        )
     }
 
     func fullScreenCover<Item: Identifiable, CoverContent: View>(
@@ -203,7 +205,7 @@ public extension View {
         onDismiss: (@MainActor () -> Void)? = nil,
         @ViewBuilder content: @escaping @MainActor (Item) -> CoverContent
     ) -> SheetItemPresentationView<Self, Item, CoverContent> {
-        sheet(item: item, onDismiss: onDismiss, content: content)
+        SheetItemPresentationView(content: self, item: item, onDismiss: onDismiss, sheetContent: content, coversWindow: true)
     }
 
     /// The page has no Back button. The system's Back on Android, and Escape on Linux, still go back.

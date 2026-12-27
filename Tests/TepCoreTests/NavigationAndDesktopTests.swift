@@ -39,6 +39,29 @@ struct NavigationAndDesktopTests {
         #expect(detailText.descriptor.properties.navigationTitle == "Overview")
     }
 
+    @Test("Only a full-screen cover asks for the whole window")
+    func coverAsksForTheWindow() {
+        struct Shown: Identifiable { let id = 1 }
+        struct Host: View {
+            var body: some View {
+                VStack {
+                    Text("A").sheet(isPresented: .constant(true)) { Text("Sheet") }
+                    Text("B").fullScreenCover(isPresented: .constant(true)) { Text("Cover") }
+                    Text("C").fullScreenCover(item: .constant(Shown())) { _ in Text("Item") }
+                }
+            }
+        }
+        let backend = MockBackend()
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Host())
+        let covers = ["Sheet", "Cover", "Item"].map { text in
+            backend.findWidgets { $0.descriptor.kind == .sheet }.first { sheet in
+                sheet.children.contains { backend.widgets[$0]?.descriptor.properties.text == text }
+            }?.descriptor.properties.coversWindow
+        }
+        #expect(covers == [nil, true, true])
+    }
+
     @Test("Sheet presentation mounts modal content and wires Environment.dismiss")
     func sheetPresentationAndDismiss() {
         struct SheetBody: View {
