@@ -2055,10 +2055,6 @@ public enum ControlActiveState: String, Equatable, Hashable, Sendable {
     case key, active, inactive
 }
 
-private struct ScenePhaseKey: EnvironmentKey {
-    static let defaultValue: ScenePhase = .active
-}
-
 private struct AccessibilityReduceMotionKey: EnvironmentKey {
     static let defaultValue: Bool = false
 }
@@ -2076,11 +2072,6 @@ private struct ControlActiveStateKey: EnvironmentKey {
 }
 
 public extension EnvironmentValues {
-    var scenePhase: ScenePhase {
-        get { self[ScenePhaseKey.self] }
-        set { self[ScenePhaseKey.self] = newValue }
-    }
-
     var accessibilityReduceMotion: Bool {
         get { self[AccessibilityReduceMotionKey.self] }
         set { self[AccessibilityReduceMotionKey.self] = newValue }

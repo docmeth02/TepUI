@@ -66,6 +66,11 @@ public final class Reconciler {
         env.follow(windowSize)
         windowActivity = env.windowActivity ?? _WindowActivity()
         env.windowActivity = windowActivity
+        // The phase to start with is the window's from here on.
+        if let phase = env.ownScenePhase {
+            windowActivity.set(phase)
+            env.ownScenePhase = nil
+        }
         env.defaultEditModeStorage = _EditModeStorage()
         self.rootEnvironment = env
     }
@@ -103,14 +108,10 @@ public final class Reconciler {
         TepAppLifecycle.shared.windowChanged(ObjectIdentifier(self), to: phase)
         // With what the views do about it.
         defer { if phase != .active { TepDefaultsPersistence.saveAll() } }
-        guard rootEnvironment.scenePhase != phase else { return }
-        rootEnvironment.scenePhase = phase
+        guard windowActivity.phase != phase else { return }
+        windowActivity.set(phase)
         animator.isPaused = phase == .background
-        if let rootNode {
-            rootNode.environment = rootEnvironment
-            rootNode.markDirty()
-            flushIfNeeded()
-        }
+        flushIfNeeded()
     }
 
     /// Whether this is the app's window that was in front last.

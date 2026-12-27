@@ -36,6 +36,31 @@ struct AppLifecycleTests {
         reconciler.unmount()
     }
 
+    @Test("Only what reads the phase is evaluated when it changes")
+    func phaseReaders() {
+        struct Page: View {
+            let log: (String) -> Void
+            var body: some View {
+                VStack {
+                    ForEach(0..<20, id: \.self) { Text(verbatim: "\($0)") }
+                    Draft(log: log)
+                    Draft(log: log).environment(\.scenePhase, .background)
+                }
+            }
+        }
+        var log: [String] = []
+        var environment = EnvironmentValues()
+        environment.scenePhase = .inactive
+        let reconciler = Reconciler(backend: MockBackend(), environment: environment)
+        reconciler.mount(Page { log.append($0) })
+        let before = reconciler.evaluationCount
+        reconciler.setScenePhase(.active)
+        #expect(log == ["appear inactive", "appear background", "inactive to active"])
+        #expect(reconciler.evaluationCount - before < 15)
+        #expect(reconciler.rootEnvironment.scenePhase == .active)
+        reconciler.unmount()
+    }
+
     @Test("The app is as active as its most active window, and says so as UIKit and AppKit do")
     func appPhase() {
         let center = NotificationCenter()

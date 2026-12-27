@@ -2,7 +2,8 @@
 
 import Observation
 
-/// Whether a window is in front, and since when. The views that read `appearsActive` are updated when it changes.
+/// Whether a window is in front, and since when, and its scene's phase. The views that read `appearsActive` or
+/// `scenePhase` are updated when it changes, and no others.
 @Observable
 final class _WindowActivity: @unchecked Sendable {
     /// The window that is in front, or was until another program's was.
@@ -11,8 +12,13 @@ final class _WindowActivity: @unchecked Sendable {
 
     /// True until the host tells: some never do.
     private(set) var isActive = true
+    private(set) var phase = ScenePhase.active
     /// Higher for a window that was in front later. 0 for one that never was.
     @ObservationIgnored private(set) var lastFront = 0
+
+    @MainActor func set(_ phase: ScenePhase) {
+        if self.phase != phase { self.phase = phase }
+    }
 
     @MainActor func set(_ isActive: Bool) {
         if self.isActive != isActive { self.isActive = isActive }
@@ -28,6 +34,10 @@ private struct WindowActivityKey: EnvironmentKey {
     nonisolated(unsafe) static let defaultValue: _WindowActivity? = nil
 }
 
+private struct ScenePhaseKey: EnvironmentKey {
+    static let defaultValue: ScenePhase? = nil
+}
+
 private struct AppearsActiveKey: EnvironmentKey {
     static let defaultValue: Bool? = nil
 }
@@ -36,6 +46,17 @@ extension EnvironmentValues {
     var windowActivity: _WindowActivity? {
         get { self[WindowActivityKey.self] }
         set { self[WindowActivityKey.self] = newValue }
+    }
+
+    /// The phase that was set for the views here, not the window's.
+    var ownScenePhase: ScenePhase? {
+        get { self[ScenePhaseKey.self] }
+        set { self[ScenePhaseKey.self] = newValue }
+    }
+
+    public var scenePhase: ScenePhase {
+        get { ownScenePhase ?? windowActivity?.phase ?? .active }
+        set { ownScenePhase = newValue }
     }
 
     /// Whether the window looks like the one that people work in.
