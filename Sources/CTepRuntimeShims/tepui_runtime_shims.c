@@ -103,15 +103,6 @@ static tepui_dispatch_get_handle_fn resolve_dispatch_handle(void) {
     return (tepui_dispatch_get_handle_fn)(void *)GetProcAddress(mod, "_dispatch_get_main_queue_handle_4CF");
 }
 
-int32_t tepui_runtime_has_window_messages(void) {
-    static DWORD(WINAPI * queue_status)(UINT) = NULL;
-    if (!queue_status) {
-        HMODULE user = GetModuleHandleA("user32.dll");
-        queue_status = user ? (DWORD(WINAPI *)(UINT))(void *)GetProcAddress(user, "GetQueueStatus") : NULL;
-    }
-    return queue_status && HIWORD(queue_status(QS_ALLINPUT)) != 0; // those that Foundation waits for
-}
-
 static DWORD WINAPI tepui_main_queue_watcher_win32(LPVOID arg) {
     HANDLE mq_handle = (HANDLE)arg;
     for (;;) {
@@ -214,10 +205,6 @@ void tepui_runtime_set_wakeup_callback(tepui_wakeup_callback_t callback, void *u
 }
 
 #else // POSIX (Linux, Android, macOS/Darwin)
-
-int32_t tepui_runtime_has_window_messages(void) {
-    return 0;
-}
 
 #include <dlfcn.h>
 #include <pthread.h>
