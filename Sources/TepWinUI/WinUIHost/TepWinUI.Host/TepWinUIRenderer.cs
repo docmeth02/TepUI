@@ -1528,6 +1528,8 @@ public sealed partial class TepWinUIRenderer
                     IsBackButtonVisible = NavigationViewBackButtonVisible.Collapsed,
                     IsSettingsVisible = false,
                 };
+                // The title starts where a page's usual padding ends. WinUI leaves room for buttons above the page, which aren't there.
+                splitNav.Resources["NavigationViewHeaderMargin"] = splitNav.Resources["NavigationViewMinimalHeaderMargin"] = new Thickness(16, 44, 16, 0);
                 // A native sidebar's item (see ApplyNativeSidebar) clicks the row it stands for.
                 splitNav.ItemInvoked += (_, args) =>
                 {

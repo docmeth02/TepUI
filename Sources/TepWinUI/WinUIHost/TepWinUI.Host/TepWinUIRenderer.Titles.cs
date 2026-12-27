@@ -173,9 +173,6 @@ public sealed partial class TepWinUIRenderer
         if (!_splitTitleRows.TryGetValue(nav, out var row)) _splitTitleRows[nav] = row = new TepTitleRow(null);
         row.Title.Text = title;
         ApplyTitleParts(row, parts);
-        // The view's own margin is at the start only, so the middle of the header isn't that of the page.
-        var room = parts.IsCentered && Application.Current.Resources.TryGetValue("NavigationViewHeaderMargin", out var margin) ? (Thickness)margin : default;
-        row.Margin = new Thickness(0, 0, room.Left - room.Right, 0);
         return row;
     }
 }
