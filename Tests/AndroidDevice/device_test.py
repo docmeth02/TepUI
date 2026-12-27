@@ -1379,6 +1379,11 @@ def screens_of_the_second_half():
     expect("an alert's field is typed into", "renamed new")
     expect("a box in an alert can be ticked", "never again")
 
+    show("timers", "Waiting")
+    expect("a timer on the main run loop keeps firing without a touch", "Counted")
+    tap("Perform")
+    expect("and what a button leaves on that loop runs", "Performed")
+
     show("system", "no picture")
     check("the screen may go off", not keeps_on())
     tap("Stay on")

@@ -23,6 +23,7 @@ struct GTK4HarnessMain {
         "toolbar", "a11y", "commands", "styles", "motion", "table",
         "controls", "drawing", "gestures", "stateflow", "containers", "scenes",
         "relaunch", "documents", "quitting", "window-tabs", "windows", "app-menus",
+        "timers",
     ]
 
     static func main() {
@@ -132,6 +133,7 @@ struct GTK4HarnessMain {
         case "window-tabs": runWindowTabs(runner)
         case "windows": runWindows(runner)
         case "app-menus": runAppMenus(runner)
+        case "timers": runTimers(runner)
         default:
             runner.check("harness.unknown", false, "Unknown scenario '\(name)'")
         }
@@ -1042,6 +1044,67 @@ struct GTK4HarnessMain {
                 r.findText(s, "LongPress: 0") != nil &&
                 r.findText(s, "Key: none") != nil,
                 "Missing checkbox/button toggle styles or input targets")
+    }
+
+    // MARK: - Timers of the main run loop (`timers.*`)
+
+    private final class Ticker { var timer: Timer? }
+
+    private struct TickingView: View {
+        let ticker: Ticker
+        @State private var ticks = 0
+        @State private var performed = false
+
+        var body: some View {
+            VStack {
+                Text(ticks < 5 ? "Counting" : "Counted")
+                Text(performed ? "Performed" : "Not performed")
+                Button("Perform") { RunLoop.main.perform { MainActor.assumeIsolated { performed = true } } }
+            }
+            .onAppear {
+                let timer = Timer(timeInterval: 0.1, repeats: true) { _ in MainActor.assumeIsolated { ticks += 1 } }
+                RunLoop.main.add(timer, forMode: .common)
+                ticker.timer = timer
+            }
+        }
+    }
+
+    private final class WakeCount: @unchecked Sendable {
+        private let lock = NSLock()
+        private var count = 0
+        func add() { lock.withLock { count += 1 } }
+        func take() -> Int { lock.withLock { defer { count = 0 }; return count } }
+    }
+
+    private static func runTimers(_ r: ScenarioRunner) {
+        let s = GTK4HarnessSession(title: "timers", width: 400, height: 300), ticker = Ticker(), wakes = WakeCount()
+        let wakeup = TepUIThread.addWakeup { wakes.add() }
+        defer { TepUIThread.removeWakeup(wakeup); s.close() }
+        r.mountAndCapture(s, TickingView(ticker: ticker))
+
+        // Not `pump`, which updates the window by itself: here only GTK's loop runs, as in an app that nobody touches.
+        func rest(_ seconds: Double, until isDone: () -> Bool = { false }) {
+            let end = Date.now + seconds
+            while !isDone(), Date.now < end {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                usleep(5_000)
+            }
+        }
+        rest(10) { r.findText(s, "Counted") != nil }
+        r.check("timers.repeats", r.findText(s, "Counted") != nil, "A repeating Timer on RunLoop.main stood still")
+
+        ticker.timer?.invalidate()
+        rest(1)
+        _ = wakes.take()
+        rest(2)
+        let count = wakes.take()
+        r.check("timers.rest", count <= 2, "A window without timers was woken \(count) times in two seconds")
+
+        if let button = r.find(s, matching: { $0.kind == .button && $0.properties.title == "Perform" }) {
+            s.backend.emitNativeClick(for: button)
+        }
+        rest(10) { r.findText(s, "Performed") != nil }
+        r.check("timers.perform", r.findText(s, "Performed") != nil, "RunLoop.main.perform did nothing")
     }
 
     // MARK: - 24. containers (`containers.*`)

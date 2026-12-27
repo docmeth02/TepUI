@@ -291,6 +291,8 @@ public final class Reconciler {
         PreferencesChangeHub.shared.noticeDirectWrites()
         TepDefaultsPersistence.saveSoon()
         isFlushing = false
+        let evaluations = renderPassCount
+        defer { MainRunLoopTimers.mayHaveChanged(renderPassCount != evaluations) }
         TepAnimationContext.shared.outsideTransaction {
             let runs = runs.take()
             if runs.count > 1 { update(in: runs) } else { updateDirtyNodes() }
@@ -506,6 +508,7 @@ public final class Reconciler {
         defer {
             if batchDepth == 1 { PreferencesChangeHub.shared.noticeDirectWrites() }
             batchDepth -= 1
+            if batchDepth == 0 { MainRunLoopTimers.mayHaveChanged(true) }
             if batchDepth == 0, flushAfterBatch {
                 flushAfterBatch = false
                 // Not after the tasks that are running: a dialog can wait for this event in one of them.
