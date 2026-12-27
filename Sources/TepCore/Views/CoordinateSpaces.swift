@@ -9,8 +9,14 @@ public final class PositionSource: Hashable, @unchecked Sendable {
     /// Of a scroll view, once something asked for it.
     var size: CGSize?
     var onSizeUse: (@MainActor () -> Void)?
-    /// Of the window the view is in.
-    var windowSize: CGSize?
+    /// The window the view is in.
+    var window: WindowSize?
+    /// Asking for it makes the view that is being evaluated one that reads it.
+    var windowSize: CGSize? {
+        guard let window else { return nil }
+        WindowSize.wasRead = true
+        return window.size
+    }
     /// Of the container around the view.
     var containerShape: _ContainerShape?
     /// The fold of the display that the window is on.

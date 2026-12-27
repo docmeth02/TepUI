@@ -15,6 +15,8 @@ public final class Reconciler {
     /// When `true`, lifecycle side effects (`.onAppear`, `.onDisappear`, `.onChange`, `.task`)
     /// are suppressed because the reconciler is only probing candidate layout metrics.
     var isMeasurementProbe: Bool = false
+    /// Nothing is shown of what this makes: what is in a frame with both sides fixed can be left out.
+    var asksOnlyForSize = false
 
     private var nextNodeID: UInt64 = 1
     private var nodesByID: [UInt64: ViewNode] = [:]
@@ -390,6 +392,7 @@ public final class Reconciler {
             // A dirty one around it has just evaluated it.
             if node.lastEvaluation > node.dirtySince { continue }
             let outerWasRead = beginReadingWindowSize()
+            windowSizeReaders.remove(node.nodeID)
             updating(with: transaction) { node.reevaluateSelf?() }
             endReadingWindowSize(node, outerWasRead)
             var ancestor = node.parent
@@ -606,6 +609,12 @@ public final class Reconciler {
         Self.bindingReader = node
         if !isMeasurementProbe { Self.reader = node }
         defer { (Self.bindingReader, Self.reader) = (outer, outerReader) }
+        if asksOnlyForSize, let frame = modifiers.frame, let width = frame.width, let height = frame.height, width.isFinite, height.isFinite {
+            var props = WidgetProperties()
+            modifiers.applying(to: &props, environment: environment)
+            _ = upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .group, properties: props))
+            return
+        }
         if environment.isFormRow, let row = view as? any (_FormRow & View) {
             row.formRow(modifiers)._reconcile(into: node, reconciler: self, environment: environment, modifiers: modifiers)
             return
@@ -730,6 +739,8 @@ public final class Reconciler {
         evaluationCount += 1
         node.lastEvaluation = evaluationCount
         node.evaluatedInputs = nil
+        // It may have a size of its own by now, and is added again if it still reads this one.
+        windowSizeReaders.remove(node.nodeID)
         let outerWasRead = beginReadingWindowSize()
         defer { endReadingWindowSize(node, outerWasRead) }
         if let background = environment.rowBackground, (target as? any _RowsWrapper)?._holdsRows != true {

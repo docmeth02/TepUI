@@ -296,6 +296,16 @@ extension ObservedObject: _ComparedInput {
 extension Binding: _ComparedInput {
     func isSameInput(as other: Self) -> Bool { origin == other.origin && (origin != nil || SameInputs.areSame(getter, other.getter)) }
 }
+extension Text.Source: _ComparedInput {
+    func isSameInput(as other: Self) -> Bool {
+        switch (self, other) {
+        case (.localized(let first), .localized(let second)): first == second
+        case (.pieces(let first), .pieces(let second)): first == second
+        case (.joined(let first), .joined(let second)): SameInputs.areSame(first, second)
+        default: false
+        }
+    }
+}
 extension EquatableView: _ComparedInput {
     func isSameInput(as other: Self) -> Bool { content == other.content }
 }

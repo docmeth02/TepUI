@@ -348,15 +348,20 @@ public struct LazyVGrid<Content: View>: _BuiltinView {
         )
         node.pinnedViews = pinnedViews
         node.sectionGrid = SectionGrid(
-            tracks: columns, spacing: spacing, horizontal: alignment, isVertical: true, viewportWidth: environment.viewportWidth
+            tracks: columns, spacing: spacing, horizontal: alignment, isVertical: true, environment: environment
         )
         var childEnv = environment
+        let evaluation = reconciler.evaluationCount
+        var isNewSize = false
+        defer {
+            if isNewSize { reconciler.containerSizeChanged(in: node, since: evaluation) }
+        }
         if columns.count > 1 {
             let colSpacing = spacing ?? 8
             let availW = Double(modifiers.widthInFrame ?? modifiers.maxWidthInFrame ?? environment.viewportWidth)
             if availW.isFinite && availW > 0 {
                 let perCol = max(1, (availW - colSpacing * Double(columns.count - 1)) / Double(columns.count))
-                childEnv.viewportWidth = CGFloat(perCol)
+                (childEnv, isNewSize) = node.environment(environment, inWidth: CGFloat(perCol))
             }
         }
         let childID = node.identity.appending(.slot(0))
@@ -412,7 +417,7 @@ public struct LazyHGrid<Content: View>: _BuiltinView {
         )
         node.pinnedViews = pinnedViews
         node.sectionGrid = SectionGrid(
-            tracks: rows, spacing: spacing, vertical: alignment, isVertical: false, viewportWidth: environment.viewportWidth
+            tracks: rows, spacing: spacing, vertical: alignment, isVertical: false, environment: environment
         )
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(

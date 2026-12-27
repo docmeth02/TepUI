@@ -19,7 +19,8 @@ struct SectionGrid {
     var horizontal: HorizontalAlignment = .center
     var vertical: VerticalAlignment = .center
     var isVertical: Bool
-    var viewportWidth: CGFloat
+    /// Of the grid, whose width a section has too.
+    var environment: EnvironmentValues
 }
 
 extension ViewNode {
@@ -75,7 +76,7 @@ struct StackSection<Header: View, Rows: View, Footer: View>: View {
                 stack(vertical: true, alignment: (grid.horizontal, .center), spacing: grid.spacing) {
                     LazyVGrid(columns: grid.tracks, alignment: grid.horizontal, spacing: grid.spacing) { rows }
                 }
-                .environment(\.viewportWidth, grid.viewportWidth)
+                .transformEnvironment(\.self) { $0.takeSize(of: grid.environment) }
             } else {
                 stack(vertical: false, alignment: (.center, grid.vertical), spacing: grid.spacing) {
                     LazyHGrid(rows: grid.tracks, alignment: grid.vertical, spacing: grid.spacing) { rows }

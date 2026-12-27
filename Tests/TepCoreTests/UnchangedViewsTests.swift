@@ -23,6 +23,12 @@ private struct Leaf: View {
     var body: some View { ran(name); return Text(verbatim: name + (note ?? "")) }
 }
 
+private struct Titled: View {
+    let name: String
+    let title: Text
+    var body: some View { ran(name); return title }
+}
+
 private struct Keeper: View {
     @State private var count = 0
     var body: some View { ran("keeper"); return Button("count \(count)") { count += 1 } }
@@ -112,6 +118,25 @@ struct UnchangedViewsTests {
         #expect(bodies["keeper"] == 2)
         try press("next", test)
         #expect(bodies["keeper"] == 2 && test.backend.findWidgets { $0.descriptor.properties.title == "count 1" }.count == 1)
+    }
+
+    @Test("A view with a text that is translated is left alone while the text is the same")
+    func translatedTexts() throws {
+        let test = mounted(Parent { value, _ in
+            Titled(name: "plain", title: Text("Total"))
+            Titled(name: "argument", title: Text("Total \(5)"))
+            Titled(name: "other argument", title: Text("Total \(value)"))
+            Titled(name: "joined", title: Text("a").bold() + Text("b \(1)"))
+            Titled(name: "other part", title: Text("a") + Text("b \(value)"))
+            Titled(name: "date", title: Text(Date(timeIntervalSince1970: 0), style: .date))
+            Titled(name: "attributed", title: Text(AttributedString("a")))
+            Titled(name: "kind", title: value == 0 ? Text("same") : Text(verbatim: "same"))
+        })
+        try press("next", test)
+        #expect(bodies == [
+            "plain": 1, "argument": 1, "other argument": 2, "joined": 1, "other part": 2, "date": 1, "attributed": 1, "kind": 2,
+        ])
+        #expect(texts(test.backend).contains("Total 1") && texts(test.backend).contains("ab 1"))
     }
 
     @Test("Other modifiers or another environment around a view evaluate it")

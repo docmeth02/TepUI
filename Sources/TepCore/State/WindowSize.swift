@@ -30,6 +30,23 @@ final class ContainerSize {
     }
 }
 
+extension ViewNode {
+    /// `environment` for what is in this in a room of `width`. The height stays that of what this is in.
+    /// Only what reads the size is evaluated again when that changes: see `Reconciler.containerSizeChanged`.
+    func environment(_ environment: EnvironmentValues, inWidth width: CGFloat) -> (environment: EnvironmentValues, isNewSize: Bool) {
+        let size = containerSize ?? ContainerSize()
+        containerSize = size
+        let old = (size.width, size.height)
+        size.width = width
+        size.height = environment.ownViewportHeight ?? environment.container?.readHeight
+        var inside = environment
+        inside.container = size
+        inside.ownViewportWidth = nil
+        inside.ownViewportHeight = nil
+        return (inside, old != (size.width, size.height))
+    }
+}
+
 public extension EnvironmentValues {
     /// Current viewport size used by size-aware containers (`ViewThatFits`, custom `Layout`):
     /// the window's, or that of a container that knows its own.
@@ -63,6 +80,12 @@ extension EnvironmentValues {
         guard let windowSize else { return CGSize(width: 1024, height: 768) }
         WindowSize.wasRead = true
         return windowSize.size
+    }
+
+    /// Makes both sides those of `other`, without reading them.
+    mutating func takeSize(of other: EnvironmentValues) {
+        (windowSize, container) = (other.windowSize, other.container)
+        (ownViewportWidth, ownViewportHeight) = (other.ownViewportWidth, other.ownViewportHeight)
     }
 
     /// Makes both sides those of `window`.

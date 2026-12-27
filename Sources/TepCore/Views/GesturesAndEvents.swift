@@ -243,7 +243,7 @@ public struct GeometryChangeModifierView<Content: View, Value: Equatable>: _Buil
         let source = node.positionSource ?? PositionSource()
         node.positionSource = source
         source.spaces = environment.coordinateSpaces
-        source.windowSize = environment.sizeOfWindow
+        source.window = environment.windowSize
         source.containerShape = environment.containerShape
         let hasNewFold = source.fold != environment.foldingFeature
         (source.fold, source.layoutDirection) = (environment.foldingFeature, environment.layoutDirection)
