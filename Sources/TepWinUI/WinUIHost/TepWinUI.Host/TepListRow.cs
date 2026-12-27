@@ -28,6 +28,7 @@ internal sealed class TepListRow : Grid
         _indicator = TepWinUIRenderer.SelectionIndicator();
         Children.Add(_indicator);
         Paint();
+        ActualThemeChanged += (_, _) => Paint();
         PointerEntered += (_, _) => { _isHovered = true; Paint(); };
         PointerExited += (_, _) => { _isHovered = _isPressed = false; Paint(); };
         PointerPressed += (_, e) => { _isPressed = !IsInControl(e.OriginalSource); Paint(); };
@@ -115,9 +116,10 @@ internal sealed class TepListRow : Grid
     private void Paint()
     {
         _indicator.Visibility = _isSelected ? Visibility.Visible : Visibility.Collapsed;
+        _indicator.Background = TepWinUIRenderer.ThemeBrush("AccentFillColorDefaultBrush", ActualTheme);
         Background = !IsEnabled || !(_isSelected || _isHovered || _isPressed)
             ? new SolidColorBrush(Microsoft.UI.Colors.Transparent) // which can still be clicked
-            : TepWinUIRenderer.ThemeBrush(_isPressed ? "SubtleFillColorTertiaryBrush" : "SubtleFillColorSecondaryBrush");
+            : TepWinUIRenderer.ThemeBrush(_isPressed ? "SubtleFillColorTertiaryBrush" : "SubtleFillColorSecondaryBrush", ActualTheme);
     }
 
     protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);

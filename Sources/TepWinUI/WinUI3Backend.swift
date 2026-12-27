@@ -192,6 +192,15 @@ public final class WinUI3Backend: TepBackend {
         pendingMutations.append(.scrollIntoView(handle: handle, anchor: anchor))
     }
 
+    /// The host looks after that of a sheet, which has it as a property, by itself.
+    public func setPreferredColorScheme(_ window: ColorScheme?, inFront: ColorScheme?) {
+        guard window != preferredColorScheme else { return }
+        preferredColorScheme = window
+        // First, so that the views that come with it are made in its colors.
+        pendingMutations.insert(.preferredColorScheme(window), at: 0)
+    }
+    private var preferredColorScheme: ColorScheme?
+
     public func setAction(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {
         actions[handle] = action
     }

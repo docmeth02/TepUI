@@ -165,6 +165,12 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_timers_session();
 
+    [DllImport("TepApp")]
+    private static extern ulong tepui_demo_create_winui_ownscheme_session();
+
+    [DllImport("TepApp")]
+    private static extern ulong tepui_demo_create_winui_ownschemestart_session();
+
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_aspectratio_session();
 
@@ -290,6 +296,8 @@ public static class Scenarios
         ["suggestionkeys"] = new Scenario("suggestionkeys", tepui_demo_create_winui_textsuggestions_session, CheckSuggestionKeysAsync),
         ["searchsuggestions"] = new Scenario("searchsuggestions", tepui_demo_create_winui_searchsuggestions_session, CheckSearchSuggestionsAsync),
         ["timers"] = new Scenario("timers", tepui_demo_create_winui_timers_session, CheckTimersAsync),
+        ["ownscheme"] = new Scenario("ownscheme", tepui_demo_create_winui_ownscheme_session, CheckOwnSchemeAsync),
+        ["ownschemestart"] = new Scenario("ownschemestart", tepui_demo_create_winui_ownschemestart_session, CheckOwnSchemeAtStartAsync),
         ["undokeys"] = new Scenario("undokeys", tepui_demo_create_winui_undo_session, CheckUndoKeysAsync),
         ["canvas"] = new Scenario("canvas", () => { WriteStyledVector(); return tepui_demo_create_winui_canvas_session(); }, CheckCanvasAsync),
         ["manypictures"] = new Scenario("manypictures", () => { WriteManyPictures(); return tepui_demo_create_winui_many_pictures_session(); }, CheckManyPicturesAsync),
@@ -5535,6 +5543,88 @@ public static class Scenarios
 
     /// <summary>TepManyPicturesDemoView: canvas.many, canvas.sharp.</summary>
     /// Nobody touches the window until the timers are done: only they may move it.
+    /// <summary>TepOwnSchemeDemoView: theme.preferred, .preferredColorScheme of a cover and of the window.</summary>
+    private static async Task CheckOwnSchemeAsync(HarnessContext ctx)
+    {
+        await Task.Delay(500);
+        var system = ctx.Root.ActualTheme;
+        var frame = (FrameworkElement)ctx.Root.XamlRoot.Content;
+        void Expect(string part, ElementTheme theme, string when) => ExpectScheme(ctx, part, theme, when);
+        async Task PressAsync(string title)
+        {
+            var button = ctx.AllIncludingPopups().OfType<Button>().First(b => VisualTreeDump.TextOf(b) == title);
+            ((IInvokeProvider)FrameworkElementAutomationPeer.CreatePeerForElement(button).GetPattern(PatternInterface.Invoke)).Invoke();
+            await Task.Delay(700);
+        }
+
+        var other = system == ElementTheme.Dark ? ElementTheme.Light : ElementTheme.Dark;
+        var otherName = other == ElementTheme.Dark ? "dark" : "light";
+        Expect("Page", system, "at the start");
+
+        await PressAsync("Cover");
+        Expect("Cover", ElementTheme.Dark, "opened");
+        Expect("Page", system, "under a cover");
+        await PressAsync("Ask");
+        Expect("Sheet", ElementTheme.Dark, "opened from a dark cover");
+        await ctx.CaptureAsync("sheet");
+        await PressAsync("Close");
+        await PressAsync("Cover light");
+        Expect("Cover", ElementTheme.Light, "changed");
+        await PressAsync("As the window");
+        Expect("Cover", system, "without a wish");
+        // The system's theme changes while the cover is up.
+        frame.RequestedTheme = other;
+        await Task.Delay(700);
+        Expect("Cover", other, "without a wish in a window that changes");
+        frame.RequestedTheme = ElementTheme.Default;
+        await Task.Delay(700);
+        await PressAsync("Uncover");
+
+        await PressAsync($"Window {otherName}");
+        Expect("Page", other, "with the window's wish");
+        ctx.Expect(frame.ActualTheme == other, "theme.preferred: the title bar should follow the window's wish");
+        ctx.Expect(ctx.Window.AppWindow.TitleBar.PreferredTheme.ToString() == other.ToString(), "theme.preferred: and so should its buttons");
+        await ctx.CaptureAsync("window");
+        await PressAsync("Cover");
+        Expect("Cover", other, "without a wish in a window that has one");
+        await PressAsync("Uncover");
+        await PressAsync("As the system");
+        Expect("Page", system, "after the window's wish");
+    }
+
+    /// <summary>The same, dark and with a light cover from the start: nothing is in the window yet when the views are made.</summary>
+    private static async Task CheckOwnSchemeAtStartAsync(HarnessContext ctx)
+    {
+        await Task.Delay(800);
+        ExpectScheme(ctx, "Page", ElementTheme.Dark, "dark from the start");
+        ExpectScheme(ctx, "Cover", ElementTheme.Light, "there from the start");
+    }
+
+    /// <summary>The colors of the samples of a page, a cover or a sheet in TepOwnSchemeDemoView.</summary>
+    private static void ExpectScheme(HarnessContext ctx, string part, ElementTheme theme, string when)
+    {
+        TextBlock? Text(string text) => ctx.AllIncludingPopups().OfType<TextBlock>().FirstOrDefault(t => t.Text == text);
+        static Windows.UI.Color? ColorOf(Brush? brush) => (brush as SolidColorBrush)?.Color;
+        // Dark text is on a light ground, and the other way round.
+        static bool IsLight(Windows.UI.Color? c) => c is { } color && color.R + color.G + color.B > 380;
+
+        var isDark = theme == ElementTheme.Dark;
+        var it = $"theme.preferred: {when}, the {part.ToLowerInvariant()}'s";
+        ctx.Expect(Text($"{part} {(isDark ? "dark" : "light")}") is not null, $"{it} views should be told that they are {theme}");
+        var usual = Text($"{part} usual");
+        ctx.Expect(usual?.ActualTheme == theme, $"{it} theme should be {theme}, not {usual?.ActualTheme}");
+        ctx.Expect(IsLight(ColorOf(usual?.Foreground)) == isDark, $"{it} text is {ColorOf(usual?.Foreground)}");
+        var secondary = ColorOf(Text($"{part} secondary")?.Foreground);
+        ctx.Expect(IsLight(secondary) == isDark, $"{it} secondary text is {secondary}");
+        var red = ColorOf(Text($"{part} red")?.Foreground);
+        ctx.Expect(red == (isDark ? Windows.UI.Color.FromArgb(255, 255, 69, 58) : Windows.UI.Color.FromArgb(255, 230, 51, 51)), $"{it} red is {red}");
+        DependencyObject? at = Text($"{part} grouped");
+        while (at is not null and not Border { BorderThickness.Left: 1 }) at = VisualTreeHelper.GetParent(at);
+        var card = ColorOf((at as Border)?.Background);
+        // A veil of white: thin over a dark ground, thick over a light one.
+        ctx.Expect(card is { } veil && veil.A < 64 == isDark, $"{it} group has the background {card}");
+    }
+
     private static async Task CheckTimersAsync(HarnessContext ctx)
     {
         await Task.Delay(3000);

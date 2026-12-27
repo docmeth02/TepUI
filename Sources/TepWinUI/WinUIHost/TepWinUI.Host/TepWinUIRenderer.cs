@@ -53,6 +53,7 @@ public sealed partial class TepWinUIRenderer
         _store.RootChanged += OnRootChanged;
         _store.ScrollRequested += (handle, x, y) => _pendingScrolls.Add((handle, x, y));
         _store.BatchApplied += OnBatchApplied;
+        _store.BatchStarting += UseOwnProbes;
         _store.BatchStarting += OnBatchStarting;
     }
 
@@ -88,6 +89,7 @@ public sealed partial class TepWinUIRenderer
     private void OnNodeUpdated(TepWinUIWidgetNode node)
     {
         _changed.Add(node.Handle);
+        using var drawing = DrawFor(node.Handle);
         if (_elements.TryGetValue(node.Handle, out var element) && IsOtherText(node, ContentElementOf(node.Handle, element)))
         {
             ReplaceElement(node);
@@ -307,6 +309,7 @@ public sealed partial class TepWinUIRenderer
     private void OnBatchApplied()
     {
         _greedyMemo.Clear();
+        SyncOwnThemes();
         SyncDividers();
         SyncInspectors();
         SyncRatios();
@@ -348,7 +351,7 @@ public sealed partial class TepWinUIRenderer
         foreach (var node in _store.Nodes.Values)
         {
             if (node.Kind != "inspector" || !TryGetContentElement(node.Handle, out var element) || element is not TepInspectorLayout inspector) continue;
-            inspector.Rule.Background = DividerBrush();
+            inspector.Rule.Background = DividerBrush(OwnThemeOf(node.Handle));
             inspector.SetPanelWidth(node.SafeChildren.Skip(1).Select(c => _store.Nodes.GetValueOrDefault(c)?.SidebarWidth).FirstOrDefault());
         }
     }
@@ -428,14 +431,10 @@ public sealed partial class TepWinUIRenderer
             TextTrimming = TextTrimming.CharacterEllipsis,
             Visibility = Visibility.Collapsed,
         });
-        var card = new Border
-        {
-            Background = ThemeBrush("CardBackgroundFillColorDefaultBrush"),
-            BorderBrush = ThemeBrush("CardStrokeColorDefaultBrush"),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(12),
-        };
+        var card = ThemedBorder("CardBackgroundFillColorDefaultBrush", "CardStrokeColorDefaultBrush");
+        card.BorderThickness = new Thickness(1);
+        card.CornerRadius = new CornerRadius(8);
+        card.Padding = new Thickness(12);
         Grid.SetRow(card, 1);
         host.Children.Add(label);
         host.Children.Add(card);

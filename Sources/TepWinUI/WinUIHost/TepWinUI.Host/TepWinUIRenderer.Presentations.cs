@@ -170,8 +170,10 @@ public sealed partial class TepWinUIRenderer
 
     private void PresentDialog(TepWinUIWidgetNode node, PresentationState state, FrameworkElement host)
     {
+        var theme = ThemeOf(node, host);
         if (state.Dialog is { } open)
         {
+            if (open.RequestedTheme != theme) open.RequestedTheme = theme;
             FillDialog(node, state, open);
             return;
         }
@@ -183,7 +185,7 @@ public sealed partial class TepWinUIRenderer
         var dialog = new ContentDialog
         {
             XamlRoot = host.XamlRoot,
-            RequestedTheme = host.ActualTheme,
+            RequestedTheme = theme,
             Style = Application.Current.Resources.TryGetValue("DefaultContentDialogStyle", out var style) ? style as Style : null,
         };
         if (node.Kind == "sheet") PrepareSheetDialog(dialog);
@@ -244,7 +246,7 @@ public sealed partial class TepWinUIRenderer
         var surface = new Grid
         {
             TabFocusNavigation = KeyboardNavigationMode.Cycle,
-            RequestedTheme = host.ActualTheme,
+            RequestedTheme = theme,
             Background = ThemeBrush("SmokeFillColorDefaultBrush"),
         };
         surface.Children.Add(dialog);
