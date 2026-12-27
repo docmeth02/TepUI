@@ -417,11 +417,10 @@ def is_emulator():
 
 def many_rows(kind):
     def rows():
-        found = {}
-        for node in nodes():
-            name = re.fullmatch(r"game (\d+)", node.get("text") or "")
-            if name:
-                found[int(name[1])] = bounds(node)[1]
+        for _ in range(5):  # A page that still moves can't be read.
+            names = [(re.fullmatch(r"game (\d+)", node.get("text") or ""), node) for node in nodes()]
+            found = {int(name[1]): bounds(node)[1] for name, node in names if name}
+            if found: break
         return dict(sorted(found.items()))
 
     def is_whole(shown, least=6):
