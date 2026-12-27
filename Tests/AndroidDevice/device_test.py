@@ -1846,10 +1846,9 @@ def screens_of_the_second_half():
     height = int(re.findall(r"\d+x(\d+)", shell("wm size"))[-1])
     check("it has its lowest height at first", height * 0.6 < panel[1], panel)
     x = panel[0]
-    for _ in range(2):  # A slow device can lose the end of a swipe, and the sheet then goes back.
-        shell(f"input swipe {x} {panel[1]} {x} {height * 57 // 100} 600")
-        time.sleep(1)
-        if bounds(find("the panel"))[1] < height * 0.6: break
+    # Slowly: a quick pull goes on to the last height. And well past the half of the way, for a device that loses its end.
+    shell(f"input swipe {x} {panel[1]} {x} {height * 53 // 100} 2500")
+    time.sleep(1)
     tap("Draw")
     expect("also at the next height", "strokes 2, picks 1")
     middle = bounds(find("the panel"))
