@@ -173,8 +173,9 @@ public sealed partial class TepWinUIRenderer
 
         void Set(string key, string accent)
         {
-            if (prominent && ThemeBrush(accent) is { } brush) button.Resources[key] = brush;
-            else button.Resources.Remove(key);
+            if (!prominent || ThemeBrush(accent) is not { } brush) button.Resources.Remove(key);
+            else if (brush is SolidColorBrush solid && button.Resources.TryGetValue(key, out var set) && set is SolidColorBrush own) (own.Color, own.Opacity) = (solid.Color, solid.Opacity);
+            else button.Resources[key] = brush is SolidColorBrush { Color: var color, Opacity: var opacity } ? new SolidColorBrush(color) { Opacity = opacity } : brush;
         }
     }
 
@@ -235,7 +236,8 @@ public sealed partial class TepWinUIRenderer
         "ProgressBarForeground", "ProgressRingForegroundThemeBrush",
     };
 
-    private readonly HashSet<FrameworkElement> _tinted = new();
+    /// <summary>Each with a brush of its own, whose color can change: a control does not notice another brush in its resources.</summary>
+    private readonly Dictionary<FrameworkElement, Brush> _tinted = new();
 
     /// <summary>.tint(_:): the accent color of the controls in this view.</summary>
     private void ApplyTint(FrameworkElement element, string? tintHex)
@@ -249,7 +251,16 @@ public sealed partial class TepWinUIRenderer
             }
             return;
         }
-        _tinted.Add(element);
+        if (brush is SolidColorBrush solid)
+        {
+            if (_tinted.GetValueOrDefault(element) is SolidColorBrush own)
+            {
+                (own.Color, own.Opacity) = (solid.Color, solid.Opacity);
+                return;
+            }
+            brush = new SolidColorBrush(solid.Color) { Opacity = solid.Opacity };
+        }
+        _tinted[element] = brush;
         foreach (var key in TintKeys) element.Resources[key] = brush;
         if (element is ProgressBar or ProgressRing) ((Control)element).Foreground = brush;
     }

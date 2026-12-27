@@ -108,6 +108,7 @@ public sealed partial class TepWinUIRenderer
     private void OnNodeDestroyed(ulong handle)
     {
         _dividers.Remove(handle);
+        if (TryGetContentElement(handle, out var content) && content is FrameworkElement tinted) _tinted.Remove(tinted);
         if (_elements.TryGetValue(handle, out var destroyed) && destroyed is NavigationView nav)
         {
             _adaptiveTabViews.Remove(nav);

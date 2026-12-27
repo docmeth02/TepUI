@@ -63,6 +63,7 @@ public sealed partial class TepWinUIWindow : Window
         };
         Renderer.WindowTabsChanged += ShowTabs;
         Renderer.AttachThemeProbeHost(_themeProbes);
+        Renderer.CoverThemeChanged += SyncTitleBarTheme;
         Closed += (_, _) =>
         {
             CloseTabs();
@@ -258,10 +259,13 @@ public sealed partial class TepWinUIWindow : Window
     private void SyncTheme(ElementTheme theme)
     {
         if (!_hasOwnTheme) _nativeBridge?.SetColorScheme(theme == ElementTheme.Dark);
-        // The caption buttons follow the system theme, not the content they are drawn over.
-        AppWindow.TitleBar.PreferredTheme = theme == ElementTheme.Dark
-            ? Microsoft.UI.Windowing.TitleBarTheme.Dark : Microsoft.UI.Windowing.TitleBarTheme.Light;
+        SyncTitleBarTheme();
     }
+
+    /// <summary>The caption buttons follow the system theme, not the content they are drawn over.</summary>
+    private void SyncTitleBarTheme() =>
+        AppWindow.TitleBar.PreferredTheme = (Renderer.CoverTheme ?? RootHost.ActualTheme) == ElementTheme.Dark
+            ? Microsoft.UI.Windowing.TitleBarTheme.Dark : Microsoft.UI.Windowing.TitleBarTheme.Light;
 
     /// <summary>
     /// Sizes the window so its client area is <paramref name="width"/> x <paramref name="height"/>

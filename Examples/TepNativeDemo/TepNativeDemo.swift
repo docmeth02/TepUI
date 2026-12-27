@@ -1801,6 +1801,7 @@ private struct TepOwnSchemeDemoView: View {
 
     private struct Samples: View {
         let name: String
+        var hasButtons = true
         @Environment(\.colorScheme) private var scheme
 
         var body: some View {
@@ -1811,6 +1812,12 @@ private struct TepOwnSchemeDemoView: View {
                 Text("\(name) red").foregroundStyle(.red)
                 Divider()
                 GroupBox("\(name) group") { Text("\(name) grouped") }
+                if hasButtons {
+                    HStack {
+                        Button("\(name) prominent") {}.buttonStyle(.borderedProminent)
+                        Button("\(name) tinted") {}.buttonStyle(.borderedProminent).tint(.accentColor)
+                    }
+                }
             }
         }
     }
@@ -1828,7 +1835,7 @@ private struct TepOwnSchemeDemoView: View {
         .padding(20)
         .fullScreenCover(isPresented: $isCovered) {
             VStack(alignment: .leading, spacing: 12) {
-                Samples(name: "Cover")
+                Samples(name: "Cover", hasButtons: coverHasButtons)
                 if coverHasButtons {
                     HStack {
                         Button("Ask") { isAsking = true }

@@ -5569,6 +5569,9 @@ public static class Scenarios
 
         await PressAsync("Cover");
         Expect("Cover", ElementTheme.Dark, "opened");
+        // It goes up to the window's edge, behind the title bar's buttons.
+        var titleBar = ctx.Window.AppWindow.TitleBar;
+        ctx.Expect(titleBar.PreferredTheme.ToString() == "Dark", $"theme.preferred: under a dark cover the title bar's buttons are {titleBar.PreferredTheme}");
         Expect("Page", system, "under a cover");
         await PressAsync("Ask");
         Expect("Sheet", ElementTheme.Dark, "opened from a dark cover");
@@ -5585,11 +5588,12 @@ public static class Scenarios
         frame.RequestedTheme = ElementTheme.Default;
         await Task.Delay(700);
         await PressAsync("Uncover");
+        ctx.Expect(titleBar.PreferredTheme.ToString() == system.ToString(), $"theme.preferred: without the cover the title bar's buttons are {titleBar.PreferredTheme}");
 
         await PressAsync($"Window {otherName}");
         Expect("Page", other, "with the window's wish");
         ctx.Expect(frame.ActualTheme == other, "theme.preferred: the title bar should follow the window's wish");
-        ctx.Expect(ctx.Window.AppWindow.TitleBar.PreferredTheme.ToString() == other.ToString(), "theme.preferred: and so should its buttons");
+        ctx.Expect(titleBar.PreferredTheme.ToString() == other.ToString(), "theme.preferred: and so should its buttons");
         await ctx.CaptureAsync("window");
         await PressAsync("Cover");
         Expect("Cover", other, "without a wish in a window that has one");
@@ -5603,11 +5607,11 @@ public static class Scenarios
     {
         await Task.Delay(800);
         ExpectScheme(ctx, "Page", ElementTheme.Dark, "dark from the start");
-        ExpectScheme(ctx, "Cover", ElementTheme.Light, "there from the start");
+        ExpectScheme(ctx, "Cover", ElementTheme.Light, "there from the start", hasButtons: false);
     }
 
     /// <summary>The colors of the samples of a page, a cover or a sheet in TepOwnSchemeDemoView.</summary>
-    private static void ExpectScheme(HarnessContext ctx, string part, ElementTheme theme, string when)
+    private static void ExpectScheme(HarnessContext ctx, string part, ElementTheme theme, string when, bool hasButtons = true)
     {
         TextBlock? Text(string text) => ctx.AllIncludingPopups().OfType<TextBlock>().FirstOrDefault(t => t.Text == text);
         static Windows.UI.Color? ColorOf(Brush? brush) => (brush as SolidColorBrush)?.Color;
@@ -5629,6 +5633,15 @@ public static class Scenarios
         var card = ColorOf((at as Border)?.Background);
         // A veil of white: thin over a dark ground, thick over a light one.
         ctx.Expect(card is { } veil && veil.A < 64 == isDark, $"{it} group has the background {card}");
+        if (!hasButtons) return;
+        // The accent has a pale shade for dark surroundings, with dark text, and a deep one for light ones.
+        foreach (var name in new[] { "prominent", "tinted" })
+        {
+            at = Text($"{part} {name}");
+            while (at is not null and not ContentPresenter { Name: "ContentPresenter" }) at = VisualTreeHelper.GetParent(at);
+            var (ground, text) = (ColorOf((at as ContentPresenter)?.Background), ColorOf((at as ContentPresenter)?.Foreground));
+            ctx.Expect(ground is not null && IsLight(ground) != IsLight(text), $"{it} {name} button has {text} on {ground}");
+        }
     }
 
     private static async Task CheckTimersAsync(HarnessContext ctx)
