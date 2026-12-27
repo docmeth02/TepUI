@@ -394,4 +394,28 @@ extension GTK4LiveBackendTests {
         }
     }
 }
+
+extension GTK4LiveBackendTests {
+    @Test("What appears in a reader appears once GTK has laid it out, with that width")
+    func liveReaderAppears() async throws {
+        final class Log { var widths: [Int] = [] }
+        let log = Log(), backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(HStack(spacing: 0) {
+            Text("Side").frame(width: 100)
+            GeometryReader { geometry in
+                Text("Page").onAppear { log.widths.append(Int(geometry.size.width)) }
+            }
+        })
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 500, height: 200) {
+            for _ in 0..<100 where log.widths.isEmpty {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(5))
+            }
+        }
+        #expect(log.widths == [400])
+    }
+}
 #endif
