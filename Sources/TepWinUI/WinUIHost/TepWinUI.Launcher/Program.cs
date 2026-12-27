@@ -118,7 +118,7 @@ public sealed class GenericTepApp : TepWinUIApplication
         _window = OpenSessionWindow(title, sessionId);
         var width = Math.Clamp(_manifest.Width, 320, 3840);
         var height = Math.Clamp(_manifest.Height, 240, 2160);
-        _window.AppWindow.Resize(new Windows.Graphics.SizeInt32(width, height));
+        _window.ResizeClient(width, height);
         _window.TakeScenePlacement();
         _window.Activate();
     }
