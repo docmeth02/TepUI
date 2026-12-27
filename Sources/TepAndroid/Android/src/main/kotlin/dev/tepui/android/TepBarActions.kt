@@ -43,7 +43,7 @@ private fun tepFitsInMenu(item: Long, store: TepStore): Boolean {
  * primary action stays longest. A phone's bar keeps room for `title`, and has its secondary actions in the menu.
  */
 @Composable
-internal fun TepBarActions(all: List<Long>, isPhoneBar: Boolean, store: TepStore, bridge: TepEventBridge, title: String? = null) {
+internal fun TepBarActions(all: List<Long>, isPhoneBar: Boolean, store: TepStore, bridge: TepEventBridge, title: String? = null, hasButtonBefore: Boolean = false) {
     if (all.isEmpty()) return
     val own = all.lastOrNull { tepOverflowItems(it, store) != null }
     val ownItems = own?.let { tepOverflowItems(it, store) }.orEmpty()
@@ -75,8 +75,8 @@ internal fun TepBarActions(all: List<Long>, isPhoneBar: Boolean, store: TepStore
         val views = measurables.map { it.measure(loose) }
         val gap = 4.dp.roundToPx()
         val room = if (isPhoneBar && constraints.hasBoundedWidth) {
-            // The title has a margin and perhaps a button before it. A long one is cut.
-            val left = title?.let { constraints.maxWidth - 80.dp.roundToPx() - measurer.measure(it, titleStyle, maxLines = 1).size.width } ?: 0
+            // The title has a margin around it, or a button before it. A long one is cut.
+            val left = title?.let { constraints.maxWidth - (if (hasButtonBefore) 80 else 32).dp.roundToPx() - measurer.measure(it, titleStyle, maxLines = 1).size.width } ?: 0
             maxOf(constraints.maxWidth * 3 / 5, left)
         } else {
             constraints.maxWidth

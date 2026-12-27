@@ -5139,8 +5139,8 @@ private fun TepNavigationPage(
                         }
                     }
                 }
+                val hasLeading = backButton != null || close != null || (hoistedParts != null && hoistedParts.leading.isNotEmpty())
                 val navigationIcon: @Composable () -> Unit = {
-                    val hasLeading = backButton != null || close != null || (hoistedParts != null && hoistedParts.leading.isNotEmpty())
                     if (hasLeading) {
                         Row(
                             modifier = Modifier.padding(end = 8.dp),
@@ -5164,7 +5164,7 @@ private fun TepNavigationPage(
                 }
                 val actions: @Composable RowScope.() -> Unit = {
                     if (hoistedParts != null && hoistedParts.trailing.isNotEmpty()) {
-                        TepBarActions(hoistedParts.trailing, isPhoneBar = true, store, bridge, title.takeIf { hoistedParts.leading.isEmpty() && hoistedParts.principal.isEmpty() })
+                        TepBarActions(hoistedParts.trailing, isPhoneBar = true, store, bridge, title.takeIf { hoistedParts.leading.isEmpty() && hoistedParts.principal.isEmpty() }, hasLeading)
                     }
                 }
                 TepHidingBar(hiding, TopAppBarDefaults.windowInsets.only(WindowInsetsSides.Top)) { if (titleScrolling != null) {

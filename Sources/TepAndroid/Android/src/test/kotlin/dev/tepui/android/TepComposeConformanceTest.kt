@@ -3847,7 +3847,10 @@ class TepComposeConformanceTest {
         assertEquals(listOf(9L), bridge.clicks)
     }
 
-    private fun showBar(vararg items: Pair<String, String>, title: String = "Title that is long enough to need its room"): RecordingBridge {
+    /** A letter is one pixel wide here. */
+    private val longTitle = "long title ".repeat(20).trim()
+
+    private fun showBar(vararg items: Pair<String, String>, title: String = longTitle): RecordingBridge {
         val handles = items.indices.map { 10L + it }
         val (_, bridge) = show(
             """{ "op": "create", "handle": 1, "widget": { "kind": "navigationStack" } }""",
@@ -3881,7 +3884,7 @@ class TepComposeConformanceTest {
         )
         for (name in listOf("One", "Two", "Add")) composeRule.onNodeWithContentDescription(name).assertIsDisplayed()
         for (name in listOf("Three", "Four")) composeRule.onNodeWithContentDescription(name).assertIsNotDisplayed()
-        composeRule.onNodeWithText("Title that is long enough to need its room").assertIsDisplayed()
+        composeRule.onNodeWithText(longTitle).assertIsDisplayed()
         // One menu, with the app's own items after those that had no room.
         composeRule.onNodeWithContentDescription("More").performClick()
         val tops = listOf("Three", "Four", "Settings").map { composeRule.onNodeWithText(it).assertIsDisplayed().getUnclippedBoundsInRoot().top.value }
