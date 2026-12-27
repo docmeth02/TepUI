@@ -251,6 +251,16 @@ public struct TaskModifierView<Content: View, ID: Equatable>: _BuiltinView {
         reconciler.replaceChildren(of: node, with: [childNode])
         guard !reconciler.isMeasurementProbe, !environment.isPageCovered else { return }
 
+        if node.lastTaskIDEquals == nil, let unknown = environment.container?.unknown {
+            return unknown.afterFirstSize { [weak node, weak reconciler] in
+                guard let node, let reconciler, reconciler.isMounted(node), node.lastTaskIDEquals == nil else { return }
+                start(in: node)
+            }
+        }
+        start(in: node)
+    }
+
+    private func start(in node: ViewNode) {
         let sameAsPrevious = node.lastTaskIDEquals?(taskID) ?? false
         if !sameAsPrevious {
             node.activeTask?.cancel()

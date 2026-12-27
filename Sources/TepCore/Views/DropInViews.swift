@@ -1595,9 +1595,14 @@ public struct GeometryReader<Content: View>: _BuiltinView {
         let (oldWidth, oldHeight) = (size.width, size.height)
         size.width = knowsWidth ? CGFloat(width) : environment.ownViewportWidth ?? environment.container?.readWidth
         size.height = knowsHeight ? CGFloat(height) : environment.ownViewportHeight ?? environment.container?.readHeight
+        size.around = environment.container
         childEnv.container = size
         childEnv.ownViewportWidth = nil
         childEnv.ownViewportHeight = nil
+        // In SwiftUI a view that appears knows its size. Here the host says it later, so what starts with the view waits.
+        let isKnown = laidOut != nil || (modifiers.widthInFrame != nil && modifiers.heightInFrame != nil) || !reconciler.backend.reportsLaidOutSizes
+        if isKnown { size.isKnownNow() } else if !reconciler.isMeasurementProbe { size.waitForSize() }
+        defer { if isKnown { size.endWait() } }
         let evaluation = reconciler.evaluationCount
         defer {
             if size.width != oldWidth || size.height != oldHeight { reconciler.containerSizeChanged(in: node, since: evaluation) }
