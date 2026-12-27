@@ -3328,7 +3328,7 @@ class TepComposeConformanceTest {
     }
 
     @Test
-    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun aLargeImageIsDecodedOffTheMainThreadAndKeepsItsPlace() {
         val noise = java.util.Random(1)
         val pixels = IntArray(300 * 300) { noise.nextInt() or (0xFF shl 24) }
@@ -3348,6 +3348,57 @@ class TepComposeConformanceTest {
         composeRule.waitUntil(5000) { composeRule.onAllNodesWithContentDescription("Noise").fetchSemanticsNodes().isNotEmpty() }
         assertEquals("nothing moves when it arrives", top, rowBounds(100).top.value, 0.5f)
         assertTrue(top >= 150f)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aViewOfHigherPriorityLeavesTheOthersOfItsRowTheirLeastWidth() {
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "hStack", "spacing": 12, "fillMaxWidth": true } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "image", "materialIcon": "star", "width": 28.0, "accessibilityLabel": "Icon" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "vStack", "horizontalAlignment": "leading", "layoutPriority": 1.0 } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "text", "text": "Title" } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "text", "text": "${"A second line that is long. ".repeat(6)}" } }""",
+            """{ "op": "create", "handle": 6, "widget": { "kind": "spacer", "minLength": 8.0 } }""",
+            """{ "op": "create", "handle": 7, "widget": { "kind": "image", "materialIcon": "chevron_right", "accessibilityLabel": "Arrow" } }""",
+            """{ "op": "setChildren", "handle": 3, "children": [4, 5] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3, 6, 7] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        val icon = composeRule.onAllNodesWithContentDescription("Icon")[0].getUnclippedBoundsInRoot()
+        val arrow = composeRule.onAllNodesWithContentDescription("Arrow")[0].getUnclippedBoundsInRoot()
+        assertEquals(28f, (icon.right - icon.left).value, 0.5f)
+        assertTrue("$arrow", (arrow.right - arrow.left).value >= 16f && arrow.right.value <= 360.5f)
+        assertEquals(40f, composeRule.onNodeWithText("Title").getUnclippedBoundsInRoot().left.value, 0.5f)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w411dp-h891dp-mdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun labelsOfATabBarStopGrowingWhereTheLongestFits() {
+        val store = TepStore()
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "tabView", "options": ["Home", "Repertoire", "Games", "Train", "More"], "selectedIndex": 0 } },
+                { "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Page" } },
+                { "op": "setChildren", "handle": 1, "children": [2] },
+                { "op": "setRoot", "handle": 1 } ] }""",
+        )
+        composeRule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(1f, fontScale = 2f),
+            ) { TepComposeHost(store = store, bridge = RecordingBridge()) }
+        }
+        fun layoutOf(text: String): androidx.compose.ui.text.TextLayoutResult {
+            val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            composeRule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(results)
+            return results.first()
+        }
+        layoutOf("Repertoire").let { assertFalse("${it.size} ${it.layoutInput.style.fontSize} ${it.layoutInput.constraints}", it.isLineEllipsized(0)) }
+        val size = layoutOf("Repertoire").layoutInput.style.fontSize
+        assertEquals("all have one size", size, layoutOf("More").layoutInput.style.fontSize)
+        assertTrue("$size", size.value in 6f..12f)
     }
 
     @Test

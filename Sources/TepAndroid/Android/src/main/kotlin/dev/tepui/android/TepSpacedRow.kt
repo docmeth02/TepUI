@@ -17,6 +17,7 @@ import kotlin.math.max
 /**
  * An `HStack` with a `Spacer`: the views get their widths first, and the spacers share what is left. The weights of a
  * `Row` can't do that, since a view that uses less than its share leaves a gap. Of several texts the longest gives way.
+ * A view of higher priority leaves the others the least width that they can have.
  */
 @Composable
 internal fun TepSpacedRow(node: TepWidgetNode, store: TepStore, bridge: TepEventBridge, modifier: Modifier, alignment: Alignment.Vertical) {
@@ -41,9 +42,15 @@ internal fun TepSpacedRow(node: TepWidgetNode, store: TepStore, bridge: TepEvent
         val widths = views.map { if (it?.kind == "spacer") (it.widthDp ?: it.minLengthDp ?: 0f).dp.roundToPx() else 0 }.toIntArray()
         var left = constraints.maxWidth - gap * (views.size - 1) - widths.sum()
         val placeables = arrayOfNulls<Placeable>(views.size)
+        val least = IntArray(views.size)
+        if (constraints.hasBoundedWidth) for (index in order) if (order.any { priority(it) > priority(index) }) {
+            // Some views, such as lazy ones, can't tell theirs.
+            least[index] = runCatching { measurables[index].minIntrinsicWidth(constraints.maxHeight) }.getOrDefault(0)
+        }
         order.forEachIndexed { place, index ->
             val sharing = if (lengths[index] == 0) 1 else order.drop(place).count { priority(it) == priority(index) }
-            val most = if (constraints.hasBoundedWidth) max(left, 0) / sharing else Constraints.Infinity
+            val kept = order.drop(place).filter { priority(it) < priority(index) }.sumOf { least[it] }
+            val most = if (constraints.hasBoundedWidth) max(left - kept, 0) / sharing else Constraints.Infinity
             val placeable = measurables[index].measure(Constraints(maxWidth = most, maxHeight = constraints.maxHeight))
             placeables[index] = placeable
             widths[index] = placeable.width

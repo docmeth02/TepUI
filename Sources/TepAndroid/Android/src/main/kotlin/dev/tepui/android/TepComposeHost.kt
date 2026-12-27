@@ -2979,6 +2979,7 @@ internal fun TepRenderNode(
                             }
                             TepTabChromeMode.BottomBar -> {
                                 val hiding = tepBarHiding(node.bars.tabBarMinimizes, selectedIdx)
+                                val labelScale = tepTabLabelScale(node.options)
                                 Scaffold(
                                     modifier = Modifier.fillMaxSize().then(hiding.modifier),
                                     bottomBar = {
@@ -2998,7 +2999,13 @@ internal fun TepRenderNode(
                                                             Icon(resolveMaterialIcon(iconName), contentDescription = tabTitle)
                                                         }
                                                     },
-                                                    label = { Text(tabTitle, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                                                    label = {
+                                                        val style = LocalTextStyle.current
+                                                        Text(
+                                                            tabTitle, fontSize = style.fontSize * labelScale, letterSpacing = style.letterSpacing * labelScale,
+                                                            maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                    },
                                                 )
                                             }
                                         } }
@@ -4847,6 +4854,21 @@ private class TepBarHiding(private val minimizes: String?) : NestedScrollConnect
         // A finger that only trembles does nothing.
         if (kotlin.math.abs(moved) > 24f) isHidden = (moved < 0) == (minimizes == "onScrollDown")
         return Offset.Zero
+    }
+}
+
+/** Labels of a tab bar grow with the person's text size only as far as the longest of them has room. */
+@Composable
+private fun tepTabLabelScale(titles: List<String>): Float {
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelMedium
+    val density = LocalDensity.current
+    val width = LocalTepWindowWidthDp.current
+    return remember(titles, style, density, width) {
+        // Material has 8 between the items.
+        val room = with(density) { ((width + 8.dp) / titles.size - 8.dp).toPx() }
+        val longest = titles.maxOf { measurer.measure(it, style, softWrap = false).size.width } + 1
+        (room / longest).coerceIn(minOf(1f, 1 / density.fontScale), 1f)
     }
 }
 
