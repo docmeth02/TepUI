@@ -29,7 +29,7 @@ public sealed class DemoApp : TepWinUIApplication
     protected override void OnTepLaunched(LaunchActivatedEventArgs args)
     {
         _window = OpenSessionWindow("TepUI Showcase", tepui_demo_create_winui_showcase_session());
-        _window.AppWindow.Resize(new Windows.Graphics.SizeInt32(1000, 760));
+        _window.ResizeClient(1000, 760);
         _window.Activate();
     }
 }
