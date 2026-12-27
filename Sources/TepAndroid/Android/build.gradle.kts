@@ -44,6 +44,8 @@ android {
         unitTests {
             isReturnDefaultValues = true
             isIncludeAndroidResources = true
+            // Robolectric downloads Android itself. Maven Central refuses CI machines now and then; this is Google's copy of it.
+            all { it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2") }
         }
     }
 }

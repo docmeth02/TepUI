@@ -628,8 +628,9 @@ def screens_of_the_first_half():
 
     show("menus", "garden")
     check("a NavigationView shows its first view on a phone", find("the second column", seconds=1) is None)
-    if min(window_dp()) < 500 or window_dp()[0] < 600:
-        check("a small window has no menu bar", find("Garden", seconds=1) is None)
+    has_keyboard = "nokeys" not in shell("am get-config")
+    if min(window_dp()) < 500 or window_dp()[0] < 600 or not has_keyboard:
+        check("a small window, or one without a keyboard, has no menu bar", find("Garden", seconds=1) is None)
         if SDK >= 31:
             shell("input keycombination CTRL_LEFT W")
             expect("the shortcut of a CommandMenu's button acts without it", "garden watered")
