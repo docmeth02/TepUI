@@ -101,6 +101,20 @@ struct MeasuredLayoutTests {
         }
     }
 
+    @Test("In a frame with a greatest width, a layout is as wide as its answer, and its views aren't moved", arguments: [0, 10])
+    func aGreatestWidth(padding: Double) throws {
+        let backend = MockBackend(autoFlush: true)
+        backend.reportsLaidOutSizes = true
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(ColumnLayout { Text("Top") }.padding(CGFloat(padding)).frame(maxWidth: 200))
+        let container = try #require(backend.widgets.values.first { $0.descriptor.kind == .zStack && $0.descriptor.properties.gestureKind == "geometry" }).handle
+        // As it was before the frame was known.
+        backend.layOut(container, size: CGSize(width: 420, height: 40))
+        reconciler.flushIfNeeded()
+        #expect(backend.widgets[container]?.descriptor.properties.frame?.width == 200)
+        #expect(backend.widgets.values.allSatisfy { ($0.descriptor.properties.offsetX ?? 0) == 0 })
+    }
+
     @Test("A view that changes by itself stays where a layout placed it")
     func placedViewUpdates() throws {
         let backend = MockBackend(autoFlush: true)

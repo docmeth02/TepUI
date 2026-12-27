@@ -68,6 +68,7 @@ Also implied by the cases above, and checked on WinUI:
 | `layout.fits-buttons` | `ViewThatFits(in: .vertical) { VStack(spacing: 4) { three buttons }; Text(…) }.controlSize(…)` for each size | In a box as high as three buttons and their spacing they are shown at their own height; in one 2 points lower the text is. WinUI: harness `fitsbuttons`. |
 | `layout.fits-padding` | `ViewThatFits(in: .horizontal) { a view 100 wide; a short text }.padding(.horizontal, 16)` in boxes 132 and 124 wide | The padding is no room for the views: the wide one is shown in the first box, the short one in the second. `ViewThatFitsProposalTests`; WinUI: harness `fitsbuttons`. |
 | `layout.fits-custom-layout` | `ViewThatFits(in: .horizontal) { EqualColumns { two buttons }; VStack { two buttons } }`, where the `Layout` gives both columns the width of the widest button | It is asked for its ideal size, so in 340 points the buttons stand side by side, each half as wide; in 180 they stand one under the other. `FrameRoomTests`; WinUI: harness `fitsbuttons`. |
+| `layout.fits-late-width` | The same in a box 420 wide, with a `frame(maxWidth:)` of 264 that is only known once the box has been laid out | The buttons fill the 264 points and stand in the middle of the box, not beside it. `MeasuredLayoutTests`; WinUI: harness `fitsbuttons`. |
 
 For the overlay cases, Linux and Android check only the center alignment of a larger overlay, not a
 meter in a view that gets smaller, nor the size of a background behind a text.
