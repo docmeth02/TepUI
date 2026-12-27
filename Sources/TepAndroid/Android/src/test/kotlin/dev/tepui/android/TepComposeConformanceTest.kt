@@ -3834,12 +3834,12 @@ class TepComposeConformanceTest {
         assertEquals(listOf(9L), bridge.clicks)
     }
 
-    private fun showBar(vararg items: Pair<String, String>): RecordingBridge {
+    private fun showBar(vararg items: Pair<String, String>, title: String = "Title that is long enough to need its room"): RecordingBridge {
         val handles = items.indices.map { 10L + it }
         val (_, bridge) = show(
             """{ "op": "create", "handle": 1, "widget": { "kind": "navigationStack" } }""",
             """{ "op": "create", "handle": 2, "widget": { "kind": "toolbar" } }""",
-            """{ "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Page", "navigationTitle": "Title" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Page", "navigationTitle": "$title" } }""",
             *items.flatMapIndexed { index, (placement, widget) ->
                 listOf(
                     """{ "op": "create", "handle": ${10 + index}, "widget": { "kind": "hStack", "toolbarPlacement": "$placement" } }""",
@@ -3868,13 +3868,20 @@ class TepComposeConformanceTest {
         )
         for (name in listOf("One", "Two", "Add")) composeRule.onNodeWithContentDescription(name).assertIsDisplayed()
         for (name in listOf("Three", "Four")) composeRule.onNodeWithContentDescription(name).assertIsNotDisplayed()
-        composeRule.onNodeWithText("Title").assertIsDisplayed()
+        composeRule.onNodeWithText("Title that is long enough to need its room").assertIsDisplayed()
         // One menu, with the app's own items after those that had no room.
         composeRule.onNodeWithContentDescription("More").performClick()
         val tops = listOf("Three", "Four", "Settings").map { composeRule.onNodeWithText(it).assertIsDisplayed().getUnclippedBoundsInRoot().top.value }
         assertEquals(tops.sorted(), tops)
         composeRule.onNodeWithText("Four").performClick()
         assertEquals(listOf(33L), bridge.clicks)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+    fun aShortTitleLeavesItsRoomToTheActions() {
+        showBar(*(1..5).map { "automatic" to icon("Action $it") }.toTypedArray(), title = "A")
+        for (index in 1..5) composeRule.onNodeWithContentDescription("Action $index").assertIsDisplayed()
     }
 
     @Test

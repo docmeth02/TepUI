@@ -4907,8 +4907,8 @@ private fun tepTabLabelScale(titles: List<String>): Float {
     val density = LocalDensity.current
     val width = LocalTepWindowWidthDp.current
     return remember(titles, style, density, width) {
-        // Material has 8 between the items.
-        val room = with(density) { ((width + 8.dp) / titles.size - 8.dp).toPx() }
+        // Material has 8 between the items; 4 more, as a text that lacks one pixel loses two letters.
+        val room = with(density) { ((width + 8.dp) / titles.size - 12.dp).toPx() }
         val longest = titles.maxOf { measurer.measure(it, style, softWrap = false).size.width } + 1
         (room / longest).coerceIn(minOf(1f, 1 / density.fontScale), 1f)
     }
@@ -5164,7 +5164,7 @@ private fun TepNavigationPage(
                 }
                 val actions: @Composable RowScope.() -> Unit = {
                     if (hoistedParts != null && hoistedParts.trailing.isNotEmpty()) {
-                        TepBarActions(hoistedParts.trailing, isPhoneBar = true, store, bridge)
+                        TepBarActions(hoistedParts.trailing, isPhoneBar = true, store, bridge, title.takeIf { hoistedParts.leading.isEmpty() && hoistedParts.principal.isEmpty() })
                     }
                 }
                 TepHidingBar(hiding, TopAppBarDefaults.windowInsets.only(WindowInsetsSides.Top)) { if (titleScrolling != null) {

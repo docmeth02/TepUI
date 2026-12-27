@@ -189,17 +189,22 @@ public enum TepDefaultsPersistence {
     private nonisolated static let saving = Waiting()
     static var isSavingSoon: Bool { saving.value }
     static var delay = Duration.milliseconds(500)
+    /// When the host's own `saveAll` last ran for `saveSoon`.
+    private static var ownSave: ContinuousClock.Instant?
+    static var wakeTime = Duration.milliseconds(20)
 
     /// Called after each event and change, as Foundation doesn't tell when an app sets a value itself.
     static func saveSoon() {
         #if !canImport(Darwin)
+        // That save was a task on the main thread, which woke the window: this isn't an event.
+        if let ownSave, ownSave.duration(to: .now) < wakeTime { return }
         guard !saving.set(true) else { return }
         // Not on the main thread: a task there wakes the window, which would save again, for as long as it is open.
         Task.detached { [delay, hasOwnSaveAll] in
             try? await Task.sleep(for: delay)
             // From here on, a new value is saved by the next one.
             _ = saving.set(false)
-            if hasOwnSaveAll { await MainActor.run { saveAll() } } else { UserDefaults.standard.synchronize() }
+            if hasOwnSaveAll { await MainActor.run { saveAll(); ownSave = .now } } else { UserDefaults.standard.synchronize() }
         }
         #endif
     }

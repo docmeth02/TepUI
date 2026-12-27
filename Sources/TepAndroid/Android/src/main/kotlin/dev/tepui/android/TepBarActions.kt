@@ -6,6 +6,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -13,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
@@ -38,10 +40,10 @@ private fun tepFitsInMenu(item: Long, store: TepStore): Boolean {
 
 /**
  * The actions at the end of a top bar. Those that have no room go into a menu at its end, the last one first; the
- * primary action stays longest. A phone's bar keeps room for the title, and has its secondary actions in the menu.
+ * primary action stays longest. A phone's bar keeps room for `title`, and has its secondary actions in the menu.
  */
 @Composable
-internal fun TepBarActions(all: List<Long>, isPhoneBar: Boolean, store: TepStore, bridge: TepEventBridge) {
+internal fun TepBarActions(all: List<Long>, isPhoneBar: Boolean, store: TepStore, bridge: TepEventBridge, title: String? = null) {
     if (all.isEmpty()) return
     val own = all.lastOrNull { tepOverflowItems(it, store) != null }
     val ownItems = own?.let { tepOverflowItems(it, store) }.orEmpty()
@@ -54,6 +56,8 @@ internal fun TepBarActions(all: List<Long>, isPhoneBar: Boolean, store: TepStore
     val leaving = items.filter { tepFitsInMenu(it, store) }.asReversed().sortedBy(::rank)
     val always = if (isPhoneBar) leaving.filter { rank(it) == 0 } else emptyList()
     var inMenu by remember { mutableStateOf(emptySet<Long>()) }
+    val measurer = rememberTextMeasurer()
+    val titleStyle = MaterialTheme.typography.titleLarge
     var isOpen by remember { mutableStateOf(false) }
     Layout(content = {
         CompositionLocalProvider(LocalTepInToolbar provides true) {
@@ -70,7 +74,13 @@ internal fun TepBarActions(all: List<Long>, isPhoneBar: Boolean, store: TepStore
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val views = measurables.map { it.measure(loose) }
         val gap = 4.dp.roundToPx()
-        val room = if (isPhoneBar && constraints.hasBoundedWidth) constraints.maxWidth * 3 / 5 else constraints.maxWidth
+        val room = if (isPhoneBar && constraints.hasBoundedWidth) {
+            // The title has a margin and perhaps a button before it. A long one is cut.
+            val left = title?.let { constraints.maxWidth - 80.dp.roundToPx() - measurer.measure(it, titleStyle, maxLines = 1).size.width } ?: 0
+            maxOf(constraints.maxWidth * 3 / 5, left)
+        } else {
+            constraints.maxWidth
+        }
         val hidden = always.toMutableSet()
         fun shown() = views.filterIndexed { index, _ -> if (index == items.size) hidden.size + ownItems.size > 0 else items[index] !in hidden }
         fun width() = shown().run { sumOf { it.width } + gap * (size - 1).coerceAtLeast(0) }

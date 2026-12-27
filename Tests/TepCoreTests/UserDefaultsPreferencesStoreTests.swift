@@ -55,6 +55,24 @@ struct UserDefaultsPreferencesStoreTests {
         while TepDefaultsPersistence.isSavingSoon, Date.now < last { Thread.sleep(forTimeInterval: 0.01) }
         #expect(!TepDefaultsPersistence.isSavingSoon)
     }
+
+    @Test("A host's own save wakes the window, and that doesn't ask for the next one")
+    func ownSaveEnds() async throws {
+        let (delay, wakeTime, saveAll) = (TepDefaultsPersistence.delay, TepDefaultsPersistence.wakeTime, TepDefaultsPersistence.saveAll)
+        defer { (TepDefaultsPersistence.delay, TepDefaultsPersistence.wakeTime, TepDefaultsPersistence.saveAll) = (delay, wakeTime, saveAll) }
+        (TepDefaultsPersistence.delay, TepDefaultsPersistence.wakeTime) = (.milliseconds(5), .seconds(60))
+        TepDefaultsPersistence.saveAll = {}
+        func asksForSave() -> Bool {
+            TepDefaultsPersistence.saveSoon()
+            return TepDefaultsPersistence.isSavingSoon
+        }
+        #expect(asksForSave())
+        let end = Date.now + 4
+        while asksForSave(), Date.now < end { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(!asksForSave())
+        TepDefaultsPersistence.wakeTime = .zero
+        #expect(asksForSave(), "a later event is saved")
+    }
     #endif
 
     private enum Mode: String { case light, dark }
