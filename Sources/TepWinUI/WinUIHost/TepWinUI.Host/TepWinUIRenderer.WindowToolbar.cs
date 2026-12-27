@@ -52,6 +52,17 @@ public sealed partial class TepWinUIRenderer
         WindowTabsChanged?.Invoke(_windowTabs, wish => _events.SendTextChanged(handle, wish), () => _events.SendClick(handle));
     }
 
+    /// <summary>The menu of a tab of <c>.windowTabs</c>, which the app makes each time it is asked; null if it has none.</summary>
+    internal Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase? WindowTabMenu(string key)
+    {
+        TepWinUIWidgetNode? Strip() => _store.Nodes.Values.FirstOrDefault(n => n.WindowTabs is not null);
+        if (Strip() is not { WindowTabs.HasMenus: true } asked) return null;
+        _events.SendTextChanged(asked.Handle, $"menu {key}"); // the menu is there when this returns, and its items after the next
+        if (Strip() is not { } strip || strip.WindowTabs?.MenuOf != key || !_store.Nodes.TryGetValue(strip.SafeChildren[^1], out var menu)) return null;
+        if (menu.FillsWhenOpened) _events.SendBoolChanged(menu.Handle, true);
+        return TryGetContentElement(menu.Handle, out var host) ? (host as FrameworkElement)?.ContextFlyout : null;
+    }
+
     /// <summary>The outermost views at the window's top edge that ignore the safe area there.</summary>
     private void CollectTopEdgeViews(ulong handle, Dictionary<ulong, FrameworkElement> into)
     {

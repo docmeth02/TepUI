@@ -4415,6 +4415,26 @@ public static class Scenarios
         Is("the tabs after adding one", Titles(), "Alpha Gamma Note 3 Locked");
         Shows("Shows Note 3");
 
+        // A menu for each tab, as a right click, a held finger or the menu key opens it.
+        async Task<MenuFlyoutItem?> MenuItemAsync(string title)
+        {
+            FrameworkElementAutomationPeer.CreatePeerForElement(Tab(title)).ShowContextMenu();
+            await Task.Delay(400);
+            return ctx.AllIncludingPopups().OfType<MenuFlyoutItem>().FirstOrDefault(i => i.ActualHeight > 0);
+        }
+        var (placeBefore, parts) = (ctx.BoundsOfText("Shows Note 3"), ctx.TepElements().Count());
+        Is("the menu of Alpha", (await MenuItemAsync("Alpha"))?.Text, "Copy Alpha of 3");
+        ctx.Expect(ctx.BoundsOfText("Shows Note 3") == placeBefore && ctx.TepElements().Count() == parts, $"scenes.window-tabs: a tab's menu adds nothing to the page ({parts} elements, then {ctx.TepElements().Count()})");
+        await ctx.LightDismissAsync();
+        var copy = await MenuItemAsync("Gamma");
+        Is("the menu of Gamma", copy?.Text, "Copy Gamma of 3");
+        if (copy is not null) (FrameworkElementAutomationPeer.CreatePeerForElement(copy).GetPattern(PatternInterface.Invoke) as IInvokeProvider)?.Invoke();
+        await ctx.LightDismissAsync();
+        Is("the tabs after the menu's item", Titles(), "Alpha Gamma Note 3 Gamma Copy Locked");
+        Is("the menu of Alpha, asked for again", (await MenuItemAsync("Alpha"))?.Text, "Copy Alpha of 4");
+        await ctx.LightDismissAsync();
+        ctx.Expect(await MenuItemAsync("Locked") is null, "scenes.window-tabs: a tab without items has no menu");
+
         async Task ToggleTabsAsync()
         {
             await ctx.InvokeAsync(VisualTreeDump.Walk(top).OfType<Button>().First(b => VisualTreeDump.TextOf(b) == "Tabs"), "Tabs");

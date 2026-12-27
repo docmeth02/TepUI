@@ -51,7 +51,7 @@ extension View {
         add: (@MainActor () -> Void)? = nil, close: (@MainActor (ID) -> Void)? = nil,
         move: (@MainActor (_ id: ID, _ index: Int) -> Void)? = nil, @ViewBuilder menu: @escaping @MainActor (ID) -> Menu
     ) -> some View {
-        #if !os(Linux) && !os(Android)
+        #if !os(Windows) && !os(Linux) && !os(Android)
         _hasNoEffectYet("the menu of windowTabs(_:selection:add:close:move:menu:)")
         #endif
         return _WindowTabsView(content: self, tabs: tabs, selection: selection, add: add, close: close, move: move, menu: menu)

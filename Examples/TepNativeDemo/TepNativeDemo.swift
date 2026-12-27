@@ -3956,6 +3956,12 @@ public struct TepWindowTabsDemoView: View {
                 move: { note, index in
                     notes.removeAll { $0 == note }
                     notes.insert(note, at: min(index, notes.count))
+                },
+                // Made anew each time, and nothing for one of them.
+                menu: { note in
+                    if note != "Locked" {
+                        Button("Copy \(note) of \(notes.count)") { notes.append("\(note) Copy") }
+                    }
                 }
             )
         } else {

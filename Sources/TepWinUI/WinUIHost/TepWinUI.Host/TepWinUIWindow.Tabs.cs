@@ -119,6 +119,7 @@ public sealed partial class TepWinUIWindow
             if (item is null)
             {
                 item = new TabViewItem { Tag = tab.Key, HeaderTemplate = TabTitleTemplate };
+                item.ContextRequested += ShowTabMenu;
                 strip.TabItems.Insert(index, item);
             }
             else if (strip.TabItems.IndexOf(item) != index)
@@ -132,6 +133,15 @@ public sealed partial class TepWinUIWindow
         strip.SelectedItem = strip.TabItems.OfType<TabViewItem>().FirstOrDefault(i => (string)i.Tag == shown.Selected);
         if (isShorter) ShareOutWidth(strip);
         _isUpdatingTabs = false;
+    }
+
+    /// <summary>By a right click, by a finger that holds the tab, or by the keys for a menu.</summary>
+    private void ShowTabMenu(UIElement tab, ContextRequestedEventArgs e)
+    {
+        if (e.Handled || Renderer.WindowTabMenu((string)((TabViewItem)tab).Tag) is not { } menu) return;
+        e.Handled = true;
+        if (e.TryGetPosition(tab, out var at)) menu.ShowAt(tab, new() { Position = at });
+        else menu.ShowAt((TabViewItem)tab);
     }
 
     /// <summary>The strip does it before it has laid out a change, so its arrows would stay when all tabs fit again. It does it anew for another width.</summary>

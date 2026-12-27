@@ -216,6 +216,10 @@ public sealed partial class TepWinUIRenderer
                 inspector.SetParts(childElements, DetachFromParent);
                 break;
 
+            case Panel tabbed when parentNode.WindowTabs is not null:
+                SyncPanelChildren(tabbed, childElements.Take(1).ToList()); // the other is the menu of a tab (WindowTabMenu)
+                break;
+
             case Panel panel:
             {
                 var desired = new List<UIElement>(childElements.Count + 1);
