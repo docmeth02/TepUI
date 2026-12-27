@@ -21,8 +21,10 @@ enum MainRunLoopTimers {
     /// Called after each event and update, as Foundation doesn't tell when an app adds a timer. The turn itself wakes the
     /// windows too, which then have nothing to update: that is no reason for another one.
     static func mayHaveChanged(_ didSomething: Bool) {
-        if !didSomething, let lastTurn, lastTurn.duration(to: .now) < .milliseconds(5) { return }
-        wake(at: .now() + .milliseconds(20))
+        let since = lastTurn.map { $0.duration(to: .now) } ?? .seconds(1)
+        if !didSomething, since < .milliseconds(5) { return }
+        // While something moves, there is an update for each frame.
+        wake(at: .now() + (since < .milliseconds(100) ? .milliseconds(100) : .milliseconds(20)))
     }
 
     private static func wake(at time: DispatchWallTime) {
