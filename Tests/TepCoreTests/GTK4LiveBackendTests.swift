@@ -72,7 +72,7 @@ struct GTK4LiveBackendTests {
         #expect(adwClasses.contains("title-2"))
         #expect(adwClasses.contains("monospace"))
         #expect(adwClasses.contains("numeric"))
-        #expect(adwClasses.contains("dimmed"))
+        #expect(adwClasses.contains("dim-label"))
         let semanticCSS = GTK4StyleRenderer.cssRules(for: semanticFontProps, handle: handle, kind: .text)
         #expect(!semanticCSS.contains("font-size:"))
         #expect(!semanticCSS.contains("color: alpha(@window_fg_color"))
@@ -122,7 +122,7 @@ struct GTK4LiveBackendTests {
         cardProps.borderColor = SeparatorShapeStyle().resolvedColorValue
         cardProps.borderWidth = 1
         let css = GTK4StyleRenderer.cssRules(for: cardProps, handle: WidgetHandle(rawValue: 99))
-        #expect(GTK4StyleRenderer.adwaitaCSSClasses(for: cardProps).contains("dimmed"))
+        #expect(GTK4StyleRenderer.adwaitaCSSClasses(for: cardProps).contains("dim-label"))
         #expect(css.contains("background-color: @view_bg_color;"))
         #expect(css.contains("border: 1px solid @borders;"))
 

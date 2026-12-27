@@ -78,9 +78,9 @@ extension GTK4LiveBackendTests {
             #expect(letters.cells.map(\.id).joined() == "2314")
             await drag(240, 180, 120, 180)
             #expect(letters.cells.map(\.id).joined() == "2431")
-            await drag(6, 6, 6, 94)
+            await drag(18, 18, 18, 106)
             #expect(letters.rows.map(\.id).joined() == "bca")
-            await run("mousemove 40 20 click 1")
+            await run("mousemove 40 32 click 1")
             #expect(letters.selection == "b")
         }
     }

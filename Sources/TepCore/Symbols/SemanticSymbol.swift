@@ -258,7 +258,7 @@ public struct SemanticSymbol: Equatable, Hashable, Sendable {
         entry("checkmark.circle",                   "\u{E930}", "emblem-ok-symbolic", "check_circle", fluent: 0x0F298, filled: 0x0F298),
         entry("xmark.circle",                       "\u{EA39}", "window-close-symbolic", "cancel", fluent: 0x0F36D, filled: 0x0F36D),
         entry("circle",                             "\u{EA3A}", "radio-symbolic", "radio_button_unchecked", fluent: 0x0F2BB, filled: 0x0F2BB),
-        entry("circle.fill",                        "\u{EA3B}", "radio-checked-symbolic", "circle", fluent: 0x0F2BB, filled: 0x0F2BB, preferFilled: true),
+        entry("circle.fill",                        "\u{EA3B}", "media-record-symbolic", "circle", fluent: 0x0F2BB, filled: 0x0F2BB, preferFilled: true),
         entry("square",                             "\u{E739}", "checkbox-symbolic", "check_box_outline_blank", fluent: 0x0F291, filled: 0x0F291),
         entry("checkmark.square",                   "\u{E73A}", "checkbox-checked-symbolic", "check_box", fluent: 0x0F28D, filled: 0x0F28D),
         entry("list.bullet",                        "\u{E8FD}", "view-list-symbolic", "format_list_bulleted", fluent: 0x0ECD9, filled: 0x0ECD7),

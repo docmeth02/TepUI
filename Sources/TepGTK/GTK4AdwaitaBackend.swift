@@ -66,7 +66,7 @@ public enum GTK4StyleRenderer {
         }
         if let fg = properties.foregroundColor,
            isDefaultSecondaryForeground(fg, kind: kind) {
-            classes.append("dimmed")
+            classes.append("dim-label") // "dimmed" is new in libadwaita 1.7
         }
         return classes
     }
@@ -965,14 +965,17 @@ public final class GTK4AdwaitaBackend: TepBackend {
     list.tepui-list > row.tepui-list-row { padding: 8px 12px; }
     row.tepui-list-row > button.tepui-link { font-weight: inherit; min-height: 0; margin: -8px -12px; padding: 8px 12px; }
     .tepui-section-header { margin-bottom: 6px; }
+    .tepui-section-footer { margin-top: 6px; }
+    scrolledwindow > viewport > list.tepui-list.boxed-list { margin: 12px; }
     list.tepui-form-rows > row.tepui-list-row { min-height: 34px; }
-    list.tepui-form-rows > row.tepui-list-row > entry { background: none; box-shadow: none; margin: -8px -12px; padding: 8px 12px; border-radius: 0; }
-    list.tepui-form-rows > row.tepui-list-row > button:not(.tepui-link) { margin: -8px -12px; padding: 8px 12px; border-radius: 0; }
+    list.tepui-form-rows > row.tepui-list-row > entry { background: none; box-shadow: none; margin: -8px -12px; padding: 8px 12px; }
+    list.tepui-form-rows > row.tepui-list-row > button { margin: -8px -12px; padding: 8px 12px; border-radius: 0; }
     list.tepui-form-rows > row.tepui-list-row > button:not(.tepui-link):not(.suggested-action):not(.destructive-action) { background: none; }
     list.tepui-form-rows > row.tepui-list-row:first-child > * { border-top-left-radius: 12px; border-top-right-radius: 12px; }
     list.tepui-form-rows > row.tepui-list-row:last-child > * { border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; }
     list > row.tepui-list-row.tepui-no-separator { border-bottom-color: transparent; }
     list.tepui-list > row.tepui-list-row.tepui-lazy-rows { padding: 0; min-height: 0; border: none; }
+    .tepui-search-field { margin: 6px 12px 0 12px; }
     .tepui-group-box { padding: 12px; }
     scale.tepui-no-thumb slider { opacity: 0; }
     .tepui-fixed-tab button { opacity: 0; }
@@ -2044,6 +2047,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
             if descriptor.properties.sectionHasHeaderView == true, let header = childPtrs.first ?? nil {
                 tepui_widget_add_css_class(header, "heading")
                 tepui_widget_add_css_class(header, "tepui-section-header")
+            }
+            if descriptor.properties.sectionHasFooterView == true, let footer = childPtrs.last ?? nil {
+                tepui_widget_add_css_class(footer, "tepui-section-footer")
             }
             if !rows.isEmpty || tepui_list_box_unwrap(parentPtr) != nil {
                 let rowBox = tepui_list_box_unwrap(parentPtr) ?? makeSectionRows(parent, parentPtr)
@@ -5868,6 +5874,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             return
         }
         gtk_widget_set_hexpand(entry, 1)
+        tepui_widget_add_css_class(entry, "tepui-search-field")
         gtk_widget_set_hexpand(contentBox, 1)
         gtk_widget_set_vexpand(contentBox, 1)
         let parts: [UnsafeMutablePointer<GtkWidget>?] = [tepui_search_button_new(entry), entry, contentBox]
@@ -7805,6 +7812,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
             gtk_widget_set_tooltip_text(ptr, help)
         } else if props.helpText != nil {
             gtk_widget_set_tooltip_text(ptr, nil)
+        } else if descriptor.kind == .button, props.systemImage != nil, (props.title ?? "").isEmpty, let name = props.accessibilityLabel {
+            // A button without words says what it does.
+            gtk_widget_set_tooltip_text(ptr, name)
         }
         if let flashes = props.scrollBarFlashes, flashes != shownBarFlashes.updateValue(flashes, forKey: handle) {
             tepui_scrolled_window_flash_bars(ptr)
