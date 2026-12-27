@@ -392,6 +392,7 @@ public final class Reconciler {
             // A dirty one around it has just evaluated it.
             if node.lastEvaluation > node.dirtySince { continue }
             let outerWasRead = beginReadingWindowSize()
+            windowSizeReaders.remove(node.nodeID)
             updating(with: transaction) { node.reevaluateSelf?() }
             endReadingWindowSize(node, outerWasRead)
             var ancestor = node.parent
@@ -738,6 +739,8 @@ public final class Reconciler {
         evaluationCount += 1
         node.lastEvaluation = evaluationCount
         node.evaluatedInputs = nil
+        // It may have a size of its own by now, and is added again if it still reads this one.
+        windowSizeReaders.remove(node.nodeID)
         let outerWasRead = beginReadingWindowSize()
         defer { endReadingWindowSize(node, outerWasRead) }
         if let background = environment.rowBackground, (target as? any _RowsWrapper)?._holdsRows != true {

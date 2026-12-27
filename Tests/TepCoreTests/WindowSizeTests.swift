@@ -103,6 +103,74 @@ struct WindowSizeTests {
         #expect(counts.take() == ["reader": 1])
     }
 
+    @Test("In a grid, only a view that reads its size is evaluated when the columns get another width")
+    func grid() {
+        let counts = Counts()
+        let (backend, reconciler) = mounted(LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+            Plain(name: "plain", counts: counts) { VStack { Plain(name: "inside", counts: counts) { Text("still") } } }
+            Reader(counts: counts)
+        })
+        #expect(texts(backend).contains("445x700"))
+        _ = counts.take()
+        for width in [910.0, 920, 930] {
+            reconciler.setViewportSize(CGSize(width: width, height: 700))
+            #expect(texts(backend).contains("\(Int(width - 10) / 2)x700"))
+            #expect(counts.take() == ["reader": 1])
+        }
+        reconciler.setViewportSize(CGSize(width: 930, height: 650))
+        #expect(texts(backend).contains("460x650"))
+        #expect(counts.take() == ["reader": 1])
+    }
+
+    @Test("A section in a grid is as wide as the grid, and its rows as a column, also after a resize")
+    func sectionInGrid() {
+        let counts = Counts(), header = Counts()
+        let (backend, reconciler) = mounted(VStack {
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                Section { Reader(counts: counts) } header: { Reader(counts: header) }
+            }
+        })
+        #expect(texts(backend) == ["445x700", "900x700"])
+        reconciler.setViewportSize(CGSize(width: 800, height: 700))
+        #expect(texts(backend) == ["395x700", "800x700"])
+    }
+
+    @Test("A view that has been given its own size isn't evaluated for the window's, unless it asks for that")
+    func viewsWithTheirOwnSize() throws {
+        for asks in [false, true] {
+            let counts = Counts()
+            let (backend, reconciler) = mounted(VStack {
+                GeometryReader { proxy in
+                    let _ = counts.add("geometry")
+                    Text(verbatim: asks ? "in \(Int(proxy.source?.windowSize?.width ?? 0))" : "of \(Int(proxy.size.width))")
+                }
+            })
+            let reader = try #require(backend.widgets.values.first { $0.descriptor.properties.gestureKind == "geometry" })
+            backend.layOut(reader.handle, size: CGSize(width: 500, height: 300))
+            reconciler.flushIfNeeded()
+            _ = counts.take()
+            reconciler.setViewportSize(CGSize(width: 950, height: 700))
+            #expect(counts.take() == (asks ? ["geometry": 1] : [:]))
+            #expect(texts(backend) == [asks ? "in 950" : "of 500"])
+        }
+    }
+
+    @Test("A view that compares only widths isn't evaluated for the window's height")
+    func fittingOneSide() throws {
+        let counts = Counts()
+        let (backend, reconciler) = mounted(ViewThatFits(in: .horizontal) {
+            Plain(name: "candidate", counts: counts) { Text(verbatim: "fits") }
+            Text("narrow")
+        })
+        let wrapper = try #require(backend.widgets.values.first { $0.descriptor.properties.gestureKind == "proposal" })
+        backend.layOut(wrapper.handle, size: CGSize(width: 400, height: 0))
+        reconciler.flushIfNeeded()
+        #expect(texts(backend) == ["fits"])
+        _ = counts.take()
+        reconciler.setViewportSize(CGSize(width: 950, height: 600))
+        #expect(counts.take() == [:])
+    }
+
     @Test("A new size class still reaches every view")
     func sizeClass() {
         struct Class: View {

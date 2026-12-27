@@ -1549,7 +1549,7 @@ public struct GeometryReader<Content: View>: _BuiltinView {
         let source = node.positionSource ?? PositionSource()
         node.positionSource = source
         source.spaces = environment.coordinateSpaces
-        source.windowSize = environment.sizeOfWindow
+        source.window = environment.windowSize
         source.containerShape = environment.containerShape
         (source.fold, source.layoutDirection) = (environment.foldingFeature, environment.layoutDirection)
         source.onChange = { [weak node] in node?.markDirty() }
@@ -1757,13 +1757,16 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
             state = _ViewThatFitsState()
             node.stateBackings[_ViewThatFitsState.slot] = state
         }
+        // A side that isn't compared isn't read either: this would be evaluated whenever it changes.
         let availW: Double = {
+            guard axes.contains(.horizontal) else { return .infinity }
             if let w = modifiers.widthInFrame, w.isFinite { return w }
             if let mw = modifiers.maxWidthInFrame, mw.isFinite { return mw }
             if let proposed = state.proposedWidth { return proposed }
             return Double(environment.viewportWidth)
         }()
         let availH: Double = {
+            guard axes.contains(.vertical) else { return .infinity }
             if let h = modifiers.heightInFrame, h.isFinite { return h }
             if let mh = modifiers.maxHeightInFrame, mh.isFinite { return mh }
             return state.proposedHeight ?? Double(environment.viewportHeight)
