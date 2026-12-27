@@ -67,6 +67,42 @@ struct WindowSizeTests {
         #expect(counts.take() == [:])
     }
 
+    private struct Column: Layout {
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            CGSize(width: proposal.width ?? 100, height: 100)
+        }
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            for subview in subviews { subview.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width / 2, height: nil)) }
+        }
+    }
+
+    @Test("In an app's own layout, only a view that reads its size is evaluated when the layout gives it another")
+    func ownLayout() throws {
+        let counts = Counts()
+        let (backend, reconciler) = mounted(Column() {
+            // (A layout looks into a view of the app's that is directly in it, so that one is evaluated.)
+            VStack { Plain(name: "plain", counts: counts) { VStack { Plain(name: "inside", counts: counts) { Text("still") } } } }
+            Reader(counts: counts)
+        })
+        let layout = try #require(backend.widgets.values.first {
+            $0.descriptor.properties.gestureKind == "geometry" && $0.descriptor.properties.measuresIdealHeight != true
+        })
+        backend.layOut(layout.handle, size: CGSize(width: 600, height: 100))
+        reconciler.flushIfNeeded()
+        #expect(texts(backend).contains("300x700"))
+        _ = counts.take()
+        for width in [610.0, 620, 630] {
+            backend.layOut(layout.handle, size: CGSize(width: width, height: 100))
+            reconciler.flushIfNeeded()
+            #expect(texts(backend).contains("\(Int(width / 2))x700"))
+            #expect(counts.take() == ["reader": 1])
+        }
+        // The window's height is still that of the views in it.
+        reconciler.setViewportSize(CGSize(width: 900, height: 650))
+        #expect(texts(backend).contains("315x650"))
+        #expect(counts.take() == ["reader": 1])
+    }
+
     @Test("A new size class still reaches every view")
     func sizeClass() {
         struct Class: View {

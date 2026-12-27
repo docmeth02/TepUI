@@ -15,6 +15,8 @@ public final class Reconciler {
     /// When `true`, lifecycle side effects (`.onAppear`, `.onDisappear`, `.onChange`, `.task`)
     /// are suppressed because the reconciler is only probing candidate layout metrics.
     var isMeasurementProbe: Bool = false
+    /// Nothing is shown of what this makes: what is in a frame with both sides fixed can be left out.
+    var asksOnlyForSize = false
 
     private var nextNodeID: UInt64 = 1
     private var nodesByID: [UInt64: ViewNode] = [:]
@@ -606,6 +608,12 @@ public final class Reconciler {
         Self.bindingReader = node
         if !isMeasurementProbe { Self.reader = node }
         defer { (Self.bindingReader, Self.reader) = (outer, outerReader) }
+        if asksOnlyForSize, let frame = modifiers.frame, let width = frame.width, let height = frame.height, width.isFinite, height.isFinite {
+            var props = WidgetProperties()
+            modifiers.applying(to: &props, environment: environment)
+            _ = upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .group, properties: props))
+            return
+        }
         if environment.isFormRow, let row = view as? any (_FormRow & View) {
             row.formRow(modifiers)._reconcile(into: node, reconciler: self, environment: environment, modifiers: modifiers)
             return

@@ -1776,6 +1776,7 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
             probeBackend.largeImageData = .never
             let probeReconciler = Reconciler(backend: probeBackend)
             probeReconciler.isMeasurementProbe = true
+            probeReconciler.asksOnlyForSize = true
             defer { probeReconciler.unmount() }
             // What the size comes from can change which candidate fits.
             reconciler.tracked(node) { probeReconciler.mount(EnvironmentModifierView(content: candidate) { $0 = environment }) }

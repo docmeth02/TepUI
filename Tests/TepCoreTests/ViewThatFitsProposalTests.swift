@@ -36,6 +36,37 @@ struct ViewThatFitsProposalTests {
         #expect(!showsScrollView())
     }
 
+    @Test("What is in a frame with both sides fixed isn't made to measure it")
+    func fixedFramesAreNotLookedInto() {
+        let counts = WindowSizeTests.Counts()
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(ViewThatFits(in: .horizontal) {
+            VStack { WindowSizeTests.Plain(name: "too wide", counts: counts) { Text("a") } }.padding(5).frame(width: 5000, height: 50)
+            VStack { WindowSizeTests.Plain(name: "free height", counts: counts) { Text("b") } }.frame(width: 80)
+            Text("c")
+        })
+        // The first is known to be too wide; the second is made to measure it and to show it.
+        #expect(counts.take() == ["free height": 2])
+        #expect(backend.widgets.values.contains { $0.descriptor.properties.text == "b" })
+    }
+
+    @Test("A padding around a frame counts, and one in it doesn't")
+    func paddingAroundFixedFrames() throws {
+        for (outside, inside, fits) in [(0.0, 0.0, true), (0, 40, true), (40, 0, false)] {
+            let backend = MockBackend(autoFlush: true)
+            let reconciler = Reconciler(backend: backend)
+            reconciler.mount(ViewThatFits(in: .horizontal) {
+                Text("a").padding(inside).frame(width: 200, height: 50).padding(outside)
+                Text("b")
+            })
+            let wrapper = try #require(backend.widgets.values.first { $0.descriptor.properties.gestureKind == "proposal" })
+            backend.layOut(wrapper.handle, size: CGSize(width: 220, height: 0))
+            reconciler.flushIfNeeded()
+            #expect(backend.widgets.values.contains { $0.descriptor.properties.text == "a" } == fits, "\(outside) around, \(inside) in it")
+        }
+    }
+
     @Test("ViewThatFits measures custom Menu and Button labels when deciding narrow vs wide layouts")
     func measuresMenuAndButtonCustomLabels() throws {
         struct ControlBar: View {

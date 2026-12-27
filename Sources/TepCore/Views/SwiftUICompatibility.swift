@@ -943,9 +943,23 @@ struct _LayoutMeasureSlot<Content: View>: _BuiltinView {
             descriptor: WidgetDescriptor(kind: .group, properties: props),
             geometryChanged: report
         )
+        // Only what reads the width of the slot is evaluated again when that changes, as in a GeometryReader.
         var childEnvironment = environment
+        let evaluation = reconciler.evaluationCount
+        var hasChanged = false
         if let width, width.isFinite, width > 0 {
-            childEnvironment.viewportWidth = CGFloat(width)
+            let size = node.containerSize ?? ContainerSize()
+            node.containerSize = size
+            let old = (size.width, size.height)
+            size.width = CGFloat(width)
+            size.height = environment.ownViewportHeight ?? environment.container?.readHeight
+            hasChanged = old != (size.width, size.height)
+            childEnvironment.container = size
+            childEnvironment.ownViewportWidth = nil
+            childEnvironment.ownViewportHeight = nil
+        }
+        defer {
+            if hasChanged { reconciler.containerSizeChanged(in: node, since: evaluation) }
         }
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(

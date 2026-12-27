@@ -39,7 +39,7 @@ public struct LocalizedStringKey: Equatable, Hashable, Sendable, ExpressibleBySt
 }
 
 /// What a `Text` looked up, to do it again where a view sets `.environment(\.locale, _)`.
-struct LocalizedText: Sendable {
+struct LocalizedText: Hashable, Sendable {
     let format: LocalizedFormat
     let table: String?
     let roots: [String]?
