@@ -115,12 +115,16 @@ public sealed partial class TepWinUIRenderer
     };
 
     /// <summary>
-    /// The height a bordered button has with one line of text. A button with only an icon or
+    /// The height a bordered button of its <c>.controlSize</c> has at least. A button with only an icon or
     /// smaller text would be a little lower, and sit unevenly beside a text box or another button.
-    /// Null for a plain button, and for one whose frame asks for less.
+    /// Null for a plain button, and for one whose frame asks for less. ViewThatFits counts on these heights (_buttonSize in Swift).
     /// </summary>
-    private static double? StandardButtonHeight(TepWinUIWidgetNode node, FrameworkElement element) =>
-        element is Button or DropDownButton && node.FluentButtonStyle != PlainButtonStyleKey && node.Height is not < 32 && node.MaxHeight is not < 32 ? 32 : null;
+    private static double? StandardButtonHeight(TepWinUIWidgetNode node, FrameworkElement element)
+    {
+        if (element is not (Button or DropDownButton) || node.FluentButtonStyle == PlainButtonStyleKey) return null;
+        double height = node.ControlSize switch { "mini" => 24, "small" => 28, _ => 32 };
+        return node.Height < height || node.MaxHeight < height ? null : height;
+    }
 
     /// <summary>
     /// .buttonStyle(.plain) / .borderless: just the label, no Fluent background or border
