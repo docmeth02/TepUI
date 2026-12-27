@@ -271,6 +271,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let gradientEndX: Double?
     public let gradientEndY: Double?
     public let canvasCommands: [CanvasDrawCommand]?
+    /// `LazyRowsSpan` as [group, first, count, builtFirst, builtCount, builtWidgets, total].
+    public let lazyRows: [Int]?
     public let imageDataBase64: String?
     public let imageName: String?
     public let imageResizable: Bool?
@@ -569,6 +571,9 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.gradientEndX = p.gradientEnd?.x
         self.gradientEndY = p.gradientEnd?.y
         self.canvasCommands = p.canvasCommands
+        self.lazyRows = p.lazyRows.map {
+            [Int($0.group), $0.first, $0.count, $0.builtFirst, $0.builtCount, $0.builtWidgets, $0.total]
+        }
         self.imageDataBase64 = p.imageData?.base64EncodedString()
         switch p.imageSource {
         case .named(let name): self.imageName = name
@@ -904,6 +909,8 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         case scrollWheel
         case sizeChanged
         case positionChanged
+        /// The rows from `intValue` to before `x` come near what shows; `handle` is a placeholder of theirs.
+        case rowsNeeded
         case accessibilityAction
         /// Text was selected, or the cursor moved: from `intValue` to `x`, in UTF-16 units.
         case textSelectionChanged
@@ -1144,6 +1151,8 @@ public extension ComposeBackend {
             showFrame?()
         case .positionChanged:
             if let x = event.x, let y = event.y { dispatchPositionChange(handle: handle, origin: CGPoint(x: x, y: y)) }
+        case .rowsNeeded:
+            if let first = event.intValue, let end = event.x.map({ Int($0) }), 0 <= first, first < end { rowsNeededHandlers[handle]?(first..<end) }
         case .sizeChanged:
             if let width = event.doubleValue, let height = event.heightValue {
                 dispatchGeometryChange(handle: handle, size: CGSize(width: width, height: height))

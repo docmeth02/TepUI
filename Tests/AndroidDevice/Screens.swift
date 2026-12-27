@@ -87,6 +87,8 @@ struct Screens: View {
         case "returnKey": ReturnKeyScreen()
         case "openSheet": OpenSheetScreen()
         case "severalWindows": SeveralWindowsScreen()
+        case "manyRows": ManyRowsScreen(isStack: false)
+        case "manyRowsInStack": ManyRowsScreen(isStack: true)
         case "lostFocus": LostFocusScreen()
         case "ownLayout": OwnLayoutScreen()
         case "limits": LimitsScreen()

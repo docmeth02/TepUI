@@ -43,4 +43,21 @@ struct AndroidFramesTests {
         #expect(x() == 100)
         #expect(try batch().wantsFrames == nil)
     }
+
+    @Test("A long list sends its first rows, and those that the host asks for")
+    func longList() throws {
+        let backend = ComposeBackend()
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(List { ForEach(0..<1000) { Text(verbatim: "\($0)") } })
+        defer { reconciler.unmount() }
+        func rows() -> [Int] { backend.liveWidgets.values.compactMap { $0.properties.text.flatMap { Int($0) } }.sorted() }
+        #expect(rows() == Array(0..<40))
+        let rest = try #require(backend.liveWidgets.first { $0.value.properties.lazyRows != nil })
+        let group = try #require(rest.value.properties.lazyRows).group
+        let sent = try #require(String(data: backend.drainEncodedBatchJSON(), encoding: .utf8))
+        #expect(sent.contains("\"lazyRows\":[\(group),40,960,0,40,40,1000]"))
+        try backend.applyInboundEventJSON(Data(#"{"type": "rowsNeeded", "handle": \#(rest.key.rawValue), "intValue": 500, "x": 530}"#.utf8))
+        reconciler.flushIfNeeded()
+        #expect(rows() == Array(500..<530))
+    }
 }

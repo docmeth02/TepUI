@@ -477,27 +477,31 @@ fun TepComposeHost(
 /** Scrolls the containers around this widget to it when Swift asks for that. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Modifier.tepScrollTarget(node: TepWidgetNode, store: TepStore): Modifier {
+internal fun Modifier.tepScrollTarget(node: TepWidgetNode, store: TepStore): Modifier {
     val request = node.scrollRequest ?: return this
     val requester = remember { BringIntoViewRequester() }
     var size by remember { mutableStateOf(IntSize.Zero) }
     val viewport = LocalTepScrollViewport.current
     LaunchedEffect(request.id) {
-        // The widget may be new: wait for its layout.
-        withFrameNanos { }
-        withFrameNanos { }
-        if (!store.takeScroll(request)) return@LaunchedEffect
-        val page = viewport?.value
-        if (request.anchorX == null || request.anchorY == null || page == null) {
-            requester.bringIntoView()
-        } else {
-            // Showing a whole page around the widget puts it where the anchor says.
-            requester.bringIntoView(
-                Rect(
-                    Offset((size.width - page.width) * request.anchorX, (size.height - page.height) * request.anchorY),
-                    Size(page.width.toFloat(), page.height.toFloat()),
-                ),
-            )
+        try {
+            // The widget may be new: wait for its layout.
+            withFrameNanos { }
+            withFrameNanos { }
+            if (!store.takeScroll(request)) return@LaunchedEffect
+            val page = viewport?.value
+            if (request.anchorX == null || request.anchorY == null || page == null) {
+                requester.bringIntoView()
+            } else {
+                // Showing a whole page around the widget puts it where the anchor says.
+                requester.bringIntoView(
+                    Rect(
+                        Offset((size.width - page.width) * request.anchorX, (size.height - page.height) * request.anchorY),
+                        Size(page.width.toFloat(), page.height.toFloat()),
+                    ),
+                )
+            }
+        } finally {
+            if (store.scrollsTo == node.handle) store.scrollsTo = null
         }
     }
     return this.bringIntoViewRequester(requester).onSizeChanged { size = it }
@@ -597,13 +601,13 @@ private fun TepHoldList(state: LazyListState, start: Double?, held: Double?, hol
 
 /** Scrolls a list to one of its rows, or to the row around the widget, which then does the rest. */
 @Composable
-private fun TepRevealRow(listState: LazyListState, node: TepWidgetNode, store: TepStore) {
+private fun TepRevealRow(listState: LazyListState, items: TepListItems, store: TepStore) {
     val (target, request) = store.scrollTarget ?: return
     LaunchedEffect(request.id) {
-        val index = node.children.indexOfFirst { store.contains(it, target) }
-        if (index < 0) return@LaunchedEffect
+        // The innermost: a section comes before its rows.
+        val (child, index) = items.places.lastOrNull { store.contains(it.first, target) } ?: return@LaunchedEffect
         fun row() = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
-        val isRow = node.children[index] == target && store.takeScroll(request)
+        val isRow = child == target && store.takeScroll(request)
         val wasComposed = row() != null
         if (wasComposed && !isRow) return@LaunchedEffect
         val isBelow = index > (listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1)
@@ -623,7 +627,11 @@ private fun TepRevealRow(listState: LazyListState, node: TepWidgetNode, store: T
             start > spare -> (start - spare).toFloat()
             else -> 0f
         }
-        if (wasComposed) listState.animateScrollBy(distance) else listState.scrollBy(distance)
+        try {
+            if (wasComposed) listState.animateScrollBy(distance) else listState.scrollBy(distance)
+        } finally {
+            if (store.scrollsTo == target) store.scrollsTo = null
+        }
     }
 }
 
@@ -1883,13 +1891,14 @@ internal fun TepRenderNode(
                 } else {
                     Modifier
                 }
+                val columnAlignment = when (node.horizontalAlignment) {
+                    "center" -> Alignment.CenterHorizontally
+                    "trailing" -> Alignment.End
+                    else -> Alignment.Start
+                }
                 Column(
                     modifier = (if (hasWeightedUnavailable) baseModifier.fillMaxSize() else baseModifier).then(stackAnimMod),
-                    horizontalAlignment = when (node.horizontalAlignment) {
-                        "center" -> Alignment.CenterHorizontally
-                        "trailing" -> Alignment.End
-                        else -> Alignment.Start
-                    },
+                    horizontalAlignment = columnAlignment,
                     verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
                 ) {
                     val inVerticalScroll = LocalTepInVerticalScroll.current
@@ -1901,40 +1910,51 @@ internal fun TepRenderNode(
                             )
                     }
                     val sectionEnds = tepSectionEnds(node, store)
+                    val runs = tepLazyRuns(node.children, store)
                     CompositionLocalProvider(LocalTepInHorizontalRow provides false) {
-                        node.children.forEachKeyed { child ->
+                        node.children.forEachIndexed { index, child ->
+                            val run = runs.firstOrNull { index in it.children }
+                            if (run != null && index > run.children.first) return@forEachIndexed
                             val childNode = store.nodes[child]
-                            when {
-                                sectionEnds != null && childNode?.sectionPart != null -> {
-                                    val width = if (tepFills(child, store, horizontal = true)) Modifier.fillMaxWidth() else Modifier
-                                    Box(Modifier.tepSectionPart(childNode.sectionPart, sectionEnds, node.spacingDp.dp, isVertical = true, LocalTepPins.current).then(width), propagateMinConstraints = true) {
-                                        TepRenderNode(child, store, bridge)
+                            key(run?.rows?.group?.let { "rows $it" } ?: child) {
+                                when {
+                                    run != null -> {
+                                        TepLazyRows(run, node.children, node.spacingDp.dp, columnAlignment, store, bridge) {
+                                            val fills = tepFills(it, store, horizontal = true)
+                                            TepStackChild(it, store, bridge, Modifier.takeIf { fills }?.fillMaxWidth(), propagates = fills)
+                                        }
                                     }
-                                }
-                                childNode?.kind == "spacer" -> {
-                                    // Only its least length beside what fills the column.
-                                    val minLen = (childNode.minLengthDp ?: 0f).dp
-                                    Spacer(modifier = if (hasWeightedContentSibling) Modifier.height(minLen) else Modifier.weight(1f).heightIn(min = minLen))
-                                }
-                                else -> {
-                                    val fillsWidth = tepFills(child, store, horizontal = true)
-                                    val fills = fillsWidth || tepFills(child, store, horizontal = false)
-                                    val fillsHeight = (!inVerticalScroll || node.heightDp != null) && tepFills(child, store, horizontal = false)
-                                    val mayGrow = !inVerticalScroll && childNode != null && childNode.heightDp == null
-                                    val isUnavailable = hasWeightedUnavailable && childNode?.kind == "contentUnavailable"
-                                    val height = when {
-                                        fillsHeight -> Modifier.weight(1f)
-                                        !fills && mayGrow && (childNode?.fillMaxHeight == true || containsVerticalExpandingChild(child, store)) -> Modifier.weight(1f)
-                                        mayGrow && containsAspectRatioFitChild(child, store) -> Modifier.weight(1f, fill = false)
-                                        !fills && isUnavailable -> Modifier.weight(1f).fillMaxWidth()
-                                        else -> null
+                                    sectionEnds != null && childNode?.sectionPart != null -> {
+                                        val width = if (tepFills(child, store, horizontal = true)) Modifier.fillMaxWidth() else Modifier
+                                        Box(Modifier.tepSectionPart(childNode.sectionPart, sectionEnds, node.spacingDp.dp, isVertical = true, LocalTepPins.current).then(width), propagateMinConstraints = true) {
+                                            TepRenderNode(child, store, bridge)
+                                        }
                                     }
-                                    TepStackChild(
-                                        child, store, bridge,
-                                        modifier = if (fillsWidth) (height ?: Modifier).fillMaxWidth() else height ?: Modifier.takeIf { fills },
-                                        propagates = fills && (fillsHeight || height == null),
-                                        alignment = if (!fills && isUnavailable) Alignment.Center else Alignment.TopStart,
-                                    )
+                                    childNode?.kind == "spacer" -> {
+                                        // Only its least length beside what fills the column.
+                                        val minLen = (childNode.minLengthDp ?: 0f).dp
+                                        Spacer(modifier = if (hasWeightedContentSibling) Modifier.height(minLen) else Modifier.weight(1f).heightIn(min = minLen))
+                                    }
+                                    else -> {
+                                        val fillsWidth = tepFills(child, store, horizontal = true)
+                                        val fills = fillsWidth || tepFills(child, store, horizontal = false)
+                                        val fillsHeight = (!inVerticalScroll || node.heightDp != null) && tepFills(child, store, horizontal = false)
+                                        val mayGrow = !inVerticalScroll && childNode != null && childNode.heightDp == null
+                                        val isUnavailable = hasWeightedUnavailable && childNode?.kind == "contentUnavailable"
+                                        val height = when {
+                                            fillsHeight -> Modifier.weight(1f)
+                                            !fills && mayGrow && (childNode?.fillMaxHeight == true || containsVerticalExpandingChild(child, store)) -> Modifier.weight(1f)
+                                            mayGrow && containsAspectRatioFitChild(child, store) -> Modifier.weight(1f, fill = false)
+                                            !fills && isUnavailable -> Modifier.weight(1f).fillMaxWidth()
+                                            else -> null
+                                        }
+                                        TepStackChild(
+                                            child, store, bridge,
+                                            modifier = if (fillsWidth) (height ?: Modifier).fillMaxWidth() else height ?: Modifier.takeIf { fills },
+                                            propagates = fills && (fillsHeight || height == null),
+                                            alignment = if (!fills && isUnavailable) Alignment.Center else Alignment.TopStart,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -2430,10 +2450,11 @@ internal fun TepRenderNode(
             val isInsetCard = node.listStyle in setOf("inset", "insetGrouped", "grouped")
             val listState = store.kept(handle, "list") { LazyListState() }
             val viewport = remember { mutableStateOf(IntSize.Zero) }
-            TepRevealRow(listState, node, store)
+            val items = TepListItems(node.children, store)
+            TepRevealRow(listState, items, store)
             TepHoldList(listState, node.scrollAnchors.startY, node.scrollAnchors.heldY, store.kept(handle, "listAnchor") { TepListHold() })
             val hasSections = node.children.any { store.nodes[it]?.kind == "section" }
-            val sectionIndex = if (node.listIndex.isHidden) emptyList() else node.children.mapIndexedNotNull { place, child ->
+            val sectionIndex = if (node.listIndex.isHidden) emptyList() else items.places.mapNotNull { (child, place) ->
                 store.nodes[child]?.takeIf { it.kind == "section" }?.listIndex?.label?.takeIf { it.isNotEmpty() }?.let { it to place }
             }
             val listColor = if (node.hidesScrollBackground) Color.Transparent else colorScheme.surfaceContainerLow
@@ -2452,33 +2473,25 @@ internal fun TepRenderNode(
                 ) {
                 val border = if (node.listStyle == "bordered") Modifier.border(1.dp, colorScheme.outlineVariant) else Modifier
                 Box(modifier = listMod.fillMaxWidth().then(border)) {
+                    val spacing = node.listSectionSpacing?.dp?.takeIf { hasSections } ?: node.listRowSpacing?.dp?.takeIf { !hasSections }
+                        ?: if (!isInsetCard) 4.dp else if (hasSections) 16.dp else 0.dp
+                    val rowHeights = remember { mutableStateMapOf<Long, Int>() }
+                    TepAskForRows(listState, items, rowHeights, store, bridge)
                     LazyColumn(
                         state = listState,
                         userScrollEnabled = !node.scrollDisabled,
                         modifier = Modifier.fillMaxWidth().padding(end = if (sectionIndex.isEmpty()) 0.dp else tepSectionIndexWidth)
                             .unboundedHeightToWindow().onSizeChanged { viewport.value = it },
-                        verticalArrangement = Arrangement.spacedBy(
-                            node.listSectionSpacing?.dp?.takeIf { hasSections } ?: node.listRowSpacing?.dp?.takeIf { !hasSections }
-                                ?: if (!isInsetCard) 4.dp else if (hasSections) 16.dp else 0.dp,
-                        ),
+                        verticalArrangement = Arrangement.spacedBy(if (items.splitsSections) 0.dp else spacing),
                     ) {
-                        itemsIndexed(node.children, key = { _, id -> id }) { rowIdx, child ->
-                            if (store.nodes[child]?.kind == "section") {
-                                TepRenderNode(child, store, bridge)
-                            } else {
-                                val next = node.children.getOrNull(rowIdx + 1)?.takeIf { store.nodes[it]?.kind != "section" }
-                                // Sections have cards of their own, so rows beside them do too.
-                                val cardColor = if (isInsetCard && hasSections) listColor else Color.Transparent
-                                Column(modifier = Modifier.clip(if (isInsetCard && hasSections) MaterialTheme.shapes.medium else RectangleShape).background(cardColor)) {
-                                    TepListRow(child, next, rowIdx, isInsetCard, store, bridge)
-                                }
-                            }
+                        for (part in items.parts) {
+                            items(part.count, key = part::key) { TepListItem(part, it, items, rowHeights, spacing, isInsetCard, listColor, store, bridge) }
                         }
                     }
                     if (sectionIndex.isEmpty()) {
                         TepLazyVerticalScrollbar(
                             listState = listState,
-                            totalItemCount = node.children.size,
+                            totalItemCount = items.count,
                             modifier = Modifier.align(Alignment.CenterEnd),
                         )
                     } else {
@@ -2508,27 +2521,12 @@ internal fun TepRenderNode(
             val header = node.children.firstOrNull()?.takeIf { node.sectionHasHeaderView }
             val footer = node.children.lastOrNull()?.takeIf { node.sectionHasFooterView && it != header }
             val rows = node.children.filter { it != header && it != footer }
-            val inset = if (inList) 16.dp else 4.dp
             Column(
                 modifier = baseModifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(if (inList) 4.dp else 8.dp),
             ) {
-                node.title?.takeIf { it.isNotEmpty() }?.let { title ->
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = if (inList) colorScheme.onSurfaceVariant else colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = inset, vertical = if (inList) 4.dp else 0.dp),
-                    )
-                }
-                val secondary: @Composable (Long) -> Unit = { child ->
-                    CompositionLocalProvider(LocalContentColor provides colorScheme.onSurfaceVariant) {
-                        Box(modifier = Modifier.padding(horizontal = inset, vertical = 4.dp)) {
-                            TepRenderNode(child, store, bridge)
-                        }
-                    }
-                }
-                header?.let { secondary(it) }
+                TepSectionTitle(node, inList)
+                header?.let { TepSectionEdge(it, inList, store, bridge) }
                 if (inList && rows.isNotEmpty()) {
                     Surface(
                         shape = if (isInsetCard) MaterialTheme.shapes.medium else RectangleShape,
@@ -2556,7 +2554,7 @@ internal fun TepRenderNode(
                         }
                     }
                 }
-                footer?.let { secondary(it) }
+                footer?.let { TepSectionEdge(it, inList, store, bridge) }
             }
         }
 
@@ -4420,6 +4418,10 @@ private fun TepGroupNode(
     bridge: TepEventBridge,
     modifier: Modifier,
 ) {
+    if (node.unbuiltRows != null) {
+        TepRowsToCome(handle, node.unbuiltRows, bridge)
+        return
+    }
     val windowTabs = node.windowTabs
     if (node.gestureKind == "windowTabs" && windowTabs != null) {
         TepWindowTabsHost(
@@ -7305,9 +7307,28 @@ private fun TepContextMenu(node: TepWidgetNode, store: TepStore, bridge: TepEven
     }
 }
 
+@Composable
+internal fun TepSectionTitle(section: TepWidgetNode, inList: Boolean) {
+    val title = section.title?.takeIf { it.isNotEmpty() } ?: return
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleSmall,
+        color = if (inList) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(horizontal = if (inList) 16.dp else 4.dp, vertical = if (inList) 4.dp else 0.dp),
+    )
+}
+
+/** The header or footer of a section, if it is a view. */
+@Composable
+internal fun TepSectionEdge(child: Long, inList: Boolean, store: TepStore, bridge: TepEventBridge) {
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
+        Box(modifier = Modifier.padding(horizontal = if (inList) 16.dp else 4.dp, vertical = 4.dp)) { TepRenderNode(child, store, bridge) }
+    }
+}
+
 /** A row of a List or of a Section in one, with the line between it and `next`. */
 @Composable
-private fun TepListRow(child: Long, next: Long?, place: Int, isInsetCard: Boolean, store: TepStore, bridge: TepEventBridge) {
+internal fun TepListRow(child: Long, next: Long?, place: Int, isInsetCard: Boolean, store: TepStore, bridge: TepEventBridge) {
     val row = store.nodes[child]
     val content = row?.children?.firstOrNull()
     // The menu goes around the whole row, which looks and acts as it would without one.

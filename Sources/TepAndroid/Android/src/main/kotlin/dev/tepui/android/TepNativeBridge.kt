@@ -56,6 +56,8 @@ interface TepEventBridge {
     fun onMagnification(handle: Long, phase: String, scale: Double, rotation: Double, startX: Double, startY: Double) {}
     fun onSizeChanged(handle: Long, widthDp: Double, heightDp: Double) {}
     fun onPositionChanged(handle: Long, xDp: Double, yDp: Double) {}
+    /** The rows from `first` to before `end` come near what shows; `handle` is a placeholder of their `ForEach`. */
+    fun onRowsNeeded(handle: Long, first: Int, end: Int) {}
     /** The answer to a [TepFileRequest]; without files or an error, the person cancelled. */
     fun onFilesChosen(id: Long, files: List<TepChosenFile>, error: String? = null) {}
     fun onSoundFinished(id: Long, isWhole: Boolean) {}
@@ -329,6 +331,7 @@ class TepJniBridge(
     private val mainLooperHandler: Handler by lazy { Handler(Looper.getMainLooper()) }
     private val pendingSizeEvents = LinkedHashMap<Long, Pair<Double, Double>>()
     private val pendingPositionEvents = LinkedHashMap<Long, Pair<Double, Double>>()
+    private val pendingRowEvents = LinkedHashMap<Long, Pair<Int, Int>>()
     private var sizeFlushScheduled = false
     private val pendingDrainRunnable = Runnable {
         if (!isDestroyed) {
@@ -668,6 +671,12 @@ class TepJniBridge(
         scheduleSizeFlush()
     }
 
+    override fun onRowsNeeded(handle: Long, first: Int, end: Int) {
+        if (isDestroyed) return
+        pendingRowEvents[handle] = first to end
+        scheduleSizeFlush()
+    }
+
     private fun scheduleSizeFlush() {
         if (!sizeFlushScheduled) {
             sizeFlushScheduled = true
@@ -676,9 +685,10 @@ class TepJniBridge(
     }
 
     internal fun flushPendingSizeEvents() {
-        if (isDestroyed || (pendingSizeEvents.isEmpty() && pendingPositionEvents.isEmpty())) {
+        if (isDestroyed || (pendingSizeEvents.isEmpty() && pendingPositionEvents.isEmpty() && pendingRowEvents.isEmpty())) {
             pendingSizeEvents.clear()
             pendingPositionEvents.clear()
+            pendingRowEvents.clear()
             return
         }
         val batch = JSONArray()
@@ -700,8 +710,12 @@ class TepJniBridge(
                     .put("y", origin.second),
             )
         }
+        for ((handle, rows) in pendingRowEvents) {
+            batch.put(JSONObject().put("type", "rowsNeeded").put("handle", handle).put("intValue", rows.first).put("x", rows.second.toDouble()))
+        }
         pendingSizeEvents.clear()
         pendingPositionEvents.clear()
+        pendingRowEvents.clear()
         val diffJson = nativeDispatchEvent(sessionId, batch.toString()) ?: return
         store.applyMutationBatchJson(diffJson)
     }

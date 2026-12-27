@@ -415,6 +415,51 @@ def is_emulator():
     return shell("getprop ro.kernel.qemu").strip() == "1" or shell("getprop ro.boot.qemu").strip() == "1"
 
 
+def many_rows(kind):
+    def rows():
+        found = {}
+        for node in nodes():
+            name = re.fullmatch(r"game (\d+)", node.get("text") or "")
+            if name:
+                found[int(name[1])] = bounds(node)[1]
+        return dict(sorted(found.items()))
+
+    def is_whole(shown, least=6):
+        return len(shown) >= least and list(shown) == list(range(min(shown), max(shown) + 1))
+
+    width, height = map(int, re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1])
+    x, low, high = width * 3 // 4, height * 8 // 10, height * 4 // 10
+    check(f"a {kind} of 25,000 rows shows its first", is_whole(rows()), rows())
+    for _ in range(12):
+        shell(f"input swipe {x} {low} {x} {high} 150")
+    stands_still()
+    after = rows()
+    check(f"a {kind} builds rows as it scrolls", is_whole(after) and min(after) > 40, after)
+    tap("Middle")
+    time.sleep(1)
+    middle = rows()
+    check(f"a {kind} scrolls to a row far away", is_whole(middle) and min(middle) == 12000, middle)
+    steps = []
+    for _ in range(14):  # Back over rows that were never built: they come without a jump.
+        before = rows()
+        shell(f"input swipe {x} {high} {x} {high + (low - high) // 2} 1200")
+        time.sleep(0.7)
+        now = rows()
+        same = [now[row] - before[row] for row in before if row in now]
+        steps.append(same[0] if same else None)
+    check(f"rows of a {kind} follow the finger", None not in steps and max(steps) - min(steps) < height * 0.03, steps)
+    check(f"rows before it are there in a {kind}", is_whole(now) and max(now) < 12000, now)
+    touch(find(f"game {list(now)[2]}"))
+    expect(f"a row of a {kind} can be touched", f"opened {list(now)[2]}")
+    tap("End")
+    time.sleep(1)
+    end = rows()
+    check(f"a {kind} scrolls to its last row", is_whole(end) and max(end) == 24999, end)
+    tap("Top")
+    time.sleep(1)
+    check(f"and back to the first of a {kind}", is_whole(rows()) and min(rows()) == 0, rows())
+
+
 def screens():
     halves = [screens_of_the_first_half, screens_of_the_second_half][slice(None) if options.half is None else slice(options.half - 1, options.half)]
     for half in halves:
@@ -1814,6 +1859,12 @@ def screens_of_the_second_half():
     back()
     time.sleep(1)
     check("Back closes it", find("the panel", seconds=1) is None and find("strokes 2, picks 1") is not None)
+
+    show("manyRows", "game 0")
+    many_rows("list")
+
+    show("manyRowsInStack", "game 0")
+    many_rows("stack")
 
     show("severalWindows", "sheets")
     # Now at a tablet's size, which has room for several windows. The app finds that out when it starts.

@@ -270,6 +270,8 @@ data class TepWidgetNode(
     val gradientEndX: Float? = null,
     val gradientEndY: Float? = null,
     val canvasCommands: JSONArray? = null,
+    /** For a `group` that stands for rows that have no widgets yet. */
+    val unbuiltRows: TepUnbuiltRows? = null,
     val imageDataBase64: String? = null,
     val imageName: String? = null,
     val imageResizable: Boolean = false,
@@ -398,6 +400,9 @@ class TepStore {
     private var scrollCount = 0L
     private val openScrolls = mutableSetOf<Long>()
 
+    /** The view that a stack is scrolling to, or is about to. */
+    var scrollsTo by mutableStateOf<Long?>(null)
+
     var keepsScreenOn by mutableStateOf(false)
         private set
 
@@ -514,6 +519,7 @@ class TepStore {
                         openScrolls.add(request.id)
                         nodes[handle] = existing.copy(scrollRequest = request)
                         scrollTarget = handle to request
+                        scrollsTo = handle
                     }
                 }
                 "openURL" -> send(TepHostCommand.OpenUrl(item.getString("text")))
@@ -794,6 +800,7 @@ class TepStore {
             gradientEndX = if (obj.has("gradientEndX")) obj.optDouble("gradientEndX").toFloat() else null,
             gradientEndY = if (obj.has("gradientEndY")) obj.optDouble("gradientEndY").toFloat() else null,
             canvasCommands = obj.optJSONArray("canvasCommands"),
+            unbuiltRows = TepUnbuiltRows.of(obj.optJSONArray("lazyRows")),
             imageDataBase64 = obj.optStringOrNull("imageDataBase64"),
             imageName = obj.optStringOrNull("imageName"),
             imageResizable = obj.optBoolean("imageResizable", false),

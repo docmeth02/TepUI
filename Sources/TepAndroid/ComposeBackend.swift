@@ -142,6 +142,7 @@ public final class ComposeBackend: TepBackend {
     private var gestureHandlers: [WidgetHandle: @MainActor (GestureEvent) -> Void] = [:]
     private var geometryHandlers: [WidgetHandle: @MainActor (CGSize) -> Void] = [:]
     private var positionHandlers: [WidgetHandle: @MainActor (CGPoint) -> Void] = [:]
+    var rowsNeededHandlers: [WidgetHandle: @MainActor (Range<Int>) -> Void] = [:]
     private var accessibilityHandlers: [WidgetHandle: @MainActor (Int, Bool) -> Void] = [:]
     public var onFoldingFeatureChanged: (@MainActor (TepFoldingFeature) -> Void)?
     var onWindowActive: (@MainActor (Bool) -> Void)?
@@ -183,6 +184,7 @@ public final class ComposeBackend: TepBackend {
         gestureHandlers.removeValue(forKey: handle)
         geometryHandlers.removeValue(forKey: handle)
         positionHandlers.removeValue(forKey: handle)
+        rowsNeededHandlers.removeValue(forKey: handle)
         accessibilityHandlers.removeValue(forKey: handle)
         pendingMutations.append(.destroy(handle: handle))
     }
@@ -314,6 +316,8 @@ public final class ComposeBackend: TepBackend {
     }
 
     public var reportsPositions: Bool { true }
+    public var buildsRowsLazily: Bool { true }
+    public var sectionRowsBuiltFirst: Int? { 40 }
     public var showsTransitionFrames: Bool { true }
     public var opensRowsOnTap: Bool { true }
     public var fillsWhenOpened: Bool { true }
@@ -331,6 +335,10 @@ public final class ComposeBackend: TepBackend {
 
     public func setPositionChanged(_ handler: (@MainActor (CGPoint) -> Void)?, for handle: WidgetHandle) {
         positionHandlers[handle] = handler
+    }
+
+    public func setRowsNeeded(_ handler: (@MainActor (Range<Int>) -> Void)?, for handle: WidgetHandle) {
+        rowsNeededHandlers[handle] = handler
     }
 
     public func setGeometryChanged(_ handler: (@MainActor (CGSize) -> Void)?, for handle: WidgetHandle) {
