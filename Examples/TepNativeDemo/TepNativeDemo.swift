@@ -1735,6 +1735,62 @@ struct TepUndoDemoApp: App {
     }
 }
 
+// MARK: - Timers of the main run loop (`stateflow.timers`)
+
+private final class WakeCount: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    func add() { lock.withLock { count += 1 } }
+    var total: Int { lock.withLock { count } }
+}
+
+private let wakeCount: WakeCount = {
+    let wakes = WakeCount()
+    _ = TepUIThread.addWakeup { wakes.add() }
+    return wakes
+}()
+
+@MainActor private final class TimerBox { var timer: Timer? }
+
+/// A timer that stops itself after five ticks and leaves another one behind.
+struct TepTimersDemoView: View {
+    @State private var ticks = 0
+    @State private var isLaterDone = false
+    @State private var isPerformed = false
+    @State private var wakes = 0
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text("Ticks \(ticks)")
+            Text(isLaterDone ? "Later done" : "Later waits")
+            Text(isPerformed ? "Performed" : "Not performed")
+            Button("Perform") { RunLoop.main.perform { MainActor.assumeIsolated { isPerformed = true } } }
+            Text("Wakes \(wakes)")
+            Button("Count wakes") { wakes = wakeCount.total }
+        }
+        .padding(20)
+        .onAppear {
+            _ = wakeCount.total
+            let box = TimerBox()
+            let timer = Timer(timeInterval: 0.1, repeats: true) { _ in
+                MainActor.assumeIsolated {
+                    ticks += 1
+                    guard ticks == 5 else { return }
+                    box.timer?.invalidate()
+                    Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { _ in MainActor.assumeIsolated { isLaterDone = true } }
+                }
+            }
+            box.timer = timer
+            RunLoop.main.add(timer, forMode: .common)
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_timers_session")
+public func tepui_demo_create_winui_timers_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepTimersDemoView() } } ?? 0
+}
+
 @_cdecl("tepui_demo_create_winui_undo_session")
 public func tepui_demo_create_winui_undo_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createAppSession(TepUndoDemoApp()) } ?? 0

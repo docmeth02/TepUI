@@ -163,6 +163,9 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_undo_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_timers_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_aspectratio_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -286,6 +289,7 @@ public static class Scenarios
         ["textsuggestions"] = new Scenario("textsuggestions", tepui_demo_create_winui_textsuggestions_session, CheckTextSuggestionsAsync),
         ["suggestionkeys"] = new Scenario("suggestionkeys", tepui_demo_create_winui_textsuggestions_session, CheckSuggestionKeysAsync),
         ["searchsuggestions"] = new Scenario("searchsuggestions", tepui_demo_create_winui_searchsuggestions_session, CheckSearchSuggestionsAsync),
+        ["timers"] = new Scenario("timers", tepui_demo_create_winui_timers_session, CheckTimersAsync),
         ["undokeys"] = new Scenario("undokeys", tepui_demo_create_winui_undo_session, CheckUndoKeysAsync),
         ["canvas"] = new Scenario("canvas", () => { WriteStyledVector(); return tepui_demo_create_winui_canvas_session(); }, CheckCanvasAsync),
         ["manypictures"] = new Scenario("manypictures", () => { WriteManyPictures(); return tepui_demo_create_winui_many_pictures_session(); }, CheckManyPicturesAsync),
@@ -5530,6 +5534,32 @@ public static class Scenarios
     }
 
     /// <summary>TepManyPicturesDemoView: canvas.many, canvas.sharp.</summary>
+    /// Nobody touches the window until the timers are done: only they may move it.
+    private static async Task CheckTimersAsync(HarnessContext ctx)
+    {
+        await Task.Delay(3000);
+        ctx.Expect(ctx.TextBlockWith("Ticks 5") is not null, "stateflow.timers: a timer on the main run loop should have ticked five times and stopped");
+        ctx.Expect(ctx.TextBlockWith("Later done") is not null, "stateflow.timers: a timer that another one leaves behind should have fired");
+
+        void Press(string title) =>
+            (FrameworkElementAutomationPeer.CreatePeerForElement(ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == title)!).GetPattern(PatternInterface.Invoke) as IInvokeProvider)!.Invoke();
+        Press("Perform");
+        await Task.Delay(1000);
+        ctx.Expect(ctx.TextBlockWith("Performed") is not null, "stateflow.timers: RunLoop.main.perform should have run");
+
+        async Task<int> WakesAsync()
+        {
+            Press("Count wakes");
+            await Task.Delay(300);
+            return int.Parse(ctx.Find<TextBlock>(t => t.Text.StartsWith("Wakes "))!.Text[6..]);
+        }
+        var before = await WakesAsync();
+        await Task.Delay(3000);
+        var wakes = await WakesAsync() - before;
+        // The first press itself takes a few.
+        ctx.Expect(wakes <= 8, $"stateflow.timers: a window without timers should rest, not wake {wakes} times in three seconds");
+    }
+
     private static async Task CheckManyPicturesAsync(HarnessContext ctx)
     {
         await Task.Delay(800);
