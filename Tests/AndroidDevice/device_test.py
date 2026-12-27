@@ -498,7 +498,7 @@ def screens_of_the_first_half():
     tap("Increment")
     expect("a stepper stops at the end of its range", "values Pear Week 1 .*")
     check("progress and gauges are shown", control("ProgressBar", 1) is not None)
-    field = control("EditText", 1)
+    field = control("EditText")  # the picker is a row, not a field
     touch(field)
     time.sleep(1)
     shell("input text abc")
