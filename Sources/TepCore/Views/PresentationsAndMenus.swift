@@ -18,6 +18,7 @@ public struct SheetPresentationView<Content: View, SheetContent: View>: _Builtin
     let isPresented: Binding<Bool>
     let onDismiss: (@MainActor () -> Void)?
     let sheetContent: @MainActor () -> SheetContent
+    var coversWindow = false
 
     func _reconcile(
         into node: ViewNode,
@@ -31,6 +32,7 @@ public struct SheetPresentationView<Content: View, SheetContent: View>: _Builtin
 
         var props = WidgetProperties()
         props.isPresented = nowPresented
+        if coversWindow { props.coversWindow = true }
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
@@ -85,6 +87,7 @@ public struct SheetItemPresentationView<Content: View, Item: Identifiable, Sheet
     let item: Binding<Item?>
     let onDismiss: (@MainActor () -> Void)?
     let sheetContent: @MainActor (Item) -> SheetContent
+    var coversWindow = false
 
     func _reconcile(
         into node: ViewNode,
@@ -99,6 +102,7 @@ public struct SheetItemPresentationView<Content: View, Item: Identifiable, Sheet
 
         var props = WidgetProperties()
         props.isPresented = nowPresented
+        if coversWindow { props.coversWindow = true }
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,

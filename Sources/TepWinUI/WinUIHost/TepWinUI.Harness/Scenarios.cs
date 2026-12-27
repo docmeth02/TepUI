@@ -2983,8 +2983,39 @@ public static class Scenarios
         await Task.Delay(400);
         ctx.Expect(ctx.OpenDialog() is not null && ctx.PopupHasText("Full Screen Cover Body"),
             "containers.fullScreenCover: expected ContentDialog showing Full Screen Cover Body");
-        ctx.OpenDialog()?.Hide();
-        await Task.Delay(200);
+        // It has the window's size and follows it; its content is below the title bar, and centered as in a window.
+        // Places here count from below the title bar.
+        async Task ExpectCoverAsync(string when)
+        {
+            var size = ctx.Root.XamlRoot.Size;
+            var body = ctx.OpenDialog()?.Content as FrameworkElement;
+            var area = body is null ? default : ctx.BoundsOf(body);
+            ctx.Expect(Math.Abs(area.Width - size.Width) < 1 && Math.Abs(area.Height - size.Height) < 1 && Math.Abs(area.Left) < 1 && Math.Abs(area.Top + TepWinUIWindow.TitleBarHeight) < 1,
+                $"containers.fullScreenCover: {when} it should be as large as the window ({area} of {size})");
+            var text = ctx.AllIncludingPopups().OfType<TextBlock>().First(t => t.Text == "Full Screen Cover Body");
+            var close = ctx.AllIncludingPopups().OfType<Button>().First(b => VisualTreeDump.TextOf(b) == "Close Cover");
+            var middle = (ctx.BoundsOf(text).Top + ctx.BoundsOf(close).Bottom) / 2;
+            ctx.Expect(Math.Abs(ctx.BoundsOf(text).Left + ctx.BoundsOf(text).Right - size.Width) < 3 && Math.Abs(middle - (size.Height - TepWinUIWindow.TitleBarHeight) / 2) < 3,
+                $"containers.fullScreenCover: {when} its content should be in the middle below the title bar (was at {middle:F0} of {size.Height:F0})");
+            await ctx.CaptureAsync($"cover-{when}");
+        }
+        await ExpectCoverAsync("open");
+        var whole = ctx.Window.AppWindow.Size;
+        ctx.Window.AppWindow.Resize(new Windows.Graphics.SizeInt32(whole.Width * 3 / 4, whole.Height * 3 / 4));
+        await Task.Delay(600);
+        await ExpectCoverAsync("resized");
+        ctx.Window.AppWindow.Resize(whole);
+        ctx.OpenDialog()?.Hide(); // as Escape does
+        await Task.Delay(400);
+        ctx.Expect(ctx.OpenDialog() is not null, "containers.fullScreenCover: only the app should close it");
+        if (ctx.OpenDialog() is not null) await ctx.InvokePopupButtonAsync("Close Cover");
+        await Task.Delay(500);
+        ctx.Expect(ctx.OpenDialog() is null, "containers.fullScreenCover: the app should be able to close it");
+        await ctx.InvokeButtonAsync("Show Cover");
+        await Task.Delay(500);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.Escape);
+        await Task.Delay(500);
+        ctx.Expect(ctx.OpenDialog() is null, "containers.fullScreenCover: Escape should press its .cancelAction button");
     }
 
     private sealed class SentMessages : ITepWinUIEventSink

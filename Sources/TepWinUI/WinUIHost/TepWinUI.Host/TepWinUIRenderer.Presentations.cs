@@ -187,6 +187,13 @@ public sealed partial class TepWinUIRenderer
             Style = Application.Current.Resources.TryGetValue("DefaultContentDialogStyle", out var style) ? style as Style : null,
         };
         if (node.Kind == "sheet") PrepareSheetDialog(dialog);
+        if (node.CoversWindow)
+        {
+            dialog.CornerRadius = new CornerRadius(0);
+            dialog.BorderThickness = new Thickness(0);
+            // Only the app closes a cover. Its Cancel button and .onExitCommand get Escape before the dialog does.
+            dialog.Closing += (_, args) => args.Cancel = !state.ClosingFromSwift;
+        }
         FillDialog(node, state, dialog);
         // An open sheet, and the layer of a nested dialog, follow the window's size.
         var root = host.XamlRoot;

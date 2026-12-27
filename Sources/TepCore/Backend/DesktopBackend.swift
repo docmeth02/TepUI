@@ -403,6 +403,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         /// The raw value of a `PointerStyle`: how the pointer looks over the view.
         public var pointerStyle: String?
         public var isPresented: Bool?
+        /// A sheet as large as its window, which only the app closes (`.fullScreenCover`).
+        public var coversWindow: Bool?
         public var alertTitle: String?
         public var alertMessage: String?
         public var keyboardType: String?
