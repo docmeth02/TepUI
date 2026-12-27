@@ -2790,6 +2790,46 @@ public func tepui_demo_create_winui_fitsheight_session() -> UInt64 {
     } ?? 0
 }
 
+/// Three buttons of each size in a box just high enough for them on Windows, and in one that isn't (`layout.fits-buttons`).
+public struct TepFitsButtonsDemoView: View {
+    static let heights: [(size: ControlSize, height: CGFloat)] = [(.mini, 32), (.small, 32), (.regular, 32), (.large, 40), (.extraLarge, 48)]
+
+    public init() {}
+
+    private func box(_ size: ControlSize, height: CGFloat) -> some View {
+        Color.gray.opacity(0.2).frame(width: 150, height: height).overlay {
+            ViewThatFits(in: .vertical) {
+                VStack(spacing: 4) {
+                    ForEach(1..<4) { number in Button("\(size.rawValue) \(number)") {} }
+                }
+                Text("\(size.rawValue) low")
+            }
+        }
+    }
+
+    public var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            ForEach(Self.heights, id: \.size) { size, height in
+                VStack(spacing: 12) {
+                    Button("\(size.rawValue) free") {}
+                    box(size, height: height * 3 + 8)
+                    box(size, height: height * 3 + 6)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(size)
+            }
+        }
+        .padding(12)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_fitsbuttons_session")
+public func tepui_demo_create_winui_fitsbuttons_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepFitsButtonsDemoView() }
+    } ?? 0
+}
+
 /// Texts whose parts have their own styles, and links (`text.runs`, `text.link`, `link.open-url`).
 public struct TepStyledTextDemoView: View {
     @State private var opened = "nothing"
