@@ -1431,6 +1431,31 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun paddingAroundAFrameAddsToIt() {
+        // (The padding of the same view is outside of its frame, and with "paddingInsideBackground" its background covers it.)
+        val shown = mutableStateOf<TepStore?>(null)
+        val paddedBridge = RecordingBridge()
+        val sizes = mutableListOf<String>()
+        composeRule.setContent { shown.value?.let { key(it) { TepComposeHost(store = it, bridge = paddedBridge) } } }
+        for (frame in listOf(""""width": 200.0""", """"maxWidth": 200.0""")) for (background in listOf("", """, "paddingInsideBackground": true, "backgroundColor": { "r": 1.0, "g": 0.0, "b": 0.0, "a": 1.0 }""")) {
+            shown.value = TepStore().apply {
+                applyMutationBatchJson(
+                    """{ "abiVersion": 1, "mutations": [
+                    { "op": "create", "handle": 1, "widget": { "kind": "vStack" } },
+                    { "op": "create", "handle": 2, "widget": { "kind": "group", "gestureKind": "geometry" } },
+                    { "op": "create", "handle": 3, "widget": { "kind": "color", "height": 40.0, "padding": { "top": 0.0, "leading": 20.0, "bottom": 0.0, "trailing": 20.0 }, $frame$background } },
+                    { "op": "setChildren", "handle": 2, "children": [3] },
+                    { "op": "setChildren", "handle": 1, "children": [2] },
+                    { "op": "setRoot", "handle": 1 } ] }""",
+                )
+            }
+            composeRule.waitForIdle()
+            sizes += "$frame ${background.isNotEmpty()} ${paddedBridge.sizeChanges.last { it.first == 2L }.second}"
+        }
+        assertEquals(sizes.map { it.substringBeforeLast(' ') + " 240.0" }, sizes)
+    }
+
+    @Test
     fun aColorWithATapFillsItsStackToo() {
         val (_, bridge) = show(
             """{ "op": "create", "handle": 1, "widget": { "kind": "vStack" } }""",
@@ -3592,6 +3617,20 @@ class TepComposeConformanceTest {
         composeRule.onNodeWithText("Phone Workspace").assertIsDisplayed()
         composeRule.onNodeWithText("File").assertDoesNotExist()
         return store
+    }
+
+    @Test
+    fun aToggleInAMenuShowsItsLabel() {
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "menu", "title": "More" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "toggle", "title": "" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "label", "title": "Pencil", "materialIcon": "edit" } }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        composeRule.onNodeWithText("More").performClick()
+        composeRule.onNodeWithText("Pencil").assertIsDisplayed()
     }
 
     @Test

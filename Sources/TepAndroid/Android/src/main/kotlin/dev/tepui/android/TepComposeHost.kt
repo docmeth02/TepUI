@@ -5359,11 +5359,9 @@ private fun Modifier.applyTepWidgetModifiers(
     }
     val paddingOutsideFixedFrame = padding != null &&
         !paddingInsideFrame &&
-        !paddingInsideBackground &&
         (widthDp != null || heightDp != null || (minWidthDp ?: 0f) > 0f || (minHeightDp ?: 0f) > 0f)
-    if (paddingOutsideFixedFrame) {
-        mod = applyPadding(mod)
-    }
+    val outsideOfFrame = mod
+    mod = Modifier
     val hasFitAspectRatio = aspectRatio != null && aspectRatio > 0f && aspectRatioContentMode != "fill"
     if (fillMaxWidth && !hasFitAspectRatio) {
         mod = mod.fillMaxWidth()
@@ -5502,8 +5500,11 @@ private fun Modifier.applyTepWidgetModifiers(
         }
         else -> m
     }
+    val frame = mod
+    mod = outsideOfFrame.then(frame)
     mod = when {
-        paddingOutsideFixedFrame -> applySemantics(applyDecorations(mod))
+        paddingOutsideFixedFrame && paddingInsideBackground -> applyPadding(applySemantics(applyDecorations(outsideOfFrame))).then(frame)
+        paddingOutsideFixedFrame -> applySemantics(applyDecorations(applyPadding(outsideOfFrame).then(frame)))
         paddingInsideBackground || paddingInsideFrame -> applyPadding(applySemantics(applyDecorations(mod)))
         else -> applySemantics(applyDecorations(applyPadding(mod)))
     }
@@ -6627,10 +6628,15 @@ private fun ColumnScope.TepMenuItems(
                 val shortcut = formatShortcutHint(itemNode.acceleratorKey, itemNode.acceleratorModifiers)
                 DropdownMenuItem(
                     text = {
-                        Text(
-                            text = itemNode.title ?: itemNode.text.orEmpty(),
-                            modifier = Modifier.padding(start = indentDp.dp),
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = extractMenuLabelText(itemHandle, store).orEmpty(),
+                                modifier = Modifier.padding(start = indentDp.dp),
+                            )
+                            extractMenuLabelIcon(itemHandle, store)?.let {
+                                Icon(resolveMaterialIcon(it), contentDescription = null, modifier = Modifier.padding(start = 12.dp).size(20.dp))
+                            }
+                        }
                     },
                     leadingIcon = {
                         if (itemNode.isOn) {
