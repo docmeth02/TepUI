@@ -315,8 +315,24 @@ public enum TepDoctor {
             title: "Windows Target (x86_64 / arm64 + NSIS)",
             status: (windowsReady && makensis.succeeded) ? .ok : (windowsReady || makensis.succeeded ? .warning : .missing),
             detail: "Compiler: \(host.os == .windows ? "native Windows" : (hasWindowsSDK ? "Swift Windows SDK" : "SDK not installed")), makensis: \(makensis.succeeded ? (nsisVersion.isEmpty ? "installed" : nsisVersion) : "missing")",
-            hint: "Install NSIS (`brew install makensis` / `apt install nsis`) and run `tepui sdk install windows`"
+            hint: host.os == .windows
+                ? "Install NSIS for installers (`winget install NSIS.NSIS`); a ZIP doesn't need it"
+                : "Install NSIS (`brew install makensis` / `apt install nsis`) and run `tepui sdk install windows`"
         ))
+
+        // The launcher, which shows an app on Windows, is a .NET program.
+        if host.os == .windows {
+            let sdks = runner.run(executable: "dotnet", arguments: ["--list-sdks"], environment: [:]).stdout
+                .split(whereSeparator: \.isNewline).compactMap { $0.split(separator: " ").first }
+            let isRecent = sdks.contains { $0.split(separator: ".").first.flatMap { Int($0) } ?? 0 >= 10 }
+            checks.append(TepDoctorCheck(
+                id: "dotnet",
+                title: ".NET SDK",
+                status: isRecent ? .ok : .missing,
+                detail: sdks.isEmpty ? "none installed" : sdks.joined(separator: ", "),
+                hint: "Install .NET 10's SDK (`winget install Microsoft.DotNet.SDK.10`)"
+            ))
+        }
 
         // 5. Linux GTK4 / cross-build
         if host.os == .linux {

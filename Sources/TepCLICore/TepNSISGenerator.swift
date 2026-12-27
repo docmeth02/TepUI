@@ -4,7 +4,8 @@ import Foundation
 /// and NSIS installer script generation (`strata-yht.4`).
 public enum TepWindowsRuntimePack {
     public static let launcherExecutable = "TepWinUI.Launcher.exe"
-    public static let defaultEntrySymbol = "tepui_winui_create_registered_app_session"
+    /// What `tepui init` and `tepui adopt` write. Without it, the launcher looks for an app that is registered.
+    public static let defaultEntrySymbol = "tepui_app_create_winui_session"
 
     public static func runtimeIdentifier(for arch: TepArch) -> String {
         arch == .arm64 ? "win-arm64" : "win-x64"
