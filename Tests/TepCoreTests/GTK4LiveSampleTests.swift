@@ -225,4 +225,93 @@ extension GTK4LiveBackendTests {
         }
     }
 }
+
+private struct Columns: View {
+    let hasThree: Bool
+    @State var box: String?
+    @State var letter: String?
+
+    var body: some View {
+        if hasThree {
+            NavigationSplitView { boxes } content: {
+                List(selection: $letter) { Text("First").tag("First") }.navigationTitle("Letters")
+            } detail: { Text(verbatim: "letter \(letter ?? "none")").navigationTitle("Letter") }
+        } else {
+            NavigationSplitView { boxes } detail: { Text(verbatim: "box \(box ?? "none")").navigationTitle("Box") }
+        }
+    }
+
+    var boxes: some View { List(selection: $box) { Text("Inbox").tag("Inbox") }.navigationTitle("Boxes") }
+}
+
+extension GTK4LiveBackendTests {
+    @Test("In a narrow window a split view shows one column, a selection leads on, and back gives it up", arguments: [false, true])
+    func liveNarrowColumns(hasThree: Bool) throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Columns(hasThree: hasThree))
+        defer { reconciler.unmount() }
+        let split = try #require(backend.liveWidgets.first { $0.value.kind == .navigationSplitView }?.key)
+        func update() { reconciler.flushIfNeeded(); GTK4MainQueueBridge.iteratePendingMainLoopEvents(); reconciler.flushIfNeeded() }
+        func pick(_ title: String) throws {
+            func isIn(_ handle: WidgetHandle) -> Bool {
+                backend.liveWidgets[handle]?.properties.text == title || backend.children(of: handle).contains(where: isIn)
+            }
+            backend.emitNativeClick(for: try #require(backend.liveWidgets.keys.first { backend.liveWidgets[$0]?.kind == .navigationLink && isIn($0) }))
+            update()
+        }
+        func shows(_ text: String) -> Bool { backend.liveWidgets.contains { $0.value.properties.text == text } }
+        #expect(backend.liveSplitViewCollapsed(for: split) == false)
+        backend.isNarrow = true
+        #expect(backend.liveSplitViewCollapsed(for: split) == true)
+        #expect(backend.liveSplitViewShowsContent(for: split) == false, "the sidebar first")
+        try pick("Inbox")
+        #expect(backend.liveSplitViewShowsContent(for: split) == true)
+        if hasThree {
+            #expect(backend.liveSplitViewContentTitle(for: split) == "Letters")
+            try pick("First")
+            #expect(backend.liveSplitViewContentTitle(for: split) == "Letter")
+            #expect(shows("letter First"))
+            backend.goBackLive(inSplitView: split)
+            update()
+            #expect(shows("letter none"))
+            #expect(backend.liveSplitViewShowsContent(for: split) == true, "to the column in the middle")
+            #expect(backend.liveSplitViewContentTitle(for: split) == "Letters")
+        } else {
+            #expect(shows("box Inbox"))
+        }
+        backend.goBackLive(inSplitView: split)
+        update()
+        #expect(backend.liveSplitViewShowsContent(for: split) == false)
+        if !hasThree { #expect(shows("box none")) }
+        backend.isNarrow = false
+        #expect(backend.liveSplitViewCollapsed(for: split) == false)
+        #expect(backend.liveSplitViewShowsContent(for: split) == true)
+    }
+}
+
+private struct Clearing: View {
+    @State var picked: String? = "Two"
+    var body: some View {
+        VStack {
+            Button("Clear") { picked = nil }
+            List(["One", "Two"], id: \.self, selection: $picked) { Text($0) }
+        }
+    }
+}
+
+extension GTK4LiveBackendTests {
+    @Test("A list's row isn't highlighted any more when the app clears the selection")
+    func liveClearedSelection() throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Clearing())
+        defer { reconciler.unmount() }
+        let list = try #require(backend.liveWidgets.first { $0.value.kind == .list }?.key)
+        #expect(backend.liveSelectedRow(of: list) == 1)
+        backend.emitNativeClick(for: try #require(backend.liveWidgets.first { $0.value.kind == .button && $0.value.properties.title == "Clear" }?.key))
+        reconciler.flushIfNeeded()
+        #expect(backend.liveSelectedRow(of: list) == nil)
+    }
+}
 #endif

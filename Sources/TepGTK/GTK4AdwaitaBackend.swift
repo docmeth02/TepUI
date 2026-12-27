@@ -957,7 +957,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private static func buttonIcon(for props: WidgetProperties) -> String? {
         guard let symbol = props.systemImage, !symbol.isEmpty else { return nil }
         let icon = freedesktopIconName(for: symbol)
-        let isStandIn = icon == "dialog-information-symbolic" && SemanticSymbol.lookup(symbol).freedesktopIconName != icon
+        let wanted = SemanticSymbol.lookup(symbol).freedesktopIconName
+        let isStandIn = wanted == "image-missing-symbolic" || icon == "dialog-information-symbolic" && wanted != icon
         return isStandIn && !(props.title ?? "").isEmpty ? nil : icon
     }
 
@@ -1249,6 +1250,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var navStackContentBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var navStackBackSignalIDs: [WidgetHandle: gulong] = [:]
     private var navStackHoistedToolbars: [WidgetHandle: Set<WidgetHandle>] = [:]
+    /// The window has room for one column of a split view: it is less than 600 wide, as for the size class.
+    var isNarrow = false {
+        didSet {
+            guard isNarrow != oldValue else { return }
+            for (handle, widget) in liveWidgets where widget.kind == .navigationSplitView { setChildren(childMap[handle] ?? [], of: handle) }
+        }
+    }
     private var splitPaneNestedNavHandled: [WidgetHandle: (sidebar: Bool, detail: Bool)] = [:]
     private var splitViewHoistedToolbars: [WidgetHandle: (sidebar: Set<WidgetHandle>, detail: Set<WidgetHandle>)] = [:]
     nonisolated(unsafe) private var sharedCSSProvider: UnsafeMutablePointer<GtkCssProvider>?
@@ -2233,11 +2241,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             let splitOwnsWindowChrome = managesWindowChrome && rootContainsNavigationChrome()
             let showWinButtons: Int32 = splitOwnsWindowChrome ? 1 : 0
+            // Each side is at both edges of a narrow window.
+            let isAtBothEdges = splitOwnsWindowChrome && isNarrow
+            let titles = splitViewTitles(parent)
             if descriptor.properties.columnVisibility == "detailOnly" && children.count == 1 {
                 let detail = childPtrs[0]
-                let detailTitle = resolvedNavigationTitle(for: children[0]) ?? ""
-                tepui_split_view_set_panes(parentPtr, nil, "", detail, detailTitle, showWinButtons)
-                tepui_split_view_set_collapsed(parentPtr, 1, 1)
+                tepui_split_view_set_panes(parentPtr, nil, "", detail, titles.detail, showWinButtons, 0)
                 let nestedHandled = configureSplitPaneNestedNavStackChrome(
                     under: children[0], showStart: splitOwnsWindowChrome, showEnd: splitOwnsWindowChrome
                 )
@@ -2246,12 +2255,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 let sidebar = childPtrs[0]
                 let middle = childPtrs[1]
                 let detail = childPtrs[2]
-                let middleHidden = descriptor.properties.contentColumnWidth == 0
-                    || liveWidgets[children[1]]?.properties.sidebarWidth == 0
-                    || liveWidgets[children[1]]?.properties.frame?.width == 0
-                if middleHidden, let middle {
-                    tepui_widget_set_visible(middle, 0)
-                }
+                let middleHidden = hidesMiddleColumn(of: parent)
                 let contentChild: UnsafeMutablePointer<GtkWidget>? = middleHidden ? detail : {
                     let isNew = tepui_paned_has_start_child(middlePaned, middle) == 0
                     tepui_paned_set_children(middlePaned, middle, detail)
@@ -2263,32 +2267,27 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     tepui_paned_configure_middle_column(middlePaned, Int32(contentW.rounded()))
                     return middlePaned
                 }()
-                let sidebarTitle = resolvedNavigationTitle(for: children[0]) ?? ""
-                let detailTitle = resolvedNavigationTitle(for: children[2]) ?? resolvedNavigationTitle(for: children[1]) ?? ""
-                tepui_split_view_set_panes(parentPtr, sidebar, sidebarTitle, contentChild, detailTitle, showWinButtons)
-                tepui_split_view_set_collapsed(parentPtr, 0, 1)
+                tepui_split_view_set_panes(parentPtr, sidebar, titles.sidebar, contentChild, titles.detail, showWinButtons, isNarrow ? 1 : 0)
                 let sidebarNested = configureSplitPaneNestedNavStackChrome(
-                    under: children[0], showStart: splitOwnsWindowChrome, showEnd: false
+                    under: children[0], showStart: splitOwnsWindowChrome, showEnd: isAtBothEdges
                 )
                 let detailNested = configureSplitPaneNestedNavStackChrome(
-                    under: children[2], showStart: false, showEnd: splitOwnsWindowChrome
+                    under: children[2], showStart: isAtBothEdges, showEnd: splitOwnsWindowChrome
                 )
                 splitPaneNestedNavHandled[parent] = (sidebarNested, detailNested)
             } else {
                 let sidebar = childPtrs.count > 0 ? childPtrs[0] : nil
                 let detail = childPtrs.count > 1 ? childPtrs[1] : nil
-                let sidebarTitle = children.count > 0 ? resolvedNavigationTitle(for: children[0]) : nil
-                let detailTitle = children.count > 1 ? resolvedNavigationTitle(for: children[1]) : nil
-                tepui_split_view_set_panes(parentPtr, sidebar, sidebarTitle ?? "", detail, detailTitle ?? "", showWinButtons)
-                tepui_split_view_set_collapsed(parentPtr, 0, 1)
+                tepui_split_view_set_panes(parentPtr, sidebar, titles.sidebar, detail, titles.detail, showWinButtons, isNarrow ? 1 : 0)
                 let sidebarNested = children.count > 0
-                    ? configureSplitPaneNestedNavStackChrome(under: children[0], showStart: splitOwnsWindowChrome, showEnd: false)
+                    ? configureSplitPaneNestedNavStackChrome(under: children[0], showStart: splitOwnsWindowChrome, showEnd: isAtBothEdges)
                     : false
                 let detailNested = children.count > 1
-                    ? configureSplitPaneNestedNavStackChrome(under: children[1], showStart: false, showEnd: splitOwnsWindowChrome)
+                    ? configureSplitPaneNestedNavStackChrome(under: children[1], showStart: isAtBothEdges, showEnd: splitOwnsWindowChrome)
                     : false
                 splitPaneNestedNavHandled[parent] = (sidebarNested, detailNested)
             }
+            showColumns(ofSplitView: parent)
             hoistDescendantToolbars(under: parent)
             updateSplitViewPaneHeaderVisibility(for: parent)
             if let sidebarRoot = children.first, descriptor.properties.columnVisibility != "detailOnly" {
@@ -2413,6 +2412,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     }
                 }, rawCtx)
                 clickSignalIDs[handle] = signalID
+            } else if kind == .navigationSplitView {
+                clickSignalIDs[handle] = tepui_connect_split_view_back(ptr, { raw in
+                    guard let raw else { return }
+                    let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                    MainActor.assumeIsolated { box.backend?.actions[box.handle]?() }
+                }, rawCtx)
             } else if kind == .link {
                 clickSignalIDs[handle] = tepui_connect_activate_link(ptr, { raw in
                     guard let raw else { return }
@@ -3935,6 +3940,14 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     /// Returns the sidebar page title of a live `AdwNavigationSplitView`.
+    /// Whether the sidebar shows, and the rest, where a split view has room for one.
+    func liveSplitViewShowsContent(for handle: WidgetHandle) -> Bool? {
+        nativePointers[handle].map { tepui_split_view_shows_content($0) != 0 }
+    }
+
+    /// As the back button does.
+    func goBackLive(inSplitView handle: WidgetHandle) { nativePointers[handle].map(tepui_test_split_view_back) }
+
     public func liveSplitViewSidebarTitle(for handle: WidgetHandle) -> String? {
         guard let ptr = nativePointers[handle], liveWidgets[handle]?.kind == .navigationSplitView else { return nil }
         return String(cString: tepui_split_view_get_sidebar_title(ptr))
@@ -4605,7 +4618,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             return
         }
-        guard selectionHandlers[list] != nil, let selected = liveWidgets[list]?.properties.selectedIndex else { return }
+        guard selectionHandlers[list] != nil else { return }
+        let selected = liveWidgets[list]?.properties.selectedIndex
         let wasApplying = isApplyingProperties
         isApplyingProperties = true
         defer { isApplyingProperties = wasApplying }
@@ -6305,6 +6319,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
         let alignment = below { $0.titleAlignment != nil }.flatMap { liveWidgets[$0]?.properties.titleAlignment }
         tepui_title_box_set_leading(navStackTitleBoxes[handle], alignment == "leading" ? 1 : 0)
         tepui_widget_set_visible(backBtn, canGoBack ? 1 : 0)
+        // The way back to a split view's sidebar comes after the way back within this column.
+        tepui_header_bar_set_show_back_button(headerBar, canGoBack || hidesBack ? 0 : 1)
 
         var hasHoistedTopItems = false
         for tb in navStackHoistedToolbars[handle] ?? [] {
@@ -6377,7 +6393,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             let show = !nested.sidebar && !hiddenByMod && (splitOwnsWindowChrome || !title.isEmpty || hasHoisted)
             tepui_widget_set_visible(sidebarHB, show ? 1 : 0)
         } else if !detailOnly, !nested.sidebar, let bar = kids.first.flatMap(ownToolbarBar) {
-            tepui_header_bar_set_show_title_buttons(bar, splitOwnsWindowChrome ? 1 : 0, 0)
+            tepui_header_bar_set_show_title_buttons(bar, splitOwnsWindowChrome ? 1 : 0, splitOwnsWindowChrome && isNarrow ? 1 : 0)
         }
 
         let detailRoot: WidgetHandle? = if detailOnly {
@@ -6393,10 +6409,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
             let title = resolvedNavigationTitle(for: detailRoot) ?? ""
             let hiddenByMod = paneHidesNavigationBar(under: detailRoot)
             let hasHoisted = splitPaneHasHoistedTopItems(host: splitHandle, isSidebar: false)
-            let show = !nested.detail && !hiddenByMod && (splitOwnsWindowChrome || !title.isEmpty || hasHoisted)
+            let isMiddleAlone = isNarrow && kids.count == 3 && liveWidgets[splitHandle]?.properties.compactColumn == 1
+            let show = (!nested.detail || isMiddleAlone) && !hiddenByMod && (splitOwnsWindowChrome || !title.isEmpty || hasHoisted)
             tepui_widget_set_visible(contentHB, show ? 1 : 0)
         } else if !nested.detail, let bar = detailRoot.flatMap(ownToolbarBar) {
-            tepui_header_bar_set_show_title_buttons(bar, splitOwnsWindowChrome && detailOnly ? 1 : 0, splitOwnsWindowChrome ? 1 : 0)
+            tepui_header_bar_set_show_title_buttons(bar, splitOwnsWindowChrome && (detailOnly || isNarrow) ? 1 : 0, splitOwnsWindowChrome ? 1 : 0)
         }
     }
 
@@ -6426,6 +6443,33 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
     }
 
+    /// The titles of a split view's two sides. The second one can have two columns.
+    private func splitViewTitles(_ handle: WidgetHandle) -> (sidebar: String, detail: String) {
+        let kids = childMap[handle] ?? [], properties = liveWidgets[handle]?.properties
+        let titles = kids.map { resolvedNavigationTitle(for: $0) }
+        if kids.count == 1, properties?.columnVisibility == "detailOnly" { return ("", titles[0] ?? "") }
+        let shown = isNarrow && kids.count == 3 && properties?.compactColumn == 1 ? titles[1] : titles.dropFirst().last ?? nil
+        return ((titles.first ?? nil) ?? "", shown ?? (kids.count == 3 ? titles[1] : nil) ?? "")
+    }
+
+    /// In a narrow window a split view shows one column, which the app or the last selection says, with a way back.
+    private func showColumns(ofSplitView handle: WidgetHandle) {
+        guard let split = nativePointers[handle], let properties = liveWidgets[handle]?.properties else { return }
+        let kids = childMap[handle] ?? [], column = properties.compactColumn ?? 0
+        let isAlone = kids.count == 1 && properties.columnVisibility == "detailOnly"
+        if kids.count == 3 {
+            let hasMiddle = !hidesMiddleColumn(of: handle)
+            nativePointers[kids[1]].map { tepui_widget_set_visible($0, hasMiddle && !(isNarrow && column == 2) ? 1 : 0) }
+            nativePointers[kids[2]].map { tepui_widget_set_visible($0, hasMiddle && isNarrow && column == 1 ? 0 : 1) }
+        }
+        tepui_split_view_set_collapsed(split, isNarrow || isAlone ? 1 : 0, !isNarrow || isAlone || column > 0 ? 1 : 0)
+    }
+
+    private func hidesMiddleColumn(of handle: WidgetHandle) -> Bool {
+        let middle = childMap[handle].flatMap { liveWidgets[$0[1]]?.properties }
+        return liveWidgets[handle]?.properties.contentColumnWidth == 0 || middle?.sidebarWidth == 0 || middle?.frame?.width == 0
+    }
+
     private func refreshAncestorNavigationChrome(from handle: WidgetHandle) {
         var current: WidgetHandle? = handle
         var hops = 0
@@ -6436,19 +6480,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 updateNavigationStackHeader(for: ancestor)
             } else if kind == .navigationSplitView,
                       let splitPtr = nativePointers[ancestor] {
-                let kids = childMap[ancestor] ?? []
-                if liveWidgets[ancestor]?.properties.columnVisibility == "detailOnly", kids.count == 1 {
-                    let detailTitle = resolvedNavigationTitle(for: kids[0]) ?? ""
-                    tepui_split_view_update_titles(splitPtr, "", detailTitle)
-                } else if kids.count >= 3 {
-                    let sidebarTitle = resolvedNavigationTitle(for: kids[0]) ?? ""
-                    let detailTitle = resolvedNavigationTitle(for: kids[2]) ?? resolvedNavigationTitle(for: kids[1]) ?? ""
-                    tepui_split_view_update_titles(splitPtr, sidebarTitle, detailTitle)
-                } else {
-                    let sidebarTitle = kids.count > 0 ? resolvedNavigationTitle(for: kids[0]) : nil
-                    let detailTitle = kids.count > 1 ? resolvedNavigationTitle(for: kids[1]) : nil
-                    tepui_split_view_update_titles(splitPtr, sidebarTitle ?? "", detailTitle ?? "")
-                }
+                let titles = splitViewTitles(ancestor)
+                tepui_split_view_update_titles(splitPtr, titles.sidebar, titles.detail)
                 updateSplitViewPaneHeaderVisibility(for: ancestor)
                 break
             }
@@ -7659,6 +7692,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_color_dialog_button_set_rgba(btn, c.red, c.green, c.blue, c.opacity)
                 syncingColorPickerHandles.remove(handle)
             }
+        case .navigationSplitView:
+            guard isNarrow else { break }
+            showColumns(ofSplitView: handle)
+            refreshAncestorNavigationChrome(from: handle)
         case .disclosureGroup:
             tepui_expander_set_expanded(ptr, (props.isExpanded ?? true) ? 1 : 0)
         case .contentUnavailable:

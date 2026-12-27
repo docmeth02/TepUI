@@ -348,6 +348,8 @@ public struct SemanticSymbol: Equatable, Hashable, Sendable {
         entry("arrow.left.circle",                    nil       , "go-previous-symbolic", "arrow_circle_left", fluent: 0x0E094, filled: 0x0E094),
         entry("arrow.right.circle",                   nil       , "go-next-symbolic", "arrow_circle_right", fluent: 0x0E09B, filled: 0x0E09B),
         entry("arrow.turn.up.left",                   nil       , "mail-reply-sender-symbolic", "reply", fluent: 0x0F177, filled: 0x0F177),
+        entry("arrowshape.turn.up.left",             nil       , "mail-reply-sender-symbolic", "reply", fluent: 0x0F177, filled: 0x0F177),
+        entry("arrowshape.turn.up.left.fill",        nil       , "mail-reply-sender-symbolic", "reply", fluent: 0x0F177, filled: 0x0F177),
         entry("arrow.turn.up.right",                  nil       , "mail-forward-symbolic", "forward", fluent: 0x0F157, filled: 0x0F157),
         entry("chevron.up.chevron.down",              nil       , "pan-up-symbolic", "unfold_more", fluent: 0x0E32F, filled: 0x0E344),
         entry("arrow.uturn.left",                     nil       , "edit-undo-symbolic", "undo", fluent: 0x0F199, filled: 0x0F199),

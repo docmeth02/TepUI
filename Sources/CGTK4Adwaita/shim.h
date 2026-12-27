@@ -2114,23 +2114,24 @@ static inline void tepui_split_view_set_panes(
     const char *sidebarTitle,
     GtkWidget *contentWidget,
     const char *contentTitle,
-    gboolean showWindowButtons
+    gboolean showWindowButtons,
+    gboolean isNarrow
 ) {
-    gboolean detailOnly = (sidebarWidget == NULL);
+    gboolean contentIsFirst = sidebarWidget == NULL || isNarrow;
     if (sidebarWidget && tepui_split_view_keeps_pane(splitView, "tepui-split-sidebar", sidebarWidget)) {
         GtkWidget *hb = (GtkWidget *)g_object_get_data(G_OBJECT(splitView), "tepui-split-sidebar-hb");
         gboolean hasTitle = (sidebarTitle && sidebarTitle[0] != '\0');
         if (hb) {
             adw_header_bar_set_show_title(ADW_HEADER_BAR(hb), hasTitle);
             adw_header_bar_set_show_start_title_buttons(ADW_HEADER_BAR(hb), showWindowButtons);
-            adw_header_bar_set_show_end_title_buttons(ADW_HEADER_BAR(hb), FALSE);
+            adw_header_bar_set_show_end_title_buttons(ADW_HEADER_BAR(hb), showWindowButtons && isNarrow);
         }
         adw_navigation_page_set_title(
             adw_navigation_split_view_get_sidebar(ADW_NAVIGATION_SPLIT_VIEW(splitView)), hasTitle ? sidebarTitle : "Sidebar"
         );
     } else if (sidebarWidget) {
         GtkWidget *sidebarHB = NULL;
-        GtkWidget *wrappedSidebar = tepui_split_view_wrap_pane(sidebarWidget, showWindowButtons, FALSE, &sidebarHB);
+        GtkWidget *wrappedSidebar = tepui_split_view_wrap_pane(sidebarWidget, showWindowButtons, showWindowButtons && isNarrow, &sidebarHB);
         gboolean hasSidebarTitle = (sidebarTitle && sidebarTitle[0] != '\0');
         if (sidebarHB) {
             adw_header_bar_set_show_title(ADW_HEADER_BAR(sidebarHB), hasSidebarTitle);
@@ -2145,7 +2146,7 @@ static inline void tepui_split_view_set_panes(
         gboolean hasTitle = (contentTitle && contentTitle[0] != '\0');
         if (hb) {
             adw_header_bar_set_show_title(ADW_HEADER_BAR(hb), hasTitle);
-            adw_header_bar_set_show_start_title_buttons(ADW_HEADER_BAR(hb), showWindowButtons && detailOnly);
+            adw_header_bar_set_show_start_title_buttons(ADW_HEADER_BAR(hb), showWindowButtons && contentIsFirst);
             adw_header_bar_set_show_end_title_buttons(ADW_HEADER_BAR(hb), showWindowButtons);
         }
         adw_navigation_page_set_title(
@@ -2153,7 +2154,7 @@ static inline void tepui_split_view_set_panes(
         );
     } else if (contentWidget) {
         GtkWidget *contentHB = NULL;
-        GtkWidget *wrappedContent = tepui_split_view_wrap_pane(contentWidget, showWindowButtons && detailOnly, showWindowButtons, &contentHB);
+        GtkWidget *wrappedContent = tepui_split_view_wrap_pane(contentWidget, showWindowButtons && contentIsFirst, showWindowButtons, &contentHB);
         gboolean hasContentTitle = (contentTitle && contentTitle[0] != '\0');
         if (contentHB) {
             adw_header_bar_set_show_title(ADW_HEADER_BAR(contentHB), hasContentTitle);
@@ -3844,6 +3845,10 @@ static inline void tepui_header_bar_set_show_title(GtkWidget *hb, gboolean show)
     adw_header_bar_set_show_title(ADW_HEADER_BAR(hb), show);
 }
 
+static inline void tepui_header_bar_set_show_back_button(GtkWidget *headerBar, gboolean shows) {
+    adw_header_bar_set_show_back_button(ADW_HEADER_BAR(headerBar), shows);
+}
+
 static inline void tepui_header_bar_set_show_title_buttons(GtkWidget *hb, gboolean showStart, gboolean showEnd) {
     if (!hb || !ADW_IS_HEADER_BAR(hb)) return;
     adw_header_bar_set_show_start_title_buttons(ADW_HEADER_BAR(hb), showStart);
@@ -4908,8 +4913,35 @@ static inline gboolean tepui_grid_query_child_pos(
 
 static inline void tepui_split_view_set_collapsed(GtkWidget *splitView, gboolean collapsed, gboolean show_content) {
     if (!splitView) return;
+    g_object_set_data(G_OBJECT(splitView), "tepui-setting", GINT_TO_POINTER(1));
     adw_navigation_split_view_set_collapsed(ADW_NAVIGATION_SPLIT_VIEW(splitView), collapsed);
     adw_navigation_split_view_set_show_content(ADW_NAVIGATION_SPLIT_VIEW(splitView), show_content);
+    g_object_set_data(G_OBJECT(splitView), "tepui-setting", NULL);
+}
+
+static inline gboolean tepui_split_view_shows_content(GtkWidget *splitView) {
+    return adw_navigation_split_view_get_show_content(ADW_NAVIGATION_SPLIT_VIEW(splitView));
+}
+
+static inline void tepui_test_split_view_back(GtkWidget *splitView) {
+    gtk_widget_activate_action(gtk_widget_get_first_child(splitView), "navigation.pop", NULL);
+}
+
+static void tepui_on_split_view_shows_content(GObject *splitView, GParamSpec *pspec, gpointer data) {
+    (void)pspec;
+    tepui_void_closure *c = (tepui_void_closure *)data;
+    AdwNavigationSplitView *view = ADW_NAVIGATION_SPLIT_VIEW(splitView);
+    if (g_object_get_data(splitView, "tepui-setting") || !adw_navigation_split_view_get_collapsed(view)) return;
+    if (!adw_navigation_split_view_get_show_content(view)) c->fn(c->ctx);
+}
+
+/// Called when the person goes back from the content to the sidebar, in a window with room for one of them.
+static inline gulong tepui_connect_split_view_back(GtkWidget *splitView, tepui_void_fn fn, void *ctx) {
+    tepui_void_closure *c = (tepui_void_closure *)malloc(sizeof(tepui_void_closure));
+    if (!c) return 0;
+    c->fn = fn;
+    c->ctx = ctx;
+    return g_signal_connect_data(splitView, "notify::show-content", G_CALLBACK(tepui_on_split_view_shows_content), c, tepui_free_closure, (GConnectFlags)0);
 }
 
 static inline gboolean tepui_split_view_get_collapsed(GtkWidget *splitView) {

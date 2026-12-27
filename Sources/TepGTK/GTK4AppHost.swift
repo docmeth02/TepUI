@@ -544,6 +544,7 @@ public final class GTK4AppHost {
             }
             let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
             backend.managesWindowChrome = true
+            backend.isNarrow = self.defaultWidth < 600
             let window = tepui_adw_window_new(app, self.title, Int32(self.defaultWidth), Int32(self.defaultHeight))
             var initialEnv = EnvironmentValues()
             initialEnv.colorScheme = tepui_adw_style_manager_get_dark() != 0 ? .dark : .light
@@ -631,6 +632,7 @@ public final class GTK4AppHost {
                 let auxManners = GTK4WindowManners(auxWin, of: auxHostWindow, main: { retainedWindow })
                 auxEnv.viewportSize = CGSize(width: Double(auxWidth), height: Double(auxHeight))
                 auxEnv._barLabels = .icons
+                auxBackend.isNarrow = auxWidth < 600
                 auxEnv.horizontalSizeClass = auxWidth >= 600 ? .regular : .compact
                 auxEnv.verticalSizeClass = auxHeight >= 500 ? .regular : .compact
                 auxEnv.scenePhase = phases.phase
@@ -680,7 +682,8 @@ public final class GTK4AppHost {
                     return true
                 }
                 events.onPhase = updatePhase
-                events.onResize = { [weak auxReconciler] size in
+                events.onResize = { [weak auxReconciler, weak auxBackend] size in
+                    auxBackend?.isNarrow = size.width < 600
                     let mainFrame = TepPlatformWindowBridge.shared.frame
                     isReportingSize = true
                     auxReconciler?.setViewportSize(size)
@@ -803,8 +806,9 @@ public final class GTK4AppHost {
             }
             TepPlatformScreen.onKeepsOnChanged = { tepui_app_keep_screen_on(app, window, $0 ? 1 : 0) }
             events.onPhase = updatePhase
-            events.onResize = { [weak reconciler] size in
+            events.onResize = { [weak reconciler, weak backend] size in
                 isReportingSize = true
+                backend?.isNarrow = size.width < 600
                 reconciler?.setViewportSize(size)
                 isReportingSize = false
                 if tepui_window_is_resized_by_person(window) != 0 { hostWindow.isResized() }
