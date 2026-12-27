@@ -72,7 +72,7 @@ def nodes():
         return []
 
 
-def texts():
+def places_of_texts():
     """Where each text on screen is, read anew."""
     end, screen = time.time() + 20, []
     while not screen and time.time() < end:
@@ -895,7 +895,7 @@ def screens_of_the_first_half():
 
     show("rows", "line 3")
     stands_still()
-    picture = Picture(texts())
+    picture = Picture(places_of_texts())
     # Beside the texts.
     cells, lines = ([picture.color(f"{what} {row}", 1.2, 0.5) for row in range(4)] for what in ("cell", "line"))
     check("every other row of a table has a tint", cells[0] == cells[2] != cells[1] == cells[3], cells)
@@ -911,7 +911,7 @@ def screens_of_the_first_half():
 
     show("backgrounds", "in front")
     stands_still()
-    picture = Picture(texts())
+    picture = Picture(places_of_texts())
     left, top, right, bottom = picture.places.get("in front", [0, 0, 0, 0])
     picture.places["line of in front"] = [0, top, picture.width, bottom]
     picture.shows("containerBackground is behind the whole page", "line of in front", (0.01, 0.5, "blue"), (0.99, 0.5, "blue"))
