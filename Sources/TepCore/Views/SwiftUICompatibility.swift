@@ -627,7 +627,7 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
                     }
                     if let previous = state.measured[id], previous.isClose(to: measured) { return }
                     state.measured[id] = measured
-                    node.markDirty()
+                    if !state.isFixedSize { node.markDirty() }
                 },
                 existing: node.childrenByIdentity[childID],
                 identity: childID,
@@ -644,6 +644,9 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
             state.texts[id] = texts
         }
         state.resolveNaturalLimits()
+        // To center a view on a point takes only its size, which needs no measuring if it is fixed.
+        let fixedSize = fillsOfferedSpace ? childNodes.first?.fixedSize() : nil
+        state.isFixedSize = fixedSize != nil
 
         let availW: Double? = {
             if let w = modifiers.widthInFrame, w.isFinite { return w }
@@ -671,6 +674,7 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
             let reported = state.measured[ids[idx]]
             let natural = state.natural[ids[idx]]
             let measure: (ProposedViewSize) -> CGSize = { subProposal in
+                if let fixedSize { return fixedSize }
                 if let reported {
                     // Asked for its ideal, a view that stretches is not as wide as the room it
                     // filled: a row would then squeeze what stands beside it.
@@ -714,27 +718,28 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         // A slot takes the width its child was proposed, so its next report is at that width. Not
         // before the child has reported its natural size: a slot held at an estimate never would.
         if reconciler.backend.reportsLaidOutSizes {
-            for id in proposedWidths.keys where state.natural[id] == nil || state.remeasuring.contains(id) {
+            for id in proposedWidths.keys where fixedSize != nil || state.natural[id] == nil || state.remeasuring.contains(id) {
                 proposedWidths[id] = .some(nil)
             }
         }
         var settles = true
         if proposedWidths.count == childNodes.count, proposedWidths != state.slotWidths {
+            // A slot that had no width and gets none is right already.
+            settles = proposedWidths.allSatisfy { $0.value == (state.slotWidths[$0.key] ?? nil) }
             state.slotWidths = proposedWidths
-            node.markDirty()
-            settles = false
+            if !settles { node.markDirty() }
         }
         // Until the host has measured it, a layout can only guess: its children would show for a
         // few frames in a heap. It stays in place but unseen until then, once, for a few passes
         // at most.
         if !state.hasShown {
             state.passes += 1
-            state.hasShown = !reconciler.backend.reportsLaidOutSizes || childNodes.isEmpty
+            state.hasShown = !reconciler.backend.reportsLaidOutSizes || childNodes.isEmpty || fixedSize != nil
                 || (state.containerWidth != nil && (settles || state.passes > 6))
         }
 
         // The container takes the width offered, to know it. A layout that needs less is where its stack would put it.
-        let room = (state.containerWidth ?? 0) - Double(fittedSize.width)
+        let room = fillsOfferedSpace ? 0 : (state.containerWidth ?? 0) - Double(fittedSize.width)
         let inset = room > 0.5 ? CGFloat((room * node.horizontalPlaceInStack(modifiers.frame)).rounded(.down)) : 0
 
         // Apply placed offsets directly onto each child's root widget descriptor.
@@ -745,8 +750,11 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
                   var desc = leafNode.lastDescriptor else {
                 continue
             }
-            desc.properties.offsetX = Double(placement.origin.x + inset)
-            desc.properties.offsetY = Double(placement.origin.y)
+            // Kept for when the view changes by itself, and added to an offset of its own.
+            let last = leafNode.placement ?? .zero, place = CGPoint(x: placement.origin.x + inset, y: placement.origin.y)
+            leafNode.placement = place
+            desc.properties.offsetX = (desc.properties.offsetX ?? 0) + Double(place.x - last.x)
+            desc.properties.offsetY = (desc.properties.offsetY ?? 0) + Double(place.y - last.y)
             if desc != leafNode.lastDescriptor {
                 leafNode.lastDescriptor = desc
                 reconciler.backend.updateWidget(handle, descriptor: desc)
@@ -778,8 +786,10 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
                 guard let node, let state else { return }
                 let width = Double(size.width)
                 if let previous = state.containerWidth, abs(previous - width) < 0.5 { return }
+                let isFirst = state.containerWidth == nil
                 state.containerWidth = width
-                node.markDirty()
+                // A point stays where it is in a wider space.
+                if !fillsOfferedSpace || isFirst && !state.hasShown { node.markDirty() }
             }
         )
         reconciler.attachChildren(childNodes, to: node)
@@ -836,6 +846,8 @@ final class _LayoutMeasureState {
 
     /// Whether the layout has been shown, which it is from its first pass with measured sizes.
     var hasShown = false
+    /// Whether the layout knows its view's size without a report.
+    var isFixedSize = false
     var passes = 0
     var measured: [Subview.ID: Measured] = [:]
     var natural: [Subview.ID: Natural] = [:]
@@ -856,6 +868,14 @@ final class _LayoutMeasureState {
 }
 
 private extension ViewNode {
+    /// The size of the one widget in this slot, if its frame says it.
+    func fixedSize() -> CGSize? {
+        guard let content = children.first, content.collectWidgetHandles().count == 1,
+              let properties = _firstWidgetNode(in: content)?.lastDescriptor?.properties, properties.padding == nil,
+              let width = properties.frame?.width, let height = properties.frame?.height, width.isFinite, height.isFinite else { return nil }
+        return CGSize(width: width, height: height)
+    }
+
     /// Where a view narrower than its room goes in what is around it: 0 for the leading edge, 1 for the trailing one.
     func horizontalPlaceInStack(_ frame: FrameConstraints?) -> Double {
         func place(_ alignment: HorizontalAlignment) -> Double { alignment == .leading ? 0 : alignment == .trailing ? 1 : 0.5 }

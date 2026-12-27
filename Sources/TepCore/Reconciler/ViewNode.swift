@@ -131,6 +131,8 @@ public final class ViewNode {
     var evaluatedInputs: AnyObject?
     /// The modifiers that this node's view was last shown with.
     var shownModifiers: ModifierContext?
+    /// Where a custom layout around this node's widget has placed it, which its own offset is added to.
+    var placement: CGPoint?
     /// For a `GeometryReader`: its size, for what is in it.
     var containerSize: ContainerSize?
 

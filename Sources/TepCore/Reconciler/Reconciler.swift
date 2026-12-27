@@ -1064,6 +1064,10 @@ public final class Reconciler {
     ) -> WidgetHandle {
         var descriptor = descriptor
         node.environment.inheritedStyles.apply(to: &descriptor)
+        if let place = node.placement {
+            descriptor.properties.offsetX = (descriptor.properties.offsetX ?? 0) + Double(place.x)
+            descriptor.properties.offsetY = (descriptor.properties.offsetY ?? 0) + Double(place.y)
+        }
         if descriptor.properties.lineLimit == 0 { descriptor.properties.lineLimit = nil }
         if let direction = node.environment.ownLayoutDirection { descriptor.properties.layoutDirection = direction }
         if descriptor.kind == .shape {
