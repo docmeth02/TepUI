@@ -3127,7 +3127,8 @@ internal fun TepRenderNode(
                 if (node.isPresented) {
                     AlertDialog(
                         onDismissRequest = { bridge.onClick(handle) },
-                        modifier = Modifier.tepImmediateEsc(handle, bridge),
+                        // From Android 15 on the system leaves it to the app to make room for the keyboard.
+                        modifier = Modifier.imePadding().tepImmediateEsc(handle, bridge),
                         title = { Text(node.alertTitle.orEmpty()) },
                         icon = node.materialIcon?.let { symbol -> { Icon(resolveMaterialIcon(symbol), contentDescription = null) } },
                         text = if (node.alertMessage != null || controls.isNotEmpty()) {

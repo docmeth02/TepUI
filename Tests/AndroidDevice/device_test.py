@@ -1374,6 +1374,7 @@ def screens_of_the_second_half():
     time.sleep(1)
     shell("input text new")
     expect("an alert's field shows what is typed", "new")
+    stands_still()  # the keyboard moves the alert
     tap("Do it")
     expect("an alert's field is typed into", "renamed new")
     expect("a box in an alert can be ticked", "never again")
@@ -1845,8 +1846,10 @@ def screens_of_the_second_half():
     height = int(re.findall(r"\d+x(\d+)", shell("wm size"))[-1])
     check("it has its lowest height at first", height * 0.6 < panel[1], panel)
     x = panel[0]
-    shell(f"input swipe {x} {panel[1]} {x} {height * 57 // 100} 600")
-    time.sleep(1)
+    for _ in range(2):  # A slow device can lose the end of a swipe, and the sheet then goes back.
+        shell(f"input swipe {x} {panel[1]} {x} {height * 57 // 100} 600")
+        time.sleep(1)
+        if bounds(find("the panel"))[1] < height * 0.6: break
     tap("Draw")
     expect("also at the next height", "strokes 2, picks 1")
     middle = bounds(find("the panel"))
