@@ -267,6 +267,7 @@ public static class Scenarios
         ["layoutlabels"] = new Scenario("layoutlabels", tepui_demo_create_winui_layoutlabels_session, CheckLayoutLabelsAsync),
         ["windows"] = new Scenario("windows", tepui_demo_create_winui_windows_session, CheckWindowsAsync),
         ["firstwindow"] = new Scenario("firstwindow", tepui_demo_create_winui_firstwindow_session, CheckFirstWindowAsync),
+        ["startagain"] = new Scenario("startagain", tepui_demo_create_winui_firstwindow_session, CheckStartAgainAsync),
         ["windowvalues"] = new Scenario("windowvalues", tepui_demo_create_winui_windowvalues_session, CheckWindowValuesAsync),
         ["dialogs"] = new Scenario("dialogs", tepui_demo_create_winui_dialogs_session, CheckDialogsAsync),
         ["appservices"] = new Scenario("appservices", tepui_demo_create_winui_appservices_session, CheckAppServicesAsync),
@@ -3602,6 +3603,51 @@ public static class Scenarios
         await PressCloseAsync(third.Window);
         ctx.Expect(isClosed && TepWinUIApplication.OpenWindows.Count == 0, $"scenes.first-window: all windows should be gone ({TepWinUIApplication.OpenWindows.Count} left)");
         foreach (var failure in failures) ctx.Expect(false, failure);
+    }
+
+    /// <summary>Starts copies of an app of its own (<see cref="CopyApp"/>), while one runs and while one closes.</summary>
+    private static async Task CheckStartAgainAsync(HarnessContext ctx)
+    {
+        var folder = Directory.CreateTempSubdirectory("tep-copies").FullName;
+        var copies = new List<System.Diagnostics.Process>();
+        System.Diagnostics.Process Start(string? link = null)
+        {
+            var copy = System.Diagnostics.Process.Start(Environment.ProcessPath!, ["--copy", $"Copies{Environment.ProcessId}", folder, .. link is null ? Array.Empty<string>() : [link]]);
+            copies.Add(copy);
+            return copy;
+        }
+        bool Said(System.Diagnostics.Process copy, string what) => File.Exists(Path.Combine(folder, $"{copy.Id}.{what}"));
+        async Task<bool> WaitAsync(Func<bool> isSo)
+        {
+            for (var i = 0; i < 200 && !isSo(); i++) await Task.Delay(100);
+            return isSo();
+        }
+        try
+        {
+            var first = Start();
+            ctx.Expect(await WaitAsync(() => Said(first, "window")), "scenes.single-instance: the first copy should open a window");
+            var second = Start("harness://page");
+            ctx.Expect(await WaitAsync(() => second.HasExited && Said(first, "link")) && !Said(second, "window"),
+                "scenes.single-instance: a second start should give its link to the running copy, and end");
+
+            // Two more, while the first has closed its window but not ended.
+            File.WriteAllText(Path.Combine(folder, $"{first.Id}.close"), "");
+            ctx.Expect(await WaitAsync(() => Said(first, "closed")) && !first.HasExited, "scenes.start-while-closing: the first copy should take a while to end");
+            var (third, fourth) = (Start("harness://page"), Start("harness://page"));
+            ctx.Expect(await WaitAsync(() => Said(third, "link") || Said(fourth, "link")), "scenes.start-while-closing: a start while the app closes should open it anew, with its link");
+            ctx.Expect(await WaitAsync(() => third.HasExited || fourth.HasExited) && Said(third, "window") != Said(fourth, "window"),
+                "scenes.start-while-closing: only one of two starts should open a window");
+            ctx.Expect(!Said(third, "early") && !Said(fourth, "early"), "scenes.start-while-closing: the new copy should wait until the old one has ended");
+        }
+        finally
+        {
+            foreach (var copy in copies)
+            {
+                File.WriteAllText(Path.Combine(folder, $"{copy.Id}.close"), "");
+                if (!copy.WaitForExit(5000)) copy.Kill();
+            }
+            Directory.Delete(folder, true);
+        }
     }
 
     /// <summary>TepWindowValuesDemoApp: a value whose window is there brings that window forward, the first one too.</summary>

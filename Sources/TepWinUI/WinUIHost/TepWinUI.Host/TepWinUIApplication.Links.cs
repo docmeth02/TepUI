@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
@@ -17,6 +18,8 @@ public abstract partial class TepWinUIApplication
     private static IncomingLinks? _links;
     private static DispatcherQueue? _uiQueue;
     private static TepWinUIWindow? _mainWindow;
+    private static Registration? _registration;
+    private static Mutex? _running;
 
     [DllImport("user32.dll")]
     private static extern bool AllowSetForegroundWindow(uint processId);
@@ -31,6 +34,8 @@ public abstract partial class TepWinUIApplication
     /// <para>Windows has to know that the app opens the scheme. A packaged app declares
     /// <c>windows.protocol</c> in its manifest; an installer writes
     /// <c>Software\Classes\&lt;scheme&gt;</c>, with the command <c>"app.exe" "%1"</c>.</para>
+    /// <para>A copy whose last window has closed is not running any more: starting the app then opens
+    /// it anew, once that copy has ended, so that two never use the app's files at once.</para>
     /// </summary>
     /// <param name="instanceKey">Names the app among running programs; the same in every version.</param>
     public static void RunSingleInstance(
@@ -38,26 +43,92 @@ public abstract partial class TepWinUIApplication
     {
         WinRT.ComWrappersSupport.InitializeComWrappers();
         var links = _links = new IncomingLinks(linkSchemes);
-        var instance = AppInstance.FindOrRegisterForKey(instanceKey);
+        var registration = _registration = new Registration(instanceKey);
+        var instance = registration.Find();
         var activation = AppInstance.GetCurrent().GetActivatedEventArgs();
-        if (!instance.IsCurrent)
+        for (uint? told = null; !instance.IsCurrent; instance = registration.Find())
         {
+            // Asked again because the copy that was told may have closed its last window meanwhile.
+            if (instance.ProcessId == told) return;
+            told = instance.ProcessId;
             // Only the program the person just started may bring another one's window forward.
             AllowSetForegroundWindow(instance.ProcessId);
             // Off this thread: it is single-threaded, and waiting on it would block the hand-over.
-            if (!Task.Run(() => instance.RedirectActivationToAsync(activation).AsTask()).Wait(TimeSpan.FromSeconds(10)))
+            var other = instance;
+            if (!Task.Run(() => other.RedirectActivationToAsync(activation).AsTask()).Wait(TimeSpan.FromSeconds(10)))
             {
                 Console.Error.WriteLine("The running app did not answer.");
             }
-            return;
         }
+        // Before the wait below: a third start may hand over its link by then.
         instance.Activated += (_, args) =>
         {
             ReceiveLink(links, args);
             _uiQueue?.TryEnqueue(BringForward);
         };
         ReceiveLink(links, activation);
+        // Held until the process ends, since the app's threads can outlast its last window.
+        _running = new Mutex(false, $@"Local\TepUI.{instanceKey.Replace('\\', '_')}");
+        try
+        {
+            if (!_running.WaitOne(TimeSpan.FromSeconds(30)))
+            {
+                Console.Error.WriteLine("The copy that was closing has not ended.");
+                return;
+            }
+        }
+        catch (AbandonedMutexException)
+        {
+            // It has ended, and the mutex is this thread's.
+        }
         Run(createApp, stackSize);
+    }
+
+    /// <summary>The last window has closed, and the app ends with it: a start from now on opens it anew.</summary>
+    private static void StopTakingStarts()
+    {
+        if (Current.DispatcherShutdownMode != DispatcherShutdownMode.OnLastWindowClose) return;
+        _registration?.GiveUp();
+    }
+
+    /// <summary>
+    /// The app's key among running programs, on a thread of its own: only the thread that registered a
+    /// key can give it up, and the call never returns on another.
+    /// </summary>
+    private sealed class Registration
+    {
+        private readonly string _key;
+        private readonly BlockingCollection<Action> _work = [];
+
+        public Registration(string key)
+        {
+            _key = key;
+            new Thread(() =>
+            {
+                foreach (var work in _work.GetConsumingEnumerable()) work();
+            })
+            {
+                IsBackground = true,
+                Name = "App registration",
+            }.Start();
+        }
+
+        /// <summary>The copy that has the key: this one, if no other had it.</summary>
+        public AppInstance Find()
+        {
+            AppInstance? found = null;
+            Do(() => found = AppInstance.FindOrRegisterForKey(_key));
+            return found!;
+        }
+
+        public void GiveUp() => Do(() => AppInstance.GetCurrent().UnregisterKey());
+
+        private void Do(Action work)
+        {
+            var task = new Task(work);
+            _work.Add(task.RunSynchronously);
+            task.GetAwaiter().GetResult();
+        }
     }
 
     private static void ReceiveLink(IncomingLinks links, AppActivationArguments? activation)

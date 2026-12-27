@@ -206,6 +206,7 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
         window.AppWindow.Closing += (_, args) => args.Cancel = !window.LetsPersonClose || !bridge.CanClose();
         window.Closed += (_, _) =>
         {
+            if (SessionWindows.Count == 1) StopTakingStarts(); // before the session goes, which can take a while
             window.LetGoOfOwned();
             bridge.Dispose();
             SessionWindows.Remove(sessionId);
