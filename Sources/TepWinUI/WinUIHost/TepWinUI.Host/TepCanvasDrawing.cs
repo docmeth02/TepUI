@@ -59,9 +59,9 @@ public sealed partial class TepWinUIRenderer
                     drawing.End();
                     break;
                 case "clipPath":
-                    if (TepCanvasGeometry.From(value.GetProperty("path")) is not { } clipPath) clipPath = new PathGeometry();
-                    if (value.TryGetProperty("eoFill", out var isEvenOdd) && isEvenOdd.ValueKind == JsonValueKind.True) clipPath.FillRule = FillRule.EvenOdd;
-                    drawing.Enter(new(clipPath, value.TryGetProperty("isInverse", out var isInverse) && isInverse.ValueKind == JsonValueKind.True));
+                    var clipPath = value.GetProperty("path");
+                    if (ClipFrame(value) is { } frame) drawing.Enter(new(frame.Box, frame.Radius));
+                    else drawing.Enter(new(TepCanvasGeometry.TextOf(clipPath, IsTrue(value, "eoFill")) ?? string.Empty, IsTrue(value, "isInverse")));
                     break;
                 case "translate":
                     Move(new Matrix(1, 0, 0, 1, Number(value, "x"), Number(value, "y")));
@@ -118,8 +118,7 @@ public sealed partial class TepWinUIRenderer
                 {
                     var stops = Stops(value.GetProperty("paint"), NextColor).ToList();
                     var stroke = value.TryGetProperty("stroke", out var outline) && outline.ValueKind == JsonValueKind.Object ? outline : (JsonElement?)null;
-                    var evenOdd = value.TryGetProperty("eoFill", out var eo) && eo.ValueKind == JsonValueKind.True;
-                    AddPaintedPath(layer, value, stops, stroke, evenOdd);
+                    AddPaintedPath(layer, value, stops, stroke);
                     break;
                 }
                 case "drawText":
@@ -195,7 +194,13 @@ public sealed partial class TepWinUIRenderer
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Canvas, TepCanvasPictures> CanvasPictures = new();
 
     private static bool HasPictures(JsonElement commands) =>
-        commands.EnumerateArray().Any(c => c.TryGetProperty("layer", out _) || c.TryGetProperty("clipPath", out _));
+        commands.EnumerateArray().Any(c => c.TryGetProperty("layer", out _) || c.TryGetProperty("clipPath", out var clip) && ClipFrame(clip) is null);
+
+    /// <summary>The rectangle that a clipPath leaves, if it is as simple. Any other path needs a picture to clip.</summary>
+    private static (Rect Box, double Radius)? ClipFrame(JsonElement clipPath) =>
+        IsTrue(clipPath, "isInverse") ? null : TepCanvasGeometry.RoundedRectOf(clipPath.GetProperty("path"));
+
+    private static bool IsTrue(JsonElement element, string name) => element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
 
     /// <summary>
     /// How far outside of the canvas something can still reach into it. In fours, which are whole pixels at the scales
@@ -371,10 +376,9 @@ public sealed partial class TepWinUIRenderer
     }
 
     /// <summary>A path filled or outlined with the gradient in the command's "paint".</summary>
-    private static void AddPaintedPath(Canvas layer, JsonElement command, List<GradientStop> stops, JsonElement? stroke, bool evenOdd)
+    private static void AddPaintedPath(Canvas layer, JsonElement command, List<GradientStop> stops, JsonElement? stroke)
     {
-        if (stops.Count == 0 || TepCanvasGeometry.From(command.GetProperty("path")) is not { } geometry) return;
-        if (evenOdd) geometry.FillRule = FillRule.EvenOdd;
+        if (stops.Count == 0 || TepCanvasGeometry.From(command.GetProperty("path"), IsTrue(command, "eoFill")) is not { } geometry) return;
         var paint = command.GetProperty("paint");
         var start = TepCanvasGeometry.PointIn(paint, "start");
         Brush brush;
