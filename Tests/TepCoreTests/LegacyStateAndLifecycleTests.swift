@@ -192,7 +192,7 @@ struct LegacyStateAndLifecycleTests {
                 Text("Scheme: \(colorScheme.rawValue) | Count: \(counter)")
                 Button("Bump") { counter += 1 }
                 ThemeOverrideChild()
-                    .preferredColorScheme(.dark)
+                    .environment(\.colorScheme, .dark)
             }
         }
     }

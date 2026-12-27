@@ -78,7 +78,8 @@ extension Reconciler {
     /// The window's own, or what a view in it asks for.
     func applyColorScheme() {
         let scheme = windowSchemeWishes?.scheme ?? systemColorScheme
-        rootEnvironment.colorScheme = scheme
+        // Setting the same one would make it another environment, in which every view is evaluated.
+        if rootEnvironment.colorScheme != scheme { rootEnvironment.colorScheme = scheme }
         guard let rootNode, rootNode.environment.colorScheme != scheme else { return }
         rootNode.environment = rootEnvironment
         rootNode.markDirty()
