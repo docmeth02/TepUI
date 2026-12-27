@@ -2096,6 +2096,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
             for handle in children {
                 guard let ptr = nativePointers[handle] else { continue }
                 if let placement = liveWidgets[handle]?.properties.toolbarPlacement {
+                    if placement == "confirmationAction" {
+                        // It got its style before it was in a bar.
+                        for button in [handle] + (childMap[handle] ?? []) where liveWidgets[button]?.kind == .button {
+                            if let descriptor = liveWidgets[button], let ptr = nativePointers[button] { applyNativeProperties(descriptor, handle: button, to: ptr) }
+                        }
+                    }
                     switch GTK4StyleRenderer.toolbarSlot(for: placement) {
                     case "leading": leading.append(ptr)
                     case "principal": principal.append(ptr)
@@ -3150,6 +3156,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
     public func livePresentedDialogHeight(of handle: WidgetHandle) -> Int { Int(tepui_adw_dialog_get_height(presentedDialogs[handle])) }
 
     public func liveDialogWidth(of handle: WidgetHandle) -> Int { Int(tepui_adw_dialog_shown_width(presentedDialogs[handle])) }
+
+    /// The color of the window near its lower left corner: darker behind a dialog that shows. One can be there and never fade in.
+    func liveWindowColor(of handle: WidgetHandle) -> Int? {
+        guard let widget = nativePointers[handle], let root = gtk_widget_get_root(widget) else { return nil }
+        let color = tepui_harness_color_at(UnsafeMutablePointer<GtkWidget>(root), 0.05, 0.9)
+        return color < 0 ? nil : Int(color)
+    }
 
     public func liveDialogHasCloseButton(of handle: WidgetHandle) -> Bool {
         presentedDialogs[handle].map { tepui_has_window_controls($0) != 0 } ?? false
@@ -5158,6 +5171,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
     }
 
+    /// Whether a button is the one of its bar that confirms.
+    private func confirms(_ button: WidgetHandle) -> Bool {
+        [button, parentMap[button]].contains { $0.flatMap { liveWidgets[$0]?.properties.toolbarPlacement } == "confirmationAction" }
+    }
+
     private func syncKeyboardShortcut(
         for handle: WidgetHandle,
         ptr: UnsafeMutablePointer<GtkWidget>,
@@ -6828,8 +6846,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             // Escape emits "__tepui_escape__" so it dismisses isPresented without firing any action button.
             tepui_adw_alert_dialog_set_close_response(dialog, "__tepui_escape__")
-            // Return in a field is a click on the button that isn't for cancelling.
-            if !controls.isEmpty, let button = normalButtons.last {
+            // Return is a click on the button that isn't for cancelling, unless there is a choice or something gets lost.
+            if let button = normalButtons.last, !controls.isEmpty || (normalButtons.count == 1 && destructiveButtons.isEmpty) {
                 tepui_adw_alert_dialog_set_default_response(dialog, "btn-\(button.rawValue)")
             }
 
@@ -7336,7 +7354,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             let isDestructive = props.buttonRole == "destructive"
             let isProminent = props.buttonStyleName == "borderedProminent"
                 || props.buttonStyleName == "glassProminent"
-                || (props.buttonStyleName == nil && props.buttonRole == "confirm")
+                || (props.buttonStyleName == nil && (props.buttonRole == "confirm" || confirms(handle)))
             tepui_button_apply_style(ptr, isProminent ? 1 : 0, isDestructive ? 1 : 0)
             if descriptor.kind == .navigationLink || props.buttonStyleName == "plain" || props.buttonStyleName == "borderless" {
                 tepui_widget_add_css_class(ptr, "flat")

@@ -4056,12 +4056,21 @@ static inline gboolean tepui_widget_has_realized_root(GtkWidget *w) {
     return (gtk_widget_get_root(w) != NULL && gtk_widget_get_realized(w)) ? TRUE : FALSE;
 }
 
+static gboolean tepui_adw_dialog_present_waiting(GtkWidget *parent, GdkFrameClock *clock, gpointer data) {
+    int *frames = (int *)data;
+    if (++*frames < 3) return G_SOURCE_CONTINUE;
+    GtkWidget *dialog = (GtkWidget *)g_object_steal_data(G_OBJECT(parent), "tepui-waiting-dialog");
+    if (dialog) {
+        if (g_object_steal_data(G_OBJECT(dialog), "tepui-waits")) adw_dialog_present(ADW_DIALOG(dialog), parent);
+        g_object_unref(dialog);
+    }
+    return G_SOURCE_REMOVE;
+}
+
 static void tepui_adw_dialog_on_parent_map(GtkWidget *parent, gpointer data) {
     g_signal_handlers_disconnect_by_func(parent, (gpointer)tepui_adw_dialog_on_parent_map, data);
-    GtkWidget *dialog = (GtkWidget *)g_object_steal_data(G_OBJECT(parent), "tepui-waiting-dialog");
-    if (!dialog) return;
-    if (g_object_steal_data(G_OBJECT(dialog), "tepui-waits")) adw_dialog_present(ADW_DIALOG(dialog), parent);
-    g_object_unref(dialog);
+    // Before the window's first frames its opening gets lost, and it stays invisible.
+    gtk_widget_add_tick_callback(parent, tepui_adw_dialog_present_waiting, g_new0(int, 1), g_free);
 }
 
 static inline void tepui_adw_dialog_present(GtkWidget *dialog, GtkWidget *parent) {

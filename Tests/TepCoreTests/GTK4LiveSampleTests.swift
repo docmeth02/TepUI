@@ -183,4 +183,46 @@ struct GTK4LiveSampleTests {
         }
     }
 }
+
+private struct Asking: View {
+    @State var asks = true
+    var body: some View {
+        NavigationStack {
+            Text("Page").toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Leave") {} }
+                ToolbarItem(placement: .confirmationAction) { Button("Save") {} }
+            }
+        }
+        .alert("Send it?", isPresented: $asks) {
+            Button("Send") {}
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+}
+
+extension GTK4LiveBackendTests {
+    @Test("Return presses the one button of an alert that goes on, and a bar's confirming button is the suggested one")
+    func liveDefaultButtons() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Asking())
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 600, height: 400, hostsDialogs: true) {
+            @MainActor func settle() async {
+                for _ in 0..<40 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+            }
+            @MainActor func button(_ title: String) -> WidgetHandle? { backend.liveWidgets.first { $0.value.kind == .button && $0.value.properties.title == title }?.key }
+            await settle()
+            #expect(button("Save").map { backend.liveWidgetHasCSSClass("suggested-action", for: $0) } == true)
+            #expect(button("Leave").map { backend.liveWidgetHasCSSClass("suggested-action", for: $0) } == false)
+            let alert = backend.liveWidgets.first { $0.value.kind == .alert }?.key
+            #expect(alert.flatMap { backend.liveWindowColor(of: $0) }.map { $0 & 0xFF < 0xF0 } == true)
+            #expect(alert.flatMap { backend.liveAlertDefaultResponse(for: $0) } == button("Send").map { "btn-\($0.rawValue)" })
+        }
+    }
+}
 #endif
