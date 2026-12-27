@@ -266,6 +266,49 @@ struct UnchangedViewsTests {
         }
     }
 
+    @Test("A container that changes leaves the view alone that a closure gives it, with the closures and bindings in it")
+    func passedOn() throws {
+        struct Core { let model: Model; let label: (Int) -> String; let binding: Binding<Int> }
+        struct Panel: View {
+            let core: Core
+            var body: some View { ran("panel"); return Text(verbatim: core.label(core.binding.wrappedValue) + core.model.name) }
+        }
+        struct Split<Right: View>: View {
+            @ViewBuilder var right: () -> Right
+            @State private var width = 1
+            var body: some View { ran("split"); return VStack { Button("wider \(width)") { width += 1 }; right() } }
+        }
+        struct Page: View {
+            let model: Model
+            @State private var count = 0
+            var body: some View {
+                let (count, prefix) = (count, "n\(model.name)")
+                let core = Core(model: model, label: { "\(prefix) \($0) \(count) " }, binding: Binding(get: { count * 2 }, set: { _ in }))
+                VStack { Button("count") { self.count += 1 }; Split { Panel(core: core) } }
+            }
+        }
+        let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend), model = Model()
+        reconciler.mount(Page(model: model))
+        defer { reconciler.unmount() }
+        func shows(_ text: String) -> Bool { backend.widgets.values.contains { $0.descriptor.properties.text == text } }
+        func tap(_ prefix: String) throws {
+            bodies = [:]
+            let button = backend.widgets.values.first { $0.descriptor.properties.title?.hasPrefix(prefix) == true }
+            backend.tap(try #require(button).handle)
+            reconciler.flushIfNeeded()
+        }
+        #expect(shows("na 0 0 a"))
+        try tap("wider")
+        #expect(bodies == ["split": 1])
+        try tap("count")
+        #expect(bodies["panel"] == 1 && shows("na 2 1 a"))
+        try tap("wider")
+        #expect(bodies == ["split": 1])
+        model.name = "b"
+        reconciler.flushIfNeeded()
+        #expect(shows("nb 2 1 b"))
+    }
+
     @Test("A binding leaves the views alone that only pass it on, and reaches those that read it")
     func bindings() throws {
         let test = mounted(Holder())
@@ -604,7 +647,11 @@ struct UnchangedViewsTests {
         struct Action { let run: () -> Void }
         struct Getter { let get: () -> Int }
         let action = Action { _ = object.name }, getter = Getter { number + object.name.count }
-        #expect(SameInputs.areSame(action, action) && !SameInputs.areSame(getter, getter))
+        func another() -> Getter { Getter { number + object.name.count } }
+        #expect(SameInputs.areSame(action, action) && SameInputs.areSame(getter, getter) && !SameInputs.areSame(another(), another()))
+        // Optimized it is only the object, and then a new one can't be told from the old.
+        let bare = Getter { object.name.count }
+        #expect(!SameInputs.areSame(bare, bare))
         #expect(SameInputs.areSame(EnvironmentValues().inheritedStyles, EnvironmentValues().inheritedStyles))
     }
 

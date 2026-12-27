@@ -53,10 +53,12 @@ enum SameInputs {
             case .closure(let returnsNothing):
                 let word = MemoryLayout<UInt>.size
                 guard memcmp(first, second, 2 * word) == 0 else { return false }
-                let capturesNothing = first.load(fromByteOffset: word, as: UInt.self) == 0
-                // An optimized closure that captures only a reference is that reference, so a new one
-                // looks the same though what it returns has changed.
-                return capturesNothing || returnsNothing
+                guard !returnsNothing, let captured = first.load(fromByteOffset: word, as: UnsafeRawPointer?.self) else { return true }
+                // What it captures is in a box, which only this closure has, as the first of the two still holds it.
+                // An optimized one that captures only an object has that instead, so a new one looks the same though
+                // what it returns has changed. The first word of a box leads to the number of its kind.
+                let kind = captured.load(as: UInt.self)
+                return kind & 1 == 0 && UnsafeRawPointer(bitPattern: kind)?.load(as: Int.self) == Kind.box
             case .values(let areSame):
                 return areSame(first, second)
             case .fields(let fields):
@@ -121,6 +123,7 @@ enum SameInputs {
     private enum Kind {
         static let `struct` = 0x200, `enum` = 0x201, optional = 0x202
         static let opaque = 0x300, tuple = 0x301, function = 0x302, existential = 0x303
+        static let box = 0x400
     }
 
     private static func findComparison(of type: Any.Type) -> Comparison {
@@ -291,7 +294,7 @@ extension ObservedObject: _ComparedInput {
 
 // Who has read it is told of a change where it is from. Without knowing that, what it reads can have changed.
 extension Binding: _ComparedInput {
-    func isSameInput(as other: Self) -> Bool { origin != nil && origin == other.origin }
+    func isSameInput(as other: Self) -> Bool { origin == other.origin && (origin != nil || SameInputs.areSame(getter, other.getter)) }
 }
 extension EquatableView: _ComparedInput {
     func isSameInput(as other: Self) -> Bool { content == other.content }

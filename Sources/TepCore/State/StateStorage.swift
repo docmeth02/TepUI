@@ -497,7 +497,7 @@ struct _BindingOrigin: Equatable {
 @propertyWrapper
 @MainActor @preconcurrency
 public struct Binding<Value> {
-    private let getter: @MainActor () -> Value
+    let getter: @MainActor () -> Value
     private let setter: @MainActor (Value) -> Void
     /// Nil if it isn't known, as for one with an app's own closures.
     let origin: _BindingOrigin?
