@@ -487,6 +487,9 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         rowEnvironment.listOfRows = rowEnvironment.listSelection
         rowEnvironment.listOfSectionRows = rowEnvironment.listSelection
         rowEnvironment.listSectionMargins = nil // for sections, not for what they are in
+        if let spacing = reconciler.backend.rowLabelSpacing, rowEnvironment.labelIconToTitleSpacing == nil {
+            rowEnvironment.labelIconToTitleSpacing = spacing
+        }
         rowEnvironment.listOfTags = nil
         if case .multiple = selectionMode { rowEnvironment.listOfTags = rows }
         // What is read of a scroll view around the list isn't about scroll views in the rows.

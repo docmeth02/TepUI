@@ -698,6 +698,8 @@ public protocol DesktopBackend: AnyObject {
     var fillsWhenOpened: Bool { get }
     /// Whether the host writes the title of a `progress` widget beside it. If not, a text of its own does.
     var showsProgressTitles: Bool { get }
+    /// How far a label's icon is from its title in a row of a `List` or `Form`, unless the app says.
+    var rowLabelSpacing: CGFloat? { get }
     /// Whether a stack in a frame needs a group around it that has the frame, as the host's stacks
     /// can't place all their children together in a larger room.
     var boxesFramedStacks: Bool { get }
@@ -775,6 +777,7 @@ public extension DesktopBackend {
     var opensRowsOnTap: Bool { false }
     var fillsWhenOpened: Bool { false }
     var showsProgressTitles: Bool { true }
+    var rowLabelSpacing: CGFloat? { nil }
     var boxesFramedStacks: Bool { false }
     var boxesFixedRatios: Bool { false }
     var boxesFramesOfRatios: Bool { false }

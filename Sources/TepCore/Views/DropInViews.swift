@@ -508,6 +508,9 @@ public struct Form<Content: View>: _BuiltinView {
         )
         var environment = environment
         environment.isInGroupedForm = true
+        if let spacing = reconciler.backend.rowLabelSpacing, environment.labelIconToTitleSpacing == nil {
+            environment.labelIconToTitleSpacing = spacing
+        }
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
             view: content,

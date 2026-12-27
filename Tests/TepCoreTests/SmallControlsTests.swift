@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+@testable import TepAndroid
 @testable import TepCore
 
 @Suite("Small controls") @MainActor
@@ -24,6 +25,14 @@ struct SmallControlsTests {
     func labelSpacing() {
         let label = Label("title", systemImage: "star")
         #expect(widgets(of: label).first { $0.kind == .hStack }?.properties.spacing == 6)
+        // In a row it is the platform's, but the app's own goes first.
+        func inRow(_ view: some View) -> Double? {
+            let backend = ComposeBackend(), reconciler = Reconciler(backend: backend)
+            reconciler.mount(view)
+            return backend.liveWidgets.values.first { $0.kind == .hStack }?.properties.spacing
+        }
+        #expect(inRow(List { label }) == 16 && inRow(Form { label }) == 16)
+        #expect(inRow(List { label }.labelIconToTitleSpacing(3)) == 3)
         let spaced = widgets(of: label.labelIconToTitleSpacing(20).labelReservedIconWidth(40))
         #expect(spaced.first { $0.kind == .hStack }?.properties.spacing == 20)
         #expect(spaced.contains { $0.properties.frame?.minWidth == 40 })
