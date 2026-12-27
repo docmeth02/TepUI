@@ -217,7 +217,8 @@ public sealed partial class TepWinUIRenderer
                 break;
 
             case Panel tabbed when parentNode.WindowTabs is not null:
-                SyncPanelChildren(tabbed, childElements.Take(1).ToList()); // the other is the menu of a tab (WindowTabMenu)
+                // The last one can be the menu of a tab (WindowTabMenu).
+                SyncPanelChildren(tabbed, childElements.SkipLast(parentNode.WindowTabs.MenuOf is null ? 0 : 1).ToList());
                 break;
 
             case Panel panel:

@@ -3,7 +3,7 @@
 
     device_test.py app.apk [--serial SERIAL] [--out DIR] [--half 1|2]
 """
-import argparse, inspect, os, re, shutil, subprocess, symtable, sys, threading, time
+import argparse, inspect, os, re, shutil, subprocess, symtable, sys, textwrap, threading, time
 import xml.etree.ElementTree as ET
 
 parser = argparse.ArgumentParser()
