@@ -442,11 +442,14 @@ def many_rows(kind):
     steps = []
     for _ in range(14):  # Back over rows that were never built: they come without a jump.
         before = rows()
-        shell(f"input swipe {x} {high} {x} {high + (low - high) // 2} 1200")
+        # The finger rests before it leaves, or the rows would glide on.
+        moves = "; ".join(f"input motionevent MOVE {x} {high + (low - high) * i // 8}" for i in (1, 2, 3, 4, 4))
+        shell(f"input motionevent DOWN {x} {high}; {moves}; sleep 0.2; input motionevent UP {x} {(low + high) // 2}"
+              if SDK >= 30 else f"input swipe {x} {high} {x} {(low + high) // 2} 1200")
         time.sleep(0.7)
         now = rows()
         same = [now[row] - before[row] for row in before if row in now]
-        steps.append(same[0] if same else None)
+        steps.append(same[1] if len(same) > 1 else None)  # the first can be cut off
     check(f"rows of a {kind} follow the finger", None not in steps and max(steps) - min(steps) < height * 0.03, steps)
     check(f"rows before it are there in a {kind}", is_whole(now) and max(now) < 12000, now)
     touch(find(f"game {list(now)[2]}"))
