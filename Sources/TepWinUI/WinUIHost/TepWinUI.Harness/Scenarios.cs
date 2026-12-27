@@ -95,6 +95,8 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_fitsheight_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_fitsbuttons_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_styledtext_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_tabsidebar_session();
@@ -260,6 +262,7 @@ public static class Scenarios
         ["scrollstops"] = new Scenario("scrollstops", tepui_demo_create_winui_scrollstops_session, CheckScrollStopsAsync),
         ["nativepage"] = new Scenario("nativepage", tepui_demo_create_winui_nativepage_session, CheckNativePageAsync),
         ["form"] = new Scenario("form", tepui_demo_create_winui_form_session, CheckFormAsync),
+        ["fitsbuttons"] = new Scenario("fitsbuttons", tepui_demo_create_winui_fitsbuttons_session, CheckFitsButtonsAsync),
         ["fitsheight"] = new Scenario("fitsheight", tepui_demo_create_winui_fitsheight_session, CheckFitsHeightAsync),
         ["layoutlabels"] = new Scenario("layoutlabels", tepui_demo_create_winui_layoutlabels_session, CheckLayoutLabelsAsync),
         ["windows"] = new Scenario("windows", tepui_demo_create_winui_windows_session, CheckWindowsAsync),
@@ -3289,6 +3292,24 @@ public static class Scenarios
         var wrapped = phrases.Where(t => t.ActualHeight > t.FontSize * 2).Select(t => $"'{t.Text}'").ToList();
         ctx.Expect(wrapped.Count == 0, $"containers.layout-labels: at its natural width no label wraps, but {wrapped.Count} did: {string.Join(", ", wrapped)}");
         ctx.Expect(cut.Count == 0, $"containers.layout-labels: no label should be cut short, but {string.Join(", ", cut)}");
+    }
+
+    /// <summary>
+    /// TepFitsButtonsDemoView: a ViewThatFits knows how high a button of each size is here, so it neither squeezes buttons
+    /// nor gives up on ones that fit (docs/conformance/layout.md).
+    /// </summary>
+    private static async Task CheckFitsButtonsAsync(HarnessContext ctx)
+    {
+        await Task.Delay(700);
+        Button? Named(string text) => ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == text);
+        foreach (var (size, height) in new[] { ("mini", 32), ("small", 32), ("regular", 32), ("large", 40), ("extraLarge", 48) })
+        {
+            if (Named($"{size} free") is not { } free) { ctx.Expect(false, $"layout.fits-buttons: no {size} button"); continue; }
+            ctx.Expect(free.ActualHeight <= height && free.ActualHeight > height - 1.5, $"layout.fits-buttons: a {size} button should be about {height} high, not {free.ActualHeight:F2}");
+            var inBox = Enumerable.Range(1, 3).Select(n => Named($"{size} {n}")?.ActualHeight ?? 0).ToList();
+            ctx.Expect(inBox.All(h => Math.Abs(h - free.ActualHeight) < 0.5), $"layout.fits-buttons: three {size} buttons that fit should be {free.ActualHeight:F2} high, not {string.Join(", ", inBox.Select(h => h.ToString("F2")))}");
+            ctx.Expect(ctx.TextBlockWith($"{size} low") is not null, $"layout.fits-buttons: three {size} buttons should give way in a box 2 points too low");
+        }
     }
 
     /// <summary>
