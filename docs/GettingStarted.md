@@ -1,6 +1,6 @@
 # Getting Started with TepUI
 
-TepUI lets you write standard SwiftUI once and ship genuinely native apps across **macOS/iOS (Apple SwiftUI)**, **Android (Jetpack Compose Material 3)**, **Windows 10/11 (WinUI 3)**, and **Linux (GTK4 + libadwaita)**.
+This guide sets up a package that uses TepUI, and runs the app on macOS and iOS, Android, Windows and Linux.
 
 > **Using an AI coding agent or migrating an existing SwiftUI / Skip codebase?** See **[AgentAdoptionGuide.md](AgentAdoptionGuide.md)** and install the portable **[`tepui-adopt` Agent Skill](../.agents/skills/tepui-adopt/SKILL.md)**.
 
@@ -77,7 +77,7 @@ On Windows, build the `<App>Bridge` library and open it as in [WinUI 3](#windows
 
 TepUI vends conditional non-Apple drop-in library products (`SwiftUI`, `Combine`, `Charts`, `PhotosUI`, `AVKit`, `UniformTypeIdentifiers`, `OSLog`, `os`, `CoreGraphics`, `CoreTransferable`, `Accessibility`, `StoreKit`, `CoreLocation`, `CoreMedia`, `TipKit`, `MapKit`, and `SwiftData`) on Linux, Windows, and Android, and keeps them empty on Apple platforms so Apple targets compile directly against Apple's real SDK frameworks.
 
-This lets **100% unmodified `import SwiftUI` source files** compile with zero compiler flags:
+Files that say `import SwiftUI` then compile as they are, without compiler flags:
 
 ```swift
 .target(
@@ -201,7 +201,7 @@ swift build \
 > **When to prefer Option A vs. Option B:**
 > - Use **Option A (`SwiftUI` shim product)** for reusable SwiftPM libraries—SwiftPM forbids packages that use `.unsafeFlags` from being depended on by versioned downstream packages.
 > - Use **Option B (`-module-alias SwiftUI=TepUI`)** for top-level app executables, CMake/Bazel builds, or quick prototyping where you want to test an existing `import SwiftUI` target against `TepUI` directly from the command line without editing `Package.swift`.
-> - **Never pass `-module-alias SwiftUI=TepUI` on Apple platforms** unless you also define `-DTEPUI_FORCE_DESKTOP` for headless testing; on macOS/iOS you want Apple's real `SwiftUI` framework with zero abstraction overhead.
+> - **Never pass `-module-alias SwiftUI=TepUI` on Apple platforms** unless you also define `-DTEPUI_FORCE_DESKTOP` for headless testing; on macOS/iOS you want Apple's own `SwiftUI`.
 
 ---
 
@@ -263,7 +263,7 @@ import AppKit // or UIKit
 
 ### macOS & iOS
 
-Use a standard SwiftUI `@main struct MyApp: App` in Xcode or SwiftPM. TepUI adds zero runtime layer on Apple platforms.
+Use a standard SwiftUI `@main struct MyApp: App` in Xcode or SwiftPM. TepUI adds nothing to it there.
 
 ### Linux (GTK4 + libadwaita)
 
@@ -362,6 +362,13 @@ The release APK is unsigned unless you name a key. The passwords are read from t
 ```bash
 export TEPUI_KEYSTORE_PASSWORD=...   # and TEPUI_KEY_PASSWORD, if the key has its own
 tepui package --target android --format aab --keystore upload.jks --key-alias upload
+```
+
+To try the app with windows, a mouse and a keyboard, use an emulator with one of the `android-desktop` system images of the
+Android SDK. [`Tests/AndroidDevice/emulator.sh`](../Tests/AndroidDevice/emulator.sh) starts one for a single command:
+
+```bash
+Tests/AndroidDevice/emulator.sh "system-images;android-37.1;android-desktop;arm64-v8a" <command>
 ```
 
 To show TepUI views inside an Android app of your own instead:

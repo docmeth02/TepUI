@@ -164,6 +164,8 @@ class TepComposeConformanceTest {
         }
 
         override fun onLongPress(handle: Long) { longPresses += handle }
+        val keyPresses = mutableListOf<Pair<Long, String>>()
+        override fun onKeyPress(handle: Long, key: String, modifiers: Int, phase: Int, typed: String?) { keyPresses += handle to key }
         override fun onClickAt(handle: Long, xDp: Double, yDp: Double) {
             clickPlaces += Triple(handle, xDp, yDp)
             onClick(handle)
@@ -2328,13 +2330,15 @@ class TepComposeConformanceTest {
 
     @Test
     @Config(sdk = [34], qualifiers = "w1280dp-h800dp-mdpi")
-    fun aFullScreenCoverFillsAWideWindowToo() = fullScreenCover(1280f)
+    fun aFullScreenCoverFillsAWideWindowTooAndItsExitCommandGetsBack() = fullScreenCover(1280f, exits = true)
 
-    private fun fullScreenCover(width: Float) {
+    private fun fullScreenCover(width: Float, exits: Boolean = false) {
         val (_, bridge) = show(
             """{ "op": "create", "handle": 1, "widget": { "kind": "sheet", "isPresented": true, "coversWindow": true } }""",
             """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Base" } }""",
-            """{ "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Cover" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "group", "gestureKind": "keyPress", "subtitle": "exitCommand", "isOn": $exits } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "text", "text": "Cover" } }""",
+            """{ "op": "setChildren", "handle": 3, "children": [4] }""",
             """{ "op": "setChildren", "handle": 1, "children": [2, 3] }""",
             """{ "op": "setRoot", "handle": 1 }""",
         )
@@ -2344,6 +2348,7 @@ class TepComposeConformanceTest {
         composeRule.runOnUiThread { (org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.activity.ComponentDialog).onBackPressedDispatcher.onBackPressed() }
         composeRule.waitForIdle()
         assertEquals(emptyList<Long>(), bridge.clicks)
+        assertEquals(if (exits) listOf(3L to "escape") else emptyList(), bridge.keyPresses)
         composeRule.onNodeWithText("Cover").assertExists()
     }
 

@@ -105,6 +105,8 @@ jobs:
         run: |
           python3 Tools/compatibility/scorecard.py render --check
           python3 Tools/compatibility/scorecard.py verify --swift "$RUNNER_TEMP/swift-test.jsonl" --gtk "$RUNNER_TEMP/gtk4-harness"
+      - name: The guides build as DocC, without a warning
+        run: python3 Tools/docs/build.py "$RUNNER_TEMP/docs"
       - name: Upload GTK4 harness screenshots and visual trees
         if: always()
         uses: actions/upload-artifact@v4
