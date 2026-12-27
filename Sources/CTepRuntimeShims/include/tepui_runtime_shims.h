@@ -26,10 +26,9 @@ typedef void (*tepui_wakeup_callback_t)(void *userdata);
 /// background wake-up watcher. MUST ONLY be called on the UI thread (the thread Swift treats as main).
 void tepui_runtime_drain_main_queue(void);
 
-/// On Windows, Foundation's main run loop also takes the window's messages and dispatches them, once `RunLoop.main` was
-/// used. In a host with a message loop of its own, that would run its handlers inside of a turn of the run loop: this makes
-/// the run loop leave them alone. Returns 0 if this Foundation doesn't offer that.
-int32_t tepui_runtime_leave_window_messages(void);
+/// Whether messages for this thread's windows are waiting, on Windows. A turn of Foundation's main run loop would take one
+/// and dispatch it, so that the window's handlers ran inside of Swift's turn.
+int32_t tepui_runtime_has_window_messages(void);
 
 /// Registers (or clears when `callback == NULL`) the host wake-up callback and starts/stops the
 /// event-driven watcher monitoring libdispatch's main queue handle.
