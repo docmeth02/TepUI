@@ -1851,7 +1851,7 @@ internal fun TepRenderNode(
                     val hasKeyboard = LocalConfiguration.current.run {
                         keyboard != Configuration.KEYBOARD_NOKEYS && hardKeyboardHidden != Configuration.HARDKEYBOARDHIDDEN_YES
                     }
-                    val showMenuBar = hasKeyboard && parts.menus.isNotEmpty() && maxWidth >= 600.dp && maxHeight >= 500.dp
+                    val showMenuBar = hasKeyboard && store.menuBarHiders.isEmpty() && parts.menus.isNotEmpty() && maxWidth >= 600.dp && maxHeight >= 500.dp
                     Column(modifier = Modifier.fillMaxSize()) {
                         if (showMenuBar) {
                             Surface(
@@ -3270,7 +3270,8 @@ internal fun TepRenderNode(
         TooltipBox(
             positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
             tooltip = { PlainTooltip { Text(tooltipText) } },
-            state = rememberTooltipState(),
+            // Or it would go after 1.5 seconds, also while the mouse still rests on the view.
+            state = rememberTooltipState(isPersistent = true),
             // Or it would take the focus from the field that someone types in, when it opens under a resting mouse.
             focusable = false,
         ) {
@@ -3885,8 +3886,11 @@ private fun TepZStackNode(
         fun isGreedy(id: Long): Boolean {
             val child = store.nodes[id] ?: return false
             if (child.widthDp != null || child.heightDp != null) return false
-            // What only tells the size of a view is as large as that.
-            if (child.kind == "group" && child.gestureKind == "geometry" && !child.measuresIdealHeight) {
+            // What only tells the size of a view, or gives it a tap or the like, is as large as that.
+            if (child.kind == "group" && child.gestureKind != "ratio" && child.gestureKind != "proposal" && !child.measuresIdealHeight &&
+                child.maxWidthDp == null && child.maxHeightDp == null && child.aspectRatio == null &&
+                !child.fixedSizeHorizontal && !child.fixedSizeVertical
+            ) {
                 return child.children.singleOrNull()?.let(::isGreedy) == true
             }
             return child.kind in greedyKinds

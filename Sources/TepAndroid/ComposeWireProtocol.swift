@@ -141,6 +141,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let listRowIndex: Int?
     public let listRowIsSelected: Bool?
     public let navigationBarHidden: Bool?
+    public let hidesWindowToolbar: Bool?
     public let hidesBackButton: Bool?
     public let hidesColumnHeaders: Bool?
     public let listSectionSpacing: Double?
@@ -427,6 +428,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.listRowIndex = p.listRowIndex
         self.listRowIsSelected = p.listRowIsSelected
         self.navigationBarHidden = p.navigationBarHidden
+        self.hidesWindowToolbar = p.hidesWindowToolbar
         self.hidesBackButton = p.hidesBackButton
         self.hidesColumnHeaders = p.hidesColumnHeaders
         self.listSectionSpacing = p.listSectionSpacing

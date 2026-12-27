@@ -378,6 +378,9 @@ data class TepScrollRequest(val id: Long, val anchorX: Float?, val anchorY: Floa
  */
 class TepStore {
     val nodes = mutableStateMapOf<Long, TepWidgetNode>()
+
+    /** The views with `.toolbar(.hidden, for: .windowToolbar)`. */
+    internal val menuBarHiders = mutableStateMapOf<Long, Unit>()
     var rootHandle by mutableStateOf<Long?>(null)
     /** Whether Swift took the key press that was last sent. */
     internal var keyWasHandled = false
@@ -476,12 +479,14 @@ class TepStore {
                     val handle = item.getLong("handle")
                     val payload = item.getJSONObject("widget")
                     nodes[handle] = parseWidget(handle, payload, existingChildren = emptyList())
+                    if (payload.optBoolean("hidesWindowToolbar")) menuBarHiders[handle] = Unit
                     lastBatchAnimationName?.let { createdWith[handle] = it }
                 }
                 "update" -> {
                     val handle = item.getLong("handle")
                     val payload = item.getJSONObject("widget")
                     val previous = nodes[handle]
+                    if (payload.optBoolean("hidesWindowToolbar")) menuBarHiders[handle] = Unit else menuBarHiders.remove(handle)
                     val next = parseWidget(handle, payload, existingChildren = previous?.children ?: emptyList())
                     nodes[handle] = next.copy(
                         scrollRequest = previous?.scrollRequest,
@@ -492,6 +497,7 @@ class TepStore {
                 "destroy" -> {
                     val handle = item.getLong("handle")
                     nodes.remove(handle)
+                    menuBarHiders.remove(handle)
                     keptStates.remove(handle)
                     createdWith.remove(handle)
                 }

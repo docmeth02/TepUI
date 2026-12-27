@@ -1431,6 +1431,24 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun aColorWithATapFillsItsStackToo() {
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "zStack", "width": 200.0, "height": 150.0 } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "group", "gestureKind": "geometry" } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "group", "gestureKind": "tap" } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "color" } }""",
+            """{ "op": "create", "handle": 6, "widget": { "kind": "text", "text": "Card" } }""",
+            """{ "op": "setChildren", "handle": 4, "children": [5] }""",
+            """{ "op": "setChildren", "handle": 3, "children": [4] }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3, 6] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        assertEquals(Triple(3L, 200.0, 150.0), bridge.sizeChanges.last { it.first == 3L })
+    }
+
+    @Test
     fun aFixedFrameLargerThanItsStackSticksOut() {
         val (_, _) = show(
             """{ "op": "create", "handle": 1, "widget": { "kind": "vStack" } }""",
@@ -3546,24 +3564,34 @@ class TepComposeConformanceTest {
 
     @Test
     @Config(qualifiers = "w393dp-h852dp-keysexposed-qwerty")
-    fun commandMenuBarHidesOnCompactPhoneViewport() = hasNoMenuBar()
+    fun commandMenuBarHidesOnCompactPhoneViewport() { hasNoMenuBar() }
 
     @Test
     @Config(qualifiers = "w840dp-h600dp-nokeys")
-    fun commandMenuBarHidesWithoutAKeyboard() = hasNoMenuBar()
+    fun commandMenuBarHidesWithoutAKeyboard() { hasNoMenuBar() }
 
-    private fun hasNoMenuBar() {
-        show(
+    @Test
+    @Config(qualifiers = "w840dp-h600dp-keysexposed-qwerty")
+    fun commandMenuBarHidesWhileAViewHidesTheWindowToolbar() {
+        val store = hasNoMenuBar(""", "hidesWindowToolbar": true""")
+        store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ { "op": "update", "handle": 4, "widget": { "kind": "text", "text": "Phone Workspace" } } ] }""")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("File").assertIsDisplayed()
+    }
+
+    private fun hasNoMenuBar(properties: String = ""): TepStore {
+        val (store, _) = show(
             """{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "commandMenuRole": "bar" } }""",
             """{ "op": "create", "handle": 2, "widget": { "kind": "menu", "title": "File", "commandMenuRole": "menu" } }""",
             """{ "op": "create", "handle": 3, "widget": { "kind": "button", "title": "New Item" } }""",
-            """{ "op": "create", "handle": 4, "widget": { "kind": "text", "text": "Phone Workspace" } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "text", "text": "Phone Workspace"$properties } }""",
             """{ "op": "setChildren", "handle": 2, "children": [3] }""",
             """{ "op": "setChildren", "handle": 1, "children": [2, 4] }""",
             """{ "op": "setRoot", "handle": 1 }""",
         )
         composeRule.onNodeWithText("Phone Workspace").assertIsDisplayed()
         composeRule.onNodeWithText("File").assertDoesNotExist()
+        return store
     }
 
     @Test
