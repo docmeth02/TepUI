@@ -48,7 +48,7 @@ winui works commands: commands.invoke: Tools
 android works test: commandMenuFlattensSectionChildrenIntoMenuItems
 [CommandMenu]
 shared works Menus merge by title
-gtk works commands.menubar
+gtk works commands.main-menu
 winui works commands: commands.invoke: Tools
 android works test: commandMenuFlattensSectionChildrenIntoMenuItems
 [CommandGroup]

@@ -1234,7 +1234,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var syncingColorPickerHandles: Set<WidgetHandle> = []
     private var tabSwitcherBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var tabContentBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
-    private var commandMenuBarBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    private var mainMenuButtons: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var commandMenuContentBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var tableHeaderBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var tableColumnMenuButtons: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
@@ -1600,7 +1600,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
         lastDropdownOptions.removeValue(forKey: handle)
         tabSwitcherBoxes.removeValue(forKey: handle)
         tabContentBoxes.removeValue(forKey: handle)
-        commandMenuBarBoxes.removeValue(forKey: handle)
+        if let button = mainMenuButtons.removeValue(forKey: handle) {
+            tepui_detach_from_parent(button)
+            tepui_unref_widget(button)
+        }
         commandMenuContentBoxes.removeValue(forKey: handle)
         tableHeaderBoxes.removeValue(forKey: handle)
         callbackContexts.removeValue(forKey: handle)
@@ -1636,44 +1639,19 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 children: children,
                 descriptors: liveWidgets
             )
-            let barBox: UnsafeMutablePointer<GtkWidget>
-            let contentBox: UnsafeMutablePointer<GtkWidget>
-            if let existingBar = commandMenuBarBoxes[parent],
-               let existingContent = commandMenuContentBoxes[parent] {
-                barBox = existingBar
-                contentBox = existingContent
-            } else if let newBar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2),
-                      let sep = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL),
-                      let newContent = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0) {
-                tepui_widget_add_css_class(newBar, "menubar")
-                tepui_apply_margins(newBar, 2, 2, 4, 4)
-                gtk_widget_set_hexpand(newBar, 1)
-                gtk_widget_set_hexpand(newContent, 1)
-                gtk_widget_set_vexpand(newContent, 1)
-                let layout: [UnsafeMutablePointer<GtkWidget>?] = [newBar, sep, newContent]
-                layout.withUnsafeBufferPointer { buf in
-                    tepui_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
-                }
-                commandMenuBarBoxes[parent] = newBar
-                commandMenuContentBoxes[parent] = newContent
-                barBox = newBar
-                contentBox = newContent
-            } else {
-                childPtrs.withUnsafeBufferPointer { buf in
-                    tepui_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
-                }
-                break
+            if mainMenuButtons[parent] == nil, let button = tepui_main_menu_button_new(parentPtr), let contentBox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0) {
+                gtk_widget_set_hexpand(contentBox, 1)
+                gtk_widget_set_vexpand(contentBox, 1)
+                [button, contentBox].withUnsafeBufferPointer { tepui_box_clear_and_append(parentPtr, $0.baseAddress, Int32($0.count)) }
+                mainMenuButtons[parent] = tepui_ref_sink_widget(button)
+                commandMenuContentBoxes[parent] = contentBox
             }
-            let menuPtrs: [UnsafeMutablePointer<GtkWidget>?] = parts.menus.map { handle in
-                if let ptr = nativePointers[handle] {
-                    tepui_widget_add_css_class(ptr, "flat")
-                    return ptr
-                }
-                return nil
-            }
+            guard let button = mainMenuButtons[parent], let contentBox = commandMenuContentBoxes[parent] else { break }
+            let menuPtrs: [UnsafeMutablePointer<GtkWidget>?] = parts.menus.map { nativePointers[$0] }
+            menuPtrs.forEach(tepui_menu_button_open_to_the_side)
             let contentPtrs: [UnsafeMutablePointer<GtkWidget>?] = parts.content.map { nativePointers[$0] }
             menuPtrs.withUnsafeBufferPointer { buf in
-                tepui_box_clear_and_append(barBox, buf.baseAddress, Int32(buf.count))
+                tepui_box_clear_and_append(tepui_menu_button_get_box(button), buf.baseAddress, Int32(buf.count))
             }
             contentPtrs.withUnsafeBufferPointer { buf in
                 tepui_box_clear_and_append(contentBox, buf.baseAddress, Int32(buf.count))
@@ -2388,7 +2366,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             return nil
         case .vStack:
-            let kids = childMap[handle] ?? []
+            let kids = (childMap[handle] ?? []).filter { liveWidgets[$0]?.properties.isCommandMenu != true }
             if kids.count == 1, let sole = kids.first {
                 return topLevelNavigationChrome(sole, depth: depth + 1)
             }
@@ -3828,17 +3806,19 @@ public final class GTK4AdwaitaBackend: TepBackend {
         tepui_simulate_tap_gesture_at(ptr, Int32(press), point.x, point.y)
     }
 
-    /// Returns the number of top-level command menus mounted in the horizontal GTK4 menu bar
-    /// for a `.commands`-hosting root `VStack`, or `nil` if the widget is not a command host.
-    public func liveCommandMenuBarCount(for handle: WidgetHandle) -> Int? {
-        guard let barBox = commandMenuBarBoxes[handle] else { return nil }
-        return Int(tepui_box_child_count(barBox))
+    /// How many menus are in the main menu of a window with `.commands`, or nil if the widget isn't their host.
+    public func liveMainMenuCount(for handle: WidgetHandle) -> Int? {
+        mainMenuButtons[handle].map { Int(tepui_box_child_count(tepui_menu_button_get_box($0))) }
     }
 
-    /// Returns `true` when the `.commands` bar for `handle` is laid out horizontally.
-    public func liveCommandMenuBarIsHorizontal(for handle: WidgetHandle) -> Bool? {
-        guard let barBox = commandMenuBarBoxes[handle] else { return nil }
-        return tepui_box_is_horizontal(barBox) != 0
+    /// Whether the main menu is open.
+    public func liveMainMenuIsOpen(for handle: WidgetHandle) -> Bool? {
+        mainMenuButtons[handle].map { tepui_menu_button_is_open($0) != 0 }
+    }
+
+    /// Whether the main menu's button is in a header bar.
+    public func liveMainMenuIsInHeaderBar(for handle: WidgetHandle) -> Bool? {
+        mainMenuButtons[handle].map { tepui_widget_is_in_header_bar($0) != 0 }
     }
 
     /// Returns the number of rendered column headers for a live GTK4 `Table`, or `nil` if unset.
@@ -6367,7 +6347,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
         }
         let hidesNavBar = below { $0.navigationBarHidden == true } != nil
-        let showHeader = !hidesNavBar && (canGoBack || !title.isEmpty || hasHoistedTopItems || (managesWindowChrome && rootHandle == handle))
+        let isWindowChrome = managesWindowChrome && rootHandle.flatMap { topLevelNavigationChrome($0, depth: 0) } == handle
+        let showHeader = !hidesNavBar && (canGoBack || !title.isEmpty || hasHoistedTopItems || isWindowChrome)
         tepui_widget_set_visible(headerBar, showHeader ? 1 : 0)
     }
 

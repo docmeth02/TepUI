@@ -6,7 +6,7 @@ CommandGroup(after: .newItem) { … }; CommandGroup(after: .sidebar) { Toggle �
 
 | Case | Expectation (SwiftUI on macOS) | WinUI 3 | Android | GTK4 (Linux) |
 | --- | --- | --- | --- | --- |
-| `commands.menubar` | The commands form the window's menu bar above its content. Groups go into their standard menu (File, Edit, View, Window, Help), custom `CommandMenu`s sit between View and Window, and `Divider` is a separator. Edit has Undo and Redo, unless the app replaces them. | harness `commands` (`MenuBar`) | verified on device (horizontal M3 menu bar + `DropdownMenu`) | harness `commands` (horizontal `GtkBox.menubar` + flat `GtkMenuButton`s) |
+| `commands.menubar` | The commands form the window's menu bar above its content. Groups go into their standard menu (File, Edit, View, Window, Help), custom `CommandMenu`s sit between View and Window, and `Divider` is a separator. Edit has Undo and Redo, unless the app replaces them. | harness `commands` (`MenuBar`) | verified on device (horizontal M3 menu bar + `DropdownMenu`) | GNOME has no menu bars: the menus are in the main menu at the end of the header bar, or above a sidebar, which F10 opens; harness `commands`, live test `liveMainMenu` |
 | `commands.invoke` | Choosing an item runs its `Button` action. This covers custom menus, groups and a nested `Menu`, which becomes a submenu. | harness `commands` | verified on device (`Tools` → `More` → `Deep Tool`) | harness `commands` (`Deep Tool` invoked) |
 | `commands.toggle` | A `Toggle` is a checkable item bound to its state. | harness `commands` (`ToggleMenuFlyoutItem`) | verified on device (`View` → `✓ Show Sidebar`) | harness `commands` (`Show Sidebar` toggle) |
 | `commands.shortcut` | `.keyboardShortcut` is the item's shortcut and appears in the menu (⌘ maps to Ctrl). | harness `commands` (`KeyboardAccelerator`) | verified on device (`Ctrl+Shift+R` hint) | harness `commands` (`GtkShortcutController` `<Control><Shift>r`) |
@@ -21,7 +21,7 @@ stack becomes a `MenuBar` over the content, and each menu's views become `MenuFl
 `ToggleMenuFlyoutItem`s, `MenuFlyoutSeparator`s and `MenuFlyoutSubItem`s. On Android Jetpack
 Compose the stack becomes a horizontal Material 3 menu bar (`commandMenuRole == "bar"`) with
 `DropdownMenu`s supporting buttons, checkable toggles, dividers, expandable nested submenus, and
-trailing shortcut hints (`Ctrl+Shift+R`). On Linux GTK4 the stack splits into a horizontal
-`GtkBox.menubar` holding flat `GtkMenuButton`s above a `GtkSeparator` and expanding content box.
+trailing shortcut hints (`Ctrl+Shift+R`). On Linux the menus are submenus of one `GtkMenuButton` in
+the header bar. In a window without a header bar there is no menu, but the shortcuts work.
 `CommandGroup(replacing:)` has no system items to replace on non-Apple platforms, so it adds its
 items like `after:`/`before:`.

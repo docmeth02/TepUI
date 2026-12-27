@@ -687,11 +687,72 @@ static inline gboolean tepui_scrolled_window_allows_horizontal(GtkWidget *w) {
     return (h == GTK_POLICY_AUTOMATIC || h == GTK_POLICY_ALWAYS) ? TRUE : FALSE;
 }
 
+/// Finds the header bar for the main menu: that of the sidebar, which has the window's buttons at its start only, or else the
+/// one with those at the end. F10 is the main menu's, not that of a menu with more actions.
+static void tepui_main_menu_find_bar(GtkWidget *w, GtkWidget **sidebar, GtkWidget **end) {
+    if (GTK_IS_SCROLLED_WINDOW(w) || GTK_IS_POPOVER(w) || ADW_IS_DIALOG(w)) return;
+    if (ADW_IS_HEADER_BAR(w) && gtk_widget_get_mapped(w)) {
+        if (adw_header_bar_get_show_end_title_buttons(ADW_HEADER_BAR(w))) *end = w;
+        else if (adw_header_bar_get_show_start_title_buttons(ADW_HEADER_BAR(w))) *sidebar = w;
+    }
+    if (GTK_IS_MENU_BUTTON(w) && g_object_get_data(G_OBJECT(w), "tepui-more")) gtk_menu_button_set_primary(GTK_MENU_BUTTON(w), FALSE);
+    for (GtkWidget *child = gtk_widget_get_first_child(w); child; child = gtk_widget_get_next_sibling(child)) tepui_main_menu_find_bar(child, sidebar, end);
+}
+
+static gboolean tepui_main_menu_place(gpointer root) {
+    g_object_set_data(G_OBJECT(root), "tepui-main-menu-waits", NULL);
+    GtkWidget *host = (GtkWidget *)g_object_get_data(G_OBJECT(root), "tepui-main-menu-host");
+    GtkWidget *button = host && gtk_widget_get_mapped(host) ? (GtkWidget *)g_object_get_data(G_OBJECT(host), "tepui-main-menu") : NULL;
+    if (!button) return G_SOURCE_REMOVE;
+    GtkWidget *sidebar = NULL, *end = NULL;
+    tepui_main_menu_find_bar(GTK_WIDGET(root), &sidebar, &end);
+    GtkWidget *bar = sidebar ? sidebar : end;
+    if (bar && gtk_widget_is_ancestor(button, bar)) return G_SOURCE_REMOVE;
+    g_object_ref(button);
+    tepui_detach_from_parent(button);
+    gtk_widget_set_visible(button, bar != NULL);
+    if (bar) {
+        adw_header_bar_pack_end(ADW_HEADER_BAR(bar), button);
+        // After what the bar already has, next to the window's buttons.
+        GtkWidget *box = gtk_widget_get_parent(button), *last = gtk_widget_get_last_child(box);
+        if (last != button) gtk_widget_insert_before(button, box, GTK_IS_WINDOW_CONTROLS(last) ? last : NULL);
+    } else {
+        gtk_box_prepend(GTK_BOX(host), button); // its shortcuts work only in the window
+    }
+    g_object_unref(button);
+    return G_SOURCE_REMOVE;
+}
+
+/// Before the next frame, as header bars come and go one by one.
+static void tepui_main_menu_schedule(GtkWidget *w, gpointer data) {
+    (void)data;
+    GtkRoot *root = gtk_widget_get_root(w);
+    if (!root || !g_object_get_data(G_OBJECT(root), "tepui-main-menu-host") || g_object_get_data(G_OBJECT(root), "tepui-main-menu-waits")) return;
+    g_object_set_data(G_OBJECT(root), "tepui-main-menu-waits", GINT_TO_POINTER(1));
+    g_idle_add_full(G_PRIORITY_HIGH_IDLE, tepui_main_menu_place, g_object_ref(root), g_object_unref);
+}
+
+static void tepui_on_header_bar_buttons(GtkWidget *bar, GParamSpec *spec, gpointer data) {
+    (void)spec;
+    tepui_main_menu_schedule(bar, data);
+}
+
+static void tepui_on_main_menu_host_map(GtkWidget *host, gpointer data) {
+    g_object_set_data_full(G_OBJECT(gtk_widget_get_root(host)), "tepui-main-menu-host", g_object_ref(host), g_object_unref);
+    tepui_main_menu_schedule(host, data);
+}
+
 static void tepui_menu_align_entries(GtkWidget *w, gpointer data) {
     (void)data;
     if (GTK_IS_BUTTON(w)) {
         GtkWidget *label = gtk_button_get_child(GTK_BUTTON(w));
-        if (label) gtk_widget_set_halign(label, GTK_ALIGN_START);
+        gboolean opens = GTK_IS_MENU_BUTTON(gtk_widget_get_parent(w)) && GTK_IS_BOX(label); // its title and an arrow
+        if (label) gtk_widget_set_halign(label, opens ? GTK_ALIGN_FILL : GTK_ALIGN_START);
+        GtkWidget *title = opens ? gtk_widget_get_first_child(label) : NULL;
+        if (title) {
+            gtk_widget_set_hexpand(title, TRUE);
+            gtk_widget_set_halign(title, GTK_ALIGN_START);
+        }
         return;
     }
     for (GtkWidget *child = gtk_widget_get_first_child(w); child; child = gtk_widget_get_next_sibling(child)) tepui_menu_align_entries(child, NULL);
@@ -725,7 +786,31 @@ static inline GtkWidget *tepui_more_button_new(void) {
     gtk_widget_set_tooltip_text(button, "More");
     gtk_accessible_update_property(GTK_ACCESSIBLE(button), GTK_ACCESSIBLE_PROPERTY_LABEL, "More", -1);
     gtk_widget_add_css_class(button, "flat");
+    g_object_set_data(G_OBJECT(button), "tepui-more", GINT_TO_POINTER(1));
+    g_signal_connect(button, "map", G_CALLBACK(tepui_main_menu_schedule), NULL);
     return button;
+}
+
+/// The app's main menu, with its command menus as submenus. It waits in the host, hidden, for a header bar to go to.
+static inline GtkWidget *tepui_main_menu_button_new(GtkWidget *host) {
+    GtkWidget *button = tepui_menu_button_new("Main Menu");
+    gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(button), "open-menu-symbolic");
+    gtk_menu_button_set_primary(GTK_MENU_BUTTON(button), TRUE);
+    gtk_widget_set_tooltip_text(button, "Main Menu");
+    gtk_accessible_update_property(GTK_ACCESSIBLE(button), GTK_ACCESSIBLE_PROPERTY_LABEL, "Main Menu", -1);
+    gtk_widget_add_css_class(button, "flat");
+    gtk_widget_set_visible(button, FALSE);
+    g_object_set_data(G_OBJECT(host), "tepui-main-menu", button);
+    g_signal_connect(host, "map", G_CALLBACK(tepui_on_main_menu_host_map), NULL);
+    return button;
+}
+
+static inline void tepui_menu_button_open_to_the_side(GtkWidget *button) {
+    if (button) gtk_menu_button_set_direction(GTK_MENU_BUTTON(button), GTK_ARROW_RIGHT);
+}
+
+static inline gboolean tepui_widget_is_in_header_bar(GtkWidget *w) {
+    return w && gtk_widget_get_ancestor(w, ADW_TYPE_HEADER_BAR) != NULL;
 }
 
 static inline gboolean tepui_menu_button_is_open(GtkWidget *w) {
@@ -739,6 +824,7 @@ static inline void tepui_popdown_enclosing_popover(GtkWidget *w) {
     if (pop && GTK_IS_POPOVER(pop) && !g_object_get_data(G_OBJECT(pop), "tepui-stays")) {
         g_object_set_data(G_OBJECT(pop), "tepui-popover-open", NULL);
         gtk_popover_popdown(GTK_POPOVER(pop));
+        tepui_popdown_enclosing_popover(gtk_widget_get_parent(pop)); // a submenu's menu, too
     }
 }
 
@@ -2109,6 +2195,9 @@ static inline void tepui_on_header_bar_map(GtkWidget *bar, gpointer data) {
 static inline GtkWidget *tepui_header_bar_new(void) {
     GtkWidget *bar = adw_header_bar_new();
     g_signal_connect(bar, "map", G_CALLBACK(tepui_on_header_bar_map), NULL);
+    g_signal_connect(bar, "map", G_CALLBACK(tepui_main_menu_schedule), NULL);
+    g_signal_connect(bar, "unmap", G_CALLBACK(tepui_main_menu_schedule), NULL);
+    g_signal_connect(bar, "notify::show-end-title-buttons", G_CALLBACK(tepui_on_header_bar_buttons), NULL);
     return bar;
 }
 

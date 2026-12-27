@@ -682,7 +682,7 @@ struct GTK4LiveBackendTests {
         #expect(backend.liveLabelText(for: children[2]) == "Tertiary")
     }
 
-    @Test("Live GTK4 mounts .commands scenes into a horizontal GtkBox menu bar above content")
+    @Test("The menus of .commands are in one main menu")
     func liveGTK4CommandsMenuBar() {
         struct CommandsGTKApp: App {
             @State private var enabled = true
@@ -708,8 +708,7 @@ struct GTK4LiveBackendTests {
         reconciler.mount(AppSceneView(CommandsGTKApp()))
 
         let root = backend.currentRoot!
-        #expect(backend.liveCommandMenuBarIsHorizontal(for: root) == true)
-        #expect(backend.liveCommandMenuBarCount(for: root) == 3)
+        #expect(backend.liveMainMenuCount(for: root) == 3)
     }
 
     @Test("Live GTK4 aligns fixed-frame labels and sizes Table header + fixed-width columns")

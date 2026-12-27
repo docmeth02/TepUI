@@ -773,9 +773,8 @@ struct GTK4HarnessMain {
         r.mountAndCapture(s, makeTepCommandsDemoView())
 
         let root = s.backend.currentRoot!
-        r.check("commands.menubar", s.backend.liveCommandMenuBarIsHorizontal(for: root) == true &&
-                (s.backend.liveCommandMenuBarCount(for: root) ?? 0) >= 3,
-                "menubar count=\(s.backend.liveCommandMenuBarCount(for: root) ?? -1)")
+        r.check("commands.main-menu", (s.backend.liveMainMenuCount(for: root) ?? 0) >= 3,
+                "main menu count=\(s.backend.liveMainMenuCount(for: root) ?? -1)")
 
         let runTool = r.find(s) { $0.kind == .button && $0.properties.title == "Run Tool" }
         let deepTool = r.find(s) { $0.kind == .button && $0.properties.title == "Deep Tool" }

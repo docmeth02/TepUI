@@ -395,6 +395,49 @@ extension GTK4LiveBackendTests {
     }
 }
 
+private struct CommandsInColumns: App {
+    var body: some Scene {
+        WindowGroup {
+            NavigationSplitView {
+                List { Text("row") }.navigationTitle("Side")
+            } detail: {
+                Text("detail").toolbar { ToolbarItem(placement: .secondaryAction) { Button("Archive") {} } }
+            }
+        }
+        .commands { CommandMenu("Tools") { Button("Run") {} } }
+    }
+}
+
+extension GTK4LiveBackendTests {
+    @Test("An app's commands are in a main menu in the header bar, which F10 opens")
+    func liveMainMenu() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        backend.managesWindowChrome = true
+        var environment = EnvironmentValues()
+        environment._secondaryActionsAreInMenu = true
+        let reconciler = Reconciler(backend: backend, environment: environment)
+        reconciler.mount(AppSceneView(CommandsInColumns()))
+        defer { reconciler.unmount() }
+        #expect(backend.rootContainsNavigationChrome(), "the window has no title bar above the columns'")
+        let root = try #require(backend.currentRoot), bar = try #require(backend.liveWidgets.first { $0.value.kind == .toolbar }?.key)
+        await backend.withLiveTestWindow(width: 800, height: 300) {
+            for _ in 0..<4 where backend.liveMainMenuIsOpen(for: root) != true {
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: "/usr/bin/xdotool")
+                process.arguments = "mousemove 400 280 sleep 0.1 key F10".split(separator: " ").map(String.init)
+                try? process.run()
+                for _ in 0..<30 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+            }
+            #expect(backend.liveMainMenuIsInHeaderBar(for: root) == true)
+            #expect(backend.liveMainMenuIsOpen(for: root) == true && backend.liveMoreMenuIsOpen(of: bar) == false)
+        }
+    }
+}
+
 extension GTK4LiveBackendTests {
     @Test("What appears in a reader appears once GTK has laid it out, with that width")
     func liveReaderAppears() async throws {
