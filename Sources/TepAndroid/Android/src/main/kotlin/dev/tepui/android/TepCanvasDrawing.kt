@@ -52,17 +52,15 @@ internal fun TepCanvasNode(
     colorScheme: ColorScheme,
     modifier: Modifier = Modifier,
 ) {
-    val parsedCommands = remember(node.canvasCommandsJson) {
-        node.canvasCommandsJson?.let { raw -> runCatching { JSONArray(raw) }.getOrNull() }
-    }
+    val commands = node.canvasCommands
     val textMeasurer = rememberTextMeasurer()
     TepCanvasText.themeStyle = MaterialTheme.typography.bodyMedium
     val context = LocalContext.current
     // Compose draws again for another block, so there is a new one only when something else is to be drawn.
-    val draw: DrawScope.() -> Unit = remember(parsedCommands, colorScheme, textMeasurer, context) {
+    val draw: DrawScope.() -> Unit = remember(commands, colorScheme, textMeasurer, context) {
         {
-            if (size.minDimension > 0f && parsedCommands != null) {
-                with(TepCanvasPainter(parsedCommands, colorScheme, textMeasurer, context)) { drawFrom(0, Matrix(), 0) }
+            if (size.minDimension > 0f && commands != null) {
+                with(TepCanvasPainter(commands, colorScheme, textMeasurer, context)) { drawFrom(0, Matrix(), 0) }
             }
         }
     }

@@ -218,8 +218,7 @@ class TepStoreTest {
         assertEquals(2f, store.nodes[13L]?.borderWidthDp)
         assertEquals(2, store.nodes[13L]?.gradientStops?.size)
 
-        assertNotNull(store.nodes[14L]?.canvasCommandsJson)
-        assertTrue(store.nodes[14L]?.canvasCommandsJson?.contains("fill") == true)
+        assertTrue(store.nodes[14L]?.canvasCommands.toString().contains("fill"))
     }
 
     @Test

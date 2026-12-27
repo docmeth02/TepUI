@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -268,7 +269,7 @@ data class TepWidgetNode(
     val gradientStartY: Float? = null,
     val gradientEndX: Float? = null,
     val gradientEndY: Float? = null,
-    val canvasCommandsJson: String? = null,
+    val canvasCommands: JSONArray? = null,
     val imageDataBase64: String? = null,
     val imageName: String? = null,
     val imageResizable: Boolean = false,
@@ -626,7 +627,6 @@ class TepStore {
                 }
             }
         }
-        val canvasCommandsJson = obj.optJSONArray("canvasCommands")?.toString()
         val acceleratorModifiers = buildList {
             obj.optJSONArray("acceleratorModifiers")?.let { arr ->
                 for (i in 0 until arr.length()) add(arr.getString(i))
@@ -793,7 +793,7 @@ class TepStore {
             gradientStartY = if (obj.has("gradientStartY")) obj.optDouble("gradientStartY").toFloat() else null,
             gradientEndX = if (obj.has("gradientEndX")) obj.optDouble("gradientEndX").toFloat() else null,
             gradientEndY = if (obj.has("gradientEndY")) obj.optDouble("gradientEndY").toFloat() else null,
-            canvasCommandsJson = canvasCommandsJson,
+            canvasCommands = obj.optJSONArray("canvasCommands"),
             imageDataBase64 = obj.optStringOrNull("imageDataBase64"),
             imageName = obj.optStringOrNull("imageName"),
             imageResizable = obj.optBoolean("imageResizable", false),
