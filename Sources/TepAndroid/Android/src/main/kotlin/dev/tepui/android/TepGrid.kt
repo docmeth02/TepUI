@@ -39,7 +39,7 @@ private fun part(name: String?): Float? = when (name) {
 
 internal fun tepGridCells(
     grid: TepWidgetNode,
-    nodes: Map<Long, TepWidgetNode>,
+    nodes: TepNodes,
     growsX: (Long) -> Boolean,
     growsY: (Long) -> Boolean,
 ): List<TepGridCell> {

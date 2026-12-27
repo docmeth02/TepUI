@@ -6370,9 +6370,7 @@ private fun TepSwipeActionsNode(
     val hasActions = actionsChild != null || node.fillsWhenOpened
     val waiting by rememberUpdatedState(node.takeIf { it.fillsWhenOpened }?.handle)
     LaunchedEffect(isHovered) { if (isHovered) waiting?.let { bridge.onBoolChanged(it, true) } }
-    val actionButtons = remember(actionsChild, store.nodes.size) {
-        actionsChild?.let { collectActionButtonHandles(it, store) }.orEmpty()
-    }
+    val actionButtons = actionsChild?.let { collectActionButtonHandles(it, store) }.orEmpty()
     // The state keeps the first closure that it gets, from before the buttons were there.
     val buttons by rememberUpdatedState(actionButtons)
     // It can ask more than once about the same swipe.

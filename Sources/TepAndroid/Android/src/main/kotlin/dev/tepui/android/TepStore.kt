@@ -3,6 +3,8 @@ package dev.tepui.android
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -371,13 +373,44 @@ data class TepWidgetNode(
 data class TepScrollRequest(val id: Long, val anchorX: Float?, val anchorY: Float?)
 
 /**
- * Reactive Jetpack Compose widget store backed by [mutableStateMapOf].
+ * The widgets, each a state of its own: who reads one is composed again when that one changes. To Compose, a
+ * `mutableStateMapOf` is a single state, so that each change would compose all of them.
+ */
+class TepNodes {
+    private val states = HashMap<Long, MutableState<TepWidgetNode?>>()
+
+    /** How many there are. Read by who goes through them all, and by nobody else. */
+    var size by mutableIntStateOf(0)
+        private set
+
+    val values: List<TepWidgetNode>
+        get() = if (size == 0) emptyList() else states.values.mapNotNull { it.value }
+
+    /** Also who finds nothing learns when there is something. */
+    operator fun get(handle: Long?): TepWidgetNode? =
+        handle?.let { states.getOrPut(it) { mutableStateOf(null) }.value }
+
+    operator fun set(handle: Long, node: TepWidgetNode) {
+        val state = states.getOrPut(handle) { mutableStateOf(null) }
+        if (state.value == null) size += 1
+        state.value = node
+    }
+
+    fun remove(handle: Long) {
+        val state = states.remove(handle) ?: return
+        if (state.value != null) size -= 1
+        state.value = null
+    }
+}
+
+/**
+ * Reactive Jetpack Compose widget store backed by [TepNodes].
  *
  * When [applyMutationBatchJson] processes a batched JSON diff from Swift `TepCore`,
  * only modified entries in [nodes] change—causing Compose to recompose solely those widgets.
  */
 class TepStore {
-    val nodes = mutableStateMapOf<Long, TepWidgetNode>()
+    val nodes = TepNodes()
 
     /** The views with `.toolbar(.hidden, for: .windowToolbar)`. */
     internal val menuBarHiders = mutableStateMapOf<Long, Unit>()

@@ -4,6 +4,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1277,4 +1279,27 @@ class TepStoreTest {
         assertEquals(null, store.nodes[1]?.imageDataBase64)
     }
 
+
+    @Test
+    fun whoReadsOneWidgetIsToldOnlyWhenThatOneChanges() {
+        val store = TepStore()
+        fun text(op: String, handle: Int, text: String) = store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [{ "op": "$op", "handle": $handle, "widget": { "kind": "text", "text": "$text" } }] }""",
+        )
+        text("create", 1, "one")
+        var reads = 0
+        val first by derivedStateOf { reads += 1; store.nodes[1L]?.text }
+        val later by derivedStateOf { store.nodes[3L]?.text }
+        assertEquals("one" to null, first to later)
+        text("create", 2, "two")
+        text("update", 2, "zwei")
+        assertEquals("one", first)
+        assertEquals(1, reads)
+        text("update", 1, "eins")
+        text("create", 3, "drei") // Looked for before it was there.
+        assertEquals("eins" to "drei", first to later)
+        store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [{ "op": "destroy", "handle": 1 }] }""")
+        assertNull(first)
+        assertEquals(2, store.nodes.size)
+    }
 }
