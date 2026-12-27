@@ -3045,7 +3045,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     /// The badge of the list row that a view is.
-    func liveRowBadge(of handle: WidgetHandle) -> String { String(cString: tepui_row_get_badge(nativePointers[handle])) }
+    public func liveRowBadge(of handle: WidgetHandle) -> String { String(cString: tepui_row_get_badge(nativePointers[handle])) }
 
     /// Where a view is in the root.
     func livePlace(of handle: WidgetHandle) -> CGRect {
