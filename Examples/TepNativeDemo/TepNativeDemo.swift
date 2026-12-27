@@ -1808,7 +1808,7 @@ private struct TepKeysDemoView: View {
                 .onExitCommand(perform: isInnerOn ? { inner += 1 } : nil)
             Button("Inner off") { isInnerOn = false }
             Button("Outer off") { isOuterOn = false }
-            Button("Give up") { cancelled += 1 }.keyboardShortcut(.cancelAction)
+            Button("Give up") { cancelled += 1 }.keyboardShortcut(.cancelAction).disabled(isOuterOn)
             Button("Open sheet") { showsSheet = true }
         }
         .onExitCommand(perform: isOuterOn ? { outer += 1 } : nil)
@@ -1828,6 +1828,44 @@ private struct TepKeysDemoView: View {
 @_cdecl("tepui_demo_create_winui_keys_session")
 public func tepui_demo_create_winui_keys_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepKeysDemoView() } } ?? 0
+}
+
+/// Two places with a way out: a card in front of one half, and the other half's own.
+private struct TepCancelDemoView: View {
+    @State private var closed = 0
+    @State private var left = 0
+    @State private var showsCard = true
+    @State private var showsBack = true
+    @State private var isLocked = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(verbatim: "Ways out: card \(closed), page \(left)")
+            HStack {
+                VStack {
+                    Button("Beside") {}
+                    if showsCard {
+                        Button("Close card") { closed += 1; showsCard = false }
+                            .keyboardShortcut(.cancelAction)
+                            .disabled(isLocked)
+                    }
+                }
+                VStack {
+                    if showsBack { Button("Back") { left += 1 }.keyboardShortcut(.cancelAction) }
+                    Button("On page") {}
+                }
+                .onExitCommand { left += 10 }
+            }
+            Button("No back button") { showsBack = false }
+            Button("Show card") { showsCard = true }
+            Button("Lock card") { isLocked = true }
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_cancel_session")
+public func tepui_demo_create_winui_cancel_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepCancelDemoView() } } ?? 0
 }
 
 /// `.preferredColorScheme`: a cover and a window with a scheme of their own.

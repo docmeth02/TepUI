@@ -1733,6 +1733,7 @@ public sealed partial class TepWinUIRenderer
                     keyHost.KeyDown += (_, e) =>
                     {
                         if (_isApplyingProperties) return;
+                        if (e.Key == VirtualKey.Escape && node.Subtitle == "exitCommand" && CancelButton(keyHost) is not null) return;
                         var wireKey = MapVirtualKeyToWireName(e.Key);
                         if (wireKey is not null)
                         {

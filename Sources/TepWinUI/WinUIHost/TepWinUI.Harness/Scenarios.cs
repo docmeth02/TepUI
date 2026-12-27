@@ -169,6 +169,9 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_keys_session();
 
     [DllImport("TepApp")]
+    private static extern ulong tepui_demo_create_winui_cancel_session();
+
+    [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_ownscheme_session();
 
     [DllImport("TepApp")]
@@ -300,6 +303,7 @@ public static class Scenarios
         ["searchsuggestions"] = new Scenario("searchsuggestions", tepui_demo_create_winui_searchsuggestions_session, CheckSearchSuggestionsAsync),
         ["timers"] = new Scenario("timers", tepui_demo_create_winui_timers_session, CheckTimersAsync),
         ["keys"] = new Scenario("keys", tepui_demo_create_winui_keys_session, CheckKeysAsync),
+        ["cancel"] = new Scenario("cancel", tepui_demo_create_winui_cancel_session, CheckCancelAsync),
         ["ownscheme"] = new Scenario("ownscheme", tepui_demo_create_winui_ownscheme_session, CheckOwnSchemeAsync),
         ["ownschemestart"] = new Scenario("ownschemestart", tepui_demo_create_winui_ownschemestart_session, CheckOwnSchemeAtStartAsync),
         ["undokeys"] = new Scenario("undokeys", tepui_demo_create_winui_undo_session, CheckUndoKeysAsync),
@@ -4987,7 +4991,6 @@ public static class Scenarios
         ctx.Expect(Look(found, 2, 5).BackgroundColor == marks[2], "textediting.find: with nothing to find, no text is marked");
     }
 
-    /// <summary>commands.undo-keys: Ctrl+Z and Ctrl+Shift+Z undo and redo the typing in a focused text field, and are the menu's anywhere else.</summary>
     /// <summary>TepKeysDemoView: a key goes to the innermost view first, and no further once it is handled.</summary>
     private static async Task CheckKeysAsync(HarnessContext ctx)
     {
@@ -5008,7 +5011,7 @@ public static class Scenarios
         await ctx.InvokeButtonAsync("Inner off");
         await PressAsync("Within", escape, "inner 2, outer 2, cancelled 0, arrows 0", "Escape should go past an inner view without an action");
         await ctx.InvokeButtonAsync("Outer off");
-        await PressAsync("Within", escape, "inner 2, outer 2, cancelled 1, arrows 0", "Escape that no view handles should reach the shortcut");
+        await PressAsync("Within", escape, "inner 2, outer 2, cancelled 1, arrows 0", "Escape should reach the shortcut once its button is enabled");
 
         await ctx.InvokeButtonAsync("Open sheet");
         await Task.Delay(500);
@@ -5020,6 +5023,32 @@ public static class Scenarios
         ctx.Expect(Around() is null, "stateflow.keys: an Escape that is not handled should close the sheet");
     }
 
+    /// <summary>TepCancelDemoView: one Escape takes one way out, wherever the focus is.</summary>
+    private static async Task CheckCancelAsync(HarnessContext ctx)
+    {
+        async Task PressAsync(string focused, string expected)
+        {
+            var button = ctx.Find<Button>(b => VisualTreeDump.TextOf(b)?.Contains(focused) == true);
+            ctx.Expect(button?.Focus(FocusState.Keyboard) == true, $"stateflow.cancel: '{focused}' should take the focus");
+            await Task.Delay(200);
+            await ctx.PressKeyAsync(Windows.System.VirtualKey.Escape);
+            await Task.Delay(300);
+            var shown = ctx.Find<TextBlock>(t => t.Text.StartsWith("Ways out: ", StringComparison.Ordinal))?.Text;
+            ctx.Expect(shown == "Ways out: " + expected, $"stateflow.cancel: Escape at '{focused}' ('{shown}', not '{expected}')");
+        }
+        await PressAsync("Beside", "card 1, page 0");
+        await PressAsync("Beside", "card 1, page 1");
+        await ctx.InvokeButtonAsync("Show card");
+        await PressAsync("On page", "card 2, page 1");
+        await PressAsync("On page", "card 2, page 2");
+        await ctx.InvokeButtonAsync("Show card");
+        await ctx.InvokeButtonAsync("Lock card");
+        await PressAsync("Beside", "card 2, page 3");
+        await ctx.InvokeButtonAsync("No back button");
+        await PressAsync("On page", "card 2, page 13");
+    }
+
+    /// <summary>commands.undo-keys: Ctrl+Z and Ctrl+Shift+Z undo and redo the typing in a focused text field, and are the menu's anywhere else.</summary>
     private static async Task CheckUndoKeysAsync(HarnessContext ctx)
     {
         var field = ctx.Find<TextBox>(_ => true);

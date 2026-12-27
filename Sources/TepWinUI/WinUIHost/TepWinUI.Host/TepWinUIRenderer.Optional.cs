@@ -1,7 +1,9 @@
 using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Windows.System;
 
 namespace TepWinUI.Host;
@@ -71,7 +73,7 @@ public sealed partial class TepWinUIRenderer
         _ => null,
     };
 
-    private static void ApplyKeyboardAccelerator(UIElement element, string? key, IReadOnlyList<string>? modifiers)
+    private void ApplyKeyboardAccelerator(UIElement element, string? key, IReadOnlyList<string>? modifiers)
     {
         element.KeyboardAccelerators.Clear();
         if (string.IsNullOrEmpty(key) || KeyFor(key[0]) is not { } vk) return;
@@ -84,12 +86,50 @@ public sealed partial class TepWinUIRenderer
             if (m == "Shift") { mods |= VirtualKeyModifiers.Shift; names += "Shift+"; }
             if (m == "Menu") { mods |= VirtualKeyModifiers.Menu; names += "Alt+"; }
         }
-        element.KeyboardAccelerators.Add(new KeyboardAccelerator { Key = vk, Modifiers = mods });
+        var accelerator = new KeyboardAccelerator { Key = vk, Modifiers = mods };
+        if (element is ButtonBase && IsPlainEscape(accelerator)) accelerator.Invoked += PressCancelButton;
+        element.KeyboardAccelerators.Add(accelerator);
         // Windows would show a punctuation key by its number, and a menu with one stops the app as it opens
         // unless the item has no tip of its own.
         var unnamed = (int)vk >= 186;
         if (element is MenuFlyoutItem item) SetOptional(item, MenuFlyoutItem.KeyboardAcceleratorTextOverrideProperty, unnamed ? names + key[0] : null);
         SetOptional(element, UIElement.KeyboardAcceleratorPlacementModeProperty, unnamed ? KeyboardAcceleratorPlacementMode.Hidden : null);
+    }
+
+    /// <summary>
+    /// The button that Escape presses in this element's window or dialog: the first in the tree's order that is enabled
+    /// and has the shortcut, wherever the focus is, as on a Mac. It goes before every .onExitCommand.
+    /// </summary>
+    private static ButtonBase? CancelButton(DependencyObject from)
+    {
+        static ButtonBase? First(DependencyObject at)
+        {
+            if (at is UIElement { Visibility: Visibility.Collapsed }) return null;
+            if (at is ButtonBase { IsEnabled: true } button && button.KeyboardAccelerators.Any(IsPlainEscape)) return button;
+            for (int i = 0, count = VisualTreeHelper.GetChildrenCount(at); i < count; i++)
+            {
+                if (First(VisualTreeHelper.GetChild(at, i)) is { } found) return found;
+            }
+            return null;
+        }
+        while (VisualTreeHelper.GetParent(from) is { } parent) from = parent;
+        return First(from);
+    }
+
+    private static bool IsPlainEscape(KeyboardAccelerator accelerator) =>
+        accelerator is { IsEnabled: true, Key: VirtualKey.Escape, Modifiers: VirtualKeyModifiers.None };
+
+    /// <summary>Windows gives a shortcut that two buttons have to the one nearest the focus.</summary>
+    private void PressCancelButton(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (CancelButton(args.Element) is not { } first || ReferenceEquals(first, args.Element)) return;
+        args.Handled = true;
+        foreach (var (handle, element) in _elements)
+        {
+            if (!ReferenceEquals(element, first)) continue;
+            _events.SendClick(handle);
+            return;
+        }
     }
 
     /// <summary>
