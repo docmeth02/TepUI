@@ -964,6 +964,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private static let baseAdwaitaHarmonyCSS = """
     list.tepui-list > row.tepui-list-row { padding: 8px 12px; }
     row.tepui-list-row > button.tepui-link { font-weight: inherit; min-height: 0; margin: -8px -12px; padding: 8px 12px; }
+    .tepui-section-header { margin-bottom: 6px; }
+    list.tepui-form-rows > row.tepui-list-row { min-height: 34px; }
+    list.tepui-form-rows > row.tepui-list-row > entry { background: none; box-shadow: none; margin: -8px -12px; padding: 8px 12px; border-radius: 0; }
+    list.tepui-form-rows > row.tepui-list-row > button:not(.tepui-link) { margin: -8px -12px; padding: 8px 12px; border-radius: 0; }
+    list.tepui-form-rows > row.tepui-list-row > button:not(.tepui-link):not(.suggested-action):not(.destructive-action) { background: none; }
+    list.tepui-form-rows > row.tepui-list-row:first-child > * { border-top-left-radius: 12px; border-top-right-radius: 12px; }
+    list.tepui-form-rows > row.tepui-list-row:last-child > * { border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; }
     list > row.tepui-list-row.tepui-no-separator { border-bottom-color: transparent; }
     list.tepui-list > row.tepui-list-row.tepui-lazy-rows { padding: 0; min-height: 0; border: none; }
     .tepui-group-box { padding: 12px; }
@@ -2026,15 +2033,25 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     tepui_box_clear_and_append(formBox, buf.baseAddress, Int32(buf.count))
                 }
             }
+            // They got their rows before they were in a form.
+            for section in children where liveWidgets[section]?.kind == .section && tepui_list_box_unwrap(nativePointers[section]) == nil {
+                setChildren(childMap[section] ?? [], of: section)
+            }
         case .section:
             var shown = childPtrs
-            let rows = selectableRows(ofSection: parent)
+            let isInForm = parentMap[parent].flatMap { liveWidgets[$0]?.kind } == .form
+            let rows = isInForm ? rows(ofSection: parent) : selectableRows(ofSection: parent)
+            if descriptor.properties.sectionHasHeaderView == true, let header = childPtrs.first ?? nil {
+                tepui_widget_add_css_class(header, "heading")
+                tepui_widget_add_css_class(header, "tepui-section-header")
+            }
             if !rows.isEmpty || tepui_list_box_unwrap(parentPtr) != nil {
                 let rowBox = tepui_list_box_unwrap(parentPtr) ?? makeSectionRows(parent, parentPtr)
                 Array(childPtrs[rows]).withUnsafeBufferPointer { buf in
                     tepui_list_box_clear_and_append(rowBox, buf.baseAddress, Int32(buf.count))
                 }
                 if !rows.isEmpty { shown.replaceSubrange(rows, with: [rowBox]) }
+                if isInForm { tepui_section_box_rows(parentPtr) }
                 colorRows(children)
                 spaceRows(of: parent)
             }
@@ -2173,6 +2190,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_expander_set_child(parentPtr, childPtrs.count > 1 ? childPtrs[1] : nil)
             } else {
                 tepui_expander_set_child(parentPtr, childPtrs.first ?? nil)
+            }
+        case .toggle:
+            let isText = children.map { liveWidgets[$0]?.kind == .text }
+            let inLines = children.count > 1 && liveWidgets[children[0]]?.kind != .image && !isText.dropFirst().contains(false)
+            childPtrs.withUnsafeBufferPointer { buf in
+                tepui_control_set_label_views(parentPtr, buf.baseAddress, Int32(buf.count), inLines ? 1 : 0)
             }
         case .button, .navigationLink, .link:
             if let first = childPtrs.first ?? nil {
@@ -4450,7 +4473,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
     /// Where the rows of a section are among its children, if they are selected by their ids.
     private func selectableRows(ofSection section: WidgetHandle) -> Range<Int> {
         let children = childMap[section] ?? []
-        guard children.contains(where: { liveWidgets[$0]?.properties.listRowIndex != nil }) else { return 0..<0 }
+        return children.contains { liveWidgets[$0]?.properties.listRowIndex != nil } ? rows(ofSection: section) : 0..<0
+    }
+
+    /// What is between the header and the footer.
+    private func rows(ofSection section: WidgetHandle) -> Range<Int> {
+        let children = childMap[section] ?? []
         let properties = liveWidgets[section]?.properties
         return (properties?.sectionHasHeaderView == true ? 1 : 0)..<(children.count - (properties?.sectionHasFooterView == true ? 1 : 0))
     }
@@ -7283,10 +7311,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
         case .toggle:
             switch props.toggleStyleName {
             case "checkbox":
-                tepui_check_button_set_label(ptr, props.title ?? "")
+                if childMap[handle]?.isEmpty ?? true { tepui_check_button_set_label(ptr, props.title ?? "") }
                 tepui_check_button_set_active(ptr, (props.isOn ?? false) ? 1 : 0)
             case "button":
-                tepui_button_set_label(ptr, props.title ?? "")
+                if childMap[handle]?.isEmpty ?? true { tepui_button_set_label(ptr, props.title ?? "") }
                 tepui_toggle_button_set_active(ptr, (props.isOn ?? false) ? 1 : 0)
             default:
                 ensureToggleRowStructure(for: handle, outerBox: ptr)

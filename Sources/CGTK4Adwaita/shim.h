@@ -1951,6 +1951,64 @@ static inline gboolean tepui_extends_selection(void) {
 }
 
 /// The list box inside a section, for rows that can be selected. `tepui_list_box_*` find it by the section.
+static inline GtkWidget *tepui_row_find_switch(GtkWidget *w) {
+    if (!w || GTK_IS_SWITCH(w)) return w;
+    for (GtkWidget *child = gtk_widget_get_first_child(w); child; child = gtk_widget_get_next_sibling(child)) {
+        GtkWidget *found = tepui_row_find_switch(child);
+        if (found) return found;
+    }
+    return NULL;
+}
+
+static inline void tepui_form_row_on_activated(GtkListBox *box, GtkListBoxRow *row, gpointer data) {
+    GtkWidget *found = tepui_row_find_switch(gtk_list_box_row_get_child(row));
+    if (found) gtk_widget_activate(found);
+}
+
+/// Makes the rows of a section those of a form: a boxed list. A click on a row with a switch changes it.
+static inline void tepui_section_box_rows(GtkWidget *section) {
+    GtkWidget *rows = tepui_list_box_unwrap(section);
+    if (!rows) return;
+    if (!gtk_widget_has_css_class(rows, "tepui-form-rows")) {
+        gtk_widget_remove_css_class(rows, "navigation-sidebar");
+        gtk_widget_add_css_class(rows, "boxed-list");
+        gtk_widget_add_css_class(rows, "tepui-form-rows");
+        gtk_list_box_set_selection_mode(GTK_LIST_BOX(rows), GTK_SELECTION_NONE);
+        g_signal_connect(rows, "row-activated", G_CALLBACK(tepui_form_row_on_activated), NULL);
+    }
+    for (GtkWidget *row = gtk_widget_get_first_child(rows); row; row = gtk_widget_get_next_sibling(row)) {
+        if (GTK_IS_LIST_BOX_ROW(row)) gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), tepui_row_find_switch(row) != NULL);
+    }
+}
+
+/// The views that are the label of a switch, check box or toggle button: beside each other, or texts below the first.
+static inline void tepui_control_set_label_views(GtkWidget *control, GtkWidget *const *views, int count, gboolean in_lines) {
+    GtkWidget *box = (GtkWidget *)g_object_get_data(G_OBJECT(control), "tepui-label-box");
+    if (!box) {
+        if (count == 0) return;
+        box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+        g_object_set_data(G_OBJECT(control), "tepui-label-box", box);
+        if (GTK_IS_CHECK_BUTTON(control)) gtk_check_button_set_child(GTK_CHECK_BUTTON(control), box);
+        else if (GTK_IS_BUTTON(control)) gtk_button_set_child(GTK_BUTTON(control), box);
+        else {
+            gtk_widget_set_hexpand(box, TRUE);
+            gtk_widget_set_valign(box, GTK_ALIGN_CENTER);
+            gtk_box_prepend(GTK_BOX(control), box);
+        }
+    }
+    gtk_orientable_set_orientation(GTK_ORIENTABLE(box), in_lines ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL);
+    gtk_box_set_spacing(GTK_BOX(box), in_lines ? 2 : 6);
+    tepui_box_clear_and_append(box, views, count);
+    for (int i = 0; i < count; i++) {
+        if (!views[i]) continue;
+        if (in_lines) gtk_widget_set_halign(views[i], GTK_ALIGN_START);
+        if (in_lines && i > 0) {
+            gtk_widget_add_css_class(views[i], "dim-label");
+            gtk_widget_add_css_class(views[i], "caption");
+        }
+    }
+}
+
 static inline GtkWidget *tepui_section_make_rows(GtkWidget *section) {
     GtkWidget *rows = gtk_list_box_new();
     tepui_list_box_reach_unbuilt_rows(rows);
