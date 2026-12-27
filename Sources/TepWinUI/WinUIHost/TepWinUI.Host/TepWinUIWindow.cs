@@ -104,6 +104,7 @@ public sealed partial class TepWinUIWindow : Window
         frame.Children.Add(_titleBar);
         frame.Children.Add(RootHost);
         Content = frame;
+        HideFocusFrameUntilUsed(frame);
         AttachRootElement(Renderer.CurrentRootElement);
         WatchResizing();
     }
