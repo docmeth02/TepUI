@@ -107,13 +107,16 @@ struct WindowSizeTests {
     func grid() {
         let counts = Counts()
         let (backend, reconciler) = mounted(LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-            Plain(name: "plain", counts: counts) { VStack { Plain(name: "inside", counts: counts) { Text("still") } } }
+            Plain(name: "plain", counts: counts) { VStack { ForEach(0..<20) { _ in HStack { Text("still") } } } }
             Reader(counts: counts)
         })
         #expect(texts(backend).contains("445x700"))
         _ = counts.take()
         for width in [910.0, 920, 930] {
+            let before = reconciler.evaluationCount
             reconciler.setViewportSize(CGSize(width: width, height: 700))
+            // The views in the plain one aren't even looked through: they are more than 40.
+            #expect(reconciler.evaluationCount - before < 10)
             #expect(texts(backend).contains("\(Int(width - 10) / 2)x700"))
             #expect(counts.take() == ["reader": 1])
         }
