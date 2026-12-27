@@ -527,12 +527,36 @@ struct TepCLITests {
             ),
             host: winHost
         )
-        #expect(winSignPlan.commands.contains { $0.executable == "signtool" })
+        #expect(winSignPlan.commands.map(\.executable) == ["swift", "xcopy", "makensis", "signtool", "move"])
+
+        // It uses only what a PC has, and builds the launcher from the TepUI of the app.
+        let tar = #"C:\Windows\System32\tar.exe"#
+        func windowsZip(hostPack: String? = nil, tepui: String? = nil, arch: TepArch = .x86_64) throws -> [TepPlannedCommand] {
+            try TepPackagePlanner.plan(options: TepPackageOptions(
+                targetOS: .windows, arch: arch, format: .zip, product: "MyAppBridge", appName: "MyApp", outputDir: "dist",
+                windowsHostPack: hostPack, windowsTepUIPath: tepui
+            ), host: winHost).commands
+        }
+        let zip = try windowsZip()
+        let launcher = "Sources/TepWinUI/WinUIHost/TepWinUI.Launcher/TepWinUI.Launcher.csproj"
+        #expect(zip.map(\.executable) == ["swift", "dotnet", tar])
+        #expect(zip[1].arguments[1] == "dist/.tepui-scratch/windows-win-x64/checkouts/TepUI/\(launcher)")
+        #expect(zip[2].arguments.last == "MyApp" && zip[2].workingDirectory == "dist/.tepui-stage/windows-win-x64")
+        #expect(try windowsZip(tepui: "../TepUI")[1].arguments[1] == "../TepUI/\(launcher)")
+        #expect(try windowsZip(hostPack: "pack.zip").map(\.executable) == ["swift", tar, tar])
+        // Swift's runtime on this PC is the wrong one for it.
+        #expect(throws: TepWindowsProject.Problem.self) { try windowsZip(arch: .arm64) }
 
         // Execute against a temp directory with MockCommandRunner to verify real manifest & .nsi writes
         let tempOut = FileManager.default.temporaryDirectory
             .appendingPathComponent("tepui-win-pkg-test-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: tempOut) }
+        for file in ["products/TepApp.dll", "products/TepApp.lib", "products/Kit_Kit.resources", "runtime/swiftCore.dll", "runtime/swiftc.exe"] {
+            let url = tempOut.appendingPathComponent(file)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(file.utf8).write(to: url)
+        }
+        let runtime = tempOut.appendingPathComponent("runtime").path
 
         let execOpts = TepPackageOptions(
             targetOS: .windows,
@@ -542,7 +566,7 @@ struct TepCLITests {
             appName: "SampleApp",
             outputDir: tempOut.path,
             windowsHostPack: "/tmp/mock-host-pack",
-            prebuiltSwiftDLL: "/tmp/TepApp.dll"
+            prebuiltSwiftDLL: tempOut.appendingPathComponent("products/TepApp.dll").path
         )
         let execPlan = try TepPackagePlanner.plan(options: execOpts, host: macHost)
         let mock = MockRunner(
@@ -551,10 +575,15 @@ struct TepCLITests {
                 "cp": TepCommandResult(exitCode: 0),
                 "makensis": TepCommandResult(exitCode: 0),
             ],
-            files: [],
-            env: [:]
+            files: ["\(runtime)/swiftCore.dll"],
+            env: ["Path": #"C:\Elsewhere;\#(runtime)"#]
         )
         try TepPackager.execute(plan: execPlan, options: execOpts, runner: mock)
+        #if os(Windows)
+        // What the library needs is beside it, and nothing else.
+        let staged = try FileManager.default.contentsOfDirectory(atPath: "\(tempOut.path)/.tepui-stage/windows-win-x64/SampleApp")
+        #expect(Set(staged) == ["tepui-app.json", "TepApp.dll", "Kit_Kit.resources", "swiftCore.dll"])
+        #endif
         #expect(FileManager.default.fileExists(atPath: "\(tempOut.path)/SampleApp-win-x64.nsi"))
         #expect(FileManager.default.fileExists(atPath: "\(tempOut.path)/.tepui-stage/windows-win-x64/SampleApp/tepui-app.json"))
     }
@@ -810,6 +839,43 @@ struct TepCLITests {
         #expect(throws: TepRunError.self) {
             try TepRunPlanner.plan(options: TepRunOptions(targetOS: .linux), host: macHost)
         }
+    }
+
+    @Test("tepui doctor on Windows asks for a .NET SDK that builds the launcher")
+    func doctorChecksDotNet() {
+        func status(_ sdks: String) -> TepCheckStatus? {
+            let runner = MockRunner(outputs: ["dotnet": TepCommandResult(exitCode: 0, stdout: sdks)], files: [], env: [:])
+            return TepDoctor.run(host: TepHostPlatform(os: .windows, arch: .x86_64), runner: runner).checks.first { $0.id == "dotnet" }?.status
+        }
+        #expect(status("8.0.428 [C:\\sdk]\r\n10.0.405 [C:\\sdk]\r\n") == .ok)
+        #expect(status("8.0.428 [C:\\sdk]\r\n") == .missing && status("") == .missing)
+    }
+
+    @Test("tepui run on Windows builds the package's library and TepUI's launcher, and opens it")
+    func windowsRunPlan() throws {
+        let host = TepHostPlatform(os: .windows, arch: .x86_64)
+        func plan(libraries: [String], product: String? = nil, on host: TepHostPlatform) throws -> [TepPlannedCommand] {
+            let products = libraries.map { #"{"name": "\#($0)", "type": {"library": ["dynamic"]}}"# } + [#"{"name": "MyApp", "type": {"executable": null}}"#]
+            let runner = MockRunner(outputs: [
+                "swift package --package-path . dump-package": TepCommandResult(
+                    exitCode: 0, stdout: #"{"name": "MyApp", "products": [\#(products.joined(separator: ", "))]}"#
+                ),
+                "swift build --package-path . -c debug --show-bin-path": TepCommandResult(exitCode: 0, stdout: #"C:\MyApp\.build\debug"# + "\r\n"),
+            ], files: [], env: [:])
+            return try TepRunPlanner.plan(options: TepRunOptions(targetOS: .windows, product: product), host: host, runner: runner).launchCommands
+        }
+        let commands = try plan(libraries: ["MyAppBridge"], on: host)
+        try #require(commands.map(\.executable) == ["swift", "dotnet", ".build/tepui-run/windows/TepWinUI.Launcher.exe"])
+        #expect(commands[0].arguments.suffix(2) == ["--product", "MyAppBridge"])
+        #expect(commands[1].arguments[1] == "./.build/checkouts/TepUI/Sources/TepWinUI/WinUIHost/TepWinUI.Launcher/TepWinUI.Launcher.csproj")
+        #expect(commands[2].arguments == [
+            "--dll", #"C:\MyApp\.build\debug/MyAppBridge.dll"#, "--entry", "tepui_app_create_winui_session", "--title", "MyApp",
+        ])
+        #expect(try plan(libraries: ["One", "Two"], product: "Two", on: host)[0].arguments.last == "Two")
+        // None, or a choice that is the person's; and it needs Windows.
+        #expect(throws: TepWindowsProject.Problem.self) { try plan(libraries: [], on: host) }
+        #expect(throws: TepWindowsProject.Problem.self) { try plan(libraries: ["One", "Two"], on: host) }
+        #expect(throws: TepRunError.self) { try plan(libraries: ["MyAppBridge"], on: TepHostPlatform(os: .macos, arch: .arm64)) }
     }
 
     @Test("TepPackager prunes unused Android Swift runtime .so libraries via transitive DT_NEEDED ELF closure")

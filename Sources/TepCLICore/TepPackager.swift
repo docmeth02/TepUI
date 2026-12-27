@@ -65,6 +65,8 @@ public struct TepPackageOptions: Equatable, Sendable {
     public var signingIdentity: String?
     public var containerImage: String?
     public var windowsHostPack: String?
+    /// TepUI's sources, when the launcher is built from another copy than the one in the scratch folder.
+    public var windowsTepUIPath: String?
     public var windowsEntrySymbol: String
     public var windowsPublisher: String
     public var windowsIconPath: String?
@@ -99,6 +101,7 @@ public struct TepPackageOptions: Equatable, Sendable {
         signingIdentity: String? = nil,
         containerImage: String? = nil,
         windowsHostPack: String? = nil,
+        windowsTepUIPath: String? = nil,
         windowsEntrySymbol: String = TepWindowsRuntimePack.defaultEntrySymbol,
         windowsPublisher: String = "TepUI",
         windowsIconPath: String? = nil,
@@ -128,6 +131,7 @@ public struct TepPackageOptions: Equatable, Sendable {
         self.signingIdentity = signingIdentity
         self.containerImage = containerImage
         self.windowsHostPack = windowsHostPack
+        self.windowsTepUIPath = windowsTepUIPath
         self.windowsEntrySymbol = windowsEntrySymbol
         self.windowsPublisher = windowsPublisher
         self.windowsIconPath = windowsIconPath
@@ -791,6 +795,7 @@ public enum TepPackagePlanner {
         guard let spec = specs.first else {
             throw TepPackageError.unsupportedCombination(os: .windows, arch: options.arch)
         }
+        guard host.os != .windows || host.arch == spec.arch else { throw TepWindowsProject.Problem.otherArchitecture(host.arch) }
 
         let rid = TepWindowsRuntimePack.runtimeIdentifier(for: spec.arch)
         let scratch = "\(options.outputDir)/.tepui-scratch/windows-\(rid)"
@@ -800,8 +805,17 @@ public enum TepPackagePlanner {
         var commands: [TepPlannedCommand] = []
         var generatedFiles: [TepPackageFileWrite] = []
 
+        // A PC has none of the tools that a Mac and Linux have for files.
+        let isOnWindows = host.os == .windows
+
         // 1. Build or cross-compile Swift app DLL unless caller supplied --swift-dll
-        if let prebuilt = options.prebuiltSwiftDLL, !prebuilt.isEmpty {
+        if let prebuilt = options.prebuiltSwiftDLL, !prebuilt.isEmpty, isOnWindows {
+            commands.append(TepPlannedCommand(
+                executable: "copy",
+                arguments: ["/y", TepWindowsProject.shellPath(prebuilt), TepWindowsProject.shellPath("\(stageDir)/\(dllName)")],
+                description: "Stage prebuilt Swift app DLL (\(dllName))"
+            ))
+        } else if let prebuilt = options.prebuiltSwiftDLL, !prebuilt.isEmpty {
             commands.append(TepPlannedCommand(
                 executable: "mkdir",
                 arguments: ["-p", stageDir],
@@ -843,13 +857,39 @@ public enum TepPackagePlanner {
             ))
         }
 
-        // 2. Stage prebuilt TepWinUI.Host runtime pack (local dir, local .zip, or downloaded release zip)
-        commands.append(TepPlannedCommand(
-            executable: "mkdir",
-            arguments: ["-p", stageDir],
-            description: "Ensure Windows staging directory exists"
-        ))
-        if let hostPack = options.windowsHostPack, !hostPack.isEmpty {
+        // 2. Stage prebuilt TepWinUI.Host runtime pack (local dir, local .zip, or downloaded release zip). On Windows it is
+        // built from the sources of TepUI that the app is built with, so the two always fit.
+        if !isOnWindows {
+            commands.append(TepPlannedCommand(
+                executable: "mkdir",
+                arguments: ["-p", stageDir],
+                description: "Ensure Windows staging directory exists"
+            ))
+        }
+        if isOnWindows {
+            if let hostPack = options.windowsHostPack, !hostPack.isEmpty {
+                let isZip = hostPack.lowercased().hasSuffix(".zip")
+                commands.append(TepPlannedCommand(
+                    executable: isZip ? TepWindowsProject.tar : "xcopy",
+                    arguments: isZip ? ["-xf", hostPack, "-C", stageDir]
+                        : ["/e", "/i", "/y", "/q", TepWindowsProject.shellPath(hostPack), TepWindowsProject.shellPath(stageDir)],
+                    description: "Stage local TepWinUI.Host runtime pack (\(hostPack))"
+                ))
+            } else {
+                let launcher = TepWindowsProject.launcherProject(
+                    tepuiPath: options.windowsTepUIPath,
+                    scratchPath: options.prebuiltSwiftDLL == nil ? scratch : "\(options.packagePath)/.build"
+                )
+                commands.append(TepPlannedCommand(
+                    executable: "dotnet",
+                    arguments: [
+                        "publish", launcher, "-c", "Release", "-r", rid, "--self-contained", "true",
+                        "-p:Platform=\(spec.arch == .arm64 ? "ARM64" : "x64")", "-o", stageDir,
+                    ],
+                    description: "Build TepUI's launcher (\(rid))"
+                ))
+            }
+        } else if let hostPack = options.windowsHostPack, !hostPack.isEmpty {
             if hostPack.lowercased().hasSuffix(".zip") {
                 commands.append(TepPlannedCommand(
                     executable: "unzip",
@@ -895,8 +935,8 @@ public enum TepPackagePlanner {
             let absZipOut = URL(fileURLWithPath: zipOut).standardizedFileURL.path
             let stageParent = "\(options.outputDir)/.tepui-stage/windows-\(rid)"
             commands.append(TepPlannedCommand(
-                executable: "zip",
-                arguments: ["-r", "-q", absZipOut, options.appName],
+                executable: isOnWindows ? TepWindowsProject.tar : "zip",
+                arguments: (isOnWindows ? ["-a", "-c", "-f"] : ["-r", "-q"]) + [absZipOut, options.appName],
                 description: "Create portable Windows ZIP archive (\(zipOut))",
                 workingDirectory: stageParent
             ))
@@ -938,8 +978,8 @@ public enum TepPackagePlanner {
                         description: "Authenticode-sign installer via signtool"
                     ))
                     commands.append(TepPlannedCommand(
-                        executable: "mv",
-                        arguments: ["-f", unsignedInstaller, finalInstaller],
+                        executable: "move",
+                        arguments: ["/y", TepWindowsProject.shellPath(unsignedInstaller), TepWindowsProject.shellPath(finalInstaller)],
                         description: "Finalize signed Windows installer (\(finalInstaller))"
                     ))
                 } else {
@@ -1029,8 +1069,8 @@ public enum TepPackager {
                 try TepAndroidProject.prepareWrapper(in: projectDir, environment: autoAndroidEnv, runner: runner, log: log)
                 try stageAndroidLibraries(options: options, specs: specs, runner: runner, log: log)
             }
-            if options.targetOS == .windows && (rawCmd.executable == "makensis" || rawCmd.executable == "zip") && options.prebuiltSwiftDLL == nil {
-                try stageWindowsSwiftDLLs(options: options, specs: specs, log: log)
+            if options.targetOS == .windows, rawCmd.executable == "makensis" || rawCmd.workingDirectory != nil {
+                try stageWindowsSwiftDLLs(options: options, specs: specs, runner: runner, log: log)
             }
 
             // On Swift 6.4 SwiftBuild, executables can land under out/Products/<Config> instead of
@@ -1265,6 +1305,7 @@ public enum TepPackager {
     static func stageWindowsSwiftDLLs(
         options: TepPackageOptions,
         specs: [TepTargetSpec],
+        runner: any TepCommandRunner,
         log: (String) -> Void
     ) throws {
         guard let spec = specs.first else { return }
@@ -1276,10 +1317,15 @@ public enum TepPackager {
         let fm = FileManager.default
         try fm.createDirectory(atPath: stageDir, withIntermediateDirectories: true)
 
-        if let builtDLL = findBuilt(dllName, configuration: options.configuration, under: scratch) {
+        let builtDLL = options.prebuiltSwiftDLL == nil ? findBuilt(dllName, configuration: options.configuration, under: scratch) : nil
+        if let builtDLL {
             try copyReplacing(from: builtDLL, to: "\(stageDir)/\(dllName)")
             log("==> Staged \(dllName) into \(stageDir)")
         }
+        #if os(Windows)
+        let products = (builtDLL ?? options.prebuiltSwiftDLL).map { URL(fileURLWithPath: $0).deletingLastPathComponent().path }
+        try TepWindowsProject.stageNeeds(ofLibraryIn: products, into: stageDir, runner: runner, log: log)
+        #endif
     }
 
     private static func copyReplacing(from src: String, to dst: String) throws {

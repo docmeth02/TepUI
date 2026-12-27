@@ -261,7 +261,7 @@ public enum TepScaffolder {
         @main
         struct \(name)Launcher {
             static func main() {
-                print("\(name) runs from its host app here, which loads the \(name)Bridge library.")
+                print("\(name) runs from its host app here, which loads the \(name)Bridge library. `tepui run` builds and opens both.")
             }
         }
         #endif
@@ -282,11 +282,17 @@ public enum TepScaffolder {
         # Build & run natively on the Mac or Linux desktop you are on
         swift run \(name)
 
+        # The same on Windows
+        tepui run --target windows
+
         # Build, install and open on an attached Android device or emulator
         tepui run --target android
 
         # Package an APK
         tepui package --target android
+
+        # Package a portable ZIP, on Windows
+        tepui package --target windows --format zip
 
         # Package macOS universal .app/.dmg
         tepui package --target macos --arch universal --format dmg --product \(name)
@@ -427,7 +433,7 @@ public enum TepRunError: Error, CustomStringConvertible {
     public var description: String {
         switch self {
         case .unsupportedTarget(let os):
-            return "`tepui run` currently supports --target android, macos and linux (got '\(os.rawValue)')."
+            return "`tepui run` currently supports --target android, macos, linux and windows (got '\(os.rawValue)')."
         case .needsHost(let os):
             return "`tepui run --target \(os.rawValue)` needs a \(os.rawValue) computer. `tepui package` can build for it from here."
         }
@@ -524,6 +530,10 @@ public enum TepRunPlanner {
                 packagePlan: nil,
                 launchCommands: [runCmd]
             )
+
+        case .windows:
+            guard host.os == .windows else { throw TepRunError.needsHost(.windows) }
+            return try planWindows(options: options, arch: host.arch, runner: runner)
 
         default:
             throw TepRunError.unsupportedTarget(options.targetOS)

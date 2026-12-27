@@ -309,9 +309,17 @@ public struct TepCLI {
             writeErr("error: \(error)")
             return 2
         }
-        let product = value(forFlag: "--product", in: arguments) ?? value(forFlag: "--scheme", in: arguments)
-            ?? androidProject?.product ?? "TepApp"
-        let appName = value(forFlag: "--app-name", in: arguments) ?? product
+        let givenProduct = value(forFlag: "--product", in: arguments) ?? value(forFlag: "--scheme", in: arguments)
+        let windowsProject: TepWindowsProject?
+        do {
+            windowsProject = targetOS == .windows && host.os == .windows
+                ? try .find(packagePath: packagePath, product: givenProduct, runner: runner) : nil
+        } catch {
+            writeErr("error: \(error)")
+            return 2
+        }
+        let product = givenProduct ?? androidProject?.product ?? windowsProject?.library ?? "TepApp"
+        let appName = value(forFlag: "--app-name", in: arguments) ?? windowsProject?.name ?? product
         let givenBuildNumber = value(forFlag: "--build-number", in: arguments)
         let buildNumber = givenBuildNumber.flatMap { Int($0) }
         // Google Play's limits.
@@ -336,6 +344,7 @@ public struct TepCLI {
             signingIdentity: value(forFlag: "--sign", in: arguments),
             containerImage: value(forFlag: "--container", in: arguments),
             windowsHostPack: value(forFlag: "--host-pack", in: arguments),
+            windowsTepUIPath: windowsProject?.tepuiPath,
             windowsEntrySymbol: value(forFlag: "--entry-symbol", in: arguments) ?? TepWindowsRuntimePack.defaultEntrySymbol,
             windowsPublisher: value(forFlag: "--publisher", in: arguments) ?? "TepUI",
             windowsIconPath: value(forFlag: "--icon", in: arguments),
@@ -541,7 +550,7 @@ public struct TepCLI {
 
     private func runLaunch(arguments: [String]) -> Int32 {
         guard let targetRaw = value(forFlag: "--target", in: arguments) else {
-            writeErr("error: missing --target <android|macos|linux>")
+            writeErr("error: missing --target <android|macos|linux|windows>")
             return 2
         }
         guard let targetOS = TepTargetOS.parse(targetRaw) else {
@@ -577,7 +586,7 @@ public struct TepCLI {
 
         let plan: TepRunPlan
         do {
-            plan = try TepRunPlanner.plan(options: options, host: host)
+            plan = try TepRunPlanner.plan(options: options, host: host, runner: runner)
         } catch {
             writeErr("error: \(error)")
             return 2
@@ -652,7 +661,7 @@ public struct TepCLI {
                                       --icon <png> --url-scheme <name>
                                       --opens <text/plain,image/png>
                                       --package-path <dir> --force
-      run --target <os>        Build/package and launch on this Mac or Linux desktop, or an attached Android device
+      run --target <os>        Build/package and launch on this Mac, Linux or Windows desktop, or an attached Android device
                                Flags: --arch <arm64|x86_64> -c <debug|release>
                                       --product <name> --project <android-gradle-dir>
                                       --device <adb-serial> --session <cdecl>

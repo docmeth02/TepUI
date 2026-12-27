@@ -66,8 +66,7 @@ What it leaves to you, and names in its notes:
 - **An app that starts from an app delegate** or a storyboard instead of a SwiftUI `App`: it needs an `App` first.
 - **A project that a tool writes** (XcodeGen, Tuist): run that tool first.
 
-On Windows, build the `<App>Bridge` library and open it as in [WinUI 3](#windows-winui-3) below, with the entry point
-`tepui_app_create_winui_session`.
+On Windows, `tepui run --target windows` opens it, as in [WinUI 3](#windows-winui-3) below.
 
 ---
 
@@ -321,6 +320,19 @@ xvfb-run -a swift test
 
 ### Windows (WinUI 3)
 
+An app made with `tepui init` or `tepui adopt` is ready for this. In its folder:
+
+```powershell
+tepui run --target windows                    # build it, build TepUI's launcher, and open the app
+tepui package --target windows --format zip   # a portable release in dist\
+```
+
+Both need Swift and the .NET 10 SDK (`winget install Microsoft.DotNet.SDK.10`). The ZIP has all that the app needs, so it runs
+on a PC without Swift or .NET: unpack it and start `TepWinUI.Launcher.exe`. `tepui` itself comes from a clone of this
+repository: `swift build --product tepui` puts `tepui.exe` in `.build\debug`.
+
+To set up a package by hand, or to show TepUI in a WinUI app of your own:
+
 1. Compile your Swift target as a dynamic library linking `TepWinUI` and expose a session initializer. Wrap it in `TepUIThread.withUIThread`, not `MainActor.assumeIsolated` (see [Threading contract for native hosts](#threading-contract-for-native-hosts)):
    ```swift
    @_cdecl("my_app_create_session")
@@ -330,7 +342,7 @@ xvfb-run -a swift test
        } ?? 0
    }
    ```
-2. On the WinUI UI thread, either subclass `TepWinUIApplication` (overriding `NativeLibraryName` for your DLL) or run the prebuilt `TepWinUI.Launcher.exe --dll MyApp.dll --entry my_app_create_session`. Both call `TepWinUINativeBridge.Preload()` on the UI thread, wire `RegisterWakeupCallback` to `DispatcherQueue.TryEnqueue(() => bridge.DrainPending())` for `.task`/`AsyncImage`/`Task { @MainActor }`, and connect live resize (`viewportSize`, `onGeometryChange`), theme sync, multi-window (`openWindow`), `openURL`, and Windows Clipboard automatically.
+2. On the WinUI UI thread, either subclass `TepWinUIApplication` (overriding `NativeLibraryName` for your DLL) or build [TepWinUI.Launcher](../Sources/TepWinUI/WinUIHost/TepWinUI.Launcher) with `dotnet build` and run `TepWinUI.Launcher.exe --dll MyApp.dll --entry my_app_create_session`. Both call `TepWinUINativeBridge.Preload()` on the UI thread, wire `RegisterWakeupCallback` to `DispatcherQueue.TryEnqueue(() => bridge.DrainPending())` for `.task`/`AsyncImage`/`Task { @MainActor }`, and connect live resize (`viewportSize`, `onGeometryChange`), theme sync, multi-window (`openWindow`), `openURL`, and Windows Clipboard automatically.
 3. Every UI interaction runs a single-hop C-ABI call (`tepui_winui_dispatch_event`) that mutates Swift state, reconciles minimal diffs, and updates authentic `Microsoft.UI.Xaml` controls on WinUI's `DispatcherQueue`.
 
 Or, to bypass .NET entirely and build pure-Swift WinRT bindings, run [Tools/winui-projections/generate-winrt.ps1](../Tools/winui-projections/generate-winrt.ps1) against your installed Windows App SDK NuGet package.
