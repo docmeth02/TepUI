@@ -2261,7 +2261,10 @@ rotation = shell("settings get system accelerometer_rotation; settings get syste
 night = shell("cmd uimode night").split(":")[-1].strip()
 adb("uninstall", PACKAGE, check=False)
 # Up to minutes on a busy CI machine.
-adb("install", "-r", options.apk, timeout=400)
+try:
+    adb("install", "-r", options.apk, timeout=200)
+except subprocess.TimeoutExpired:  # An emulator that has just started can hang here.
+    adb("install", "-r", options.apk, timeout=400)
 adb("logcat", "-c", check=False)
 try:
     if options.screens or options.half == 2:
