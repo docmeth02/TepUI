@@ -32,6 +32,31 @@ private struct RowEditingView<Content: View>: View {
     }
 }
 
+/// What a `ForEach` that is being edited makes of an item, with the buttons at the end of its first row.
+struct _RowsBeingEdited<Content: View>: View {
+    let content: Content
+    let buttons: _RowEditButtons
+
+    var body: some View {
+        if _SubviewOwner.holdsSeveral(content) {
+            Group(subviews: content) { rows in
+                if let first = rows.first { row(first) }
+                ForEach(rows.dropFirst()) { $0 }
+            }
+        } else {
+            row(content)
+        }
+    }
+
+    private func row(_ content: some View) -> some View {
+        HStack(spacing: 8) {
+            content
+            Spacer()
+            buttons
+        }
+    }
+}
+
 /// The buttons at the end of a row that is being edited.
 struct _RowEditButtons: View {
     @ObservedObject var row: _RowEditing

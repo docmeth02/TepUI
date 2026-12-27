@@ -136,6 +136,29 @@ struct CommonAPITests {
         #expect(list.findWidgets { $0.descriptor.kind == .text }.map { $0.descriptor.properties.listRowIndex != nil } == [true, false, true])
     }
 
+    @Test("An item that makes several rows keeps them while it is edited, with one set of buttons")
+    func editsItemsOfSeveralRows() throws {
+        struct Screen: View {
+            let mode: EditMode
+            var body: some View {
+                List {
+                    ForEach(0..<2) { group in
+                        Text(verbatim: "group \(group)")
+                        ForEach(0..<2) { Text(verbatim: "item \(group) \($0)") }
+                    }
+                    .onDelete { _ in }
+                }
+                .environment(\.editMode, .constant(mode))
+            }
+        }
+        for mode in [EditMode.inactive, .active] {
+            let (backend, _) = mounted(Screen(mode: mode))
+            let list = try #require(backend.widgets.values.first { $0.descriptor.kind == .list })
+            #expect(list.children.count == 6)
+            #expect(backend.findWidgets { $0.descriptor.kind == .button && $0.descriptor.properties.title == "Delete" }.count == (mode == .active ? 2 : 0))
+        }
+    }
+
     @Test("defaultFocus focuses when the view appears")
     func defaultFocus() {
         struct Screen: View {

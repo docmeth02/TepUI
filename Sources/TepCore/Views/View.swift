@@ -441,11 +441,10 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
                 let rowIdx = idx
                 let editing = _RowEditing()
                 childEnv.rowEditing = editing
-                let editableRow = HStack(spacing: 8) {
-                    rowContent
-                    Spacer()
-                    _RowEditButtons(row: editing, index: rowIdx, count: total, onDelete: onDelete, onMove: onMove)
-                }
+                let editableRow = _RowsBeingEdited(
+                    content: rowContent,
+                    buttons: _RowEditButtons(row: editing, index: rowIdx, count: total, onDelete: onDelete, onMove: onMove)
+                )
                 childNode = reconciler.reconcile(
                     view: editableRow,
                     existing: existing,
