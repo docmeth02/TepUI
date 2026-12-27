@@ -334,7 +334,21 @@ static inline void tepui_button_set_label(GtkWidget *w, const char *label) {
     gtk_button_set_label(GTK_BUTTON(w), label ? label : "");
 }
 
+/// A button with an icon, and beside it a title if there is one.
+static inline void tepui_button_set_icon(GtkWidget *w, const char *icon, const char *label) {
+    if (!label || !label[0]) { gtk_button_set_icon_name(GTK_BUTTON(w), icon); return; }
+    GtkWidget *content = gtk_button_get_child(GTK_BUTTON(w));
+    if (!content || !ADW_IS_BUTTON_CONTENT(content)) {
+        content = adw_button_content_new();
+        gtk_button_set_child(GTK_BUTTON(w), content);
+    }
+    adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(content), icon);
+    adw_button_content_set_label(ADW_BUTTON_CONTENT(content), label);
+}
+
 static inline const char *tepui_button_get_label(GtkWidget *w) {
+    GtkWidget *content = gtk_button_get_child(GTK_BUTTON(w));
+    if (content && ADW_IS_BUTTON_CONTENT(content)) return adw_button_content_get_label(ADW_BUTTON_CONTENT(content));
     const char *lbl = gtk_button_get_label(GTK_BUTTON(w));
     return lbl ? lbl : "";
 }
@@ -3698,6 +3712,47 @@ static inline void tepui_row_add_css_class(GtkWidget *child, const char *name) {
     for (int i = 0; child && i < 4 && !GTK_IS_LIST_BOX(child); i++, child = gtk_widget_get_parent(child)) {
         if (GTK_IS_LIST_BOX_ROW(child)) { gtk_widget_add_css_class(child, name); return; }
     }
+}
+
+static inline void tepui_row_drop_badge(GtkWidget *row, gpointer data) {
+    GtkWidget *badge = (GtkWidget *)g_object_steal_data(G_OBJECT(row), "tepui-badge");
+    if (badge) gtk_widget_unparent(badge);
+}
+
+/// `.badge` at the end of the list row whose content is `child`, or NULL for none. The content keeps clear of it.
+static inline void tepui_row_set_badge(GtkWidget *child, const char *text, int margin) {
+    GtkWidget *row = child ? gtk_widget_get_parent(child) : NULL;
+    if (!row || !GTK_IS_LIST_BOX_ROW(row)) return;
+    GtkWidget *badge = (GtkWidget *)g_object_get_data(G_OBJECT(row), "tepui-badge");
+    if (!text) {
+        if (!badge) return;
+        g_signal_handlers_disconnect_by_func(row, (gpointer)tepui_row_drop_badge, NULL);
+        tepui_row_drop_badge(row, NULL);
+        gtk_widget_set_margin_end(child, margin);
+        return;
+    }
+    if (!badge) {
+        // The row gives each of its children all of its room.
+        badge = gtk_label_new(NULL);
+        gtk_widget_add_css_class(badge, "dim-label");
+        gtk_widget_add_css_class(badge, "numeric");
+        gtk_widget_set_halign(badge, GTK_ALIGN_END);
+        gtk_widget_set_valign(badge, GTK_ALIGN_CENTER);
+        gtk_widget_set_can_target(badge, FALSE);
+        gtk_widget_set_parent(badge, row);
+        g_object_set_data(G_OBJECT(row), "tepui-badge", badge);
+        g_signal_connect(row, "destroy", G_CALLBACK(tepui_row_drop_badge), NULL);
+    }
+    gtk_label_set_text(GTK_LABEL(badge), text);
+    int width = 0;
+    gtk_widget_measure(badge, GTK_ORIENTATION_HORIZONTAL, -1, NULL, &width, NULL, NULL);
+    gtk_widget_set_margin_end(child, margin + width + 8);
+}
+
+static inline const char *tepui_row_get_badge(GtkWidget *child) {
+    GtkWidget *row = child ? gtk_widget_get_parent(child) : NULL;
+    GtkWidget *badge = row ? (GtkWidget *)g_object_get_data(G_OBJECT(row), "tepui-badge") : NULL;
+    return badge ? gtk_label_get_text(GTK_LABEL(badge)) : "";
 }
 
 /// The space below the list row that `child` is in.
@@ -7611,8 +7666,7 @@ static inline const char *tepui_widget_text_preview(GtkWidget *w) {
         return t ? t : "";
     }
     if (GTK_IS_BUTTON(w)) {
-        const char *l = gtk_button_get_label(GTK_BUTTON(w));
-        return l ? l : "";
+        return tepui_button_get_label(w);
     }
     if (GTK_IS_CHECK_BUTTON(w)) {
         const char *l = gtk_check_button_get_label(GTK_CHECK_BUTTON(w));

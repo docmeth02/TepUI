@@ -1439,13 +1439,13 @@ class TepComposeConformanceTest {
         val paddedBridge = RecordingBridge()
         val sizes = mutableListOf<String>()
         composeRule.setContent { shown.value?.let { key(it) { TepComposeHost(store = it, bridge = paddedBridge) } } }
-        for (frame in listOf(""""width": 200.0""", """"maxWidth": 200.0""")) for (background in listOf("", """, "paddingInsideBackground": true, "backgroundColor": { "r": 1.0, "g": 0.0, "b": 0.0, "a": 1.0 }""")) {
+        for (frame in listOf(""""height": 40.0, "width": 200.0""", """"height": 40.0, "maxWidth": 200.0""", """"maxHeight": 360.0, "maxWidth": 200.0""")) for (background in listOf("", """, "paddingInsideBackground": true, "backgroundColor": { "r": 1.0, "g": 0.0, "b": 0.0, "a": 1.0 }""")) {
             shown.value = TepStore().apply {
                 applyMutationBatchJson(
                     """{ "abiVersion": 1, "mutations": [
                     { "op": "create", "handle": 1, "widget": { "kind": "vStack" } },
                     { "op": "create", "handle": 2, "widget": { "kind": "group", "gestureKind": "geometry" } },
-                    { "op": "create", "handle": 3, "widget": { "kind": "color", "height": 40.0, "padding": { "top": 0.0, "leading": 20.0, "bottom": 0.0, "trailing": 20.0 }, $frame$background } },
+                    { "op": "create", "handle": 3, "widget": { "kind": "color", "padding": { "top": 0.0, "leading": 20.0, "bottom": 0.0, "trailing": 20.0 }, $frame$background } },
                     { "op": "setChildren", "handle": 2, "children": [3] },
                     { "op": "setChildren", "handle": 1, "children": [2] },
                     { "op": "setRoot", "handle": 1 } ] }""",
@@ -3348,6 +3348,50 @@ class TepComposeConformanceTest {
         composeRule.waitUntil(5000) { composeRule.onAllNodesWithContentDescription("Noise").fetchSemanticsNodes().isNotEmpty() }
         assertEquals("nothing moves when it arrives", top, rowBounds(100).top.value, 0.5f)
         assertTrue(top >= 150f)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+    fun backInASheetLeavesAPageInItFirst() {
+        val (store, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "sheet", "isPresented": true } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Base" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "navigationStack", "canGoBack": true } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "text", "text": "Second page" } }""",
+            """{ "op": "setChildren", "handle": 3, "children": [4] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun back() {
+            composeRule.runOnUiThread { (org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.activity.ComponentDialog).onBackPressedDispatcher.onBackPressed() }
+            composeRule.waitForIdle()
+        }
+        back()
+        assertEquals(listOf(3L), bridge.clicks)
+        store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ { "op": "update", "handle": 3, "widget": { "kind": "navigationStack" } } ] }""")
+        composeRule.waitForIdle()
+        back()
+        assertEquals(listOf(3L, 1L), bridge.clicks)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+    fun aShortPageThatScrollsStartsUnderItsBarWithTheToolbarFromInsideIt() {
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "navigationSplitView", "compactColumn": 1 } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Sidebar" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "scrollView", "scrollAxes": "vertical" } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "toolbar" } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "text", "text": "Content", "navigationTitle": "Page" } }""",
+            """{ "op": "create", "handle": 6, "widget": { "kind": "button", "title": "Add", "toolbarPlacement": "primaryAction" } }""",
+            """{ "op": "setChildren", "handle": 4, "children": [5, 6] }""",
+            """{ "op": "setChildren", "handle": 3, "children": [4] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        assertTrue("the title and the button are in the bar", composeRule.onNodeWithText("Page").getUnclippedBoundsInRoot().bottom.value <= 64f &&
+            composeRule.onNodeWithText("Add").getUnclippedBoundsInRoot().bottom.value <= 64f)
+        assertEquals(64f, composeRule.onNodeWithText("Content").getUnclippedBoundsInRoot().top.value, 1f)
     }
 
     @Test

@@ -953,6 +953,14 @@ public final class GTK4AdwaitaBackend: TepBackend {
         return raw
     }
 
+    /// The icon of a button. One with a title goes without an icon that the theme doesn't have.
+    private static func buttonIcon(for props: WidgetProperties) -> String? {
+        guard let symbol = props.systemImage, !symbol.isEmpty else { return nil }
+        let icon = freedesktopIconName(for: symbol)
+        let isStandIn = icon == "dialog-information-symbolic" && SemanticSymbol.lookup(symbol).freedesktopIconName != icon
+        return isStandIn && !(props.title ?? "").isEmpty ? nil : icon
+    }
+
     private static let baseAdwaitaHarmonyCSS = """
     list.tepui-list > row.tepui-list-row { padding: 8px 12px; }
     row.tepui-list-row > button.tepui-link { font-weight: inherit; min-height: 0; margin: -8px -12px; padding: 8px 12px; }
@@ -1907,7 +1915,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     } else if childDesc.properties.frame?.height == nil && hasFixedRatio(childHandle) {
                         stackPlaces[childHandle] = (-1, 0)
                         tepui_widget_set_align(childPtr, -1, 0)
-                    } else if childDesc.properties.frame == nil || childDesc.properties.frame?.height != nil {
+                    } else if pushesApart(childHandle) {
+                        // Its spacer takes the height of the row, which doesn't grow for it.
+                        stackPlaces[childHandle] = (-1, 0)
+                        tepui_widget_set_align(childPtr, -1, 0)
+                    } else {
                         tepui_widget_set_align(childPtr, -1, crossAlign)
                     }
                     if (!hasSpacer || filling.contains(childHandle)) && childDesc.properties.frame?.width == nil && expandsHorizontally(childHandle) {
@@ -3031,6 +3043,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
         guard let root = currentRoot else { return true }
         return expandsHorizontally(root) || expandsVertically(root)
     }
+
+    /// The badge of the list row that a view is.
+    func liveRowBadge(of handle: WidgetHandle) -> String { String(cString: tepui_row_get_badge(nativePointers[handle])) }
 
     /// Where a view is in the root.
     func livePlace(of handle: WidgetHandle) -> CGRect {
@@ -5024,6 +5039,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private func colorRows(_ rows: [WidgetHandle]) {
         for (index, row) in rows.enumerated() {
             guard let look = liveWidgets[row]?.properties else { continue }
+            tepui_row_set_badge(nativePointers[row], look.badgeText.flatMap { $0.isEmpty ? nil : $0 }, Int32((look.padding?.trailing ?? 0).rounded()))
             tepui_row_sync_movable(nativePointers[row], look.movableRow == nil ? 0 : 1, look.rowDrop == nil ? 0 : 1)
             let name = GTK4StyleRenderer.cssClass(for: row, inWindow: windowNumber)
             if look.listRowBackground != nil || look.listRowInsets != nil || look.separatorTintBelow != nil {
@@ -7188,15 +7204,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
         tepui_widget_set_color_matrix(ptr, drawn.isEmpty ? nil : _ColorEffect.matrix(of: drawn))
         switch descriptor.kind {
         case .text:
-            let baseText = props.text ?? ""
-            let displayText = if let badge = props.badgeText, !badge.isEmpty {
-                "\(baseText) (\(badge))"
-            } else {
-                baseText
-            }
+            let displayText = props.text ?? ""
             if let runs = props.textRuns {
-                let badge = displayText.dropFirst(baseText.count)
-                tepui_label_set_markup(ptr, pangoMarkup(for: runs, in: ptr) + Self.escapedForMarkup(String(badge)))
+                tepui_label_set_markup(ptr, pangoMarkup(for: runs, in: ptr))
             } else {
                 tepui_label_set_text(ptr, displayText)
             }
@@ -7231,8 +7241,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             tepui_label_set_alignment(ptr, textAlignCode)
         case .button, .navigationLink:
-            if let title = props.title, !title.isEmpty, (childMap[handle]?.isEmpty ?? true) {
-                tepui_button_set_label(ptr, title)
+            if childMap[handle]?.isEmpty ?? true {
+                if let icon = Self.buttonIcon(for: props) {
+                    tepui_button_set_icon(ptr, icon, props.title)
+                } else if let title = props.title, !title.isEmpty {
+                    tepui_button_set_label(ptr, title)
+                }
             }
             let isDestructive = props.buttonRole == "destructive"
             let isProminent = props.buttonStyleName == "borderedProminent"

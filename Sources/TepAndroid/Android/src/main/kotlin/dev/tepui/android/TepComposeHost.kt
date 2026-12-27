@@ -2388,8 +2388,7 @@ internal fun TepRenderNode(
                     bridge.onSizeChanged(handle, (viewport.value.width / density).toDouble(), (viewport.value.height / density).toDouble())
                 }
             }
-            // Else it is only as high as what is in it, where nothing asks for more.
-            val scrollModifier = if ((node.scrollAnchors.alignY ?: 0.0) > 0) baseModifier.fillMaxHeight() else baseModifier
+            val scrollModifier = if (node.heightDp == null && !node.fixedSizeVertical) baseModifier.fillMaxHeight() else baseModifier
             val snapTargets = remember { TepSnapTargets() }
             CompositionLocalProvider(LocalTepScrollViewport provides viewport, LocalTepSnapTargets provides snapTargets.takeIf { node.scrollSnap == "aligned" }, LocalTepScrollBarFlashes provides node.scrollAnchors.barFlashes) {
             when (node.scrollAxes) {
@@ -3103,18 +3102,27 @@ internal fun TepRenderNode(
                     } else {
                         val locked by rememberUpdatedState(isLocked)
                         val mayChange = remember { { value: SheetValue -> value != SheetValue.Hidden || !locked } }
+                        val sheetState = rememberModalBottomSheetState(
+                            skipPartiallyExpanded = heights.size < 2,
+                            confirmValueChange = mayChange,
+                        )
+                        val scope = rememberCoroutineScope()
                         ModalBottomSheet(
                             onDismissRequest = { if (!isLocked) bridge.onClick(handle) },
                             // Below the status bar, so that a bar in the sheet doesn't make room for it.
                             modifier = Modifier.statusBarsPadding(),
-                            sheetState = rememberModalBottomSheetState(
-                                skipPartiallyExpanded = heights.size < 2,
-                                confirmValueChange = mayChange,
-                            ),
+                            sheetState = sheetState,
                             shape = sheetRadius?.let { RoundedCornerShape(topStart = it.dp, topEnd = it.dp) } ?: BottomSheetDefaults.ExpandedShape,
                             containerColor = sheetColor ?: BottomSheetDefaults.ContainerColor,
-                            properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !isLocked),
+                            // The sheet's own way back would go before that of a page in it.
+                            properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
                         ) {
+                            BackHandler(enabled = !isLocked) {
+                                scope.launch {
+                                    sheetState.hide()
+                                    bridge.onClick(handle)
+                                }
+                            }
                             val escMod = if (isLocked) Modifier else Modifier.tepImmediateEsc(handle, bridge)
                             val heightMod = heights.maxOrNull()?.let { Modifier.fillMaxWidth().height(it.dp) } ?: Modifier
                             // The lower part of a half open sheet is off the screen.
@@ -5402,7 +5410,7 @@ private fun Modifier.applyTepWidgetModifiers(
     }
     val paddingOutsideFixedFrame = padding != null &&
         !paddingInsideFrame &&
-        (widthDp != null || heightDp != null || (minWidthDp ?: 0f) > 0f || (minHeightDp ?: 0f) > 0f)
+        (widthDp != null || heightDp != null || maxWidthDp != null || maxHeightDp != null || (minWidthDp ?: 0f) > 0f || (minHeightDp ?: 0f) > 0f)
     val outsideOfFrame = mod
     mod = Modifier
     val hasFitAspectRatio = aspectRatio != null && aspectRatio > 0f && aspectRatioContentMode != "fill"
@@ -5619,6 +5627,13 @@ private fun contrastingContentColor(container: Color): Color {
 internal fun findHoistableToolbar(children: List<Long>, store: TepStore): Long? =
     findHoistableToolbars(children, store).firstOrNull()
 
+/** Whether a toolbar or a title in `node` belongs to the page around it: in a stack, or in anything with one view that starts no page of its own. */
+private fun tepIsPartOfPage(node: TepWidgetNode): Boolean = when (node.kind) {
+    "navigationStack", "navigationSplitView", "tabView" -> false
+    "group", "searchBar", "inspector", "zStack", "vStack", "hStack" -> true
+    else -> node.children.size == 1
+}
+
 internal fun findHoistableToolbars(children: List<Long>, store: TepStore, maxDepth: Int = 16): List<Long> {
     if (maxDepth <= 0) return emptyList()
     val result = mutableListOf<Long>()
@@ -5636,9 +5651,7 @@ internal fun findHoistableToolbars(children: List<Long>, store: TepStore, maxDep
                     result.addAll(findHoistableToolbars(listOf(base), store, maxDepth - 1))
                 }
             }
-            "group", "searchBar", "inspector", "zStack", "vStack", "hStack" -> {
-                result.addAll(findHoistableToolbars(node.children, store, maxDepth - 1))
-            }
+            else -> if (tepIsPartOfPage(node)) result.addAll(findHoistableToolbars(node.children, store, maxDepth - 1))
         }
     }
     return result
@@ -6468,7 +6481,7 @@ internal fun resolveNavigationTitle(node: TepWidgetNode, store: TepStore, maxDep
         val child = store.nodes[childHandle] ?: continue
         if (child.opacity <= 0.001f) continue
         if (!child.navigationTitle.isNullOrEmpty()) return child.navigationTitle
-        if (child.kind in setOf("toolbar", "searchBar", "group", "vStack", "zStack") || child.kind in presentationKinds) {
+        if (child.kind == "toolbar" || child.kind in presentationKinds || tepIsPartOfPage(child)) {
             val nested = resolveNavigationTitle(child, store, maxDepth - 1)
             if (!nested.isNullOrEmpty()) return nested
         }
@@ -7009,9 +7022,9 @@ private fun extractMenuLabelIcon(handle: Long, store: TepStore, depth: Int = 0):
 private fun TepRowBadge(text: String, prominence: String?) {
     val colorScheme = MaterialTheme.colorScheme
     when (prominence) {
-        "standard" -> Badge(containerColor = colorScheme.surfaceVariant, contentColor = colorScheme.onSurfaceVariant) { Text(text) }
-        "decreased" -> Text(text, style = MaterialTheme.typography.bodyMedium, color = colorScheme.onSurfaceVariant)
-        else -> Badge { Text(text) }
+        "increased" -> Badge { Text(text) }
+        // Material's text at the end of a list item.
+        else -> Text(text, style = MaterialTheme.typography.labelSmall, color = colorScheme.onSurfaceVariant)
     }
 }
 
