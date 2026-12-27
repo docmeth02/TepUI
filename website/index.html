@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TepUI: SwiftUI on Android, Windows and Linux</title>
+<meta name="description" content="Write SwiftUI once and get native apps on Apple platforms, Android phones and desktops, Windows and Linux. Open source.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="img/icon.png">
+<meta property="og:title" content="TepUI: SwiftUI on Android, Windows and Linux">
+<meta property="og:description" content="Write SwiftUI once and get native apps on Apple platforms, Android phones and desktops, Windows and Linux.">
+<meta property="og:image" content="https://tepuiui.com/img/android-desktop.jpg">
+<style>
+@font-face{font-family:"Hanken Grotesk";font-weight:400 800;font-display:swap;src:url(fonts/HankenGrotesk.woff2) format("woff2")}
+@font-face{font-family:"Hanken Grotesk";font-style:italic;font-display:swap;src:url(fonts/HankenGrotesk-Italic.woff2) format("woff2")}
+@font-face{font-family:"JetBrains Mono";font-display:swap;src:url(fonts/JetBrainsMono.woff2) format("woff2")}
+:root{color-scheme:light;--night:#12303e;--deep:#0c222d;--mist:#f6eee2;--ink:#14262f;--soft:#48606b;--coral:#ef6f55;--sand:#efd9b8}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--night);color:var(--ink);font:17px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.08;letter-spacing:-.02em;font-weight:800;margin:0;text-wrap:balance}
+h1{font-size:clamp(38px,5.6vw,64px)}h2{font-size:clamp(30px,3.8vw,46px)}h3{font-size:20px;letter-spacing:-.01em}
+p{margin:0;max-width:62ch;text-wrap:pretty}a{color:inherit;text-underline-offset:3px}
+a:focus-visible{outline:3px solid var(--coral);outline-offset:3px;border-radius:6px}
+img{display:block;max-width:100%;height:auto}
+pre,code{font-family:"JetBrains Mono",ui-monospace,Menlo,monospace}
+pre{margin:0;overflow-x:auto;font-size:14px;line-height:1.6;tab-size:4}
+.band{padding:clamp(56px,8vw,112px) max(5vw,20px)}.in{max-width:1200px;margin:auto}
+.dark{background:var(--night);color:var(--mist)}.light{background:var(--mist)}
+.lead{font-size:19px;margin-top:18px}.light .lead,.light .note{color:var(--soft)}
+.note{font-size:15px}.dark .note{color:#b9cad0}
+nav{position:absolute;inset:0 0 auto;z-index:2;display:flex;gap:26px;align-items:center;padding:18px max(5vw,20px);color:#fff;font-weight:600}
+nav a{text-decoration:none;padding:10px 0}nav a:hover{text-decoration:underline}nav .home{display:flex;gap:10px;align-items:center;font-weight:800;font-size:20px;margin-right:auto}
+nav img{width:36px;height:36px}
+header{position:relative;min-height:min(820px,94vh);display:flex;align-items:flex-start;background:#246a87;color:#fff;overflow:hidden}
+header svg{position:absolute;inset:0;width:100%;height:100%}
+header .say{position:relative;width:100%;max-width:calc(1200px + 2 * max(5vw,20px));margin:0 auto;padding:clamp(120px,19vh,190px) max(5vw,20px) 300px}
+header .say>*{max-width:560px}header .lead{font-size:20px;line-height:1.45;max-width:470px}
+.go{display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}
+.go a{display:inline-flex;align-items:center;min-height:50px;padding:0 24px;border-radius:12px;font-weight:600;text-decoration:none}
+.go .main{background:#fff;color:var(--deep)}.go .main:hover{background:var(--sand)}
+.go .more{background:#0c222dcc;color:#fff}.go .more:hover{background:var(--deep)}
+.one{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(28px,4vw,64px);align-items:center;margin-top:48px}
+.code{background:var(--deep);color:#dbe7ea;border-radius:16px;padding:24px 26px}
+.code b{font-weight:400;color:#ff9d87}.code i{font-style:normal;color:#f3cf8f}.code s{text-decoration:none;color:#8fd0de}
+figure{margin:0}figcaption{margin-top:12px;font-size:15px;color:var(--soft)}figcaption strong{color:var(--ink)}
+.win img{border-radius:12px;box-shadow:0 0 0 1px #14262f1f,0 22px 44px -18px #14262f66}
+.shots{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,.62fr) minmax(0,.62fr);gap:clamp(20px,3vw,40px);margin-top:clamp(36px,5vw,64px);align-items:center}
+.pair{display:grid;gap:clamp(28px,4vw,48px)}
+.phone img{border-radius:24px;box-shadow:0 0 0 7px var(--ink),0 22px 44px -14px #14262f80}
+.phone{padding:7px}
+.desk{background:var(--deep);color:var(--mist)}
+.desk .wide{margin-top:44px}.desk .wide img{width:100%;border-radius:14px;box-shadow:0 0 0 1px #ffffff26}
+.desk ul{list-style:none;padding:0;margin:44px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:30px 44px}
+.desk li p,.steps p{margin-top:8px;color:#c6d6db}
+.desk .note{margin-top:44px;padding-top:22px;border-top:1px solid #ffffff2e}
+table{border-collapse:collapse;width:100%;margin-top:40px}
+th,td{text-align:left;padding:15px 18px 15px 0;border-bottom:1px solid #14262f26;vertical-align:top}
+th{font-size:15px;color:var(--soft);font-weight:600}td code{font-size:14.5px}td:first-child code{font-weight:400;color:#b8402a}
+.steps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;margin-top:44px}
+.steps>div{background:var(--deep);border-radius:16px;padding:28px}
+.steps pre{margin-top:20px;color:#f3cf8f}
+.dark .steps a{display:inline-block;margin-top:18px;font-weight:600}
+.state{background:var(--coral);color:#2a0d06}.state .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(28px,5vw,80px)}
+.state p+p{margin-top:16px}
+footer{background:var(--deep);color:#c6d6db;padding:56px max(5vw,20px) 44px;font-size:15px}
+footer .in{display:grid;grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr));gap:36px}
+footer a{display:block;padding:6px 0;text-decoration:none}footer a:hover{text-decoration:underline}footer p+p{margin-top:12px}
+@media(max-width:900px){.one,.state .in,.steps{grid-template-columns:minmax(0,1fr)}.shots{grid-template-columns:repeat(2,minmax(0,1fr))}.pair{grid-column:1/-1}}
+@media(max-width:640px){nav .far{display:none}nav{gap:18px}footer .in{grid-template-columns:1fr 1fr}footer .in>:first-child{grid-column:1/-1}
+thead{display:none}tr{display:grid;padding:14px 0;border-bottom:1px solid #14262f26}td{border:0;padding:3px 0;display:grid;grid-template-columns:84px minmax(0,1fr)}td::before{content:attr(data-l);color:var(--soft);font-size:15px}td:first-child{display:block}td:first-child::before{content:none}
+header .say{padding-top:104px;padding-bottom:330px}.birds{display:none}pre{font-size:13px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header>
+<svg viewBox="0 0 1600 900" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c5a77"/><stop offset=".38" stop-color="#4b7d8c"/><stop offset=".6" stop-color="#e2765c"/><stop offset=".82" stop-color="#f3ae62"/></linearGradient>
+<linearGradient id="lit" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a0633f"/><stop offset="1" stop-color="#6d3f31"/></linearGradient>
+<linearGradient id="dim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b3f49"/><stop offset="1" stop-color="#22303a"/></linearGradient>
+<linearGradient id="fall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset="1" stop-color="#fff" stop-opacity=".25"/></linearGradient>
+</defs>
+<path fill="url(#sky)" d="M0 0h1600v900H0z"/>
+<circle cx="1420" cy="566" r="58" fill="#ffe2a6"/>
+<path fill="#d98468" d="M0 640l60-46 22-62 230-8 26 58 90 40 70-6 20-34 150-4 18 40 130 30v260H0z"/>
+<path fill="#b76a5c" d="M1210 660l64-28 20-70 226-6 24 62 56 20v270h-390z"/>
+<path fill="#f7dcb4" opacity=".75" d="M0 676c150-34 250 26 420 4s250-46 430-14 300-20 460-6 200 8 290-10v250H0z"/>
+<!-- the table mountain: its left side in shade, its right in the evening sun -->
+<path fill="url(#dim)" d="M742 830l70-120 34-34 26-196 40-22 90-6 60-22 120 4v396z"/>
+<path fill="url(#lit)" d="M1062 830V434l134 6 60 20 96 10 22 190 40 46 86 124z"/>
+<path fill="#2a323c" d="M872 480l60 12-14 180-60 60-28 98h-88l70-120 34-34zM986 452l46 28-10 210-36 140h-60l34-150z"/>
+<path fill="#c07a4b" d="M1112 452l54 6 8 200 40 172h-84l-22-190zM1256 470l44 4 18 190 50 166h-76l-34-180z"/>
+<path fill="#54352f" d="M1196 458l34 8 14 196 26 168h-46l-30-176zM1062 440l28 10-8 220 14 160h-34z"/>
+<path fill="#4d6b52" d="M866 486l44-30 92-8 60-24 134 6 62 22 98 12-6 10-90-4-66-12-130-2-60 14-88 6z"/>
+<path fill="url(#fall)" d="M1174 446h7l5 300h-16z"/>
+<path fill="#fbeeda" d="M560 800c120-60 210-20 330-44s180-50 300-26 190 34 410-24v194H560z"/>
+<path fill="#fff" opacity=".7" d="M700 760c90-34 170-6 250-26 60-14 90 10 40 24-70 20-190 14-290 2zM1180 722c90-26 170 6 260-12 50-8 70 12 20 24-80 18-190 10-280-12z"/>
+<path fill="#1a4353" d="M0 800c90-60 130-20 210-52 80-30 130 26 230 14 120-14 180 44 320 46 160 2 240-34 400-10s260 6 440-22v124H0z"/>
+<path fill="#12303e" d="M0 852c140-44 260 0 420-14s300 40 500 26 420-34 680 0v36H0z"/>
+<!-- tepui swifts -->
+<g class="birds" fill="#10212a" transform="translate(360 10) scale(.8)"><path d="M1010 262c-44-40-96-54-150-46 50 12 86 38 112 74l-26 26 30-8 6 34 14-34c40 8 80 32 104 74-4-56-36-96-80-114z"/>
+<path d="M1296 214c-20-20-44-28-70-24 24 6 40 18 52 36l-12 12 14-4 3 16 7-16c18 4 36 16 48 36-2-27-17-46-37-54z"/><path d="M1190 330c-12-12-27-17-43-15 15 4 25 11 32 22l-7 7 8-2 2 10 4-10c11 3 22 10 30 22-2-17-11-29-23-33z"/></g>
+</svg>
+<nav aria-label="Main"><a class="home" href="#"><img src="img/icon.png" alt="">TepUI</a><a class="far" href="#desktop">Android desktop</a><a class="far" href="#start">Start</a><a href="docs/documentation/tepui/gettingstarted">Docs</a><a href="https://github.com/vindhyadatascience/TepUI">GitHub</a></nav>
+<div class="say">
+<h1>Write SwiftUI once. Ship native everywhere.</h1>
+<p class="lead">Your Swift code runs on iPhone, iPad and Mac, on Android phones and desktops, on Windows and on Linux. Each shows it with its own controls.</p>
+<div class="go"><a class="main" href="#start">Start an app</a><a class="more" href="https://github.com/vindhyadatascience/TepUI">See it on GitHub</a></div>
+</div>
+</header>
+
+<main>
+<section class="band light" id="same"><div class="in">
+<h2>The same file, on every system</h2>
+<p class="lead">Fieldbook is a small app in plain SwiftUI. It has no <code>#if os</code>, and nothing in it mentions TepUI. The pictures are screenshots. <a href="https://github.com/vindhyadatascience/TepUI/blob/main/Examples/Fieldbook/ContentView.swift">All of its code</a></p>
+<div class="one">
+<div class="code"><pre><b>struct</b> <s>BirdView</s>: View {
+    <i>@Binding</i> <b>var</b> bird: Bird
+    <i>@State</i> <b>private var</b> hour = 7.0
+
+    <b>var</b> body: <b>some</b> View {
+        ScrollView {
+            VStack(alignment: .leading,
+                   spacing: 20) {
+                …
+                Slider(value: $hour, in: 5...16,
+                       step: 1)
+                Button(<i>"Add Sighting"</i>,
+                       systemImage: <i>"plus"</i>) {
+                    withAnimation {
+                        bird.sightings[Int(hour) - 5] += 1
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                …
+                Toggle(<i>"On my watchlist"</i>,
+                       isOn: $bird.isOnWatchlist)
+            }
+            .padding()
+        }
+        .navigationTitle(bird.id)
+    }
+}</pre></div>
+<figure class="win"><img src="img/mac.png" width="1440" height="960" alt="Fieldbook on a Mac: a list of birds beside a bar chart of sightings, a slider, a button and a checkbox"><figcaption><strong>Mac</strong>, with Apple’s own SwiftUI</figcaption></figure>
+</div>
+<div class="shots">
+<div class="pair">
+<figure class="win"><img src="img/windows.png" width="1436" height="993" alt="Fieldbook on Windows, with its blue slider, button and switch, and the list in a navigation pane"><figcaption><strong>Windows</strong>, with WinUI 3</figcaption></figure>
+<figure class="win"><img src="img/linux.png" width="1420" height="944" alt="Fieldbook on Linux, with GNOME’s cards, slider and switch"><figcaption><strong>Linux</strong>, with GTK 4 and libadwaita</figcaption></figure>
+</div>
+<figure class="phone"><img src="img/android-phone-list.png" width="640" height="1387" alt="Fieldbook on an Android phone: the list of birds fills the screen"><figcaption><strong>Android phone</strong>, the list first</figcaption></figure>
+<figure class="phone"><img src="img/android-phone.png" width="640" height="1387" alt="Fieldbook on an Android phone: the page of one bird, with a way back"><figcaption>then the bird you tapped</figcaption></figure>
+</div>
+</div></section>
+
+<section class="band desk" id="desktop"><div class="in">
+<h2>Ready for Android on the desktop</h2>
+<p class="lead">Android now has windows, a mouse and a keyboard. A SwiftUI app for the Mac or iPad already says what it needs there, and TepUI passes it on.</p>
+<figure class="wide"><img src="img/android-desktop.jpg" width="1920" height="1200" alt="Fieldbook in a window on the desktop of Android 17, with its sidebar open beside the chart"></figure>
+<ul>
+<li><h3>Windows of any size</h3><p>A sidebar and columns when there is room, one column when there isn’t.</p></li>
+<li><h3>Several windows of one app</h3><p>From <code>openWindow</code>, and you can drag from one into another.</p></li>
+<li><h3>A menu bar</h3><p>From your <code>.commands</code>, when there is a keyboard. Shortcuts work with or without the bar.</p></li>
+<li><h3>The mouse</h3><p>Right-click menus, tooltips, the wheel, and dragging that starts at once.</p></li>
+<li><h3>The keyboard</h3><p>Focus that you can see and move.</p></li>
+</ul>
+<p class="note">A test drives a release app with a real pointer on the emulator of Android 17’s desktop, where this picture was taken too. We haven’t tried a computer that runs Android yet.</p>
+</div></section>
+
+<section class="band light" id="how"><div class="in">
+<h2>Each system’s own controls</h2>
+<p class="lead">There is no web view, and no imitation of another platform’s look. TepUI keeps your views’ state, works out what changed, and changes the native controls.</p>
+<table><thead><tr><th>You write</th><th>Android</th><th>Windows</th><th>Linux</th></tr></thead><tbody id="map"></tbody></table>
+<p class="note" style="margin-top:22px">On Apple platforms there is nothing in between: your app uses SwiftUI itself. <a href="docs/documentation/tepui/platformmappings">All mappings</a></p>
+</div></section>
+
+<section class="band dark" id="start"><div class="in">
+<h2>Start with a new app, or bring one</h2>
+<div class="steps">
+<div><h3>A new app</h3><p>One package for all platforms, with an Android project beside it.</p>
+<pre>git clone https://github.com/vindhyadatascience/TepUI.git
+cd TepUI
+swift run tepui init MyApp --dir ../MyApp
+cd ../MyApp &amp;&amp; swift run</pre>
+<a href="docs/documentation/tepui/gettingstarted">Getting started</a></div>
+<div><h3>An app you have</h3><p>See first what would be made and what needs work. Your source files stay as they are.</p>
+<pre>cd TepUI
+swift run tepui adopt ../MyApp --dry-run
+swift run tepui adopt ../MyApp</pre>
+<a href="docs/documentation/tepui/appleframeworks">What to use instead of Apple’s frameworks</a></div>
+</div>
+</div></section>
+
+<section class="band state" id="state"><div class="in">
+<h2>It is early, and we show where it stands</h2>
+<div><p>New apps are the best fit today. Existing apps usually need changes first, mostly around frameworks that only Apple has. The API can still change, and there is no tagged release yet.</p>
+<p>A table goes through 165 parts of SwiftUI on each platform. Every claim in it names a check, and it says what is missing or untested. <a href="docs/documentation/tepui/compatibility_matrix">See what works where</a></p></div>
+</div></section>
+</main>
+
+<footer><div class="in">
+<div><p>TepUI is named after the Tepui Swift, <em>Streptoprocne phelpsi</em>, which lives on the table mountains of Venezuela, Guyana and Brazil.</p><p>Open source under the Apache License 2.0. An independent project, not affiliated with Apple, Google, Microsoft or GNOME. SwiftUI is a trademark of Apple Inc.</p></div>
+<div><a href="docs/documentation/tepui/gettingstarted">Getting started</a><a href="docs/documentation/tepui/compatibility_matrix">What works where</a><a href="docs/documentation/tepui/packaging">Packaging</a></div>
+<div><a href="https://github.com/vindhyadatascience/TepUI">GitHub</a><a href="https://github.com/vindhyadatascience/TepUI/issues">Issues</a><a href="https://github.com/vindhyadatascience/TepUI/blob/main/NOTICE">Acknowledgments</a></div>
+</div></footer>
+<script>
+{
+const rows=[['Toggle','Switch','ToggleSwitch','GtkSwitch'],['TextField','OutlinedTextField','TextBox','GtkEntry'],['Slider','Slider','Slider','GtkScale'],['DatePicker','DatePickerDialog','CalendarDatePicker','GtkCalendar'],['ProgressView','LinearProgressIndicator','ProgressBar','GtkProgressBar'],['Link','TextButton','HyperlinkButton','GtkLinkButton']];
+const names=['','Android','Windows','Linux'];
+document.getElementById('map').innerHTML=rows.map(r=>'<tr>'+r.map((c,i)=>`<td data-l="${names[i]}"><code>${c}</code></td>`).join('')+'</tr>').join('');
+}
+</script>
+</body>
+</html>
