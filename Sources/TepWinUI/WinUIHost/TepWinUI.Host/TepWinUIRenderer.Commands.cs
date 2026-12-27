@@ -98,11 +98,14 @@ public sealed partial class TepWinUIRenderer
     /// </summary>
     private void SyncCommandMenus()
     {
+        MenuBar? bar = null;
+        var withAlt = new List<char>();
         foreach (var node in _store.Nodes.Values)
         {
+            if (node.AcceleratorModifiers is ["Menu"] && node.AcceleratorKey is { Length: > 0 } key) withAlt.Add(key[0]);
             if (node.CommandMenuRole == "bar" && node.Children is { } children)
             {
-                if (_elements.TryGetValue(node.Handle, out var host) && host is Grid grid && grid.Children.OfType<MenuBar>().FirstOrDefault() is { } bar) SetAccessLetters(bar);
+                if (_elements.TryGetValue(node.Handle, out var host) && host is Grid grid) bar = grid.Children.OfType<MenuBar>().FirstOrDefault();
                 foreach (var child in children)
                 {
                     if (_elements.TryGetValue(child, out var el) && el is FrameworkElement fe && el is not MenuBarItem)
@@ -121,12 +124,12 @@ public sealed partial class TepWinUIRenderer
             AddMenuItems(menu.Items, node.SafeChildren, depth: 0);
             SetAccessLetters(menu.Items);
         }
+        if (bar is not null) SetAccessLetters(bar, withAlt);
     }
 
     /// <summary>Alt and a letter open a menu; a letter in an open menu runs an item. An app's shortcuts with Alt keep theirs.</summary>
-    private void SetAccessLetters(MenuBar bar)
+    private static void SetAccessLetters(MenuBar bar, IEnumerable<char> taken)
     {
-        var taken = _store.Nodes.Values.Where(n => n.AcceleratorModifiers is ["Menu"] && n.AcceleratorKey is { Length: > 0 }).Select(n => n.AcceleratorKey![0]);
         var letters = AccessLetters.For(bar.Items.Select(i => i.Title ?? string.Empty).ToList(), taken);
         for (var i = 0; i < letters.Count; i++)
         {
@@ -151,7 +154,8 @@ public sealed partial class TepWinUIRenderer
     private static void FocusFirstItem(MenuBarItem menu)
     {
         if (menu.Items.FirstOrDefault(i => i is (MenuFlyoutItem or MenuFlyoutSubItem) && i.IsEnabled) is not { } first) return;
-        first.Loaded += OnLoaded;
+        if (first.IsLoaded) first.Focus(FocusState.Keyboard);
+        else first.Loaded += OnLoaded;
         void OnLoaded(object sender, RoutedEventArgs e)
         {
             first.Loaded -= OnLoaded;
