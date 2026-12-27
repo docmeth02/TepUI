@@ -36,6 +36,39 @@ struct ViewThatFitsProposalTests {
         #expect(!showsScrollView())
     }
 
+    @Test("What a menu opens doesn't count for its width, however many entries it has", arguments: [true, false])
+    func countsOnlyAMenusLabel(isLabelView: Bool) throws {
+        struct Bar: View {
+            let isLabelView: Bool
+            var body: some View {
+                ViewThatFits(in: .horizontal) {
+                    if isLabelView {
+                        Menu { entries } label: { Text("Add") }
+                    } else {
+                        Menu("Add") { entries }
+                    }
+                    Text("Narrow")
+                }
+            }
+            @ViewBuilder var entries: some View {
+                Button("An entry with a title much wider than the menu") {}
+                Button("Another entry with a title much wider than the menu") {}
+                Button("A third entry with a title much wider than the menu") {}
+            }
+        }
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Bar(isLabelView: isLabelView))
+        let wrapper = try #require(backend.widgets.values.first { $0.descriptor.properties.gestureKind == "proposal" })
+        func isNarrow() -> Bool { backend.widgets.values.contains { $0.descriptor.properties.text == "Narrow" } }
+        backend.layOut(wrapper.handle, size: CGSize(width: 120, height: 0))
+        reconciler.flushIfNeeded()
+        #expect(!isNarrow())
+        backend.layOut(wrapper.handle, size: CGSize(width: 50, height: 0))
+        reconciler.flushIfNeeded()
+        #expect(isNarrow())
+    }
+
     @Test("ViewThatFits measures custom Menu and Button labels when deciding narrow vs wide layouts")
     func measuresMenuAndButtonCustomLabels() throws {
         struct ControlBar: View {

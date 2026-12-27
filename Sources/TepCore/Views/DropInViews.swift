@@ -1725,9 +1725,9 @@ private func _estimateIdealTreeSize(
         let maxH = childSizes.map(\.height).max() ?? 0
         natural = LayoutSize(width: maxW, height: maxH)
     case .menu:
-        // Its first child is what it opens, which takes no room; its label, if a view, the second.
-        let label = childSizes.count > 1
-            ? childSizes[1]
+        // Its children are what it opens, which takes no room; its label, if a view, comes last.
+        let label = (props.title ?? "").isEmpty && childSizes.count > 1
+            ? childSizes[childSizes.count - 1]
             : DefaultMetricEstimator.estimateLabel(title: props.title, hasImage: props.systemImage != nil, font: props.font)
         let edges = _drawsNoEdges(props) ? 0.0 : 40.0 // 12 on each side and the arrow
         natural = LayoutSize(width: label.width + edges, height: max(edges == 0 ? 0 : 32, label.height))
