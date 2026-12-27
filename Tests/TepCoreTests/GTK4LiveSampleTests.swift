@@ -135,5 +135,52 @@ struct GTK4LiveSampleTests {
             #expect(row("more").flatMap { gtk_widget_get_parent($0) } == list)
         }
     }
+
+    private struct Mail: View {
+        @State var picked: String? = "In"
+        @State var asks = true
+        var body: some View {
+            NavigationSplitView {
+                List(selection: $picked) {
+                    Section("Mail") {
+                        Text("In").accessibilityIdentifier("in").badge(3).tag("In")
+                        Text("Sent").accessibilityIdentifier("sent").tag("Sent")
+                    }
+                }
+                .navigationTitle("Boxes")
+            } detail: {
+                Text(verbatim: "shows \(picked ?? "-")").accessibilityIdentifier("shown").navigationTitle("Detail")
+                    .toolbar { Button("Write", systemImage: "plus") {} }
+            }
+            .alert("Sure?", isPresented: $asks) { Button("Yes") {} }
+        }
+    }
+
+    @Test("A sidebar in sections has rows with badges, its window has buttons, and an alert that is there from the start shows in it")
+    func liveSidebarFromTheStart() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        backend.managesWindowChrome = true
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Mail())
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 800, height: 500, hostsDialogs: true) {
+            for _ in 0..<40 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            @MainActor func first(_ matches: (WidgetDescriptor) -> Bool) -> WidgetHandle? { backend.liveWidgets.first { matches($0.value) }?.key }
+            guard let alert = first({ $0.kind == .alert }), let split = first({ $0.kind == .navigationSplitView }),
+                  let link = first({ $0.kind == .navigationLink && $0.properties.isSelected == true }),
+                  let other = first({ $0.kind == .navigationLink && $0.properties.isSelected != true }) else { Issue.record("not all there"); return }
+            #expect(backend.liveDialogWidth(of: alert) > 0)
+            #expect(backend.liveNativePointer(for: split).map { tepui_has_window_controls($0) != 0 } == true)
+            #expect(backend.liveRowBadge(of: link) == "3" && backend.liveRowBadge(of: other) == "")
+            #expect(backend.liveSize(of: link).width == backend.liveSize(of: other).width)
+            backend.emitNativeClick(for: other)
+            reconciler.flushIfNeeded()
+            #expect(first { $0.properties.text == "shows Sent" } != nil)
+        }
+    }
 }
 #endif

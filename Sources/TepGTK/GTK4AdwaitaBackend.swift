@@ -967,12 +967,23 @@ public final class GTK4AdwaitaBackend: TepBackend {
     .tepui-section-header { margin-bottom: 6px; }
     .tepui-section-footer { margin-top: 6px; }
     scrolledwindow > viewport > list.tepui-list.boxed-list { margin: 12px; }
-    list.tepui-form-rows > row.tepui-list-row { min-height: 34px; }
-    list.tepui-form-rows > row.tepui-list-row > entry { background: none; box-shadow: none; margin: -8px -12px; padding: 8px 12px; }
-    list.tepui-form-rows > row.tepui-list-row > button { margin: -8px -12px; padding: 8px 12px; border-radius: 0; }
-    list.tepui-form-rows > row.tepui-list-row > button:not(.tepui-link):not(.suggested-action):not(.destructive-action) { background: none; }
-    list.tepui-form-rows > row.tepui-list-row:first-child > * { border-top-left-radius: 12px; border-top-right-radius: 12px; }
-    list.tepui-form-rows > row.tepui-list-row:last-child > * { border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; }
+    row.tepui-list-row > button.tepui-link.accent { color: inherit; background-color: alpha(@window_fg_color, 0.1); }
+    list.navigation-sidebar > row.tepui-list-row > button.tepui-link { border-radius: 6px; }
+    list.boxed-list > row.tepui-list-row > button.tepui-leads-on { background-image: -gtk-icontheme("go-next-symbolic"); background-repeat: no-repeat; background-size: 16px; background-position: calc(100% - 12px) center; padding-right: 36px; }
+    list.boxed-list > row.tepui-list-row > button.tepui-leads-on:dir(rtl) { background-image: -gtk-icontheme("go-next-symbolic-rtl"); background-position: 12px center; padding-right: 12px; padding-left: 36px; }
+    list.boxed-list > row.tepui-list-row > button.tepui-leads-on + label { margin-right: 24px; }
+    list.boxed-list > row.tepui-list-row > button.tepui-leads-on:dir(rtl) + label { margin-right: 0; margin-left: 24px; }
+    list.tepui-list.navigation-sidebar > row.tepui-list-row { min-height: 20px; }
+    list.navigation-sidebar list.navigation-sidebar { padding-top: 0; }
+    list.navigation-sidebar .tepui-section-header, list.navigation-sidebar .header { margin-left: 18px; margin-right: 18px; }
+    list.tepui-sectioned { background: none; box-shadow: none; }
+    list.tepui-sectioned > row.tepui-list-row { background: none; border: none; padding: 6px 0; }
+    preferencesgroup list.boxed-list > row.tepui-list-row { min-height: 34px; }
+    preferencesgroup list.boxed-list > row.tepui-list-row > entry { background: none; box-shadow: none; margin: -8px -12px; padding: 8px 12px; }
+    preferencesgroup list.boxed-list > row.tepui-list-row > button { margin: -8px -12px; padding: 8px 12px; border-radius: 0; }
+    preferencesgroup list.boxed-list > row.tepui-list-row > button:not(.tepui-link):not(.suggested-action):not(.destructive-action) { background: none; }
+    preferencesgroup list.boxed-list > row.tepui-list-row:first-child > * { border-top-left-radius: 12px; border-top-right-radius: 12px; }
+    preferencesgroup list.boxed-list > row.tepui-list-row:last-child > * { border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; }
     list > row.tepui-list-row.tepui-no-separator { border-bottom-color: transparent; }
     list.tepui-list > row.tepui-list-row.tepui-lazy-rows { padding: 0; min-height: 0; border: none; }
     .tepui-search-field { margin: 6px 12px 0 12px; }
@@ -2036,14 +2047,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     tepui_box_clear_and_append(formBox, buf.baseAddress, Int32(buf.count))
                 }
             }
-            // They got their rows before they were in a form.
-            for section in children where liveWidgets[section]?.kind == .section && tepui_list_box_unwrap(nativePointers[section]) == nil {
-                setChildren(childMap[section] ?? [], of: section)
-            }
+            giveSectionsRows(in: parent)
         case .section:
             var shown = childPtrs
-            let isInForm = parentMap[parent].flatMap { liveWidgets[$0]?.kind } == .form
-            let rows = isInForm ? rows(ofSection: parent) : selectableRows(ofSection: parent)
+            let around = parentMap[parent].flatMap { liveWidgets[$0]?.kind }
+            let rows = around == .form || around == .list ? rows(ofSection: parent) : selectableRows(ofSection: parent)
             if descriptor.properties.sectionHasHeaderView == true, let header = childPtrs.first ?? nil {
                 tepui_widget_add_css_class(header, "heading")
                 tepui_widget_add_css_class(header, "tepui-section-header")
@@ -2057,7 +2065,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     tepui_list_box_clear_and_append(rowBox, buf.baseAddress, Int32(buf.count))
                 }
                 if !rows.isEmpty { shown.replaceSubrange(rows, with: [rowBox]) }
-                if isInForm { tepui_section_box_rows(parentPtr) }
+                syncRowSeparators(in: parent)
+                styleRows(ofSection: parent)
                 colorRows(children)
                 spaceRows(of: parent)
             }
@@ -2165,6 +2174,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             spaceRows(of: parent)
             spaceSections(of: parent)
             for child in children where liveWidgets[child]?.kind == .section { tepui_list_row_ignore(nativePointers[child]) }
+            giveSectionsRows(in: parent)
             showListSelection(of: parent)
         case .scrollView:
             tepui_scrolled_window_set_child(parentPtr, childPtrs.first ?? nil)
@@ -2329,34 +2339,33 @@ public final class GTK4AdwaitaBackend: TepBackend {
     /// its own `AdwHeaderBar` window chrome.
     public func rootContainsNavigationChrome() -> Bool {
         guard let root = rootHandle else { return false }
-        return containsTopLevelNavigationChrome(handle: root, depth: 0)
+        return topLevelNavigationChrome(root, depth: 0) != nil
     }
 
-    private func containsTopLevelNavigationChrome(handle: WidgetHandle, depth: Int) -> Bool {
-        guard depth < 96, let kind = liveWidgets[handle]?.kind else { return false }
+    /// The navigation stack or split view that fills the window.
+    private func topLevelNavigationChrome(_ handle: WidgetHandle, depth: Int) -> WidgetHandle? {
+        guard depth < 96, let kind = liveWidgets[handle]?.kind else { return nil }
         switch kind {
         case .navigationStack, .navigationSplitView:
-            return true
+            return handle
         case .sheet, .popover, .alert, .confirmationDialog, .contextMenu:
             if let base = childMap[handle]?.first {
-                return containsTopLevelNavigationChrome(handle: base, depth: depth + 1)
+                return topLevelNavigationChrome(base, depth: depth + 1)
             }
-            return false
+            return nil
         case .zStack, .group, .toolbar:
             for child in childMap[handle] ?? [] {
-                if containsTopLevelNavigationChrome(handle: child, depth: depth + 1) {
-                    return true
-                }
+                if let found = topLevelNavigationChrome(child, depth: depth + 1) { return found }
             }
-            return false
+            return nil
         case .vStack:
             let kids = childMap[handle] ?? []
             if kids.count == 1, let sole = kids.first {
-                return containsTopLevelNavigationChrome(handle: sole, depth: depth + 1)
+                return topLevelNavigationChrome(sole, depth: depth + 1)
             }
-            return false
+            return nil
         default:
-            return false
+            return nil
         }
     }
 
@@ -2364,9 +2373,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
         rootHandle = handle
         #if os(Linux) && canImport(CGTK4Adwaita)
         if isLiveDisplayActive {
-            if let handle, managesWindowChrome, liveWidgets[handle]?.kind == .navigationStack,
-               let hb = navStackHeaderBars[handle] {
-                tepui_header_bar_set_show_title_buttons(hb, 1, 1)
+            // It got its columns before it was known to be the window's.
+            if managesWindowChrome, let handle, let chrome = topLevelNavigationChrome(handle, depth: 0) {
+                if let hb = navStackHeaderBars[chrome] { tepui_header_bar_set_show_title_buttons(hb, 1, 1) }
+                if liveWidgets[chrome]?.kind == .navigationSplitView { setChildren(childMap[chrome] ?? [], of: chrome) }
             }
             lastRootHadNavigationChrome = rootContainsNavigationChrome() || rootHidesWindowToolbar()
             onRootChanged?(handle.flatMap { nativePointers[$0] })
@@ -5073,7 +5083,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private func colorRows(_ rows: [WidgetHandle]) {
         for (index, row) in rows.enumerated() {
             guard let look = liveWidgets[row]?.properties else { continue }
-            tepui_row_set_badge(nativePointers[row], look.badgeText.flatMap { $0.isEmpty ? nil : $0 }, Int32((look.padding?.trailing ?? 0).rounded()))
+            // A link's own, or its label's.
+            let label = liveWidgets[row]?.kind == .navigationLink ? childMap[row]?.first : nil
+            tepui_row_set_badge(nativePointers[row], (look.badgeText ?? label.flatMap { liveWidgets[$0]?.properties.badgeText }).flatMap { $0.isEmpty ? nil : $0 }, Int32((look.padding?.trailing ?? 0).rounded()))
             tepui_row_sync_movable(nativePointers[row], look.movableRow == nil ? 0 : 1, look.rowDrop == nil ? 0 : 1)
             let name = GTK4StyleRenderer.cssClass(for: row, inWindow: windowNumber)
             if look.listRowBackground != nil || look.listRowInsets != nil || look.separatorTintBelow != nil {
@@ -6217,6 +6229,29 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     /// The sections of a list are rows of it, which has no spacing of its own.
+    /// Sections get their children before they are in a list or a form, where these are rows.
+    private func giveSectionsRows(in parent: WidgetHandle) {
+        let sections = (childMap[parent] ?? []).filter { liveWidgets[$0]?.kind == .section }
+        for section in sections {
+            if tepui_list_box_unwrap(nativePointers[section]) == nil {
+                setChildren(childMap[section] ?? [], of: section)
+            } else {
+                styleRows(ofSection: section)
+            }
+        }
+        if liveWidgets[parent]?.kind == .list, let list = tepui_list_box_unwrap(nativePointers[parent]) {
+            setCSSClass("tepui-sectioned", !sections.isEmpty, on: list)
+        }
+    }
+
+    private func styleRows(ofSection section: WidgetHandle) {
+        guard let parent = parentMap[section], let ptr = nativePointers[section] else { return }
+        let list = tepui_list_box_unwrap(nativePointers[parent])
+        let isSidebar = list.map { tepui_widget_has_css_class_named($0, "navigation-sidebar") != 0 } ?? false
+        let isBoxed = list.map { tepui_widget_has_css_class_named($0, "boxed-list") != 0 } ?? true
+        tepui_section_style_rows(ptr, isSidebar ? 1 : isBoxed ? 2 : 0, selectableRows(ofSection: section).isEmpty ? 0 : 1)
+    }
+
     private func spaceSections(of list: WidgetHandle) {
         let spacing = liveWidgets[list]?.properties.listSectionSpacing ?? 0
         let sections = (childMap[list] ?? []).filter { liveWidgets[$0]?.kind == .section }
@@ -6298,6 +6333,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
         return false
     }
 
+    /// The bar of a toolbar that is in no other bar, such as that of a column with its own.
+    private func ownToolbarBar(under pane: WidgetHandle) -> UnsafeMutablePointer<GtkWidget>? {
+        guard let kind = liveWidgets[pane]?.kind, kind != .navigationSplitView, kind != .list, kind != .scrollView else { return nil }
+        if kind == .toolbar, hoistedToolbarHost[pane] == nil, let bar = toolbarTopBars[pane] { return bar }
+        return (childMap[pane] ?? []).lazy.compactMap { self.ownToolbarBar(under: $0) }.first
+    }
+
     private func updateSplitViewPaneHeaderVisibility(for splitHandle: WidgetHandle) {
         guard let splitPtr = nativePointers[splitHandle] else { return }
         let splitOwnsWindowChrome = managesWindowChrome && rootContainsNavigationChrome()
@@ -6312,6 +6354,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
             let hasHoisted = splitPaneHasHoistedTopItems(host: splitHandle, isSidebar: true)
             let show = !nested.sidebar && !hiddenByMod && (splitOwnsWindowChrome || !title.isEmpty || hasHoisted)
             tepui_widget_set_visible(sidebarHB, show ? 1 : 0)
+        } else if !detailOnly, !nested.sidebar, let bar = kids.first.flatMap(ownToolbarBar) {
+            tepui_header_bar_set_show_title_buttons(bar, splitOwnsWindowChrome ? 1 : 0, 0)
         }
 
         let detailRoot: WidgetHandle? = if detailOnly {
@@ -6329,6 +6373,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
             let hasHoisted = splitPaneHasHoistedTopItems(host: splitHandle, isSidebar: false)
             let show = !nested.detail && !hiddenByMod && (splitOwnsWindowChrome || !title.isEmpty || hasHoisted)
             tepui_widget_set_visible(contentHB, show ? 1 : 0)
+        } else if !nested.detail, let bar = detailRoot.flatMap(ownToolbarBar) {
+            tepui_header_bar_set_show_title_buttons(bar, splitOwnsWindowChrome && detailOnly ? 1 : 0, splitOwnsWindowChrome ? 1 : 0)
         }
     }
 
@@ -7298,6 +7344,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     tepui_widget_remove_css_class(ptr, "tepui-size-\(size.rawValue)")
                 }
             }
+            // To another page: not a row that is only chosen.
+            setCSSClass("tepui-leads-on", descriptor.kind == .navigationLink && props.isSelected == nil, on: ptr)
             if props.buttonStyleName == "plain" {
                 tepui_widget_add_css_class(ptr, "tepui-btn-plain")
             } else {
@@ -7700,6 +7748,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             tepui_list_box_set_selection_mode(ptr, listSelectionMode(handle))
             spaceRows(of: handle)
             spaceSections(of: handle)
+            giveSectionsRows(in: handle)
         case .form:
             if let box = tepui_form_get_box(ptr) { tepui_box_set_spacing(box, Int32(props.listSectionSpacing ?? 18)) }
         case .vStack, .hStack:
@@ -8200,6 +8249,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_widget_remove_css_class(listPtr, "boxed-list")
                 tepui_widget_add_css_class(listPtr, "navigation-sidebar")
                 tepui_widget_set_align(listPtr, -1, 0)
+                giveSectionsRows(in: root)
             }
             return
         }

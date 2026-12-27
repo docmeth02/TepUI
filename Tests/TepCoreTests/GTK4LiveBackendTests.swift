@@ -4044,14 +4044,21 @@ struct GTK4LiveBackendTests {
     @Test("GTK4: a sheet has the size its content asks for", arguments: [
         (AutomaticPresentationSizing() as any PresentationSizing & Sendable, 560...560), (FormPresentationSizing(), 560...560), (PagePresentationSizing(), 760...760), (FittedPresentationSizing(), 20...150),
     ])
-    func sheetSizes(sizing: any PresentationSizing & Sendable, heights: ClosedRange<Int>) throws {
+    func sheetSizes(sizing: any PresentationSizing & Sendable, heights: ClosedRange<Int>) async throws {
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
         guard backend.isLiveDisplayActive else { return }
         let reconciler = Reconciler(backend: backend)
         defer { reconciler.unmount() }
         reconciler.mount(Text("A").sheet(isPresented: .constant(true)) { VStack { Text("D") }.presentationSizing(sizing) })
         let sheet = try #require(backend.liveWidgets.first { $0.value.kind == .sheet }?.key)
-        #expect(heights.contains(backend.livePresentedDialogHeight(of: sheet)))
+        await backend.withLiveTestWindow(width: 1000, height: 900, hostsDialogs: true) {
+            for _ in 0..<500 where backend.liveDialogWidth(of: sheet) == 0 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try? await Task.sleep(for: .milliseconds(5))
+            }
+            let height = backend.livePresentedDialogHeight(of: sheet)
+            #expect(backend.liveDialogWidth(of: sheet) > 0 && heights.contains(height), "\(height)")
+        }
     }
 
     @Test("GTK4: a full-screen cover is as large as its window lets it be, and only the app closes it", arguments: [true, false])

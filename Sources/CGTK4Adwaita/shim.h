@@ -1951,33 +1951,37 @@ static inline gboolean tepui_extends_selection(void) {
 }
 
 /// The list box inside a section, for rows that can be selected. `tepui_list_box_*` find it by the section.
-static inline GtkWidget *tepui_row_find_switch(GtkWidget *w) {
-    if (!w || GTK_IS_SWITCH(w)) return w;
+static inline GtkWidget *tepui_row_find_control(GtkWidget *w) {
+    if (!w || GTK_IS_SWITCH(w) || GTK_IS_DROP_DOWN(w)) return w;
     for (GtkWidget *child = gtk_widget_get_first_child(w); child; child = gtk_widget_get_next_sibling(child)) {
-        GtkWidget *found = tepui_row_find_switch(child);
+        GtkWidget *found = tepui_row_find_control(child);
         if (found) return found;
     }
     return NULL;
 }
 
-static inline void tepui_form_row_on_activated(GtkListBox *box, GtkListBoxRow *row, gpointer data) {
-    GtkWidget *found = tepui_row_find_switch(gtk_list_box_row_get_child(row));
+static inline void tepui_section_on_row_activated(GtkListBox *box, GtkListBoxRow *row, gpointer data) {
+    GtkWidget *found = tepui_row_find_control(gtk_list_box_row_get_child(row));
     if (found) gtk_widget_activate(found);
 }
 
-/// Makes the rows of a section those of a form: a boxed list. A click on a row with a switch changes it.
-static inline void tepui_section_box_rows(GtkWidget *section) {
+/// How the rows of a section look: 0 plain, 1 as in a sidebar, 2 as a boxed list.
+/// Where rows can't be selected, a click on one changes its switch or opens its menu.
+static inline void tepui_section_style_rows(GtkWidget *section, int style, gboolean selectable) {
     GtkWidget *rows = tepui_list_box_unwrap(section);
     if (!rows) return;
-    if (!gtk_widget_has_css_class(rows, "tepui-form-rows")) {
-        gtk_widget_remove_css_class(rows, "navigation-sidebar");
-        gtk_widget_add_css_class(rows, "boxed-list");
-        gtk_widget_add_css_class(rows, "tepui-form-rows");
+    if (style == 1) gtk_widget_add_css_class(rows, "navigation-sidebar");
+    else gtk_widget_remove_css_class(rows, "navigation-sidebar");
+    if (style == 2) gtk_widget_add_css_class(rows, "boxed-list");
+    else gtk_widget_remove_css_class(rows, "boxed-list");
+    if (selectable) return;
+    if (!g_object_get_data(G_OBJECT(rows), "tepui-activates")) {
+        g_object_set_data(G_OBJECT(rows), "tepui-activates", rows);
         gtk_list_box_set_selection_mode(GTK_LIST_BOX(rows), GTK_SELECTION_NONE);
-        g_signal_connect(rows, "row-activated", G_CALLBACK(tepui_form_row_on_activated), NULL);
+        g_signal_connect(rows, "row-activated", G_CALLBACK(tepui_section_on_row_activated), NULL);
     }
     for (GtkWidget *row = gtk_widget_get_first_child(rows); row; row = gtk_widget_get_next_sibling(row)) {
-        if (GTK_IS_LIST_BOX_ROW(row)) gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), tepui_row_find_switch(row) != NULL);
+        if (GTK_IS_LIST_BOX_ROW(row)) gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), tepui_row_find_control(row) != NULL);
     }
 }
 
@@ -3781,6 +3785,8 @@ static inline void tepui_row_drop_badge(GtkWidget *row, gpointer data) {
 static inline void tepui_row_set_badge(GtkWidget *child, const char *text, int margin) {
     GtkWidget *row = child ? gtk_widget_get_parent(child) : NULL;
     if (!row || !GTK_IS_LIST_BOX_ROW(row)) return;
+    // A button fills its row, also under the badge.
+    if (GTK_IS_BUTTON(child) && gtk_button_get_child(GTK_BUTTON(child))) child = gtk_button_get_child(GTK_BUTTON(child));
     GtkWidget *badge = (GtkWidget *)g_object_get_data(G_OBJECT(row), "tepui-badge");
     if (!text) {
         if (!badge) return;
@@ -4050,10 +4056,24 @@ static inline gboolean tepui_widget_has_realized_root(GtkWidget *w) {
     return (gtk_widget_get_root(w) != NULL && gtk_widget_get_realized(w)) ? TRUE : FALSE;
 }
 
+static void tepui_adw_dialog_on_parent_map(GtkWidget *parent, gpointer data) {
+    g_signal_handlers_disconnect_by_func(parent, (gpointer)tepui_adw_dialog_on_parent_map, data);
+    GtkWidget *dialog = (GtkWidget *)g_object_steal_data(G_OBJECT(parent), "tepui-waiting-dialog");
+    if (!dialog) return;
+    if (g_object_steal_data(G_OBJECT(dialog), "tepui-waits")) adw_dialog_present(ADW_DIALOG(dialog), parent);
+    g_object_unref(dialog);
+}
+
 static inline void tepui_adw_dialog_present(GtkWidget *dialog, GtkWidget *parent) {
     if (!dialog) return;
-    GtkRoot *root = parent ? gtk_widget_get_root(parent) : NULL;
-    adw_dialog_present(ADW_DIALOG(dialog), root ? parent : NULL);
+    if (parent && !gtk_widget_get_root(parent)) {
+        // What is presented from the start waits for its window.
+        g_object_set_data_full(G_OBJECT(parent), "tepui-waiting-dialog", g_object_ref_sink(dialog), g_object_unref);
+        g_object_set_data(G_OBJECT(dialog), "tepui-waits", dialog);
+        g_signal_connect(parent, "map", G_CALLBACK(tepui_adw_dialog_on_parent_map), NULL);
+        return;
+    }
+    adw_dialog_present(ADW_DIALOG(dialog), parent);
 }
 
 static inline void tepui_adw_dialog_clear_focus(GtkWidget *dialog) {
@@ -4105,6 +4125,7 @@ static inline void tepui_adw_dialog_wait_for_open(GtkWidget *dialog) {
 
 static inline void tepui_adw_dialog_force_close(GtkWidget *dialog) {
     if (!dialog) return;
+    if (g_object_steal_data(G_OBJECT(dialog), "tepui-waits")) return;
     g_object_ref(G_OBJECT(dialog));
     tepui_adw_dialog_wait_for_open(dialog);
     tepui_adw_dialog_clear_focus(dialog);
