@@ -414,6 +414,10 @@ If either rule is broken, the C-ABI entry points return NULL (or 0 for session c
 - **Transient "permission denied" on first build.** A clean build can fail once with `failed file status check: could not access path ...\.build\out\v5\units\...: permission denied`. This is a file-locking race in the index store between parallel compile jobs, sometimes made worse by antivirus scanning. Re-run the build. If it recurs, exclude the scratch path from real-time scanning.
 - **`wchar_t` warning noise.** Swift 6.4.x on Windows prints `reference to type 'wchar_t' broken by a context change` warnings for `WinSDK`. They come from the toolchain and can be ignored.
 
+### After an update of TepUI
+
+If the app builds but stops at launch with a missing symbol, SwiftPM has kept an old build of a module. Run `swift package clean` and build again.
+
 ---
 
 ## 6. Recommended Migration Path for Existing SwiftUI Apps
