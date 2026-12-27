@@ -1823,7 +1823,10 @@ def screens_of_the_second_half():
     expect("a field goes on when its first letter brings a list", "row 1 for abc")
     touch(find("Letters"))
     time.sleep(1)
-    shell("input text a1b2c")
+    # One by one: when the app changes a text, Compose connects the keyboard anew, and Android drops keys that come
+    # in those milliseconds. Nobody types that fast.
+    for letter in "a1b2c":
+        shell(f"input text {letter}")
     expect("what the app makes of a text goes first", "kept ABC")
     if "mInputShown=true" in shell("dumpsys input_method"):
         back()
