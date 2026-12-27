@@ -2885,6 +2885,53 @@ public func tepui_demo_create_winui_layoutlabels_session() -> UInt64 {
     } ?? 0
 }
 
+/// Puts its view in the middle of its box, or in the middle of the last third if the view fits there.
+private struct TepNoteLayout: Layout {
+    var triesTheLastThird = false
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let note = subviews.first else { return }
+        let whole = ProposedViewSize(width: bounds.width, height: nil), third = ProposedViewSize(width: bounds.width / 3, height: nil)
+        let height = note.sizeThatFits(whole).height
+        if triesTheLastThird, note.sizeThatFits(third).height <= height {
+            note.place(at: CGPoint(x: bounds.minX + bounds.width * 5 / 6, y: bounds.minY + 10), anchor: .top, proposal: third)
+        } else {
+            note.place(at: CGPoint(x: bounds.midX, y: bounds.minY + 10), anchor: .top, proposal: whole)
+        }
+    }
+}
+
+/// Views narrower than what a custom `Layout` proposes them, placed by the middle of their top (`layout.place-anchor`).
+public struct TepLayoutPlaceDemoView: View {
+    @State private var changes = 0
+
+    public init() {}
+
+    public var body: some View {
+        VStack(spacing: 12) {
+            Button("Change the notes") { changes += 1 }
+            TepNoteLayout() { Text("Middle \(changes)") }
+                .frame(width: 600, height: 60).background(.teal)
+            TepNoteLayout(triesTheLastThird: true) { Text("Third \(changes)") }
+                .frame(width: 600, height: 60).background(.teal)
+            TepNoteLayout(triesTheLastThird: true) { Text("This note is too long for a third of its box \(changes)") }
+                .frame(width: 600, height: 60).background(.teal)
+        }
+        .padding(12)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_layoutplace_session")
+public func tepui_demo_create_winui_layoutplace_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepLayoutPlaceDemoView() }
+    } ?? 0
+}
+
 /// The same views for three boxes: one with room for the first view, one for the second, one for neither (`layout.fits-height`).
 public struct TepFitsHeightDemoView: View {
     @State private var isFirstHigh = false
