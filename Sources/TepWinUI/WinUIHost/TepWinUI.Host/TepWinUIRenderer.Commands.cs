@@ -102,6 +102,7 @@ public sealed partial class TepWinUIRenderer
         {
             if (node.CommandMenuRole == "bar" && node.Children is { } children)
             {
+                if (_elements.TryGetValue(node.Handle, out var host) && host is Grid grid && grid.Children.OfType<MenuBar>().FirstOrDefault() is { } bar) SetAccessLetters(bar);
                 foreach (var child in children)
                 {
                     if (_elements.TryGetValue(child, out var el) && el is FrameworkElement fe && el is not MenuBarItem)
@@ -118,6 +119,43 @@ public sealed partial class TepWinUIRenderer
             // Not Clear(): MenuBarItem tells the menu that it opens only of single items, which would keep the old ones.
             while (menu.Items.Count > 0) menu.Items.RemoveAt(menu.Items.Count - 1);
             AddMenuItems(menu.Items, node.SafeChildren, depth: 0);
+            SetAccessLetters(menu.Items);
+        }
+    }
+
+    /// <summary>Alt and a letter open a menu; a letter in an open menu runs an item. An app's shortcuts with Alt keep theirs.</summary>
+    private void SetAccessLetters(MenuBar bar)
+    {
+        var taken = _store.Nodes.Values.Where(n => n.AcceleratorModifiers is ["Menu"] && n.AcceleratorKey is { Length: > 0 }).Select(n => n.AcceleratorKey![0]);
+        var letters = AccessLetters.For(bar.Items.Select(i => i.Title ?? string.Empty).ToList(), taken);
+        for (var i = 0; i < letters.Count; i++)
+        {
+            if (bar.Items[i].AccessKey != (letters[i] ?? string.Empty)) bar.Items[i].AccessKey = letters[i] ?? string.Empty;
+        }
+    }
+
+    private static void SetAccessLetters(IList<MenuFlyoutItemBase> items)
+    {
+        var letters = AccessLetters.For(items.Select(i => i switch { MenuFlyoutItem item => item.Text, MenuFlyoutSubItem menu => menu.Text, _ => string.Empty }).ToList());
+        for (var i = 0; i < letters.Count; i++)
+        {
+            items[i].AccessKey = letters[i] ?? string.Empty;
+            if (items[i] is MenuFlyoutSubItem menu) SetAccessLetters(menu.Items);
+        }
+    }
+
+    /// <summary>
+    /// A menu opened by its letter has the focus on its first item. WinUI can leave it on the pop-up, and then the
+    /// letters of the items do nothing.
+    /// </summary>
+    private static void FocusFirstItem(MenuBarItem menu)
+    {
+        if (menu.Items.FirstOrDefault(i => i is (MenuFlyoutItem or MenuFlyoutSubItem) && i.IsEnabled) is not { } first) return;
+        first.Loaded += OnLoaded;
+        void OnLoaded(object sender, RoutedEventArgs e)
+        {
+            first.Loaded -= OnLoaded;
+            first.Focus(FocusState.Keyboard);
         }
     }
 

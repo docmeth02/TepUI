@@ -1534,6 +1534,25 @@ public static class Scenarios
             opener?.Collapse();
             await Task.Delay(200);
         }
+
+        // commands.access-letters: Alt, a menu's letter and an item's letter run the item, also inside a submenu.
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.Menu);
+        await Task.Delay(300);
+        await ctx.CaptureAsync("commands-letters");
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.T);
+        await Task.Delay(500);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.R);
+        await Task.Delay(500);
+        ctx.Expect(ctx.TextBlockWith("Last command: Run Tool") is not null, "commands.access-letters: Alt, T, R should run Tools ▸ Run Tool");
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.Menu);
+        await Task.Delay(300);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.T);
+        await Task.Delay(500);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.M);
+        await Task.Delay(500);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.D);
+        await Task.Delay(500);
+        ctx.Expect(ctx.TextBlockWith("Last command: Deep Tool") is not null, "commands.access-letters: Alt, T, M, D should run Tools ▸ More ▸ Deep Tool");
         await ctx.CaptureAsync("commands");
     }
 
