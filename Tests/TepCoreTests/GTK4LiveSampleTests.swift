@@ -314,4 +314,28 @@ extension GTK4LiveBackendTests {
         #expect(backend.liveSelectedRow(of: list) == nil)
     }
 }
+
+extension GTK4LiveBackendTests {
+    @Test("ViewThatFits doesn't count its padding as room, in the size that GTK gives it", arguments: [132, 124])
+    func liveFitsInPadding(width: Int) async {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(VStack {
+            ViewThatFits(in: .horizontal) {
+                Text("Long").frame(width: 100)
+                Text("Short")
+            }
+            .padding(.horizontal, 16)
+        }.frame(width: CGFloat(width)))
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 400, height: 200) {
+            for _ in 0..<20 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            #expect(backend.liveWidgets.values.compactMap(\.properties.text) == [width == 132 ? "Long" : "Short"])
+        }
+    }
+}
 #endif

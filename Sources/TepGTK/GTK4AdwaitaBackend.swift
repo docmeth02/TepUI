@@ -7273,6 +7273,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             if descriptor.properties.gestureKind == "geometry" {
                 return tepui_geometry_clamp_new()
             }
+            if descriptor.properties.gestureKind == "proposal" { return tepui_proposal_new() }
             let spacing = Int32(descriptor.properties.spacing ?? (descriptor.properties.windowTabs == nil ? 8 : 0))
             return tepui_stack_box_new(GTK_ORIENTATION_VERTICAL, spacing)
         case .form:
@@ -7692,6 +7693,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_color_dialog_button_set_rgba(btn, c.red, c.green, c.blue, c.opacity)
                 syncingColorPickerHandles.remove(handle)
             }
+        case .group where props.gestureKind == "proposal":
+            tepui_proposal_set_gives_way(ptr, props.doubleValue == 1 ? 1 : 0)
         case .navigationSplitView:
             guard isNarrow else { break }
             showColumns(ofSplitView: handle)

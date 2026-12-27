@@ -10496,8 +10496,42 @@ static inline gboolean tepui_is_geometry_clamp(GtkWidget *w) {
     return w && strcmp(G_OBJECT_TYPE_NAME(w), "TepuiGeometryClamp") == 0;
 }
 
+static GtkSizeRequestMode tepui_proposal_mode(GtkWidget *w) {
+    (void)w;
+    return GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH;
+}
+
+static void tepui_proposal_measure(GtkWidget *w, GtkOrientation orientation, int for_size, int *minimum, int *natural, int *minimum_baseline, int *natural_baseline) {
+    GtkWidget *box = adw_bin_get_child(ADW_BIN(w));
+    int width = 0;
+    if (orientation == GTK_ORIENTATION_VERTICAL && for_size >= 0) gtk_widget_measure(box, GTK_ORIENTATION_HORIZONTAL, -1, &width, NULL, NULL, NULL);
+    gtk_widget_measure(box, orientation, for_size < 0 ? -1 : MAX(for_size, width), minimum, natural, minimum_baseline, natural_baseline);
+    if (orientation == GTK_ORIENTATION_HORIZONTAL && g_object_get_data(G_OBJECT(w), "tepui-gives-way")) *minimum = 0;
+}
+
+static void tepui_proposal_allocate(GtkWidget *w, int width, int height, int baseline) {
+    GtkWidget *box = adw_bin_get_child(ADW_BIN(w));
+    int least = 0;
+    gtk_widget_measure(box, GTK_ORIENTATION_HORIZONTAL, -1, &least, NULL, NULL, NULL);
+    gtk_widget_allocate(box, MAX(width, least), height, baseline, NULL);
+}
+
+/// Around the view that a ViewThatFits chose: it can be made narrower than that, which then has another one chosen.
+static inline GtkWidget *tepui_proposal_new(void) {
+    GtkWidget *bin = GTK_WIDGET(g_object_new(tepui_stack_type(ADW_TYPE_BIN, "TepuiProposal"), NULL));
+    adw_bin_set_child(ADW_BIN(bin), tepui_stack_box_new(GTK_ORIENTATION_VERTICAL, 0));
+    gtk_widget_set_layout_manager(bin, gtk_custom_layout_new(tepui_proposal_mode, tepui_proposal_measure, tepui_proposal_allocate));
+    return bin;
+}
+
+static inline void tepui_proposal_set_gives_way(GtkWidget *w, gboolean gives_way) {
+    if ((g_object_get_data(G_OBJECT(w), "tepui-gives-way") != NULL) == gives_way) return;
+    g_object_set_data(G_OBJECT(w), "tepui-gives-way", GINT_TO_POINTER(gives_way));
+    gtk_widget_queue_resize(w);
+}
+
 static inline GtkWidget *tepui_geometry_clamp_get_box(GtkWidget *w) {
-    return tepui_is_geometry_clamp(w) ? adw_bin_get_child(ADW_BIN(w)) : NULL;
+    return tepui_is_geometry_clamp(w) || (w && strcmp(G_OBJECT_TYPE_NAME(w), "TepuiProposal") == 0) ? adw_bin_get_child(ADW_BIN(w)) : NULL;
 }
 
 static inline void tepui_geometry_clamp_set_max_width(GtkWidget *w, int max_width) {
