@@ -80,7 +80,9 @@ struct FrameRoomTests {
             takesFirst(width, 100) { HStack(spacing: 5) { box; Columns { box; box }.padding(.horizontal, 10) } }
         }
         #expect(isInStack(215) && !isInStack(213))
-        // It answers for the frame it is in, and a least width counts.
+        // It answers for the frame it is in, and the frame's limits count.
+        #expect(takesFirst(100, 50) { Columns { box; box }.frame(maxWidth: 90) } && !takesFirst(100, 50) { Columns { box; box }.frame(maxWidth: 110) })
+        #expect(takesFirst(100, 30, .vertical) { Columns { box; box }.frame(maxHeight: 25) })
         #expect(takesFirst(100, 50) { Columns { box; box }.frame(width: 90) } && !takesFirst(140, 50) { Columns { box; box }.frame(minWidth: 150) })
         // One that fills whatever it is offered says what it needs when it isn't offered any.
         let seen = Seen()

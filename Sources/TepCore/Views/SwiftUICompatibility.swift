@@ -775,9 +775,10 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
             containerFrame.height = Double(fittedSize.height)
         }
         if !idealAxes.isEmpty {
-            // The size of the layout is its answer, not that of the widest view in it.
-            containerFrame.width = containerFrame.width ?? max(Double(fittedSize.width), containerFrame.minWidth ?? 0)
-            containerFrame.height = containerFrame.height ?? max(Double(fittedSize.height), containerFrame.minHeight ?? 0)
+            // The size of the layout is its answer within its frame's limits, not that of the widest view in it.
+            let limits = modifiers.frame
+            containerFrame.width = limits?.width ?? max(min(Double(fittedSize.width), limits?.maxWidth ?? .infinity), limits?.minWidth ?? 0)
+            containerFrame.height = limits?.height ?? max(min(Double(fittedSize.height), limits?.maxHeight ?? .infinity), limits?.minHeight ?? 0)
         }
         containerProps.frame = containerFrame
         modifiers.applying(to: &containerProps, environment: environment)
