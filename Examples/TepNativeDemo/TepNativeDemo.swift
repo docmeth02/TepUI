@@ -2853,6 +2853,19 @@ public struct TepFitsButtonsDemoView: View {
             HStack(alignment: .top, spacing: 20) {
                 pair("Wide", width: 340)
                 pair("Narrow", width: 180)
+                VStack {
+                    ForEach([132, 124], id: \.self) { width in
+                        VStack {
+                            ViewThatFits(in: .horizontal) {
+                                Text("Long in \(width)").frame(width: 100)
+                                Text("Short in \(width)")
+                            }
+                            .padding(.horizontal, 16)
+                        }
+                        .frame(width: CGFloat(width))
+                        .background(Color.gray.opacity(0.2))
+                    }
+                }
             }
         }
         .padding(12)

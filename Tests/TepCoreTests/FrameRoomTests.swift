@@ -61,6 +61,24 @@ struct FrameRoomTests {
         }
     }
 
+    /// The padding is taken off once: inside of the frame it takes room, outside of it none. What the host reports doesn't count.
+    @Test("ViewThatFits with a frame and padding", arguments: [Axis.Set.horizontal, .vertical])
+    func fitsWithAFrameAndPadding(axes: Axis.Set) {
+        func shown(_ side: CGFloat, isPaddingInside: Bool) -> [String] {
+            let fits = ViewThatFits(in: axes) { Text("large").frame(width: 100, height: 100); Text("small") }
+            let backend = MockBackend(autoFlush: true)
+            let reconciler = Reconciler(backend: backend)
+            reconciler.mount(isPaddingInside ? AnyView(fits.padding(16).frame(width: side, height: side)) : AnyView(fits.frame(width: side, height: side).padding(16)))
+            for wrapper in backend.widgets.values where wrapper.descriptor.properties.gestureKind == "proposal" {
+                backend.layOut(wrapper.handle, size: CGSize(width: 40, height: 40))
+            }
+            reconciler.flushIfNeeded()
+            return backend.widgets.values.compactMap(\.descriptor.properties.text)
+        }
+        #expect(shown(132, isPaddingInside: true) == ["large"] && shown(130, isPaddingInside: true) == ["small"])
+        #expect(shown(100, isPaddingInside: false) == ["large"] && shown(98, isPaddingInside: false) == ["small"])
+    }
+
     @Test("ViewThatFits asks a custom layout for its ideal size")
     func layoutChoice() {
         let box = Text("x").frame(width: 60, height: 40)

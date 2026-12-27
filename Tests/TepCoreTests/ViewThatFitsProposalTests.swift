@@ -36,6 +36,24 @@ struct ViewThatFitsProposalTests {
         #expect(!showsScrollView())
     }
 
+    @Test("Its own padding is no room for its views", arguments: [Axis.Set.horizontal, .vertical], [false, true])
+    func leavesOutItsPadding(axes: Axis.Set, isStretched: Bool) throws {
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        let fits = ViewThatFits(in: axes) {
+            Text("large").frame(width: 100, height: 100)
+            Text("small").frame(width: 50, height: 50)
+        }.padding(16)
+        reconciler.mount(isStretched ? AnyView(fits.frame(maxWidth: .infinity, maxHeight: .infinity)) : AnyView(fits))
+        let wrapper = try #require(backend.widgets.values.first { $0.descriptor.properties.gestureKind == "proposal" })
+        func shows(_ text: String) -> Bool { backend.widgets.values.contains { $0.descriptor.properties.text == text } }
+        for (side, shown) in [(132.0, "large"), (130, "small"), (140, "large")] {
+            backend.layOut(wrapper.handle, size: CGSize(width: side, height: side))
+            reconciler.flushIfNeeded()
+            #expect(shows(shown), "\(side)")
+        }
+    }
+
     @Test("What a menu opens doesn't count for its width, however many entries it has", arguments: [true, false])
     func countsOnlyAMenusLabel(isLabelView: Bool) throws {
         struct Bar: View {
