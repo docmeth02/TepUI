@@ -279,7 +279,7 @@ internal fun findDismissableModalHandle(store: TepStore): Long? {
     fun dfs(handle: Long) {
         if (!visited.add(handle)) return
         val node = store.nodes[handle] ?: return
-        if (node.isPresented && node.kind in setOf("alert", "confirmationDialog", "popover", "sheet")) {
+        if (node.isPresented && node.kind in setOf("alert", "confirmationDialog", "popover", "sheet") && handle !in store.windowCovers) {
             found = handle
         }
         node.children.forEach(::dfs)

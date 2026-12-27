@@ -385,8 +385,14 @@ class TepStore {
     /** The split views, and views in them, with `.toolbar(removing: .sidebarToggle)`. */
     internal val sidebarToggleRemovers = mutableStateMapOf<Long, Unit>()
 
-    private fun noteBars(handle: Long, payload: JSONObject) {
-        for ((name, views) in listOf("hidesWindowToolbar" to menuBarHiders, "removesSidebarToggle" to sidebarToggleRemovers)) {
+    /** The sheets that fill their window and that only the app closes (`.fullScreenCover`). */
+    internal val windowCovers = mutableStateMapOf<Long, Unit>()
+
+    private fun noteFlags(handle: Long, payload: JSONObject) {
+        val flags = listOf(
+            "hidesWindowToolbar" to menuBarHiders, "removesSidebarToggle" to sidebarToggleRemovers, "coversWindow" to windowCovers,
+        )
+        for ((name, views) in flags) {
             if (payload.optBoolean(name)) views[handle] = Unit else views.remove(handle)
         }
     }
@@ -488,14 +494,14 @@ class TepStore {
                     val handle = item.getLong("handle")
                     val payload = item.getJSONObject("widget")
                     nodes[handle] = parseWidget(handle, payload, existingChildren = emptyList())
-                    noteBars(handle, payload)
+                    noteFlags(handle, payload)
                     lastBatchAnimationName?.let { createdWith[handle] = it }
                 }
                 "update" -> {
                     val handle = item.getLong("handle")
                     val payload = item.getJSONObject("widget")
                     val previous = nodes[handle]
-                    noteBars(handle, payload)
+                    noteFlags(handle, payload)
                     val next = parseWidget(handle, payload, existingChildren = previous?.children ?: emptyList())
                     nodes[handle] = next.copy(
                         scrollRequest = previous?.scrollRequest,
@@ -508,6 +514,7 @@ class TepStore {
                     nodes.remove(handle)
                     menuBarHiders.remove(handle)
                     sidebarToggleRemovers.remove(handle)
+                    windowCovers.remove(handle)
                     keptStates.remove(handle)
                     createdWith.remove(handle)
                 }

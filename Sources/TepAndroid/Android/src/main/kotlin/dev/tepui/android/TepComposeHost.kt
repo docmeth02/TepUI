@@ -262,6 +262,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.graphics.luminance
+import androidx.core.view.WindowCompat
+import android.view.WindowManager
+import android.view.ViewGroup
+import androidx.compose.ui.window.DialogWindowProvider
 import java.lang.ref.WeakReference
 import java.text.DateFormat
 import java.util.Calendar
@@ -447,11 +452,6 @@ fun TepComposeHost(
             LocalTepTextInputFocused provides textInputFocused,
             LocalTepOpenSheets provides openSheets,
         ) {
-            val rootNode = root?.let { store.nodes[it] }
-            val rootHandlesSystemChrome = rootNode?.kind in setOf(
-                "navigationStack", "tabView", "navigationSplitView", "toolbar",
-            )
-            val applyRootSafeInsets = rootNode != null && !rootHandlesSystemChrome && rootNode.ignoredSafeEdges != ALL_EDGES
             Surface(
                 modifier = Modifier
                     .fillMaxSize()
@@ -459,19 +459,47 @@ fun TepComposeHost(
                     .onPreviewKeyEvent(onKey)
                     .tepDragEnds(store, bridge),
             ) {
-                if (root != null) {
-                    // The surface clips, so what ignores the safe area has to be able to leave it in there.
-                    Box(
-                        modifier = if (applyRootSafeInsets) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier,
-                        propagateMinConstraints = true,
-                    ) {
-                        TepRenderNode(handle = root, store = store, bridge = bridge)
-                    }
-                }
+                if (root != null) TepWindowContent(root, store, bridge)
                 openSheets.keys.sorted().forEach { sheet -> key(sheet) { openSheets[sheet]?.invoke() } }
             }
         }
     }
+    }
+}
+
+/** The dialog around this is as large as the screen: the system's bars are over it, as they are over the app's window. */
+@Composable
+private fun TepDialogBehindSystemBars() {
+    val view = LocalView.current
+    val hasDarkIcons = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    SideEffect {
+        val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+        window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+        window.setDimAmount(0f)
+        @Suppress("DEPRECATION")
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = hasDarkIcons
+            isAppearanceLightNavigationBars = hasDarkIcons
+        }
+    }
+}
+
+/** A view that fills a window: beside the system's bars, unless it makes room for them itself. */
+@Composable
+private fun TepWindowContent(handle: Long, store: TepStore, bridge: TepEventBridge) {
+    val node = store.nodes[handle]
+    val handlesSystemChrome = node?.kind in setOf("navigationStack", "tabView", "navigationSplitView", "toolbar")
+    val hasInsets = node != null && !handlesSystemChrome && node.ignoredSafeEdges != ALL_EDGES
+    // The surface around it clips, so what ignores the safe area has to be able to leave it in here.
+    Box(
+        modifier = if (hasInsets) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier,
+        propagateMinConstraints = true,
+    ) {
+        TepRenderNode(handle, store, bridge)
     }
 }
 
@@ -3000,7 +3028,22 @@ internal fun TepRenderNode(
                 if (baseChild != null) {
                     TepRenderNode(baseChild, store, bridge)
                 }
-                if (node.isPresented && sheetChild != null) {
+                if (node.isPresented && sheetChild != null && store.windowCovers.containsKey(handle)) {
+                    Dialog(
+                        onDismissRequest = {},
+                        properties = DialogProperties(
+                            dismissOnBackPress = false,
+                            dismissOnClickOutside = false,
+                            usePlatformDefaultWidth = false,
+                            decorFitsSystemWindows = false,
+                        ),
+                    ) {
+                        TepDialogBehindSystemBars()
+                        Surface(modifier = Modifier.fillMaxSize().testTag("tepui.sheet").imePadding()) {
+                            CompositionLocalProvider(LocalTepOpenSheets provides null) { TepWindowContent(sheetChild, store, bridge) }
+                        }
+                    }
+                } else if (node.isPresented && sheetChild != null) {
                     val detents = tepFind(sheetChild, store) { it.detentFractions.isNotEmpty() || it.detentHeights.isNotEmpty() }
                     val isLocked = tepFind(sheetChild, store) { it.interactiveDismissDisabled } != null
                     val sheetColor = tepFind(sheetChild, store) { it.sheetBackground != null }?.sheetBackground?.resolve(colorScheme)

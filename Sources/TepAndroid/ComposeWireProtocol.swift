@@ -261,6 +261,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let tabBadges: [String]?
     public let selectedIndex: Int?
     public let isPresented: Bool?
+    public let coversWindow: Bool?
     public let alertTitle: String?
     public let alertMessage: String?
     public let searchText: String?
@@ -563,6 +564,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.tabBadges = p.tabBadges
         self.selectedIndex = p.selectedIndex
         self.isPresented = p.isPresented
+        self.coversWindow = p.coversWindow
         self.alertTitle = p.alertTitle
         self.alertMessage = p.alertMessage
         self.searchText = p.searchText

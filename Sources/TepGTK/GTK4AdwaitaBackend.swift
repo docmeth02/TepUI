@@ -2955,9 +2955,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     #if os(Linux) && canImport(CGTK4Adwaita)
     /// Shows the root widget in a window while `body` runs, for tests that need layout.
-    public func withLiveTestWindow(width: Int32, height: Int32, _ body: () async -> Void) async {
+    public func withLiveTestWindow(width: Int32, height: Int32, hostsDialogs: Bool = false, _ body: () async -> Void) async {
         guard isLiveDisplayActive, let root = currentRoot, let ptr = nativePointers[root],
-              let window = tepui_test_window_present(ptr, width, height) else { return }
+              let window = tepui_test_window_present(ptr, width, height, hostsDialogs ? 1 : 0) else { return }
         // On a busy machine the mouse would else come before the window is on the screen.
         for _ in 0..<500 where tepui_test_frame_count(ptr) < 2 {
             GTK4MainQueueBridge.iteratePendingMainLoopEvents()
@@ -3094,6 +3094,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
     public func liveTruncation(of handle: WidgetHandle) -> Int { Int(tepui_label_get_truncation(nativePointers[handle])) }
 
     public func livePresentedDialogHeight(of handle: WidgetHandle) -> Int { Int(tepui_adw_dialog_get_height(presentedDialogs[handle])) }
+
+    public func liveDialogWidth(of handle: WidgetHandle) -> Int { Int(tepui_adw_dialog_shown_width(presentedDialogs[handle])) }
+
+    public func liveDialogHasCloseButton(of handle: WidgetHandle) -> Bool {
+        presentedDialogs[handle].map { tepui_has_window_controls($0) != 0 } ?? false
+    }
 
     public func liveDialogCanClose(of handle: WidgetHandle) -> Bool { tepui_adw_dialog_can_close(presentedDialogs[handle]) != 0 }
 
@@ -5002,10 +5008,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
         "frameResize": "nwse-resize", "zoomIn": "zoom-in", "zoomOut": "zoom-out", "rectSelection": "crosshair",
     ]
 
-    /// `.interactiveDismissDisabled`: whether Escape and the close button close a sheet.
+    /// Whether Escape and the close button close a sheet: not with `.interactiveDismissDisabled`, nor a `.fullScreenCover`.
     private func syncSheetClosing(for sheet: WidgetHandle) {
         guard let dialog = presentedDialogs[sheet], let content = childMap[sheet]?.dropFirst().first else { return }
-        let isLocked = properties(inside: content) { $0.interactiveDismissDisabled == true } != nil
+        let isLocked = liveWidgets[sheet]?.properties.coversWindow == true
+            || properties(inside: content) { $0.interactiveDismissDisabled == true } != nil
         tepui_adw_dialog_set_can_close(dialog, isLocked ? 0 : 1)
         setSurfaceClass(
             self.handle(inside: content) { $0.sheetBackground != nil || $0.sheetCornerRadius != nil }, "sheet", on: dialog, of: sheet
@@ -6639,6 +6646,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             let size = sheetSize(for: children[1])
             guard let dialog = title.withCString({ tepui_adw_dialog_new($0, size.width, size.height) }) else { return }
+            if descriptor.properties.coversWindow == true { tepui_adw_dialog_cover_window(dialog) }
             title.withCString { tepui_adw_dialog_set_chrome_child(dialog, $0, sheetPtr, hasOwnHeader ? 1 : 0) }
             if let ctx = callbackContexts[handle] {
                 let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()

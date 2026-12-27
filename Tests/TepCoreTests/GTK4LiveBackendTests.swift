@@ -4054,6 +4054,38 @@ struct GTK4LiveBackendTests {
         #expect(heights.contains(backend.livePresentedDialogHeight(of: sheet)))
     }
 
+    @Test("GTK4: a full-screen cover is as large as its window lets it be, and only the app closes it", arguments: [true, false])
+    func fullScreenCover(covers: Bool) async throws {
+        final class Shown: ObservableObject { @Published var isOn = false }
+        struct Screen: View {
+            let covers: Bool
+            @ObservedObject var shown: Shown
+            var body: some View {
+                if covers { Text("A").fullScreenCover(isPresented: .constant(shown.isOn)) { Text("D") } }
+                else { Text("A").sheet(isPresented: .constant(shown.isOn)) { Text("D") } }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        let shown = Shown()
+        reconciler.mount(Screen(covers: covers, shown: shown))
+        let sheet = try #require(backend.liveWidgets.first { $0.value.kind == .sheet }?.key)
+        await backend.withLiveTestWindow(width: 1000, height: 700, hostsDialogs: true) {
+            shown.isOn = true
+            reconciler.flushIfNeeded()
+            for _ in 0..<500 where backend.liveDialogWidth(of: sheet) == 0 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try? await Task.sleep(for: .milliseconds(5))
+            }
+            #expect(backend.liveDialogCanClose(of: sheet) == !covers)
+            let width = backend.liveDialogWidth(of: sheet)
+            #expect(covers ? (800...1000).contains(width) : width == 520, "\(width)")
+            #expect(backend.liveDialogHasCloseButton(of: sheet) == !covers)
+        }
+    }
+
     @Test("GTK4: headings, labels that stand for what is inside, and rows without separators")
     func accessibilityElementsAndSeparators() throws {
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)

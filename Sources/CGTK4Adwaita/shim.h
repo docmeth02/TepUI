@@ -1983,6 +1983,9 @@ static inline void tepui_on_header_bar_map(GtkWidget *bar, gpointer data) {
     GtkRoot *root = gtk_widget_get_root(bar);
     if (root && g_object_get_data(G_OBJECT(root), "tepui-no-minimizing"))
         gtk_widget_action_set_enabled(GTK_WIDGET(root), "window.minimize", FALSE);
+    GtkWidget *dialog = gtk_widget_get_ancestor(bar, ADW_TYPE_DIALOG);
+    if (dialog && g_object_get_data(G_OBJECT(dialog), "tepui-covers"))
+        adw_header_bar_set_show_end_title_buttons(ADW_HEADER_BAR(bar), FALSE);
 }
 
 static inline GtkWidget *tepui_header_bar_new(void) {
@@ -3874,6 +3877,26 @@ static inline GtkWidget *tepui_adw_dialog_new(const char *title, int width, int 
     adw_dialog_set_can_close(d, TRUE);
     g_object_ref_sink(G_OBJECT(d));
     return GTK_WIDGET(d);
+}
+
+/// As large as its window lets it be, which it follows, and without a close button.
+static inline void tepui_adw_dialog_cover_window(GtkWidget *dialog) {
+    adw_dialog_set_content_width(ADW_DIALOG(dialog), 10000);
+    adw_dialog_set_content_height(ADW_DIALOG(dialog), 10000);
+    g_object_set_data(G_OBJECT(dialog), "tepui-covers", GINT_TO_POINTER(1));
+}
+
+/// For tests: a dialog's size on the screen, and whether a button in it closes it.
+static inline int tepui_adw_dialog_shown_width(GtkWidget *dialog) {
+    GtkWidget *child = dialog ? adw_dialog_get_child(ADW_DIALOG(dialog)) : NULL;
+    return child && gtk_widget_get_mapped(child) ? gtk_widget_get_width(child) : 0;
+}
+
+static inline gboolean tepui_has_window_controls(GtkWidget *w) {
+    if (GTK_IS_WINDOW_CONTROLS(w) && gtk_widget_get_visible(w) && !gtk_window_controls_get_empty(GTK_WINDOW_CONTROLS(w))) return TRUE;
+    for (GtkWidget *c = gtk_widget_get_first_child(w); c; c = gtk_widget_get_next_sibling(c))
+        if (tepui_has_window_controls(c)) return TRUE;
+    return FALSE;
 }
 
 static inline void tepui_adw_dialog_set_child(GtkWidget *dialog, GtkWidget *child) {
@@ -10713,17 +10736,20 @@ static inline void tepui_test_mark_managed(GtkWidget *win) {
     dlclose(all);
 }
 
-static inline GtkWidget *tepui_test_window_present(GtkWidget *content, int width, int height) {
-    GtkWidget *win = gtk_window_new();
+/// `hostsDialogs`: dialogs are in it, as in the app's windows, and not windows of their own. It has a least size then.
+static inline GtkWidget *tepui_test_window_present(GtkWidget *content, int width, int height, gboolean hostsDialogs) {
+    GtkWidget *win = hostsDialogs ? adw_window_new() : gtk_window_new();
     gtk_window_set_default_size(GTK_WINDOW(win), width, height);
-    gtk_window_set_child(GTK_WINDOW(win), content);
+    if (hostsDialogs) adw_window_set_content(ADW_WINDOW(win), content);
+    else gtk_window_set_child(GTK_WINDOW(win), content);
     gtk_window_present(GTK_WINDOW(win));
     tepui_test_mark_managed(win);
     return win;
 }
 
 static inline void tepui_test_window_close(GtkWidget *win) {
-    gtk_window_set_child(GTK_WINDOW(win), NULL);
+    if (ADW_IS_WINDOW(win)) adw_window_set_content(ADW_WINDOW(win), NULL);
+    else gtk_window_set_child(GTK_WINDOW(win), NULL);
     gtk_window_destroy(GTK_WINDOW(win));
 }
 

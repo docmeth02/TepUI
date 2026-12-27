@@ -2322,6 +2322,31 @@ class TepComposeConformanceTest {
         return store to bridge
     }
 
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+    fun aFullScreenCoverFillsAPhoneAndOnlyTheAppClosesIt() = fullScreenCover(360f)
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1280dp-h800dp-mdpi")
+    fun aFullScreenCoverFillsAWideWindowToo() = fullScreenCover(1280f)
+
+    private fun fullScreenCover(width: Float) {
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "sheet", "isPresented": true, "coversWindow": true } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Base" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Cover" } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        val bounds = composeRule.onNodeWithTag("tepui.sheet").getUnclippedBoundsInRoot()
+        assertEquals(width to 800f, (bounds.right - bounds.left).value to (bounds.bottom - bounds.top).value)
+        composeRule.onNodeWithTag("tepui.sheet").performTouchInput { swipeDown(durationMillis = 100) }
+        composeRule.runOnUiThread { (org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.activity.ComponentDialog).onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+        assertEquals(emptyList<Long>(), bridge.clicks)
+        composeRule.onNodeWithText("Cover").assertExists()
+    }
+
     private fun lockedSheet(locked: Boolean): RecordingBridge = show(
         """{ "op": "create", "handle": 1, "widget": { "kind": "sheet", "isPresented": true } }""",
         """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Base" } }""",
