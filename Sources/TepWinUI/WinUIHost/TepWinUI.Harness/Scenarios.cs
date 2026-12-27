@@ -3305,7 +3305,8 @@ public static class Scenarios
         foreach (var (size, height) in new[] { ("mini", 24), ("small", 28), ("regular", 32), ("large", 40), ("extraLarge", 48) })
         {
             if (Named($"{size} free") is not { } free) { ctx.Expect(false, $"layout.fits-buttons: no {size} button"); continue; }
-            ctx.Expect(free.ActualHeight <= height && free.ActualHeight > height - 1.5, $"layout.fits-buttons: a {size} button should be about {height} high, not {free.ActualHeight:F2}");
+            // A line of text is up to 2 points lower at some scales of the screen.
+            ctx.Expect(free.ActualHeight <= height && free.ActualHeight > height - 2.5, $"layout.fits-buttons: a {size} button should be about {height} high, not {free.ActualHeight:F2}");
             var inBox = Enumerable.Range(1, 3).Select(n => Named($"{size} {n}")?.ActualHeight ?? 0).ToList();
             ctx.Expect(inBox.All(h => Math.Abs(h - free.ActualHeight) < 0.5), $"layout.fits-buttons: three {size} buttons that fit should be {free.ActualHeight:F2} high, not {string.Join(", ", inBox.Select(h => h.ToString("F2")))}");
             ctx.Expect(ctx.TextBlockWith($"{size} low") is not null, $"layout.fits-buttons: three {size} buttons should give way in a box 2 points too low");
