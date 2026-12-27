@@ -187,6 +187,9 @@ class TepJniBridge(
          * and `PACKAGE_RESOURCE_BUNDLE_PATH`) to point inside the Android app's sandboxed
          * `filesDir` and `cacheDir` so Swift `Foundation`, `UserDefaults`, `FileManager`, and
          * `TepAssetCatalog` have writable app-private storage before native initialization runs.
+         *
+         * [TepClipboardProvider] calls it before there is an activity: Android's drawing thread reads
+         * the environment while the first one starts.
          */
         fun configureEnvironment(context: Context): File {
             val appCtx = context.applicationContext
@@ -198,17 +201,21 @@ class TepJniBridge(
             val resourcesDir = File(filesDir, "resources").apply { mkdirs() }
             val tmpDir = File(cacheDir, "tmp").apply { mkdirs() }
 
+            // Another thread may read the environment while it changes, and crash: only what is new.
+            fun set(name: String, value: String) {
+                if (Os.getenv(name) != value) Os.setenv(name, value, true)
+            }
             runCatching {
-                Os.setenv("HOME", filesDir.absolutePath, true)
-                Os.setenv("XDG_DATA_HOME", dataDir.absolutePath, true)
-                Os.setenv("XDG_CONFIG_HOME", configDir.absolutePath, true)
-                Os.setenv("XDG_CACHE_HOME", cacheDir.absolutePath, true)
-                Os.setenv("TMPDIR", tmpDir.absolutePath, true)
-                Os.setenv("TEPUI_ASSETS_DIR", resourcesDir.absolutePath, true)
-                Os.setenv("PACKAGE_RESOURCE_BUNDLE_PATH", resourcesDir.absolutePath, true)
+                set("HOME", filesDir.absolutePath)
+                set("XDG_DATA_HOME", dataDir.absolutePath)
+                set("XDG_CONFIG_HOME", configDir.absolutePath)
+                set("XDG_CACHE_HOME", cacheDir.absolutePath)
+                set("TMPDIR", tmpDir.absolutePath)
+                set("TEPUI_ASSETS_DIR", resourcesDir.absolutePath)
+                set("PACKAGE_RESOURCE_BUNDLE_PATH", resourcesDir.absolutePath)
                 // Best first; TepUI picks its translations by these.
                 val languages = appCtx.resources.configuration.locales.toLanguageTags()
-                Os.setenv("LANGUAGE", languages.replace(',', ':'), true)
+                set("LANGUAGE", languages.replace(',', ':'))
             }
             return resourcesDir
         }
