@@ -421,6 +421,9 @@ class TepStore {
     /** The view that a stack is scrolling to, or is about to. */
     var scrollsTo by mutableStateOf<Long?>(null)
 
+    /** How often Ctrl+F was pressed: the search field that shows takes the focus then. */
+    var searchRequests by mutableStateOf(0)
+
     var keepsScreenOn by mutableStateOf(false)
         private set
 

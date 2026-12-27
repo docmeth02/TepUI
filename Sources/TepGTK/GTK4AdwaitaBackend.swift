@@ -3725,7 +3725,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         tepui_search_button(searchBarEntries[handle]).map { tepui_widget_get_visible($0) != 0 } ?? false
     }
 
-    func openLiveSearch(_ handle: WidgetHandle) { if let entry = searchBarEntries[handle] { tepui_search_open(entry) } }
+    func openSearch(_ handle: WidgetHandle) { if let entry = searchBarEntries[handle] { tepui_search_open(entry) } }
 
     /// Where the title of a page and its menu are, and whether that menu is open.
     func liveTitle(of stack: WidgetHandle) -> (place: CGRect, isMenuOpen: Bool) {
@@ -5163,6 +5163,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
         ptr: UnsafeMutablePointer<GtkWidget>,
         shortcut: KeyboardShortcutDescriptor?
     ) {
+        // As on a Mac, and GNOME asks for it: to the search field.
+        let shortcut = shortcut ?? (liveWidgets[handle]?.kind == .searchBar ? KeyboardShortcutDescriptor(key: "f") : nil)
         guard let shortcut, let ctx = callbackContexts[handle] else {
             tepui_detach_shortcut_controller(ptr)
             return
@@ -5175,7 +5177,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
                 MainActor.assumeIsolated {
                     if let backend = box.backend {
-                        if backend.liveWidgets[box.handle]?.kind == .toggle {
+                        if backend.liveWidgets[box.handle]?.kind == .searchBar {
+                            backend.openSearch(box.handle)
+                        } else if backend.liveWidgets[box.handle]?.kind == .toggle {
                             let cur = backend.liveSwitchIsActive(for: box.handle) ?? false
                             backend.emitNativeSwitchToggle(for: box.handle, isOn: !cur)
                         } else {

@@ -60,6 +60,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.withKeyDown
@@ -2747,6 +2748,29 @@ class TepComposeConformanceTest {
         composeRule.onNode(hasSetTextAction()).performTextInput("a")
         composeRule.waitForIdle()
         assertEquals("a", bridge.textChanges.last().second)
+    }
+
+    @Test
+    fun ctrlFGoesToTheSearchField() = ctrlF(isMinimized = false)
+
+    @Test
+    fun ctrlFOpensASmallSearchField() = ctrlF(isMinimized = true)
+
+    private fun ctrlF(isMinimized: Boolean) {
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "button", "title": "Result" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "searchBar", "text": "", "isSearchMinimized": $isMinimized } }""",
+            """{ "op": "setChildren", "handle": 2, "children": [1] }""",
+            """{ "op": "setRoot", "handle": 2 }""",
+        )
+        composeRule.onNodeWithText("Result").requestFocus()
+        composeRule.onNodeWithText("Result").performKeyInput {
+            keyDown(Key.CtrlLeft)
+            pressKey(Key.F)
+            keyUp(Key.CtrlLeft)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNode(hasSetTextAction()).assertIsFocused()
     }
 
     /// A button in a wrapper with a gesture that goes first.

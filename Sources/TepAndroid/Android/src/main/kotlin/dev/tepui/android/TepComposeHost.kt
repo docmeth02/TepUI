@@ -419,6 +419,11 @@ fun TepComposeHost(
                 return@key true
             }
         }
+        if (keyEvent.key == Key.F && keyEvent.isCtrlPressed && !keyEvent.isShiftPressed && !keyEvent.isAltPressed &&
+            store.nodes.values.any { it.kind == "searchBar" }) {
+            store.searchRequests += 1
+            return@key true
+        }
         if (keyEvent.key == Key.Escape) {
             val modal = findDismissableModalHandle(store)
             if (modal != null) {
@@ -1131,6 +1136,13 @@ internal fun TepRenderNode(
                     IconButton(onClick = { isOpen = true }) {
                         Icon(Icons.Rounded.Search, contentDescription = node.placeholder ?: "Search")
                     }
+                }
+                val requests = store.searchRequests
+                val before = remember(handle) { requests }
+                LaunchedEffect(requests) {
+                    if (requests == before) return@LaunchedEffect
+                    isOpen = true
+                    runCatching { opened.requestFocus() } // Fails while it is a button; then the next line does it.
                 }
                 if (showsField && isOpen) LaunchedEffect(handle) { runCatching { opened.requestFocus() } }
                 node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }

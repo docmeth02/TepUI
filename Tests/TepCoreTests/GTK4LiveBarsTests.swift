@@ -176,8 +176,13 @@ extension GTK4LiveBackendTests {
             }
             #expect(backend.liveTitle(of: stack).isMenuOpen)
 
-            backend.openLiveSearch(field)
-            await settle(reconciler)
+            for _ in 0..<4 where backend.liveSearchIsButton(field) {
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: mouse)
+                process.arguments = "key Escape sleep 0.2 key ctrl+f".split(separator: " ").map(String.init)
+                try? process.run()
+                await settle(reconciler)
+            }
             #expect(!backend.liveSearchIsButton(field))
             shown.query = "pears"
             await settle(reconciler)
