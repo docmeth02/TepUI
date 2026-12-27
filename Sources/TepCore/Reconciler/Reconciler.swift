@@ -56,6 +56,10 @@ public final class Reconciler {
 
     /// Root environment values inherited by the entire view tree.
     public var rootEnvironment: EnvironmentValues
+    var systemColorScheme: ColorScheme
+    /// What the window's views ask for, and its sheets, the front one last.
+    private(set) var windowSchemeWishes: _ColorSchemeWishes?
+    var presentedSchemes: [(node: UInt64, scheme: ColorScheme)] = []
     var accessibility: AccessibilitySettings = []
 
     public init(backend: any DesktopBackend, environment: EnvironmentValues = EnvironmentValues()) {
@@ -66,6 +70,7 @@ public final class Reconciler {
         }
         windowSize = WindowSize(env.viewportSize)
         env.follow(windowSize)
+        systemColorScheme = env.colorScheme
         windowActivity = env.windowActivity ?? _WindowActivity()
         env.windowActivity = windowActivity
         // The phase to start with is the window's from here on.
@@ -75,6 +80,12 @@ public final class Reconciler {
         }
         env.defaultEditModeStorage = _EditModeStorage()
         self.rootEnvironment = env
+        let wishes = _ColorSchemeWishes { [weak self] in
+            self?.tellPreferredColorScheme()
+            self?.applyColorScheme()
+        }
+        windowSchemeWishes = wishes
+        rootEnvironment.colorSchemeWishes = wishes
     }
 
     /// Where a widget can have a color that is another one with another tint or theme.
@@ -86,13 +97,8 @@ public final class Reconciler {
     /// Dynamically updates the active OS `ColorScheme` (light/dark) and re-reconciles the live tree
     /// in place without destroying `@State` or recreating unchanged native widgets.
     public func setColorScheme(_ scheme: ColorScheme) {
-        guard rootEnvironment.colorScheme != scheme else { return }
-        rootEnvironment.colorScheme = scheme
-        if let rootNode {
-            rootNode.environment = rootEnvironment
-            rootNode.markDirty()
-            flushIfNeeded()
-        }
+        systemColorScheme = scheme
+        applyColorScheme()
     }
 
     /// Changes what all views get.
@@ -232,6 +238,8 @@ public final class Reconciler {
         }
         syncRootWidget()
         isFlushing = prevFlushing
+        // A view can have asked for another scheme while there was no root to give it to.
+        applyColorScheme()
         if !isFlushing {
             flushIfNeeded()
         }

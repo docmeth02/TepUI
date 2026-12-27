@@ -33,6 +33,8 @@ public struct SheetPresentationView<Content: View, SheetContent: View>: _Builtin
         var props = WidgetProperties()
         props.isPresented = nowPresented
         if coversWindow { props.coversWindow = true }
+        var sheetEnv = environment
+        props.preferredColorScheme = node.presentedColorScheme(&sheetEnv)?.rawValue
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
@@ -55,7 +57,6 @@ public struct SheetPresentationView<Content: View, SheetContent: View>: _Builtin
         children.append(baseNode)
 
         if nowPresented {
-            var sheetEnv = environment
             let binding = isPresented
             sheetEnv.leaveBar()
             sheetEnv.dismiss = DismissAction {
@@ -103,6 +104,8 @@ public struct SheetItemPresentationView<Content: View, Item: Identifiable, Sheet
         var props = WidgetProperties()
         props.isPresented = nowPresented
         if coversWindow { props.coversWindow = true }
+        var sheetEnv = environment
+        props.preferredColorScheme = node.presentedColorScheme(&sheetEnv)?.rawValue
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
@@ -125,7 +128,6 @@ public struct SheetItemPresentationView<Content: View, Item: Identifiable, Sheet
         children.append(baseNode)
 
         if let currentItem {
-            var sheetEnv = environment
             let binding = item
             sheetEnv.leaveBar()
             sheetEnv.dismiss = DismissAction {
@@ -196,6 +198,7 @@ public struct PopoverPresentationView<Content: View, PopoverContent: View>: _Bui
             var popEnv = environment
             let binding = isPresented
             popEnv.leaveBar()
+            popEnv.colorSchemeWishes = nil
             popEnv.dismiss = DismissAction {
                 binding.wrappedValue = false
             }
@@ -257,6 +260,7 @@ public struct PopoverItemPresentationView<Content: View, Item: Identifiable, Pop
             var popEnv = environment
             let binding = item
             popEnv.leaveBar()
+            popEnv.colorSchemeWishes = nil
             popEnv.dismiss = DismissAction {
                 binding.wrappedValue = nil
             }

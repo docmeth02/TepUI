@@ -1598,6 +1598,9 @@ private struct _AuxiliarySceneSheetView: _BuiltinView {
         } else {
             props.isPresented = false
         }
+        node.previousObservedValue = registration != nil
+        var sheetEnv = environment
+        props.preferredColorScheme = node.presentedColorScheme(&sheetEnv)?.rawValue
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
@@ -1618,7 +1621,6 @@ private struct _AuxiliarySceneSheetView: _BuiltinView {
         children.append(baseNode)
 
         if let registration {
-            var sheetEnv = environment
             sheetEnv.dismiss = DismissAction(onDismiss)
             addActions(&sheetEnv)
             let sheetID = node.identity.appending(.slot(1))

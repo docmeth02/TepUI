@@ -388,7 +388,11 @@ class TepStore {
     /** The sheets that fill their window and that only the app closes (`.fullScreenCover`). */
     internal val windowCovers = mutableStateMapOf<Long, Unit>()
 
+    /** `dark` or `light` for the sheets whose content asks for it. */
+    internal val sheetSchemes = mutableStateMapOf<Long, String>()
+
     private fun noteFlags(handle: Long, payload: JSONObject) {
+        payload.optStringOrNull("preferredColorScheme").let { if (it != null) sheetSchemes[handle] = it else sheetSchemes.remove(handle) }
         val flags = listOf(
             "hidesWindowToolbar" to menuBarHiders, "removesSidebarToggle" to sidebarToggleRemovers, "coversWindow" to windowCovers,
         )
@@ -425,6 +429,10 @@ class TepStore {
     var searchRequests by mutableStateOf(0)
 
     var keepsScreenOn by mutableStateOf(false)
+        private set
+
+    /** `dark` or `light` if the window's views ask for it. */
+    internal var preferredColorScheme by mutableStateOf<String?>(null)
         private set
 
     /** Grows with each change to what is shown. */
@@ -518,6 +526,7 @@ class TepStore {
                     menuBarHiders.remove(handle)
                     sidebarToggleRemovers.remove(handle)
                     windowCovers.remove(handle)
+                    sheetSchemes.remove(handle)
                     keptStates.remove(handle)
                     createdWith.remove(handle)
                 }
@@ -571,6 +580,7 @@ class TepStore {
                     ),
                 )
                 "keepScreenOn" -> keepsScreenOn = item.optBoolean("boolValue", false)
+                "preferredColorScheme" -> preferredColorScheme = item.optStringOrNull("text")
                 "haptic" -> send(TepHostCommand.Vibrate(item.getString("text")))
                 "sound" -> send(TepHostCommand.Sound(TepSoundRequest(item.getJSONObject("sound"))))
                 "finish" -> send(TepHostCommand.Finish)

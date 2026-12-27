@@ -253,6 +253,16 @@ public final class GTK4ColorSchemeObserver {
         }
     }
 
+    /// What the windows' views ask for with `.preferredColorScheme`, the last one last. libadwaita has one scheme for the
+    /// whole app.
+    private static var preferred: [(window: ObjectIdentifier, scheme: ColorScheme)] = []
+
+    static func prefer(_ scheme: ColorScheme?, for window: ObjectIdentifier) {
+        preferred.removeAll { $0.window == window }
+        if let scheme { preferred.append((window, scheme)) }
+        tepui_adw_style_manager_set_color_scheme(preferred.last.map { $0.scheme == .dark ? 1 : -1 } ?? 0)
+    }
+
     /// Forces libadwaita color scheme (`-1` light, `1` dark, `0` system default) for live tests.
     public static func setAdwaitaColorSchemeOverride(_ mode: Int32) {
         tepui_adw_style_manager_set_color_scheme(mode)

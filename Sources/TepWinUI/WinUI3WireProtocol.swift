@@ -324,6 +324,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let selectedIndex: Int?
     public let isPresented: Bool?
     public let coversWindow: Bool?
+    public let preferredColorScheme: String?
     public let alertTitle: String?
     public let alertMessage: String?
     public let gradientStops: [WinUIGradientStopPayload]?
@@ -529,6 +530,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.selectedIndex = p.selectedIndex
         self.isPresented = p.isPresented
         self.coversWindow = p.coversWindow
+        self.preferredColorScheme = p.preferredColorScheme
         self.alertTitle = p.alertTitle
         self.alertMessage = p.alertMessage
         self.gradientStops = p.gradientStops?.map(WinUIGradientStopPayload.init)

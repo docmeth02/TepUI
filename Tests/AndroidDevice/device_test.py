@@ -72,6 +72,14 @@ def nodes():
         return []
 
 
+def texts():
+    """Where each text on screen is, read anew."""
+    end, screen = time.time() + 20, []
+    while not screen and time.time() < end:
+        screen = nodes()
+    return {node.get("text"): bounds(node) for node in screen}
+
+
 def find(text, seconds=15):
     """The first view whose text, or description, is or matches `text`."""
     began, readings = time.time(), 0
@@ -887,7 +895,7 @@ def screens_of_the_first_half():
 
     show("rows", "line 3")
     stands_still()
-    picture = Picture({node.get("text"): bounds(node) for node in nodes()})
+    picture = Picture(texts())
     # Beside the texts.
     cells, lines = ([picture.color(f"{what} {row}", 1.2, 0.5) for row in range(4)] for what in ("cell", "line"))
     check("every other row of a table has a tint", cells[0] == cells[2] != cells[1] == cells[3], cells)
@@ -903,7 +911,7 @@ def screens_of_the_first_half():
 
     show("backgrounds", "in front")
     stands_still()
-    picture = Picture({node.get("text"): bounds(node) for node in nodes()})
+    picture = Picture(texts())
     left, top, right, bottom = picture.places.get("in front", [0, 0, 0, 0])
     picture.places["line of in front"] = [0, top, picture.width, bottom]
     picture.shows("containerBackground is behind the whole page", "line of in front", (0.01, 0.5, "blue"), (0.99, 0.5, "blue"))
@@ -1383,6 +1391,28 @@ def screens_of_the_second_half():
     expect("a timer on the main run loop keeps firing without a touch", "Counted")
     tap("Perform")
     expect("and what a button leaves on that loop runs", "Performed")
+
+    show("schemes", "Schemes")
+    find("the window")
+    dark = lambda name: max(Picture().color(name, 0.5, 0.5)) < 90
+    check("a window has the system's color scheme", not dark("the window"))
+    tap("Cover")
+    expect("a cover opens", "In the cover")
+    stands_still()
+    check("a cover's content gives it a dark one", dark("the cover"))
+    tap("Ask")
+    expect("an alert opens over it", "An alert")
+    tap("Fine")
+    tap("Down")
+    expect("the cover closes", "Schemes")
+    stands_still()
+    check("the window kept its own", not dark("the window"))
+    tap("Dark window")
+    time.sleep(1)
+    check("a view in a window gives it a dark one", dark("the window"))
+    tap("Own window")
+    time.sleep(1)
+    check("and the system's holds again", not dark("the window"))
 
     show("system", "no picture")
     check("the screen may go off", not keeps_on())

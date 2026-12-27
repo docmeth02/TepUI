@@ -262,6 +262,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let selectedIndex: Int?
     public let isPresented: Bool?
     public let coversWindow: Bool?
+    public let preferredColorScheme: String?
     public let alertTitle: String?
     public let alertMessage: String?
     public let searchText: String?
@@ -565,6 +566,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.selectedIndex = p.selectedIndex
         self.isPresented = p.isPresented
         self.coversWindow = p.coversWindow
+        self.preferredColorScheme = p.preferredColorScheme
         self.alertTitle = p.alertTitle
         self.alertMessage = p.alertMessage
         self.searchText = p.searchText
@@ -861,6 +863,12 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
             self.handle = nil
             self.widget = nil
             self.children = nil
+        case .preferredColorScheme(let scheme):
+            self.op = "preferredColorScheme"
+            self.handle = nil
+            self.widget = nil
+            self.children = nil
+            self.text = scheme?.rawValue
         case .setFullscreen(let enabled), .keepScreenOn(let enabled):
             self.op = if case .keepScreenOn = mutation { "keepScreenOn" } else { "setFullscreen" }
             self.handle = nil

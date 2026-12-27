@@ -347,7 +347,7 @@ fun TepComposeHost(
     } else {
         MaterialTheme.colorScheme
     }
-    MaterialTheme(colorScheme = activeColorScheme) {
+    MaterialTheme(colorScheme = tepPreferredColors(store.preferredColorScheme, activeColorScheme)) {
     val textInputFocused = remember { mutableStateOf(false) }
     LaunchedEffect(bridge, isDark) {
         (bridge as? TepJniBridge)?.setColorScheme(isDark)
@@ -3057,9 +3057,11 @@ internal fun TepRenderNode(
                 if (baseChild != null) {
                     TepRenderNode(baseChild, store, bridge)
                 }
-                if (node.isPresented && sheetChild != null && store.windowCovers.containsKey(handle)) {
+                if (node.isPresented && sheetChild != null) MaterialTheme(tepPreferredColors(store.sheetSchemes[handle])) {
+                  val colorScheme = MaterialTheme.colorScheme
+                  if (store.windowCovers.containsKey(handle)) {
                     TepFullScreen(close = null) { TepWindowContent(sheetChild, store, bridge) }
-                } else if (node.isPresented && sheetChild != null) {
+                  } else {
                     val detents = tepFind(sheetChild, store) { it.detentFractions.isNotEmpty() || it.detentHeights.isNotEmpty() }
                     val isLocked = tepFind(sheetChild, store) { it.interactiveDismissDisabled } != null
                     val sheetColor = tepFind(sheetChild, store) { it.sheetBackground != null }?.sheetBackground?.resolve(colorScheme)
@@ -3074,8 +3076,8 @@ internal fun TepRenderNode(
                     val openSheets = LocalTepOpenSheets.current
                     if (openThrough != null && openSheets != null && heights.isNotEmpty()) {
                         val limit = if (openThrough <= 1f) openThrough * screenHeight else openThrough
-                        DisposableEffect(handle, sheetChild, heights, limit, isLocked, sheetColor, sheetRadius) {
-                            openSheets[handle] = {
+                        DisposableEffect(handle, sheetChild, heights, limit, isLocked, sheetColor, sheetRadius, colorScheme) {
+                            openSheets[handle] = { MaterialTheme(colorScheme) {
                                 TepOpenSheet(
                                     heights = heights.sorted().map { it.toFloat() },
                                     openThrough = limit,
@@ -3086,7 +3088,7 @@ internal fun TepRenderNode(
                                 ) {
                                     CompositionLocalProvider(LocalTepInModal provides true, LocalTepSheetClose provides null) { TepRenderNode(sheetChild, store, bridge) }
                                 }
-                            }
+                            } }
                             onDispose { openSheets.remove(handle) }
                         }
                     } else if (isWideWindow) {
@@ -3163,6 +3165,7 @@ internal fun TepRenderNode(
                             }
                         }
                     }
+                  }
                 }
             }
         }

@@ -1,10 +1,19 @@
 package dev.tepui.android
 
 import android.content.Context
+import android.os.Build
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import org.json.JSONObject
 import java.io.File
 
@@ -63,6 +72,29 @@ fun tepAccentColorScheme(
         onSecondaryContainer = onSecondaryContainer,
         surfaceTint = accent,
     )
+}
+
+/** The colors of the device's theme: those of its wallpaper from Android 12 on. */
+internal fun tepSystemColors(context: Context, isDark: Boolean): ColorScheme = when {
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+        if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    isDark -> darkColorScheme()
+    else -> lightColorScheme()
+}
+
+/**
+ * [colors], or those of the scheme that the views of a window or sheet ask for (`.preferredColorScheme`), `dark` or
+ * `light`, if [colors] are of the other one.
+ */
+@Composable
+internal fun tepPreferredColors(scheme: String?, colors: ColorScheme = MaterialTheme.colorScheme): ColorScheme {
+    val context = LocalContext.current
+    val isDark = scheme == "dark"
+    if (scheme == null || isDark == colors.background.luminance() < 0.5f) return colors
+    return remember(context, isDark) {
+        val base = tepSystemColors(context, isDark)
+        tepResolveAssetCatalogAccentColors(context)?.let { (light, dark) -> tepAccentColorScheme(base, light, dark, isDark) } ?: base
+    }
 }
 
 private fun parseXcodeColorComponent(raw: Any?): Float? {

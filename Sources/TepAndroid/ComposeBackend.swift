@@ -29,6 +29,7 @@ public enum ComposeMutation: Equatable, Sendable {
     case openWindow(sceneID: String, payload: String?, isNew: Bool)
     case setFullscreen(Bool)
     case keepScreenOn(Bool)
+    case preferredColorScheme(ColorScheme?)
     case haptic(String)
     case sound(TepSoundRequest)
     case finish
@@ -207,6 +208,13 @@ public final class ComposeBackend: TepBackend {
     func openURL(_ url: URL) {
         pendingMutations.append(.openURL(url.absoluteString))
     }
+
+    public func setPreferredColorScheme(_ window: ColorScheme?, inFront: ColorScheme?) {
+        guard window != preferredColorScheme else { return }
+        preferredColorScheme = window
+        pendingMutations.append(.preferredColorScheme(window))
+    }
+    private var preferredColorScheme: ColorScheme?
 
     func keepScreenOn(_ keepsOn: Bool) { pendingMutations.append(.keepScreenOn(keepsOn)) }
 

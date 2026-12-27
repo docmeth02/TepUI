@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.view.KeyEvent
@@ -22,10 +21,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
@@ -96,14 +91,8 @@ abstract class TepActivity : ComponentActivity() {
         // Not when Android recreates the activity, or opens it again from the recent apps: the link is an old one then.
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) openLink(intent)
         setContent {
-            val isDark = isSystemInDarkTheme()
-            val colors = when {
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-                    if (isDark) dynamicDarkColorScheme(this) else dynamicLightColorScheme(this)
-                isDark -> darkColorScheme()
-                else -> lightColorScheme()
-            }
-            MaterialTheme(colorScheme = colors) {
+            val isDark = session.store.preferredColorScheme?.let { it == "dark" } ?: isSystemInDarkTheme()
+            MaterialTheme(colorScheme = tepSystemColors(this, isDark)) {
                 val bgArgb = MaterialTheme.colorScheme.background.toArgb()
                 DisposableEffect(isDark, bgArgb) {
                     val style = if (isDark) {

@@ -2354,6 +2354,29 @@ class TepComposeConformanceTest {
         composeRule.onNodeWithText("Cover").assertExists()
     }
 
+    @Test
+    fun aCoverHasTheSchemeItsContentAsksFor() = assertEquals(false, coverHasDarkIcons(cover = "dark"))
+
+    @Test
+    fun aCoverHasTheSchemeItsWindowsViewsAskForUnlessItAsksForAnother() = assertEquals(false, coverHasDarkIcons(window = "dark"))
+
+    @Test
+    fun aCoverInALightWindowIsLight() = assertEquals(true, coverHasDarkIcons())
+
+    /** Those of the status bar, which are chosen by the theme in the cover. */
+    private fun coverHasDarkIcons(window: String? = null, cover: String? = null): Boolean {
+        show(
+            """{ "op": "preferredColorScheme", "text": ${window?.let { "\"$it\"" }} }""",
+            """{ "op": "create", "handle": 1, "widget": { "kind": "sheet", "isPresented": true, "coversWindow": true, "preferredColorScheme": ${cover?.let { "\"$it\"" }} } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Base" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Cover" } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!
+        return androidx.core.view.WindowCompat.getInsetsController(dialog, dialog.decorView).isAppearanceLightStatusBars
+    }
+
     private fun lockedSheet(locked: Boolean): RecordingBridge = show(
         """{ "op": "create", "handle": 1, "widget": { "kind": "sheet", "isPresented": true } }""",
         """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Base" } }""",

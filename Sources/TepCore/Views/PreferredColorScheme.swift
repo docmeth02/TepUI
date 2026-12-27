@@ -1,0 +1,87 @@
+/// What the views of one window or sheet ask for with `.preferredColorScheme`. It belongs to all of that window or sheet, not
+/// only to the views under the modifier.
+@MainActor
+final class _ColorSchemeWishes {
+    private var wishes: [(view: UInt64, scheme: ColorScheme)] = []
+    private let changed: @MainActor () -> Void
+
+    init(changed: @escaping @MainActor () -> Void) { self.changed = changed }
+
+    /// The outermost one, as it is updated first.
+    var scheme: ColorScheme? { wishes.first?.scheme }
+
+    func set(_ scheme: ColorScheme?, for view: UInt64) {
+        let old = self.scheme, index = wishes.firstIndex { $0.view == view }
+        switch (index, scheme) {
+        case let (index?, scheme?): wishes[index].scheme = scheme
+        case let (index?, nil): wishes.remove(at: index)
+        case let (nil, scheme?): wishes.append((view, scheme))
+        case (nil, nil): return
+        }
+        if self.scheme != old { changed() }
+    }
+}
+
+private struct ColorSchemeWishesKey: EnvironmentKey {
+    nonisolated(unsafe) static let defaultValue: _ColorSchemeWishes? = nil
+}
+
+extension EnvironmentValues {
+    var colorSchemeWishes: _ColorSchemeWishes? {
+        get { self[ColorSchemeWishesKey.self] }
+        set { self[ColorSchemeWishesKey.self] = newValue }
+    }
+}
+
+extension ViewNode {
+    private static let wishesSlot = 115, wisherSlot = 116
+
+    /// For a view with `.preferredColorScheme`: tells the window or sheet it is in.
+    func prefer(_ scheme: ColorScheme?, in environment: EnvironmentValues) {
+        guard let wishes = environment.colorSchemeWishes else { return }
+        if stateBackings[Self.wisherSlot] == nil {
+            stateBackings[Self.wisherSlot] = wishes
+            cleanupActions.append { [nodeID] in wishes.set(nil, for: nodeID) }
+        }
+        wishes.set(scheme, for: nodeID)
+    }
+
+    /// For a sheet: what its content asks for, which `environment`, its content's, then has.
+    func presentedColorScheme(_ environment: inout EnvironmentValues) -> ColorScheme? {
+        let wishes = stateBackings[Self.wishesSlot] as? _ColorSchemeWishes ?? _ColorSchemeWishes { [weak self] in
+            guard let self else { return }
+            reconciler?.schemeChanged(ofPresentation: self)
+        }
+        stateBackings[Self.wishesSlot] = wishes
+        environment.colorSchemeWishes = wishes
+        if let scheme = wishes.scheme { environment.colorScheme = scheme }
+        return wishes.scheme
+    }
+
+    fileprivate var schemeWishedInside: ColorScheme? { (stateBackings[Self.wishesSlot] as? _ColorSchemeWishes)?.scheme }
+}
+
+extension Reconciler {
+    fileprivate func schemeChanged(ofPresentation node: ViewNode) {
+        presentedSchemes.removeAll { $0.node == node.nodeID }
+        if let scheme = node.schemeWishedInside { presentedSchemes.append((node.nodeID, scheme)) }
+        tellPreferredColorScheme()
+        // One that is closing keeps its look until it is gone.
+        if node.previousObservedValue as? Bool == true { node.markDirty() }
+    }
+
+    func tellPreferredColorScheme() {
+        let window = windowSchemeWishes?.scheme
+        backend.setPreferredColorScheme(window, inFront: presentedSchemes.last?.scheme ?? window)
+    }
+
+    /// The window's own, or what a view in it asks for.
+    func applyColorScheme() {
+        let scheme = windowSchemeWishes?.scheme ?? systemColorScheme
+        rootEnvironment.colorScheme = scheme
+        guard let rootNode, rootNode.environment.colorScheme != scheme else { return }
+        rootNode.environment = rootEnvironment
+        rootNode.markDirty()
+        flushIfNeeded()
+    }
+}

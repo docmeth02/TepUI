@@ -156,6 +156,8 @@ public struct EnvironmentModifierView<Content: View>: _BuiltinView {
 
     nonisolated(unsafe) let content: Content
     let transform: @MainActor (inout EnvironmentValues) -> Void
+    /// For `.preferredColorScheme`.
+    var preferredScheme: ColorScheme??
 
     func _reconcile(
         into node: ViewNode,
@@ -165,6 +167,7 @@ public struct EnvironmentModifierView<Content: View>: _BuiltinView {
     ) {
         var nextEnv = environment
         transform(&nextEnv)
+        if let preferredScheme { node.prefer(preferredScheme, in: environment) }
         let childIdentity = node.identity.appending(.slot(0))
         let existing = node.childrenByIdentity[childIdentity]
         let childNode = reconciler.reconcile(
@@ -575,11 +578,9 @@ public extension View {
     }
 
     func preferredColorScheme(_ colorScheme: ColorScheme?) -> EnvironmentModifierView<Self> {
-        EnvironmentModifierView(content: self) { env in
-            if let colorScheme {
-                env.colorScheme = colorScheme
-            }
-        }
+        EnvironmentModifierView(content: self, transform: { env in
+            if let colorScheme { env.colorScheme = colorScheme }
+        }, preferredScheme: .some(colorScheme))
     }
 
     func onChange<V: Equatable>(

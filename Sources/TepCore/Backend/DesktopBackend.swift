@@ -405,6 +405,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var isPresented: Bool?
         /// A sheet as large as its window, which only the app closes (`.fullScreenCover`).
         public var coversWindow: Bool?
+        /// For a sheet: `dark` or `light`, if its content asks for one.
+        public var preferredColorScheme: String?
         public var alertTitle: String?
         public var alertMessage: String?
         public var keyboardType: String?
@@ -723,6 +725,9 @@ public protocol DesktopBackend: AnyObject {
     func setTextChanged(_ handler: (@MainActor (String) -> Void)?, for handle: WidgetHandle)
     func setDoubleChanged(_ handler: (@MainActor (Double) -> Void)?, for handle: WidgetHandle)
     func setFocusChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle)
+    /// What the window's views ask for with `.preferredColorScheme`, and those of what is in front, a sheet or the window.
+    /// A sheet's own is also its `preferredColorScheme`.
+    func setPreferredColorScheme(_ window: ColorScheme?, inFront: ColorScheme?)
     func setSelectionChanged(_ handler: (@MainActor (Int) -> Void)?, for handle: WidgetHandle)
     func setHoverChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle)
     func setLongPress(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle)
@@ -781,6 +786,7 @@ public extension DesktopBackend {
     func setTextChanged(_ handler: (@MainActor (String) -> Void)?, for handle: WidgetHandle) {}
     func setDoubleChanged(_ handler: (@MainActor (Double) -> Void)?, for handle: WidgetHandle) {}
     func setFocusChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {}
+    func setPreferredColorScheme(_ window: ColorScheme?, inFront: ColorScheme?) {}
     func setSelectionChanged(_ handler: (@MainActor (Int) -> Void)?, for handle: WidgetHandle) {}
     func setHoverChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {}
     func setLongPress(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {}

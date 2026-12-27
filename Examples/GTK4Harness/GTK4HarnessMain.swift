@@ -589,6 +589,37 @@ struct GTK4HarnessMain {
         let darkOK = s.saveScreenshotPNG(to: darkPNG)
         r.check("theme.switch", darkOK && FileManager.default.fileExists(atPath: darkPNG),
                 "Dark mode screenshot captured cleanly")
+        runPreferredScheme(r)
+    }
+
+    private struct PreferringView: View {
+        @State private var asks = false
+        @State private var covers = false
+
+        var body: some View {
+            VStack {
+                Button("Ask") { asks.toggle() }.preferredColorScheme(asks ? .dark : nil)
+                Button("Cover") { covers = true }
+            }
+            .fullScreenCover(isPresented: $covers) { Button("Down") { covers = false }.preferredColorScheme(.dark) }
+        }
+    }
+
+    /// `.preferredColorScheme`: libadwaita has one scheme for the app, that of the window or cover in front.
+    private static func runPreferredScheme(_ r: ScenarioRunner) {
+        GTK4ColorSchemeObserver.setAdwaitaColorSchemeOverride(0)
+        let s = GTK4HarnessSession(title: "preferred scheme", width: 400, height: 300)
+        defer { s.close() }
+        _ = s.mountAndPresent(PreferringView())
+        func isDark(after title: String) -> Bool {
+            if let button = r.find(s, matching: { $0.kind == .button && $0.properties.title == title }) { s.backend.emitNativeClick(for: button) }
+            s.pump(ticks: 6)
+            return s.reconciler.rootEnvironment.colorScheme == .dark
+        }
+        r.check("theme.preferred", [isDark(after: ""), isDark(after: "Ask"), isDark(after: "Ask")] == [false, true, false],
+                "The window doesn't follow what a view in it prefers")
+        r.check("theme.preferred-cover", [isDark(after: "Cover"), isDark(after: "Down")] == [true, false],
+                "The app doesn't follow what a cover's content prefers")
     }
 
     // MARK: - 11. unavailable (`unavailable.*`)
