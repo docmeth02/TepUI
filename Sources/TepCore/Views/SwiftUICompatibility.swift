@@ -746,7 +746,9 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         }
 
         // The container takes the width offered, to know it. A layout that needs less is where its stack would put it.
-        let room = fillsOfferedSpace ? 0 : (state.containerWidth ?? 0) - Double(fittedSize.width)
+        // In a frame with a greatest width it is as wide as its answer: hosts would make it as wide as its widest view.
+        let greatest = fillsOfferedSpace || modifiers.frame?.width != nil ? nil : modifiers.maxWidthInFrame.flatMap { $0.isFinite ? $0 : nil }
+        let room = fillsOfferedSpace || greatest != nil ? 0 : (state.containerWidth ?? 0) - Double(fittedSize.width)
         let inset = room > 0.5 ? CGFloat((room * node.horizontalPlaceInStack(modifiers.frame)).rounded(.down)) : 0
 
         // Apply placed offsets directly onto each child's root widget descriptor.
@@ -776,6 +778,9 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
             // Fill the offered width, so the host reports it (a width fixed from the estimate
             // would only be reported back).
             containerFrame.maxWidth = .infinity
+        }
+        if let greatest, let outside = modifiers.frame?.maxWidth {
+            containerFrame.width = max(Double(fittedSize.width) + outside - greatest, modifiers.frame?.minWidth ?? 0)
         }
         if fillsOfferedSpace, containerFrame.height == nil, containerFrame.maxHeight == nil {
             containerFrame.maxHeight = .infinity

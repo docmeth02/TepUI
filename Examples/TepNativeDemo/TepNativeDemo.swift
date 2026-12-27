@@ -2880,6 +2880,30 @@ public struct TepFitsButtonsDemoView: View {
         }
     }
 
+    /// Knows its width only once the box around it has been laid out.
+    private struct LatePair: View {
+        @State private var box: CGSize?
+
+        var body: some View {
+            let buttons = ForEach(["Keep", "Discard"], id: \.self) { title in
+                Button {} label: { Text("Late \(title)").frame(maxWidth: .infinity) }
+            }
+            ZStack {
+                Color.gray.opacity(0.2).onGeometryChange(for: CGSize.self) { $0.size } action: { box = $0 }
+                VStack {
+                    ViewThatFits(in: .horizontal) {
+                        EqualColumns { buttons }
+                        VStack(spacing: 10) { buttons }
+                    }
+                    .frame(maxWidth: box.map { min($0.width, 300) - 36 })
+                    Text("Middle")
+                }
+                .buttonStyle(.bordered)
+            }
+            .frame(width: 420, height: 80)
+        }
+    }
+
     private func pair(_ name: String, width: CGFloat) -> some View {
         let buttons = ForEach(["Keep", "Discard"], id: \.self) { title in
             Button {} label: { Text("\(name) \(title)").frame(maxWidth: .infinity) }
@@ -2923,6 +2947,7 @@ public struct TepFitsButtonsDemoView: View {
                     }
                 }
             }
+            LatePair()
         }
         .padding(12)
     }

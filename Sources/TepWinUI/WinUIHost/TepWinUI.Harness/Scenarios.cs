@@ -3349,6 +3349,12 @@ public static class Scenarios
         }
         foreach (var (shown, hidden) in new[] { ("Long in 132", "Short in 132"), ("Short in 124", "Long in 124") })
             ctx.Expect(ctx.TextBlockWith(shown) is not null && ctx.TextBlockWith(hidden) is null, $"layout.fits-padding: '{shown}' should be there and '{hidden}' not");
+        if (Named("Late Keep") is { } left && Named("Late Discard") is { } right && ctx.TextBlockWith("Middle") is { } middle)
+        {
+            var (row, center) = (ctx.BoundsOf(left).Left + ctx.BoundsOf(right).Right, ctx.BoundsOf(middle).Left + ctx.BoundsOf(middle).Right);
+            ctx.Expect(Math.Abs(row - center) < 3, $"layout.fits-late-width: columns that learn their width later should stand in the middle, not {(row - center) / 2:F1} beside it");
+        }
+        else ctx.Expect(false, "layout.fits-late-width: the late buttons are missing");
         // layout.fits-custom-layout: two columns of one width where they fit, and one under the other elsewhere.
         foreach (var (name, width, isBeside) in new[] { ("Wide", 340, true), ("Narrow", 180, false) })
         {
