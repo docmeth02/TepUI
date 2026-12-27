@@ -2755,6 +2755,41 @@ public func tepui_demo_create_winui_layoutlabels_session() -> UInt64 {
     } ?? 0
 }
 
+/// The same views for three boxes: one with room for the first view, one for the second, one for neither (`layout.fits-height`).
+public struct TepFitsHeightDemoView: View {
+    @State private var isFirstHigh = false
+
+    public init() {}
+
+    private func box(_ name: String, height: CGFloat) -> some View {
+        Color.gray.opacity(0.2).frame(width: 200, height: height).overlay {
+            ViewThatFits(in: .vertical) {
+                Text("\(name) tall").frame(width: 120, height: 300)
+                Text("\(name) low").frame(width: 120, height: 100).background(Color.blue.opacity(0.2))
+            }
+        }
+    }
+
+    public var body: some View {
+        VStack(spacing: 8) {
+            Button("Swap Heights") { isFirstHigh.toggle() }
+            HStack(spacing: 8) {
+                box("First", height: isFirstHigh ? 400 : 200)
+                box("Second", height: isFirstHigh ? 200 : 400)
+                box("Third", height: 60)
+            }
+        }
+        .padding(12)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_fitsheight_session")
+public func tepui_demo_create_winui_fitsheight_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepFitsHeightDemoView() }
+    } ?? 0
+}
+
 /// Texts whose parts have their own styles, and links (`text.runs`, `text.link`, `link.open-url`).
 public struct TepStyledTextDemoView: View {
     @State private var opened = "nothing"

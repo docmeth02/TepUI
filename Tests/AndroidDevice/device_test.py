@@ -667,15 +667,11 @@ def screens_of_the_first_half():
     before = Picture()
     held.start()
     time.sleep(2)
-    if SDK >= 30:
-        latest.clear()
-        expect("help shows as a tooltip", "what it is for")
-    else:
-        # The list of what is on screen leaves out windows like the tooltip's there: look for its box.
-        during = Picture(before.places)
-        above = [(py * during.width + px) * 4 for py in range(top - 120, top, 6) for px in range(x - 90, x + 90, 6)]
-        changed = sum(before.data[at:at + 3] != during.data[at:at + 3] for at in above)
-        check("help shows as a tooltip", changed > 60, f"{changed} of {len(above)} places above the button changed")
+    # The list of what is on screen leaves out windows that never have the focus: look for its box.
+    during = Picture(before.places)
+    above = [(py * during.width + px) * 4 for py in range(top - 120, top, 6) for px in range(x - 90, x + 90, 6)]
+    changed = sum(before.data[at:at + 3] != during.data[at:at + 3] for at in above)
+    check("help shows as a tooltip", changed > 60, f"{changed} of {len(above)} places above the button changed")
     held.join()
     tap("Send it")
     end = time.time() + 15
