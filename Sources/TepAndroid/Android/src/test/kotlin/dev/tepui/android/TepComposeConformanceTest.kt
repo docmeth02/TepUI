@@ -3779,6 +3779,36 @@ class TepComposeConformanceTest {
         composeRule.onNodeWithText("Pencil").assertIsDisplayed()
     }
 
+    @Test
+    @Config(sdk = [34], qualifiers = "w400dp-h800dp-mdpi")
+    fun rowsOfAFormStartAtOneEdgeAndAPickerIsARowWithAMenu() {
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "form" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "section", "title": "General" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "toggle", "title": "Sounds", "isOn": true } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "toggle", "title": "" } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "text", "text": "Sync" } }""",
+            """{ "op": "create", "handle": 6, "widget": { "kind": "text", "text": "Over Wi-Fi only" } }""",
+            """{ "op": "create", "handle": 7, "widget": { "kind": "picker", "title": "Theme", "options": ["System", "Dark"], "selectedIndex": 0 } }""",
+            """{ "op": "create", "handle": 8, "widget": { "kind": "navigationLink", "title": "Language" } }""",
+            """{ "op": "create", "handle": 9, "widget": { "kind": "button", "title": "Sign Out", "buttonRole": "destructive" } }""",
+            """{ "op": "setChildren", "handle": 4, "children": [5, 6] }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3, 4, 7, 8, 9] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun bounds(text: String) = composeRule.onNodeWithText(text, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val lefts = listOf("General", "Sounds", "Sync", "Over Wi-Fi only", "Theme", "System", "Language", "Sign Out").associateWith { bounds(it).left.value }
+        assertEquals("$lefts", 1, lefts.values.toSet().size)
+        assertTrue(bounds("Over Wi-Fi only").top >= bounds("Sync").bottom)
+        composeRule.onNodeWithText("Theme").performClick()
+        composeRule.onNodeWithText("Dark").performClick()
+        assertEquals(listOf(7L to 1), bridge.selectionChanges)
+        // The whole row can be tapped.
+        composeRule.onNodeWithText("Sign Out").assertWidthIsAtLeast(300.dp).performClick()
+        assertEquals(listOf(9L), bridge.clicks)
+    }
+
     private fun showBar(vararg items: Pair<String, String>): RecordingBridge {
         val handles = items.indices.map { 10L + it }
         val (_, bridge) = show(

@@ -260,9 +260,9 @@ internal fun TepListItem(
         ) {
             if (part.index < 0) {
                 TepSectionTitle(section, inList = true)
-                if (section.sectionHasHeaderView) TepSectionEdge(section.children.first(), inList = true, store, bridge)
+                if (section.sectionHasHeaderView) TepSectionEdge(section.children.first(), isHeader = true, store, bridge)
             } else {
-                TepSectionEdge(part.siblings[part.index], inList = true, store, bridge)
+                TepSectionEdge(part.siblings[part.index], isHeader = false, store, bridge)
             }
         }
         return
