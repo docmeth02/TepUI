@@ -4404,6 +4404,13 @@ public static class Scenarios
         ctx.ExpectText("Lines: 3");
         ctx.Expect(editor.Text == "One\rTwo\rThree", "controls.editor: the update should not rewrite the text");
         await ctx.CaptureAsync("after");
+
+        // core.rest: a window in which nothing happens isn't woken.
+        await Task.Delay(1500);
+        var wakes = TepWinUI.Core.TepWinUINativeBridge.WakeCount;
+        await Task.Delay(2500);
+        wakes = TepWinUI.Core.TepWinUINativeBridge.WakeCount - wakes;
+        ctx.Expect(wakes <= 1, $"core.rest: a window at rest should not be woken, not {wakes} times in 2.5 seconds");
     }
 
     private static async Task CheckLongTitleAsync(HarnessContext ctx)

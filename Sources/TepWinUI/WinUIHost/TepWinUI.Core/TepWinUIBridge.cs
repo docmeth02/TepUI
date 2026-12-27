@@ -327,7 +327,14 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     /// Must be called on the UI thread (typically marshaled from <see cref="RegisterWakeupCallback"/>
     /// via <c>DispatcherQueue.TryEnqueue</c>).
     /// </summary>
-    public void DrainPending() => Drain("drain", tepui_winui_drain_batch);
+    public void DrainPending()
+    {
+        WakeCount++;
+        Drain("drain", tepui_winui_drain_batch);
+    }
+
+    /// <summary>How often a window was woken for a task, for tests.</summary>
+    public static int WakeCount { get; private set; }
 
     /// <summary>Something began or stopped moving: call <see cref="ShowFrame"/> for each frame of the display, or no more.</summary>
     public event Action<bool>? FramesWantedChanged;

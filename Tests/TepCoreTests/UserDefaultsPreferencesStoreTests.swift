@@ -1,5 +1,5 @@
 import Foundation
-import TepCore
+@testable import TepCore
 import Testing
 
 @Suite("UserDefaults-backed AppStorage")
@@ -39,6 +39,23 @@ struct UserDefaultsPreferencesStoreTests {
         store.removeValue(forKey: "tep.tests.count")
         #expect(store.integer(forKey: "tep.tests.count") == nil)
     }
+
+    #if !canImport(Darwin)
+    @Test("Saving after an event leaves the main thread alone, as each task on it wakes the window, which saves again")
+    func savesOffTheMainThread() {
+        let delay = TepDefaultsPersistence.delay
+        TepDefaultsPersistence.delay = .milliseconds(5)
+        defer { TepDefaultsPersistence.delay = delay }
+        // One from another test may still wait for the usual time.
+        let end = Date.now + 2
+        while TepDefaultsPersistence.isSavingSoon, Date.now < end { Thread.sleep(forTimeInterval: 0.01) }
+        TepDefaultsPersistence.saveSoon()
+        #expect(TepDefaultsPersistence.isSavingSoon)
+        let last = Date.now + 2
+        while TepDefaultsPersistence.isSavingSoon, Date.now < last { Thread.sleep(forTimeInterval: 0.01) }
+        #expect(!TepDefaultsPersistence.isSavingSoon)
+    }
+    #endif
 
     private enum Mode: String { case light, dark }
 
