@@ -72,7 +72,7 @@ internal sealed class TepModifiedViewPanel : Grid
     /// The size that the fixed frames in a view come to; texts and views that fill have none.
     /// Not a Size, which can't be negative: a margin can.
     /// </summary>
-    private static (double Width, double Height) Fixed(UIElement element)
+    internal static (double Width, double Height) Fixed(UIElement element)
     {
         if (element is not FrameworkElement { Visibility: Visibility.Visible } fe) return default;
         var (width, height, margin) = (fe.Width, fe.Height, fe.Margin);
@@ -87,7 +87,8 @@ internal sealed class TepModifiedViewPanel : Grid
 
     private static (double Width, double Height) FixedInside(FrameworkElement element)
     {
-        if ((bool)element.GetValue(ReportsSizeProperty)) return default;
+        // What a ViewThatFits shows follows from the size it is offered, and it makes room for more itself.
+        if (element is TepProposalHost || (bool)element.GetValue(ReportsSizeProperty)) return default;
         if (element is Border { Child: { } child } border)
         {
             var (inner, padding) = (Fixed(child), border.Padding);
@@ -108,7 +109,7 @@ internal sealed class TepModifiedViewPanel : Grid
         return stack.Orientation == Orientation.Horizontal ? (widths + spacing, tallest) : (widest, heights + spacing);
     }
 
-    private static double Fraction(HorizontalAlignment alignment) => alignment switch { HorizontalAlignment.Left => 0, HorizontalAlignment.Right => 1, _ => 0.5 };
+    internal static double Fraction(HorizontalAlignment alignment) => alignment switch { HorizontalAlignment.Left => 0, HorizontalAlignment.Right => 1, _ => 0.5 };
 
-    private static double Fraction(VerticalAlignment alignment) => alignment switch { VerticalAlignment.Top => 0, VerticalAlignment.Bottom => 1, _ => 0.5 };
+    internal static double Fraction(VerticalAlignment alignment) => alignment switch { VerticalAlignment.Top => 0, VerticalAlignment.Bottom => 1, _ => 0.5 };
 }
