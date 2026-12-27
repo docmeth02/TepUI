@@ -1,4 +1,3 @@
-import CTepRuntimeShims
 import Dispatch
 import Foundation
 
@@ -6,7 +5,8 @@ import Foundation
 /// hosts have loops of their own and only drain the main queue, so a timer on that queue gives the run loop its turns.
 @MainActor
 enum MainRunLoopTimers {
-    #if canImport(Darwin)
+    // On Windows a turn also takes messages of the window, in the middle of WinUI's work (strata-i85y).
+    #if canImport(Darwin) || os(Windows)
     static func mayHaveChanged(_ didSomething: Bool) {}
     #else
     /// A window at rest sleeps: there is one turn soon after something happened, and then one when a timer is due.
@@ -36,8 +36,6 @@ enum MainRunLoopTimers {
 
     private static func takeTurn() {
         next = nil
-        // The turn would take them from the window.
-        if tepui_runtime_has_window_messages() != 0 { return wake(at: .now() + .milliseconds(5)) }
         // Fires what is due without waiting. The distant future if there is no timer.
         let due = RunLoop.main.limitDate(forMode: .default)
         lastTurn = .now
