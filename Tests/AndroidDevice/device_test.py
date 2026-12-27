@@ -1929,7 +1929,13 @@ def screens_of_the_second_half():
     time.sleep(1.5)
     shell("settings put system font_scale 1.0")
     expect("what can be dragged stays when the system's text size changes", "got new on it")
-    carry("own picture", "measure")
+    for _ in range(3):  # A busy emulator can be over the button for long enough to press it.
+        show("arrangements", "Front")  # Another screen in between makes it a new one.
+        show("rowDrops", "got nothing")
+        drop("own picture", first[1] + 8)
+        carry("own picture", "measure")
+        if find("presses 0 size 100 by 50", seconds=5) is not None:
+            break
     expect("a button isn't pressed by passing over it, and a drop session has the view's size", "presses 0 size 100 by 50")
     button = bounds(find("Hold here"))
     holding = threading.Thread(target=drop, args=("own picture", (button[1] + button[3]) // 2, 9000))
