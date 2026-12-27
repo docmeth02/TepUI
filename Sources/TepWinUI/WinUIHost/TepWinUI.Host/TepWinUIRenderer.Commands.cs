@@ -190,7 +190,7 @@ public sealed partial class TepWinUIRenderer
                     item.Click += (_, _) => _events.SendClick(h); // a link's goes to the view's openURL
                     ApplyKeyboardAccelerator(item, node.AcceleratorKey, node.AcceleratorModifiers);
                     ShowShortcutOnly(item);
-                    if (node.ButtonRole == "destructive" && item.IsEnabled) item.Foreground = ThemeBrush("SystemFillColorCriticalBrush");
+                    if (node.ButtonRole == "destructive" && item.IsEnabled) item.Foreground = ThemeBrush("SystemFillColorCriticalBrush", OwnThemeOf(h));
                     AddMenuItem(items, item, node);
                     break;
                 }

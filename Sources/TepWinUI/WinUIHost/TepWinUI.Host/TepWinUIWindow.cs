@@ -104,6 +104,8 @@ public sealed partial class TepWinUIWindow : Window
         frame.Children.Add(_titleBar);
         frame.Children.Add(RootHost);
         Content = frame;
+        Store.PreferredColorSchemeChanged += PreferColorScheme;
+        if (Store.PreferredColorScheme is { } scheme) PreferColorScheme(scheme);
         HideFocusFrameUntilUsed(frame);
         AttachRootElement(Renderer.CurrentRootElement);
         WatchResizing();
@@ -234,9 +236,28 @@ public sealed partial class TepWinUIWindow : Window
         RootHost.Children.Add(_themeProbes); // after the content: RootHost.Children[0] stays the root view
     }
 
+    private bool _hasOwnTheme;
+
+    /// <summary>
+    /// <c>.preferredColorScheme</c>, for all of the window: its content, its title bar and Mica, which follows the
+    /// window's content. Swift knows its own wish and is told only the system's theme, once that holds again.
+    /// </summary>
+    private void PreferColorScheme(string? scheme)
+    {
+        _hasOwnTheme = true;
+        ((FrameworkElement)Content).RequestedTheme = TepWinUIRenderer.ThemeNamed(scheme);
+        // Not in the middle of a batch, which could bring another one.
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (Store.PreferredColorScheme is not null) return;
+            _hasOwnTheme = false;
+            SyncTheme(RootHost.ActualTheme);
+        });
+    }
+
     private void SyncTheme(ElementTheme theme)
     {
-        _nativeBridge?.SetColorScheme(theme == ElementTheme.Dark);
+        if (!_hasOwnTheme) _nativeBridge?.SetColorScheme(theme == ElementTheme.Dark);
         // The caption buttons follow the system theme, not the content they are drawn over.
         AppWindow.TitleBar.PreferredTheme = theme == ElementTheme.Dark
             ? Microsoft.UI.Windowing.TitleBarTheme.Dark : Microsoft.UI.Windowing.TitleBarTheme.Light;

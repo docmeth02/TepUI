@@ -1791,6 +1791,80 @@ public func tepui_demo_create_winui_timers_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepTimersDemoView() } } ?? 0
 }
 
+/// `.preferredColorScheme`: a cover and a window with a scheme of their own.
+private struct TepOwnSchemeDemoView: View {
+    @State var ofWindow: ColorScheme?
+    @State var ofCover: ColorScheme? = .dark
+    @State var isCovered = false
+    @State private var isAsking = false
+    var coverHasButtons = true
+
+    private struct Samples: View {
+        let name: String
+        @Environment(\.colorScheme) private var scheme
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("\(name) \(scheme == .dark ? "dark" : "light")")
+                Text("\(name) usual")
+                Text("\(name) secondary").foregroundStyle(.secondary)
+                Text("\(name) red").foregroundStyle(.red)
+                Divider()
+                GroupBox("\(name) group") { Text("\(name) grouped") }
+            }
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Samples(name: "Page").preferredColorScheme(ofWindow)
+            HStack {
+                Button("Cover") { isCovered = true }
+                Button("Window dark") { ofWindow = .dark }
+                Button("Window light") { ofWindow = .light }
+                Button("As the system") { ofWindow = nil }
+            }
+        }
+        .padding(20)
+        .fullScreenCover(isPresented: $isCovered) {
+            VStack(alignment: .leading, spacing: 12) {
+                Samples(name: "Cover")
+                if coverHasButtons {
+                    HStack {
+                        Button("Ask") { isAsking = true }
+                        Button("Cover dark") { ofCover = .dark }
+                        Button("Cover light") { ofCover = .light }
+                        Button("As the window") { ofCover = nil }
+                        Button("Uncover") { isCovered = false }
+                    }
+                }
+            }
+            .padding(20)
+            .preferredColorScheme(ofCover)
+            .sheet(isPresented: $isAsking) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Samples(name: "Sheet")
+                    Button("Close") { isAsking = false }
+                }
+                .padding(20)
+            }
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_ownscheme_session")
+public func tepui_demo_create_winui_ownscheme_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepOwnSchemeDemoView() } } ?? 0
+}
+
+/// Both from the start.
+@_cdecl("tepui_demo_create_winui_ownschemestart_session")
+public func tepui_demo_create_winui_ownschemestart_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepOwnSchemeDemoView(ofWindow: .dark, ofCover: .light, isCovered: true, coverHasButtons: false) }
+    } ?? 0
+}
+
 @_cdecl("tepui_demo_create_winui_undo_session")
 public func tepui_demo_create_winui_undo_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createAppSession(TepUndoDemoApp()) } ?? 0

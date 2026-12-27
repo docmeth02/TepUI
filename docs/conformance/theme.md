@@ -14,6 +14,7 @@ right in both Light and Dark Mode; run it in each.
 | `theme.separator` | `.separator` is the theme's divider color. | harness `theme` (DividerStrokeColorDefault) | harness `theme` (`@borders` + `GtkSeparator`) | verified on device (outlineVariant) |
 | `theme.named-colors` | `.blue`, `.purple.opacity(0.5)` and the other named colors are the brighter system colors in Dark Mode. | harness `theme` | not checked | not checked |
 | `theme.switch` | Switching between light and dark while the app runs recolors secondary text, backgrounds, materials, separators and `Divider` to the new theme. | harness `theme` (flips the window's theme) | harness `theme` (`AdwStyleManager` light/dark) | verified on device (`cmd uimode night yes/no` live recolor) |
+| `theme.preferred` | `.preferredColorScheme(.dark)` on any view of a window, `.fullScreenCover` or `.sheet` | All of that window or sheet is dark: its ground, texts, colors, controls and title bar, and what its views read from `@Environment(\.colorScheme)`; nothing around it changes. A sheet opened from it is dark too. With `nil` it is again as what it is in, and follows the system. | harness `ownscheme`, `ownschemestart` | harness `preferred scheme`: one scheme for the app, that of the window or cover in front | tests `aCoverHasTheSchemeItsContentAsksFor`, `PreferredColorSchemeTests`; device `schemes` |
 
 Entry points: `tepui_demo_create_winui_theme_session`, `tepui_demo_create_android_theme_session`.
 

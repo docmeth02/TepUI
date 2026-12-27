@@ -35,15 +35,11 @@ public sealed partial class TepWinUIRenderer
         {
             Body.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             Body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            FooterBand = new Border
-            {
-                Child = Footer,
-                Padding = new Thickness(16), // level with the title and a page's own padding
-                BorderThickness = new Thickness(0, 1, 0, 0),
-                BorderBrush = ThemeBrush("CardStrokeColorDefaultBrush"),
-                Background = ThemeBrush("SolidBackgroundFillColorBaseBrush"),
-                Visibility = Visibility.Collapsed,
-            };
+            FooterBand = ThemedBorder("SolidBackgroundFillColorBaseBrush", "CardStrokeColorDefaultBrush");
+            FooterBand.Child = Footer;
+            FooterBand.Padding = new Thickness(16); // level with the title and a page's own padding
+            FooterBand.BorderThickness = new Thickness(0, 1, 0, 0);
+            FooterBand.Visibility = Visibility.Collapsed;
             Grid.SetRow(FooterBand, 1);
             Body.Children.Add(Content);
             Body.Children.Add(FooterBand);
