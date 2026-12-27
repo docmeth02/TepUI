@@ -103,6 +103,25 @@ static tepui_dispatch_get_handle_fn resolve_dispatch_handle(void) {
     return (tepui_dispatch_get_handle_fn)(void *)GetProcAddress(mod, "_dispatch_get_main_queue_handle_4CF");
 }
 
+#pragma comment(lib, "user32.lib")
+
+static void (*g_loop_call)(void) = NULL;
+static UINT_PTR g_loop_timer = 0;
+
+static void CALLBACK tepui_loop_timer_fired(HWND window, UINT message, UINT_PTR timer, DWORD time) {
+    KillTimer(NULL, g_loop_timer);
+    g_loop_timer = 0;
+    g_loop_call();
+}
+
+void tepui_runtime_call_from_message_loop(uint32_t milliseconds, void (*call)(void)) {
+    g_loop_call = call;
+    if (g_loop_timer) {
+        KillTimer(NULL, g_loop_timer);
+    }
+    g_loop_timer = SetTimer(NULL, 0, milliseconds, tepui_loop_timer_fired);
+}
+
 static DWORD WINAPI tepui_main_queue_watcher_win32(LPVOID arg) {
     HANDLE mq_handle = (HANDLE)arg;
     for (;;) {
