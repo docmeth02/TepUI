@@ -3112,7 +3112,11 @@ struct TepWindowsDemoApp: App {
         }
         .defaultSize(width: 420, height: 300)
         Window("Small Window", id: "small") { Small() }.windowResizability(.contentSize).defaultPosition(.bottomTrailing)
-        UtilityWindow("Tool Window", id: "tools") { Text("Tools") }.defaultPosition(.topLeading)
+        // The chosen row has the focus first (`scenes.first-focus`).
+        UtilityWindow("Tool Window", id: "tools") {
+            List(["Tools"], id: \.self, selection: .constant("Tools")) { Label($0, systemImage: "hammer").badge(1) }
+        }
+        .defaultPosition(.topLeading)
         Window("Placed Window", id: "placed") { Text("Placed").frame(maxWidth: .infinity, maxHeight: .infinity) }
             .defaultWindowPlacement { content, context in
                 let size = content.sizeThatFits(ProposedViewSize(width: 340, height: nil))
