@@ -3517,7 +3517,7 @@ class TepComposeConformanceTest {
     }
 
     @Test
-    @Config(qualifiers = "w840dp-h600dp")
+    @Config(qualifiers = "w840dp-h600dp-keysexposed-qwerty")
     fun commandMenuFlattensSectionChildrenIntoMenuItems() {
         val (_, bridge) = show(
             """{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "commandMenuRole": "bar" } }""",
@@ -3545,8 +3545,14 @@ class TepComposeConformanceTest {
     }
 
     @Test
-    @Config(qualifiers = "w393dp-h852dp")
-    fun commandMenuBarHidesOnCompactPhoneViewport() {
+    @Config(qualifiers = "w393dp-h852dp-keysexposed-qwerty")
+    fun commandMenuBarHidesOnCompactPhoneViewport() = hasNoMenuBar()
+
+    @Test
+    @Config(qualifiers = "w840dp-h600dp-nokeys")
+    fun commandMenuBarHidesWithoutAKeyboard() = hasNoMenuBar()
+
+    private fun hasNoMenuBar() {
         show(
             """{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "commandMenuRole": "bar" } }""",
             """{ "op": "create", "handle": 2, "widget": { "kind": "menu", "title": "File", "commandMenuRole": "menu" } }""",
@@ -3558,6 +3564,24 @@ class TepComposeConformanceTest {
         )
         composeRule.onNodeWithText("Phone Workspace").assertIsDisplayed()
         composeRule.onNodeWithText("File").assertDoesNotExist()
+    }
+
+    @Test
+    fun theDotsOfAnOverflowMenuStandUprightInAToolbar() {
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "navigationStack" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "toolbar" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "menu", "toolbarPlacement": "primaryAction" } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "button", "title": "New Item" } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "image", "materialIcon": "more_horiz" } }""",
+            """{ "op": "create", "handle": 6, "widget": { "kind": "text", "text": "Page" } }""",
+            """{ "op": "setChildren", "handle": 3, "children": [4, 5] }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3, 6] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        composeRule.onNodeWithContentDescription("More", useUnmergedTree = true).performClick()
+        composeRule.onNodeWithText("New Item").assertIsDisplayed()
     }
 
     @Test

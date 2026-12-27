@@ -59,6 +59,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import android.annotation.SuppressLint
 import android.content.ClipDescription
+import android.content.res.Configuration
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.activity.compose.BackHandler
@@ -1589,7 +1590,11 @@ internal fun TepRenderNode(
             val customLabel = if (hasCustomLabel) node.children.last() else null
             val rawItems = if (hasCustomLabel) node.children.dropLast(1) else node.children
             val menuLabelContent: @Composable RowScope.() -> Unit = {
-                if (customLabel != null) {
+                val symbol = store.nodes[customLabel]?.takeIf { it.kind == "image" }
+                if (inToolbar && symbol?.materialIcon == "more_horiz") {
+                    // The dots of an overflow menu stand upright on Android.
+                    Icon(Icons.Rounded.MoreVert, contentDescription = symbol.accessibilityLabel ?: "More")
+                } else if (customLabel != null) {
                     TepRenderNode(customLabel, store, bridge)
                 } else {
                     node.materialIcon?.let { iconName ->
@@ -1637,9 +1642,6 @@ internal fun TepRenderNode(
                 DropdownMenu(
                     expanded = expanded,
                     onDismissRequest = { expanded = false },
-                    tonalElevation = 2.dp,
-                    shadowElevation = 2.dp,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
                     CompositionLocalProvider(LocalTepTitleMenu provides null) {
                         TepMenuItems(
@@ -1845,7 +1847,11 @@ internal fun TepRenderNode(
             if (node.kind == "vStack" && node.commandMenuRole == "bar") {
                 val parts = partitionCommandMenuHostChildren(node.children, store)
                 TepSizedBox(modifier = baseModifier.fillMaxSize()) {
-                    val showMenuBar = parts.menus.isNotEmpty() && maxWidth >= 600.dp && maxHeight >= 500.dp
+                    // As on an iPad, for those who work with a keyboard. Shortcuts act without the bar too.
+                    val hasKeyboard = LocalConfiguration.current.run {
+                        keyboard != Configuration.KEYBOARD_NOKEYS && hardKeyboardHidden != Configuration.HARDKEYBOARDHIDDEN_YES
+                    }
+                    val showMenuBar = hasKeyboard && parts.menus.isNotEmpty() && maxWidth >= 600.dp && maxHeight >= 500.dp
                     Column(modifier = Modifier.fillMaxSize()) {
                         if (showMenuBar) {
                             Surface(
@@ -2866,7 +2872,7 @@ internal fun TepRenderNode(
                                                         icon = {
                                                             Icon(resolveMaterialIcon(iconName), contentDescription = tabTitle)
                                                         },
-                                                        label = { Text(tabTitle) },
+                                                        label = { Text(tabTitle, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                                                         badge = tabBadge?.let { b -> { Badge { Text(b) } } },
                                                         modifier = Modifier
                                                             .padding(horizontal = 12.dp, vertical = 2.dp)
@@ -2916,7 +2922,7 @@ internal fun TepRenderNode(
                                                         Icon(resolveMaterialIcon(iconName), contentDescription = tabTitle)
                                                     }
                                                 },
-                                                label = { Text(tabTitle) },
+                                                label = { Text(tabTitle, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                                             )
                                         }
                                     }
@@ -2946,7 +2952,7 @@ internal fun TepRenderNode(
                                                             Icon(resolveMaterialIcon(iconName), contentDescription = tabTitle)
                                                         }
                                                     },
-                                                    label = { Text(tabTitle) },
+                                                    label = { Text(tabTitle, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                                                 )
                                             }
                                         } }
@@ -6521,9 +6527,6 @@ private fun TepCommandMenuBarItem(
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            tonalElevation = 2.dp,
-            shadowElevation = 2.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
             TepMenuItems(
                 itemHandles = node.children,
