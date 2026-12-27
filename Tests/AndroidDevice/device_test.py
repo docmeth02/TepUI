@@ -1551,7 +1551,12 @@ def screens_of_the_second_half():
         expect("and of more contrast", "more contrast")
         put("global animator_duration_scale", "1")
         expect("and when animations are on again", "all animations")
+        expect("text has its usual size", "side by side, 10 apart")
+        put("system font_scale", "2.0")
+        expect("the app hears of larger text while it runs, and lengths grow with it", "stacked, 20 apart")
+        check("and it keeps what it had", find("the sound is over") is not None)
     finally:
+        put("system font_scale", "1.0")
         put("global animator_duration_scale", scale)
         put("secure high_text_contrast_enabled", contrast)
 

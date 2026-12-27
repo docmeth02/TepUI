@@ -16,11 +16,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlin.math.roundToInt
 
 /** Has no constant in the SDK; the setting is there since Android 5. */
 private const val HIGH_CONTRAST_TEXT = "high_text_contrast_enabled"
 
-/** The numbers of Swift's `AccessibilitySettings`, added up. */
+/** The numbers of Swift's `AccessibilitySettings`, added up, and 256 times the text size in percent, unless it is 100. */
 internal fun tepAccessibilitySettings(context: Context): Int {
     val resolver = context.contentResolver
     val manager = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
@@ -31,6 +32,8 @@ internal fun tepAccessibilitySettings(context: Context): Int {
     if (Settings.Secure.getInt(resolver, HIGH_CONTRAST_TEXT, 0) == 1) settings += 4
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && context.resources.configuration.fontWeightAdjustment in 300..1000) settings += 8
     if (Settings.Secure.getInt(resolver, Settings.Secure.ACCESSIBILITY_DISPLAY_INVERSION_ENABLED, 0) == 1) settings += 16
+    val textSize = (context.resources.configuration.fontScale * 100).roundToInt()
+    if (textSize != 100) settings += textSize shl 8
     return settings
 }
 
@@ -48,7 +51,7 @@ internal class TepMotionScale(private val context: Context) : MotionDurationScal
 internal fun TepAccessibilitySettings(bridge: TepEventBridge) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    // Bold text comes with a new configuration.
+    // Bold and larger text come with a new configuration.
     DisposableEffect(bridge, context, lifecycle, LocalConfiguration.current) {
         var told: Int? = null
         fun tell() {

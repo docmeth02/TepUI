@@ -55,7 +55,7 @@ char *tepui_android_set_viewport_size(uint64_t session_id, double width, double 
 /// resulting diff batch JSON, which for the background has the `sceneState` to keep.
 /// Caller must free non-NULL return values with `tepui_android_string_free`.
 char *tepui_android_set_scene_phase(uint64_t session_id, int32_t phase);
-/// `settings`: the numbers of `AccessibilitySettings`, added up.
+/// `settings`: the numbers of `AccessibilitySettings`, added up, and 256 times the text size in percent, unless it is 100.
 char *tepui_android_set_accessibility(uint64_t session_id, int32_t settings);
 
 /// Reads the saved `UserDefaults`. Call once, before any other Swift code.

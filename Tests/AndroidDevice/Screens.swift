@@ -1651,6 +1651,8 @@ private struct Wipe: Shape {
 struct EasierScreen: View {
     @Environment(\.accessibilityReduceMotion) private var isCalm
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.dynamicTypeSize) private var textSize
+    @ScaledMetric private var gap = 10.0
     @State private var sound = NSSound(named: "Tink")
     @State private var played = "no sound yet"
 
@@ -1669,6 +1671,14 @@ struct EasierScreen: View {
                 }
             Text(isCalm ? "few animations" : "all animations")
             Text(contrast == .increased ? "more contrast" : "usual contrast")
+            Text(verbatim: textSize.isAccessibilitySize ? "stacked, \(Int(gap)) apart" : "side by side, \(Int(gap)) apart")
+            HStack {
+                ForEach(["one line", "two\nlines"], id: \.self) { title in
+                    Button {} label: { Text(title).frame(maxWidth: .infinity, maxHeight: .infinity).background(.yellow) }
+                        .buttonStyle(.plain)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

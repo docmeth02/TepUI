@@ -1035,23 +1035,6 @@ public final class GTK4AdwaitaBackend: TepBackend {
         return "window, dialog, popover { font-size: \(percent)%; }"
     }
 
-    /// Maps a continuous desktop text zoom multiplier (`0.7...2.0`) onto SwiftUI's `DynamicTypeSize`.
-    public static func dynamicTypeSize(forZoomScale scale: Double) -> DynamicTypeSize {
-        switch scale {
-        case ..<0.75: return .xSmall
-        case ..<0.85: return .small
-        case ..<0.95: return .medium
-        case ..<1.05: return .large
-        case ..<1.15: return .xLarge
-        case ..<1.25: return .xxLarge
-        case ..<1.35: return .xxxLarge
-        case ..<1.55: return .accessibility1
-        case ..<1.75: return .accessibility2
-        case ..<1.95: return .accessibility3
-        default: return .accessibility4
-        }
-    }
-
     /// Generates GTK4 / libadwaita accent CSS overrides from an Xcode `AccentColor.colorset`.
     public static func accentColorCSS(for accent: TepAssetCatalog.AdaptiveColorSet, isDark: Bool) -> String {
         func linearize(_ c: Double) -> Double {
@@ -1114,7 +1097,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             markSharedCSSDirty()
         }
         #endif
-        onTextZoomChanged?(textZoomScale, Self.dynamicTypeSize(forZoomScale: textZoomScale))
+        onTextZoomChanged?(textZoomScale, DynamicTypeSize(textScale: textZoomScale))
     }
 
     public func zoomIn() {

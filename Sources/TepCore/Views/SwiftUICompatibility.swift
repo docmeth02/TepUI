@@ -251,14 +251,43 @@ public struct ModifiedContent<Content: View, Modifier: ViewModifier>: _BuiltinVi
 
 // MARK: - @ScaledMetric
 
+/// A length that grows with the text. All text styles grow alike here.
 @propertyWrapper
-public struct ScaledMetric<Value: BinaryFloatingPoint>: Sendable where Value: Sendable {
-    public var wrappedValue: Value
-    public let relativeTo: Font.TextStyle
+@MainActor @preconcurrency
+public struct ScaledMetric<Value: BinaryFloatingPoint>: EnvironmentPropertyInstallable {
+    private let value: Value
+    private let size = Environment(\.dynamicTypeSize)
 
-    nonisolated public init(wrappedValue: Value, relativeTo: Font.TextStyle = .body) {
-        self.wrappedValue = wrappedValue
-        self.relativeTo = relativeTo
+    public init(wrappedValue: Value, relativeTo: Font.TextStyle = .body) { value = wrappedValue }
+
+    public var wrappedValue: Value { value * Value(size.wrappedValue.textScale) }
+
+    func installEnvironment(_ values: EnvironmentValues) { size.installEnvironment(values) }
+    func follow(_ values: EnvironmentValues) -> Bool { size.follow(values) }
+}
+
+extension DynamicTypeSize {
+    /// How large text is at this size, with 1 for the usual one.
+    var textScale: Double {
+        switch self {
+        case .xSmall: 0.7
+        case .small: 0.8
+        case .medium: 0.9
+        case .large: 1
+        case .xLarge: 1.1
+        case .xxLarge: 1.2
+        case .xxxLarge: 1.3
+        case .accessibility1: 1.45
+        case .accessibility2: 1.65
+        case .accessibility3: 1.85
+        case .accessibility4: 2
+        case .accessibility5: 2.3
+        }
+    }
+
+    /// The size for a system where text can be scaled freely.
+    public init(textScale: Double) {
+        self = Self.allCases.min { abs($0.textScale - textScale) < abs($1.textScale - textScale) } ?? .large
     }
 }
 

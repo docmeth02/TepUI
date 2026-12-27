@@ -367,10 +367,12 @@ public final class TepAndroidSessionRegistry {
         return json
     }
 
-    public func setAccessibilityJSON(sessionID: UInt64, _ settings: AccessibilitySettings) -> String? {
+    public func setAccessibilityJSON(sessionID: UInt64, _ numbers: Int32) -> String? {
         guard let session = sessions[sessionID] else { return nil }
         TepUIThread.drainMainQueue()
+        let settings = AccessibilitySettings(rawValue: numbers & 0xFF), percent = numbers >> 8
         session.backend.hasScreenReader = settings.contains(.screenReader)
+        session.reconciler.setDynamicTypeSize(DynamicTypeSize(textScale: percent > 0 ? Double(percent) / 100 : 1))
         session.reconciler.setAccessibility(settings)
         guard let data = try? session.backend.drainEncodedBatchJSON() else { return nil }
         return String(data: data, encoding: .utf8)
@@ -561,11 +563,11 @@ public func tepui_android_load_defaults() {
     _ = TepUIThread.withUIThread { SavedDefaults.shared.install() }
 }
 
-/// `settings`: the numbers of `AccessibilitySettings`, added up.
+/// `settings`: the numbers of `AccessibilitySettings`, added up, and 256 times the text size in percent, unless it is 100.
 @_cdecl("tepui_android_set_accessibility")
 public func tepui_android_set_accessibility(_ sessionID: UInt64, _ settings: Int32) -> UnsafeMutablePointer<CChar>? {
     let diff: String? = TepUIThread.withUIThread {
-        TepAndroidSessionRegistry.shared.setAccessibilityJSON(sessionID: sessionID, AccessibilitySettings(rawValue: settings))
+        TepAndroidSessionRegistry.shared.setAccessibilityJSON(sessionID: sessionID, settings)
     } ?? nil
     return diff.map(allocateCString)
 }

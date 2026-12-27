@@ -2937,6 +2937,9 @@ class TepComposeConformanceTest {
             android.provider.Settings.Secure.putInt(activity.contentResolver, "high_text_contrast_enabled", 1)
         }
         composeRule.runOnIdle { assertEquals(listOf(0, 1, 3, 7), told) }
+        composeRule.runOnIdle { activity.resources.configuration.fontScale = 2f }
+        assertEquals("the text size in percent comes with it", 7 + 200 * 256, tepAccessibilitySettings(activity))
+        activity.resources.configuration.fontScale = 1f
     }
 
     @Test
@@ -4294,6 +4297,31 @@ class TepComposeConformanceTest {
             """{ "op": "setRoot", "handle": 1 }""",
         )
         fun height(tag: String) = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot().run { (bottom - top).value }
+        assertEquals("the tall one has its own height", 90f, height("tall"), 1f)
+        assertEquals("the low one has the same", 90f, height("low"), 1f)
+    }
+
+    @Test
+    fun buttonsInARowOfFixedHeightAreAsTallAsTheTallest() {
+        fun label(handle: Int, tag: String) =
+            """{ "op": "create", "handle": $handle, "widget": { "kind": "vStack", "fillMaxWidth": true, "fillMaxHeight": true, "accessibilityIdentifier": "$tag" } }"""
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "width": 300, "height": 500 } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "hStack", "spacing": 6, "fixedSizeVertical": true } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "button", "buttonStyle": "plain" } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "button", "buttonStyle": "plain" } }""",
+            label(5, "low"), label(6, "tall"),
+            """{ "op": "create", "handle": 7, "widget": { "kind": "color", "height": 40 } }""",
+            """{ "op": "create", "handle": 8, "widget": { "kind": "color", "height": 90 } }""",
+            """{ "op": "setChildren", "handle": 5, "children": [7] }""",
+            """{ "op": "setChildren", "handle": 6, "children": [8] }""",
+            """{ "op": "setChildren", "handle": 3, "children": [5] }""",
+            """{ "op": "setChildren", "handle": 4, "children": [6] }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3, 4] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun height(tag: String) = composeRule.onNodeWithTag(tag, useUnmergedTree = true).getUnclippedBoundsInRoot().run { (bottom - top).value }
         assertEquals("the tall one has its own height", 90f, height("tall"), 1f)
         assertEquals("the low one has the same", 90f, height("low"), 1f)
     }

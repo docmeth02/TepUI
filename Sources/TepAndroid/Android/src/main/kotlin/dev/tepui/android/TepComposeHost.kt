@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.translate
@@ -2067,7 +2068,7 @@ internal fun TepRenderNode(
                 CompositionLocalProvider(LocalTepInHorizontalRow provides true) { TepSpacedRow(node, store, bridge, baseModifier, alignment) }
             } else Row(
                 // Views that take all the height there is are as tall as the tallest one.
-                modifier = if (node.fixedSizeVertical && node.children.any { store.nodes[it]?.fillMaxHeight == true }) baseModifier.tepIdealHeight() else baseModifier,
+                modifier = if (node.fixedSizeVertical && node.children.any { containsVerticalExpandingChild(it, store) }) baseModifier.tepIdealHeight() else baseModifier,
                 verticalAlignment = alignment,
                 horizontalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
             ) {
@@ -2982,15 +2983,7 @@ internal fun TepRenderNode(
                                             NavigationRailItem(
                                                 selected = idx == selectedIdx,
                                                 onClick = { bridge.onSelectionChanged(handle, idx) },
-                                                icon = {
-                                                    if (tabBadge != null) {
-                                                        BadgedBox(badge = { Badge { Text(tabBadge) } }) {
-                                                            Icon(resolveMaterialIcon(iconName), contentDescription = tabTitle)
-                                                        }
-                                                    } else {
-                                                        Icon(resolveMaterialIcon(iconName), contentDescription = tabTitle)
-                                                    }
-                                                },
+                                                icon = { TepTabIcon(iconName, tabTitle, tabBadge) },
                                                 label = { Text(tabTitle, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                                             )
                                         }
@@ -3013,15 +3006,7 @@ internal fun TepRenderNode(
                                                 NavigationBarItem(
                                                     selected = idx == selectedIdx,
                                                     onClick = { bridge.onSelectionChanged(handle, idx) },
-                                                    icon = {
-                                                        if (tabBadge != null) {
-                                                            BadgedBox(badge = { Badge { Text(tabBadge) } }) {
-                                                                Icon(resolveMaterialIcon(iconName), contentDescription = tabTitle)
-                                                            }
-                                                        } else {
-                                                            Icon(resolveMaterialIcon(iconName), contentDescription = tabTitle)
-                                                        }
-                                                    },
+                                                    icon = { TepTabIcon(iconName, tabTitle, tabBadge) },
                                                     label = {
                                                         val style = LocalTextStyle.current
                                                         Text(
@@ -7100,6 +7085,17 @@ private fun extractMenuLabelIcon(handle: Long, store: TepStore, depth: Int = 0):
 }
 
 /** The badge of a row. Material's own is red. */
+/** Its badge doesn't grow with the text size: it would cover the icon, which doesn't grow either. */
+@Composable
+private fun TepTabIcon(iconName: String, title: String, badge: String?) {
+    val icon = @Composable { Icon(resolveMaterialIcon(iconName), contentDescription = title) }
+    if (badge == null) return icon()
+    BadgedBox(badge = {
+        val density = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1f))) { Badge { Text(badge) } }
+    }) { icon() }
+}
+
 @Composable
 private fun TepRowBadge(text: String, prominence: String?) {
     val colorScheme = MaterialTheme.colorScheme
@@ -7214,7 +7210,7 @@ private fun containsVerticalExpandingChild(handle: Long, store: TepStore, depth:
         "scrollView" -> node.scrollAxes != "horizontal"
         "sheet", "popover", "alert", "confirmationDialog", "contextMenu" ->
             node.children.firstOrNull()?.let { containsVerticalExpandingChild(it, store, depth + 1) } ?: false
-        "group", "zStack", "vStack" -> {
+        "group", "zStack", "vStack", "button", "navigationLink" -> {
             if (node.kind == "zStack" && node.gestureKind == "geometry") return false
             node.children.any { containsVerticalExpandingChild(it, store, depth + 1) }
         }
