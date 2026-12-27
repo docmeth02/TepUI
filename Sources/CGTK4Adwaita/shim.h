@@ -687,18 +687,49 @@ static inline gboolean tepui_scrolled_window_allows_horizontal(GtkWidget *w) {
     return (h == GTK_POLICY_AUTOMATIC || h == GTK_POLICY_ALWAYS) ? TRUE : FALSE;
 }
 
+static void tepui_menu_align_entries(GtkWidget *w, gpointer data) {
+    (void)data;
+    if (GTK_IS_BUTTON(w)) {
+        GtkWidget *label = gtk_button_get_child(GTK_BUTTON(w));
+        if (label) gtk_widget_set_halign(label, GTK_ALIGN_START);
+        return;
+    }
+    for (GtkWidget *child = gtk_widget_get_first_child(w); child; child = gtk_widget_get_next_sibling(child)) tepui_menu_align_entries(child, NULL);
+}
+
+/// Entries look as in GNOME's own menus.
+static inline void tepui_popover_become_menu(GtkWidget *popover) {
+    gtk_widget_add_css_class(popover, "tepui-menu-popover");
+    g_signal_connect(popover, "map", G_CALLBACK(tepui_menu_align_entries), NULL);
+}
+
 static inline GtkWidget *tepui_menu_button_new(const char *label) {
     GtkWidget *btn = gtk_menu_button_new();
     gtk_menu_button_set_label(GTK_MENU_BUTTON(btn), (label && label[0] != '\0') ? label : "Menu");
     GtkWidget *popover = gtk_popover_new();
     gtk_popover_set_has_arrow(GTK_POPOVER(popover), FALSE);
     gtk_widget_add_css_class(popover, "menu");
-    gtk_widget_add_css_class(popover, "tepui-menu-popover");
+    tepui_popover_become_menu(popover);
     GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
     gtk_popover_set_child(GTK_POPOVER(popover), box);
     gtk_menu_button_set_popover(GTK_MENU_BUTTON(btn), popover);
     g_object_set_data(G_OBJECT(btn), "tepui-menu-box", box);
     return btn;
+}
+
+/// The menu with a bar's secondary actions. F10 opens it.
+static inline GtkWidget *tepui_more_button_new(void) {
+    GtkWidget *button = tepui_menu_button_new("More");
+    gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(button), "view-more-symbolic");
+    gtk_menu_button_set_primary(GTK_MENU_BUTTON(button), TRUE);
+    gtk_widget_set_tooltip_text(button, "More");
+    gtk_accessible_update_property(GTK_ACCESSIBLE(button), GTK_ACCESSIBLE_PROPERTY_LABEL, "More", -1);
+    gtk_widget_add_css_class(button, "flat");
+    return button;
+}
+
+static inline gboolean tepui_menu_button_is_open(GtkWidget *w) {
+    return w && gtk_menu_button_get_active(GTK_MENU_BUTTON(w));
 }
 
 /// Closes the menu that the button is in. A popover with views stays until the app or the person closes it.
@@ -732,6 +763,17 @@ static inline void tepui_drawing_area_set_content_size(GtkWidget *area, int widt
     if (!area || !GTK_IS_DRAWING_AREA(area)) return;
     if (width > 0) gtk_drawing_area_set_content_width(GTK_DRAWING_AREA(area), width);
     if (height > 0) gtk_drawing_area_set_content_height(GTK_DRAWING_AREA(area), height);
+}
+
+/// 0xRRGGBB, for tests.
+static inline int tepui_test_text_color(GtkWidget *w) {
+    GdkRGBA color;
+    gtk_widget_get_color(w, &color);
+    return ((int)(color.red * 255) << 16) | ((int)(color.green * 255) << 8) | (int)(color.blue * 255);
+}
+
+static inline void tepui_box_set_vertical(GtkWidget *w) {
+    if (GTK_IS_ORIENTABLE(w)) gtk_orientable_set_orientation(GTK_ORIENTABLE(w), GTK_ORIENTATION_VERTICAL);
 }
 
 static inline GtkWidget *tepui_menu_button_get_box(GtkWidget *w) {
@@ -4551,6 +4593,38 @@ static inline void tepui_on_context_menu_pressed(
     tepui_context_menu_open(gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(gesture)), x, y);
 }
 
+static inline GtkWidget *tepui_find_context_menu(GtkWidget *w) {
+    if (g_object_get_data(G_OBJECT(w), "tepui-ctx-menu-gesture")) return w;
+    GtkWidget *found = NULL;
+    for (GtkWidget *child = gtk_widget_get_first_child(w); child && !found; child = gtk_widget_get_next_sibling(child)) {
+        if (!GTK_IS_POPOVER(child)) found = tepui_find_context_menu(child);
+    }
+    return found;
+}
+
+/// The Menu key, or Shift+F10, opens the menu of what has the focus: around it, or in it, as in a list's row.
+static gboolean tepui_on_context_menu_key(GtkEventControllerKey *keys, guint keyval, guint keycode, GdkModifierType state, gpointer data) {
+    (void)keycode; (void)data;
+    if (keyval != GDK_KEY_Menu && !(keyval == GDK_KEY_F10 && (state & GDK_SHIFT_MASK))) return FALSE;
+    GtkWidget *focus = gtk_root_get_focus(GTK_ROOT(gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(keys))));
+    GtkWidget *owner = focus;
+    while (owner && !g_object_get_data(G_OBJECT(owner), "tepui-ctx-menu-gesture")) owner = gtk_widget_get_parent(owner);
+    if (!owner && focus) owner = tepui_find_context_menu(focus);
+    if (!owner) return FALSE;
+    tepui_context_menu_open(owner, gtk_widget_get_width(owner) / 2.0, gtk_widget_get_height(owner) / 2.0);
+    return TRUE;
+}
+
+static void tepui_context_menu_on_root(GtkWidget *w, GParamSpec *spec, gpointer data) {
+    (void)spec; (void)data;
+    GtkRoot *root = gtk_widget_get_root(w);
+    if (!GTK_IS_WINDOW(root) || g_object_get_data(G_OBJECT(root), "tepui-menu-keys")) return;
+    GtkEventController *keys = gtk_event_controller_key_new();
+    g_signal_connect(keys, "key-pressed", G_CALLBACK(tepui_on_context_menu_key), NULL);
+    gtk_widget_add_controller(GTK_WIDGET(root), keys);
+    g_object_set_data(G_OBJECT(root), "tepui-menu-keys", keys);
+}
+
 static inline void tepui_attach_context_menu_gesture(GtkWidget *parent, GtkWidget *popover) {
     if (!parent) return;
     g_object_set_data(G_OBJECT(parent), "tepui-ctx-menu-popover", popover);
@@ -4565,6 +4639,11 @@ static inline void tepui_attach_context_menu_gesture(GtkWidget *parent, GtkWidge
     );
     gtk_widget_add_controller(parent, GTK_EVENT_CONTROLLER(gesture));
     g_object_set_data(G_OBJECT(parent), "tepui-ctx-menu-gesture", gesture);
+    if (!g_object_get_data(G_OBJECT(parent), "tepui-menu-root")) {
+        g_object_set_data(G_OBJECT(parent), "tepui-menu-root", GINT_TO_POINTER(1));
+        g_signal_connect(parent, "notify::root", G_CALLBACK(tepui_context_menu_on_root), NULL);
+    }
+    tepui_context_menu_on_root(parent, NULL, NULL);
 }
 
 static inline void tepui_detach_context_menu_gesture(GtkWidget *parent) {

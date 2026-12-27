@@ -114,11 +114,19 @@ private struct BarLabelsKey: EnvironmentKey {
     static let defaultValue = _BarLabels.asWritten
 }
 
+private struct SecondaryActionsKey: EnvironmentKey { static let defaultValue = false }
+
 extension EnvironmentValues {
     /// For hosts, before their views are mounted.
     public var _barLabels: _BarLabels {
         get { self[BarLabelsKey.self] }
         set { self[BarLabelsKey.self] = newValue }
+    }
+
+    /// For hosts that have a bar's secondary actions in a menu, where labels show their words too.
+    public var _secondaryActionsAreInMenu: Bool {
+        get { self[SecondaryActionsKey.self] }
+        set { self[SecondaryActionsKey.self] = newValue }
     }
 
     /// For what a menu or a sheet in a bar shows.

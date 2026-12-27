@@ -457,6 +457,8 @@ public enum GTK4StyleRenderer {
             return "bottom"
         case "keyboard":
             return "hidden"
+        case "secondaryAction":
+            return "more"
         default:
             return "trailing"
         }
@@ -1013,6 +1015,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
     popover.background > arrow { box-shadow: none; }
     popover.tepui-menu-popover > contents { padding: 6px; }
     popover.tepui-menu-popover button { background: transparent; border: none; box-shadow: none; padding: 6px 10px; min-height: 30px; border-radius: 6px; font-weight: normal; }
+    popover.tepui-menu-popover button label { font-weight: normal; }
+    popover.tepui-menu-popover button.suggested-action { color: inherit; }
+    popover.tepui-menu-popover button.destructive-action { color: @error_color; }
     popover.tepui-menu-popover button:hover { background-color: alpha(currentColor, 0.08); }
     popover.tepui-menu-popover button:active { background-color: alpha(currentColor, 0.14); }
     """
@@ -1236,6 +1241,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var toolbarWindowTitles: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var toolbarLeadingBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var toolbarPrincipalBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    /// The menu buttons with secondary actions.
+    private var toolbarMoreButtons: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var toolbarTrailingBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var toolbarContentBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var toolbarBottomBars: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
@@ -1540,6 +1547,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             tepui_unref_widget(b)
         }
         if let b = toolbarTrailingBoxes.removeValue(forKey: handle) { tepui_unref_widget(b) }
+        if let b = toolbarMoreButtons.removeValue(forKey: handle) { tepui_unref_widget(b) }
         toolbarContentBoxes.removeValue(forKey: handle)
         toolbarBottomBars.removeValue(forKey: handle)
         appliedAdwaitaClasses.removeValue(forKey: handle)
@@ -2099,6 +2107,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             var principal: [UnsafeMutablePointer<GtkWidget>?] = []
             var titleMenu: [UnsafeMutablePointer<GtkWidget>?] = []
             var trailing: [UnsafeMutablePointer<GtkWidget>?] = []
+            var more: [UnsafeMutablePointer<GtkWidget>?] = []
             var content: [UnsafeMutablePointer<GtkWidget>?] = []
             var bottom: [UnsafeMutablePointer<GtkWidget>?] = []
             for handle in children {
@@ -2115,6 +2124,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     case "principal": principal.append(ptr)
                     case "titleMenu": titleMenu.append(ptr)
                     case "trailing": trailing.append(ptr)
+                    case "more":
+                        tepui_box_set_vertical(ptr)
+                        more.append(ptr)
                     case "bottom": bottom.append(ptr)
                     default:
                         // Hidden on desktop (e.g. .keyboard placement)
@@ -2139,6 +2151,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
                 titleMenu.withUnsafeBufferPointer { buf in
                     tepui_box_clear_and_append(titleMenuBox, buf.baseAddress, Int32(buf.count))
+                }
+                if !more.isEmpty {
+                    let button = toolbarMoreButtons[parent] ?? tepui_ref_sink_widget(tepui_more_button_new())
+                    toolbarMoreButtons[parent] = button
+                    more.withUnsafeBufferPointer { tepui_box_clear_and_append(tepui_menu_button_get_box(button), $0.baseAddress, Int32($0.count)) }
+                    trailing.append(button)
                 }
                 trailing.withUnsafeBufferPointer { buf in
                     tepui_box_clear_and_append(trailingBox, buf.baseAddress, Int32(buf.count))
@@ -3875,6 +3893,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         guard let topBar = toolbarTopBars[handle] else { return nil }
         return tepui_widget_get_visible(topBar) != 0
+    }
+
+    func liveTextColor(of handle: WidgetHandle) -> Int? { nativePointers[handle].map { Int(tepui_test_text_color($0)) } }
+
+    /// Whether the menu with a toolbar's secondary actions is open. Nil without one.
+    func liveMoreMenuIsOpen(of handle: WidgetHandle) -> Bool? {
+        toolbarMoreButtons[handle].map { tepui_menu_button_is_open($0) != 0 }
     }
 
     /// Returns the child counts in the leading, principal, and trailing slots of a `.toolbar`.
@@ -6956,6 +6981,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
             if let existing = presentedPopovers[handle] {
                 pop = existing
             } else if let created = tepui_popover_new_for_parent(hostPtr) {
+                tepui_popover_become_menu(created)
+                gtk_popover_set_has_arrow(UnsafeMutableRawPointer(created).assumingMemoryBound(to: GtkPopover.self), 0)
                 tepui_attach_context_menu_gesture(hostPtr, created)
                 presentedPopovers[handle] = created
                 pop = created

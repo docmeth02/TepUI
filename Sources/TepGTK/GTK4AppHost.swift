@@ -550,6 +550,7 @@ public final class GTK4AppHost {
             initialEnv.colorScheme = tepui_adw_style_manager_get_dark() != 0 ? .dark : .light
             initialEnv.viewportSize = CGSize(width: Double(self.defaultWidth), height: Double(self.defaultHeight))
             initialEnv._barLabels = .icons
+            initialEnv._secondaryActionsAreInMenu = true
             initialEnv.horizontalSizeClass = self.defaultWidth >= 600 ? .regular : .compact
             initialEnv.verticalSizeClass = self.defaultHeight >= 500 ? .regular : .compact
             let clipboard = GTK4Clipboard()
@@ -632,6 +633,7 @@ public final class GTK4AppHost {
                 let auxManners = GTK4WindowManners(auxWin, of: auxHostWindow, main: { retainedWindow })
                 auxEnv.viewportSize = CGSize(width: Double(auxWidth), height: Double(auxHeight))
                 auxEnv._barLabels = .icons
+                auxEnv._secondaryActionsAreInMenu = true
                 auxBackend.isNarrow = auxWidth < 600
                 auxEnv.horizontalSizeClass = auxWidth >= 600 ? .regular : .compact
                 auxEnv.verticalSizeClass = auxHeight >= 500 ? .regular : .compact
@@ -1055,6 +1057,7 @@ public final class GTK4HarnessSession {
         initialEnv.colorScheme = tepui_adw_style_manager_get_dark() != 0 ? .dark : .light
         initialEnv.viewportSize = CGSize(width: Double(width), height: Double(height))
         initialEnv._barLabels = .icons
+        initialEnv._secondaryActionsAreInMenu = true
         initialEnv.horizontalSizeClass = width >= 700 ? .regular : .compact
         initialEnv.verticalSizeClass = height >= 500 ? .regular : .compact
         self.reconciler = Reconciler(backend: backend, environment: initialEnv)

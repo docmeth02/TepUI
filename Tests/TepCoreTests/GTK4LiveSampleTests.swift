@@ -338,4 +338,60 @@ extension GTK4LiveBackendTests {
         }
     }
 }
+
+private struct Menus: View {
+    var body: some View {
+        NavigationStack {
+            Button("Thing") {}
+                .contextMenu { Button("Delete", role: .destructive) {} }
+                .toolbar {
+                    ToolbarItem(placement: .primaryAction) { Button("Add", systemImage: "plus") {} }
+                    ToolbarItem(placement: .secondaryAction) { Button("Archive", systemImage: "archivebox") {} }
+                    ToolbarItemGroup(placement: .secondaryAction) { Button("Print") {}; Button("Export") {} }
+                }
+        }
+    }
+}
+
+extension GTK4LiveBackendTests {
+    @Test("Secondary actions are in a menu that F10 opens, and Shift+F10 opens the menu of what has the focus")
+    func liveMenuKeys() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        var environment = EnvironmentValues()
+        (environment._barLabels, environment._secondaryActionsAreInMenu) = (.icons, true)
+        let reconciler = Reconciler(backend: backend, environment: environment)
+        reconciler.mount(Menus())
+        defer { reconciler.unmount() }
+        func handle(_ kind: WidgetKind, _ title: String? = nil) -> WidgetHandle? {
+            backend.liveWidgets.first { $0.value.kind == kind && (title == nil || $0.value.properties.title == title) }?.key
+        }
+        let bar = try #require(handle(.toolbar)), thing = try #require(handle(.button, "Thing")), menu = try #require(handle(.contextMenu))
+        #expect(backend.liveToolbarTopSlotCounts(for: bar)?.trailing == 2)
+        #expect(handle(.button, "Archive") != nil, "with its words")
+        await backend.withLiveTestWindow(width: 500, height: 300) {
+            @MainActor func press(_ keys: String) async {
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: "/usr/bin/xdotool")
+                process.arguments = "mousemove 250 280 sleep 0.1 key \(keys)".split(separator: " ").map(String.init)
+                try? process.run()
+                for _ in 0..<30 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+            }
+            for _ in 0..<4 where backend.liveMoreMenuIsOpen(of: bar) != true { await press("F10") }
+            #expect(backend.liveMoreMenuIsOpen(of: bar) == true)
+            for _ in 0..<4 where backend.liveMoreMenuIsOpen(of: bar) == true { await press("Escape") }
+            #expect(backend.livePopoverIsVisible(for: menu) != true)
+            for _ in 0..<4 where backend.livePopoverIsVisible(for: menu) != true {
+                backend.focusLive(thing)
+                await press("shift+F10")
+            }
+            #expect(backend.livePopoverIsVisible(for: menu) == true)
+            let delete = handle(.button, "Delete").flatMap { backend.liveTextColor(of: $0) }
+            #expect(delete.map { $0 >> 16 > 0x99 && $0 >> 8 & 0xFF < 0x66 } == true, "red, not white as on a red button: \(delete ?? 0)")
+        }
+    }
+}
 #endif

@@ -6,7 +6,7 @@ NavigationStack screen (a List titled "Inbox") with items in every placement.
 | Case | Expectation | WinUI 3 | GTK4 (Linux) | Android |
 | --- | --- | --- | --- | --- |
 | `toolbar.bar` | Top items sit in one row between the navigation title and the content. | harness `toolbar` | harness `toolbar` (`GtkCenterBox`) | verified on device |
-| `toolbar.placement` | `.navigation` / `.cancellationAction` leading; `.principal` centered; `.automatic`, `.primaryAction`, `.confirmationAction`, `.secondaryAction`, `.destructiveAction` and bare views trailing. | harness `toolbar` | harness `toolbar` (pixel-ordered L/C/R) | verified on device |
+| `toolbar.placement` | `.navigation` / `.cancellationAction` leading; `.principal` centered; `.automatic`, `.primaryAction`, `.confirmationAction`, `.destructiveAction` and bare views trailing. `.secondaryAction` too, on Linux and in a phone's bar in a menu there. | harness `toolbar` | harness `toolbar` (pixel-ordered L/C/R) | verified on device |
 | `toolbar.bottom` | `.bottomBar` / `.status` items in a row at the bottom of the screen. | harness `toolbar` | harness `toolbar` (horizontal bottom bar) | verified on device |
 | `toolbar.keyboard` | `.keyboard` items are not shown (no on-screen keyboard bar on desktop). | harness `toolbar` | harness `toolbar` (unmapped/hidden) | verified on device |
 | `toolbar.content` | The screen still fills its column; toolbar buttons work. | harness `toolbar` | harness `toolbar` (`Add` appends row) | verified on device |
