@@ -371,7 +371,8 @@ public struct LazyVGrid<Content: View>: _BuiltinView {
             identity: childID,
             environment: childEnv,
             modifiers: ModifierContext(),
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         reconciler.attachChildren([childNode], to: node)
     }
@@ -426,7 +427,8 @@ public struct LazyHGrid<Content: View>: _BuiltinView {
             identity: childID,
             environment: environment,
             modifiers: ModifierContext(),
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         reconciler.attachChildren([childNode], to: node)
     }

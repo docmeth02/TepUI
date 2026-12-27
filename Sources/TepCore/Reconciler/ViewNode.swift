@@ -129,6 +129,8 @@ public final class ViewNode {
     /// What this node's view was last evaluated with, an `_EvaluatedInputs`, if that can be left
     /// out while it stays the same.
     var evaluatedInputs: AnyObject?
+    /// The modifiers that this node's view was last shown with.
+    var shownModifiers: ModifierContext?
     /// For a `GeometryReader`: its size, for what is in it.
     var containerSize: ContainerSize?
 

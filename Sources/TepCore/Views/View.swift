@@ -58,7 +58,8 @@ extension Optional: View, _BuiltinView where Wrapped: View {
                 identity: childIdentity,
                 environment: environment,
                 modifiers: modifiers,
-                parent: node
+                parent: node,
+                storedIn: Self.self
             )
             reconciler.replaceChildren(of: node, with: [childNode])
         } else {
@@ -171,7 +172,8 @@ public struct TupleView<each Content: View>: _BuiltinView {
                 identity: childIdentity,
                 environment: environment,
                 modifiers: modifiers,
-                parent: node
+                parent: node,
+                storedIn: Self.self
             )
             newChildren.append(childNode)
             slot += 1
@@ -205,7 +207,8 @@ public struct OptionalView<Content: View>: _BuiltinView {
                 identity: childIdentity,
                 environment: environment,
                 modifiers: modifiers,
-                parent: node
+                parent: node,
+                storedIn: Self.self
             )
             reconciler.replaceChildren(of: node, with: [childNode])
         } else {
@@ -237,7 +240,8 @@ public enum ConditionalView<TrueContent: View, FalseContent: View>: _BuiltinView
                 identity: childIdentity,
                 environment: environment,
                 modifiers: modifiers,
-                parent: node
+                parent: node,
+                storedIn: Self.self
             )
             reconciler.replaceChildren(of: node, with: [childNode])
         case .second(let content):
@@ -249,7 +253,8 @@ public enum ConditionalView<TrueContent: View, FalseContent: View>: _BuiltinView
                 identity: childIdentity,
                 environment: environment,
                 modifiers: modifiers,
-                parent: node
+                parent: node,
+                storedIn: Self.self
             )
             reconciler.replaceChildren(of: node, with: [childNode])
         }

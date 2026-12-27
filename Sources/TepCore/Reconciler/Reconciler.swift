@@ -46,6 +46,8 @@ public final class Reconciler {
     let windowActivity: _WindowActivity
     /// The views that read the window's size when they were last evaluated, or before that.
     private var windowSizeReaders: Set<UInt64> = []
+    /// Whether the view that is being shown is the same value that its node showed before.
+    private var isViewShownAgain = false
     private(set) var evaluationCount: UInt64 = 0
     /// While a host asks for everything to be evaluated.
     private var evaluatesAll = false
@@ -64,6 +66,11 @@ public final class Reconciler {
         env.follow(windowSize)
         windowActivity = env.windowActivity ?? _WindowActivity()
         env.windowActivity = windowActivity
+        // The phase to start with is the window's from here on.
+        if let phase = env.ownScenePhase {
+            windowActivity.set(phase)
+            env.ownScenePhase = nil
+        }
         env.defaultEditModeStorage = _EditModeStorage()
         self.rootEnvironment = env
     }
@@ -101,14 +108,10 @@ public final class Reconciler {
         TepAppLifecycle.shared.windowChanged(ObjectIdentifier(self), to: phase)
         // With what the views do about it.
         defer { if phase != .active { TepDefaultsPersistence.saveAll() } }
-        guard rootEnvironment.scenePhase != phase else { return }
-        rootEnvironment.scenePhase = phase
+        guard windowActivity.phase != phase else { return }
+        windowActivity.set(phase)
         animator.isPaused = phase == .background
-        if let rootNode {
-            rootNode.environment = rootEnvironment
-            rootNode.markDirty()
-            flushIfNeeded()
-        }
+        flushIfNeeded()
     }
 
     /// Whether this is the app's window that was in front last.
@@ -393,6 +396,8 @@ public final class Reconciler {
             if node.lastEvaluation > node.dirtySince { continue }
             let outerWasRead = beginReadingWindowSize()
             windowSizeReaders.remove(node.nodeID)
+            isViewShownAgain = true
+            defer { isViewShownAgain = false }
             updating(with: transaction) { node.reevaluateSelf?() }
             endReadingWindowSize(node, outerWasRead)
             var ancestor = node.parent
@@ -640,10 +645,15 @@ public final class Reconciler {
         identity: ViewIdentity,
         environment: EnvironmentValues,
         modifiers: ModifierContext,
-        parent: ViewNode?
+        parent: ViewNode?,
+        storedIn container: Any.Type? = nil
     ) -> ViewNode {
         let typeID = ObjectIdentifier(V.self)
         let node: ViewNode
+        // The view that is shown again has this one in it, so this is what it was too.
+        let isShownAgain = isViewShownAgain && isStored(in: container, on: parent)
+        let outerIsShownAgain = isViewShownAgain
+        defer { isViewShownAgain = outerIsShownAgain }
 
         if let existing, existing.identity == identity, existing.viewTypeID == typeID {
             node = existing
@@ -655,11 +665,13 @@ public final class Reconciler {
         }
 
         node.parent = parent
-        if node.evaluatedInputs != nil, let last = unchangedInputs(of: node, view: view) {
-            switch reuse(last, of: node, environment: environment, modifiers: modifiers) {
+        if isShownAgain, node === existing, isUnchanged(node, in: environment, with: modifiers) { return node }
+        if node.evaluatedInputs != nil {
+            switch reuse(view, on: node, isShownAgain: isShownAgain, environment: environment, modifiers: modifiers) {
             case .all: return node
             case .body:
-                showBody(last, of: node, environment: environment, modifiers: modifiers)
+                isViewShownAgain = true
+                showLastBody(of: V.self, on: node, environment: environment, modifiers: modifiers)
                 return node
             case .nothing: break
             }
@@ -670,15 +682,43 @@ public final class Reconciler {
         let outerTransaction = transaction
         if let own = dirtyTransactions.removeValue(forKey: node.nodeID) { transaction = own }
         defer { transaction = outerTransaction }
+        isViewShownAgain = isShownAgain
         render(view, on: node, environment: environment, modifiers: modifiers)
         return node
     }
 
+    /// Whether `node` shows a view of this type again: the very same value, though what is around it can be new.
+    /// (The type tells it from another view that the node's own makes and has shown in its place.)
+    func isShowingAgain(_ type: Any.Type, on node: ViewNode) -> Bool {
+        isViewShownAgain && ObjectIdentifier(type) == node.viewTypeID
+    }
+
+    /// (Apart from `reconcile`, as all that is on the stack there is there for every level of the tree.)
+    @inline(never)
+    private func isStored(in container: Any.Type?, on parent: ViewNode?) -> Bool {
+        guard let container, let parent else { return false }
+        return isShowingAgain(container, on: parent)
+    }
+
+    @inline(never)
+    private func showLastBody<V: View>(of _: V.Type, on node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext) {
+        guard let last = node.evaluatedInputs as? _EvaluatedInputs<V> else { return }
+        showBody(last, of: node, environment: environment, modifiers: modifiers)
+    }
+
+    /// Whether all that is around a view is as it was, so that the same view can be left alone. What it
+    /// read that changes by itself marks it as dirty.
+    @inline(never)
+    private func isUnchanged(_ node: ViewNode, in environment: EnvironmentValues, with modifiers: ModifierContext) -> Bool {
+        guard !evaluatesAll, !isMeasurementProbe, !node.isDirty, let last = node.shownModifiers, modifiers.isSame(as: last) else { return false }
+        return environment.isUnchanged(from: node.environment) || SameInputs.areSame(environment, node.environment)
+    }
+
     /// What this view was last evaluated with, if it is the same view still. What it read that can change by
     /// itself (its state, observable objects, the size of the window) marks its node as dirty.
-    private func unchangedInputs<V: View>(of node: ViewNode, view: V) -> _EvaluatedInputs<V>? {
+    private func unchangedInputs<V: View>(of node: ViewNode, view: V, isShownAgain: Bool) -> _EvaluatedInputs<V>? {
         guard !evaluatesAll, !isMeasurementProbe, !node.isDirty,
-              let last = node.evaluatedInputs as? _EvaluatedInputs<V>, SameInputs.areSame(view, last.view) else { return nil }
+              let last = node.evaluatedInputs as? _EvaluatedInputs<V>, isShownAgain || SameInputs.areSame(view, last.view) else { return nil }
         return last
     }
 
@@ -687,8 +727,9 @@ public final class Reconciler {
     /// How much of what a view showed it shows again in this environment and with these modifiers.
     @inline(never)
     private func reuse<V: View>(
-        _ last: _EvaluatedInputs<V>, of node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext
+        _ view: V, on node: ViewNode, isShownAgain: Bool, environment: EnvironmentValues, modifiers: ModifierContext
     ) -> Reuse {
+        guard let last = unchangedInputs(of: node, view: view, isShownAgain: isShownAgain) else { return .nothing }
         // From what is quick to what is not.
         if modifiers.isSame(as: last.modifiers),
            environment.isUnchanged(from: node.environment) || SameInputs.areSame(environment, node.environment) { return .all }
@@ -696,6 +737,7 @@ public final class Reconciler {
         // The body goes on in the other environment, for the views in it that read what has changed.
         node.environment = environment
         last.modifiers = modifiers
+        node.shownModifiers = modifiers
         keepReevaluating(last.view, on: node, modifiers: modifiers)
         return .body
     }
@@ -739,6 +781,7 @@ public final class Reconciler {
         evaluationCount += 1
         node.lastEvaluation = evaluationCount
         node.evaluatedInputs = nil
+        node.shownModifiers = modifiers
         // It may have a size of its own by now, and is added again if it still reads this one.
         windowSizeReaders.remove(node.nodeID)
         let outerWasRead = beginReadingWindowSize()
@@ -804,6 +847,7 @@ public final class Reconciler {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        isViewShownAgain = false
         let inputs = evaluate(view, on: node, environment: environment, modifiers: modifiers)
         showBody(inputs, of: node, environment: environment, modifiers: modifiers)
         // One that is animated isn't shown as it was made.
@@ -852,7 +896,8 @@ public final class Reconciler {
             identity: childIdentity,
             environment: environment,
             modifiers: modifiers,
-            parent: node
+            parent: node,
+            storedIn: V.self
         )
         replaceChildren(of: node, with: [childNode])
     }
@@ -899,16 +944,20 @@ public final class Reconciler {
     }
 
     /// What a modifier gets as its content.
-    private func contentPlaceholder<Content: View, Modifier: ViewModifier>(for content: Content) -> _ViewModifier_Content<Modifier> {
+    private func contentPlaceholder<Content: View, Modifier: ViewModifier>(
+        for content: Content, isShownAgain: Bool = false
+    ) -> _ViewModifier_Content<Modifier> {
         _ViewModifier_Content<Modifier>(wrapped: content) { holderNode, rec, env, mods in
             let innerID = holderNode.identity.appending(.slot(0))
+            if isShownAgain { rec.isViewShownAgain = true }
             return rec.reconcile(
                 view: content,
                 existing: holderNode.childrenByIdentity[innerID],
                 identity: innerID,
                 environment: env,
                 modifiers: mods,
-                parent: holderNode
+                parent: holderNode,
+                storedIn: isShownAgain ? _ViewModifier_Content<Modifier>.self : nil
             )
         }
     }
@@ -930,10 +979,11 @@ public final class Reconciler {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        let isShownAgain = isShowingAgain(ModifiedContent<Content, Modifier>.self, on: node)
         let modifier = animator.shown(target, on: node)
         installDynamicProperties(of: modifier, into: node, environment: environment)
 
-        let placeholder: _ViewModifier_Content<Modifier> = contentPlaceholder(for: content)
+        let placeholder: _ViewModifier_Content<Modifier> = contentPlaceholder(for: content, isShownAgain: isShownAgain)
 
         let bodyView = _SubviewOwner.during(node) { tracked(node) { modifier.body(content: placeholder) } }
 

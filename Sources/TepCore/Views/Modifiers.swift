@@ -41,7 +41,7 @@ public struct ModifierView<Content: View>: _BuiltinView {
             _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .group, properties: props))
             reconciler.attachChildren([reconciler.reconcile(
                 view: content, existing: node.childrenByIdentity[childIdentity], identity: childIdentity,
-                environment: environment, modifiers: ModifierContext(), parent: node
+                environment: environment, modifiers: ModifierContext(), parent: node, storedIn: Self.self
             )], to: node)
             return true
         }
@@ -97,7 +97,8 @@ public struct ModifierView<Content: View>: _BuiltinView {
             identity: childIdentity,
             environment: childEnvironment,
             modifiers: inner,
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         if needsBox {
             reconciler.attachChildren([childNode], to: node)
@@ -141,7 +142,8 @@ public struct ValueAnimationModifierView<Content: View, Value: Equatable>: _Buil
                 identity: childIdentity,
                 environment: environment,
                 modifiers: nextModifiers,
-                parent: node
+                parent: node,
+                storedIn: Self.self
             )
             reconciler.replaceChildren(of: node, with: [childNode])
         }
@@ -171,7 +173,8 @@ public struct EnvironmentModifierView<Content: View>: _BuiltinView {
             identity: childIdentity,
             environment: nextEnv,
             modifiers: modifiers,
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         reconciler.replaceChildren(of: node, with: [childNode])
     }
@@ -202,7 +205,7 @@ public struct ExplicitIDView<Content: View, ID: Hashable>: _BuiltinView {
         if visibility.isEmpty {
             childNode = reconciler.reconcile(
                 view: content, existing: existing, identity: childIdentity,
-                environment: environment, modifiers: modifiers, parent: node
+                environment: environment, modifiers: modifiers, parent: node, storedIn: Self.self
             )
         } else {
             environment.scrollTargets.visibilityForRows = []
@@ -236,7 +239,8 @@ public struct OnAppearView<Content: View>: _BuiltinView {
             identity: childIdentity,
             environment: environment,
             modifiers: modifiers,
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         reconciler.replaceChildren(of: node, with: [childNode])
         if !reconciler.isMeasurementProbe, !environment.isPageCovered, !node.hasAppeared {
@@ -268,7 +272,8 @@ public struct OnDisappearView<Content: View>: _BuiltinView {
             identity: childIdentity,
             environment: environment,
             modifiers: modifiers,
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         reconciler.replaceChildren(of: node, with: [childNode])
     }
@@ -295,7 +300,8 @@ public struct OnOpenURLView<Content: View>: _BuiltinView {
             identity: childIdentity,
             environment: environment,
             modifiers: modifiers,
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         reconciler.replaceChildren(of: node, with: [childNode])
         if !reconciler.isMeasurementProbe {
@@ -333,7 +339,8 @@ public struct OnChangeView<Content: View, Value: Equatable>: _BuiltinView {
             identity: childIdentity,
             environment: environment,
             modifiers: modifiers,
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         reconciler.replaceChildren(of: node, with: [childNode])
 

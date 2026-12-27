@@ -244,7 +244,8 @@ public struct TaskModifierView<Content: View, ID: Equatable>: _BuiltinView {
             identity: childID,
             environment: environment,
             modifiers: modifiers,
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         reconciler.replaceChildren(of: node, with: [childNode])
         guard !reconciler.isMeasurementProbe, !environment.isPageCovered else { return }

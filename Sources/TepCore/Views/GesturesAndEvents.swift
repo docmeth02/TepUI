@@ -286,7 +286,8 @@ public struct GeometryChangeModifierView<Content: View, Value: Equatable>: _Buil
             identity: childID,
             environment: environment,
             modifiers: ModifierContext(),
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         reconciler.attachChildren([childNode], to: node)
         if hasNewFold { source.onChange?() }

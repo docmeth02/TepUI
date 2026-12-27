@@ -29,6 +29,24 @@ private struct Titled: View {
     var body: some View { ran(name); return title }
 }
 
+/// Many views that aren't the app's own.
+private struct Rows: View {
+    var body: some View {
+        VStack { ForEach(0..<20, id: \.self) { row in HStack { Text(verbatim: "row \(row)") } } }
+    }
+}
+
+/// A modifier with a state of its own.
+private struct Switching: ViewModifier {
+    @State private var isOn = false
+    func body(content: Content) -> some View {
+        VStack {
+            Button(isOn ? "is on" : "is off") { isOn.toggle() }
+            content
+        }
+    }
+}
+
 private struct Keeper: View {
     @State private var count = 0
     var body: some View { ran("keeper"); return Button("count \(count)") { count += 1 } }
@@ -137,6 +155,52 @@ struct UnchangedViewsTests {
             "plain": 1, "argument": 1, "other argument": 2, "joined": 1, "other part": 2, "date": 1, "attributed": 1, "kind": 2,
         ])
         #expect(texts(test.backend).contains("Total 1") && texts(test.backend).contains("ab 1"))
+    }
+
+    @Test("What is in a view that didn't change isn't looked through for a new frame around it")
+    func newFrame() throws {
+        let test = mounted(Parent { value, _ in Rows().padding(3).frame(width: Double(100 + value)) })
+        let before = test.reconciler.evaluationCount
+        try press("next", test)
+        // The rows are more than 60 views.
+        #expect(test.reconciler.evaluationCount - before < 15)
+        #expect(test.backend.findWidgets { $0.descriptor.properties.frame?.width == 101 }.count == 1)
+        #expect(texts(test.backend).filter { $0.hasPrefix("row") }.count == 20)
+    }
+
+    @Test("Nor when a modifier around it changes by itself")
+    func modifierWithState() throws {
+        let test = mounted(VStack { VStack { ForEach(0..<20, id: \.self) { Text(verbatim: "row \($0)") } }.modifier(Switching()) })
+        let before = test.reconciler.evaluationCount
+        try press("is off", test)
+        #expect(test.reconciler.evaluationCount - before < 15)
+        #expect(test.backend.findWidgets { $0.descriptor.properties.title == "is on" }.count == 1)
+        #expect(texts(test.backend).count == 20)
+        try press("is on", test)
+        #expect(test.backend.findWidgets { $0.descriptor.properties.title == "is off" }.count == 1)
+    }
+
+    @Test("What reads something that changed is still found under a new frame")
+    func newFrameAndMore() throws {
+        struct Holder: View {
+            let model: Model
+            var body: some View {
+                VStack {
+                    ForEach(0..<2, id: \.self) { Text(verbatim: "\(model.name)\($0)") }
+                    Group { HStack { EnvironmentLeaf() } }
+                }
+            }
+        }
+        let model = Model()
+        let test = mounted(Parent { value, _ in
+            Holder(model: model).frame(width: Double(100 + value)).environment(\.colorScheme, value < 2 ? .light : .dark)
+        })
+        try press("next", test)
+        #expect(texts(test.backend) == ["a0", "a1", "light"])
+        model.name = "b"
+        try press("next", test)
+        #expect(texts(test.backend) == ["b0", "b1", "dark"])
+        #expect(test.backend.findWidgets { $0.descriptor.properties.frame?.width == 102 }.count == 1)
     }
 
     @Test("Other modifiers or another environment around a view evaluate it")
