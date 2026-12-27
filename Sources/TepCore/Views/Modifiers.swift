@@ -244,6 +244,13 @@ public struct OnAppearView<Content: View>: _BuiltinView {
         )
         reconciler.replaceChildren(of: node, with: [childNode])
         if !reconciler.isMeasurementProbe, !environment.isPageCovered, !node.hasAppeared {
+            if let unknown = environment.container?.unknown {
+                return unknown.afterFirstSize { [weak node, weak reconciler] in
+                    guard let node, let reconciler, reconciler.isMounted(node), !node.hasAppeared else { return }
+                    node.hasAppeared = true
+                    reconciler.perform(.appearance, action)
+                }
+            }
             node.hasAppeared = true
             reconciler.perform(.appearance, action)
         }
@@ -350,11 +357,20 @@ public struct OnChangeView<Content: View, Value: Equatable>: _BuiltinView {
                 node.previousObservedValue = value
                 reconciler.perform(.change) { action(previous, value) }
             }
+        } else if let unknown = environment.container?.unknown {
+            unknown.afterFirstSize { [weak node, weak reconciler] in
+                guard let node, let reconciler, reconciler.isMounted(node), !node.hasObservedValue else { return }
+                begin(in: node, reconciler)
+            }
         } else {
-            node.hasObservedValue = true
-            node.previousObservedValue = value
-            if initial { reconciler.perform(.appearance) { action(value, value) } }
+            begin(in: node, reconciler)
         }
+    }
+
+    private func begin(in node: ViewNode, _ reconciler: Reconciler) {
+        node.hasObservedValue = true
+        node.previousObservedValue = value
+        if initial { reconciler.perform(.appearance) { action(value, value) } }
     }
 }
 

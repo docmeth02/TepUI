@@ -19,6 +19,39 @@ final class WindowSize {
 final class ContainerSize {
     var width: CGFloat?
     var height: CGFloat?
+    /// What this is in.
+    weak var around: ContainerSize?
+
+    /// Whether the host hasn't said yet how large this is.
+    private(set) var isGuess = false
+    private var hasWaited = false
+    private var waiting: [@MainActor () -> Void] = []
+
+    /// The one whose size what appears in here has to wait for.
+    var unknown: ContainerSize? { isGuess ? self : around?.unknown }
+
+    @MainActor func afterFirstSize(_ start: @escaping @MainActor () -> Void) { waiting.append(start) }
+
+    /// One that is hidden may never get a size, so the wait has an end.
+    @MainActor func waitForSize() {
+        guard !isGuess, !hasWaited else { return }
+        (isGuess, hasWaited) = (true, true)
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(250))
+            self?.endWait()
+        }
+    }
+
+    /// What is evaluated from here on needn't wait. The others are for `endWait`.
+    @MainActor func isKnownNow() { isGuess = false }
+
+    @MainActor func endWait() {
+        isGuess = false
+        guard !waiting.isEmpty else { return }
+        let all = waiting
+        waiting = []
+        for start in all { start() }
+    }
 
     var readWidth: CGFloat? {
         if width != nil { WindowSize.wasRead = true }
@@ -40,6 +73,7 @@ extension ViewNode {
         size.width = width
         size.height = environment.ownViewportHeight ?? environment.container?.readHeight
         var inside = environment
+        size.around = environment.container
         inside.container = size
         inside.ownViewportWidth = nil
         inside.ownViewportHeight = nil
