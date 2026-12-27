@@ -93,6 +93,8 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_layoutlabels_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_fitsheight_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_styledtext_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_tabsidebar_session();
@@ -258,6 +260,7 @@ public static class Scenarios
         ["scrollstops"] = new Scenario("scrollstops", tepui_demo_create_winui_scrollstops_session, CheckScrollStopsAsync),
         ["nativepage"] = new Scenario("nativepage", tepui_demo_create_winui_nativepage_session, CheckNativePageAsync),
         ["form"] = new Scenario("form", tepui_demo_create_winui_form_session, CheckFormAsync),
+        ["fitsheight"] = new Scenario("fitsheight", tepui_demo_create_winui_fitsheight_session, CheckFitsHeightAsync),
         ["layoutlabels"] = new Scenario("layoutlabels", tepui_demo_create_winui_layoutlabels_session, CheckLayoutLabelsAsync),
         ["windows"] = new Scenario("windows", tepui_demo_create_winui_windows_session, CheckWindowsAsync),
         ["firstwindow"] = new Scenario("firstwindow", tepui_demo_create_winui_firstwindow_session, CheckFirstWindowAsync),
@@ -3286,6 +3289,42 @@ public static class Scenarios
         var wrapped = phrases.Where(t => t.ActualHeight > t.FontSize * 2).Select(t => $"'{t.Text}'").ToList();
         ctx.Expect(wrapped.Count == 0, $"containers.layout-labels: at its natural width no label wraps, but {wrapped.Count} did: {string.Join(", ", wrapped)}");
         ctx.Expect(cut.Count == 0, $"containers.layout-labels: no label should be cut short, but {string.Join(", ", cut)}");
+    }
+
+    /// <summary>
+    /// TepFitsHeightDemoView: a ViewThatFits chooses by the height it is offered, not by the window's, also when that height
+    /// changes (docs/conformance/layout.md).
+    /// </summary>
+    private static async Task CheckFitsHeightAsync(HarnessContext ctx)
+    {
+        await Task.Delay(700);
+        ctx.Expect(ctx.Root.ActualHeight > 420, $"layout.fits-height: the window has to be higher than the first view ({ctx.Root.ActualHeight})");
+        void Shows(string shown, string hidden, string when) =>
+            ctx.Expect(ctx.TextBlockWith(shown) is not null && ctx.TextBlockWith(hidden) is null, $"layout.fits-height: {when}, '{shown}' should be there and '{hidden}' not");
+        Shows("First low", "First tall", "in a box of 200");
+        Shows("Second tall", "Second low", "in a box of 400");
+        Shows("Third low", "Third tall", "in a box of 60");
+        // The text's own frame, and the host of the whole ViewThatFits with it.
+        FrameworkElement? Above(string text, Func<FrameworkElement, bool> isIt)
+        {
+            for (DependencyObject? at = ctx.TextBlockWith(text); at is not null; at = VisualTreeHelper.GetParent(at))
+                if (at is FrameworkElement element && isIt(element)) return element;
+            return null;
+        }
+        var (third, host) = (Above("Third low", e => Math.Abs(e.ActualHeight - 100) < 1), Above("Third low", e => e is TepProposalHost));
+        ctx.Expect(third is not null, "layout.fits-height: a view that fits nowhere keeps its height of 100");
+        if (third is not null && host is not null)
+        {
+            var (outer, inner) = (ctx.BoundsOf(host), ctx.BoundsOf(third));
+            ctx.Expect(Math.Abs(outer.Top + outer.Bottom - inner.Top - inner.Bottom) < 2, $"layout.fits-height: it reaches past its box evenly ({outer} and {inner})");
+            for (DependencyObject? at = third; at is not null && at != VisualTreeHelper.GetParent(host); at = VisualTreeHelper.GetParent(at))
+                ctx.Expect(at is not FrameworkElement e || LayoutInformation.GetLayoutSlot(e).Height >= e.DesiredSize.Height - 0.5, $"layout.fits-height: {at.GetType().Name} would be cut off");
+        }
+        await ctx.CaptureAsync("before");
+        await ctx.InvokeButtonAsync("Swap Heights");
+        await Task.Delay(700);
+        Shows("First tall", "First low", "once its box is 400 high");
+        Shows("Second low", "Second tall", "once its box is 200 high");
     }
 
     [DllImport("user32.dll")]

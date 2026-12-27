@@ -63,6 +63,7 @@ Also implied by the cases above, and checked on WinUI:
 | `layout.frame.padding` | pass (`TepWinUI.Harness --scenario paddedframes`) | pass (`GTK4LiveBackendTests`, `liveLayoutCases`) | pass (device, screen `layoutCases`) | not checked | not checked |
 | `layout.frame.stack` | pass (`TepWinUI.Harness --scenario stackframes`) | pass (`GTK4LiveBackendTests`, `liveLayoutCases`) | pass (device, screen `layoutCases`) | not checked | not checked |
 | `layout.fixed-size.stack` | pass (`TepWinUI.Harness --scenario fixedsize`) | pass (`GTK4LiveBackendTests`, `liveLayoutCases`) | pass (device, screen `layoutCases`) | not checked | not checked |
+| `layout.fits-height` | `ViewThatFits(in: .vertical) { ….frame(height: 300); ….frame(height: 100) }` as the overlay of a box, in a higher window | A box of 200 shows the second view and one of 400 the first, also after the box has changed. In one of 60 the second view reaches past the box evenly. In a stack or scroll view that offers no limit, the window's height decides. WinUI: harness `fitsheight`. |
 
 For the overlay cases, Linux and Android check only the center alignment of a larger overlay, not a
 meter in a view that gets smaller, nor the size of a background behind a text.
