@@ -168,18 +168,38 @@ public enum TepDefaultsPersistence {
         #endif
     }
     /// Called when a window is no longer in front, for what was set without `@AppStorage`.
-    public static var saveAll: () -> Void = { save(.standard) }
+    public static var saveAll: () -> Void = { save(.standard) } {
+        didSet { hasOwnSaveAll = true }
+    }
+    private static var hasOwnSaveAll = false
 
-    private static var saving: Task<Void, Never>?
+    /// Whether a save is to come, which any thread may ask or say.
+    private final class Waiting: @unchecked Sendable {
+        private let lock = NSLock()
+        private var isWaiting = false
+        var value: Bool { lock.withLock { isWaiting } }
+        /// The value before.
+        func set(_ value: Bool) -> Bool {
+            lock.withLock {
+                defer { isWaiting = value }
+                return isWaiting
+            }
+        }
+    }
+    private nonisolated static let saving = Waiting()
+    static var isSavingSoon: Bool { saving.value }
+    static var delay = Duration.milliseconds(500)
 
     /// Called after each event and change, as Foundation doesn't tell when an app sets a value itself.
     static func saveSoon() {
         #if !canImport(Darwin)
-        guard saving == nil else { return }
-        saving = Task {
-            try? await Task.sleep(for: .milliseconds(500))
-            saving = nil
-            saveAll()
+        guard !saving.set(true) else { return }
+        // Not on the main thread: a task there wakes the window, which would save again, for as long as it is open.
+        Task.detached { [delay, hasOwnSaveAll] in
+            try? await Task.sleep(for: delay)
+            // From here on, a new value is saved by the next one.
+            _ = saving.set(false)
+            if hasOwnSaveAll { await MainActor.run { saveAll() } } else { UserDefaults.standard.synchronize() }
         }
         #endif
     }
