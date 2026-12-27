@@ -2792,7 +2792,7 @@ public func tepui_demo_create_winui_fitsheight_session() -> UInt64 {
 
 /// Three buttons of each size in a box just high enough for them on Windows, and in one that isn't (`layout.fits-buttons`).
 public struct TepFitsButtonsDemoView: View {
-    static let heights: [(size: ControlSize, height: CGFloat)] = [(.mini, 32), (.small, 32), (.regular, 32), (.large, 40), (.extraLarge, 48)]
+    static let heights: [(size: ControlSize, height: CGFloat)] = [(.mini, 24), (.small, 28), (.regular, 32), (.large, 40), (.extraLarge, 48)]
 
     public init() {}
 

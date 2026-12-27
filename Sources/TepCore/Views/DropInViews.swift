@@ -1682,10 +1682,10 @@ private func _buttonSize(_ size: ControlSize, isView: Bool) -> (height: Double, 
     default: (34, 34)
     }
     #else
-    // Of Windows, with the border. Its bordered buttons are never lower than a regular one.
+    // Of Windows, with the border.
     switch size {
-    case .mini: (32, 14)
-    case .small: (32, 18)
+    case .mini: (24, 14)
+    case .small: (28, 18)
     case .large: (40, 38)
     case .extraLarge: (48, 50)
     default: (32, 24)

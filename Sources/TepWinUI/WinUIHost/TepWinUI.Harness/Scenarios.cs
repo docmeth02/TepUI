@@ -3302,7 +3302,7 @@ public static class Scenarios
     {
         await Task.Delay(700);
         Button? Named(string text) => ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == text);
-        foreach (var (size, height) in new[] { ("mini", 32), ("small", 32), ("regular", 32), ("large", 40), ("extraLarge", 48) })
+        foreach (var (size, height) in new[] { ("mini", 24), ("small", 28), ("regular", 32), ("large", 40), ("extraLarge", 48) })
         {
             if (Named($"{size} free") is not { } free) { ctx.Expect(false, $"layout.fits-buttons: no {size} button"); continue; }
             ctx.Expect(free.ActualHeight <= height && free.ActualHeight > height - 1.5, $"layout.fits-buttons: a {size} button should be about {height} high, not {free.ActualHeight:F2}");
