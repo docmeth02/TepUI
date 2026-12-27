@@ -286,7 +286,7 @@ private val LocalTepTextInputFocused = compositionLocalOf<MutableState<Boolean>>
 /** Whether the menu of a page's title is open, for the title to open it too. */
 private val LocalTepTitleMenu = compositionLocalOf<MutableState<Boolean>?> { null }
 
-private val LocalTepInToolbar = compositionLocalOf { false }
+internal val LocalTepInToolbar = compositionLocalOf { false }
 
 /** The room that `children` are in: a child with a larger fixed frame sticks out of it by the alignment. */
 private data class TepRoom(val children: List<Long>, val alignment: Alignment)
@@ -1652,7 +1652,7 @@ internal fun TepRenderNode(
                         onClick = { expanded = true },
                         enabled = !node.isDisabled,
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        colors = if (node.buttonStyle == "plain") {
+                        colors = if (node.buttonStyle == "plain" || (inToolbar && store.nodes[customLabel]?.kind == "image")) {
                             ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current)
                         } else {
                             ButtonDefaults.textButtonColors()
@@ -1797,14 +1797,7 @@ internal fun TepRenderNode(
                                 },
                                 actions = {
                                     if (parts.trailing.isNotEmpty()) {
-                                        CompositionLocalProvider(LocalTepInToolbar provides true) {
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                parts.trailing.forEachKeyed { TepRenderNode(it, store, bridge) }
-                                            }
-                                        }
+                                        TepBarActions(parts.trailing, isPhoneBar = true, store, bridge)
                                     }
                                 },
                             )
@@ -2725,14 +2718,7 @@ internal fun TepRenderNode(
                                     )
                                 }
                                 Spacer(modifier = Modifier.weight(1f))
-                                CompositionLocalProvider(LocalTepInToolbar provides true) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        splitTrailingActions.forEachKeyed { TepRenderNode(it, store, bridge) }
-                                    }
-                                }
+                                TepBarActions(splitTrailingActions, isPhoneBar = false, store, bridge)
                             }
                         }
                         Row(
@@ -3671,6 +3657,9 @@ private fun TepButtonContent(
         !node.materialIcon.isNullOrEmpty() &&
         node.title.isNullOrEmpty() &&
         node.buttonStyle == null
+    val toolbarImage = node.children.singleOrNull()?.takeIf {
+        inToolbar && node.title.isNullOrEmpty() && node.buttonStyle == null && store.nodes[it]?.kind == "image"
+    }
     val isCompactButton = (node.fontSizeSp != null && node.fontSizeSp <= 13f) ||
         node.fontTextStyle in setOf("caption", "caption2", "footnote")
     val compactButtonPadding = when {
@@ -3700,6 +3689,11 @@ private fun TepButtonContent(
                 contentDescription = node.accessibilityLabel ?: node.materialIcon,
                 tint = if (isDestructive) colorScheme.error else LocalContentColor.current,
             )
+        }
+        toolbarImage != null -> IconButton(onClick = { bridge.onClick(handle) }, enabled = !node.isDisabled, modifier = modifier) {
+            CompositionLocalProvider(LocalContentColor provides if (isDestructive) colorScheme.error else explicitTextColor ?: LocalContentColor.current) {
+                TepRenderNode(toolbarImage, store, bridge)
+            }
         }
         node.buttonStyle == "borderedProminent" || node.buttonStyle == "glassProminent" -> Button(
             shape = borderShape,
@@ -5033,14 +5027,7 @@ private fun TepNavigationPage(
                             }
                             Spacer(modifier = Modifier.weight(1f))
                             if (hoistedParts != null && hoistedParts.trailing.isNotEmpty()) {
-                                CompositionLocalProvider(LocalTepInToolbar provides true) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        hoistedParts.trailing.forEachKeyed { TepRenderNode(it, store, bridge) }
-                                    }
-                                }
+                                TepBarActions(hoistedParts.trailing, isPhoneBar = false, store, bridge)
                             }
                         }
                     }
@@ -5131,14 +5118,7 @@ private fun TepNavigationPage(
                 }
                 val actions: @Composable RowScope.() -> Unit = {
                     if (hoistedParts != null && hoistedParts.trailing.isNotEmpty()) {
-                        CompositionLocalProvider(LocalTepInToolbar provides true) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                hoistedParts.trailing.forEachKeyed { TepRenderNode(it, store, bridge) }
-                            }
-                        }
+                        TepBarActions(hoistedParts.trailing, isPhoneBar = true, store, bridge)
                     }
                 }
                 TepHidingBar(hiding, TopAppBarDefaults.windowInsets.only(WindowInsetsSides.Top)) { if (titleScrolling != null) {
@@ -6654,7 +6634,7 @@ private fun TepCommandMenuBarItem(
 }
 
 @Composable
-private fun ColumnScope.TepMenuItems(
+internal fun ColumnScope.TepMenuItems(
     itemHandles: List<Long>,
     store: TepStore,
     bridge: TepEventBridge,
@@ -7021,7 +7001,7 @@ internal fun mapComposeKeyToWireName(key: Key): String? = when (key) {
     else -> null
 }
 
-private fun extractMenuLabelText(handle: Long, store: TepStore, depth: Int = 0): String? {
+internal fun extractMenuLabelText(handle: Long, store: TepStore, depth: Int = 0): String? {
     if (depth > 8) return null
     val node = store.nodes[handle] ?: return null
     node.title?.takeIf { it.isNotEmpty() }?.let { return it }
@@ -7030,7 +7010,7 @@ private fun extractMenuLabelText(handle: Long, store: TepStore, depth: Int = 0):
         val found = extractMenuLabelText(child, store, depth + 1)
         if (!found.isNullOrEmpty()) return found
     }
-    return null
+    return node.accessibilityLabel
 }
 
 private fun extractMenuLabelIcon(handle: Long, store: TepStore, depth: Int = 0): String? {

@@ -516,7 +516,7 @@ extension CustomizableToolbarContent {
 }
 
 extension ToolbarContent {
-    /// Hosts drop no items from a bar that is too narrow, so there is no order to keep.
+    /// Where a bar is too narrow, its last items go into a menu first, and the primary action stays longest.
     public func visibilityPriority(_ priority: ToolbarItemVisibilityPriority) -> Self { self }
     public func axisBehavior(_ behavior: ToolbarItemAxisBehavior) -> Self { self }
 }

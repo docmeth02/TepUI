@@ -43,6 +43,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -3778,6 +3779,68 @@ class TepComposeConformanceTest {
         composeRule.onNodeWithText("Pencil").assertIsDisplayed()
     }
 
+    private fun showBar(vararg items: Pair<String, String>): RecordingBridge {
+        val handles = items.indices.map { 10L + it }
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "navigationStack" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "toolbar" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Page", "navigationTitle": "Title" } }""",
+            *items.flatMapIndexed { index, (placement, widget) ->
+                listOf(
+                    """{ "op": "create", "handle": ${10 + index}, "widget": { "kind": "hStack", "toolbarPlacement": "$placement" } }""",
+                    """{ "op": "create", "handle": ${30 + index}, "widget": { $widget } }""",
+                    """{ "op": "setChildren", "handle": ${10 + index}, "children": [${30 + index}] }""",
+                )
+            }.toTypedArray(),
+            """{ "op": "create", "handle": 50, "widget": { "kind": "button", "title": "Settings" } }""",
+            """{ "op": "create", "handle": 51, "widget": { "kind": "image", "materialIcon": "more_horiz" } }""",
+            *items.indices.filter { items[it].second == DOTS }.map { """{ "op": "setChildren", "handle": ${30 + it}, "children": [50, 51] }""" }.toTypedArray(),
+            """{ "op": "setChildren", "handle": 2, "children": [3, ${handles.joinToString()}] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        return bridge
+    }
+
+    private fun icon(name: String) = """"kind": "button", "materialIcon": "add", "accessibilityLabel": "$name""""
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+    fun actionsWithoutRoomInTheBarGoIntoItsMenu() {
+        val bridge = showBar(
+            "automatic" to icon("One"), "automatic" to icon("Two"), "automatic" to icon("Three"), "automatic" to icon("Four"),
+            "primaryAction" to icon("Add"), "automatic" to DOTS,
+        )
+        for (name in listOf("One", "Two", "Add")) composeRule.onNodeWithContentDescription(name).assertIsDisplayed()
+        for (name in listOf("Three", "Four")) composeRule.onNodeWithContentDescription(name).assertIsNotDisplayed()
+        composeRule.onNodeWithText("Title").assertIsDisplayed()
+        // One menu, with the app's own items after those that had no room.
+        composeRule.onNodeWithContentDescription("More").performClick()
+        val tops = listOf("Three", "Four", "Settings").map { composeRule.onNodeWithText(it).assertIsDisplayed().getUnclippedBoundsInRoot().top.value }
+        assertEquals(tops.sorted(), tops)
+        composeRule.onNodeWithText("Four").performClick()
+        assertEquals(listOf(33L), bridge.clicks)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+    fun aPhonesBarHasOnlyItsSecondaryActionsInTheMenuWhenAllFit() {
+        showBar("secondaryAction" to icon("Archive"), "automatic" to icon("Share"), "automatic" to """"kind": "button", "title": "Edit"""")
+        composeRule.onNodeWithContentDescription("Archive").assertIsNotDisplayed()
+        composeRule.onNodeWithContentDescription("Share").assertIsDisplayed()
+        composeRule.onNodeWithText("Edit").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("More").performClick()
+        composeRule.onNodeWithText("Archive").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1280dp-h800dp-mdpi")
+    fun aWideBarShowsAllActionsWithoutAMenu() {
+        showBar(*(1..8).map { "automatic" to icon("Action $it") }.toTypedArray())
+        for (index in 1..8) composeRule.onNodeWithContentDescription("Action $index").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("More").assertIsNotDisplayed()
+    }
+
     @Test
     fun theDotsOfAnOverflowMenuStandUprightInAToolbar() {
         show(
@@ -4214,3 +4277,6 @@ class TepComposeConformanceTest {
     }
 
 }
+
+/** The app's own overflow menu. */
+private const val DOTS = """"kind": "menu""""
