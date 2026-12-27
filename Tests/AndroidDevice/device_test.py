@@ -1797,7 +1797,7 @@ def screens_of_the_second_half():
     height = int(re.findall(r"\d+x(\d+)", shell("wm size"))[-1])
     check("it has its lowest height at first", height * 0.6 < panel[1], panel)
     x = panel[0]
-    shell(f"input swipe {x} {panel[1]} {x} {height * 6 // 10} 600")
+    shell(f"input swipe {x} {panel[1]} {x} {height // 2} 600")
     time.sleep(1)
     tap("Draw")
     expect("also at the next height", "strokes 2, picks 1")
@@ -1833,8 +1833,9 @@ def screens_of_the_second_half():
         tap("Clear 1 from 2")
         time.sleep(2)
         check("a window closes another", find("plot 1 has 1 seeds, raked 1", seconds=1) is None)
-        tap("Leave 2")
-        expect("the last one leaves the first window", "real windows")
+        if SDK >= 29:  # Android 9 shows the home screen then.
+            tap("Leave 2")
+            expect("the last one leaves the first window", "real windows")
     finally:
         shell(f"am force-stop {PACKAGE}; wm size reset; wm density reset")
         time.sleep(3)
