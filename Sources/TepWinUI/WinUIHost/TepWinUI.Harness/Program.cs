@@ -35,6 +35,7 @@ public static class Program
     {
         // Fail fast instead of blocking on a crash dialog if the native side traps.
         SetErrorMode(0x0001 | 0x0002);
+        if (args is ["--copy", var key, var folder, ..]) return CopyApp.Run(key, folder);
 
         var options = HarnessOptions.Parse(args);
         Directory.CreateDirectory(options.OutDir);
