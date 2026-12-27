@@ -86,6 +86,15 @@ public sealed partial class TepWinUIRenderer
         _events.SendSelectionChanges(list, [-1, .. chosen]); // each is added or taken out, so none may be selected before
     }
 
+    private bool ChooseAllListRows(ulong list)
+    {
+        if (!_store.Nodes.TryGetValue(list, out var node) || !node.SelectsSeveral) return false;
+        var all = _listRows.Where(r => r.Value.List == list && r.Value.IsEnabled)
+            .Select(r => _store.Nodes.TryGetValue(r.Key, out var row) ? row.ListRowIndex : null).OfType<int>().Order();
+        _events.SendSelectionChanges(list, [-1, .. all]);
+        return true;
+    }
+
     private UIElement AsListRow(ulong handle, UIElement element)
     {
         var wants = _store.Nodes.TryGetValue(handle, out var node) && WantsListRow(node);
@@ -372,6 +381,7 @@ public sealed partial class TepWinUIRenderer
             {
                 selectable!.List = list;
                 selectable.Chosen = (toggles, extends) => ChooseListRow(childHandle, list, toggles, extends);
+                selectable.AllChosen = () => ChooseAllListRows(list);
                 selectable.Show(child.ListRowIsSelected, !child.IsDisabled);
                 var insets = child.ListRowInsets ?? DefaultRowInsets;
                 var margin = selectable.Margin;

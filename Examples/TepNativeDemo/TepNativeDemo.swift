@@ -4301,6 +4301,39 @@ public func tepui_demo_create_winui_spokenactions_session() -> UInt64 {
 }
 
 /// Rows that are dragged to other places: buttons, as a list with a selection has them, and plain texts.
+/// A list of rows to go through with the keyboard, and a view around it that opens the selected one.
+private struct TepListKeysDemoView: View {
+    @State private var many: Set<Int> = []
+    @State private var opened = 0
+    @State private var one: Int?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            List(selection: $many) {
+                ForEach(1...30, id: \.self) { number in
+                    HStack { Text("Row \(number)"); Spacer(); Button("Info \(number)") {} }
+                }
+            }
+            .frame(height: 160)
+            .onKeyPress(.return) {
+                guard many.count == 1, let row = many.first else { return .ignored }
+                opened = row
+                return .handled
+            }
+            List(selection: $one) {
+                ForEach(1...3, id: \.self) { Text("Single \($0)") }
+            }
+            .frame(height: 120)
+            Text(verbatim: "Many \(many.sorted().map(String.init).joined(separator: " ")), one \(one ?? 0), opened \(opened)")
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_listkeys_session")
+public func tepui_demo_create_winui_listkeys_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepListKeysDemoView() } } ?? 0
+}
+
 public struct TepMovingRowsDemoView: View {
     @State private var chosen: String?
     @State private var tasks = ["One", "Two", "Three", "Four"]
