@@ -1768,6 +1768,15 @@ def screens_of_the_second_half():
     tap("Import")
     tap("Paste game")
     expect("a menu in a bar has a name, and its items their words", "did paste")
+    tap("More")
+    tap("Sort")
+    expect("the dots in a bar open their menu", "did sort")
+    shell("settings put system font_scale 1.3")
+    time.sleep(1.5)
+    heights = {name: (lambda b: b[3] - b[1])(bounds(find(name))) for name in ("Everything", "Vegetables", "Settings")}
+    shell("settings put system font_scale 1.0")
+    time.sleep(1.5)
+    check("long names of tabs stay on one line with large text", len(set(heights.values())) == 1, heights)
     for name in ("Outlined", "Dashed", "Measured"):
         tap(name)
         expect(f"a button under what draws nothing there can be tapped ({name})", f"did {name.lower()}")

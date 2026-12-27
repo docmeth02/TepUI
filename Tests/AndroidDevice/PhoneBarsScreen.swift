@@ -6,6 +6,15 @@ struct PhoneBarsScreen: View {
     @State private var last = "nothing"
 
     var body: some View {
+        TabView {
+            Tab("Everything", systemImage: "star") { page }
+            ForEach(["Vegetables", "Watering", "Calendar", "Settings"], id: \.self) { name in
+                Tab(name, systemImage: "leaf") { Text("page of \(name)") }
+            }
+        }
+    }
+
+    private var page: some View {
         NavigationStack {
             VStack(spacing: 20) {
                 Text("did \(last)")
@@ -49,6 +58,9 @@ struct PhoneBarsScreen: View {
                 ToolbarItem(placement: .primaryAction) { Button("Add", systemImage: "plus") { last = "add" } }
                 ToolbarItem(placement: .primaryAction) {
                     Button { last = "words" } label: { Label("Words", systemImage: "star").labelStyle(.titleAndIcon) }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Menu { Button("Sort") { last = "sort" } } label: { Image(systemName: "ellipsis").accessibilityLabel("More") }
                 }
             }
         }
