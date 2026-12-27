@@ -44,4 +44,48 @@ struct FrameRoomTests {
         }
         #expect(texts(10) == ["long"] && texts(40) == ["short"])
     }
+
+    /// Columns as wide as the widest view's ideal width, or as the room offered allows.
+    private struct Columns: TepCore.Layout {
+        func column(_ width: CGFloat?, _ subviews: Subviews) -> CGFloat {
+            width.map { ($0 - 10) / 2 } ?? subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+        }
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            let column = column(proposal.width, subviews)
+            return CGSize(width: 2 * column + 10, height: subviews.map { $0.sizeThatFits(.init(width: column, height: nil)).height }.max() ?? 0)
+        }
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            for (index, view) in subviews.enumerated() {
+                view.place(at: CGPoint(x: CGFloat(index) * (bounds.width + 10) / 2, y: 0), proposal: .init(width: column(bounds.width, subviews), height: nil))
+            }
+        }
+    }
+
+    @Test("ViewThatFits asks a custom layout for its ideal size")
+    func layoutChoice() {
+        let box = Text("x").frame(width: 60, height: 40)
+        func takesFirst(_ width: CGFloat, _ height: CGFloat, _ axes: Axis.Set = .horizontal, @ViewBuilder _ first: () -> some View) -> Bool {
+            mount(ViewThatFits(in: axes) { first(); Text("under") }.frame(width: width, height: height))
+                .widgets.values.allSatisfy { $0.descriptor.properties.text != "under" }
+        }
+        func isBeside(_ width: CGFloat, _ axes: Axis.Set = .horizontal, height: CGFloat = 100) -> Bool {
+            takesFirst(width, height, axes) { Columns { box; box } }
+        }
+        // Twice 60, and 10 between them.
+        #expect(isBeside(130) && !isBeside(128))
+        #expect(isBeside(100, .vertical, height: 40) && !isBeside(100, .vertical, height: 38))
+        #expect(isBeside(130, [.horizontal, .vertical], height: 40) && !isBeside(130, [.horizontal, .vertical], height: 38))
+        // In a stack, and with room around it.
+        func isInStack(_ width: CGFloat) -> Bool {
+            takesFirst(width, 100) { HStack(spacing: 5) { box; Columns { box; box }.padding(.horizontal, 10) } }
+        }
+        #expect(isInStack(215) && !isInStack(213))
+        // It answers for the frame it is in, and a least width counts.
+        #expect(takesFirst(100, 50) { Columns { box; box }.frame(width: 90) } && !takesFirst(140, 50) { Columns { box; box }.frame(minWidth: 150) })
+        // One that fills whatever it is offered says what it needs when it isn't offered any.
+        let seen = Seen()
+        #expect(takesFirst(100, 50) { Fill(seen: seen) { box } })
+        // A placed view needs its own room.
+        #expect(takesFirst(70, 50) { box.position(x: 5, y: 5) } && !takesFirst(50, 50) { box.position(x: 5, y: 5) })
+    }
 }

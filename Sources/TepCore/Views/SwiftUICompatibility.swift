@@ -648,14 +648,17 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         let fixedSize = fillsOfferedSpace ? childNodes.first?.fixedSize() : nil
         state.isFixedSize = fixedSize != nil
 
+        let idealAxes = reconciler.idealAxes
         let availW: Double? = {
             if let w = modifiers.widthInFrame, w.isFinite { return w }
+            if idealAxes.contains(.horizontal) { return nil }
             if let mw = modifiers.maxWidthInFrame, mw.isFinite { return mw }
             if let reported = state.containerWidth { return reported }
             return Double(environment.viewportWidth)
         }()
         let availH: Double? = {
             if let h = modifiers.heightInFrame, h.isFinite { return h }
+            if idealAxes.contains(.vertical) { return nil }
             if let mh = modifiers.maxHeightInFrame, mh.isFinite { return mh }
             return Double(environment.viewportHeight)
         }()
@@ -686,6 +689,10 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
                 }
                 guard let first = handles.first else {
                     return subProposal.replacingUnspecifiedDimensions(by: CGSize(width: 44, height: 24))
+                }
+                if !idealAxes.isEmpty, let probe = reconciler.backend as? MockBackend {
+                    let ideal = _estimateIdealTreeSize(handle: first, backend: probe)
+                    if ideal.width <= Double(subProposal.width ?? .infinity) { return CGSize(width: ideal.width, height: ideal.height) }
                 }
                 let measured = reconciler.backend.measureWidget(first, proposal: subProposal)
                 return CGSize(width: measured.width, height: measured.height)
@@ -774,6 +781,11 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
             containerFrame.maxHeight = .infinity
         } else if containerFrame.height == nil && fittedSize.height > 0 {
             containerFrame.height = Double(fittedSize.height)
+        }
+        if !idealAxes.isEmpty {
+            // The size of the layout is its answer, not that of the widest view in it.
+            containerFrame.width = containerFrame.width ?? max(Double(fittedSize.width), containerFrame.minWidth ?? 0)
+            containerFrame.height = containerFrame.height ?? max(Double(fittedSize.height), containerFrame.minHeight ?? 0)
         }
         containerProps.frame = containerFrame
         modifiers.applying(to: &containerProps, environment: environment)
