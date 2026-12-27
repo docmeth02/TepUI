@@ -2,8 +2,9 @@ using System.Text.Json;
 
 namespace TepWinUI.Core;
 
-/// <summary>The tabs of <c>.windowTabs</c>, as Swift sends them.</summary>
-public sealed record TepWinUIWindowTabs(IReadOnlyList<TepWinUIWindowTab> Tabs, string? Selected, bool CanAdd, bool CanMove)
+/// <summary>The tabs of <c>.windowTabs</c>, as Swift sends them. While <c>MenuOf</c> names a tab, the last child is that tab's menu, not part of the page.</summary>
+public sealed record TepWinUIWindowTabs(
+    IReadOnlyList<TepWinUIWindowTab> Tabs, string? Selected, bool CanAdd, bool CanMove, bool HasMenus = false, string? MenuOf = null)
 {
     internal static TepWinUIWindowTabs? From(JsonElement widget)
     {
@@ -11,7 +12,9 @@ public sealed record TepWinUIWindowTabs(IReadOnlyList<TepWinUIWindowTab> Tabs, s
         var tabs = strip.GetProperty("tabs").EnumerateArray().Select(tab => new TepWinUIWindowTab(
             tab.GetProperty("key").GetString() ?? "", tab.GetProperty("title").GetString() ?? "", tab.GetProperty("isClosable").GetBoolean()));
         return new(tabs.ToList(), strip.TryGetProperty("selected", out var selected) ? selected.GetString() : null,
-            strip.GetProperty("canAdd").GetBoolean(), strip.GetProperty("canMove").GetBoolean());
+            strip.GetProperty("canAdd").GetBoolean(), strip.GetProperty("canMove").GetBoolean(),
+            strip.TryGetProperty("hasMenus", out var hasMenus) && hasMenus.GetBoolean(),
+            strip.TryGetProperty("menuOf", out var menuOf) ? menuOf.GetString() : null);
     }
 }
 
