@@ -208,6 +208,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
@@ -4216,6 +4217,16 @@ private fun TepWindowTabsHost(
     val hasSelection = selectedIndex >= 0
     val moving = rememberTabMoving()
     val canMove = windowTabs.canMove && !node.isDisabled
+    val hasMenus = windowTabs.hasMenus && !node.isDisabled
+    var menuShown by remember { mutableStateOf<String?>(null) }
+    val menu = if (windowTabs.menuOf == null) null else node.children.lastOrNull()
+    val content = if (menu == null) node.children else node.children.dropLast(1)
+    val openMenu = { key: String ->
+        bridge.onTextChanged(handle, "menu $key")
+        val filled = store.nodes[store.nodes[handle]?.children?.lastOrNull()]
+        if (filled?.fillsWhenOpened == true) bridge.onBoolChanged(filled.handle, true)
+        menuShown = key
+    }
     val keyShortcutModifier = Modifier.onPreviewKeyEvent { keyEvent ->
         if (keyEvent.type != KeyEventType.KeyDown || node.isDisabled || !keyEvent.isCtrlPressed || keyEvent.isAltPressed || keyEvent.isMetaPressed) {
             return@onPreviewKeyEvent false
@@ -4275,8 +4286,15 @@ private fun TepWindowTabsHost(
                             CompositionLocalProvider(LocalContentColor provides tabContentColor) {
                                 Box(
                                     modifier = Modifier
-                                        .then(if (canMove) Modifier.tepMovableTab(tab.key, tabs, moving, move) else Modifier)
-                                        .height(44.dp)
+                                        .then(
+                                            if (canMove || hasMenus) {
+                                                Modifier.tepMovableTab(tab.key, tabs, moving, move.takeIf { canMove }, { openMenu(tab.key) }.takeIf { hasMenus })
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
+                                        .pointerSecondaryClick(enabled = hasMenus) { openMenu(tab.key) }
+                                        .height(48.dp)
                                         .widthIn(min = 84.dp)
                                         .drawBehind {
                                             if (isSelected) {
@@ -4307,11 +4325,11 @@ private fun TepWindowTabsHost(
                                                     selected = isSelected,
                                                     enabled = !node.isDisabled,
                                                     role = Role.Tab,
-                                                    onClick = {
-                                                        bridge.onTextChanged(handle, "select ${tab.key}")
-                                                    },
+                                                    // Not after the finger has held it.
+                                                    onClick = { if (moving.moved == null) bridge.onTextChanged(handle, "select ${tab.key}") },
                                                 )
                                                 .then(if (canMove) Modifier.tepTabMoveActions(index, tabs.size, move) else Modifier)
+                                                .then(if (hasMenus) Modifier.semantics { onLongClick { openMenu(tab.key); true } } else Modifier)
                                                 .padding(
                                                     start = 16.dp,
                                                     end = if (tab.isClosable) 4.dp else 16.dp,
@@ -4329,8 +4347,7 @@ private fun TepWindowTabsHost(
                                         if (tab.isClosable) {
                                             Box(
                                                 modifier = Modifier
-                                                    .padding(end = 6.dp)
-                                                    .size(28.dp)
+                                                    .size(48.dp)
                                                     .clip(CircleShape)
                                                     .semantics {
                                                         role = Role.Button
@@ -4349,6 +4366,12 @@ private fun TepWindowTabsHost(
                                             }
                                         }
                                     }
+                                    val items = menu?.let { store.nodes[it]?.children?.drop(1) }.orEmpty()
+                                    if (menuShown == tab.key && windowTabs.menuOf == tab.key && items.isNotEmpty()) {
+                                        DropdownMenu(expanded = true, onDismissRequest = { menuShown = null }) {
+                                            TepMenuItems(itemHandles = items, store = store, bridge = bridge, onDismiss = { menuShown = null })
+                                        }
+                                    }
                                 }
                             }
                         } }
@@ -4357,8 +4380,7 @@ private fun TepWindowTabsHost(
                                 onClick = { if (!node.isDisabled) bridge.onClick(handle) },
                                 enabled = !node.isDisabled,
                                 modifier = Modifier
-                                    .padding(start = 2.dp)
-                                    .size(36.dp)
+                                    .size(48.dp)
                                     .semantics { contentDescription = "New Tab" },
                             ) {
                                 Icon(
@@ -4375,14 +4397,14 @@ private fun TepWindowTabsHost(
             }
         }
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            if (node.children.size <= 1) {
-                node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
+            if (content.size <= 1) {
+                content.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
             } else {
                 Column(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
                 ) {
-                    node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
+                    content.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                 }
             }
         }

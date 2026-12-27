@@ -94,7 +94,7 @@ class TepComposeConformanceTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private class RecordingBridge : TepEventBridge {
+    private open class RecordingBridge : TepEventBridge {
         val clicks = mutableListOf<Long>()
         val boolChanges = mutableListOf<Pair<Long, Boolean>>()
         val textChanges = mutableListOf<Pair<Long, String>>()
@@ -3599,6 +3599,56 @@ class TepComposeConformanceTest {
         composeRule.waitForIdle()
         assertEquals(1L to "move k3 0", bridge.textChanges.last())
         assertEquals(2, bridge.textChanges.size)
+    }
+
+    @Test
+    fun aWindowTabHasAMenuByHoldingItOrARightClick() {
+        fun tabs(menu: String) = """"kind": "group", "gestureKind": "windowTabs", "windowTabs": { "tabs": [ { "key": "k1", "title": "Alpha", "isClosable": true }, { "key": "k2", "title": "Beta", "isClosable": false } ], "selected": "k1", "canAdd": true, "canMove": true, "hasMenus": true $menu }"""
+        val store = TepStore()
+        // Answers as Swift does.
+        val bridge = object : RecordingBridge() {
+            override fun onTextChanged(handle: Long, value: String) {
+                super.onTextChanged(handle, value)
+                if (!value.startsWith("menu ")) return
+                val key = value.removePrefix("menu ")
+                store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [
+                    { "op": "create", "handle": 3, "widget": { "kind": "contextMenu" } },
+                    { "op": "create", "handle": 4, "widget": { "kind": "color" } },
+                    { "op": "create", "handle": 5, "widget": { "kind": "button", "title": "Copy $key" } },
+                    { "op": "setChildren", "handle": 3, "children": [4, 5] },
+                    { "op": "setChildren", "handle": 1, "children": [2, 3] },
+                    { "op": "update", "handle": 1, "widget": { ${tabs(", \"menuOf\": \"$key\"")} } } ] }""")
+            }
+        }
+        store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [
+            { "op": "create", "handle": 1, "widget": { ${tabs("")} } },
+            { "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Document body" } },
+            { "op": "setChildren", "handle": 1, "children": [2] }, { "op": "setRoot", "handle": 1 } ] }""")
+        composeRule.setContent { TepComposeHost(store, bridge) }
+        val beta = composeRule.onNodeWithText("Beta")
+        val far = with(composeRule.density) { 110.dp.toPx() }
+
+        beta.performTouchInput { down(center); advanceEventTime(1000); moveBy(Offset(2f, 0f)); up() }
+        composeRule.waitForIdle()
+        assertEquals("holding neither chooses nor moves", listOf(1L to "menu k2"), bridge.textChanges)
+        composeRule.onNodeWithText("Copy k2").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(5L), bridge.clicks)
+        composeRule.onNodeWithText("Copy k2").assertDoesNotExist()
+
+        composeRule.onNodeWithText("Alpha").performMouseInput { rightClick(center) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Copy k1").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(1L to "menu k2", 1L to "menu k1"), bridge.textChanges)
+        composeRule.onNodeWithText("Document body").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Alpha").performTouchInput { down(center); advanceEventTime(1000); moveBy(Offset(far / 2, 0f)); moveBy(Offset(far, 0f)); up() }
+        composeRule.waitForIdle()
+        assertEquals("a tab can still be moved", 1L to "move k1 1", bridge.textChanges.last())
+        composeRule.onNodeWithText("Copy k1").assertDoesNotExist()
+        val touch = composeRule.onNodeWithContentDescription("Close Alpha").fetchSemanticsNode().size
+        assertTrue("48 dp for a finger, not $touch", minOf(touch.width, touch.height) >= with(composeRule.density) { 48.dp.roundToPx() })
     }
 
     @Test

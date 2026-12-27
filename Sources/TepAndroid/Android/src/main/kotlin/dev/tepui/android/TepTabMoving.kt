@@ -63,12 +63,15 @@ internal class TepTabMoving {
     }
 }
 
-/** A finger moves the tab after holding it, a mouse at once. */
+/** A finger moves the tab after holding it, a mouse at once. One that holds it still opens the menu. */
 @Composable
-internal fun Modifier.tepMovableTab(key: String, tabs: List<TepWindowTab>, moving: TepTabMoving, move: (Int) -> Unit): Modifier {
+internal fun Modifier.tepMovableTab(
+    key: String, tabs: List<TepWindowTab>, moving: TepTabMoving, move: ((Int) -> Unit)?, openMenu: (() -> Unit)?,
+): Modifier {
     val isRightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
     val now by rememberUpdatedState(tabs)
     val send by rememberUpdatedState(move)
+    val open by rememberUpdatedState(openMenu)
     val haptics = LocalHapticFeedback.current
     return this
         .zIndex(if (moving.moved == key) 1f else 0f)
@@ -79,6 +82,7 @@ internal fun Modifier.tepMovableTab(key: String, tabs: List<TepWindowTab>, movin
                 val down = awaitFirstDown(requireUnconsumed = false)
                 var already = 0f
                 if (down.type == PointerType.Mouse) {
+                    if (send == null) return@awaitEachGesture
                     awaitHorizontalTouchSlopOrCancellation(down.id) { change, over -> change.consume(); already = over } ?: return@awaitEachGesture
                 } else {
                     awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
@@ -87,12 +91,16 @@ internal fun Modifier.tepMovableTab(key: String, tabs: List<TepWindowTab>, movin
                 moving.offset = already
                 moving.moved = key
                 try {
+                    var hasMoved = down.type == PointerType.Mouse
                     val isDone = horizontalDrag(down.id) {
-                        moving.offset += it.positionChange().x
+                        already += it.positionChange().x
+                        if (kotlin.math.abs(already) > viewConfiguration.touchSlop) hasMoved = true
+                        if (send != null && (hasMoved || open == null)) moving.offset = already
                         it.consume()
                     }
+                    if (isDone && !hasMoved) open?.invoke()
                     val target = moving.target(now, isRightToLeft)
-                    if (isDone && target != now.indexOfFirst { it.key == key }) send(target)
+                    if (isDone && target != now.indexOfFirst { it.key == key }) send?.invoke(target)
                 } finally {
                     moving.moved = null
                     moving.offset = 0f

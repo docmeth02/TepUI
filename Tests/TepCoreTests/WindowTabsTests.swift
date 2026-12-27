@@ -42,4 +42,40 @@ struct WindowTabsTests {
         reconciler.flushIfNeeded()
         #expect(shown().tabs.map(\.title) == ["A", "C", "D"])
     }
+
+    @Test("The menu of a tab is made when a host asks for it")
+    func menus() throws {
+        final class Log { var lines: [String] = [] }
+        struct Documents: View {
+            let log: Log
+            @State var ids = ["a", "b"]
+            @State var selected = "a"
+            var body: some View {
+                Text("Page").windowTabs(ids.map { WindowTab(id: $0, title: $0) }, selection: $selected) { id in
+                    Button("Close others than \(id)") { log.lines.append(id); ids = [id] }
+                }
+            }
+        }
+        let backend = MockBackend(autoFlush: true), log = Log()
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Documents(log: log))
+        defer { reconciler.unmount() }
+        let strip = try #require(backend.findWidgets { $0.descriptor.properties.windowTabs != nil }.first).handle
+        func shown() -> WindowTabsDescriptor { backend.widgets[strip]!.descriptor.properties.windowTabs! }
+        func menus() -> [String] {
+            backend.findWidgets { $0.descriptor.kind == .button }.compactMap(\.descriptor.properties.title)
+        }
+        let keys = shown().tabs.map(\.key)
+        #expect(shown().hasMenus && shown().menuOf == nil && menus().isEmpty)
+        for (index, id) in ["a", "b"].enumerated() {
+            backend.enterText(strip, text: "menu \(keys[index])")
+            #expect(shown().menuOf == keys[index] && shown().selected == keys[0])
+            #expect(menus() == ["Close others than \(id)"])
+            #expect(backend.widgets[strip]?.children.count == 2)
+        }
+        backend.tap(try #require(backend.findWidgets { $0.descriptor.kind == .button }.first).handle)
+        reconciler.flushIfNeeded()
+        #expect(log.lines == ["b"] && shown().tabs.map(\.title) == ["b"])
+    }
+
 }

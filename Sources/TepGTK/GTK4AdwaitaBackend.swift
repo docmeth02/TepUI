@@ -3519,11 +3519,14 @@ public final class GTK4AdwaitaBackend: TepBackend {
         for (index, tab) in tabs.tabs.enumerated() {
             tepui_tabs_put(strip, Int32(index), tab.key, tab.title, tab.isClosable ? 1 : 0)
         }
-        tepui_tabs_end(strip, tabs.selected, tabs.canAdd ? 1 : 0)
+        tepui_tabs_end(strip, tabs.selected, tabs.canAdd ? 1 : 0, tabs.hasMenus ? 1 : 0)
     }
 
     private func handleWindowTabWish(_ wish: String, of handle: WidgetHandle) {
         if wish == "add" { handleNativeClick(handle) } else { textHandlers[handle]?(wish) }
+        if wish.hasPrefix("menu "), let menu = childMap[handle]?.last, liveWidgets[menu]?.kind == .contextMenu {
+            tepui_tabs_open_menu(windowTabStrips[handle], nativePointers[menu])
+        }
         // Not while GTK is still at it. If nothing came of the wish the strip goes back.
         Task { @MainActor [weak self] in
             guard let self, let ptr = nativePointers[handle] else { return }
@@ -3542,7 +3545,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         return (titles + (canAdd != 0 ? ["+"] : [])).joined(separator: " ") + ", \(tepui_tabs_count_fixed(strip)) fixed"
     }
 
-    enum WindowTabAction { case choose(Int), close(Int), move(Int, to: Int), add }
+    enum WindowTabAction { case choose(Int), close(Int), move(Int, to: Int), add, openMenu(Int) }
 
     func emitWindowTabAction(_ action: WindowTabAction, for handle: WidgetHandle) {
         guard let strip = windowTabStrips[handle] else { return }
@@ -3551,6 +3554,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         case .close(let index): tepui_tabs_simulate(strip, 1, Int32(index), 0)
         case .move(let index, let to): tepui_tabs_simulate(strip, 2, Int32(index), Int32(to))
         case .add: tepui_tabs_simulate(strip, 3, 0, 0)
+        case .openMenu(let index): tepui_tabs_simulate(strip, 4, Int32(index), 0)
         }
     }
     #endif

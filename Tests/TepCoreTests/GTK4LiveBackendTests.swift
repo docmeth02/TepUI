@@ -6929,7 +6929,7 @@ struct GTK4LiveBackendTests {
                         notes.removeAll { $0 == note }
                         notes.insert(note, at: min(index, notes.count))
                     }
-                )
+                ) { note in Button("Copy \(note)") {} }
             }
         }
         let backend = GTK4AdwaitaBackend()
@@ -6956,6 +6956,13 @@ struct GTK4LiveBackendTests {
             #expect(await after(.close(0)) == "Alpha [Gamma] Locked +, 1 fixed" && shows("Shows Gamma"))
             #expect(await after(.add) == "Alpha Gamma [New] Locked +, 1 fixed" && shows("Shows New"))
             #expect(backend.liveSize(of: strip).width == 600)
+            for (index, note) in [(1, "Gamma"), (0, "Alpha")] {
+                #expect(await after(.openMenu(index)) == "Alpha Gamma [New] Locked +, 1 fixed", "a right click chooses nothing")
+                let menu = try? #require(backend.liveWidgets.first { $0.value.kind == .contextMenu }?.key)
+                #expect(menu.map { backend.livePopoverIsVisible(for: $0) } == true)
+                #expect(backend.liveWidgets.values.contains { $0.properties.title == "Copy \(note)" })
+                if let menu { backend.emitNativePopoverDismiss(for: menu) }
+            }
         }
         reconciler.unmount()
     }

@@ -51,6 +51,9 @@ data class TepWindowTabs(
     val selected: String? = null,
     val canAdd: Boolean = false,
     val canMove: Boolean = false,
+    val hasMenus: Boolean = false,
+    /** The tab whose menu is the last child. */
+    val menuOf: String? = null,
 )
 
 data class TepColor(
@@ -937,6 +940,8 @@ class TepStore {
             selected = obj.optStringOrNull("selected"),
             canAdd = obj.optBoolean("canAdd", false),
             canMove = obj.optBoolean("canMove", false),
+            hasMenus = obj.optBoolean("hasMenus", false),
+            menuOf = obj.optStringOrNull("menuOf"),
         )
     }
 

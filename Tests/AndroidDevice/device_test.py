@@ -1898,6 +1898,11 @@ def screens_of_the_second_half():
     expect("a window's tab is moved by holding it", "shows Ape of Bee Cat Ape")
     tap("Cat")
     expect("a moved tab leaves the others where a finger finds them", "shows Cat of Bee Cat Ape")
+    left, top, right, bottom = bounds(find("Bee"))
+    shell(f"input swipe {(left + right) // 2} {(top + bottom) // 2} {(left + right) // 2} {(top + bottom) // 2} 900")
+    expect("holding a tab still opens its menu", "Only Bee")
+    tap("Only Bee")
+    expect("whose action knows the tab", "shows Bee of Bee")
 
 
     if is_emulator():

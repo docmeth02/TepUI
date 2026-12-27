@@ -16,7 +16,9 @@ struct WindowTabsScreen: View {
                     notes.removeAll { $0 == note }
                     notes.insert(note, at: min(index, notes.count))
                 }
-            )
+            ) { note in
+                Button("Only \(note)") { (notes, selected) = ([note], note) }
+            }
     }
 }
 #endif

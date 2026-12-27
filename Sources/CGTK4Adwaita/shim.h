@@ -4354,17 +4354,7 @@ static inline void tepui_context_menu_set_opens(GtkWidget *parent, tepui_void_fn
     g_object_set_data(G_OBJECT(parent), "tepui-ctx-menu-opens-ctx", fn ? ctx : NULL);
 }
 
-static inline void tepui_on_context_menu_pressed(
-    GtkGestureClick *gesture,
-    int n_press,
-    double x,
-    double y,
-    gpointer user_data
-) {
-    (void)gesture;
-    (void)n_press;
-    (void)user_data;
-    GtkWidget *parent = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(gesture));
+static inline void tepui_context_menu_open(GtkWidget *parent, double x, double y) {
     if (!parent) return;
     g_object_ref(parent);
     // What is in it can be made now.
@@ -4376,6 +4366,18 @@ static inline void tepui_on_context_menu_pressed(
     GdkRectangle rect = { (int)x, (int)y, 1, 1 };
     gtk_popover_set_pointing_to(GTK_POPOVER(pop), &rect);
     tepui_popover_popup(pop);
+}
+
+static inline void tepui_on_context_menu_pressed(
+    GtkGestureClick *gesture,
+    int n_press,
+    double x,
+    double y,
+    gpointer user_data
+) {
+    (void)n_press;
+    (void)user_data;
+    tepui_context_menu_open(gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(gesture)), x, y);
 }
 
 static inline void tepui_attach_context_menu_gesture(GtkWidget *parent, GtkWidget *popover) {
@@ -9550,6 +9552,10 @@ typedef struct {
     void *ctx;
     tepui_tabs_wish_fn wish;
     int applying;
+    gboolean has_menus;
+    /// Where the menu was last asked for.
+    double x, y;
+    GtkGesture *click;
 } tepui_tabs;
 
 static inline tepui_tabs *tepui_tabs_of(GtkWidget *bar) {
@@ -9593,6 +9599,37 @@ static inline void tepui_tabs_on_add(GtkButton *button, gpointer data) {
     tepui_tabs_tell((tepui_tabs *)data, "add", NULL, -1);
 }
 
+static inline void tepui_tabs_ask_for_menu(GtkGesture *gesture, tepui_tabs *t, double x, double y) {
+    if (!t->has_menus) return;
+    AdwTabPage *page = NULL;
+    for (GtkWidget *w = gtk_widget_pick(t->bar, x, y, GTK_PICK_DEFAULT); w && w != t->bar && !page; w = gtk_widget_get_parent(w)) {
+        if (g_object_class_find_property(G_OBJECT_GET_CLASS(w), "page")) g_object_get(w, "page", &page, NULL);
+    }
+    if (!page) return;
+    gtk_gesture_set_state(gesture, GTK_EVENT_SEQUENCE_CLAIMED);
+    t->x = x;
+    t->y = y;
+    tepui_tabs_tell(t, "menu", page, -1);
+    g_object_unref(page);
+}
+
+static inline void tepui_tabs_on_right_click(GtkGestureClick *gesture, int count, double x, double y, gpointer data) {
+    (void)count;
+    tepui_tabs_ask_for_menu(GTK_GESTURE(gesture), (tepui_tabs *)data, x, y);
+}
+
+static inline void tepui_tabs_on_hold(GtkGestureLongPress *gesture, double x, double y, gpointer data) {
+    tepui_tabs_ask_for_menu(GTK_GESTURE(gesture), (tepui_tabs *)data, x, y);
+}
+
+/// Opens the menu of `parent` where it was asked for.
+static inline void tepui_tabs_open_menu(GtkWidget *bar, GtkWidget *parent) {
+    tepui_tabs *t = tepui_tabs_of(bar);
+    graphene_point_t at;
+    if (!t || !parent || !gtk_widget_compute_point(bar, parent, &GRAPHENE_POINT_INIT((float)t->x, (float)t->y), &at)) return;
+    tepui_context_menu_open(parent, at.x, at.y);
+}
+
 static inline void tepui_tabs_free(gpointer data) {
     tepui_tabs *t = (tepui_tabs *)data;
     g_signal_handlers_disconnect_by_data(t->view, t);
@@ -9618,6 +9655,15 @@ static inline GtkWidget *tepui_tabs_new(void *ctx, tepui_tabs_wish_fn wish) {
     g_signal_connect(t->view, "notify::selected-page", G_CALLBACK(tepui_tabs_on_selected), t);
     g_signal_connect(t->view, "close-page", G_CALLBACK(tepui_tabs_on_close), t);
     g_signal_connect(t->view, "page-reordered", G_CALLBACK(tepui_tabs_on_reordered), t);
+    GtkGesture *click = t->click = gtk_gesture_click_new(), *hold = gtk_gesture_long_press_new();
+    gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(click), GDK_BUTTON_SECONDARY);
+    gtk_gesture_single_set_touch_only(GTK_GESTURE_SINGLE(hold), TRUE);
+    gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(click), GTK_PHASE_CAPTURE);
+    gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(hold), GTK_PHASE_CAPTURE);
+    g_signal_connect(click, "pressed", G_CALLBACK(tepui_tabs_on_right_click), t);
+    g_signal_connect(hold, "pressed", G_CALLBACK(tepui_tabs_on_hold), t);
+    gtk_widget_add_controller(t->bar, GTK_EVENT_CONTROLLER(click));
+    gtk_widget_add_controller(t->bar, GTK_EVENT_CONTROLLER(hold));
     g_object_set_data_full(G_OBJECT(t->bar), "tepui-tabs", t, tepui_tabs_free);
     return t->bar;
 }
@@ -9675,9 +9721,10 @@ static inline void tepui_tabs_put(GtkWidget *bar, int index, const char *key, co
     if (adw_tab_view_get_page_position(t->view, page) != index) adw_tab_view_reorder_page(t->view, page, index);
 }
 
-static inline void tepui_tabs_end(GtkWidget *bar, const char *selected, gboolean can_add) {
+static inline void tepui_tabs_end(GtkWidget *bar, const char *selected, gboolean can_add, gboolean has_menus) {
     tepui_tabs *t = tepui_tabs_of(bar);
     if (!t) return;
+    t->has_menus = has_menus;
     AdwTabPage *page = tepui_tabs_find(t, selected);
     if (page && page != adw_tab_view_get_selected_page(t->view)) adw_tab_view_set_selected_page(t->view, page);
     for (int i = adw_tab_view_get_n_pages(t->view) - 1; i >= 0; i--) {
@@ -9709,7 +9756,21 @@ static inline int tepui_tabs_count_fixed(GtkWidget *w) {
     return count;
 }
 
-/// As a person does it: 0 chooses, 1 closes, 2 moves to `to`, 3 asks for a new one.
+static inline GtkWidget *tepui_tabs_widget_of(GtkWidget *w, AdwTabPage *page) {
+    if (g_object_class_find_property(G_OBJECT_GET_CLASS(w), "page")) {
+        AdwTabPage *its = NULL;
+        g_object_get(w, "page", &its, NULL);
+        if (its) g_object_unref(its);
+        if (its == page) return w;
+    }
+    for (GtkWidget *c = gtk_widget_get_first_child(w); c; c = gtk_widget_get_next_sibling(c)) {
+        GtkWidget *found = tepui_tabs_widget_of(c, page);
+        if (found) return found;
+    }
+    return NULL;
+}
+
+/// As a person does it: 0 chooses, 1 closes, 2 moves to `to`, 3 asks for a new one, 4 clicks with the right button.
 static inline void tepui_tabs_simulate(GtkWidget *bar, int what, int index, int to) {
     tepui_tabs *t = tepui_tabs_of(bar);
     if (!t) return;
@@ -9718,6 +9779,13 @@ static inline void tepui_tabs_simulate(GtkWidget *bar, int what, int index, int 
     case 0: adw_tab_view_set_selected_page(t->view, page); break;
     case 1: adw_tab_view_close_page(t->view, page); break;
     case 2: adw_tab_view_reorder_page(t->view, page, to); break;
+    case 4: {
+        graphene_rect_t place;
+        GtkWidget *tab = tepui_tabs_widget_of(bar, page);
+        if (!tab || !gtk_widget_compute_bounds(tab, bar, &place)) return;
+        g_signal_emit_by_name(t->click, "pressed", 1, place.origin.x + place.size.width / 2.0, place.origin.y + place.size.height / 2.0);
+        break;
+    }
     default: g_signal_emit_by_name(t->add, "clicked");
     }
 }
