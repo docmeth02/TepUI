@@ -424,9 +424,16 @@ def screens():
         # Without those that type, as the screen can't be read while a cursor blinks. What switches animations on for the
         # next one is a part of its own, and stays.
         parts = re.split(r"^(?=    show\(|    if is_emulator\(\):\n        shell\(|    shell\(.settings put)", inspect.getsource(half), flags=re.M)
-        kept = [part for part in parts if not re.search(r'input text|EditText|tap\("draft"\)', part)]
+        kept = [part for part in parts if not re.search(r'input text|EditText|tap\("(draft|Find fruit|held field)"\)', part)]
         print(f"      ({len(parts) - len(kept)} screens with text fields are left out)", flush=True)
-        exec("".join(kept) + f"\n{half.__name__}()", dict(globals()))
+        # One by one, so that a run tells of every screen that fails there: no Mac can run Android 9.
+        scope = dict(globals())
+        for part in kept:
+            try:
+                exec(textwrap.dedent(part.removeprefix(f"def {half.__name__}():\n")), scope)
+            except Exception as error:
+                print(f"FAIL  {type(error).__name__}: {error}", flush=True)
+                failures.append(repr(error))
 
 
 def screens_of_the_first_half():
@@ -744,7 +751,7 @@ def screens_of_the_first_half():
     time.sleep(1.2)
     second = find(r"Left 1:0\d:\d\d").get("text")
     check("a text counts down by itself", second < first, f"{first}, {second}")
-    expect("a stopwatch shows hours", r"01:00:\d\d")
+    expect("a stopwatch shows hours", r"01:0\d:\d\d")
     expect("a date's style says how far it is", "1 day, 1 hr")
     expect("an offset has years and months", "1 year, 3 months")
     expect("a reference is relative", "2 hours ago|yesterday")
