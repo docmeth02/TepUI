@@ -86,10 +86,10 @@ public sealed partial class TepWinUIRenderer
         }
         element.KeyboardAccelerators.Add(new KeyboardAccelerator { Key = vk, Modifiers = mods });
         // Windows would show a punctuation key by its number, and a menu with one stops the app as it opens
-        // unless the item has no tip of its own.
+        // unless the item has no tip of its own. A menu item shows its keys anyway, so it needs no tip with them.
         var unnamed = (int)vk >= 186;
         if (element is MenuFlyoutItem item) SetOptional(item, MenuFlyoutItem.KeyboardAcceleratorTextOverrideProperty, unnamed ? names + key[0] : null);
-        SetOptional(element, UIElement.KeyboardAcceleratorPlacementModeProperty, unnamed ? KeyboardAcceleratorPlacementMode.Hidden : null);
+        SetOptional(element, UIElement.KeyboardAcceleratorPlacementModeProperty, unnamed || element is MenuFlyoutItem ? KeyboardAcceleratorPlacementMode.Hidden : null);
     }
 
     /// <summary>

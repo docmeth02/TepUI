@@ -123,6 +123,7 @@ public sealed partial class TepWinUIRenderer
             while (menu.Items.Count > 0) menu.Items.RemoveAt(menu.Items.Count - 1);
             AddMenuItems(menu.Items, node.SafeChildren, depth: 0);
             SetAccessLetters(menu.Items);
+            FocusFirstItemWhenOpen(menu);
         }
         if (bar is not null) SetAccessLetters(bar, withAlt);
     }
@@ -148,19 +149,18 @@ public sealed partial class TepWinUIRenderer
     }
 
     /// <summary>
-    /// A menu opened by its letter has the focus on its first item. WinUI can leave it on the pop-up, and then the
-    /// letters of the items do nothing.
+    /// An open menu has the focus on its first item, for the arrow keys and the items' letters. WinUI means it to, but
+    /// now and then leaves the focus on the pop-up, where keys do nothing.
     /// </summary>
-    private static void FocusFirstItem(MenuBarItem menu)
+    private static void FocusFirstItemWhenOpen(MenuBarItem menu)
     {
-        if (menu.Items.FirstOrDefault(i => i is (MenuFlyoutItem or MenuFlyoutSubItem) && i.IsEnabled) is not { } first) return;
-        if (first.IsLoaded) first.Focus(FocusState.Keyboard);
-        else first.Loaded += OnLoaded;
-        void OnLoaded(object sender, RoutedEventArgs e)
+        if (menu.Items.Count == 0) return;
+        var item = menu.Items[0];
+        item.Loaded += (_, _) => item.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
-            first.Loaded -= OnLoaded;
-            first.Focus(FocusState.Keyboard);
-        }
+            if (!item.IsLoaded || Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(item.XamlRoot) is not Microsoft.UI.Xaml.Controls.Primitives.Popup) return;
+            menu.Items.FirstOrDefault(i => i is (MenuFlyoutItem or MenuFlyoutSubItem) && i.IsEnabled)?.Focus(FocusState.Programmatic);
+        });
     }
 
     private string MenuSignature(IEnumerable<ulong> handles)

@@ -1141,12 +1141,7 @@ public sealed partial class TepWinUIRenderer
     {
         var handle = node.Handle;
         if (node.CommandMenuRole == "bar") return CreateCommandMenuHost();
-        if (node.CommandMenuRole == "menu")
-        {
-            var menu = new MenuBarItem();
-            menu.AccessKeyInvoked += (_, _) => FocusFirstItem(menu);
-            return menu;
-        }
+        if (node.CommandMenuRole == "menu") return new MenuBarItem();
         switch (node.Kind)
         {
             case "text":
