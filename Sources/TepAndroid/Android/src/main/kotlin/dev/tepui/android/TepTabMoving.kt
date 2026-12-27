@@ -98,7 +98,8 @@ internal fun Modifier.tepMovableTab(
                         if (send != null && (hasMoved || open == null)) moving.offset = already
                         it.consume()
                     }
-                    if (isDone && !hasMoved) open?.invoke()
+                    // `isDone` is false if the button inside has taken the lift.
+                    if (!hasMoved && currentEvent.changes.none { it.pressed }) open?.invoke()
                     val target = moving.target(now, isRightToLeft)
                     if (isDone && target != now.indexOfFirst { it.key == key }) send?.invoke(target)
                 } finally {

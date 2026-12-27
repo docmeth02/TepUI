@@ -3628,9 +3628,12 @@ class TepComposeConformanceTest {
         val beta = composeRule.onNodeWithText("Beta")
         val far = with(composeRule.density) { 110.dp.toPx() }
 
-        beta.performTouchInput { down(center); advanceEventTime(1000); moveBy(Offset(2f, 0f)); up() }
-        composeRule.waitForIdle()
-        assertEquals("holding neither chooses nor moves", listOf(1L to "menu k2"), bridge.textChanges)
+        for (jitter in listOf(2f, 0f)) {
+            bridge.textChanges.clear()
+            beta.performTouchInput { down(center); advanceEventTime(1000); if (jitter > 0) moveBy(Offset(jitter, 0f)); up() }
+            composeRule.waitForIdle()
+            assertEquals("holding neither chooses nor moves", listOf(1L to "menu k2"), bridge.textChanges)
+        }
         composeRule.onNodeWithText("Copy k2").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(5L), bridge.clicks)
