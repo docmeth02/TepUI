@@ -153,6 +153,22 @@ struct GestureRecognitionTests {
         #expect(label() == "idle" && log.take() == [])
     }
 
+    @Test("A drag of no distance after a long press ends when nothing moved, one of some distance doesn't", arguments: [0, 10])
+    func pressWithoutMoving(distance: Int) async throws {
+        let log = Log()
+        let touch = Touch(Text("A").gesture(
+            LongPressGesture(minimumDuration: 0.1).sequenced(before: DragGesture(minimumDistance: CGFloat(distance)))
+                .onChanged { if case .second(true, nil) = $0 { log.add("held") } }
+                .onEnded { if case .second(true, let drag?) = $0 { log.add("ended \(Int(drag.translation.width))") } }
+        ))
+        for _ in 0..<2 {
+            touch.down()
+            try await touch.wait(0.1)
+            touch.up()
+            #expect(log.take() == (distance == 0 ? ["held", "ended 0"] : ["held"]))
+        }
+    }
+
     @Test("Of two taps and one, the first has precedence")
     func doubleOrSingle() async throws {
         let log = Log()

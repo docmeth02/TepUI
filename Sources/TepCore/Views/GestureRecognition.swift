@@ -201,7 +201,8 @@ extension DragGesture: _Recognizer {
             if memory.count == 0 || isNew { memory.count = input.distance >= Double(minimumDistance) ? 1 : 0 }
             return memory.count == 1 ? .changed(value()) : isNew ? .possible : nil
         case .up, .cancel:
-            let hadBegun = memory.state == .undecided && memory.count == 1
+            // A long press before this one can have had the start of the touch, and then nothing moved.
+            let hadBegun = memory.state == .undecided ? memory.count == 1 : minimumDistance <= 0
             memory.state = .idle
             return hadBegun && input.kind == .up ? .ended(value()) : .failed
         default: return nil
