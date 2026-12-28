@@ -643,13 +643,16 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         childNodes.reserveCapacity(extracted.count)
         let ids = extracted.map(\.id)
         state.forget(allBut: Set(ids))
+        let textSize = environment.dynamicTypeSize
+        let hasNewTextSize = state.textSize != nil && state.textSize != textSize
+        state.textSize = textSize
         for (id, subview) in zip(ids, extracted) {
             let childID = node.identity.appending(.explicit(AnyHashableSendable(id)))
             let slotWidth = state.slotWidths[id] ?? nil
             let childNode = reconciler.reconcile(
                 view: _LayoutMeasureSlot(content: subview, width: slotWidth) { [weak node, weak state] size in
                     guard let node, let state else { return }
-                    let measured = _LayoutMeasureState.Measured(size: size, width: slotWidth)
+                    let measured = _LayoutMeasureState.Measured(size: size, width: slotWidth, after: state.measured[id])
                     if slotWidth == nil {
                         state.natural[id] = _LayoutMeasureState.Natural(size: size, limit: nil)
                         state.remeasuring.remove(id)
@@ -667,7 +670,7 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
             childNodes.append(childNode)
             // New text has a new natural size, which a slot held at the old one cannot show.
             let texts = childNode.layoutTexts()
-            if let previous = state.texts[id], previous != texts, slotWidth != nil {
+            if let previous = state.texts[id], previous != texts || hasNewTextSize, slotWidth != nil {
                 state.remeasuring.insert(id)
             }
             state.texts[id] = texts
@@ -858,6 +861,24 @@ final class _LayoutMeasureState {
     struct Measured {
         var size: CGSize
         var width: Double?
+        /// What it was at other widths. Without them a layout that compares two widths would get a guess for one of them
+        /// at each pass, and change its mind for ever.
+        private var others: [Double: CGSize] = [:]
+
+        init(size: CGSize, width: Double?, after previous: Measured?) {
+            self.size = size
+            self.width = width
+            guard let width, let previous, let last = previous.width else { return }
+            others = previous.others
+            others[last] = previous.size
+            // Another size at the same width is that of other content. A window that is resized goes through many widths.
+            if let known = others.removeValue(forKey: width), abs(known.height - size.height) >= 0.5 || others.count > 8 { others = [:] }
+        }
+
+        private func known(at offered: Double) -> CGSize? {
+            if let width, abs(width - offered) < 0.5 { return size }
+            return others.first { abs($0.key - offered) < 0.5 }?.value
+        }
 
         func isClose(to other: Measured) -> Bool {
             abs(size.width - other.size.width) < 0.5 && abs(size.height - other.size.height) < 0.5 && width == other.width
@@ -868,8 +889,11 @@ final class _LayoutMeasureState {
         /// (at that width) corrects the height.
         func size(for proposal: ProposedViewSize, natural: Natural?) -> CGSize {
             guard let offered = proposal.width, offered.isFinite else { return natural?.size ?? size }
-            if let width, abs(width - Double(offered)) < 0.5 { return size }
-            if let natural, natural.size.width <= offered, !natural.filledItsContainer { return natural.size }
+            let known = known(at: Double(offered))
+            // A slot reports its own width: that of a narrower view is the natural one.
+            if let natural, natural.size.width <= offered, !natural.filledItsContainer,
+               known.map({ abs($0.height - natural.size.height) < 0.5 }) ?? true { return natural.size }
+            if let known { return known }
             if width == nil, size.width <= offered { return size }
             return CGSize(width: offered, height: size.height)
         }
@@ -901,6 +925,7 @@ final class _LayoutMeasureState {
     /// Children whose text changed, laid out without a width until they report again.
     var remeasuring: Set<Subview.ID> = []
     var texts: [Subview.ID: [String]] = [:]
+    var textSize: DynamicTypeSize?
     var slotWidths: [Subview.ID: Double?] = [:]
     var containerWidth: Double?
 

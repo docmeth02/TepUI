@@ -807,23 +807,23 @@ public extension DesktopBackend {
 /// Baseline deterministic widget measurement estimator used by headless backends
 /// and before native platform font metrics are attached.
 public enum DefaultMetricEstimator {
-    public static func estimate(descriptor: WidgetDescriptor, proposal: ProposedViewSize) -> LayoutSize {
-        var size = estimateContent(descriptor: descriptor, proposal: proposal)
+    public static func estimate(descriptor: WidgetDescriptor, proposal: ProposedViewSize, textScale: Double = 1) -> LayoutSize {
+        var size = estimateContent(descriptor: descriptor, proposal: proposal, textScale: textScale)
         if let width = descriptor.properties.frame?.width, width.isFinite { size.width = width }
         if let height = descriptor.properties.frame?.height, height.isFinite { size.height = height }
         return size
     }
 
     /// A title on one line, with an image before it.
-    static func estimateLabel(title: String?, hasImage: Bool, font: Font?) -> LayoutSize {
-        let fontSize = font?.pointSize ?? Font.body.pointSize
+    static func estimateLabel(title: String?, hasImage: Bool, font: Font?, textScale: Double = 1) -> LayoutSize {
+        let fontSize = (font?.pointSize ?? Font.body.pointSize) * textScale
         let text = Double((title ?? "").count) * (fontSize * 0.55)
         let image = hasImage ? fontSize * 1.2 + (text > 0 ? 8 : 0) : 0
         return LayoutSize(width: text + image, height: fontSize * 1.35)
     }
 
-    private static func estimateContent(descriptor: WidgetDescriptor, proposal: ProposedViewSize) -> LayoutSize {
-        let fontSize = descriptor.properties.font?.pointSize ?? Font.body.pointSize
+    private static func estimateContent(descriptor: WidgetDescriptor, proposal: ProposedViewSize, textScale: Double) -> LayoutSize {
+        let fontSize = (descriptor.properties.font?.pointSize ?? Font.body.pointSize) * textScale
         switch descriptor.kind {
         case .text:
             let count = Double((descriptor.properties.text ?? "").count)

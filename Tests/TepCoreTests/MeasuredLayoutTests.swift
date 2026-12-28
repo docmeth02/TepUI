@@ -20,9 +20,45 @@ private struct ColumnLayout: Layout {
     }
 }
 
+/// Puts its view in the middle, or in the middle of the last third if it is no taller there.
+private struct NoteLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        CGSize(width: proposal.width ?? 100, height: 60)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        let whole = ProposedViewSize(width: bounds.width, height: nil), third = ProposedViewSize(width: bounds.width / 3, height: nil)
+        let fits = subviews[0].sizeThatFits(third).height <= subviews[0].sizeThatFits(whole).height
+        subviews[0].place(at: CGPoint(x: fits ? bounds.width * 5 / 6 : bounds.midX, y: 0), anchor: .top, proposal: fits ? third : whole)
+    }
+}
+
 @Suite("Measured layout")
 @MainActor
 struct MeasuredLayoutTests {
+    @Test("A view narrower than its proposal is placed by its own size, and a layout that compares two widths settles",
+          arguments: [(50.0, 475.0), (320, 140)])
+    func aNarrowViewIsPlacedByItsOwnWidth(width: Double, x: Double) throws {
+        let backend = MockBackend(autoFlush: true)
+        backend.reportsLaidOutSizes = true
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(NoteLayout { Text("Note") })
+        func record(_ kind: WidgetKind) throws -> MockBackend.WidgetRecord {
+            try #require(backend.widgets.values.first { $0.descriptor.kind == kind && (kind == .text || $0.descriptor.properties.gestureKind == "geometry") })
+        }
+        var places: [Double?] = []
+        for _ in 0..<12 {
+            let room = try record(.group).descriptor.properties.frame?.width
+            // A host wraps the text in a slot of a set width, and reports the width of the slot.
+            let isWrapped = room.map { $0 < width } ?? false
+            backend.layOut(try record(.group).handle, size: CGSize(width: room ?? width, height: isWrapped ? 40 : 20))
+            backend.layOut(try record(.zStack).handle, size: CGSize(width: 600, height: 60))
+            reconciler.flushIfNeeded()
+            places.append(try record(.text).descriptor.properties.offsetX)
+        }
+        #expect(places.suffix(8).allSatisfy { $0 == x }, "\(places)")
+    }
+
     private struct Page: View {
         var body: some View {
             ColumnLayout {
