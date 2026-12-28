@@ -1434,6 +1434,12 @@ public sealed partial class TepWinUIRenderer
                     HorizontalAlignment = HorizontalAlignment.Stretch,
                     HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 };
+                exp.Loaded += (_, _) =>
+                {
+                    // The focus is on the button in its header, which has no name of its own (SyncButtonNames).
+                    if (Descendants(exp).OfType<Microsoft.UI.Xaml.Controls.Primitives.ToggleButton>().FirstOrDefault() is { } header)
+                        header.SetBinding(AutomationProperties.NameProperty, new Microsoft.UI.Xaml.Data.Binding { Source = exp, Path = new PropertyPath("(AutomationProperties.Name)") });
+                };
                 exp.Expanding += (_, _) =>
                 {
                     if (!_isApplyingProperties) _events.SendBoolChanged(handle, true);
