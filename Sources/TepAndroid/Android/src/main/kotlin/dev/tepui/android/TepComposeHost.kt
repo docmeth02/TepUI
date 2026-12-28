@@ -545,8 +545,11 @@ private fun TepWindowContent(handle: Long, store: TepStore, bridge: TepEventBrid
     val handlesSystemChrome = node?.kind in setOf("navigationStack", "tabView", "navigationSplitView", "toolbar")
     val hasInsets = node != null && !handlesSystemChrome && node.ignoredSafeEdges != ALL_EDGES
     // The surface around it clips, so what ignores the safe area has to be able to leave it in here.
+    // It makes the view as large as itself, but a frame has the size it says, in the middle.
     Box(
-        modifier = if (hasInsets) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier,
+        modifier = (if (hasInsets) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier)
+            .then(if (node?.widthDp != null) Modifier.wrapContentWidth() else Modifier)
+            .then(if (node?.heightDp != null) Modifier.wrapContentHeight() else Modifier),
         propagateMinConstraints = true,
     ) {
         TepRenderNode(handle, store, bridge)
