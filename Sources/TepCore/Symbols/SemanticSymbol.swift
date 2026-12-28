@@ -245,6 +245,7 @@ public struct SemanticSymbol: Equatable, Hashable, Sendable {
         entry("bolt",                               "\u{E945}", "thunderbolt-symbolic", "bolt", fluent: 0x0E618, filled: 0x0E625),
         entry("wifi",                               "\u{E701}", "network-wireless-symbolic", "wifi", fluent: 0x0F8AC, filled: 0x0F8C4),
         entry("network",                            "\u{E968}", "network-wired-symbolic", "lan", fluent: 0x0E6B6, filled: 0x0E6C3),
+        entry("bonjour",                            "\u{E968}", "network-wired-symbolic", "lan", fluent: 0x0E6B6, filled: 0x0E6C3),
         entry("antenna.radiowaves.left.and.right",  "\u{E704}", "network-cellular-symbolic", "podcasts", fluent: 0x0F271, filled: 0x0F271),
         entry("battery.100",                        "\u{E83F}", "battery-full-symbolic", "battery_full", fluent: 0x0E143, filled: 0x0E14E),
         entry("power",                              "\u{E7E8}", "system-shutdown-symbolic", "power_settings_new", fluent: 0x0F60E, filled: 0x0F618),
