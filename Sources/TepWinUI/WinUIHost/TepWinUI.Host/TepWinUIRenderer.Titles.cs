@@ -163,15 +163,16 @@ public sealed partial class TepWinUIRenderer
     }
 
     /// <summary>What a split view shows as its header: a text, unless something goes with it.</summary>
-    private object? SplitHeader(NavigationView nav, string? title, TitleParts parts)
+    private object? SplitHeader(NavigationView nav, string? title, string? subtitle, TitleParts parts)
     {
-        if (title is null || parts == PlainTitle)
+        if (title is null || parts == PlainTitle && subtitle is null)
         {
             if (_splitTitleRows.Remove(nav, out var old)) old.SetMenu(null);
             return title;
         }
         if (!_splitTitleRows.TryGetValue(nav, out var row)) _splitTitleRows[nav] = row = new TepTitleRow(null);
         row.Title.Text = title;
+        row.Subtitle = subtitle;
         ApplyTitleParts(row, parts);
         return row;
     }

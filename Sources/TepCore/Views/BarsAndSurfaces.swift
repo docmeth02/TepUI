@@ -206,9 +206,6 @@ public extension View {
     }
 
     nonisolated func navigationSubtitle<S: StringProtocol>(_ subtitle: S) -> ModifierView<Self> {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
         let text = String(subtitle)
         return ModifierView(content: self) { $0.navigationSubtitle = text }
     }
