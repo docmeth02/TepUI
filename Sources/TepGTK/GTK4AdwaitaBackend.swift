@@ -1019,6 +1019,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     .tepui-field-with-lines { border-radius: 9px; background-color: alpha(currentColor, 0.1); outline: 0 solid transparent; outline-offset: 2px; }
     .tepui-field-with-lines:focus-within { outline: 2px solid alpha(@accent_color, 0.5); outline-offset: -2px; }
     .tepui-field-with-lines.flat, .tepui-field-with-lines.flat:focus-within { background: none; outline-color: transparent; }
+    .tepui-field-with-lines > scrollbar.vertical > range > trough > slider { min-height: 10px; } /* or one line is higher than its text */
     .tepui-field-with-lines textview, .tepui-field-with-lines textview > text { background: none; }
     button.tepui-size-mini { padding: 0 6px; min-height: 20px; font-size: 85%; }
     button.tepui-size-small { padding: 2px 8px; min-height: 22px; }
@@ -2401,7 +2402,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
             tepui_disconnect_handler(ptr, oldID)
         }
         // Return in a text field also presses the default button, without an action of its own.
-        if action != nil || kind == .textField || kind == .secureField {
+        let isField = kind == .textField || kind == .secureField || kind == .textEditor && liveWidgets[handle]?.properties.isMultiline == true
+        if action != nil || isField {
             let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()
             if kind == .button || kind == .navigationLink {
                 let signalID = tepui_connect_clicked(ptr, { raw in

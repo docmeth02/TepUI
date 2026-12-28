@@ -9344,7 +9344,8 @@ static inline GtkWidget *tepui_text_field_with_lines_new(void) {
     gtk_widget_add_css_class(prompt, "dim-label");
     gtk_widget_set_can_target(prompt, FALSE);
     g_object_set_data(G_OBJECT(tv), "tepui-prompt", prompt);
-    gtk_text_view_add_overlay(GTK_TEXT_VIEW(tv), prompt, gtk_text_view_get_left_margin(GTK_TEXT_VIEW(tv)), gtk_text_view_get_top_margin(GTK_TEXT_VIEW(tv)));
+    // The view adds its top margin itself, but not the one at the side.
+    gtk_text_view_add_overlay(GTK_TEXT_VIEW(tv), prompt, gtk_text_view_get_left_margin(GTK_TEXT_VIEW(tv)), 0);
     g_signal_connect_object(gtk_text_view_get_buffer(GTK_TEXT_VIEW(tv)), "changed", G_CALLBACK(tepui_field_changed), tv, (GConnectFlags)0);
     g_signal_connect(tv, "preedit-changed", G_CALLBACK(tepui_text_composed), NULL);
 
