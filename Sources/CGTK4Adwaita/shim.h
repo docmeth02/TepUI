@@ -9397,13 +9397,16 @@ static inline void tepui_text_field_with_lines_configure(GtkWidget *sw, const ch
     gtk_accessible_update_property(GTK_ACCESSIBLE(tv), GTK_ACCESSIBLE_PROPERTY_PLACEHOLDER, prompt, -1);
     if (is_plain) gtk_widget_add_css_class(sw, "flat");
     else gtk_widget_remove_css_class(sw, "flat");
-    int most = -1;
-    if (lines > 0) {
-        PangoLayout *layout = gtk_widget_create_pango_layout(tv, "X");
-        int height = 0;
-        pango_layout_get_pixel_size(layout, NULL, &height);
-        g_object_unref(layout);
-        most = lines * height + gtk_text_view_get_top_margin(GTK_TEXT_VIEW(tv)) + gtk_text_view_get_bottom_margin(GTK_TEXT_VIEW(tv));
+    PangoLayout *layout = gtk_widget_create_pango_layout(tv, "X");
+    int height = 0;
+    pango_layout_get_pixel_size(layout, NULL, &height);
+    g_object_unref(layout);
+    int margins = gtk_text_view_get_top_margin(GTK_TEXT_VIEW(tv)) + gtk_text_view_get_bottom_margin(GTK_TEXT_VIEW(tv));
+    int most = lines > 0 ? lines * height + margins : -1;
+    // Without text the view asks for less than a line.
+    if (gtk_scrolled_window_get_min_content_height(GTK_SCROLLED_WINDOW(sw)) != height + margins) {
+        gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(sw), -1);
+        gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(sw), height + margins);
     }
     if (gtk_scrolled_window_get_max_content_height(GTK_SCROLLED_WINDOW(sw)) != most) gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(sw), most);
 }
