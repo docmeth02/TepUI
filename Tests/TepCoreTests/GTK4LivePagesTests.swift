@@ -116,7 +116,7 @@ extension GTK4LiveBackendTests {
             List { Text("a") }.frame(minWidth: 40, maxWidth: 80, maxHeight: .infinity).layoutPriority(1).accessibilityIdentifier("side")
         }
         try await show(page) { backend, _ in
-            func size(_ name: String) throws -> (width: Double, height: Double) {
+            @MainActor func size(_ name: String) throws -> (width: Double, height: Double) {
                 let handle = try #require(backend.liveWidgets.first { $0.value.properties.accessibilityIdentifier == name }?.key)
                 let size = backend.liveSize(of: handle)
                 return (Double(size.width), Double(size.height))
