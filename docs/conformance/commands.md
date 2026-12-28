@@ -12,6 +12,7 @@ CommandGroup(after: .newItem) { … }; CommandGroup(after: .sidebar) { Toggle �
 | `commands.shortcut` | `.keyboardShortcut` is the item's shortcut and appears in the menu (⌘ maps to Ctrl). | harness `commands` (`KeyboardAccelerator`) | verified on device (`Ctrl+Shift+R` hint) | harness `commands` (`GtkShortcutController` `<Control><Shift>r`) |
 | `commands.windows` | A scene has a command that opens its window, with the scene's `.keyboardShortcut`: in the Window menu for a `Window`, File for a named `WindowGroup` and View for a `UtilityWindow`. The menus are those of the first window. Without a shortcut the commands are there only if the app has menus anyway, and not on phones. `.commandsRemoved()` leaves it out. | shared logic, not looked at | shared logic, not looked at | looked at in an app: Ctrl+0, Ctrl+J and Ctrl+, open windows |
 | `commands.undo-keys` | In a focused text field Ctrl+Z (⌘Z) undoes the typing and Ctrl+Shift+Z (⇧⌘Z) brings it back. Anywhere else they are the menu's. | harness `undokeys` | not checked | not checked |
+| `commands.changed-menu` | A shortcut runs its item once, also after items in that menu have come, gone, changed their title or turned on or off, and in a submenu. The key of an item that is off or gone does nothing. | harness `undokeys` | not checked | not checked |
 
 Entry points: `tepui_demo_create_winui_commands_session`, `tepui_demo_create_android_commands_session`.
 

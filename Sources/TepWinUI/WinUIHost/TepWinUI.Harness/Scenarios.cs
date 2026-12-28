@@ -4993,7 +4993,7 @@ public static class Scenarios
             ctx.Expect(false, $"commands.undo-keys: no field ({field is not null}) or button ({elsewhere is not null})");
             return;
         }
-        string Shown() => ctx.Find<TextBlock>(t => t.Text.StartsWith("Text: ", StringComparison.Ordinal))?.Text ?? "";
+        string Shown() => ctx.Find<TextBlock>(t => t.Text.StartsWith("Text: ", StringComparison.Ordinal))?.Text.Replace("AB", "ab") ?? ""; // Caps Lock may be on
         field.Focus(FocusState.Keyboard);
         await Task.Delay(200);
         await ctx.PressKeyAsync(Windows.System.VirtualKey.A);
@@ -5013,6 +5013,40 @@ public static class Scenarios
         await ctx.PressKeyAsync(Windows.System.VirtualKey.Z, withControl: true, withShift: true);
         await Task.Delay(200);
         ctx.Expect(Shown() == "Text: ab, undone 11", $"commands.undo-keys: Ctrl+Shift+Z elsewhere should be the menu's ({Shown()})");
+
+        // commands.changed-menu: each key runs its item once, however often the menu has changed. A step changes it.
+        async Task PressAsync(Windows.System.VirtualKey key, int undone, string what)
+        {
+            await ctx.PressKeyAsync(key, withControl: true);
+            await Task.Delay(200);
+            ctx.Expect(Shown() == $"Text: ab, undone {undone}", $"commands.changed-menu: {what} ({Shown()}, not {undone})");
+        }
+        await PressAsync(Windows.System.VirtualKey.Z, 12, "a key should run its item once");
+        await PressAsync(Windows.System.VirtualKey.Z, 13, "a key should run its item once, after more changes");
+        await PressAsync(Windows.System.VirtualKey.L, 113, "a submenu's key should run its item once");
+        await PressAsync(Windows.System.VirtualKey.J, 113, "the key of an item that is off should do nothing");
+        await PressAsync(Windows.System.VirtualKey.K, 113, "the key of an item that is gone should do nothing");
+
+        var edit = ctx.Find<MenuBarItem>(m => m.Title == "Edit");
+        var opener = edit is null ? null : Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(edit)
+            ?.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.ExpandCollapse) as Microsoft.UI.Xaml.Automation.Provider.IExpandCollapseProvider;
+        if (opener is null) { ctx.Expect(false, "commands.changed-menu: no Edit menu to open"); return; }
+        opener.Expand();
+        await Task.Delay(500);
+        // Text typed by a program changes nothing in the menu, so the steps are its items' own.
+        foreach (var undone in new[] { 114, 115 })
+        {
+            if (edit!.Items.OfType<MenuFlyoutItem>().FirstOrDefault(i => i.Text.StartsWith("Undo Step", StringComparison.Ordinal)) is { } step
+                && Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(step)
+                    ?.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke) is Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider invoker) invoker.Invoke();
+            await Task.Delay(300);
+            ctx.Expect(Shown() == $"Text: ab, undone {undone}", $"commands.changed-menu: the menu's item should run ({Shown()}, not {undone})");
+        }
+        opener.Collapse();
+        await Task.Delay(300);
+        elsewhere.Focus(FocusState.Keyboard);
+        await Task.Delay(200);
+        await PressAsync(Windows.System.VirtualKey.Z, 116, "a key should run its item once, after a change while the menu was open");
     }
 
     private static async Task CheckCanvasAsync(HarnessContext ctx)

@@ -1728,8 +1728,13 @@ struct TepUndoDemoApp: App {
         }
         .commands {
             CommandGroup(replacing: .undoRedo) {
-                Button("Undo Step") { undone += 1 }.keyboardShortcut("z")
+                Button("Undo Step \(undone)") { undone += 1 }.keyboardShortcut("z") // the menu changes with each
                 Button("Redo Step") { undone += 10 }.keyboardShortcut("z", modifiers: [.command, .shift])
+                Button("First Step") { undone += 1000 }.keyboardShortcut("j").disabled(undone > 0)
+                if undone == 0 { Button("Only Step") { undone += 1000 }.keyboardShortcut("k") }
+                Menu("More Steps") {
+                    Button("Far Step") { undone += 100 }.keyboardShortcut("l")
+                }
             }
         }
     }
