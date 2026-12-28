@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -24,9 +25,15 @@ internal static class TepLostFocus
         if (_isWatching) return;
         _isWatching = true;
         // A menu or dialog that closes takes the control with the focus along, and gives it back to the page.
-        FocusManager.GotFocus += (_, e) => _isInPage = e.NewFocusedElement is UIElement element && IsInPage(element);
+        FocusManager.GotFocus += (_, e) =>
+        {
+            _isInPage = e.NewFocusedElement is UIElement element && IsInPage(element);
+            if (e.NewFocusedElement is UIElement { XamlRoot: { } window } got) ComeBack(window, got);
+        };
         FocusManager.LosingFocus += (_, e) =>
         {
+            if (e.NewFocusedElement is null && e.OldFocusedElement is UIElement { XamlRoot: { } window } left && IsInPage(left))
+                _away.AddOrUpdate(window, new(left));
             // Tab and the arrow keys have a direction. The input device says nothing here: it is the one that was used
             // last, even in another program.
             if (e.Direction != FocusNavigationDirection.None) return;
@@ -39,6 +46,37 @@ internal static class TepLostFocus
             _kept = (new(old), isGone);
             if (!isGone) ((Control)old).IsEnabledChanged += Forget;
         };
+    }
+
+    /// <summary>By window, the view that had the focus when the window went to the back, and what to do when it is lost after all.</summary>
+    private static readonly ConditionalWeakTable<XamlRoot, Away> _away = new();
+
+    private sealed class Away(UIElement view)
+    {
+        public readonly WeakReference<UIElement> View = new(view);
+        public Action? Lost;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="view"/> only lost the focus because its window isn't in front any more. For the app it
+    /// has it still, as on a Mac, and WinUI gives it back. If something else has it then, <paramref name="lost"/> is called.
+    /// </summary>
+    public static bool IsAway(UIElement view, Action lost)
+    {
+        if (view.XamlRoot is not { } window || !_away.TryGetValue(window, out var away) || !away.View.TryGetTarget(out var left)) return false;
+        // The focus can be in a part of it, such as the field in a search box.
+        DependencyObject? at = left;
+        while (at is not null && !ReferenceEquals(at, view)) at = VisualTreeHelper.GetParent(at);
+        if (at is null) return false;
+        away.Lost = lost;
+        return true;
+    }
+
+    private static void ComeBack(XamlRoot window, UIElement got)
+    {
+        if (!_away.TryGetValue(window, out var away)) return;
+        _away.Remove(window);
+        if (!away.View.TryGetTarget(out var left) || !ReferenceEquals(left, got)) away.Lost?.Invoke();
     }
 
     private static void Forget(object sender, DependencyPropertyChangedEventArgs e)

@@ -181,6 +181,9 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_focusablepage_session();
 
     [DllImport("TepApp")]
+    private static extern ulong tepui_demo_create_winui_focusablesplit_session();
+
+    [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_cancel_session();
 
     [DllImport("TepApp")]
@@ -325,6 +328,7 @@ public static class Scenarios
         ["keys"] = new Scenario("keys", tepui_demo_create_winui_keys_session, CheckKeysAsync),
         ["focusable"] = new Scenario("focusable", tepui_demo_create_winui_focusable_session, CheckFocusableAsync),
         ["focusablepage"] = new Scenario("focusablepage", tepui_demo_create_winui_focusablepage_session, CheckFocusablePageAsync),
+        ["focusablesplit"] = new Scenario("focusablesplit", tepui_demo_create_winui_focusablesplit_session, CheckFocusableSplitAsync),
         ["cancel"] = new Scenario("cancel", tepui_demo_create_winui_cancel_session, CheckCancelAsync),
         ["ownscheme"] = new Scenario("ownscheme", tepui_demo_create_winui_ownscheme_session, CheckOwnSchemeAsync),
         ["ownschemestart"] = new Scenario("ownschemestart", tepui_demo_create_winui_ownschemestart_session, CheckOwnSchemeAtStartAsync),
@@ -5531,6 +5535,16 @@ public static class Scenarios
         await ExpectAsync("arrows 0, field true", "the field should have the first focus");
         ctx.Expect(ReferenceEquals(Focused(), field), $"focus.views: the field should have the first focus, not {Focused()}");
 
+        // While another window is in front it stays the one with the focus, and has the cursor again afterwards.
+        var other = new Window { Content = new TextBox { Text = "Another window" } };
+        other.Activate();
+        await Task.Delay(600);
+        ctx.Expect(Shown() == "arrows 0, field true", $"focus.away: the state should stay while another window is in front ('{Shown()}')");
+        other.Close();
+        ctx.Window!.Activate();
+        await Task.Delay(600);
+        ctx.Expect(Shown() == "arrows 0, field true" && ReferenceEquals(Focused(), field), $"focus.away: the field should have the cursor again, not {Focused()} ('{Shown()}')");
+
         using var mouse = ctx.TakeMouse();
         if (mouse is null) { ctx.Expect(false, "focus.views: the harness window is not in the foreground, so the mouse was not used"); return; }
         var box = ctx.BoundsOf(ctx.TextBlockWith("Plain words")!);
@@ -5550,6 +5564,42 @@ public static class Scenarios
         await mouse.LeftAsync(down: true);
         await mouse.LeftAsync(down: false);
         await ExpectAsync("arrows 1, field true", "a click on the field should give it the focus");
+    }
+
+    /// <summary>TepFocusableSplitDemoView: focus.views, of a window with a split view and a scroll view in it.</summary>
+    private static async Task CheckFocusableSplitAsync(HarnessContext ctx)
+    {
+        object? Focused() => Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(ctx.Root.XamlRoot);
+        string? Shown() => ctx.Find<TextBlock>(t => t.Text.StartsWith("Split: ", StringComparison.Ordinal))?.Text["Split: ".Length..];
+        using var mouse = ctx.TakeMouse();
+        if (mouse is null) { ctx.Expect(false, "focus.views: the harness window is not in the foreground, so the mouse was not used"); return; }
+        async Task ClickAsync(FrameworkElement on)
+        {
+            var box = ctx.BoundsOf(on);
+            await mouse.MoveAsync(new(box.Left + box.Width / 2, box.Top + box.Height / 2));
+            await mouse.LeftAsync(down: true);
+            await mouse.LeftAsync(down: false);
+            await Task.Delay(200);
+        }
+        // First around a column that holds the split view, then of the split view itself.
+        for (var arrows = 1; arrows <= 4; arrows++)
+        {
+            if (arrows is 1 or 3)
+            {
+                var field = ctx.Find<TextBox>(_ => true)!;
+                await ClickAsync(field);
+                ctx.Expect(ReferenceEquals(Focused(), field), $"focus.views: a click on the field should give it the focus, not {Focused()}");
+            }
+            await ClickAsync(ctx.TextBlockWith("Plain words")!);
+            ctx.Expect(arrows <= 2 ? Focused() is Panel : Focused() is NavigationView, $"focus.views: click {arrows} on a text in a split view should give the window's view the focus, not {Focused()}");
+            await ctx.PressKeyAsync(Windows.System.VirtualKey.Right);
+            await Task.Delay(200);
+            ctx.Expect(Shown() == $"arrows {arrows}", $"focus.views: its keys should arrive from inside a split view ('{Shown()}', not 'arrows {arrows}')");
+            if (arrows is not (2 or 4)) continue;
+            await ClickAsync(ctx.All().OfType<Button>().First(b => VisualTreeDump.TextOf(b) == "Go"));
+            if (arrows == 4) ctx.Expect(Focused() is Button, $"focus.views: a button in a split view should take its own click, not {Focused()}");
+            await Task.Delay(300);
+        }
     }
 
     /// <summary>TepCancelDemoView: one Escape takes one way out, wherever the focus is.</summary>

@@ -1358,6 +1358,7 @@ public sealed partial class TepWinUIRenderer
                 void TellFocus()
                 {
                     if (_isApplyingProperties || HasFocus(search) == hadFocus) return;
+                    if (hadFocus && TepLostFocus.IsAway(search, TellFocus)) return;
                     hadFocus = !hadFocus;
                     _events.SendFocusChanged(handle, hadFocus);
                 }
@@ -1859,7 +1860,9 @@ public sealed partial class TepWinUIRenderer
             if (element is Control control)
             {
                 SyncEnabled(control, node);
-                SyncFocus(control, node.IsFocused);
+                // These only hold others, and take no focus of their own.
+                if (control is NavigationView or ScrollViewer) SyncFocusable(control, node);
+                else SyncFocus(control, node.IsFocused);
             }
             else
             {

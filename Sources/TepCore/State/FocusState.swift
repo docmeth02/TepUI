@@ -225,8 +225,9 @@ public extension View {
         )
     }
 
+    /// On Windows of `focusable` views, and not of the controls in them.
     func focusEffectDisabled(_ disabled: Bool = true) -> some View {
-        #if !os(Linux)
+        #if !os(Linux) && !os(Windows)
         _hasNoEffectYet()
         #endif
         return ModifierView(content: self) { $0.hidesFocusEffect = $0.hidesFocusEffect ?? disabled }

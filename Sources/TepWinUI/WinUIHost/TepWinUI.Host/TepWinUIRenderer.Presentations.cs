@@ -442,6 +442,7 @@ public sealed partial class TepWinUIRenderer
         }
         // In its suggestions the person is still busy with the field.
         if (!isFocused && _presentations.Values.Any(p => p.Suggestions is { HasFocus: true })) return;
+        if (!isFocused && TepLostFocus.IsAway(field, () => _events.SendFocusChanged(handle, false))) return;
         _events.SendFocusChanged(handle, isFocused);
     }
 

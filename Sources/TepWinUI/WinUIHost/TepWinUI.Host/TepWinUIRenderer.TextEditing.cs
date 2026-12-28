@@ -95,7 +95,8 @@ public sealed partial class TepWinUIRenderer
         };
         editor.LostFocus += (_, _) =>
         {
-            if (!_isApplyingProperties) _events.SendFocusChanged(handle, false);
+            if (_isApplyingProperties || TepLostFocus.IsAway(editor, () => _events.SendFocusChanged(handle, false))) return;
+            _events.SendFocusChanged(handle, false);
         };
         return editor;
     }

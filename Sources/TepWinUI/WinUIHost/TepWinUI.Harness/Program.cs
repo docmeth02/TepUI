@@ -201,6 +201,13 @@ public sealed class HarnessApp : TepWinUIApplication
             await CaptureAsync(root, "initial");
             var focused = FocusManager.GetFocusedElement(root.XamlRoot) as UIElement;
             ctx.Expect(focused is not { FocusState: FocusState.Keyboard, UseSystemFocusVisuals: true }, $"scenes.first-focus: a new window shouldn't show the keyboard's focus frame (on {focused?.GetType().Name})");
+            // For checks with real keys and clicks: Windows doesn't let every new window come to the front, and
+            // whoever started this one can bring it there within that many seconds.
+            if (double.TryParse(Environment.GetEnvironmentVariable("TEPUI_HARNESS_WAIT_FOR_FRONT"), out var seconds))
+            {
+                for (var i = 0; i < seconds * 10 && !ctx.IsInFront; i++) await Task.Delay(100);
+                await Task.Delay(300);
+            }
             await scenario.Check(ctx);
             if (_isClosed) _window = null; // The scenario was about closing it.
             foreach (var row in (_window?.Renderer.RowsLeftBehind() ?? []).Take(5)) ctx.Expect(false, $"rows: an update did not reach {row}");
@@ -400,11 +407,19 @@ public sealed class HarnessContext(FrameworkElement root, List<string> failures,
         await Task.Delay(150);
     }
 
+    public bool IsInFront
+    {
+        get
+        {
+            NativeInput.GetWindowThreadProcessId(NativeInput.GetForegroundWindow(), out var pid);
+            return pid == (uint)Environment.ProcessId;
+        }
+    }
+
     /// <summary>The mouse, or null while another app is in front. Disposing puts the pointer back.</summary>
     public HarnessMouse? TakeMouse()
     {
-        NativeInput.GetWindowThreadProcessId(NativeInput.GetForegroundWindow(), out var pid);
-        return pid == (uint)Environment.ProcessId ? new HarnessMouse(Root, WinRT.Interop.WindowNative.GetWindowHandle(Window), failures) : null;
+        return IsInFront ? new HarnessMouse(Root, WinRT.Interop.WindowNative.GetWindowHandle(Window), failures) : null;
     }
 
     /// <summary>Invokes any element that exposes the UI Automation Invoke pattern.</summary>

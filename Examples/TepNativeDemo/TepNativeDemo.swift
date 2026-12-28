@@ -1936,6 +1936,45 @@ private struct TepFocusableDemoView: View {
     }
 }
 
+/// A window that is focusable as a whole, with its text in a scroll view of a split view.
+private struct TepFocusableSplitDemoView: View {
+    @State private var arrows = 0
+    @State private var typed = ""
+    @State private var isBare = false
+
+    var body: some View {
+        VStack {
+            if isBare {
+                split.focusable().focusEffectDisabled()
+            } else {
+                VStack { split }.focusable().focusEffectDisabled()
+            }
+        }
+        .onKeyPress(.rightArrow) { arrows += 1; return .handled }
+    }
+
+    private var split: some View {
+        NavigationSplitView {
+            List { Text("One") }
+        } detail: {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(verbatim: "Split: arrows \(arrows)")
+                    TextField("Name", text: $typed)
+                    Button("Go") { isBare = true }
+                    Text("Plain words")
+                    Color.gray.frame(width: 200, height: 2000)
+                }
+            }
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_focusablesplit_session")
+public func tepui_demo_create_winui_focusablesplit_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepFocusableSplitDemoView() } } ?? 0
+}
+
 /// A page that is focusable as a whole, for its keys, and starts in its field.
 private struct TepFocusablePageDemoView: View {
     @State private var arrows = 0
