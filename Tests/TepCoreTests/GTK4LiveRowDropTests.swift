@@ -91,6 +91,50 @@ extension GTK4LiveBackendTests {
         }
     }
 
+    @Test("The handle of a row that is being edited drags it, though it is a menu too")
+    func liveRowHandle() async throws {
+        struct Rows: View {
+            let yard: Yard
+            var body: some View {
+                List {
+                    ForEach(["a", "b", "c"], id: \.self) { Text($0).frame(height: 40) }
+                        .onDelete { _ in }
+                        .onMove { yard.places.append("\($0.map { $0 }) \($1)") }
+                }
+                .listStyle(.plain).frame(width: 300, height: 200).environment(\.editMode, .constant(.active))
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend), yard = Yard()
+        reconciler.mount(Rows(yard: yard))
+        defer { reconciler.unmount() }
+        @MainActor func drag(_ x: Int, _ y1: Int, _ y2: Int) async {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/xdotool")
+            process.arguments = """
+                mousemove \(x) \(y1) mousedown 1 sleep 0.05 mousemove \(x) \(y1 + 12) sleep 0.1 mousemove \(x) \((y1 + y2) / 2) sleep 0.1 \
+                mousemove \(x) \(y2) sleep 0.1 mousemove \(x + 1) \(y2) sleep 0.1 mousemove \(x) \(y2) sleep 0.15 mouseup 1
+                """.split(separator: " ").map(String.init)
+            try? process.run()
+            var rounds = 30
+            while rounds > 0 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+                if !process.isRunning { rounds -= 1 }
+            }
+        }
+        await backend.withLiveTestWindow(width: 300, height: 200) {
+            let handles = backend.liveWidgets.filter { $0.value.properties.gestureKind == "rowHandle" }.keys.sorted { $0.rawValue < $1.rawValue }
+            #expect(handles.count == 3)
+            for _ in 0..<4 where yard.places.isEmpty { await drag(280, 25, 80) }
+            #expect(yard.places.first == "[0] 2")
+            let delete = backend.liveWidgets.first { $0.value.properties.accessibilityLabel == "Delete" }.flatMap { backend.liveTextColor(of: $0.key) }
+            #expect(delete.map { $0 >> 16 > 0x99 && $0 >> 8 & 0xFF < 0x66 } == true, "red, not white as on a red button: \(delete ?? 0)")
+        }
+    }
+
     @Test("A drag of a WindowDragGesture moves the window")
     func liveWindowDrag() async throws {
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)

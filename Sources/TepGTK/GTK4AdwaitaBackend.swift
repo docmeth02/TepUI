@@ -1023,7 +1023,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     popover.tepui-menu-popover button { background: transparent; border: none; box-shadow: none; padding: 6px 10px; min-height: 30px; border-radius: 6px; font-weight: normal; }
     popover.tepui-menu-popover button label { font-weight: normal; }
     popover.tepui-menu-popover button.suggested-action { color: inherit; }
-    popover.tepui-menu-popover button.destructive-action { color: @error_color; }
+    popover.tepui-menu-popover button.destructive-action, button.flat.destructive-action { color: @error_color; }
     popover.tepui-menu-popover button:hover { background-color: alpha(currentColor, 0.08); }
     popover.tepui-menu-popover button:active { background-color: alpha(currentColor, 0.14); }
     """
