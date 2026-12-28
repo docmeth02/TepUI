@@ -1246,6 +1246,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var toolbarBottomBars: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     /// When a `.toolbar` is hoisted into an ancestor `NavigationStack` or `NavigationSplitView` pane headerbar.
     private var hoistedToolbarHost: [WidgetHandle: WidgetHandle] = [:]
+    /// Toolbars that are in no stack or split view, or not yet: views are put together from the inside.
+    private var toolbarsWithoutBar: Set<WidgetHandle> = []
     private var navStackHeaderBars: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     /// The window title and the menus that it opens.
     private var navStackTitleBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
@@ -1537,6 +1539,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             splitViewHoistedToolbars[host]?.detail.remove(handle)
         }
         toolbarTopBars.removeValue(forKey: handle)
+        toolbarsWithoutBar.remove(handle)
         if let wt = toolbarWindowTitles.removeValue(forKey: handle) { tepui_unref_widget(wt) }
         if let b = toolbarLeadingBoxes.removeValue(forKey: handle) { tepui_unref_widget(b) }
         if let b = toolbarPrincipalBoxes.removeValue(forKey: handle) { tepui_unref_widget(b) }
@@ -2292,6 +2295,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             break
         }
         for child in children where liveWidgets[child]?.properties.lazyRows != nil { settleLazyRows(around: child) }
+        for toolbar in toolbarsWithoutBar where findToolbarChromeAncestor(for: toolbar) != nil { syncToolbarPlacement(for: toolbar) }
         if let before = heightsOfGrowing.removeValue(forKey: parent), let row = children.last.flatMap({ nativePointers[$0] }),
            let panel = tepui_slot_get_panel(row) {
             // Their heights depend on their styles.
@@ -6170,6 +6174,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         let hasPrincipal = tepui_box_child_count(principalBox) > 0
         let chrome = findToolbarChromeAncestor(for: handle)
+        if chrome == nil { toolbarsWithoutBar.insert(handle) } else { toolbarsWithoutBar.remove(handle) }
         if let menuBox = toolbarTitleMenuBoxes[handle] {
             if tepui_box_child_count(menuBox) == 0 {
                 tepui_detach_from_parent(menuBox)

@@ -2169,21 +2169,6 @@ static inline int tepui_list_box_selected_index(GtkWidget *lb) {
     return row ? gtk_list_box_row_get_index(row) : -1;
 }
 
-static inline gboolean tepui_widget_contains_toolbar_view(GtkWidget *w, int depth) {
-    if (!w || depth > 8) return FALSE;
-    if (ADW_IS_TOOLBAR_VIEW(w)) return TRUE;
-    if (ADW_IS_NAVIGATION_SPLIT_VIEW(w) || GTK_IS_LIST_BOX(w) || GTK_IS_SCROLLED_WINDOW(w)) {
-        return FALSE;
-    }
-    if (GTK_IS_BOX(w) || GTK_IS_OVERLAY(w)) {
-        GtkWidget *first = gtk_widget_get_first_child(w);
-        if (first && tepui_widget_contains_toolbar_view(first, depth + 1)) {
-            return TRUE;
-        }
-    }
-    return FALSE;
-}
-
 /// Whether people can't use one of the window's own actions. The buttons of a header bar that is made
 /// later don't see that by themselves.
 static inline void tepui_on_header_bar_map(GtkWidget *bar, gpointer data) {
@@ -2214,7 +2199,8 @@ static inline GtkWidget *tepui_split_view_wrap_pane(
     if (outHeaderBar) *outHeaderBar = NULL;
     if (!paneWidget) return NULL;
     tepui_detach_from_parent(paneWidget);
-    if (ADW_IS_TOOLBAR_VIEW(paneWidget) || tepui_widget_contains_toolbar_view(paneWidget, 0)) {
+    // A toolbar further inside moves to this bar. What is in the pane can change, and not all of it has a toolbar.
+    if (ADW_IS_TOOLBAR_VIEW(paneWidget)) {
         return paneWidget;
     }
     GtkWidget *tv = adw_toolbar_view_new();

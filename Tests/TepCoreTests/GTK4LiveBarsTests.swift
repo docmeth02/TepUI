@@ -50,6 +50,26 @@ private struct PageView: View {
     }
 }
 
+private struct ColumnView: View {
+    let shown: Shown
+
+    var body: some View {
+        NavigationSplitView {
+            List { Text("side") }
+        } detail: {
+            VStack(spacing: 0) {
+                if shown.tab == 0 {
+                    Color.blue.accessibilityIdentifier("plain")
+                } else {
+                    Color.green.accessibilityIdentifier("with toolbar")
+                        .toolbar { Button("Act") {}.accessibilityIdentifier("act") }
+                }
+            }
+            .navigationTitle("Title")
+        }
+    }
+}
+
 extension GTK4LiveBackendTests {
     @MainActor
     private func widgets(_ backend: GTK4AdwaitaBackend, _ kind: WidgetKind) -> [WidgetHandle] {
@@ -62,6 +82,34 @@ extension GTK4LiveBackendTests {
             GTK4MainQueueBridge.iteratePendingMainLoopEvents()
             reconciler.flushIfNeeded()
             try? await Task.sleep(for: .milliseconds(17))
+        }
+    }
+
+    @Test("A column has one bar, whether what is in it brings a toolbar or not, also when that changes")
+    func liveBarOfAColumn() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend), shown = Shown()
+        shown.tab = 1
+        reconciler.mount(ColumnView(shown: shown))
+        defer { reconciler.unmount() }
+        @MainActor func place(_ name: String) -> CGRect? {
+            backend.liveWidgets.first { $0.value.properties.accessibilityIdentifier == name }.map { backend.livePlace(of: $0.key) }
+        }
+        await backend.withLiveTestWindow(width: 700, height: 400) {
+            await settle(reconciler)
+            let top = place("with toolbar")?.minY ?? 0
+            #expect(top > 20)
+            #expect(place("act").map { $0.maxY <= top } == true)
+
+            shown.tab = 0
+            await settle(reconciler)
+            #expect(place("plain")?.minY == top)
+
+            shown.tab = 1
+            await settle(reconciler)
+            #expect(place("with toolbar")?.minY == top)
+            #expect(place("act").map { $0.maxY <= top } == true)
         }
     }
 
