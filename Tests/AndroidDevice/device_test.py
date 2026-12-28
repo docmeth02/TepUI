@@ -2286,10 +2286,11 @@ def screens_of_the_second_half():
             time.sleep(1)
         expect("Down and Return choose a suggestion", "fruit apricot")
 
-    show("spacers", "spacers")
+    # Above a keyboard the page has too little room, and its title leaves the screen.
     if "mInputShown=true" in shell("dumpsys input_method"):
         back()
         latest.clear()
+    show("spacers", "spacers")
     boxes = [bounds(find(name)) for name in ("one", "two", "three", "four")]
     unit = (boxes[0][2] - boxes[0][0]) / 100
     heights = [round((bottom - top) / unit) for _, top, _, bottom in boxes]
