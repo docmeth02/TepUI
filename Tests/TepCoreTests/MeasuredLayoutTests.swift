@@ -197,12 +197,78 @@ struct MeasuredLayoutTests {
         reconciler.flushIfNeeded()
         let before = reconciler.evaluationCount
         let reporting = backend.findWidgets { $0.descriptor.properties.gestureKind == "geometry" }
-        #expect(reporting.count == 2)
+        // Only the space it is in. The view itself has nothing to report.
+        #expect(reporting.count == 1)
         for (index, widget) in reporting.enumerated() {
             backend.layOut(widget.handle, size: widget.descriptor.kind == .zStack ? CGSize(width: 600 + index, height: 400) : CGSize(width: 40, height: 20))
         }
         reconciler.flushIfNeeded()
         #expect(reconciler.evaluationCount == before)
+    }
+
+    /// Its size changes by itself, without anything around it.
+    private struct Growing: View {
+        var isFixed = true
+        @State private var isLarge = false
+        var body: some View {
+            Button("grow") { isLarge.toggle() }.frame(width: isFixed ? (isLarge ? 60 : 40) : nil, height: isFixed ? 20 : nil)
+        }
+    }
+
+    @Test("A view of a fixed size that gets another one by itself stays centered on its point", arguments: [false, true])
+    func positionOfGrowingSize(reports: Bool) throws {
+        let backend = MockBackend(autoFlush: true)
+        backend.reportsLaidOutSizes = reports
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Growing().position(x: 100, y: 50))
+        func button() throws -> MockBackend.WidgetRecord { try #require(backend.findFirst(kind: .button)) }
+        #expect(try button().descriptor.properties.offsetX == 80)
+        for x in [70.0, 80.0] {
+            backend.tap(try button().handle)
+            reconciler.flushIfNeeded()
+            #expect(try button().descriptor.properties.offsetX == x && button().descriptor.properties.offsetY == 40)
+        }
+    }
+
+    @Test("A positioned view that loses its fixed size is measured from then on")
+    func positionWithoutFixedSizeAnyMore() throws {
+        struct Loosening: View {
+            @State private var isFixed = true
+            var body: some View {
+                VStack {
+                    Button("loosen") { isFixed.toggle() }
+                    Growing(isFixed: isFixed).position(x: 100, y: 50)
+                }
+            }
+        }
+        let backend = MockBackend(autoFlush: true)
+        backend.reportsLaidOutSizes = true
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Loosening())
+        func button(_ title: String) throws -> MockBackend.WidgetRecord { try #require(backend.findWidgets { $0.descriptor.properties.title == title }.first) }
+        func placed() throws -> MockBackend.WidgetRecord { try button("grow") }
+        func slots() -> [MockBackend.WidgetRecord] { backend.findWidgets { $0.descriptor.properties.measuresIdealHeight == true } }
+        let shown = try placed().handle
+        #expect(slots().isEmpty)
+        #expect(try placed().descriptor.properties.offsetX == 80)
+        backend.tap(try button("loosen").handle)
+        let slot = try #require(slots().first)
+        // The same widget, now in the slot, and the slot in its place.
+        #expect(try placed().handle == shown)
+        #expect(slot.children == [shown])
+        let space = try #require(backend.findFirst(kind: .zStack))
+        #expect(space.children == [slot.handle])
+        backend.layOut(slot.handle, size: CGSize(width: 60, height: 30))
+        reconciler.flushIfNeeded()
+        #expect(try placed().descriptor.properties.offsetX == 70 && placed().descriptor.properties.offsetY == 35)
+        // Fixed again, it keeps the slot, and is centered by its size.
+        backend.tap(try button("loosen").handle)
+        reconciler.flushIfNeeded()
+        #expect(slots().count == 1)
+        #expect(try placed().descriptor.properties.offsetX == 80 && placed().descriptor.properties.offsetY == 40)
+        backend.tap(try placed().handle)
+        reconciler.flushIfNeeded()
+        #expect(try placed().descriptor.properties.offsetX == 70)
     }
 
     @Test("A view of another size is positioned by the size that the host reports")

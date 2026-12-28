@@ -650,7 +650,7 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
             let childID = node.identity.appending(.explicit(AnyHashableSendable(id)))
             let slotWidth = state.slotWidths[id] ?? nil
             let childNode = reconciler.reconcile(
-                view: _LayoutMeasureSlot(content: subview, width: slotWidth) { [weak node, weak state] size in
+                view: _LayoutMeasureSlot(content: subview, width: slotWidth, measuresFixedSize: !fillsOfferedSpace) { [weak node, weak state] size in
                     guard let node, let state else { return }
                     let measured = _LayoutMeasureState.Measured(size: size, width: slotWidth, after: state.measured[id])
                     if slotWidth == nil {
@@ -679,6 +679,7 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         // To center a view on a point takes only its size, which needs no measuring if it is fixed.
         let fixedSize = fillsOfferedSpace ? childNodes.first?.fixedSize() : nil
         state.isFixedSize = fixedSize != nil
+        node.placedFixedSize = fixedSize
 
         let idealAxes = reconciler.idealAxes
         let availW: Double? = {
@@ -939,7 +940,7 @@ final class _LayoutMeasureState {
     }
 }
 
-private extension ViewNode {
+extension ViewNode {
     /// The size of the one widget in this slot, if its frame says it.
     func fixedSize() -> CGSize? {
         guard let content = children.first, content.collectWidgetHandles().count == 1,
@@ -948,6 +949,14 @@ private extension ViewNode {
         return CGSize(width: width, height: height)
     }
 
+    /// Has a view centered on a point again if it got another size by itself. This is the first widget around the change.
+    func followPlacedSize() {
+        let placing = placedFixedSize == nil ? parent : self
+        if let placing, let size = placing.placedFixedSize, placing.children.first?.fixedSize() != size { placing.markDirty() }
+    }
+}
+
+private extension ViewNode {
     /// Where a view narrower than its room goes in what is around it: 0 for the leading edge, 1 for the trailing one.
     func horizontalPlaceInStack(_ frame: FrameConstraints?) -> Double {
         func place(_ alignment: HorizontalAlignment) -> Double { alignment == .leading ? 0 : alignment == .trailing ? 1 : 0.5 }
@@ -1015,6 +1024,8 @@ struct _LayoutMeasureSlot<Content: View>: _BuiltinView {
 
     nonisolated(unsafe) let content: Content
     let width: Double?
+    /// False if a view with a width and a height of its own needs no widget to tell its size.
+    let measuresFixedSize: Bool
     let report: @MainActor (CGSize) -> Void
 
     func _reconcile(
@@ -1030,11 +1041,15 @@ struct _LayoutMeasureSlot<Content: View>: _BuiltinView {
         // would otherwise report back whatever height it was first given.
         props.measuresIdealHeight = true
         props.frame = FrameConstraints(width: width, alignment: .topLeading)
-        _ = reconciler.upsertWidget(
-            on: node,
-            descriptor: WidgetDescriptor(kind: .group, properties: props),
-            geometryChanged: report
-        )
+        func upsertWidget() {
+            _ = reconciler.upsertWidget(
+                on: node,
+                descriptor: WidgetDescriptor(kind: .group, properties: props),
+                geometryChanged: report
+            )
+        }
+        let isSureToMeasure = measuresFixedSize || node.widgetHandle != nil
+        if isSureToMeasure { upsertWidget() }
         // Only what reads the width of the slot is evaluated again when that changes, as in a GeometryReader.
         var childEnvironment = environment
         let evaluation = reconciler.evaluationCount
@@ -1055,6 +1070,16 @@ struct _LayoutMeasureSlot<Content: View>: _BuiltinView {
             parent: node,
             storedIn: Self.self
         )
+        if !isSureToMeasure {
+            reconciler.replaceChildren(of: node, with: [childNode])
+            if node.fixedSize() != nil { return }
+            // It moves from its container into the slot, and hosts want it to be in one place.
+            if let container = node.parent, let handle = container.widgetHandle, !container.lastAttachedChildHandles.isEmpty {
+                reconciler.backend.setChildren([], of: handle)
+                container.lastAttachedChildHandles = []
+            }
+            upsertWidget()
+        }
         reconciler.attachChildren([childNode], to: node)
     }
 }

@@ -5042,6 +5042,17 @@ private enum TepColonGuide: AlignmentID {
     static func defaultValue(in context: ViewDimensions) -> CGFloat { context[HorizontalAlignment.leading] }
 }
 
+/// Gets another fixed size by itself, and then none.
+private struct TepPlacedGrower: View {
+    @State private var step = 0
+
+    var body: some View {
+        Button("G\(step)") { step += 1 }
+            .frame(width: step == 0 ? 36 : step == 1 ? 60 : nil, height: step < 2 ? 32 : nil)
+            .accessibilityIdentifier("grower")
+    }
+}
+
 /// Where views are, in the window and in a space of the app's (`geometry.position.*`).
 private struct TepPlacedCounter: View {
     @State private var count = 0
@@ -5114,6 +5125,7 @@ public struct TepPositionsDemoView: View {
             // geometry.position.placed: a view centered on a point, also once it changed by itself.
             ZStack {
                 TepPlacedCounter().position(x: 80, y: 30)
+                TepPlacedGrower().position(x: 150, y: 30)
                 Color.red.frame(width: 20, height: 10).accessibilityIdentifier("shifted").offset(x: 5, y: 7).position(x: 200, y: 30)
                 Text("measured").position(x: 260, y: 30)
             }
