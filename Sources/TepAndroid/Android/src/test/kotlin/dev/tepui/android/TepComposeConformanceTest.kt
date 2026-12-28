@@ -2600,18 +2600,20 @@ class TepComposeConformanceTest {
         val long = "Many lines that give way first, since a text of several lines can do with fewer of them and still be read"
         fun text(handle: Int, text: String) = """{ "op": "create", "handle": $handle, "widget": { "kind": "text", "text": "$text" } }"""
         fun button(handle: Int, title: String) = """{ "op": "create", "handle": $handle, "widget": { "kind": "button", "title": "$title" } }"""
-        fun framed(handle: Int, height: Int, down: String, children: String) = arrayOf(
+        fun framed(handle: Int, height: Int, down: String, children: String, measured: Boolean = false) = arrayOf(
             """{ "op": "create", "handle": $handle, "widget": { "kind": "group", "width": 160, "height": $height, "frameVerticalAlignment": "$down" } }""",
             """{ "op": "create", "handle": ${handle + 1}, "widget": { "kind": "vStack", "spacing": 4 } }""",
             """{ "op": "setChildren", "handle": ${handle + 1}, "children": [$children] }""",
-            """{ "op": "setChildren", "handle": $handle, "children": [${handle + 1}] }""",
+            """{ "op": "create", "handle": ${handle + 60}, "widget": { "kind": "group", "gestureKind": "geometry" } }""",
+            """{ "op": "setChildren", "handle": ${handle + 60}, "children": [${handle + 1}] }""",
+            """{ "op": "setChildren", "handle": $handle, "children": [${if (measured) handle + 60 else handle + 1}] }""",
         )
         show(
             text(10, "Line"), text(20, "First"), button(21, "Tight"), text(22, "Third"), text(30, long), text(31, "Last"),
             text(40, "Top one"), text(41, "Top two"), text(42, "Top three"),
             text(50, "Page"), """{ "op": "create", "handle": 51, "widget": { "kind": "spacer" } }""", button(52, "Done"),
             """{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "spacing": 40 } }""",
-            *framed(2, 60, "center", "20, 21, 22"), *framed(4, 80, "center", "30, 31"), *framed(6, 30, "top", "40, 41, 42"), *framed(8, 40, "center", "50, 51, 52"),
+            *framed(2, 60, "center", "20, 21, 22", measured = true), *framed(4, 80, "center", "30, 31"), *framed(6, 30, "top", "40, 41, 42"), *framed(8, 40, "center", "50, 51, 52"),
             """{ "op": "setChildren", "handle": 1, "children": [10, 2, 4, 6, 8] }""",
             """{ "op": "setRoot", "handle": 1 }""",
         )

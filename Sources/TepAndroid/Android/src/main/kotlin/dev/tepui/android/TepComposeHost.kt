@@ -4723,7 +4723,8 @@ private fun TepGroupNode(
         val room = when {
             node.children.size != 1 -> null
             // What is larger than a GeometryReader sticks out at its bottom right.
-            node.gestureKind == "geometry" -> TepRoom(node.children, Alignment.TopStart)
+            // A view that only reports its size is where it would be without that.
+            node.gestureKind == "geometry" && (node.kind != "group" || node.measuresIdealHeight) -> TepRoom(node.children, Alignment.TopStart)
             node.widthDp != null || node.heightDp != null ->
                 TepRoom(node.children, resolveFrameAlignment(node.frameHorizontalAlignment, node.frameVerticalAlignment))
             else -> outerRoom?.let { TepRoom(node.children, it.alignment) }
