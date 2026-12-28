@@ -4365,7 +4365,7 @@ struct GTK4LiveBackendTests {
 
         #expect(backend.textZoomScale == 1.0)
         #expect(GTK4AdwaitaBackend.textZoomCSS(scale: 1.0).isEmpty)
-        #expect(GTK4AdwaitaBackend.textZoomCSS(scale: 1.3) == "window, dialog, popover { font-size: 130%; }")
+        #expect(GTK4AdwaitaBackend.textZoomCSS(scale: 1.3) == "window, dialog, popover { font-size: 130%; -gtk-icon-size: 21px; }")
 
         var observed: [(Double, DynamicTypeSize)] = []
         backend.onTextZoomChanged = { scale, dt in

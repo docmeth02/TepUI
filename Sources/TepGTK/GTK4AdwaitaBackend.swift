@@ -1035,7 +1035,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
     public static func textZoomCSS(scale: Double) -> String {
         guard abs(scale - 1.0) > 0.001 else { return "" }
         let percent = Int((scale * 100.0).rounded())
-        return "window, dialog, popover { font-size: \(percent)%; }"
+        // Icons without a size of their own have 16 pixels else.
+        return "window, dialog, popover { font-size: \(percent)%; -gtk-icon-size: \(Int((16 * scale).rounded()))px; }"
     }
 
     /// Generates GTK4 / libadwaita accent CSS overrides from an Xcode `AccentColor.colorset`.
@@ -1084,6 +1085,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
         #if os(Linux) && canImport(CGTK4Adwaita)
         if isLiveDisplayActive {
             for (handle, desc) in liveWidgets {
+                if desc.kind == .image, desc.properties.systemImage != nil, let ptr = nativePointers[handle] {
+                    tepui_image_set_pixel_size(ptr, symbolSize(desc.properties))
+                }
                 if let font = desc.properties.font, font.style == nil,
                    let ptr = nativePointers[handle] {
                     let cssClass = GTK4StyleRenderer.cssClass(for: handle, inWindow: windowNumber)
@@ -7058,6 +7062,14 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
     }
 
+    /// In pixels, or -1 for the usual size, which grows with the window's zoom by itself.
+    private func symbolSize(_ props: WidgetProperties) -> Int32 {
+        let isFixed = props.font?.isFixedSize == true
+        let own = props.font.flatMap { $0.style == nil && (isFixed || $0.pointSize > 16) ? max($0.pointSize, 16) : nil }
+        guard own != nil || props.imageScale != nil else { return -1 }
+        return Int32(((own ?? 16) * (props.imageScale ?? 1) * (isFixed ? 1 : textZoomScale)).rounded())
+    }
+
     /// Its size in Pango's points, which grow with the desktop's setting for large text.
     private func pangoSize(of run: TextRun) -> Double {
         GTK4StyleRenderer.typographicPoints((run.pointSize ?? 0) * (run.isFixedSize == true ? 96 / tepui_canvas_text_resolution() : textZoomScale))
@@ -7780,12 +7792,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             } else {
                 let icon = Self.freedesktopIconName(for: props.systemImage ?? "")
                 tepui_image_set_icon(ptr, icon)
-                let size = props.font.flatMap { $0.style == nil && $0.pointSize > 16 ? $0.pointSize : nil }
-                if size != nil || props.imageScale != nil {
-                    tepui_image_set_pixel_size(ptr, Int32(((size ?? 16) * (props.imageScale ?? 1)).rounded()))
-                } else {
-                    tepui_image_set_pixel_size(ptr, -1)
-                }
+                tepui_image_set_pixel_size(ptr, symbolSize(props))
             }
         case .scrollView:
             if let axes = props.scrollAxes {

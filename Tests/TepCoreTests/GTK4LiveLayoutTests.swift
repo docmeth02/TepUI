@@ -616,13 +616,18 @@ extension GTK4LiveBackendTests {
             Text(verbatim: "Size").font(.system(size: 40))
             Text("\(Text(verbatim: "Size").font(.system(size: 40)))")
             Text(verbatim: "Size").font(.custom("Sans", size: 40))
+            Image(systemName: "star").font(.system(size: 40))
+            Image(systemName: "star").font(.system(size: 12))
+            Image(systemName: "star").font(.custom("Sans", size: 40))
+            Image(systemName: "star").font(.body)
+            Image(systemName: "star").imageScale(.large)
         })
         defer { reconciler.unmount() }
         await backend.withLiveTestWindow(width: 400, height: 500) {
-            @MainActor func heights() -> [Double] {
-                backend.liveWidgets.filter { $0.value.kind == .text }.keys.sorted { $0.rawValue < $1.rawValue }.map { backend.liveSize(of: $0).height }
+            @MainActor func heights(_ kind: WidgetKind = .text) -> [Double] {
+                backend.liveWidgets.filter { $0.value.kind == kind }.keys.sorted { $0.rawValue < $1.rawValue }.map { backend.liveSize(of: $0).height }
             }
-            let before = heights()
+            let before = heights(), symbols = heights(.image)
             backend.setTextZoomScale(2)
             for _ in 0..<100 where heights()[2] < before[2] * 1.8 {
                 GTK4MainQueueBridge.iteratePendingMainLoopEvents()
@@ -631,6 +636,8 @@ extension GTK4LiveBackendTests {
             let after = heights()
             guard before.count == 3, after.count == 3 else { Issue.record("\(before) \(after)"); return }
             #expect(abs(after[0] - before[0]) <= 1 && abs(after[1] - before[1]) <= 1 && after[2] > before[2] * 1.8, "\(before), \(after)")
+            let grown = zip(heights(.image), symbols).map { ($0 / $1).rounded() }
+            #expect(grown == [1, 1, 2, 2, 2], "\(symbols), \(grown)")
         }
     }
 
