@@ -1,0 +1,30 @@
+name: Website
+
+# Puts website/ on GitHub Pages, with the guides as DocC under /docs. Does nothing until Pages is on for the repository
+# (Settings > Pages > Source: GitHub Actions); then start it once by hand. The domain is set there too.
+on:
+  push:
+    branches: [main]
+    paths: ["website/**", "docs/**", "Tools/docs/**", ".github/workflows/website.yml"]
+  workflow_dispatch:
+
+concurrency: website
+
+jobs:
+  publish:
+    if: github.event.repository.has_pages
+    runs-on: macos-26
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 Tools/docs/build.py website/docs
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: website
+      - id: deploy
+        uses: actions/deploy-pages@v4
