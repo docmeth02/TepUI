@@ -153,6 +153,12 @@ public sealed partial class TepWinUIRenderer
     }
 
     /// <summary>
+    /// The brushes made for a menu's button, whose colors can change. Its resources don't tell which those are: for a key
+    /// that the button doesn't have they give the brush of the system's theme, which can't be changed.
+    /// </summary>
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<DropDownButton, Dictionary<string, SolidColorBrush>> _menuBrushes = new();
+
+    /// <summary>
     /// A Menu's button style. AccentButtonStyle has a push button's template, without the arrow, so a
     /// prominent one keeps its own and takes the accent colors, in each of its states.
     /// </summary>
@@ -173,9 +179,16 @@ public sealed partial class TepWinUIRenderer
 
         void Set(string key, string accent)
         {
-            if (!prominent || ThemeBrush(accent) is not { } brush) button.Resources.Remove(key);
-            else if (brush is SolidColorBrush solid && button.Resources.TryGetValue(key, out var set) && set is SolidColorBrush own) (own.Color, own.Opacity) = (solid.Color, solid.Opacity);
-            else button.Resources[key] = brush is SolidColorBrush { Color: var color, Opacity: var opacity } ? new SolidColorBrush(color) { Opacity = opacity } : brush;
+            var owned = _menuBrushes.GetOrCreateValue(button);
+            if (prominent && ThemeBrush(accent) is SolidColorBrush solid)
+            {
+                if (!owned.TryGetValue(key, out var own)) button.Resources[key] = owned[key] = own = new SolidColorBrush();
+                (own.Color, own.Opacity) = (solid.Color, solid.Opacity);
+                return;
+            }
+            owned.Remove(key);
+            if (prominent && ThemeBrush(accent) is { } brush) button.Resources[key] = brush;
+            else button.Resources.Remove(key);
         }
     }
 
