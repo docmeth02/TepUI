@@ -16,7 +16,7 @@ struct RowDropsScreen: View {
                 Text("own picture").frame(width: 140, height: 50).background(Color.green)
                     .draggable("new") { Color(red: 1, green: 0, blue: 0).frame(width: 160, height: 90) }
                 Text("measure").frame(width: 100, height: 50).background(Color.yellow)
-                    .dropDestination(for: String.self) { _, session in size = "\(Int(session.size.width)) by \(Int(session.size.height))" }
+                    .dropDestination(for: String.self) { _, session in size = "\(Int(session.size.width.rounded())) by \(Int(session.size.height.rounded()))" }
             }
             Button("Hold here") { presses += 1 }.buttonStyle(.bordered).springLoadingBehavior(.enabled)
             List {

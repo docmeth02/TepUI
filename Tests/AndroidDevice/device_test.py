@@ -2035,10 +2035,10 @@ def screens_of_the_second_half():
     holding = threading.Thread(target=drop, args=("own picture", (button[1] + button[3]) // 2, 9000))
     holding.start()
     def reds():
-        """In every eighth row and column. What is dragged can be seen through."""
+        """In every eighth row and column. What is dragged can be seen through, on some phones more than on others."""
         data, width, height = picture.data, picture.width, picture.height
         starts = ((y * width + x) * 4 for y in range(0, height, 8) for x in range(0, width, 8))
-        return sum(data[i] > 200 and data[i + 1] < 150 and data[i + 2] < 150 for i in starts)
+        return sum(data[i] > 200 and data[i] - max(data[i + 1], data[i + 2]) > 60 for i in starts)
     picture = Picture({"": [0, 0, 0, 0]})
     most = reds()
     for _ in range(3):

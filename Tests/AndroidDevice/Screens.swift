@@ -1823,7 +1823,6 @@ private struct ModifierFormsScreen: View {
             }
             TextField("Name", text: $name).focused($hasFocus)
             Text(verbatim: "hold me")
-                .padding()
                 .onLongPressGesture { presses.append("long") } onPressingChanged: { presses.append($0 ? "down" : "up") }
             HStack(spacing: 0) {
                 Color(red: 1, green: 0, blue: 1).colorMultiply(Color(red: 1, green: 1, blue: 0))
@@ -1833,7 +1832,7 @@ private struct ModifierFormsScreen: View {
                         colors: [Color(red: 1, green: 0, blue: 0), Color(red: 0, green: 0, blue: 1)], startPoint: .leading, endPoint: .trailing))
                     .accessibilityLabel("gradient")
             }
-            .frame(height: 60)
+            .frame(height: 20) // so that the suggestions have room above a tall keyboard
             Text(verbatim: "page")
                 .searchable(text: $query, tokens: $tokens, suggestedTokens: $offered, isPresented: $isSearching, prompt: "Find") {
                     Text(verbatim: "token \($0.name)")
