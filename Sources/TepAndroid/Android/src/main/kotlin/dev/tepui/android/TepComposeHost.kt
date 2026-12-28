@@ -7192,6 +7192,14 @@ private fun TepRowBadge(text: String, prominence: String?) {
     }
 }
 
+/** The children that a view has its size from: not an overlay, nor a background. */
+private val TepWidgetNode.sizingChildren: List<Long>
+    get() = when (stackSizedBy) {
+        "first" -> children.take(1)
+        "last" -> children.takeLast(1)
+        else -> children
+    }
+
 /**
  * Whether a view takes all the room that it is offered along an axis because of a color or a shape,
  * which have no size of their own. What is behind or in front of another view doesn't count.
@@ -7204,12 +7212,7 @@ internal fun tepFills(handle: Long, store: TepStore, horizontal: Boolean, depth:
     if (!horizontal && (node.heightDp != null || node.maxHeightDp != null || node.fixedSizeVertical)) return false
     val sizing = when (node.kind) {
         "color", "shape", "linearGradient", "radialGradient" -> return true
-        "zStack" -> when (node.stackSizedBy) {
-            "first" -> node.children.take(1)
-            "last" -> node.children.takeLast(1)
-            else -> node.children
-        }
-        "group", "hStack", "vStack", "button", "navigationLink" -> node.children
+        "zStack", "group", "hStack", "vStack", "button", "navigationLink" -> node.sizingChildren
         else -> return false
     }
     // The slot of a custom layout tells the size that its view wants. Other views that report theirs change nothing about it.
@@ -7242,7 +7245,7 @@ private fun tepIsLimited(handle: Long, store: TepStore, depth: Int = 0): Boolean
     if (depth > 96 || node.widthDp != null || node.fixedSizeHorizontal || node.fillMaxWidth) return false
     if (node.maxWidthDp != null) return node.kind != "image" && node.aspectRatio == null && node.gestureKind != "geometry"
     return node.kind in setOf("group", "zStack", "vStack", "button", "sheet", "popover", "alert", "contextMenu") && !(node.kind == "zStack" && node.gestureKind == "geometry") &&
-        node.children.any { tepIsLimited(it, store, depth + 1) }
+        node.sizingChildren.any { tepIsLimited(it, store, depth + 1) }
 }
 
 private fun containsHorizontalExpandingChild(handle: Long, store: TepStore, depth: Int = 0): Boolean {
@@ -7259,7 +7262,7 @@ private fun containsHorizontalExpandingChild(handle: Long, store: TepStore, dept
             node.children.firstOrNull()?.let { containsHorizontalExpandingChild(it, store, depth + 1) } ?: false
         "group", "zStack", "vStack", "hStack", "button", "navigationLink" -> {
             if (node.kind == "zStack" && node.gestureKind == "geometry") return false
-            node.children.any { (node.kind == "hStack" && store.nodes[it]?.kind == "spacer") || containsHorizontalExpandingChild(it, store, depth + 1) }
+            node.sizingChildren.any { (node.kind == "hStack" && store.nodes[it]?.kind == "spacer") || containsHorizontalExpandingChild(it, store, depth + 1) }
         }
         else -> false
     }
@@ -7298,7 +7301,7 @@ private fun containsVerticalExpandingChild(handle: Long, store: TepStore, depth:
             node.children.firstOrNull()?.let { containsVerticalExpandingChild(it, store, depth + 1) } ?: false
         "group", "zStack", "vStack", "button", "navigationLink" -> {
             if (node.kind == "zStack" && node.gestureKind == "geometry") return false
-            node.children.any { containsVerticalExpandingChild(it, store, depth + 1) }
+            node.sizingChildren.any { containsVerticalExpandingChild(it, store, depth + 1) }
         }
         else -> false
     }
@@ -7316,7 +7319,7 @@ private fun containsAspectRatioFitChild(handle: Long, store: TepStore, depth: In
             node.children.firstOrNull()?.let { containsAspectRatioFitChild(it, store, depth + 1) } ?: false
         "group", "zStack", "vStack", "hStack" -> {
             if (node.kind == "zStack" && node.gestureKind == "geometry") return false
-            node.children.any { containsAspectRatioFitChild(it, store, depth + 1) }
+            node.sizingChildren.any { containsAspectRatioFitChild(it, store, depth + 1) }
         }
         else -> false
     }

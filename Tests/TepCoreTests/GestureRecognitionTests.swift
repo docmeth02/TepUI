@@ -170,6 +170,11 @@ struct GestureRecognitionTests {
         #expect(!log.take().contains("second"), "it may be the first of two")
         try await touch.wait(0.35)
         #expect(log.take() == ["second"])
+        touch.time += 1
+        touch.down(); touch.up()
+        touch.time += 0.1
+        touch.down(); touch.up()
+        #expect(log.take().filter { $0 != "tapped" } == ["double", "first"], "also after one tap")
     }
 
     @Test("A tap and a drag at once: one of them comes to something")

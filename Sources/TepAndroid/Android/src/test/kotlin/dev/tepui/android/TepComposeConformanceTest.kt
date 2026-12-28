@@ -4502,6 +4502,29 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    @Config(sdk = [34], qualifiers = "w800dp-h1280dp-mdpi")
+    fun anOverlayThatFillsLeavesARowItsFixedHeight() {
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "spacing": 0 } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "vStack", "spacing": 2, "width": 559 } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "color", "height": 20 } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "zStack", "stackSizedBy": "first" } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "color", "width": 559, "height": 559, "accessibilityIdentifier": "square" } }""",
+            """{ "op": "create", "handle": 6, "widget": { "kind": "group", "fillMaxWidth": true, "fillMaxHeight": true } }""",
+            """{ "op": "create", "handle": 7, "widget": { "kind": "color", "height": 20 } }""",
+            """{ "op": "create", "handle": 8, "widget": { "kind": "text", "text": "Bar" } }""",
+            """{ "op": "create", "handle": 9, "widget": { "kind": "scrollView", "scrollAxes": "vertical" } }""",
+            """{ "op": "setChildren", "handle": 4, "children": [5, 6] }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3, 4, 7] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 8, 9] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        val square = composeRule.onNodeWithTag("square").getUnclippedBoundsInRoot()
+        assertEquals("$square", 22f, square.top.value, 1f)
+        assertEquals(603f, composeRule.onNodeWithText("Bar").getUnclippedBoundsInRoot().top.value, 1f)
+    }
+
+    @Test
     fun aRowOfFixedHeightCountsTheFramesInItsCards() {
         show(
             """{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "width": 300, "height": 500 } }""",
