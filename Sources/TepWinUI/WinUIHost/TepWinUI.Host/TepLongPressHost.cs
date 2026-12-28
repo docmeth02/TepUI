@@ -109,7 +109,7 @@ public sealed partial class TepWinUIRenderer
     /// </summary>
     private void SyncFocus(UIElement control, bool isFocused)
     {
-        var has = HasFocus(control);
+        var has = HasFocus(control) || _followedControls.TryGetValue(control, out _) && HasFocusInside(control);
         if (isFocused)
         {
             if (_focused.TryGetValue(control, out _)) return;

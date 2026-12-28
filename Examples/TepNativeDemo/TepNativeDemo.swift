@@ -5632,6 +5632,9 @@ public struct TepLostFocusDemoView: View {
     @State private var isOver = false
     @FocusState private var isFirstFocused: Bool
     @FocusState private var isHeldFocused: Bool
+    @State private var count = 1
+    @State private var size = "S"
+    @FocusState private var part: String?
 
     public init() {}
 
@@ -5662,6 +5665,9 @@ public struct TepLostFocusDemoView: View {
                 isFirstFocused = true
             }
             .disabled(isOver)
+            Text(verbatim: "Focus in \(part ?? "none")")
+            Stepper("Count", value: $count).focused($part, equals: "count")
+            Picker("Size", selection: $size) { ForEach(["S", "M"], id: \.self) { Text($0) } }.focused($part, equals: "size")
         }
         .padding()
     }
