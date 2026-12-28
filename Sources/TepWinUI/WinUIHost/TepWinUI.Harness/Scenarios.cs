@@ -3221,6 +3221,7 @@ public static class Scenarios
             ctx.Expect(toggleSwitch.IsOn == (state == "on") && labeledBox.IsChecked == toggleSwitch.IsOn, $"stateflow.toggle-label: both should show {state}");
             ctx.Expect(ctx.BoundsOfText($"Switch {state}") is { } label && label.Right <= ctx.BoundsOf(toggleSwitch).Left, "stateflow.toggle-label: the label should be before the switch");
             ctx.ExpectText($"Box {state}");
+            ctx.Expect(labeledBox.ActualWidth < 60, $"stateflow.toggle-label: the box should only take its own room, not {labeledBox.ActualWidth}");
             if (state == "on")
             {
                 toggleSwitch.IsOn = false;

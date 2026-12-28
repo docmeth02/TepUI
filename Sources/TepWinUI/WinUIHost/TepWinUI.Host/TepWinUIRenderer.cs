@@ -1178,7 +1178,8 @@ public sealed partial class TepWinUIRenderer
 
             case "toggle" when node.ToggleStyle == "checkbox":
             {
-                var cb = new CheckBox { VerticalAlignment = VerticalAlignment.Center };
+                // A box alone would take the 120 points that Windows gives one with its text.
+                var cb = new CheckBox { VerticalAlignment = VerticalAlignment.Center, MinWidth = 0 };
                 cb.Checked += (_, _) =>
                 {
                     if (!_isApplyingProperties) _events.SendBoolChanged(handle, true);
