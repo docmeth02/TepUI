@@ -1543,7 +1543,9 @@ def screens_of_the_second_half():
     tap("Favorites")
     expect("a scope can be chosen", "in favorites")
     if "mInputShown=true" in shell("dumpsys input_method"):
-        back()  # The keyboard covers the tab bar.
+        stands_still()
+        check("the keyboard covers the tab bar", find("Other", seconds=1) is None)
+        back()
     tap("Other")
     expect("another tab shows", "other page")
     check("with the same accessory", find("now playing") is not None)

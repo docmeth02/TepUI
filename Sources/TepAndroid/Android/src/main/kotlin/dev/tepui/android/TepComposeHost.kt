@@ -519,6 +519,16 @@ private fun TepDialogBehindSystemBars() {
     }
 }
 
+/** For a bar at the bottom: the page ends above the on-screen keyboard, so what that covers of the bar takes no room. */
+@Composable
+private fun Modifier.tepBehindKeyboard(): Modifier {
+    val keyboard = WindowInsets.ime
+    return clipToBounds().layout { measurable, constraints ->
+        val bar = measurable.measure(constraints)
+        layout(bar.width, (bar.height - keyboard.getBottom(this)).coerceAtLeast(0)) { bar.place(0, 0) }
+    }
+}
+
 /** A view that fills a window: beside the system's bars, unless it makes room for them itself. */
 @Composable
 private fun TepWindowContent(handle: Long, store: TepStore, bridge: TepEventBridge) {
@@ -1857,7 +1867,7 @@ internal fun TepRenderNode(
                     },
                     bottomBar = {
                         if (parts.bottom.isNotEmpty()) {
-                            BottomAppBar {
+                            BottomAppBar(Modifier.tepBehindKeyboard()) {
                                 CompositionLocalProvider(LocalTepInToolbar provides true) {
                                     Row(
                                         modifier = Modifier
@@ -3018,7 +3028,7 @@ internal fun TepRenderNode(
                                 Scaffold(
                                     modifier = Modifier.fillMaxSize().then(hiding.modifier),
                                     bottomBar = {
-                                        TepHidingBar(hiding, NavigationBarDefaults.windowInsets.only(WindowInsetsSides.Bottom)) { NavigationBar {
+                                        TepHidingBar(hiding, NavigationBarDefaults.windowInsets.only(WindowInsetsSides.Bottom)) { NavigationBar(Modifier.tepBehindKeyboard()) {
                                             node.options.forEachIndexed { idx, tabTitle ->
                                                 val iconName = node.tabIcons.getOrNull(idx).orEmpty().ifEmpty { "info" }
                                                 val tabBadge = node.tabBadges.getOrNull(idx)?.takeIf { it.isNotEmpty() }
@@ -5215,7 +5225,7 @@ private fun TepNavigationPage(
         },
         bottomBar = {
             if (hoistedParts != null && hoistedParts.bottom.isNotEmpty()) {
-                BottomAppBar {
+                BottomAppBar(Modifier.tepBehindKeyboard()) {
                     CompositionLocalProvider(LocalTepInToolbar provides true) {
                         Row(
                             modifier = Modifier
