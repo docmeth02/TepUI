@@ -2569,7 +2569,7 @@ class TepComposeConformanceTest {
             """{ "op": "create", "handle": 2, "widget": { "kind": "contextMenu", "fillsWhenOpened": true } }""",
             """{ "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Held" } }""",
             """{ "op": "setChildren", "handle": 2, "children": [3] }""",
-            """{ "op": "create", "handle": 4, "widget": { "kind": "swipeActions", "subtitle": "trailing", "fillsWhenOpened": true } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "swipeActions", "subtitle": "trailing", "isOn": true, "fillsWhenOpened": true } }""",
             """{ "op": "create", "handle": 5, "widget": { "kind": "text", "text": "Swiped" } }""",
             """{ "op": "setChildren", "handle": 4, "children": [5] }""",
             """{ "op": "setChildren", "handle": 1, "children": [2, 4] }""",
@@ -2580,7 +2580,7 @@ class TepComposeConformanceTest {
             store.applyMutationBatchJson(
                 """{ "abiVersion": 1, "mutations": [
                     { "op": "create", "handle": $button, "widget": { "kind": "button", "title": "$title" } },
-                    { "op": "update", "handle": $handle, "widget": { "kind": "$kind", "subtitle": "trailing" } },
+                    { "op": "update", "handle": $handle, "widget": { "kind": "$kind", "subtitle": "trailing", "isOn": true } },
                     { "op": "setChildren", "handle": $handle, "children": [$base, $button] }
                 ] }""",
             )
@@ -2605,13 +2605,14 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
     fun swipeActionsAreFilledWhenTheRowIsTouched() {
         val bridge = showFilledWhenOpened()
         val row = composeRule.onNodeWithText("Swiped")
         row.performTouchInput { down(center) }
         composeRule.waitForIdle() // the app answers between two movements
         row.performTouchInput {
-            repeat(10) { moveBy(Offset(-width.toFloat(), 0f)) }
+            repeat(10) { moveBy(Offset(-30f, 0f)) }
             up()
         }
         composeRule.waitForIdle()
@@ -2620,6 +2621,10 @@ class TepComposeConformanceTest {
         row.performTouchInput { swipe(center, center - Offset(2000f, 0f), durationMillis = 300) }
         composeRule.waitForIdle()
         assertEquals("a quick swipe acts once too", listOf(7L, 7L), bridge.clicks)
+        row.performTouchInput { swipe(center, center - Offset(100f, 0f), durationMillis = 600) }
+        composeRule.waitForIdle()
+        val button = composeRule.onNodeWithText("Toss").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("the button only has its own room: $button", button.right - button.left < 200.dp)
     }
 
     @Test
@@ -4384,6 +4389,25 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    @Config(sdk = [34], qualifiers = "w411dp-h800dp-mdpi-keysexposed-qwerty")
+    fun aListHearsItsKeysBeforeTheViewsAroundIt() {
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 2, "widget": { "kind": "group", "gestureKind": "keyPress", "isOn": true } }""",
+            """{ "op": "create", "handle": 1, "widget": { "kind": "list", "accessibilityIdentifier": "list" } }""",
+            *(0..1).map { """{ "op": "create", "handle": ${10 + it}, "widget": { "kind": "text", "text": "Row $it", "listRowIndex": $it, "listRowIsSelected": false } }""" }.toTypedArray(),
+            """{ "op": "setChildren", "handle": 1, "children": [10, 11] }""",
+            """{ "op": "setChildren", "handle": 2, "children": [1] }""",
+            """{ "op": "setRoot", "handle": 2 }""",
+        )
+        composeRule.onNodeWithText("Row 0").performClick()
+        composeRule.onNodeWithTag("list").performKeyInput { pressKey(Key.DirectionDown) }
+        assertEquals(listOf(0, -1, 1), bridge.selectionChanges.map { it.second })
+        assertTrue("${bridge.keyPresses}", bridge.keyPresses.none { it.second == "downArrow" })
+        composeRule.onNodeWithTag("list").performKeyInput { pressKey(Key.A) }
+        assertTrue("others go on: ${bridge.keyPresses}", bridge.keyPresses.isNotEmpty())
+    }
+
+    @Test
     @Config(sdk = [34], qualifiers = "w411dp-h800dp-mdpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun viewsOfARowStandOnTheFirstOrLastLine() {
@@ -4414,29 +4438,67 @@ class TepComposeConformanceTest {
         assertEquals("sun.big", tepSpokenName("sun.big"))
     }
 
-    @Test
-    fun aRowCanBeSwipedToBothSides() {
-        val (_, bridge) = show(
-            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "width": 300, "height": 500 } }""",
-            """{ "op": "create", "handle": 2, "widget": { "kind": "swipeActions", "subtitle": "trailing" } }""",
-            """{ "op": "create", "handle": 3, "widget": { "kind": "swipeActions", "subtitle": "leading" } }""",
-            """{ "op": "create", "handle": 4, "widget": { "kind": "text", "text": "Row" } }""",
-            """{ "op": "create", "handle": 5, "widget": { "kind": "button", "title": "Pin" } }""",
-            """{ "op": "create", "handle": 6, "widget": { "kind": "button", "title": "Delete", "buttonRole": "destructive" } }""",
-            """{ "op": "setChildren", "handle": 3, "children": [4, 5] }""",
-            """{ "op": "setChildren", "handle": 2, "children": [3, 6] }""",
-            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
-            """{ "op": "setRoot", "handle": 1 }""",
+    /** Two rows, whose swipe actions are Pin, and Delete and Flag. */
+    private fun showSwipedRows(allowsFullSwipe: Boolean): RecordingBridge {
+        fun row(at: Int, name: String) = arrayOf(
+            """{ "op": "create", "handle": ${at + 2}, "widget": { "kind": "swipeActions", "subtitle": "trailing", "isOn": $allowsFullSwipe } }""",
+            """{ "op": "create", "handle": ${at + 3}, "widget": { "kind": "swipeActions", "subtitle": "leading", "isOn": $allowsFullSwipe } }""",
+            """{ "op": "create", "handle": ${at + 4}, "widget": { "kind": "text", "text": "$name" } }""",
+            """{ "op": "create", "handle": ${at + 5}, "widget": { "kind": "button", "title": "Pin" } }""",
+            """{ "op": "create", "handle": ${at + 7}, "widget": { "kind": "button", "title": "Delete", "buttonRole": "destructive" } }""",
+            """{ "op": "create", "handle": ${at + 8}, "widget": { "kind": "button", "title": "Flag" } }""",
+            """{ "op": "setChildren", "handle": ${at + 3}, "children": [${at + 4}, ${at + 5}] }""",
+            """{ "op": "setChildren", "handle": ${at + 2}, "children": [${at + 3}, ${at + 7}, ${at + 8}] }""",
         )
+        return show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "width": 300, "height": 500 } }""",
+            *row(0, "Row"), *row(10, "Other"),
+            """{ "op": "setChildren", "handle": 1, "children": [2, 12] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        ).second
+    }
+
+    private fun swipeRow(from: Float, to: Float, row: String = "Row") {
+        composeRule.onNodeWithText(row).performTouchInput { swipe(Offset(from, centerY), Offset(to, centerY), 600) }
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+    fun aRowCanBeSwipedToBothSides() {
+        val bridge = showSwipedRows(allowsFullSwipe = true)
         composeRule.onNodeWithText("Delete").assertDoesNotExist()
-        for (button in listOf(5L, 6L)) {
-            composeRule.onNodeWithText("Row").performTouchInput {
-                val (from, to) = if (button == 5L) 5f to 290f else 290f to 5f
-                swipe(androidx.compose.ui.geometry.Offset(from, centerY), androidx.compose.ui.geometry.Offset(to, centerY), 300)
-            }
-            composeRule.waitForIdle()
-        }
-        assertEquals(listOf(5L, 6L), bridge.clicks)
+        swipeRow(5f, 290f)
+        swipeRow(290f, 5f)
+        assertEquals(listOf(5L, 7L), bridge.clicks)
+        composeRule.onNodeWithText("Delete").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+    fun aSwipeOnlyShowsTheActionsOfARowThatAllowsNoFullSwipe() {
+        val bridge = showSwipedRows(allowsFullSwipe = false)
+        swipeRow(290f, 5f)
+        assertEquals(emptyList<Long>(), bridge.clicks)
+        val left = composeRule.onNodeWithText("Delete").assertIsDisplayed().getUnclippedBoundsInRoot().left
+        assertTrue("the row makes room for them", composeRule.onNodeWithText("Row").getUnclippedBoundsInRoot().left < 0.dp && left > 0.dp)
+        composeRule.onNodeWithText("Flag").performClick()
+        composeRule.waitForIdle()
+        assertEquals("the second can be reached", listOf(8L), bridge.clicks)
+        composeRule.onNodeWithText("Flag").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+    fun aShortSwipeShowsTheActions() {
+        val bridge = showSwipedRows(allowsFullSwipe = true)
+        swipeRow(200f, 90f)
+        composeRule.onNodeWithText("Delete").assertIsDisplayed()
+        swipeRow(200f, 90f, row = "Other")
+        composeRule.onNodeWithText("Delete").assertIsDisplayed() // Only one: the first has shut.
+        swipeRow(90f, 200f, row = "Other")
+        composeRule.onNodeWithText("Delete").assertDoesNotExist()
+        assertEquals(emptyList<Long>(), bridge.clicks)
     }
 
     @Test

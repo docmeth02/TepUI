@@ -572,6 +572,11 @@ private struct ListsScreen: View {
                 Text("Swipe me")
                     .swipeActions(edge: .leading) { Button("Pin") { action = "pinned" } }
                     .swipeActions { Button("Toss", role: .destructive) { action = "tossed" } }
+                Text("Swipe a bit")
+                    .swipeActions(allowsFullSwipe: false) {
+                        Button("Erase", role: .destructive) { action = "erased" }
+                        Button("Flag") { action = "flagged" }
+                    }
                 Text("Press long").onLongPressGesture { action = "pressed" }
                 Text("With badge").badge(7)
             }

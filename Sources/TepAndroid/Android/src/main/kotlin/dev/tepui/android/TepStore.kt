@@ -461,6 +461,12 @@ class TepStore {
     /** How often Ctrl+F was pressed: the search field that shows takes the focus then. */
     var searchRequests by mutableStateOf(0)
 
+    /** The row of a list with a selection that has the focus. */
+    var focusedRow: Long? = null
+
+    /** The row that shows its swipe actions, or did last. */
+    var openSwipeRow by mutableStateOf<Long?>(null)
+
     var keepsScreenOn by mutableStateOf(false)
         private set
 
