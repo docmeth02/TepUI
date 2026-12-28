@@ -583,6 +583,7 @@ public struct TextField<Label: View>: _BuiltinView {
         self.text = text
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ placeholder: String, text: Binding<String>, axis: Axis) where Label == Text {
         self.placeholder = placeholder
         self.isMultiline = (axis == .vertical)
