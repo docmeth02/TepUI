@@ -1011,6 +1011,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
     scrolledwindow.tepui-no-bars > scrollbar { opacity: 0; }
     .tepui-alternating row.tepui-list-row:nth-child(even):not(:selected) { background-color: alpha(@window_fg_color, 0.05); }
     .tepui-table-row { padding: 6px 12px; border-radius: 6px; }
+    /* The title is right above the cells, and its button reaches a little beyond. */
+    button.tepui-column-title { padding: 5px 6px; margin: 0 -6px; }
     .tepui-table-row.tepui-alternate { background-color: alpha(@window_fg_color, 0.05); }
     .tepui-bordered { border: 1px solid alpha(@window_fg_color, 0.15); border-radius: 6px; }
     .tepui-table-row.accent { background-color: alpha(@accent_bg_color, 0.14); }

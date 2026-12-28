@@ -6161,6 +6161,7 @@ static inline GtkWidget *tepui_header_sort_button_new(
     GtkWidget *btn = gtk_button_new_with_label(label ? label : "");
     gtk_widget_add_css_class(btn, "flat");
     gtk_widget_add_css_class(btn, "heading");
+    gtk_widget_add_css_class(btn, "tepui-column-title");
     GtkWidget *child = gtk_button_get_child(GTK_BUTTON(btn));
     if (child && GTK_IS_LABEL(child)) {
         gtk_label_set_xalign(GTK_LABEL(child), 0.0f);
