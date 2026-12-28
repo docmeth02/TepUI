@@ -755,7 +755,7 @@ internal tailrec fun Context.findActivity(): Activity? = when (this) {
 }
 
 /**
- * Drag-and-drop source supporting both touch long-press and desktop mouse drag (past touch slop),
+ * Drag-and-drop source supporting both touch long-press and desktop mouse drag (past touch slop, as for a row's handle),
  * exporting cross-window `DRAG_FLAG_GLOBAL | DRAG_FLAG_GLOBAL_URI_READ` transfer flags.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -763,12 +763,12 @@ internal fun Modifier.tepDraggableSource(payload: String, store: TepStore, bridg
     dragAndDropSource(block = {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
-            val isMouse = down.type == PointerType.Mouse
+            val isAtOnce = down.type == PointerType.Mouse || store.isRowHandleDown
             val touchSlop = viewConfiguration.touchSlop
             val longPressTimeoutMs = viewConfiguration.longPressTimeoutMillis
             var shouldStart = false
 
-            if (isMouse) {
+            if (isAtOnce) {
                 while (true) {
                     val event = awaitPointerEvent()
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break

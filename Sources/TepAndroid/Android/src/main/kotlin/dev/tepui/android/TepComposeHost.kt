@@ -4653,6 +4653,18 @@ private fun TepGroupNode(
             node.gestureKind == "drag" -> modifier.tepDrag(handle, node.doubleValue.toFloat(), bridge, node.gestureGoesFirst)
             node.gestureKind == "secondaryDrag" -> modifier.tepSecondaryDrag(handle, node.doubleValue.toFloat(), bridge)
             node.gestureKind == "scrollWheel" -> modifier.tepScrollWheel(handle, bridge)
+            node.gestureKind == "rowHandle" -> modifier.pointerInput(store) {
+                awaitEachGesture {
+                    // The row around it hears of the touch after this.
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    store.isRowHandleDown = true
+                    try {
+                        waitForUpOrCancellation(PointerEventPass.Initial)
+                    } finally {
+                        store.isRowHandleDown = false
+                    }
+                }
+            }
             node.gestureKind == "magnification" -> modifier.tepMagnification(handle, bridge, node.gestureGoesFirst)
             node.gestureKind == "longPress" && node.gestureGoesFirst -> modifier.tepPresses(node, handle, bridge).tepFirstLongPress(handle, bridge)
             node.gestureKind == "longPress" -> modifier.tepPresses(node, handle, bridge).combinedClickable(

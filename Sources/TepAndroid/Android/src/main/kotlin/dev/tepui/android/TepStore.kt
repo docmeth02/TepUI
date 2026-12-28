@@ -464,6 +464,9 @@ class TepStore {
     /** The row of a list with a selection that has the focus. */
     var focusedRow: Long? = null
 
+    /** Whether a finger is on the handle that moves a row. */
+    var isRowHandleDown = false
+
     /** The row that shows its swipe actions, or did last. */
     var openSwipeRow by mutableStateOf<Long?>(null)
 

@@ -443,8 +443,10 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
                 childEnv.rowEditing = editing
                 let editableRow = _RowsBeingEdited(
                     content: rowContent,
-                    buttons: _RowEditButtons(row: editing, index: rowIdx, count: total, onDelete: onDelete, onMove: onMove)
+                    buttons: _RowEditButtons(row: editing, index: rowIdx, count: total, onDelete: onDelete, onMove: onMove),
+                    movable: modifiers.movableRow, editing: editing
                 )
+                (modifiers.movableRow, modifiers.dragPayload) = (nil, nil)
                 childNode = reconciler.reconcile(
                     view: editableRow,
                     existing: existing,

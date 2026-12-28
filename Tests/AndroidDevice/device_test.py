@@ -613,8 +613,14 @@ def screens_of_the_first_half():
     tap("Edit")
     tap("Delete")
     expect("a list over a binding deletes from it", "trees Elm,Ash")
-    tap("↓")
+    tap("Move")
+    tap("Move Down")
     expect("and moves in it", "trees Ash,Elm")
+    left, top, right, bottom = bounds(find("Move"))
+    x, y = (left + right) // 2, (top + bottom) // 2
+    below = bounds(find("tree Elm"))
+    shell(f"input swipe {x} {y} {x} {(below[1] + below[3]) // 2 + 20} 700")
+    expect("the handle drags its row at once", "trees Elm,Ash")
     tap("Done")
 
     show("picks", "One")

@@ -123,14 +123,18 @@ struct CommonAPITests {
         }
         let model = Model()
         let (backend, reconciler) = mounted(Screen(model: model))
-        func count(_ title: String) -> Int { backend.findWidgets { $0.descriptor.kind == .button && $0.descriptor.properties.title == title }.count }
+        func count(_ title: String) -> Int {
+            backend.findWidgets { $0.descriptor.kind == .button && ($0.descriptor.properties.title ?? $0.descriptor.properties.accessibilityLabel) == title }.count
+        }
+        /// The rows that can be dragged.
+        func draggable() -> Int { backend.findWidgets { $0.descriptor.properties.dragPayload != nil }.count }
         backend.drainFlushes()
         reconciler.flushIfNeeded()
-        #expect(count("Delete") == 2 && count("↑") == 2 && count("↓") == 2)
+        #expect(count("Delete") == 2 && count("Move Up") == 2 && count("Move Down") == 2 && draggable() == 2)
         model.isLocked = false
         backend.drainFlushes()
         reconciler.flushIfNeeded()
-        #expect(count("Delete") == 3)
+        #expect(count("Delete") == 3 && draggable() == 2, "the first can only be deleted")
 
         let (list, _) = mounted(List(0..<3, id: \.self, selection: .constant(Set<Int>())) { Text(verbatim: "\($0)").selectionDisabled($0 == 1) })
         #expect(list.findWidgets { $0.descriptor.kind == .text }.map { $0.descriptor.properties.listRowIndex != nil } == [true, false, true])
@@ -155,7 +159,7 @@ struct CommonAPITests {
             let (backend, _) = mounted(Screen(mode: mode))
             let list = try #require(backend.widgets.values.first { $0.descriptor.kind == .list })
             #expect(list.children.count == 6)
-            #expect(backend.findWidgets { $0.descriptor.kind == .button && $0.descriptor.properties.title == "Delete" }.count == (mode == .active ? 2 : 0))
+            #expect(backend.findWidgets { $0.descriptor.kind == .button && $0.descriptor.properties.accessibilityLabel == "Delete" }.count == (mode == .active ? 2 : 0))
         }
     }
 
@@ -188,9 +192,10 @@ struct CommonAPITests {
             let list = try #require(backend.widgets.values.first { $0.descriptor.kind == .list })
             let sections = list.children.compactMap { backend.widgets[$0] }
             #expect(sections.map(\.descriptor.kind) == [.section, .section] && sections.map(\.children.count) == [4, 1], "\(mode)")
+            #expect(backend.findWidgets { $0.descriptor.properties.dragPayload != nil }.map(\.descriptor.kind) == (mode == .active ? [.hStack, .hStack] : [.section, .section]))
             let items = backend.findWidgets { $0.descriptor.properties.text?.hasPrefix("item") == true }
             #expect(items.count == 2 && items.allSatisfy { $0.descriptor.properties.listRowIndex != nil }, "they can be selected")
-            #expect(backend.findWidgets { $0.descriptor.kind == .button && $0.descriptor.properties.title == "Delete" }.count == (mode == .active ? 2 : 0))
+            #expect(backend.findWidgets { $0.descriptor.kind == .button && $0.descriptor.properties.accessibilityLabel == "Delete" }.count == (mode == .active ? 2 : 0))
         }
     }
 

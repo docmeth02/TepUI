@@ -1905,18 +1905,18 @@ struct GTK4LiveBackendTests {
         // Initially not editing: no Delete buttons
         let deleteBefore = findFirstWidget(in: backend, root: root) {
             backend.descriptor(for: $0)?.kind == .button &&
-                backend.descriptor(for: $0)?.properties.title == "Delete"
+                backend.descriptor(for: $0)?.properties.accessibilityLabel == "Delete"
         }
         #expect(deleteBefore == nil)
 
-        // Click Edit -> enters edit mode, button label flips to Done, reveals ↓ and Delete
+        // Click Edit -> enters edit mode, button label flips to Done, reveals the handle and Delete
         backend.emitNativeClick(for: editBtn!)
         #expect(backend.liveButtonLabel(for: editBtn!) == "Done")
 
         // Move row 0 ("Alpha") down -> Beta,Alpha,Gamma
         let moveDownBtn = findFirstWidget(in: backend, root: root) {
             backend.descriptor(for: $0)?.kind == .button &&
-                backend.descriptor(for: $0)?.properties.title == "↓"
+                backend.descriptor(for: $0)?.properties.title == "Move Down"
         }
         #expect(moveDownBtn != nil)
         backend.emitNativeClick(for: moveDownBtn!)
@@ -1925,7 +1925,7 @@ struct GTK4LiveBackendTests {
         // Delete row 0 ("Beta") -> Alpha,Gamma
         let deleteBtn = findFirstWidget(in: backend, root: root) {
             backend.descriptor(for: $0)?.kind == .button &&
-                backend.descriptor(for: $0)?.properties.title == "Delete"
+                backend.descriptor(for: $0)?.properties.accessibilityLabel == "Delete"
         }
         #expect(deleteBtn != nil)
         backend.emitNativeClick(for: deleteBtn!)
@@ -1936,7 +1936,7 @@ struct GTK4LiveBackendTests {
         #expect(backend.liveButtonLabel(for: editBtn!) == "Edit")
         let deleteAfter = findFirstWidget(in: backend, root: root) {
             backend.descriptor(for: $0)?.kind == .button &&
-                backend.descriptor(for: $0)?.properties.title == "Delete"
+                backend.descriptor(for: $0)?.properties.accessibilityLabel == "Delete"
         }
         #expect(deleteAfter == nil)
     }

@@ -36,6 +36,8 @@ private struct RowEditingView<Content: View>: View {
 struct _RowsBeingEdited<Content: View>: View {
     let content: Content
     let buttons: _RowEditButtons
+    let movable: _MovableRow?
+    @ObservedObject var editing: _RowEditing
 
     var body: some View {
         if holdsSeveral {
@@ -71,10 +73,14 @@ struct _RowsBeingEdited<Content: View>: View {
     }
 
     private func row(_ content: some View) -> some View {
-        HStack(spacing: 8) {
+        // The item is moved by its first row. That others are dropped on it doesn't depend on whether it can be moved.
+        ModifierView(content: HStack(spacing: 8) {
             content
             Spacer()
             buttons
+        }) {
+            $0.movableRow = movable
+            $0.dragPayload = editing.isMoveDisabled ? nil : movable?.payload
         }
     }
 }
@@ -88,13 +94,51 @@ struct _RowEditButtons: View {
     let onMove: (@MainActor (IndexSet, Int) -> Void)?
 
     var body: some View {
+        #if os(Windows)
         if let onMove, !row.isMoveDisabled {
-            Button("↑") { if index > 0 { onMove(IndexSet(integer: index), index - 1) } }.disabled(index == 0)
-            Button("↓") { if index + 1 < count { onMove(IndexSet(integer: index), index + 2) } }.disabled(index + 1 >= count)
+            Button("↑") { move(onMove, to: index - 1) }.disabled(index == 0)
+            Button("↓") { move(onMove, to: index + 2) }.disabled(index + 1 >= count)
         }
         if let onDelete, !row.isDeleteDisabled {
             Button("Delete", role: .destructive) { onDelete(IndexSet(integer: index)) }
         }
+        #else
+        if let onDelete, !row.isDeleteDisabled {
+            Button("Delete", systemImage: "trash", role: .destructive) { onDelete(IndexSet(integer: index)) }
+                .labelStyle(.iconOnly).buttonStyle(.borderless)
+        }
+        if let onMove, !row.isMoveDisabled {
+            _RowHandle(content: Menu("Move", systemImage: "equal") {
+                Button("Move Up") { move(onMove, to: index - 1) }.disabled(index == 0)
+                Button("Move Down") { move(onMove, to: index + 2) }.disabled(index + 1 >= count)
+            }.labelStyle(.iconOnly).menuIndicator(.hidden).buttonStyle(.borderless).tint(.secondary))
+        }
+        #endif
+    }
+
+    /// In front of the row that is at `place` now.
+    private func move(_ onMove: @MainActor (IndexSet, Int) -> Void, to place: Int) {
+        if (0...count).contains(place) { onMove(IndexSet(integer: index), place) }
+    }
+}
+
+/// What drags the row that it is in at once, where others are dragged after a long press. It is a menu too,
+/// for keyboards and screen readers.
+private struct _RowHandle<Content: View>: _BuiltinView {
+    typealias Body = Never
+    var body: Never { fatalError() }
+    let content: Content
+
+    func _reconcile(into node: ViewNode, reconciler: Reconciler, environment: EnvironmentValues, modifiers: ModifierContext) {
+        var props = WidgetProperties()
+        modifiers.applying(to: &props, environment: environment)
+        props.gestureKind = "rowHandle"
+        _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .group, properties: props))
+        let id = node.identity.appending(.slot(0))
+        reconciler.attachChildren([reconciler.reconcile(
+            view: content, existing: node.childrenByIdentity[id], identity: id,
+            environment: environment, modifiers: ModifierContext(), parent: node
+        )], to: node)
     }
 }
 
