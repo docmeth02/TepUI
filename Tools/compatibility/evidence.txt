@@ -843,6 +843,7 @@ android works device: a key goes down and comes up
 gtk works test: Keys go down, repeat and come up
 shared works onKeyPress is told of the phases it asks for
 android works device: a key that was handled doesn't move the focus
+winui works focusable: the view's keys should arrive
 [.keyboardShortcut]
 gtk works commands.shortcut
 winui works changes: shortcuts: .defaultAction is Enter

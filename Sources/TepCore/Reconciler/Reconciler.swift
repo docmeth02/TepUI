@@ -1490,6 +1490,8 @@ public struct ModifierContext {
         public var opacity: Double?
         public var isDisabled: Bool?
         public var isFocused: Bool?
+        public var isFocusable: Bool?
+        var takesFocusOnClick: Bool?
         public var focusChanged: (@MainActor (Bool) -> Void)?
         public var isBold: Bool?
         public var isItalic: Bool?
@@ -1674,6 +1676,8 @@ public struct ModifierContext {
                 properties.isDisabled = true
             }
             if let isFocused { properties.isFocused = isFocused }
+            if let isFocusable { properties.isFocusable = isFocusable }
+            if let takesFocusOnClick { properties.takesFocusOnClick = takesFocusOnClick }
             if let isBold { properties.isBold = isBold }
             if let isItalic { properties.isItalic = isItalic }
             if let isMonospacedDigit { properties.isMonospacedDigit = isMonospacedDigit }

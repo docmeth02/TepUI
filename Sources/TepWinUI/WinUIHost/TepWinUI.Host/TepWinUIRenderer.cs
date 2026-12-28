@@ -1861,6 +1861,10 @@ public sealed partial class TepWinUIRenderer
                 SyncEnabled(control, node);
                 SyncFocus(control, node.IsFocused);
             }
+            else
+            {
+                SyncFocusable(element, node);
+            }
 
             if (node.Kind == "contentUnavailable" && element is Grid unavailableHost)
             {

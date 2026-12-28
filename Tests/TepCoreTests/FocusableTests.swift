@@ -46,6 +46,7 @@ struct FocusableTests {
             VStack {
                 Text(verbatim: "yes \(model.version)").focusable()
                 Text(verbatim: "no").focusable(false)
+                Text(verbatim: "keys").focusable(interactions: .activate)
             }
         }
     }
@@ -61,6 +62,10 @@ struct FocusableTests {
         }
         let view = try #require(text("yes 0"))
         #expect(view.descriptor.properties.isFocused == false && text("no")?.descriptor.properties.isFocused == nil)
+        #expect(view.descriptor.properties.isFocusable == true && text("no")?.descriptor.properties.isFocusable == nil)
+        // A click gives it the focus, as on a Mac, but not to one that is only activated.
+        #expect(view.descriptor.properties.takesFocusOnClick == true && text("no")?.descriptor.properties.takesFocusOnClick == nil)
+        #expect(text("keys")?.descriptor.properties.isFocusable == true && text("keys")?.descriptor.properties.takesFocusOnClick == nil)
         backend.setFocused(view.handle, isFocused: true)
         model.version = 1
         reconciler.flushIfNeeded()

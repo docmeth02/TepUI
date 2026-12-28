@@ -276,6 +276,10 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var opacity: Double?
         public var isDisabled: Bool?
         public var isFocused: Bool?
+        /// `.focusable()`: Tab and a click give it the focus. `isFocused` alone can be the state of a control inside.
+        public var isFocusable: Bool?
+        /// Not for `interactions: .activate`: only the keyboard gives those the focus.
+        public var takesFocusOnClick: Bool?
         /// For a button drawn by a style of the app: the host tells when it is pressed and released,
         /// with the handler of `setBoolChanged`.
         public var tracksPresses: Bool?

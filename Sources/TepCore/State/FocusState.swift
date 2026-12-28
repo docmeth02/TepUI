@@ -156,6 +156,7 @@ struct _FocusableView<Content: View>: _BuiltinView {
 
     let content: Content
     let isFocusable: Bool
+    var takesFocusOnClick = true
     var changed: (@MainActor (Bool) -> Void)?
 
     func _reconcile(
@@ -165,6 +166,8 @@ struct _FocusableView<Content: View>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         var modifiers = modifiers
+        modifiers.isFocusable = isFocusable ? true : nil
+        modifiers.takesFocusOnClick = isFocusable && takesFocusOnClick ? true : nil
         if !isFocusable {
             modifiers.isFocused = nil
             modifiers.focusChanged = nil
