@@ -1562,6 +1562,18 @@ def screens_of_the_second_half():
         put("global animator_duration_scale", scale)
         put("secure high_text_contrast_enabled", contrast)
 
+    show("notes", "in one row")
+    stands_still()
+    width = int(re.findall(r"(\d+)x\d+", shell("wm size"))[-1])
+    across = lambda text: (lambda b: (b[0] + b[2]) / 2 / width)(bounds(find(text)))
+    centers = [across(text) for text in ("middle", "third", "too long for a third of it")]
+    check("a custom layout places a view by its own width", all(abs(a - b) < 0.02 for a, b in zip(centers, (1 / 2, 5 / 6, 1 / 2))), centers)
+    if is_emulator():
+        # Not on a phone, whose settings are its owner's.
+        shell("settings put system font_scale 2.0")
+        expect("ViewThatFits takes another view for larger text", "only one of them")
+        shell("settings put system font_scale 1.0")
+
     show("hidingBars", "Renamed 0")
     check("a tab that belongs in a sidebar isn't in a tab bar", find("Sidebar", seconds=1) is None)
     screen = bounds(find("line 1"))
