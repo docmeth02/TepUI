@@ -286,7 +286,7 @@ public sealed partial class TepWinUIRenderer
 
             case DropDownButton menuBtn:
             {
-                var hasCustomLabel = string.IsNullOrEmpty(parentNode.Title) && childElements.Count >= 2;
+                var hasCustomLabel = string.IsNullOrEmpty(parentNode.Title) && childElements.Count > 0;
                 ReleaseMenuViews(menuBtn);
                 if (hasCustomLabel) menuBtn.Content = childElements[^1];
                 _changedMenus.Add(parentNode.Handle); // SyncMenus
@@ -607,7 +607,7 @@ public sealed partial class TepWinUIRenderer
     private static ulong? LabelOf(TepWinUIWidgetNode node) => node.Kind switch
     {
         "button" or "navigationLink" or "link" when node.SafeChildren.Count > 0 => node.SafeChildren[0],
-        "menu" when string.IsNullOrEmpty(node.Title) && node.SafeChildren.Count >= 2 => node.SafeChildren[^1],
+        "menu" when string.IsNullOrEmpty(node.Title) && node.SafeChildren.Count > 0 => node.SafeChildren[^1],
         _ => null,
     };
 
@@ -1922,9 +1922,9 @@ public sealed partial class TepWinUIRenderer
                 case DropDownButton menuBtn:
                     SetMenuIndicatorHidden(menuBtn, node.MenuIndicatorHidden);
                     ApplyMenuButtonStyle(menuBtn, node);
-                    if (!string.IsNullOrEmpty(node.Title) || node.SafeChildren.Count < 2)
+                    if (!string.IsNullOrEmpty(node.Title) || node.SafeChildren.Count == 0)
                     {
-                        menuBtn.Content = node.Title ?? "Menu"; // else slot 1 is a custom label view
+                        menuBtn.Content = node.Title ?? "Menu"; // else the last child is a label view
                     }
                     if (node.Options is { Count: > 0 } menuItems)
                     {

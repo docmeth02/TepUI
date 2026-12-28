@@ -2151,7 +2151,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
             }
         case .menu:
-            let hasCustomLabel = (descriptor.properties.title ?? "").isEmpty && childPtrs.count >= 2
+            let hasCustomLabel = (descriptor.properties.title ?? "").isEmpty && !childPtrs.isEmpty
             if hasCustomLabel, let labelPtr = childPtrs.last ?? nil {
                 tepui_menu_button_set_child(parentPtr, labelPtr)
             }
@@ -7819,7 +7819,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 Double(props.scrollSnapAnchor?.x ?? 0), Double(props.scrollSnapAnchor?.y ?? 0), props.scrollSnapsByOne == true ? 1 : 0)
             holdScroll(of: ptr, props)
         case .menu:
-            let hasCustomLabel = (props.title ?? "").isEmpty && (childMap[handle]?.count ?? 0) >= 2
+            let hasCustomLabel = (props.title ?? "").isEmpty && childMap[handle]?.isEmpty == false
             if !hasCustomLabel {
                 tepui_menu_button_set_label(ptr, props.title ?? "Menu")
             }

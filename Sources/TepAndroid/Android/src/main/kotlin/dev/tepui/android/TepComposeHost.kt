@@ -1686,7 +1686,7 @@ internal fun TepRenderNode(
             val isOpen: MutableState<Boolean> = LocalTepTitleMenu.current ?: remember { mutableStateOf(false) }
             var expanded by isOpen
             val inToolbar = LocalTepInToolbar.current
-            val hasCustomLabel = node.title.isNullOrEmpty() && node.children.size >= 2
+            val hasCustomLabel = node.title.isNullOrEmpty() && node.children.isNotEmpty()
             val customLabel = if (hasCustomLabel) node.children.last() else null
             val rawItems = if (hasCustomLabel) node.children.dropLast(1) else node.children
             val menuLabelContent: @Composable RowScope.() -> Unit = {
@@ -6884,7 +6884,7 @@ internal fun ColumnScope.TepMenuItems(
 
             "menu" -> {
                 var subExpanded by remember(itemHandle) { mutableStateOf(false) }
-                val hasCustomSubLabel = itemNode.title.isNullOrEmpty() && itemNode.children.size >= 2
+                val hasCustomSubLabel = itemNode.title.isNullOrEmpty() && itemNode.children.isNotEmpty()
                 val subTitle = itemNode.title?.takeIf { it.isNotEmpty() }
                     ?: (if (hasCustomSubLabel) extractMenuLabelText(itemNode.children.last(), store) else null)?.takeIf { it.isNotEmpty() }
                     ?: "More"

@@ -91,7 +91,7 @@ public sealed partial class TepWinUIRenderer
             else if (isDisclosure && !string.IsNullOrEmpty(node.Title)) words.Add(node.Title); // WinUI takes over only the first title
             else if (isDisclosure) CollectSpokenText(node.SafeChildren[0], words, depth: 0); // its label; the rest is what it opens
             else if (node.Kind != "menu") foreach (var child in node.SafeChildren) CollectSpokenText(child, words, depth: 0);
-            else if (string.IsNullOrEmpty(node.Title) && node.SafeChildren.Count >= 2) CollectSpokenText(node.SafeChildren[^1], words, depth: 0); // its label; the rest are its items
+            else if (string.IsNullOrEmpty(node.Title) && node.SafeChildren.Count > 0) CollectSpokenText(node.SafeChildren[^1], words, depth: 0); // its label; the rest are its items
             var name = string.Join(", ", words);
             if (name == current) continue;
             if (name.Length == 0) element.ClearValue(AutomationProperties.NameProperty);

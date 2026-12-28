@@ -239,7 +239,7 @@ public sealed partial class TepWinUIRenderer
     private static (IEnumerable<ulong> Items, ulong? Label) MenuParts(TepWinUIWidgetNode menu)
     {
         var children = menu.SafeChildren;
-        return menu.CommandMenuRole is null && string.IsNullOrEmpty(menu.Title) && children.Count >= 2
+        return menu.CommandMenuRole is null && string.IsNullOrEmpty(menu.Title) && children.Count > 0
             ? (children.Take(children.Count - 1), children[^1])
             : (children, null);
     }
