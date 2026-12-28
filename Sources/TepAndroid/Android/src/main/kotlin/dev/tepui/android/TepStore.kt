@@ -614,6 +614,7 @@ class TepStore {
                 )
                 "keepScreenOn" -> keepsScreenOn = item.optBoolean("boolValue", false)
                 "preferredColorScheme" -> preferredColorScheme = item.optStringOrNull("text")
+                "announce" -> send(TepHostCommand.Announce(item.getString("text")))
                 "haptic" -> send(TepHostCommand.Vibrate(item.getString("text")))
                 "sound" -> send(TepHostCommand.Sound(TepSoundRequest(item.getJSONObject("sound"))))
                 "finish" -> send(TepHostCommand.Finish)

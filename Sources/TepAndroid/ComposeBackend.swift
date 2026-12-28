@@ -31,6 +31,8 @@ public enum ComposeMutation: Equatable, Sendable {
     case keepScreenOn(Bool)
     case preferredColorScheme(ColorScheme?)
     case haptic(String)
+    /// For a screen reader to say.
+    case announce(String)
     case sound(TepSoundRequest)
     case finish
     /// Brings the window forward.
@@ -220,6 +222,7 @@ public final class ComposeBackend: TepBackend {
 
     /// Has the host vibrate, as for `sensoryFeedback`.
     func vibrate(_ kind: String) { pendingMutations.append(.haptic(kind)) }
+    func announce(_ text: String) { pendingMutations.append(.announce(text)) }
 
     func sound(_ request: TepSoundRequest) { pendingMutations.append(.sound(request)) }
 

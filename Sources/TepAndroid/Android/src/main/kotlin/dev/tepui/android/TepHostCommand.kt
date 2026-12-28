@@ -26,6 +26,7 @@ sealed interface TepHostCommand {
     data class OpenWindow(val sceneId: String, val payload: String? = null, val isNew: Boolean = false) : TepHostCommand
     data class SetFullscreen(val enabled: Boolean) : TepHostCommand
     data class Vibrate(val kind: String) : TepHostCommand
+    data class Announce(val text: String) : TepHostCommand
     data class Sound(val request: TepSoundRequest) : TepHostCommand
     data object Finish : TepHostCommand
     data object Present : TepHostCommand
@@ -98,6 +99,8 @@ internal fun TepHostCommand.run(context: Context) {
         }
         is TepHostCommand.RequestFiles, is TepHostCommand.Sound -> Unit // The host does these, as they have an answer.
         is TepHostCommand.OpenWindow -> (context.findActivity() as? TepActivity)?.openWindow(sceneId, payload, isNew)
+        // Android would rather have regions that say what changes in them, but an app that posts a text has none.
+        is TepHostCommand.Announce -> @Suppress("DEPRECATION") context.findActivity()?.window?.decorView?.announceForAccessibility(text)
         is TepHostCommand.Vibrate -> context.findActivity()?.window?.decorView?.tepVibrate(kind)
         is TepHostCommand.Finish -> context.findActivity()?.finishAndRemoveTask()
         is TepHostCommand.Present -> context.findActivity()?.let { activity ->

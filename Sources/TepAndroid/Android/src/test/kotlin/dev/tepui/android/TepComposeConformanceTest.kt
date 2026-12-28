@@ -3127,6 +3127,16 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun aScreenReaderHearsWhatTheAppAnnounces() {
+        val activity = org.robolectric.Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).setup().visible().get()
+        val manager = org.robolectric.Shadows.shadowOf(activity.getSystemService(android.view.accessibility.AccessibilityManager::class.java))
+        manager.setEnabled(true)
+        TepHostCommand.Announce("Saved").run(activity)
+        @Suppress("DEPRECATION")
+        assertTrue(manager.sentAccessibilityEvents.any { it.eventType == android.view.accessibility.AccessibilityEvent.TYPE_ANNOUNCEMENT && "Saved" in it.text.map { text -> text.toString() } })
+    }
+
+    @Test
     fun aSecretIsMarkedAndExpires() {
         val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
         val clipboard = app.getSystemService(android.content.ClipboardManager::class.java)

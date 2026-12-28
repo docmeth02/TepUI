@@ -5129,6 +5129,13 @@ static inline void tepui_split_view_set_sidebar_width(GtkWidget *splitView, doub
 
 // MARK: - Accessibility (GtkAccessible + Testable Shadow Properties)
 
+// Has a screen reader say it. GTK before 4.14 can't.
+static inline void tepui_announce(GtkWidget *w, const char *text) {
+#if GTK_CHECK_VERSION(4, 14, 0)
+    if (w && text && *text) gtk_accessible_announce(GTK_ACCESSIBLE(w), text, GTK_ACCESSIBLE_ANNOUNCEMENT_PRIORITY_MEDIUM);
+#endif
+}
+
 static inline void tepui_accessible_set_label(GtkWidget *w, const char *label) {
     if (!w) return;
     const char *val = label ? label : "";
