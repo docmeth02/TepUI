@@ -76,33 +76,25 @@ public sealed class ResizePacer
     /// <param name="broughtViews">Whether other views came of it, as when a layout changes at some width. That
     /// says little about the next step, unless each one does it.</param>
     /// <param name="newPage">Whether most views are new: what was measured before was another page's.</param>
-    public void Sent(TimeSpan cost, bool resizedWindow = true, bool broughtViews = false, bool newPage = false)
+    /// <param name="now">When it was done. The next size of a drag that goes on may follow after a while that this
+    /// step, whatever it brought, takes its <see cref="Share"/> of.</param>
+    /// <param name="took">The cost and the layout of what came of it: the window stood still for that long.</param>
+    public void Sent(TimeSpan cost, bool resizedWindow = true, bool broughtViews = false, bool newPage = false,
+        TimeSpan now = default, TimeSpan? took = null)
     {
-        if (newPage && !resizedWindow)
-        {
-            _cost = cost * ShareOfANewPage;
-            _took = TimeSpan.Zero;
-        }
+        if (newPage) _took = TimeSpan.Zero;
+        if (newPage && !resizedWindow) _cost = cost * ShareOfANewPage;
         else if (!broughtViews || resizedWindow && _broughtViews)
         {
             // The first step of a drag takes longer than those after it, so one that is a little slow doesn't decide.
             var getsAnother = resizedWindow && !_wasSlow && cost > Quick && cost <= Quick * 2;
             if (resizedWindow) _wasSlow = cost > Quick;
             _cost = getsAnother ? Quick : resizedWindow || cost > _cost ? cost : _cost;
+            if (resizedWindow) _took = took ?? cost;
         }
-        if (resizedWindow) _broughtViews = broughtViews;
-    }
-
-    /// <summary>
-    /// The window's own size is sent, and what the app made of it laid out. The next one of a drag that goes
-    /// on may follow after a while that this step, whatever it brought, takes its <see cref="Share"/> of.
-    /// </summary>
-    /// <param name="took">All of it, as the window stood still for that long.</param>
-    /// <param name="broughtViews">As in <see cref="Sent"/>.</param>
-    public void SentInDrag(TimeSpan now, TimeSpan took, bool broughtViews = false)
-    {
-        _nextTurn = now + took * (1 / Share - 1);
-        if (!broughtViews) _took = took;
+        if (!resizedWindow) return;
+        _broughtViews = broughtViews;
+        _nextTurn = now + (took ?? cost) * (1 / Share - 1);
     }
 
     /// <summary>
