@@ -1765,6 +1765,17 @@ public sealed partial class TepWinUIRenderer
         return panel;
     }
 
+    /// <summary>The font of a title that a control shows itself, as a <c>Text</c> in its label would have it.</summary>
+    private static void SyncTitleFont(FrameworkElement titled, TepWinUIWidgetNode node, DependencyProperty size, DependencyProperty weight,
+        DependencyProperty family, DependencyProperty style, DependencyProperty isScaled)
+    {
+        SetOptional(titled, size, node.FontSize);
+        SetOptional(titled, weight, node.FluentFontWeight is string name ? ParseFontWeight(name) : null);
+        SetOptional(titled, family, node.FluentFontFamily is string its ? new FontFamily(its) : null);
+        SetOptional(titled, style, node.IsItalic ? FontStyle.Italic : null);
+        SetOptional(titled, isScaled, node.IsFontSizeFixed ? false : null);
+    }
+
     private void ApplyProperties(TepWinUIWidgetNode node, UIElement element)
     {
         _isApplyingProperties = true;
@@ -1899,6 +1910,11 @@ public sealed partial class TepWinUIRenderer
                 ApplyContentUnavailable(node, unavailableHost);
             }
 
+            // A label view has fonts of its own. Buttons of a command bar have the size that WinUI gives them.
+            if (element is ButtonBase titled and not ICommandBarElement
+                && (node.SafeChildren.Count == 0 || node.Kind == "menu" && !string.IsNullOrEmpty(node.Title)))
+                SyncTitleFont(titled, node, Control.FontSizeProperty, Control.FontWeightProperty, Control.FontFamilyProperty, Control.FontStyleProperty, Control.IsTextScaleFactorEnabledProperty);
+
             switch (element)
             {
                 case TextBlock tb:
@@ -2014,6 +2030,7 @@ public sealed partial class TepWinUIRenderer
                 case Grid { Children: [TextBlock toggleLabel, ToggleSwitch toggle, ..] } when node.Kind == "toggle":
                     toggleLabel.Text = node.Title ?? string.Empty;
                     toggleLabel.Visibility = VisibleLabel(node) is null ? Visibility.Collapsed : Visibility.Visible;
+                    SyncTitleFont(toggleLabel, node, TextBlock.FontSizeProperty, TextBlock.FontWeightProperty, TextBlock.FontFamilyProperty, TextBlock.FontStyleProperty, TextBlock.IsTextScaleFactorEnabledProperty);
                     Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, node.Title ?? string.Empty);
                     toggle.IsOn = node.IsOn;
                     toggle.IsEnabled = !node.IsDisabled; // the row is a Grid, which has no such state
