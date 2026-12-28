@@ -130,7 +130,12 @@ struct CommonAPITests {
         func draggable() -> Int { backend.findWidgets { $0.descriptor.properties.dragPayload != nil }.count }
         backend.drainFlushes()
         reconciler.flushIfNeeded()
-        #expect(count("Delete") == 2 && count("Move Up") == 2 && count("Move Down") == 2 && draggable() == 2)
+        #if os(Windows)
+        let up = "↑", down = "↓"
+        #else
+        let up = "Move Up", down = "Move Down"
+        #endif
+        #expect(count("Delete") == 2 && count(up) == 2 && count(down) == 2 && draggable() == 2)
         model.isLocked = false
         backend.drainFlushes()
         reconciler.flushIfNeeded()
@@ -159,7 +164,7 @@ struct CommonAPITests {
             let (backend, _) = mounted(Screen(mode: mode))
             let list = try #require(backend.widgets.values.first { $0.descriptor.kind == .list })
             #expect(list.children.count == 6)
-            #expect(backend.findWidgets { $0.descriptor.kind == .button && $0.descriptor.properties.accessibilityLabel == "Delete" }.count == (mode == .active ? 2 : 0))
+            #expect(backend.findWidgets { $0.descriptor.kind == .button && ($0.descriptor.properties.title ?? $0.descriptor.properties.accessibilityLabel) == "Delete" }.count == (mode == .active ? 2 : 0))
         }
     }
 
@@ -195,7 +200,7 @@ struct CommonAPITests {
             #expect(backend.findWidgets { $0.descriptor.properties.dragPayload != nil }.map(\.descriptor.kind) == (mode == .active ? [.hStack, .hStack] : [.section, .section]))
             let items = backend.findWidgets { $0.descriptor.properties.text?.hasPrefix("item") == true }
             #expect(items.count == 2 && items.allSatisfy { $0.descriptor.properties.listRowIndex != nil }, "they can be selected")
-            #expect(backend.findWidgets { $0.descriptor.kind == .button && $0.descriptor.properties.accessibilityLabel == "Delete" }.count == (mode == .active ? 2 : 0))
+            #expect(backend.findWidgets { $0.descriptor.kind == .button && ($0.descriptor.properties.title ?? $0.descriptor.properties.accessibilityLabel) == "Delete" }.count == (mode == .active ? 2 : 0))
         }
     }
 
