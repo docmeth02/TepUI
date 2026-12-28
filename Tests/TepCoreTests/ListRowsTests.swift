@@ -53,6 +53,57 @@ struct ListRowsTests {
         backend.selectOption(try #require(backend.findWidgets { $0.descriptor.kind == .list }.first).handle, index: index)
     }
 
+    /// Its rows, as those of a sidebar with several servers.
+    private struct Pages: View {
+        var body: some View {
+            Text("first").tag("first")
+            if true { Text("second").tag("second") }
+        }
+    }
+
+    @Test("What is in a DisclosureGroup are rows of the list, which can be selected", arguments: [true, false])
+    func disclosedRows(ownsState: Bool) throws {
+        struct Window: View {
+            let ownsState: Bool
+            @State var selected: String?
+            @State var isExpanded = false
+            var body: some View {
+                VStack {
+                    Text("selected \(selected ?? "none")")
+                    List(selection: $selected) {
+                        Section("Servers") {
+                            ForEach(0..<1) { _ in
+                                if ownsState {
+                                    DisclosureGroup { Pages() } label: { Text("Server") }
+                                } else {
+                                    DisclosureGroup(isExpanded: $isExpanded) { Pages() } label: { Text("Server") }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let (backend, reconciler) = mounted(Window(ownsState: ownsState))
+        func rowCount() throws -> Int { try #require(backend.findWidgets { $0.descriptor.kind == .section }.first).children.count }
+        func toggle(_ name: String) throws {
+            backend.tap(try #require(backend.findWidgets { $0.descriptor.properties.accessibilityLabel == name }.first).handle)
+            reconciler.flushIfNeeded()
+        }
+        #expect(try rowCount() == 1 && row("first", backend) == nil)
+        try toggle("Expand")
+        #expect(try rowCount() == 3)
+        let links = backend.findWidgets { widget in
+            widget.descriptor.kind == .navigationLink && widget.children.contains { backend.widgets[$0]?.descriptor.properties.text == "second" }
+        }
+        let link = try #require(links.first)
+        backend.tap(link.handle)
+        reconciler.flushIfNeeded()
+        #expect(row("selected second", backend) != nil && selectedLinks(backend) == ["second"])
+        try toggle("Collapse")
+        #expect(try rowCount() == 1 && row("selected second", backend) != nil)
+    }
+
     @Test("Rows show another selection without being evaluated, also beside a search and in a sidebar")
     func onlyWhatChanged() throws {
         struct Window: View {

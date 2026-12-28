@@ -34,6 +34,8 @@ extension AnyView: _RowsWrapper {}
 extension OptionalView: _RowsWrapper {}
 extension ConditionalView: _RowsWrapper {}
 extension Optional: _RowsWrapper where Wrapped: View {}
+/// In a list, its label and what is in it are rows.
+extension DisclosureGroup: _RowsWrapper {}
 /// The list looks for the tag of a row on its way to it.
 extension TaggedView: _RowsWrapper {}
 

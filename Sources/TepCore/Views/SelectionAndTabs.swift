@@ -193,6 +193,7 @@ public struct TaggedView<Content: View, TagValue: Hashable>: _BuiltinView, _Sele
             rowEnvironment.listOfTags = nil
             rowEnvironment.listOfRows = nil
             rowEnvironment.listSelection = nil
+            rowEnvironment.isAmongListRows = false
             let childID = node.identity.appending(.slot(0))
             let childNode: ViewNode
             if let menu = environment.rowMenu?(AnyHashable(tagValue)) {
@@ -232,6 +233,7 @@ public struct TaggedView<Content: View, TagValue: Hashable>: _BuiltinView, _Sele
             )
             var rowEnvironment = environment
             rowEnvironment.listSelection = nil
+            rowEnvironment.isAmongListRows = false
             let childID = node.identity.appending(.slot(0))
             let childNode = reconciler.reconcile(
                 view: content,

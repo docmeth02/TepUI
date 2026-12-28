@@ -220,6 +220,8 @@ public struct EnvironmentValues {
     var listOfTags: _ListSelection? = nil
     /// The same, for the rows of a section that is itself made for an id.
     var listOfSectionRows: _ListSelection? = nil
+    /// Whether the next views are rows of a list, and not in one.
+    var isAmongListRows = false
     /// Set by `.contextMenu(forSelectionType:)` for the list in it, and by that list for its rows.
     var selectionMenu: _SelectionMenu? = nil
     var rowMenu: (@MainActor (AnyHashable) -> _RowMenu?)? = nil

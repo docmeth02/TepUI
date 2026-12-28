@@ -604,6 +604,10 @@ public struct DisclosureGroup<LabelView: View, Content: View>: _BuiltinView {
             label: customLabel.map { _StyleContent($0) } ?? _StyleContent(Text(verbatim: title)), content: _StyleContent(content),
             isExpanded: binding ?? Binding(get: { own.isExpanded }, set: { boolHandler?($0) })
         )) { return }
+        if environment.isAmongListRows {
+            showRows(in: node, reconciler: reconciler, environment: environment, modifiers: modifiers, isExpanded: expanded) { boolHandler?(!expanded) }
+            return
+        }
         var props = WidgetProperties()
         props.title = title
         props.isExpanded = expanded
@@ -640,6 +644,30 @@ public struct DisclosureGroup<LabelView: View, Content: View>: _BuiltinView {
             attached.append(childNode)
         }
         reconciler.attachChildren(attached, to: node)
+    }
+
+    /// In a list, the label is a row, and each view in the group is one below it, which can be selected.
+    private func showRows(
+        in node: ViewNode, reconciler: Reconciler, environment: EnvironmentValues, modifiers: ModifierContext,
+        isExpanded: Bool, toggle: @escaping @MainActor () -> Void
+    ) {
+        func child(_ slot: Int, _ view: some View, _ environment: EnvironmentValues, _ modifiers: ModifierContext) -> ViewNode {
+            let id = node.identity.appending(.slot(slot))
+            return reconciler.reconcile(
+                view: view, existing: node.childrenByIdentity[id], identity: id, environment: environment, modifiers: modifiers, parent: node)
+        }
+        var labelEnvironment = environment
+        labelEnvironment.isAmongListRows = false
+        let label = customLabel.map { AnyView($0) } ?? AnyView(Text(verbatim: title))
+        var rows = [child(2, _TableOutlineCell(depth: 0, isOpen: isExpanded, toggle: toggle, cell: label), labelEnvironment, modifiers)]
+        if isExpanded {
+            var rowEnvironment = environment, rowModifiers = modifiers
+            rowEnvironment.listOfRows = environment.listSelection
+            rowModifiers.listRowIndex = nil
+            rowModifiers.listRowIsSelected = nil
+            rows.append(child(3, content.padding(.leading, _TableOutlineCell.step), rowEnvironment, rowModifiers))
+        }
+        reconciler.replaceChildren(of: node, with: rows)
     }
 }
 

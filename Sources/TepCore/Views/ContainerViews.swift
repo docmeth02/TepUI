@@ -486,6 +486,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         }
         rowEnvironment.listOfRows = rowEnvironment.listSelection
         rowEnvironment.listOfSectionRows = rowEnvironment.listSelection
+        rowEnvironment.isAmongListRows = true
         rowEnvironment.listSectionMargins = nil // for sections, not for what they are in
         if let spacing = reconciler.backend.rowLabelSpacing, rowEnvironment.labelIconToTitleSpacing == nil {
             rowEnvironment.labelIconToTitleSpacing = spacing

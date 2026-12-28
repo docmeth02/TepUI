@@ -790,6 +790,14 @@ public final class Reconciler {
         WindowSize.wasRead = outer || (wasRead && isMeasurementProbe)
     }
 
+    /// What is in a row isn't one. Apart from `render`, whose stack would hold the other environment at each level.
+    @inline(never)
+    private func reconcileListRow(_ view: any _BuiltinView, into node: ViewNode, modifiers: ModifierContext) {
+        var environment = node.environment
+        environment.isAmongListRows = (view as? any _RowsWrapper)?._holdsRows == true
+        reconcileBuiltin(view, into: node, environment: environment, modifiers: modifiers)
+    }
+
     private func render<V: View>(_ target: V, on node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext) {
         evaluationCount += 1
         node.lastEvaluation = evaluationCount
@@ -813,11 +821,20 @@ public final class Reconciler {
         }
         let view = animator.shown(target, on: node)
         if let builtin = view as? any _BuiltinView {
-            reconcileBuiltin(builtin, into: node, environment: environment, modifiers: modifiers)
+            if environment.isAmongListRows {
+                node.environment = environment
+                reconcileListRow(builtin, into: node, modifiers: modifiers)
+            } else {
+                reconcileBuiltin(builtin, into: node, environment: environment, modifiers: modifiers)
+            }
             // Keep reevaluation closure up to date in case a modifier/parent triggers refresh.
             node.reevaluateSelf = { [weak self, weak node] in
                 guard let self, let node else { return }
-                self.reconcileBuiltin(builtin, into: node, environment: node.environment, modifiers: modifiers)
+                if node.environment.isAmongListRows {
+                    self.reconcileListRow(builtin, into: node, modifiers: modifiers)
+                } else {
+                    self.reconcileBuiltin(builtin, into: node, environment: node.environment, modifiers: modifiers)
+                }
                 self.propagateChildAttachmentUpward(from: node)
             }
         } else if reconcilePlatformRepresentableIfApplicable(
