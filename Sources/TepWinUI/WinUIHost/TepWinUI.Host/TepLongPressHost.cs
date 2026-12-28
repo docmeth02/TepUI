@@ -100,25 +100,38 @@ public sealed partial class TepWinUIRenderer
         button.RegisterPropertyChangedCallback(ButtonBase.IsPressedProperty, (_, _) => TellPress(handle, button.IsPressed));
 
     /// <summary>The controls that got the focus because the app asked for it, or has heard that they have it.</summary>
-    private readonly ConditionalWeakTable<Control, object> _focused = new();
+    private readonly ConditionalWeakTable<UIElement, object> _focused = new();
 
     /// <summary>
     /// <c>.focused</c> and <c>.searchFocused</c>. Only a change of what the app says moves the focus: a control
     /// that lost it, for example to a suggestion that is clicked, doesn't take it back with the next update, and
     /// one that the app never said this of keeps the focus that the person gave it.
     /// </summary>
-    private void SyncFocus(Control control, bool isFocused)
+    private void SyncFocus(UIElement control, bool isFocused)
     {
         var has = HasFocus(control);
         if (isFocused)
         {
+            if (_focused.TryGetValue(control, out _)) return;
+            if (has || control.Focus(FocusState.Programmatic)) _focused.Add(control, control);
             // One that isn't on the screen yet can't have it, so it is asked again.
-            if (!_focused.TryGetValue(control, out _) && (has || control.Focus(FocusState.Programmatic))) _focused.Add(control, control);
+            else if (control is FrameworkElement { IsLoaded: false } coming && _awaited.TryAdd(coming, coming)) coming.Loaded += OnAwaitedLoaded;
         }
-        else if (_focused.Remove(control) && has)
+        else
         {
-            GiveUpFocus(control);
+            if (control is FrameworkElement awaited && _awaited.Remove(awaited)) awaited.Loaded -= OnAwaitedLoaded;
+            if (_focused.Remove(control) && has) GiveUpFocus(control);
         }
+    }
+
+    /// <summary>The views that get the focus when they are on the screen. Until then a window gives it to its first one.</summary>
+    private readonly ConditionalWeakTable<FrameworkElement, object> _awaited = new();
+
+    private void OnAwaitedLoaded(object sender, RoutedEventArgs e)
+    {
+        var view = (FrameworkElement)sender;
+        view.Loaded -= OnAwaitedLoaded;
+        if (_awaited.Remove(view)) SyncFocus(view, isFocused: true);
     }
 
     /// <summary>
@@ -136,11 +149,11 @@ public sealed partial class TepWinUIRenderer
         control.IsEnabled = !node.IsDisabled;
     }
 
-    private static bool HasFocus(Control control) => control.FocusState != FocusState.Unfocused
+    private static bool HasFocus(UIElement control) => control.FocusState != FocusState.Unfocused
         || (control is AutoSuggestBox box && FieldIn(box) is { FocusState: not FocusState.Unfocused });
 
     /// <summary>WinUI can't take the focus from a control, only give it to another: here to one around it.</summary>
-    private static void GiveUpFocus(Control control)
+    private static void GiveUpFocus(UIElement control)
     {
         for (var parent = VisualTreeHelper.GetParent(control); parent is not null; parent = VisualTreeHelper.GetParent(parent))
         {

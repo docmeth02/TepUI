@@ -2930,10 +2930,9 @@ public extension View {
         return self
     }
 
-    /// The view takes the focus, also with Tab. Controls take it without this, and keep it with `false`.
+    /// The view takes the focus, with Tab and, except for `.activate`, with a click. Controls take it without this, and keep it with `false`.
     func focusable(_ isFocusable: Bool = true, interactions: FocusInteractions = .automatic) -> some View {
-        _ = interactions
-        return _FocusableView(content: self, isFocusable: isFocusable)
+        _FocusableView(content: self, isFocusable: isFocusable, takesFocusOnClick: interactions != .activate)
     }
 
     func safeAreaInset<V: View>(

@@ -172,6 +172,12 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_keys_session();
 
     [DllImport("TepApp")]
+    private static extern ulong tepui_demo_create_winui_focusable_session();
+
+    [DllImport("TepApp")]
+    private static extern ulong tepui_demo_create_winui_focusablepage_session();
+
+    [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_cancel_session();
 
     [DllImport("TepApp")]
@@ -313,6 +319,8 @@ public static class Scenarios
         ["searchsuggestions"] = new Scenario("searchsuggestions", tepui_demo_create_winui_searchsuggestions_session, CheckSearchSuggestionsAsync),
         ["timers"] = new Scenario("timers", tepui_demo_create_winui_timers_session, CheckTimersAsync),
         ["keys"] = new Scenario("keys", tepui_demo_create_winui_keys_session, CheckKeysAsync),
+        ["focusable"] = new Scenario("focusable", tepui_demo_create_winui_focusable_session, CheckFocusableAsync),
+        ["focusablepage"] = new Scenario("focusablepage", tepui_demo_create_winui_focusablepage_session, CheckFocusablePageAsync),
         ["cancel"] = new Scenario("cancel", tepui_demo_create_winui_cancel_session, CheckCancelAsync),
         ["ownscheme"] = new Scenario("ownscheme", tepui_demo_create_winui_ownscheme_session, CheckOwnSchemeAsync),
         ["ownschemestart"] = new Scenario("ownschemestart", tepui_demo_create_winui_ownschemestart_session, CheckOwnSchemeAtStartAsync),
@@ -5283,6 +5291,134 @@ public static class Scenarios
         await PressAsync("Marks", escape, "inner 2, outer 2, cancelled 1, arrows 3", "Escape in a sheet should not reach what is behind it");
         await Task.Delay(500);
         ctx.Expect(Around() is null, "stateflow.keys: an Escape that is not handled should close the sheet");
+    }
+
+    /// <summary>TepFocusableDemoView: focus.views.</summary>
+    private static async Task CheckFocusableAsync(HarnessContext ctx)
+    {
+        object? Focused() => Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(ctx.Root.XamlRoot);
+        string? Shown() => ctx.Find<TextBlock>(t => t.Text.StartsWith("Focusable: ", StringComparison.Ordinal))?.Text["Focusable: ".Length..];
+        async Task ExpectAsync(string expected, string why)
+        {
+            for (var i = 0; i < 20 && Shown() != expected; i++) await Task.Delay(50);
+            ctx.Expect(Shown() == expected, $"focus.views: {why} ('{Shown()}', not '{expected}')");
+        }
+        // The nearest view around a text that is a stop, but not a scroll view.
+        UIElement? Around(string text)
+        {
+            DependencyObject? at = ctx.TextBlockWith(text);
+            while (at is not null and not UIElement { IsTabStop: true }) at = VisualTreeHelper.GetParent(at);
+            return at is ScrollViewer ? null : at as UIElement;
+        }
+        UIElement? drawing() => ctx.All().OfType<FrameworkElement>().FirstOrDefault(e => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(e) == "Drawing");
+        Button The(string name) => ctx.All().OfType<Button>().First(b => VisualTreeDump.TextOf(b) == name);
+        var scroll = ctx.All().OfType<ScrollViewer>().First(s => s.ScrollableHeight > 0);
+        var field = ctx.Find<TextBox>(_ => true)!;
+
+        // Tab stops at each of them once, before what is in it.
+        List<(string Name, Func<object?> View)> order =
+        [
+            ("Before", () => The("Before")), ("Card", () => Around("Card")), ("Inside", () => The("Inside")), ("Drawing", drawing),
+            ("Words", () => Around("Words")), ("Total", () => Around("Total")), ("Field", () => field), ("Keys only", () => Around("Keys only")), ("Keys around", () => The("Keys around")), ("Ask", () => The("Ask")),
+        ];
+        foreach (var (name, view) in order) ctx.Expect(view() is UIElement { IsTabStop: true }, $"focus.views: {name} should be a stop");
+        The("Before").Focus(FocusState.Keyboard);
+        for (var i = 1; i < order.Count; i++)
+        {
+            await ctx.PressKeyAsync(Windows.System.VirtualKey.Tab);
+            ctx.Expect(ReferenceEquals(Focused(), order[i].View()), $"focus.views: Tab should go from {order[i - 1].Name} to {order[i].Name}, not to {Focused()} '{(Focused() is DependencyObject at ? VisualTreeDump.TextOf(at) : null)}'");
+            if (order[i].Name == "Drawing") { await ExpectAsync("arrows 0, drawing true, group false", "the state should follow Tab"); await ctx.CaptureAsync("frame"); }
+        }
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.Tab, withShift: true);
+        ctx.Expect(ReferenceEquals(Focused(), The("Keys around")), "focus.views: Shift+Tab should go back");
+        await ExpectAsync("arrows 0, drawing false, group false", "the state should follow Tab away");
+
+        // Its keys, before the page has them.
+        Around("Card")?.Focus(FocusState.Keyboard);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.Down, repeats: 1);
+        await ExpectAsync("arrows 2, drawing false, group false", "the view's keys should arrive");
+        ctx.Expect(scroll.VerticalOffset == 0, $"focus.views: a handled arrow shouldn't scroll the page ({scroll.VerticalOffset})");
+
+        // From the app, and an update later.
+        await ctx.InvokeButtonAsync("Ask");
+        await ExpectAsync("arrows 2, drawing true, group false", "the app should give the focus");
+        ctx.Expect(ReferenceEquals(Focused(), drawing()), $"focus.views: the drawing should have it, not {Focused()}");
+        await ctx.InvokeButtonAsync("Turn off");
+        await ExpectAsync("arrows 2, drawing false, group false", "a disabled view should lose it");
+        ctx.Expect(drawing() is { IsTabStop: false } && !ReferenceEquals(Focused(), drawing()), "focus.views: a disabled view shouldn't be a stop");
+        await ctx.InvokeButtonAsync("Turn off");
+        ctx.Expect(drawing() is { IsTabStop: true } && !ReferenceEquals(Focused(), drawing()), "focus.views: enabled again it should be a stop, without the focus");
+        await ctx.InvokeButtonAsync("Make plain");
+        ctx.Expect(drawing() is { IsTabStop: false }, "focus.views: focusable(false) should end it");
+        await ctx.InvokeButtonAsync("Make plain");
+
+        // For screen readers.
+        foreach (var (name, view) in new[] { ("Drawing", drawing()), ("Total", Around("Total")), ("Words", Around("Words")) })
+        {
+            var peer = view is null ? null : Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(view);
+            ctx.Expect(peer?.IsKeyboardFocusable() == true && peer.GetName() == name, $"focus.views: a screen reader should find '{name}' ({peer?.IsKeyboardFocusable()}, '{peer?.GetName()}')");
+        }
+
+        ctx.Expect(Around("Card") is { } card && string.IsNullOrEmpty(Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(card)), "focus.views: a view around controls shouldn't be called by its first text");
+
+        using var mouse = ctx.TakeMouse();
+        if (mouse is null) { ctx.Expect(false, "focus.views: the harness window is not in the foreground, so the mouse was not used"); return; }
+        async Task ClickAsync(FrameworkElement on)
+        {
+            var box = ctx.BoundsOf(on);
+            await mouse.MoveAsync(new(box.Left + box.Width / 2, box.Top + box.Height / 2));
+            await mouse.LeftAsync(down: true);
+            await mouse.LeftAsync(down: false);
+            await Task.Delay(150);
+        }
+        field.Focus(FocusState.Programmatic);
+        await ClickAsync(ctx.TextBlockWith("Not this")!);
+        ctx.Expect(ReferenceEquals(Focused(), field), $"focus.views: a click on a view that isn't focusable shouldn't take the focus from a field, {Focused()} has it");
+        await ClickAsync(ctx.TextBlockWith("Keys only")!);
+        ctx.Expect(ReferenceEquals(Focused(), field), $"focus.views: a click shouldn't give the focus to a view that is only activated, {Focused()} has it");
+        await ClickAsync(ctx.TextBlockWith("Card")!);
+        ctx.Expect(ReferenceEquals(Focused(), Around("Card")) && Around("Card")!.FocusState == FocusState.Pointer, $"focus.views: a click should give the focus to a focusable view, without a frame, not to {Focused()}");
+        await ClickAsync(The("Inside"));
+        ctx.Expect(ReferenceEquals(Focused(), The("Inside")), $"focus.views: a button in it should take its own click, not {Focused()}");
+    }
+
+    /// <summary>TepFocusablePageDemoView: focus.views, of the page as a whole.</summary>
+    private static async Task CheckFocusablePageAsync(HarnessContext ctx)
+    {
+        object? Focused() => Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(ctx.Root.XamlRoot);
+        string? Shown() => ctx.Find<TextBlock>(t => t.Text.StartsWith("Page: ", StringComparison.Ordinal))?.Text["Page: ".Length..];
+        async Task ExpectAsync(string expected, string why)
+        {
+            for (var i = 0; i < 20 && Shown() != expected; i++) await Task.Delay(50);
+            ctx.Expect(Shown() == expected, $"focus.views: {why} ('{Shown()}', not '{expected}')");
+        }
+        var field = ctx.Find<TextBox>(_ => true)!;
+        DependencyObject? at = field;
+        while (at is not null and not FrameworkElement { IsTabStop: true, UseSystemFocusVisuals: false } || ReferenceEquals(at, field)) at = VisualTreeHelper.GetParent(at);
+        var page = at as FrameworkElement;
+        ctx.Expect(page is not null, "focus.views: the page should be a stop, without a frame");
+        await ExpectAsync("arrows 0, field true", "the field should have the first focus");
+        ctx.Expect(ReferenceEquals(Focused(), field), $"focus.views: the field should have the first focus, not {Focused()}");
+
+        using var mouse = ctx.TakeMouse();
+        if (mouse is null) { ctx.Expect(false, "focus.views: the harness window is not in the foreground, so the mouse was not used"); return; }
+        var box = ctx.BoundsOf(ctx.TextBlockWith("Plain words")!);
+        await mouse.MoveAsync(new(box.Left + box.Width / 2, box.Top + box.Height / 2));
+        await mouse.LeftAsync(down: true);
+        await mouse.LeftAsync(down: false);
+        await ExpectAsync("arrows 0, field false", "a click beside the field should give the page the focus");
+        ctx.Expect(ReferenceEquals(Focused(), page), $"focus.views: the page should have the focus, not {Focused()}");
+        await mouse.LeftAsync(down: true);
+        await mouse.LeftAsync(down: false);
+        await Task.Delay(150);
+        ctx.Expect(ReferenceEquals(Focused(), page), $"focus.views: the page should keep the focus at a second click, not {Focused()}");
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.Right);
+        await ExpectAsync("arrows 1, field false", "the page's keys should arrive");
+        box = ctx.BoundsOf(field);
+        await mouse.MoveAsync(new(box.Left + box.Width / 2, box.Top + box.Height / 2));
+        await mouse.LeftAsync(down: true);
+        await mouse.LeftAsync(down: false);
+        await ExpectAsync("arrows 1, field true", "a click on the field should give it the focus");
     }
 
     /// <summary>TepCancelDemoView: one Escape takes one way out, wherever the focus is.</summary>

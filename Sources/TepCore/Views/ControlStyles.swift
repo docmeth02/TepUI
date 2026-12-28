@@ -623,6 +623,8 @@ struct _FieldModifiers {
         var rest = modifiers
         rest.focusChanged = nil
         rest.isFocused = nil
+        rest.isFocusable = nil
+        rest.takesFocusOnClick = nil
         rest.accessibilityLabel = nil
         rest.accessibilityIdentifier = nil
         self.rest = rest

@@ -1840,6 +1840,78 @@ public func tepui_demo_create_winui_keys_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepKeysDemoView() } } ?? 0
 }
 
+/// `.focusable()` on views that aren't controls, among some that only look as if they were.
+private struct TepFocusableDemoView: View {
+    @State private var arrows = 0
+    @State private var isOff = false
+    @State private var isPlain = false
+    @State private var typed = ""
+    @FocusState private var isDrawingFocused: Bool
+    @FocusState private var isGroupFocused: Bool
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(verbatim: "Focusable: arrows \(arrows), drawing \(isDrawingFocused), group \(isGroupFocused)")
+                Button("Before") {}
+                HStack {
+                    Text("Card")
+                    Button("Inside") {}
+                }
+                .padding(8)
+                .focusable()
+                .onKeyPress(.downArrow) { arrows += 1; return .handled }
+                Color.blue.frame(width: 120, height: 40)
+                    .focusable(!isPlain)
+                    .focused($isDrawingFocused)
+                    .accessibilityLabel("Drawing")
+                    .disabled(isOff)
+                Text("Words").focusable()
+                Text("Not this").focusable(false)
+                VStack { Text("Total"); Text("12") }.focusable()
+                VStack { TextField("Field", text: $typed) }.focused($isGroupFocused)
+                Text("Keys only").focusable(interactions: .activate)
+                VStack { Button("Keys around") {} }.onKeyPress(.upArrow) { .handled }
+                Button("Ask") { isDrawingFocused = true }
+                Button("Turn off") { isOff.toggle() }
+                Button("Make plain") { isPlain.toggle() }
+                Color.gray.frame(width: 200, height: 2000)
+            }
+        }
+    }
+}
+
+/// A page that is focusable as a whole, for its keys, and starts in its field.
+private struct TepFocusablePageDemoView: View {
+    @State private var arrows = 0
+    @State private var typed = ""
+    @FocusState private var isFieldFocused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(verbatim: "Page: arrows \(arrows), field \(isFieldFocused)")
+            TextField("Name", text: $typed).focused($isFieldFocused)
+            Button("Go") {}
+            Text("Plain words")
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .focusable()
+        .focusEffectDisabled()
+        .onKeyPress(.rightArrow) { arrows += 1; return .handled }
+        .defaultFocus($isFieldFocused, true)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_focusablepage_session")
+public func tepui_demo_create_winui_focusablepage_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepFocusablePageDemoView() } } ?? 0
+}
+
+@_cdecl("tepui_demo_create_winui_focusable_session")
+public func tepui_demo_create_winui_focusable_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepFocusableDemoView() } } ?? 0
+}
+
 /// Two places with a way out: a card in front of one half, and the other half's own.
 private struct TepCancelDemoView: View {
     @State private var closed = 0
