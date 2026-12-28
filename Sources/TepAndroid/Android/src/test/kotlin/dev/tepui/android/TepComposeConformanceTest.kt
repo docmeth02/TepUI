@@ -4245,6 +4245,46 @@ class TepComposeConformanceTest {
         composeRule.onNodeWithText("Drag me").assertIsDisplayed()
     }
 
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aFixedFontStaysWhenTheTextSizeOfTheSystemChanges() {
+        val store = TepStore()
+        fun text(handle: Int, text: String, more: String) =
+            """{ "op": "create", "handle": $handle, "widget": { "kind": "text", "text": "$text", "fontSize": 20, "accessibilityIdentifier": "$text" $more } },"""
+        store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [
+            { "op": "create", "handle": 1, "widget": { "kind": "vStack" } },
+            ${text(2, "fixed", """, "fontSizeIsFixed": true""")}
+            ${text(3, "grows", "")}
+            ${text(4, "runs", """, "fontSizeIsFixed": true, "textRuns": [{ "text": "runs", "fontSize": 20, "fontSizeIsFixed": true }]""")}
+            ${text(5, "mixed", """, "textRuns": [{ "text": "mixed", "fontSize": 20, "fontSizeIsFixed": true }]""")}
+            { "op": "create", "handle": 6, "widget": { "kind": "image", "materialIcon": "star", "fontSize": 20, "fontSizeIsFixed": true, "accessibilityIdentifier": "icon" } },
+            { "op": "create", "handle": 7, "widget": { "kind": "image", "materialIcon": "star", "fontSize": 20, "accessibilityIdentifier": "growing icon" } },
+            { "op": "setChildren", "handle": 1, "children": [2, 3, 4, 5, 6, 7] },
+            { "op": "setRoot", "handle": 1 } ] }""")
+        var fontScale by mutableStateOf(1f)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) { TepComposeHost(store = store, bridge = RecordingBridge()) }
+        }
+        fun widths() = listOf("fixed", "grows", "runs", "mixed", "icon", "growing icon").map {
+            composeRule.onNodeWithTag(it, useUnmergedTree = true).fetchSemanticsNode().size.width.toFloat()
+        }
+        val before = widths()
+        fontScale = 2f
+        composeRule.waitForIdle()
+        val ratios = widths().zip(before) { now, then -> now / then }
+        // Android makes large text grow less than small text.
+        listOf(false, true, false, false, false, true).zip(ratios) { grows, ratio -> assertTrue("$ratios", if (grows) ratio > 1.5f else ratio in 0.95f..1.05f) }
+
+        fun canvas(run: String, scale: Float) = Density(1f, scale).let { density ->
+            TepCanvasText.layout(
+                androidx.compose.ui.text.TextMeasurer(androidx.compose.ui.text.font.createFontFamilyResolver(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()), density, androidx.compose.ui.unit.LayoutDirection.Ltr),
+                org.json.JSONObject("""{ "runs": [{ "text": "label", "size": 20 $run }] }"""), density,
+            ).size.width.toFloat()
+        }
+        assertEquals(1f, canvas(""", "fixed": true""", 2f) / canvas("", 1f), 0.05f)
+        assertTrue(canvas("", 2f) / canvas("", 1f) > 1.5f)
+    }
+
     /** What "Display size" in the settings does: the window has the pixels that it had. */
     @Test
     fun theAppIsToldOfTheWindowsSizeWhenOnlyTheDensityChanges() {

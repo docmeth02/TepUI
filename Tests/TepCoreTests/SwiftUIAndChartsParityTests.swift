@@ -21,7 +21,7 @@ struct SwiftUIAndChartsParityTests {
 
         #expect(context.commands.count == 4)
         #expect(layered.commands.count == 4)
-        if case .drawText(let text, _, let color, let fontSize, let anchor, let isBold) = context.commands.last {
+        if case .drawText(let text, _, let color, let fontSize, let anchor, let isBold, _) = context.commands.last {
             #expect(text == "B")
             #expect(fontSize == 11)
             #expect(anchor == LayoutPoint(x: 1, y: 1))
@@ -218,7 +218,7 @@ struct SwiftUIAndChartsParityTests {
         context.draw(Text("A"), in: CGRect(x: 1, y: 2, width: 30, height: 40))
         #expect(context.commands[0] == .drawImage(name: "photo", at: LayoutPoint(x: 5, y: 6), anchor: LayoutPoint(x: 0.5, y: 0.5)))
         #expect(context.commands[1] == .drawImage(name: "photo", at: LayoutPoint(x: 1, y: 2), size: LayoutSize(width: 30, height: 40)))
-        if case .drawText(_, let at, _, _, let anchor, _) = context.commands[2] {
+        if case .drawText(_, let at, _, _, let anchor, _, _) = context.commands[2] {
             #expect(at == LayoutPoint(x: 1, y: 2) && anchor == nil)
         } else {
             Issue.record("no text")

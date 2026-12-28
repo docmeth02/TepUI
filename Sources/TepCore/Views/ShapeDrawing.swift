@@ -76,7 +76,7 @@ struct _ShapeDrawing {
 extension CanvasDrawCommand {
     var needsPlace: Bool {
         switch self {
-        case .fill(_, let color), .stroke(_, let color, _, _, _), .drawText(_, _, let color, _, _, _): color.needsPlace
+        case .fill(_, let color), .stroke(_, let color, _, _, _), .drawText(_, _, let color, _, _, _, _): color.needsPlace
         case .paint(_, let paint, _, _): paint.stops.contains(where: \.color.needsPlace)
         case .mesh(let mesh): mesh.colors.contains(where: \.needsPlace)
         case .styledText(let text, _, _): text.runs.contains { $0.color.needsPlace || $0.background?.needsPlace == true }
@@ -91,8 +91,8 @@ extension CanvasDrawCommand {
         case .fill(let path, let color): .fill(path: path, color: color.resolved(tint: tint, scheme, levels: levels))
         case .stroke(let path, let color, let lineWidth, let dash, let ends):
             .stroke(path: path, color: color.resolved(tint: tint, scheme, levels: levels), lineWidth: lineWidth, dash: dash, ends: ends)
-        case .drawText(let text, let at, let color, let fontSize, let anchor, let isBold):
-            .drawText(text: text, at: at, color: color.resolved(tint: tint, scheme, levels: levels), fontSize: fontSize, anchor: anchor, isBold: isBold)
+        case .drawText(let text, let at, let color, let fontSize, let anchor, let isBold, let fixed):
+            .drawText(text: text, at: at, color: color.resolved(tint: tint, scheme, levels: levels), fontSize: fontSize, anchor: anchor, isBold: isBold, fixed: fixed)
         case .paint(let path, var paint, let stroke, let eoFill):
             {
                 for index in paint.stops.indices { paint.stops[index].color = paint.stops[index].color.resolved(tint: tint, scheme, levels: levels) }

@@ -22,6 +22,8 @@ data class TepTextRun(
     val text: String,
     val fontTextStyle: String? = null,
     val fontSizeSp: Float? = null,
+    /** Whether that stays when the person sets up larger text. */
+    val isFixedSize: Boolean = false,
     val fontWeight: String? = null,
     val isItalic: Boolean? = null,
     val isMonospaced: Boolean = false,
@@ -424,10 +426,14 @@ class TepStore {
     /** `dark` or `light` for the sheets whose content asks for it. */
     internal val sheetSchemes = mutableStateMapOf<Long, String>()
 
+    /** The views whose `fontSizeSp` stays when the person sets up larger text. */
+    internal val fixedFonts = mutableStateMapOf<Long, Unit>()
+
     private fun noteFlags(handle: Long, payload: JSONObject) {
         payload.optStringOrNull("preferredColorScheme").let { if (it != null) sheetSchemes[handle] = it else sheetSchemes.remove(handle) }
         val flags = listOf(
             "hidesWindowToolbar" to menuBarHiders, "removesSidebarToggle" to sidebarToggleRemovers, "coversWindow" to windowCovers,
+            "fontSizeIsFixed" to fixedFonts,
         )
         for ((name, views) in flags) {
             if (payload.optBoolean(name)) views[handle] = Unit else views.remove(handle)
@@ -986,6 +992,7 @@ class TepStore {
                 text = run.getString("text"),
                 fontTextStyle = run.optStringOrNull("fontTextStyle"),
                 fontSizeSp = number("fontSize"),
+                isFixedSize = run.optBoolean("fontSizeIsFixed"),
                 fontWeight = run.optStringOrNull("fontWeight"),
                 isItalic = if (run.has("isItalic")) run.getBoolean("isItalic") else null,
                 isMonospaced = run.optBoolean("isMonospaced", false),

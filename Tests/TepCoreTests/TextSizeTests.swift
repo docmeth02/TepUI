@@ -43,6 +43,32 @@ struct TextSizeTests {
         #expect(shows("wide"))
     }
 
+    @Test func onlyTheSizesThatAreFixedStay() throws {
+        let fixed: [Font] = [.system(size: 20), .system(size: 20).bold().monospaced().weight(.light), .custom("A", fixedSize: 20)]
+        let growing: [Font] = [.body, .system(.title), .custom("A", size: 20), .custom("A", size: 20, relativeTo: .title)]
+        #expect(fixed.allSatisfy(\.isFixedSize) && !growing.contains(where: \.isFixedSize))
+
+        let backend = ComposeBackend()
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(VStack {
+            Text("fixed").font(.system(size: 20))
+            Text("growing").font(.custom("A", size: 20))
+            Text("runs \(Text("fixed").font(.system(size: 9))) \(Text("growing").font(.caption))")
+            Canvas { context, _ in
+                context.draw(Text("fixed").font(.system(size: 9)), at: .zero)
+                context.draw(Text("growing").font(.caption).italic(), at: .zero)
+            }
+        })
+        let sent = String(decoding: try backend.drainEncodedBatchJSON(), as: UTF8.self)
+        #expect(sent.components(separatedBy: "\"fontSizeIsFixed\":true").count - 1 == 2, "a view and a run")
+        #expect(sent.components(separatedBy: "\"fixed\":true").count - 1 == 1, "a run in the canvas")
+
+        func height(_ font: Font) -> Double {
+            DefaultMetricEstimator.estimateLabel(title: "Text", hasImage: false, font: font, textScale: 2).height
+        }
+        #expect(height(.system(size: 20)) * 2 == height(.custom("A", size: 20)))
+    }
+
     @Test func eachScaleHasTheNearestSize() {
         #expect([0.5, 0.85, 1, 1.15, 1.3, 1.5, 1.8, 2, 3].map { DynamicTypeSize(textScale: $0) }
             == [.xSmall, .small, .large, .xLarge, .xxxLarge, .accessibility1, .accessibility3, .accessibility4, .accessibility5])

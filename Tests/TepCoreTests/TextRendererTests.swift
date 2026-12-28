@@ -45,7 +45,7 @@ struct TextRendererTests {
     private func texts(_ commands: [CanvasDrawCommand]) -> [String] {
         commands.compactMap {
             switch $0 {
-            case .drawText(let text, _, _, _, _, _): text
+            case .drawText(let text, _, _, _, _, _, _): text
             case .styledText(let text, _, _): text.string
             default: nil
             }
@@ -77,7 +77,7 @@ struct TextRendererTests {
         var resolved = context.resolve(Text(verbatim: "label"))
         resolved.shading = .color(.green)
         context.draw(resolved, at: .zero)
-        guard case .drawText("label", _, let color, 14, _, nil)? = context.commands.last else { Issue.record("no label"); return }
+        guard case .drawText("label", _, let color, 14, _, nil, _)? = context.commands.last else { Issue.record("no label"); return }
         #expect(color == Color.green.value)
         context.draw(Text(verbatim: "one two three"), in: CGRect(x: 1, y: 2, width: 60, height: 100))
         guard case .styledText(let broken, _, _)? = context.commands.last else { Issue.record("no lines"); return }

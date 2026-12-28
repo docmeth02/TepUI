@@ -44,11 +44,11 @@ internal object TepCanvasText {
     }
 
     /** One line in one style, as `drawText` has it. */
-    fun label(text: String, size: Double, isBold: Boolean): JSONObject = JSONObject().put(
-        "runs", JSONArray().put(JSONObject().put("text", text).put("size", size).put("weight", if (isBold) 600 else 400)),
+    fun label(text: String, size: Double, isBold: Boolean, isFixed: Boolean): JSONObject = JSONObject().put(
+        "runs", JSONArray().put(JSONObject().put("text", text).put("size", size).put("fixed", isFixed).put("weight", if (isBold) 600 else 400)),
     )
 
-    fun layout(measurer: TextMeasurer, text: JSONObject, density: Float, color: (JSONObject) -> Color = { Color.Black }): TextLayoutResult {
+    fun layout(measurer: TextMeasurer, text: JSONObject, density: Density, color: (JSONObject) -> Color = { Color.Black }): TextLayoutResult {
         val runs = text.getJSONArray("runs")
         val shown = buildAnnotatedString {
             for (index in 0 until runs.length()) {
@@ -57,7 +57,7 @@ internal object TepCanvasText {
                     TextDecoration.Underline.takeIf { run.optBoolean("isUnderlined") },
                     TextDecoration.LineThrough.takeIf { run.optBoolean("isStruckThrough") },
                 )
-                val size = run.getDouble("size").toFloat()
+                val size = density.tepSp(run.getDouble("size").toFloat(), run.optBoolean("fixed"))
                 withStyle(
                     SpanStyle(
                         color = run.optJSONObject("color")?.let(color) ?: Color.Unspecified,
@@ -76,8 +76,9 @@ internal object TepCanvasText {
                 ) { append(run.getString("text")) }
             }
         }
-        val size = (0 until runs.length()).maxOfOrNull { runs.getJSONObject(it).getDouble("size") }?.toFloat() ?: 14f
-        val width = if (text.has("width")) ceil(text.getDouble("width") * density).toInt().coerceIn(0, 100_000) else null
+        val size = (0 until runs.length()).map(runs::getJSONObject)
+            .maxOfOrNull { density.tepSp(it.getDouble("size").toFloat(), it.optBoolean("fixed")) } ?: 14f
+        val width = if (text.has("width")) ceil(text.getDouble("width") * density.density).toInt().coerceIn(0, 100_000) else null
         return measurer.measure(
             text = shown,
             style = themeStyle.copy(
@@ -110,9 +111,9 @@ internal object TepCanvasText {
     }
 
     fun measure(context: Context, text: String): String {
-        val density = Density(context).density
+        val density = Density(context)
         val result = layout(measurer(context), JSONObject(text), density)
-        fun points(pixels: Float) = (pixels / density).toDouble()
+        fun points(pixels: Float) = (pixels / density.density).toDouble()
         val lines = JSONArray()
         for (line in 0 until result.lineCount) {
             val start = result.getLineStart(line)

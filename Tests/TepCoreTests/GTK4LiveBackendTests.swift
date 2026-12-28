@@ -53,7 +53,7 @@ struct GTK4LiveBackendTests {
         let css = GTK4StyleRenderer.cssRules(for: props, handle: handle)
 
         #expect(css.hasPrefix(".tepui-w-42 { "))
-        #expect(css.contains("font-size: 21pt;"))
+        #expect(css.contains("font-size: 28px;"))
         #expect(css.contains("font-weight: 600;"))
         #expect(css.contains("font-family: monospace;"))
         #expect(css.contains("color: rgba("))
@@ -4384,9 +4384,11 @@ struct GTK4LiveBackendTests {
         #expect(observed.last?.1 == .xxLarge)
 
         var fontProps = WidgetProperties()
-        fontProps.font = .system(size: 15, weight: .medium)
+        fontProps.font = .custom("Inter", size: 15)
         let scaledCSS = GTK4StyleRenderer.cssRules(for: fontProps, handle: WidgetHandle(rawValue: 1), kind: .text, textZoomScale: backend.textZoomScale)
         #expect(scaledCSS.contains("font-size: 13.5pt;"))
+        fontProps.font = .system(size: 15)
+        #expect(GTK4StyleRenderer.cssRules(for: fontProps, handle: WidgetHandle(rawValue: 1), kind: .text, textZoomScale: 1.2).contains("font-size: 15px;"))
 
         // Ctrl+- zooms out; Ctrl+0 resets to 1.0 (.large).
         #expect(backend.handleWindowZoomKeyPress(keyval: 0x002d, state: 0x4) == true)

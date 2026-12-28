@@ -32,6 +32,8 @@ public struct WinUIInsetsPayload: Codable, Equatable, Sendable {
 public struct WinUITextRunPayload: Codable, Equatable, Sendable {
     public let text: String
     public let fontSize: Double?
+    /// True if that stays when the person sets up larger text.
+    public let fontSizeIsFixed: Bool?
     public let fluentFontWeight: String?
     public let isItalic: Bool?
     public let isMonospaced: Bool?
@@ -52,6 +54,7 @@ public struct WinUITextRunPayload: Codable, Equatable, Sendable {
 
     public init(_ run: TextRun) {
         text = run.text
+        fontSizeIsFixed = run.isFixedSize
         fontSize = run.pointSize.map {
             WinUI3StyleRenderer.fluentFontSize(for: Font(style: run.textStyle, pointSize: $0))
         }
@@ -238,6 +241,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let scrollAlignmentX: Double?
     public let scrollAlignmentY: Double?
     public let fontSize: Double?
+    /// True if that stays when the person sets up larger text.
+    public let fontSizeIsFixed: Bool?
     public let fluentFontWeight: String?
     public let fluentFontFamily: String?
     public let isMonospacedDigit: Bool?
@@ -445,6 +450,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         } else {
             self.scrollAxes = nil
         }
+        self.fontSizeIsFixed = p.font?.isFixedSize == true ? true : nil
         self.fontSize = p.font.map { WinUI3StyleRenderer.fluentFontSize(for: $0) }
         if p.isBold == true {
             self.fluentFontWeight = "Bold"
@@ -585,7 +591,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
 
     private static func colors(of command: CanvasDrawCommand) -> [ColorValue] {
         switch command {
-        case .fill(_, let color), .stroke(_, let color, _, _, _), .drawText(_, _, let color, _, _, _): [color]
+        case .fill(_, let color), .stroke(_, let color, _, _, _), .drawText(_, _, let color, _, _, _, _): [color]
         case .fillLinearGradient(_, let stops, _, _), .fillRadialGradient(_, let stops, _, _, _): stops.map(\.color)
         case .paint(_, let paint, _, _): paint.stops.map(\.color)
         case .layer(let layer): (layer.effects ?? []).compactMap(\.color)

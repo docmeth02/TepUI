@@ -74,7 +74,8 @@ extension GTK4AdwaitaBackend {
 
     /// More than its own size where the desktop is set to large text. The text styles are about the desktop's.
     public func shownSize(of font: Font) -> Double {
-        font.pointSize * textZoomScale * (font.style == nil && isLiveDisplayActive ? tepui_canvas_text_resolution() / 96 : 1)
+        if font.isFixedSize { return font.pointSize }
+        return font.pointSize * textZoomScale * (font.style == nil && isLiveDisplayActive ? tepui_canvas_text_resolution() / 96 : 1)
     }
 
     func draw(_ text: CanvasText, at point: LayoutPoint, anchor: LayoutPoint, cr: OpaquePointer, widget: UnsafeMutablePointer<GtkWidget>?) {

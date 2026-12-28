@@ -144,7 +144,10 @@ public enum GTK4StyleRenderer {
                     declarations.append("font-weight: \(cssFontWeight(font.fontWeight));")
                 }
             } else {
-                declarations.append(String(format: "font-size: %gpt;", typographicPoints(font.pointSize * textZoomScale)))
+                // Pixels don't grow with the desktop's setting for large text.
+                declarations.append(font.isFixedSize
+                    ? String(format: "font-size: %gpx;", font.pointSize)
+                    : String(format: "font-size: %gpt;", typographicPoints(font.pointSize * textZoomScale)))
                 declarations.append("font-weight: \(cssFontWeight(font.fontWeight));")
             }
             if let width = font.fontWidth { declarations.append("font-stretch: \(stretch(width));") }
@@ -7055,6 +7058,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
     }
 
+    /// Its size in Pango's points, which grow with the desktop's setting for large text.
+    private func pangoSize(of run: TextRun) -> Double {
+        GTK4StyleRenderer.typographicPoints((run.pointSize ?? 0) * (run.isFixedSize == true ? 96 / tepui_canvas_text_resolution() : textZoomScale))
+    }
+
     /// The styles of a text that is edited.
     private func style(_ view: UnsafeMutablePointer<GtkWidget>, with runs: [TextRun]) {
         var start: Int32 = 0
@@ -7067,7 +7075,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             let hasColor = run.foregroundColor != nil || run.link != nil
             let (background, backgroundAlpha) = run.backgroundColor.map { pangoColor($0, role: .background, in: view) } ?? (nil, 1)
             tepui_text_view_add_style(
-                view, start, end, Double(own?.0 ?? 0) / 100, own == nil ? GTK4StyleRenderer.typographicPoints((run.pointSize ?? 0) * textZoomScale) : 0,
+                view, start, end, Double(own?.0 ?? 0) / 100, own == nil ? pangoSize(of: run) : 0,
                 run.weight.map { Int32(GTK4StyleRenderer.cssFontWeight($0)) ?? 0 } ?? Int32(own?.1 ?? 0),
                 run.isItalic.map { $0 ? 1 : 0 } ?? -1, run.isMonospaced == true ? 1 : 0, run.isUnderlined == true || run.link != nil ? 1 : 0,
                 run.isStruckThrough == true ? 1 : 0, hasColor ? color : nil, alpha, background, backgroundAlpha, run.tracking ?? 0, run.baselineOffset ?? 0)
@@ -7082,8 +7090,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 let (size, weight) = Self.sizeAndWeight(of: style)
                 if size != 100 { attributes.append("size='\(size)%'") }
                 if run.weight == nil { attributes.append("weight='\(weight)'") }
-            } else if let size = run.pointSize {
-                attributes.append("size='\(points(GTK4StyleRenderer.typographicPoints(size * textZoomScale)))'")
+            } else if run.pointSize != nil {
+                attributes.append("size='\(points(pangoSize(of: run)))'")
             }
             if let weight = run.weight { attributes.append("weight='\(GTK4StyleRenderer.cssFontWeight(weight))'") }
             if let isItalic = run.isItalic { attributes.append("style='\(isItalic ? "italic" : "normal")'") }
@@ -7116,7 +7124,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         for run in runs {
             let end = start + Int32(run.text.utf8.count)
             defer { start = end }
-            let size = run.pointSize.map { $0 * textZoomScale } ?? 0
+            let size = run.pointSize.map { $0 * (run.isFixedSize == true ? 1 : textZoomScale) } ?? 0
             var color: [Double]?
             if let own = run.foregroundColor {
                 let (hex, alpha) = pangoColor(own, role: .foreground, in: ptr)
@@ -8535,7 +8543,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     cr, Int32(mesh.columns), Int32(mesh.rows), Int32(mesh.cornersInRow), Int32(mesh.cornersInColumn), mesh.corners,
                     mixes.map { Int32($0.from) }, mixes.map(\.part), colors.flatMap { [$0.0, $0.1, $0.2, $0.3] }
                 )
-            case .drawText(let text, let pt, let color, let fontSize, let anchor, let isBold):
+            case .drawText(let text, let pt, let color, let fontSize, let anchor, let isBold, _):
                 let label = CanvasText(runs: [.init(text: text, size: fontSize, weight: isBold == true ? 600 : 400, color: color)])
                 draw(label, at: pt, anchor: anchor ?? LayoutPoint(x: 0, y: 0), cr: cr, widget: widgetPtr)
             case .styledText(let text, let pt, let anchor):

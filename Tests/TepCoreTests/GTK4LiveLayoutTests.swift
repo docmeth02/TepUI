@@ -607,6 +607,33 @@ extension GTK4LiveBackendTests {
         }
     }
 
+    @Test("A font of a fixed size stays when the text gets larger")
+    func liveFixedFonts() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(VStack {
+            Text(verbatim: "Size").font(.system(size: 40))
+            Text("\(Text(verbatim: "Size").font(.system(size: 40)))")
+            Text(verbatim: "Size").font(.custom("Sans", size: 40))
+        })
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 400, height: 500) {
+            @MainActor func heights() -> [Double] {
+                backend.liveWidgets.filter { $0.value.kind == .text }.keys.sorted { $0.rawValue < $1.rawValue }.map { backend.liveSize(of: $0).height }
+            }
+            let before = heights()
+            backend.setTextZoomScale(2)
+            for _ in 0..<100 where heights()[2] < before[2] * 1.8 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            let after = heights()
+            guard before.count == 3, after.count == 3 else { Issue.record("\(before) \(after)"); return }
+            #expect(abs(after[0] - before[0]) <= 1 && abs(after[1] - before[1]) <= 1 && after[2] > before[2] * 1.8, "\(before), \(after)")
+        }
+    }
+
     @Test("Suggestions are over the page, and the field keeps the focus")
     func liveTextSuggestions() async throws {
         struct Page: View {

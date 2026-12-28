@@ -133,6 +133,8 @@ public struct TextRun: Equatable, Hashable, Sendable {
     public var text: String
     public var textStyle: Font.TextStyle?
     public var pointSize: Double?
+    /// Whether that stays when the person sets up larger text.
+    package var isFixedSize: Bool?
     public var weight: Font.Weight?
     public var isItalic: Bool?
     public var isMonospaced: Bool?
@@ -155,6 +157,7 @@ public struct TextRun: Equatable, Hashable, Sendable {
         text = piece.text
         textStyle = style.font?.style
         pointSize = style.font?.pointSize
+        isFixedSize = style.font?.isFixedSize == true ? true : nil
         let own = style.font.flatMap { $0.fontWeight == .regular ? nil : $0.fontWeight }
         weight = style.weight ?? style.isBold.map { $0 ? .bold : .regular } ?? own
         isItalic = style.isItalic ?? (style.font?.isItalic == true ? true : nil)

@@ -363,6 +363,8 @@ public struct Font: Equatable, Hashable, Sendable {
     public var design: Design
     public var isItalic: Bool
     package var fontWidth: Width?
+    /// Whether it stays as large when the person sets up larger text: of `system(size:)` and `custom(_:fixedSize:)`.
+    package var isFixedSize = false
     /// Digits of equal width. Views show it as their own `isMonospacedDigit`.
     var hasMonospacedDigits = false
 
@@ -393,7 +395,9 @@ public struct Font: Equatable, Hashable, Sendable {
     public static let caption2 = Font(style: .caption2, pointSize: 10, weight: .regular)
 
     public static func system(size: CGFloat, weight: Weight = .regular, design: Design = .default) -> Font {
-        Font(style: nil, pointSize: Double(size), weight: weight, design: design)
+        var font = Font(style: nil, pointSize: Double(size), weight: weight, design: design)
+        font.isFixedSize = true
+        return font
     }
 
     public static func system(_ style: TextStyle, design: Design = .default, weight: Weight? = nil) -> Font {

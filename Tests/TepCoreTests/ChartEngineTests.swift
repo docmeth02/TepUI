@@ -23,7 +23,7 @@ struct ChartEngineTests {
         var configuration = TepChartConfiguration(), context = TepCore.GraphicsContext()
         edit(&configuration)
         TepChartRenderer.render(entries: entries, configuration: configuration, into: &context, size: size)
-        return context.commands.compactMap { if case .drawText(let text, _, _, _, _, _) = $0 { text } else { nil } }
+        return context.commands.compactMap { if case .drawText(let text, _, _, _, _, _, _) = $0 { text } else { nil } }
     }
 
     @Test("Bars of one place are stacked, up and down")
@@ -159,7 +159,7 @@ struct ChartEngineTests {
         entry.annotation = TepChartAnnotation(lines: [_DrawnText("ten")], place: .above, spacing: 3)
         var context = TepCore.GraphicsContext()
         TepChartRenderer.render(entries: [entry], into: &context, size: size)
-        let place = context.commands.compactMap { if case .drawText("ten", let place, _, _, _, _) = $0 { place } else { nil } }.first
+        let place = context.commands.compactMap { if case .drawText("ten", let place, _, _, _, _, _) = $0 { place } else { nil } }.first
         let rect = try #require(layout([entry]).rect(ofBar: 0, entry, gap: 1))
         #expect(try #require(place).y <= rect.minY)
     }
@@ -219,7 +219,7 @@ struct ChartEngineTests {
         func drawn(_ part: TepChartPart) -> (texts: [String], shapes: Int) {
             var context = TepCore.GraphicsContext()
             TepChartRenderer.draw(part, of: layout, entries: entries, configuration: configuration, size: size, into: &context)
-            let texts: [String] = context.commands.compactMap { if case .drawText(let text, _, _, _, _, _) = $0 { text } else { nil } }
+            let texts: [String] = context.commands.compactMap { if case .drawText(let text, _, _, _, _, _, _) = $0 { text } else { nil } }
             return (texts, context.commands.count { if case .fill = $0 { true } else { false } })
         }
         let fixed = drawn(.fixed)
