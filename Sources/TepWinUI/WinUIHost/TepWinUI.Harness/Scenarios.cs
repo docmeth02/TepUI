@@ -2393,6 +2393,33 @@ public static class Scenarios
                 "styles.picker-segmented-overflow: with room again every option should return, the selection unchanged");
         }
 
+        // styles.picker-segmented-picture: a symbol for an option that is only that, called by its name.
+        TepSelectorBar? PickerNamed(string name) => ctx.TepElements().OfType<TepSelectorBar>()
+            .FirstOrDefault(p => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(p.Bar) == name);
+        static string Shown(SelectorBarItem item) => item.Icon is FontIcon icon
+            ? $"[{icon.Glyph}]{FrameworkElementAutomationPeer.CreatePeerForElement(item)?.GetName()}" : item.Text;
+        if (PickerNamed("Layout") is { } layout && PickerNamed("Mixed") is { } mixed)
+        {
+            var (table, liked) = (layout.Bar.Items.Select(Shown).ToList(), mixed.Bar.Items.Select(Shown).ToList());
+            ctx.Expect(table.Count == 2 && table[0].EndsWith("]Table") && table[1].EndsWith("]Lines"),
+                $"styles.picker-segmented-picture: both symbols should fit in 70 points and be called Table and Lines ({string.Join(", ", table)})");
+            var widths = layout.Bar.Items.Select(i => i.ActualWidth).ToList();
+            ctx.Expect(widths.All(w => Math.Abs(w - 40) <= 1), $"styles.picker-segmented-picture: a symbol's segment is taken to be 40 wide (was {string.Join(", ", widths)})");
+            ctx.Expect(liked is ["All", var star, "Odd"] && star.EndsWith("]Liked"),
+                $"styles.picker-segmented-picture: a text, a symbol, and the name of an unknown symbol ({string.Join(", ", liked)})");
+            layout.Bar.SelectedItem = layout.Bar.Items[1];
+            await ctx.ExpectSoonAsync("Lines 0", "styles.picker-segmented-picture: choosing the second should update the selection");
+            await Task.Delay(300);
+            ctx.Expect(mixed.Bar.Items.Count == 3 && Shown(mixed.Bar.Items[1]) != liked[1], "styles.picker-segmented-picture: another symbol of the same name should be shown");
+            mixed.MaxWidth = 100;
+            await Task.Delay(300);
+            ctx.Expect((mixed.More.Flyout as MenuFlyout)?.Items.OfType<MenuFlyoutItem>().Any(i => i.Text == "Liked" && i.Icon is FontIcon) == true,
+                "styles.picker-segmented-picture: under More it should have its symbol and its name");
+            mixed.MaxWidth = double.PositiveInfinity;
+            await Task.Delay(300);
+        }
+        else ctx.Expect(false, "styles.picker-segmented-picture: two pickers with symbols expected");
+
         // styles.picker-inline: radio buttons under the label.
         var radios = ctx.Find<RadioButtons>(_ => true);
         var shownRadios = radios is null ? new List<string>() : Descendants(radios).OfType<RadioButton>().Where(r => r.ActualHeight > 0).Select(r => r.Content?.ToString() ?? "").ToList();

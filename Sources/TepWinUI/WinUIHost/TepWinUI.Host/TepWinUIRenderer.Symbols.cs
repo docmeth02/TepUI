@@ -42,7 +42,7 @@ public sealed partial class TepWinUIRenderer
             ? (fluentIcon[0] == 'f' ? FluentFilled : FluentRegular, fluentIcon[2..])
             : (SegoeIcons, string.IsNullOrEmpty(segoeGlyph) ? "\uE946" : segoeGlyph);
 
-    private static FontIcon SymbolIcon(string? fluentIcon, string? segoeGlyph)
+    internal static FontIcon SymbolIcon(string? fluentIcon, string? segoeGlyph)
     {
         var icon = new FontIcon();
         SetSymbol(icon, fluentIcon, segoeGlyph);

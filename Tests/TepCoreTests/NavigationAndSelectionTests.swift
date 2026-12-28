@@ -1,4 +1,5 @@
 import TepCore
+import TepWinUI
 import Testing
 
 @Suite("Interactive Navigation, TabView & @ViewBuilder Picker")
@@ -312,6 +313,20 @@ struct NavigationAndSelectionTests {
         let texts = MockBackend()
         Reconciler(backend: texts).mount(Picker("Plain", selection: choice) { Text("One").tag(1) })
         #expect(try #require(texts.findFirst(kind: .picker)).descriptor.properties.tabIcons == nil)
+    }
+
+    @Test("Windows gets a picture for a known symbol only, so that another shows its name")
+    func pickerOfPicturesOnWindows() throws {
+        let backend = MockBackend()
+        Reconciler(backend: backend).mount(Picker("Layout", selection: .constant(0)) {
+            Image(systemName: "tablecells").tag(0)
+            Image(systemName: "no.such.symbol").tag(1)
+            Image(systemName: "questionmark.circle").tag(2)
+            Text("Text").tag(3)
+        })
+        let sent = WinUIWidgetPayload(descriptor: try #require(backend.findFirst(kind: .picker)).descriptor)
+        #expect(sent.tabGlyphs?.map(\.isEmpty) == [false, true, false, true])
+        #expect(sent.tabFluentIcons?.map(\.isEmpty) == [false, true, false, true])
     }
 
     @Test("A Picker offers the options in its sections, in order")
