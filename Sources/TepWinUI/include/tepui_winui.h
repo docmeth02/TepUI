@@ -38,7 +38,8 @@ void tepui_winui_set_text_measurer(void (*measurer)(const char *text_json));
 void tepui_winui_answer_text(const char *layout_json);
 
 /// Tells every session, also those created later, what the person has set up to use the PC more
-/// easily: 1 a screen reader, 2 reduced motion, 4 more contrast, 8 bold text, 16 inverted colors.
+/// easily: 1 a screen reader, 2 reduced motion, 4 more contrast, 8 bold text, 16 inverted colors,
+/// and 256 times the text size in percent, unless it is 100.
 /// Wakes the host to drain the sessions.
 void tepui_winui_set_accessibility(int32_t settings);
 

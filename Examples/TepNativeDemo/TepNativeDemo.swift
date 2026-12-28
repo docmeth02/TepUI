@@ -1505,6 +1505,8 @@ public struct TepAccessibilityDemoView: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var reads
     @Environment(\.accessibilityReduceMotion) private var isCalm
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.dynamicTypeSize) private var textSize
+    @ScaledMetric private var gap: CGFloat = 10
 
     public init() {}
 
@@ -1512,6 +1514,7 @@ public struct TepAccessibilityDemoView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(verbatim: "Set up: \(reads) \(isCalm) \(contrast == .increased), at first \(isCalmAtFirst ?? false)")
                 .onAppear { isCalmAtFirst = isCalm }
+            Text(verbatim: "Text: \(textSize), gap \(Int(gap.rounded()))")
             Text("Volume")
                 .accessibilityValue("\(volume) percent")
             Button("Louder") { volume += 10 }
