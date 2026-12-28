@@ -1662,6 +1662,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
             let menuPtrs: [UnsafeMutablePointer<GtkWidget>?] = parts.menus.map { nativePointers[$0] }
             menuPtrs.forEach(tepui_menu_button_open_to_the_side)
             let contentPtrs: [UnsafeMutablePointer<GtkWidget>?] = parts.content.map { nativePointers[$0] }
+            for case (let content, let pointer?) in zip(parts.content, contentPtrs) where expandsVertically(content) {
+                gtk_widget_set_vexpand(pointer, 1)
+            }
             menuPtrs.withUnsafeBufferPointer { buf in
                 tepui_box_clear_and_append(tepui_menu_button_get_box(button), buf.baseAddress, Int32(buf.count))
             }

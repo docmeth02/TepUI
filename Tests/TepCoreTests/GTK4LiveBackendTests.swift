@@ -3427,6 +3427,40 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("GTK4: a split view with a least size fills the window beside its menus, also with something behind it")
+    func splitViewWithBackground() async throws {
+        struct Page: View {
+            @State private var asks = false
+            var body: some View {
+                NavigationSplitView { List { Text("side") } } detail: {
+                    VStack(spacing: 0) { List { Text("row") }; Text("end") }
+                }
+                .frame(minWidth: 300, minHeight: 200)
+                .alert("Sure?", isPresented: $asks) { Button("OK") {} }
+                .background { Color.clear }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(_CommandMenuHost(menus: [CommandMenuDescriptor(title: "File", items: [], content: AnyView(Button("New") {}))], content: AnyView(Page())))
+        func label(_ text: String, in node: ViewNode?) -> WidgetHandle? {
+            guard let node else { return nil }
+            if node.lastDescriptor?.properties.text == text { return node.widgetHandle }
+            return node.children.lazy.compactMap { label(text, in: $0) }.first
+        }
+        await backend.withLiveTestWindow(width: 800, height: 600) {
+            for _ in 0..<20 {
+                reconciler.flushIfNeeded()
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+            let end = label("end", in: reconciler.rootNode).map(backend.livePlace)
+            #expect((end?.maxY ?? 0) > 560, "\(String(describing: end))")
+        }
+    }
+
     @Test("GTK4: a list with a border shows which row is selected")
     func borderedSelection() async throws {
         struct Rows: View {
