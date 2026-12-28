@@ -663,9 +663,9 @@ struct WindowAndSplitViewShimTests {
         #expect(TepWinUISessionRegistry.shared.popWindowCommandJSON()?.contains("\"clipboardText\":\"\"") == true)
 
         // What the app announces goes to screen readers in order, if there is something to say.
-        AccessibilityNotification.Announcement("Saved").post()
-        AccessibilityNotification.Announcement("").post()
-        AccessibilityNotification.LayoutChanged().post()
+        UIAccessibility.post(notification: .announcement, argument: "Saved")
+        UIAccessibility.post(notification: .announcement, argument: "")
+        UIAccessibility.post(notification: .layoutChanged, argument: nil)
         UIAccessibility.post(notification: .screenChanged, argument: "Title")
         UIAccessibility.post(notification: .announcement, argument: "Second")
         #expect(TepWinUISessionRegistry.shared.popWindowCommandJSON()?.contains("\"announcement\":\"Saved\"") == true)
