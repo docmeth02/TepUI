@@ -47,6 +47,7 @@ import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.getAlignmentLinePosition
@@ -1589,6 +1590,7 @@ class TepComposeConformanceTest {
             """{ "op": "setChildren", "handle": 1, "children": [2] }""",
             """{ "op": "setRoot", "handle": 1 }""",
         )
+        val start = composeRule.onNodeWithTag("area").getUnclippedBoundsInRoot().top
         composeRule.onNodeWithTag("area").performTouchInput {
             down(Offset(50f, 150f))
             advanceEventTime(milliseconds)
@@ -1596,7 +1598,7 @@ class TepComposeConformanceTest {
             up()
         }
         composeRule.waitForIdle()
-        return bridge.drags.map { it.first }.distinct() to composeRule.onNodeWithTag("below").getUnclippedBoundsInRoot().top.value
+        return bridge.drags.map { it.first }.distinct() to (composeRule.onNodeWithTag("below").getUnclippedBoundsInRoot().top - start).value
     }
 
     @Test
@@ -1782,7 +1784,8 @@ class TepComposeConformanceTest {
         )
         composeRule.onNodeWithTag("area").performTouchInput { swipe(Offset(20f, 150f), Offset(20f, 100f), 300) }
         composeRule.waitForIdle()
-        return composeRule.onNodeWithText("row 12", useUnmergedTree = true).getUnclippedBoundsInRoot().top.value
+        fun top(node: androidx.compose.ui.test.SemanticsNodeInteraction) = node.getUnclippedBoundsInRoot().top.value
+        return top(composeRule.onNodeWithText("row 12", useUnmergedTree = true)) - top(composeRule.onNodeWithTag("area"))
     }
 
     @Test
@@ -2538,6 +2541,32 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun aTableRowIsOpenedByATapWhereTheAppSaysWhatThatDoes() {
+        fun row(first: Int, action: String) = arrayOf(
+            """{ "op": "create", "handle": $first, "widget": { "kind": "tableRow" } }""",
+            """{ "op": "create", "handle": ${first + 1}, "widget": { "kind": "contextMenu" $action } }""",
+            """{ "op": "create", "handle": ${first + 2}, "widget": { "kind": "text", "text": "Row $first" } }""",
+            """{ "op": "setChildren", "handle": ${first + 1}, "children": [${first + 2}] }""",
+            """{ "op": "setChildren", "handle": $first, "children": [${first + 1}] }""",
+        )
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "table", "columnTitles": ["Name"], "totalRowCount": 2, "visibleRowEnd": 2 } }""",
+            *row(10, """, "gestureKind": "tap", "doubleValue": 1"""),
+            *row(20, ""),
+            """{ "op": "setChildren", "handle": 1, "children": [10, 20] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        composeRule.onNodeWithText("Row 10").performTouchInput { click() }
+        composeRule.waitForIdle()
+        assertEquals(listOf(11L), bridge.clicks)
+        fun selected() = bridge.textChanges.filter { it.second.startsWith("select:") }
+        assertEquals(emptyList<Pair<Long, String>>(), selected())
+        composeRule.onNodeWithText("Row 20").performTouchInput { click() }
+        composeRule.waitForIdle()
+        assertEquals(listOf(1L to "select:1"), selected())
+    }
+
+    @Test
     fun aDisabledFieldLosesTheFocusForGood() {
         // Without touch, as here, Android gives the focus to the first view when none has it. The device test sees to that.
         fun changes(bridge: RecordingBridge) = bridge.focusChanges.filter { it.first == 3L }
@@ -2592,6 +2621,26 @@ class TepComposeConformanceTest {
         assertEquals(listOf(3L), taken())
         tap("Scrolls")
         assertEquals(listOf(3L, 6L), taken())
+    }
+
+    @Test
+    fun aWindowKeepsTheFrameOfItsView() {
+        val corner = """"frameHorizontalAlignment": "leading", "frameVerticalAlignment": "top""""
+        val (store, _) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "group", "width": 200, "height": 100, $corner } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Inside" } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        val window = composeRule.onRoot().getUnclippedBoundsInRoot()
+        fun check(left: Float) = composeRule.onNodeWithText("Inside").getUnclippedBoundsInRoot().let {
+            assertEquals(left, it.left.value, 1f)
+            assertEquals("the frame is in the middle", (window.bottom.value - 100) / 2, it.top.value, 1f)
+        }
+        check((window.right.value - 200) / 2)
+        store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ { "op": "update", "handle": 1, "widget": { "kind": "group", "height": 100, $corner } } ] }""")
+        composeRule.waitForIdle()
+        check(0f)
     }
 
     @Test
@@ -2763,7 +2812,7 @@ class TepComposeConformanceTest {
             """{ "op": "create", "handle": 1, "widget": { "kind": "scrollView", "height": 200, "width": 200 } }""",
             """{ "op": "create", "handle": 2, "widget": { "kind": "vStack", "spacing": 0 } }""",
             """{ "op": "create", "handle": 3, "widget": { "kind": "group", "gestureKind": "drag", "doubleValue": 0 } }""",
-            """{ "op": "create", "handle": 4, "widget": { "kind": "text", "text": "Target", "width": 200, "height": 900 } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "text", "text": "Target", "width": 200, "height": 900, "frameVerticalAlignment": "top" } }""",
             """{ "op": "setChildren", "handle": 3, "children": [4] }""",
             """{ "op": "setChildren", "handle": 2, "children": [3] }""",
             """{ "op": "setChildren", "handle": 1, "children": [2] }""",
@@ -4620,7 +4669,13 @@ class TepComposeConformanceTest {
     }
 
     private fun swipeRow(from: Float, to: Float, row: String = "Row") {
-        composeRule.onNodeWithText(row).performTouchInput { swipe(Offset(from, centerY), Offset(to, centerY), 600) }
+        // The rows are 300 wide in the middle of the window. A row's text may have left it.
+        val text = composeRule.onNodeWithText(row).fetchSemanticsNode()
+        val y = text.positionInRoot.y + text.size.height / 2
+        composeRule.onRoot().performTouchInput {
+            val left = (width - 300) / 2
+            swipe(Offset(left + from, y), Offset(left + to, y), 600)
+        }
         composeRule.waitForIdle()
     }
 

@@ -14,7 +14,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 
 | | ✅ works | 🟡 shown | untested |
 | --- | ---: | ---: | ---: |
-| Shared logic | 122 | 5 | 38 |
+| Shared logic | 123 | 4 | 38 |
 | Linux | 102 | 40 | 23 |
 | Windows | 102 | 30 | 33 |
 | Android | 146 | 12 | 7 |
@@ -34,7 +34,6 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `ScrollView` | all | .defaultScrollAnchor doesn't move content that is shorter than the view (strata-7vc) |
 | `Table` | Windows | .tableStyle and .alternatingRowBackgrounds change nothing (strata-roi.9) |
 | `Tab / TabSection` | all | people can't reorder or hide tabs themselves |
-| `ShareLink` | Linux | does nothing (strata-as2) |
 | `Text` | Windows | parts of a text all look the same, and links in it can't be pressed (strata-akh.23) |
 | `TextEditor` | Windows | an editor doesn't show attributes, nor what the find bar finds (strata-rzy9) |
 | `MeshGradient` | Windows | the colors are cells of one color (strata-9r6d.39) |
@@ -230,7 +229,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `.contextMenu` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Menu` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
 | `.fileImporter / .fileExporter` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `ShareLink` | 🟡 shown | untested (gap) | ✅ works | ✅ works |
+| `ShareLink` | ✅ works | untested | ✅ works | ✅ works |
 | `@Environment(\.dismiss)` | ✅ works | ✅ works | ✅ works | ✅ works |
 
 ### Controls & Inputs

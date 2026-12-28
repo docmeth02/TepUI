@@ -286,6 +286,31 @@ jobs:
           }
           & Tools/winui-projections/generate-winrt.ps1 -WindowsAppSDKPath $sdkPkg -DryRun
 
+  windows-package:
+    name: Windows installer of a new app
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install official Swift 6.4.2 Windows toolchain
+        uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f
+        with:
+          swift-version: "swift-6.4.2-release"
+          swift-build: "6.4.2-RELEASE"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Package it, install it, open it, and remove it
+        shell: pwsh
+        run: Tests/WindowsPackages/test.ps1 C:\t
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-package
+          path: C:\t\installed.png
+          retention-days: 1
+          if-no-files-found: ignore
+
   android-compose:
     name: Android Compose & NDK JNI (Gradle + JUnit)
     runs-on: ubuntu-24.04

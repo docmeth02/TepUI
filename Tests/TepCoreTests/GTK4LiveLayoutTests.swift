@@ -635,6 +635,44 @@ extension GTK4LiveBackendTests {
         }
     }
 
+    @Test("In a stack that is too low, a text of several lines gives up lines, and gets them back")
+    func liveTextGivesLines() async throws {
+        final class Room: TepCore.ObservableObject { @TepCore.Published var height = 70.0 }
+        struct Tight: View {
+            @TepCore.ObservedObject var room: Room
+            var body: some View {
+                VStack(spacing: 4) {
+                    Text("Many lines that give way first, since a text of several lines can do with fewer of them and still be read")
+                    Text("Last line")
+                }.frame(width: 150, height: room.height)
+            }
+        }
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let room = Room()
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Tight(room: room))
+        await backend.withLiveTestWindow(width: 300, height: 260) {
+            @MainActor func heights(in height: Double) async -> (many: Double, last: Double, isCut: Bool) {
+                room.height = height
+                for _ in 0..<12 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+                func text(_ start: String) -> WidgetHandle { backend.liveWidgets.first { $0.value.properties.text?.hasPrefix(start) == true }!.key }
+                let many = backend.livePlace(of: text("Many")), last = backend.livePlace(of: text("Last"))
+                #expect(last.minY >= many.maxY)
+                return (many.height, last.height, tepui_label_is_cut(backend.liveNativePointer(for: text("Many"))) != 0)
+            }
+            let tight = await heights(in: 70), least = await heights(in: 20), roomy = await heights(in: 200)
+            #expect(tight.isCut && tight.many + 4 + tight.last <= 70 && tight.many >= 2 * tight.last, "\(tight)")
+            #expect(least.isCut && least.many == least.last && least.last == tight.last, "\(least)")
+            #expect(!roomy.isCut && roomy.many >= 4 * roomy.last, "\(roomy)")
+            #expect(await heights(in: 70) == tight)
+        }
+    }
+
     @Test("A font of a fixed size stays when the text gets larger")
     func liveFixedFonts() async throws {
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)

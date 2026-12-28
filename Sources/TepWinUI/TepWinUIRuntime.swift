@@ -144,6 +144,8 @@ public final class TepWinUISessionRegistry {
     private var isTerminating = false
     private var pendingWindowCommands: [AuxiliaryWindowCommand] = []
     private var hostCommandsEnabled: Bool = false
+    /// Where Windows reports no share window, a ShareLink stays the menu that needs none.
+    var hasShareWindow = false
     private var previews: Set<UInt64> = []
 
     init() {}
@@ -288,7 +290,7 @@ public final class TepWinUISessionRegistry {
             }
             env.fileDialogHandler = fileDialogs
         }
-        if env.shareHandler == nil { env.shareHandler = SystemShareHandler(registry: self, sessionID: id) }
+        if hasShareWindow, env.shareHandler == nil { env.shareHandler = SystemShareHandler(registry: self, sessionID: id) }
         // What a document asks for as it is mounted waits for the host, as its window does.
         let hostWindow = TepHostWindow(
             setTitle: { [weak self] in self?.enqueueWindowCommand("title", sessionID: id, title: $0) },
@@ -857,6 +859,12 @@ public func tepui_winui_enable_multi_window() {
         TepWinUISessionRegistry.shared.installMultiWindowHooks()
         TepWinUISessionRegistry.shared.installApplicationHooks()
     }
+}
+
+/// The host has the system's share window. Before the first session is made, as each takes it over then.
+@_cdecl("tepui_winui_enable_sharing")
+public func tepui_winui_enable_sharing() {
+    _ = TepUIThread.withUIThread { TepWinUISessionRegistry.shared.hasShareWindow = true }
 }
 
 @_cdecl("tepui_winui_pop_window_command")

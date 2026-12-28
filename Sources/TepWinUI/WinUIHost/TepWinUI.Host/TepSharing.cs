@@ -10,13 +10,15 @@ internal static class TepSharing
     /// <summary>Opens the window. A test takes the place of the system's, which no program can look into.</summary>
     internal static Action<nint> Open { get; set; } = window => DataTransferManagerInterop.ShowShareUIForWindow(window);
 
+    /// <summary>Whether this Windows reports a share window.</summary>
+    public static bool IsSupported => DataTransferManager.IsSupported();
+
     // What each window offers: Windows asks for it a moment after its own window opens, and again if that is opened anew.
     private static readonly Dictionary<nint, SharedContent> Offers = [];
 
     public static void Share(nint window, IReadOnlyList<string> items)
     {
-        // Some editions, such as Windows Server, have no share window.
-        if (window == 0 || SharedContent.From(items) is not { } content || !DataTransferManager.IsSupported()) return;
+        if (window == 0 || SharedContent.From(items) is not { } content || !IsSupported) return;
         if (!Offers.ContainsKey(window))
         {
             DataTransferManagerInterop.GetForWindow(window).DataRequested += async (_, args) =>

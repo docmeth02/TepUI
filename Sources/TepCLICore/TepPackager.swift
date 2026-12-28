@@ -948,14 +948,19 @@ public enum TepPackagePlanner {
             let finalInstaller = "\(options.outputDir)/\(options.appName)-\(rid)-Setup.exe"
             let nsiPath = "\(options.outputDir)/\(options.appName)-\(rid).nsi"
 
+            // makensis looks for files beside its script, not in the current folder.
+            func whole(_ path: String) -> String {
+                let path = URL(fileURLWithPath: path).standardizedFileURL.path
+                return isOnWindows ? TepWindowsProject.shellPath(path) : path
+            }
             let nsisScript = TepNSISGenerator.generateScript(TepNSISConfig(
                 appName: options.appName,
                 version: options.version,
                 publisher: options.windowsPublisher,
                 arch: spec.arch,
-                stageDirectory: stageDir,
-                outputInstallerPath: unsignedInstaller,
-                iconPath: options.windowsIconPath
+                stageDirectory: whole(stageDir),
+                outputInstallerPath: whole(unsignedInstaller),
+                iconPath: options.windowsIconPath.flatMap { $0.isEmpty ? nil : whole($0) }
             ))
             generatedFiles.append(TepPackageFileWrite(path: nsiPath, contents: nsisScript + "\n"))
 
@@ -1322,10 +1327,9 @@ public enum TepPackager {
             try copyReplacing(from: builtDLL, to: "\(stageDir)/\(dllName)")
             log("==> Staged \(dllName) into \(stageDir)")
         }
-        #if os(Windows)
+        try TepWindowsProject.checkLauncher(in: stageDir)
         let products = (builtDLL ?? options.prebuiltSwiftDLL).map { URL(fileURLWithPath: $0).deletingLastPathComponent().path }
         try TepWindowsProject.stageNeeds(ofLibraryIn: products, into: stageDir, runner: runner, log: log)
-        #endif
     }
 
     private static func copyReplacing(from src: String, to dst: String) throws {

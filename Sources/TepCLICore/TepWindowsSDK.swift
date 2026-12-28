@@ -127,7 +127,8 @@ public enum TepWindowsSDKBuilder {
 
         # Populates the local Windows CRT + WinSDK sysroot inside this installed Swift SDK bundle
         # using `xwin` (https://github.com/Jake-Shadle/xwin) so Microsoft's proprietary SDK headers
-        # are downloaded directly under your local license acceptance rather than redistributed.
+        # come from Microsoft and are not redistributed. The terms don't say that they allow use on
+        # another system than Windows: read them first.
 
         SDK_DIR="$(cd "$(dirname "$0")" && pwd)"
         SYSROOT="$SDK_DIR/windows-sysroot"
@@ -140,7 +141,8 @@ public enum TepWindowsSDKBuilder {
 
         echo "==> Fetching Windows CRT & SDK sysroot (x86_64 + aarch64) into $SYSROOT..."
         mkdir -p "$SYSROOT"
-        xwin --accept-license --arch x86_64,aarch64 splat --preserve-ms-arch-notation --output "$SYSROOT"
+        # Asks whether you accept Microsoft's terms. That is yours to answer, so nothing here does it for you.
+        xwin --arch x86_64,aarch64 splat --preserve-ms-arch-notation --output "$SYSROOT"
         echo "==> Windows sysroot ready for x86_64-unknown-windows-msvc and aarch64-unknown-windows-msvc."
         """
     }

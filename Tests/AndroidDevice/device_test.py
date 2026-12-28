@@ -573,6 +573,11 @@ def screens_of_the_first_half():
     check("holding a row doesn't select it", find("chosen Ben") is not None)
     tap("open Di")
     expect("a tap does the primary action", "did open Di")
+    tap("size Fay")
+    expect("also in a table", "did open Fay")
+    touch(find("kind Eve"), hold=900)
+    tap("Archive")
+    expect("whose rows have the menu in each cell", "did archive Eve")
 
     show("lists", "rows Ada,Ben,Cy")
     expect("a badge is shown", "7")

@@ -220,7 +220,7 @@ public struct EnvironmentValues {
     var listOfTags: _ListSelection? = nil
     /// The same, for the rows of a section that is itself made for an id.
     var listOfSectionRows: _ListSelection? = nil
-    /// Set by `.contextMenu(forSelectionType:)` for the list in it, and by that list for its rows.
+    /// Set by `.contextMenu(forSelectionType:)` for the list or table in it, and by that for its rows.
     var selectionMenu: _SelectionMenu? = nil
     var rowMenu: (@MainActor (AnyHashable) -> _RowMenu?)? = nil
     /// Styles a container passes to the controls and text inside it.

@@ -590,7 +590,7 @@ public struct ContextMenuPresentationView<Content: View, MenuItems: View>: _Buil
     }
 }
 
-/// `.contextMenu(forSelectionType:menu:primaryAction:)`, for the list it is on.
+/// `.contextMenu(forSelectionType:menu:primaryAction:)`, for the list or table it is on.
 struct _SelectionMenu {
     let accepts: @MainActor (AnyHashable) -> Bool
     let items: @MainActor (Set<AnyHashable>) -> AnyView
@@ -946,7 +946,7 @@ public extension View {
         ContextMenuPresentationView(content: self, menuItems: menuItems())
     }
 
-    /// A menu for the rows of the list in this view, which gets the values of the selected rows, or
+    /// A menu for the rows of the list or table in this view, which gets the values of the selected rows, or
     /// of the row it was opened on if that isn't selected. The primary action is for a double
     /// click, or a tap on Android. The empty part of a list has no menu.
     func contextMenu<I: Hashable, M: View>(

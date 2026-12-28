@@ -15,8 +15,9 @@ public enum TepWindowsRuntimePack {
         "TepWinUI-Host-\(runtimeIdentifier(for: arch)).zip"
     }
 
+    /// Of the same release, as the launcher and the app's library have to fit.
     public static func defaultDownloadURL(for arch: TepArch) -> String {
-        "https://github.com/vindhyadatascience/TepUI/releases/latest/download/\(archiveFileName(for: arch))"
+        "https://github.com/vindhyadatascience/TepUI/releases/download/\(TepCLI.version)/\(archiveFileName(for: arch))"
     }
 
     public static func appManifestJSON(
@@ -99,7 +100,8 @@ public enum TepNSISGenerator {
     public static func generateScript(_ config: TepNSISConfig) -> String {
         let productVersion = normalizedFourPartVersion(config.version)
         let archLabel = config.arch == .arm64 ? "ARM64" : "x64"
-        let stageGlob = config.stageDirectory.hasSuffix("/") ? "\(config.stageDirectory)*" : "\(config.stageDirectory)/*"
+        let separator = config.stageDirectory.contains("\\") ? "\\" : "/"
+        let stageGlob = config.stageDirectory.hasSuffix(separator) ? "\(config.stageDirectory)*" : "\(config.stageDirectory)\(separator)*"
 
         var iconDefines = ""
         if let icon = config.iconPath, !icon.isEmpty {
@@ -132,6 +134,7 @@ public enum TepNSISGenerator {
         VIProductVersion "\(productVersion)"
         VIAddVersionKey "ProductName" "${APP_NAME}"
         VIAddVersionKey "CompanyName" "${APP_PUBLISHER}"
+        VIAddVersionKey "LegalCopyright" "${APP_PUBLISHER}"
         VIAddVersionKey "FileVersion" "${APP_VERSION}"
         VIAddVersionKey "ProductVersion" "${APP_VERSION}"
         VIAddVersionKey "FileDescription" "${APP_NAME} Installer (TepUI WinUI 3)"

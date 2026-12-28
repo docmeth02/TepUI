@@ -697,6 +697,13 @@ struct WindowAndSplitViewShimTests {
         }
         let registry = TepWinUISessionRegistry.shared
         registry.installMultiWindowHooks()
+        // Without a share window, a ShareLink offers what needs none.
+        let without = Sharer()
+        registry.destroySession(id: registry.createSession { SharingView(sharer: without) })
+        #expect(without.handler == nil)
+
+        tepui_winui_enable_sharing()
+        defer { registry.hasShareWindow = false }
         let sharers = [Sharer(), Sharer()]
         let sessions = sharers.map { sharer in registry.createSession { SharingView(sharer: sharer) } }
         defer { sessions.forEach { registry.destroySession(id: $0) } }

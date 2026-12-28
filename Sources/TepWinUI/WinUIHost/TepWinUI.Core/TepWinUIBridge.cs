@@ -212,6 +212,9 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     private static extern void tepui_winui_enable_multi_window();
 
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void tepui_winui_enable_sharing();
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint tepui_winui_pop_window_command();
 
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
@@ -492,6 +495,18 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
         try
         {
             tepui_winui_enable_multi_window();
+        }
+        catch (EntryPointNotFoundException)
+        {
+        }
+    }
+
+    /// <summary>The host opens the system's share window for a ShareLink. Call it before the first session is made.</summary>
+    public static void EnableSharing()
+    {
+        try
+        {
+            tepui_winui_enable_sharing();
         }
         catch (EntryPointNotFoundException)
         {

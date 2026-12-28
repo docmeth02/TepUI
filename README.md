@@ -109,6 +109,10 @@ swift run GTK4Demo
 - **[Guide for coding agents](docs/AgentAdoptionGuide.md)**, and the [`tepui-adopt` skill](.agents/skills/tepui-adopt/SKILL.md)
 - **Inside TepUI**: [architecture](docs/RFC-0001-Architecture.md), [Android](Sources/TepAndroid/README.md) ([design](docs/RFC-0002-Android-Compose.md)), [Windows](Sources/TepWinUI/README.md), [Linux](Sources/TepGTK/README.md), and the [conformance cases](docs/conformance/README.md)
 
+## Contributing
+
+Reports of what breaks help most right now. [CONTRIBUTING.md](CONTRIBUTING.md) says how to send one, how to build and test each platform, and what a change should keep to. Please report security problems [privately](SECURITY.md).
+
 ## License & Attribution
 
 Licensed under the **Apache License 2.0**. See [LICENSE](LICENSE) and [NOTICE](NOTICE) for acknowledgments of Skip, SwiftCrossUI, `swift-winrt`, and Adwaita for Swift, and for the bundled Fluent UI System Icons (MIT). TepUI is an independent project and is not affiliated with Skip Tools, Inc.

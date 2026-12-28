@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: What works where
+    url: https://github.com/vindhyadatascience/TepUI/blob/main/docs/conformance/COMPATIBILITY_MATRIX.md
+    about: Known gaps on each platform
+  - name: Security problem
+    url: https://github.com/vindhyadatascience/TepUI/security/advisories/new
+    about: Report it privately
