@@ -1,0 +1,61 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+
+namespace TepWinUI.Host;
+
+public sealed partial class TepStackLayoutPanel
+{
+    /// <summary>
+    /// The least height a view that was just measured without a limit can be given before a line of text or a
+    /// control in it is cut: one line for a text, all of it for a control, and what their children need for
+    /// stacks and layers. 0 for views that can be any height: scroll views, lists, pictures and shapes.
+    /// </summary>
+    internal static double LeastHeight(UIElement element)
+    {
+        if (element.Visibility != Visibility.Visible) return 0;
+        var natural = element.DesiredSize.Height;
+        if (natural <= 0 || GetKeepsLength(element)) return natural;
+        return Math.Min(natural, element switch
+        {
+            TextBlock text => OneLine(natural, text.BaselineOffset, text.Margin),
+            RichTextBlock text => OneLine(natural, text.BaselineOffset, text.Margin),
+            FontIcon or TepShrinkHost => natural,
+            // A ViewThatFits has to be offered the lower height to choose another view.
+            TepProposalHost => 0,
+            ButtonBase { Content: FrameworkElement content } => Around(content, natural),
+            ButtonBase or TepSelectorBar or ComboBox or ToggleSwitch or Slider or PasswordBox or TextBox { AcceptsReturn: false } => natural,
+            TepStackLayoutPanel { IsVertical: true } stack => Stacked(stack),
+            Border { Child: { } child } => Around(child, natural),
+            TepStackLayoutPanel or Grid => Highest((Panel)element),
+            _ => 0,
+        });
+    }
+
+    /// <summary>
+    /// The height of a text's first line. WinUI doesn't tell it, only where its baseline is, about four fifths
+    /// down: a text less than two baselines high has one line, and needs all of its height.
+    /// </summary>
+    private static double OneLine(double natural, double baseline, Thickness around)
+    {
+        var margin = around.Top + around.Bottom;
+        return natural - margin < 2 * baseline ? natural : 1.3 * baseline + margin;
+    }
+
+    /// <summary>What a view's own padding and border add to the least height of the one view in it.</summary>
+    private static double Around(UIElement content, double natural) =>
+        Math.Max(0, natural - content.DesiredSize.Height) + LeastHeight(content);
+
+    private static double Stacked(TepStackLayoutPanel stack)
+    {
+        var children = stack.VisibleChildren();
+        return children.Sum(c => Math.Max(LeastHeight(c), GetFlexible(c) ? GetMinLength(c) : 0)) +
+               stack.Spacing * Math.Max(0, children.Count - 1) + stack.Margin.Top + stack.Margin.Bottom;
+    }
+
+    private static double Highest(Panel layers)
+    {
+        var padding = layers is Grid grid ? grid.Padding.Top + grid.Padding.Bottom + grid.BorderThickness.Top + grid.BorderThickness.Bottom : 0;
+        return layers.ChildrenNow().Select(LeastHeight).DefaultIfEmpty(0).Max() + padding + layers.Margin.Top + layers.Margin.Bottom;
+    }
+}
