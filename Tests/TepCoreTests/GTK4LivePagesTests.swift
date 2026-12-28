@@ -7,7 +7,7 @@ import Testing
 
 extension GTK4LiveBackendTests {
     @MainActor
-    private func show(_ view: some View, _ body: (GTK4AdwaitaBackend, Reconciler) async throws -> Void) async throws {
+    private func show(_ view: some View, _ body: @MainActor (GTK4AdwaitaBackend, Reconciler) async throws -> Void) async throws {
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
         guard backend.isLiveDisplayActive else { return }
         let reconciler = Reconciler(backend: backend)
@@ -23,6 +23,57 @@ extension GTK4LiveBackendTests {
             do { try await body(backend, reconciler) } catch { thrown = error }
         }
         if let thrown { throw thrown }
+    }
+
+    @Test("Return in a text field presses the default button, unless that is disabled or behind the field's dialog")
+    func liveDefaultButton() async throws {
+        struct Form: View {
+            @State var name = ""
+            @State var count = 0
+            @State var submitted = 0
+            @State var showsSheet = false
+            var body: some View {
+                VStack {
+                    TextField("Name", text: $name).named("name")
+                    TextField("Other", text: $name).onSubmit { submitted += 1 }.named("other")
+                    TextField("Last", text: $name).onSubmit { name = "" }.named("last")
+                    Button("Go") { count += 1 }.keyboardShortcut(.defaultAction).disabled(name.isEmpty)
+                    Button("Sheet") { showsSheet = true }
+                    Text("count \(count) submitted \(submitted)")
+                }
+                .sheet(isPresented: $showsSheet) { TextField("Inside", text: $name).named("inside").padding(40) }
+            }
+        }
+        try await show(Form()) { backend, reconciler in
+            @MainActor func settle() async {
+                for _ in 0..<12 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+            }
+            @MainActor func press(in placeholder: String) async throws {
+                backend.emitSubmit(for: try #require(backend.liveWidgets.first { $0.value.kind == .textField && $0.value.properties.placeholder == placeholder }?.key))
+                await settle()
+            }
+            @MainActor func shows(_ text: String) -> Bool { backend.liveWidgets.values.contains { $0.properties.text == text } }
+
+            try await press(in: "Name")
+            #expect(shows("count 0 submitted 0"))
+            backend.emitNativeTextEdit(for: try #require(backend.liveWidgets.first { $0.value.properties.placeholder == "Name" }?.key), text: "a")
+            await settle()
+            try await press(in: "Name")
+            #expect(shows("count 1 submitted 0"))
+            try await press(in: "Other")
+            #expect(shows("count 2 submitted 1"))
+            backend.emitNativeClick(for: try #require(backend.liveWidgets.first { $0.value.properties.title == "Sheet" }?.key))
+            await settle()
+            try await press(in: "Inside")
+            #expect(shows("count 2 submitted 1"))
+            // The field's own action disables the button.
+            try await press(in: "Last")
+            #expect(shows("count 2 submitted 1"))
+        }
     }
 
     @Test("Pages of a navigation have the room of the window, also with a toolbar, a search field or a grid")
