@@ -468,7 +468,7 @@ struct CommonAPITests {
     private struct Note: Codable, Transferable {
         let text: String
         static var transferRepresentation: some TransferRepresentation {
-            CodableRepresentation(contentType: .json)
+            CodableRepresentation(contentType: .json).visibility(.ownProcess)
             ProxyRepresentation(importing: { (text: String) in Note(text: text) })
         }
     }

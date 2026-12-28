@@ -337,6 +337,19 @@ public extension TransferRepresentation {
     ) -> _SuggestedFileNameTransferRepresentation<Self> {
         _SuggestedFileNameTransferRepresentation(base: self, fileName: fileName)
     }
+
+    /// Always holds: other apps only get text and URLs from a drag or the clipboard, all else stays in the app.
+    nonisolated func visibility(_ visibility: TransferRepresentationVisibility) -> Self { self }
+}
+
+/// Who may receive a representation.
+public struct TransferRepresentationVisibility: Equatable, Hashable, Sendable {
+    private let rawValue: Int
+
+    nonisolated public static let all = Self(rawValue: 0)
+    nonisolated public static let team = Self(rawValue: 1)
+    nonisolated public static let group = Self(rawValue: 2)
+    nonisolated public static let ownProcess = Self(rawValue: 3)
 }
 
 @resultBuilder
