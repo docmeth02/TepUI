@@ -1921,6 +1921,7 @@ def screens_of_the_second_half():
     # in those milliseconds. Nobody types that fast.
     for letter in "a1b2c":
         shell(f"input text {letter}")
+        time.sleep(0.5)
     expect("what the app makes of a text goes first", "kept ABC")
     if "mInputShown=true" in shell("dumpsys input_method"):
         back()
