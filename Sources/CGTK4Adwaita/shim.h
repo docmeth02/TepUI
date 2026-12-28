@@ -4066,6 +4066,24 @@ static inline const char *tepui_status_page_get_description(GtkWidget *page) {
     return d ? d : "";
 }
 
+/// A bar shows only the title of its page by itself.
+static inline void tepui_header_bar_show_subtitle(GtkWidget *hb, const char *title, const char *subtitle) {
+    if (!hb || !ADW_IS_HEADER_BAR(hb)) return;
+    GtkWidget *shown = adw_header_bar_get_title_widget(ADW_HEADER_BAR(hb));
+    gboolean is_own = shown && g_object_get_data(G_OBJECT(shown), "tepui-subtitle");
+    if (shown && !is_own) return;
+    if (!subtitle[0]) {
+        if (is_own) adw_header_bar_set_title_widget(ADW_HEADER_BAR(hb), NULL);
+    } else if (is_own) {
+        adw_window_title_set_title(ADW_WINDOW_TITLE(shown), title);
+        adw_window_title_set_subtitle(ADW_WINDOW_TITLE(shown), subtitle);
+    } else {
+        GtkWidget *titles = adw_window_title_new(title, subtitle);
+        g_object_set_data(G_OBJECT(titles), "tepui-subtitle", titles);
+        adw_header_bar_set_title_widget(ADW_HEADER_BAR(hb), titles);
+    }
+}
+
 static inline void tepui_split_view_update_titles(
     GtkWidget *splitView,
     const char *sidebarTitle,

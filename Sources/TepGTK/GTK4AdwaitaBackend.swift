@@ -6060,7 +6060,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         var child = toolbarHandle
         var current = parentMap[toolbarHandle]
         var hops = 0
-        while let ancestor = current, hops < 16 {
+        while let ancestor = current, hops < 64 {
             hops += 1
             guard let kind = liveWidgets[ancestor]?.kind else { break }
             switch kind {
@@ -6086,7 +6086,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     private func hoistDescendantToolbars(under ancestor: WidgetHandle, depth: Int = 0) {
-        guard depth < 16 else { return }
+        guard depth < 64 else { return }
         for child in childMap[ancestor] ?? [] {
             guard let kind = liveWidgets[child]?.kind else { continue }
             if kind == .toolbar {
@@ -6238,7 +6238,6 @@ public final class GTK4AdwaitaBackend: TepBackend {
             splitViewHoistedToolbars[prevHost]?.sidebar.remove(handle)
             splitViewHoistedToolbars[prevHost]?.detail.remove(handle)
         }
-        let ownNavTitle = resolvedNavigationTitle(for: handle) ?? ""
         if hasLeading {
             tepui_header_bar_pack_start(topBar, leadingBox)
         } else {
@@ -6252,15 +6251,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if hasPrincipal {
             tepui_header_bar_set_show_title(topBar, 1)
             tepui_header_bar_set_title_widget(topBar, principalBox)
-        } else if !ownNavTitle.isEmpty, let wt = toolbarWindowTitles[handle] {
-            tepui_header_bar_set_show_title(topBar, 1)
-            tepui_window_title_set_title(wt, ownNavTitle)
-            tepui_header_bar_set_title_widget(topBar, wt)
         } else {
-            tepui_header_bar_set_title_widget(topBar, nil)
-            tepui_header_bar_set_show_title(topBar, 0)
+            showOwnTitle(ofToolbar: handle)
         }
-        tepui_widget_set_visible(topBar, (hasTop || !ownNavTitle.isEmpty) ? 1 : 0)
+        tepui_widget_set_visible(topBar, (hasTop || !titles(ofToolbar: handle).title.isEmpty) ? 1 : 0)
     }
 
     private func ensureNavigationStackStructure(for handle: WidgetHandle, toolbarView: UnsafeMutablePointer<GtkWidget>) {
@@ -6441,11 +6435,41 @@ public final class GTK4AdwaitaBackend: TepBackend {
         return false
     }
 
-    /// The bar of a toolbar that is in no other bar, such as that of a column with its own.
-    private func ownToolbarBar(under pane: WidgetHandle) -> UnsafeMutablePointer<GtkWidget>? {
+    /// The toolbar that is in no other bar, such as that of a column with its own.
+    private func ownToolbar(under pane: WidgetHandle) -> WidgetHandle? {
         guard let kind = liveWidgets[pane]?.kind, kind != .navigationSplitView, kind != .list, kind != .scrollView else { return nil }
-        if kind == .toolbar, hoistedToolbarHost[pane] == nil, let bar = toolbarTopBars[pane] { return bar }
-        return (childMap[pane] ?? []).lazy.compactMap { self.ownToolbarBar(under: $0) }.first
+        if kind == .toolbar, hoistedToolbarHost[pane] == nil, toolbarTopBars[pane] != nil { return pane }
+        return (childMap[pane] ?? []).lazy.compactMap { self.ownToolbar(under: $0) }.first
+    }
+
+    /// The title and subtitle for the bar of a toolbar with its own. In a column of a split view it is the only bar, so
+    /// they can also be those of a view around the toolbar.
+    private func titles(ofToolbar toolbar: WidgetHandle) -> (title: String, subtitle: String) {
+        var column = toolbar, isInColumn = false, hops = 0
+        while !isInColumn, hops < 64, let parent = parentMap[column], let kind = liveWidgets[parent]?.kind {
+            if kind == .navigationStack || kind == .tabView { break }
+            if kind == .navigationSplitView { isInColumn = true } else { (column, hops) = (parent, hops + 1) }
+        }
+        let view = isInColumn ? column : toolbar
+        return (resolvedNavigationTitle(for: view) ?? "", subtitle(under: view))
+    }
+
+    private func subtitle(under view: WidgetHandle) -> String {
+        handle(inside: view, where: { $0.navigationSubtitle?.isEmpty == false }).flatMap { liveWidgets[$0]?.properties.navigationSubtitle } ?? ""
+    }
+
+    private func showOwnTitle(ofToolbar toolbar: WidgetHandle) {
+        guard let bar = toolbarTopBars[toolbar], toolbarPrincipalBoxes[toolbar].map({ tepui_box_child_count($0) }) == 0 else { return }
+        let (title, subtitle) = titles(ofToolbar: toolbar)
+        guard !title.isEmpty, let shown = toolbarWindowTitles[toolbar] else {
+            tepui_header_bar_set_title_widget(bar, nil)
+            tepui_header_bar_set_show_title(bar, 0)
+            return
+        }
+        tepui_header_bar_set_show_title(bar, 1)
+        tepui_window_title_set_title(shown, title)
+        tepui_window_title_set_subtitle(shown, subtitle)
+        tepui_header_bar_set_title_widget(bar, shown)
     }
 
     private func updateSplitViewPaneHeaderVisibility(for splitHandle: WidgetHandle) {
@@ -6462,7 +6486,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
             let hasHoisted = splitPaneHasHoistedTopItems(host: splitHandle, isSidebar: true)
             let show = !nested.sidebar && !hiddenByMod && (splitOwnsWindowChrome || !title.isEmpty || hasHoisted)
             tepui_widget_set_visible(sidebarHB, show ? 1 : 0)
-        } else if !detailOnly, !nested.sidebar, let bar = kids.first.flatMap(ownToolbarBar) {
+        } else if !detailOnly, !nested.sidebar, let toolbar = kids.first.flatMap(ownToolbar), let bar = toolbarTopBars[toolbar] {
+            showOwnTitle(ofToolbar: toolbar)
             tepui_header_bar_set_show_title_buttons(bar, splitOwnsWindowChrome ? 1 : 0, splitOwnsWindowChrome && isNarrow ? 1 : 0)
         }
 
@@ -6482,7 +6507,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
             let isMiddleAlone = isNarrow && kids.count == 3 && liveWidgets[splitHandle]?.properties.compactColumn == 1
             let show = (!nested.detail || isMiddleAlone) && !hiddenByMod && (splitOwnsWindowChrome || !title.isEmpty || hasHoisted)
             tepui_widget_set_visible(contentHB, show ? 1 : 0)
-        } else if !nested.detail, let bar = detailRoot.flatMap(ownToolbarBar) {
+            tepui_header_bar_show_subtitle(contentHB, title, title.isEmpty ? "" : subtitle(under: detailRoot))
+        } else if !nested.detail, let toolbar = detailRoot.flatMap(ownToolbar), let bar = toolbarTopBars[toolbar] {
+            showOwnTitle(ofToolbar: toolbar)
             tepui_header_bar_set_show_title_buttons(bar, splitOwnsWindowChrome && (detailOnly || isNarrow) ? 1 : 0, splitOwnsWindowChrome ? 1 : 0)
         }
     }
