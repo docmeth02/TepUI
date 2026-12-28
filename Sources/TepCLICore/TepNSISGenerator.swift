@@ -15,8 +15,9 @@ public enum TepWindowsRuntimePack {
         "TepWinUI-Host-\(runtimeIdentifier(for: arch)).zip"
     }
 
+    /// Of the same release, as the launcher and the app's library have to fit.
     public static func defaultDownloadURL(for arch: TepArch) -> String {
-        "https://github.com/vindhyadatascience/TepUI/releases/latest/download/\(archiveFileName(for: arch))"
+        "https://github.com/vindhyadatascience/TepUI/releases/download/\(TepCLI.version)/\(archiveFileName(for: arch))"
     }
 
     public static func appManifestJSON(

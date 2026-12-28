@@ -1327,10 +1327,9 @@ public enum TepPackager {
             try copyReplacing(from: builtDLL, to: "\(stageDir)/\(dllName)")
             log("==> Staged \(dllName) into \(stageDir)")
         }
-        #if os(Windows)
+        try TepWindowsProject.checkLauncher(in: stageDir)
         let products = (builtDLL ?? options.prebuiltSwiftDLL).map { URL(fileURLWithPath: $0).deletingLastPathComponent().path }
         try TepWindowsProject.stageNeeds(ofLibraryIn: products, into: stageDir, runner: runner, log: log)
-        #endif
     }
 
     private static func copyReplacing(from src: String, to dst: String) throws {

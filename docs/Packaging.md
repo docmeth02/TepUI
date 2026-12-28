@@ -115,7 +115,13 @@ WinUI 3 apps support two official deployment modes: **Unpackaged Self-Contained 
 library and TepUI's launcher, and adds Swift's runtime and the resources of the package. With `--format nsis` and
 [NSIS](https://nsis.sourceforge.io) on the PATH it makes an installer from that, which also adds the app to the Start menu and
 Windows' list of apps. CI makes one for a new app, installs it, opens the app and removes it
-([test](../Tests/WindowsPackages/test.ps1)). For a host of your own:
+([test](../Tests/WindowsPackages/test.ps1)).
+
+On Linux or a Mac both formats can be made of parts that were built on Windows: `--swift-dll <path>` names the app's library, with
+Swift's runtime and the package's resources beside it, and `--host-pack <folder or zip>` a launcher of the same TepUI, as
+[this workflow](../.github/workflows/winui-host-pack.yml) builds it. Building the library itself there isn't tested yet.
+
+For a host of your own:
 
 The included helper script [Packaging/windows/package-unpackaged.ps1](../Packaging/windows/package-unpackaged.ps1) builds both the Swift library (`--scratch-path C:\tepui\build` to stay under Windows `MAX_PATH`) and `TepWinUI.Host` with `WindowsPackageType=None` and `WindowsAppSDKSelfContained=true`, then stages the Swift runtime DLLs alongside the WinUI 3 host into a single self-contained ZIP:
 

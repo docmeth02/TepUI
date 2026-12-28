@@ -31,12 +31,15 @@ struct TepWindowsProject: Equatable {
     static func shellPath(_ path: String) -> String { path.replacingOccurrences(of: "/", with: #"\"#) }
 
     /// Puts what the app's library needs beside it: Swift's runtime, other libraries and resources of the package.
+    /// Only a PC has the runtime itself. Elsewhere it has to come with the library or the launcher.
     static func stageNeeds(ofLibraryIn products: String?, into stage: String, runner: any TepCommandRunner, log: (String) -> Void) throws {
         let fm = FileManager.default
+        #if os(Windows)
         let path = runner.environmentValue(for: "Path") ?? runner.environmentValue(for: "PATH") ?? ""
-        guard let runtime = path.split(separator: ";").map(String.init).first(where: { runner.fileExists(atPath: "\($0)/swiftCore.dll") }) else {
-            throw Problem.noRuntime
-        }
+        let runtime = path.split(separator: ";").map(String.init).first { runner.fileExists(atPath: "\($0)/swiftCore.dll") }
+        #else
+        let runtime: String? = nil
+        #endif
         for folder in [runtime, products].compactMap({ $0 }) {
             let names = try fm.contentsOfDirectory(atPath: folder).filter { name in
                 [".dll", ".resources", ".bundle"].contains { name.lowercased().hasSuffix($0) }
@@ -47,6 +50,15 @@ struct TepWindowsProject: Equatable {
             }
             log("==> Staged \(names.count) libraries and resources from \(folder)")
         }
+        guard fm.fileExists(atPath: "\(stage)/swiftCore.dll") else { throw Problem.noRuntime }
+    }
+
+    /// A launcher that was built elsewhere has to be of this TepUI: the two talk to each other.
+    static func checkLauncher(in stage: String) throws {
+        struct Pack: Decodable { let version: String }
+        guard let data = FileManager.default.contents(atPath: "\(stage)/tepui-host-pack.json") else { return }
+        let version = try JSONDecoder().decode(Pack.self, from: data).version
+        guard version == TepCLI.version else { throw Problem.otherLauncher(version) }
     }
 
     enum Problem: Error, CustomStringConvertible {
@@ -56,6 +68,7 @@ struct TepWindowsProject: Equatable {
         case severalLibraries([String])
         case noProducts(String)
         case noRuntime
+        case otherLauncher(String)
         case otherArchitecture(TepArch)
 
         var description: String {
@@ -64,7 +77,11 @@ struct TepWindowsProject: Equatable {
             case .notALibrary(let name): "\(name) is not a dynamic library of the package."
             case .severalLibraries(let names): "Say which library starts the app, with --product: \(names.joined(separator: ", "))."
             case .noProducts(let output): "`swift build --show-bin-path` failed: \(output)"
-            case .noRuntime: "Swift's runtime (swiftCore.dll) is not on the PATH. Swift's installer puts it there."
+            case .noRuntime: """
+                Swift's runtime (swiftCore.dll) is missing. On Windows it has to be on the PATH, where Swift's installer puts it. \
+                Elsewhere it has to be beside the library that --swift-dll names.
+                """
+            case .otherLauncher(let version): "The --host-pack is of TepUI \(version), and this is \(TepCLI.version)."
             case .otherArchitecture(let arch): "The Swift runtime of this PC is for \(arch.rawValue). Package for the other architecture on a PC that has it."
             case .noLibrary(let name): """
                 \(name) has no dynamic library for the Windows app to load. Add one to Package.swift:
