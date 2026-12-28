@@ -48,8 +48,8 @@ open class TepUndoManager: @unchecked Sendable {
     open var redoActionName: String { redoStack.last?.name ?? "" }
     open var undoMenuItemTitle: String { undoMenuTitle(forUndoActionName: undoActionName) }
     open var redoMenuItemTitle: String { redoMenuTitle(forUndoActionName: redoActionName) }
-    open func undoMenuTitle(forUndoActionName actionName: String) -> String { actionName.isEmpty ? "Undo" : "Undo \(actionName)" }
-    open func redoMenuTitle(forUndoActionName actionName: String) -> String { actionName.isEmpty ? "Redo" : "Redo \(actionName)" }
+    open func undoMenuTitle(forUndoActionName actionName: String) -> String { actionName.isEmpty ? Localization.string(LocalizedFormat(verbatim: "Undo")) : "Undo \(actionName)" }
+    open func redoMenuTitle(forUndoActionName actionName: String) -> String { actionName.isEmpty ? Localization.string(LocalizedFormat(verbatim: "Redo")) : "Redo \(actionName)" }
 
     open func disableUndoRegistration() { disabledCount += 1 }
     open func enableUndoRegistration() { disabledCount = max(0, disabledCount - 1) }
@@ -176,8 +176,8 @@ final class _DocumentUndo {
     @ObservationIgnored weak var reconciler: Reconciler?
     private(set) var canUndo = false
     private(set) var canRedo = false
-    private(set) var undoTitle = "Undo"
-    private(set) var redoTitle = "Redo"
+    private(set) var undoTitle = Localization.string(LocalizedFormat(verbatim: "Undo"))
+    private(set) var redoTitle = Localization.string(LocalizedFormat(verbatim: "Redo"))
 
     init() {
         #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)

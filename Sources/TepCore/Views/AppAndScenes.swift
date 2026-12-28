@@ -980,6 +980,14 @@ public struct _CommandMenuHost: _BuiltinView {
     public let menus: [CommandMenuDescriptor]
     nonisolated(unsafe) public let content: AnyView
 
+    nonisolated private static let leading = ["File", "Edit", "View"]
+    nonisolated private static let trailing = ["Window", "Help"]
+
+    /// The names of the standard menus are translated only here: they also say which commands belong together.
+    nonisolated static func shownTitle(_ title: String) -> String {
+        (leading + trailing).contains(title) ? Localization.string(LocalizedFormat(verbatim: title)) : title
+    }
+
     nonisolated static func merged(_ menus: [CommandMenuDescriptor]) -> [(title: String, contents: [AnyView])] {
         var order: [String] = []
         var contents: [String: [AnyView]] = [:]
@@ -987,7 +995,6 @@ public struct _CommandMenuHost: _BuiltinView {
             if contents[menu.title] == nil { order.append(menu.title); contents[menu.title] = [] }
             if let view = menu.content { contents[menu.title]!.append(view) }
         }
-        let leading = ["File", "Edit", "View"], trailing = ["Window", "Help"]
         let rank: (String) -> Int = { title in
             if let i = leading.firstIndex(of: title) { return i }
             if let i = trailing.firstIndex(of: title) { return 100 + i }
@@ -1014,7 +1021,7 @@ public struct _CommandMenuHost: _BuiltinView {
         for (index, menu) in Self.merged(menus).enumerated() {
             let id = node.identity.appending(.slot(index))
             children.append(reconciler.reconcile(
-                view: _CommandMenuView(title: menu.title, contents: menu.contents),
+                view: _CommandMenuView(title: Self.shownTitle(menu.title), contents: menu.contents),
                 existing: node.childrenByIdentity[id],
                 identity: id,
                 environment: environment,
@@ -1103,7 +1110,7 @@ extension Settings: _SceneContentProvider {
         let contentBuilder = content
         let reg = _AuxiliarySceneRegistration(
             id: Settings.sceneID,
-            title: "Settings",
+            title: Localization.string(LocalizedFormat(verbatim: "Settings")),
             kind: "settings",
             defaultWidth: defaultWindowWidth ?? 560,
             defaultHeight: defaultWindowHeight ?? 440,
