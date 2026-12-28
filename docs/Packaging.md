@@ -119,7 +119,9 @@ Windows' list of apps. CI makes one for a new app, installs it, opens the app an
 
 On Linux or a Mac both formats can be made of parts that were built on Windows: `--swift-dll <path>` names the app's library, with
 Swift's runtime and the package's resources beside it, and `--host-pack <folder or zip>` a launcher of the same TepUI, as
-[this workflow](../.github/workflows/winui-host-pack.yml) builds it. Building the library itself there isn't tested yet.
+[this workflow](../.github/workflows/winui-host-pack.yml) builds it. Build the
+library on Windows as well, for instance on a Windows machine of your CI: elsewhere it would need Microsoft's headers, whose terms
+don't say that they allow that.
 
 For a host of your own:
 
