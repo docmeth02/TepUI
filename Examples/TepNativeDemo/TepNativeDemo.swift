@@ -2455,6 +2455,7 @@ public struct TepControlsDemoView: View {
     @State private var pickedColor: Color = .blue
     @State private var notes: String = "Editable notes"
     @State private var expanded: Bool = false
+    @State private var files = 0
 
     public init() {}
 
@@ -2527,6 +2528,12 @@ public struct TepControlsDemoView: View {
                 } label: {
                     Text("Custom heading").bold()
                 }
+                Button("Add a file") { files += 1 }
+                DisclosureGroup { Text("Stored detail") } label: {
+                    HStack { Text("Storage"); Text("\(files) files") }
+                }
+                DisclosureGroup { Text("Named detail") } label: { Text("Shown name") }
+                    .accessibilityLabel("Own name")
             }
             .padding(16)
         }

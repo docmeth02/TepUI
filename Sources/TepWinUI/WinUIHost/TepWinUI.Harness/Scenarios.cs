@@ -2950,6 +2950,22 @@ public static class Scenarios
             await Task.Delay(500);
             ctx.Expect(ctx.TextBlockWith("Unbound detail") is null, "controls.disclosure-label: closing it should remove the content");
         }
+
+        // controls.disclosure-name: a screen reader hears the label, on the group and on the button in its header that has the focus.
+        void Called(string name)
+        {
+            var group = ctx.Find<Expander>(e => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(e) == name);
+            var button = group is null ? null : VisualTreeDump.Walk(group).OfType<Microsoft.UI.Xaml.Controls.Primitives.ToggleButton>().FirstOrDefault();
+            var heard = button is null ? "no button" : Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(button).GetName();
+            ctx.Expect(group is not null && heard == name, $"controls.disclosure-name: the group and its button should be called '{name}' ({(group is null ? "no such group" : heard)})");
+        }
+        Called("Advanced");
+        Called("Custom heading");
+        Called("Storage, 0 files");
+        Called("Own name");
+        await ctx.InvokeButtonAsync("Add a file");
+        await Task.Delay(200);
+        Called("Storage, 1 files");
     }
 
     /// <summary>TepDrawingDemoView: Canvas, Radial/Angular/Mesh gradients, glass/blur/transforms, layoutPriority, ViewThatFits, GeometryReader, containerRelativeFrame.</summary>

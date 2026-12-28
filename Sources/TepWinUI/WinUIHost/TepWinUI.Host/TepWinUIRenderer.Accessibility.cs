@@ -78,15 +78,18 @@ public sealed partial class TepWinUIRenderer
         {
             var isTap = node.Kind == "group" && node.GestureKind == "tap";
             var isToggle = node.Kind == "toggle" && string.IsNullOrEmpty(node.Title);
-            if (!(isTap || isToggle || node.Kind is "button" or "navigationLink" or "link" or "menu") || node.SafeChildren.Count == 0) continue;
+            var isDisclosure = node.Kind == "disclosureGroup";
+            if (!(isTap || isToggle || isDisclosure || node.Kind is "button" or "navigationLink" or "link" or "menu") || node.SafeChildren.Count == 0) continue;
             if (!TryGetContentElement(node.Handle, out var element)) continue;
             if (element is Grid { Children: [TextBlock, ToggleSwitch toggleSwitch, ..] }) element = toggleSwitch;
-            if (element is not (ToggleSwitch or Microsoft.UI.Xaml.Controls.Primitives.ToggleButton or Button or DropDownButton or HyperlinkButton or TepTapGestureHost)) continue;
+            if (element is not (ToggleSwitch or Microsoft.UI.Xaml.Controls.Primitives.ToggleButton or Button or DropDownButton or HyperlinkButton or Expander or TepTapGestureHost)) continue;
             var current = AutomationProperties.GetName(element);
             var isOurs = _spokenNames.TryGetValue(element, out var given) && given == current;
             if (current.Length > 0 && !isOurs) continue;
             var words = new List<string>();
             if (isTap && FirstSpokenLabel(node, depth: 0) is { } label) words.Add(label); // its parts are read on their own
+            else if (isDisclosure && !string.IsNullOrEmpty(node.Title)) words.Add(node.Title); // WinUI takes over only the first title
+            else if (isDisclosure) CollectSpokenText(node.SafeChildren[0], words, depth: 0); // its label; the rest is what it opens
             else if (node.Kind != "menu") foreach (var child in node.SafeChildren) CollectSpokenText(child, words, depth: 0);
             else if (string.IsNullOrEmpty(node.Title) && node.SafeChildren.Count >= 2) CollectSpokenText(node.SafeChildren[^1], words, depth: 0); // its label; the rest are its items
             var name = string.Join(", ", words);
