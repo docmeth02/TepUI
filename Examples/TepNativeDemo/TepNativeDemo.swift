@@ -3276,7 +3276,7 @@ public struct TepTightStackDemoView: View {
                 Text("Whole line")
                 Button {} label: { Text("Whole button").font(.title) }
             }
-            HStack(alignment: .top, spacing: 40) {
+            HStack(alignment: .top, spacing: 16) {
                 VStack(spacing: 4) {
                     Text("First line")
                     Button {} label: { Text("Tight button").font(.title) }
@@ -3300,6 +3300,17 @@ public struct TepTightStackDemoView: View {
                     Text("Below a spacer")
                 }
                 .frame(width: 120, height: 40)
+                VStack(spacing: 4) {
+                    Text("At the top")
+                    Text("In the middle")
+                    Text("Past the end")
+                }
+                .frame(width: 100, height: 40, alignment: .top)
+                VStack(spacing: 4) {
+                    Color.blue.opacity(0.3).frame(height: 40).accessibilityLabel("A color of 40")
+                    Text("Beside a view with a height of its own")
+                }
+                .frame(width: 100, height: 40)
                 HStack(spacing: 4) {
                     Text("A label too long for its row").lineLimit(1)
                     Text("End")

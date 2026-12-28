@@ -3774,7 +3774,7 @@ public static class Scenarios
         var line = ctx.TextBlockWith("Whole line")?.DesiredSize.Height ?? 0; // its row gives it the height of the button
         var button = ButtonWith("Whole button")?.ActualHeight ?? 0;
         ctx.Expect(line > 10 && button > 34, $"{rule}: there should be a whole line, and a button higher than Windows' smallest, to compare with ({line:0.#}, {button:0.#})");
-        foreach (var text in new[] { "First line", "Nested line", "Last line", "Above a spacer", "Between", "Below a spacer" })
+        foreach (var text in new[] { "First line", "Nested line", "Last line", "Above a spacer", "Between", "Below a spacer", "At the top", "In the middle", "Past the end" })
             ctx.Expect(Height(text) >= line - 0.5, $"{rule}: '{text}' should keep the height of a line ({Height(text):0.#} of {line:0.#})");
         foreach (var text in new[] { "Tight button", "Nested button" })
         {
@@ -3793,12 +3793,36 @@ public static class Scenarios
         if (ctx.TextBlockWith("A label too long for its row") is { } label && ctx.TextBlockWith("End") is { } end)
             ctx.Expect(label.ActualWidth < 80 && ctx.BoundsOf(end).Right - ctx.BoundsOf(label).Left <= 100.5, $"{rule}: a row should still shorten its text ({ctx.BoundsOf(label)}, {ctx.BoundsOf(end)})");
         else ctx.Expect(false, $"{rule}: the row should be there");
-        // What reaches past the stack's end is there to see and click, not cut off.
-        foreach (var text in new[] { "Nested line", "Below a spacer" })
+        // The frame's alignment places what is too high for it: past both ends in the middle, past the end at the top.
+        void Reaches(string first, string last, double frame, double position)
+        {
+            DependencyObject? at = ctx.TextBlockWith(first);
+            while (at is not null && !(at is TepStackLayoutPanel { Orientation: Orientation.Vertical } && ((FrameworkElement)at).Height == frame)) at = VisualTreeHelper.GetParent(at);
+            if (at is not FrameworkElement stack || ctx.TextBlockWith(last) is not { } end)
+            {
+                ctx.Expect(false, $"{rule}: '{first}' and '{last}' should be in a stack {frame} high");
+                return;
+            }
+            var (box, top, bottom) = (ctx.BoundsOf(stack), ctx.BoundsOf(ctx.TextBlockWith(first)!).Top, ctx.BoundsOf(end).Bottom);
+            var (above, below) = (box.Top - top, bottom - box.Top - frame);
+            ctx.Expect(above + below > 5 && Math.Abs(above - (above + below) * position) < 1.5, $"{rule}: from '{first}' to '{last}', {position:P0} of what is too much should be above the frame ({above:0.#} above, {below:0.#} below)");
+        }
+        Reaches("First line", "Nested line", 70, 0.5);
+        Reaches("Above a spacer", "Below a spacer", 40, 0.5);
+        Reaches("At the top", "Past the end", 40, 0);
+        if (ctx.Find<FrameworkElement>(e => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(e) == "A color of 40") is { } color &&
+            ctx.Find<TextBlock>(t => t.Text.StartsWith("Beside a view", StringComparison.Ordinal)) is { } beside)
+        {
+            var (fixedOne, text) = (ctx.BoundsOf(color), ctx.BoundsOf(beside));
+            ctx.Expect(Math.Abs(fixedOne.Height - 40) < 1 && text.Top >= fixedOne.Bottom - 0.5, $"{rule}: a view with a height of its own keeps it ({fixedOne}, then {text})");
+        }
+        else ctx.Expect(false, $"{rule}: the color and the text below it should be there");
+        // What reaches past the frame is there to see and click, not cut off.
+        foreach (var text in new[] { "First line", "Nested line", "Above a spacer", "Below a spacer", "Past the end" })
         {
             if (ctx.TextBlockWith(text) is not { } past) continue; // told above
             var center = past.TransformToVisual(null).TransformPoint(new(past.ActualWidth / 2, past.ActualHeight / 2));
-            ctx.Expect(VisualTreeHelper.FindElementsInHostCoordinates(center, past.XamlRoot.Content).Contains(past), $"{rule}: '{text}' is past the end of its stack and should not be cut off");
+            ctx.Expect(VisualTreeHelper.FindElementsInHostCoordinates(center, past.XamlRoot.Content).Contains(past), $"{rule}: '{text}' is past the frame of its stack and should not be cut off");
         }
         await ctx.CaptureAsync("tightstack");
     }

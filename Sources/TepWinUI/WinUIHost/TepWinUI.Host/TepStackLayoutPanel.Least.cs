@@ -10,13 +10,16 @@ public sealed partial class TepStackLayoutPanel
     /// The least height a view that was just measured without a limit can be given before a line of text or a
     /// control in it is cut: one line for a text, all of it for a control, and what their children need for
     /// stacks and layers. 0 for views that can be any height: scroll views, lists, pictures and shapes.
+    /// A view with a height of its own (<c>.frame(height:)</c>) keeps all of it, one with a minimum at least that.
     /// </summary>
     internal static double LeastHeight(UIElement element)
     {
         if (element.Visibility != Visibility.Visible) return 0;
         var natural = element.DesiredSize.Height;
-        if (natural <= 0 || GetKeepsLength(element)) return natural;
-        return Math.Min(natural, element switch
+        var view = element as FrameworkElement;
+        if (natural <= 0 || GetKeepsLength(element) || view?.Height >= 0) return natural;
+        var minimum = view is { MinHeight: > 0 } ? view.MinHeight + view.Margin.Top + view.Margin.Bottom : 0;
+        return Math.Min(natural, Math.Max(minimum, element switch
         {
             TextBlock text => OneLine(natural, text.BaselineOffset, text.Margin),
             RichTextBlock text => OneLine(natural, text.BaselineOffset, text.Margin),
@@ -29,7 +32,7 @@ public sealed partial class TepStackLayoutPanel
             Border { Child: { } child } => Around(child, natural),
             TepStackLayoutPanel or Grid => Highest((Panel)element),
             _ => 0,
-        });
+        }));
     }
 
     /// <summary>

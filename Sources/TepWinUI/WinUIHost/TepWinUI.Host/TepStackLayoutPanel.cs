@@ -23,7 +23,8 @@ namespace TepWinUI.Host;
 /// When the fixed children don't fit, they are offered less, least flexible first (as SwiftUI
 /// does), so text wraps or truncates instead of pushing its neighbours out of the stack. A child
 /// with <c>.fixedSize()</c> keeps its natural length (<see cref="GetKeepsLength"/>), and a VStack
-/// never cuts a line of text or a control (<see cref="LeastHeight"/>): it reaches past its end.
+/// never cuts a line of text or a control (<see cref="LeastHeight"/>): it reaches past its frame, at the
+/// ends that the frame's alignment leaves.
 /// Across the axis every child gets the stack's full width (VStack) or height (HStack) and
 /// positions itself with its own HorizontalAlignment/VerticalAlignment, which the renderer sets
 /// from the stack's alignment. A child that fills the axis up to a maximum size also sits at the
@@ -237,8 +238,8 @@ public sealed partial class TepStackLayoutPanel : Panel
 
         var contentMain = fixedMain + flexibleMain + spacingTotal;
         var desiredMain = bounded && flexible.Count > 0 ? Math.Max(mainAvailable, contentMain) : contentMain;
-        // Lines and controls reach past the end of a stack too low for them. If it asked for more than it was
-        // offered, WinUI would cut them off there.
+        // Lines and controls reach past a stack too low for them. If it asked for more than it was offered,
+        // WinUI would cut them off at its end.
         return MakeSize(IsVertical ? Math.Min(desiredMain, mainAvailable) : desiredMain, cross);
     }
 
@@ -287,7 +288,10 @@ public sealed partial class TepStackLayoutPanel : Panel
         }
         var shares = ShareOut(finalMain - fixedMain - spacingTotal, flexible);
 
-        var position = flexible.Count > 0 ? 0 : Math.Max(0, finalMain - fixedMain - spacingTotal) * MainPosition;
+        // Negative in a VStack too low for its lines: the frame's alignment places it as it does a shorter one,
+        // so a centered stack reaches past both ends.
+        var space = finalMain - fixedMain - shares.Values.Sum() - spacingTotal;
+        var position = (space > 0 ? (flexible.Count > 0 ? 0 : space) : IsVertical ? space : 0) * MainPosition;
         var box = finalCross;
         if (_crossFramePosition is not null && children.Count > 0)
             box = Math.Min(finalCross, children.Max(c => FillsCross(c) ? MaxCross(c) : Cross(c.DesiredSize)));
