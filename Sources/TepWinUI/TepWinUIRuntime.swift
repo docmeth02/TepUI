@@ -20,7 +20,7 @@ public final class TepWinUISessionRegistry {
     }
 
     public struct AuxiliaryWindowCommand: Encodable, Sendable {
-        public let action: String // "open", "dismiss", "openURL", "copyClipboard", "chooseFiles", "title", "activate", "close", "hide", "show", "announce", or "window"
+        public let action: String // "open", "dismiss", "openURL", "copyClipboard", "chooseFiles", "share", "title", "activate", "close", "hide", "show", "announce", or "window"
         public let id: String
         public let title: String?
         public let kind: String?
@@ -37,6 +37,8 @@ public final class TepWinUISessionRegistry {
         public let window: WireWindowState?
         /// Whether the window that opens is another of the main one's scene.
         public let isLikeMain: Bool?
+        /// What the window offers to other apps, as texts and links.
+        public let shared: [String]?
 
         public init(
             action: String,
@@ -52,7 +54,8 @@ public final class TepWinUISessionRegistry {
             announcement: String? = nil,
             files: WireWindowsFileRequest? = nil,
             window: WireWindowState? = nil,
-            isLikeMain: Bool? = nil
+            isLikeMain: Bool? = nil,
+            shared: [String]? = nil
         ) {
             self.action = action
             self.id = id
@@ -68,6 +71,7 @@ public final class TepWinUISessionRegistry {
             self.files = files
             self.window = window
             self.isLikeMain = isLikeMain
+            self.shared = shared
         }
     }
 
@@ -284,6 +288,7 @@ public final class TepWinUISessionRegistry {
             }
             env.fileDialogHandler = fileDialogs
         }
+        if env.shareHandler == nil { env.shareHandler = SystemShareHandler(registry: self, sessionID: id) }
         // What a document asks for as it is mounted waits for the host, as its window does.
         let hostWindow = TepHostWindow(
             setTitle: { [weak self] in self?.enqueueWindowCommand("title", sessionID: id, title: $0) },
@@ -314,6 +319,18 @@ public final class TepWinUISessionRegistry {
         reconciler.mount(rootView())
         sessions[id] = Session(id: id, backend: backend, reconciler: reconciler, fileDialogs: fileDialogs, hostWindow: hostWindow)
         return id
+    }
+
+    @MainActor
+    private final class SystemShareHandler: ShareHandler {
+        private weak var registry: TepWinUISessionRegistry?
+        private let sessionID: UInt64
+        init(registry: TepWinUISessionRegistry, sessionID: UInt64) { (self.registry, self.sessionID) = (registry, sessionID) }
+        func share(_ items: [String]) {
+            guard let registry, registry.hostCommandsEnabled, !items.isEmpty else { return }
+            registry.pendingWindowCommands.append(AuxiliaryWindowCommand(action: "share", sessionID: sessionID, shared: items))
+            registry.wakeHosts()
+        }
     }
 
     private func enqueueWindowCommand(_ action: String, sessionID: UInt64, title: String? = nil) {

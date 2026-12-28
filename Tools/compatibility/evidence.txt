@@ -480,7 +480,7 @@ android works test: filesAreOpenedSavedAndWrittenBack
 shared shown PasteButton, TepClipboard, Gauge, ShareLink
 android works device: ShareLink opens the share sheet
 gap gtk does nothing (strata-as2)
-gap winui does nothing (strata-as2)
+winui works appservices: share.link: a ShareLink opens the share window over its own window
 [@Environment(\.dismiss)]
 shared works Sheet presentation mounts modal content and wires
 gtk works present.sheet.dismiss
