@@ -3222,7 +3222,7 @@ internal fun TepRenderNode(
                         icon = node.materialIcon?.let { symbol -> { Icon(resolveMaterialIcon(symbol), contentDescription = null) } },
                         text = if (node.alertMessage != null || controls.isNotEmpty()) {
                             {
-                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                     node.alertMessage?.let { Text(it) }
                                     controls.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                                 }
@@ -3231,19 +3231,16 @@ internal fun TepRenderNode(
                             null
                         },
                         confirmButton = {
+                            // Material puts those under each other that don't fit beside each other.
                             if (primaryActions.isNotEmpty()) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    primaryActions.forEachKeyed { child -> TepDialogActionButton(child, store, bridge) }
-                                }
+                                primaryActions.forEachKeyed { child -> TepDialogActionButton(child, store, bridge) }
                             } else if (cancelActions.isEmpty()) {
                                 TextButton(onClick = { bridge.onClick(handle) }) { Text("OK") }
                             }
                         },
                         dismissButton = if (cancelActions.isNotEmpty()) {
                             {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    cancelActions.forEachKeyed { child -> TepDialogActionButton(child, store, bridge) }
-                                }
+                                cancelActions.forEachKeyed { child -> TepDialogActionButton(child, store, bridge) }
                             }
                         } else {
                             null
@@ -3269,6 +3266,7 @@ internal fun TepRenderNode(
                         Column(
                             modifier = modifier
                                 .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
@@ -4191,7 +4189,7 @@ private fun TepTableNode(
 
         @Composable
         fun RenderTableRow(globalRowIdx: Int, rowHandle: Long?, rowNode: TepWidgetNode?) {
-            if (rowHandle != null && rowNode != null) {
+            if (rowHandle != null && rowNode != null) TepOnSelection(rowNode.isSelected) {
                 val isFocusedRow = focusedRowIndex == globalRowIdx
                 val bg = if (rowNode.isSelected) {
                     MaterialTheme.colorScheme.secondaryContainer
@@ -6348,33 +6346,40 @@ private fun TepSwipeActionsNode(
     colorScheme: ColorScheme,
     modifier: Modifier = Modifier,
 ) {
-    val baseChild = node.children.getOrNull(0)
-    val actionsChild = node.children.getOrNull(1)
-    val isLeading = node.subtitle == "leading"
+    // Actions at both edges are one box in the other: the inner one would take the drags of the outer one.
+    val inner = node.children.firstOrNull()?.let { store.nodes[it] }?.takeIf { it.kind == "swipeActions" && it.subtitle != node.subtitle }
+    val sides = listOfNotNull(node, inner)
+    val baseChild = sides.last().children.getOrNull(0)
+    val leading = sides.firstOrNull { it.subtitle == "leading" }
+    val trailing = sides.firstOrNull { it.subtitle != "leading" }
+    fun hasActions(side: TepWidgetNode?) = side != null && (side.children.size > 1 || side.fillsWhenOpened)
     val hoverSource = remember { MutableInteractionSource() }
     val isHovered by hoverSource.collectIsHoveredAsState()
-    val hasActions = actionsChild != null || node.fillsWhenOpened
-    val waiting by rememberUpdatedState(node.takeIf { it.fillsWhenOpened }?.handle)
-    LaunchedEffect(isHovered) { if (isHovered) waiting?.let { bridge.onBoolChanged(it, true) } }
-    val actionButtons = actionsChild?.let { collectActionButtonHandles(it, store) }.orEmpty()
+    val waiting by rememberUpdatedState(sides.filter { it.fillsWhenOpened }.map { it.handle })
+    LaunchedEffect(isHovered) { if (isHovered) waiting.forEach { bridge.onBoolChanged(it, true) } }
     // The state keeps the first closure that it gets, from before the buttons were there.
-    val buttons by rememberUpdatedState(actionButtons)
+    val firstButton by rememberUpdatedState { side: SwipeToDismissBoxValue ->
+        (if (side == SwipeToDismissBoxValue.StartToEnd) leading else trailing)?.children?.getOrNull(1)
+            ?.let { collectActionButtonHandles(it, store).firstOrNull() }
+    }
     // It can ask more than once about the same swipe.
     val hasActed = remember { booleanArrayOf(false) }
     val dismissState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
-            val triggered = (isLeading && value == SwipeToDismissBoxValue.StartToEnd) ||
-                (!isLeading && value == SwipeToDismissBoxValue.EndToStart)
-            if (triggered) {
-                if (!hasActed[0]) buttons.firstOrNull()?.let { hasActed[0] = true; bridge.onClick(it) }
-            }
+            if (value != SwipeToDismissBoxValue.Settled && !hasActed[0]) firstButton(value)?.let { hasActed[0] = true; bridge.onClick(it) }
             false
         },
     )
+    // At rest there is nothing behind the row, which shows the ground of its list.
+    val swiped = when (dismissState.dismissDirection) {
+        SwipeToDismissBoxValue.StartToEnd -> leading
+        SwipeToDismissBoxValue.EndToStart -> trailing
+        SwipeToDismissBoxValue.Settled -> null
+    }
     SwipeToDismissBox(
         state = dismissState,
-        enableDismissFromStartToEnd = isLeading && hasActions,
-        enableDismissFromEndToStart = !isLeading && hasActions,
+        enableDismissFromStartToEnd = hasActions(leading),
+        enableDismissFromEndToStart = hasActions(trailing),
         modifier = modifier
             .fillMaxWidth()
             .pointerInput(Unit) {
@@ -6382,38 +6387,35 @@ private fun TepSwipeActionsNode(
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     hasActed[0] = false
-                    waiting?.let { bridge.onBoolChanged(it, true) }
+                    waiting.forEach { bridge.onBoolChanged(it, true) }
                 }
             }
             .hoverable(hoverSource),
         backgroundContent = {
-            val primaryBtn = actionButtons.firstOrNull()?.let { store.nodes[it] }
-            val bgColor = if (primaryBtn?.buttonRole == "destructive") {
-                colorScheme.errorContainer
-            } else {
-                colorScheme.secondaryContainer
-            }
-            Row(
+            val actions = swiped?.children?.getOrNull(1)
+            if (actions != null) Row(
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(MaterialTheme.shapes.small)
-                    .background(bgColor)
+                    .background(
+                        if (collectActionButtonHandles(actions, store).firstOrNull()?.let { store.nodes[it] }?.buttonRole == "destructive") {
+                            colorScheme.errorContainer
+                        } else {
+                            colorScheme.secondaryContainer
+                        },
+                    )
                     .padding(horizontal = 16.dp),
-                horizontalArrangement = if (isLeading) Arrangement.Start else Arrangement.End,
+                horizontalArrangement = if (swiped == leading) Arrangement.Start else Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (actionsChild != null) {
-                    CompositionLocalProvider(LocalTepInToolbar provides true) {
-                        TepRenderNode(actionsChild, store, bridge)
-                    }
-                }
+                CompositionLocalProvider(LocalTepInToolbar provides true) { TepRenderNode(actions, store, bridge) }
             }
         },
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(colorScheme.surface),
+                .background(if (swiped == null) Color.Transparent else colorScheme.surface),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -6422,9 +6424,9 @@ private fun TepSwipeActionsNode(
                     TepRenderNode(baseChild, store, bridge)
                 }
             }
-            if (isHovered && actionsChild != null) {
+            if (isHovered) {
                 CompositionLocalProvider(LocalTepInToolbar provides true) {
-                    TepRenderNode(actionsChild, store, bridge)
+                    listOfNotNull(leading, trailing).forEach { side -> side.children.getOrNull(1)?.let { TepRenderNode(it, store, bridge) } }
                 }
             }
         }
@@ -7174,7 +7176,7 @@ private fun containsHorizontalExpandingChild(handle: Long, store: TepStore, dept
             node.children.firstOrNull()?.let { containsHorizontalExpandingChild(it, store, depth + 1) } ?: false
         "group", "zStack", "vStack", "hStack", "button", "navigationLink" -> {
             if (node.kind == "zStack" && node.gestureKind == "geometry") return false
-            node.children.any { containsHorizontalExpandingChild(it, store, depth + 1) }
+            node.children.any { (node.kind == "hStack" && store.nodes[it]?.kind == "spacer") || containsHorizontalExpandingChild(it, store, depth + 1) }
         }
         else -> false
     }
@@ -7616,7 +7618,19 @@ private fun TepListRowContent(
     val movable = store.nodes[handle]?.takeIf { it.isMovable }
     val moves = if (movable != null) tepDragAndDrop(movable, handle, store, bridge) else Modifier
     CompositionLocalProvider(LocalTepMovingRow provides if (movable != null) handle else LocalTepMovingRow.current) {
-        TepListRowBody(child, handle, next, place, isInsetCard, moves, store, bridge)
+        TepOnSelection(store.nodes[handle]?.run { listRowIndex != null && listRowIsSelected } == true) {
+            TepListRowBody(child, handle, next, place, isInsetCard, moves, store, bridge)
+        }
+    }
+}
+
+/** What is in a selected row has the color that goes with its ground, which is dark in some themes and with raised contrast. */
+@Composable
+private fun TepOnSelection(isSelected: Boolean, content: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val on = colors.onSecondaryContainer
+    MaterialTheme(if (isSelected) colors.copy(onSurface = on, onSurfaceVariant = on) else colors, MaterialTheme.shapes, MaterialTheme.typography) {
+        CompositionLocalProvider(LocalContentColor provides if (isSelected) on else LocalContentColor.current, content = content)
     }
 }
 

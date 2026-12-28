@@ -567,7 +567,9 @@ private struct ListsScreen: View {
                 Text("Hold me").contextMenu {
                     Button("Copy it") { action = "copied" }
                 }
-                Text("Swipe me").swipeActions { Button("Toss", role: .destructive) { action = "tossed" } }
+                Text("Swipe me")
+                    .swipeActions(edge: .leading) { Button("Pin") { action = "pinned" } }
+                    .swipeActions { Button("Toss", role: .destructive) { action = "tossed" } }
                 Text("Press long").onLongPressGesture { action = "pressed" }
                 Text("With badge").badge(7)
             }

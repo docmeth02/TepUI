@@ -574,6 +574,8 @@ def screens_of_the_first_half():
     y = (top + bottom) // 2
     shell(f"input swipe 900 {y} 60 {y} 300")
     expect("a row that is swiped away does its action", "action tossed")
+    shell(f"input swipe 200 {y} 1020 {y} 300")
+    expect("and the one of its other side", "action pinned")
     tap("Edit")
     tap("Delete")
     expect("EditButton and onDelete take a row out", "rows Ben,Cy")
