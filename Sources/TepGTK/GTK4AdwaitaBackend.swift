@@ -2303,7 +2303,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 refreshScaledPicturesRecursively(under: child)
             }
         }
-        if hasFiniteWidthConstraint(atOrAbove: parent) {
+        if hasFiniteWidthConstraint(atOrAbove: parent) || givesLines(parent) {
             refreshConstrainedTextFit(in: parent)
         }
         // Children arriving under a container marked accessibilityHidden(true) inherit hidden state.
@@ -6689,6 +6689,19 @@ public final class GTK4AdwaitaBackend: TepBackend {
         return 0
     }
 
+    /// Whether a text of several lines is in a frame of a fixed height, where it loses lines before anything sticks out.
+    /// Elsewhere it keeps them: GTK's lists and scroll views give a view no more than its least height.
+    private func givesLines(_ text: WidgetHandle) -> Bool {
+        guard liveWidgets[text]?.properties.lineLimit != 1 else { return false }
+        var current: WidgetHandle? = text
+        while let node = current, let desc = liveWidgets[node], desc.properties.fixedSizeVertical != true {
+            if let height = desc.properties.frame?.height, height.isFinite, height > 0 { return true }
+            guard [.text, .vStack, .hStack, .zStack, .group].contains(desc.kind) else { return false }
+            current = parentMap[node]
+        }
+        return false
+    }
+
     private func hasFiniteWidthConstraint(atOrAbove handle: WidgetHandle) -> Bool {
         var current: WidgetHandle? = handle
         while let node = current, let desc = liveWidgets[node] {
@@ -6715,7 +6728,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 guard let childPtr = nativePointers[child] else { continue }
                 let widest = resolvedTextWidthLimit(for: child, props: childDesc.properties)
                 let minScale = childDesc.properties.lineLimit == 1 ? (childDesc.properties.minimumScaleFactor ?? 1) : 1
-                tepui_label_set_fit(childPtr, minScale, Int32(widest.rounded(.down)))
+                tepui_label_set_fit(childPtr, minScale, Int32(widest.rounded(.down)), givesLines(child) ? 1 : 0)
             case .vStack, .hStack, .zStack, .button, .navigationLink, .link, .group, .groupBox:
                 refreshConstrainedTextFit(in: child)
             default:
@@ -7401,7 +7414,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
             }
             let widest = resolvedTextWidthLimit(for: handle, props: props)
-            tepui_label_set_fit(ptr, props.lineLimit == 1 ? props.minimumScaleFactor ?? 1 : 1, Int32(widest.rounded(.down)))
+            tepui_label_set_fit(ptr, props.lineLimit == 1 ? props.minimumScaleFactor ?? 1 : 1, Int32(widest.rounded(.down)), givesLines(handle) ? 1 : 0)
             if props.fixedSizeHorizontal == true || props.fixedSizeVertical == true {
                 tepui_label_set_fixed_size(
                     ptr,
@@ -8094,6 +8107,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if descriptor.kind != .text,
            let frame = props.frame,
            (frame.width?.isFinite == true && (frame.width ?? 0) > 0)
+            || (frame.height?.isFinite == true && (frame.height ?? 0) > 0)
             || (frame.maxWidth?.isFinite == true && (frame.maxWidth ?? 0) > 0) {
             refreshConstrainedTextFit(in: handle)
         }
