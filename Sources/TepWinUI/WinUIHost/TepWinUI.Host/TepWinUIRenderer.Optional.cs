@@ -129,7 +129,7 @@ public sealed partial class TepWinUIRenderer
     /// </summary>
     private void SubmitWithEnter(ulong handle, Control field, Func<string> text) => field.KeyDown += (_, e) =>
     {
-        if (_isApplyingProperties || e.Key != VirtualKey.Enter) return;
+        if (_isApplyingProperties || e.Key != VirtualKey.Enter || HasModifier()) return;
         // TextChanged for the last keys may still be to come, after the text was submitted.
         ReportText(handle, field, text());
         var button = ButtonWith(VirtualKey.Enter, field);
@@ -138,6 +138,9 @@ public sealed partial class TepWinUIRenderer
         e.Handled = true;
         PressButton(button);
     };
+
+    private static bool HasModifier() => new[] { VirtualKey.Control, VirtualKey.Shift, VirtualKey.Menu }.Any(key =>
+        Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down));
 
     private void PressButton(ButtonBase button)
     {
