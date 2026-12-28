@@ -36,6 +36,7 @@ public sealed partial class TepWinUIRenderer
         if (!_searchFields.TryGetValue(search, out var known) || !ReferenceEquals(known, field))
         {
             _searchFields.AddOrUpdate(search, field);
+            _reportsNow.AddOrUpdate(field, () => ReportText(handle, search, field.Text));
             field.SelectionChanged += (_, _) => QueueSelectionReport(handle, field, search);
         }
         if (!hasNewText)

@@ -194,6 +194,9 @@ public sealed partial class TepWinUIRenderer
     /// <summary>Fields that wait for the second half of a character, and how long.</summary>
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, Microsoft.UI.Dispatching.DispatcherQueueTimer> _halfText = new();
 
+    /// <summary>Reports the text of an input at once: TextChanged for the last keys may still be to come.</summary>
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, Action> _reportsNow = new();
+
     /// <summary>Tells Swift what was typed, unless it is the text Swift gave the field itself.</summary>
     private void ReportText(ulong handle, Control field, string text)
     {

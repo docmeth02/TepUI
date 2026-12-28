@@ -75,6 +75,7 @@ public sealed partial class TepWinUIRenderer
             if (!editor.IsComposing) ReportText(handle, editor, editor.PlainText);
         }
         editor.TextChanged += (_, _) => Report();
+        _reportsNow.AddOrUpdate(editor, Report);
         editor.SelectionChanged += (_, _) => QueueSelectionReport(handle, editor);
         editor.TextCompositionEnded += (_, _) => editor.DispatcherQueue.TryEnqueue(() =>
         {

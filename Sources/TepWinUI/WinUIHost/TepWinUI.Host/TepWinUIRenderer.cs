@@ -1249,6 +1249,7 @@ public sealed partial class TepWinUIRenderer
                     ScrollViewer.SetVerticalScrollBarVisibility(box, ScrollBarVisibility.Auto);
                 }
                 box.TextChanged += (_, _) => ReportText(handle, box, WithNewlines(box.Text));
+                _reportsNow.AddOrUpdate(box, () => ReportText(handle, box, WithoutHalfCharacters(WithNewlines(box.Text))));
                 box.SelectionChanged += (_, _) => QueueSelectionReport(handle, box);
                 box.GotFocus += (_, _) => TellFieldFocus(handle, box, true);
                 box.LostFocus += (_, _) => TellFieldFocus(handle, box, false);
@@ -1260,6 +1261,7 @@ public sealed partial class TepWinUIRenderer
             {
                 var pwd = new PasswordBox();
                 pwd.PasswordChanged += (_, _) => ReportText(handle, pwd, pwd.Password);
+                _reportsNow.AddOrUpdate(pwd, () => ReportText(handle, pwd, WithoutHalfCharacters(pwd.Password)));
                 pwd.GotFocus += (_, _) => TellFieldFocus(handle, pwd, true);
                 pwd.LostFocus += (_, _) => TellFieldFocus(handle, pwd, false);
                 SubmitWithEnter(handle, pwd, () => pwd.Password);
@@ -1716,6 +1718,8 @@ public sealed partial class TepWinUIRenderer
                         var wireKey = MapVirtualKeyToWireName(e.Key);
                         if (wireKey is not null)
                         {
+                            // What the key does may need all that was typed before it.
+                            if (isTyped && e.OriginalSource is Control input && _reportsNow.TryGetValue(input, out var report)) report();
                             _events.SendKeyPress(handle, wireKey, CurrentKeyModifierMask(), e.KeyStatus.WasKeyDown, isTyped);
                             e.Handled = _store.KeyWasHandled;
                         }
