@@ -54,8 +54,14 @@ extension ViewNode {
         }
         stateBackings[Self.wishesSlot] = wishes
         environment.colorSchemeWishes = wishes
-        if let scheme = wishes.scheme { environment.colorScheme = scheme }
-        return wishes.scheme
+        guard let scheme = wishes.scheme else { return environment.ownColorScheme }
+        environment.follow(scheme)
+        return scheme
+    }
+
+    /// The widget that this is in. A sheet, which also holds the view it is on, only knows of its own scheme.
+    var widgetAround: ViewNode? {
+        sequence(first: self, next: \.parent).dropFirst().first { $0.widgetHandle != nil && $0.lastDescriptor?.kind != .sheet }
     }
 
     fileprivate var schemeWishedInside: ColorScheme? { (stateBackings[Self.wishesSlot] as? _ColorSchemeWishes)?.scheme }
@@ -79,7 +85,7 @@ extension Reconciler {
     func applyColorScheme() {
         let scheme = windowSchemeWishes?.scheme ?? systemColorScheme
         // Setting the same one would make it another environment, in which every view is evaluated.
-        if rootEnvironment.colorScheme != scheme { rootEnvironment.colorScheme = scheme }
+        if rootEnvironment.colorScheme != scheme { rootEnvironment.follow(scheme) }
         guard let rootNode, rootNode.environment.colorScheme != scheme else { return }
         rootNode.environment = rootEnvironment
         rootNode.markDirty()

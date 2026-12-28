@@ -9770,6 +9770,63 @@ static inline gboolean tepui_is_dark_mode(void) {
     return sm ? adw_style_manager_get_dark(sm) : FALSE;
 }
 
+// A part of a window with a color scheme of its own. libadwaita has one scheme for the whole app, so each widget there
+// gets the other one's colors, by the names that all its styles use.
+static inline GtkStyleProvider *tepui_scheme_provider(int scheme) {
+    static GtkCssProvider *providers[3] = { NULL, NULL, NULL };
+    if (!providers[scheme]) {
+        providers[scheme] = gtk_css_provider_new();
+        gtk_css_provider_load_from_string(providers[scheme], scheme == 2
+            ? "@define-color window_bg_color #242424; @define-color window_fg_color white;"
+              "@define-color view_bg_color #1e1e1e; @define-color view_fg_color white;"
+              "@define-color headerbar_bg_color #303030; @define-color headerbar_fg_color white;"
+              "@define-color card_bg_color rgba(255, 255, 255, 0.08); @define-color card_fg_color white;"
+              "@define-color popover_bg_color #383838; @define-color popover_fg_color white;"
+            : "@define-color window_bg_color #fafafa; @define-color window_fg_color rgba(0, 0, 0, 0.8);"
+              "@define-color view_bg_color white; @define-color view_fg_color rgba(0, 0, 0, 0.8);"
+              "@define-color headerbar_bg_color white; @define-color headerbar_fg_color rgba(0, 0, 0, 0.8);"
+              "@define-color card_bg_color white; @define-color card_fg_color rgba(0, 0, 0, 0.8);"
+              "@define-color popover_bg_color white; @define-color popover_fg_color rgba(0, 0, 0, 0.8);");
+    }
+    return GTK_STYLE_PROVIDER(providers[scheme]);
+}
+
+/// 1 light, 2 dark, 0 the app's.
+static inline int tepui_widget_scheme(GtkWidget *w) { return w ? GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "tepui-scheme")) : 0; }
+
+static inline void tepui_widget_use_scheme(GtkWidget *w, int scheme) {
+    int had = tepui_widget_scheme(w);
+    if (had != scheme) {
+        G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+        GtkStyleContext *context = gtk_widget_get_style_context(w);
+        if (had) gtk_style_context_remove_provider(context, tepui_scheme_provider(had));
+        if (scheme) gtk_style_context_add_provider(context, tepui_scheme_provider(scheme), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+        G_GNUC_END_IGNORE_DEPRECATIONS
+        g_object_set_data(G_OBJECT(w), "tepui-scheme", GINT_TO_POINTER(scheme));
+    }
+    for (GtkWidget *child = gtk_widget_get_first_child(w); child; child = gtk_widget_get_next_sibling(child)) {
+        if (!g_object_get_data(G_OBJECT(child), "tepui-own-scheme")) tepui_widget_use_scheme(child, scheme);
+    }
+}
+
+static inline void tepui_widget_set_own_scheme(GtkWidget *w, int scheme) {
+    if (GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "tepui-own-scheme")) == scheme) return;
+    g_object_set_data(G_OBJECT(w), "tepui-own-scheme", GINT_TO_POINTER(scheme));
+    if (scheme) gtk_widget_add_css_class(w, "tepui-own-scheme"); else gtk_widget_remove_css_class(w, "tepui-own-scheme");
+    tepui_widget_use_scheme(w, scheme ? scheme : tepui_widget_scheme(gtk_widget_get_parent(w)));
+}
+
+/// After `w` got other children.
+static inline void tepui_widget_pass_scheme(GtkWidget *w) {
+    int scheme = tepui_widget_scheme(w);
+    if (scheme) tepui_widget_use_scheme(w, scheme);
+}
+
+static inline gboolean tepui_widget_is_dark(GtkWidget *w) {
+    int scheme = tepui_widget_scheme(w);
+    return scheme ? scheme == 2 : tepui_is_dark_mode();
+}
+
 static inline void tepui_widget_get_fg_rgba(GtkWidget *w, double *r, double *g, double *b, double *a) {
     GdkRGBA rgba = { 0.12, 0.12, 0.12, 1.0 };
     if (w) {

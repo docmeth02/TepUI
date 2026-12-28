@@ -423,7 +423,7 @@ class TepStore {
     /** The sheets that fill their window and that only the app closes (`.fullScreenCover`). */
     internal val windowCovers = mutableStateMapOf<Long, Unit>()
 
-    /** `dark` or `light` for the sheets whose content asks for it. */
+    /** `dark` or `light` for the sheets whose content asks for it, and for parts of the window with their own. */
     internal val sheetSchemes = mutableStateMapOf<Long, String>()
 
     /** The views whose `fontSizeSp` stays when the person sets up larger text. */

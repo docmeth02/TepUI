@@ -740,6 +740,15 @@ internal fun TepRenderNode(
         CompositionLocalProvider(LocalLayoutDirection provides direction) { TepRenderNode(handle, store, bridge) }
         return
     }
+    store.sheetSchemes[handle]?.takeIf { node.kind != "sheet" }?.let { scheme ->
+        val colors = tepPreferredColors(scheme)
+        if (colors !== MaterialTheme.colorScheme) {
+            MaterialTheme(colors) {
+                CompositionLocalProvider(LocalContentColor provides colors.onSurface) { TepRenderNode(handle, store, bridge) }
+            }
+            return
+        }
+    }
     val hasNoWidth = if (node.widthDp != null) false else node.fixedSizeHorizontal || LocalTepHasNoWidth.current
     if (hasNoWidth != LocalTepHasNoWidth.current && node.children.isNotEmpty()) {
         CompositionLocalProvider(LocalTepHasNoWidth provides hasNoWidth) { TepRenderNode(handle, store, bridge) }

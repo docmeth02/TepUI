@@ -409,7 +409,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var isPresented: Bool?
         /// A sheet as large as its window, which only the app closes (`.fullScreenCover`).
         public var coversWindow: Bool?
-        /// For a sheet: `dark` or `light`, if its content asks for one.
+        /// `dark` or `light`, for a sheet whose content asks for one, and for the outermost widget of a part of the window
+        /// that has a scheme of its own.
         public var preferredColorScheme: String?
         public var alertTitle: String?
         public var alertMessage: String?

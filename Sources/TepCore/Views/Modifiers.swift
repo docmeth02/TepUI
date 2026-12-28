@@ -579,7 +579,7 @@ public extension View {
 
     func preferredColorScheme(_ colorScheme: ColorScheme?) -> EnvironmentModifierView<Self> {
         EnvironmentModifierView(content: self, transform: { env in
-            if let colorScheme { env.colorScheme = colorScheme }
+            if let colorScheme { env.follow(colorScheme) }
         }, preferredScheme: .some(colorScheme))
     }
 

@@ -5052,6 +5052,60 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Observable final class Shade { var isDark = true; var more = false }
+
+    private struct Shaded: View {
+        let shade: Shade
+
+        var body: some View {
+            VStack {
+                Text("outside")
+                VStack {
+                    Text("inside")
+                    Text("dimmed").foregroundStyle(.secondary)
+                    if shade.more { Text("added") }
+                    Text("again").colorScheme(.light)
+                    Button("Button") {}
+                    TextField("Field", text: .constant("typed"))
+                    Toggle("Toggle", isOn: .constant(true))
+                }
+                .padding()
+                .background(.background)
+                .environment(\.colorScheme, shade.isDark ? .dark : .light)
+            }
+        }
+    }
+
+    @Test("A part of a window has a color scheme of its own")
+    func ownColorScheme() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        let shade = Shade()
+        reconciler.mount(Shaded(shade: shade))
+        await backend.withLiveTestWindow(width: 300, height: 340) {
+            @MainActor func settle() async {
+                for _ in 0..<15 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+            }
+            @MainActor func red(_ text: String) -> Double? {
+                backend.liveWidgets.first { $0.value.properties.text == text }.flatMap { backend.liveTextColor(of: $0.key) }
+                    .map { Double($0 >> 16 & 255) / 255 }
+            }
+            await settle()
+            #expect(red("outside")! < 0.3 && red("inside")! > 0.7 && red("dimmed")! > 0.7 && red("again")! < 0.3)
+            shade.more = true
+            await settle()
+            #expect(red("added")! > 0.7)
+            shade.isDark = false
+            await settle()
+            #expect(red("inside")! < 0.3 && red("dimmed")! < 0.3)
+        }
+    }
+
     @Observable final class Apart { var spacing = -10.0 }
 
     private struct Overlapping: View {
