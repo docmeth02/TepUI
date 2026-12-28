@@ -15,9 +15,27 @@ extension FocusedValues {
     private struct ChosenKey: FocusedValueKey { typealias Value = Binding<Set<Int>> }
 }
 
+#if TEPUI_PREVIEW_MACROS
+extension FocusedValues {
+    @Entry fileprivate var plantName: String?
+}
+#endif
+
 @Suite("Values that one view offers to commands", .serialized)
 @MainActor
 struct FocusedValuesTogetherTests {
+    #if TEPUI_PREVIEW_MACROS
+    @Test("An entry is declared as an optional, like the value that is read")
+    func entry() {
+        var values = FocusedValues()
+        #expect(values.plantName == nil)
+        values.plantName = "Fern"
+        #expect(values.plantName == "Fern")
+        values.plantName = nil
+        #expect(values.plantName == nil)
+    }
+    #endif
+
     /// What the menu's button saw: never one value of the view without the other.
     @MainActor private final class Seen { static var all: [String] = [] }
 

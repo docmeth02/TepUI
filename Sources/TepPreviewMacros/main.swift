@@ -288,7 +288,9 @@ private func expandEntryMacro(
 
     if role == "peer" {
         if keyProtocol == "FocusedValueKey" {
-            let valueType = parsed.typeAnnotation ?? "Any"
+            // The values are optional anyway, so an entry is declared as one.
+            var valueType = (parsed.typeAnnotation ?? "Any").trimmingCharacters(in: .whitespacesAndNewlines)
+            if valueType.hasSuffix("?") { valueType.removeLast() }
             return [
                 "private struct \(keyName): FocusedValueKey {\n    typealias Value = \(valueType)\n}",
             ]
