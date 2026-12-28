@@ -19,6 +19,8 @@ struct _InheritedStyles {
     var scrollSnap: _ScrollSnap?
     var textContentType: String?
     var toggleStyleName: String?
+    /// In a toolbar, toggles are buttons and pickers don't show their labels.
+    var isInToolbar = false
     var customToggleStyle: _CustomToggleStyle?
     var textFieldStyleName: String?
     var hasCapsuleFields = false
@@ -82,7 +84,7 @@ struct _InheritedStyles {
                 fill(buttonStyleName, \.buttonStyleName)
             }
         case .toggle:
-            fill(toggleStyleName, \.toggleStyleName)
+            fill(toggleStyleName ?? (isInToolbar ? "button" : nil), \.toggleStyleName)
             fill(labelsHidden, \.labelsHidden)
         case .stepper, .datePicker, .slider, .colorPicker:
             fill(labelsHidden, \.labelsHidden)
@@ -104,7 +106,7 @@ struct _InheritedStyles {
             fill(scrollDisabled, \.scrollDisabled)
         case .picker:
             fill(pickerStyleName, \.pickerStyleName)
-            fill(labelsHidden, \.labelsHidden)
+            fill(labelsHidden ?? (isInToolbar ? true : nil), \.labelsHidden)
         case .text:
             fill(isBold, \.isBold)
             fill(isItalic, \.isItalic)

@@ -34,4 +34,30 @@ struct BarLabelTests {
         #expect(words(.icons) == ["Page", "Paste", "By name", "Star", "Odd"])
         #expect(words(.asWritten) == ["Page", "Import", "Paste", "Sort", "By name", "Add", "Star", "Odd"])
     }
+
+    @Test("In a toolbar, toggles are buttons and pickers don't show their labels")
+    func controls() throws {
+        struct Page: View {
+            @State private var isOn = false
+            @State private var choice = 0
+            var body: some View {
+                VStack { Toggle("Outside", isOn: $isOn) }.toolbar {
+                    ToolbarItem { Toggle("Info", isOn: $isOn) }
+                    ToolbarItem { Toggle("Power", isOn: $isOn).toggleStyle(.switch) }
+                    ToolbarItem { Picker("View", selection: $choice) { Text("List").tag(0); Text("Columns").tag(1) } }
+                }
+            }
+        }
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Page())
+        defer { reconciler.unmount() }
+        func properties(_ kind: WidgetKind, _ title: String) throws -> WidgetProperties {
+            try #require(backend.findWidgets { $0.descriptor.kind == kind && $0.descriptor.properties.title == title }.first).descriptor.properties
+        }
+        #expect(try properties(.toggle, "Info").toggleStyleName == "button")
+        #expect(try properties(.toggle, "Power").toggleStyleName == "switch")
+        #expect(try properties(.toggle, "Outside").toggleStyleName == nil)
+        #expect(try properties(.picker, "View").labelsHidden == true)
+    }
 }

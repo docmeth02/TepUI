@@ -165,6 +165,7 @@ func _reconcileToolbarItem<Content: View>(
     var environment = environment
     let isInMenu = placement == .secondaryAction && environment._secondaryActionsAreInMenu
     if environment._barLabels == .icons, !isInMenu { environment._barLabels = .iconsHere }
+    environment.inheritedStyles.isInToolbar = !isInMenu
     let childID = node.identity.appending(.slot(0))
     let child = reconciler.reconcile(
         view: content,
