@@ -4390,6 +4390,31 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    @Config(sdk = [34], qualifiers = "w411dp-h800dp-mdpi-keysexposed-qwerty")
+    fun aRowHasTheFocusAfterATapOnSomethingInIt() {
+        val (store, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "list", "accessibilityIdentifier": "list" } }""",
+            """{ "op": "create", "handle": 10, "widget": { "kind": "text", "text": "Row 0", "listRowIndex": 0, "listRowIsSelected": false } }""",
+            """{ "op": "create", "handle": 11, "widget": { "kind": "group", "gestureKind": "tap", "listRowIndex": 1, "listRowIsSelected": false } }""",
+            """{ "op": "create", "handle": 12, "widget": { "kind": "text", "text": "Row 1" } }""",
+            """{ "op": "create", "handle": 13, "widget": { "kind": "hStack", "listRowIndex": 2, "listRowIsSelected": false } }""",
+            """{ "op": "create", "handle": 14, "widget": { "kind": "textField", "text": "", "accessibilityIdentifier": "field" } }""",
+            """{ "op": "setChildren", "handle": 11, "children": [12] }""",
+            """{ "op": "setChildren", "handle": 13, "children": [14] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [10, 11, 13] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        composeRule.onNodeWithText("Row 1").performClick()
+        assertEquals("the row's own tap", listOf(11L), bridge.clicks)
+        assertEquals(11L, store.focusedRow)
+        composeRule.onNodeWithTag("list").performKeyInput { pressKey(Key.DirectionUp) }
+        assertEquals(listOf(-1, 0), bridge.selectionChanges.map { it.second })
+        composeRule.onNodeWithTag("field").performClick()
+        composeRule.waitForIdle()
+        assertEquals("a field in a row keeps the focus", null, store.focusedRow)
+    }
+
+    @Test
     fun aKeySaysWhetherATextFieldGetsItNext() {
         val (_, bridge) = show(
             """{ "op": "create", "handle": 2, "widget": { "kind": "group", "gestureKind": "keyPress", "isOn": true } }""",

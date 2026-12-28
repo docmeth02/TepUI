@@ -7738,6 +7738,24 @@ private fun TepOnSelection(isSelected: Boolean, content: @Composable () -> Unit)
     }
 }
 
+/**
+ * By itself a row takes no focus from a finger, and the keys after that would go nowhere. This one does wherever it is tapped,
+ * also on something in it that hears taps, unless that has taken the focus.
+ */
+@Composable
+private fun Modifier.tepTakesFocusWhenTapped(): Modifier {
+    val focus = remember { FocusRequester() }
+    var isInside by remember { mutableStateOf(false) }
+    return focusRequester(focus).onFocusChanged { isInside = it.hasFocus }.pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            var change = down
+            while (change.pressed) change = awaitPointerEvent(PointerEventPass.Final).changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
+            if (!isInside && (change.position - down.position).getDistance() < viewConfiguration.touchSlop) focus.requestFocus()
+        }
+    }
+}
+
 @Composable
 private fun TepListRowBody(
     child: Long, handle: Long, next: Long?, place: Int, isInsetCard: Boolean, moves: Modifier, store: TepStore, bridge: TepEventBridge,
@@ -7761,12 +7779,10 @@ private fun TepListRowBody(
         PaddingValues(it.leading.coerceAtLeast(0f).dp, it.top.coerceAtLeast(0f).dp, it.trailing.coerceAtLeast(0f).dp, it.bottom.coerceAtLeast(0f).dp)
     }
     val keys = LocalTepListKeys.current
-    val focus = remember { FocusRequester() }
     val takesFocus = rowIndex != null && tepHasKeyboard()
     val focuses = if (!takesFocus) Modifier else Modifier
-        // By itself a row takes no focus from a finger, and the keys after that would go nowhere.
         .focusProperties { canFocus = !rowNode!!.isDisabled }
-        .focusRequester(focus)
+        .tepTakesFocusWhenTapped()
         .onFocusChanged {
             if (it.isFocused) store.focusedRow = handle else if (store.focusedRow == handle) store.focusedRow = null
             val arrow = keys?.arrow
@@ -7776,16 +7792,12 @@ private fun TepListRowBody(
             if (!arrow.isShiftPressed || !isSelectedRow) bridge.onSelectionChanged(list, rowIndex!!)
         }
     if (takesFocus) DisposableEffect(handle) { onDispose { if (store.focusedRow == handle) store.focusedRow = null } }
-    fun tapped(act: () -> Unit) {
-        if (takesFocus) focus.requestFocus()
-        act()
-    }
     val selects = if (opensOnTap) {
-        focuses.selectable(selected = isSelectedRow, enabled = !rowNode.isDisabled) { tapped { bridge.onClick(handle) } }
+        focuses.selectable(selected = isSelectedRow, enabled = !rowNode.isDisabled) { bridge.onClick(handle) }
     } else if (rowIndex == null) {
         Modifier
     } else {
-        focuses.selectable(selected = isSelectedRow, enabled = !rowNode.isDisabled) { tapped { bridge.onSelectionChanged(list, rowIndex) } }
+        focuses.selectable(selected = isSelectedRow, enabled = !rowNode.isDisabled) { bridge.onSelectionChanged(list, rowIndex) }
     }
     if (childNode?.kind == "navigationLink") {
         val rowBg = if (childNode.isSelected) {
