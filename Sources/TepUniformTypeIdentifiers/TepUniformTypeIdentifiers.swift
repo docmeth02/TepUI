@@ -20,7 +20,7 @@ public struct UTType: Equatable, Hashable, Sendable, Codable {
         self.identifier = identifier
         self.preferredFilenameExtension = preferredFilenameExtension
         self.preferredMIMEType = preferredMIMEType
-        self.localizedDescription = localizedDescription ?? identifier
+        self.localizedDescription = localizedDescription
         self.supertypeIdentifiers = supertypes
     }
 
