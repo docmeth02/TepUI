@@ -153,6 +153,9 @@ public sealed partial class TepWinUIRenderer
     /// <summary>Tells Swift what was typed, unless it is the text Swift gave the field itself.</summary>
     private void ReportText(ulong handle, Control field, string text)
     {
+        // Some keyboards and tools type an emoji as two keys. Swift can't have the first half alone, and would give back
+        // another character in its place.
+        if (HasHalfCharacter(text)) return;
         if (_isApplyingProperties || (_agreedText.TryGetValue(field, out var agreed) && agreed == text)) return;
         _agreedText.AddOrUpdate(field, text);
         _events.SendTextChanged(handle, text);
@@ -174,6 +177,17 @@ public sealed partial class TepWinUIRenderer
         if (_agreedText.TryGetValue(field, out var agreed) && agreed == WithNewlines(wanted)) return null;
         _agreedText.AddOrUpdate(field, WithNewlines(wanted));
         return wanted;
+    }
+
+    private static bool HasHalfCharacter(string text)
+    {
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (!char.IsSurrogate(text[i])) continue;
+            if (!char.IsSurrogatePair(text, i)) return true;
+            i++;
+        }
+        return false;
     }
 
     /// <summary>The text field in a control's template.</summary>

@@ -1253,6 +1253,8 @@ public sealed partial class TepWinUIRenderer
                     {
                         if (!_isApplyingProperties && e.Key == VirtualKey.Enter)
                         {
+                            // TextChanged for the last keys may still be to come, after the text was submitted.
+                            ReportText(handle, box, WithNewlines(box.Text));
                             _events.SendClick(handle);
                         }
                     };
