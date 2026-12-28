@@ -3779,7 +3779,8 @@ public static class Scenarios
         foreach (var text in new[] { "Tight button", "Nested button" })
         {
             var tight = ButtonWith(text);
-            ctx.Expect(tight?.ActualHeight >= button - 0.5, $"{rule}: '{text}' should be as high as a button ({tight?.ActualHeight:0.#} of {button:0.#})");
+            // WinUI rounds the same button to 41 or 42 pixels, by where it stands.
+            ctx.Expect(tight?.ActualHeight >= button - 1.5, $"{rule}: '{text}' should be as high as a button ({tight?.ActualHeight:0.#} of {button:0.#})");
         }
         var order = new[] { "First line", "Tight button", "Nested button", "Nested line" }.Select(t => ctx.TextBlockWith(t)).OfType<TextBlock>().Select(ctx.BoundsOf).ToList();
         ctx.Expect(order.Count == 4 && order.Zip(order.Skip(1)).All(p => p.First.Bottom <= p.Second.Top + 0.5), $"{rule}: nothing in the low stack should lie over the next ({string.Join(" / ", order)})");
