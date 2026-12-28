@@ -1117,7 +1117,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
     public func handleWindowZoomKeyPress(keyval: UInt32, state: UInt32) -> Bool {
         let ctrlPressed = (state & 0x4) != 0
         let altPressed = (state & 0x8) != 0
-        guard ctrlPressed && !altPressed else { return false }
+        // TEPUI_KEY_UP
+        guard ctrlPressed && !altPressed && state & 1 << 31 == 0 else { return false }
         // The app's own shortcuts come first, such as those that zoom its drawing.
         func isTaken(_ keys: Set<String>) -> Bool {
             liveWidgets.values.contains {
@@ -2821,8 +2822,17 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     box.backend?.handleNativeKeyPress(box.handle, keyval: keyval, state: state) == true ? 1 : 0
                 }
             }, rawCtx)
+            // Before a text field in it takes the key.
+            tepui_attach_capture_key_controller(ptr, { raw, keyval, state in
+                guard let raw else { return 0 }
+                let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                return MainActor.assumeIsolated {
+                    box.backend?.handleNativeKeyPress(box.handle, keyval: keyval, state: state, isBeforeFocus: true) == true ? 1 : 0
+                }
+            }, rawCtx)
         } else if liveWidgets[handle]?.kind != .table {
             tepui_detach_key_controller(ptr)
+            tepui_detach_capture_key_controller(ptr)
         }
         #endif
     }
@@ -4674,8 +4684,17 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
     #endif
 
-    private func handleNativeKeyPress(_ handle: WidgetHandle, keyval: UInt32, state: UInt32) -> Bool {
+    private func handleNativeKeyPress(_ handle: WidgetHandle, keyval: UInt32, state: UInt32, isBeforeFocus: Bool = false) -> Bool {
         guard !isApplyingProperties else { return false }
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        let isFromTextInput = tepui_text_has_focus(nativePointers[handle]) != 0
+        #else
+        let isFromTextInput = false
+        #endif
+        // The keys of a text input come from the outside in, before it has them, and others from the inside out.
+        // To copy and to leave, a text input goes first.
+        let isCommand = ["editCommand", "exitCommand"].contains(liveWidgets[handle]?.properties.subtitle)
+        guard isBeforeFocus == (isFromTextInput && !isCommand && liveWidgets[handle]?.kind != .table) else { return false }
         // TEPUI_KEY_UP and TEPUI_KEY_REPEATS.
         let phase: KeyPressPhases = state & 1 << 31 != 0 ? .up : state & 1 << 30 != 0 ? .repeat : .down
         if liveWidgets[handle]?.kind == .table, phase != .up {
@@ -4715,7 +4734,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 return false
             }
         }
-        let event = KeyPressEvent(key: key, characters: chars, modifiers: Self.modifiers(ofState: state), phase: phase)
+        let event = KeyPressEvent(key: key, characters: chars, modifiers: Self.modifiers(ofState: state), phase: phase, isFromTextInput: isFromTextInput)
         return handler(event) == .handled
     }
 

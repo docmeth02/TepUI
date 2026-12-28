@@ -4676,6 +4676,7 @@ private fun TepGroupNode(
                 if (node.subtitle == "exitCommand" && LocalOnBackPressedDispatcherOwner.current != null) {
                     BackHandler(enabled = node.isOn) { bridge.onKeyPress(handle, "escape", 0, 1, null) }
                 }
+                val window = LocalView.current
                 val onKey = { keyEvent: KeyEvent ->
                     var handled = false
                     val native = keyEvent.nativeKeyEvent
@@ -4692,7 +4693,7 @@ private fun TepGroupNode(
                     // A list with the focus hears its keys before the views around it.
                     if (phase != 0 && wireKey != null && !(store.focusedRow != null && keyEvent.movesRows())) {
                         store.keyWasHandled = false
-                        bridge.onKeyPress(handle, wireKey, tepModifierKeys(native), phase, typed)
+                        bridge.onKeyPress(handle, wireKey, tepModifierKeys(native), if (window.onCheckIsTextEditor()) phase or 8 else phase, typed)
                         handled = store.keyWasHandled
                     }
                     handled

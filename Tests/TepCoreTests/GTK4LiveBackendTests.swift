@@ -1506,6 +1506,59 @@ struct GTK4LiveBackendTests {
         reconciler.unmount()
     }
 
+    // Measured in SwiftUI on macOS 15.8.
+    @Test("Views around a text field hear its keys first, from the outside in, and a handled one isn't written")
+    func liveKeysOfATextField() async throws {
+        let keyboard = "/usr/bin/xdotool"
+        try #require(FileManager.default.isExecutableFile(atPath: keyboard), "install xdotool")
+        @MainActor final class Log { var entries: [String] = []; var text = "" }
+        struct Screen: View {
+            let log: Log
+            func heard(_ press: KeyPress, by name: String) -> KeyPress.Result {
+                log.entries.append("\(name) \(press.key == .upArrow ? "up" : press.characters)\(press.isFromTextInput ? " typed" : "")")
+                return press.characters == "x" && name == "outer" ? .handled : .ignored
+            }
+            var body: some View {
+                VStack {
+                    TextField("", text: Binding(get: { log.text }, set: { log.text = $0 }))
+                    Button("Beside") {}
+                }
+                .onKeyPress { heard($0, by: "inner") }
+                .onKeyPress { heard($0, by: "outer") }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let log = Log(), reconciler = Reconciler(backend: backend)
+        reconciler.mount(Screen(log: log))
+        defer { reconciler.unmount() }
+        @MainActor func press(_ key: String, in kind: WidgetKind) async -> [String] {
+            log.entries = []
+            guard let view = backend.liveWidgets.first(where: { $0.value.kind == kind })?.key else { return ["no view"] }
+            backend.focusLive(view)
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: keyboard)
+            process.arguments = ["mousemove", "150", "95", "key", key]
+            try? process.run()
+            var rounds = 20
+            while rounds > 0 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+                if !process.isRunning { rounds -= 1 }
+            }
+            return log.entries
+        }
+        await backend.withLiveTestWindow(width: 200, height: 100) {
+            #expect(await press("a", in: .textField) == ["outer a typed", "inner a typed"])
+            #expect(log.text == "a", "once")
+            #expect(await press("x", in: .textField) == ["outer x typed"])
+            #expect(log.text == "a", "it was handled")
+            #expect(await press("Up", in: .textField) == ["outer up typed", "inner up typed"])
+            #expect(await press("a", in: .button) == ["inner a", "outer a"])
+        }
+    }
+
     @Test("Live GTK4 gestures of high priority take clicks from the views inside, and masks leave them out")
     func liveGesturePriorityAndMasks() async throws {
         // Real clicks: a gesture's own signals would pass by what this is about.

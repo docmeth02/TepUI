@@ -13,17 +13,23 @@ public struct KeyPressEvent: Equatable, Hashable, Sendable {
     public let characters: String
     public let modifiers: EventModifiers
     public let phase: Phases
+    /// Whether the key goes on to a text input that has the focus, such as a `TextField`, unless it is handled.
+    /// Views around one hear its keys first, as on a Mac, so that a page with plain letters as shortcuts ignores these.
+    /// SwiftUI has no such value: on a Mac an app asks the window's `firstResponder`.
+    public let isFromTextInput: Bool
 
     nonisolated public init(
         key: KeyEquivalent,
         characters: String? = nil,
         modifiers: EventModifiers = [],
-        phase: Phases = .down
+        phase: Phases = .down,
+        isFromTextInput: Bool = false
     ) {
         self.key = key
         self.characters = characters ?? String(key.character)
         self.modifiers = modifiers
         self.phase = phase
+        self.isFromTextInput = isFromTextInput
     }
 }
 

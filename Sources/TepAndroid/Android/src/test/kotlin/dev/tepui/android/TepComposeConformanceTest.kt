@@ -168,7 +168,8 @@ class TepComposeConformanceTest {
 
         override fun onLongPress(handle: Long) { longPresses += handle }
         val keyPresses = mutableListOf<Pair<Long, String>>()
-        override fun onKeyPress(handle: Long, key: String, modifiers: Int, phase: Int, typed: String?) { keyPresses += handle to key }
+        val keyPhases = mutableListOf<Int>()
+        override fun onKeyPress(handle: Long, key: String, modifiers: Int, phase: Int, typed: String?) { keyPhases.add(phase); keyPresses += handle to key }
         override fun onClickAt(handle: Long, xDp: Double, yDp: Double) {
             clickPlaces += Triple(handle, xDp, yDp)
             onClick(handle)
@@ -4386,6 +4387,26 @@ class TepComposeConformanceTest {
         assertEquals(listOf(0, -1, 1, 2), bridge.selectionChanges.map { it.second })
         keys { keyDown(Key.CtrlLeft); pressKey(Key.DirectionUp); keyUp(Key.CtrlLeft); pressKey(Key.Spacebar) }
         assertEquals(listOf(0, -1, 1, 2, 1), bridge.selectionChanges.map { it.second })
+    }
+
+    @Test
+    fun aKeySaysWhetherATextFieldGetsItNext() {
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 2, "widget": { "kind": "group", "gestureKind": "keyPress", "isOn": true } }""",
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "textField", "text": "", "accessibilityIdentifier": "field" } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "button", "title": "Beside" } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [3, 4] }""",
+            """{ "op": "setChildren", "handle": 2, "children": [1] }""",
+            """{ "op": "setRoot", "handle": 2 }""",
+        )
+        composeRule.onNodeWithTag("field").performClick()
+        composeRule.onNodeWithTag("field").performKeyInput { pressKey(Key.A) }
+        assertEquals(listOf(9, 12), bridge.keyPhases)
+        bridge.keyPhases.clear()
+        composeRule.onNodeWithText("Beside").requestFocus()
+        composeRule.onNodeWithText("Beside").performKeyInput { pressKey(Key.A) }
+        assertEquals(listOf(1, 4), bridge.keyPhases)
     }
 
     @Test

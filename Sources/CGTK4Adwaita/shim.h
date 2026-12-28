@@ -7147,8 +7147,16 @@ static inline void tepui_attach_capture_key_controller(GtkWidget *w, tepui_key_f
     c->fn = fn; c->ctx = ctx;
     g_object_set_data_full(G_OBJECT(ctrl), "tepui-closure", c, free);
     g_signal_connect(G_OBJECT(ctrl), "key-pressed", G_CALLBACK(tepui_on_key_pressed), c);
+    g_signal_connect(G_OBJECT(ctrl), "key-released", G_CALLBACK(tepui_on_key_released), c);
     gtk_widget_add_controller(w, ctrl);
     g_object_set_data(G_OBJECT(w), "tepui-capture-key-ctrl", ctrl);
+}
+
+/// Whether what has the focus in the widget's window is typed in.
+static inline gboolean tepui_text_has_focus(GtkWidget *w) {
+    GtkRoot *root = w ? gtk_widget_get_root(w) : NULL;
+    GtkWidget *focus = root ? gtk_root_get_focus(root) : NULL;
+    return focus && (GTK_IS_EDITABLE(focus) || GTK_IS_TEXT_VIEW(focus));
 }
 
 static inline gboolean tepui_simulate_key_press(GtkWidget *w, guint keyval, guint state) {

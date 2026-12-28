@@ -1117,7 +1117,9 @@ public extension ComposeBackend {
                     handle: handle,
                     event: KeyPressEvent(
                         key: key, characters: event.textValues?.first ?? String(key.character), modifiers: modifiers,
-                        phase: event.x.map { KeyPressPhases(rawValue: Int($0)) } ?? .down)
+                        // 8 is for one that a text input gets next.
+                        phase: event.x.map { KeyPressPhases(rawValue: Int($0) & 7) } ?? .down,
+                        isFromTextInput: event.x.map { Int($0) & 8 != 0 } ?? false)
                 )
             }
         case .drag:
