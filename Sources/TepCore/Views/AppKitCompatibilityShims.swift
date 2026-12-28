@@ -152,6 +152,20 @@ public final class NSColor: Equatable, Hashable, Sendable {
         return self
     }
 
+    nonisolated public convenience init?(cgColor: CGColor) {
+        let values = cgColor.components ?? []
+        switch values.count {
+        case 4: self.init(srgbRed: values[0], green: values[1], blue: values[2], alpha: values[3])
+        case 2: self.init(white: values[0], alpha: values[1])
+        default: return nil
+        }
+    }
+
+    /// As in light mode.
+    nonisolated public var cgColor: CGColor {
+        CGColor(srgbRed: redComponent, green: greenComponent, blue: blueComponent, alpha: alphaComponent)
+    }
+
     nonisolated public func withAlphaComponent(_ alpha: CGFloat) -> NSColor {
         var next = colorValue
         next.opacity = Double(alpha)
