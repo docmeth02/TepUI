@@ -1863,9 +1863,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                         tepui_widget_set_size_request(childPtr, -1, Int32(minLen.rounded()))
                     }
                 } else {
-                    if childDesc.kind == .divider {
-                        tepui_orientable_set_vertical(childPtr, 0)
-                    }
+                    if let line = divider(in: childHandle), let linePtr = nativePointers[line] { tepui_orientable_set_vertical(linePtr, 0) }
                     let childExpandsH = childDesc.properties.frame?.width == nil && expandsHorizontally(childHandle)
                     stackPlaces[childHandle] = (crossAlign, -1)
                     if childExpandsH {
@@ -5012,7 +5010,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
         var next: WidgetHandle? = handle, hops = 0
         while let current = next, hops < 96 {
             if limit(of: current, .horizontal) > 0 { return true }
-            let inside = liveWidgets[current]?.kind == .group ? childMap[current] ?? [] : []
+            let view = liveWidgets[current]
+            let isWrapper = view?.kind == .group || view?.kind == .zStack && view?.properties.stackSizedBy != nil
+            let inside = isWrapper ? sizingChildren(of: current) : []
             (next, hops) = (inside.count == 1 ? inside[0] : nil, hops + 1)
         }
         return false

@@ -384,7 +384,10 @@ public sealed partial class TepWinUIRenderer
 
         void FindDividers(TepWinUIWidgetNode parent)
         {
-            foreach (var handle in parent.SafeChildren)
+            // What is over or behind a view has no part in the stack around it.
+            IEnumerable<ulong> children = parent.SafeChildren;
+            if (parent.StackSizedBy is { } sizedBy) children = sizedBy == "last" ? children.TakeLast(1) : children.Take(1);
+            foreach (var handle in children)
             {
                 if (!_store.Nodes.TryGetValue(handle, out var child)) continue;
                 if (child.Kind == "divider") _uprightDividers.Add(handle);
