@@ -748,6 +748,8 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
     /// `GestureEvent.PointerButton` and `PointerInputKind` of a `drag`.
     public let button: String?
     public let pointerKind: String?
+    /// Of a `keyPress`.
+    public let isFromTextInput: Bool?
     public let deltaX: Double?
     public let deltaY: Double?
 
@@ -768,11 +770,13 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         endValue: Int? = nil,
         button: String? = nil,
         pointerKind: String? = nil,
+        isFromTextInput: Bool? = nil,
         deltaX: Double? = nil,
         deltaY: Double? = nil
     ) {
         self.button = button
         self.pointerKind = pointerKind
+        self.isFromTextInput = isFromTextInput
         self.deltaX = deltaX
         self.deltaY = deltaY
         self.textValues = textValues

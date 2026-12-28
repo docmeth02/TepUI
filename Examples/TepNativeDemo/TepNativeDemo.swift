@@ -1865,6 +1865,14 @@ private struct TepKeysDemoView: View {
     @State private var isInnerOn = true
     @State private var isOuterOn = true
     @State private var showsSheet = false
+    @State private var typed = ""
+    @State private var secret = ""
+    @State private var heard = ""
+
+    private func hear(_ press: KeyPress, by name: String) -> KeyPress.Result {
+        heard += " \(name) \(press.key == .upArrow ? "up" : press.characters)\(press.isFromTextInput ? " typed" : "")"
+        return press.characters == "x" && name == "outer" ? .handled : .ignored
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -1875,6 +1883,15 @@ private struct TepKeysDemoView: View {
             Button("Outer off") { isOuterOn = false }
             Button("Give up") { cancelled += 1 }.keyboardShortcut(.cancelAction).disabled(isOuterOn)
             Button("Open sheet") { showsSheet = true }
+            VStack {
+                Button("Beside the fields") {}
+                TextField("Typed", text: $typed)
+                SecureField("Secret", text: $secret)
+            }
+            .onKeyPress(keys: ["a", "x", .upArrow]) { hear($0, by: "inner") }
+            .onKeyPress(keys: ["a", "x", .upArrow]) { hear($0, by: "outer") }
+            Text(verbatim: "Fields: \(typed), \(secret.count) secret")
+            Text(verbatim: "Heard:\(heard)")
         }
         .onExitCommand(perform: isOuterOn ? { outer += 1 } : nil)
         .sheet(isPresented: $showsSheet) {

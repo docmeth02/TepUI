@@ -5405,6 +5405,26 @@ public static class Scenarios
             var shown = ctx.Find<TextBlock>(t => t.Text.StartsWith("Keys: ", StringComparison.Ordinal))?.Text;
             ctx.Expect(shown == "Keys: " + expected, $"stateflow.keys: {why} ('{shown}', not '{expected}')");
         }
+        string Shown(string start) => ctx.Find<TextBlock>(t => t.Text.StartsWith(start, StringComparison.Ordinal))?.Text[start.Length..] ?? "";
+        async Task TypeAsync(Control? into, Windows.System.VirtualKey key, string heard, string fields)
+        {
+            var before = Shown("Heard:");
+            ctx.Expect(into?.Focus(FocusState.Keyboard) == true, $"stateflow.typed-keys: the control for {key} should take the focus");
+            await Task.Delay(200);
+            await ctx.PressKeyAsync(key);
+            await Task.Delay(200);
+            ctx.Expect(Shown("Heard:")[before.Length..] == heard, $"stateflow.typed-keys: {key} should be heard by{heard}, not by{Shown("Heard:")[before.Length..]}");
+            // Caps Lock may be on.
+            ctx.Expect(string.Equals(Shown("Fields: "), fields, StringComparison.OrdinalIgnoreCase), $"stateflow.typed-keys: after {key} the fields should have '{fields}', not '{Shown("Fields: ")}'");
+        }
+        const Windows.System.VirtualKey a = Windows.System.VirtualKey.A, x = Windows.System.VirtualKey.X, up = Windows.System.VirtualKey.Up;
+        await TypeAsync(ctx.Find<TextBox>(_ => true), a, " outer a typed inner a typed", "a, 0 secret");
+        await TypeAsync(ctx.Find<TextBox>(_ => true), x, " outer x typed", "a, 0 secret");
+        await TypeAsync(ctx.Find<TextBox>(_ => true), up, " outer up typed inner up typed", "a, 0 secret");
+        await TypeAsync(ctx.Find<PasswordBox>(_ => true), a, " outer a typed inner a typed", "a, 1 secret");
+        await TypeAsync(ctx.Find<PasswordBox>(_ => true), x, " outer x typed", "a, 1 secret");
+        await TypeAsync(Named("Beside the fields"), a, " inner a outer a", "a, 1 secret");
+
         const Windows.System.VirtualKey escape = Windows.System.VirtualKey.Escape;
         await PressAsync("Within", escape, "inner 1, outer 0, cancelled 0, arrows 0", "Escape should reach the inner view only");
         await PressAsync("Within", escape, "inner 2, outer 0, cancelled 0, arrows 0", "a held Escape should count once", repeats: 3);
