@@ -5,6 +5,7 @@ import Testing
 struct FormColumnsTests {
     private struct Settings: View {
         var style = FormStyleDescriptor.columns
+        var showsSheet = false
         var body: some View {
             Form {
                 TextField("Name", text: .constant("Ada"))
@@ -17,6 +18,7 @@ struct FormColumnsTests {
                 ForEach([1, 2], id: \.self) { Text("note \($0)") }
                 HStack { TextField("Inside", text: .constant("")) }
             }
+            .sheet(isPresented: .constant(showsSheet)) { TextField("Sheet", text: .constant(""), prompt: Text("in a sheet")) }
             .formStyle(style)
         }
     }
@@ -55,11 +57,12 @@ struct FormColumnsTests {
     func grouped() {
         let backend = MockBackend(autoFlush: true)
         let reconciler = Reconciler(backend: backend)
-        reconciler.mount(Settings(style: .grouped))
+        reconciler.mount(Settings(style: .grouped, showsSheet: true))
         #expect(backend.findFirst(kind: .form) != nil && backend.findFirst(kind: .grid) == nil)
         // A field with a prompt has its title before it.
         let texts = backend.widgets.values.compactMap(\.descriptor.properties.text)
-        #expect(texts.contains("Mail") && !texts.contains("Name") && !texts.contains("Inside"))
+        #expect(texts.contains("Mail") && !texts.contains("Name") && !texts.contains("Inside") && !texts.contains("Sheet"))
+        #expect(backend.widgets.values.contains { $0.descriptor.properties.placeholder == "in a sheet" })
         let mail = backend.widgets.values.map(\.descriptor).first { $0.kind == .textField && $0.properties.placeholder == "you@example.com" }
         #expect(mail?.properties.isDisabled == true && mail?.properties.accessibilityLabel == "Mail")
         withExtendedLifetime(reconciler) {}
