@@ -1547,9 +1547,49 @@ public static class Scenarios
             // Changing the View menu's toggle above has built that menu again.
             var shown = ctx.AllIncludingPopups().OfType<MenuFlyoutItemBase>().Count();
             ctx.Expect(shown == menu.Items.Count, $"commands.open: {menu.Title} should show its {menu.Items.Count} items, not {shown}");
+            // WinUI leaves the focus on the pop-up now and then, about every other time.
+            var focused = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(ctx.Root.XamlRoot);
+            var first = menu.Items.FirstOrDefault(i => i.IsEnabled && i is not MenuFlyoutSeparator);
+            ctx.Expect(first is null || focused == first, $"commands.keys: the arrow keys should start from {menu.Title}'s first item, but the focus is on {focused?.GetType().Name}");
             opener?.Collapse();
             await Task.Delay(200);
         }
+
+        // commands.access-letters: Alt, a menu's letter and an item's letter run the item, also inside a submenu.
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.Menu);
+        await Task.Delay(300);
+        await ctx.CaptureAsync("commands-letters");
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.T);
+        await Task.Delay(500);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.R);
+        await Task.Delay(500);
+        ctx.Expect(ctx.TextBlockWith("Last command: Run Tool") is not null, "commands.access-letters: Alt, T, R should run Tools ▸ Run Tool");
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.Menu);
+        await Task.Delay(300);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.T);
+        await Task.Delay(500);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.M);
+        await Task.Delay(500);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.D);
+        await Task.Delay(500);
+        ctx.Expect(ctx.TextBlockWith("Last command: Deep Tool") is not null, "commands.access-letters: Alt, T, M, D should run Tools ▸ More ▸ Deep Tool");
+
+        // commands.keys: an item that the arrow keys reach shows its shortcut once, not again in a tooltip.
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.Menu);
+        await Task.Delay(300);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.T);
+        await Task.Delay(500);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.Down);
+        await Task.Delay(300);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.Up);
+        await Task.Delay(1500);
+        var runTool = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(ctx.Root.XamlRoot) as MenuFlyoutItem;
+        ctx.Expect(runTool?.Text == "Run Tool", $"commands.keys: Down and Up should lead back to Run Tool, not {runTool?.Text}");
+        ctx.Expect(!ctx.AllIncludingPopups().OfType<ToolTip>().Any(), "commands.keys: Run Tool should not repeat its shortcut in a tooltip");
+        ctx.Expect(ctx.AllIncludingPopups().OfType<TextBlock>().Any(t => t.ActualWidth > 0 && t.Text.Length > 0 && t.Text == runTool?.KeyboardAcceleratorTextOverride), "commands.keys: Run Tool should show its shortcut");
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.Enter);
+        await Task.Delay(500);
+        ctx.Expect(ctx.TextBlockWith("Last command: Run Tool") is not null, "commands.keys: Enter should run Run Tool");
         await ctx.CaptureAsync("commands");
     }
 
