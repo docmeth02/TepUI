@@ -100,12 +100,14 @@ public sealed partial class TepWinUIRenderer
     /// The button that Escape presses in this element's window or dialog: the first in the tree's order that is enabled
     /// and has the shortcut, wherever the focus is, as on a Mac. It goes before every .onExitCommand.
     /// </summary>
-    private static ButtonBase? CancelButton(DependencyObject from)
+    private static ButtonBase? CancelButton(DependencyObject from) => ButtonWith(VirtualKey.Escape, from);
+
+    private static ButtonBase? ButtonWith(VirtualKey key, DependencyObject from)
     {
-        static ButtonBase? First(DependencyObject at)
+        ButtonBase? First(DependencyObject at)
         {
             if (at is UIElement { Visibility: Visibility.Collapsed }) return null;
-            if (at is ButtonBase { IsEnabled: true } button && button.KeyboardAccelerators.Any(IsPlainEscape)) return button;
+            if (at is ButtonBase { IsEnabled: true } button && button.KeyboardAccelerators.Any(a => IsPlain(a, key))) return button;
             for (int i = 0, count = VisualTreeHelper.GetChildrenCount(at); i < count; i++)
             {
                 if (First(VisualTreeHelper.GetChild(at, i)) is { } found) return found;
@@ -116,20 +118,43 @@ public sealed partial class TepWinUIRenderer
         return First(from);
     }
 
-    private static bool IsPlainEscape(KeyboardAccelerator accelerator) =>
-        accelerator is { IsEnabled: true, Key: VirtualKey.Escape, Modifiers: VirtualKeyModifiers.None };
+    private static bool IsPlainEscape(KeyboardAccelerator accelerator) => IsPlain(accelerator, VirtualKey.Escape);
+
+    private static bool IsPlain(KeyboardAccelerator accelerator, VirtualKey key) =>
+        accelerator is { IsEnabled: true, Modifiers: VirtualKeyModifiers.None } && accelerator.Key == key;
+
+    /// <summary>
+    /// Return in a field of one line submits it and presses the default button, as on a Mac. Windows leaves out shortcuts
+    /// without Ctrl or Alt while a field has the focus.
+    /// </summary>
+    private void SubmitWithEnter(ulong handle, Control field, Func<string> text) => field.KeyDown += (_, e) =>
+    {
+        if (_isApplyingProperties || e.Key != VirtualKey.Enter) return;
+        // TextChanged for the last keys may still be to come, after the text was submitted.
+        ReportText(handle, field, text());
+        var button = ButtonWith(VirtualKey.Enter, field);
+        _events.SendClick(handle);
+        if (button is null) return;
+        e.Handled = true;
+        PressButton(button);
+    };
+
+    private void PressButton(ButtonBase button)
+    {
+        foreach (var (handle, element) in _elements)
+        {
+            if (!ReferenceEquals(element, button)) continue;
+            _events.SendClick(handle);
+            return;
+        }
+    }
 
     /// <summary>Windows gives a shortcut that two buttons have to the one nearest the focus.</summary>
     private void PressCancelButton(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         if (CancelButton(args.Element) is not { } first || ReferenceEquals(first, args.Element)) return;
         args.Handled = true;
-        foreach (var (handle, element) in _elements)
-        {
-            if (!ReferenceEquals(element, first)) continue;
-            _events.SendClick(handle);
-            return;
-        }
+        PressButton(first);
     }
 
     /// <summary>

@@ -1247,18 +1247,7 @@ public sealed partial class TepWinUIRenderer
                 box.SelectionChanged += (_, _) => QueueSelectionReport(handle, box);
                 box.GotFocus += (_, _) => TellFieldFocus(handle, box, true);
                 box.LostFocus += (_, _) => TellFieldFocus(handle, box, false);
-                if (node.Kind == "textField")
-                {
-                    box.KeyDown += (_, e) =>
-                    {
-                        if (!_isApplyingProperties && e.Key == VirtualKey.Enter)
-                        {
-                            // TextChanged for the last keys may still be to come, after the text was submitted.
-                            ReportText(handle, box, WithNewlines(box.Text));
-                            _events.SendClick(handle);
-                        }
-                    };
-                }
+                if (node.Kind == "textField") SubmitWithEnter(handle, box, () => WithNewlines(box.Text));
                 return box;
             }
 
@@ -1268,6 +1257,7 @@ public sealed partial class TepWinUIRenderer
                 pwd.PasswordChanged += (_, _) => ReportText(handle, pwd, pwd.Password);
                 pwd.GotFocus += (_, _) => TellFieldFocus(handle, pwd, true);
                 pwd.LostFocus += (_, _) => TellFieldFocus(handle, pwd, false);
+                SubmitWithEnter(handle, pwd, () => pwd.Password);
                 return pwd;
             }
 
