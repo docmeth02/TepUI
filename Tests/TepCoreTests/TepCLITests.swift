@@ -487,7 +487,7 @@ struct TepCLITests {
         #expect(nsiFile.contents.contains("Unicode True"))
         #expect(nsiFile.contents.contains("!include \"MUI2.nsh\""))
         #expect(nsiFile.contents.contains("VIProductVersion \"1.4.2.0\""))
-        #expect(nsiFile.contents.contains("!define MUI_ICON \"assets/app.ico\""))
+        #expect(nsiFile.contents.contains("/assets/app.ico\""))
         #expect(nsiFile.contents.contains("TepWinUI.Launcher.exe"))
         #expect(nsiFile.contents.contains("Section \"Uninstall\""))
 
@@ -528,6 +528,10 @@ struct TepCLITests {
             host: winHost
         )
         #expect(winSignPlan.commands.map(\.executable) == ["swift", "xcopy", "makensis", "signtool", "move"])
+
+        // makensis looks for files beside its script, so that has whole paths.
+        let script = try #require(plan.generatedFiles.first { $0.path.hasSuffix(".nsi") }).contents
+        #expect(!script.contains("\"dist/") && script.contains("/dist/.tepui-stage/") && script.contains("/dist/SampleApp-win-x64-Setup-unsigned.exe"))
 
         // It uses only what a PC has, and builds the launcher from the TepUI of the app.
         let tar = #"C:\Windows\System32\tar.exe"#

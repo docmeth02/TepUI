@@ -948,14 +948,19 @@ public enum TepPackagePlanner {
             let finalInstaller = "\(options.outputDir)/\(options.appName)-\(rid)-Setup.exe"
             let nsiPath = "\(options.outputDir)/\(options.appName)-\(rid).nsi"
 
+            // makensis looks for files beside its script, not in the current folder.
+            func whole(_ path: String) -> String {
+                let path = URL(fileURLWithPath: path).standardizedFileURL.path
+                return isOnWindows ? TepWindowsProject.shellPath(path) : path
+            }
             let nsisScript = TepNSISGenerator.generateScript(TepNSISConfig(
                 appName: options.appName,
                 version: options.version,
                 publisher: options.windowsPublisher,
                 arch: spec.arch,
-                stageDirectory: stageDir,
-                outputInstallerPath: unsignedInstaller,
-                iconPath: options.windowsIconPath
+                stageDirectory: whole(stageDir),
+                outputInstallerPath: whole(unsignedInstaller),
+                iconPath: options.windowsIconPath.flatMap { $0.isEmpty ? nil : whole($0) }
             ))
             generatedFiles.append(TepPackageFileWrite(path: nsiPath, contents: nsisScript + "\n"))
 
