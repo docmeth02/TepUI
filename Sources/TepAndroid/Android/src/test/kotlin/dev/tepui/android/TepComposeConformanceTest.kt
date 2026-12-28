@@ -2541,6 +2541,32 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun aTableRowIsOpenedByATapWhereTheAppSaysWhatThatDoes() {
+        fun row(first: Int, action: String) = arrayOf(
+            """{ "op": "create", "handle": $first, "widget": { "kind": "tableRow" } }""",
+            """{ "op": "create", "handle": ${first + 1}, "widget": { "kind": "contextMenu" $action } }""",
+            """{ "op": "create", "handle": ${first + 2}, "widget": { "kind": "text", "text": "Row $first" } }""",
+            """{ "op": "setChildren", "handle": ${first + 1}, "children": [${first + 2}] }""",
+            """{ "op": "setChildren", "handle": $first, "children": [${first + 1}] }""",
+        )
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "table", "columnTitles": ["Name"], "totalRowCount": 2, "visibleRowEnd": 2 } }""",
+            *row(10, """, "gestureKind": "tap", "doubleValue": 1"""),
+            *row(20, ""),
+            """{ "op": "setChildren", "handle": 1, "children": [10, 20] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        composeRule.onNodeWithText("Row 10").performTouchInput { click() }
+        composeRule.waitForIdle()
+        assertEquals(listOf(11L), bridge.clicks)
+        fun selected() = bridge.textChanges.filter { it.second.startsWith("select:") }
+        assertEquals(emptyList<Pair<Long, String>>(), selected())
+        composeRule.onNodeWithText("Row 20").performTouchInput { click() }
+        composeRule.waitForIdle()
+        assertEquals(listOf(1L to "select:1"), selected())
+    }
+
+    @Test
     fun aDisabledFieldLosesTheFocusForGood() {
         // Without touch, as here, Android gives the focus to the first view when none has it. The device test sees to that.
         fun changes(bridge: RecordingBridge) = bridge.focusChanges.filter { it.first == 3L }

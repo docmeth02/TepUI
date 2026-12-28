@@ -80,6 +80,33 @@ struct SelectionMenuTests {
         #expect(model.log == ["open ab"])
     }
 
+    private struct Person: Identifiable { let id: String; let age: Int }
+
+    @Test("The rows of a table have it in each cell, where a row's own menu goes first")
+    func table() throws {
+        let model = SelectionMenuModel()
+        model.many = ["a", "b"]
+        @Bindable var bound = model
+        let people = [Person(id: "a", age: 1), Person(id: "b", age: 2), Person(id: "c", age: 3)]
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Table(of: Person.self, selection: $bound.many) {
+            TableColumn("Name") { Text($0.id) }
+            TableColumn("Age") { Text("\($0.age)") }
+        } rows: {
+            ForEach(people.prefix(2)) { TableRow($0) }
+            TableRow(people[2]).contextMenu { Button("Own") {} }
+        }
+        .contextMenu(forSelectionType: String.self) { items in
+            Button("Delete " + items.sorted().joined()) {}
+        } primaryAction: { model.log.append("open " + $0.sorted().joined()) })
+        #expect(titles().compactMap { $0 }.sorted() == ["Delete ab", "Delete ab", "Delete ab", "Delete ab", "Own", "Own"])
+        backend.tap(try #require(backend.findFirst(kind: .contextMenu)).handle)
+        #expect(model.log == ["open ab"])
+        model.many = ["b"]
+        reconciler.flushIfNeeded()
+        #expect(titles().compactMap { $0 }.sorted() == ["Delete a", "Delete a", "Delete b", "Delete b", "Own", "Own"])
+    }
+
     @Test("Values of another type have no menu")
     func otherType() {
         let model = SelectionMenuModel()
