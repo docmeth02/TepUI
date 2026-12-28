@@ -246,13 +246,15 @@ public sealed class TepStackLayoutPanel : Panel
         var spacers = flexible.Where(GetIsSpacer).ToList();
         var filling = flexible.Where(c => !GetIsSpacer(c)).OrderBy(GetMaxLength).ToList();
         space = Math.Max(0, space - (filling.Count > 0 ? spacers.Sum(GetMinLength) : 0));
+        // If something takes the rest, the others need no more than their maximums.
+        var isRestTaken = spacers.Count > 0 || filling.Count > 0 && double.IsInfinity(GetMaxLength(filling[^1]));
         for (var i = 0; i < filling.Count; i++)
         {
             var child = filling[i];
             var offer = space / (filling.Count - i);
             measure?.Invoke(child, offer);
             // What is in the child beside the view with a maximum can still be longer than that.
-            var length = spacers.Count == 0 ? offer : Math.Min(offer, Math.Max(GetMaxLength(child), Main(child.DesiredSize)));
+            var length = !isRestTaken || double.IsInfinity(GetMaxLength(child)) && spacers.Count == 0 ? offer : Math.Min(offer, Math.Max(GetMaxLength(child), Main(child.DesiredSize)));
             lengths[child] = length;
             space -= length;
         }
