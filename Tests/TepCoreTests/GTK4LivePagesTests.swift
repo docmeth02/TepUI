@@ -107,6 +107,26 @@ extension GTK4LiveBackendTests {
         }
     }
 
+    @Test("A line beside a page is upright with something over it, and a view that comes first keeps to its greatest width")
+    func liveLineAndWidths() async throws {
+        let red = Color(red: 1, green: 0, blue: 0)
+        let page = HStack(spacing: 0) {
+            red.frame(minWidth: 50, maxWidth: .infinity, maxHeight: .infinity).accessibilityIdentifier("page")
+            Divider().overlay { Color.clear.frame(width: 9) }.zIndex(1).accessibilityIdentifier("line")
+            List { Text("a") }.frame(minWidth: 40, maxWidth: 80, maxHeight: .infinity).layoutPriority(1).accessibilityIdentifier("side")
+        }
+        try await show(page) { backend, _ in
+            func size(_ name: String) throws -> (width: Double, height: Double) {
+                let handle = try #require(backend.liveWidgets.first { $0.value.properties.accessibilityIdentifier == name }?.key)
+                let size = backend.liveSize(of: handle)
+                return (Double(size.width), Double(size.height))
+            }
+            let (whole, line, side) = (try size("page"), try size("line"), try size("side"))
+            #expect(line.width < 12 && line.height > 200, "\(line)")
+            #expect(side.width == 80 && whole.width > 150, "\(side) \(whole)")
+        }
+    }
+
     @Test("A custom layout shows each of the views that an app's own view is made of")
     func liveSeveralViewsInALayout() async throws {
         struct Row: Layout {

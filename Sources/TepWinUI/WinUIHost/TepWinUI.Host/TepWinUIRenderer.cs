@@ -389,6 +389,7 @@ public sealed partial class TepWinUIRenderer
                 if (!_store.Nodes.TryGetValue(handle, out var child)) continue;
                 if (child.Kind == "divider") _uprightDividers.Add(handle);
                 else if (child.Kind == "group" || IsPresentationKind(child.Kind)) FindDividers(child); // only wraps it
+                else if (child.Kind == "zStack" && child.StackSizedBy is not null) FindDividers(child); // has something over or behind it
             }
         }
     }

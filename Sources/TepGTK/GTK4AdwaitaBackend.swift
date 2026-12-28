@@ -1733,8 +1733,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     tepui_widget_set_align(childPtr, 0, 0)
                 }
                 if !isCustomLayoutZStack { stackPlaces[childHandle] = (defaultH, defaultV) }
-                hCodes.append((childFrame?.maxWidth == .infinity || fillContainerH || childExpandsH) ? 0 : defaultH)
-                vCodes.append((childFrame?.maxHeight == .infinity || fillContainerV || childExpandsV) ? 0 : defaultV)
+                let isLine = !isCustomLayoutZStack && divider(in: childHandle) != nil
+                hCodes.append((childFrame?.maxWidth == .infinity || fillContainerH || childExpandsH || isLine) ? 0 : defaultH)
+                vCodes.append((childFrame?.maxHeight == .infinity || fillContainerV || childExpandsV || isLine) ? 0 : defaultV)
             }
             childPtrs.withUnsafeBufferPointer { ptrBuf in
                 hCodes.withUnsafeBufferPointer { hBuf in
@@ -1910,11 +1911,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
                         tepui_widget_set_size_request(childPtr, Int32(minLen.rounded()), -1)
                     }
                 } else {
-                    if childDesc.kind == .divider {
-                        tepui_orientable_set_vertical(childPtr, 1)
-                    }
+                    let line = divider(in: childHandle)
+                    if let line, let linePtr = nativePointers[line] { tepui_orientable_set_vertical(linePtr, 1) }
                     stackPlaces[childHandle] = (-1, crossAlign)
-                    if childDesc.properties.frame?.height == nil && expandsVertically(childHandle) {
+                    if line != nil, childDesc.properties.frame?.height == nil {
+                        stackPlaces[childHandle] = (-1, 0)
+                        tepui_widget_set_align(childPtr, -1, 0)
+                    } else if childDesc.properties.frame?.height == nil && expandsVertically(childHandle) {
                         gtk_widget_set_vexpand(childPtr, 1)
                         tepui_widget_set_align(childPtr, -1, 0)
                     } else if childDesc.properties.frame?.height == nil && hasFixedRatio(childHandle) {
@@ -4938,6 +4941,21 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
     }
 
+    /// The `Divider` that this is, or that it only wraps.
+    private func divider(in handle: WidgetHandle, depth: Int = 0) -> WidgetHandle? {
+        guard depth < 96, let view = liveWidgets[handle] else { return nil }
+        switch view.kind {
+        case .divider: return handle
+        case .zStack where view.properties.stackSizedBy == nil: return nil
+        case .group, .zStack:
+            let sizing = sizingChildren(of: handle)
+            return sizing.count == 1 ? divider(in: sizing[0], depth: depth + 1) : nil
+        case .sheet, .popover, .alert, .confirmationDialog, .contextMenu:
+            return childMap[handle]?.first.flatMap { divider(in: $0, depth: depth + 1) }
+        default: return nil
+        }
+    }
+
     private func holdScroll(of ptr: UnsafeMutablePointer<GtkWidget>, _ properties: WidgetProperties) {
         let start = properties.scrollAnchor, held = properties.scrollSizeAnchor ?? start
         guard let held else { return tepui_scrolled_window_hold(ptr, -1, -1, -1, -1) }
@@ -4987,6 +5005,17 @@ public final class GTK4AdwaitaBackend: TepBackend {
             (ancestor, hops) = (parentMap[current], hops + 1)
         }
         return Int32(limit.rounded())
+    }
+
+    /// Whether this, or the view that it only wraps, has a greatest width.
+    private func isLimitedInWidth(_ handle: WidgetHandle) -> Bool {
+        var next: WidgetHandle? = handle, hops = 0
+        while let current = next, hops < 96 {
+            if limit(of: current, .horizontal) > 0 { return true }
+            let inside = liveWidgets[current]?.kind == .group ? childMap[current] ?? [] : []
+            (next, hops) = (inside.count == 1 ? inside[0] : nil, hops + 1)
+        }
+        return false
     }
 
     private func expandsHorizontally(_ handle: WidgetHandle, depth: Int = 0) -> Bool {
@@ -8119,7 +8148,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if placedInHeight.contains(handle) { gtk_widget_set_vexpand(ptr, 1) }
         syncFixedRatio(of: handle, ptr: ptr)
         if let priority = props.layoutPriority, priority > 0 {
-            if props.fixedSizeHorizontal != true {
+            // Up to its greatest width it comes first anyway.
+            if props.fixedSizeHorizontal != true, !isLimitedInWidth(handle) {
                 gtk_widget_set_hexpand(ptr, 1)
             }
         }
