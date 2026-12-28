@@ -230,6 +230,44 @@ struct MeasuredLayoutTests {
         }
     }
 
+    @Test("A view of a fixed size on a point is left alone when the window gets another size")
+    func positionInResizedWindow() throws {
+        let backend = MockBackend(autoFlush: true)
+        backend.reportsLaidOutSizes = true
+        let reconciler = Reconciler(backend: backend)
+        reconciler.setViewportSize(CGSize(width: 800, height: 600))
+        reconciler.mount(Color.red.frame(width: 40, height: 20).position(x: 100, y: 50))
+        let space = try #require(backend.findFirst(kind: .zStack)).handle
+        backend.layOut(space, size: CGSize(width: 800, height: 600))
+        reconciler.flushIfNeeded()
+        let evaluations = reconciler.evaluationCount, passes = reconciler.renderPassCount
+        reconciler.setViewportSize(CGSize(width: 900, height: 700))
+        backend.layOut(space, size: CGSize(width: 900, height: 700))
+        reconciler.flushIfNeeded()
+        #expect(reconciler.evaluationCount == evaluations)
+        #expect(reconciler.renderPassCount == passes)
+    }
+
+    @Test("Several views at one position are each centered on it by their own size")
+    func positionOfSeveralViews() throws {
+        let backend = MockBackend(autoFlush: true)
+        backend.reportsLaidOutSizes = true
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Group {
+            Color.red.frame(width: 40, height: 20)
+            Color.blue.frame(width: 80, height: 60)
+        }.position(x: 100, y: 50))
+        backend.layOut(try #require(backend.findFirst(kind: .zStack)).handle, size: CGSize(width: 800, height: 600))
+        for slot in backend.findWidgets(where: { $0.descriptor.properties.measuresIdealHeight == true }) {
+            let child = try #require(slot.children.first)
+            let frame = try #require(backend.widgets[child]?.descriptor.properties.frame)
+            backend.layOut(slot.handle, size: CGSize(width: frame.width ?? 0, height: frame.height ?? 0))
+        }
+        reconciler.flushIfNeeded()
+        let placed = backend.findWidgets { $0.descriptor.properties.offsetX != nil }.map(\.descriptor.properties)
+        #expect(Set(placed.map { [$0.offsetX ?? 0, $0.offsetY ?? 0] }) == [[80, 40], [60, 20]])
+    }
+
     @Test("A positioned view that loses its fixed size is measured from then on")
     func positionWithoutFixedSizeAnyMore() throws {
         struct Loosening: View {
