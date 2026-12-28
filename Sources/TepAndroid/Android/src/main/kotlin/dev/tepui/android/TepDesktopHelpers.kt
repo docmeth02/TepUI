@@ -44,6 +44,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import kotlinx.coroutines.delay
@@ -759,8 +762,14 @@ internal tailrec fun Context.findActivity(): Activity? = when (this) {
  * exporting cross-window `DRAG_FLAG_GLOBAL | DRAG_FLAG_GLOBAL_URI_READ` transfer flags.
  */
 @OptIn(ExperimentalFoundationApi::class)
-internal fun Modifier.tepDraggableSource(payload: String, store: TepStore, bridge: TepEventBridge, view: View): Modifier =
-    dragAndDropSource(block = {
+@Composable
+internal fun Modifier.tepDraggableSource(payload: String, store: TepStore, bridge: TepEventBridge, view: View): Modifier {
+    // Without a picture of our own Compose shows the view through a recording, which stays old when only something inside changes.
+    val layer = rememberGraphicsLayer()
+    return drawWithContent {
+        layer.record { this@drawWithContent.drawContent() }
+        drawLayer(layer)
+    }.dragAndDropSource(drawDragDecoration = { drawLayer(layer) }, block = {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             val isAtOnce = down.type == PointerType.Mouse || store.isRowHandleDown
@@ -810,6 +819,7 @@ internal fun Modifier.tepDraggableSource(payload: String, store: TepStore, bridg
             }
         }
     })
+}
 
 /** The app's own picture, around the finger. */
 private fun tepDragShadow(picture: TepDragPicture, density: Float): View.DragShadowBuilder? {

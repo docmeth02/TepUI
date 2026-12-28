@@ -207,6 +207,31 @@ struct ReorderScreen: View {
     }
 }
 
+/// Something changes inside rows that can be dragged.
+struct MovableRowsScreen: View {
+    @State private var open: Int?
+
+    var body: some View {
+        List {
+            ForEach(0..<2) { group in
+                Section {
+                    Button { open = group } label: {
+                        HStack {
+                            (open == group ? Color(red: 0, green: 1, blue: 0) : Color(red: 1, green: 0, blue: 0))
+                                .frame(width: 60, height: 60).accessibilityLabel("mark \(group)")
+                            Text(verbatim: open == group ? "open \(group)" : "closed \(group)")
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu { Button("Rename") {} }
+                }
+            }
+            .onMove { _, _ in }
+        }
+        .environment(\.editMode, .constant(.active))
+    }
+}
+
 /// The cases of docs/conformance/layout.md that are about frames, fixed sizes and overlays.
 struct LayoutCasesScreen: View {
     @State private var measured = CGSize.zero

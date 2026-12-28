@@ -1161,6 +1161,12 @@ def screens_of_the_first_half():
     tap("Bee")
     expect("a tap still selects a row that can be dragged", "chosen Bee")
 
+    show("movableRows", "closed 0")
+    Picture().shows("a row that can be dragged is drawn", "mark 0", (0.5, 0.5, "red"))
+    tap("closed 0")
+    expect("a tap in it is heard", "open 0")
+    Picture().shows("and what changes inside it is drawn", "mark 0", (0.5, 0.5, "green"))
+
     show("dragItems", "got nothing")
     carry("card 2", "drop here")
     check("an item that its container doesn't have can't be dragged", find("drag none") is not None)
