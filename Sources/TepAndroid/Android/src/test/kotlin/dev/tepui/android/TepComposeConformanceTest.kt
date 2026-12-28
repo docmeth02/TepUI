@@ -2594,6 +2594,42 @@ class TepComposeConformanceTest {
         assertEquals(listOf(3L, 6L), taken())
     }
 
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aStackThatIsTooLowCutsNothing() {
+        val long = "Many lines that give way first, since a text of several lines can do with fewer of them and still be read"
+        fun text(handle: Int, text: String) = """{ "op": "create", "handle": $handle, "widget": { "kind": "text", "text": "$text" } }"""
+        fun button(handle: Int, title: String) = """{ "op": "create", "handle": $handle, "widget": { "kind": "button", "title": "$title" } }"""
+        fun framed(handle: Int, height: Int, down: String, children: String) = arrayOf(
+            """{ "op": "create", "handle": $handle, "widget": { "kind": "group", "width": 160, "height": $height, "frameVerticalAlignment": "$down" } }""",
+            """{ "op": "create", "handle": ${handle + 1}, "widget": { "kind": "vStack", "spacing": 4 } }""",
+            """{ "op": "setChildren", "handle": ${handle + 1}, "children": [$children] }""",
+            """{ "op": "setChildren", "handle": $handle, "children": [${handle + 1}] }""",
+        )
+        show(
+            text(10, "Line"), text(20, "First"), button(21, "Tight"), text(22, "Third"), text(30, long), text(31, "Last"),
+            text(40, "Top one"), text(41, "Top two"), text(42, "Top three"),
+            text(50, "Page"), """{ "op": "create", "handle": 51, "widget": { "kind": "spacer" } }""", button(52, "Done"),
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "spacing": 40 } }""",
+            *framed(2, 60, "center", "20, 21, 22"), *framed(4, 80, "center", "30, 31"), *framed(6, 30, "top", "40, 41, 42"), *framed(8, 40, "center", "50, 51, 52"),
+            """{ "op": "setChildren", "handle": 1, "children": [10, 2, 4, 6, 8] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun place(text: String) = composeRule.onNodeWithText(text).getUnclippedBoundsInRoot().let { it.top.value to it.bottom.value }
+        fun height(text: String) = place(text).let { it.second - it.first }
+        val line = height("Line")
+        for (text in listOf("First", "Third", "Last", "Top one", "Top two", "Top three", "Page")) assertEquals(text, line, height(text), 1f)
+        assertTrue("a button keeps its height: ${height("Tight")} ${height("Done")}", height("Tight") >= 39f && height("Done") >= 39f)
+        // The frames are at 40 below what comes before, and as high as they say.
+        val first = place("Line").second + 40
+        val (above, below) = first - place("First").first to place("Third").second - (first + 60)
+        assertTrue("it sticks out at both ends: $above $below", above > 5 && kotlin.math.abs(above - below) < 2)
+        val lines = height(long) / line
+        assertTrue("several lines give way: $lines", lines > 0.9f && lines < 4f && place(long).second <= place("Last").first && height(long) + 4 + line <= 81)
+        assertEquals("at the top only the bottom sticks out", first + 60 + 40 + 80 + 40, place("Top one").first, 2f)
+        assertTrue("in order: ${place("Page")} ${place("Done")}", place("Page").second <= place("Done").first + 1)
+    }
+
     /** Two rows in a list; the content of each comes when it is asked for, as from the app. */
     private fun showFilledWhenOpened(): RecordingBridge {
         val (store, bridge) = show(

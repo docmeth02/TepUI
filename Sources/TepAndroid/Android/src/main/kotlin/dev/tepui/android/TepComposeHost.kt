@@ -871,7 +871,7 @@ internal fun TepRenderNode(
                 val label: @Composable () -> Unit = { Text(
                     text = shownText,
                     inlineContent = tepTextImages(node, baseSize, typography),
-                    modifier = mod,
+                    modifier = mod.then(TepGivesLines),
                     color = node.foregroundColor?.resolve(colorScheme) ?: Color.Unspecified,
                     fontSize = resolvedFontSize.scaledBy(textScale),
                     lineHeight = resolvedLineHeight.scaledBy(textScale),
@@ -888,7 +888,7 @@ internal fun TepRenderNode(
                         else -> null
                     },
                     maxLines = node.lineLimit ?: Int.MAX_VALUE,
-                    overflow = if (node.lineLimit != null) TextOverflow.Ellipsis else TextOverflow.Clip,
+                    overflow = TextOverflow.Ellipsis,
                     onTextLayout = { result ->
                         textScale = measurer?.let { tepTextScale(result, textScale, node.minimumScaleFactor, it) } ?: 1f
                     },
@@ -1996,10 +1996,11 @@ internal fun TepRenderNode(
                     "trailing" -> Alignment.End
                     else -> Alignment.Start
                 }
-                Column(
+                TepColumn(
                     modifier = (if (hasWeightedUnavailable) baseModifier.fillMaxSize() else baseModifier).then(stackAnimMod),
-                    horizontalAlignment = columnAlignment,
-                    verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
+                    alignment = columnAlignment,
+                    spacing = node.spacingDp.dp,
+                    bias = (roomAlignment as? BiasAlignment)?.verticalBias ?: 0f,
                 ) {
                     val inVerticalScroll = LocalTepInVerticalScroll.current
                     val hasWeightedContentSibling = !inVerticalScroll && node.children.any { id ->
@@ -2033,7 +2034,7 @@ internal fun TepRenderNode(
                                     childNode?.kind == "spacer" -> {
                                         // Only its least length beside what fills the column.
                                         val minLen = (childNode.minLengthDp ?: 0f).dp
-                                        Spacer(modifier = if (hasWeightedContentSibling) Modifier.height(minLen) else Modifier.weight(1f).heightIn(min = minLen))
+                                        Spacer(modifier = if (hasWeightedContentSibling) Modifier.height(minLen) else Modifier.tepRest().heightIn(min = minLen))
                                     }
                                     else -> {
                                         val fillsWidth = tepFills(child, store, horizontal = true)
@@ -2042,10 +2043,10 @@ internal fun TepRenderNode(
                                         val mayGrow = !inVerticalScroll && childNode != null && childNode.heightDp == null
                                         val isUnavailable = hasWeightedUnavailable && childNode?.kind == "contentUnavailable"
                                         val height = when {
-                                            fillsHeight -> Modifier.weight(1f)
-                                            !fills && mayGrow && (childNode?.fillMaxHeight == true || containsVerticalExpandingChild(child, store)) -> Modifier.weight(1f)
-                                            mayGrow && containsAspectRatioFitChild(child, store) -> Modifier.weight(1f, fill = false)
-                                            !fills && isUnavailable -> Modifier.weight(1f).fillMaxWidth()
+                                            fillsHeight -> Modifier.tepRest()
+                                            !fills && mayGrow && (childNode?.fillMaxHeight == true || containsVerticalExpandingChild(child, store)) -> Modifier.tepRest()
+                                            mayGrow && containsAspectRatioFitChild(child, store) -> Modifier.tepRest(fills = false)
+                                            !fills && isUnavailable -> Modifier.tepRest().fillMaxWidth()
                                             else -> null
                                         }
                                         TepStackChild(
