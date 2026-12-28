@@ -204,6 +204,64 @@ struct CommonAPITests {
         }
     }
 
+    @Test("The first row of a section that is edited goes on changing, and looks the same")
+    func editedSectionsUpdate() throws {
+        struct Screen: View {
+            let mode: EditMode
+            @State private var open: Int?
+            var body: some View {
+                List {
+                    ForEach(0..<2) { group in section(group) }.onDelete { _ in }.onMove { _, _ in }
+                }
+                .environment(\.editMode, .constant(mode))
+            }
+            @ViewBuilder func section(_ group: Int) -> some View {
+                let isOpen = open == group
+                Section {
+                    HStack {
+                        Button { open = isOpen ? nil : group } label: {
+                            HStack { Text(verbatim: "group \(group)"); Text(verbatim: isOpen ? "down" : "right") }
+                        }
+                        .buttonStyle(.plain).accessibilityLabel(isOpen ? "Close \(group)" : "Open \(group)")
+                    }
+                    .contextMenu { Button("Rename") {} }
+                    if isOpen { Text(verbatim: "item") }
+                }
+                .task(id: isOpen) {}
+            }
+        }
+        for mode in [EditMode.inactive, .active] {
+            let (backend, reconciler) = mounted(Screen(mode: mode))
+            func texts() -> [String] { backend.findWidgets { $0.descriptor.kind == .text }.compactMap(\.descriptor.properties.text) }
+            let button = try #require(backend.findWidgets { $0.descriptor.properties.accessibilityLabel == "Open 0" }.first)
+            backend.tap(button.handle)
+            backend.drainFlushes()
+            reconciler.flushIfNeeded()
+            #expect(texts().filter { $0 == "down" }.count == 1 && texts().contains("item"), "\(mode) \(texts())")
+            let sections = backend.findWidgets { $0.descriptor.kind == .section }.map(\.descriptor.properties)
+            #expect(sections.count == 2 && sections.allSatisfy { $0.sectionHasHeaderView == nil && $0.sectionHasFooterView == nil })
+        }
+    }
+
+    @Test("A header or footer that makes nothing is none, so that no row is taken for it")
+    func emptySectionEdges() throws {
+        struct Screen: View {
+            let hasEdges: Bool
+            var body: some View {
+                List {
+                    Section { Text("Row") } header: { if hasEdges { Text("Header") } } footer: { if hasEdges { Text("Footer") } }
+                }
+            }
+        }
+        for hasEdges in [false, true] {
+            let (backend, _) = mounted(Screen(hasEdges: hasEdges))
+            let section = try #require(backend.findFirst(kind: .section))
+            #expect(section.descriptor.properties.sectionHasHeaderView == (hasEdges ? true : nil))
+            #expect(section.descriptor.properties.sectionHasFooterView == (hasEdges ? true : nil))
+            #expect(section.children.count == (hasEdges ? 3 : 1))
+        }
+    }
+
     @Test("defaultFocus focuses when the view appears")
     func defaultFocus() {
         struct Screen: View {

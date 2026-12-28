@@ -74,6 +74,10 @@ extension Group: _PerhapsEmpty {
     fileprivate var isEmptyContent: Bool { _FilledWhenOpened.isEmpty(content) }
 }
 
+extension SubviewsCollection: _PerhapsEmpty {
+    fileprivate var isEmptyContent: Bool { isEmpty }
+}
+
 extension ForEach: _PerhapsEmpty {
     fileprivate var isEmptyContent: Bool { data.isEmpty }
 }

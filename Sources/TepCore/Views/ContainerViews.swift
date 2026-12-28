@@ -758,6 +758,9 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
         var environment = environment
         environment.listOfRows = environment.listOfSectionRows
         let isExpanded = isExpandedBinding?.wrappedValue ?? true
+        // One that makes nothing is none: hosts take the first widget for the header and the last for the footer.
+        let headerView = headerView.flatMap { _FilledWhenOpened.isEmpty($0) ? nil : $0 }
+        let footerView = footerView.flatMap { _FilledWhenOpened.isEmpty($0) ? nil : $0 }
         if environment.isFormRow {
             let id = node.identity.appending(.slot(3))
             let rows = Group {
@@ -778,11 +781,11 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
             func section(_ header: (some View)?) -> AnyView {
                 AnyView(StackSection(
                     header: header, rows: isExpanded ? content : nil,
-                    footer: Footer.self == EmptyView.self ? nil : footerView, container: container
+                    footer: footerView, container: container
                 ))
             }
             let child = reconciler.reconcile(
-                view: headerView != nil && Parent.self != EmptyView.self ? section(headerView) : section(title),
+                view: headerView != nil ? section(headerView) : section(title),
                 existing: node.childrenByIdentity[id], identity: id,
                 environment: environment, modifiers: modifiers, parent: node
             )
@@ -800,7 +803,7 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
         props.title = framesTitle ? nil : header
         props.isExpanded = isExpanded
         props.sectionHasHeaderView = headerView != nil || framesTitle ? true : nil
-        props.sectionHasFooterView = footerView != nil && Footer.self != EmptyView.self ? true : nil
+        props.sectionHasFooterView = footerView != nil ? true : nil
         props.isCollapsible = isExpandedBinding != nil ? true : nil
         modifiers.applying(to: &props, environment: environment)
         if let margins {
