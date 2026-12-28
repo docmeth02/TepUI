@@ -166,6 +166,12 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_timers_session();
 
     [DllImport("TepApp")]
+    private static extern ulong tepui_demo_create_winui_keys_session();
+
+    [DllImport("TepApp")]
+    private static extern ulong tepui_demo_create_winui_cancel_session();
+
+    [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_ownscheme_session();
 
     [DllImport("TepApp")]
@@ -185,6 +191,12 @@ public static class Scenarios
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_movingrows_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_listkeys_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_listkeyslong_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_dragitems_session();
@@ -296,6 +308,8 @@ public static class Scenarios
         ["suggestionkeys"] = new Scenario("suggestionkeys", tepui_demo_create_winui_textsuggestions_session, CheckSuggestionKeysAsync),
         ["searchsuggestions"] = new Scenario("searchsuggestions", tepui_demo_create_winui_searchsuggestions_session, CheckSearchSuggestionsAsync),
         ["timers"] = new Scenario("timers", tepui_demo_create_winui_timers_session, CheckTimersAsync),
+        ["keys"] = new Scenario("keys", tepui_demo_create_winui_keys_session, CheckKeysAsync),
+        ["cancel"] = new Scenario("cancel", tepui_demo_create_winui_cancel_session, CheckCancelAsync),
         ["ownscheme"] = new Scenario("ownscheme", tepui_demo_create_winui_ownscheme_session, CheckOwnSchemeAsync),
         ["ownschemestart"] = new Scenario("ownschemestart", tepui_demo_create_winui_ownschemestart_session, CheckOwnSchemeAtStartAsync),
         ["undokeys"] = new Scenario("undokeys", tepui_demo_create_winui_undo_session, CheckUndoKeysAsync),
@@ -314,6 +328,8 @@ public static class Scenarios
         ["stackframes"] = new Scenario("stackframes", tepui_demo_create_winui_stackframes_session, CheckStackFramesAsync),
         ["spokenactions"] = new Scenario("spokenactions", tepui_demo_create_winui_spokenactions_session, CheckSpokenActionsAsync),
         ["sliders"] = new Scenario("sliders", tepui_demo_create_winui_sliders_session, CheckSlidersAsync),
+        ["listkeyslong"] = new Scenario("listkeyslong", tepui_demo_create_winui_listkeyslong_session, CheckListKeysLongAsync),
+        ["listkeys"] = new Scenario("listkeys", tepui_demo_create_winui_listkeys_session, CheckListKeysAsync),
         ["movingrows"] = new Scenario("movingrows", tepui_demo_create_winui_movingrows_session, CheckMovingRowsAsync),
         ["dragitems"] = new Scenario("dragitems", tepui_demo_create_winui_dragitems_session, CheckDragItemsAsync),
         ["rowdrops"] = new Scenario("rowdrops", tepui_demo_create_winui_rowdrops_session, CheckRowDropsAsync),
@@ -1396,6 +1412,37 @@ public static class Scenarios
             TepWinUIApplication.SyncAccessibility();
         }
 
+        // a11y.announcement: a screen reader hears what the app announces, from an action and later from a task.
+        var listener = await AnnouncementListener.StartAsync(WinRT.Interop.WindowNative.GetWindowHandle(ctx.Window));
+        // A listener in the window's own process hears each notification twice; a screen reader, outside of it, once.
+        Peer(ctx.TextBlockWith("Volume"))?.RaiseNotificationEvent(Microsoft.UI.Xaml.Automation.Peers.AutomationNotificationKind.Other,
+            Microsoft.UI.Xaml.Automation.Peers.AutomationNotificationProcessing.All, "One", "One");
+        await Task.Delay(500);
+        var times = listener.Heard.Count(t => t == "One");
+        ctx.Expect(times > 0, "a11y.announcement: the listener should hear a notification at all");
+        listener.Heard.Clear();
+        await ctx.InvokeButtonAsync("Announce");
+        await Task.Delay(1000);
+        ctx.Expect(listener.Heard.SequenceEqual(new[] { "Volume is 50 percent", "Still 50 percent" }.SelectMany(t => Enumerable.Repeat(t, times))),
+            $"a11y.announcement: both announcements should be heard, once and in order (heard: {string.Join(" | ", listener.Heard)})");
+
+        // a11y.text-size: likewise. What Windows does to the texts themselves is not to be seen here.
+        try
+        {
+            foreach (var (scale, says) in new[] { (1.0, "Text: large, gap 10"), (2.25, "Text: accessibility5, gap 23"), (1.0, "Text: large, gap 10") })
+            {
+                TepWinUIApplication.ReadTextScale = () => scale;
+                NativeInput.SendMessageW(WinRT.Interop.WindowNative.GetWindowHandle(ctx.Window), 0x001A, 0, 0);
+                await Task.Delay(300);
+                ctx.Expect(ctx.TextBlockWith(says) is not null, $"a11y.text-size: at {scale} the app should say '{says}' ('{ctx.Find<TextBlock>(t => t.Text.StartsWith("Text: "))?.Text}')");
+            }
+        }
+        finally
+        {
+            TepWinUIApplication.ReadTextScale = TepWinUIApplication.ReadSystemTextScale;
+            TepWinUIApplication.SyncAccessibility();
+        }
+
         // a11y.value: the value is exposed with the element and follows state.
         ctx.Expect(Peer(ctx.TextBlockWith("Volume"))?.GetItemStatus() == "50 percent",
             $"a11y.value: 'Volume' should report '50 percent', got '{Peer(ctx.TextBlockWith("Volume"))?.GetItemStatus()}'");
@@ -1531,9 +1578,49 @@ public static class Scenarios
             // Changing the View menu's toggle above has built that menu again.
             var shown = ctx.AllIncludingPopups().OfType<MenuFlyoutItemBase>().Count();
             ctx.Expect(shown == menu.Items.Count, $"commands.open: {menu.Title} should show its {menu.Items.Count} items, not {shown}");
+            // WinUI leaves the focus on the pop-up now and then, about every other time.
+            var focused = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(ctx.Root.XamlRoot);
+            var first = menu.Items.FirstOrDefault(i => i.IsEnabled && i is not MenuFlyoutSeparator);
+            ctx.Expect(first is null || focused == first, $"commands.keys: the arrow keys should start from {menu.Title}'s first item, but the focus is on {focused?.GetType().Name}");
             opener?.Collapse();
             await Task.Delay(200);
         }
+
+        // commands.access-letters: Alt, a menu's letter and an item's letter run the item, also inside a submenu.
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.Menu);
+        await Task.Delay(300);
+        await ctx.CaptureAsync("commands-letters");
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.T);
+        await Task.Delay(500);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.R);
+        await Task.Delay(500);
+        ctx.Expect(ctx.TextBlockWith("Last command: Run Tool") is not null, "commands.access-letters: Alt, T, R should run Tools ▸ Run Tool");
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.Menu);
+        await Task.Delay(300);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.T);
+        await Task.Delay(500);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.M);
+        await Task.Delay(500);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.D);
+        await Task.Delay(500);
+        ctx.Expect(ctx.TextBlockWith("Last command: Deep Tool") is not null, "commands.access-letters: Alt, T, M, D should run Tools ▸ More ▸ Deep Tool");
+
+        // commands.keys: an item that the arrow keys reach shows its shortcut once, not again in a tooltip.
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.Menu);
+        await Task.Delay(300);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.T);
+        await Task.Delay(500);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.Down);
+        await Task.Delay(300);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.Up);
+        await Task.Delay(1500);
+        var runTool = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(ctx.Root.XamlRoot) as MenuFlyoutItem;
+        ctx.Expect(runTool?.Text == "Run Tool", $"commands.keys: Down and Up should lead back to Run Tool, not {runTool?.Text}");
+        ctx.Expect(!ctx.AllIncludingPopups().OfType<ToolTip>().Any(), "commands.keys: Run Tool should not repeat its shortcut in a tooltip");
+        ctx.Expect(ctx.AllIncludingPopups().OfType<TextBlock>().Any(t => t.ActualWidth > 0 && t.Text.Length > 0 && t.Text == runTool?.KeyboardAcceleratorTextOverride), "commands.keys: Run Tool should show its shortcut");
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.Enter);
+        await Task.Delay(500);
+        ctx.Expect(ctx.TextBlockWith("Last command: Run Tool") is not null, "commands.keys: Enter should run Run Tool");
         await ctx.CaptureAsync("commands");
     }
 
@@ -1793,6 +1880,102 @@ public static class Scenarios
         await mouse.LeftAsync(down: false);
         await ctx.ExpectSoonAsync("Held ()[]", "controls.slider: one drag should have one beginning and one end");
         ctx.Expect(part.Value > 0.51 && part.Value < 1, $"controls.slider: the thumb should have followed the pointer (at {part.Value})");
+    }
+
+    /// <summary>TepListKeysLongDemoView: the same keys past headers and rows that aren't built yet.</summary>
+    private static async Task CheckListKeysLongAsync(HarnessContext ctx)
+    {
+        const Windows.System.VirtualKey up = Windows.System.VirtualKey.Up, down = Windows.System.VirtualKey.Down;
+        Grid? Row(string text)
+        {
+            DependencyObject? at = ctx.TextBlockWith(text);
+            while (at is not null and not Grid { IsTabStop: true }) at = VisualTreeHelper.GetParent(at);
+            return at as Grid;
+        }
+        string? Shown() => ctx.Find<TextBlock>(t => t.Text.StartsWith("Many ", StringComparison.Ordinal))?.Text;
+        async Task ExpectAsync(string expected, string why)
+        {
+            for (var i = 0; i < 30 && Shown() != expected; i++) await Task.Delay(50);
+            ctx.Expect(Shown() == expected, $"lists.keys: {why} ('{Shown()}', not '{expected}')");
+        }
+        void ExpectFocus(string row, string why)
+        {
+            var list = ctx.BoundsOf(ctx.TepElements().OfType<ScrollViewer>().First());
+            ctx.Expect(Row(row) is { } at && at.FocusState != FocusState.Unfocused && ctx.BoundsOf(at) is var box && box.Top >= list.Top - 1 && box.Bottom <= list.Bottom + 1,
+                $"lists.keys: {why}: '{row}' should have the focus and be in view");
+        }
+
+        ctx.Expect(Row("A1")?.Focus(FocusState.Keyboard) == true, "lists.keys: 'A1' should take the focus");
+        for (var i = 0; i < 29; i++) await ctx.PressKeyAsync(down);
+        await ExpectAsync("Many 1, A30", "Down should reach the last row of a section, also those that weren't built");
+        ExpectFocus("A30", "at the end of a section");
+        await ctx.PressKeyAsync(down);
+        await ExpectAsync("Many 1, B1", "and go past the next section's header");
+        await ctx.PressKeyAsync(down);
+        await ExpectAsync("Many 1, B3", "and past a row that can't be selected");
+        await ctx.PressKeyAsync(up);
+        await ctx.PressKeyAsync(up);
+        await ExpectAsync("Many 1, A30", "Up should go the same way back");
+        await ctx.CaptureAsync("sections");
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.A, withControl: true);
+        await ExpectAsync("Many 434, ", "Ctrl+A should select every row that can be, built or not");
+        HarnessApp.Log($"listkeyslong: Ctrl+A over 435 rows took {watch.ElapsedMilliseconds} ms with 150 ms of waiting");
+        ExpectFocus("A30", "after Ctrl+A");
+        ctx.Expect(ctx.TepElements().OfType<TextBlock>().Count(t => t.Text == "Detail") < 150, "lists.keys: after Ctrl+A only the rows near the view should stay built");
+
+        for (var i = 0; i < 5; i++) await ctx.PressKeyAsync(down);
+        await ExpectAsync("Many 1, C1", "Down should select one row again");
+        for (var i = 0; i < 70; i++) await ctx.PressKeyAsync(down, withShift: true);
+        await ExpectAsync("Many 71, ", "Shift+Down should keep the rows it began with, which aren't built any more");
+        ExpectFocus("C71", "far down");
+        for (var i = 0; i < 3; i++) await ctx.PressKeyAsync(up, withShift: true);
+        await ExpectAsync("Many 68, ", "and Shift+Up should take the last ones out");
+        await ctx.CaptureAsync("long");
+    }
+
+    /// <summary>TepListKeysDemoView: the keys that select rows, as in Windows' own lists.</summary>
+    private static async Task CheckListKeysAsync(HarnessContext ctx)
+    {
+        const Windows.System.VirtualKey up = Windows.System.VirtualKey.Up, down = Windows.System.VirtualKey.Down,
+            enter = Windows.System.VirtualKey.Enter, space = Windows.System.VirtualKey.Space;
+        Grid? Row(string text)
+        {
+            DependencyObject? at = ctx.TextBlockWith(text);
+            while (at is not null and not Grid { IsTabStop: true }) at = VisualTreeHelper.GetParent(at);
+            return at as Grid;
+        }
+        void Focus(string row) => ctx.Expect(Row(row)?.Focus(FocusState.Keyboard) == true, $"lists.keys: '{row}' should take the focus");
+        async Task PressAsync(string expected, string why, Windows.System.VirtualKey key, bool control = false, bool shift = false, int times = 1)
+        {
+            for (var i = 0; i < times; i++) await ctx.PressKeyAsync(key, control, shift);
+            await Task.Delay(100);
+            var shown = ctx.Find<TextBlock>(t => t.Text.StartsWith("Many ", StringComparison.Ordinal))?.Text;
+            ctx.Expect(shown == expected, $"lists.keys: {why} ('{shown}', not '{expected}')");
+        }
+        Focus("Row 1");
+        await PressAsync("Many 1, one 0, opened 0", "Enter should select a row that isn't selected", enter);
+        await PressAsync("Many 1, one 0, opened 1", "Enter on the selected row should reach the view around the list", enter);
+        await PressAsync("Many 2, one 0, opened 1", "Down should select the next row", down);
+        await PressAsync("Many 2, one 0, opened 2", "and Enter should be for that one", enter);
+        await PressAsync("Many 2 3 4, one 0, opened 2", "Shift+Down should add the rows it reaches", down, shift: true, times: 2);
+        await PressAsync("Many 2 3, one 0, opened 2", "Shift+Up should take the last one out again", up, shift: true);
+        await PressAsync("Many 2 3, one 0, opened 2", "Ctrl+Down should move the focus only", down, control: true, times: 2);
+        await PressAsync("Many 2 3 5, one 0, opened 2", "Ctrl+Space should add the row with the focus", space, control: true);
+        await PressAsync("Many 2 3, one 0, opened 2", "and take it out again", space, control: true);
+        await PressAsync("Many 20, one 0, opened 2", "Down should go on to rows out of sight", down, times: 15);
+        var list = ctx.BoundsOf(ctx.TepElements().OfType<ScrollViewer>().First());
+        ctx.Expect(Row("Row 20") is { } reached && ctx.BoundsOf(reached) is var at && at.Top >= list.Top - 1 && at.Bottom <= list.Bottom + 1, "lists.keys: and bring them into view");
+        await PressAsync("Many " + string.Join(" ", Enumerable.Range(1, 30)) + ", one 0, opened 2", "Ctrl+A should select all rows", Windows.System.VirtualKey.A, control: true);
+        await PressAsync("Many 19, one 0, opened 2", "Up should select one row again", up);
+
+        ctx.Expect(ctx.Find<Button>(b => VisualTreeDump.TextOf(b)?.Contains("Info 19") == true)?.Focus(FocusState.Keyboard) == true, "lists.keys: a button in a row should take the focus");
+        await PressAsync("Many 19, one 0, opened 2", "Ctrl+A on a button in a row should not select all", Windows.System.VirtualKey.A, control: true);
+
+        Focus("Single 1");
+        await PressAsync("Many 19, one 2, opened 2", "Down should select in a list with one selection too", down);
+        await PressAsync("Many 19, one 2, opened 2", "where Ctrl+A does nothing", Windows.System.VirtualKey.A, control: true);
     }
 
     /// <summary>TepMovingRowsDemoView, with the mouse: a click still chooses a row, and a drag moves it.</summary>
@@ -4640,6 +4823,59 @@ public static class Scenarios
         await Task.Delay(2500);
         ctx.Expect(left.SelectedIndex == 1, "scenes.window-tabs: a closed window's strip should be left alone");
         await CheckRoomBesideTabsAsync(ctx);
+        await CheckSelectedTabInSightAsync(ctx);
+    }
+
+    /// <summary>With more tabs than fit, the selected one stays in sight when the window gets narrower.</summary>
+    private static async Task CheckSelectedTabInSightAsync(HarnessContext ctx)
+    {
+        var store = new TepWinUIStore();
+        var window = new TepWinUIWindow("Narrower", store, new SentMessages());
+        void Resize(int width)
+        {
+            var scale = ctx.Root.XamlRoot.RasterizationScale;
+            window.AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(width * scale), (int)(500 * scale)));
+        }
+        void Show(string op, IEnumerable<int> numbers, string after = "")
+        {
+            var tabs = string.Join(",", numbers.Select(i => $$"""{ "key": "t{{i}}", "title": "Document {{i}}", "isClosable": true }"""));
+            store.ApplyMutationBatchJson($$"""
+                { "abiVersion": 1, "mutations": [
+                    { "op": "{{op}}", "handle": 1, "widget": { "kind": "group", "windowTabs": { "canAdd": true, "canMove": false, "selected": "t8", "tabs": [ {{tabs}} ] } } }{{after}}] }
+                """);
+        }
+        Resize(1000);
+        Show("create", Enumerable.Range(1, 8), """, { "op": "setRoot", "handle": 1 }""");
+        window.Activate();
+        await Task.Delay(900);
+        DependencyObject top = window.Content;
+        while (VisualTreeHelper.GetParent(top) is { } above) top = above;
+        var strip = VisualTreeDump.Walk(top).OfType<TabView>().First();
+        var scroller = VisualTreeDump.Walk(strip).OfType<ScrollViewer>().First(s => s.Name == "ScrollViewer");
+        var add = VisualTreeDump.Walk(strip).OfType<Button>().First(b => b.Name == "AddButton");
+        add.Focus(FocusState.Programmatic);
+        string? Sight()
+        {
+            var tab = (TabViewItem)strip.SelectedItem;
+            var left = tab.TransformToVisual(scroller).TransformPoint(new Windows.Foundation.Point(0, 0)).X;
+            return left >= -1 && left + tab.ActualWidth <= scroller.ActualWidth + 1 ? null : $"{left:F0} to {left + tab.ActualWidth:F0} of {scroller.ActualWidth:F0}, scrolled by {scroller.HorizontalOffset:F0}";
+        }
+        foreach (var width in new[] { 850, 700, 560, 1000, 600 })
+        {
+            Resize(width);
+            await Task.Delay(500);
+            ctx.Expect(Sight() is null, $"scenes.window-tabs: the selected tab should be in sight, {width} wide: {Sight()}");
+        }
+        ctx.Expect(ReferenceEquals(Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(strip.XamlRoot), add), "scenes.window-tabs: the focus should stay where it was");
+
+        // Scrolled away by the person, another tab closed: no jump.
+        scroller.ChangeView(0, null, null, true);
+        await Task.Delay(300);
+        ctx.Expect(Sight() is not null, "scenes.window-tabs: the selected tab should be scrolled away now");
+        Show("update", new[] { 1, 3, 4, 5, 6, 7, 8 });
+        await Task.Delay(500);
+        ctx.Expect(scroller.HorizontalOffset < 1, $"scenes.window-tabs: closing another tab should leave the strip where it was, not scroll it by {scroller.HorizontalOffset:F0}");
+        window.Close();
     }
 
     /// <summary>The strip's arrow and + stay clear of the window's own buttons, however many tabs there are and whatever width it has.</summary>
@@ -4981,6 +5217,63 @@ public static class Scenarios
         query.Text = "";
         await Task.Delay(400);
         ctx.Expect(Look(found, 2, 5).BackgroundColor == marks[2], "textediting.find: with nothing to find, no text is marked");
+    }
+
+    /// <summary>TepKeysDemoView: a key goes to the innermost view first, and no further once it is handled.</summary>
+    private static async Task CheckKeysAsync(HarnessContext ctx)
+    {
+        Button? Named(string text) => ctx.AllIncludingPopups().OfType<Button>().FirstOrDefault(b => VisualTreeDump.TextOf(b)?.Contains(text) == true);
+        async Task PressAsync(string focused, Windows.System.VirtualKey key, string expected, string why, int repeats = 0)
+        {
+            ctx.Expect(Named(focused)?.Focus(FocusState.Keyboard) == true, $"stateflow.keys: '{focused}' should take the focus");
+            await Task.Delay(200);
+            await ctx.PressKeyAsync(key, repeats: repeats);
+            await Task.Delay(200);
+            var shown = ctx.Find<TextBlock>(t => t.Text.StartsWith("Keys: ", StringComparison.Ordinal))?.Text;
+            ctx.Expect(shown == "Keys: " + expected, $"stateflow.keys: {why} ('{shown}', not '{expected}')");
+        }
+        const Windows.System.VirtualKey escape = Windows.System.VirtualKey.Escape;
+        await PressAsync("Within", escape, "inner 1, outer 0, cancelled 0, arrows 0", "Escape should reach the inner view only");
+        await PressAsync("Within", escape, "inner 2, outer 0, cancelled 0, arrows 0", "a held Escape should count once", repeats: 3);
+        await PressAsync("Inner off", escape, "inner 2, outer 1, cancelled 0, arrows 0", "Escape beside the inner view should reach the outer one");
+        await ctx.InvokeButtonAsync("Inner off");
+        await PressAsync("Within", escape, "inner 2, outer 2, cancelled 0, arrows 0", "Escape should go past an inner view without an action");
+        await ctx.InvokeButtonAsync("Outer off");
+        await PressAsync("Within", escape, "inner 2, outer 2, cancelled 1, arrows 0", "Escape should reach the shortcut once its button is enabled");
+
+        await ctx.InvokeButtonAsync("Open sheet");
+        await Task.Delay(500);
+        ScrollViewer? Around() { DependencyObject? at = Named("Marks"); while (at is not null and not ScrollViewer) at = VisualTreeHelper.GetParent(at); return at as ScrollViewer; }
+        await PressAsync("Marks", Windows.System.VirtualKey.Down, "inner 2, outer 2, cancelled 1, arrows 3", "a held arrow should arrive each time", repeats: 2);
+        ctx.Expect(Around() is { VerticalOffset: 0, ScrollableHeight: > 0 }, $"stateflow.keys: a handled arrow should not scroll the page ({Around()?.VerticalOffset} of {Around()?.ScrollableHeight})");
+        await PressAsync("Marks", escape, "inner 2, outer 2, cancelled 1, arrows 3", "Escape in a sheet should not reach what is behind it");
+        await Task.Delay(500);
+        ctx.Expect(Around() is null, "stateflow.keys: an Escape that is not handled should close the sheet");
+    }
+
+    /// <summary>TepCancelDemoView: one Escape takes one way out, wherever the focus is.</summary>
+    private static async Task CheckCancelAsync(HarnessContext ctx)
+    {
+        async Task PressAsync(string focused, string expected)
+        {
+            var button = ctx.Find<Button>(b => VisualTreeDump.TextOf(b)?.Contains(focused) == true);
+            ctx.Expect(button?.Focus(FocusState.Keyboard) == true, $"stateflow.cancel: '{focused}' should take the focus");
+            await Task.Delay(200);
+            await ctx.PressKeyAsync(Windows.System.VirtualKey.Escape);
+            await Task.Delay(300);
+            var shown = ctx.Find<TextBlock>(t => t.Text.StartsWith("Ways out: ", StringComparison.Ordinal))?.Text;
+            ctx.Expect(shown == "Ways out: " + expected, $"stateflow.cancel: Escape at '{focused}' ('{shown}', not '{expected}')");
+        }
+        await PressAsync("Beside", "card 1, page 0");
+        await PressAsync("Beside", "card 1, page 1");
+        await ctx.InvokeButtonAsync("Show card");
+        await PressAsync("On page", "card 2, page 1");
+        await PressAsync("On page", "card 2, page 2");
+        await ctx.InvokeButtonAsync("Show card");
+        await ctx.InvokeButtonAsync("Lock card");
+        await PressAsync("Beside", "card 2, page 3");
+        await ctx.InvokeButtonAsync("No back button");
+        await PressAsync("On page", "card 2, page 13");
     }
 
     /// <summary>commands.undo-keys: Ctrl+Z and Ctrl+Shift+Z undo and redo the typing in a focused text field, and are the menu's anywhere else.</summary>
@@ -5569,6 +5862,9 @@ public static class Scenarios
 
         await PressAsync("Cover");
         Expect("Cover", ElementTheme.Dark, "opened");
+        // It goes up to the window's edge, behind the title bar's buttons.
+        var titleBar = ctx.Window.AppWindow.TitleBar;
+        ctx.Expect(titleBar.PreferredTheme.ToString() == "Dark", $"theme.preferred: under a dark cover the title bar's buttons are {titleBar.PreferredTheme}");
         Expect("Page", system, "under a cover");
         await PressAsync("Ask");
         Expect("Sheet", ElementTheme.Dark, "opened from a dark cover");
@@ -5585,11 +5881,12 @@ public static class Scenarios
         frame.RequestedTheme = ElementTheme.Default;
         await Task.Delay(700);
         await PressAsync("Uncover");
+        ctx.Expect(titleBar.PreferredTheme.ToString() == system.ToString(), $"theme.preferred: without the cover the title bar's buttons are {titleBar.PreferredTheme}");
 
         await PressAsync($"Window {otherName}");
         Expect("Page", other, "with the window's wish");
         ctx.Expect(frame.ActualTheme == other, "theme.preferred: the title bar should follow the window's wish");
-        ctx.Expect(ctx.Window.AppWindow.TitleBar.PreferredTheme.ToString() == other.ToString(), "theme.preferred: and so should its buttons");
+        ctx.Expect(titleBar.PreferredTheme.ToString() == other.ToString(), "theme.preferred: and so should its buttons");
         await ctx.CaptureAsync("window");
         await PressAsync("Cover");
         Expect("Cover", other, "without a wish in a window that has one");
@@ -5603,11 +5900,11 @@ public static class Scenarios
     {
         await Task.Delay(800);
         ExpectScheme(ctx, "Page", ElementTheme.Dark, "dark from the start");
-        ExpectScheme(ctx, "Cover", ElementTheme.Light, "there from the start");
+        ExpectScheme(ctx, "Cover", ElementTheme.Light, "there from the start", hasButtons: false);
     }
 
     /// <summary>The colors of the samples of a page, a cover or a sheet in TepOwnSchemeDemoView.</summary>
-    private static void ExpectScheme(HarnessContext ctx, string part, ElementTheme theme, string when)
+    private static void ExpectScheme(HarnessContext ctx, string part, ElementTheme theme, string when, bool hasButtons = true)
     {
         TextBlock? Text(string text) => ctx.AllIncludingPopups().OfType<TextBlock>().FirstOrDefault(t => t.Text == text);
         static Windows.UI.Color? ColorOf(Brush? brush) => (brush as SolidColorBrush)?.Color;
@@ -5629,6 +5926,15 @@ public static class Scenarios
         var card = ColorOf((at as Border)?.Background);
         // A veil of white: thin over a dark ground, thick over a light one.
         ctx.Expect(card is { } veil && veil.A < 64 == isDark, $"{it} group has the background {card}");
+        if (!hasButtons) return;
+        // The accent has a pale shade for dark surroundings, with dark text, and a deep one for light ones.
+        foreach (var name in new[] { "prominent", "tinted" })
+        {
+            at = Text($"{part} {name}");
+            while (at is not null and not ContentPresenter { Name: "ContentPresenter" }) at = VisualTreeHelper.GetParent(at);
+            var (ground, text) = (ColorOf((at as ContentPresenter)?.Background), ColorOf((at as ContentPresenter)?.Foreground));
+            ctx.Expect(ground is not null && IsLight(ground) != IsLight(text), $"{it} {name} button has {text} on {ground}");
+        }
     }
 
     private static async Task CheckTimersAsync(HarnessContext ctx)

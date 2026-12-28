@@ -98,10 +98,14 @@ public sealed partial class TepWinUIRenderer
     /// </summary>
     private void SyncCommandMenus()
     {
+        MenuBar? bar = null;
+        var withAlt = new List<char>();
         foreach (var node in _store.Nodes.Values)
         {
+            if (node.AcceleratorModifiers is ["Menu"] && node.AcceleratorKey is { Length: > 0 } key) withAlt.Add(key[0]);
             if (node.CommandMenuRole == "bar" && node.Children is { } children)
             {
+                if (_elements.TryGetValue(node.Handle, out var host) && host is Grid grid) bar = grid.Children.OfType<MenuBar>().FirstOrDefault();
                 foreach (var child in children)
                 {
                     if (_elements.TryGetValue(child, out var el) && el is FrameworkElement fe && el is not MenuBarItem)
@@ -118,7 +122,45 @@ public sealed partial class TepWinUIRenderer
             // Not Clear(): MenuBarItem tells the menu that it opens only of single items, which would keep the old ones.
             while (menu.Items.Count > 0) menu.Items.RemoveAt(menu.Items.Count - 1);
             AddMenuItems(menu.Items, node.SafeChildren, depth: 0);
+            SetAccessLetters(menu.Items);
+            FocusFirstItemWhenOpen(menu);
         }
+        if (bar is not null) SetAccessLetters(bar, withAlt);
+    }
+
+    /// <summary>Alt and a letter open a menu; a letter in an open menu runs an item. An app's shortcuts with Alt keep theirs.</summary>
+    private static void SetAccessLetters(MenuBar bar, IEnumerable<char> taken)
+    {
+        var letters = AccessLetters.For(bar.Items.Select(i => i.Title ?? string.Empty).ToList(), taken);
+        for (var i = 0; i < letters.Count; i++)
+        {
+            if (bar.Items[i].AccessKey != (letters[i] ?? string.Empty)) bar.Items[i].AccessKey = letters[i] ?? string.Empty;
+        }
+    }
+
+    private static void SetAccessLetters(IList<MenuFlyoutItemBase> items)
+    {
+        var letters = AccessLetters.For(items.Select(i => i switch { MenuFlyoutItem item => item.Text, MenuFlyoutSubItem menu => menu.Text, _ => string.Empty }).ToList());
+        for (var i = 0; i < letters.Count; i++)
+        {
+            items[i].AccessKey = letters[i] ?? string.Empty;
+            if (items[i] is MenuFlyoutSubItem menu) SetAccessLetters(menu.Items);
+        }
+    }
+
+    /// <summary>
+    /// An open menu has the focus on its first item, for the arrow keys and the items' letters. WinUI means it to, but
+    /// now and then leaves the focus on the pop-up, where keys do nothing.
+    /// </summary>
+    private static void FocusFirstItemWhenOpen(MenuBarItem menu)
+    {
+        if (menu.Items.Count == 0) return;
+        var item = menu.Items[0];
+        item.Loaded += (_, _) => item.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (!item.IsLoaded || Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(item.XamlRoot) is not Microsoft.UI.Xaml.Controls.Primitives.Popup) return;
+            menu.Items.FirstOrDefault(i => i is (MenuFlyoutItem or MenuFlyoutSubItem) && i.IsEnabled)?.Focus(FocusState.Programmatic);
+        });
     }
 
     private string MenuSignature(IEnumerable<ulong> handles)

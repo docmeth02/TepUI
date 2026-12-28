@@ -121,6 +121,7 @@ public final class WinUI3Backend: TepBackend {
     private var longPressHandlers: [WidgetHandle: @MainActor () -> Void] = [:]
     private var accessibilityHandlers: [WidgetHandle: @MainActor (Int, Bool) -> Void] = [:]
     private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPressEvent) -> KeyPressResult] = [:]
+    private var wasKeyHandled = false
     private var gestureHandlers: [WidgetHandle: @MainActor (GestureEvent) -> Void] = [:]
 
     public init() {}
@@ -303,10 +304,12 @@ public final class WinUI3Backend: TepBackend {
     }
 
     public func drainEncodedBatchJSON() throws -> Data {
+        defer { wasKeyHandled = false }
         let batch = WinUIMutationBatch(
             abiVersion: TepWinUIABI.version,
             mutations: drainMutationBatch().map(WinUIMutationOp.init),
-            animationName: TepAnimationContext.shared.takePendingBatchAnimation()?.name
+            animationName: TepAnimationContext.shared.takePendingBatchAnimation()?.name,
+            keyWasHandled: wasKeyHandled ? true : nil
         )
         return try WireJSON.encode(batch)
     }
@@ -395,8 +398,8 @@ public final class WinUI3Backend: TepBackend {
             if let keyName = event.textValue,
                let key = KeyEquivalent.fromWireName(keyName) {
                 let modifiers = EventModifiers(rawValue: event.intValue ?? 0)
-                let pressEvent = KeyPressEvent(key: key, characters: String(key.character), modifiers: modifiers)
-                _ = keyPressHandlers[handle]?(pressEvent)
+                let pressEvent = KeyPressEvent(key: key, characters: String(key.character), modifiers: modifiers, phase: event.boolValue == true ? .repeat : .down)
+                wasKeyHandled = keyPressHandlers[handle]?(pressEvent) == .handled
             }
         case .drag:
             let phase: GestureEvent.Phase = event.textValue.flatMap(GestureEvent.Phase.init(rawValue:)) ?? .changed

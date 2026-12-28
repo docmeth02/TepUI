@@ -5,22 +5,36 @@ using TepWinUI.Core;
 
 namespace TepWinUI.Host;
 
-// @Environment(\.accessibilityReduceMotion) and its siblings. Windows has no setting for bold text, and
+// @Environment(\.accessibilityReduceMotion) and its siblings, and \.dynamicTypeSize. Windows has no setting for bold text, and
 // inverts colors without telling programs.
 public abstract partial class TepWinUIApplication
 {
     /// <summary>Reads what is set up. The harness puts its own here.</summary>
     internal static Func<TepAccessibilitySettings> ReadAccessibility { get; set; } = ReadSystemAccessibility;
 
-    private static TepAccessibilitySettings? _toldAccessibility;
+    internal static Func<double> ReadTextScale { get; set; } = ReadSystemTextScale;
+
+    private static (TepAccessibilitySettings, double)? _toldAccessibility;
+    private static Windows.UI.ViewManagement.UISettings? _textSettings;
 
     /// <summary>Tells the app what is set up, if that is news. Windows sends every window WM_SETTINGCHANGE.</summary>
     internal static void SyncAccessibility()
     {
-        var settings = ReadAccessibility();
-        if (settings == _toldAccessibility) return;
-        _toldAccessibility = settings;
-        TepWinUINativeBridge.SetAccessibility(settings);
+        var (settings, textScale) = (ReadAccessibility(), ReadTextScale());
+        if ((settings, textScale) == _toldAccessibility) return;
+        _toldAccessibility = (settings, textScale);
+        TepWinUINativeBridge.SetAccessibility(settings, textScale);
+    }
+
+    internal static double ReadSystemTextScale()
+    {
+        if (_textSettings is null)
+        {
+            _textSettings = new();
+            var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+            _textSettings.TextScaleFactorChanged += (_, _) => queue.TryEnqueue(SyncAccessibility);
+        }
+        return _textSettings.TextScaleFactor;
     }
 
     internal static TepAccessibilitySettings ReadSystemAccessibility()

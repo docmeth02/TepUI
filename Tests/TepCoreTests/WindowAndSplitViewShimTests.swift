@@ -595,6 +595,7 @@ struct WindowAndSplitViewShimTests {
             TepWinUISessionRegistry.shared.systemClipboardText = systemClipboardText
             UIPasteboard.general.onReadString = nil
             UIPasteboard.general.onWriteLocalString = nil
+            UIAccessibility.onPost = nil
         }
         var systemText: String?
         TepWinUISessionRegistry.shared.systemClipboardText = { systemText }
@@ -660,6 +661,16 @@ struct WindowAndSplitViewShimTests {
         #expect(local.contains("for-here") && local.contains("\"clipboardIsLocal\":true"))
         UIPasteboard.general.string = nil
         #expect(TepWinUISessionRegistry.shared.popWindowCommandJSON()?.contains("\"clipboardText\":\"\"") == true)
+
+        // What the app announces goes to screen readers in order, if there is something to say.
+        UIAccessibility.post(notification: .announcement, argument: "Saved")
+        UIAccessibility.post(notification: .announcement, argument: "")
+        UIAccessibility.post(notification: .layoutChanged, argument: nil)
+        UIAccessibility.post(notification: .screenChanged, argument: "Title")
+        UIAccessibility.post(notification: .announcement, argument: "Second")
+        #expect(TepWinUISessionRegistry.shared.popWindowCommandJSON()?.contains("\"announcement\":\"Saved\"") == true)
+        #expect(TepWinUISessionRegistry.shared.popWindowCommandJSON()?.contains("\"announcement\":\"Second\"") == true)
+        #expect(TepWinUISessionRegistry.shared.popWindowCommandJSON() == nil)
     }
 
     @Test("A file dialog asks the WinUI host and gives its answer to the view that asked")

@@ -663,11 +663,14 @@ public struct WinUIMutationBatch: Codable, Equatable, Sendable {
     public let mutations: [WinUIMutationOp]
     /// The `withAnimation` animation these mutations came from, if any (Animation.name).
     public let animationName: String?
+    /// The answer to a key press: no view further out, and no shortcut, gets the key.
+    public let keyWasHandled: Bool?
 
-    public init(abiVersion: UInt32 = 1, mutations: [WinUIMutationOp], animationName: String? = nil) {
+    public init(abiVersion: UInt32 = 1, mutations: [WinUIMutationOp], animationName: String? = nil, keyWasHandled: Bool? = nil) {
         self.abiVersion = abiVersion
         self.mutations = mutations
         self.animationName = animationName
+        self.keyWasHandled = keyWasHandled
     }
 }
 

@@ -20,7 +20,7 @@ public final class TepWinUISessionRegistry {
     }
 
     public struct AuxiliaryWindowCommand: Encodable, Sendable {
-        public let action: String // "open", "dismiss", "openURL", "copyClipboard", "chooseFiles", "title", "activate", "close", "hide", "show", or "window"
+        public let action: String // "open", "dismiss", "openURL", "copyClipboard", "chooseFiles", "title", "activate", "close", "hide", "show", "announce", or "window"
         public let id: String
         public let title: String?
         public let kind: String?
@@ -31,6 +31,8 @@ public final class TepWinUISessionRegistry {
         public let clipboardText: String?
         /// Whether the text stays on this PC and out of the clipboard's history.
         public let clipboardIsLocal: Bool?
+        /// What a screen reader says.
+        public let announcement: String?
         public let files: WireWindowsFileRequest?
         public let window: WireWindowState?
         /// Whether the window that opens is another of the main one's scene.
@@ -47,6 +49,7 @@ public final class TepWinUISessionRegistry {
             url: String? = nil,
             clipboardText: String? = nil,
             clipboardIsLocal: Bool? = nil,
+            announcement: String? = nil,
             files: WireWindowsFileRequest? = nil,
             window: WireWindowState? = nil,
             isLikeMain: Bool? = nil
@@ -61,6 +64,7 @@ public final class TepWinUISessionRegistry {
             self.url = url
             self.clipboardText = clipboardText
             self.clipboardIsLocal = clipboardIsLocal
+            self.announcement = announcement
             self.files = files
             self.window = window
             self.isLikeMain = isLikeMain
@@ -119,6 +123,7 @@ public final class TepWinUISessionRegistry {
     /// Whether the main window that closed took the app with it.
     private var hasEnded = false
     private var accessibility: AccessibilitySettings = []
+    private var textSize = DynamicTypeSize.large
     let canvasTexts = HostTextMeasurer()
     fileprivate var textAnswer: String?
 
@@ -166,6 +171,9 @@ public final class TepWinUISessionRegistry {
         }
         UIPasteboard.general.onWriteLocalString = { [weak self] in self?.enqueueClipboardCopy($0, isLocal: true) }
         UIPasteboard.general.onReadString = { [weak self] in self?.clipboardText }
+        UIAccessibility.onPost = { [weak self] notification, argument in
+            if notification == .announcement, let text = argument as? String { self?.enqueueAnnouncement(text) }
+        }
         TepPlatformWindowManager.shared.onOpenWindow = { [weak self] request in
             guard let self else { return false }
             if let existingSessionID = self.auxiliarySessionByWindowID[request.id],
@@ -235,6 +243,12 @@ public final class TepWinUISessionRegistry {
         ))
     }
 
+    public func enqueueAnnouncement(_ text: String) {
+        guard hostCommandsEnabled, !text.isEmpty else { return }
+        pendingWindowCommands.append(AuxiliaryWindowCommand(action: "announce", announcement: text))
+        wakeHosts() // Often posted outside of any event, such as from a task.
+    }
+
     /// What pasting gives: a copy that the host hasn't made yet, or else what is on the system's clipboard.
     private var clipboardText: String? {
         guard hostCommandsEnabled else { return InMemoryClipboard.shared.getString() }
@@ -296,6 +310,7 @@ public final class TepWinUISessionRegistry {
         let backend = WinUI3Backend()
         let reconciler = Reconciler(backend: backend, environment: env)
         reconciler.setAccessibility(accessibility)
+        reconciler.setDynamicTypeSize(textSize)
         reconciler.mount(rootView())
         sessions[id] = Session(id: id, backend: backend, reconciler: reconciler, fileDialogs: fileDialogs, hostWindow: hostWindow)
         return id
@@ -471,9 +486,13 @@ public final class TepWinUISessionRegistry {
     }
 
     /// What the person has set up, for the windows there are and those to come. The host drains each one's changes.
-    func setAccessibility(_ settings: AccessibilitySettings) {
+    func setAccessibility(_ settings: AccessibilitySettings, textSize: DynamicTypeSize) {
         accessibility = settings
-        for session in sessions.values { session.reconciler.setAccessibility(settings) }
+        self.textSize = textSize
+        for session in sessions.values {
+            session.reconciler.setAccessibility(settings)
+            session.reconciler.setDynamicTypeSize(textSize)
+        }
         wakeHosts()
     }
 
@@ -627,7 +646,13 @@ public func tepui_winui_dispatch_event(
 
 @_cdecl("tepui_winui_set_accessibility")
 public func tepui_winui_set_accessibility(_ settings: Int32) {
-    _ = TepUIThread.withUIThread { TepWinUISessionRegistry.shared.setAccessibility(AccessibilitySettings(rawValue: settings)) }
+    let percent = settings >> 8
+    _ = TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.setAccessibility(
+            AccessibilitySettings(rawValue: settings & 0xFF),
+            textSize: DynamicTypeSize(textScale: percent > 0 ? Double(percent) / 100 : 1)
+        )
+    }
 }
 
 @_cdecl("tepui_winui_set_text_measurer")

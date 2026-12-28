@@ -98,6 +98,20 @@ public sealed partial class TepWinUIRenderer
                 Close(state);
             }
         }
+        SyncCoverTheme();
+    }
+
+    /// <summary>The theme of the cover in front, which goes up to the window's edge, or null without one.</summary>
+    internal ElementTheme? CoverTheme { get; private set; }
+    internal event Action? CoverThemeChanged;
+
+    private void SyncCoverTheme()
+    {
+        var covers = _presentations.Where(p => p.Value.Dialog is not null && _store.Nodes.GetValueOrDefault(p.Key) is { CoversWindow: true }).Select(p => p.Value.Dialog!);
+        var theme = covers.MaxBy(_openDialogs.IndexOf)?.RequestedTheme;
+        if (theme == CoverTheme) return;
+        CoverTheme = theme;
+        CoverThemeChanged?.Invoke();
     }
 
     private void Present(TepWinUIWidgetNode node, PresentationState state)

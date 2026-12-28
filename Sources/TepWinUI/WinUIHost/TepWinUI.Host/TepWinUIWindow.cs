@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using TepWinUI.Core;
@@ -63,6 +64,7 @@ public sealed partial class TepWinUIWindow : Window
         };
         Renderer.WindowTabsChanged += ShowTabs;
         Renderer.AttachThemeProbeHost(_themeProbes);
+        Renderer.CoverThemeChanged += SyncTitleBarTheme;
         Closed += (_, _) =>
         {
             CloseTabs();
@@ -110,6 +112,11 @@ public sealed partial class TepWinUIWindow : Window
         AttachRootElement(Renderer.CurrentRootElement);
         WatchResizing();
     }
+
+    /// <summary>Has a screen reader say <paramref name="text"/>. A newer one takes the place of one that is still being read.</summary>
+    internal void Announce(string text) =>
+        new FrameworkElementAutomationPeer(RootHost).RaiseNotificationEvent(
+            AutomationNotificationKind.Other, AutomationNotificationProcessing.MostRecent, text, "TepUI.Announcement");
 
     /// <summary>
     /// Keeps the window off the screen until its content has been drawn. Windows shows a new
@@ -258,10 +265,13 @@ public sealed partial class TepWinUIWindow : Window
     private void SyncTheme(ElementTheme theme)
     {
         if (!_hasOwnTheme) _nativeBridge?.SetColorScheme(theme == ElementTheme.Dark);
-        // The caption buttons follow the system theme, not the content they are drawn over.
-        AppWindow.TitleBar.PreferredTheme = theme == ElementTheme.Dark
-            ? Microsoft.UI.Windowing.TitleBarTheme.Dark : Microsoft.UI.Windowing.TitleBarTheme.Light;
+        SyncTitleBarTheme();
     }
+
+    /// <summary>The caption buttons follow the system theme, not the content they are drawn over.</summary>
+    private void SyncTitleBarTheme() =>
+        AppWindow.TitleBar.PreferredTheme = (Renderer.CoverTheme ?? RootHost.ActualTheme) == ElementTheme.Dark
+            ? Microsoft.UI.Windowing.TitleBarTheme.Dark : Microsoft.UI.Windowing.TitleBarTheme.Light;
 
     /// <summary>
     /// Sizes the window so its client area is <paramref name="width"/> x <paramref name="height"/>

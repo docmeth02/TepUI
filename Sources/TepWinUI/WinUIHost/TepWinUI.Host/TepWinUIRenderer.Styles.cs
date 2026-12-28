@@ -153,6 +153,12 @@ public sealed partial class TepWinUIRenderer
     }
 
     /// <summary>
+    /// The brushes made for a menu's button, whose colors can change. Its resources don't tell which those are: for a key
+    /// that the button doesn't have they give the brush of the system's theme, which can't be changed.
+    /// </summary>
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<DropDownButton, Dictionary<string, SolidColorBrush>> _menuBrushes = new();
+
+    /// <summary>
     /// A Menu's button style. AccentButtonStyle has a push button's template, without the arrow, so a
     /// prominent one keeps its own and takes the accent colors, in each of its states.
     /// </summary>
@@ -173,6 +179,14 @@ public sealed partial class TepWinUIRenderer
 
         void Set(string key, string accent)
         {
+            var owned = _menuBrushes.GetOrCreateValue(button);
+            if (prominent && ThemeBrush(accent) is SolidColorBrush solid)
+            {
+                if (!owned.TryGetValue(key, out var own)) button.Resources[key] = owned[key] = own = new SolidColorBrush();
+                (own.Color, own.Opacity) = (solid.Color, solid.Opacity);
+                return;
+            }
+            owned.Remove(key);
             if (prominent && ThemeBrush(accent) is { } brush) button.Resources[key] = brush;
             else button.Resources.Remove(key);
         }
@@ -235,7 +249,8 @@ public sealed partial class TepWinUIRenderer
         "ProgressBarForeground", "ProgressRingForegroundThemeBrush",
     };
 
-    private readonly HashSet<FrameworkElement> _tinted = new();
+    /// <summary>Each with a brush of its own, whose color can change: a control does not notice another brush in its resources.</summary>
+    private readonly Dictionary<FrameworkElement, Brush> _tinted = new();
 
     /// <summary>.tint(_:): the accent color of the controls in this view.</summary>
     private void ApplyTint(FrameworkElement element, string? tintHex)
@@ -249,7 +264,16 @@ public sealed partial class TepWinUIRenderer
             }
             return;
         }
-        _tinted.Add(element);
+        if (brush is SolidColorBrush solid)
+        {
+            if (_tinted.GetValueOrDefault(element) is SolidColorBrush own)
+            {
+                (own.Color, own.Opacity) = (solid.Color, solid.Opacity);
+                return;
+            }
+            brush = new SolidColorBrush(solid.Color) { Opacity = solid.Opacity };
+        }
+        _tinted[element] = brush;
         foreach (var key in TintKeys) element.Resources[key] = brush;
         if (element is ProgressBar or ProgressRing) ((Control)element).Foreground = brush;
     }

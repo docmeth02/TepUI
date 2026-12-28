@@ -3806,7 +3806,8 @@ private fun Modifier.tepFixedFrame(width: Dp?, height: Dp?, alignment: Alignment
             minHeight = h ?: constraints.minHeight, maxHeight = h ?: constraints.maxHeight,
         ),
     )
-    val room = IntSize(constraints.constrainWidth(placeable.width), constraints.constrainHeight(placeable.height))
+    // Asked for its natural size, what is in it doesn't have that of the frame.
+    val room = IntSize(constraints.constrainWidth(w ?: placeable.width), constraints.constrainHeight(h ?: placeable.height))
     layout(room.width, room.height) {
         placeable.place(alignment.align(IntSize(placeable.width, placeable.height), room, layoutDirection))
     }

@@ -4302,6 +4302,26 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun aRowOfFixedHeightCountsTheFramesInItsCards() {
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "width": 300, "height": 500 } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "hStack", "fixedSizeVertical": true } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "vStack", "fillMaxWidth": true, "fillMaxHeight": true } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "zStack", "alignment": "center_center" } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "shape", "shapeKind": "circle", "width": 40, "height": 40 } }""",
+            """{ "op": "create", "handle": 6, "widget": { "kind": "text", "text": "i" } }""",
+            """{ "op": "create", "handle": 7, "widget": { "kind": "color", "height": 30, "accessibilityIdentifier": "last" } }""",
+            """{ "op": "setChildren", "handle": 4, "children": [5, 6] }""",
+            """{ "op": "setChildren", "handle": 3, "children": [4, 7] }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        val last = composeRule.onNodeWithTag("last").getUnclippedBoundsInRoot()
+        assertEquals("what is below the circle has its height", 30f, (last.bottom - last.top).value, 1f)
+    }
+
+    @Test
     fun buttonsInARowOfFixedHeightAreAsTallAsTheTallest() {
         fun label(handle: Int, tag: String) =
             """{ "op": "create", "handle": $handle, "widget": { "kind": "vStack", "fillMaxWidth": true, "fillMaxHeight": true, "accessibilityIdentifier": "$tag" } }"""

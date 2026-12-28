@@ -1505,6 +1505,8 @@ public struct TepAccessibilityDemoView: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var reads
     @Environment(\.accessibilityReduceMotion) private var isCalm
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.dynamicTypeSize) private var textSize
+    @ScaledMetric private var gap: CGFloat = 10
 
     public init() {}
 
@@ -1512,9 +1514,17 @@ public struct TepAccessibilityDemoView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(verbatim: "Set up: \(reads) \(isCalm) \(contrast == .increased), at first \(isCalmAtFirst ?? false)")
                 .onAppear { isCalmAtFirst = isCalm }
+            Text(verbatim: "Text: \(textSize), gap \(Int(gap.rounded()))")
             Text("Volume")
                 .accessibilityValue("\(volume) percent")
             Button("Louder") { volume += 10 }
+            Button("Announce") {
+                AccessibilityNotification.Announcement("Volume is \(volume) percent").post()
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 300_000_000)
+                    AccessibilityNotification.Announcement("Still \(volume) percent").post()
+                }
+            }
             HStack(spacing: 8) {
                 Button {} label: {
                     HStack {
@@ -1791,6 +1801,83 @@ public func tepui_demo_create_winui_timers_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepTimersDemoView() } } ?? 0
 }
 
+/// Which view gets a key: the innermost first, and the ones around it only if it doesn't handle it.
+private struct TepKeysDemoView: View {
+    @State private var inner = 0
+    @State private var outer = 0
+    @State private var cancelled = 0
+    @State private var arrows = 0
+    @State private var isInnerOn = true
+    @State private var isOuterOn = true
+    @State private var showsSheet = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(verbatim: "Keys: inner \(inner), outer \(outer), cancelled \(cancelled), arrows \(arrows)")
+            VStack { Button("Within") {} }
+                .onExitCommand(perform: isInnerOn ? { inner += 1 } : nil)
+            Button("Inner off") { isInnerOn = false }
+            Button("Outer off") { isOuterOn = false }
+            Button("Give up") { cancelled += 1 }.keyboardShortcut(.cancelAction).disabled(isOuterOn)
+            Button("Open sheet") { showsSheet = true }
+        }
+        .onExitCommand(perform: isOuterOn ? { outer += 1 } : nil)
+        .sheet(isPresented: $showsSheet) {
+            ScrollView {
+                VStack {
+                    Button("Marks") {}
+                        .onKeyPress(.downArrow) { arrows += 1; return .handled }
+                    Color.gray.frame(width: 200, height: 2000)
+                }
+            }
+            .frame(width: 300, height: 300)
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_keys_session")
+public func tepui_demo_create_winui_keys_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepKeysDemoView() } } ?? 0
+}
+
+/// Two places with a way out: a card in front of one half, and the other half's own.
+private struct TepCancelDemoView: View {
+    @State private var closed = 0
+    @State private var left = 0
+    @State private var showsCard = true
+    @State private var showsBack = true
+    @State private var isLocked = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(verbatim: "Ways out: card \(closed), page \(left)")
+            HStack {
+                VStack {
+                    Button("Beside") {}
+                    if showsCard {
+                        Button("Close card") { closed += 1; showsCard = false }
+                            .keyboardShortcut(.cancelAction)
+                            .disabled(isLocked)
+                    }
+                }
+                VStack {
+                    if showsBack { Button("Back") { left += 1 }.keyboardShortcut(.cancelAction) }
+                    Button("On page") {}
+                }
+                .onExitCommand { left += 10 }
+            }
+            Button("No back button") { showsBack = false }
+            Button("Show card") { showsCard = true }
+            Button("Lock card") { isLocked = true }
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_cancel_session")
+public func tepui_demo_create_winui_cancel_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepCancelDemoView() } } ?? 0
+}
+
 /// `.preferredColorScheme`: a cover and a window with a scheme of their own.
 private struct TepOwnSchemeDemoView: View {
     @State var ofWindow: ColorScheme?
@@ -1801,6 +1888,7 @@ private struct TepOwnSchemeDemoView: View {
 
     private struct Samples: View {
         let name: String
+        var hasButtons = true
         @Environment(\.colorScheme) private var scheme
 
         var body: some View {
@@ -1811,6 +1899,12 @@ private struct TepOwnSchemeDemoView: View {
                 Text("\(name) red").foregroundStyle(.red)
                 Divider()
                 GroupBox("\(name) group") { Text("\(name) grouped") }
+                if hasButtons {
+                    HStack {
+                        Button("\(name) prominent") {}.buttonStyle(.borderedProminent)
+                        Button("\(name) tinted") {}.buttonStyle(.borderedProminent).tint(.accentColor)
+                    }
+                }
             }
         }
     }
@@ -1828,7 +1922,7 @@ private struct TepOwnSchemeDemoView: View {
         .padding(20)
         .fullScreenCover(isPresented: $isCovered) {
             VStack(alignment: .leading, spacing: 12) {
-                Samples(name: "Cover")
+                Samples(name: "Cover", hasButtons: coverHasButtons)
                 if coverHasButtons {
                     HStack {
                         Button("Ask") { isAsking = true }
@@ -4301,6 +4395,70 @@ public func tepui_demo_create_winui_spokenactions_session() -> UInt64 {
 }
 
 /// Rows that are dragged to other places: buttons, as a list with a selection has them, and plain texts.
+/// A list of rows to go through with the keyboard, and a view around it that opens the selected one.
+private struct TepListKeysDemoView: View {
+    @State private var many: Set<Int> = []
+    @State private var opened = 0
+    @State private var one: Int?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            List(selection: $many) {
+                ForEach(1...30, id: \.self) { number in
+                    HStack { Text("Row \(number)"); Spacer(); Button("Info \(number)") {} }
+                }
+            }
+            .frame(height: 160)
+            .onKeyPress(.return) {
+                guard many.count == 1, let row = many.first else { return .ignored }
+                opened = row
+                return .handled
+            }
+            List(selection: $one) {
+                ForEach(1...3, id: \.self) { Text("Single \($0)") }
+            }
+            .frame(height: 120)
+            Text(verbatim: "Many \(many.sorted().map(String.init).joined(separator: " ")), one \(one ?? 0), opened \(opened)")
+        }
+    }
+}
+
+/// Rows in sections that can be closed, and more of them than are built at first.
+private struct TepListKeysLongDemoView: View {
+    @State private var many: Set<String> = []
+    @State private var isOpen = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            List(selection: $many) {
+                section("A", rows: 30)
+                section("B", rows: 5)
+                section("C", rows: 400)
+            }
+            .frame(height: 320)
+            Text(verbatim: "Many \(many.count), \(many.count == 1 ? many.first ?? "" : "")")
+        }
+    }
+
+    private func section(_ name: String, rows: Int) -> some View {
+        Section(name, isExpanded: $isOpen) {
+            ForEach((1...rows).map { "\(name)\($0)" }, id: \.self) { row in
+                HStack { Text(row); Spacer(); Text("Detail") }.selectionDisabled(row == "B2")
+            }
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_listkeyslong_session")
+public func tepui_demo_create_winui_listkeyslong_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepListKeysLongDemoView() } } ?? 0
+}
+
+@_cdecl("tepui_demo_create_winui_listkeys_session")
+public func tepui_demo_create_winui_listkeys_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepListKeysDemoView() } } ?? 0
+}
+
 public struct TepMovingRowsDemoView: View {
     @State private var chosen: String?
     @State private var tasks = ["One", "Two", "Three", "Four"]

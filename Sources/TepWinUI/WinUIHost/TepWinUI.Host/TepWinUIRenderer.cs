@@ -108,6 +108,7 @@ public sealed partial class TepWinUIRenderer
     private void OnNodeDestroyed(ulong handle)
     {
         _dividers.Remove(handle);
+        if (TryGetContentElement(handle, out var content) && content is FrameworkElement tinted) _tinted.Remove(tinted);
         if (_elements.TryGetValue(handle, out var destroyed) && destroyed is NavigationView nav)
         {
             _adaptiveTabViews.Remove(nav);
@@ -1733,10 +1734,12 @@ public sealed partial class TepWinUIRenderer
                     keyHost.KeyDown += (_, e) =>
                     {
                         if (_isApplyingProperties) return;
+                        if (e.Key == VirtualKey.Escape && node.Subtitle == "exitCommand" && CancelButton(keyHost) is not null) return;
                         var wireKey = MapVirtualKeyToWireName(e.Key);
                         if (wireKey is not null)
                         {
-                            _events.SendKeyPress(handle, wireKey, CurrentKeyModifierMask());
+                            _events.SendKeyPress(handle, wireKey, CurrentKeyModifierMask(), e.KeyStatus.WasKeyDown);
+                            e.Handled = _store.KeyWasHandled;
                         }
                     };
                     return keyHost;
