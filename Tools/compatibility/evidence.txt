@@ -479,7 +479,7 @@ android works test: filesAreOpenedSavedAndWrittenBack
 [ShareLink]
 shared works Without a share sheet, a ShareLink offers to copy and to send an email
 android works device: ShareLink opens the share sheet
-gap winui a menu with Copy and Email, not the system's share sheet (strata-as2)
+winui works appservices: share.link: a ShareLink opens the share window over its own window
 [@Environment(\.dismiss)]
 shared works Sheet presentation mounts modal content and wires
 gtk works present.sheet.dismiss

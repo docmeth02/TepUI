@@ -4242,6 +4242,23 @@ public static class Scenarios
         await Task.Delay(300);
         ctx.Expect(!KeepsScreenOn(), "screen: it may turn off again");
 
+        // share.link: the system's share window opens over this one, with what the button has. That window
+        // belongs to another program, so a stand-in takes its place.
+        var own = WinRT.Interop.WindowNative.GetWindowHandle(ctx.Window);
+        if (DataTransferManager.IsSupported())
+        {
+            var open = TepSharing.Open;
+            nint opened = 0;
+            TepSharing.Open = window => opened = window;
+            await ctx.InvokeButtonAsync("Share");
+            await Task.Delay(300);
+            TepSharing.Open = open;
+            ctx.Expect(opened == own, "share.link: a ShareLink opens the share window over its own window");
+            var offer = TepSharing.OfferOf(own);
+            ctx.Expect(offer is { Title: "Words to share", Text: "Words to share\nhttps://example.com/page" }
+                && offer.WebLink == new Uri("https://example.com/page"), $"share.link: it should offer the words and the link, not {offer}");
+        }
+
         const uint WM_SYSCOMMAND = 0x0112;
         const nint SC_CLOSE = 0xF060;
         PostMessageW(WinRT.Interop.WindowNative.GetWindowHandle(ctx.Window), WM_SYSCOMMAND, SC_CLOSE, 0);

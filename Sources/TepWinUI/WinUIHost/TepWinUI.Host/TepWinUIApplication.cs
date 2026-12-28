@@ -95,6 +95,7 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
         TepWinUINativeBridge.Preload(NativeLibraryName);
         ApplyAppAccent(Resources);
         TepWinUINativeBridge.EnableMultiWindow();
+        if (TepSharing.IsSupported) TepWinUINativeBridge.EnableSharing();
         ConnectLinks();
         SyncAccessibility();
         TepCanvasText.AnswerSwift();
@@ -202,6 +203,7 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
         var window = new TepWinUIWindow(title, store, bridge);
         _mainWindow ??= window;
         SessionWindows[sessionId] = window;
+        var handle = WinRT.Interop.WindowNative.GetWindowHandle(window);
         // Raised for the person's ways to close a window, not for Window.Close().
         window.AppWindow.Closing += (_, args) => args.Cancel = !window.LetsPersonClose || !bridge.CanClose();
         window.Closed += (_, _) =>
@@ -210,6 +212,7 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
             window.LetGoOfOwned();
             bridge.Dispose();
             SessionWindows.Remove(sessionId);
+            TepSharing.Forget(handle);
             if (_mainWindow == window) _mainWindow = null;
             FrontOrder.Remove(window);
             QueuePhase();
@@ -302,6 +305,12 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
             case "announce" when !string.IsNullOrEmpty(cmd.Announcement):
                 WindowInFront()?.Announce(cmd.Announcement);
                 break;
+            case "share" when cmd.Shared is not null:
+            {
+                var sharing = SessionWindows.GetValueOrDefault(cmd.SessionId ?? 0) ?? WindowInFront();
+                if (sharing is not null) TepSharing.Share(WinRT.Interop.WindowNative.GetWindowHandle(sharing), cmd.Shared);
+                break;
+            }
             case "chooseFiles" when cmd.Files is not null:
             {
                 var owner = SessionWindows.GetValueOrDefault(cmd.SessionId ?? 0) ?? WindowInFront();

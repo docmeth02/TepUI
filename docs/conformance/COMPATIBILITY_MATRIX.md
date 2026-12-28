@@ -16,7 +16,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | --- | ---: | ---: | ---: |
 | Shared logic | 123 | 4 | 38 |
 | Linux | 102 | 40 | 23 |
-| Windows | 101 | 30 | 34 |
+| Windows | 102 | 30 | 33 |
 | Android | 146 | 12 | 7 |
 
 On Android most checks use the real Compose toolkit with a stand-in for the Swift side; those marked `device` in `evidence.txt` run a release app with the real Swift library on emulators.
@@ -34,7 +34,6 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `ScrollView` | all | .defaultScrollAnchor doesn't move content that is shorter than the view (strata-7vc) |
 | `Table` | Windows | .tableStyle and .alternatingRowBackgrounds change nothing (strata-roi.9) |
 | `Tab / TabSection` | all | people can't reorder or hide tabs themselves |
-| `ShareLink` | Windows | a menu with Copy and Email, not the system's share sheet (strata-as2) |
 | `Text` | Windows | parts of a text all look the same, and links in it can't be pressed (strata-akh.23) |
 | `TextEditor` | Windows | an editor doesn't show attributes, nor what the find bar finds (strata-rzy9) |
 | `MeshGradient` | Windows | the colors are cells of one color (strata-9r6d.39) |
@@ -230,7 +229,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `.contextMenu` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Menu` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
 | `.fileImporter / .fileExporter` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `ShareLink` | ✅ works | untested | untested (gap) | ✅ works |
+| `ShareLink` | ✅ works | untested | ✅ works | ✅ works |
 | `@Environment(\.dismiss)` | ✅ works | ✅ works | ✅ works | ✅ works |
 
 ### Controls & Inputs

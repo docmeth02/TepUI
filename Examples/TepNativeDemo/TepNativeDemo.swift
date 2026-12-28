@@ -4680,7 +4680,7 @@ public struct TepWindowTabsDemoView: View {
 }
 
 #if !os(macOS)
-/// Keeps the screen on while a switch is on, and asks before the app quits.
+/// Keeps the screen on while a switch is on, shares words and a link, and asks before the app quits.
 public struct TepAppServicesDemoView: View {
     private final class Delegate: NSObject, NSApplicationDelegate {
         var asks: () -> Void = {}
@@ -4700,6 +4700,7 @@ public struct TepAppServicesDemoView: View {
             Text("Screen \(keepsOn ? "stays on" : "may turn off")")
             Button(keepsOn ? "Release" : "Keep On") { keepsOn.toggle() }
             Text("Asked to quit \(asked) times")
+            ShareLink("Share", items: ["Words to share", "https://example.com/page"])
         }
         .padding()
         .onChange(of: keepsOn) { UIApplication.shared.isIdleTimerDisabled = keepsOn }
