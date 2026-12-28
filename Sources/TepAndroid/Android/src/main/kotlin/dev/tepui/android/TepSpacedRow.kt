@@ -7,6 +7,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.HorizontalAlignmentLine
+import androidx.compose.ui.layout.LastBaseline
+import androidx.compose.ui.layout.Measured
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
@@ -66,16 +71,28 @@ internal fun TepSpacedRow(node: TepWidgetNode, store: TepStore, bridge: TepEvent
             }
         }
         val width = (widths.sum() + gap * (views.size - 1)).coerceIn(constraints.minWidth, constraints.maxWidth)
-        val height = (placeables.maxOfOrNull { it?.height ?: 0 } ?: 0).coerceIn(constraints.minHeight, constraints.maxHeight)
+        val line = tepBaseline(node)
+        val above = if (line == null) 0 else placeables.maxOfOrNull { it?.tepHeightAbove(line) ?: 0 } ?: 0
+        val height = (placeables.maxOfOrNull { if (it == null) 0 else if (line == null) it.height else above + it.height - it.tepHeightAbove(line) } ?: 0).coerceIn(constraints.minHeight, constraints.maxHeight)
         layout(width, height) {
             var x = 0
             widths.forEachIndexed { index, wide ->
-                placeables[index]?.run { placeRelative(x, alignment.align(this.height, height)) }
+                placeables[index]?.run { placeRelative(x, if (line == null) alignment.align(this.height, height) else above - tepHeightAbove(line)) }
                 x += wide + gap
             }
         }
     }
 }
+
+/** The line of text by which a row aligns its views, if it does. */
+internal fun tepBaseline(row: TepWidgetNode): HorizontalAlignmentLine? = when (row.verticalAlignment) {
+    "firstTextBaseline" -> FirstBaseline
+    "lastTextBaseline" -> LastBaseline
+    else -> null
+}
+
+/** A view without text stands on the line. */
+internal fun Measured.tepHeightAbove(line: HorizontalAlignmentLine): Int = get(line).takeIf { it != AlignmentLine.Unspecified } ?: measuredHeight
 
 /** Gives what is in it the height that it wants. Some views, such as lazy ones, can't tell theirs; they get what there is. */
 internal fun Modifier.tepIdealHeight() = layout { measurable, constraints ->

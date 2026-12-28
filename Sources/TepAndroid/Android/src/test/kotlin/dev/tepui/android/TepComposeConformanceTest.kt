@@ -49,6 +49,7 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.getAlignmentLinePosition
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -4358,6 +4359,37 @@ class TepComposeConformanceTest {
         assertEquals(listOf(0, -1, 1, 2), bridge.selectionChanges.map { it.second })
         keys { keyDown(Key.CtrlLeft); pressKey(Key.DirectionUp); keyUp(Key.CtrlLeft); pressKey(Key.Spacebar) }
         assertEquals(listOf(0, -1, 1, 2, 1), bridge.selectionChanges.map { it.second })
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w411dp-h800dp-mdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun viewsOfARowStandOnTheFirstOrLastLine() {
+        fun row(handle: Int, alignment: String, spacer: Boolean) = arrayOf(
+            """{ "op": "create", "handle": $handle, "widget": { "kind": "hStack", "spacing": 8, "verticalAlignment": "$alignment" } }""",
+            """{ "op": "create", "handle": ${handle + 1}, "widget": { "kind": "text", "text": "Big $handle", "fontSize": 40 } }""",
+            """{ "op": "create", "handle": ${handle + 2}, "widget": { "kind": "text", "text": "one $handle\ntwo\nthree", "fontSize": 12 } }""",
+            """{ "op": "create", "handle": ${handle + 3}, "widget": { "kind": "color", "width": 20, "height": 20, "accessibilityIdentifier": "box $handle", "accessibilityLabel": "box" } }""",
+            """{ "op": "create", "handle": ${handle + 4}, "widget": { "kind": "spacer" } }""",
+            """{ "op": "setChildren", "handle": $handle, "children": [${handle + 1}, ${handle + 2}, ${handle + 3}${if (spacer) ", ${handle + 4}" else ""}] }""",
+        )
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack" } }""",
+            *row(10, "firstTextBaseline", false), *row(20, "firstTextBaseline", true), *row(30, "lastTextBaseline", false), *row(40, "lastTextBaseline", true),
+            """{ "op": "setChildren", "handle": 1, "children": [10, 20, 30, 40] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        for (row in listOf(10, 20, 30, 40)) {
+            fun line(text: String, line: androidx.compose.ui.layout.HorizontalAlignmentLine) = composeRule.onNodeWithText(text, substring = true).run {
+                getUnclippedBoundsInRoot().top.value + getAlignmentLinePosition(line).value
+            }
+            val line = if (row < 30) androidx.compose.ui.layout.FirstBaseline else androidx.compose.ui.layout.LastBaseline
+            val big = line("Big $row", line)
+            assertEquals("row $row", big, line("one $row", line), 1.1f)
+            assertEquals("the box of row $row", big, composeRule.onNodeWithTag("box $row").getUnclippedBoundsInRoot().bottom.value, 1.1f)
+        }
+        assertEquals("sun", tepSpokenName("/data/app/pictures/sun@2x.png"))
+        assertEquals("sun.big", tepSpokenName("sun.big"))
     }
 
     @Test

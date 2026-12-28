@@ -2078,6 +2078,7 @@ internal fun TepRenderNode(
                 "bottom" -> Alignment.Bottom
                 else -> Alignment.CenterVertically
             }
+            val baseline = tepBaseline(node)
             val sharesWidth = !LocalTepHasNoWidth.current
             val takesWidth = { id: Long ->
                 val view = store.nodes[id]
@@ -2146,7 +2147,8 @@ internal fun TepRenderNode(
                                         ) -> Modifier.weight(1f, fill = false)
                                     else -> null
                                 }
-                                TepStackChild(child, store, bridge, modifier, propagates = fills)
+                                val onLine = baseline?.let { line -> Modifier.alignBy { it.tepHeightAbove(line) } }
+                                TepStackChild(child, store, bridge, if (onLine == null) modifier else onLine.then(modifier ?: Modifier), propagates = fills)
                             }
                         }
                     }
@@ -3409,6 +3411,10 @@ private fun resizableScale(node: TepWidgetNode): ContentScale = when (node.image
     else -> if (node.imageResizable) ContentScale.FillBounds else ContentScale.Fit
 }
 
+/** An image without a label is read out by its name. Of a file that is without the folders, the scale and the extension. */
+internal fun tepSpokenName(image: String?): String? =
+    if (image == null || '/' !in image) image else image.substringAfterLast('/').substringBeforeLast('.').replace(Regex("@[23]x$"), "")
+
 @Composable
 private fun TepImageNode(
     node: TepWidgetNode,
@@ -3441,7 +3447,7 @@ private fun TepImageNode(
             ) {
                 Image(
                     bitmap = bitmap,
-                    contentDescription = node.accessibilityLabel ?: node.imageName ?: node.title,
+                    contentDescription = node.accessibilityLabel ?: tepSpokenName(node.imageName) ?: node.title,
                     colorFilter = colorFilter,
                     contentScale = if (node.imageContentMode == "fill") ContentScale.Crop else ContentScale.Fit,
                     filterQuality = filterQuality,
@@ -3457,7 +3463,7 @@ private fun TepImageNode(
             }
             Image(
                 painter = painter,
-                contentDescription = node.accessibilityLabel ?: node.imageName ?: node.title,
+                contentDescription = node.accessibilityLabel ?: tepSpokenName(node.imageName) ?: node.title,
                 colorFilter = colorFilter,
                 contentScale = resizableScale(node),
                 modifier = modifier,
@@ -3465,7 +3471,7 @@ private fun TepImageNode(
         } else {
             Image(
                 bitmap = bitmap,
-                contentDescription = node.accessibilityLabel ?: node.imageName ?: node.title,
+                contentDescription = node.accessibilityLabel ?: tepSpokenName(node.imageName) ?: node.title,
                 colorFilter = colorFilter,
                 contentScale = resizableScale(node),
                 filterQuality = filterQuality,
