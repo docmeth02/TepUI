@@ -799,6 +799,17 @@ public sealed partial class TepWinUIRenderer
         if (TryGetContentElement(parent.Handle, out var boxElement) && boxElement is TepFrameBox box)
             box.SetPosition(Fraction(boxX ?? HorizontalAlignment.Center), Fraction(boxY ?? VerticalAlignment.Center));
 
+        // A frame around layers places them as one block. With an overlay or a background the view is that block.
+        // A Layout ("geometry") places its views itself.
+        var isLayers = parent.Kind == "zStack" && parent.GestureKind != "geometry";
+        HorizontalAlignment? frameX = isLayers && FramesWidth(parent) ? ToHorizontal(parent.FrameHorizontalAlignment) : null;
+        VerticalAlignment? frameY = isLayers && FramesHeight(parent) ? ToVertical(parent.FrameVerticalAlignment) : null;
+        ulong? framedView = parent.StackSizedBy is not { } sizedBy || childHandles.Count == 0 ? null : sizedBy == "last" ? childHandles[^1] : childHandles[0];
+        if (boxElement is TepLayersPanel layers)
+            layers.SetBlockPosition(
+                frameX is { } x && x != ToHorizontal(parent.HorizontalAlignment) && !childHandles.Any(h => IsGreedy(h, horizontal: true)) ? Fraction(x) : null,
+                frameY is { } y && y != ToVertical(parent.VerticalAlignment) && !childHandles.Any(h => IsGreedy(h, horizontal: false)) ? Fraction(y) : null);
+
         foreach (var childHandle in childHandles)
         {
             if (!_elements.TryGetValue(childHandle, out var childEl) || childEl is not FrameworkElement fe) continue;
@@ -806,13 +817,13 @@ public sealed partial class TepWinUIRenderer
             {
                 Align(fe, IsGreedy(childHandle, horizontal: true)
                     ? FillHorizontal(_store.Nodes.GetValueOrDefault(childHandle), fe)
-                    : wraps ? boxX ?? HorizontalAlignment.Stretch : ToHorizontal(parent.HorizontalAlignment), IsNew(childHandle));
+                    : wraps ? boxX ?? HorizontalAlignment.Stretch : (childHandle == framedView ? frameX : null) ?? ToHorizontal(parent.HorizontalAlignment), IsNew(childHandle));
             }
             if (alignY)
             {
                 Align(fe, IsGreedy(childHandle, horizontal: false)
                     ? FillVertical(_store.Nodes.GetValueOrDefault(childHandle), fe)
-                    : wraps ? boxY ?? VerticalAlignment.Stretch : ToVertical(parent.VerticalAlignment), IsNew(childHandle));
+                    : wraps ? boxY ?? VerticalAlignment.Stretch : (childHandle == framedView ? frameY : null) ?? ToVertical(parent.VerticalAlignment), IsNew(childHandle));
             }
         }
 
@@ -1435,6 +1446,12 @@ public sealed partial class TepWinUIRenderer
                     HorizontalAlignment = HorizontalAlignment.Stretch,
                     HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 };
+                exp.Loaded += (_, _) =>
+                {
+                    // The focus is on the button in its header, which has no name of its own (SyncButtonNames).
+                    if (Descendants(exp).OfType<Microsoft.UI.Xaml.Controls.Primitives.ToggleButton>().FirstOrDefault() is { } header)
+                        header.SetBinding(AutomationProperties.NameProperty, new Microsoft.UI.Xaml.Data.Binding { Source = exp, Path = new PropertyPath("(AutomationProperties.Name)") });
+                };
                 exp.Expanding += (_, _) =>
                 {
                     if (!_isApplyingProperties) _events.SendBoolChanged(handle, true);
@@ -1577,7 +1594,7 @@ public sealed partial class TepWinUIRenderer
 
             case "zStack":
                 // Grid children share one cell, so they overlay back-to-front like a ZStack.
-                var zStack = node.StackSizedBy is { } sizedBy ? new TepModifiedViewPanel { IsViewLast = sizedBy == "last" } : new Grid();
+                Grid zStack = node.StackSizedBy is { } sizedBy ? new TepModifiedViewPanel { IsViewLast = sizedBy == "last" } : new TepLayersPanel();
                 if (node.GestureKind == "geometry") ReportLaidOutSize(zStack, handle); // a measured custom Layout
                 return zStack;
 

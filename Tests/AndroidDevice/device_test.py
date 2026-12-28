@@ -72,12 +72,17 @@ def nodes():
         return []
 
 
-def places_of_texts():
-    """Where each text on screen is, read anew."""
+def nodes_at_rest():
+    """What is on screen, once it stops moving."""
     end, screen = time.time() + 20, []
     while not screen and time.time() < end:
         screen = nodes()
-    return {node.get("text"): bounds(node) for node in screen}
+    return screen
+
+
+def places_of_texts():
+    """Where each text on screen is, read anew."""
+    return {node.get("text"): bounds(node) for node in nodes_at_rest()}
 
 
 def find(text, seconds=15):
@@ -2061,13 +2066,14 @@ def screens_of_the_second_half():
             show("tabEditing", "order unchanged")
             tap("Edit")
             expect("the tabs of a sidebar can be edited", "Edit Tabs")
-            row = lambda name: bounds([n for n in nodes() if n.get("text") == name][-1])
+            find("Corn")
+            row = lambda name: places_of_texts()[name]
             corn, apples = row("Corn"), row("Apples")
             drag((corn[0] + corn[2]) // 2, (corn[1] + corn[3]) // 2, (corn[0] + corn[2]) // 2, apples[1] - 10)
             time.sleep(1)
             check("and moved by dragging", row("Corn")[1] < row("Apples")[1] < row("Bread")[1], (row("Corn"), row("Apples"), row("Bread")))
             left, top, right, bottom = row("Bread")
-            switch = [bounds(n) for n in nodes() if n.get("checkable") == "true" and abs(sum(bounds(n)[1::2]) - top - bottom) < 40][0]
+            switch = [bounds(n) for n in nodes_at_rest() if n.get("checkable") == "true" and abs(sum(bounds(n)[1::2]) - top - bottom) < 40][0]
             shell(f"input tap {(switch[0] + switch[2]) // 2} {(switch[1] + switch[3]) // 2}")
             tap("Done")
             expect("the app gets the new order", "order corn apples bread")

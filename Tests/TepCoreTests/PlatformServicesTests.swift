@@ -54,6 +54,8 @@ struct PlatformServicesTests {
                 UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
                 UINotificationFeedbackGenerator().notificationOccurred(.error)
                 UISelectionFeedbackGenerator().selectionChanged()
+                UIAccessibility.post(notification: .announcement, argument: "Saved")
+                UIAccessibility.post(notification: .layoutChanged, argument: nil)
                 UIApplication.shared.isIdleTimerDisabled = true
             }
         }
@@ -63,6 +65,7 @@ struct PlatformServicesTests {
             TepPlatformURLOpener.handler = openers
             TepPlatformScreen.onKeepsOnChanged = screen
             TepPlatformHaptics.handler = nil
+            UIAccessibility.onPost = nil
             UIPasteboard.general.onWriteString = nil
             registry.connectsToSystem = false
             for id in ids { registry.destroySession(id: id) }
@@ -75,7 +78,7 @@ struct PlatformServicesTests {
         let button = try #require(registry.session(id: first)?.backend.currentRoot)
         #expect(try commands(registry.dispatchEventJSON(
             sessionID: first, eventJSON: #"{"type":"click","handle":\#(button.rawValue)}"#
-        )) == ["haptic heavy", "haptic reject", "haptic tick", "keepScreenOn true"])
+        )) == ["haptic heavy", "haptic reject", "haptic tick", "announce Saved", "keepScreenOn true"])
         ids.append(registry.createSession { Text("Another window") })
         #expect(try commands(registry.drainBatchJSON(sessionID: ids[1])).contains("keepScreenOn true"))
         UIApplication.shared.isIdleTimerDisabled = false

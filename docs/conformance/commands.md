@@ -14,6 +14,7 @@ CommandGroup(after: .newItem) { … }; CommandGroup(after: .sidebar) { Toggle �
 | `commands.keys` | Windows only: an open menu has the focus on its first enabled item, however it was opened, so the arrow keys and letters work at once. An item shows its shortcut in the menu and not again in a tooltip. | harness `commands` | not applicable | not applicable |
 | `commands.access-letters` | Windows only: Alt and a letter open a menu, and a letter then runs an item, also in a submenu. The letters come from the titles, differ within a menu, and show after Alt. An app's own shortcuts with Alt keep their letters. | harness `commands` | not applicable | not applicable |
 | `commands.undo-keys` | In a focused text field Ctrl+Z (⌘Z) undoes the typing and Ctrl+Shift+Z (⇧⌘Z) brings it back. Anywhere else they are the menu's. | harness `undokeys` | not checked | not checked |
+| `commands.changed-menu` | A shortcut runs its item once, also after items in that menu have come, gone, changed their title or turned on or off, and in a submenu. The key of an item that is off or gone does nothing. | harness `undokeys` | not checked | not checked |
 
 Entry points: `tepui_demo_create_winui_commands_session`, `tepui_demo_create_android_commands_session`.
 

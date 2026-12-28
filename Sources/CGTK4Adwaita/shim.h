@@ -5129,6 +5129,13 @@ static inline void tepui_split_view_set_sidebar_width(GtkWidget *splitView, doub
 
 // MARK: - Accessibility (GtkAccessible + Testable Shadow Properties)
 
+// Has a screen reader say it. GTK before 4.14 can't.
+static inline void tepui_announce(GtkWidget *w, const char *text) {
+#if GTK_CHECK_VERSION(4, 14, 0)
+    if (w && text && *text) gtk_accessible_announce(GTK_ACCESSIBLE(w), text, GTK_ACCESSIBLE_ANNOUNCEMENT_PRIORITY_MEDIUM);
+#endif
+}
+
 static inline void tepui_accessible_set_label(GtkWidget *w, const char *label) {
     if (!w) return;
     const char *val = label ? label : "";
@@ -9315,9 +9322,11 @@ static inline GtkWidget *tepui_toggle_group_new(void) {
     return adw_toggle_group_new();
 }
 
+// An option with an icon shows only that, and is called by its text.
 static inline void tepui_toggle_group_configure(
     GtkWidget *group,
     const char *const *options,
+    const char *const *icons,
     int count,
     int selected,
     tepui_int_fn fn,
@@ -9344,7 +9353,13 @@ static inline void tepui_toggle_group_configure(
     adw_toggle_group_remove_all(ADW_TOGGLE_GROUP(group));
     for (int i = 0; i < count; i++) {
         AdwToggle *t = adw_toggle_new();
-        adw_toggle_set_label(t, (options && options[i]) ? options[i] : "");
+        const char *text = (options && options[i]) ? options[i] : "";
+        if (icons && icons[i] && *icons[i]) {
+            adw_toggle_set_icon_name(t, icons[i]);
+            adw_toggle_set_tooltip(t, text); // Its button is called by this.
+        } else {
+            adw_toggle_set_label(t, text);
+        }
         adw_toggle_group_add(ADW_TOGGLE_GROUP(group), t);
     }
     if (count > 0 && selected >= 0 && selected < count) {
@@ -9385,9 +9400,11 @@ static inline GtkWidget *tepui_toggle_group_new(void) {
     return box;
 }
 
+// An option with an icon shows only that, and is called by its text.
 static inline void tepui_toggle_group_configure(
     GtkWidget *group,
     const char *const *options,
+    const char *const *icons,
     int count,
     int selected,
     tepui_int_fn fn,
@@ -9403,7 +9420,13 @@ static inline void tepui_toggle_group_configure(
     }
     GtkWidget *first_btn = NULL;
     for (int i = 0; i < count; i++) {
-        GtkWidget *btn = gtk_toggle_button_new_with_label((options && options[i]) ? options[i] : "");
+        const char *text = (options && options[i]) ? options[i] : "";
+        GtkWidget *btn = gtk_toggle_button_new_with_label(text);
+        if (icons && icons[i] && *icons[i]) {
+            gtk_button_set_icon_name(GTK_BUTTON(btn), icons[i]);
+            gtk_widget_set_tooltip_text(btn, text);
+            gtk_accessible_update_property(GTK_ACCESSIBLE(btn), GTK_ACCESSIBLE_PROPERTY_LABEL, text, -1);
+        }
         if (!first_btn) {
             first_btn = btn;
         } else {

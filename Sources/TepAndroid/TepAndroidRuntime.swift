@@ -178,6 +178,9 @@ public final class TepAndroidSessionRegistry {
         TepPlatformHaptics.handler = { [weak self] event in
             _ = self?.send { $0.vibrate(WireWidgetPayload.feedbackName(event)) }
         }
+        UIAccessibility.onPost = { [weak self] notification, argument in
+            if notification == .announcement, let text = argument as? String { _ = self?.send { $0.announce(text) } }
+        }
         TepPlatformSounds.perform = { [weak self] request in self?.send { $0.sound(request) } ?? false }
         if TepPlatformScreen.onKeepsOnChanged == nil {
             TepPlatformScreen.onKeepsOnChanged = { [weak self] keepsOn in

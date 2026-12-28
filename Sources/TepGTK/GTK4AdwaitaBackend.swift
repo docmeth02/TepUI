@@ -7507,13 +7507,17 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             if style == "segmented" {
                 let rawCtx = callbackContexts[handle].map { Unmanaged.passUnretained($0).toOpaque() }
-                if lastDropdownOptions[handle] != options {
-                    lastDropdownOptions[handle] = options
-                    Self.withCStringArray(options) { ptrs in
+                let icons = options.indices.map { index in
+                    props.tabIcons.map { $0[index].isEmpty ? "" : Self.freedesktopIconName(for: $0[index]) } ?? ""
+                }
+                if lastDropdownOptions[handle] != options + icons {
+                    lastDropdownOptions[handle] = options + icons
+                    Self.withCStringArray(options) { ptrs in Self.withCStringArray(icons) { iconPtrs in
                         ptrs.withUnsafeBufferPointer { arrBuf in
                             tepui_toggle_group_configure(
                                 ctrl,
                                 arrBuf.baseAddress,
+                                iconPtrs,
                                 Int32(arrBuf.count),
                                 Int32(selected),
                                 { raw, chosen in
@@ -7526,7 +7530,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                                 rawCtx
                             )
                         }
-                    }
+                    } }
                 } else {
                     tepui_toggle_group_set_active(ctrl, Int32(selected))
                 }

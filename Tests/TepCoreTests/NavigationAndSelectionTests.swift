@@ -295,6 +295,25 @@ struct NavigationAndSelectionTests {
         }
     }
 
+    @Test("A Picker's option that is only a picture is called by its accessibility label, else by its tag")
+    func pickerOfPictures() throws {
+        let backend = MockBackend(), choice = Binding.constant(1)
+        Reconciler(backend: backend).mount(Picker("Layout", selection: choice) {
+            Image(systemName: "tablecells").tag(0).accessibilityLabel("Table")
+            Image(systemName: "text.justify.leading").accessibilityLabel("Lines").tag(1)
+            Image(systemName: "star").tag(2)
+            Label("Both", systemImage: "gear").accessibilityLabel("Other").tag(3)
+        })
+        let properties = try #require(backend.findFirst(kind: .picker)).descriptor.properties
+        #expect(properties.options == ["Table", "Lines", "2", "Both"])
+        #expect(properties.tabIcons == ["tablecells", "text.justify.leading", "star", ""])
+        #expect(properties.selectedIndex == 1)
+
+        let texts = MockBackend()
+        Reconciler(backend: texts).mount(Picker("Plain", selection: choice) { Text("One").tag(1) })
+        #expect(try #require(texts.findFirst(kind: .picker)).descriptor.properties.tabIcons == nil)
+    }
+
     @Test("A Picker offers the options in its sections, in order")
     func pickerOffersOptionsInSections() throws {
         let backend = MockBackend()

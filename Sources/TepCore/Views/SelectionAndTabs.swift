@@ -89,6 +89,8 @@ struct _SelectionEntry {
     var traits = _TabTraits()
     var isSearchTab = false
     var section: _TabSectionPart?
+    /// Its `title` is then the accessibility label, if it has one, or its tag.
+    var hasNoText = false
     /// Among all tabs, also those that aren't shown.
     var position = 0
     /// What the entry does, if it is a button that can be used.
@@ -136,6 +138,7 @@ func _extractEntries<V: View>(from view: V) -> [_SelectionEntry] {
         hasTabItem: false,
         buildView: { AnyView(view) }
     )
+    entry.hasNoText = label.title.isEmpty
     if let action = (view as? any _AccessibilityActionProvider)?._accessibilityEntry { entry.accessibilityActions = [action] }
     if let section = view as? any _SectionEntryProvider {
         entry.sectionEntries = { section._collectSectionEntries() }
@@ -364,6 +367,7 @@ extension ModifierView: _SelectionEntryProvider {
             if let probedBadge {
                 updated.badgeText = probedBadge
             }
+            if entry.hasNoText, let label = probe.accessibilityLabel { updated.title = label }
             if probe.isDisabled == true { updated.accessibilityActions = [] }
             let innerBuild = entry.buildView
             updated.buildView = {
@@ -704,18 +708,18 @@ public struct Picker<SelectionValue: Hashable, Content: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        let resolvedOptions: [(label: String, value: SelectionValue)]
+        let resolvedOptions: [(label: String, picture: String?, value: SelectionValue)]
         if let explicitOptions {
-            resolvedOptions = explicitOptions
+            resolvedOptions = explicitOptions.map { ($0.label, nil, $0.value) }
         } else if let content {
             let entries = _extractEntries(from: content).flatMap { $0.options }
             resolvedOptions = entries.compactMap { entry in
                 if let typed = entry.tag?.base as? SelectionValue {
                     let label = entry.title.isEmpty ? String(describing: typed) : entry.title
-                    return (label: label, value: typed)
+                    return (label, entry.hasNoText ? entry.systemImage : nil, typed)
                 }
                 if SelectionValue.self == String.self, let labelAsValue = entry.title as? SelectionValue {
-                    return (label: entry.title, value: labelAsValue)
+                    return (entry.title, nil, labelAsValue)
                 }
                 return nil
             }
@@ -726,6 +730,7 @@ public struct Picker<SelectionValue: Hashable, Content: View>: _BuiltinView {
         var props = WidgetProperties()
         props.title = title
         props.options = resolvedOptions.map(\.label)
+        if resolvedOptions.contains(where: { $0.picture != nil }) { props.tabIcons = resolvedOptions.map { $0.picture ?? "" } }
         let values = (several ?? [selection]).map(\.wrappedValue)
         if let first = values.first, values.allSatisfy({ $0 == first }) {
             props.selectedIndex = resolvedOptions.firstIndex(where: { $0.value == first })

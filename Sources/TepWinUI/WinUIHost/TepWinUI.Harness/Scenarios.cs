@@ -2958,6 +2958,22 @@ public static class Scenarios
             await Task.Delay(500);
             ctx.Expect(ctx.TextBlockWith("Unbound detail") is null, "controls.disclosure-label: closing it should remove the content");
         }
+
+        // controls.disclosure-name: a screen reader hears the label, on the group and on the button in its header that has the focus.
+        void Called(string name)
+        {
+            var group = ctx.Find<Expander>(e => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(e) == name);
+            var button = group is null ? null : VisualTreeDump.Walk(group).OfType<Microsoft.UI.Xaml.Controls.Primitives.ToggleButton>().FirstOrDefault();
+            var heard = button is null ? "no button" : Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(button).GetName();
+            ctx.Expect(group is not null && heard == name, $"controls.disclosure-name: the group and its button should be called '{name}' ({(group is null ? "no such group" : heard)})");
+        }
+        Called("Advanced");
+        Called("Custom heading");
+        Called("Storage, 0 files");
+        Called("Own name");
+        await ctx.InvokeButtonAsync("Add a file");
+        await Task.Delay(200);
+        Called("Storage, 1 files");
     }
 
     /// <summary>TepDrawingDemoView: Canvas, Radial/Angular/Mesh gradients, glass/blur/transforms, layoutPriority, ViewThatFits, GeometryReader, containerRelativeFrame.</summary>
@@ -5456,7 +5472,7 @@ public static class Scenarios
             ctx.Expect(false, $"commands.undo-keys: no field ({field is not null}) or button ({elsewhere is not null})");
             return;
         }
-        string Shown() => ctx.Find<TextBlock>(t => t.Text.StartsWith("Text: ", StringComparison.Ordinal))?.Text ?? "";
+        string Shown() => ctx.Find<TextBlock>(t => t.Text.StartsWith("Text: ", StringComparison.Ordinal))?.Text.Replace("AB", "ab") ?? ""; // Caps Lock may be on
         field.Focus(FocusState.Keyboard);
         await Task.Delay(200);
         await ctx.PressKeyAsync(Windows.System.VirtualKey.A);
@@ -5476,6 +5492,40 @@ public static class Scenarios
         await ctx.PressKeyAsync(Windows.System.VirtualKey.Z, withControl: true, withShift: true);
         await Task.Delay(200);
         ctx.Expect(Shown() == "Text: ab, undone 11", $"commands.undo-keys: Ctrl+Shift+Z elsewhere should be the menu's ({Shown()})");
+
+        // commands.changed-menu: each key runs its item once, however often the menu has changed. A step changes it.
+        async Task PressAsync(Windows.System.VirtualKey key, int undone, string what)
+        {
+            await ctx.PressKeyAsync(key, withControl: true);
+            await Task.Delay(200);
+            ctx.Expect(Shown() == $"Text: ab, undone {undone}", $"commands.changed-menu: {what} ({Shown()}, not {undone})");
+        }
+        await PressAsync(Windows.System.VirtualKey.Z, 12, "a key should run its item once");
+        await PressAsync(Windows.System.VirtualKey.Z, 13, "a key should run its item once, after more changes");
+        await PressAsync(Windows.System.VirtualKey.L, 113, "a submenu's key should run its item once");
+        await PressAsync(Windows.System.VirtualKey.J, 113, "the key of an item that is off should do nothing");
+        await PressAsync(Windows.System.VirtualKey.K, 113, "the key of an item that is gone should do nothing");
+
+        var edit = ctx.Find<MenuBarItem>(m => m.Title == "Edit");
+        var opener = edit is null ? null : Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(edit)
+            ?.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.ExpandCollapse) as Microsoft.UI.Xaml.Automation.Provider.IExpandCollapseProvider;
+        if (opener is null) { ctx.Expect(false, "commands.changed-menu: no Edit menu to open"); return; }
+        opener.Expand();
+        await Task.Delay(500);
+        // Text typed by a program changes nothing in the menu, so the steps are its items' own.
+        foreach (var undone in new[] { 114, 115 })
+        {
+            if (edit!.Items.OfType<MenuFlyoutItem>().FirstOrDefault(i => i.Text.StartsWith("Undo Step", StringComparison.Ordinal)) is { } step
+                && Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(step)
+                    ?.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke) is Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider invoker) invoker.Invoke();
+            await Task.Delay(300);
+            ctx.Expect(Shown() == $"Text: ab, undone {undone}", $"commands.changed-menu: the menu's item should run ({Shown()}, not {undone})");
+        }
+        opener.Collapse();
+        await Task.Delay(300);
+        elsewhere.Focus(FocusState.Keyboard);
+        await Task.Delay(200);
+        await PressAsync(Windows.System.VirtualKey.Z, 116, "a key should run its item once, after a change while the menu was open");
     }
 
     private static async Task CheckCanvasAsync(HarnessContext ctx)
@@ -6499,6 +6549,34 @@ public static class Scenarios
         // 390 is left of the 650 for the last one.
         At("widest short", 415, 70, 40, 20);
         At("widest long", 415, 90, 80, 20);
+        // The third row starts at 180, its frames at 0, 210 and 420; the last row at 250.
+        At("least view", 0, 180, 40, 20);
+        At("least ground", 0, 180, 40, 20);
+        At("under view", 370, 220, 40, 20);
+        At("under mark", 370, 220, 10, 10);
+        At("layers long", 540, 180, 80, 20);
+        At("layers short", 540, 180, 40, 20);
+        At("most view", 610, 250, 40, 20);
+        At("most ground", 610, 250, 40, 20);
+        // A layer that fills makes the block as large as the frame, also one with a .position; an .offset changes no size.
+        At("filling ground", 0, 280, 200, 40);
+        At("filling mark", 0, 280, 40, 20);
+        At("moved long", 330, 280, 80, 20);
+        At("moved short", 340, 280, 40, 20);
+        At("placed view", 450, 280, 40, 20);
+        At("placed mark", 420, 280, 20, 20);
+        // Right to left, the trailing end is the left one.
+        At("mirrored long", 0, 330, 80, 20);
+        At("mirrored short", 40, 330, 40, 20);
+        At("turned long", 270, 330, 80, 20);
+        At("turned short", 270, 330, 40, 20);
+        foreach (var left in new[] { 290, 270 })
+        {
+            await ctx.InvokeButtonAsync("Turn");
+            await Task.Delay(200);
+            At("turned long", left, 330, 80, 20);
+            At("turned short", left, 330, 40, 20);
+        }
     }
 
     /// <summary>TepSpokenActionsDemoView: a11y.actions.</summary>

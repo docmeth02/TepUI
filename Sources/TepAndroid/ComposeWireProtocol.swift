@@ -852,6 +852,12 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
             self.widget = nil
             self.children = nil
             self.sound = WireSound(request)
+        case .announce(let text):
+            self.op = "announce"
+            self.handle = nil
+            self.widget = nil
+            self.children = nil
+            self.text = text
         case .haptic(let kind):
             self.op = "haptic"
             self.handle = nil

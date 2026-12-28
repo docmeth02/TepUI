@@ -1738,8 +1738,13 @@ struct TepUndoDemoApp: App {
         }
         .commands {
             CommandGroup(replacing: .undoRedo) {
-                Button("Undo Step") { undone += 1 }.keyboardShortcut("z")
+                Button("Undo Step \(undone)") { undone += 1 }.keyboardShortcut("z") // the menu changes with each
                 Button("Redo Step") { undone += 10 }.keyboardShortcut("z", modifiers: [.command, .shift])
+                Button("First Step") { undone += 1000 }.keyboardShortcut("j").disabled(undone > 0)
+                if undone == 0 { Button("Only Step") { undone += 1000 }.keyboardShortcut("k") }
+                Menu("More Steps") {
+                    Button("Far Step") { undone += 100 }.keyboardShortcut("l")
+                }
             }
         }
     }
@@ -2522,6 +2527,7 @@ public struct TepControlsDemoView: View {
     @State private var pickedColor: Color = .blue
     @State private var notes: String = "Editable notes"
     @State private var expanded: Bool = false
+    @State private var files = 0
 
     public init() {}
 
@@ -2594,6 +2600,12 @@ public struct TepControlsDemoView: View {
                 } label: {
                     Text("Custom heading").bold()
                 }
+                Button("Add a file") { files += 1 }
+                DisclosureGroup { Text("Stored detail") } label: {
+                    HStack { Text("Storage"); Text("\(files) files") }
+                }
+                DisclosureGroup { Text("Named detail") } label: { Text("Shown name") }
+                    .accessibilityLabel("Own name")
             }
             .padding(16)
         }
@@ -4209,8 +4221,10 @@ public struct TepPaddedFramesDemoView: View {
 }
 
 /// layout.frame.stack: in a frame wider than it needs, a stack's children stay lined up with each other,
-/// and the frame's alignment places them as one block.
+/// and the frame's alignment places them as one block. A view with its background or overlay, and layers, are such a block too.
 public struct TepStackFramesDemoView: View {
+    @State private var isTurned = false
+
     public init() {}
 
     private func lines(_ name: String) -> some View {
@@ -4218,6 +4232,11 @@ public struct TepStackFramesDemoView: View {
             Color.red.frame(width: 40, height: 20).accessibilityIdentifier("\(name) short")
             Color.blue.frame(width: 80, height: 20).accessibilityIdentifier("\(name) long")
         }
+    }
+
+    private func backed(_ name: String) -> some View {
+        Color.red.frame(width: 40, height: 20).accessibilityIdentifier("\(name) view")
+            .background(RoundedRectangle(cornerRadius: 4).fill(Color.blue).accessibilityIdentifier("\(name) ground"))
     }
 
     public var body: some View {
@@ -4242,6 +4261,50 @@ public struct TepStackFramesDemoView: View {
                 lines("widest").frame(maxWidth: .infinity)
             }
             .frame(width: 650)
+            HStack(alignment: .top, spacing: 10) {
+                backed("least").frame(minWidth: 200, alignment: .leading)
+                Color.red.frame(width: 40, height: 20).accessibilityIdentifier("under view")
+                    .overlay(alignment: .topLeading) { Color.green.frame(width: 10, height: 10).accessibilityIdentifier("under mark") }
+                    .frame(width: 200, height: 60, alignment: .bottomTrailing)
+                ZStack(alignment: .leading) {
+                    Color.blue.frame(width: 80, height: 20).accessibilityIdentifier("layers long")
+                    Color.red.frame(width: 40, height: 20).accessibilityIdentifier("layers short")
+                }
+                .frame(width: 200, alignment: .trailing)
+            }
+            backed("most").frame(maxWidth: .infinity, alignment: .trailing).frame(width: 650)
+            HStack(alignment: .top, spacing: 10) {
+                ZStack(alignment: .topLeading) {
+                    Color.blue.accessibilityIdentifier("filling ground")
+                    Color.red.frame(width: 40, height: 20).accessibilityIdentifier("filling mark")
+                }
+                .frame(width: 200, height: 40, alignment: .bottomTrailing)
+                ZStack(alignment: .leading) {
+                    Color.blue.frame(width: 80, height: 20).accessibilityIdentifier("moved long")
+                    Color.red.frame(width: 40, height: 20).accessibilityIdentifier("moved short").offset(x: 10)
+                }
+                .frame(width: 200, alignment: .trailing)
+                ZStack(alignment: .topLeading) {
+                    Color.red.frame(width: 40, height: 20).accessibilityIdentifier("placed view").position(x: 50, y: 10)
+                    Color.blue.frame(width: 20, height: 20).accessibilityIdentifier("placed mark")
+                }
+                .frame(width: 200, height: 40, alignment: .bottomTrailing)
+            }
+            HStack(alignment: .top, spacing: 10) {
+                ZStack(alignment: .leading) {
+                    Color.blue.frame(width: 80, height: 20).accessibilityIdentifier("mirrored long")
+                    Color.red.frame(width: 40, height: 20).accessibilityIdentifier("mirrored short")
+                }
+                .frame(width: 200, alignment: .trailing)
+                .environment(\.layoutDirection, .rightToLeft)
+                ZStack(alignment: .leading) {
+                    Color.blue.frame(width: 80, height: 20).accessibilityIdentifier("turned long")
+                    if isTurned { Color.green.frame(width: 120, height: 20).accessibilityIdentifier("turned longest") }
+                    Color.red.frame(width: 40, height: 20).accessibilityIdentifier("turned short")
+                }
+                .frame(width: 200, alignment: isTurned ? .trailing : .center)
+                Button("Turn") { isTurned.toggle() }
+            }
         }
         .padding()
     }
