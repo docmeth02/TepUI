@@ -348,6 +348,9 @@ public sealed partial class TepWinUIRenderer
 
     // Level with the content of a tappable row: its margin and padding below.
     private static readonly TepWinUIInsets DefaultRowInsets = new(16, 4, 16, 4);
+    private static readonly TepWinUIInsets SidebarRowInsets = new(16, 7, 16, 7);
+    // The views around the rows of sidebars.
+    private readonly HashSet<ulong> _compactRows = new();
     private static readonly TepWinUIInsets SwitchRowInsets = new(16, 0, 16, 0);
 
     private sealed record RowInset(Thickness Own, Thickness Applied);
@@ -448,6 +451,14 @@ public sealed partial class TepWinUIRenderer
             OnChildrenChanged(container.Handle, []);
             OnChildrenChanged(container.Handle, container.SafeChildren);
         }
+        // A sidebar has room only in its rows, not between them.
+        var isSidebar = _store.Nodes.TryGetValue(list, out var listNode) && listNode.ListStyle == "sidebar";
+        if (container.Handle != list && (isSidebar ? _compactRows.Add(container.Handle) : _compactRows.Remove(container.Handle)) &&
+            ContentElementOf(container.Handle, _elements.GetValueOrDefault(container.Handle)) is { } holder)
+        {
+            if (holder is TepStackLayoutPanel panel) panel.Spacing = isSidebar ? 0 : container.Spacing;
+            else if (holder is StackPanel stack) stack.Spacing = isSidebar ? 0 : container.Spacing;
+        }
         // A sheet or alert attached to a row wraps it: the row is its first child, the rest is what it presents.
         IEnumerable<ulong> rows = IsPresentationKind(container.Kind) ? container.SafeChildren.Take(1) : container.SafeChildren;
         if (container is { Kind: "section", SectionHasHeaderView: true }) rows = rows.Skip(1); // its header row insets it
@@ -464,7 +475,7 @@ public sealed partial class TepWinUIRenderer
                 selectable.AllChosen = () => ChooseAllListRows(list);
                 selectable.WentOn = (down, focusOnly, extends) => GoToNextListRow(childHandle, list, down, focusOnly, extends);
                 selectable.Show(child.ListRowIsSelected, !child.IsDisabled);
-                var insets = child.ListRowInsets ?? DefaultRowInsets;
+                var insets = child.ListRowInsets ?? (isSidebar ? SidebarRowInsets : DefaultRowInsets);
                 var margin = selectable.Margin;
                 selectable.Padding = new Thickness(Math.Max(0, insets.Left - margin.Left), Math.Max(0, insets.Top - margin.Top),
                     Math.Max(0, insets.Right - margin.Right), Math.Max(0, insets.Bottom - margin.Bottom));

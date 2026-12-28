@@ -120,6 +120,7 @@ public sealed partial class TepWinUIRenderer
             _foldedPanes.Remove(nav);
         }
         _elements.Remove(handle);
+        _compactRows.Remove(handle);
         _lazyPlaceholders.Remove(handle);
         _decorations.Remove(handle);
         _positioned.Remove(handle);
@@ -2097,7 +2098,7 @@ public sealed partial class TepWinUIRenderer
                     break;
 
                 case ScrollViewer scroller:
-                    if (node.Kind == "list") ListRowsOf(scroller).Spacing = node.Spacing;
+                    if (node.Kind == "list") ListRowsOf(scroller).Spacing = node.ListStyle == "sidebar" ? 0 : node.Spacing;
                     switch (node.ScrollAxes)
                     {
                         case "horizontal":
@@ -2281,11 +2282,11 @@ public sealed partial class TepWinUIRenderer
                     break;
 
                 case StackPanel stack:
-                    stack.Spacing = node.Spacing;
+                    stack.Spacing = _compactRows.Contains(node.Handle) ? 0 : node.Spacing;
                     break;
 
                 case TepStackLayoutPanel stackLayout:
-                    stackLayout.Spacing = node.Spacing;
+                    stackLayout.Spacing = _compactRows.Contains(node.Handle) ? 0 : node.Spacing;
                     if (node.Kind is "vStack" or "hStack")
                     {
                         // A frame along the axis places the children by its own alignment (centered

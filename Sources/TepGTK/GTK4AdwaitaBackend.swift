@@ -983,6 +983,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
     list.boxed-list > row.tepui-list-row > button.tepui-leads-on + label { margin-right: 24px; }
     list.boxed-list > row.tepui-list-row > button.tepui-leads-on:dir(rtl) + label { margin-right: 0; margin-left: 24px; }
     list.tepui-list.navigation-sidebar > row.tepui-list-row { min-height: 20px; }
+    list.navigation-sidebar list.navigation-sidebar > row.tepui-list-row { min-height: 20px; padding-top: 7px; padding-bottom: 7px; }
+    list.navigation-sidebar list.navigation-sidebar > row.tepui-list-row > button.tepui-link { margin: -7px -12px; padding: 7px 12px; }
+    list.navigation-sidebar > row.tepui-list-row > :not(button) > button.tepui-link:only-child, list.navigation-sidebar > row.tepui-list-row > :not(button) > :not(button):only-child > button.tepui-link:only-child { font-weight: inherit; min-height: 0; margin: -7px -12px; padding: 7px 12px; border-radius: 6px; }
+    list.navigation-sidebar > row.tepui-list-row > :not(button) > button.tepui-link.accent:only-child, list.navigation-sidebar > row.tepui-list-row > :not(button) > :not(button):only-child > button.tepui-link.accent:only-child { color: inherit; background-color: alpha(@window_fg_color, 0.1); }
     list.navigation-sidebar list.navigation-sidebar { padding-top: 0; }
     list.navigation-sidebar .tepui-section-header, list.navigation-sidebar .header { margin-left: 18px; margin-right: 18px; }
     list.tepui-sectioned { background: none; box-shadow: none; }
