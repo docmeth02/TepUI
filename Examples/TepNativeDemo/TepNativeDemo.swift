@@ -3803,7 +3803,8 @@ public func tepui_demo_create_winui_dialogs_session() -> UInt64 {
     } ?? 0
 }
 
-/// Views that follow the size of their window, quickly or slowly (`resize.quick`, `resize.slow`), and
+/// Views that follow the size of their window, quickly, now and then or slowly (`resize.quick`,
+/// `resize.share`, `resize.slow`), and
 /// one with another layout at its own width than at the window's (`resize.first`), and one that
 /// makes way for another in a narrower window (`resize.switch`). Rows with a reader each come as the
 /// window gets higher (`resize.rows`).
@@ -3811,22 +3812,25 @@ public struct TepResizeDemoView: View {
     @Environment(\.viewportSize) private var window
     @State private var narrowBelow: CGFloat = 0
     @State private var hasRows = false
-    @State private var isSlow = false
+    /// What the reader takes for a size, in seconds.
+    @State private var pause = 0.0
     @State private var isOpen = false
     @State private var evaluations = Evaluations()
 
     @MainActor
     private final class Evaluations {
         var count = 0
-        func add(slowly: Bool) -> Int {
-            if slowly { Thread.sleep(forTimeInterval: 0.08) }
+        func add(pause: Double) -> Int {
+            // Counts the time out: a sleep can take half as long again.
+            let end = ContinuousClock.now + .seconds(pause)
+            while ContinuousClock.now < end {}
             count += 1
             return count
         }
     }
 
-    private func pause(_ isSlow: Bool) -> String {
-        if isSlow { Thread.sleep(forTimeInterval: 0.05) }
+    private func slowText() -> String {
+        if pause > 0 { Thread.sleep(forTimeInterval: 0.05) }
         return ""
     }
 
@@ -3835,7 +3839,11 @@ public struct TepResizeDemoView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(verbatim: "Window \(Int(window.width))")
-            Button("Slow") { isSlow = true }
+            HStack {
+                // A size has the reader evaluated twice.
+                Button("Steady") { pause = 0.02 }
+                Button("Slow") { pause = 0.15 }
+            }
             Button("Open") { isOpen = true }
             Button("Split") { narrowBelow = window.width }
             Button("Rows") { hasRows = true }
@@ -3843,7 +3851,7 @@ public struct TepResizeDemoView: View {
                 if window.width < narrowBelow {
                     GeometryReader { geometry in
                         HStack(spacing: 0) {
-                            Text(verbatim: "Below \(Int(geometry.size.width))\(pause(isSlow))")
+                            Text(verbatim: "Below \(Int(geometry.size.width))\(slowText())")
                             // Its size follows from the outer one's, so it has a second one.
                             HStack { GeometryReader { inner in Text(verbatim: "Part \(Int(inner.size.width))") } }
                                 .frame(width: geometry.size.width / 3)
@@ -3870,7 +3878,7 @@ public struct TepResizeDemoView: View {
                 .frame(width: 200, height: 50)
             }
             GeometryReader { geometry in
-                Text(verbatim: "Reader \(Int(geometry.size.width)) count \(evaluations.add(slowly: isSlow))")
+                Text(verbatim: "Reader \(Int(geometry.size.width)) count \(evaluations.add(pause: pause))")
             }
             if hasRows {
                 ScrollView {
