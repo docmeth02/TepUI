@@ -148,7 +148,9 @@ public enum GTK4StyleRenderer {
                 declarations.append("font-weight: \(cssFontWeight(font.fontWeight));")
             }
             if let width = font.fontWidth { declarations.append("font-stretch: \(stretch(width));") }
-            if font.design == .serif {
+            if let family = GTK4Fonts.installed(font.family) {
+                declarations.append("font-family: \"\(family.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\""))\";")
+            } else if font.design == .serif {
                 declarations.append("font-family: serif;")
             } else if font.design == .monospaced && font.style == nil {
                 declarations.append("font-family: monospace;")
@@ -7180,7 +7182,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             tepui_text_view_add_style(
                 view, start, end, Double(own?.0 ?? 0) / 100, own == nil ? GTK4StyleRenderer.typographicPoints((run.pointSize ?? 0) * textZoomScale) : 0,
                 run.weight.map { Int32(GTK4StyleRenderer.cssFontWeight($0)) ?? 0 } ?? Int32(own?.1 ?? 0),
-                run.isItalic.map { $0 ? 1 : 0 } ?? -1, run.isMonospaced == true ? 1 : 0, run.isUnderlined == true || run.link != nil ? 1 : 0,
+                run.isItalic.map { $0 ? 1 : 0 } ?? -1, GTK4Fonts.installed(run.fontFamily) ?? (run.isMonospaced == true ? "monospace" : nil), run.isUnderlined == true || run.link != nil ? 1 : 0,
                 run.isStruckThrough == true ? 1 : 0, hasColor ? color : nil, alpha, background, backgroundAlpha, run.tracking ?? 0, run.baselineOffset ?? 0)
         }
     }
@@ -7198,8 +7200,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             if let weight = run.weight { attributes.append("weight='\(GTK4StyleRenderer.cssFontWeight(weight))'") }
             if let isItalic = run.isItalic { attributes.append("style='\(isItalic ? "italic" : "normal")'") }
-            if run.isMonospaced == true { attributes.append("face='monospace'") }
-            if run.isSerif == true { attributes.append("face='serif'") }
+            if let family = GTK4Fonts.installed(run.fontFamily) { attributes.append("face='\(Self.escapedForMarkup(family))'") }
+            else if run.isMonospaced == true { attributes.append("face='monospace'") }
+            else if run.isSerif == true { attributes.append("face='serif'") }
             if let width = run.fontWidth { attributes.append("stretch='\(pangoStretch(width))'") }
             if run.isUnderlined == true { attributes.append("underline='single'") }
             if run.isStruckThrough == true { attributes.append("strikethrough='true'") }

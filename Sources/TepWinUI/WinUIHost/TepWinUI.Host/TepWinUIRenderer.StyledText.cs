@@ -149,7 +149,9 @@ public sealed partial class TepWinUIRenderer
         if (run.FontSize is double size) part.FontSize = size;
         if (run.FluentFontWeight is { } weight) part.FontWeight = ParseFontWeight(weight);
         if (run.IsItalic is bool italic) part.FontStyle = italic ? FontStyle.Italic : FontStyle.Normal;
-        if (run.IsMonospaced) part.FontFamily = new FontFamily("Cascadia Mono");
+        var usual = run.IsMonospaced ? "Cascadia Mono" : "Segoe UI Variable";
+        if (run.FontFamily is { Length: > 0 } own) part.FontFamily = new FontFamily($"{own}, {usual}");
+        else if (run.IsMonospaced) part.FontFamily = new FontFamily(usual);
         if (run.IsSymbol)
         {
             // An inline element isn't possible in a TextBlock, but a symbol is a character of an icon font.

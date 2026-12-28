@@ -137,6 +137,8 @@ public struct TextRun: Equatable, Hashable, Sendable {
     public var isItalic: Bool?
     public var isMonospaced: Bool?
     public var isSerif: Bool?
+    /// A font by its name. Where there is none, the text has the usual one, or that of `isMonospaced` and `isSerif`.
+    public var fontFamily: String?
     public var fontWidth: Font.Width?
     public var foregroundColor: ColorValue?
     public var backgroundColor: ColorValue?
@@ -161,6 +163,7 @@ public struct TextRun: Equatable, Hashable, Sendable {
         let design = style.design ?? style.font?.design
         isMonospaced = design == .monospaced ? true : nil
         isSerif = design == .serif ? true : nil
+        fontFamily = style.font?.family
         fontWidth = style.width ?? style.font?.fontWidth
         foregroundColor = style.color
         backgroundColor = style.backgroundColor

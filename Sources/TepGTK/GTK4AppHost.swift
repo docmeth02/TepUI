@@ -479,6 +479,7 @@ public final class GTK4AppHost {
         var mayQuit = false
 
         let notifications = GTK4Notifications(app: UnsafeMutableRawPointer(app))
+        TepPlatformFonts.families = { GTK4Fonts.all }
         let auxiliaryWindows = GTK4AuxiliaryWindowStore()
         otherWindows = auxiliaryWindows
         // The window bridge's frame follows the main window; that is not a request to resize it.

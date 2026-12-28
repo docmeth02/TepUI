@@ -35,6 +35,7 @@ public struct WinUITextRunPayload: Codable, Equatable, Sendable {
     public let fluentFontWeight: String?
     public let isItalic: Bool?
     public let isMonospaced: Bool?
+    public let fontFamily: String?
     public let foregroundHex: String?
     public let backgroundHex: String?
     public let isUnderlined: Bool?
@@ -58,6 +59,7 @@ public struct WinUITextRunPayload: Codable, Equatable, Sendable {
         fluentFontWeight = run.weight.map { WinUI3StyleRenderer.fluentFontWeight(for: $0) }
         isItalic = run.isItalic
         isMonospaced = run.isMonospaced
+        fontFamily = run.fontFamily
         foregroundHex = run.foregroundColor.map { WinUI3StyleRenderer.fluentColorSpec($0) }
         backgroundHex = run.backgroundColor.map { WinUI3StyleRenderer.fluentColorSpec($0) }
         isUnderlined = run.isUnderlined
@@ -454,7 +456,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         } else {
             self.fluentFontWeight = p.font.map { WinUI3StyleRenderer.fluentFontWeight(for: $0.fontWeight) }
         }
-        self.fluentFontFamily = p.font.map { WinUI3StyleRenderer.fluentFontFamily(for: $0.design) }
+        self.fluentFontFamily = p.font.map { WinUI3StyleRenderer.fluentFontFamily(for: $0) }
         self.isMonospacedDigit = p.isMonospacedDigit
         self.isItalic = p.isItalic
         self.lineLimit = p.lineLimit

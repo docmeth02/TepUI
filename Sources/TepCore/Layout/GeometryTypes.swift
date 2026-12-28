@@ -363,6 +363,8 @@ public struct Font: Equatable, Hashable, Sendable {
     public var design: Design
     public var isItalic: Bool
     package var fontWidth: Width?
+    /// The name given to `custom`. Where there is no such font, `design` decides.
+    package var family: String?
     /// Digits of equal width. Views show it as their own `isMonospacedDigit`.
     var hasMonospacedDigits = false
 
@@ -420,13 +422,15 @@ public struct Font: Equatable, Hashable, Sendable {
     }
 
     public static func custom(_ name: String, size: CGFloat) -> Font {
-        _ = name
-        return Font(style: nil, pointSize: Double(size), weight: .regular, design: .default)
+        var font = Font(style: nil, pointSize: Double(size), weight: .regular, design: .default)
+        font.family = name.isEmpty ? nil : name
+        return font
     }
 
     public static func custom(_ name: String, size: CGFloat, relativeTo textStyle: TextStyle) -> Font {
-        _ = name
-        return Font(style: textStyle, pointSize: Double(size), weight: .regular, design: .default)
+        var font = Font(style: textStyle, pointSize: Double(size), weight: .regular, design: .default)
+        font.family = name.isEmpty ? nil : name
+        return font
     }
 
     public func weight(_ weight: Weight) -> Font {

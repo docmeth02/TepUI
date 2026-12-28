@@ -5688,6 +5688,15 @@ static inline void tepui_text_view_set_text(GtkWidget *tv, const char *text) {
 
 static inline void tepui_collect_tag(GtkTextTag *tag, gpointer list) { *(GSList **)list = g_slist_prepend(*(GSList **)list, tag); }
 
+/// Calls `found` with the name of every font family that text can be shown in.
+static inline void tepui_each_font_family(void (*found)(const char *name, void *ctx), void *ctx) {
+    PangoFontFamily **families = NULL;
+    int count = 0;
+    pango_font_map_list_families(pango_cairo_font_map_get_default(), &families, &count);
+    for (int i = 0; i < count; i++) found(pango_font_family_get_name(families[i]), ctx);
+    g_free(families);
+}
+
 /// Takes away the styles that `tepui_text_view_add_style` gave.
 static inline void tepui_text_view_clear_styles(GtkWidget *tv) {
     if (!tv || !GTK_IS_TEXT_VIEW(tv)) return;
@@ -5701,7 +5710,7 @@ static inline void tepui_text_view_clear_styles(GtkWidget *tv) {
 
 /// Styles the characters from `start` to `end`. What is 0, below 0 or NULL stays as it is.
 static inline void tepui_text_view_add_style(
-    GtkWidget *tv, int start, int end, double scale, double points, int weight, int is_italic, int is_monospaced, int is_underlined,
+    GtkWidget *tv, int start, int end, double scale, double points, int weight, int is_italic, const char *family, int is_underlined,
     int is_struck_through, const char *color, double color_alpha, const char *background, double background_alpha, double spacing, double rise
 ) {
     if (!tv || !GTK_IS_TEXT_VIEW(tv)) return;
@@ -5712,7 +5721,7 @@ static inline void tepui_text_view_add_style(
     else if (scale > 0 && scale != 1) g_object_set(tag, "scale", scale, NULL);
     if (weight > 0) g_object_set(tag, "weight", weight, NULL);
     if (is_italic >= 0) g_object_set(tag, "style", is_italic ? PANGO_STYLE_ITALIC : PANGO_STYLE_NORMAL, NULL);
-    if (is_monospaced > 0) g_object_set(tag, "family", "monospace", NULL);
+    if (family) g_object_set(tag, "family", family, NULL);
     if (is_underlined > 0) g_object_set(tag, "underline", PANGO_UNDERLINE_SINGLE, NULL);
     if (is_struck_through > 0) g_object_set(tag, "strikethrough", TRUE, NULL);
     if (spacing != 0) g_object_set(tag, "letter-spacing", (int)(spacing * PANGO_SCALE), NULL);

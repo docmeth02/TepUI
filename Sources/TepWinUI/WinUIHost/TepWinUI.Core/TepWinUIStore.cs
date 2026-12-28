@@ -29,7 +29,8 @@ public sealed record TepWinUITextRun(
     string? FluentGlyph = null,
     string? ImageName = null,
     double? ImageWidth = null,
-    double? ImageHeight = null)
+    double? ImageHeight = null,
+    string? FontFamily = null)
 {
     /// <summary>Whether a symbol is shown in place of <see cref="Text"/>.</summary>
     public bool IsSymbol => !string.IsNullOrEmpty(FluentIcon) || !string.IsNullOrEmpty(FluentGlyph);
@@ -481,7 +482,8 @@ public sealed class TepWinUIStore
                 GetString(run, "fluentGlyph"),
                 GetString(run, "imageName"),
                 GetDouble(run, "imageWidth"),
-                GetDouble(run, "imageHeight"))).ToList();
+                GetDouble(run, "imageHeight"),
+                GetString(run, "fontFamily"))).ToList();
         }
 
         string? canvasCommandsJson = null;

@@ -190,6 +190,9 @@ public final class TepWinUISessionRegistry {
         UIAccessibility.onPost = { [weak self] notification, argument in
             if notification == .announcement, let text = argument as? String { self?.enqueueAnnouncement(text) }
         }
+        #if os(Windows)
+        TepPlatformFonts.families = WindowsFonts.families
+        #endif
         TepPlatformNotifications.show = { [weak self] in
             self?.enqueue(AuxiliaryWindowCommand(action: "notify", notification: WireNotification(
                 id: $0.id, title: $0.title, subtitle: $0.subtitle, body: $0.body, playsSound: $0.playsSound

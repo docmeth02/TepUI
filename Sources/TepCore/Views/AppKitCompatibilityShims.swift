@@ -485,6 +485,8 @@ public extension Font {
             weight: nsFont.fontWeight.tepWeight,
             design: nsFont.design
         )
+        // Those of the system have names that begin with a dot.
+        if !nsFont.fontName.hasPrefix(".") { family = nsFont.fontName }
     }
 }
 

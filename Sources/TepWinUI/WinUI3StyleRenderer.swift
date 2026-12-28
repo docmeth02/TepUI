@@ -12,6 +12,11 @@ public enum WinUI3StyleRenderer {
         }
     }
 
+    /// The families in which XAML looks for a character, one after the other.
+    static func fluentFontFamily(for font: Font) -> String {
+        [font.family, fluentFontFamily(for: font.design)].compactMap { $0 }.joined(separator: ", ")
+    }
+
     /// The size a SwiftUI text style takes on Windows: the Fluent desktop type ramp (Body 14,
     /// BodyStrong 14 semibold for a headline, Caption 12, Subtitle 20, Title 28), which sits near
     /// macOS's sizes rather than the larger phone sizes `Font` carries. An explicit size is kept.
