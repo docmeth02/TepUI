@@ -1412,6 +1412,20 @@ public static class Scenarios
             TepWinUIApplication.SyncAccessibility();
         }
 
+        // a11y.announcement: a screen reader hears what the app announces, from an action and later from a task.
+        var listener = await AnnouncementListener.StartAsync(WinRT.Interop.WindowNative.GetWindowHandle(ctx.Window));
+        // A listener in the window's own process hears each notification twice; a screen reader, outside of it, once.
+        Peer(ctx.TextBlockWith("Volume"))?.RaiseNotificationEvent(Microsoft.UI.Xaml.Automation.Peers.AutomationNotificationKind.Other,
+            Microsoft.UI.Xaml.Automation.Peers.AutomationNotificationProcessing.All, "One", "One");
+        await Task.Delay(500);
+        var times = listener.Heard.Count(t => t == "One");
+        ctx.Expect(times > 0, "a11y.announcement: the listener should hear a notification at all");
+        listener.Heard.Clear();
+        await ctx.InvokeButtonAsync("Announce");
+        await Task.Delay(1000);
+        ctx.Expect(listener.Heard.SequenceEqual(new[] { "Volume is 50 percent", "Still 50 percent" }.SelectMany(t => Enumerable.Repeat(t, times))),
+            $"a11y.announcement: both announcements should be heard, once and in order (heard: {string.Join(" | ", listener.Heard)})");
+
         // a11y.value: the value is exposed with the element and follows state.
         ctx.Expect(Peer(ctx.TextBlockWith("Volume"))?.GetItemStatus() == "50 percent",
             $"a11y.value: 'Volume' should report '50 percent', got '{Peer(ctx.TextBlockWith("Volume"))?.GetItemStatus()}'");
