@@ -5666,8 +5666,8 @@ public struct TepLostFocusDemoView: View {
             }
             .disabled(isOver)
             Text(verbatim: "Focus in \(part ?? "none")")
-            Stepper("Count", value: $count).focused($part, equals: "count")
-            Picker("Size", selection: $size) { ForEach(["S", "M"], id: \.self) { Text($0) } }.focused($part, equals: "size")
+            Stepper("Count", value: $count).focused($part, equals: "count").disabled(isLocked)
+            Picker("Size", selection: $size) { ForEach(["S", "M"], id: \.self) { Text($0) } }.focused($part, equals: "size").disabled(isLocked)
         }
         .padding()
     }

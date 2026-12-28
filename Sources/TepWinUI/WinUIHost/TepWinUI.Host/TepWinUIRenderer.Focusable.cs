@@ -67,6 +67,10 @@ public sealed partial class TepWinUIRenderer
         control.LostFocus += (_, _) => Tell();
     }
 
+    /// <summary>Whether a control has the focus, or a part of one whose focus the app hears of.</summary>
+    private bool HoldsFocus(UIElement control) =>
+        HasFocus(control) || _followedControls.TryGetValue(control, out _) && HasFocusInside(control);
+
     /// <summary>Whether a control or a part of it has the focus. The options of a picker that is open are such a part.</summary>
     private static bool HasFocusInside(UIElement control)
     {

@@ -6681,6 +6681,19 @@ public static class Scenarios
             ctx.Find<ComboBox>(_ => true)!.IsDropDownOpen = false;
             await Task.Delay(400);
             await Go(The("Next"), "Focus in none", how);
+
+            // One that is disabled gives it up for good, also when a part of it has it.
+            foreach (var (control, part) in new[] { ((Control)count, "count"), (ctx.Find<ComboBox>(_ => true)!, "size") })
+            {
+                await Go(control, $"Focus in {part}", how);
+                foreach (var isEnabled in new[] { false, true })
+                {
+                    await ctx.InvokeButtonAsync("Lock");
+                    await ctx.ExpectSoonAsync("Focus in none", $"focus.controls: with the {part} control {(isEnabled ? "enabled again" : "disabled")}");
+                    ctx.Expect(control.IsEnabled == isEnabled && Focused() is not (TextBox or ComboBox or Button),
+                        $"focus.controls: the {part} control should have given up the focus, {Name(Focused())} has it");
+                }
+            }
         }
         ctx.ExpectText("Held has no focus");
 
