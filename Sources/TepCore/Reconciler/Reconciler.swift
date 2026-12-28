@@ -627,21 +627,30 @@ public final class Reconciler {
         Self.bindingReader = node
         if !isMeasurementProbe { Self.reader = node }
         defer { (Self.bindingReader, Self.reader) = (outer, outerReader) }
+        if asksOnlyForSize || environment.isFormRow || environment.isGroupedFormRow,
+           reconcileSpecially(view, into: node, environment: environment, modifiers: modifiers) { return }
+        view._reconcile(into: node, reconciler: self, environment: environment, modifiers: modifiers)
+    }
+
+    /// A frame of which only the size matters, or a row of a form. Apart from `reconcileBuiltin`, whose stack would hold all
+    /// this at each level.
+    @inline(never)
+    private func reconcileSpecially(
+        _ view: any _BuiltinView, into node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext
+    ) -> Bool {
         if asksOnlyForSize, let frame = modifiers.frame, let width = frame.width, let height = frame.height, width.isFinite, height.isFinite {
             var props = WidgetProperties()
             modifiers.applying(to: &props, environment: environment)
             _ = upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .group, properties: props))
-            return
+            return true
         }
-        if environment.isFormRow, let row = view as? any (_FormRow & View) {
+        guard environment.isFormRow || environment.isGroupedFormRow, let row = view as? any (_FormRow & View) else { return false }
+        if environment.isFormRow {
             row.formRow(modifiers)._reconcile(into: node, reconciler: self, environment: environment, modifiers: modifiers)
-            return
-        }
-        if environment.isGroupedFormRow, let row = view as? any (_FormRow & View) {
+        } else {
             reconcileGroupedFormRow(row, into: node, environment: environment, modifiers: modifiers)
-            return
         }
-        view._reconcile(into: node, reconciler: self, environment: environment, modifiers: modifiers)
+        return true
     }
 
     /// Removes a transparent node's own widget (its children are adopted by the parent's).
