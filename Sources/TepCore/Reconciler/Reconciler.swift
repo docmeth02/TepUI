@@ -637,6 +637,10 @@ public final class Reconciler {
             row.formRow(modifiers)._reconcile(into: node, reconciler: self, environment: environment, modifiers: modifiers)
             return
         }
+        if environment.isGroupedFormRow, let row = view as? any (_FormRow & View) {
+            reconcileGroupedFormRow(row, into: node, environment: environment, modifiers: modifiers)
+            return
+        }
         view._reconcile(into: node, reconciler: self, environment: environment, modifiers: modifiers)
     }
 

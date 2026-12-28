@@ -25,6 +25,10 @@ private struct IsInGroupedFormKey: EnvironmentKey {
     static var defaultValue: Bool { false }
 }
 
+private struct IsGroupedFormRowKey: EnvironmentKey {
+    static var defaultValue: Bool { false }
+}
+
 private struct LabeledControlKey: EnvironmentKey {
     static var defaultValue: ViewIdentity? { nil }
 }
@@ -33,6 +37,12 @@ extension EnvironmentValues {
     var isInGroupedForm: Bool {
         get { self[IsInGroupedFormKey.self] }
         set { self[IsInGroupedFormKey.self] = newValue }
+    }
+
+    /// Whether the next view that shows something is a row of a grouped form.
+    var isGroupedFormRow: Bool {
+        get { self[IsGroupedFormRowKey.self] }
+        set { self[IsGroupedFormRowKey.self] = newValue }
     }
 
     /// The place of the control of the `LabeledContent` that this is in.
@@ -114,7 +124,7 @@ struct _FormColumnsRow: _BuiltinView {
     let control: AnyView
     var modifiers = ModifierContext()
 
-    private struct Control: _BuiltinView {
+    fileprivate struct Control: _BuiltinView {
         typealias Body = Never
         var body: Never { fatalError() }
         let content: AnyView
@@ -191,6 +201,40 @@ extension _FormRow where Self: View {
         if modifiers.accessibilityLabel == nil { modifiers.accessibilityLabel = formLabel }
         let label = Text(verbatim: formLabel).accessibilityHidden(true)
         return _FormColumnsRow(label: AnyView(label), control: AnyView(withoutFormLabel), modifiers: modifiers)
+    }
+}
+
+/// A field with a prompt shows its title before it in a grouped form, where nothing else would.
+@MainActor
+protocol _PromptedField: _FormRow {
+    var promptTitle: String? { get }
+}
+
+extension TextField: _PromptedField {}
+extension SecureField: _PromptedField {}
+
+extension Reconciler {
+    @inline(never)
+    func reconcileGroupedFormRow(_ view: any (_FormRow & View), into node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext) {
+        var environment = environment
+        environment.isGroupedFormRow = false
+        guard let title = (view as? any _PromptedField)?.promptTitle, !title.isEmpty, modifiers.labelsHidden != true else {
+            (view as? any _BuiltinView)?._reconcile(into: node, reconciler: self, environment: environment, modifiers: modifiers)
+            return
+        }
+        releaseWidget(of: node)
+        var modifiers = modifiers
+        if modifiers.accessibilityLabel == nil { modifiers.accessibilityLabel = title }
+        let row = _LabeledContentBody(
+            label: Text(verbatim: title).accessibilityHidden(true),
+            content: _FormColumnsRow.Control(content: AnyView(view), modifiers: modifiers)
+        )
+        let id = node.identity.appending(.slot(91))
+        let child = reconcile(
+            view: row, existing: node.childrenByIdentity[id], identity: id,
+            environment: environment, modifiers: ModifierContext(), parent: node
+        )
+        replaceChildren(of: node, with: [child])
     }
 }
 

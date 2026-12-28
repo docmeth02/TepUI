@@ -57,6 +57,11 @@ struct FormColumnsTests {
         let reconciler = Reconciler(backend: backend)
         reconciler.mount(Settings(style: .grouped))
         #expect(backend.findFirst(kind: .form) != nil && backend.findFirst(kind: .grid) == nil)
+        // A field with a prompt has its title before it.
+        let texts = backend.widgets.values.compactMap(\.descriptor.properties.text)
+        #expect(texts.contains("Mail") && !texts.contains("Name") && !texts.contains("Inside"))
+        let mail = backend.widgets.values.map(\.descriptor).first { $0.kind == .textField && $0.properties.placeholder == "you@example.com" }
+        #expect(mail?.properties.isDisabled == true && mail?.properties.accessibilityLabel == "Mail")
         withExtendedLifetime(reconciler) {}
     }
 

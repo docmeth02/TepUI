@@ -508,6 +508,7 @@ public struct Form<Content: View>: _BuiltinView {
         )
         var environment = environment
         environment.isInGroupedForm = true
+        environment.isGroupedFormRow = true
         if let spacing = reconciler.backend.rowLabelSpacing, environment.labelIconToTitleSpacing == nil {
             environment.labelIconToTitleSpacing = spacing
         }
