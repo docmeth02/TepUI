@@ -888,7 +888,11 @@ static inline GtkAlign tepui_align_from_code(int code) {
 
 static inline void tepui_widget_set_align(GtkWidget *w, int halign, int valign) {
     if (!w) return;
-    if (halign >= 0) gtk_widget_set_halign(w, tepui_align_from_code(halign));
+    // It is as wide as it can be, to tell how much that is, and the view in it is aligned.
+    if (halign >= 0 && strcmp(G_OBJECT_TYPE_NAME(w), "TepuiProposal") == 0) {
+        gtk_widget_set_halign(w, GTK_ALIGN_FILL);
+        gtk_widget_set_halign(gtk_widget_get_first_child(w), tepui_align_from_code(halign));
+    } else if (halign >= 0) gtk_widget_set_halign(w, tepui_align_from_code(halign));
     if (valign >= 0) gtk_widget_set_valign(w, tepui_align_from_code(valign));
 }
 
