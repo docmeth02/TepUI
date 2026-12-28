@@ -245,13 +245,15 @@ extension Text {
         outer.baselineOffset = modifiers.baselineOffset ?? environment.inheritedStyles.baselineOffset
         let backend = reconciler.backend
         var text = CanvasText(pieces, in: outer, size: { backend.shownSize(of: $0) })
-        let unit = backend.shownSize(of: .system(size: 1))
+        let unit = backend.shownSize(of: .custom("", size: 1))
         let marks = pieces.map(\.style.marks), alignment = props.textAlignment ?? .leading, limit = props.lineLimit == 0 ? nil : props.lineLimit
         text.lineLimit = limit
         // Said in full, so that the host measures it as the canvas does.
         let unseen = Text(text.runs.map { run in
             var style = TextStyle()
-            style.font = .system(size: run.size / unit, weight: .init(cssValue: run.weight), design: run.isMonospaced == true ? .monospaced : .default)
+            var font = run.fixed == true ? Font.system(size: run.size) : .custom("", size: run.size / unit)
+            (font.fontWeight, font.design) = (.init(cssValue: run.weight), run.isMonospaced == true ? .monospaced : .default)
+            style.font = font
             style.isItalic = run.isItalic
             style.tracking = run.tracking ?? 0
             style.baselineOffset = run.baselineOffset

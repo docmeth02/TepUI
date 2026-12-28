@@ -821,14 +821,14 @@ public enum DefaultMetricEstimator {
 
     /// A title on one line, with an image before it.
     static func estimateLabel(title: String?, hasImage: Bool, font: Font?, textScale: Double = 1) -> LayoutSize {
-        let fontSize = (font?.pointSize ?? Font.body.pointSize) * textScale
+        let fontSize = (font?.pointSize ?? Font.body.pointSize) * (font?.isFixedSize == true ? 1 : textScale)
         let text = Double((title ?? "").count) * (fontSize * 0.55)
         let image = hasImage ? fontSize * 1.2 + (text > 0 ? 8 : 0) : 0
         return LayoutSize(width: text + image, height: fontSize * 1.35)
     }
 
     private static func estimateContent(descriptor: WidgetDescriptor, proposal: ProposedViewSize, textScale: Double) -> LayoutSize {
-        let fontSize = (descriptor.properties.font?.pointSize ?? Font.body.pointSize) * textScale
+        let fontSize = (descriptor.properties.font?.pointSize ?? Font.body.pointSize) * (descriptor.properties.font?.isFixedSize == true ? 1 : textScale)
         switch descriptor.kind {
         case .text:
             let count = Double((descriptor.properties.text ?? "").count)

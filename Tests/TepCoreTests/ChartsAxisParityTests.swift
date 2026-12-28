@@ -48,7 +48,7 @@ struct ChartsAxisParityTests {
     @MainActor
     private func texts(_ backend: MockBackend) -> [String] {
         backend.findWidgets { $0.descriptor.kind == .canvas }.flatMap { $0.descriptor.properties.canvasCommands ?? [] }.compactMap {
-            if case .drawText(let text, _, _, _, _, _) = $0 { text } else { nil }
+            if case .drawText(let text, _, _, _, _, _, _) = $0 { text } else { nil }
         }
     }
 

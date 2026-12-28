@@ -47,6 +47,7 @@ import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.getAlignmentLinePosition
@@ -1589,6 +1590,7 @@ class TepComposeConformanceTest {
             """{ "op": "setChildren", "handle": 1, "children": [2] }""",
             """{ "op": "setRoot", "handle": 1 }""",
         )
+        val start = composeRule.onNodeWithTag("area").getUnclippedBoundsInRoot().top
         composeRule.onNodeWithTag("area").performTouchInput {
             down(Offset(50f, 150f))
             advanceEventTime(milliseconds)
@@ -1596,7 +1598,7 @@ class TepComposeConformanceTest {
             up()
         }
         composeRule.waitForIdle()
-        return bridge.drags.map { it.first }.distinct() to composeRule.onNodeWithTag("below").getUnclippedBoundsInRoot().top.value
+        return bridge.drags.map { it.first }.distinct() to (composeRule.onNodeWithTag("below").getUnclippedBoundsInRoot().top - start).value
     }
 
     @Test
@@ -1782,7 +1784,8 @@ class TepComposeConformanceTest {
         )
         composeRule.onNodeWithTag("area").performTouchInput { swipe(Offset(20f, 150f), Offset(20f, 100f), 300) }
         composeRule.waitForIdle()
-        return composeRule.onNodeWithText("row 12", useUnmergedTree = true).getUnclippedBoundsInRoot().top.value
+        fun top(node: androidx.compose.ui.test.SemanticsNodeInteraction) = node.getUnclippedBoundsInRoot().top.value
+        return top(composeRule.onNodeWithText("row 12", useUnmergedTree = true)) - top(composeRule.onNodeWithTag("area"))
     }
 
     @Test
@@ -2563,6 +2566,95 @@ class TepComposeConformanceTest {
         assertEquals("it doesn't come back", listOf(3L to true, 3L to false), changes(bridge))
     }
 
+    @Test
+    fun aTapGivesTheFocusToAFocusableView() {
+        val focusable = """"isFocused": false, "takesFocusOnClick": true"""
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "textField", "placeholder": "first", "text": "" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "vStack", $focusable } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "text", "text": "Page" } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "button", "title": "Inside" } }""",
+            """{ "op": "create", "handle": 6, "widget": { "kind": "scrollView", $focusable } }""",
+            """{ "op": "create", "handle": 7, "widget": { "kind": "text", "text": "Scrolls" } }""",
+            """{ "op": "create", "handle": 8, "widget": { "kind": "text", "text": "Keyboard only", "isFocused": false } }""",
+            """{ "op": "setChildren", "handle": 3, "children": [4, 5] }""",
+            """{ "op": "setChildren", "handle": 6, "children": [7] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3, 8, 6] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun tap(text: String) {
+            composeRule.onNodeWithText(text).performTouchInput { click() }
+            composeRule.waitForIdle()
+        }
+        val taken = { bridge.focusChanges.filter { it.second && it.first in listOf(3L, 6L, 8L) }.map { it.first } }
+        tap("Inside")
+        tap("Keyboard only")
+        assertEquals("a button takes its own taps", listOf(5L) to emptyList<Long>(), bridge.clicks to taken())
+        tap("Page")
+        assertEquals(listOf(3L), taken())
+        tap("Scrolls")
+        assertEquals(listOf(3L, 6L), taken())
+    }
+
+    @Test
+    fun aWindowKeepsTheFrameOfItsView() {
+        val corner = """"frameHorizontalAlignment": "leading", "frameVerticalAlignment": "top""""
+        val (store, _) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "group", "width": 200, "height": 100, $corner } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Inside" } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        val window = composeRule.onRoot().getUnclippedBoundsInRoot()
+        fun check(left: Float) = composeRule.onNodeWithText("Inside").getUnclippedBoundsInRoot().let {
+            assertEquals(left, it.left.value, 1f)
+            assertEquals("the frame is in the middle", (window.bottom.value - 100) / 2, it.top.value, 1f)
+        }
+        check((window.right.value - 200) / 2)
+        store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ { "op": "update", "handle": 1, "widget": { "kind": "group", "height": 100, $corner } } ] }""")
+        composeRule.waitForIdle()
+        check(0f)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aStackThatIsTooLowCutsNothing() {
+        val long = "Many lines that give way first, since a text of several lines can do with fewer of them and still be read"
+        fun text(handle: Int, text: String) = """{ "op": "create", "handle": $handle, "widget": { "kind": "text", "text": "$text" } }"""
+        fun button(handle: Int, title: String) = """{ "op": "create", "handle": $handle, "widget": { "kind": "button", "title": "$title" } }"""
+        fun framed(handle: Int, height: Int, down: String, children: String, measured: Boolean = false) = arrayOf(
+            """{ "op": "create", "handle": $handle, "widget": { "kind": "group", "width": 160, "height": $height, "frameVerticalAlignment": "$down" } }""",
+            """{ "op": "create", "handle": ${handle + 1}, "widget": { "kind": "vStack", "spacing": 4 } }""",
+            """{ "op": "setChildren", "handle": ${handle + 1}, "children": [$children] }""",
+            """{ "op": "create", "handle": ${handle + 60}, "widget": { "kind": "group", "gestureKind": "geometry" } }""",
+            """{ "op": "setChildren", "handle": ${handle + 60}, "children": [${handle + 1}] }""",
+            """{ "op": "setChildren", "handle": $handle, "children": [${if (measured) handle + 60 else handle + 1}] }""",
+        )
+        show(
+            text(10, "Line"), text(20, "First"), button(21, "Tight"), text(22, "Third"), text(30, long), text(31, "Last"),
+            text(40, "Top one"), text(41, "Top two"), text(42, "Top three"),
+            text(50, "Page"), """{ "op": "create", "handle": 51, "widget": { "kind": "spacer" } }""", button(52, "Done"),
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "spacing": 40 } }""",
+            *framed(2, 60, "center", "20, 21, 22", measured = true), *framed(4, 80, "center", "30, 31"), *framed(6, 30, "top", "40, 41, 42"), *framed(8, 40, "center", "50, 51, 52"),
+            """{ "op": "setChildren", "handle": 1, "children": [10, 2, 4, 6, 8] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun place(text: String) = composeRule.onNodeWithText(text).getUnclippedBoundsInRoot().let { it.top.value to it.bottom.value }
+        fun height(text: String) = place(text).let { it.second - it.first }
+        val line = height("Line")
+        for (text in listOf("First", "Third", "Last", "Top one", "Top two", "Top three", "Page")) assertEquals(text, line, height(text), 1f)
+        assertTrue("a button keeps its height: ${height("Tight")} ${height("Done")}", height("Tight") >= 39f && height("Done") >= 39f)
+        // The frames are at 40 below what comes before, and as high as they say.
+        val first = place("Line").second + 40
+        val (above, below) = first - place("First").first to place("Third").second - (first + 60)
+        assertTrue("it sticks out at both ends: $above $below", above > 5 && kotlin.math.abs(above - below) < 2)
+        val lines = height(long) / line
+        assertTrue("several lines give way: $lines", lines > 0.9f && lines < 4f && place(long).second <= place("Last").first && height(long) + 4 + line <= 81)
+        assertEquals("at the top only the bottom sticks out", first + 60 + 40 + 80 + 40, place("Top one").first, 2f)
+        assertTrue("in order: ${place("Page")} ${place("Done")}", place("Page").second <= place("Done").first + 1)
+    }
+
     /** Two rows in a list; the content of each comes when it is asked for, as from the app. */
     private fun showFilledWhenOpened(): RecordingBridge {
         val (store, bridge) = show(
@@ -2694,7 +2786,7 @@ class TepComposeConformanceTest {
             """{ "op": "create", "handle": 1, "widget": { "kind": "scrollView", "height": 200, "width": 200 } }""",
             """{ "op": "create", "handle": 2, "widget": { "kind": "vStack", "spacing": 0 } }""",
             """{ "op": "create", "handle": 3, "widget": { "kind": "group", "gestureKind": "drag", "doubleValue": 0 } }""",
-            """{ "op": "create", "handle": 4, "widget": { "kind": "text", "text": "Target", "width": 200, "height": 900 } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "text", "text": "Target", "width": 200, "height": 900, "frameVerticalAlignment": "top" } }""",
             """{ "op": "setChildren", "handle": 3, "children": [4] }""",
             """{ "op": "setChildren", "handle": 2, "children": [3] }""",
             """{ "op": "setChildren", "handle": 1, "children": [2] }""",
@@ -4245,6 +4337,46 @@ class TepComposeConformanceTest {
         composeRule.onNodeWithText("Drag me").assertIsDisplayed()
     }
 
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aFixedFontStaysWhenTheTextSizeOfTheSystemChanges() {
+        val store = TepStore()
+        fun text(handle: Int, text: String, more: String) =
+            """{ "op": "create", "handle": $handle, "widget": { "kind": "text", "text": "$text", "fontSize": 20, "accessibilityIdentifier": "$text" $more } },"""
+        store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [
+            { "op": "create", "handle": 1, "widget": { "kind": "vStack" } },
+            ${text(2, "fixed", """, "fontSizeIsFixed": true""")}
+            ${text(3, "grows", "")}
+            ${text(4, "runs", """, "fontSizeIsFixed": true, "textRuns": [{ "text": "runs", "fontSize": 20, "fontSizeIsFixed": true }]""")}
+            ${text(5, "mixed", """, "textRuns": [{ "text": "mixed", "fontSize": 20, "fontSizeIsFixed": true }]""")}
+            { "op": "create", "handle": 6, "widget": { "kind": "image", "materialIcon": "star", "fontSize": 20, "fontSizeIsFixed": true, "accessibilityIdentifier": "icon" } },
+            { "op": "create", "handle": 7, "widget": { "kind": "image", "materialIcon": "star", "fontSize": 20, "accessibilityIdentifier": "growing icon" } },
+            { "op": "setChildren", "handle": 1, "children": [2, 3, 4, 5, 6, 7] },
+            { "op": "setRoot", "handle": 1 } ] }""")
+        var fontScale by mutableStateOf(1f)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) { TepComposeHost(store = store, bridge = RecordingBridge()) }
+        }
+        fun widths() = listOf("fixed", "grows", "runs", "mixed", "icon", "growing icon").map {
+            composeRule.onNodeWithTag(it, useUnmergedTree = true).fetchSemanticsNode().size.width.toFloat()
+        }
+        val before = widths()
+        fontScale = 2f
+        composeRule.waitForIdle()
+        val ratios = widths().zip(before) { now, then -> now / then }
+        // Android makes large text grow less than small text.
+        listOf(false, true, false, false, false, true).zip(ratios) { grows, ratio -> assertTrue("$ratios", if (grows) ratio > 1.5f else ratio in 0.95f..1.05f) }
+
+        fun canvas(run: String, scale: Float) = Density(1f, scale).let { density ->
+            TepCanvasText.layout(
+                androidx.compose.ui.text.TextMeasurer(androidx.compose.ui.text.font.createFontFamilyResolver(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()), density, androidx.compose.ui.unit.LayoutDirection.Ltr),
+                org.json.JSONObject("""{ "runs": [{ "text": "label", "size": 20 $run }] }"""), density,
+            ).size.width.toFloat()
+        }
+        assertEquals(1f, canvas(""", "fixed": true""", 2f) / canvas("", 1f), 0.05f)
+        assertTrue(canvas("", 2f) / canvas("", 1f) > 1.5f)
+    }
+
     /** What "Display size" in the settings does: the window has the pixels that it had. */
     @Test
     fun theAppIsToldOfTheWindowsSizeWhenOnlyTheDensityChanges() {
@@ -4511,7 +4643,13 @@ class TepComposeConformanceTest {
     }
 
     private fun swipeRow(from: Float, to: Float, row: String = "Row") {
-        composeRule.onNodeWithText(row).performTouchInput { swipe(Offset(from, centerY), Offset(to, centerY), 600) }
+        // The rows are 300 wide in the middle of the window. A row's text may have left it.
+        val text = composeRule.onNodeWithText(row).fetchSemanticsNode()
+        val y = text.positionInRoot.y + text.size.height / 2
+        composeRule.onRoot().performTouchInput {
+            val left = (width - 300) / 2
+            swipe(Offset(left + from, y), Offset(left + to, y), 600)
+        }
         composeRule.waitForIdle()
     }
 

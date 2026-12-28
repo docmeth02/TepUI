@@ -1,0 +1,22 @@
+name: Something of SwiftUI is missing
+description: A view, modifier or framework that your app needs
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What is missing?
+      description: The names, and a few lines of code that use them
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: What is it for in your app?
+      description: This helps to decide what comes first.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platforms you need it on
+      multiple: true
+      options: [Android, Linux, Windows]

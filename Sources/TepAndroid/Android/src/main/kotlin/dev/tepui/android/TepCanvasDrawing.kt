@@ -166,9 +166,11 @@ private class TepCanvasPainter(
                 val at = drawTextObj.optJSONObject("at")
                 if (text.isNotEmpty() && at != null) {
                     val color = parseCanvasColor(drawTextObj.optJSONObject("color"), colors)
-                    val label = TepCanvasText.label(text, drawTextObj.optDouble("fontSize", 13.0).coerceAtLeast(1.0), drawTextObj.optBoolean("isBold"))
+                    val label = TepCanvasText.label(
+                        text, drawTextObj.optDouble("fontSize", 13.0).coerceAtLeast(1.0), drawTextObj.optBoolean("isBold"), drawTextObj.optBoolean("fixed"),
+                    )
                     label.getJSONArray("runs").getJSONObject(0).put("color", JSONObject())
-                    drawAt(TepCanvasText.layout(textMeasurer, label, scale) { color }, at, drawTextObj.optJSONObject("anchor"))
+                    drawAt(TepCanvasText.layout(textMeasurer, label, this) { color }, at, drawTextObj.optJSONObject("anchor"))
                 }
                 continue
             }
@@ -177,7 +179,7 @@ private class TepCanvasPainter(
                 val text = styledTextObj.optJSONObject("_0")
                 val at = styledTextObj.optJSONObject("at")
                 if (text != null && at != null) {
-                    val layout = TepCanvasText.layout(textMeasurer, text, scale) { parseCanvasColor(it, colors) }
+                    val layout = TepCanvasText.layout(textMeasurer, text, this) { parseCanvasColor(it, colors) }
                     drawAt(layout, at, styledTextObj.optJSONObject("anchor"))
                 }
                 continue

@@ -14,6 +14,18 @@ extension EnvironmentValues {
     }
 }
 
+private struct ScrollPhasesKey: EnvironmentKey {
+    static var defaultValue: [_ScrollPhases] { [] }
+}
+
+extension EnvironmentValues {
+    /// Who wants to know what the next `ScrollView` inside is doing.
+    var scrollPhases: [_ScrollPhases] {
+        get { self[ScrollPhasesKey.self] }
+        set { self[ScrollPhasesKey.self] = newValue }
+    }
+}
+
 /// The place and size of a `ScrollView`, for the views in it. Its host reports them once one asks.
 @MainActor
 final class _ScrollContainer {
@@ -149,24 +161,39 @@ public struct ScrollPhaseChangeContext {
     public let velocity: CGVector?
 }
 
+@MainActor
+final class _ScrollPhases {
+    /// Of a scroll view's node, among the `stateBackings`.
+    final class Observers {
+        let all: [_ScrollPhases]
+        init(_ all: [_ScrollPhases]) { self.all = all }
+    }
+
+    fileprivate var geometry: ScrollGeometry?
+    fileprivate var time = Date.distantPast
+    fileprivate var phase = ScrollPhase.idle
+    fileprivate var stop: Task<Void, Never>?
+    /// The app scrolls. Forgotten if nothing moves until `limit`; once it moves, as it stands still.
+    fileprivate var own: (isAnimated: Bool, limit: Date)?
+
+    /// Hosts don't tell who scrolls, so what moves next is taken for this.
+    func willScroll(isAnimated: Bool) {
+        own = (isAnimated, Date().addingTimeInterval(1))
+    }
+
+    deinit { stop?.cancel() }
+}
+
 private struct ScrollPhaseChangeView<Content: View>: View {
     let content: Content
     let action: @MainActor (ScrollPhase, ScrollPhase, ScrollPhaseChangeContext) -> Void
 
-    @MainActor
-    private final class Last {
-        var geometry: ScrollGeometry?
-        var time = Date.distantPast
-        var phase = ScrollPhase.idle
-        var stop: Task<Void, Never>?
-        deinit { stop?.cancel() }
-    }
-
-    @State private var last = Last()
+    @State private var last = _ScrollPhases()
 
     var body: some View {
         let last = last, action = action
-        content.transformEnvironment(\.scrollGeometrySinks) { sinks in
+        content.transformEnvironment(\.scrollPhases) { $0.append(last) }
+            .transformEnvironment(\.scrollGeometrySinks) { sinks in
             sinks.append { geometry in
                 let old = last.geometry, now = Date(), seconds = now.timeIntervalSince(last.time)
                 last.geometry = geometry
@@ -174,19 +201,23 @@ private struct ScrollPhaseChangeView<Content: View>: View {
                 // A size that changes can move the content too, but nobody scrolls then.
                 guard let old, old.contentOffset != geometry.contentOffset, old.contentSize == geometry.contentSize,
                       old.containerSize == geometry.containerSize else { return }
-                if last.phase == .idle {
-                    last.phase = .interacting
+                if let own = last.own { last.own = own.limit < now ? nil : (own.isAnimated, .distantFuture) }
+                // A scrollTo without an animation has no phase.
+                if last.phase == .idle, last.own?.isAnimated != false {
+                    last.phase = last.own == nil ? .interacting : .animating
                     let isRecent = seconds > 0 && seconds < 0.1
                     let velocity = isRecent ? CGVector(
                         dx: (geometry.contentOffset.x - old.contentOffset.x) / seconds,
                         dy: (geometry.contentOffset.y - old.contentOffset.y) / seconds
                     ) : nil
-                    action(.idle, .interacting, ScrollPhaseChangeContext(geometry: geometry, velocity: velocity))
+                    action(.idle, last.phase, ScrollPhaseChangeContext(geometry: geometry, velocity: velocity))
                 }
                 last.stop?.cancel()
                 last.stop = Task { @MainActor [weak last] in
                     try? await Task.sleep(for: .milliseconds(150))
-                    guard !Task.isCancelled, let last, last.phase != .idle, let geometry = last.geometry else { return }
+                    guard !Task.isCancelled, let last else { return }
+                    if last.own?.limit == .distantFuture { last.own = nil }
+                    guard last.phase != .idle, let geometry = last.geometry else { return }
                     let phase = last.phase
                     last.phase = .idle
                     action(phase, .idle, ScrollPhaseChangeContext(geometry: geometry, velocity: nil))
@@ -198,7 +229,8 @@ private struct ScrollPhaseChangeView<Content: View>: View {
 
 public extension View {
     /// Calls `action` as the first `ScrollView` in this view begins to scroll, and once it stands still.
-    /// While it scrolls the phase is always `.interacting`: hosts don't tell who or what scrolls.
+    /// The phase is `.animating` for a `scrollTo` with an animation, and `.interacting` for everything a person does:
+    /// hosts don't tell a finger from the way it goes on by itself. A `scrollTo` without an animation has none.
     func onScrollPhaseChange(_ action: @escaping @MainActor (_ oldPhase: ScrollPhase, _ newPhase: ScrollPhase) -> Void) -> some View {
         onScrollPhaseChange { old, new, _ in action(old, new) }
     }

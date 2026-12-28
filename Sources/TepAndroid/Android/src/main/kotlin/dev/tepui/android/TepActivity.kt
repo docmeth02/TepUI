@@ -1,6 +1,7 @@
 package dev.tepui.android
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.assist.AssistContent
 import android.content.Context
 import android.content.Intent
@@ -85,6 +86,7 @@ abstract class TepActivity : ComponentActivity() {
             window.setSoftInputMode(window.attributes.softInputMode or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         }
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null && handsOnLink()) return
         val bridge = session.start(
             applicationContext, libraryName, sessionFactory, savedInstanceState?.getString(SCENE_STATE), this,
         )
@@ -155,6 +157,19 @@ abstract class TepActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         openLink(intent)
+    }
+
+    /**
+     * A link that comes while something of Android's covers the app, such as the share sheet, starts the activity again
+     * on top of that. The one below gets the link instead, and what covers it goes.
+     */
+    private fun handsOnLink(): Boolean {
+        if (intent.action != Intent.ACTION_VIEW || isTaskRoot) return false
+        val task = getSystemService(ActivityManager::class.java).appTasks.map { it.taskInfo }.find { @Suppress("DEPRECATION") it.id == taskId }
+        if (task?.baseActivity != componentName) return false
+        finish()
+        startActivity(Intent(intent).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        return true
     }
 
     private fun openLink(intent: Intent) {

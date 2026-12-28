@@ -118,6 +118,8 @@ public sealed partial class TepWinUIRenderer
             _sidebarSelections.Remove(nav);
             _sidebarItems.Remove(nav);
             _foldedPanes.Remove(nav);
+            _splitDetailOnly.Remove(nav);
+            _ownPaneWidths.Remove(nav);
         }
         _elements.Remove(handle);
         _compactRows.Remove(handle);
@@ -410,6 +412,7 @@ public sealed partial class TepWinUIRenderer
     private void ApplyAdaptiveTabMode(NavigationView nav, ulong handle)
     {
         if (!_adaptiveTabViews.Contains(nav) || nav.ActualWidth <= 0) return;
+        nav.OpenPaneLength = PaneWidth(200, nav);
         var node = _store.Nodes.GetValueOrDefault(handle);
         var least = node?.PrefersTabSidebar == true ? PreferredTabSidebarMinWidth : TabSidebarMinWidth;
         var mode = nav.ActualWidth >= least ? NavigationViewPaneDisplayMode.Left : NavigationViewPaneDisplayMode.Top;
@@ -1814,7 +1817,15 @@ public sealed partial class TepWinUIRenderer
                 }
                 if (node.Kind == "navigationSplitView" && element is NavigationView splitNav)
                 {
-                    SetOptional(splitNav, NavigationView.OpenPaneLengthProperty, node.SidebarWidth is > 0 ? node.SidebarWidth : null);
+                    if (node.SidebarWidth is double own and > 0)
+                    {
+                        _ownPaneWidths.Add(splitNav);
+                        splitNav.OpenPaneLength = own;
+                    }
+                    else
+                    {
+                        _ownPaneWidths.Remove(splitNav);
+                    }
                     bool detailOnly = node.ColumnVisibility == "detailOnly" ||
                         (node.SplitColumns is { } columns && !columns.StartsWith("sidebar", StringComparison.Ordinal));
                     _splitDetailOnly[splitNav] = detailOnly;
@@ -1886,6 +1897,7 @@ public sealed partial class TepWinUIRenderer
                 case TextBlock tb:
                     tb.IsTextSelectionEnabled = node.IsTextSelectable;
                     SetOptional(tb, TextBlock.FontSizeProperty, node.FontSize);
+                    SetOptional(tb, TextBlock.IsTextScaleFactorEnabledProperty, node.IsFontSizeFixed ? false : null);
                     SetOptional(tb, TextBlock.FontFamilyProperty, node.FluentFontFamily is string fam ? new FontFamily(fam) : null);
                     // The 1 of Segoe UI Variable is narrower than its other digits.
                     SetOptional(tb, Microsoft.UI.Xaml.Documents.Typography.NumeralAlignmentProperty, node.IsMonospacedDigit ? FontNumeralAlignment.Tabular : null);
@@ -2070,7 +2082,7 @@ public sealed partial class TepWinUIRenderer
                     SetSymbol(icon, node.FluentIcon, node.FluentGlyph);
                     // Image(systemName:).font(...) sizes the symbol like text, as in SwiftUI.
                     // With no font it goes with body text: 16, Fluent's icon size beside 14-point text.
-                    icon.FontSize = node.FontSize ?? 16;
+                    SizeSymbol(icon, node);
                     if (BrushFrom(node.ForegroundHex) is { } tint) icon.Foreground = tint;
                     else icon.ClearValue(IconElement.ForegroundProperty); // a button's or row's own
                     break;

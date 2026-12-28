@@ -768,7 +768,7 @@ def screens_of_the_first_half():
     while not (shared := re.search(r"mCurrentFocus=.*(Chooser|Resolver)", shell("dumpsys window"))) and time.time() < end:
         time.sleep(1)
     check("ShareLink opens the share sheet", shared is not None)
-    back()
+    # The share sheet stays open: the next link has to reach the app below it.
 
     # emulator.sh turns animations off, and then nothing moves. A real device keeps its settings.
     # On Android 9 the screen can't be read while the spinner on it turns.
@@ -1921,9 +1921,26 @@ def screens_of_the_second_half():
     # in those milliseconds. Nobody types that fast.
     for letter in "a1b2c":
         shell(f"input text {letter}")
+        time.sleep(0.5)
     expect("what the app makes of a text goes first", "kept ABC")
     if "mInputShown=true" in shell("dumpsys input_method"):
         back()
+
+    show("follow", "phases")
+    tap("Jump")
+    expect("scrollTo scrolls", "row 40")
+    time.sleep(1.5)
+    expect("a scrollTo without an animation has no phase", "phases")
+    tap("Glide")
+    expect("a scrollTo with an animation isn't taken for a finger", "phases animating idle")
+    time.sleep(1)
+    shell("input swipe 500 1700 500 1100 600")
+    # A slow emulator can stand still on the way, which ends a phase.
+    expect("a finger is", "phases animating idle( interacting idle)+")
+    touch(find("phases.*"))
+    time.sleep(1)
+    shell("input text x")
+    expect("a tap on a focusable page lets it hear the keys", "keys x")
 
     show("returnKey", "in none, sent 0")
     touch(find("Name"))
@@ -2035,10 +2052,10 @@ def screens_of_the_second_half():
     holding = threading.Thread(target=drop, args=("own picture", (button[1] + button[3]) // 2, 9000))
     holding.start()
     def reds():
-        """In every eighth row and column. What is dragged can be seen through."""
+        """In every eighth row and column. What is dragged can be seen through, on some phones more than on others."""
         data, width, height = picture.data, picture.width, picture.height
         starts = ((y * width + x) * 4 for y in range(0, height, 8) for x in range(0, width, 8))
-        return sum(data[i] > 200 and data[i + 1] < 150 and data[i + 2] < 150 for i in starts)
+        return sum(data[i] > 200 and data[i] - max(data[i + 1], data[i + 2]) > 60 for i in starts)
     picture = Picture({"": [0, 0, 0, 0]})
     most = reds()
     for _ in range(3):
@@ -2270,7 +2287,8 @@ def screens_of_the_second_half():
             time.sleep(1)
         expect("Down and Return choose a suggestion", "fruit apricot")
 
-    show("spacers", "spacers")
+    # Its field can bring the keyboard, and above that the page has too little room: its title leaves the screen.
+    show("spacers", "three")
     if "mInputShown=true" in shell("dumpsys input_method"):
         back()
         latest.clear()

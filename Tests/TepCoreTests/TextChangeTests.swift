@@ -45,7 +45,7 @@ struct TextChangeTests {
                 case .styledText(let text, let at, _):
                     drawn.append(Drawn(
                         text: text.string, x: Double(place.x + at.x), y: Double(place.y + at.y), opacity: text.runs.first?.color.opacity ?? 1))
-                case .drawText(let text, let at, let color, _, _, _):
+                case .drawText(let text, let at, let color, _, _, _, _):
                     drawn.append(Drawn(text: text, x: Double(place.x + at.x), y: Double(place.y + at.y), opacity: color.opacity))
                 default: break
                 }

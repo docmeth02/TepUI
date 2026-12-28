@@ -545,8 +545,11 @@ private fun TepWindowContent(handle: Long, store: TepStore, bridge: TepEventBrid
     val handlesSystemChrome = node?.kind in setOf("navigationStack", "tabView", "navigationSplitView", "toolbar")
     val hasInsets = node != null && !handlesSystemChrome && node.ignoredSafeEdges != ALL_EDGES
     // The surface around it clips, so what ignores the safe area has to be able to leave it in here.
+    // It makes the view as large as itself, but a frame has the size it says, in the middle.
     Box(
-        modifier = if (hasInsets) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier,
+        modifier = (if (hasInsets) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier)
+            .then(if (node?.widthDp != null) Modifier.wrapContentWidth() else Modifier)
+            .then(if (node?.heightDp != null) Modifier.wrapContentHeight() else Modifier),
         propagateMinConstraints = true,
     ) {
         TepRenderNode(handle, store, bridge)
@@ -765,8 +768,8 @@ internal fun TepRenderNode(
     node.matchedGeometryID?.takeIf { it.isNotEmpty() }?.let { id ->
         baseModifier = Modifier.tepMatchedGeometry(id, handle, batchAnimation, store).then(baseModifier)
     }
-    if (node.tracksFocus && !node.isDisabled && node.kind in setOf("text", "label", "image", "vStack", "hStack", "zStack", "shape", "color", "group")) {
-        baseModifier = baseModifier.tepFocus(handle, node.isFocused, bridge)
+    if (node.tracksFocus && !node.isDisabled && node.kind in setOf("text", "label", "image", "vStack", "hStack", "zStack", "shape", "color", "group", "scrollView")) {
+        baseModifier = baseModifier.tepFocus(handle, node.isFocused, handle in store.tapFocusTakers, bridge)
     }
     baseModifier = baseModifier.tepAccessibilityFocus(handle, node, bridge).tepScrollTarget(node, store)
     // Priorities are among siblings.
@@ -840,7 +843,9 @@ internal fun TepRenderNode(
             val baseTextStyle = LocalTepTextStyle.current?.takeIf { node.fontTextStyle == null }
                 ?: resolveMaterialTypography(node.fontTextStyle, MaterialTheme.typography)
             val useExplicitSp = node.fontTextStyle == null && node.fontSizeSp != null
-            val resolvedFontSize = if (useExplicitSp) node.fontSizeSp!!.sp else baseTextStyle.fontSize
+            val isFixedSize = handle in store.fixedFonts
+            val resolvedFontSize = if (useExplicitSp) density.tepSp(node.fontSizeSp!!, isFixedSize).sp else baseTextStyle.fontSize
+            val letterSpacing = (node.trackingSp ?: baseTextStyle.letterSpacing.takeIf { it.isSp }?.value)?.let { density.tepSp(it, isFixedSize).sp }
             val resolvedLineHeight = node.lineSpacingSp?.let { spacingSp ->
                 val baseSp = if (resolvedFontSize.isSp) resolvedFontSize.value else 16f
                 (baseSp + spacingSp + 4f).sp
@@ -860,8 +865,8 @@ internal fun TepRenderNode(
             val baseSize = if (resolvedFontSize.isSp) resolvedFontSize.value else 16f
             val typography = MaterialTheme.typography
             val paint = tepForegroundBrush(node, colorScheme)
-            val shownText = remember(node.text, node.textRuns, baseSize, colorScheme, typography, paint) {
-                val text = tepAnnotatedText(node, baseSize, colorScheme, typography) { link -> bridge.onTextChanged(handle, link) }
+            val shownText = remember(node.text, node.textRuns, baseSize, colorScheme, typography, paint, density) {
+                val text = tepAnnotatedText(node, baseSize, colorScheme, typography, density) { link -> bridge.onTextChanged(handle, link) }
                 // Around the parts, so that their own colors stay. As a style, the text's color would hide it.
                 if (paint == null) text else buildAnnotatedString { withStyle(SpanStyle(brush = paint)) { append(text) } }
             }
@@ -869,11 +874,11 @@ internal fun TepRenderNode(
                 val label: @Composable () -> Unit = { Text(
                     text = shownText,
                     inlineContent = tepTextImages(node, baseSize, typography),
-                    modifier = mod,
+                    modifier = mod.then(TepGivesLines),
                     color = node.foregroundColor?.resolve(colorScheme) ?: Color.Unspecified,
                     fontSize = resolvedFontSize.scaledBy(textScale),
                     lineHeight = resolvedLineHeight.scaledBy(textScale),
-                    letterSpacing = node.trackingSp?.sp ?: TextUnit.Unspecified,
+                    letterSpacing = letterSpacing ?: TextUnit.Unspecified,
                     softWrap = !node.fixedSizeHorizontal,
                     fontWeight = resolvedWeight,
                     fontStyle = if (node.isItalic) FontStyle.Italic else null,
@@ -886,7 +891,7 @@ internal fun TepRenderNode(
                         else -> null
                     },
                     maxLines = node.lineLimit ?: Int.MAX_VALUE,
-                    overflow = if (node.lineLimit != null) TextOverflow.Ellipsis else TextOverflow.Clip,
+                    overflow = TextOverflow.Ellipsis,
                     onTextLayout = { result ->
                         textScale = measurer?.let { tepTextScale(result, textScale, node.minimumScaleFactor, it) } ?: 1f
                     },
@@ -1443,6 +1448,7 @@ internal fun TepRenderNode(
 
         "image" -> TepImageNode(
             node = node,
+            isFixedSize = handle in store.fixedFonts,
             hasFixedFrame = hasFixedFrame,
             colorScheme = colorScheme,
             modifier = baseModifier,
@@ -1993,10 +1999,11 @@ internal fun TepRenderNode(
                     "trailing" -> Alignment.End
                     else -> Alignment.Start
                 }
-                Column(
+                TepColumn(
                     modifier = (if (hasWeightedUnavailable) baseModifier.fillMaxSize() else baseModifier).then(stackAnimMod),
-                    horizontalAlignment = columnAlignment,
-                    verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
+                    alignment = columnAlignment,
+                    spacing = node.spacingDp.dp,
+                    bias = (roomAlignment as? BiasAlignment)?.verticalBias ?: 0f,
                 ) {
                     val inVerticalScroll = LocalTepInVerticalScroll.current
                     val hasWeightedContentSibling = !inVerticalScroll && node.children.any { id ->
@@ -2030,7 +2037,7 @@ internal fun TepRenderNode(
                                     childNode?.kind == "spacer" -> {
                                         // Only its least length beside what fills the column.
                                         val minLen = (childNode.minLengthDp ?: 0f).dp
-                                        Spacer(modifier = if (hasWeightedContentSibling) Modifier.height(minLen) else Modifier.weight(1f).heightIn(min = minLen))
+                                        Spacer(modifier = if (hasWeightedContentSibling) Modifier.height(minLen) else Modifier.tepRest().heightIn(min = minLen))
                                     }
                                     else -> {
                                         val fillsWidth = tepFills(child, store, horizontal = true)
@@ -2039,10 +2046,10 @@ internal fun TepRenderNode(
                                         val mayGrow = !inVerticalScroll && childNode != null && childNode.heightDp == null
                                         val isUnavailable = hasWeightedUnavailable && childNode?.kind == "contentUnavailable"
                                         val height = when {
-                                            fillsHeight -> Modifier.weight(1f)
-                                            !fills && mayGrow && (childNode?.fillMaxHeight == true || containsVerticalExpandingChild(child, store)) -> Modifier.weight(1f)
-                                            mayGrow && containsAspectRatioFitChild(child, store) -> Modifier.weight(1f, fill = false)
-                                            !fills && isUnavailable -> Modifier.weight(1f).fillMaxWidth()
+                                            fillsHeight -> Modifier.tepRest()
+                                            !fills && mayGrow && (childNode?.fillMaxHeight == true || containsVerticalExpandingChild(child, store)) -> Modifier.tepRest()
+                                            mayGrow && containsAspectRatioFitChild(child, store) -> Modifier.tepRest(fills = false)
+                                            !fills && isUnavailable -> Modifier.tepRest().fillMaxWidth()
                                             else -> null
                                         }
                                         TepStackChild(
@@ -3427,6 +3434,7 @@ internal fun tepSpokenName(image: String?): String? =
 
 @Composable
 private fun TepImageNode(
+    isFixedSize: Boolean,
     node: TepWidgetNode,
     hasFixedFrame: Boolean,
     colorScheme: ColorScheme,
@@ -3508,7 +3516,9 @@ private fun TepImageNode(
                 else -> null
             }
         }
-        val iconSizeDp = if (node.imageScale == 1f) textIconSizeDp else (textIconSizeDp ?: 24f) * node.imageScale
+        // As large as the text beside it.
+        val shownSizeDp = if (textIconSizeDp == null || isFixedSize) textIconSizeDp else with(LocalDensity.current) { textIconSizeDp.sp.toDp().value }
+        val iconSizeDp = if (node.imageScale == 1f) shownSizeDp else (shownSizeDp ?: 24f) * node.imageScale
         val iconTint = node.foregroundColor?.resolve(colorScheme)
             ?: node.tintColor?.resolve(colorScheme)
             ?: LocalContentColor.current
@@ -4716,7 +4726,8 @@ private fun TepGroupNode(
         val room = when {
             node.children.size != 1 -> null
             // What is larger than a GeometryReader sticks out at its bottom right.
-            node.gestureKind == "geometry" -> TepRoom(node.children, Alignment.TopStart)
+            // A view that only reports its size is where it would be without that.
+            node.gestureKind == "geometry" && (node.kind != "group" || node.measuresIdealHeight) -> TepRoom(node.children, Alignment.TopStart)
             node.widthDp != null || node.heightDp != null ->
                 TepRoom(node.children, resolveFrameAlignment(node.frameHorizontalAlignment, node.frameVerticalAlignment))
             else -> outerRoom?.let { TepRoom(node.children, it.alignment) }
@@ -5490,9 +5501,9 @@ private fun tepPointerIcon(style: String?): PointerIcon? = when (style) {
     else -> null
 }?.let { PointerIcon(it) }
 
-/** `.focused` on something that isn't a control: it takes the focus when asked, and tells of it. */
+/** `.focused` on something that isn't a control: it takes the focus when asked, and with [takesTaps] when tapped, and tells of it. */
 @Composable
-private fun Modifier.tepFocus(handle: Long, isFocused: Boolean, bridge: TepEventBridge): Modifier {
+private fun Modifier.tepFocus(handle: Long, isFocused: Boolean, takesTaps: Boolean, bridge: TepEventBridge): Modifier {
     val requester = remember(handle) { FocusRequester() }
     var hasFocus by remember(handle) { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
@@ -5509,6 +5520,10 @@ private fun Modifier.tepFocus(handle: Long, isFocused: Boolean, bridge: TepEvent
             }
         }
         .focusable()
+        .then(
+            // A tap that something inside takes doesn't come here.
+            if (!takesTaps) Modifier else Modifier.pointerInput(handle) { detectTapGestures { runCatching { requester.requestFocus() } } },
+        )
 }
 
 private fun Modifier.applyTepWidgetModifiers(
@@ -7428,7 +7443,7 @@ private fun TextUnit.scaledBy(scale: Float): TextUnit = if (this == TextUnit.Uns
 
 /** The largest scale, down to `minimum`, at which text laid out at `current` fits its room. */
 private fun tepAnnotatedText(
-    node: TepWidgetNode, baseSizeSp: Float, colorScheme: ColorScheme, typography: Typography, onLink: (String) -> Unit,
+    node: TepWidgetNode, baseSizeSp: Float, colorScheme: ColorScheme, typography: Typography, density: Density, onLink: (String) -> Unit,
 ): AnnotatedString {
     if (node.textRuns.isEmpty()) return AnnotatedString(node.text.orEmpty())
     return buildAnnotatedString {
@@ -7437,7 +7452,7 @@ private fun tepAnnotatedText(
                 appendInlineContent("image$index", "\uFFFD")
                 return@forEachIndexed
             }
-            val style = tepSpanStyle(run, baseSizeSp, colorScheme, typography)
+            val style = tepSpanStyle(run, baseSizeSp, colorScheme, typography, density)
             if (run.link != null) {
                 withLink(LinkAnnotation.Clickable(run.link, TextLinkStyles(style)) { onLink(run.link) }) { append(run.text) }
             } else {
@@ -7447,7 +7462,14 @@ private fun tepAnnotatedText(
     }
 }
 
-private fun tepSpanStyle(run: TepTextRun, baseSizeSp: Float, colorScheme: ColorScheme, typography: Typography): SpanStyle {
+/** The size in sp, of which a fixed one is as large however large the person has text. */
+internal fun Density.tepSp(size: Float, isFixed: Boolean): Float = if (isFixed) size.dp.toSp().value else size
+
+/** How large a part of a text with this size is, of the text's own size: a share of that, so that it shrinks with it. */
+private fun Density.tepShare(size: Float, isFixed: Boolean, baseSizeSp: Float): TextUnit =
+    ((if (isFixed) size.dp.toPx() else size.sp.toPx()) / baseSizeSp.sp.toPx()).em
+
+private fun tepSpanStyle(run: TepTextRun, baseSizeSp: Float, colorScheme: ColorScheme, typography: Typography, density: Density): SpanStyle {
     val textStyle = run.fontTextStyle?.let { resolveMaterialTypography(it, typography) }
     val sizeSp = textStyle?.fontSize?.takeIf { it.isSp }?.value ?: run.fontSizeSp
     val lines = listOfNotNull(
@@ -7456,8 +7478,7 @@ private fun tepSpanStyle(run: TepTextRun, baseSizeSp: Float, colorScheme: ColorS
     )
     return SpanStyle(
         color = run.foreground?.resolve(colorScheme) ?: if (run.link != null) colorScheme.primary else Color.Unspecified,
-        // As a part of the text's size, so that it shrinks with it.
-        fontSize = sizeSp?.let { (it / baseSizeSp).em } ?: TextUnit.Unspecified,
+        fontSize = sizeSp?.let { density.tepShare(it, run.isFixedSize, baseSizeSp) } ?: TextUnit.Unspecified,
         fontWeight = resolveComposeFontWeight(run.fontWeight, false) ?: textStyle?.fontWeight,
         fontStyle = run.isItalic?.let { if (it) FontStyle.Italic else FontStyle.Normal },
         fontFamily = tepFontFamily(run.isMonospaced, run.isSerif, run.fontWidth),
@@ -7473,7 +7494,8 @@ private fun tepSpanStyle(run: TepTextRun, baseSizeSp: Float, colorScheme: ColorS
 @Composable
 private fun rememberTextRunStyles(node: TepWidgetNode, colorScheme: ColorScheme): VisualTransformation {
     val typography = MaterialTheme.typography
-    return remember(node.textRuns, colorScheme, typography) {
+    val density = LocalDensity.current
+    return remember(node.textRuns, colorScheme, typography, density) {
         if (node.textRuns.isEmpty()) return@remember VisualTransformation.None
         val baseSizeSp = typography.bodyLarge.fontSize.takeIf { it.isSp }?.value ?: 16f
         VisualTransformation { text ->
@@ -7482,7 +7504,7 @@ private fun rememberTextRunStyles(node: TepWidgetNode, colorScheme: ColorScheme)
                 var start = 0
                 for (run in node.textRuns) {
                     val end = minOf(start + run.text.length, text.text.length)
-                    if (start < end) addStyle(tepSpanStyle(run, baseSizeSp, colorScheme, typography), start, end)
+                    if (start < end) addStyle(tepSpanStyle(run, baseSizeSp, colorScheme, typography, density), start, end)
                     start = end
                 }
             }
@@ -7496,11 +7518,12 @@ private fun rememberTextRunStyles(node: TepWidgetNode, colorScheme: ColorScheme)
 private fun tepTextImages(node: TepWidgetNode, baseSizeSp: Float, typography: Typography): Map<String, InlineTextContent> {
     if (node.textRuns.none { it.materialIcon != null || it.imageName != null }) return emptyMap()
     val context = LocalContext.current
+    val density = LocalDensity.current
     val images = HashMap<String, InlineTextContent>()
     node.textRuns.forEachIndexed { index, run ->
         val sizeSp = run.fontTextStyle?.let { resolveMaterialTypography(it, typography)?.fontSize }?.takeIf { it.isSp }?.value
             ?: run.fontSizeSp ?: baseSizeSp
-        val size = (sizeSp / baseSizeSp * 1.2f).em
+        val size = density.tepShare(sizeSp, run.isFixedSize, baseSizeSp) * 1.2f
         if (run.materialIcon != null) {
             images["image$index"] = InlineTextContent(Placeholder(size, size, PlaceholderVerticalAlign.TextCenter)) {
                 Icon(

@@ -607,6 +607,106 @@ extension GTK4LiveBackendTests {
         }
     }
 
+    @Test("A view centered on a point stays there as it grows")
+    func livePlacedViewGrows() async throws {
+        final class Size: TepCore.ObservableObject { @TepCore.Published var isLarge = false }
+        struct Placed: View {
+            @TepCore.ObservedObject var size: Size
+            var body: some View { Color.green.frame(width: size.isLarge ? 80 : 20, height: size.isLarge ? 40 : 10) }
+        }
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let size = Size()
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(ZStack { Placed(size: size).position(x: 60, y: 100) }.frame(width: 300, height: 160))
+        await backend.withLiveTestWindow(width: 300, height: 160) {
+            @MainActor func place() async -> CGRect {
+                for _ in 0..<12 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+                return backend.liveWidgets.first { $0.value.kind == .color }.map { backend.livePlace(of: $0.key) } ?? .null
+            }
+            let small = await place()
+            size.isLarge = true
+            let large = await place()
+            #expect(small == CGRect(x: 50, y: 95, width: 20, height: 10) && large == CGRect(x: 20, y: 80, width: 80, height: 40), "\(small), \(large)")
+        }
+    }
+
+    @Test("In a stack that is too low, a text of several lines gives up lines, and gets them back")
+    func liveTextGivesLines() async throws {
+        final class Room: TepCore.ObservableObject { @TepCore.Published var height = 70.0 }
+        struct Tight: View {
+            @TepCore.ObservedObject var room: Room
+            var body: some View {
+                VStack(spacing: 4) {
+                    Text("Many lines that give way first, since a text of several lines can do with fewer of them and still be read")
+                    Text("Last line")
+                }.frame(width: 150, height: room.height)
+            }
+        }
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let room = Room()
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Tight(room: room))
+        await backend.withLiveTestWindow(width: 300, height: 260) {
+            @MainActor func heights(in height: Double) async -> (many: Double, last: Double, isCut: Bool) {
+                room.height = height
+                for _ in 0..<12 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+                func text(_ start: String) -> WidgetHandle { backend.liveWidgets.first { $0.value.properties.text?.hasPrefix(start) == true }!.key }
+                let many = backend.livePlace(of: text("Many")), last = backend.livePlace(of: text("Last"))
+                #expect(last.minY >= many.maxY)
+                return (many.height, last.height, tepui_label_is_cut(backend.liveNativePointer(for: text("Many"))) != 0)
+            }
+            let tight = await heights(in: 70), least = await heights(in: 20), roomy = await heights(in: 200)
+            #expect(tight.isCut && tight.many + 4 + tight.last <= 70 && tight.many >= 2 * tight.last, "\(tight)")
+            #expect(least.isCut && least.many == least.last && least.last == tight.last, "\(least)")
+            #expect(!roomy.isCut && roomy.many >= 4 * roomy.last, "\(roomy)")
+            #expect(await heights(in: 70) == tight)
+        }
+    }
+
+    @Test("A font of a fixed size stays when the text gets larger")
+    func liveFixedFonts() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(VStack {
+            Text(verbatim: "Size").font(.system(size: 40))
+            Text("\(Text(verbatim: "Size").font(.system(size: 40)))")
+            Text(verbatim: "Size").font(.custom("Sans", size: 40))
+            Image(systemName: "star").font(.system(size: 40))
+            Image(systemName: "star").font(.system(size: 12))
+            Image(systemName: "star").font(.custom("Sans", size: 40))
+            Image(systemName: "star").font(.body)
+            Image(systemName: "star").imageScale(.large)
+        })
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 400, height: 500) {
+            @MainActor func heights(_ kind: WidgetKind = .text) -> [Double] {
+                backend.liveWidgets.filter { $0.value.kind == kind }.keys.sorted { $0.rawValue < $1.rawValue }.map { backend.liveSize(of: $0).height }
+            }
+            let before = heights(), symbols = heights(.image)
+            backend.setTextZoomScale(2)
+            for _ in 0..<100 where heights()[2] < before[2] * 1.8 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            let after = heights()
+            guard before.count == 3, after.count == 3 else { Issue.record("\(before) \(after)"); return }
+            #expect(abs(after[0] - before[0]) <= 1 && abs(after[1] - before[1]) <= 1 && after[2] > before[2] * 1.8, "\(before), \(after)")
+            let grown = zip(heights(.image), symbols).map { ($0 / $1).rounded() }
+            #expect(grown == [1, 1, 2, 2, 2], "\(symbols), \(grown)")
+        }
+    }
+
     @Test("Suggestions are over the page, and the field keeps the focus")
     func liveTextSuggestions() async throws {
         struct Page: View {

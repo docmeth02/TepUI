@@ -287,7 +287,11 @@ extension Font {
     nonisolated public static var `default`: Font { .system(.body) }
 
     /// A size that doesn't follow the person's text size. (Hosts let sizes in points follow it.)
-    nonisolated public static func custom(_ name: String, fixedSize: CGFloat) -> Font { .custom(name, size: fixedSize) }
+    nonisolated public static func custom(_ name: String, fixedSize: CGFloat) -> Font {
+        var font = Font.custom(name, size: fixedSize)
+        font.isFixedSize = true
+        return font
+    }
 
     nonisolated public func bold(_ isActive: Bool) -> Font { isActive ? bold() : fontWeight == .bold ? weight(.regular) : self }
 

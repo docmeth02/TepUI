@@ -144,7 +144,10 @@ public enum GTK4StyleRenderer {
                     declarations.append("font-weight: \(cssFontWeight(font.fontWeight));")
                 }
             } else {
-                declarations.append(String(format: "font-size: %gpt;", typographicPoints(font.pointSize * textZoomScale)))
+                // Pixels don't grow with the desktop's setting for large text.
+                declarations.append(font.isFixedSize
+                    ? String(format: "font-size: %gpx;", font.pointSize)
+                    : String(format: "font-size: %gpt;", typographicPoints(font.pointSize * textZoomScale)))
                 declarations.append("font-weight: \(cssFontWeight(font.fontWeight));")
             }
             if let width = font.fontWidth { declarations.append("font-stretch: \(stretch(width));") }
@@ -1044,7 +1047,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
     public static func textZoomCSS(scale: Double) -> String {
         guard abs(scale - 1.0) > 0.001 else { return "" }
         let percent = Int((scale * 100.0).rounded())
-        return "window, dialog, popover { font-size: \(percent)%; }"
+        // Icons without a size of their own have 16 pixels else.
+        return "window, dialog, popover { font-size: \(percent)%; -gtk-icon-size: \(Int((16 * scale).rounded()))px; }"
     }
 
     /// Generates GTK4 / libadwaita accent CSS overrides from an Xcode `AccentColor.colorset`.
@@ -1093,6 +1097,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
         #if os(Linux) && canImport(CGTK4Adwaita)
         if isLiveDisplayActive {
             for (handle, desc) in liveWidgets {
+                if desc.kind == .image, desc.properties.systemImage != nil, let ptr = nativePointers[handle] {
+                    tepui_image_set_pixel_size(ptr, symbolSize(desc.properties))
+                }
                 if let font = desc.properties.font, font.style == nil,
                    let ptr = nativePointers[handle] {
                     let cssClass = GTK4StyleRenderer.cssClass(for: handle, inWindow: windowNumber)
@@ -1753,7 +1760,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     tepui_widget_set_expand(childPtr, 1, 1)
                     tepui_widget_set_align(childPtr, 0, 0)
                 }
-                if !isCustomLayoutZStack { stackPlaces[childHandle] = (defaultH, defaultV) }
+                stackPlaces[childHandle] = (defaultH, defaultV)
                 let isLine = !isCustomLayoutZStack && divider(in: childHandle) != nil
                 hCodes.append((childFrame?.maxWidth == .infinity || fillContainerH || childExpandsH || isLine) ? 0 : defaultH)
                 vCodes.append((childFrame?.maxHeight == .infinity || fillContainerV || childExpandsV || isLine) ? 0 : defaultV)
@@ -2321,7 +2328,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 refreshScaledPicturesRecursively(under: child)
             }
         }
-        if hasFiniteWidthConstraint(atOrAbove: parent) {
+        if hasFiniteWidthConstraint(atOrAbove: parent) || givesLines(parent) {
             refreshConstrainedTextFit(in: parent)
         }
         // Children arriving under a container marked accessibilityHidden(true) inherit hidden state.
@@ -6873,6 +6880,19 @@ public final class GTK4AdwaitaBackend: TepBackend {
         return 0
     }
 
+    /// Whether a text of several lines is in a frame of a fixed height, where it loses lines before anything sticks out.
+    /// Elsewhere it keeps them: GTK's lists and scroll views give a view no more than its least height.
+    private func givesLines(_ text: WidgetHandle) -> Bool {
+        guard liveWidgets[text]?.properties.lineLimit != 1 else { return false }
+        var current: WidgetHandle? = text
+        while let node = current, let desc = liveWidgets[node], desc.properties.fixedSizeVertical != true {
+            if let height = desc.properties.frame?.height, height.isFinite, height > 0 { return true }
+            guard [.text, .vStack, .hStack, .zStack, .group].contains(desc.kind) else { return false }
+            current = parentMap[node]
+        }
+        return false
+    }
+
     private func hasFiniteWidthConstraint(atOrAbove handle: WidgetHandle) -> Bool {
         var current: WidgetHandle? = handle
         while let node = current, let desc = liveWidgets[node] {
@@ -6899,7 +6919,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 guard let childPtr = nativePointers[child] else { continue }
                 let widest = resolvedTextWidthLimit(for: child, props: childDesc.properties)
                 let minScale = childDesc.properties.lineLimit == 1 ? (childDesc.properties.minimumScaleFactor ?? 1) : 1
-                tepui_label_set_fit(childPtr, minScale, Int32(widest.rounded(.down)))
+                tepui_label_set_fit(childPtr, minScale, Int32(widest.rounded(.down)), givesLines(child) ? 1 : 0)
             case .vStack, .hStack, .zStack, .button, .navigationLink, .link, .group, .groupBox:
                 refreshConstrainedTextFit(in: child)
             default:
@@ -7247,6 +7267,19 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
     }
 
+    /// In pixels, or -1 for the usual size, which grows with the window's zoom by itself.
+    private func symbolSize(_ props: WidgetProperties) -> Int32 {
+        let isFixed = props.font?.isFixedSize == true
+        let own = props.font.flatMap { $0.style == nil && (isFixed || $0.pointSize > 16) ? max($0.pointSize, 16) : nil }
+        guard own != nil || props.imageScale != nil else { return -1 }
+        return Int32(((own ?? 16) * (props.imageScale ?? 1) * (isFixed ? 1 : textZoomScale)).rounded())
+    }
+
+    /// Its size in Pango's points, which grow with the desktop's setting for large text.
+    private func pangoSize(of run: TextRun) -> Double {
+        GTK4StyleRenderer.typographicPoints((run.pointSize ?? 0) * (run.isFixedSize == true ? 96 / tepui_canvas_text_resolution() : textZoomScale))
+    }
+
     /// The styles of a text that is edited.
     private func style(_ view: UnsafeMutablePointer<GtkWidget>, with runs: [TextRun]) {
         var start: Int32 = 0
@@ -7259,7 +7292,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             let hasColor = run.foregroundColor != nil || run.link != nil
             let (background, backgroundAlpha) = run.backgroundColor.map { pangoColor($0, role: .background, in: view) } ?? (nil, 1)
             tepui_text_view_add_style(
-                view, start, end, Double(own?.0 ?? 0) / 100, own == nil ? GTK4StyleRenderer.typographicPoints((run.pointSize ?? 0) * textZoomScale) : 0,
+                view, start, end, Double(own?.0 ?? 0) / 100, own == nil ? pangoSize(of: run) : 0,
                 run.weight.map { Int32(GTK4StyleRenderer.cssFontWeight($0)) ?? 0 } ?? Int32(own?.1 ?? 0),
                 run.isItalic.map { $0 ? 1 : 0 } ?? -1, GTK4Fonts.installed(run.fontFamily) ?? (run.isMonospaced == true ? "monospace" : nil), run.isUnderlined == true || run.link != nil ? 1 : 0,
                 run.isStruckThrough == true ? 1 : 0, hasColor ? color : nil, alpha, background, backgroundAlpha, run.tracking ?? 0, run.baselineOffset ?? 0)
@@ -7274,8 +7307,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 let (size, weight) = Self.sizeAndWeight(of: style)
                 if size != 100 { attributes.append("size='\(size)%'") }
                 if run.weight == nil { attributes.append("weight='\(weight)'") }
-            } else if let size = run.pointSize {
-                attributes.append("size='\(points(GTK4StyleRenderer.typographicPoints(size * textZoomScale)))'")
+            } else if run.pointSize != nil {
+                attributes.append("size='\(points(pangoSize(of: run)))'")
             }
             if let weight = run.weight { attributes.append("weight='\(GTK4StyleRenderer.cssFontWeight(weight))'") }
             if let isItalic = run.isItalic { attributes.append("style='\(isItalic ? "italic" : "normal")'") }
@@ -7309,7 +7342,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         for run in runs {
             let end = start + Int32(run.text.utf8.count)
             defer { start = end }
-            let size = run.pointSize.map { $0 * textZoomScale } ?? 0
+            let size = run.pointSize.map { $0 * (run.isFixedSize == true ? 1 : textZoomScale) } ?? 0
             var color: [Double]?
             if let own = run.foregroundColor {
                 let (hex, alpha) = pangoColor(own, role: .foreground, in: ptr)
@@ -7574,7 +7607,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
             }
             let widest = resolvedTextWidthLimit(for: handle, props: props)
-            tepui_label_set_fit(ptr, props.lineLimit == 1 ? props.minimumScaleFactor ?? 1 : 1, Int32(widest.rounded(.down)))
+            tepui_label_set_fit(ptr, props.lineLimit == 1 ? props.minimumScaleFactor ?? 1 : 1, Int32(widest.rounded(.down)), givesLines(handle) ? 1 : 0)
             if props.fixedSizeHorizontal == true || props.fixedSizeVertical == true {
                 tepui_label_set_fixed_size(
                     ptr,
@@ -7970,12 +8003,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             } else {
                 let icon = Self.freedesktopIconName(for: props.systemImage ?? "")
                 tepui_image_set_icon(ptr, icon)
-                let size = props.font.flatMap { $0.style == nil && $0.pointSize > 16 ? $0.pointSize : nil }
-                if size != nil || props.imageScale != nil {
-                    tepui_image_set_pixel_size(ptr, Int32(((size ?? 16) * (props.imageScale ?? 1)).rounded()))
-                } else {
-                    tepui_image_set_pixel_size(ptr, -1)
-                }
+                tepui_image_set_pixel_size(ptr, symbolSize(props))
             }
         case .scrollView:
             if let axes = props.scrollAxes {
@@ -8280,6 +8308,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if descriptor.kind != .text,
            let frame = props.frame,
            (frame.width?.isFinite == true && (frame.width ?? 0) > 0)
+            || (frame.height?.isFinite == true && (frame.height ?? 0) > 0)
             || (frame.maxWidth?.isFinite == true && (frame.maxWidth ?? 0) > 0) {
             refreshConstrainedTextFit(in: handle)
         }
@@ -8737,7 +8766,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     cr, Int32(mesh.columns), Int32(mesh.rows), Int32(mesh.cornersInRow), Int32(mesh.cornersInColumn), mesh.corners,
                     mixes.map { Int32($0.from) }, mixes.map(\.part), colors.flatMap { [$0.0, $0.1, $0.2, $0.3] }
                 )
-            case .drawText(let text, let pt, let color, let fontSize, let anchor, let isBold):
+            case .drawText(let text, let pt, let color, let fontSize, let anchor, let isBold, _):
                 let label = CanvasText(runs: [.init(text: text, size: fontSize, weight: isBold == true ? 600 : 400, color: color)])
                 draw(label, at: pt, anchor: anchor ?? LayoutPoint(x: 0, y: 0), cr: cr, widget: widgetPtr)
             case .styledText(let text, let pt, let anchor):

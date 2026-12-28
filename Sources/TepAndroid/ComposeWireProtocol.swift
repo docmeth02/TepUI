@@ -38,6 +38,8 @@ public struct WireTextRun: Codable, Equatable, Sendable {
     public let text: String
     public let fontTextStyle: String?
     public let fontSize: Double?
+    /// True if that stays when the person sets up larger text.
+    public let fontSizeIsFixed: Bool?
     public let fontWeight: String?
     public let isItalic: Bool?
     public let isMonospaced: Bool?
@@ -61,6 +63,7 @@ public struct WireTextRun: Codable, Equatable, Sendable {
         imageHeight = run.imageSize?.height
         text = run.text
         fontTextStyle = run.textStyle?.rawValue
+        fontSizeIsFixed = run.isFixedSize
         fontSize = run.pointSize
         fontWeight = run.weight?.rawValue
         isItalic = run.isItalic
@@ -199,6 +202,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let scrollAlignmentX: Double?
     public let scrollAlignmentY: Double?
     public let fontSize: Double?
+    /// True if that stays when the person sets up larger text.
+    public let fontSizeIsFixed: Bool?
     public let fontTextStyle: String?
     public let fontWeight: String?
     public let isMonospaced: Bool?
@@ -228,6 +233,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let opacity: Double?
     public let isDisabled: Bool?
     public let isFocused: Bool?
+    public let takesFocusOnClick: Bool?
     public let tracksPresses: Bool?
     public let isSelected: Bool?
     public let accessibilityLabel: String?
@@ -501,6 +507,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         } else {
             self.scrollAxes = nil
         }
+        self.fontSizeIsFixed = p.font?.isFixedSize == true ? true : nil
         self.fontSize = p.font?.pointSize
         self.fontTextStyle = p.font?.style?.rawValue
         self.fontWeight = p.font?.fontWeight.rawValue
@@ -532,6 +539,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.opacity = p.opacity
         self.isDisabled = p.isDisabled
         self.isFocused = p.isFocused
+        self.takesFocusOnClick = p.takesFocusOnClick
         self.tracksPresses = p.tracksPresses
         self.isSelected = p.isSelected
         self.accessibilityLabel = p.accessibilityLabel

@@ -42,6 +42,7 @@ public sealed partial class TepWinUIRenderer
     {
         block.IsTextSelectionEnabled = node.IsTextSelectable;
         SetOptional(block, RichTextBlock.FontSizeProperty, node.FontSize);
+        SetOptional(block, RichTextBlock.IsTextScaleFactorEnabledProperty, node.IsFontSizeFixed ? false : null);
         SetOptional(block, RichTextBlock.FontFamilyProperty, node.FluentFontFamily is string family ? new FontFamily(family) : null);
         SetOptional(block, Typography.NumeralAlignmentProperty, node.IsMonospacedDigit ? FontNumeralAlignment.Tabular : null);
         SetOptional(block, RichTextBlock.FontWeightProperty, node.FluentFontWeight is string weight ? ParseFontWeight(weight) : null);
@@ -146,7 +147,11 @@ public sealed partial class TepWinUIRenderer
     private static Run StyledRun(TepWinUITextRun run, double blockFontSize)
     {
         var part = new Run { Text = run.Text };
-        if (run.FontSize is double size) part.FontSize = size;
+        if (run.FontSize is double size)
+        {
+            part.FontSize = size;
+            part.IsTextScaleFactorEnabled = !run.IsFontSizeFixed;
+        }
         if (run.FluentFontWeight is { } weight) part.FontWeight = ParseFontWeight(weight);
         if (run.IsItalic is bool italic) part.FontStyle = italic ? FontStyle.Italic : FontStyle.Normal;
         var usual = run.IsMonospaced ? "Cascadia Mono" : "Segoe UI Variable";

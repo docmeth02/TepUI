@@ -39,6 +39,15 @@ extension ViewNode {
         return nil
     }
 
+    /// The first `ScrollView` at or below this node, if anyone follows its phases.
+    var trackedScrollView: ViewNode? {
+        if stateBackings[117] is _ScrollPhases.Observers { return self }
+        for child in presentedChildren ?? children {
+            if let found = child.trackedScrollView { return found }
+        }
+        return nil
+    }
+
     /// What is at the start or end of the first scrolling widget at or below this node.
     func scrollContentHandle(atEnd: Bool) -> WidgetHandle? {
         if let kind = lastDescriptor?.kind, [.scrollView, .list, .form].contains(kind) {

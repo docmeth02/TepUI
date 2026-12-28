@@ -4837,9 +4837,11 @@ static inline void tepui_label_set_line_limit(GtkWidget *w, int limit) {
 // GtkLabel can do neither, so the label measures and draws itself as always, and a layout manager
 // around that limits the width it asks for and scales the text in the label's PangoLayout to the
 // width it got. The label asks for its full-size width, so it can grow back.
+// In a frame of a fixed height it also gives up lines where there is too little room, down to one.
 typedef struct {
     double minimum;
     int widest;
+    gboolean gives_lines;
     double scale;
     PangoAttrList *original;
     PangoAttrList *scaled;
@@ -4860,6 +4862,17 @@ static inline tepui_label_scaling *tepui_label_get_scaling(GtkWidget *w) {
     return w ? (tepui_label_scaling *)g_object_get_data(G_OBJECT(w), "tepui-label-scaling") : NULL;
 }
 
+/// The lines that fit in this height (in Pango's units), with an ellipsis if that isn't all. All of them if negative.
+static inline void tepui_label_cut_to(GtkWidget *w, int height) {
+    PangoLayout *layout = gtk_label_get_layout(GTK_LABEL(w));
+    PangoEllipsizeMode own = gtk_label_get_ellipsize(GTK_LABEL(w));
+    int lines = gtk_label_get_lines(GTK_LABEL(w));
+    // Pango counts a limit of lines as a negative height.
+    gboolean cut = height >= 0;
+    pango_layout_set_height(layout, cut ? height : own != PANGO_ELLIPSIZE_NONE && lines > 0 ? -lines : -1);
+    pango_layout_set_ellipsize(layout, cut && own == PANGO_ELLIPSIZE_NONE ? PANGO_ELLIPSIZE_END : own);
+}
+
 static inline void tepui_label_scaling_measure(
     GtkWidget *w, GtkOrientation orientation, int for_size, int *minimum, int *natural, int *minimum_baseline, int *natural_baseline
 ) {
@@ -4867,6 +4880,8 @@ static inline void tepui_label_scaling_measure(
     PangoLayout *layout = gtk_label_get_layout(GTK_LABEL(w));
     gboolean is_scaled = s && s->scaled && pango_layout_get_attributes(layout) == s->scaled;
     if (is_scaled) pango_layout_set_attributes(layout, s->original);
+    int cut_to = pango_layout_get_height(layout);
+    if (s && s->gives_lines) tepui_label_cut_to(w, -1);
     int widest = s ? s->widest : 0;
     // Its height at the width it will have, not on one endless line.
     if (widest > 0 && orientation == GTK_ORIENTATION_VERTICAL && (for_size < 0 || for_size > widest)) {
@@ -4878,6 +4893,14 @@ static inline void tepui_label_scaling_measure(
     if (widest > 0 && orientation == GTK_ORIENTATION_HORIZONTAL && *natural > widest) {
         *natural = *minimum > widest ? *minimum : widest;
     }
+    if (s && s->gives_lines) {
+        if (orientation == GTK_ORIENTATION_VERTICAL) {
+            PangoRectangle line;
+            pango_layout_line_get_pixel_extents(pango_layout_get_line_readonly(gtk_label_get_layout(GTK_LABEL(w)), 0), NULL, &line);
+            *minimum = MIN(*minimum, line.height);
+        }
+        tepui_label_cut_to(w, cut_to);
+    }
     if (is_scaled) pango_layout_set_attributes(gtk_label_get_layout(GTK_LABEL(w)), s->scaled);
 }
 
@@ -4888,6 +4911,12 @@ static inline GtkSizeRequestMode tepui_label_scaling_mode(GtkWidget *w) {
 static inline void tepui_label_scaling_allocate(GtkWidget *w, int width, int height, int baseline) {
     GTK_WIDGET_GET_CLASS(w)->size_allocate(w, width, height, baseline);
     tepui_label_scaling *s = tepui_label_get_scaling(w);
+    if (s && s->gives_lines) {
+        int full = 0;
+        tepui_label_cut_to(w, -1);
+        pango_layout_get_pixel_size(gtk_label_get_layout(GTK_LABEL(w)), NULL, &full);
+        if (full > height) tepui_label_cut_to(w, height * PANGO_SCALE);
+    }
     if (!s || s->minimum >= 1) return;
     PangoLayout *layout = gtk_label_get_layout(GTK_LABEL(w));
     PangoAttrList *current = pango_layout_get_attributes(layout);
@@ -4924,7 +4953,7 @@ static inline void tepui_label_scaling_allocate(GtkWidget *w, int width, int hei
 }
 
 /// `minimum` 1 does not scale, `widest` 0 does not limit the width.
-static inline void tepui_label_set_fit(GtkWidget *w, double minimum, int widest) {
+static inline void tepui_label_set_fit(GtkWidget *w, double minimum, int widest, gboolean gives_lines) {
     if (!w || !GTK_IS_LABEL(w)) return;
     tepui_label_scaling *s = tepui_label_get_scaling(w);
     if (minimum <= 0 || minimum > 1) minimum = 1;
@@ -4932,7 +4961,8 @@ static inline void tepui_label_set_fit(GtkWidget *w, double minimum, int widest)
         pango_layout_set_attributes(gtk_label_get_layout(GTK_LABEL(w)), s->original);
         tepui_label_scaling_clear(s);
     }
-    if (minimum == 1 && widest <= 0) {
+    if (s && s->gives_lines && !gives_lines) tepui_label_cut_to(w, -1);
+    if (minimum == 1 && widest <= 0 && !gives_lines) {
         if (!s) return;
         gtk_widget_set_layout_manager(w, NULL);
         g_object_set_data(G_OBJECT(w), "tepui-label-scaling", NULL);
@@ -4940,12 +4970,14 @@ static inline void tepui_label_set_fit(GtkWidget *w, double minimum, int widest)
         s = g_new0(tepui_label_scaling, 1);
         s->minimum = minimum;
         s->widest = widest;
+        s->gives_lines = gives_lines;
         s->scale = 1;
         g_object_set_data_full(G_OBJECT(w), "tepui-label-scaling", s, tepui_label_scaling_free);
         gtk_widget_set_layout_manager(w, gtk_custom_layout_new(tepui_label_scaling_mode, tepui_label_scaling_measure, tepui_label_scaling_allocate));
-    } else if (s->minimum != minimum || s->widest != widest) {
+    } else if (s->minimum != minimum || s->widest != widest || s->gives_lines != gives_lines) {
         s->minimum = minimum;
         s->widest = widest;
+        s->gives_lines = gives_lines;
         gtk_widget_queue_resize(w);
     }
 }

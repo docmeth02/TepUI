@@ -53,7 +53,7 @@ struct GTK4LiveBackendTests {
         let css = GTK4StyleRenderer.cssRules(for: props, handle: handle)
 
         #expect(css.hasPrefix(".tepui-w-42 { "))
-        #expect(css.contains("font-size: 21pt;"))
+        #expect(css.contains("font-size: 28px;"))
         #expect(css.contains("font-weight: 600;"))
         #expect(css.contains("font-family: monospace;"))
         #expect(css.contains("color: rgba("))
@@ -4564,7 +4564,7 @@ struct GTK4LiveBackendTests {
 
         #expect(backend.textZoomScale == 1.0)
         #expect(GTK4AdwaitaBackend.textZoomCSS(scale: 1.0).isEmpty)
-        #expect(GTK4AdwaitaBackend.textZoomCSS(scale: 1.3) == "window, dialog, popover { font-size: 130%; }")
+        #expect(GTK4AdwaitaBackend.textZoomCSS(scale: 1.3) == "window, dialog, popover { font-size: 130%; -gtk-icon-size: 21px; }")
 
         var observed: [(Double, DynamicTypeSize)] = []
         backend.onTextZoomChanged = { scale, dt in
@@ -4583,9 +4583,11 @@ struct GTK4LiveBackendTests {
         #expect(observed.last?.1 == .xxLarge)
 
         var fontProps = WidgetProperties()
-        fontProps.font = .system(size: 15, weight: .medium)
+        fontProps.font = .custom("Inter", size: 15)
         let scaledCSS = GTK4StyleRenderer.cssRules(for: fontProps, handle: WidgetHandle(rawValue: 1), kind: .text, textZoomScale: backend.textZoomScale)
         #expect(scaledCSS.contains("font-size: 13.5pt;"))
+        fontProps.font = .system(size: 15)
+        #expect(GTK4StyleRenderer.cssRules(for: fontProps, handle: WidgetHandle(rawValue: 1), kind: .text, textZoomScale: 1.2).contains("font-size: 15px;"))
 
         // Ctrl+- zooms out; Ctrl+0 resets to 1.0 (.large).
         #expect(backend.handleWindowZoomKeyPress(keyval: 0x002d, state: 0x4) == true)
@@ -7050,6 +7052,40 @@ struct GTK4LiveBackendTests {
             let count = seen.count
             await settle()
             #expect(seen.count == count, "nothing moved")
+        }
+    }
+
+    @Test("A scrollTo isn't taken for a person who scrolls")
+    func scrollPhases() async throws {
+        final class Seen { var phases: [ScrollPhase] = []; var proxy: ScrollViewProxy? }
+        let seen = Seen()
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(ScrollViewReader { proxy in
+            let _ = seen.proxy = proxy
+            ScrollView { VStack(spacing: 0) { ForEach(0..<100) { row in Color.red.frame(height: 20).id(row) } } }
+                .onScrollPhaseChange { _, new in seen.phases.append(new) }
+        })
+        let scroller = try #require(backend.liveWidgets.first { $0.value.kind == .scrollView }?.key)
+        await backend.withLiveTestWindow(width: 300, height: 200) {
+            @MainActor func settle() async {
+                for _ in 0..<30 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+            }
+            await settle()
+            seen.proxy?.scrollTo(50, anchor: .top)
+            await settle()
+            #expect(backend.liveScrollOffset(for: scroller) == 1000 && seen.phases.isEmpty, "\(seen.phases)")
+            withAnimation { seen.proxy?.scrollTo(20, anchor: .top) }
+            await settle()
+            #expect(backend.liveScrollOffset(for: scroller) == 400 && seen.phases == [.animating, .idle], "\(seen.phases)")
+            backend.scrollLive(scroller, to: 150)
+            await settle()
+            #expect(seen.phases == [.animating, .idle, .interacting, .idle], "\(seen.phases)")
         }
     }
 

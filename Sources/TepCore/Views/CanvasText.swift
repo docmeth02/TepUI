@@ -5,6 +5,8 @@ public struct CanvasText: Equatable, Hashable, Sendable, Codable {
     public struct Run: Equatable, Hashable, Sendable, Codable {
         public var text: String
         public var size: Double
+        /// True if that stays when the person sets up larger text.
+        public var fixed: Bool?
         /// As in CSS, from 100 to 900.
         public var weight: Int
         public var isItalic: Bool?
@@ -161,6 +163,7 @@ extension CanvasText {
             let filled = piece.style.filled(from: style)
             let font = filled.isSecondaryScale == true ? (filled.font ?? Font.body.pointSize(14)).secondaryScale : filled.font
             var canvas = Run(text: run.text, size: font.map(size) ?? 14, weight: run.weight?.cssValue ?? 400, color: own)
+            canvas.fixed = font?.isFixedSize == true ? true : nil
             (canvas.isItalic, canvas.isMonospaced, canvas.background) = (run.isItalic, run.isMonospaced, background)
             (canvas.isSerif, canvas.fontWidth) = (run.isSerif, run.fontWidth.map { Double($0.value) })
             (canvas.isUnderlined, canvas.isStruckThrough) = (run.isUnderlined, run.isStruckThrough)

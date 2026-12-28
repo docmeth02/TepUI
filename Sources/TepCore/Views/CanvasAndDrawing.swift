@@ -544,7 +544,8 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
 public enum CanvasDrawCommand: Equatable, Hashable, Sendable, Codable {
     case fill(path: [Path.Command], color: ColorValue)
     case stroke(path: [Path.Command], color: ColorValue, lineWidth: Double, dash: [Double], ends: StrokeEnds? = nil)
-    case drawText(text: String, at: LayoutPoint, color: ColorValue, fontSize: Double, anchor: LayoutPoint? = nil, isBold: Bool? = nil)
+    /// `fixed` is true if the size stays when the person sets up larger text.
+    case drawText(text: String, at: LayoutPoint, color: ColorValue, fontSize: Double, anchor: LayoutPoint? = nil, isBold: Bool? = nil, fixed: Bool? = nil)
     case clip(rect: LayoutRect)
     case save
     case restore
@@ -1053,7 +1054,8 @@ public struct GraphicsContext: Sendable {
         guard let run = text.runs.first else { return }
         emit([.drawText(
             text: text.string, at: point, color: run.color, fontSize: run.size,
-            anchor: anchor.x == 0 && anchor.y == 0 ? nil : LayoutPoint(x: anchor.x, y: anchor.y), isBold: run.weight >= 600 ? true : nil
+            anchor: anchor.x == 0 && anchor.y == 0 ? nil : LayoutPoint(x: anchor.x, y: anchor.y), isBold: run.weight >= 600 ? true : nil,
+            fixed: run.fixed
         )])
     }
 

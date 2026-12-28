@@ -97,6 +97,9 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_layoutplace_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_fitsheight_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_tightstack_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_fitsbuttons_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -300,6 +303,7 @@ public static class Scenarios
         ["nativepage"] = new Scenario("nativepage", tepui_demo_create_winui_nativepage_session, CheckNativePageAsync),
         ["form"] = new Scenario("form", tepui_demo_create_winui_form_session, CheckFormAsync),
         ["fitsbuttons"] = new Scenario("fitsbuttons", tepui_demo_create_winui_fitsbuttons_session, CheckFitsButtonsAsync),
+        ["tightstack"] = new Scenario("tightstack", tepui_demo_create_winui_tightstack_session, CheckTightStackAsync),
         ["fitsheight"] = new Scenario("fitsheight", tepui_demo_create_winui_fitsheight_session, CheckFitsHeightAsync),
         ["layoutlabels"] = new Scenario("layoutlabels", tepui_demo_create_winui_layoutlabels_session, CheckLayoutLabelsAsync),
         ["layoutplace"] = new Scenario("layoutplace", tepui_demo_create_winui_layoutplace_session, CheckLayoutPlaceAsync),
@@ -634,6 +638,23 @@ public static class Scenarios
         var last = ctx.BoundsOf((NavigationViewItem)nav.MenuItems[^1]);
         ctx.Expect(IsShown(footer[0]) && ctx.BoundsOf(footer[0]).Top > last.Bottom, "split.sidebar-footer: Settings should sit below the rows");
         ctx.Expect(ctx.BoundsOf(footer[3]).Bottom > nav.ActualHeight - 60, "split.sidebar-footer: the footer should be at the bottom of the pane");
+
+        // a11y.sidebar-width: a pane whose width the app didn't give has room for larger titles, within a third of the window.
+        try
+        {
+            foreach (var (scale, width) in new[] { (1, 240), (2.25, Math.Max(240, Math.Min(465, nav.ActualWidth / 3))), (1, 240) })
+            {
+                TepWinUIApplication.ReadTextScale = () => scale;
+                TepWinUIApplication.SyncAccessibility();
+                await Task.Delay(300);
+                ctx.Expect(Math.Abs(nav.OpenPaneLength - width) < 0.5, $"a11y.sidebar-width: at a text size of {scale} the pane should be {width:0} wide, not {nav.OpenPaneLength:0}");
+            }
+        }
+        finally
+        {
+            TepWinUIApplication.ReadTextScale = TepWinUIApplication.ReadSystemTextScale;
+            TepWinUIApplication.SyncAccessibility();
+        }
 
         var passes = ctx.Renderer!.RowPasses;
         await ctx.SelectNavigationItemAsync("Settings");
@@ -1546,6 +1567,7 @@ public static class Scenarios
             TepWinUIApplication.ReadTextScale = TepWinUIApplication.ReadSystemTextScale;
             TepWinUIApplication.SyncAccessibility();
         }
+        await CheckTextSizesAsync(ctx);
 
         // a11y.value: the value is exposed with the element and follows state.
         ctx.Expect(Peer(ctx.TextBlockWith("Volume"))?.GetItemStatus() == "50 percent",
@@ -3744,6 +3766,78 @@ public static class Scenarios
     }
 
     /// <summary>
+    /// TepTightStackDemoView: a stack that is too low never cuts a line of text or a button; a text of several lines gives
+    /// way first, and a row still shortens its texts (docs/conformance/layout.md).
+    /// </summary>
+    private static async Task CheckTightStackAsync(HarnessContext ctx)
+    {
+        await Task.Delay(500);
+        const string rule = "layout.stack-lines";
+        double Height(string text) => ctx.TextBlockWith(text) is { } block ? LayoutInformation.GetLayoutSlot(block).Height : 0;
+        Button? ButtonWith(string text)
+        {
+            DependencyObject? at = ctx.TextBlockWith(text);
+            while (at is not null and not Button) at = VisualTreeHelper.GetParent(at);
+            return at as Button;
+        }
+        var line = ctx.TextBlockWith("Whole line")?.DesiredSize.Height ?? 0; // its row gives it the height of the button
+        var button = ButtonWith("Whole button")?.ActualHeight ?? 0;
+        ctx.Expect(line > 10 && button > 34, $"{rule}: there should be a whole line, and a button higher than Windows' smallest, to compare with ({line:0.#}, {button:0.#})");
+        foreach (var text in new[] { "First line", "Nested line", "Last line", "Above a spacer", "Between", "Below a spacer", "At the top", "In the middle", "Past the end" })
+            ctx.Expect(Height(text) >= line - 0.5, $"{rule}: '{text}' should keep the height of a line ({Height(text):0.#} of {line:0.#})");
+        foreach (var text in new[] { "Tight button", "Nested button" })
+        {
+            var tight = ButtonWith(text);
+            // WinUI rounds the same button to 41 or 42 pixels, by where it stands.
+            ctx.Expect(tight?.ActualHeight >= button - 1.5, $"{rule}: '{text}' should be as high as a button ({tight?.ActualHeight:0.#} of {button:0.#})");
+        }
+        var order = new[] { "First line", "Tight button", "Nested button", "Nested line" }.Select(t => ctx.TextBlockWith(t)).OfType<TextBlock>().Select(ctx.BoundsOf).ToList();
+        ctx.Expect(order.Count == 4 && order.Zip(order.Skip(1)).All(p => p.First.Bottom <= p.Second.Top + 0.5), $"{rule}: nothing in the low stack should lie over the next ({string.Join(" / ", order)})");
+        if (ctx.Find<TextBlock>(t => t.Text.StartsWith("Many lines", StringComparison.Ordinal)) is { } many && ctx.TextBlockWith("Last line") is { } last)
+        {
+            var (above, below) = (ctx.BoundsOf(many), ctx.BoundsOf(last));
+            ctx.Expect(LayoutInformation.GetLayoutSlot(many).Height is var kept && kept >= line - 0.5 && kept + 4 + line <= 70.5, $"{rule}: the text of several lines should give way, to no less than one ({kept:0.#})");
+            ctx.Expect(above.Top <= below.Top, $"{rule}: the last line should stay below it ({above}, {below})");
+        }
+        else ctx.Expect(false, $"{rule}: the text of several lines and the last line should be there");
+        if (ctx.TextBlockWith("A label too long for its row") is { } label && ctx.TextBlockWith("End") is { } end)
+            ctx.Expect(label.ActualWidth < 80 && ctx.BoundsOf(end).Right - ctx.BoundsOf(label).Left <= 100.5, $"{rule}: a row should still shorten its text ({ctx.BoundsOf(label)}, {ctx.BoundsOf(end)})");
+        else ctx.Expect(false, $"{rule}: the row should be there");
+        // The frame's alignment places what is too high for it: past both ends in the middle, past the end at the top.
+        void Reaches(string first, string last, double frame, double position)
+        {
+            DependencyObject? at = ctx.TextBlockWith(first);
+            while (at is not null && !(at is TepStackLayoutPanel { Orientation: Orientation.Vertical } && ((FrameworkElement)at).Height == frame)) at = VisualTreeHelper.GetParent(at);
+            if (at is not FrameworkElement stack || ctx.TextBlockWith(last) is not { } end)
+            {
+                ctx.Expect(false, $"{rule}: '{first}' and '{last}' should be in a stack {frame} high");
+                return;
+            }
+            var (box, top, bottom) = (ctx.BoundsOf(stack), ctx.BoundsOf(ctx.TextBlockWith(first)!).Top, ctx.BoundsOf(end).Bottom);
+            var (above, below) = (box.Top - top, bottom - box.Top - frame);
+            ctx.Expect(above + below > 5 && Math.Abs(above - (above + below) * position) < 1.5, $"{rule}: from '{first}' to '{last}', {position:P0} of what is too much should be above the frame ({above:0.#} above, {below:0.#} below)");
+        }
+        Reaches("First line", "Nested line", 70, 0.5);
+        Reaches("Above a spacer", "Below a spacer", 40, 0.5);
+        Reaches("At the top", "Past the end", 40, 0);
+        if (ctx.Find<FrameworkElement>(e => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(e) == "A color of 40") is { } color &&
+            ctx.Find<TextBlock>(t => t.Text.StartsWith("Beside a view", StringComparison.Ordinal)) is { } beside)
+        {
+            var (fixedOne, text) = (ctx.BoundsOf(color), ctx.BoundsOf(beside));
+            ctx.Expect(Math.Abs(fixedOne.Height - 40) < 1 && text.Top >= fixedOne.Bottom - 0.5, $"{rule}: a view with a height of its own keeps it ({fixedOne}, then {text})");
+        }
+        else ctx.Expect(false, $"{rule}: the color and the text below it should be there");
+        // What reaches past the frame is there to see and click, not cut off.
+        foreach (var text in new[] { "First line", "Nested line", "Above a spacer", "Below a spacer", "Past the end" })
+        {
+            if (ctx.TextBlockWith(text) is not { } past) continue; // told above
+            var center = past.TransformToVisual(null).TransformPoint(new(past.ActualWidth / 2, past.ActualHeight / 2));
+            ctx.Expect(VisualTreeHelper.FindElementsInHostCoordinates(center, past.XamlRoot.Content).Contains(past), $"{rule}: '{text}' is past the frame of its stack and should not be cut off");
+        }
+        await ctx.CaptureAsync("tightstack");
+    }
+
+    /// <summary>
     /// TepFitsHeightDemoView: a ViewThatFits chooses by the height it is offered, not by the window's, also when that height
     /// changes (docs/conformance/layout.md).
     /// </summary>
@@ -5012,6 +5106,90 @@ public static class Scenarios
         await CheckSelectedTabInSightAsync(ctx);
     }
 
+    /// <summary>
+    /// What follows the person's size of text and what doesn't. Windows enlarges the text itself, so how large it is shown
+    /// is compared only where that size is set up; the widths that TepWinUI grows are checked anywhere.
+    /// </summary>
+    private static async Task CheckTextSizesAsync(HarnessContext ctx)
+    {
+        var store = new TepWinUIStore();
+        var window = new TepWinUIWindow("Text sizes", store, new SentMessages());
+        var scale = ctx.Root.XamlRoot.RasterizationScale;
+        window.AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(1000 * scale), (int)(600 * scale)));
+        store.ApplyMutationBatchJson("""
+            { "abiVersion": 1, "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "vstack", "windowTabs": { "canAdd": false, "canMove": false, "selected": "a",
+                    "tabs": [ { "key": "a", "title": "Document 1", "isClosable": true }, { "key": "b", "title": "Two", "isClosable": true } ] } } },
+                { "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Grows", "fontSize": 20 } },
+                { "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Fixed", "fontSize": 20, "fontSizeIsFixed": true } },
+                { "op": "create", "handle": 4, "widget": { "kind": "text", "text": "AB", "fontSize": 20, "textRuns": [
+                    { "text": "A", "fontSize": 20 }, { "text": "B", "fontSize": 20, "fontSizeIsFixed": true } ] } },
+                { "op": "create", "handle": 5, "widget": { "kind": "image", "fluentGlyph": "\uE8B7", "fontSize": 20 } },
+                { "op": "create", "handle": 6, "widget": { "kind": "image", "fluentGlyph": "\uE8B7", "fontSize": 20, "fontSizeIsFixed": true } },
+                { "op": "create", "handle": 7, "widget": { "kind": "text", "text": "Badged", "badgeText": "132" } },
+                { "op": "create", "handle": 9, "widget": { "kind": "button", "title": "Folder", "fluentGlyph": "\uE8B7", "fontSize": 20 } },
+                { "op": "create", "handle": 8, "widget": { "kind": "canvas", "width": 200, "height": 100, "canvasColors": ["#FFFF0000", "#FFFF0000", "#FFFF0000", "#FFFF0000"],
+                    "canvasCommands": [
+                        { "drawText": { "text": "label", "at": { "x": 50, "y": 20 }, "fontSize": 20 } },
+                        { "drawText": { "text": "fixed label", "at": { "x": 150, "y": 20 }, "fontSize": 20, "fixed": true } },
+                        { "styledText": { "_0": { "runs": [ { "text": "part", "size": 20 }, { "text": "fixed part", "size": 20, "fixed": true } ] }, "at": { "x": 100, "y": 70 }, "anchor": { "x": 0.5, "y": 0.5 } } } ] } },
+                { "op": "setChildren", "handle": 1, "children": [2, 3, 4, 5, 6, 7, 8, 9] },
+                { "op": "setRoot", "handle": 1 }] }
+            """);
+        window.Activate();
+        await Task.Delay(900);
+        DependencyObject top = window.Content;
+        while (VisualTreeHelper.GetParent(top) is { } above) top = above;
+        T Element<T>(ulong handle) where T : class => window.Renderer.TryGetElement(handle, out var element) && element is T found ? found : throw new InvalidOperationException($"no {typeof(T).Name} for {handle}");
+        var isLarge = TepWinUIApplication.ReadSystemTextScale() >= 1.5;
+        void Compare(string what, double grows, double stays) =>
+            ctx.Expect(isLarge ? grows > stays * 1.2 : Math.Abs(grows - stays) < 0.1, $"a11y.fixed-size: {what}: {grows:0.0} beside {stays:0.0} of a fixed size (large: {isLarge})");
+        try
+        {
+            var (growing, still) = (Element<TextBlock>(2), Element<TextBlock>(3));
+            ctx.Expect(growing.IsTextScaleFactorEnabled && !still.IsTextScaleFactorEnabled, "a11y.fixed-size: only a size of the app's own should stay");
+            Compare("a text", growing.ActualHeight, still.ActualHeight);
+            var runs = Element<TextBlock>(4).Inlines.OfType<Microsoft.UI.Xaml.Documents.Run>().Select(run => run.IsTextScaleFactorEnabled);
+            ctx.Expect(runs.SequenceEqual(new[] { true, false }), "a11y.fixed-size: each part of a text should be as its own font says");
+            var (symbol, stillSymbol) = (Element<FontIcon>(5), Element<FontIcon>(6));
+            var labelSymbol = VisualTreeDump.Walk(Element<Button>(9)).OfType<FontIcon>().First();
+            var drawn = VisualTreeDump.Walk(top).OfType<TextBlock>().ToList();
+            var parts = drawn.SelectMany(t => t.Inlines.OfType<Microsoft.UI.Xaml.Documents.Run>()).ToList();
+            ctx.Expect(drawn.Any(t => t.Text == "label" && t.IsTextScaleFactorEnabled) && drawn.Any(t => t.Text == "fixed label" && !t.IsTextScaleFactorEnabled),
+                "a11y.fixed-size: a drawn label should be as its own font says");
+            ctx.Expect(parts.Any(p => p.Text == "part" && p.IsTextScaleFactorEnabled) && parts.Any(p => p.Text == "fixed part" && !p.IsTextScaleFactorEnabled),
+                "a11y.fixed-size: each part of a drawn text should be as its own font says");
+            double Drawn(string mark) { using var text = System.Text.Json.JsonDocument.Parse($$"""{ "runs": [ { "text": "Drawn", "size": 20{{mark}} } ] }"""); return TepCanvasText.LayoutOf(TepCanvasText.Block(text.RootElement)).Height; }
+            Compare("a drawn text", Drawn(""), Drawn(""", "fixed": true"""));
+
+            var badge = VisualTreeDump.Walk(top).OfType<InfoBadge>().First();
+            var number = VisualTreeDump.Walk(badge).OfType<TextBlock>().First(t => t.Text == "132");
+            ctx.Expect(number.DesiredSize.Height <= badge.ActualHeight && !number.IsTextScaleFactorEnabled,
+                $"a11y.badge: the number should be whole inside its badge ({number.DesiredSize.Height:0.0} in {badge.ActualHeight:0.0})");
+
+            var tab = (TabViewItem)VisualTreeDump.Walk(top).OfType<TabView>().First().TabItems[0];
+            var tabs = new List<double>();
+            var symbols = new List<double>();
+            foreach (var size in new[] { 1, 2.25, 1 })
+            {
+                TepWinUIApplication.ReadTextScale = () => size;
+                TepWinUIApplication.SyncAccessibility();
+                await Task.Delay(300);
+                tabs.Add((double)Application.Current.Resources["TabViewItemMinWidth"]);
+                symbols.AddRange([Math.Round(symbol.FontSize, 1), Math.Round(labelSymbol.FontSize, 1), stillSymbol.FontSize]);
+            }
+            ctx.Expect(symbols.SequenceEqual(new[] { 20, 20, 20, 32.3, 32.3, 20, 20, 20, 20 }),
+                $"a11y.fixed-size: a symbol and a button's should be as large as text is shown, and one of a fixed size should stay ({string.Join(", ", symbols)})");
+            ctx.Expect(tabs.SequenceEqual(new[] { 100, 162.5, 100 }), $"a11y.tab-width: a tab's least width should have room for a larger title, and be WinUI's own otherwise ({string.Join(", ", tabs)})");
+        }
+        finally
+        {
+            TepWinUIApplication.ReadTextScale = TepWinUIApplication.ReadSystemTextScale;
+            TepWinUIApplication.SyncAccessibility();
+            window.Close();
+        }
+    }
+
     /// <summary>With more tabs than fit, the selected one stays in sight when the window gets narrower.</summary>
     private static async Task CheckSelectedTabInSightAsync(HarnessContext ctx)
     {
@@ -5917,6 +6095,15 @@ public static class Scenarios
         await Task.Delay(300);
         ctx.Expect(ctx.TextBlockWith("Count 1") is not null, "geometry.position.placed: the button should have counted");
         AllPlaced("once the button changed");
+        IsCentered("at first", "growing button", Named("grower"), 150, 30);
+        for (var step = 0; step < 2; step++)
+        {
+            await ctx.InvokeButtonAsync($"G{step}");
+            await Task.Delay(400);
+            ctx.Expect(ctx.TextBlockWith($"G{step + 1}") is not null, $"geometry.position.placed: the growing button should have got to step {step + 1}");
+            IsCentered(step == 0 ? "once it grew" : "once it had no fixed size", "growing button", Named("grower"), 150, 30);
+        }
+        AllPlaced("once the button beside them grew");
 
         ctx.Expect(ctx.TextBlockWith("Scrolled 0") is not null, "geometry.position.scroll: nothing is scrolled at first");
         ctx.Find<ScrollViewer>(v => v.ScrollableHeight > 100)?.ChangeView(null, 120, null, true);
