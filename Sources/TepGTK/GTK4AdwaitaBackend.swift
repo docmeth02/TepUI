@@ -8025,6 +8025,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
             let clampFillsH = isGeometryClamp && !isLayoutSlot && finiteW <= 0 && frame.maxWidth != nil && props.fixedSizeHorizontal != true
             let inheritH = clampFillsH || (finiteW <= 0 && props.fixedSizeHorizontal != true && isTransparentWrapper && expandsHorizontally(handle))
             let inheritV = finiteH <= 0 && props.fixedSizeVertical != true && (isTransparentWrapper || descriptor.kind == .vStack) && expandsVertically(handle)
+            // Something that takes all the room does so beyond a smallest size as well.
+            let growsH = frame.minWidth != nil && frame.width == nil && frame.maxWidth == nil && expandsHorizontally(handle)
+            let growsV = frame.minHeight != nil && frame.height == nil && frame.maxHeight == nil && props.fixedSizeVertical != true && expandsVertically(handle)
             if isGeometryClamp {
                 let clampW: Int32 = if let w = frame.width, w.isFinite, w > 0 {
                     Int32(w.rounded())
@@ -8039,10 +8042,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     tepui_clip_box_set_ignores_child_min(innerBox, props.ignoresChildMinSize == true ? 1 : 0)
                 }
             }
-            if expandH || inheritH {
+            if expandH || inheritH || growsH {
                 gtk_widget_set_hexpand(ptr, 1)
             }
-            if expandV || inheritV {
+            if expandV || inheritV || growsV {
                 gtk_widget_set_vexpand(ptr, 1)
             }
             if (frame.width != nil || maxWidth > 0) && !expandH {
@@ -8071,7 +8074,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             // Expanded axes (and naturally horizontally-filling controls when only height is constrained)
             // must use GTK_ALIGN_FILL (0) so the widget stretches across the free space.
             let place = stackPlaces[handle]
-            let hCode: Int32 = if expandH || inheritH || (finiteW <= 0 && shouldFillHorizontallyInVStack(handle)) {
+            let hCode: Int32 = if expandH || inheritH || growsH || (finiteW <= 0 && shouldFillHorizontallyInVStack(handle)) {
                 0
             } else if let place, place.horizontal >= 0 {
                 place.horizontal
@@ -8084,7 +8087,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 case .trailing, .listRowSeparatorTrailing: 3
                 }
             }
-            let vCode: Int32 = if expandV || inheritV || (finiteH <= 0 && maxHeight <= 0 && (descriptor.kind == .scrollView || descriptor.kind == .list || descriptor.kind == .table || descriptor.kind == .textEditor || fillsItsRoom(descriptor.kind))) {
+            let vCode: Int32 = if expandV || inheritV || growsV || (finiteH <= 0 && maxHeight <= 0 && (descriptor.kind == .scrollView || descriptor.kind == .list || descriptor.kind == .table || descriptor.kind == .textEditor || fillsItsRoom(descriptor.kind))) {
                 0
             } else if let place, place.vertical >= 0 {
                 place.vertical

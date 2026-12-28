@@ -83,13 +83,14 @@ extension GTK4LiveBackendTests {
             ("toolbar", AnyView(ScrollView { Text("a").named("in") }.navigationTitle("T").toolbar { Button("A") {} }), false),
             ("search", AnyView(List { Text("a").named("in") }.searchable(text: .constant("")).navigationTitle("T")), false),
             ("canvas", AnyView(Canvas { context, size in context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(red)) }.named("in")), true),
+            ("smallest", AnyView(List { Text("a") }.frame(minWidth: 100, minHeight: 100).accessibilityIdentifier("in")), true),
             ("grid", AnyView(LazyVGrid(columns: [GridItem(), GridItem()], spacing: 0) { red.frame(height: 40).named("in"); red.frame(height: 40) }), false),
         ]
         for (name, page, isTall) in pages {
             try await show(NavigationStack { page }) { backend, _ in
                 let handle = try #require(backend.liveWidgets.first { $0.value.properties.accessibilityIdentifier == "in" }?.key)
                 let size = backend.liveSize(of: handle)
-                #expect(size.width > (name == "grid" ? 150 : 5) && size.height > (isTall ? 300 : 10), "\(name): \(size)")
+                #expect(size.width > (["grid", "smallest"].contains(name) ? 150 : 5) && size.height > (isTall ? 300 : 10), "\(name): \(size)")
             }
         }
         // The focus is in the list then, but nothing is chosen.
