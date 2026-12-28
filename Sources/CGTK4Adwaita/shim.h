@@ -10329,6 +10329,84 @@ static inline void tepui_app_keep_screen_on(void *app, GtkWidget *window, int ke
         : 0;
 }
 
+static void tepui_on_notification_opened(GSimpleAction *action, GVariant *id, gpointer user_data) {
+    (void)action;
+    tepui_open_uri_closure *c = (tepui_open_uri_closure *)user_data;
+    c->fn(c->ctx, g_variant_get_string(id, NULL));
+}
+
+/// Calls `fn` with the identifier of a notification that is clicked.
+static inline void tepui_app_connect_notifications(void *app, tepui_open_uri_fn fn, void *ctx) {
+    tepui_open_uri_closure *c = (tepui_open_uri_closure *)malloc(sizeof(tepui_open_uri_closure));
+    if (!c) return;
+    c->fn = fn;
+    c->ctx = ctx;
+    GSimpleAction *action = g_simple_action_new("tepui-open-notification", G_VARIANT_TYPE_STRING);
+    g_signal_connect_data(action, "activate", G_CALLBACK(tepui_on_notification_opened), c, tepui_free_closure, (GConnectFlags)0);
+    g_action_map_add_action(G_ACTION_MAP(app), G_ACTION(action));
+    g_object_unref(action);
+}
+
+/// Whether GIO gives a notification to a service that takes its text for markup. It says nothing about that and escapes nothing.
+/// GNOME and the portal of a sandbox, which it prefers, take plain text.
+static inline gboolean tepui_notifications_are_markup(GDBusConnection *bus) {
+    if (!bus || g_file_test("/.flatpak-info", G_FILE_TEST_EXISTS) || g_getenv("SNAP")) return FALSE;
+    gboolean is_gnome = FALSE, is_markup = FALSE;
+    GVariant *owner = g_dbus_connection_call_sync(bus, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner",
+        g_variant_new("(s)", "org.gtk.Notifications"), G_VARIANT_TYPE("(b)"), G_DBUS_CALL_FLAGS_NONE, 500, NULL, NULL);
+    if (owner) {
+        g_variant_get(owner, "(b)", &is_gnome);
+        g_variant_unref(owner);
+    }
+    if (is_gnome) return FALSE;
+    GVariant *answer = g_dbus_connection_call_sync(bus, "org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications",
+        "GetCapabilities", NULL, G_VARIANT_TYPE("(as)"), G_DBUS_CALL_FLAGS_NONE, 500, NULL, NULL);
+    if (!answer) return TRUE; // rather an escaped text than somebody else's markup
+    GVariantIter *capabilities;
+    const char *capability;
+    g_variant_get(answer, "(as)", &capabilities);
+    while (g_variant_iter_next(capabilities, "&s", &capability)) is_markup = is_markup || strcmp(capability, "body-markup") == 0;
+    g_variant_iter_free(capabilities);
+    g_variant_unref(answer);
+    return is_markup;
+}
+
+static inline void tepui_app_show_notification(void *app, const char *id, const char *title, const char *body) {
+    GNotification *notification = g_notification_new(title);
+    if (*body) {
+        static int is_markup = -1; // asked only once, as it waits for the answer
+        if (is_markup < 0) is_markup = tepui_notifications_are_markup(g_application_get_dbus_connection(G_APPLICATION(app)));
+        char *text = is_markup ? g_markup_escape_text(body, -1) : g_strdup(body);
+        g_notification_set_body(notification, text);
+        g_free(text);
+    }
+    g_notification_set_default_action_and_target(notification, "app.tepui-open-notification", "s", id);
+    g_application_send_notification(G_APPLICATION(app), id, notification);
+    g_object_unref(notification);
+}
+
+static inline void tepui_app_remove_notification(void *app, const char *id) {
+    g_application_withdraw_notification(G_APPLICATION(app), id);
+}
+
+/// What the docks of Ubuntu, KDE and others show at the app's icon. They know it by the name of its desktop file.
+static inline void tepui_app_update_launcher(void *app, int64_t count, int is_urgent) {
+    GDBusConnection *bus = g_application_get_dbus_connection(G_APPLICATION(app));
+    const char *id = g_application_get_application_id(G_APPLICATION(app));
+    if (!bus || !id) return;
+    char *uri = g_strdup_printf("application://%s.desktop", id);
+    char *path = g_strdup_printf("/com/canonical/unity/launcherentry/%u", g_str_hash(uri));
+    GVariantBuilder values;
+    g_variant_builder_init(&values, G_VARIANT_TYPE_VARDICT);
+    g_variant_builder_add(&values, "{sv}", "count", g_variant_new_int64(count));
+    g_variant_builder_add(&values, "{sv}", "count-visible", g_variant_new_boolean(count > 0));
+    g_variant_builder_add(&values, "{sv}", "urgent", g_variant_new_boolean(is_urgent != 0));
+    g_dbus_connection_emit_signal(
+        bus, NULL, path, "com.canonical.Unity.LauncherEntry", "Update", g_variant_new("(sa{sv})", uri, &values), NULL);
+    g_free(path);
+    g_free(uri);
+}
+
 /// Calls `fn` with the widget's origin in its window, now and whenever it moves.
 static inline guint tepui_widget_add_position_observer(GtkWidget *w, tepui_size_fn fn, void *ctx) {
     return tepui_frame_observer_add(w, 2, fn, ctx);

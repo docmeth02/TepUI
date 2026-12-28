@@ -639,6 +639,7 @@ public final class NSApplication {
     public var effectiveAppearance: NSAppearance = NSAppearance(named: .aqua)!
     public var delegate: (any NSApplicationDelegate)?
     public var onTerminate: (@MainActor () -> Void)?
+    public let dockTile = NSDockTile()
 
     private init() {}
 

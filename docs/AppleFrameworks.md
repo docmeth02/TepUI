@@ -182,7 +182,7 @@ for the Secure Enclave.
 
 | Apple | Shared code | Android | Windows | Linux |
 | --- | --- | --- | --- | --- |
-| **UserNotifications**, local | service with allow, schedule and cancel | `NotificationManager`; needs permission from Android 13 | `AppNotificationManager` | `GNotification` |
+| **UserNotifications**, local | TepUI's stand-in ([below](#notifications)) on Linux and Windows; elsewhere, and to schedule, a service with allow, schedule and cancel | `NotificationManager`; needs permission from Android 13 | TepUI's stand-in | same |
 | **UserNotifications**, push | the same service passes your server a token | Firebase Cloud Messaging | Windows Push Notification Services | leave out |
 | **WidgetKit**, **ActivityKit** | share the models only | Jetpack Glance, in Kotlin | leave out at first | leave out |
 | **AppIntents** | plain functions that the intent calls | app shortcuts | leave out | leave out |
@@ -394,6 +394,19 @@ Tell each system which links are yours. For `myapp://…`:
 | macOS, Linux | `tepui package --url-scheme myapp`; in an Xcode project, add it under URL Types |
 | Windows | `linkSchemes` in `tepui-app.json`, and a scheme that your installer or manifest [registers](Packaging.md#links-that-open-the-app) |
 
+### Notifications
+
+`import UserNotifications` can stay: add the `UserNotifications` product, and Linux and Windows show the notifications that an app adds
+without a trigger. A click brings the app to the front and reaches the delegate. `NSApplication.shared.dockTile.badgeLabel` is
+shown at the app's icon in the taskbar of Windows and, if it is a number, in the docks of Ubuntu and KDE, and `requestUserAttention`
+marks it. A few things differ:
+
+- There are no triggers, actions, attachments or categories. Code that uses them doesn't compile.
+- GNOME shows nothing of an app whose desktop file isn't installed under its application id.
+- Windows shows nothing of an app that runs as administrator.
+- `requestAuthorization` asks nobody: people choose in the settings of the system.
+- On Android there is no permission, and `add` throws an error.
+
 ### Tips
 
 `import TipKit` can stay: add the `TipKit` product, and TepUI draws the tips. `TipView`, `popoverTip`, `TipGroup`, rules with
@@ -466,7 +479,7 @@ device, so your code has a condition around them already. Put `#if os(iOS)` or t
 
 These products let the import stay as it is: `SwiftUI`, `Combine`, `Charts`, `PhotosUI`, `AVKit`,
 `UniformTypeIdentifiers`, `OSLog`, `os`, `CoreGraphics`, `CoreTransferable`, `Accessibility`, `StoreKit` (`requestReview`
-only), `CoreLocation` (coordinates and distances), `CoreMedia` (`CMTime`), `TipKit`, `MapKit` (maps, not search) and `SwiftData`. `TepWebKit`, `TepUIKit` and `TepAppKit` have names of their own.
+only), `CoreLocation` (coordinates and distances), `CoreMedia` (`CMTime`), `TipKit`, `MapKit` (maps, not search), `UserNotifications` (without triggers) and `SwiftData`. `TepWebKit`, `TepUIKit` and `TepAppKit` have names of their own.
 [Getting Started](GettingStarted.md#3-choosing-your-import-strategy) shows how to add them.
 
 The `Charts` stand-in draws bars, lines, areas, points, rules, rectangles and sectors, with stacks, axis marks, scales,

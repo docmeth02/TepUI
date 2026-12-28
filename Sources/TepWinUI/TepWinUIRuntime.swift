@@ -37,6 +37,11 @@ public final class TepWinUISessionRegistry {
         public let window: WireWindowState?
         /// Whether the window that opens is another of the main one's scene.
         public let isLikeMain: Bool?
+        public let notification: WireNotification?
+        /// The notifications to take back.
+        public let ids: [String]?
+        /// Whether the taskbar asks for attention until the app is in front.
+        public let isUrgent: Bool?
 
         public init(
             action: String,
@@ -52,7 +57,10 @@ public final class TepWinUISessionRegistry {
             announcement: String? = nil,
             files: WireWindowsFileRequest? = nil,
             window: WireWindowState? = nil,
-            isLikeMain: Bool? = nil
+            isLikeMain: Bool? = nil,
+            notification: WireNotification? = nil,
+            ids: [String]? = nil,
+            isUrgent: Bool? = nil
         ) {
             self.action = action
             self.id = id
@@ -68,7 +76,15 @@ public final class TepWinUISessionRegistry {
             self.files = files
             self.window = window
             self.isLikeMain = isLikeMain
+            self.notification = notification
+            self.ids = ids
+            self.isUrgent = isUrgent
         }
+    }
+
+    public struct WireNotification: Encodable, Equatable, Sendable {
+        let id, title, subtitle, body: String
+        let playsSound: Bool
     }
 
     /// What a window lets people do, and how it is.
@@ -174,6 +190,15 @@ public final class TepWinUISessionRegistry {
         UIAccessibility.onPost = { [weak self] notification, argument in
             if notification == .announcement, let text = argument as? String { self?.enqueueAnnouncement(text) }
         }
+        TepPlatformNotifications.show = { [weak self] in
+            self?.enqueue(AuxiliaryWindowCommand(action: "notify", notification: WireNotification(
+                id: $0.id, title: $0.title, subtitle: $0.subtitle, body: $0.body, playsSound: $0.playsSound
+            )))
+            return self != nil
+        }
+        TepPlatformNotifications.remove = { [weak self] in self?.enqueue(AuxiliaryWindowCommand(action: "removeNotifications", ids: $0)) }
+        TepPlatformDock.setBadge = { [weak self] in self?.enqueue(AuxiliaryWindowCommand(action: "badge", title: $0 ?? "")) }
+        TepPlatformDock.requestAttention = { [weak self] in self?.enqueue(AuxiliaryWindowCommand(action: "attention", isUrgent: $0)) }
         TepPlatformWindowManager.shared.onOpenWindow = { [weak self] request in
             guard let self else { return false }
             if let existingSessionID = self.auxiliarySessionByWindowID[request.id],
@@ -241,6 +266,11 @@ public final class TepWinUISessionRegistry {
             clipboardText: text,
             clipboardIsLocal: isLocal ? true : nil
         ))
+    }
+
+    private func enqueue(_ command: AuxiliaryWindowCommand) {
+        pendingWindowCommands.append(command)
+        wakeHosts() // Often outside of any event, such as from a task.
     }
 
     public func enqueueAnnouncement(_ text: String) {
@@ -759,6 +789,12 @@ public func tepui_winui_deliver_open_url(_ url: UnsafePointer<CChar>?) {
     _ = TepUIThread.withUIThread {
         TepWinUISessionRegistry.shared.deliverOpenURL(url)
     }
+}
+
+@_cdecl("tepui_winui_open_notification")
+public func tepui_winui_open_notification(_ id: UnsafePointer<CChar>?) {
+    guard let id = id.map({ String(cString: $0) }) else { return }
+    _ = TepUIThread.withUIThread { TepPlatformNotifications.opened?(id) }
 }
 
 @_cdecl("tepui_winui_answer_files")

@@ -478,6 +478,7 @@ public final class GTK4AppHost {
         /// The app's delegate has agreed.
         var mayQuit = false
 
+        let notifications = GTK4Notifications(app: UnsafeMutableRawPointer(app))
         let auxiliaryWindows = GTK4AuxiliaryWindowStore()
         otherWindows = auxiliaryWindows
         // The window bridge's frame follows the main window; that is not a request to resize it.
@@ -494,6 +495,7 @@ public final class GTK4AppHost {
             setPhase(phases.update(((isMainWindowHidden ? [] : [retainedWindow]) + auxiliaryWindows.sessions.values.map(\.window)).map {
                 (tepui_window_is_active($0) != 0, tepui_window_is_suspended($0) != 0)
             }))
+            if phases.phase == .active { notifications.appIsInFront() }
             guard phases.wasActive else { return }
             retainedReconciler?.setWindowActive(tepui_window_is_active(retainedWindow) != 0)
             for session in auxiliaryWindows.sessions.values {
@@ -516,6 +518,7 @@ public final class GTK4AppHost {
             TepPlatformScreen.onKeepsOnChanged = nil
             TepPlatformURLOpener.handler = nil
             TepPlatformSounds.perform = nil
+            notifications.uninstall()
             UIAccessibility.onPost = nil
             TepPlatformWindowManager.shared.reset()
             TepPlatformWindowBridge.shared.reset()
@@ -582,6 +585,7 @@ public final class GTK4AppHost {
                 tepui_window_close(window)
             }
             TepPlatformSounds.perform = { GTK4Sounds.perform($0) }
+            notifications.install()
             UIAccessibility.onPost = { notification, argument in
                 if notification == .announcement, let text = argument as? String { tepui_announce(window, text) }
             }
@@ -880,6 +884,15 @@ public final class GTK4AppHost {
             let box = Unmanaged<GTKActivationBox>.fromOpaque(raw).takeUnretainedValue()
             MainActor.assumeIsolated {
                 box.openURI(uri)
+            }
+        }, rawBox)
+        tepui_app_connect_notifications(app, { raw, cID in
+            guard let raw, let cID else { return }
+            let id = String(cString: cID)
+            let box = Unmanaged<GTKActivationBox>.fromOpaque(raw).takeUnretainedValue()
+            MainActor.assumeIsolated {
+                box.activate()
+                TepPlatformNotifications.opened?(id)
             }
         }, rawBox)
 

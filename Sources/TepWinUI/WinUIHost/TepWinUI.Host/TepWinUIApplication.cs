@@ -302,6 +302,22 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
             case "announce" when !string.IsNullOrEmpty(cmd.Announcement):
                 WindowInFront()?.Announce(cmd.Announcement);
                 break;
+            case "notify" when cmd.Notification is not null:
+                TepNotifications.Show(cmd.Notification, id =>
+                {
+                    BringForward();
+                    TepWinUINativeBridge.OpenNotification(id);
+                });
+                break;
+            case "removeNotifications" when cmd.Ids is not null:
+                TepNotifications.Remove(cmd.Ids);
+                break;
+            case "badge" when (_mainWindow ?? WindowInFront()) is { } badged:
+                TepTaskbar.SetBadge(WinRT.Interop.WindowNative.GetWindowHandle(badged), cmd.Title ?? "");
+                break;
+            case "attention" when (_mainWindow ?? WindowInFront()) is { } wanting:
+                TepTaskbar.Flash(WinRT.Interop.WindowNative.GetWindowHandle(wanting), cmd.IsUrgent);
+                break;
             case "chooseFiles" when cmd.Files is not null:
             {
                 var owner = SessionWindows.GetValueOrDefault(cmd.SessionId ?? 0) ?? WindowInFront();

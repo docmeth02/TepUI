@@ -18,7 +18,18 @@ public sealed record TepWinUIHostCommand(
     [property: JsonPropertyName("announcement")] string? Announcement = null,
     [property: JsonPropertyName("files")] TepWinUIFileRequest? Files = null,
     [property: JsonPropertyName("window")] TepWinUIWindowState? Window = null,
-    [property: JsonPropertyName("isLikeMain")] bool IsLikeMain = false
+    [property: JsonPropertyName("isLikeMain")] bool IsLikeMain = false,
+    [property: JsonPropertyName("notification")] TepWinUINotification? Notification = null,
+    [property: JsonPropertyName("ids")] IReadOnlyList<string>? Ids = null,
+    [property: JsonPropertyName("isUrgent")] bool IsUrgent = false
+);
+
+public sealed record TepWinUINotification(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("title")] string Title,
+    [property: JsonPropertyName("subtitle")] string Subtitle = "",
+    [property: JsonPropertyName("body")] string Body = "",
+    [property: JsonPropertyName("playsSound")] bool PlaysSound = false
 );
 
 /// <summary>What a window lets people do, and how it is.</summary>
@@ -234,6 +245,12 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
             // An older Swift library cannot take links.
         }
     }
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void tepui_winui_open_notification([MarshalAs(UnmanagedType.LPUTF8Str)] string id);
+
+    /// <summary>Tells the app which of its notifications was clicked. Call it on the UI thread.</summary>
+    public static void OpenNotification(string id) => tepui_winui_open_notification(id);
 
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
     private static extern void tepui_winui_answer_files([MarshalAs(UnmanagedType.LPUTF8Str)] string answerJson);
