@@ -220,13 +220,11 @@ public extension EnvironmentValues {
     }
 }
 
-public struct ShareLink<LabelView: View>: _BuiltinView {
-    public typealias Body = Never
-    public var body: Never { fatalError() }
-
+public struct ShareLink<LabelView: View>: View {
     public let title: String
     private let items: [String]
     nonisolated(unsafe) private let customLabel: LabelView?
+    @Environment(\.shareHandler) private var handler
 
     /// The first item, as text.
     nonisolated public var itemDescription: String { items.first ?? "" }
@@ -235,40 +233,14 @@ public struct ShareLink<LabelView: View>: _BuiltinView {
         self.title = title
         self.items = (message.map { [$0.content] } ?? []) + items
         self.customLabel = label
+        self._handler = Environment(\.shareHandler)
     }
 
-    func _reconcile(
-        into node: ViewNode,
-        reconciler: Reconciler,
-        environment: EnvironmentValues,
-        modifiers: ModifierContext
-    ) {
-        var props = WidgetProperties()
-        props.title = title
-        props.systemImage = "square.and.arrow.up"
-        props.urlString = itemDescription
-        modifiers.applying(to: &props, environment: environment)
-
-        let handler = environment.shareHandler
-        let payload = items
-        _ = reconciler.upsertWidget(
-            on: node,
-            descriptor: WidgetDescriptor(kind: .button, properties: props),
-            action: {
-                handler?.share(payload)
-            }
-        )
+    public var body: some View {
         if let customLabel {
-            let childID = node.identity.appending(.slot(0))
-            let childNode = reconciler.reconcile(
-                view: customLabel,
-                existing: node.childrenByIdentity[childID],
-                identity: childID,
-                environment: environment,
-                modifiers: ModifierContext(),
-                parent: node
-            )
-            reconciler.attachChildren([childNode], to: node)
+            Button { handler?.share(items) } label: { customLabel }
+        } else {
+            Button(title, systemImage: "square.and.arrow.up") { handler?.share(items) }
         }
     }
 }

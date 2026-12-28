@@ -276,6 +276,17 @@ struct ControlFormsTests {
         #expect(texts(backend).contains("[] false"))
     }
 
+    @Test("A ShareLink with a label of its own is named by it, also in a menu")
+    func shareLinkLabel() throws {
+        let backend = MockBackend(autoFlush: true)
+        Reconciler(backend: backend).mount(Menu("Export") {
+            ShareLink(item: "a") { Label("PDF", systemImage: "doc") }
+            ShareLink(item: "b")
+        })
+        let names = backend.widgets.values.compactMap { $0.descriptor.properties.title ?? $0.descriptor.properties.text }
+        #expect(Set(names) == ["Export", "PDF", "Share"] && names.count == 3)
+    }
+
     @Test("Several items are shared, after the message")
     func share() throws {
         final class Handler: ShareHandler {
