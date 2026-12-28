@@ -51,6 +51,8 @@ public sealed partial class TepWinUIRenderer
 
     // Where a selection with Shift starts, by list.
     private readonly Dictionary<ulong, int> _rowAnchors = new();
+    // The rows selected with it, from there to the last one. In a long list the first may not be built any more.
+    private readonly Dictionary<ulong, List<int>> _rowExtents = new();
 
     /// <summary>
     /// As Windows' own lists do: a click selects one row, with Ctrl it adds a row or takes it out,
@@ -67,23 +69,110 @@ public sealed partial class TepWinUIRenderer
         if (toggles && !extends)
         {
             _rowAnchors[list] = index;
+            _rowExtents.Remove(list);
             _events.SendSelectionChanged(list, index);
             return;
         }
         List<int> chosen = [index];
         if (extends && _rowAnchors.TryGetValue(list, out var anchor))
         {
-            chosen = ListRowRange.Between(
-                list, anchor, index,
+            List<int> Range(int from) => ListRowRange.Between(
+                list, from, index,
                 view => _store.Nodes.TryGetValue(view, out var n) ? n.SafeChildren : [],
                 view => _listRows.TryGetValue(view, out var r) && r.List == list && r.IsEnabled &&
                     _store.Nodes.TryGetValue(view, out var n) ? n.ListRowIndex : null);
+            chosen = Range(anchor);
+            if (chosen[0] != anchor) chosen.Reverse();
+            if (chosen[0] != anchor && _rowExtents.TryGetValue(list, out var extent) && extent[0] == anchor)
+                chosen = ListRowRange.Extended(extent, Range(extent[^1]));
+            _rowExtents[list] = chosen;
         }
         else
         {
             _rowAnchors[list] = index;
+            _rowExtents[list] = chosen;
         }
         _events.SendSelectionChanges(list, [-1, .. chosen]); // each is added or taken out, so none may be selected before
+    }
+
+    /// <summary>What a list shows, in that order: its rows that can be selected, and the placeholders of those not built.</summary>
+    private List<ulong> ShownListRows(ulong list) => ListRowRange.Shown(
+        list,
+        view => _store.Nodes.TryGetValue(view, out var n) ? n.SafeChildren : [],
+        view => _listRows.TryGetValue(view, out var row) ? row.List == list && row.IsEnabled : _lazyPlaceholders.ContainsKey(view)).ToList();
+
+    private bool GoToNextListRow(ulong row, ulong list, bool down, bool focusOnly, bool extends)
+    {
+        // Rows that can't be selected may come first among those built now.
+        for (var built = 0; built < 10; built++)
+        {
+            var shown = ShownListRows(list);
+            var from = shown.IndexOf(row);
+            var to = down ? from + 1 : from - 1;
+            if (from < 0 || to < 0 || to >= shown.Count) return false;
+            if (_listRows.TryGetValue(shown[to], out var next))
+            {
+                if (built > 0) next.UpdateLayout(); // it can't have the focus before
+                next.Focus(FocusState.Keyboard);
+                if (!focusOnly) ChooseListRow(shown[to], list, toggles: false, extends);
+                return true;
+            }
+            var rows = _lazyPlaceholders[shown[to]].Rows;
+            var (first, end) = (0, rows.Total);
+            if (rows.Total > ShortSection)
+            {
+                var half = Math.Max(rows.BuiltCount, 40) / 2;
+                first = Math.Clamp((down ? rows.First : rows.First + rows.Count) - half, 0, rows.Total - 2 * half);
+                end = first + 2 * half;
+            }
+            _events.SendRowsNeeded(shown[to], first, end);
+        }
+        return false;
+    }
+
+    /// <summary>Also the rows not built yet. Those of a long list are built a part at a time, and then as many as before.</summary>
+    private bool ChooseAllListRows(ulong list)
+    {
+        if (!_store.Nodes.TryGetValue(list, out var node) || !node.SelectsSeveral) return false;
+        const int part = 200;
+        var focused = _listRows.FirstOrDefault(r => r.Value.List == list && r.Value.FocusState != FocusState.Unfocused).Key;
+        var focusedRow = _store.Nodes.TryGetValue(focused, out var f) ? f.ListRowIndex : null;
+        HashSet<int> all = [];
+        void Add()
+        {
+            foreach (var view in ShownListRows(list))
+                if (_listRows.ContainsKey(view) && _store.Nodes[view].ListRowIndex is { } index) all.Add(index);
+        }
+        HashSet<ulong> done = [];
+        while (ShownListRows(list).Where(_lazyPlaceholders.ContainsKey).Select(v => _lazyPlaceholders[v].Rows).FirstOrDefault(r => done.Add(r.Group)) is { } rows)
+        {
+            void Build(int first, int end)
+            {
+                var placeholder = _lazyPlaceholders.FirstOrDefault(p => p.Value.Rows.Group == rows.Group);
+                if (placeholder.Value.Rows is not null) _events.SendRowsNeeded(placeholder.Key, first, end);
+            }
+            if (rows.Total <= ShortSection)
+            {
+                Build(0, rows.Total);
+                continue;
+            }
+            var count = Math.Min(part, rows.Total - 1); // with all of them built there would be no placeholder to ask by
+            for (var first = 0; first < rows.Total; first += count)
+            {
+                Build(Math.Min(first, rows.Total - count), Math.Min(first + count, rows.Total));
+                Add();
+            }
+            Build(rows.BuiltFirst, rows.BuiltEnd);
+        }
+        Add();
+        _events.SendSelectionChanges(list, [-1, .. all]);
+        if (focusedRow is not null && !_listRows.ContainsKey(focused) &&
+            _listRows.FirstOrDefault(r => r.Value.List == list && _store.Nodes.TryGetValue(r.Key, out var n) && n.ListRowIndex == focusedRow).Value is { } again)
+        {
+            again.UpdateLayout();
+            again.Focus(FocusState.Keyboard);
+        }
+        return true;
     }
 
     private UIElement AsListRow(ulong handle, UIElement element)
@@ -372,6 +461,8 @@ public sealed partial class TepWinUIRenderer
             {
                 selectable!.List = list;
                 selectable.Chosen = (toggles, extends) => ChooseListRow(childHandle, list, toggles, extends);
+                selectable.AllChosen = () => ChooseAllListRows(list);
+                selectable.WentOn = (down, focusOnly, extends) => GoToNextListRow(childHandle, list, down, focusOnly, extends);
                 selectable.Show(child.ListRowIsSelected, !child.IsDisabled);
                 var insets = child.ListRowInsets ?? DefaultRowInsets;
                 var margin = selectable.Margin;

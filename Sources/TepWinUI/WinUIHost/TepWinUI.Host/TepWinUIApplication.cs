@@ -299,6 +299,9 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
                 else Clipboard.SetContent(pkg);
                 break;
             }
+            case "announce" when !string.IsNullOrEmpty(cmd.Announcement):
+                WindowInFront()?.Announce(cmd.Announcement);
+                break;
             case "chooseFiles" when cmd.Files is not null:
             {
                 var owner = SessionWindows.GetValueOrDefault(cmd.SessionId ?? 0) ?? WindowInFront();

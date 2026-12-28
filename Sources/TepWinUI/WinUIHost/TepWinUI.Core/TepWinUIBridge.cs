@@ -15,6 +15,7 @@ public sealed record TepWinUIHostCommand(
     [property: JsonPropertyName("url")] string? Url = null,
     [property: JsonPropertyName("clipboardText")] string? ClipboardText = null,
     [property: JsonPropertyName("clipboardIsLocal")] bool ClipboardIsLocal = false,
+    [property: JsonPropertyName("announcement")] string? Announcement = null,
     [property: JsonPropertyName("files")] TepWinUIFileRequest? Files = null,
     [property: JsonPropertyName("window")] TepWinUIWindowState? Window = null,
     [property: JsonPropertyName("isLikeMain")] bool IsLikeMain = false
@@ -55,7 +56,8 @@ public interface ITepWinUIEventSink
     void SendHoverChanged(ulong handle, bool isHovered) { }
     void SendLongPress(ulong handle) { }
     void SendAccessibilityAction(ulong handle, int index, bool flag) { }
-    void SendKeyPress(ulong handle, string key, int modifiers = 0) { }
+    /// <param name="isRepeat">Whether the key is being held down.</param>
+    void SendKeyPress(ulong handle, string key, int modifiers = 0, bool isRepeat = false) { }
     void SendDrag(ulong handle, string phase, double startX, double startY, double x, double y) { }
     void SendDrag(ulong handle, string phase, double startX, double startY, double x, double y, string button, string pointerKind) { }
     void SendScrollWheel(ulong handle, double deltaX, double deltaY, double x, double y) { }
@@ -599,8 +601,11 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
         Dispatch(new { type = "accessibilityAction", handle, intValue = index, boolValue = flag });
 
     /// <summary>Hardware key press event fired on a .onKeyPress host.</summary>
-    public void SendKeyPress(ulong handle, string key, int modifiers = 0) =>
-        Dispatch(new { type = "keyPress", handle, textValue = key, intValue = modifiers });
+    public void SendKeyPress(ulong handle, string key, int modifiers = 0, bool isRepeat = false)
+    {
+        _store.KeyWasHandled = false;
+        Dispatch(new { type = "keyPress", handle, textValue = key, intValue = modifiers, boolValue = isRepeat });
+    }
 
     /// <summary>Drag gesture update/end fired on a DragGesture host.</summary>
     public void SendDrag(ulong handle, string phase, double startX, double startY, double x, double y) =>

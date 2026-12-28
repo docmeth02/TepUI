@@ -108,10 +108,11 @@ extension View {
     }
 
     /// On Android the system's Back does it too, as the Menu button does on tvOS. The innermost view goes first.
+    /// A key that is held down does it once.
     public func onExitCommand(perform action: (@MainActor () -> Void)?) -> some View {
         KeyPressModifierView(content: self, action: { event in
             guard let action, event.key == .escape else { return .ignored }
-            action()
+            if event.phase != .repeat { action() }
             return .handled
         }, exits: action != nil)
     }
