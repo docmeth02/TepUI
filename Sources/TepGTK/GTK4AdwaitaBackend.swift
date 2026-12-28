@@ -7677,6 +7677,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             } else {
                 tepui_text_editor_set_frame(ptr, props.textFieldStyleName == "plain" ? 0 : 1)
             }
+            tepui_text_view_set_read_only(tv, props.isReadOnly == true ? 1 : 0)
             let desired = props.text ?? ""
             let current: String = {
                 guard let dup = tepui_text_view_dup_text(tv) else { return "" }

@@ -503,6 +503,8 @@ public struct Binding<Value> {
     private let setter: @MainActor (Value) -> Void
     /// Nil if it isn't known, as for one with an app's own closures.
     let origin: _BindingOrigin?
+    /// Whether nothing can change the value.
+    private(set) var isConstant = false
 
     public init(
         get: @escaping @MainActor () -> Value,
@@ -522,7 +524,9 @@ public struct Binding<Value> {
     }
 
     public static func constant(_ value: Value) -> Binding<Value> {
-        Binding(get: { value }, set: { _ in })
+        var binding = Binding(get: { value }, set: { _ in })
+        binding.isConstant = true
+        return binding
     }
 
     public var wrappedValue: Value {

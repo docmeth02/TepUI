@@ -97,6 +97,7 @@ public struct TextEditor: _BuiltinView {
             rich.apply(to: &props, environment)
         } else {
             props.text = text.wrappedValue
+            if text.isConstant { props.isReadOnly = true }
             props.textSelection = _selectionLink(selection, text: text)
         }
         modifiers.applying(to: &props, environment: environment)

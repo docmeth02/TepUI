@@ -416,6 +416,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var keyboardType: String?
         public var autocapitalization: String?
         public var isMultiline: Bool?
+        /// A text that can be selected and copied, but not changed.
+        public var isReadOnly: Bool?
         public var rotationDegrees: Double?
         public var scaleX: Double?
         public var scaleY: Double?

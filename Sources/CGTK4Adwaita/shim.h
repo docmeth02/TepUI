@@ -9326,6 +9326,13 @@ static inline GtkWidget *tepui_text_editor_new(void) {
     return sw;
 }
 
+/// The text can still be selected and copied.
+static inline void tepui_text_view_set_read_only(GtkWidget *tv, int read_only) {
+    if (!GTK_IS_TEXT_VIEW(tv)) return;
+    gtk_text_view_set_editable(GTK_TEXT_VIEW(tv), !read_only);
+    gtk_text_view_set_cursor_visible(GTK_TEXT_VIEW(tv), !read_only);
+}
+
 static void tepui_field_show_prompt(GtkWidget *tv) {
     GtkTextIter start, end;
     gtk_text_buffer_get_bounds(gtk_text_view_get_buffer(GTK_TEXT_VIEW(tv)), &start, &end);

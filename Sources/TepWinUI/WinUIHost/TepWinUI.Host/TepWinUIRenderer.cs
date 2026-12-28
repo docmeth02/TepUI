@@ -2017,6 +2017,7 @@ public sealed partial class TepWinUIRenderer
 
                 case TextBox textBox:
                     ApplyTextFieldStyle(textBox, node.TextFieldStyle);
+                    textBox.IsReadOnly = node.IsReadOnly;
                     var newText = TextToShow(textBox, WithNewlines(textBox.Text), node.Text);
                     if (newText is not null)
                     {
