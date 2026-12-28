@@ -9306,6 +9306,95 @@ static inline GtkWidget *tepui_text_editor_new(void) {
     return sw;
 }
 
+static void tepui_field_show_prompt(GtkWidget *tv) {
+    GtkTextIter start, end;
+    gtk_text_buffer_get_bounds(gtk_text_view_get_buffer(GTK_TEXT_VIEW(tv)), &start, &end);
+    gtk_widget_set_visible((GtkWidget *)g_object_get_data(G_OBJECT(tv), "tepui-prompt"),
+        gtk_text_iter_equal(&start, &end) && !g_object_get_data(G_OBJECT(tv), "tepui-composed"));
+}
+
+static void tepui_field_changed(GtkTextBuffer *buffer, gpointer tv) {
+    (void)buffer;
+    tepui_field_show_prompt(GTK_WIDGET(tv));
+}
+
+static void tepui_text_composed(GtkTextView *tv, const char *preedit, gpointer data) {
+    (void)data;
+    g_object_set_data(G_OBJECT(tv), "tepui-composed", preedit && preedit[0] ? tv : NULL);
+    if (g_object_get_data(G_OBJECT(tv), "tepui-prompt")) tepui_field_show_prompt(GTK_WIDGET(tv));
+}
+
+/// Whether an input method still composes the text at the cursor.
+static inline gboolean tepui_text_is_composed(GtkWidget *w) {
+    GtkRoot *root = w ? gtk_widget_get_root(w) : NULL;
+    GtkWidget *focus = root ? gtk_root_get_focus(root) : NULL;
+    return focus && g_object_get_data(G_OBJECT(focus), "tepui-composed") != NULL;
+}
+
+static gboolean tepui_field_key(GtkEventControllerKey *keys, guint keyval, guint keycode, GdkModifierType state, gpointer data) {
+    (void)keycode; (void)data;
+    GtkWidget *tv = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(keys));
+    tepui_void_closure *submit = (tepui_void_closure *)g_object_get_data(G_OBJECT(tv), "tepui-submit");
+    if (keyval != GDK_KEY_Return && keyval != GDK_KEY_KP_Enter && keyval != GDK_KEY_ISO_Enter) return FALSE;
+    if ((state & (GDK_SHIFT_MASK | GDK_CONTROL_MASK | GDK_ALT_MASK)) || g_object_get_data(G_OBJECT(tv), "tepui-composed")) return FALSE;
+    if (submit) submit->fn(submit->ctx);
+    return TRUE;
+}
+
+/// A text field that grows with its lines. Return submits it, and with Shift it begins a new line.
+static inline GtkWidget *tepui_text_field_with_lines_new(void) {
+    GtkWidget *sw = tepui_text_editor_new();
+    GtkWidget *tv = (GtkWidget *)g_object_get_data(G_OBJECT(sw), "tepui-text-view");
+    gtk_widget_remove_css_class(sw, "tepui-text-editor");
+    gtk_widget_add_css_class(sw, "tepui-field-with-lines");
+    gtk_scrolled_window_set_has_frame(GTK_SCROLLED_WINDOW(sw), FALSE);
+    gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(sw), -1);
+    gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(sw), TRUE);
+    gtk_widget_set_vexpand(sw, FALSE);
+    gtk_widget_set_vexpand(tv, FALSE);
+    gtk_text_view_set_accepts_tab(GTK_TEXT_VIEW(tv), FALSE);
+
+    GtkWidget *prompt = gtk_label_new("");
+    gtk_widget_add_css_class(prompt, "dim-label");
+    gtk_widget_set_can_target(prompt, FALSE);
+    g_object_set_data(G_OBJECT(tv), "tepui-prompt", prompt);
+    gtk_text_view_add_overlay(GTK_TEXT_VIEW(tv), prompt, gtk_text_view_get_left_margin(GTK_TEXT_VIEW(tv)), gtk_text_view_get_top_margin(GTK_TEXT_VIEW(tv)));
+    g_signal_connect_object(gtk_text_view_get_buffer(GTK_TEXT_VIEW(tv)), "changed", G_CALLBACK(tepui_field_changed), tv, (GConnectFlags)0);
+    g_signal_connect(tv, "preedit-changed", G_CALLBACK(tepui_text_composed), NULL);
+
+    GtkEventController *keys = gtk_event_controller_key_new();
+    gtk_event_controller_set_propagation_phase(keys, GTK_PHASE_CAPTURE);
+    g_signal_connect(keys, "key-pressed", G_CALLBACK(tepui_field_key), NULL);
+    gtk_widget_add_controller(tv, keys);
+    return sw;
+}
+
+/// Without a limit it grows as long as there is room.
+static inline void tepui_text_field_with_lines_configure(GtkWidget *sw, const char *prompt, int lines, gboolean is_plain) {
+    GtkWidget *tv = (GtkWidget *)g_object_get_data(G_OBJECT(sw), "tepui-text-view");
+    gtk_label_set_text(GTK_LABEL(g_object_get_data(G_OBJECT(tv), "tepui-prompt")), prompt);
+    gtk_accessible_update_property(GTK_ACCESSIBLE(tv), GTK_ACCESSIBLE_PROPERTY_PLACEHOLDER, prompt, -1);
+    if (is_plain) gtk_widget_add_css_class(sw, "flat");
+    else gtk_widget_remove_css_class(sw, "flat");
+    int most = -1;
+    if (lines > 0) {
+        PangoLayout *layout = gtk_widget_create_pango_layout(tv, "X");
+        int height = 0;
+        pango_layout_get_pixel_size(layout, NULL, &height);
+        g_object_unref(layout);
+        most = lines * height + gtk_text_view_get_top_margin(GTK_TEXT_VIEW(tv)) + gtk_text_view_get_bottom_margin(GTK_TEXT_VIEW(tv));
+    }
+    if (gtk_scrolled_window_get_max_content_height(GTK_SCROLLED_WINDOW(sw)) != most) gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(sw), most);
+}
+
+static inline void tepui_text_field_with_lines_on_submit(GtkWidget *sw, tepui_void_fn fn, void *ctx) {
+    tepui_void_closure *submit = (tepui_void_closure *)malloc(sizeof(tepui_void_closure));
+    if (!submit) return;
+    submit->fn = fn;
+    submit->ctx = ctx;
+    g_object_set_data_full(G_OBJECT(g_object_get_data(G_OBJECT(sw), "tepui-text-view")), "tepui-submit", submit, free);
+}
+
 static inline GtkWidget *tepui_text_editor_get_view(GtkWidget *editor) {
     if (!editor) return NULL;
     if (GTK_IS_TEXT_VIEW(editor)) return editor;

@@ -1241,7 +1241,7 @@ public sealed partial class TepWinUIRenderer
             {
                 var box = new TextBox();
                 RedoWithShift(box);
-                if (node.Kind == "textEditor")
+                if (node.Kind == "textEditor" || node.IsMultiline)
                 {
                     box.AcceptsReturn = true;
                     box.TextWrapping = TextWrapping.Wrap;
@@ -1251,7 +1251,7 @@ public sealed partial class TepWinUIRenderer
                 box.SelectionChanged += (_, _) => QueueSelectionReport(handle, box);
                 box.GotFocus += (_, _) => TellFieldFocus(handle, box, true);
                 box.LostFocus += (_, _) => TellFieldFocus(handle, box, false);
-                if (node.Kind == "textField") SubmitWithEnter(handle, box, () => WithNewlines(box.Text));
+                if (node.Kind == "textField") SubmitWithEnter(handle, box, () => WithNewlines(box.Text), isFirst: node.IsMultiline);
                 return box;
             }
 
@@ -1786,7 +1786,7 @@ public sealed partial class TepWinUIRenderer
                 SetOptional(fe, FrameworkElement.MinWidthProperty, node.MinWidth + room.Width);
                 SetOptional(fe, FrameworkElement.MaxWidthProperty, node.MaxWidth + room.Width);
                 SetOptional(fe, FrameworkElement.MinHeightProperty, node.MinHeight + room.Height ?? StandardButtonHeight(node, fe));
-                SetOptional(fe, FrameworkElement.MaxHeightProperty, node.MaxHeight + room.Height);
+                SetOptional(fe, FrameworkElement.MaxHeightProperty, node.MaxHeight + room.Height ?? HeightOfLines(node, fe));
                 // A node's own HorizontalAlignment/VerticalAlignment describe how a stack aligns its
                 // children (ApplyChildAlignment), never the node itself. frame(max…: .infinity) also
                 // stretches outside stacks (ScrollView content, Border children), which that pass skips.

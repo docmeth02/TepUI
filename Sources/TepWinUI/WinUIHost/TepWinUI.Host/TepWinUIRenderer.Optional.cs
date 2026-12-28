@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using TepWinUI.Core;
 using Windows.System;
 
 namespace TepWinUI.Host;
@@ -127,17 +128,30 @@ public sealed partial class TepWinUIRenderer
     /// Return in a field of one line submits it and presses the default button, as on a Mac. Windows leaves out shortcuts
     /// without Ctrl or Alt while a field has the focus.
     /// </summary>
-    private void SubmitWithEnter(ulong handle, Control field, Func<string> text) => field.KeyDown += (_, e) =>
+    private void SubmitWithEnter(ulong handle, Control field, Func<string> text, bool isFirst = false)
     {
-        if (_isApplyingProperties || e.Key != VirtualKey.Enter || HasModifier()) return;
-        // TextChanged for the last keys may still be to come, after the text was submitted.
-        ReportText(handle, field, WithoutHalfCharacters(text()));
-        var button = ButtonWith(VirtualKey.Enter, field);
-        _events.SendClick(handle);
-        if (button is null) return;
-        e.Handled = true;
-        PressButton(button);
-    };
+        // A field with several lines would begin a new one, which it does with Shift.
+        if (isFirst) field.PreviewKeyDown += (_, e) => e.Handled |= Submit(e);
+        else field.KeyDown += (_, e) => Submit(e);
+
+        bool Submit(KeyRoutedEventArgs e)
+        {
+            if (_isApplyingProperties || e.Handled || e.Key != VirtualKey.Enter || HasModifier()) return false;
+            // TextChanged for the last keys may still be to come, after the text was submitted.
+            ReportText(handle, field, WithoutHalfCharacters(text()));
+            var button = ButtonWith(VirtualKey.Enter, field);
+            _events.SendClick(handle);
+            if (button is null) return true;
+            e.Handled = true;
+            PressButton(button);
+            return true;
+        }
+    }
+
+    /// <summary>How high a field that grows with its lines can get.</summary>
+    private static double? HeightOfLines(TepWinUIWidgetNode node, FrameworkElement element) =>
+        node is { Kind: "textField", IsMultiline: true, LineLimit: int lines and > 0 } && element is TextBox box
+            ? Math.Ceiling(lines * box.FontSize * 1.34) + 13 : null;
 
     private static bool HasModifier() => new[] { VirtualKey.Control, VirtualKey.Shift, VirtualKey.Menu }.Any(key =>
         Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down));

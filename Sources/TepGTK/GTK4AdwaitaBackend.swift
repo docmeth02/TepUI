@@ -1012,6 +1012,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
     .tepui-bordered { border: 1px solid alpha(@window_fg_color, 0.15); border-radius: 6px; }
     .tepui-table-row.accent { background-color: alpha(@accent_bg_color, 0.14); }
     .tepui-text-editor { border-radius: 8px; }
+    .tepui-field-with-lines { border-radius: 9px; background-color: alpha(currentColor, 0.1); outline: 0 solid transparent; outline-offset: 2px; }
+    .tepui-field-with-lines:focus-within { outline: 2px solid alpha(@accent_color, 0.5); outline-offset: -2px; }
+    .tepui-field-with-lines.flat, .tepui-field-with-lines.flat:focus-within { background: none; outline-color: transparent; }
+    .tepui-field-with-lines textview, .tepui-field-with-lines textview > text { background: none; }
     button.tepui-size-mini { padding: 0 6px; min-height: 20px; font-size: 85%; }
     button.tepui-size-small { padding: 2px 8px; min-height: 22px; }
     button.tepui-size-large { padding: 8px 20px; min-height: 28px; }
@@ -2421,6 +2425,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     }
                 }, rawCtx)
                 clickSignalIDs[handle] = signalID
+            } else if kind == .textEditor, liveWidgets[handle]?.properties.isMultiline == true {
+                tepui_text_field_with_lines_on_submit(ptr, { raw in
+                    guard let raw else { return }
+                    let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                    MainActor.assumeIsolated { box.backend?.submitField(box.handle) }
+                }, rawCtx)
             } else if kind == .group && liveWidgets[handle]?.properties.gestureKind == "refresh" {
                 tepui_attach_key_controller(ptr, { raw, keyval, state in
                     guard let raw else { return 0 }
@@ -3450,6 +3460,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     /// Without a display, nothing is laid out.
+    /// A GtkEntry has only one line.
+    public var showsFieldsWithLinesAsEditors: Bool { true }
+
     public var reportsLaidOutSizes: Bool {
         #if os(Linux) && canImport(CGTK4Adwaita)
         isLiveDisplayActive
@@ -4720,6 +4733,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
         // The keys of a text input come from the outside in, before it has them, and others from the inside out.
         // To copy and to leave, a text input goes first.
         let isCommand = ["editCommand", "exitCommand"].contains(liveWidgets[handle]?.properties.subtitle)
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        // The keys belong to the input method until the character is chosen.
+        if isFromTextInput, tepui_text_is_composed(nativePointers[handle]) != 0 { return false }
+        #endif
         guard isBeforeFocus == (isFromTextInput && !isCommand && liveWidgets[handle]?.kind != .table) else { return false }
         // TEPUI_KEY_UP and TEPUI_KEY_REPEATS.
         let phase: KeyPressPhases = state & 1 << 31 != 0 ? .up : state & 1 << 30 != 0 ? .repeat : .down
@@ -5094,6 +5111,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
             return (childMap[handle] ?? []).contains { expandsVertically($0, depth: depth + 1) }
         case .lazyHGrid:
             return true
+        case .textEditor where desc.properties.isMultiline == true:
+            return false
         case .list, .table, .textEditor, .navigationSplitView, .navigationStack, .tabView, .contentUnavailable, .form, .hSplitView, .vSplitView, .canvas:
             return true
         case .color, .shape, .linearGradient, .radialGradient:
@@ -7253,7 +7272,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             return entry
         case .textEditor:
-            return tepui_text_editor_new()
+            return descriptor.properties.isMultiline == true ? tepui_text_field_with_lines_new() : tepui_text_editor_new()
         case .slider:
             let lo = descriptor.properties.rangeLower ?? 0
             let hi = descriptor.properties.rangeUpper ?? 1
@@ -7560,7 +7579,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
         case .textEditor:
             let tv = textEditorViews[handle] ?? tepui_text_editor_get_view(ptr) ?? ptr
             textEditorViews[handle] = tv
-            tepui_text_editor_set_frame(ptr, props.textFieldStyleName == "plain" ? 0 : 1)
+            if props.isMultiline == true {
+                tepui_text_field_with_lines_configure(ptr, props.placeholder ?? "", Int32(props.lineLimit ?? 0), props.textFieldStyleName == "plain" ? 1 : 0)
+            } else {
+                tepui_text_editor_set_frame(ptr, props.textFieldStyleName == "plain" ? 0 : 1)
+            }
             let desired = props.text ?? ""
             let current: String = {
                 guard let dup = tepui_text_view_dup_text(tv) else { return "" }
@@ -8143,7 +8166,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 case .trailing, .listRowSeparatorTrailing: 3
                 }
             }
-            let vCode: Int32 = if expandV || inheritV || growsV || (finiteH <= 0 && maxHeight <= 0 && (descriptor.kind == .scrollView || descriptor.kind == .list || descriptor.kind == .table || descriptor.kind == .textEditor || fillsItsRoom(descriptor.kind))) {
+            let vCode: Int32 = if expandV || inheritV || growsV || (finiteH <= 0 && maxHeight <= 0 && (descriptor.kind == .scrollView || descriptor.kind == .list || descriptor.kind == .table || descriptor.kind == .textEditor && descriptor.properties.isMultiline != true || fillsItsRoom(descriptor.kind))) {
                 0
             } else if let place, place.vertical >= 0 {
                 place.vertical

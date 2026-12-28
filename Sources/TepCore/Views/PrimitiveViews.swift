@@ -723,7 +723,7 @@ public struct TextField<Label: View>: _BuiltinView {
         }
         _ = reconciler.upsertWidget(
             on: node,
-            descriptor: WidgetDescriptor(kind: .textField, properties: props),
+            descriptor: WidgetDescriptor(kind: isMultiline && reconciler.backend.showsFieldsWithLinesAsEditors ? .textEditor : .textField, properties: props),
             action: environment.submitAction(after: onCommit),
             textChanged: { newValue in
                 if newValue != binding.wrappedValue { suggesting?.shown.set(true) }

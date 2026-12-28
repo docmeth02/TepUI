@@ -672,6 +672,8 @@ public protocol DesktopBackend: AnyObject {
     var backendName: String { get }
     /// When an image widget needs the encoded data of a large image.
     var largeImageData: LargeImageDataTiming { get }
+    /// Whether a `TextField` that grows with its lines is a `.textEditor` with `isMultiline` here, for hosts whose field has one line.
+    var showsFieldsWithLinesAsEditors: Bool { get }
     /// Whether the host calls the `setGeometryChanged` handler with laid-out sizes.
     var reportsLaidOutSizes: Bool { get }
     /// Whether the host calls the `setPositionChanged` handler of widgets with `positionSources`.
@@ -767,6 +769,7 @@ public protocol DesktopBackend: AnyObject {
 public extension DesktopBackend {
     func wantsFrames(_ show: (@MainActor () -> Void)?) -> Bool { false }
     var largeImageData: LargeImageDataTiming { .immediately }
+    var showsFieldsWithLinesAsEditors: Bool { false }
     var reportsLaidOutSizes: Bool { false }
     var reportsPositions: Bool { false }
     var eventLocation: CGPoint? { nil }

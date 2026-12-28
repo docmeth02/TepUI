@@ -100,6 +100,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let textSelection: [Int]?
     public let title: String?
     public let placeholder: String?
+    public let isMultiline: Bool?
     public let subtitle: String?
     public let fluentGlyph: String?
     /// Fluent UI System Icons glyph (`r:`/`f:` + glyph), preferred over `fluentGlyph` when present.
@@ -350,6 +351,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.textSelection = p.textSelection?.offsets
         self.title = p.title
         self.placeholder = p.placeholder
+        self.isMultiline = p.isMultiline
         self.subtitle = p.subtitle
         self.fluentGlyph = p.systemImage.map { SemanticSymbol.lookup($0).fluentGlyph }
         self.fluentIcon = p.systemImage.flatMap { SemanticSymbol.lookup($0).fluentIconSpec }
