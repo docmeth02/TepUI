@@ -4170,6 +4170,16 @@ public static class Scenarios
             ctx.Expect(await WaitAsync(() => third.HasExited || fourth.HasExited) && Said(third, "window") != Said(fourth, "window"),
                 "scenes.start-while-closing: only one of two starts should open a window");
             ctx.Expect(!Said(third, "early") && !Said(fourth, "early"), "scenes.start-while-closing: the new copy should wait until the old one has ended");
+
+            // app.unhandled-error: what ends the app is on record. In a copy of its own.
+            using var failing = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                Environment.ProcessPath!, ["--copy", $"Failing{Environment.ProcessId}", folder]) { RedirectStandardError = true })!;
+            var record = failing.StandardError.ReadToEndAsync();
+            await WaitAsync(() => Said(failing, "window"));
+            File.WriteAllText(Path.Combine(folder, $"{failing.Id}.throw"), "");
+            if (!await WaitAsync(() => failing.HasExited)) failing.Kill();
+            ctx.Expect((await record).Contains("Thrown for a check") && (await record).Contains(nameof(CopyApp)),
+                $"app.unhandled-error: an error that ends the app should say what and where, not '{await record}'");
         }
         finally
         {

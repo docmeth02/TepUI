@@ -35,6 +35,12 @@ public sealed class CopyApp(string folder) : TepWinUIApplication
         {
             if (context.HasText("The last link came to page 1")) Say("link");
             if (context.HasText("The last link came to page 1 with My page.txt")) Say("file");
+            if (File.Exists(PathOf("throw")))
+            {
+                timer.Stop();
+                window.RootHost.SizeChanged += (_, _) => throw new InvalidOperationException("Thrown for a check");
+                window.AppWindow.Resize(new(700, 700));
+            }
             if (!File.Exists(PathOf("close"))) return;
             timer.Stop();
             window.Close();
