@@ -6125,6 +6125,15 @@ public static class Scenarios
         }
         AllPlaced("once the button beside them grew");
 
+        for (var step = 0; step < 3; step++)
+        {
+            var (space, moved) = (Named("shift space"), Named("shifted grower"));
+            ctx.Expect(Math.Abs(moved.Width - 50 - 30 * step) <= 1 && Math.Abs(moved.Right + 6 - space.Left) <= 1 && Math.Abs(moved.Top - 6 - space.Top) <= 1,
+                $"geometry.position.shift: in step {step} the view should end, with its padding, where its place begins ({moved} beside {space})");
+            await ctx.InvokeButtonAsync($"S{step}");
+            await Task.Delay(300);
+        }
+
         ctx.Expect(ctx.TextBlockWith("Scrolled 0") is not null, "geometry.position.scroll: nothing is scrolled at first");
         ctx.Find<ScrollViewer>(v => v.ScrollableHeight > 100)?.ChangeView(null, 120, null, true);
         await Task.Delay(500);

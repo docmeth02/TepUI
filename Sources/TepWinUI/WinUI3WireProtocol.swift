@@ -202,6 +202,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let anchorY: Double?
     public let offsetX: Double?
     public let offsetY: Double?
+    public let shiftX: Double?
+    public let shiftY: Double?
     public let webHTML: String?
     public let webBaseURL: String?
     public let webJavaScriptEnabled: Bool?
@@ -567,6 +569,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.anchorY = p.transformAnchor.map { Double($0.y) }
         self.offsetX = p.offsetX
         self.offsetY = p.offsetY
+        self.shiftX = p.shiftX
+        self.shiftY = p.shiftY
         self.webHTML = p.webHTML
         self.webBaseURL = p.webBaseURL
         self.webJavaScriptEnabled = p.webJavaScriptEnabled
