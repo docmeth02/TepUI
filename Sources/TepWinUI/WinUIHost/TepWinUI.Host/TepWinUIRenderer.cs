@@ -1709,17 +1709,22 @@ public sealed partial class TepWinUIRenderer
                 if (node.GestureKind == "keyPress")
                 {
                     var keyHost = new Grid();
-                    keyHost.KeyDown += (_, e) =>
+                    void Hear(KeyRoutedEventArgs e, bool isFirst)
                     {
-                        if (_isApplyingProperties) return;
+                        // The views around a text input hear its keys before it does, as on a Mac. Copying, pasting
+                        // and Escape are the text input's first.
+                        var isTyped = node.Subtitle is not ("editCommand" or "exitCommand") && e.OriginalSource is TextBox or PasswordBox or RichEditBox;
+                        if (_isApplyingProperties || isTyped != isFirst) return;
                         if (e.Key == VirtualKey.Escape && node.Subtitle == "exitCommand" && CancelButton(keyHost) is not null) return;
                         var wireKey = MapVirtualKeyToWireName(e.Key);
                         if (wireKey is not null)
                         {
-                            _events.SendKeyPress(handle, wireKey, CurrentKeyModifierMask(), e.KeyStatus.WasKeyDown);
+                            _events.SendKeyPress(handle, wireKey, CurrentKeyModifierMask(), e.KeyStatus.WasKeyDown, isTyped);
                             e.Handled = _store.KeyWasHandled;
                         }
-                    };
+                    }
+                    keyHost.PreviewKeyDown += (_, e) => Hear(e, isFirst: true);
+                    keyHost.KeyDown += (_, e) => Hear(e, isFirst: false);
                     return keyHost;
                 }
                 return new TepFrameBox();

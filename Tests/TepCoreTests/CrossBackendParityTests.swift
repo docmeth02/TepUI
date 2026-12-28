@@ -15,6 +15,7 @@ struct CrossBackendParityTests {
 
         var longPressed = 0
         var pressedKeys: [(KeyEquivalent, EventModifiers)] = []
+        var isTyped = false
         var refreshed = 0
 
         reconciler.mount(
@@ -26,6 +27,7 @@ struct CrossBackendParityTests {
                 Text("Type Here")
                     .onKeyPress { event in
                         pressedKeys.append((event.key, event.modifiers))
+                        isTyped = event.isFromTextInput
                         return .handled
                     }
                 VStack {
@@ -60,6 +62,9 @@ struct CrossBackendParityTests {
         #expect(pressedKeys.count == 1)
         #expect(pressedKeys.first?.0 == .return)
         #expect(pressedKeys.first?.1 == .shift)
+        #expect(!isTyped)
+        try backend.applyInboundEventJSON(Data(#"{"type":"keyPress","handle":\#(keyPressHandle),"textValue":"return","isFromTextInput":true}"#.utf8))
+        #expect(isTyped)
 
         try backend.applyInboundEventJSON(
             try JSONEncoder().encode(WinUIInboundEvent(type: .click, handle: refreshHandle))

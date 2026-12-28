@@ -398,7 +398,10 @@ public final class WinUI3Backend: TepBackend {
             if let keyName = event.textValue,
                let key = KeyEquivalent.fromWireName(keyName) {
                 let modifiers = EventModifiers(rawValue: event.intValue ?? 0)
-                let pressEvent = KeyPressEvent(key: key, characters: String(key.character), modifiers: modifiers, phase: event.boolValue == true ? .repeat : .down)
+                let pressEvent = KeyPressEvent(
+                    key: key, characters: String(key.character), modifiers: modifiers,
+                    phase: event.boolValue == true ? .repeat : .down, isFromTextInput: event.isFromTextInput ?? false
+                )
                 wasKeyHandled = keyPressHandlers[handle]?(pressEvent) == .handled
             }
         case .drag:
