@@ -5124,6 +5124,18 @@ private struct TepPlacedCounter: View {
     }
 }
 
+/// Wider and higher with each press, by itself.
+private struct TepShiftedGrower: View {
+    @State private var step = 0
+
+    var body: some View {
+        Button("S\(step)") { step += 1 }
+            .frame(width: 50 + 30 * CGFloat(step), height: 34 + 10 * CGFloat(step))
+            .accessibilityIdentifier("shifted grower")
+            .padding(6)
+    }
+}
+
 public struct TepPositionsDemoView: View {
     @State private var top = 0.0
     @State private var isLower = false
@@ -5195,6 +5207,15 @@ public struct TepPositionsDemoView: View {
             .frame(width: 320, height: 60)
             .background(Color.gray.opacity(0.3).accessibilityIdentifier("space"))
             Button("Lower") { isLower = true }
+            // geometry.position.shift: a view moved by its own size, as it would come in from that edge.
+            HStack(alignment: .top, spacing: 0) {
+                Color.clear.frame(width: 150, height: 1)
+                ZStack(alignment: .topLeading) {
+                    Color.gray.opacity(0.3).accessibilityIdentifier("shift space")
+                    MoveTransition(edge: .leading).apply(content: TepShiftedGrower(), phase: .willAppear)
+                }
+                .frame(width: 150, height: 60)
+            }
         }
         .padding(20)
     }

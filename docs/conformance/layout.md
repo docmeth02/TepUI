@@ -59,6 +59,7 @@ Also implied by the cases above, and checked on WinUI:
 | `geometry.position.reader` (`GeometryProxy.frame(in:)` in the window and in a `.coordinateSpace`, also after a move) | pass (`TepWinUI.Harness --scenario positions`) | not checked | not checked | not checked | not checked |
 | `geometry.position.guide` (an `AlignmentID` guide in a stack, a Layout stack, an overlay, a background or a frame) | pass (`TepWinUI.Harness --scenario positions`) | not checked | not checked | not checked | not checked |
 | `geometry.position.placed` (`.position` centers a view on a point, with its own `.offset`, also once it or its size changed by itself) | pass (`TepWinUI.Harness --scenario positions`) | not checked | not checked | not checked | not checked |
+| `geometry.position.shift` (a move by a share of the view's own size, as `.move(edge:)` does in an own transition, follows the size at once) | pass (`TepWinUI.Harness --scenario positions`) | not checked | not checked | not checked | not checked |
 | `geometry.position.scroll` (a position follows the scroll view around it) | pass (`TepWinUI.Harness --scenario positions`) | not checked | not checked | not checked | not checked |
 | `layout.aspect-ratio.*` | pass (`TepWinUI.Harness --scenario aspectratio`) | pass (`GTK4LiveBackendTests`, `aspectRatios`) | pass (device, screen `ratios`) | not checked | not checked |
 | `layout.overlay.*` | pass (`TepWinUI.Harness --scenario overlaysizes`) | pass (`GTK4LiveBackendTests`, `liveLayoutCases`) | pass (device, screen `layoutCases`) | not checked | not checked |

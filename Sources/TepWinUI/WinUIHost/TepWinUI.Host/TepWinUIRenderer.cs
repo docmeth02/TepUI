@@ -1842,7 +1842,8 @@ public sealed partial class TepWinUIRenderer
                         glassBorder.CornerRadius = new CornerRadius(16);
                     }
                 }
-                var transformed = node.RotationDegrees is not null || node.ScaleX is not null || node.ScaleY is not null || node.OffsetX is not null || node.OffsetY is not null;
+                var transformed = node.RotationDegrees is not null || node.ScaleX is not null || node.ScaleY is not null || node.OffsetX is not null || node.OffsetY is not null
+                    || node.ShiftX is not null || node.ShiftY is not null;
                 SetOptional(whole, UIElement.RenderTransformOriginProperty, transformed ? new Point(node.AnchorX ?? 0.5, node.AnchorY ?? 0.5) : null);
                 SetOptional(whole, UIElement.RenderTransformProperty, !transformed ? null : new CompositeTransform
                 {
@@ -1852,6 +1853,7 @@ public sealed partial class TepWinUIRenderer
                     TranslateX = node.OffsetX ?? 0,
                     TranslateY = node.OffsetY ?? 0,
                 });
+                SyncShift(whole, node);
                 SetOptional(fe, ToolTipService.ToolTipProperty, NonEmpty(node.TooltipText) ?? TepToolbarRow.CompactTip(fe));
                 SetOptional(fe, AutomationProperties.NameProperty, NonEmpty(node.AutomationName));
                 SetOptional(fe, AutomationProperties.HelpTextProperty, NonEmpty(node.AccessibilityHint));
