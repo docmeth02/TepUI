@@ -6856,6 +6856,40 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("A scrollTo isn't taken for a person who scrolls")
+    func scrollPhases() async throws {
+        final class Seen { var phases: [ScrollPhase] = []; var proxy: ScrollViewProxy? }
+        let seen = Seen()
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(ScrollViewReader { proxy in
+            let _ = seen.proxy = proxy
+            ScrollView { VStack(spacing: 0) { ForEach(0..<100) { row in Color.red.frame(height: 20).id(row) } } }
+                .onScrollPhaseChange { _, new in seen.phases.append(new) }
+        })
+        let scroller = try #require(backend.liveWidgets.first { $0.value.kind == .scrollView }?.key)
+        await backend.withLiveTestWindow(width: 300, height: 200) {
+            @MainActor func settle() async {
+                for _ in 0..<30 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+            }
+            await settle()
+            seen.proxy?.scrollTo(50, anchor: .top)
+            await settle()
+            #expect(backend.liveScrollOffset(for: scroller) == 1000 && seen.phases.isEmpty, "\(seen.phases)")
+            withAnimation { seen.proxy?.scrollTo(20, anchor: .top) }
+            await settle()
+            #expect(backend.liveScrollOffset(for: scroller) == 400 && seen.phases == [.animating, .idle], "\(seen.phases)")
+            backend.scrollLive(scroller, to: 150)
+            await settle()
+            #expect(seen.phases == [.animating, .idle, .interacting, .idle], "\(seen.phases)")
+        }
+    }
+
     @Test("A style of the app shows a pressed button")
     func pressedButton() async throws {
         struct Pressing: ButtonStyle {

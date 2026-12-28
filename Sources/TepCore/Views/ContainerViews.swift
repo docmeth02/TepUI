@@ -240,6 +240,8 @@ public struct ScrollView<Content: View>: _BuiltinView {
         if !environment.scrollGeometrySinks.isEmpty {
             var childEnvironment = environment
             childEnvironment.scrollGeometrySinks = []
+            childEnvironment.scrollPhases = []
+            node.stateBackings[117] = _ScrollPhases.Observers(environment.scrollPhases)
             let id = node.identity.appending(.slot(1))
             let tracked = reconciler.reconcile(
                 view: _TrackedScrollView(scrollView: self, sinks: environment.scrollGeometrySinks),
@@ -494,6 +496,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         if case .multiple = selectionMode { rowEnvironment.listOfTags = rows }
         // What is read of a scroll view around the list isn't about scroll views in the rows.
         if !rowEnvironment.scrollGeometrySinks.isEmpty { rowEnvironment.scrollGeometrySinks = [] }
+        if !rowEnvironment.scrollPhases.isEmpty { rowEnvironment.scrollPhases = [] }
         switch selectionMode {
         case .none:
             entries = []

@@ -428,12 +428,14 @@ class TepStore {
 
     /** The views whose `fontSizeSp` stays when the person sets up larger text. */
     internal val fixedFonts = mutableStateMapOf<Long, Unit>()
+    /** `.focusable()` views. */
+    internal val tapFocusTakers = mutableStateMapOf<Long, Unit>()
 
     private fun noteFlags(handle: Long, payload: JSONObject) {
         payload.optStringOrNull("preferredColorScheme").let { if (it != null) sheetSchemes[handle] = it else sheetSchemes.remove(handle) }
         val flags = listOf(
             "hidesWindowToolbar" to menuBarHiders, "removesSidebarToggle" to sidebarToggleRemovers, "coversWindow" to windowCovers,
-            "fontSizeIsFixed" to fixedFonts,
+            "fontSizeIsFixed" to fixedFonts, "takesFocusOnClick" to tapFocusTakers,
         )
         for ((name, views) in flags) {
             if (payload.optBoolean(name)) views[handle] = Unit else views.remove(handle)

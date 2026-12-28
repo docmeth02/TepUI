@@ -1926,6 +1926,21 @@ def screens_of_the_second_half():
     if "mInputShown=true" in shell("dumpsys input_method"):
         back()
 
+    show("follow", "phases")
+    tap("Jump")
+    expect("scrollTo scrolls", "row 40")
+    time.sleep(1.5)
+    expect("a scrollTo without an animation has no phase", "phases")
+    tap("Glide")
+    expect("a scrollTo with an animation isn't taken for a finger", "phases animating idle")
+    time.sleep(1)
+    shell("input swipe 500 1700 500 1100 600")
+    expect("a finger is", "phases animating idle interacting idle")
+    touch(find("phases.*"))
+    time.sleep(1)
+    shell("input text x")
+    expect("a tap on a focusable page lets it hear the keys", "keys x")
+
     show("returnKey", "in none, sent 0")
     touch(find("Name"))
     time.sleep(1)

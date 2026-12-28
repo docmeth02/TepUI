@@ -14,6 +14,7 @@ struct Screens: View {
         case "controls": ControlsScreen()
         case "dates": DatesScreen()
         case "state": StateScreen()
+        case "follow": FollowScreen()
         case "rowMenus": RowMenusScreen()
         case "lists": ListsScreen()
         case "picks": PicksScreen()

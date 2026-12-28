@@ -765,8 +765,8 @@ internal fun TepRenderNode(
     node.matchedGeometryID?.takeIf { it.isNotEmpty() }?.let { id ->
         baseModifier = Modifier.tepMatchedGeometry(id, handle, batchAnimation, store).then(baseModifier)
     }
-    if (node.tracksFocus && !node.isDisabled && node.kind in setOf("text", "label", "image", "vStack", "hStack", "zStack", "shape", "color", "group")) {
-        baseModifier = baseModifier.tepFocus(handle, node.isFocused, bridge)
+    if (node.tracksFocus && !node.isDisabled && node.kind in setOf("text", "label", "image", "vStack", "hStack", "zStack", "shape", "color", "group", "scrollView")) {
+        baseModifier = baseModifier.tepFocus(handle, node.isFocused, handle in store.tapFocusTakers, bridge)
     }
     baseModifier = baseModifier.tepAccessibilityFocus(handle, node, bridge).tepScrollTarget(node, store)
     // Priorities are among siblings.
@@ -5496,9 +5496,9 @@ private fun tepPointerIcon(style: String?): PointerIcon? = when (style) {
     else -> null
 }?.let { PointerIcon(it) }
 
-/** `.focused` on something that isn't a control: it takes the focus when asked, and tells of it. */
+/** `.focused` on something that isn't a control: it takes the focus when asked, and with [takesTaps] when tapped, and tells of it. */
 @Composable
-private fun Modifier.tepFocus(handle: Long, isFocused: Boolean, bridge: TepEventBridge): Modifier {
+private fun Modifier.tepFocus(handle: Long, isFocused: Boolean, takesTaps: Boolean, bridge: TepEventBridge): Modifier {
     val requester = remember(handle) { FocusRequester() }
     var hasFocus by remember(handle) { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
@@ -5515,6 +5515,10 @@ private fun Modifier.tepFocus(handle: Long, isFocused: Boolean, bridge: TepEvent
             }
         }
         .focusable()
+        .then(
+            // A tap that something inside takes doesn't come here.
+            if (!takesTaps) Modifier else Modifier.pointerInput(handle) { detectTapGestures { runCatching { requester.requestFocus() } } },
+        )
 }
 
 private fun Modifier.applyTepWidgetModifiers(

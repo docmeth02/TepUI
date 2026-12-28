@@ -430,12 +430,14 @@ public final class Reconciler {
         weak var node: ViewNode?
         let target: _ScrollDestination
         let anchor: UnitPoint?
+        let isAnimated: Bool
     }
 
     /// Scrolls to something inside `node` after the next update, so a handler can add a row and
     /// scroll to it. Does nothing if the target is not there then.
     func scroll(to target: _ScrollDestination, anchor: UnitPoint?, in node: ViewNode) {
-        scrollRequests.append(ScrollRequest(node: node, target: target, anchor: anchor))
+        let isAnimated = (TepAnimationContext.shared.currentTransaction ?? transaction).animation != nil
+        scrollRequests.append(ScrollRequest(node: node, target: target, anchor: anchor, isAnimated: isAnimated))
         scheduleFlushIfNeeded()
     }
 
@@ -444,6 +446,9 @@ public final class Reconciler {
         scrollRequests = []
         for request in requests {
             guard let node = request.node, nodesByID[node.nodeID] != nil else { continue }
+            func tell(_ node: ViewNode?) {
+                (node?.stateBackings[117] as? _ScrollPhases.Observers)?.all.forEach { $0.willScroll(isAnimated: request.isAnimated) }
+            }
             switch request.target {
             case .id(let id):
                 var target = node.descendant(withID: id)
@@ -460,6 +465,7 @@ public final class Reconciler {
                     target = node.descendant(withID: id)
                 }
                 guard let handle = target?.collectWidgetHandles().first else { continue }
+                for around in sequence(first: target, next: \.?.parent) { tell(around) }
                 backend.scrollIntoView(handle, anchor: request.anchor)
             case .edge(let edge):
                 guard let content = node.scrollContentHandle(atEnd: edge == .bottom || edge == .trailing) else { continue }
@@ -469,9 +475,11 @@ public final class Reconciler {
                 case .leading: .leading
                 case .trailing: .trailing
                 }
+                tell(node.trackedScrollView)
                 backend.scrollIntoView(content, anchor: anchor)
             case .point:
                 guard let content = node.scrollContentHandle(atEnd: false) else { continue }
+                tell(node.trackedScrollView)
                 backend.scrollIntoView(content, anchor: request.anchor)
             }
         }

@@ -2563,6 +2563,37 @@ class TepComposeConformanceTest {
         assertEquals("it doesn't come back", listOf(3L to true, 3L to false), changes(bridge))
     }
 
+    @Test
+    fun aTapGivesTheFocusToAFocusableView() {
+        val focusable = """"isFocused": false, "takesFocusOnClick": true"""
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "textField", "placeholder": "first", "text": "" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "vStack", $focusable } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "text", "text": "Page" } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "button", "title": "Inside" } }""",
+            """{ "op": "create", "handle": 6, "widget": { "kind": "scrollView", $focusable } }""",
+            """{ "op": "create", "handle": 7, "widget": { "kind": "text", "text": "Scrolls" } }""",
+            """{ "op": "create", "handle": 8, "widget": { "kind": "text", "text": "Keyboard only", "isFocused": false } }""",
+            """{ "op": "setChildren", "handle": 3, "children": [4, 5] }""",
+            """{ "op": "setChildren", "handle": 6, "children": [7] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3, 8, 6] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun tap(text: String) {
+            composeRule.onNodeWithText(text).performTouchInput { click() }
+            composeRule.waitForIdle()
+        }
+        val taken = { bridge.focusChanges.filter { it.second && it.first in listOf(3L, 6L, 8L) }.map { it.first } }
+        tap("Inside")
+        tap("Keyboard only")
+        assertEquals("a button takes its own taps", listOf(5L) to emptyList<Long>(), bridge.clicks to taken())
+        tap("Page")
+        assertEquals(listOf(3L), taken())
+        tap("Scrolls")
+        assertEquals(listOf(3L, 6L), taken())
+    }
+
     /** Two rows in a list; the content of each comes when it is asked for, as from the app. */
     private fun showFilledWhenOpened(): RecordingBridge {
         val (store, bridge) = show(
