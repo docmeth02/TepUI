@@ -1358,6 +1358,7 @@ public sealed partial class TepWinUIRenderer
                 void TellFocus()
                 {
                     if (_isApplyingProperties || HasFocus(search) == hadFocus) return;
+                    if (hadFocus && TepLostFocus.IsAway(search, TellFocus)) return;
                     hadFocus = !hadFocus;
                     _events.SendFocusChanged(handle, hadFocus);
                 }

@@ -50,7 +50,9 @@ public sealed partial class TepWinUIRenderer
         // These events also come from what is inside.
         void Tell(object source, bool isFocused)
         {
-            if (!_isApplyingProperties && ReferenceEquals(source, view)) _events.SendFocusChanged(handle, isFocused);
+            if (_isApplyingProperties || !ReferenceEquals(source, view)) return;
+            if (!isFocused && TepLostFocus.IsAway(view, () => _events.SendFocusChanged(handle, false))) return;
+            _events.SendFocusChanged(handle, isFocused);
         }
         view.GettingFocus += (_, e) =>
         {

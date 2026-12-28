@@ -5420,6 +5420,16 @@ public static class Scenarios
         await ExpectAsync("arrows 0, field true", "the field should have the first focus");
         ctx.Expect(ReferenceEquals(Focused(), field), $"focus.views: the field should have the first focus, not {Focused()}");
 
+        // While another window is in front it stays the one with the focus, and has the cursor again afterwards.
+        var other = new Window { Content = new TextBox { Text = "Another window" } };
+        other.Activate();
+        await Task.Delay(600);
+        ctx.Expect(Shown() == "arrows 0, field true", $"focus.away: the state should stay while another window is in front ('{Shown()}')");
+        other.Close();
+        ctx.Window!.Activate();
+        await Task.Delay(600);
+        ctx.Expect(Shown() == "arrows 0, field true" && ReferenceEquals(Focused(), field), $"focus.away: the field should have the cursor again, not {Focused()} ('{Shown()}')");
+
         using var mouse = ctx.TakeMouse();
         if (mouse is null) { ctx.Expect(false, "focus.views: the harness window is not in the foreground, so the mouse was not used"); return; }
         var box = ctx.BoundsOf(ctx.TextBlockWith("Plain words")!);
