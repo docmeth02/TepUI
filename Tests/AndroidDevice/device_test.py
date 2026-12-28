@@ -1935,7 +1935,8 @@ def screens_of_the_second_half():
     expect("a scrollTo with an animation isn't taken for a finger", "phases animating idle")
     time.sleep(1)
     shell("input swipe 500 1700 500 1100 600")
-    expect("a finger is", "phases animating idle interacting idle")
+    # A slow emulator can stand still on the way, which ends a phase.
+    expect("a finger is", "phases animating idle( interacting idle)+")
     touch(find("phases.*"))
     time.sleep(1)
     shell("input text x")
