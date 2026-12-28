@@ -460,8 +460,20 @@ public static class Scenarios
         await mouse.LeftAsync(down: false);
         await ctx.ExpectSoonAsync("Taps: once", "gestures.press: one tap, where two would be another gesture");
         await Over("Once or twice");
+        // What came of the two clicks, and when: only as fast as this they are one gesture.
+        var clicks = new List<string>();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Microsoft.UI.Xaml.Input.PointerEventHandler Note(string what) => (_, e) =>
+            clicks.Add($"{what} at {e.GetCurrentPoint(null).Timestamp / 1000 % 100000} ms, told at {clock.ElapsedMilliseconds} ms");
+        var notes = new (RoutedEvent Event, Microsoft.UI.Xaml.Input.PointerEventHandler Handler)[]
+        {
+            (UIElement.PointerPressedEvent, Note("down")), (UIElement.PointerReleasedEvent, Note("up")),
+            (UIElement.PointerCanceledEvent, Note("cancelled")), (UIElement.PointerCaptureLostEvent, Note("capture lost")),
+        };
+        foreach (var (of, handler) in notes) ctx.Root.AddHandler(of, handler, handledEventsToo: true);
         await mouse.DoubleClickAsync();
-        await ctx.ExpectSoonAsync("Taps: twice", "gestures.press: two taps");
+        await ctx.ExpectSoonAsync("Taps: twice", $"gestures.press: two taps ({string.Join("; ", clicks)})");
+        foreach (var (of, handler) in notes) ctx.Root.RemoveHandler(of, handler);
 
         await Drag("Hold shortly");
         await ctx.ExpectSoonAsync("Short 1", "gestures.press: a long press of another length should count while the button is down");
