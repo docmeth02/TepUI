@@ -7783,12 +7783,17 @@ private fun TepListRowBody(
     val focuses = if (!takesFocus) Modifier else Modifier
         .focusProperties { canFocus = !rowNode!!.isDisabled }
         .tepTakesFocusWhenTapped()
+        .onKeyEvent {
+            val selectsAll = store.focusedRow == handle && it.key == Key.A && it.isCtrlPressed && !it.isShiftPressed && !it.isAltPressed
+            if (selectsAll && it.type == KeyEventType.KeyDown) bridge.onSelectionChanged(list, -2) // Only a selection of several rows hears this.
+            selectsAll
+        }
         .onFocusChanged {
             if (it.isFocused) store.focusedRow = handle else if (store.focusedRow == handle) store.focusedRow = null
             val arrow = keys?.arrow
             if (!it.isFocused || arrow == null) return@onFocusChanged
             keys.arrow = null
-            if (!arrow.isShiftPressed) bridge.onSelectionChanged(list, -1) // Only a selection of several rows hears this.
+            if (!arrow.isShiftPressed) bridge.onSelectionChanged(list, -1) // So does this.
             if (!arrow.isShiftPressed || !isSelectedRow) bridge.onSelectionChanged(list, rowIndex!!)
         }
     if (takesFocus) DisposableEffect(handle) { onDispose { if (store.focusedRow == handle) store.focusedRow = null } }

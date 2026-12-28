@@ -145,6 +145,35 @@ struct CommonAPITests {
         #expect(list.findWidgets { $0.descriptor.kind == .text }.map { $0.descriptor.properties.listRowIndex != nil } == [true, false, true])
     }
 
+    @Test("A host can select all rows, also those that aren't built, but not those that can't be selected")
+    func selectsAllRows() throws {
+        final class Chosen { var several: Set<Int> = [-5]; var one: Int? = 7 }
+        struct Own: View {
+            var body: some View { Text("mine").tag(900) }
+        }
+        let chosen = Chosen()
+        let several = Binding(get: { chosen.several }, set: { chosen.several = $0 })
+        let backend = MockBackend(autoFlush: true)
+        (backend.buildsRowsLazily, backend.sectionRowsBuiltFirst) = (true, 40)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(List(selection: several) {
+            Section("Long") { ForEach(0..<300) { Text(verbatim: "\($0)").selectionDisabled($0 == 1 || $0 == 250) } }
+            Section("Shut", isExpanded: .constant(false)) { ForEach(400..<403) { Text(verbatim: "\($0)") } }
+            Text("tagged").tag(500)
+            Text("disabled").tag(501).disabled(true)
+            Text("no row to select")
+            Own()
+        })
+        let list = try #require(backend.widgets.values.first { $0.descriptor.kind == .list })
+        #expect(backend.findWidgets { $0.descriptor.properties.text == "299" }.isEmpty, "the last ones aren't built")
+        backend.selectOption(list.handle, index: -2)
+        #expect(chosen.several == Set(0..<300).subtracting([1, 250]).union([500, 900]))
+
+        let (single, _) = mounted(List(0..<3, id: \.self, selection: Binding(get: { chosen.one }, set: { chosen.one = $0 })) { Text(verbatim: "\($0)") })
+        single.selectOption(try #require(single.widgets.values.first { $0.descriptor.kind == .list }).handle, index: -2)
+        #expect(chosen.one == 7, "a list with one selected row leaves it")
+    }
+
     @Test("An item that makes several rows keeps them while it is edited, with one set of buttons")
     func editsItemsOfSeveralRows() throws {
         struct Screen: View {

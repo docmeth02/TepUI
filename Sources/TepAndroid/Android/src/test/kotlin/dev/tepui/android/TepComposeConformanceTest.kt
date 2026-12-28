@@ -4409,9 +4409,15 @@ class TepComposeConformanceTest {
         assertEquals(11L, store.focusedRow)
         composeRule.onNodeWithTag("list").performKeyInput { pressKey(Key.DirectionUp) }
         assertEquals(listOf(-1, 0), bridge.selectionChanges.map { it.second })
+        bridge.selectionChanges.clear()
+        val selectAll = { composeRule.onNodeWithTag("list").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.A) } } }
+        selectAll()
+        assertEquals("Ctrl+A", listOf(1L to -2), bridge.selectionChanges)
         composeRule.onNodeWithTag("field").performClick()
         composeRule.waitForIdle()
         assertEquals("a field in a row keeps the focus", null, store.focusedRow)
+        selectAll()
+        assertEquals("and selects its own text", 1, bridge.selectionChanges.size)
     }
 
     @Test

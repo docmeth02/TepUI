@@ -93,6 +93,8 @@ struct _SelectionEntry {
     var hasNoText = false
     /// Among all tabs, also those that aren't shown.
     var position = 0
+    /// As a row of a list, it can't be selected.
+    var isDisabled = false
     /// What the entry does, if it is a button that can be used.
     var accessibilityActions: [AccessibilityActionEntry] = []
     /// What is in a `Section`, which is one entry here: its rows, one after another.
@@ -111,7 +113,7 @@ protocol _SectionEntryProvider {
 }
 
 extension Section: _SectionEntryProvider {
-    func _collectSectionEntries() -> [_SelectionEntry] { _extractEntries(from: content) }
+    func _collectSectionEntries() -> [_SelectionEntry] { isExpandedBinding?.wrappedValue == false ? [] : _extractEntries(from: content) }
 }
 
 @MainActor
@@ -360,6 +362,7 @@ extension ModifierView: _SelectionEntryProvider {
     func _collectSelectionEntries() -> [_SelectionEntry] {
         let modTransform = transform
         var probe = ModifierContext()
+        probe.listRowIndex = 0
         modTransform(&probe)
         let probedBadge = probe.badgeText
         return _extractEntries(from: content).map { entry in
@@ -368,7 +371,11 @@ extension ModifierView: _SelectionEntryProvider {
                 updated.badgeText = probedBadge
             }
             if entry.hasNoText, let label = probe.accessibilityLabel { updated.title = label }
-            if probe.isDisabled == true { updated.accessibilityActions = [] }
+            if probe.isDisabled == true {
+                updated.accessibilityActions = []
+                updated.isDisabled = true
+            }
+            if probe.listRowIndex == nil { updated.isDisabled = true } // .selectionDisabled
             let innerBuild = entry.buildView
             updated.buildView = {
                 AnyView(ModifierView<AnyView>(content: innerBuild(), transform: modTransform))
@@ -386,7 +393,10 @@ extension EnvironmentModifierView: _SelectionEntryProvider {
         let isEnabled = probe.isEnabled
         return _extractEntries(from: content).map { entry in
             var updated = entry
-            if !isEnabled { updated.accessibilityActions = [] }
+            if !isEnabled {
+                updated.accessibilityActions = []
+                updated.isDisabled = true
+            }
             let innerBuild = entry.buildView
             updated.buildView = {
                 AnyView(EnvironmentModifierView<AnyView>(content: innerBuild(), transform: envTransform))

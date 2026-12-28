@@ -531,6 +531,11 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
                     if !binding.wrappedValue.isEmpty { binding.wrappedValue = [] }
                     return
                 }
+                if idx == -2 {
+                    let all = rows.all(in: node, entries).compactMap { $0.base as? SelectionValue }
+                    if !all.isEmpty { binding.wrappedValue = Set(all) }
+                    return
+                }
                 guard let value = rows.value(at: idx, in: entries)?.base as? SelectionValue else { return }
                 var next = binding.wrappedValue
                 if next.contains(value) {
@@ -635,6 +640,19 @@ final class _ListSelection {
         return index
     }
 
+    /// The values of all rows that can be selected, built or not.
+    func all(in node: ViewNode, _ entries: [_SelectionEntry]) -> Set<AnyHashable> {
+        var result = Set(entries.flatMap { $0.options }.filter { !$0.isDisabled }.compactMap(\.tag))
+        // The rows that are there know better: the entries don't tell what a view of the app's own has in it.
+        func add(_ node: ViewNode) {
+            guard let row = node.lastDescriptor?.properties, let index = row.listRowIndex else { return node.children.forEach(add) }
+            guard let value = value(at: index, in: entries) else { return }
+            if row.isDisabled == true { result.remove(value) } else { result.insert(value) }
+        }
+        add(node)
+        return result
+    }
+
     func value(at index: Int, in entries: [_SelectionEntry]) -> AnyHashable? {
         if index >= Self.first { return values.indices.contains(index - Self.first) ? values[index - Self.first] : nil }
         return entries.indices.contains(index) ? entries[index].tag : nil
@@ -654,7 +672,7 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
     nonisolated(unsafe) public let content: Content
     nonisolated(unsafe) let headerView: Parent?
     nonisolated(unsafe) let footerView: Footer?
-    private let isExpandedBinding: Binding<Bool>?
+    let isExpandedBinding: Binding<Bool>?
 
     @_disfavoredOverload
     nonisolated public init(_ header: String? = nil, @ViewBuilder content: () -> Content) where Parent == EmptyView, Footer == EmptyView {
