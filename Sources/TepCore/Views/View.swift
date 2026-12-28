@@ -455,6 +455,16 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
                     modifiers: modifiers,
                     parent: node
                 )
+            } else if menu != nil, environment.isAmongListRows, let group = rowContent as? any (_TaggedByLabel & View) {
+                childEnv.rowMenu = environment.rowMenu // that of its label is about it, and the rows in it have their own
+                childNode = reconciler.reconcile(
+                    view: AnyView(group.taggingLabel(AnyHashable(id))),
+                    existing: existing,
+                    identity: childIdentity,
+                    environment: childEnv,
+                    modifiers: modifiers,
+                    parent: node
+                )
             } else if let menu {
                 childNode = reconciler.reconcile(
                     view: menu.around(rowContent),

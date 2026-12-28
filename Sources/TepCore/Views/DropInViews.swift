@@ -533,6 +533,7 @@ public struct DisclosureGroup<LabelView: View, Content: View>: _BuiltinView {
     private let isExpandedBinding: Binding<Bool>?
     nonisolated(unsafe) public let content: Content
     nonisolated(unsafe) private let customLabel: LabelView?
+    nonisolated(unsafe) fileprivate var labelTag: AnyHashable?
 
     @_disfavoredOverload
     nonisolated public init(_ title: String, isExpanded: Binding<Bool>, @ViewBuilder content: () -> Content) where LabelView == Text {
@@ -660,13 +661,18 @@ public struct DisclosureGroup<LabelView: View, Content: View>: _BuiltinView {
         var labelEnvironment = environment
         labelEnvironment.isAmongListRows = false
         let label = customLabel.map { AnyView($0) } ?? AnyView(Text(verbatim: title))
-        var rows = [child(2, _TableOutlineCell(depth: 0, isOpen: isExpanded, toggle: toggle, cell: label), labelEnvironment, modifiers)]
+        let head = _TableOutlineCell(depth: 0, isOpen: isExpanded, toggle: toggle, cell: label)
+        var rows = [child(2, labelTag.map { AnyView(head.tag($0)) } ?? AnyView(head), labelEnvironment, modifiers)]
         if isExpanded {
             var rowEnvironment = environment, rowModifiers = modifiers
             rowEnvironment.listOfRows = environment.listSelection
             rowModifiers.listRowIndex = nil
             rowModifiers.listRowIsSelected = nil
-            rows.append(child(3, content.padding(.leading, _TableOutlineCell.step), rowEnvironment, rowModifiers))
+            (rowModifiers.movableRow, rowModifiers.dragPayload, rowModifiers.rowDrop) = (nil, nil, nil)
+            rowModifiers.positionSources = nil
+            // Not around the content, which can be an app's own view with several rows.
+            rowModifiers.addPadding(EdgeInsets(top: 0, leading: _TableOutlineCell.step, bottom: 0, trailing: 0))
+            rows.append(child(3, content, rowEnvironment, rowModifiers))
         }
         reconciler.replaceChildren(of: node, with: rows)
     }
@@ -677,6 +683,20 @@ extension GroupBox where LabelView == _StyleContent, Content == _StyleContent {
         title = nil
         content = configuration.content
         customLabel = configuration.label.view == nil ? nil : configuration.label
+    }
+}
+
+/// A group whose tag in a list is that of its label.
+@MainActor
+protocol _TaggedByLabel {
+    func taggingLabel(_ tag: AnyHashable) -> Self
+}
+
+extension DisclosureGroup: _TaggedByLabel {
+    func taggingLabel(_ tag: AnyHashable) -> Self {
+        var group = self
+        group.labelTag = tag
+        return group
     }
 }
 

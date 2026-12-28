@@ -382,31 +382,37 @@ extension FrameConstraints {
     var countsPadding: Bool { width != nil || height != nil || (minWidth ?? 0) > 0 || (minHeight ?? 0) > 0 }
 }
 
+extension ModifierContext {
+    mutating func addPadding(_ insets: EdgeInsets) {
+        // Modifiers apply outermost first: a background already set wraps this padding.
+        let insideBackground = self.backgroundColor != nil
+        // Likewise a frame with a size already set is outside this padding.
+        let insideFrame = self.frame?.countsPadding == true
+        if let outer = self.padding,
+           (self.paddingInsideBackground ?? false) == insideBackground,
+           (self.paddingInsideFrame ?? false) == insideFrame {
+            // Paddings with nothing drawn between them nest, so their insets add up:
+            // .padding(.horizontal, 12).padding(.vertical, 8) pads on all four sides.
+            self.padding = EdgeInsets(
+                top: outer.top + insets.top,
+                leading: outer.leading + insets.leading,
+                bottom: outer.bottom + insets.bottom,
+                trailing: outer.trailing + insets.trailing
+            )
+        } else {
+            self.padding = insets
+        }
+        self.paddingInsideBackground = insideBackground
+        self.paddingInsideFrame = insideFrame
+    }
+}
+
 // MARK: - View Extension Modifiers
 
 public extension View {
     func padding(_ insets: EdgeInsets) -> ModifierView<Self> {
         ModifierView(content: self) {
-            // Modifiers apply outermost first: a background already set wraps this padding.
-            let insideBackground = $0.backgroundColor != nil
-            // Likewise a frame with a size already set is outside this padding.
-            let insideFrame = $0.frame?.countsPadding == true
-            if let outer = $0.padding,
-               ($0.paddingInsideBackground ?? false) == insideBackground,
-               ($0.paddingInsideFrame ?? false) == insideFrame {
-                // Paddings with nothing drawn between them nest, so their insets add up:
-                // .padding(.horizontal, 12).padding(.vertical, 8) pads on all four sides.
-                $0.padding = EdgeInsets(
-                    top: outer.top + insets.top,
-                    leading: outer.leading + insets.leading,
-                    bottom: outer.bottom + insets.bottom,
-                    trailing: outer.trailing + insets.trailing
-                )
-            } else {
-                $0.padding = insets
-            }
-            $0.paddingInsideBackground = insideBackground
-            $0.paddingInsideFrame = insideFrame
+            $0.addPadding(insets)
         }
     }
 

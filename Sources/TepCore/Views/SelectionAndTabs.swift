@@ -184,6 +184,15 @@ public struct TaggedView<Content: View, TagValue: Hashable>: _BuiltinView, _Sele
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if environment.isAmongListRows, let group = content as? any (_TaggedByLabel & View) {
+            let childID = node.identity.appending(.slot(1))
+            let child = reconciler.reconcile(
+                view: AnyView(group.taggingLabel(AnyHashable(tagValue))), existing: node.childrenByIdentity[childID], identity: childID,
+                environment: environment, modifiers: modifiers, parent: node
+            )
+            reconciler.replaceChildren(of: node, with: [child])
+            return
+        }
         // One of the rows that can be selected together: the host's list handles its clicks.
         if let index = environment.listOfTags?.index(of: AnyHashable(tagValue)) {
             var rowModifiers = modifiers

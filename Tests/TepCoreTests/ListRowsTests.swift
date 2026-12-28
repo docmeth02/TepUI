@@ -104,6 +104,41 @@ struct ListRowsTests {
         #expect(try rowCount() == 1 && row("selected second", backend) != nil)
     }
 
+    @Test("The tag of a DisclosureGroup in a List is that of its label, and an app's own view in it can hold several rows")
+    func taggedDisclosedRows() throws {
+        struct Beds: View {
+            var body: some View {
+                Text("bed").tag("bed")
+                DisclosureGroup(isExpanded: .constant(true)) { Text("herb").tag("herb"); Text("root").tag("root") } label: { Text("inner") }.tag("inner")
+            }
+        }
+        struct Window: View {
+            @State var selected: String?
+            var body: some View {
+                VStack {
+                    Text("selected \(selected ?? "none")")
+                    List(selection: $selected) {
+                        Section("Garden") {
+                            DisclosureGroup(isExpanded: .constant(true)) { Beds() } label: { Text("outer") }.tag("outer")
+                        }
+                    }
+                }
+            }
+        }
+        let (backend, reconciler) = mounted(Window())
+        #expect(try #require(backend.findWidgets { $0.descriptor.kind == .section }.first).children.count == 5)
+        func shows(_ name: String, in handle: WidgetHandle) -> Bool {
+            guard let widget = backend.widgets[handle] else { return false }
+            return widget.descriptor.properties.text == name || widget.children.contains { shows(name, in: $0) }
+        }
+        for name in ["outer", "bed", "inner", "herb", "root"] {
+            let link = try #require(backend.findWidgets { $0.descriptor.kind == .navigationLink }.first { shows(name, in: $0.handle) }, "\(name)")
+            backend.tap(link.handle)
+            reconciler.flushIfNeeded()
+            #expect(row("selected \(name)", backend) != nil)
+        }
+    }
+
     @Test("Rows show another selection without being evaluated, also beside a search and in a sidebar")
     func onlyWhatChanged() throws {
         struct Window: View {
