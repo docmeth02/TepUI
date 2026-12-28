@@ -6419,8 +6419,28 @@ static inline void tepui_on_focus_enter(GtkEventControllerFocus *ctrl, gpointer 
     }
 }
 
+static inline gboolean tepui_widget_has_focus_within(GtkWidget *w);
+static inline void tepui_on_focus_leave(GtkEventControllerFocus *ctrl, gpointer user_data);
+
+static inline void tepui_on_focus_moved_while_away(GObject *root, GParamSpec *pspec, gpointer ctrl) {
+    (void)pspec;
+    GtkWidget *w = gtk_event_controller_get_widget(ctrl);
+    if (!w || tepui_widget_has_focus_within(w)) return;
+    g_signal_handlers_disconnect_by_func(root, (gpointer)tepui_on_focus_moved_while_away, ctrl);
+    // One that comes back with its window has been told of already.
+    if (!gtk_event_controller_focus_contains_focus(ctrl)) tepui_on_focus_leave(ctrl, g_object_get_data(G_OBJECT(ctrl), "tepui-closure"));
+}
+
 static inline void tepui_on_focus_leave(GtkEventControllerFocus *ctrl, gpointer user_data) {
-    if (tepui_focus_is_quiet(gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(ctrl)))) return;
+    GtkWidget *w = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(ctrl));
+    if (tepui_focus_is_quiet(w)) return;
+    GtkRoot *root = gtk_widget_get_root(w);
+    if (tepui_widget_has_focus_within(w) && GTK_IS_WINDOW(root) && !gtk_window_is_active(GTK_WINDOW(root))) {
+        // Only the window is behind another one: the view keeps the focus, unless something else in the window gets it meanwhile.
+        g_signal_handlers_disconnect_by_func(root, (gpointer)tepui_on_focus_moved_while_away, ctrl);
+        g_signal_connect_object(root, "notify::focus-widget", G_CALLBACK(tepui_on_focus_moved_while_away), ctrl, 0);
+        return;
+    }
     tepui_bool_closure *c = (tepui_bool_closure *)user_data;
     if (c && c->fn) {
         g_object_ref(ctrl);
@@ -6496,6 +6516,11 @@ static inline gboolean tepui_test_is_focus(GtkWidget *w) {
 static inline void tepui_test_tab(GtkWidget *w, gboolean backward) {
     GtkRoot *root = w ? gtk_widget_get_root(w) : NULL;
     if (root) gtk_widget_child_focus(GTK_WIDGET(root), backward ? GTK_DIR_TAB_BACKWARD : GTK_DIR_TAB_FORWARD);
+}
+
+static inline int tepui_test_window_is_active(GtkWidget *w) {
+    GtkRoot *root = w ? gtk_widget_get_root(w) : NULL;
+    return GTK_IS_WINDOW(root) && gtk_window_is_active(GTK_WINDOW(root));
 }
 
 static inline void tepui_on_map_focus(GtkWidget *w, gpointer user_data) {

@@ -1507,6 +1507,58 @@ struct GTK4LiveBackendTests {
     }
 
     // Measured in SwiftUI on macOS 15.8.
+    @Test("A view keeps its focus while another window is in front, unless something else gets it")
+    func liveFocusWhileAway() async throws {
+        let mouse = "/usr/bin/xdotool"
+        try #require(FileManager.default.isExecutableFile(atPath: mouse), "install xdotool")
+        final class Seen { var states: [Bool] = [] }
+        struct Page: View {
+            let seen: Seen
+            @FocusState private var hasFocus: Bool
+            var body: some View {
+                VStack {
+                    TextField("held", text: .constant("")).focused($hasFocus)
+                    TextField("other", text: .constant(""))
+                }.onChange(of: hasFocus) { seen.states.append(hasFocus) }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let seen = Seen(), reconciler = Reconciler(backend: backend)
+        reconciler.mount(Page(seen: seen))
+        defer { reconciler.unmount() }
+        func field(_ name: String) -> WidgetHandle? { backend.liveWidgets.first { $0.value.properties.placeholder == name }?.key }
+        func isActive() -> Bool { field("held").flatMap(backend.liveNativePointer(for:)).map { tepui_test_window_is_active($0) != 0 } ?? false }
+        /// Gives the keyboard to the window at a place, as a window manager would. That of the screen itself is one too.
+        @MainActor func goTo(_ x: Int, _ y: Int) async {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/bin/sh")
+            process.arguments = ["-c", "\(mouse) windowfocus $(\(mouse) mousemove \(x) \(y) getmouselocation | grep -o '[0-9]*$')"]
+            try? process.run()
+            var rounds = 20
+            while rounds > 0 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+                if !process.isRunning { rounds -= 1 }
+            }
+        }
+        await backend.withLiveTestWindow(width: 200, height: 150) {
+            await goTo(100, 100)
+            field("held").map(backend.focusLive)
+            await goTo(101, 100)
+            #expect(isActive() && seen.states == [true], "\(isActive()) \(seen.states)")
+            await goTo(900, 700)
+            #expect(!isActive() && seen.states == [true], "away: \(isActive()) \(seen.states)")
+            await goTo(100, 100)
+            #expect(isActive() && seen.states == [true], "back: \(isActive()) \(seen.states)")
+            await goTo(900, 700)
+            field("other").map(backend.focusLive)
+            await goTo(901, 700)
+            #expect(seen.states == [true, false], "another field got it: \(seen.states)")
+        }
+    }
+
     @Test("Views around a text field hear its keys first, from the outside in, and a handled one isn't written")
     func liveKeysOfATextField() async throws {
         let keyboard = "/usr/bin/xdotool"
