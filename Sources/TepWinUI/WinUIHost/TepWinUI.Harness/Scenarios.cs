@@ -6699,6 +6699,42 @@ public static class Scenarios
             await Task.Delay(200);
         }
 
+        // focus.controls: a control that the person goes to tells the app, and so does one that is left.
+        async Task Go(Control to, string words, FocusState how = FocusState.Keyboard)
+        {
+            to.Focus(how);
+            await ctx.ExpectSoonAsync(words, $"focus.controls: with the focus on {Name(Focused())}");
+        }
+        foreach (var how in new[] { FocusState.Keyboard, FocusState.Pointer })
+        {
+            await Go(The("Held"), "Held has the focus", how);
+            await Go(The("Next"), "Held has no focus", how);
+            var count = ctx.Find<NumberBox>(_ => true)!;
+            await Go(count, "Focus in count", how);
+            ctx.Expect(Focused() is TextBox field && VisualTreeDump.Walk(count).Contains(field), $"focus.controls: the stepper's field should keep the focus, not {Name(Focused())}");
+            await Go(ctx.Find<ComboBox>(_ => true)!, "Focus in size", how);
+            ctx.Find<ComboBox>(_ => true)!.IsDropDownOpen = true;
+            await Task.Delay(400);
+            ctx.ExpectText("Focus in size");
+            ctx.Find<ComboBox>(_ => true)!.IsDropDownOpen = false;
+            await Task.Delay(400);
+            await Go(The("Next"), "Focus in none", how);
+
+            // One that is disabled gives it up for good, also when a part of it has it.
+            foreach (var (control, part) in new[] { ((Control)count, "count"), (ctx.Find<ComboBox>(_ => true)!, "size") })
+            {
+                await Go(control, $"Focus in {part}", how);
+                foreach (var isEnabled in new[] { false, true })
+                {
+                    await ctx.InvokeButtonAsync("Lock");
+                    await ctx.ExpectSoonAsync("Focus in none", $"focus.controls: with the {part} control {(isEnabled ? "enabled again" : "disabled")}");
+                    ctx.Expect(control.IsEnabled == isEnabled && Focused() is not (TextBox or ComboBox or Button),
+                        $"focus.controls: the {part} control should have given up the focus, {Name(Focused())} has it");
+                }
+            }
+        }
+        ctx.ExpectText("Held has no focus");
+
         for (var round = 0; round < 2; round++)
         {
             await Press("Search", "Search");

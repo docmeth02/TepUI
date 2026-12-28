@@ -1883,7 +1883,11 @@ public sealed partial class TepWinUIRenderer
                 SyncEnabled(control, node);
                 // These only hold others, and take no focus of their own.
                 if (control is NavigationView or ScrollViewer) SyncFocusable(control, node);
-                else SyncFocus(control, node.IsFocused);
+                else
+                {
+                    FollowControlFocus(control, node);
+                    SyncFocus(control, node.IsFocused);
+                }
             }
             else
             {

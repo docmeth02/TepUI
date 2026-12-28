@@ -109,7 +109,7 @@ public sealed partial class TepWinUIRenderer
     /// </summary>
     private void SyncFocus(UIElement control, bool isFocused)
     {
-        var has = HasFocus(control);
+        var has = HoldsFocus(control);
         if (isFocused)
         {
             if (_focused.TryGetValue(control, out _)) return;
@@ -141,10 +141,10 @@ public sealed partial class TepWinUIRenderer
     private void SyncEnabled(Control control, TepWinUIWidgetNode node)
     {
         var tellsItself = control is TextBox or PasswordBox or RichEditBox or AutoSuggestBox;
-        if (node.IsDisabled && control.IsEnabled && (tellsItself || node.IsFocused) && HasFocus(control))
+        if (node.IsDisabled && control.IsEnabled && (tellsItself || node.IsFocused) && HoldsFocus(control))
         {
             GiveUpFocus(control);
-            if (!tellsItself && !HasFocus(control)) control.DispatcherQueue.TryEnqueue(() => _events.SendFocusChanged(node.Handle, false));
+            if (!tellsItself && !HoldsFocus(control)) control.DispatcherQueue.TryEnqueue(() => _events.SendFocusChanged(node.Handle, false));
         }
         control.IsEnabled = !node.IsDisabled;
     }

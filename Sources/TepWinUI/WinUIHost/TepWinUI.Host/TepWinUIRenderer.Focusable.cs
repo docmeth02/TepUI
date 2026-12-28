@@ -45,6 +45,42 @@ public sealed partial class TepWinUIRenderer
         if (canHaveFocus) SyncFocus(view, node.IsFocused);
     }
 
+    /// <summary>The controls whose focus the app hears of, besides text fields, which always tell.</summary>
+    private readonly ConditionalWeakTable<UIElement, object> _followedControls = new();
+
+    /// <summary><c>.focused</c> on a button or another control: the state follows the person who tabs to it or clicks it.</summary>
+    private void FollowControlFocus(Control control, TepWinUIWidgetNode node)
+    {
+        if (!node.HasFocusState || control is TextBox or PasswordBox or RichEditBox or AutoSuggestBox) return;
+        if (!_followedControls.TryAdd(control, control)) return;
+        var (handle, hadFocus) = (node.Handle, false);
+        // These events also come from its parts, such as the field of a stepper, and a moment after the
+        // change. So what counts is where the focus is then.
+        void Tell()
+        {
+            if (_isApplyingProperties || HasFocusInside(control) == hadFocus) return;
+            if (hadFocus && TepLostFocus.IsAway(control, Tell)) return;
+            hadFocus = !hadFocus;
+            _events.SendFocusChanged(handle, hadFocus);
+        }
+        control.GotFocus += (_, _) => Tell();
+        control.LostFocus += (_, _) => Tell();
+    }
+
+    /// <summary>Whether a control has the focus, or a part of one whose focus the app hears of.</summary>
+    private bool HoldsFocus(UIElement control) =>
+        HasFocus(control) || _followedControls.TryGetValue(control, out _) && HasFocusInside(control);
+
+    /// <summary>Whether a control or a part of it has the focus. The options of a picker that is open are such a part.</summary>
+    private static bool HasFocusInside(UIElement control)
+    {
+        if (control is ComboBox { IsDropDownOpen: true }) return true;
+        if (control.XamlRoot is not { } window) return false;
+        var at = FocusManager.GetFocusedElement(window) as DependencyObject;
+        while (at is not null && !ReferenceEquals(at, control)) at = VisualTreeHelper.GetParent(at);
+        return at is not null;
+    }
+
     private void FollowFocus(UIElement view, ulong handle)
     {
         // These events also come from what is inside.
