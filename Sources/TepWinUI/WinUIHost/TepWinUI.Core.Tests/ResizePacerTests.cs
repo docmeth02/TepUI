@@ -45,7 +45,7 @@ public class ResizePacerTests
     public void SizesThatWaitForTheDragToRestAreNeverOverdue()
     {
         var pacer = new ResizePacer();
-        pacer.Sent(Ms(100));
+        pacer.Sent(Ms(101));
         for (var now = 1000; now <= 3000; now += 16)
         {
             pacer.Resized(Ms(now));
@@ -156,6 +156,7 @@ public class ResizePacerTests
         pacer.Sent(Ms(45));
         Assert.Equal(TimeSpan.Zero, pacer.Delay(Ms(1000)));
         pacer.Sent(Ms(45)); // two in a row are no exception
+        pacer.SentInDrag(Ms(1000), Ms(45));
         Assert.Equal(ResizePacer.Rest, pacer.Delay(Ms(1000)));
         pacer.Sent(Ms(45)); // nor is the one at the drag's end
         Assert.Equal(ResizePacer.Rest, pacer.Delay(Ms(1000)));
@@ -167,7 +168,90 @@ public class ResizePacerTests
         var pacer = new ResizePacer();
         pacer.Resized(Ms(1000));
         pacer.Sent(Ms(61));
+        pacer.SentInDrag(Ms(1000), Ms(61));
         Assert.Equal(ResizePacer.Rest, pacer.Delay(Ms(1000)));
+    }
+
+    /// <summary>A hand that moves on for five seconds, a step every 20 ms unless the app holds the window up.</summary>
+    private static (int Sizes, int Steps) Drag(ResizePacer pacer, double cost)
+    {
+        double now = 10_000, queued = now;
+        int sizes = 0, steps = 0;
+        while (now < 15_000)
+        {
+            pacer.Resized(Ms(now));
+            steps++;
+            var isDue = pacer.Delay(Ms(now)) == TimeSpan.Zero;
+            Assert.True(isDue || !pacer.IsOverdue(Ms(queued), Ms(now)));
+            if (isDue)
+            {
+                now += cost;
+                sizes++;
+                pacer.Sent(Ms(cost));
+                pacer.SentInDrag(Ms(now), Ms(cost));
+                queued = now;
+            }
+            now += 20;
+        }
+        return (sizes, steps);
+    }
+
+    [Theory]
+    [InlineData(45, 18, 24)]
+    [InlineData(99, 9, 12)]
+    [InlineData(101, 0, 0)]
+    [InlineData(400, 0, 0)]
+    public void AnAppThatIsALittleSlowGetsSizesForAShareOfTheDrag(double cost, int fewest, int most)
+    {
+        var pacer = new ResizePacer();
+        for (var before = 1; before <= 2; before++)
+        {
+            pacer.Sent(Ms(cost));
+            pacer.SentInDrag(Ms(before * 1000), Ms(cost));
+        }
+        var (sizes, steps) = Drag(pacer, cost);
+        Assert.InRange(sizes, fewest, most);
+        Assert.InRange(steps, 195, 250);
+    }
+
+    [Fact]
+    public void WhatTheLayoutTakesAfterwardsCountsToo()
+    {
+        var pacer = new ResizePacer();
+        pacer.Sent(Ms(61));
+        pacer.SentInDrag(Ms(1000), Ms(130));
+        Assert.Equal(0, Drag(pacer, 61).Sizes);
+        pacer.Sent(Ms(61), resizedWindow: false, newPage: true); // says nothing about another page
+        pacer.Sent(Ms(61));
+        Assert.True(Drag(pacer, 61).Sizes > 0);
+    }
+
+    [Fact]
+    public void AStepThatBroughtViewsIsPaidForAndTheDragGoesOn()
+    {
+        var pacer = new ResizePacer();
+        pacer.Sent(Ms(61));
+        pacer.SentInDrag(Ms(1000), Ms(61));
+        pacer.Sent(Ms(200), broughtViews: true);
+        pacer.SentInDrag(Ms(2000), Ms(200), broughtViews: true);
+        for (var now = 2000; now < 2800; now += 20)
+        {
+            pacer.Resized(Ms(now));
+            Assert.NotEqual(TimeSpan.Zero, pacer.Delay(Ms(now)));
+        }
+        pacer.Resized(Ms(2800));
+        Assert.Equal(TimeSpan.Zero, pacer.Delay(Ms(2800)));
+    }
+
+    [Fact]
+    public void ADragThatRestsDoesNotWaitForTheShare()
+    {
+        var pacer = new ResizePacer();
+        pacer.Sent(Ms(90));
+        pacer.SentInDrag(Ms(1000), Ms(90)); // its next turn is at 1360
+        pacer.Resized(Ms(1010));
+        Assert.Equal(ResizePacer.Rest, pacer.Delay(Ms(1010)));
+        Assert.Equal(TimeSpan.Zero, pacer.Delay(Ms(1130)));
     }
 
     [Fact]
@@ -185,7 +269,7 @@ public class ResizePacerTests
     {
         var pacer = new ResizePacer();
         pacer.Sent(Ms(5));
-        pacer.Sent(Ms(80), resizedWindow: false);
+        pacer.Sent(Ms(180), resizedWindow: false);
         pacer.Resized(Ms(1000));
         Assert.Equal(ResizePacer.Rest, pacer.Delay(Ms(1000)));
     }

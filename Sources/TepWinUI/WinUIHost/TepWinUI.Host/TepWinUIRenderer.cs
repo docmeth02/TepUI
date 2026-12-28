@@ -1124,6 +1124,8 @@ public sealed partial class TepWinUIRenderer
             var broughtViews = SendSizesOfNewViews(null, started);
             var newPage = _sentSizes.Keys.Count(view => !known.Contains(view)) * 2 > _sentSizes.Count;
             _pacer.Sent(cost, resizedWindow, broughtViews, newPage);
+            // With the layout of what came of it, which the hand feels as well.
+            if (resizedWindow) _pacer.SentInDrag(_clock.Elapsed, _clock.Elapsed - started - (GC.GetTotalPauseDuration() - paused), broughtViews);
         }
         ShowSized();
     }

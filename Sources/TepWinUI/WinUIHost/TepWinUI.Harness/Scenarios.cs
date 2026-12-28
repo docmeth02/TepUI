@@ -4735,6 +4735,18 @@ public static class Scenarios
         ctx.Expect(quick >= 5, $"resize.quick: a quick view should follow the drag, not change {quick} times");
         var busy = await DragWithoutPauseAsync();
         ctx.Expect(busy >= 3, $"resize.busy: a quick view should also follow a drag that leaves the window no pause, not change {busy} times");
+        // resize.share: a view that takes longer than a step should gets sizes now and then in a drag without a rest.
+        var wide = ctx.Window.AppWindow.Size;
+        await ctx.InvokeButtonAsync("Steady");
+        await Task.Delay(300);
+        await DragAsync();
+        ctx.Window.AppWindow.Resize(wide); // the drags after it need the room
+        await Task.Delay(800);
+        var time = System.Diagnostics.Stopwatch.StartNew();
+        var steady = await DragWithoutPauseAsync();
+        var most = (int)((time.ElapsedMilliseconds - 800) * 0.3 / 20); // it takes 20 ms each time
+        HarnessApp.Log($"resize.share: {steady} times in {time.ElapsedMilliseconds - 800} ms, at most {most}");
+        ctx.Expect(steady >= 10 && steady <= most, $"resize.share: the view should follow the drag 10 to {most} times, not {steady} times");
         await ctx.InvokeButtonAsync("Slow");
         await Task.Delay(300);
         await DragAsync(); // the host finds out how long the view takes

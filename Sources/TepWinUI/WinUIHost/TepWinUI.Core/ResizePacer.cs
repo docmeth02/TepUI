@@ -3,7 +3,8 @@ namespace TepWinUI.Core;
 /// <summary>
 /// Decides when the app hears of new sizes while its window is being resized. An app that takes
 /// them quickly gets them all along a drag. One that takes long would hold the window up at
-/// every step, so it gets them when the drag rests; until then XAML stretches what is there.
+/// every step, so it gets them now and then (<see cref="Share"/>), or only when the drag rests if it
+/// takes very long; until then XAML stretches what is there.
 /// </summary>
 public sealed class ResizePacer
 {
@@ -15,6 +16,15 @@ public sealed class ResizePacer
 
     /// <summary>The longest an app can take and still get sizes during a drag.</summary>
     public static readonly TimeSpan Quick = TimeSpan.FromMilliseconds(30);
+
+    /// <summary>
+    /// The share of a drag's time that sizes may take when the app is too slow to get them all: with
+    /// 45 ms for each it hears of about four a second. A hand that moves on never lets the drag rest.
+    /// </summary>
+    public const double Share = 0.2;
+
+    /// <summary>The longest a size can take and still be sent before the drag rests.</summary>
+    public static readonly TimeSpan LongestStep = TimeSpan.FromMilliseconds(100);
 
     /// <summary>
     /// What the first sizes of new views may cost at once. A new layout sends them two or three
@@ -38,6 +48,8 @@ public sealed class ResizePacer
     private TimeSpan _step;
     private TimeSpan _cost;
     private bool _wasSlow;
+    private TimeSpan _took;
+    private TimeSpan _nextTurn;
     private bool _broughtViews;
     private TimeSpan _firstCost;
     private TimeSpan _firstAt;
@@ -66,7 +78,11 @@ public sealed class ResizePacer
     /// <param name="newPage">Whether most views are new: what was measured before was another page's.</param>
     public void Sent(TimeSpan cost, bool resizedWindow = true, bool broughtViews = false, bool newPage = false)
     {
-        if (newPage && !resizedWindow) _cost = cost * ShareOfANewPage;
+        if (newPage && !resizedWindow)
+        {
+            _cost = cost * ShareOfANewPage;
+            _took = TimeSpan.Zero;
+        }
         else if (!broughtViews || resizedWindow && _broughtViews)
         {
             // The first step of a drag takes longer than those after it, so one that is a little slow doesn't decide.
@@ -75,6 +91,18 @@ public sealed class ResizePacer
             _cost = getsAnother ? Quick : resizedWindow || cost > _cost ? cost : _cost;
         }
         if (resizedWindow) _broughtViews = broughtViews;
+    }
+
+    /// <summary>
+    /// The window's own size is sent, and what the app made of it laid out. The next one of a drag that goes
+    /// on may follow after a while that this step, whatever it brought, takes its <see cref="Share"/> of.
+    /// </summary>
+    /// <param name="took">All of it, as the window stood still for that long.</param>
+    /// <param name="broughtViews">As in <see cref="Sent"/>.</param>
+    public void SentInDrag(TimeSpan now, TimeSpan took, bool broughtViews = false)
+    {
+        _nextTurn = now + took * (1 / Share - 1);
+        if (!broughtViews) _took = took;
     }
 
     /// <summary>
@@ -114,11 +142,13 @@ public sealed class ResizePacer
         var rest = _step * StepsInARest;
         rest = rest < Rest ? Rest : rest > LongestRest ? LongestRest : rest;
         var left = resizedAt + rest - now;
+        if (_cost <= LongestStep && _took <= LongestStep && _nextTurn - now < left) left = _nextTurn - now;
         return left > TimeSpan.Zero ? left : TimeSpan.Zero;
     }
 
     /// <summary>
-    /// Whether sizes have waited too long for their turn. Those that wait for the drag to rest never have.
+    /// Whether sizes have waited too long for their turn. Those that wait for the drag to rest, or for their
+    /// share of its time, haven't.
     /// </summary>
     /// <param name="queuedAt">When the first of them was queued: newer ones don't put it off.</param>
     public bool IsOverdue(TimeSpan queuedAt, TimeSpan now) => Delay(now) == TimeSpan.Zero && now - queuedAt >= LongestWait;
