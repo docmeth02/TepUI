@@ -3379,6 +3379,54 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("GTK4: a horizontal scroll view with lists in it takes the height that a low one leaves")
+    func scrollingColumns() async throws {
+        struct Page: View {
+            var body: some View {
+                VStack(spacing: 0) {
+                    ScrollViewReader { _ in
+                        ScrollView(.horizontal) {
+                            HStack(spacing: 0) {
+                                ForEach(["a", "b"], id: \.self) { column in
+                                    GeometryReader { _ in
+                                        VStack(spacing: 0) { List { Text("row \(column)") } }
+                                    }
+                                    .frame(width: 200)
+                                }
+                            }
+                        }
+                    }
+                    Divider()
+                    ScrollView(.horizontal) { HStack { Text("path") }.frame(height: 28) }
+                }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(Page())
+        func label(_ text: String, in node: ViewNode?) -> WidgetHandle? {
+            guard let node else { return nil }
+            if node.lastDescriptor?.properties.text == text { return node.widgetHandle }
+            return node.children.lazy.compactMap { label(text, in: $0) }.first
+        }
+        await backend.withLiveTestWindow(width: 600, height: 500) {
+            for _ in 0..<20 {
+                reconciler.flushIfNeeded()
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+            let path = label("path", in: reconciler.rootNode).map(backend.livePlace)
+            #expect((path?.minY ?? 0) > 460)
+            for (text, start) in [("row a", 0.0), ("row b", 200)] {
+                let row = label(text, in: reconciler.rootNode).map(backend.livePlace)
+                #expect((row?.height ?? 0) > 5)
+                #expect((row?.minX ?? 0) >= start && (row?.minX ?? 0) < start + 60)
+            }
+        }
+    }
+
     @Test("GTK4: a list with a border shows which row is selected")
     func borderedSelection() async throws {
         struct Rows: View {

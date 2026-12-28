@@ -5183,7 +5183,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if desc.properties.frame?.height != nil || limit(of: handle, .vertical) > 0 { return false }
         switch desc.kind {
         case .scrollView:
+            // One that only scrolls sideways is as high as what is in it.
             return desc.properties.scrollAxes?.contains(.vertical) ?? true
+                || (childMap[handle] ?? []).contains { expandsVertically($0, depth: depth + 1) }
         case .group where desc.properties.windowTabs != nil:
             return true
         case .group where hasFixedRatio(handle):
