@@ -38,13 +38,35 @@ struct _RowsBeingEdited<Content: View>: View {
     let buttons: _RowEditButtons
 
     var body: some View {
-        if _SubviewOwner.holdsSeveral(content) {
-            Group(subviews: content) { rows in
-                if let first = rows.first { row(first) }
-                ForEach(rows.dropFirst()) { $0 }
+        if holdsSeveral {
+            Group(sections: content) { sections in
+                ForEach(sections) { section in
+                    let isFirst = section.id == sections.first?.id
+                    if section.isOnlyRows {
+                        rows(section.content, isFirst)
+                    } else {
+                        Section { rows(section.content, isFirst) } header: { section.header } footer: { section.footer }
+                    }
+                }
             }
         } else {
             row(content)
+        }
+    }
+
+    private var holdsSeveral: Bool {
+        var result = false
+        _SubviewOwner.asking(forSections: true) { result = _SubviewOwner.holdsSeveral(content) }
+        return result
+    }
+
+    @ViewBuilder
+    private func rows(_ rows: SubviewsCollection, _ hasButtons: Bool) -> some View {
+        if hasButtons, let first = rows.first {
+            row(first)
+            ForEach(rows.dropFirst(), id: \.rowID) { $0 }
+        } else {
+            ForEach(rows, id: \.rowID) { $0 }
         }
     }
 

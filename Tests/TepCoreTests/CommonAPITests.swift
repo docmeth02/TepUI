@@ -159,6 +159,41 @@ struct CommonAPITests {
         }
     }
 
+    @Test("A section that is moved as a whole keeps its rows while it is edited, with buttons at the first")
+    func editsSectionsWithTasks() throws {
+        struct Screen: View {
+            let mode: EditMode
+            var body: some View {
+                List(selection: .constant(Set<Int>())) {
+                    ForEach(0..<2) { group in section(group) }
+                        .onDelete { _ in }
+                        .onMove { _, _ in }
+                }
+                .environment(\.editMode, .constant(mode))
+            }
+            @ViewBuilder func section(_ group: Int) -> some View {
+                Section {
+                    HStack { Text(verbatim: "group \(group)") }.contextMenu { Button("Rename") {} }
+                    if group == 0 {
+                        ForEach(10..<12) { Text(verbatim: "item \($0)") }
+                        Button("Show More") {}
+                    }
+                }
+                .task(id: group) {}
+                .task(id: mode == .active) {}
+            }
+        }
+        for mode in [EditMode.inactive, .active] {
+            let (backend, _) = mounted(Screen(mode: mode))
+            let list = try #require(backend.widgets.values.first { $0.descriptor.kind == .list })
+            let sections = list.children.compactMap { backend.widgets[$0] }
+            #expect(sections.map(\.descriptor.kind) == [.section, .section] && sections.map(\.children.count) == [4, 1], "\(mode)")
+            let items = backend.findWidgets { $0.descriptor.properties.text?.hasPrefix("item") == true }
+            #expect(items.count == 2 && items.allSatisfy { $0.descriptor.properties.listRowIndex != nil }, "they can be selected")
+            #expect(backend.findWidgets { $0.descriptor.kind == .button && $0.descriptor.properties.title == "Delete" }.count == (mode == .active ? 2 : 0))
+        }
+    }
+
     @Test("defaultFocus focuses when the view appears")
     func defaultFocus() {
         struct Screen: View {

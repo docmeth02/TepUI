@@ -311,6 +311,12 @@ public struct Subview: _BuiltinView, Identifiable {
         self.content = AnyView(view)
     }
 
+    /// The ID of the `ForEach` element that it is, by which a list knows its rows.
+    nonisolated var rowID: AnyHashable {
+        for case .explicit(let id) in id.path.reversed() { return id.base }
+        return AnyHashable(id)
+    }
+
     /// The same subview with something around it.
     @MainActor
     func inside(_ view: some View, isSpacer: Bool) -> Subview {
@@ -402,6 +408,8 @@ public struct SectionConfiguration: Identifiable {
     public let content: SubviewsCollection
     public let footer: SubviewsCollection
     public let containerValues: ContainerValues
+    /// Whether these are views that aren't in a `Section`.
+    var isOnlyRows: Bool { id.path.last == .slot(-1) }
 
     nonisolated init(
         id: [IdentityComponent],
