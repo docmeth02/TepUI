@@ -690,6 +690,8 @@ public final class TepHostWindow {
     }
     var makePlacement: ((WindowLayoutRoot, WindowPlacementContext) -> WindowPlacement)?
     var defaultPosition: UnitPoint?
+    /// The `.defaultSize` of the scene whose window this is, if the app itself is shown in it.
+    var defaultSize: CGSize?
     var resizeActions: [UUID: (Bool) -> Void] = [:]
     private var resizeEnd: Task<Void, Never>?
     let documentCommands = TepDocumentCommandBridge()
@@ -741,11 +743,12 @@ public final class TepHostWindow {
     public func placed(
         default size: CGSize, frame: CGSize, display: DisplayProxy, measure: @escaping @MainActor (ProposedViewSize) -> CGSize
     ) -> (size: CGSize?, x: CGFloat?, y: CGFloat?) {
+        let size = defaultSize ?? size
         let placement = makePlacement.map { makePlacement in
             let windows = Self.open.filter { $0 !== self && !$0.isShut }.map { WindowProxy(id: $0.sceneID, phase: .active) }
             return makePlacement(WindowLayoutRoot(measure: measure), WindowPlacementContext(defaultDisplay: display, windows: windows))
         }
-        let own = placement.map { CGSize(width: $0.width ?? size.width, height: $0.height ?? size.height) }
+        let own = placement.map { CGSize(width: $0.width ?? size.width, height: $0.height ?? size.height) } ?? defaultSize
         switch placement?.place ?? defaultPosition.map({ .unit($0) }) {
         case .point(let x, let y): return (own, x, y)
         case .unit(let point):
@@ -1790,6 +1793,9 @@ public struct AppSceneView<A: App>: _BuiltinView {
             FocusedValuesStore.shared.addReader(node)
         }
         windowState.size = (collected.primaryWidth, collected.primaryHeight)
+        if let width = collected.primaryWidth, let height = collected.primaryHeight {
+            environment.hostWindow?.defaultSize = CGSize(width: width, height: height)
+        }
         windowState.updates.values.forEach { $0() }
         let basePrimary = collected.alerts.reduce(collected.primaryView ?? AnyView(EmptyView())) { $1($0) }
         let primaryHost: AnyView = isShut
