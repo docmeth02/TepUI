@@ -256,7 +256,7 @@ public struct SemanticSymbol: Equatable, Hashable, Sendable {
         entry("paintpalette",                       "\u{E790}", "applications-graphics-symbolic", "palette", fluent: 0x0F2F5, filled: 0x0F2F5),
         entry("crop",                               "\u{E7A8}", "edit-cut-symbolic", "crop", fluent: 0x0E42B, filled: 0x0E437),
         entry("rotate.right",                       "\u{E7AD}", "object-rotate-right-symbolic", "rotate_right", fluent: 0x0F185, filled: 0x0F185),
-        entry("info.circle",                        "\u{E946}", "dialog-information-symbolic", "info", fluent: 0x0F4A3, filled: 0x0F4AA),
+        entry("info.circle",                        "\u{E946}", "help-about-symbolic", "info", fluent: 0x0F4A3, filled: 0x0F4AA),
         entry("questionmark.circle",                "\u{E9CE}", "dialog-question-symbolic", "help_outline", fluent: 0x0F63D, filled: 0x0F647),
         entry("exclamationmark.circle",             "\u{E783}", "dialog-error-symbolic", "error_outline", fluent: 0x0F3F1, filled: 0x0F3F0),
         entry("exclamationmark.triangle",           "\u{E7BA}", "dialog-warning-symbolic", "warning", fluent: 0x0F869, filled: 0x0F881),
