@@ -768,7 +768,7 @@ def screens_of_the_first_half():
     while not (shared := re.search(r"mCurrentFocus=.*(Chooser|Resolver)", shell("dumpsys window"))) and time.time() < end:
         time.sleep(1)
     check("ShareLink opens the share sheet", shared is not None)
-    back()
+    # The share sheet stays open: the next link has to reach the app below it.
 
     # emulator.sh turns animations off, and then nothing moves. A real device keeps its settings.
     # On Android 9 the screen can't be read while the spinner on it turns.
