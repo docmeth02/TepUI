@@ -671,8 +671,7 @@ public final class GTK4AppHost {
                     }
                 }, auxZoomBox.toOpaque())
                 auxBackend.onRootChanged = { rootPtr in
-                    let rootKind = auxBackend.currentRoot.flatMap { auxBackend.descriptor(for: $0)?.kind }
-                    let hasOwnHeader = (rootKind == .navigationStack || rootKind == .navigationSplitView)
+                    let hasOwnHeader = auxBackend.rootContainsNavigationChrome() || auxBackend.rootHidesWindowToolbar()
                     auxTitle.withCString { cTitle in
                         tepui_adw_window_set_managed_content(auxWin, cTitle, rootPtr, hasOwnHeader ? 1 : 0)
                     }
