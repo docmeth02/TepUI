@@ -94,6 +94,7 @@ private final class GTK4AuxiliaryWindowSession {
         themeObserver.stop()
         backend.onTextZoomChanged = nil
         backend.onRootChanged = nil
+        backend.onPageTitleChanged = nil
         reconciler.unmount()
     }
 }
@@ -143,6 +144,21 @@ private final class GTK4AuxiliaryWindowStore {
         endsApp ? documents : sessions.values.filter { $0.isDocument || $0.keepsAppRunning }
     }
     init() {}
+}
+
+/// What a window is called in its title bar and in the shell: what the app or its document says, or else the page
+/// that it shows, or else its scene.
+@MainActor
+private final class GTK4WindowName {
+    private let window: UnsafeMutablePointer<GtkWidget>?
+    private let scene: String
+    var given: String? { didSet { show() } }
+    var page: String? { didSet { show() } }
+    var shown: String { given ?? page ?? scene }
+
+    init(_ scene: String, of window: UnsafeMutablePointer<GtkWidget>?) { (self.scene, self.window) = (scene, window) }
+
+    private func show() { tepui_window_set_title(window, shown) }
 }
 
 /// Does for a window what its scene and the views in it want.
@@ -352,6 +368,7 @@ public final class GTK4AppHost {
         public var isAboveMain: Bool
         public var width: Int
         public var height: Int
+        public var title: String
     }
 
     /// Of the windows there are, by ID. The main one is "". For tests.
@@ -368,7 +385,8 @@ public final class GTK4AppHost {
                 canResize: tepui_window_is_resizable(window) != 0,
                 canClose: allows("window.close"), canMinimize: allows("window.minimize"),
                 isAboveMain: tepui_window_is_above(window, mainWindow) != 0,
-                width: Int(gtk_widget_get_width(window)), height: Int(gtk_widget_get_height(window))
+                width: Int(gtk_widget_get_width(window)), height: Int(gtk_widget_get_height(window)),
+                title: tepui_window_title(window).map { String(cString: $0) } ?? ""
             )
         }
     }
@@ -569,9 +587,10 @@ public final class GTK4AppHost {
             initialEnv.clipboard = clipboard
             initialEnv.sceneStorageStore = Self.sceneStorage(applicationID: self.applicationID, window: "main")
             initialEnv.fileDialogHandler = GTK4FileDialogHandler(parentWindow: window)
-            var mainTitle = self.title
+            let mainName = GTK4WindowName(self.title, of: window)
+            backend.onPageTitleChanged = { mainName.page = $0 }
             let hostWindow = TepHostWindow(
-                setTitle: { mainTitle = $0; tepui_window_set_title(window, $0) },
+                setTitle: { mainName.given = $0 },
                 present: { tepui_window_present(window) }
             )
             mainHostWindow = hostWindow
@@ -600,8 +619,7 @@ public final class GTK4AppHost {
                 height: CGFloat(self.defaultHeight)
             )
             TepPlatformWindowBridge.shared.onTitleChanged = { newTitle in
-                mainTitle = newTitle
-                tepui_window_set_title(window, newTitle)
+                mainName.given = newTitle
             }
             TepPlatformWindowBridge.shared.onFrameChanged = { newFrame in
                 guard !isReportingSize else { return }
@@ -638,9 +656,10 @@ public final class GTK4AppHost {
                 auxEnv.sceneStorageStore = isDocument
                     ? InMemoryPreferencesStore()
                     : Self.sceneStorage(applicationID: self.applicationID, window: "window " + request.id)
-                var auxTitle = request.title
+                let auxName = GTK4WindowName(request.title, of: auxWin)
+                auxBackend.onPageTitleChanged = { auxName.page = $0 }
                 let auxHostWindow = TepHostWindow(
-                    setTitle: { auxTitle = $0; tepui_window_set_title(auxWin, $0) },
+                    setTitle: { auxName.given = $0 },
                     present: { tepui_window_present(auxWin) }
                 )
                 auxEnv.hostWindow = auxHostWindow
@@ -668,7 +687,7 @@ public final class GTK4AppHost {
                 auxBackend.onRootChanged = { rootPtr in
                     let rootKind = auxBackend.currentRoot.flatMap { auxBackend.descriptor(for: $0)?.kind }
                     let hasOwnHeader = (rootKind == .navigationStack || rootKind == .navigationSplitView)
-                    auxTitle.withCString { cTitle in
+                    auxName.shown.withCString { cTitle in
                         tepui_adw_window_set_managed_content(auxWin, cTitle, rootPtr, hasOwnHeader ? 1 : 0)
                     }
                     auxManners.contentChanged(stretches: auxBackend.contentStretches)
@@ -761,7 +780,7 @@ public final class GTK4AppHost {
                 let hasOwnHeader = backend.rootContainsNavigationChrome()
                     || backend.rootHidesWindowToolbar()
                     || TepPlatformWindowBridge.shared.isTitleBarHidden
-                mainTitle.withCString { cTitle in
+                mainName.shown.withCString { cTitle in
                     tepui_adw_window_set_managed_content(window, cTitle, rootPtr, hasOwnHeader ? 1 : 0)
                 }
             }

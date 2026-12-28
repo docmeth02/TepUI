@@ -24,6 +24,7 @@ struct PlotWindow: View {
             Text("in \(number): \(planted)").frame(width: 240, height: 60)
                 .dropDestination(for: String.self) { words, _ in planted = words.joined(); return true }
         }
+        .navigationTitle("Plot \(number)")
     }
 }
 

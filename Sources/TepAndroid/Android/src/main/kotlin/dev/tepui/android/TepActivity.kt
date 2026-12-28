@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.ViewModel
@@ -92,7 +93,9 @@ abstract class TepActivity : ComponentActivity() {
         )
         // Not when Android recreates the activity, or opens it again from the recent apps: the link is an old one then.
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) openLink(intent)
+        val ownTitle = title
         setContent {
+            val pageTitle = session.store.pageTitle
             val isDark = session.store.preferredColorScheme?.let { it == "dark" } ?: isSystemInDarkTheme()
             MaterialTheme(colorScheme = tepSystemColors(this, isDark)) {
                 val bgArgb = MaterialTheme.colorScheme.background.toArgb()
@@ -103,8 +106,14 @@ abstract class TepActivity : ComponentActivity() {
                         SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
                     }
                     enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
-                    TepCaptionAppearance.apply(this@TepActivity, bgArgb, isDark)
+                    TepCaptionAppearance.apply(this@TepActivity, bgArgb, isDark, session.store.pageTitle)
                     onDispose {}
+                }
+                LaunchedEffect(pageTitle) {
+                    // For screen readers, and for the list of recent apps.
+                    if (pageTitle == null && title == ownTitle) return@LaunchedEffect
+                    title = pageTitle ?: ownTitle
+                    TepCaptionAppearance.name(this@TepActivity, bgArgb, pageTitle)
                 }
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     TepComposeHost(store = session.store, bridge = bridge, modifier = Modifier.fillMaxSize())

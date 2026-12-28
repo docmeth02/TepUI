@@ -599,6 +599,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
     public var clipsToCircles: Bool { false }
     public var showsTransitionFrames: Bool { true }
 
+    var onPageTitleChanged: (@MainActor (String?) -> Void)?
+    public func setPageTitle(_ title: String?) { onPageTitleChanged?(title) }
+
     public func setPreferredColorScheme(_ window: ColorScheme?, inFront: ColorScheme?) {
         #if os(Linux) && canImport(CGTK4Adwaita)
         if isLiveDisplayActive { GTK4ColorSchemeObserver.prefer(inFront, for: ObjectIdentifier(self)) }

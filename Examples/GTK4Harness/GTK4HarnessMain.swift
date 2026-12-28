@@ -1327,6 +1327,7 @@ struct GTK4HarnessMain {
             var body: some Scene {
                 WindowGroup("Project", id: "project", for: Int.self) { number in
                     Note(name: "Project \(number.wrappedValue ?? 0)")
+                        .navigationTitle("Plan \(number.wrappedValue ?? 0)")
                         .frame(minWidth: 200, minHeight: 100)
                         .windowDismissBehavior(.disabled).windowMinimizeBehavior(.disabled).windowResizeBehavior(.disabled)
                 }
@@ -1356,6 +1357,7 @@ struct GTK4HarnessMain {
             await pause()
             var now = host.windowStates
             let project = now["project 1"]
+            r.check("windows.title", project?.title == "Plan 1" && now[""]?.title == "Welcome", "\(now)")
             r.check("windows.push", project?.isVisible == true && now[""]?.isVisible == false, "\(now)")
             r.check("windows.limits", project?.canClose != true && project?.canMinimize == false && project?.canResize == false, "\(project as Any)")
             // Without what is around the window, where it could be resized.

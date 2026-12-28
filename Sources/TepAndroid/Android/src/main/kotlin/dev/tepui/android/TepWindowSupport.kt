@@ -162,7 +162,7 @@ internal class TepFoldObserver(
 
 /** Keeps desktop window caption glyphs/chrome in step with the rendered Material 3 light/dark theme. */
 object TepCaptionAppearance {
-    fun apply(activity: Activity, backgroundColor: Int, isDark: Boolean) {
+    fun apply(activity: Activity, backgroundColor: Int, isDark: Boolean, name: String? = null) {
         when {
             Build.VERSION.SDK_INT >= 35 -> {
                 val mask = WindowInsetsController.APPEARANCE_LIGHT_CAPTION_BARS
@@ -176,13 +176,7 @@ object TepCaptionAppearance {
                 activity.window.setDecorCaptionShade(
                     if (isDark) Window.DECOR_CAPTION_SHADE_LIGHT else Window.DECOR_CAPTION_SHADE_DARK,
                 )
-                val manager = activity.getSystemService(ActivityManager::class.java)
-                val previous = manager?.appTasks?.firstOrNull {
-                    it.taskInfo.taskId == activity.taskId
-                }?.taskInfo?.taskDescription
-                activity.setTaskDescription(
-                    buildTaskDescription(previous, activity.applicationInfo.icon, backgroundColor),
-                )
+                name(activity, backgroundColor, name)
             }
             else -> {
                 @Suppress("DEPRECATION")
@@ -193,13 +187,26 @@ object TepCaptionAppearance {
         }
     }
 
+    /** What the list of recent apps calls the window. Without a name it is the app's. */
+    fun name(activity: Activity, captionColor: Int, name: String?) {
+        if (Build.VERSION.SDK_INT < 33) {
+            @Suppress("DEPRECATION")
+            activity.setTaskDescription(ActivityManager.TaskDescription(name))
+            return
+        }
+        val manager = activity.getSystemService(ActivityManager::class.java)
+        val previous = manager?.appTasks?.firstOrNull { it.taskInfo.taskId == activity.taskId }?.taskInfo?.taskDescription
+        activity.setTaskDescription(buildTaskDescription(previous, name, activity.applicationInfo.icon, captionColor))
+    }
+
     @RequiresApi(33)
     internal fun buildTaskDescription(
         previous: ActivityManager.TaskDescription?,
+        name: String?,
         iconResource: Int,
         captionColor: Int,
     ): ActivityManager.TaskDescription = ActivityManager.TaskDescription.Builder()
-        .setLabel(previous?.label)
+        .setLabel(name)
         .setIcon(iconResource)
         .setPrimaryColor(previous?.primaryColor ?: 0)
         .setBackgroundColor(previous?.backgroundColor ?: 0)

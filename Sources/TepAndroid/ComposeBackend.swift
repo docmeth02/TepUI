@@ -30,6 +30,7 @@ public enum ComposeMutation: Equatable, Sendable {
     case setFullscreen(Bool)
     case keepScreenOn(Bool)
     case preferredColorScheme(ColorScheme?)
+    case pageTitle(String?)
     case haptic(String)
     /// For a screen reader to say.
     case announce(String)
@@ -217,6 +218,8 @@ public final class ComposeBackend: TepBackend {
         pendingMutations.append(.preferredColorScheme(window))
     }
     private var preferredColorScheme: ColorScheme?
+
+    public func setPageTitle(_ title: String?) { pendingMutations.append(.pageTitle(title)) }
 
     func keepScreenOn(_ keepsOn: Bool) { pendingMutations.append(.keepScreenOn(keepsOn)) }
 

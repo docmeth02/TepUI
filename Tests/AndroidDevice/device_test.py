@@ -2008,6 +2008,7 @@ def screens_of_the_second_half():
         show("severalWindows", "real windows")
         tap("Open plot 1")
         expect("openWindow opens a window", "plot 1 has 0 seeds, raked 0")
+        check("its page names it in the recent apps", re.search(r'label="?Plot 1', shell("dumpsys activity activities")))
         tap("Sow 1")
         tap("Rake 1")
         tap("From 1 to 2")
