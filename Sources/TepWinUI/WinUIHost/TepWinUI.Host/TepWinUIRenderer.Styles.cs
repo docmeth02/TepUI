@@ -24,7 +24,12 @@ public sealed partial class TepWinUIRenderer
     }
 
     private static void ApplySegmentedPicker(TepSelectorBar bar, TepWinUIWidgetNode node)
-        => bar.Apply(node.Options ?? Array.Empty<string>(), node.SelectedIndex, node.Title ?? string.Empty);
+    {
+        var options = node.Options ?? Array.Empty<string>();
+        // Empty for an option with a text.
+        var pictures = options.Select((_, i) => (node.TabFluentIcons?.ElementAtOrDefault(i) ?? "", node.TabGlyphs?.ElementAtOrDefault(i) ?? "")).ToList();
+        bar.Apply(options, pictures, node.SelectedIndex, node.Title ?? string.Empty);
+    }
 
     /// <summary>.pickerStyle(.inline): the options laid out as radio buttons under the label.</summary>
     private RadioButtons CreateInlinePicker(ulong handle)

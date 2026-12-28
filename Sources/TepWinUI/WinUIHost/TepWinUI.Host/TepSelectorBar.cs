@@ -27,17 +27,23 @@ public sealed partial class TepSelectorBar : UserControl
     public SelectorBar Bar => _row.Bar;
     public DropDownButton More => _row.More;
     public IReadOnlyList<string> Options { get; private set; } = Array.Empty<string>();
+    /// <summary>For each option its symbol (as for a tab), or two empty texts for one that shows its name.</summary>
+    public IReadOnlyList<(string Icon, string Glyph)> Pictures { get; private set; } = Array.Empty<(string, string)>();
     public int SelectedIndex { get; private set; } = -1;
 
-    public void Apply(IReadOnlyList<string> options, int selected, string name)
+    public void Apply(IReadOnlyList<string> options, IReadOnlyList<(string Icon, string Glyph)> pictures, int selected, string name)
     {
         AutomationProperties.SetName(Bar, name);
-        var changed = !Options.SequenceEqual(options);
+        var changed = !Options.SequenceEqual(options) || !Pictures.SequenceEqual(pictures);
         if (!changed && SelectedIndex == selected) return;
-        if (changed) Options = options.ToList();
+        if (changed) (Options, Pictures) = (options.ToList(), pictures);
         SelectedIndex = selected;
         _row.Refresh(changed);
     }
+
+    private FontIcon? PictureOf(int index) =>
+        Pictures.ElementAtOrDefault(index) is { Icon: not (null or "") } or { Glyph: not (null or "") }
+            ? TepWinUIRenderer.SymbolIcon(Pictures[index].Icon, Pictures[index].Glyph) : null;
 
     private void Choose(int index)
     {
@@ -47,6 +53,8 @@ public sealed partial class TepSelectorBar : UserControl
     private sealed partial class Row : Panel
     {
         private const double FallbackItemPadding = 24;
+        /// <summary>A symbol is 16 wide in a SelectorBarItem.</summary>
+        private const double PictureWidth = 16 + FallbackItemPadding;
         /// <summary>
         /// The room SelectorBar keeps on each side of a label. It is left out of the row's size, so
         /// the first label, not the room before it, lines up with the views above and below.
@@ -83,7 +91,7 @@ public sealed partial class TepSelectorBar : UserControl
         {
             if (optionsChanged)
             {
-                _widths = _owner.Options.Select(ItemWidth).ToArray();
+                _widths = _owner.Options.Select((text, index) => _owner.PictureOf(index) is null ? ItemWidth(text) : PictureWidth).ToArray();
                 _shown = new List<int>();
             }
             Select();
@@ -115,7 +123,7 @@ public sealed partial class TepSelectorBar : UserControl
             {
                 Bar.SelectedItem = null;
                 Bar.Items.Clear();
-                foreach (var index in _shown) Bar.Items.Add(new SelectorBarItem { Text = _owner.Options[index] });
+                foreach (var index in _shown) Bar.Items.Add(MakeItem(index));
             }
             finally { _updating = false; }
             Select();
@@ -125,10 +133,20 @@ public sealed partial class TepSelectorBar : UserControl
             {
                 if (_shown.Contains(index)) continue;
                 var chosen = index;
-                var item = new MenuFlyoutItem { Text = _owner.Options[index] };
+                var item = new MenuFlyoutItem { Text = _owner.Options[index], Icon = _owner.PictureOf(index) };
                 item.Click += (_, _) => _owner.Choose(chosen);
                 _menu.Items.Add(item);
             }
+        }
+
+        private SelectorBarItem MakeItem(int index)
+        {
+            var name = _owner.Options[index];
+            if (_owner.PictureOf(index) is not { } picture) return new SelectorBarItem { Text = name };
+            var item = new SelectorBarItem { Icon = picture };
+            AutomationProperties.SetName(item, name);
+            ToolTipService.SetToolTip(item, name);
+            return item;
         }
 
         private void ShowAfterLayout(IReadOnlyList<int> fitting)

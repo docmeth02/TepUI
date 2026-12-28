@@ -2000,6 +2000,8 @@ public struct TepStylesDemoView: View {
     @State private var plain = ""
     @State private var rounded = ""
     @State private var tinted = true
+    @State private var isTable = true
+    @State private var mixed = 0
 
     public init() {}
 
@@ -2019,6 +2021,19 @@ public struct TepStylesDemoView: View {
                     }
                     .pickerStyle(.inline)
                     Text("Size: \(size) Flavor: \(flavor)")
+                    Picker("Layout", selection: $isTable) {
+                        Image(systemName: "tablecells").tag(true).accessibilityLabel("Table")
+                        Image(systemName: "text.justify.leading").tag(false).accessibilityLabel("Lines")
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: 70)
+                    Picker("Mixed", selection: $mixed) {
+                        Text("All").tag(0)
+                        Image(systemName: isTable ? "star" : "heart").tag(1).accessibilityLabel("Liked")
+                        Image(systemName: "no.such.symbol").tag(2).accessibilityLabel("Odd")
+                    }
+                    .pickerStyle(.segmented)
+                    Text(isTable ? "Table \(mixed)" : "Lines \(mixed)")
                 }
                 HStack(spacing: 12) {
                     TextField("Plain field", text: $plain)
