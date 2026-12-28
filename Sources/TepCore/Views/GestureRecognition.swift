@@ -71,6 +71,7 @@ final class _GestureMemory {
     var time = 0.0
     var value: Any?
     var held: Any?
+    var heldCalls: [@MainActor () -> Void] = []
     var isDropped = false
 
     init(_ session: _GestureSession) { self.session = session }
@@ -92,6 +93,8 @@ final class _GestureSession {
     var send: ((_GestureInput) -> _GestureState?)?
     /// To do when all have been told, so that nobody finds a state that was reset already.
     var afterwards: [@MainActor () -> Void] = []
+    /// What gestures would call, while another one that goes before them can still have the touch.
+    private var held: [@MainActor () -> Void]?
     private var isDown = false
     private var isPinching = false
     private var hasChanged = false
@@ -105,6 +108,20 @@ final class _GestureSession {
     deinit { timer?.cancel() }
 
     var isWaiting: Bool { !deadlines.isEmpty }
+
+    /// For what an app does at a change of a gesture.
+    func call(_ action: @escaping @MainActor () -> Void) {
+        if held == nil { action() } else { held?.append(action) }
+    }
+
+    /// The calls of what is recognized meanwhile.
+    func holdingCalls<T>(_ recognize: () -> T) -> (T, [@MainActor () -> Void]) {
+        let outer = held
+        held = []
+        let result = recognize(), calls = held ?? []
+        held = outer
+        return (result, calls)
+    }
 
     /// Asks for an input of kind `time` then.
     func wake(at time: Double) { deadlines.append(time) }
@@ -358,8 +375,8 @@ extension GestureCallbackWrapper: _Recognizer {
     func update(_ input: _GestureInput, _ memory: _GestureMemory) -> _GesturePhase<Value>? {
         let phase = base.recognize(input, memory)
         switch phase {
-        case .changed(let value): onChangedHandler?(value)
-        case .ended(let value): onEndedHandler?(value)
+        case .changed(let value): if let onChangedHandler { memory.session.call { onChangedHandler(value) } }
+        case .ended(let value): if let onEndedHandler { memory.session.call { onEndedHandler(value) } }
         default: break
         }
         return phase
@@ -373,12 +390,13 @@ extension GestureStateGesture: _Recognizer {
         switch phase {
         case .changed(let value):
             memory.state = .undecided
-            _applyUpdate(value)
+            memory.session.call { _applyUpdate(value) }
         case .ended, .failed:
             guard memory.state == .undecided else { break }
             memory.state = .idle
             // `onEnded` around this one can still read the state.
-            memory.session.afterwards.append { _resetState() }
+            let session = memory.session
+            session.call { session.afterwards.append { _resetState() } }
         default: break
         }
         return phase
@@ -522,12 +540,13 @@ extension ExclusiveGesture: _Recognizer {
     func update(_ input: _GestureInput, _ memory: _GestureMemory) -> _GesturePhase<Value>? {
         let one = memory.part(0), two = memory.part(1)
         let a = first.recognize(input, one)
-        var b = second.recognize(input, two)
+        var (b, calls) = memory.session.holdingCalls { second.recognize(input, two) }
         if let new = b, memory.isDropped {
             // The first one had this touch.
             if new.state != .undecided { memory.isDropped = false }
-            b = nil
+            (b, calls) = (nil, [])
         }
+        memory.heldCalls += calls
         let wasWaiting = memory.state == .undecided
         if let a { memory.state = a.state }
         if let b {
@@ -538,11 +557,13 @@ extension ExclusiveGesture: _Recognizer {
         case .changed(let value)?: return .changed(.first(value))
         case .ended(let value)?:
             memory.isDropped = (memory.held as? _GesturePhase<Second.Value>)?.state == .undecided
-            (memory.held, memory.state) = (nil, .idle)
+            (memory.held, memory.heldCalls, memory.state) = (nil, [], .idle)
             return .ended(.first(value))
         default: break
         }
         if memory.state == .undecided { return a == nil ? nil : .possible }
+        for call in memory.heldCalls { memory.session.call(call) }
+        memory.heldCalls = []
         guard let next = wasWaiting ? memory.held as? _GesturePhase<Second.Value> : b else { return a == nil ? nil : .failed }
         if next.state != .undecided { (memory.held, memory.state) = (nil, .idle) }
         return next.map { .second($0) }

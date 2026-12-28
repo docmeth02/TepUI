@@ -180,17 +180,44 @@ struct GestureRecognitionTests {
         touch.down(); touch.up()
         touch.time += 0.1
         touch.down(); touch.up()
-        #expect(log.take().filter { $0 != "tapped" } == ["double", "first"])
+        #expect(log.take() == ["double", "first"])
         touch.time += 1
         touch.down(); touch.up()
-        #expect(!log.take().contains("second"), "it may be the first of two")
+        #expect(log.take() == [], "it may be the first of two")
         try await touch.wait(0.35)
-        #expect(log.take() == ["second"])
+        #expect(log.take() == ["tapped", "second"])
         touch.time += 1
         touch.down(); touch.up()
         touch.time += 0.1
         touch.down(); touch.up()
-        #expect(log.take().filter { $0 != "tapped" } == ["double", "first"], "also after one tap")
+        #expect(log.take() == ["double", "first"], "also after one tap")
+    }
+
+    @Test("A drag tells of itself, and has its state, only once the long press before it has failed")
+    func pressOrDrag() {
+        struct Screen: View {
+            let log: Log
+            @GestureState private var width = 0
+            var body: some View {
+                Text(verbatim: "\(width)").gesture(
+                    LongPressGesture(minimumDuration: 5).exclusively(before: DragGesture()
+                        .updating($width) { value, state, _ in state = Int(value.translation.width) }
+                        .onChanged { log.add("drag \(Int($0.translation.width))") }
+                        .onEnded { _ in log.add("dropped") })
+                )
+            }
+        }
+        let log = Log(), touch = Touch(Screen(log: log))
+        func text() -> String? {
+            touch.reconciler.flushIfNeeded()
+            return touch.backend.findFirst(kind: .text)?.descriptor.properties.text
+        }
+        touch.down(); touch.move(5)
+        #expect(log.take() == [] && text() == "0")
+        touch.move(30)
+        #expect(log.take() == ["drag 30"] && text() == "30")
+        touch.up(30)
+        #expect(log.take() == ["dropped"] && text() == "0")
     }
 
     @Test("A tap and a drag at once: one of them comes to something")
