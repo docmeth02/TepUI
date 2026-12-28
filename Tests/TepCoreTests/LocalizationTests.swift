@@ -21,6 +21,9 @@ struct LocalizationTests {
                 "zh-Hans": {"stringUnit": {"state": "translated", "value": "保存"}},
                 "ar": {"stringUnit": {"state": "translated", "value": "حفظ"}}}},
               "Only English": {},
+              "Show in Finder": {"localizations": {
+                "es": {"stringUnit": {"state": "translated", "value": "Mostrar en el Finder"}},
+                "zh-Hans": {"stringUnit": {"state": "translated", "value": "在访达中显示"}}}},
               "greeting": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Hello!"}}}},
               "%@ sent %lld files": {"localizations": {
                 "es": {"stringUnit": {"state": "translated", "value": "%2$lld archivos de %1$@ (100%%)"}}}},
@@ -45,7 +48,9 @@ struct LocalizationTests {
             """#)
             // SwiftPM's native build system lowercases the folder.
             try write("zh-hans.lproj/Old.strings", #"/* title */ "Title" = "标题";"#)
+            try write("zh-hans.lproj/Localizable.strings", #""Show in Finder" = "在文件夹中显示";"#)
             try write("en.lproj/Old.strings", #""Title" = "The \"title\"";"#)
+            try write("es.lproj/Localizable.strings", #""Show in Finder" = "Mostrar en la carpeta";"#)
             try write("en.lproj/Old.stringsdict", #"""
             <?xml version="1.0" encoding="UTF-8"?>
             <plist version="1.0"><dict><key>%lld days</key><dict>
@@ -77,6 +82,15 @@ struct LocalizationTests {
         #expect(text("Not in the catalog: 100%", "es") == "Not in the catalog: 100%")
         #expect(Localization.bestMatch(for: ["de", "pt-PT"], in: ["en", "pt-BR"]) == "pt-BR")
         #expect(Localization.bestMatch(for: ["en-GB"], in: ["en", "en-AU", "en-GB"]) == "en-GB")
+    }
+
+    @Test("A folder's text replaces the one of the catalog next to it")
+    func folderReplacesCatalog() {
+        #expect(text("Show in Finder", "es") == "Mostrar en la carpeta")
+        #expect(text("Show in Finder", "zh_CN") == "在文件夹中显示")
+        #expect(text("Save", "zh_CN") == "保存")
+        #expect(text("Save", "es") == "Guardar")
+        #expect(text("greeting", "fr") == "Hello!")
     }
 
     @Test("Interpolated values are placed, grouped and formatted for the language")
