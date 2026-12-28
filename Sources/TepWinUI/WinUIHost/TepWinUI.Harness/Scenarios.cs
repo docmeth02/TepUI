@@ -6397,6 +6397,34 @@ public static class Scenarios
         // 390 is left of the 650 for the last one.
         At("widest short", 415, 70, 40, 20);
         At("widest long", 415, 90, 80, 20);
+        // The third row starts at 180, its frames at 0, 210 and 420; the last row at 250.
+        At("least view", 0, 180, 40, 20);
+        At("least ground", 0, 180, 40, 20);
+        At("under view", 370, 220, 40, 20);
+        At("under mark", 370, 220, 10, 10);
+        At("layers long", 540, 180, 80, 20);
+        At("layers short", 540, 180, 40, 20);
+        At("most view", 610, 250, 40, 20);
+        At("most ground", 610, 250, 40, 20);
+        // A layer that fills makes the block as large as the frame, also one with a .position; an .offset changes no size.
+        At("filling ground", 0, 280, 200, 40);
+        At("filling mark", 0, 280, 40, 20);
+        At("moved long", 330, 280, 80, 20);
+        At("moved short", 340, 280, 40, 20);
+        At("placed view", 450, 280, 40, 20);
+        At("placed mark", 420, 280, 20, 20);
+        // Right to left, the trailing end is the left one.
+        At("mirrored long", 0, 330, 80, 20);
+        At("mirrored short", 40, 330, 40, 20);
+        At("turned long", 270, 330, 80, 20);
+        At("turned short", 270, 330, 40, 20);
+        foreach (var left in new[] { 290, 270 })
+        {
+            await ctx.InvokeButtonAsync("Turn");
+            await Task.Delay(200);
+            At("turned long", left, 330, 80, 20);
+            At("turned short", left, 330, 40, 20);
+        }
     }
 
     /// <summary>TepSpokenActionsDemoView: a11y.actions.</summary>
