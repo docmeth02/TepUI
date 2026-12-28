@@ -119,11 +119,13 @@ public sealed partial class TepWinUIRenderer
             var signature = MenuSignature(node.SafeChildren);
             if (_commandMenuSignatures.TryGetValue(menu, out var last) && last == signature) continue;
             _commandMenuSignatures[menu] = signature;
+            var listenAgain = LetGoOfShortcuts(menu);
             // Not Clear(): MenuBarItem tells the menu that it opens only of single items, which would keep the old ones.
             while (menu.Items.Count > 0) menu.Items.RemoveAt(menu.Items.Count - 1);
             AddMenuItems(menu.Items, node.SafeChildren, depth: 0);
             SetAccessLetters(menu.Items);
             FocusFirstItemWhenOpen(menu);
+            listenAgain();
         }
         if (bar is not null) SetAccessLetters(bar, withAlt);
     }
@@ -162,6 +164,38 @@ public sealed partial class TepWinUIRenderer
             menu.Items.FirstOrDefault(i => i is (MenuFlyoutItem or MenuFlyoutSubItem) && i.IsEnabled)?.Focus(FocusState.Programmatic);
         });
     }
+
+    /// <summary>
+    /// WinUI listens for the shortcuts of the items that a menu has when it is given to its button, and not for those
+    /// of items added later. So a menu whose items change is taken from the button and given back: by what this
+    /// returns, or once the menu closes if it is open.
+    /// </summary>
+    private Action LetGoOfShortcuts(MenuBarItem menu)
+    {
+        if (Descendants(menu).OfType<Button>().FirstOrDefault(b => b.ContextFlyout is not null) is not { ContextFlyout: { } flyout } button)
+        {
+            return () => { }; // not shown yet: the menu gets its button with these items
+        }
+        if (!flyout.IsOpen)
+        {
+            button.ContextFlyout = null;
+            return () => button.ContextFlyout = flyout;
+        }
+        return () =>
+        {
+            if (!_changedWhileOpen.Add(flyout)) return;
+            void OnClosed(object? sender, object e)
+            {
+                flyout.Closed -= OnClosed;
+                _changedWhileOpen.Remove(flyout);
+                button.ContextFlyout = null;
+                button.ContextFlyout = flyout;
+            }
+            flyout.Closed += OnClosed;
+        };
+    }
+
+    private readonly HashSet<Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase> _changedWhileOpen = [];
 
     private string MenuSignature(IEnumerable<ulong> handles)
     {
