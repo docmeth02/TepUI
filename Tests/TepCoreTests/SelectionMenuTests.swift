@@ -52,6 +52,52 @@ struct SelectionMenuTests {
         #expect(titles() == ["Delete ac", "Delete b", "Delete ac"])
     }
 
+    private struct Given: View {
+        let model: SelectionMenuModel
+        let selection: Set<String>
+
+        var body: some TepCore.View {
+            List(selection: Binding(get: { selection }, set: { model.many = $0 })) {
+                ForEach(["a", "b", "c"], id: \.self) { Text($0) }
+            }
+        }
+    }
+
+    @Test("A click replaces the selection also if the binding still gives the old one")
+    func staleBinding() throws {
+        let model = SelectionMenuModel()
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Given(model: model, selection: ["a"]))
+        let list = try #require(backend.findFirst(kind: .list)).handle
+        backend.selectOption(list, index: -1)
+        backend.selectOption(list, index: 1)
+        #expect(model.many == ["b"])
+        backend.selectOption(list, index: 2)
+        #expect(model.many == ["b", "c"])
+    }
+
+    @Test("What a binding refuses is not part of the next click")
+    func refusingBinding() async throws {
+        struct OneAtMost: View {
+            let model: SelectionMenuModel
+            var body: some View {
+                List(selection: Binding(get: { model.many }, set: { if $0.count < 2 { model.many = $0 } })) {
+                    ForEach(["a", "b", "c"], id: \.self) { Text($0).tag($0) }
+                }
+            }
+        }
+        let model = SelectionMenuModel()
+        model.many = ["a"]
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(OneAtMost(model: model))
+        let list = try #require(backend.findFirst(kind: .list)).handle
+        backend.selectOption(list, index: 1)
+        #expect(model.many == ["a"])
+        for _ in 0..<5 { await Task.yield() }
+        backend.selectOption(list, index: 0)
+        #expect(model.many == [])
+    }
+
     @Test("The row keeps its place in the selection, its color and its badge")
     func look() throws {
         let reconciler = Reconciler(backend: backend)
