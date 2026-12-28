@@ -353,6 +353,7 @@ public sealed partial class TepWinUIRenderer
             : native && nav.ActualWidth > 0 && nav.ActualWidth < SidebarCompactBelowWidth
                 ? NavigationViewPaneDisplayMode.LeftCompact
                 : NavigationViewPaneDisplayMode.Left;
+        ShareOutPane(nav, fills: !native && nav.PaneCustomContent is not null);
         var toggles = native && !detailOnly && !RemovesSidebarToggle(nav);
         // A pane that the person folded is folded again when the window is wide or the sidebar is back.
         var couldFold = nav.PaneDisplayMode == NavigationViewPaneDisplayMode.Left && nav.IsPaneToggleButtonVisible;
@@ -362,6 +363,22 @@ public sealed partial class TepWinUIRenderer
         if (mode == NavigationViewPaneDisplayMode.LeftMinimal) nav.IsPaneOpen = false;
         else if (mode == NavigationViewPaneDisplayMode.Left && !toggles) nav.IsPaneOpen = true;
         else if (mode == NavigationViewPaneDisplayMode.Left && !couldFold) nav.IsPaneOpen = !_foldedPanes.GetValueOrDefault(nav);
+    }
+
+    /// <summary>
+    /// The pane gives views of an app only the height they ask for and keeps the rest for its items. A sidebar without
+    /// such items takes all of it, so that its list scrolls and what is below the list is at the bottom.
+    /// </summary>
+    private static void ShareOutPane(NavigationView nav, bool fills)
+    {
+        if (VisualTreeHelper.GetChildrenCount(nav) == 0 || VisualTreeHelper.GetChild(nav, 0) is not FrameworkElement root) return;
+        if (root.FindName("PaneCustomContentBorder") is not FrameworkElement { Parent: Grid grid } custom ||
+            root.FindName("ItemsContainerGrid") is not FrameworkElement items || !ReferenceEquals(items.Parent, grid)) return;
+        int own = Grid.GetRow(custom), row = Grid.GetRow(items);
+        if (own == row || Math.Max(own, row) >= grid.RowDefinitions.Count) return;
+        var (rest, needed) = (new GridLength(1, GridUnitType.Star), GridLength.Auto);
+        grid.RowDefinitions[own].Height = fills ? rest : needed;
+        grid.RowDefinitions[row].Height = fills ? needed : rest;
     }
 
     private readonly Dictionary<NavigationView, bool> _foldedPanes = new();
