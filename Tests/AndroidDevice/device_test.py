@@ -2154,7 +2154,7 @@ def screens_of_the_second_half():
         for _ in range(4):
             shell(f"input swipe {(left + right) // 2 + 40} {y} {(left + right) // 2 - 40} {y} 40")
             time.sleep(1.5)
-            if any((node.get("text") or "").endswith(f"single {place}") for node in nodes()):
+            if any((node.get("text") or "").endswith(f"single {place}") for node in nodes_at_rest()):
                 break
         expect(f"a fling gets one view on, to {place}", f"middle [0-9]+ single {place}")
     for name, what, wanted in (("free", "a drag scrolls both ways at once", "true true"), ("locked", "or only one, if the app says so", "true false")):
