@@ -3821,7 +3821,9 @@ public struct TepResizeDemoView: View {
     private final class Evaluations {
         var count = 0
         func add(pause: Double) -> Int {
-            if pause > 0 { Thread.sleep(forTimeInterval: pause) }
+            // Counts the time out: a sleep can take half as long again.
+            let end = ContinuousClock.now + .seconds(pause)
+            while ContinuousClock.now < end {}
             count += 1
             return count
         }

@@ -195,8 +195,8 @@ public class ResizePacerTests
 
     [Theory]
     [InlineData(45, 18, 24)]
-    [InlineData(99, 9, 12)]
-    [InlineData(101, 0, 0)]
+    [InlineData(69, 12, 16)]
+    [InlineData(71, 0, 0)]
     [InlineData(400, 0, 0)]
     public void AnAppThatIsALittleSlowGetsSizesForAShareOfTheDrag(double cost, int fewest, int most)
     {

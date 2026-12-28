@@ -23,8 +23,11 @@ public sealed class ResizePacer
     /// </summary>
     public const double Share = 0.2;
 
-    /// <summary>The longest a size can take and still be sent before the drag rests.</summary>
-    public static readonly TimeSpan LongestStep = TimeSpan.FromMilliseconds(100);
+    /// <summary>
+    /// The longest a size can take, with its layout, and still be sent before the drag rests. The hand feels
+    /// longer ones as a stutter.
+    /// </summary>
+    public static readonly TimeSpan LongestStep = TimeSpan.FromMilliseconds(70);
 
     /// <summary>
     /// What the first sizes of new views may cost at once. A new layout sends them two or three
