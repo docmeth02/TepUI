@@ -22,7 +22,9 @@ namespace TepWinUI.Host;
 /// </list>
 /// When the fixed children don't fit, they are offered less, least flexible first (as SwiftUI
 /// does), so text wraps or truncates instead of pushing its neighbours out of the stack. A child
-/// with <c>.fixedSize()</c> keeps its natural length (<see cref="GetKeepsLength"/>).
+/// with <c>.fixedSize()</c> keeps its natural length (<see cref="GetKeepsLength"/>), and a VStack
+/// never cuts a line of text or a control (<see cref="LeastHeight"/>): it reaches past its frame, at the
+/// ends that the frame's alignment leaves.
 /// Across the axis every child gets the stack's full width (VStack) or height (HStack) and
 /// positions itself with its own HorizontalAlignment/VerticalAlignment, which the renderer sets
 /// from the stack's alignment. A child that fills the axis up to a maximum size also sits at the
@@ -30,7 +32,7 @@ namespace TepWinUI.Host;
 /// In a frame wider than its children need (<see cref="CrossFramePosition"/>), they line up with each
 /// other in a box as wide as the widest of them, and the frame's alignment places that box.
 /// </summary>
-public sealed class TepStackLayoutPanel : Panel
+public sealed partial class TepStackLayoutPanel : Panel
 {
     public static readonly DependencyProperty FlexibleProperty = DependencyProperty.RegisterAttached(
         "Flexible", typeof(bool), typeof(TepStackLayoutPanel),
@@ -176,8 +178,8 @@ public sealed class TepStackLayoutPanel : Panel
         }
 
         // Over-full: offer the fixed children only what is left after spacing and the flexible
-        // children's minimums. Like SwiftUI, settle the least flexible (smallest) first, each
-        // offered an equal share of what remains, then re-measure the ones that must shrink.
+        // children's minimums. Like SwiftUI, settle the least flexible first (of those the smallest),
+        // each offered an equal share of what remains, then re-measure the ones that must shrink.
         var minimums = flexible.Sum(GetMinLength);
         if (bounded && fixedMain > mainAvailable - spacingTotal - minimums)
         {
@@ -185,18 +187,21 @@ public sealed class TepStackLayoutPanel : Panel
             fixedMain = kept.Sum(c => _fixedLengths[c]);
             cross = kept.Select(c => Cross(c.DesiredSize)).DefaultIfEmpty(0).Max();
             var remaining = Math.Max(0, mainAvailable - spacingTotal - minimums - fixedMain);
-            var pending = _fixedLengths.Where(kv => !GetKeepsLength(kv.Key)).OrderBy(kv => kv.Value).Select(kv => kv.Key).ToList();
+            // Before anything is measured again: the least heights come from the natural ones.
+            var least = _fixedLengths.Keys.ToDictionary(c => c, c => IsVertical ? LeastHeight(c) : 0);
+            var pending = _fixedLengths.Where(kv => !GetKeepsLength(kv.Key))
+                .OrderBy(kv => kv.Value - least[kv.Key]).ThenBy(kv => kv.Value).Select(kv => kv.Key).ToList();
             for (var i = 0; i < pending.Count; i++)
             {
                 var child = pending[i];
-                var offer = remaining / (pending.Count - i);
+                var offer = Math.Max(remaining / (pending.Count - i), least[child]);
                 if (_fixedLengths[child] > offer)
                 {
                     child.Measure(MakeSize(offer, crossAvailable));
                 }
                 var length = Math.Min(Main(child.DesiredSize), offer);
                 _fixedLengths[child] = length;
-                remaining -= length;
+                remaining = Math.Max(0, remaining - length);
                 fixedMain += length;
                 cross = Math.Max(cross, Cross(child.DesiredSize));
             }
@@ -233,7 +238,9 @@ public sealed class TepStackLayoutPanel : Panel
 
         var contentMain = fixedMain + flexibleMain + spacingTotal;
         var desiredMain = bounded && flexible.Count > 0 ? Math.Max(mainAvailable, contentMain) : contentMain;
-        return MakeSize(desiredMain, cross);
+        // Lines and controls reach past a stack too low for them. If it asked for more than it was offered,
+        // WinUI would cut them off at its end.
+        return MakeSize(IsVertical ? Math.Min(desiredMain, mainAvailable) : desiredMain, cross);
     }
 
     /// <summary>
@@ -281,7 +288,10 @@ public sealed class TepStackLayoutPanel : Panel
         }
         var shares = ShareOut(finalMain - fixedMain - spacingTotal, flexible);
 
-        var position = flexible.Count > 0 ? 0 : Math.Max(0, finalMain - fixedMain - spacingTotal) * MainPosition;
+        // Negative in a VStack too low for its lines: the frame's alignment places it as it does a shorter one,
+        // so a centered stack reaches past both ends.
+        var space = finalMain - fixedMain - shares.Values.Sum() - spacingTotal;
+        var position = (space > 0 ? (flexible.Count > 0 ? 0 : space) : IsVertical ? space : 0) * MainPosition;
         var box = finalCross;
         if (_crossFramePosition is not null && children.Count > 0)
             box = Math.Min(finalCross, children.Max(c => FillsCross(c) ? MaxCross(c) : Cross(c.DesiredSize)));

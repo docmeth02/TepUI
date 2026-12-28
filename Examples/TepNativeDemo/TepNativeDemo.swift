@@ -3266,6 +3266,69 @@ public func tepui_demo_create_winui_fitsheight_session() -> UInt64 {
     } ?? 0
 }
 
+/// Stacks in frames too low for what is in them, and a row in one too narrow (`layout.stack-lines`).
+public struct TepTightStackDemoView: View {
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 60) {
+            HStack(spacing: 8) {
+                Text("Whole line")
+                Button {} label: { Text("Whole button").font(.title) }
+            }
+            HStack(alignment: .top, spacing: 16) {
+                VStack(spacing: 4) {
+                    Text("First line")
+                    Button {} label: { Text("Tight button").font(.title) }
+                    ZStack {
+                        VStack(spacing: 4) {
+                            Button {} label: { Text("Nested button").font(.title) }
+                            Text("Nested line")
+                        }
+                    }
+                }
+                .frame(width: 150, height: 70)
+                VStack(spacing: 4) {
+                    Text("Many lines that give way first, since a text of several lines can do with fewer of them and still be read")
+                    Text("Last line")
+                }
+                .frame(width: 150, height: 70)
+                VStack(spacing: 4) {
+                    Text("Above a spacer")
+                    Text("Between")
+                    Spacer(minLength: 0)
+                    Text("Below a spacer")
+                }
+                .frame(width: 120, height: 40)
+                VStack(spacing: 4) {
+                    Text("At the top")
+                    Text("In the middle")
+                    Text("Past the end")
+                }
+                .frame(width: 100, height: 40, alignment: .top)
+                VStack(spacing: 4) {
+                    Color.blue.opacity(0.3).frame(height: 40).accessibilityLabel("A color of 40")
+                    Text("Beside a view with a height of its own")
+                }
+                .frame(width: 100, height: 40)
+                HStack(spacing: 4) {
+                    Text("A label too long for its row").lineLimit(1)
+                    Text("End")
+                }
+                .frame(width: 100, height: 40)
+            }
+        }
+        .padding(12)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_tightstack_session")
+public func tepui_demo_create_winui_tightstack_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepTightStackDemoView() }
+    } ?? 0
+}
+
 /// Three buttons of each size in a box just high enough for them on Windows, and in one that isn't (`layout.fits-buttons`).
 public struct TepFitsButtonsDemoView: View {
     static let heights: [(size: ControlSize, height: CGFloat)] = [(.mini, 24), (.small, 28), (.regular, 32), (.large, 40), (.extraLarge, 48)]
