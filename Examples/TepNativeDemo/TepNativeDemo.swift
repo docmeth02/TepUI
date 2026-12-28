@@ -3747,7 +3747,7 @@ struct TepFirstWindowDemoApp: App {
                 number = model.made
             }
             .onDisappear { model.pages -= 1 }
-            .onOpenURL { _ in model.link = "page \(number)" }
+            .onOpenURL { model.link = "page \(number)\($0.isFileURL ? " with \($0.lastPathComponent)" : "")" }
         }
     }
 

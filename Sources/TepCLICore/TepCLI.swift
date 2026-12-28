@@ -497,13 +497,19 @@ public struct TepCLI {
     private func opens(in arguments: [String], for target: TepTargetOS) -> [String]? {
         guard arguments.contains("--opens") else { return [] }
         let kinds = (value(forFlag: "--opens", in: arguments) ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
-        let wrong = kinds.first { $0.wholeMatch(of: /[a-z0-9]+\/([a-z0-9][a-z0-9.+_\-]*|\*)/) == nil }
+        let wrong = kinds.first {
+            $0.wholeMatch(of: /[a-z0-9]+\/([a-z0-9][a-z0-9.+_\-]*|\*)/) == nil && !(target == .windows && $0.wholeMatch(of: /\.[a-z0-9_\-]+/) != nil)
+        }
         if kinds.isEmpty || wrong != nil {
             writeErr("error: --opens takes MIME types, separated by commas, such as text/plain,image/png, not '\(wrong ?? "")'")
             return nil
         }
         if target == .linux, let group = kinds.first(where: { $0.hasSuffix("/*") }) {
             writeErr("error: Linux desktops know no '\(group)': name each kind, such as image/png,image/jpeg")
+            return nil
+        }
+        if target == .windows, let kind = kinds.first(where: { TepWindowsRuntimePack.extensions(for: $0) == nil }) {
+            writeErr("error: Windows tells files apart by their extensions, and TepUI knows none for '\(kind)': name them, such as .txt,.png")
             return nil
         }
         return kinds
@@ -687,7 +693,7 @@ public struct TepCLI {
                                       --format <app|dmg|ipa|apk|aab|deb|appimage|flatpak|nsis|zip>
                                       --product <name> --app-name <Name> --bundle-id <id>
                                       --version <1.2.0> --build-number <n>
-                                      --url-scheme <name> (links that open the app; macOS, Linux)
+                                      --url-scheme <name> (links that open the app; macOS, Linux, Windows nsis)
                                       --opens <text/plain,image/png> (files that open in it; the same)
                                       --project <android-gradle-dir> --out <dir>
                                       --keystore <file> --key-alias <name> (Android; passwords in

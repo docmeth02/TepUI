@@ -17,7 +17,7 @@ $tepui = "$tools\tepui.exe"
 & $tepui init $name --dir "$Work\app" --tepui-path $repo
 Pop-Location
 Push-Location "$Work\app"
-& $tepui package --target windows --format nsis --app-name $name --version 1.2.3
+& $tepui package --target windows --format nsis --app-name $name --version 1.2.3 --url-scheme packagedapp --opens text/plain,.packaged
 $setup = Get-Item "dist\*-Setup.exe"
 Pop-Location
 "ok    the installer has $([math]::Round($setup.Length / 1MB)) MB"
@@ -51,8 +51,34 @@ $app.CloseMainWindow() | Out-Null
 if (-not $app.WaitForExit(30000)) { $app.Kill(); throw "the app doesn't end when its window is closed" }
 "ok    it opens '$title' and ends with its window"
 
+# Windows starts it for its links. A file that is opened then goes to the copy that runs.
+$classes = "HKLM:\Software\Classes"
+foreach ($suffix in "txt", "packaged") {
+    if ((Get-Item "$classes\.$suffix\OpenWithProgids").GetValueNames() -notcontains "PackagedApp.File") { throw "it isn't offered for .$suffix files" }
+}
+$exe = Split-Path $entry.DisplayIcon -Leaf
+$own = { Get-Process ([IO.Path]::GetFileNameWithoutExtension($exe)) -ErrorAction Ignore | Where-Object Path -eq $entry.DisplayIcon }
+Start-Process "packagedapp://page"
+for ($i = 0; $i -lt 60 -and -not (& $own | Where-Object MainWindowHandle -ne 0); $i++) { Start-Sleep 1 }
+$running = & $own
+if (@($running).Count -ne 1 -or $running.MainWindowHandle -eq 0) { throw "a link doesn't open it" }
+$page = "$Work\My page.packaged"
+Set-Content $page "Words"
+$command = (Get-Item "$classes\PackagedApp.File\shell\open\command").GetValue("")
+if ($command -ne "`"$($entry.DisplayIcon)`" `"%1`"") { throw "files are opened with $command" }
+$second = Start-Process $entry.DisplayIcon -ArgumentList "`"$page`"" -PassThru
+if (-not $second.WaitForExit(30000)) { $second.Kill(); throw "a file starts a second copy" }
+if ($running.HasExited) { throw "a file ends the copy that runs" }
+$running.CloseMainWindow() | Out-Null
+if (-not $running.WaitForExit(30000)) { $running.Kill(); throw "the app doesn't end after a link and a file" }
+"ok    Windows opens it for links and offers it for files"
+
 # The uninstaller goes on in a copy of itself, so waiting for it isn't enough.
 Start-Process "$folder\Uninstall.exe" -ArgumentList "/S" -Wait
 for ($i = 0; $i -lt 30 -and (Test-Path $folder); $i++) { Start-Sleep 1 }
 if ((Test-Path $folder) -or (Test-Path $key)) { throw "something is left after it was removed" }
+foreach ($left in "$classes\packagedapp", "$classes\PackagedApp.File", "$classes\.packaged", "HKLM:\Software\$name") {
+    if (Test-Path $left) { throw "$left is left after it was removed" }
+}
+if (-not (Test-Path "$classes\.txt")) { throw "it took Windows' own .txt along" }
 "ok    it is removed"

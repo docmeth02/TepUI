@@ -10,8 +10,8 @@ using Windows.ApplicationModel.Activation;
 namespace TepWinUI.Host;
 
 /// <summary>
-/// One running copy, and links (<c>scheme://…</c>) from other programs delivered to SwiftUI's
-/// <c>.onOpenURL</c>.
+/// One running copy, and links (<c>scheme://…</c>) and files from other programs delivered to SwiftUI's
+/// <c>.onOpenURL</c>, files also to a <c>DocumentGroup</c>.
 /// </summary>
 public abstract partial class TepWinUIApplication
 {
@@ -34,15 +34,19 @@ public abstract partial class TepWinUIApplication
     /// <para>Windows has to know that the app opens the scheme. A packaged app declares
     /// <c>windows.protocol</c> in its manifest; an installer writes
     /// <c>Software\Classes\&lt;scheme&gt;</c>, with the command <c>"app.exe" "%1"</c>.</para>
+    /// <para>Files work alike with <paramref name="opensFiles"/>: <c>windows.fileTypeAssociation</c> in a manifest,
+    /// or a program id under <c>Software\Classes</c> with the same command.</para>
     /// <para>A copy whose last window has closed is not running any more: starting the app then opens
     /// it anew, once that copy has ended, so that two never use the app's files at once.</para>
     /// </summary>
     /// <param name="instanceKey">Names the app among running programs; the same in every version.</param>
+    /// <param name="opensFiles">Whether the app takes files that a person opens with it.</param>
     public static void RunSingleInstance(
-        string instanceKey, IEnumerable<string> linkSchemes, Func<Application> createApp, int stackSize = DefaultUIThreadStackSize)
+        string instanceKey, IEnumerable<string> linkSchemes, Func<Application> createApp, int stackSize = DefaultUIThreadStackSize,
+        bool opensFiles = false)
     {
         WinRT.ComWrappersSupport.InitializeComWrappers();
-        var links = _links = new IncomingLinks(linkSchemes);
+        var links = _links = new IncomingLinks(linkSchemes, opensFiles);
         var registration = _registration = new Registration(instanceKey);
         var instance = registration.Find();
         var activation = AppInstance.GetCurrent().GetActivatedEventArgs();
@@ -137,6 +141,9 @@ public abstract partial class TepWinUIApplication
         {
             case IProtocolActivatedEventArgs protocol:
                 links.Receive(protocol.Uri?.OriginalString);
+                break;
+            case IFileActivatedEventArgs files:
+                foreach (var file in files.Files) links.ReceiveFile(file.Path);
                 break;
             case ILaunchActivatedEventArgs launch:
                 links.ReceiveCommandLine(launch.Arguments);

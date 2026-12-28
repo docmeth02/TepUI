@@ -4155,11 +4155,18 @@ public static class Scenarios
             ctx.Expect(await WaitAsync(() => second.HasExited && Said(first, "link")) && !Said(second, "window"),
                 "scenes.single-instance: a second start should give its link to the running copy, and end");
 
+            // scenes.open-file: a file that is opened with the app arrives as a link does.
+            var page = Path.Combine(folder, "My page.txt");
+            File.WriteAllText(page, "");
+            var opener = Start(page);
+            ctx.Expect(await WaitAsync(() => opener.HasExited && Said(first, "file")) && !Said(opener, "window"),
+                "scenes.open-file: a file opened with the app should reach the running copy");
+
             // Two more, while the first has closed its window but not ended.
             File.WriteAllText(Path.Combine(folder, $"{first.Id}.close"), "");
             ctx.Expect(await WaitAsync(() => Said(first, "closed")) && !first.HasExited, "scenes.start-while-closing: the first copy should take a while to end");
-            var (third, fourth) = (Start("harness://page"), Start("harness://page"));
-            ctx.Expect(await WaitAsync(() => Said(third, "link") || Said(fourth, "link")), "scenes.start-while-closing: a start while the app closes should open it anew, with its link");
+            var (third, fourth) = (Start("harness://page"), Start(page));
+            ctx.Expect(await WaitAsync(() => Said(third, "link") || Said(fourth, "link")), "scenes.start-while-closing: a start while the app closes should open it anew, with what it was started with");
             ctx.Expect(await WaitAsync(() => third.HasExited || fourth.HasExited) && Said(third, "window") != Said(fourth, "window"),
                 "scenes.start-while-closing: only one of two starts should open a window");
             ctx.Expect(!Said(third, "early") && !Said(fourth, "early"), "scenes.start-while-closing: the new copy should wait until the old one has ended");

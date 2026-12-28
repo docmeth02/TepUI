@@ -24,6 +24,8 @@ public enum TepWindowsRuntimePack {
         appName: String,
         dllName: String,
         entrySymbol: String = defaultEntrySymbol,
+        urlScheme: String? = nil,
+        opensFiles: Bool = false,
         width: Int = 1000,
         height: Int = 760
     ) -> String {
@@ -36,11 +38,35 @@ public enum TepWindowsRuntimePack {
           "dllName": "\(escapedDLL)",
           "entrySymbol": "\(escapedEntry)",
           "windowTitle": "\(escapedApp)",
+          "linkSchemes": [\(urlScheme.map { "\"\(jsonEscape($0))\"" } ?? "")],
+          "opensFiles": \(opensFiles),
           "width": \(width),
           "height": \(height)
         }
         """
     }
+
+    /// Windows tells kinds of files apart by their extensions. `nil` for one that isn't known.
+    static func extensions(for kind: String) -> [String]? {
+        if kind.hasPrefix(".") { return [String(kind.dropFirst())] }
+        if kind.hasSuffix("/*") {
+            let group = knownExtensions.filter { $0.key.hasPrefix(kind.dropLast()) }
+            return group.isEmpty ? nil : group.values.flatMap { $0 }.sorted()
+        }
+        return knownExtensions[kind]
+    }
+
+    private static let knownExtensions: [String: [String]] = [
+        "text/plain": ["txt"], "text/csv": ["csv"], "text/tab-separated-values": ["tsv"], "text/html": ["html", "htm"],
+        "text/markdown": ["md"], "text/xml": ["xml"], "text/calendar": ["ics"], "text/vcard": ["vcf"],
+        "application/xml": ["xml"], "application/json": ["json"], "application/yaml": ["yaml", "yml"],
+        "application/rtf": ["rtf"], "application/pdf": ["pdf"], "application/zip": ["zip"], "application/gzip": ["gz"],
+        "application/epub+zip": ["epub"],
+        "image/png": ["png"], "image/jpeg": ["jpg", "jpeg"], "image/gif": ["gif"], "image/webp": ["webp"],
+        "image/heic": ["heic"], "image/tiff": ["tif", "tiff"], "image/bmp": ["bmp"], "image/svg+xml": ["svg"],
+        "audio/mpeg": ["mp3"], "audio/mp4": ["m4a"], "audio/wav": ["wav"], "audio/flac": ["flac"], "audio/ogg": ["ogg"],
+        "video/mp4": ["mp4"], "video/quicktime": ["mov"], "video/webm": ["webm"], "video/x-matroska": ["mkv"],
+    ]
 
     private static func jsonEscape(_ value: String) -> String {
         value
@@ -58,6 +84,10 @@ public struct TepNSISConfig: Equatable, Sendable {
     public var outputInstallerPath: String
     public var launcherExecutable: String
     public var iconPath: String?
+    /// The `myapp` of links such as `myapp://…` that open the app.
+    public var urlScheme: String?
+    /// The extensions of files that a person can open with the app, without the dot.
+    public var fileExtensions: [String]
 
     public init(
         appName: String,
@@ -67,7 +97,9 @@ public struct TepNSISConfig: Equatable, Sendable {
         stageDirectory: String,
         outputInstallerPath: String,
         launcherExecutable: String = TepWindowsRuntimePack.launcherExecutable,
-        iconPath: String? = nil
+        iconPath: String? = nil,
+        urlScheme: String? = nil,
+        fileExtensions: [String] = []
     ) {
         self.appName = appName
         self.version = version
@@ -77,6 +109,8 @@ public struct TepNSISConfig: Equatable, Sendable {
         self.outputInstallerPath = outputInstallerPath
         self.launcherExecutable = launcherExecutable
         self.iconPath = iconPath
+        self.urlScheme = urlScheme
+        self.fileExtensions = fileExtensions
     }
 }
 
@@ -97,12 +131,73 @@ public enum TepNSISGenerator {
         return padded.joined(separator: ".")
     }
 
+    /// What tells Windows that the app opens links and files, and what takes it back. The app is offered for its
+    /// files; which one opens them by itself stays the person's choice.
+    private static func registration(_ config: TepNSISConfig) -> (add: String, remove: String) {
+        guard config.urlScheme != nil || !config.fileExtensions.isEmpty else { return ("", "") }
+        let command = #"'"$INSTDIR\${APP_EXE}" "%1"'"#
+        let fileType = config.appName.filter { $0.isLetter || $0.isNumber } + ".File"
+        let abilities = #"Software\${APP_NAME}\Capabilities"#
+        var add = [
+            #"WriteRegStr HKLM "\#(abilities)" "ApplicationName" "${APP_NAME}""#,
+            #"WriteRegStr HKLM "\#(abilities)" "ApplicationDescription" "${APP_NAME}""#,
+            #"WriteRegStr HKLM "Software\RegisteredApplications" "${APP_NAME}" "\#(abilities)""#,
+        ]
+        var remove = [
+            #"DeleteRegValue HKLM "Software\RegisteredApplications" "${APP_NAME}""#,
+            #"DeleteRegKey HKLM "\#(abilities)""#,
+            #"DeleteRegKey /ifempty HKLM "Software\${APP_NAME}""#,
+        ]
+        if let scheme = config.urlScheme {
+            let key = #"Software\Classes\\#(scheme)"#
+            add += [
+                #"WriteRegStr HKLM "\#(key)" "" "URL:${APP_NAME}""#,
+                #"WriteRegStr HKLM "\#(key)" "URL Protocol" """#,
+                #"WriteRegStr HKLM "\#(key)\DefaultIcon" "" "$INSTDIR\${APP_EXE}""#,
+                #"WriteRegStr HKLM "\#(key)\shell\open\command" "" \#(command)"#,
+                #"WriteRegStr HKLM "\#(abilities)\URLAssociations" "\#(scheme)" "\#(scheme)""#,
+            ]
+            // Another app may have taken the scheme since.
+            remove += [
+                #"ReadRegStr $0 HKLM "\#(key)\shell\open\command" """#,
+                #"StrCmp $0 \#(command) 0 +2"#,
+                #"DeleteRegKey HKLM "\#(key)""#,
+            ]
+        }
+        if !config.fileExtensions.isEmpty {
+            let key = #"Software\Classes\\#(fileType)"#
+            add += [
+                #"WriteRegStr HKLM "\#(key)" "" "${APP_NAME}""#,
+                #"WriteRegStr HKLM "\#(key)\Application" "ApplicationName" "${APP_NAME}""#,
+                #"WriteRegStr HKLM "\#(key)\DefaultIcon" "" "$INSTDIR\${APP_EXE}""#,
+                #"WriteRegStr HKLM "\#(key)\shell\open\command" "" \#(command)"#,
+            ]
+            for suffix in config.fileExtensions {
+                add += [
+                    #"WriteRegStr HKLM "Software\Classes\.\#(suffix)\OpenWithProgids" "\#(fileType)" """#,
+                    #"WriteRegStr HKLM "\#(abilities)\FileAssociations" ".\#(suffix)" "\#(fileType)""#,
+                ]
+                remove += [
+                    #"DeleteRegValue HKLM "Software\Classes\.\#(suffix)\OpenWithProgids" "\#(fileType)""#,
+                    #"DeleteRegKey /ifempty HKLM "Software\Classes\.\#(suffix)\OpenWithProgids""#,
+                    #"DeleteRegKey /ifempty HKLM "Software\Classes\.\#(suffix)""#,
+                ]
+            }
+            remove.append(#"DeleteRegKey HKLM "\#(key)""#)
+        }
+        // Explorer reads it again.
+        let tell = "System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'"
+        func lines(_ all: [String]) -> String { (all + [tell]).map { "\n  \($0)" }.joined() }
+        return (lines(add), lines(remove))
+    }
+
     public static func generateScript(_ config: TepNSISConfig) -> String {
         let productVersion = normalizedFourPartVersion(config.version)
         let archLabel = config.arch == .arm64 ? "ARM64" : "x64"
         let separator = config.stageDirectory.contains("\\") ? "\\" : "/"
         let stageGlob = config.stageDirectory.hasSuffix(separator) ? "\(config.stageDirectory)*" : "\(config.stageDirectory)\(separator)*"
 
+        let registration = registration(config)
         var iconDefines = ""
         if let icon = config.iconPath, !icon.isEmpty {
             iconDefines = """
@@ -171,7 +266,7 @@ public enum TepNSISGenerator {
           WriteRegStr HKLM "${UNINST_KEY}" "UninstallString" '"$INSTDIR\\Uninstall.exe"'
           WriteRegStr HKLM "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\\${APP_EXE}"
           WriteRegDWORD HKLM "${UNINST_KEY}" "NoModify" 1
-          WriteRegDWORD HKLM "${UNINST_KEY}" "NoRepair" 1
+          WriteRegDWORD HKLM "${UNINST_KEY}" "NoRepair" 1\(registration.add)
         SectionEnd
 
         Section "Uninstall"
@@ -181,7 +276,7 @@ public enum TepNSISGenerator {
           Delete "$SMPROGRAMS\\${APP_NAME}\\Uninstall ${APP_NAME}.lnk"
           RMDir "$SMPROGRAMS\\${APP_NAME}"
           RMDir /r "$INSTDIR"
-          DeleteRegKey HKLM "${UNINST_KEY}"
+          DeleteRegKey HKLM "${UNINST_KEY}"\(registration.remove)
         SectionEnd
         """
     }
