@@ -27,7 +27,7 @@ public struct LocalizedStringKey: Equatable, Hashable, Sendable, ExpressibleBySt
         }
         nonisolated public mutating func appendInterpolation<F: FormatStyle>(_ input: F.FormatInput, format style: F)
         where F.FormatOutput == String {
-            format.append(text: style.format(input))
+            format.append(text: Localization.string(input, format: style))
         }
         nonisolated public mutating func appendInterpolation<Subject>(_ subject: Subject, formatter: Formatter) {
             format.append(text: formatter.string(for: subject) ?? String(describing: subject))
@@ -103,7 +103,7 @@ public extension String {
             }
             nonisolated public mutating func appendInterpolation<F: FormatStyle>(_ input: F.FormatInput, format style: F)
             where F.FormatOutput == String {
-                format.append(text: style.format(input))
+                format.append(text: Localization.string(input, format: style))
             }
         }
     }

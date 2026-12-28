@@ -9,6 +9,9 @@ enum Localization {
         // Foundation does not read these here. The Android host sets LANGUAGE.
         let fromEnvironment = languages(inEnvironment: ProcessInfo.processInfo.environment)
         if !fromEnvironment.isEmpty { return fromEnvironment }
+        #elseif os(Windows)
+        let fromWindows = WindowsLocale.languages
+        if !fromWindows.isEmpty { return fromWindows }
         #endif
         return Locale.preferredLanguages
     }()
@@ -21,9 +24,17 @@ enum Localization {
         #if !canImport(Darwin) && !os(Windows)
         let fromEnvironment = languages(inEnvironment: ProcessInfo.processInfo.environment)
         if let first = fromEnvironment.first { return Locale(identifier: first) }
+        #elseif os(Windows)
+        if let identifier = WindowsLocale.identifier { return Locale(identifier: identifier) }
         #endif
         return .current
     }()
+
+    /// `value` as the user writes it. Foundation only knows how on Apple's systems. A style with a locale of its own keeps it.
+    static func string<F: FormatStyle>(_ value: F.FormatInput, format: F) -> F.FormatOutput {
+        guard format == format.locale(.autoupdatingCurrent) || format == format.locale(.current) else { return format.format(value) }
+        return format.locale(viewLocale ?? locale).format(value)
+    }
 
     /// Whether the app is shown in a language that is written right to left.
     static let isRightToLeft: Bool = {

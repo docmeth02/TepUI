@@ -792,13 +792,13 @@ extension Section {
 extension LabeledContent where LabelView == Text, Content == Text {
     nonisolated public init<F: FormatStyle>(_ titleKey: LocalizedStringKey, value: F.FormatInput, format: F)
     where F.FormatInput: Equatable, F.FormatOutput == String {
-        self.init { Text(verbatim: format.format(value)) } label: { Text(titleKey) }
+        self.init { Text(verbatim: Localization.string(value, format: format)) } label: { Text(titleKey) }
     }
 
     @_disfavoredOverload
     nonisolated public init<S: StringProtocol, F: FormatStyle>(_ title: S, value: F.FormatInput, format: F)
     where F.FormatInput: Equatable, F.FormatOutput == String {
-        self.init { Text(verbatim: format.format(value)) } label: { Text(title) }
+        self.init { Text(verbatim: Localization.string(value, format: format)) } label: { Text(title) }
     }
 }
 

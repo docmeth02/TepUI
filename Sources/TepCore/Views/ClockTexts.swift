@@ -207,7 +207,7 @@ extension LocalizedStringKey.StringInterpolation {
 extension Text {
     nonisolated public init<F: FormatStyle>(_ input: F.FormatInput, format: F)
     where F.FormatInput: Equatable, F.FormatOutput == AttributedString {
-        self.init(format.format(input))
+        self.init(Localization.string(input, format: format))
     }
 }
 

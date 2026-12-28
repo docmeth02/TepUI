@@ -58,6 +58,16 @@ struct FormattingTests {
         #endif
     }
 
+    @Test("Texts show values as the user writes them, unless the style has a locale of its own")
+    func valuesInTexts() {
+        let german = Locale(identifier: "de_DE")
+        Localization.$viewLocale.withValue(german) {
+            #expect(Text(1234.5, format: .number).content == "1.234,5")
+            #expect(Text(1234.5, format: .number.locale(Locale(identifier: "en_US"))).content == "1,234.5")
+            #expect(Text(Date(timeIntervalSince1970: 0), format: Date.FormatStyle(timeZone: .gmt).hour().minute()).content == "00:00")
+        }
+    }
+
     @Test("Formatted measurements and names, as apps ask for them")
     func formatted() {
         let us = Locale(identifier: "en_US")

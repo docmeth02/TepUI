@@ -70,7 +70,7 @@ public struct Text: Sendable {
     }
 
     nonisolated public init<F: FormatStyle>(_ input: F.FormatInput, format: F) where F.FormatOutput == String {
-        self.content = format.format(input)
+        self.content = Localization.string(input, format: format)
     }
 
     nonisolated public init<Subject>(_ subject: Subject, formatter: Formatter) {

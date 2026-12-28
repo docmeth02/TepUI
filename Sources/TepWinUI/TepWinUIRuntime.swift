@@ -267,6 +267,9 @@ public final class TepWinUISessionRegistry {
         @ViewBuilder rootView: () -> Root
     ) -> UInt64 {
         if sessions.isEmpty { (hasEnded, isTerminating) = (false, false) }
+        #if os(Windows)
+        WindowsTimeZone.adopt
+        #endif
         let id = nextID
         nextID += 1
         var env = environment
