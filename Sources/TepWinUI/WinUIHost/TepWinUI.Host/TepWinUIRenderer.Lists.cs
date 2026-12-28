@@ -451,13 +451,14 @@ public sealed partial class TepWinUIRenderer
             OnChildrenChanged(container.Handle, []);
             OnChildrenChanged(container.Handle, container.SafeChildren);
         }
-        // A sidebar has room only in its rows, not between them.
+        // A sidebar and a plain list have room only in their rows, not between them.
         var isSidebar = _store.Nodes.TryGetValue(list, out var listNode) && listNode.ListStyle == "sidebar";
-        if (container.Handle != list && (isSidebar ? _compactRows.Add(container.Handle) : _compactRows.Remove(container.Handle)) &&
+        var isCompact = isSidebar || listNode?.ListStyle == "plain";
+        if (container.Handle != list && (isCompact ? _compactRows.Add(container.Handle) : _compactRows.Remove(container.Handle)) &&
             ContentElementOf(container.Handle, _elements.GetValueOrDefault(container.Handle)) is { } holder)
         {
-            if (holder is TepStackLayoutPanel panel) panel.Spacing = isSidebar ? 0 : container.Spacing;
-            else if (holder is StackPanel stack) stack.Spacing = isSidebar ? 0 : container.Spacing;
+            if (holder is TepStackLayoutPanel panel) panel.Spacing = isCompact ? 0 : container.Spacing;
+            else if (holder is StackPanel stack) stack.Spacing = isCompact ? 0 : container.Spacing;
         }
         // A sheet or alert attached to a row wraps it: the row is its first child, the rest is what it presents.
         IEnumerable<ulong> rows = IsPresentationKind(container.Kind) ? container.SafeChildren.Take(1) : container.SafeChildren;

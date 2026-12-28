@@ -230,6 +230,7 @@ public sealed partial class TepWinUIRenderer
                 stack.ClearValue(StackPanel.BorderThicknessProperty);
                 stack.ClearValue(StackPanel.CornerRadiusProperty);
                 if (node.Padding is null) stack.ClearValue(StackPanel.PaddingProperty);
+                if (node.ListStyle == "plain") stack.Spacing = 0; // its rows have the room
                 break;
         }
     }
