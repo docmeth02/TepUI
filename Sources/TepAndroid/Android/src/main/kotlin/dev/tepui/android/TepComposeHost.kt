@@ -139,6 +139,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
@@ -304,6 +305,24 @@ private val LocalTepTextStyle = compositionLocalOf<TextStyle?> { null }
 private val LocalTepFormRow = compositionLocalOf<Long?> { null }
 /** The list that a row is in, which is told when the row is selected. */
 private val LocalTepList = compositionLocalOf { 0L }
+
+/** The selection of a list follows the focus, which Compose moves from row to row, while an arrow key is down. */
+private class TepListKeys {
+    var arrow: KeyEvent? = null
+
+    fun note(event: KeyEvent): Boolean {
+        arrow = event.takeIf { it.type == KeyEventType.KeyDown && !it.isCtrlPressed && (it.key == Key.DirectionDown || it.key == Key.DirectionUp) }
+        return false
+    }
+}
+
+private val LocalTepListKeys = compositionLocalOf<TepListKeys?> { null }
+
+/** Whether there are real keys. */
+@Composable
+private fun tepHasKeyboard(): Boolean = LocalConfiguration.current.run {
+    keyboard != Configuration.KEYBOARD_NOKEYS && hardKeyboardHidden != Configuration.HARDKEYBOARDHIDDEN_YES
+}
 /** The color of the cards of a list. */
 private val LocalTepListColor = compositionLocalOf<Color?> { null }
 /** The least height of a list's rows, if the app set one. */
@@ -497,6 +516,16 @@ private fun TepDialogBehindSystemBars() {
             isAppearanceLightStatusBars = hasDarkIcons
             isAppearanceLightNavigationBars = hasDarkIcons
         }
+    }
+}
+
+/** For a bar at the bottom: the page ends above the on-screen keyboard, so what that covers of the bar takes no room. */
+@Composable
+private fun Modifier.tepBehindKeyboard(): Modifier {
+    val keyboard = WindowInsets.ime
+    return clipToBounds().layout { measurable, constraints ->
+        val bar = measurable.measure(constraints)
+        layout(bar.width, (bar.height - keyboard.getBottom(this)).coerceAtLeast(0)) { bar.place(0, 0) }
     }
 }
 
@@ -1838,7 +1867,7 @@ internal fun TepRenderNode(
                     },
                     bottomBar = {
                         if (parts.bottom.isNotEmpty()) {
-                            BottomAppBar {
+                            BottomAppBar(Modifier.tepBehindKeyboard()) {
                                 CompositionLocalProvider(LocalTepInToolbar provides true) {
                                     Row(
                                         modifier = Modifier
@@ -1902,9 +1931,7 @@ internal fun TepRenderNode(
                 val parts = partitionCommandMenuHostChildren(node.children, store)
                 TepSizedBox(modifier = baseModifier.fillMaxSize()) {
                     // As on an iPad, for those who work with a keyboard. Shortcuts act without the bar too.
-                    val hasKeyboard = LocalConfiguration.current.run {
-                        keyboard != Configuration.KEYBOARD_NOKEYS && hardKeyboardHidden != Configuration.HARDKEYBOARDHIDDEN_YES
-                    }
+                    val hasKeyboard = tepHasKeyboard()
                     val showMenuBar = hasKeyboard && store.menuBarHiders.isEmpty() && parts.menus.isNotEmpty() && maxWidth >= 600.dp && maxHeight >= 500.dp
                     Column(modifier = Modifier.fillMaxSize()) {
                         if (showMenuBar) {
@@ -2051,6 +2078,7 @@ internal fun TepRenderNode(
                 "bottom" -> Alignment.Bottom
                 else -> Alignment.CenterVertically
             }
+            val baseline = tepBaseline(node)
             val sharesWidth = !LocalTepHasNoWidth.current
             val takesWidth = { id: Long ->
                 val view = store.nodes[id]
@@ -2119,7 +2147,8 @@ internal fun TepRenderNode(
                                         ) -> Modifier.weight(1f, fill = false)
                                     else -> null
                                 }
-                                TepStackChild(child, store, bridge, modifier, propagates = fills)
+                                val onLine = baseline?.let { line -> Modifier.alignBy { it.tepHeightAbove(line) } }
+                                TepStackChild(child, store, bridge, if (onLine == null) modifier else onLine.then(modifier ?: Modifier), propagates = fills)
                             }
                         }
                     }
@@ -2517,8 +2546,10 @@ internal fun TepRenderNode(
                 store.nodes[child]?.takeIf { it.kind == "section" }?.listIndex?.label?.takeIf { it.isNotEmpty() }?.let { it to place }
             }
             val listColor = if (node.hidesScrollBackground) Color.Transparent else colorScheme.surfaceContainerLow
+            val listKeys = remember { TepListKeys() }
             val listContent: @Composable (Modifier) -> Unit = { listMod ->
                 CompositionLocalProvider(
+                    LocalTepListKeys provides listKeys,
                     LocalTepScrollViewport provides viewport,
                     LocalTepInList provides true,
                     LocalTepInHorizontalRow provides false,
@@ -2531,7 +2562,7 @@ internal fun TepRenderNode(
                     LocalTepInVerticalScroll provides true,
                 ) {
                 val border = if (node.listStyle == "bordered") Modifier.border(1.dp, colorScheme.outlineVariant) else Modifier
-                Box(modifier = listMod.fillMaxWidth().then(border)) {
+                Box(modifier = listMod.fillMaxWidth().then(border).onPreviewKeyEvent(listKeys::note)) {
                     val spacing = node.listSectionSpacing?.dp?.takeIf { hasSections } ?: node.listRowSpacing?.dp?.takeIf { !hasSections }
                         ?: if (!isInsetCard) 4.dp else if (hasSections) 16.dp else 0.dp
                     val rowHeights = remember { mutableStateMapOf<Long, Int>() }
@@ -2999,7 +3030,7 @@ internal fun TepRenderNode(
                                 Scaffold(
                                     modifier = Modifier.fillMaxSize().then(hiding.modifier),
                                     bottomBar = {
-                                        TepHidingBar(hiding, NavigationBarDefaults.windowInsets.only(WindowInsetsSides.Bottom)) { NavigationBar {
+                                        TepHidingBar(hiding, NavigationBarDefaults.windowInsets.only(WindowInsetsSides.Bottom)) { NavigationBar(Modifier.tepBehindKeyboard()) {
                                             node.options.forEachIndexed { idx, tabTitle ->
                                                 val iconName = node.tabIcons.getOrNull(idx).orEmpty().ifEmpty { "info" }
                                                 val tabBadge = node.tabBadges.getOrNull(idx)?.takeIf { it.isNotEmpty() }
@@ -3222,7 +3253,7 @@ internal fun TepRenderNode(
                         icon = node.materialIcon?.let { symbol -> { Icon(resolveMaterialIcon(symbol), contentDescription = null) } },
                         text = if (node.alertMessage != null || controls.isNotEmpty()) {
                             {
-                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                     node.alertMessage?.let { Text(it) }
                                     controls.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                                 }
@@ -3231,19 +3262,16 @@ internal fun TepRenderNode(
                             null
                         },
                         confirmButton = {
+                            // Material puts those under each other that don't fit beside each other.
                             if (primaryActions.isNotEmpty()) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    primaryActions.forEachKeyed { child -> TepDialogActionButton(child, store, bridge) }
-                                }
+                                primaryActions.forEachKeyed { child -> TepDialogActionButton(child, store, bridge) }
                             } else if (cancelActions.isEmpty()) {
                                 TextButton(onClick = { bridge.onClick(handle) }) { Text("OK") }
                             }
                         },
                         dismissButton = if (cancelActions.isNotEmpty()) {
                             {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    cancelActions.forEachKeyed { child -> TepDialogActionButton(child, store, bridge) }
-                                }
+                                cancelActions.forEachKeyed { child -> TepDialogActionButton(child, store, bridge) }
                             }
                         } else {
                             null
@@ -3269,6 +3297,7 @@ internal fun TepRenderNode(
                         Column(
                             modifier = modifier
                                 .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
@@ -3382,6 +3411,10 @@ private fun resizableScale(node: TepWidgetNode): ContentScale = when (node.image
     else -> if (node.imageResizable) ContentScale.FillBounds else ContentScale.Fit
 }
 
+/** An image without a label is read out by its name. Of a file that is without the folders, the scale and the extension. */
+internal fun tepSpokenName(image: String?): String? =
+    if (image == null || '/' !in image) image else image.substringAfterLast('/').substringBeforeLast('.').replace(Regex("@[23]x$"), "")
+
 @Composable
 private fun TepImageNode(
     node: TepWidgetNode,
@@ -3414,7 +3447,7 @@ private fun TepImageNode(
             ) {
                 Image(
                     bitmap = bitmap,
-                    contentDescription = node.accessibilityLabel ?: node.imageName ?: node.title,
+                    contentDescription = node.accessibilityLabel ?: tepSpokenName(node.imageName) ?: node.title,
                     colorFilter = colorFilter,
                     contentScale = if (node.imageContentMode == "fill") ContentScale.Crop else ContentScale.Fit,
                     filterQuality = filterQuality,
@@ -3430,7 +3463,7 @@ private fun TepImageNode(
             }
             Image(
                 painter = painter,
-                contentDescription = node.accessibilityLabel ?: node.imageName ?: node.title,
+                contentDescription = node.accessibilityLabel ?: tepSpokenName(node.imageName) ?: node.title,
                 colorFilter = colorFilter,
                 contentScale = resizableScale(node),
                 modifier = modifier,
@@ -3438,7 +3471,7 @@ private fun TepImageNode(
         } else {
             Image(
                 bitmap = bitmap,
-                contentDescription = node.accessibilityLabel ?: node.imageName ?: node.title,
+                contentDescription = node.accessibilityLabel ?: tepSpokenName(node.imageName) ?: node.title,
                 colorFilter = colorFilter,
                 contentScale = resizableScale(node),
                 filterQuality = filterQuality,
@@ -4191,7 +4224,7 @@ private fun TepTableNode(
 
         @Composable
         fun RenderTableRow(globalRowIdx: Int, rowHandle: Long?, rowNode: TepWidgetNode?) {
-            if (rowHandle != null && rowNode != null) {
+            if (rowHandle != null && rowNode != null) TepOnSelection(rowNode.isSelected) {
                 val isFocusedRow = focusedRowIndex == globalRowIdx
                 val bg = if (rowNode.isSelected) {
                     MaterialTheme.colorScheme.secondaryContainer
@@ -5198,7 +5231,7 @@ private fun TepNavigationPage(
         },
         bottomBar = {
             if (hoistedParts != null && hoistedParts.bottom.isNotEmpty()) {
-                BottomAppBar {
+                BottomAppBar(Modifier.tepBehindKeyboard()) {
                     CompositionLocalProvider(LocalTepInToolbar provides true) {
                         Row(
                             modifier = Modifier
@@ -6348,33 +6381,40 @@ private fun TepSwipeActionsNode(
     colorScheme: ColorScheme,
     modifier: Modifier = Modifier,
 ) {
-    val baseChild = node.children.getOrNull(0)
-    val actionsChild = node.children.getOrNull(1)
-    val isLeading = node.subtitle == "leading"
+    // Actions at both edges are one box in the other: the inner one would take the drags of the outer one.
+    val inner = node.children.firstOrNull()?.let { store.nodes[it] }?.takeIf { it.kind == "swipeActions" && it.subtitle != node.subtitle }
+    val sides = listOfNotNull(node, inner)
+    val baseChild = sides.last().children.getOrNull(0)
+    val leading = sides.firstOrNull { it.subtitle == "leading" }
+    val trailing = sides.firstOrNull { it.subtitle != "leading" }
+    fun hasActions(side: TepWidgetNode?) = side != null && (side.children.size > 1 || side.fillsWhenOpened)
     val hoverSource = remember { MutableInteractionSource() }
     val isHovered by hoverSource.collectIsHoveredAsState()
-    val hasActions = actionsChild != null || node.fillsWhenOpened
-    val waiting by rememberUpdatedState(node.takeIf { it.fillsWhenOpened }?.handle)
-    LaunchedEffect(isHovered) { if (isHovered) waiting?.let { bridge.onBoolChanged(it, true) } }
-    val actionButtons = actionsChild?.let { collectActionButtonHandles(it, store) }.orEmpty()
+    val waiting by rememberUpdatedState(sides.filter { it.fillsWhenOpened }.map { it.handle })
+    LaunchedEffect(isHovered) { if (isHovered) waiting.forEach { bridge.onBoolChanged(it, true) } }
     // The state keeps the first closure that it gets, from before the buttons were there.
-    val buttons by rememberUpdatedState(actionButtons)
+    val firstButton by rememberUpdatedState { side: SwipeToDismissBoxValue ->
+        (if (side == SwipeToDismissBoxValue.StartToEnd) leading else trailing)?.children?.getOrNull(1)
+            ?.let { collectActionButtonHandles(it, store).firstOrNull() }
+    }
     // It can ask more than once about the same swipe.
     val hasActed = remember { booleanArrayOf(false) }
     val dismissState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
-            val triggered = (isLeading && value == SwipeToDismissBoxValue.StartToEnd) ||
-                (!isLeading && value == SwipeToDismissBoxValue.EndToStart)
-            if (triggered) {
-                if (!hasActed[0]) buttons.firstOrNull()?.let { hasActed[0] = true; bridge.onClick(it) }
-            }
+            if (value != SwipeToDismissBoxValue.Settled && !hasActed[0]) firstButton(value)?.let { hasActed[0] = true; bridge.onClick(it) }
             false
         },
     )
+    // At rest there is nothing behind the row, which shows the ground of its list.
+    val swiped = when (dismissState.dismissDirection) {
+        SwipeToDismissBoxValue.StartToEnd -> leading
+        SwipeToDismissBoxValue.EndToStart -> trailing
+        SwipeToDismissBoxValue.Settled -> null
+    }
     SwipeToDismissBox(
         state = dismissState,
-        enableDismissFromStartToEnd = isLeading && hasActions,
-        enableDismissFromEndToStart = !isLeading && hasActions,
+        enableDismissFromStartToEnd = hasActions(leading),
+        enableDismissFromEndToStart = hasActions(trailing),
         modifier = modifier
             .fillMaxWidth()
             .pointerInput(Unit) {
@@ -6382,38 +6422,35 @@ private fun TepSwipeActionsNode(
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     hasActed[0] = false
-                    waiting?.let { bridge.onBoolChanged(it, true) }
+                    waiting.forEach { bridge.onBoolChanged(it, true) }
                 }
             }
             .hoverable(hoverSource),
         backgroundContent = {
-            val primaryBtn = actionButtons.firstOrNull()?.let { store.nodes[it] }
-            val bgColor = if (primaryBtn?.buttonRole == "destructive") {
-                colorScheme.errorContainer
-            } else {
-                colorScheme.secondaryContainer
-            }
-            Row(
+            val actions = swiped?.children?.getOrNull(1)
+            if (actions != null) Row(
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(MaterialTheme.shapes.small)
-                    .background(bgColor)
+                    .background(
+                        if (collectActionButtonHandles(actions, store).firstOrNull()?.let { store.nodes[it] }?.buttonRole == "destructive") {
+                            colorScheme.errorContainer
+                        } else {
+                            colorScheme.secondaryContainer
+                        },
+                    )
                     .padding(horizontal = 16.dp),
-                horizontalArrangement = if (isLeading) Arrangement.Start else Arrangement.End,
+                horizontalArrangement = if (swiped == leading) Arrangement.Start else Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (actionsChild != null) {
-                    CompositionLocalProvider(LocalTepInToolbar provides true) {
-                        TepRenderNode(actionsChild, store, bridge)
-                    }
-                }
+                CompositionLocalProvider(LocalTepInToolbar provides true) { TepRenderNode(actions, store, bridge) }
             }
         },
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(colorScheme.surface),
+                .background(if (swiped == null) Color.Transparent else colorScheme.surface),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -6422,9 +6459,9 @@ private fun TepSwipeActionsNode(
                     TepRenderNode(baseChild, store, bridge)
                 }
             }
-            if (isHovered && actionsChild != null) {
+            if (isHovered) {
                 CompositionLocalProvider(LocalTepInToolbar provides true) {
-                    TepRenderNode(actionsChild, store, bridge)
+                    listOfNotNull(leading, trailing).forEach { side -> side.children.getOrNull(1)?.let { TepRenderNode(it, store, bridge) } }
                 }
             }
         }
@@ -7174,7 +7211,7 @@ private fun containsHorizontalExpandingChild(handle: Long, store: TepStore, dept
             node.children.firstOrNull()?.let { containsHorizontalExpandingChild(it, store, depth + 1) } ?: false
         "group", "zStack", "vStack", "hStack", "button", "navigationLink" -> {
             if (node.kind == "zStack" && node.gestureKind == "geometry") return false
-            node.children.any { containsHorizontalExpandingChild(it, store, depth + 1) }
+            node.children.any { (node.kind == "hStack" && store.nodes[it]?.kind == "spacer") || containsHorizontalExpandingChild(it, store, depth + 1) }
         }
         else -> false
     }
@@ -7616,7 +7653,19 @@ private fun TepListRowContent(
     val movable = store.nodes[handle]?.takeIf { it.isMovable }
     val moves = if (movable != null) tepDragAndDrop(movable, handle, store, bridge) else Modifier
     CompositionLocalProvider(LocalTepMovingRow provides if (movable != null) handle else LocalTepMovingRow.current) {
-        TepListRowBody(child, handle, next, place, isInsetCard, moves, store, bridge)
+        TepOnSelection(store.nodes[handle]?.run { listRowIndex != null && listRowIsSelected } == true) {
+            TepListRowBody(child, handle, next, place, isInsetCard, moves, store, bridge)
+        }
+    }
+}
+
+/** What is in a selected row has the color that goes with its ground, which is dark in some themes and with raised contrast. */
+@Composable
+private fun TepOnSelection(isSelected: Boolean, content: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val on = colors.onSecondaryContainer
+    MaterialTheme(if (isSelected) colors.copy(onSurface = on, onSurfaceVariant = on) else colors, MaterialTheme.shapes, MaterialTheme.typography) {
+        CompositionLocalProvider(LocalContentColor provides if (isSelected) on else LocalContentColor.current, content = content)
     }
 }
 
@@ -7642,12 +7691,30 @@ private fun TepListRowBody(
     val insets = rowNode?.listRowInsets?.let {
         PaddingValues(it.leading.coerceAtLeast(0f).dp, it.top.coerceAtLeast(0f).dp, it.trailing.coerceAtLeast(0f).dp, it.bottom.coerceAtLeast(0f).dp)
     }
+    val keys = LocalTepListKeys.current
+    val focus = remember { FocusRequester() }
+    val takesFocus = rowIndex != null && tepHasKeyboard()
+    val focuses = if (!takesFocus) Modifier else Modifier
+        // By itself a row takes no focus from a finger, and the keys after that would go nowhere.
+        .focusProperties { canFocus = !rowNode!!.isDisabled }
+        .focusRequester(focus)
+        .onFocusChanged {
+            val arrow = keys?.arrow
+            if (!it.isFocused || arrow == null) return@onFocusChanged
+            keys.arrow = null
+            if (!arrow.isShiftPressed) bridge.onSelectionChanged(list, -1) // Only a selection of several rows hears this.
+            if (!arrow.isShiftPressed || !isSelectedRow) bridge.onSelectionChanged(list, rowIndex!!)
+        }
+    fun tapped(act: () -> Unit) {
+        if (takesFocus) focus.requestFocus()
+        act()
+    }
     val selects = if (opensOnTap) {
-        Modifier.selectable(selected = isSelectedRow, enabled = !rowNode.isDisabled) { bridge.onClick(handle) }
+        focuses.selectable(selected = isSelectedRow, enabled = !rowNode.isDisabled) { tapped { bridge.onClick(handle) } }
     } else if (rowIndex == null) {
         Modifier
     } else {
-        Modifier.selectable(selected = isSelectedRow, enabled = !rowNode.isDisabled) { bridge.onSelectionChanged(list, rowIndex) }
+        focuses.selectable(selected = isSelectedRow, enabled = !rowNode.isDisabled) { tapped { bridge.onSelectionChanged(list, rowIndex) } }
     }
     if (childNode?.kind == "navigationLink") {
         val rowBg = if (childNode.isSelected) {

@@ -45,6 +45,8 @@ public final class MockBackend: DesktopBackend {
     /// Set to `false` to explicitly test coalescing and deferred flush batching via `drainFlushes()`.
     public var autoFlush: Bool
     public var largeImageData = LargeImageDataTiming.immediately
+    /// How large text is that this measures.
+    var textScale = 1.0
     /// Set to `true` in tests that play a host's size reports with `layOut(_:size:)`.
     public var reportsLaidOutSizes = false
     public var buildsRowsLazily = false
@@ -196,7 +198,7 @@ public final class MockBackend: DesktopBackend {
 
     public func measureWidget(_ handle: WidgetHandle, proposal: ProposedViewSize) -> LayoutSize {
         guard let record = widgets[handle] else { return .zero }
-        return DefaultMetricEstimator.estimate(descriptor: record.descriptor, proposal: proposal)
+        return DefaultMetricEstimator.estimate(descriptor: record.descriptor, proposal: proposal, textScale: textScale)
     }
 
     /// Whether there is a display, whose frames the tests show with `frame`.

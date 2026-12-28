@@ -554,6 +554,14 @@ def screens_of_the_first_half():
     show("rowMenus", "chosen none")
     tap("pick Ben")
     expect("a row with a menu is selected by a tap", "chosen Ben")
+    if "-qwerty-" in shell("am get-config"):
+        # Rows take the focus only where there is a keyboard, as on the desktop image.
+        shell("input keyevent KEYCODE_FORWARD_DEL")
+        expect("a key after a tap on a row reaches the list", "did delete Ben")
+        shell("input keyevent KEYCODE_DPAD_UP")
+        expect("the selection follows the arrow keys", "chosen Ada")
+        tap("pick Ben")
+        expect("and a tap", "chosen Ben")
     touch(find("pick Ada"), hold=900)
     tap("Remove")
     expect("a selection menu is about the row it was opened on", "did remove Ada")
@@ -574,6 +582,8 @@ def screens_of_the_first_half():
     y = (top + bottom) // 2
     shell(f"input swipe 900 {y} 60 {y} 300")
     expect("a row that is swiped away does its action", "action tossed")
+    shell(f"input swipe 200 {y} 1020 {y} 300")
+    expect("and the one of its other side", "action pinned")
     tap("Edit")
     tap("Delete")
     expect("EditButton and onDelete take a row out", "rows Ben,Cy")
@@ -1533,7 +1543,9 @@ def screens_of_the_second_half():
     tap("Favorites")
     expect("a scope can be chosen", "in favorites")
     if "mInputShown=true" in shell("dumpsys input_method"):
-        back()  # The keyboard covers the tab bar.
+        stands_still()
+        check("the keyboard covers the tab bar", find("Other", seconds=1) is None)
+        back()
     tap("Other")
     expect("another tab shows", "other page")
     check("with the same accessory", find("now playing") is not None)
@@ -1559,6 +1571,18 @@ def screens_of_the_second_half():
         put("system font_scale", "1.0")
         put("global animator_duration_scale", scale)
         put("secure high_text_contrast_enabled", contrast)
+
+    show("notes", "in one row")
+    stands_still()
+    width = int(re.findall(r"(\d+)x\d+", shell("wm size"))[-1])
+    across = lambda text: (lambda b: (b[0] + b[2]) / 2 / width)(bounds(find(text)))
+    centers = [across(text) for text in ("middle", "third", "too long for a third of it")]
+    check("a custom layout places a view by its own width", all(abs(a - b) < 0.02 for a, b in zip(centers, (1 / 2, 5 / 6, 1 / 2))), centers)
+    if is_emulator():
+        # Not on a phone, whose settings are its owner's.
+        shell("settings put system font_scale 2.0")
+        expect("ViewThatFits takes another view for larger text", "only one of them")
+        shell("settings put system font_scale 1.0")
 
     show("hidingBars", "Renamed 0")
     check("a tab that belongs in a sidebar isn't in a tab bar", find("Sidebar", seconds=1) is None)

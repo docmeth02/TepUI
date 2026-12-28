@@ -49,6 +49,7 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.getAlignmentLinePosition
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -4299,6 +4300,121 @@ class TepComposeConformanceTest {
         fun height(tag: String) = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot().run { (bottom - top).value }
         assertEquals("the tall one has its own height", 90f, height("tall"), 1f)
         assertEquals("the low one has the same", 90f, height("low"), 1f)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w411dp-h800dp-mdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun longButtonsOfAnAlertAreUnderEachOther() {
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "alert", "isPresented": true, "alertTitle": "New", "alertMessage": "${"A sentence or two. ".repeat(150)}" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Base" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "button", "title": "Pick a much longer starting point…" } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "button", "title": "Create" } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "button", "title": "Cancel", "buttonRole": "cancel" } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3, 4, 5] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        val bounds = listOf("Pick a much longer starting point…", "Create", "Cancel").map { composeRule.onNodeWithText(it).assertIsDisplayed().getUnclippedBoundsInRoot() }
+        assertTrue("each title is on one line: $bounds", bounds.all { it.right - it.left > it.bottom - it.top })
+        assertTrue("the long one is alone on its line: $bounds", bounds[0].bottom <= bounds[1].top || bounds[1].bottom <= bounds[0].top)
+    }
+
+    @Test
+    fun aButtonBesideAStackWithASpacerHasItsRoom() {
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "width": 300, "height": 500 } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "hStack", "spacing": 12 } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "button", "buttonStyle": "plain" } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "hStack", "spacing": 12 } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "text", "text": "Title" } }""",
+            """{ "op": "create", "handle": 6, "widget": { "kind": "spacer", "minLength": 0 } }""",
+            """{ "op": "create", "handle": 7, "widget": { "kind": "button", "title": "Rename", "buttonStyle": "bordered", "accessibilityIdentifier": "second" } }""",
+            """{ "op": "setChildren", "handle": 4, "children": [5, 6] }""",
+            """{ "op": "setChildren", "handle": 3, "children": [4] }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3, 7] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        val second = composeRule.onNodeWithTag("second").getUnclippedBoundsInRoot()
+        assertTrue("it is wide enough: $second", (second.right - second.left).value >= 40f)
+        assertTrue("and in the row: $second", second.right.value <= 1280f)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w411dp-h800dp-mdpi-keysexposed-qwerty")
+    fun theSelectionOfAListFollowsTheArrowKeys() {
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "list", "accessibilityIdentifier": "list" } }""",
+            *(0..2).map { """{ "op": "create", "handle": ${10 + it}, "widget": { "kind": "text", "text": "Row $it", "listRowIndex": $it, "listRowIsSelected": false } }""" }.toTypedArray(),
+            """{ "op": "create", "handle": 20, "widget": { "kind": "text", "text": "No row of the selection" } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [10, 20, 11, 12] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun keys(act: androidx.compose.ui.test.KeyInjectionScope.() -> Unit) = composeRule.onNodeWithTag("list").performKeyInput(act)
+        composeRule.onNodeWithText("Row 0").performClick()
+        keys { pressKey(Key.DirectionDown) }
+        assertEquals(listOf(0, -1, 1), bridge.selectionChanges.map { it.second })
+        keys { keyDown(Key.ShiftLeft); pressKey(Key.DirectionDown); keyUp(Key.ShiftLeft) }
+        assertEquals(listOf(0, -1, 1, 2), bridge.selectionChanges.map { it.second })
+        keys { keyDown(Key.CtrlLeft); pressKey(Key.DirectionUp); keyUp(Key.CtrlLeft); pressKey(Key.Spacebar) }
+        assertEquals(listOf(0, -1, 1, 2, 1), bridge.selectionChanges.map { it.second })
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w411dp-h800dp-mdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun viewsOfARowStandOnTheFirstOrLastLine() {
+        fun row(handle: Int, alignment: String, spacer: Boolean) = arrayOf(
+            """{ "op": "create", "handle": $handle, "widget": { "kind": "hStack", "spacing": 8, "verticalAlignment": "$alignment" } }""",
+            """{ "op": "create", "handle": ${handle + 1}, "widget": { "kind": "text", "text": "Big $handle", "fontSize": 40 } }""",
+            """{ "op": "create", "handle": ${handle + 2}, "widget": { "kind": "text", "text": "one $handle\ntwo\nthree", "fontSize": 12 } }""",
+            """{ "op": "create", "handle": ${handle + 3}, "widget": { "kind": "color", "width": 20, "height": 20, "accessibilityIdentifier": "box $handle", "accessibilityLabel": "box" } }""",
+            """{ "op": "create", "handle": ${handle + 4}, "widget": { "kind": "spacer" } }""",
+            """{ "op": "setChildren", "handle": $handle, "children": [${handle + 1}, ${handle + 2}, ${handle + 3}${if (spacer) ", ${handle + 4}" else ""}] }""",
+        )
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack" } }""",
+            *row(10, "firstTextBaseline", false), *row(20, "firstTextBaseline", true), *row(30, "lastTextBaseline", false), *row(40, "lastTextBaseline", true),
+            """{ "op": "setChildren", "handle": 1, "children": [10, 20, 30, 40] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        for (row in listOf(10, 20, 30, 40)) {
+            fun line(text: String, line: androidx.compose.ui.layout.HorizontalAlignmentLine) = composeRule.onNodeWithText(text, substring = true).run {
+                getUnclippedBoundsInRoot().top.value + getAlignmentLinePosition(line).value
+            }
+            val line = if (row < 30) androidx.compose.ui.layout.FirstBaseline else androidx.compose.ui.layout.LastBaseline
+            val big = line("Big $row", line)
+            assertEquals("row $row", big, line("one $row", line), 1.1f)
+            assertEquals("the box of row $row", big, composeRule.onNodeWithTag("box $row").getUnclippedBoundsInRoot().bottom.value, 1.1f)
+        }
+        assertEquals("sun", tepSpokenName("/data/app/pictures/sun@2x.png"))
+        assertEquals("sun.big", tepSpokenName("sun.big"))
+    }
+
+    @Test
+    fun aRowCanBeSwipedToBothSides() {
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "width": 300, "height": 500 } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "swipeActions", "subtitle": "trailing" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "swipeActions", "subtitle": "leading" } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "text", "text": "Row" } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "button", "title": "Pin" } }""",
+            """{ "op": "create", "handle": 6, "widget": { "kind": "button", "title": "Delete", "buttonRole": "destructive" } }""",
+            """{ "op": "setChildren", "handle": 3, "children": [4, 5] }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3, 6] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        composeRule.onNodeWithText("Delete").assertDoesNotExist()
+        for (button in listOf(5L, 6L)) {
+            composeRule.onNodeWithText("Row").performTouchInput {
+                val (from, to) = if (button == 5L) 5f to 290f else 290f to 5f
+                swipe(androidx.compose.ui.geometry.Offset(from, centerY), androidx.compose.ui.geometry.Offset(to, centerY), 300)
+            }
+            composeRule.waitForIdle()
+        }
+        assertEquals(listOf(5L, 6L), bridge.clicks)
     }
 
     @Test

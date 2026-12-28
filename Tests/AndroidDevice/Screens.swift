@@ -26,6 +26,7 @@ struct Screens: View {
         case "files": FilesScreen()
         case "hidingBars": HidingBarsScreen()
         case "easier": EasierScreen()
+        case "notes": NotesScreen()
         case "rows": RowsScreen()
         case "covers": CoversScreen()
         case "backgrounds": BackgroundsScreen()
@@ -545,6 +546,7 @@ private struct RowMenusScreen: View {
                 .contextMenu(forSelectionType: String.self) { items in
                     Button("Remove") { action = "remove \(items.joined())" }
                 }
+                .onDeleteCommand { action = "delete \(selection ?? "none")" }
             List(["Cy", "Di"], id: \.self, selection: $selection) { Text(verbatim: "open \($0)") }
                 .contextMenu(forSelectionType: String.self) { _ in
                     Button("Rename") {}
@@ -567,7 +569,9 @@ private struct ListsScreen: View {
                 Text("Hold me").contextMenu {
                     Button("Copy it") { action = "copied" }
                 }
-                Text("Swipe me").swipeActions { Button("Toss", role: .destructive) { action = "tossed" } }
+                Text("Swipe me")
+                    .swipeActions(edge: .leading) { Button("Pin") { action = "pinned" } }
+                    .swipeActions { Button("Toss", role: .destructive) { action = "tossed" } }
                 Text("Press long").onLongPressGesture { action = "pressed" }
                 Text("With badge").badge(7)
             }
@@ -1645,6 +1649,36 @@ private struct Wipe: Shape {
         set { fraction = newValue }
     }
     func path(in rect: CGRect) -> Path { Path(CGRect(x: 0, y: 0, width: rect.width * fraction, height: rect.height)) }
+}
+
+/// A custom layout that puts its view in the middle, or in the middle of the last third if it is no taller there.
+struct NotesScreen: View {
+    private struct Note: Layout {
+        var triesTheLastThird = true
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            CGSize(width: proposal.width ?? 100, height: 60)
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            let whole = ProposedViewSize(width: bounds.width, height: nil), third = ProposedViewSize(width: bounds.width / 3, height: nil)
+            let fits = triesTheLastThird && subviews[0].sizeThatFits(third).height <= subviews[0].sizeThatFits(whole).height
+            subviews[0].place(at: CGPoint(x: fits ? bounds.width * 5 / 6 : bounds.midX, y: 0), anchor: .top, proposal: fits ? third : whole)
+        }
+    }
+
+    var body: some View {
+        VStack {
+            Note(triesTheLastThird: false) { Text(verbatim: "middle") }
+            Note { Text(verbatim: "third") }
+            Note { Text(verbatim: "too long for a third of it") }
+            ViewThatFits(in: .horizontal) {
+                HStack { Text(verbatim: "beside each other"); Text(verbatim: "in one row") }
+                Text(verbatim: "only one of them")
+            }
+            .frame(width: 260)
+        }
+    }
 }
 
 /// What the person has set up to use the phone more easily.

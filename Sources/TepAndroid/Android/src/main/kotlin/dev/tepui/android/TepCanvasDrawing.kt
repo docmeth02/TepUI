@@ -2,6 +2,7 @@ package dev.tepui.android
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BlurMaskFilter
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
@@ -326,11 +327,18 @@ private class TepCanvasPainter(
             drawn.inset(-reach - SHRUNK, -reach - SHRUNK)
             if (!area.intersect(drawn)) return end
         }
-        val bitmap = picture(area, 1)
-        val pixels = IntArray(area.width() * area.height())
-        bitmap.getPixels(pixels, 0, area.width(), 0, 0, area.width(), area.height())
-        effects.forEach { apply(it, pixels, area.width(), area.height(), density) }
-        bitmap.setPixels(pixels, 0, area.width(), 0, 0, area.width(), area.height())
+        var bitmap = picture(area, 1)
+        for (effect in effects) {
+            val shadow = effect.optJSONObject("shadow")?.optJSONObject("_0")
+            if (shadow != null && !shadow.optBoolean("isInverse")) {
+                bitmap = shadowed(bitmap, shadow, density)
+                continue
+            }
+            val pixels = IntArray(area.width() * area.height())
+            bitmap.getPixels(pixels, 0, area.width(), 0, 0, area.width(), area.height())
+            apply(effect, pixels, area.width(), area.height(), density)
+            bitmap.setPixels(pixels, 0, area.width(), 0, 0, area.width(), area.height())
+        }
 
         val back = Matrix()
         if (!matrix.invert(back)) return end
@@ -380,6 +388,26 @@ private class TepCanvasPainter(
         return FloatArray(20) { ((values?.optDouble(it, 0.0) ?: 0.0) * if (it % 5 == 4) 255 else 1).toFloat() }
     }
 
+    /** Android blurs the shadow: going through all pixels here would take long for a large layer. */
+    private fun shadowed(bitmap: Bitmap, shadow: JSONObject, density: Float): Bitmap {
+        // The inverse of how Android makes a deviation of a radius.
+        val radius = ((shadow.optDouble("radius") * density - 0.5) / 0.57735).toFloat()
+        val blur = Paint().asFrameworkPaint().apply { if (radius > 0) maskFilter = BlurMaskFilter(radius, BlurMaskFilter.Blur.NORMAL) }
+        val at = IntArray(2)
+        val shape = bitmap.extractAlpha(blur, at)
+        val result = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(result)
+        val isAlone = shadow.optBoolean("isAlone")
+        val isAbove = shadow.optBoolean("isAbove")
+        if (!isAlone && isAbove) canvas.drawBitmap(bitmap, 0f, 0f, null)
+        canvas.drawBitmap(
+            shape, at[0] + (shadow.optDouble("x") * density).roundToInt().toFloat(), at[1] + (shadow.optDouble("y") * density).roundToInt().toFloat(),
+            android.graphics.Paint().apply { color = parseCanvasColor(shadow.optJSONObject("color"), colors).toArgb() },
+        )
+        if (!isAlone && !isAbove) canvas.drawBitmap(bitmap, 0f, 0f, null)
+        return result
+    }
+
     private fun apply(effect: JSONObject, pixels: IntArray, width: Int, height: Int, density: Float) {
         effect.optJSONObject("blur")?.let { blur ->
             val radius = blur.optDouble("radius") * density
@@ -415,6 +443,7 @@ private class TepCanvasPainter(
             val opacities = threshold.optDouble("min") * 255..threshold.optDouble("max") * 255
             for (at in pixels.indices) pixels[at] = if ((pixels[at] ushr 24).toDouble() in opacities) color else 0
         }
+        // An inverse one.
         effect.optJSONObject("shadow")?.optJSONObject("_0")?.let { shadow ->
             val color = parseCanvasColor(shadow.optJSONObject("color"), colors)
             val of = IntArray(pixels.size) { (pixels[it] ushr 24) * 256 }
@@ -423,12 +452,11 @@ private class TepCanvasPainter(
             val dy = (shadow.optDouble("y") * density).roundToInt()
             val isAbove = shadow.optBoolean("isAbove")
             val isAlone = shadow.optBoolean("isAlone")
-            val isInverse = shadow.optBoolean("isInverse")
             for (y in 0 until height) for (x in 0 until width) {
                 val fromX = x - dx
                 val fromY = y - dy
                 val part = if (fromX in 0 until width && fromY in 0 until height) of[fromY * width + fromX] / 65280f else 0f
-                val opacity = (if (isInverse) 1 - part else part) * color.alpha
+                val opacity = (1 - part) * color.alpha
                 val old = if (isAlone) 0 else pixels[y * width + x]
                 val oldOpacity = (old ushr 24) / 255f
                 val its = if (isAbove) opacity else opacity * (1 - oldOpacity)

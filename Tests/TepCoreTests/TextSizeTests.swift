@@ -28,6 +28,21 @@ struct TextSizeTests {
         #expect(second[0] == "accessibility4" && second[1] == "20.0" && second[2] == first[2])
     }
 
+    @Test func viewThatFitsMeasuresTextAsLargeAsItIsShown() {
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(ViewThatFits(in: .horizontal) {
+            HStack { Text("Twenty letters or so"); Text("wide") }
+            Text("narrow")
+        }.frame(width: 300))
+        func shows(_ text: String) -> Bool { !backend.findWidgets(where: { $0.descriptor.properties.text == text }).isEmpty }
+        #expect(shows("wide"))
+        reconciler.setDynamicTypeSize(DynamicTypeSize(textScale: 2))
+        #expect(shows("narrow") && !shows("wide"))
+        reconciler.setDynamicTypeSize(.large)
+        #expect(shows("wide"))
+    }
+
     @Test func eachScaleHasTheNearestSize() {
         #expect([0.5, 0.85, 1, 1.15, 1.3, 1.5, 1.8, 2, 3].map { DynamicTypeSize(textScale: $0) }
             == [.xSmall, .small, .large, .xLarge, .xxxLarge, .accessibility1, .accessibility3, .accessibility4, .accessibility5])

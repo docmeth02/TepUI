@@ -1736,23 +1736,23 @@ func _estimateIdealTreeSize(
         // Its children are what it opens, which takes no room; its label, if a view, comes last.
         let label = (props.title ?? "").isEmpty && childSizes.count > 1
             ? childSizes[childSizes.count - 1]
-            : DefaultMetricEstimator.estimateLabel(title: props.title, hasImage: props.systemImage != nil, font: props.font)
+            : DefaultMetricEstimator.estimateLabel(title: props.title, hasImage: props.systemImage != nil, font: props.font, textScale: backend.textScale)
         let edges = _drawsNoEdges(props) ? 0.0 : 40.0 // 12 on each side and the arrow
         natural = LayoutSize(width: label.width + edges, height: max(edges == 0 ? 0 : 32, label.height))
     case .button:
         let isView = (props.title ?? "").isEmpty && !childSizes.isEmpty
         natural = isView
             ? LayoutSize(width: childSizes.map(\.width).max() ?? 0, height: childSizes.map(\.height).max() ?? 0)
-            : DefaultMetricEstimator.estimateLabel(title: props.title, hasImage: props.systemImage != nil, font: props.font)
+            : DefaultMetricEstimator.estimateLabel(title: props.title, hasImage: props.systemImage != nil, font: props.font, textScale: backend.textScale)
         if !_drawsNoEdges(props) {
             let button = _buttonSize(props.controlSize ?? .regular, isView: isView)
-            let line = DefaultMetricEstimator.estimateLabel(title: nil, hasImage: false, font: nil).height
+            let line = DefaultMetricEstimator.estimateLabel(title: nil, hasImage: false, font: nil, textScale: backend.textScale).height
             natural = LayoutSize(width: max(44, natural.width + button.sides), height: button.height + max(0, natural.height - line))
         }
     case .link where !childSizes.isEmpty, .navigationLink where !childSizes.isEmpty:
         natural = LayoutSize(width: childSizes.map(\.width).max() ?? 0, height: childSizes.map(\.height).max() ?? 0)
     default:
-        natural = DefaultMetricEstimator.estimate(descriptor: widget.descriptor, proposal: .unspecified)
+        natural = DefaultMetricEstimator.estimate(descriptor: widget.descriptor, proposal: .unspecified, textScale: backend.textScale)
     }
 
     if let w = props.frame?.width, w.isFinite { natural.width = w }
@@ -1819,6 +1819,7 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
         for (idx, candidate) in candidates.enumerated() {
             let probeBackend = MockBackend(autoFlush: true)
             probeBackend.largeImageData = .never
+            probeBackend.textScale = environment.dynamicTypeSize.textScale
             let probeReconciler = Reconciler(backend: probeBackend)
             probeReconciler.isMeasurementProbe = true
             probeReconciler.asksOnlyForSize = true

@@ -92,6 +92,9 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_changes_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_layoutlabels_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_layoutplace_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_fitsheight_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -286,6 +289,7 @@ public static class Scenarios
         ["fitsbuttons"] = new Scenario("fitsbuttons", tepui_demo_create_winui_fitsbuttons_session, CheckFitsButtonsAsync),
         ["fitsheight"] = new Scenario("fitsheight", tepui_demo_create_winui_fitsheight_session, CheckFitsHeightAsync),
         ["layoutlabels"] = new Scenario("layoutlabels", tepui_demo_create_winui_layoutlabels_session, CheckLayoutLabelsAsync),
+        ["layoutplace"] = new Scenario("layoutplace", tepui_demo_create_winui_layoutplace_session, CheckLayoutPlaceAsync),
         ["windows"] = new Scenario("windows", tepui_demo_create_winui_windows_session, CheckWindowsAsync),
         ["firstwindow"] = new Scenario("firstwindow", tepui_demo_create_winui_firstwindow_session, CheckFirstWindowAsync),
         ["startagain"] = new Scenario("startagain", tepui_demo_create_winui_firstwindow_session, CheckStartAgainAsync),
@@ -3519,6 +3523,36 @@ public static class Scenarios
         var wrapped = phrases.Where(t => t.ActualHeight > t.FontSize * 2).Select(t => $"'{t.Text}'").ToList();
         ctx.Expect(wrapped.Count == 0, $"containers.layout-labels: at its natural width no label wraps, but {wrapped.Count} did: {string.Join(", ", wrapped)}");
         ctx.Expect(cut.Count == 0, $"containers.layout-labels: no label should be cut short, but {string.Join(", ", cut)}");
+    }
+
+    /// <summary>
+    /// TepLayoutPlaceDemoView: a view that is narrower than what its custom Layout proposes stands where the layout puts
+    /// its middle, and stays there (docs/conformance/layout.md).
+    /// </summary>
+    private static async Task CheckLayoutPlaceAsync(HarnessContext ctx)
+    {
+        await Task.Delay(400);
+        // The boxes are 600 wide and in the middle of the window.
+        async Task ExpectPlacesAsync(int changes)
+        {
+            var left = ctx.Root.ActualWidth / 2 - 300;
+            var wanted = new[] { ($"Middle {changes}", 300.0), ($"Third {changes}", 500.0), ($"This note is too long for a third of its box {changes}", 300.0) };
+            foreach (var (text, middle) in wanted)
+            {
+                var places = new List<string>();
+                for (var look = 0; look < 10; look++)
+                {
+                    var place = ctx.BoundsOfText(text) is { } at ? (at.Left + at.Right) / 2 - left : double.NaN;
+                    if (!(Math.Abs(place - middle) <= 1.5)) places.Add(place.ToString("F0"));
+                    await Task.Delay(30);
+                }
+                ctx.Expect(places.Count == 0, $"layout.place-anchor: the middle of '{text}' should be at {middle} of its box, but was at {string.Join(", ", places)}");
+            }
+        }
+        await ExpectPlacesAsync(0);
+        await ctx.InvokeButtonAsync("Change the notes");
+        await ExpectPlacesAsync(1);
+        await ctx.CaptureAsync("places");
     }
 
     /// <summary>
