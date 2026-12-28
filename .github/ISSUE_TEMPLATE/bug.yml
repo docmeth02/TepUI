@@ -1,0 +1,32 @@
+name: Something doesn't work
+description: A view looks or behaves wrong, code doesn't compile, or a command or guide fails
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what did you expect?
+      description: If you can, say what SwiftUI does with the same code on a Mac or iPhone. Pictures help.
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: Code
+      description: The smallest view or command that shows it
+      render: swift
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      multiple: true
+      options: [Android, Linux, Windows, Apple, "The tepui command, or building"]
+    validations:
+      required: true
+  - type: textarea
+    id: versions
+    attributes:
+      label: Versions
+      description: TepUI's commit, `swift --version`, the system or device, and for building problems the output of `swift run tepui doctor`
+    validations:
+      required: true
