@@ -54,6 +54,40 @@ private extension View {
 }
 
 extension GTK4LiveBackendTests {
+    @Test("Segments that are only a picture show it, and are called by its accessibility label")
+    func livePictureSegments() throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Picker("Layout", selection: .constant(0)) {
+            Image(systemName: "star").tag(0).accessibilityLabel("Best")
+            Text("All").tag(1)
+        }
+        .pickerStyle(.segmented))
+        defer { reconciler.unmount() }
+        let picker = try #require(backend.currentRoot.flatMap { backend.liveNativePointer(for: $0) })
+        var buttons: [UnsafeMutablePointer<GtkWidget>] = []
+        @MainActor func collect(_ widget: UnsafeMutablePointer<GtkWidget>) {
+            if g_type_check_instance_is_a(UnsafeMutableRawPointer(widget).assumingMemoryBound(to: GTypeInstance.self), gtk_toggle_button_get_type()) != 0 {
+                buttons.append(widget)
+            }
+            var child = gtk_widget_get_first_child(widget)
+            while let next = child {
+                collect(next)
+                child = gtk_widget_get_next_sibling(next)
+            }
+        }
+        collect(picker)
+        let shown = buttons.map { button in
+            button.withMemoryRebound(to: GtkButton.self, capacity: 1) { button in
+                [gtk_button_get_icon_name(button), gtk_button_get_label(button)].map { $0.map { String(cString: $0) } }
+            }
+        }
+        #expect(shown.count == 2 && shown.first?[0] == GTK4AdwaitaBackend.freedesktopIconName(for: "star") && shown.first?[1] == nil)
+        #expect(shown.last == [nil, "All"])
+        #expect(buttons.first.flatMap { gtk_widget_get_tooltip_text($0) }.map { String(cString: $0) } == "Best")
+    }
+
     @Test("Frames, padding, fixed sizes and overlays: the layout cases of docs/conformance/layout.md")
     func liveLayoutCases() async throws {
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)

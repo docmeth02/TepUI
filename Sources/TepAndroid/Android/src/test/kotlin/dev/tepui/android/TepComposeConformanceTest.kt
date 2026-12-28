@@ -3127,6 +3127,18 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun segmentsShowPicturesCalledByTheirText() {
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "picker", "pickerStyle": "segmented", "options": ["Table", "Lines", "Both"], "tabIcons": ["home", "settings", ""], "selectedIndex": 0 } }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        composeRule.onNodeWithText("Table").assertDoesNotExist()
+        composeRule.onNodeWithText("Both").assertExists()
+        composeRule.onNodeWithContentDescription("Lines").performClick()
+        assertEquals(listOf(1L to 1), bridge.selectionChanges)
+    }
+
+    @Test
     fun aScreenReaderHearsWhatTheAppAnnounces() {
         val activity = org.robolectric.Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).setup().visible().get()
         val manager = org.robolectric.Shadows.shadowOf(activity.getSystemService(android.view.accessibility.AccessibilityManager::class.java))

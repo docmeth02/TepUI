@@ -1201,7 +1201,8 @@ internal fun TepRenderNode(
                                 onClick = { bridge.onSelectionChanged(handle, idx) },
                                 shape = SegmentedButtonDefaults.itemShape(index = idx, count = node.options.size),
                                 label = {
-                                    Text(
+                                    val picture = node.tabIcons.getOrNull(idx).orEmpty()
+                                    if (picture.isNotEmpty()) TepTabIcon(picture, opt, null) else Text(
                                         text = opt,
                                         maxLines = 1,
                                         softWrap = false,
