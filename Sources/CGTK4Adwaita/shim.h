@@ -4431,6 +4431,18 @@ static inline gulong tepui_adw_alert_dialog_connect_response(GtkWidget *dialog, 
     );
 }
 
+/// For tests: clicks the button with this label in `w`.
+static inline gboolean tepui_test_click_button(GtkWidget *w, const char *label) {
+    if (GTK_IS_BUTTON(w) && g_strcmp0(gtk_button_get_label(GTK_BUTTON(w)), label) == 0) {
+        g_signal_emit_by_name(w, "clicked");
+        return TRUE;
+    }
+    for (GtkWidget *child = gtk_widget_get_first_child(w); child; child = gtk_widget_get_next_sibling(child)) {
+        if (tepui_test_click_button(child, label)) return TRUE;
+    }
+    return FALSE;
+}
+
 static inline void tepui_adw_alert_dialog_emit_response(GtkWidget *dialog, const char *id) {
     if (!dialog || !id) return;
     g_object_ref(G_OBJECT(dialog));
