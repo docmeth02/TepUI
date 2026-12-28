@@ -131,7 +131,7 @@ public sealed partial class TepWinUIRenderer
     {
         if (_isApplyingProperties || e.Key != VirtualKey.Enter || HasModifier()) return;
         // TextChanged for the last keys may still be to come, after the text was submitted.
-        ReportText(handle, field, text());
+        ReportText(handle, field, WithoutHalfCharacters(text()));
         var button = ButtonWith(VirtualKey.Enter, field);
         _events.SendClick(handle);
         if (button is null) return;
@@ -177,13 +177,37 @@ public sealed partial class TepWinUIRenderer
     /// <summary>Text with SwiftUI's line ends; a text box ends its lines with a carriage return.</summary>
     // The text each field and Swift last agreed on: what the field reported, or was given.
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, string> _agreedText = new();
+    /// <summary>Fields that wait for the second half of a character, and how long.</summary>
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, Microsoft.UI.Dispatching.DispatcherQueueTimer> _halfText = new();
 
     /// <summary>Tells Swift what was typed, unless it is the text Swift gave the field itself.</summary>
     private void ReportText(ulong handle, Control field, string text)
     {
+        if (_halfText.TryGetValue(field, out var waiting)) waiting.Stop();
+        _halfText.Remove(field);
         // Some keyboards and tools type an emoji as two keys. Swift can't have the first half alone, and would give back
-        // another character in its place.
-        if (HasHalfCharacter(text)) return;
+        // another character in its place. If the second one doesn't come, the first goes.
+        if (WithoutHalfCharacters(text) is var whole && whole != text)
+        {
+            var timer = field.DispatcherQueue.CreateTimer();
+            timer.Interval = TimeSpan.FromMilliseconds(500);
+            timer.IsRepeating = false;
+            timer.Tick += (_, _) =>
+            {
+                if (!field.IsLoaded) return;
+                if (field is TextBox box)
+                {
+                    var end = WithoutHalfCharacters(box.Text[..box.SelectionStart]).Length;
+                    box.Text = WithoutHalfCharacters(box.Text);
+                    box.SelectionStart = end;
+                }
+                else if (field is PasswordBox password) password.Password = whole;
+                ReportText(handle, field, whole);
+            };
+            _halfText.Add(field, timer);
+            timer.Start();
+            return;
+        }
         if (_isApplyingProperties || (_agreedText.TryGetValue(field, out var agreed) && agreed == text)) return;
         _agreedText.AddOrUpdate(field, text);
         _events.SendTextChanged(handle, text);
@@ -207,15 +231,16 @@ public sealed partial class TepWinUIRenderer
         return wanted;
     }
 
-    private static bool HasHalfCharacter(string text)
+    private static string WithoutHalfCharacters(string text)
     {
+        if (!text.Any(char.IsSurrogate)) return text;
+        var whole = new System.Text.StringBuilder(text.Length);
         for (var i = 0; i < text.Length; i++)
         {
-            if (!char.IsSurrogate(text[i])) continue;
-            if (!char.IsSurrogatePair(text, i)) return true;
-            i++;
+            if (!char.IsSurrogate(text[i])) whole.Append(text[i]);
+            else if (char.IsSurrogatePair(text, i)) whole.Append(text[i]).Append(text[++i]);
         }
-        return false;
+        return whole.ToString();
     }
 
     /// <summary>The text field in a control's template.</summary>
