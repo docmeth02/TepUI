@@ -1041,6 +1041,56 @@ public func tepui_demo_create_winui_vector_session() -> UInt64 {
     } ?? 0
 }
 
+/// Gestures that begin with the press itself, before anything moves.
+private struct TepPressesDemoView: View {
+    @State private var press = "none"
+    @State private var far = "none"
+    @State private var inner = 0
+    @State private var around = 0
+    @State private var buttons = 0
+    @State private var beside = 0
+    @State private var taps = "none"
+    @State private var short = 0
+    @State private var carried = "none"
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Press: \(press)")
+            Text("Press here").frame(width: 240, height: 60).background(.blue)
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { press = $0.translation == .zero ? "down" : "moving" }
+                    .onEnded { press = $0.translation == .zero ? "clicked" : "dragged" })
+            Text("Far: \(far)")
+            Text("Drag far").frame(width: 240, height: 40).background(.green)
+                .gesture(DragGesture().onChanged { _ in far = "moving" }.onEnded { _ in far = "dragged" })
+            Text("Inner \(inner), around \(around)")
+            Text("Tap twice").frame(width: 240, height: 40).background(.orange)
+                .onTapGesture(count: 2) { inner += 1 }
+                .simultaneousGesture(DragGesture(minimumDistance: 0).onEnded { _ in around += 1 })
+            Text("Buttons \(buttons), beside \(beside)")
+            HStack { Button("Push") { buttons += 1 }; Text("Beside it") }
+                .gesture(DragGesture(minimumDistance: 0).onEnded { _ in beside += 1 })
+            Text("Taps: \(taps)")
+            Text("Once or twice").frame(width: 240, height: 40).background(.yellow)
+                .gesture(TapGesture(count: 2).onEnded { taps = "twice" }.exclusively(before: TapGesture().onEnded { taps = "once" }))
+            Text("Short \(short)")
+            Text("Hold shortly").frame(width: 240, height: 40).background(.mint)
+                .gesture(LongPressGesture(minimumDuration: 0.2).onEnded { _ in short += 1 })
+            Text("Carried: \(carried)")
+            Text("Hold, then drag").frame(width: 240, height: 40).background(.pink)
+                .gesture(LongPressGesture(minimumDuration: 0.3).sequenced(before: DragGesture()).onEnded { value in
+                    if case .second(true, let drag?) = value { carried = "\(Int(drag.translation.width.rounded()))" }
+                })
+        }
+        .padding(16)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_presses_session")
+public func tepui_demo_create_winui_presses_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepPressesDemoView() } } ?? 0
+}
+
 /// The mouse's other parts: a drag with the right button beside a context menu, the wheel, and
 /// scroll views that stay still.
 public struct TepPointerDemoView: View {

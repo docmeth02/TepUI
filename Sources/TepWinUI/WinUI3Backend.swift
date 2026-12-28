@@ -439,8 +439,7 @@ public final class WinUI3Backend: TepBackend {
         }
     }
 
-    /// A manipulation begins with the first movement.
-    public var reportsTouchDown: Bool { false }
+    public var reportsTouchDown: Bool { true }
     public var fillsWhenOpened: Bool { true }
     public var showsProgressTitles: Bool { false }
 

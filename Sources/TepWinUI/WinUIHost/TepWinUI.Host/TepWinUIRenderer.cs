@@ -1619,47 +1619,7 @@ public sealed partial class TepWinUIRenderer
                     hoverHost.PointerExited += (_, _) => _events.SendHoverChanged(handle, false);
                     return hoverHost;
                 }
-                if (node.GestureKind == "drag")
-                {
-                    var dragHost = new Grid
-                    {
-                        Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
-                        ManipulationMode = ManipulationModes.TranslateX | ManipulationModes.TranslateY,
-                    };
-                    double dragStartX = 0, dragStartY = 0;
-                    dragHost.ManipulationStarted += (_, e) =>
-                    {
-                        dragStartX = e.Position.X;
-                        dragStartY = e.Position.Y;
-                    };
-                    dragHost.ManipulationDelta += (_, e) =>
-                    {
-                        if (!_isApplyingProperties)
-                        {
-                            _events.SendDrag(
-                                handle,
-                                "changed",
-                                dragStartX,
-                                dragStartY,
-                                dragStartX + e.Cumulative.Translation.X,
-                                dragStartY + e.Cumulative.Translation.Y);
-                        }
-                    };
-                    dragHost.ManipulationCompleted += (_, e) =>
-                    {
-                        if (!_isApplyingProperties)
-                        {
-                            _events.SendDrag(
-                                handle,
-                                "ended",
-                                dragStartX,
-                                dragStartY,
-                                dragStartX + e.Cumulative.Translation.X,
-                                dragStartY + e.Cumulative.Translation.Y);
-                        }
-                    };
-                    return dragHost;
-                }
+                if (node.GestureKind == "drag") return CreateDragHost(handle, node.DoubleValue);
                 if (node.GestureKind == "windowDrag") return CreateWindowDragHost(handle);
                 if (node.GestureKind == "secondaryDrag") return CreateSecondaryDragHost(handle);
                 if (node.GestureKind == "scrollWheel") return CreateScrollWheelHost(handle);

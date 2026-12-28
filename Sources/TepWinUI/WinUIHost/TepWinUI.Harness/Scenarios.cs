@@ -143,6 +143,9 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_vector_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_pointer_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_presses_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_windowtoolbar_session();
 
@@ -274,6 +277,7 @@ public static class Scenarios
         ["presentation"] = new Scenario("presentation", tepui_demo_create_winui_presentation_session, CheckPresentationAsync),
         ["controls"] = new Scenario("controls", tepui_demo_create_winui_controls_session, CheckControlsAsync),
         ["pointer"] = new Scenario("pointer", tepui_demo_create_winui_pointer_session, CheckPointerAsync),
+        ["presses"] = new Scenario("presses", tepui_demo_create_winui_presses_session, CheckPressesAsync),
         ["drawing"] = new Scenario("drawing", tepui_demo_create_winui_drawing_session, CheckDrawingAsync),
         ["gestures"] = new Scenario("gestures", tepui_demo_create_winui_gestures_session, CheckGesturesAsync),
         ["stateflow"] = new Scenario("stateflow", tepui_demo_create_winui_stateflow_session, CheckStateFlowAsync),
@@ -403,6 +407,78 @@ public static class Scenarios
         Directory.CreateDirectory(dir);
         File.WriteAllBytes(Path.Combine(dir, "tepui-pixels.png"), Convert.FromBase64String(
             "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR42mNQOOBAEmIY1TCqYfhqAAD82CAQyzuMjwAAAABJRU5ErkJggg=="));
+    }
+
+    /// <summary>TepPressesDemoView: clicks and drags with the mouse itself, where the window is in front.</summary>
+    private static async Task CheckPressesAsync(HarnessContext ctx)
+    {
+        await ctx.CaptureAsync("initial");
+        using var mouse = ctx.TakeMouse();
+        if (mouse is null) { ctx.Expect(false, "gestures: the harness window is not in the foreground, so the mouse was not used"); return; }
+
+        async Task Over(string text, double by = 0)
+        {
+            var at = ctx.BoundsOfText(text)!.Value;
+            await mouse.MoveAsync(new(at.Left + 5 + by, at.Top + at.Height / 2));
+        }
+        async Task Drag(string text, params double[] stops)
+        {
+            await Over(text);
+            await mouse.LeftAsync(down: true);
+            foreach (var stop in stops) await Over(text, stop);
+        }
+
+        await Drag("Press here");
+        await ctx.ExpectSoonAsync("Press: down", "gestures.press: a drag of no distance should be told of the press");
+        await mouse.LeftAsync(down: false);
+        await ctx.ExpectSoonAsync("Press: clicked", "gestures.press: and of a release without movement");
+        await Drag("Press here", 20, 40);
+        await ctx.ExpectSoonAsync("Press: moving", "gestures.press: a drag should still be followed");
+        await mouse.LeftAsync(down: false);
+        await ctx.ExpectSoonAsync("Press: dragged", "gestures.press: and end once");
+
+        await Drag("Drag far");
+        await mouse.LeftAsync(down: false);
+        await Task.Delay(200);
+        ctx.ExpectText("Far: none");
+        await Drag("Drag far", 20, 40);
+        await mouse.LeftAsync(down: false);
+        await ctx.ExpectSoonAsync("Far: dragged", "gestures.press: a drag with a distance should begin with that");
+
+        await Over("Tap twice");
+        await mouse.DoubleClickAsync();
+        await ctx.ExpectSoonAsync("Inner 1, around 2", "gestures.press: a double tap should count in a drag around it, which hears both clicks");
+
+        await Drag("Push");
+        await mouse.LeftAsync(down: false);
+        await ctx.ExpectSoonAsync("Buttons 1, beside 0", "gestures.press: a button in the view should have its click for itself");
+        await Drag("Beside it");
+        await mouse.LeftAsync(down: false);
+        await ctx.ExpectSoonAsync("Buttons 1, beside 1", "gestures.press: and the view what is beside the button");
+
+        await Drag("Once or twice");
+        await mouse.LeftAsync(down: false);
+        await ctx.ExpectSoonAsync("Taps: once", "gestures.press: one tap, where two would be another gesture");
+        await Over("Once or twice");
+        await mouse.DoubleClickAsync();
+        await ctx.ExpectSoonAsync("Taps: twice", "gestures.press: two taps");
+
+        await Drag("Hold shortly");
+        await ctx.ExpectSoonAsync("Short 1", "gestures.press: a long press of another length should count while the button is down");
+        await mouse.LeftAsync(down: false);
+        await Drag("Hold shortly", 40);
+        await Task.Delay(300);
+        await mouse.LeftAsync(down: false);
+        ctx.ExpectText("Short 1");
+
+        await Drag("Hold, then drag");
+        await Task.Delay(400);
+        await Over("Hold, then drag", 20);
+        await Over("Hold, then drag", 60);
+        await mouse.LeftAsync(down: false);
+        await Task.Delay(200);
+        var carried = ctx.Find<TextBlock>(t => t.Text.StartsWith("Carried: ", StringComparison.Ordinal))?.Text ?? "";
+        ctx.Expect(int.TryParse(carried["Carried: ".Length..], out var way) && way is >= 50 and <= 61, $"gestures.press: a drag after a long press by 60, not '{carried}'");
     }
 
     /// <summary>TepPointerDemoView: with the mouse itself, where the window is in front.</summary>
