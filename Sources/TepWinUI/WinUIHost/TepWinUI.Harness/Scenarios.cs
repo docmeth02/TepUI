@@ -6085,6 +6085,15 @@ public static class Scenarios
         await Task.Delay(300);
         ctx.Expect(ctx.TextBlockWith("Count 1") is not null, "geometry.position.placed: the button should have counted");
         AllPlaced("once the button changed");
+        IsCentered("at first", "growing button", Named("grower"), 150, 30);
+        for (var step = 0; step < 2; step++)
+        {
+            await ctx.InvokeButtonAsync($"G{step}");
+            await Task.Delay(400);
+            ctx.Expect(ctx.TextBlockWith($"G{step + 1}") is not null, $"geometry.position.placed: the growing button should have got to step {step + 1}");
+            IsCentered(step == 0 ? "once it grew" : "once it had no fixed size", "growing button", Named("grower"), 150, 30);
+        }
+        AllPlaced("once the button beside them grew");
 
         ctx.Expect(ctx.TextBlockWith("Scrolled 0") is not null, "geometry.position.scroll: nothing is scrolled at first");
         ctx.Find<ScrollViewer>(v => v.ScrollableHeight > 100)?.ChangeView(null, 120, null, true);
