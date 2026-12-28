@@ -198,7 +198,7 @@ public sealed partial class TepWinUIRenderer
     /// <summary>The label of Button("Title", systemImage: "name"): the symbol, the title or both.</summary>
     private sealed class SymbolLabel : StackPanel
     {
-        public readonly FontIcon Icon = new() { FontSize = 16 };
+        public readonly FontIcon Icon = new() { FontSize = 16, IsTextScaleFactorEnabled = true };
         public readonly TextBlock Title = new() { VerticalAlignment = VerticalAlignment.Center };
 
         public SymbolLabel()

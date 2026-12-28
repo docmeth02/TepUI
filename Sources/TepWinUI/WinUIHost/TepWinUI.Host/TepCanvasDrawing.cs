@@ -131,6 +131,7 @@ public sealed partial class TepWinUIRenderer
                         UseLayoutRounding = false, // as it is measured
                     };
                     if (value.TryGetProperty("isBold", out var bold) && bold.ValueKind == JsonValueKind.True) text.FontWeight = FontWeights.SemiBold;
+                    if (IsTrue(value, "fixed")) text.IsTextScaleFactorEnabled = false;
                     text.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
                     Place(layer, text, value, text.DesiredSize);
                     KeepAnchored(layer, text, value); // it can measure differently in the window

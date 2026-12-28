@@ -65,8 +65,10 @@ public sealed partial class TepWinUIWindow : Window
         Renderer.WindowTabsChanged += ShowTabs;
         Renderer.AttachThemeProbeHost(_themeProbes);
         Renderer.CoverThemeChanged += SyncTitleBarTheme;
+        TepWinUIApplication.TextScaleChanged += OnTextScaleChanged;
         Closed += (_, _) =>
         {
+            TepWinUIApplication.TextScaleChanged -= OnTextScaleChanged;
             CloseTabs();
             Renderer.CloseNativeViews();
         };

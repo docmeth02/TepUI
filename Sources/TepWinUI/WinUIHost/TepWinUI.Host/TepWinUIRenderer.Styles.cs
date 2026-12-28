@@ -359,8 +359,12 @@ public sealed partial class TepWinUIRenderer
 
     // ---- Badges -----------------------------------------------------------------------------
 
-    private static InfoBadge MakeBadge(string text) =>
-        int.TryParse(text, out var n) ? new InfoBadge { Value = n } : new InfoBadge(); // non-numeric: a dot
+    /// <summary>Its capsule doesn't grow with the size of text, so its number mustn't either.</summary>
+    private static InfoBadge MakeBadge(string text) => new()
+    {
+        Value = int.TryParse(text, out var n) ? n : -1, // -1: a dot
+        IsTextScaleFactorEnabled = false,
+    };
 
     private static bool IsTabContent(TepWinUIWidgetNode? parent) => parent?.Kind == "tabView";
 

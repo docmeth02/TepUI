@@ -40,6 +40,11 @@ internal static class TepCanvasText
             var size = Math.Max(Number(each, "size") ?? 14, 0.1);
             var run = new Run { Text = each.GetProperty("text").GetString() ?? string.Empty, FontSize = size };
             if (start == 0) block.FontSize = size;
+            if (Is(each, "fixed"))
+            {
+                run.IsTextScaleFactorEnabled = false;
+                if (start == 0) block.IsTextScaleFactorEnabled = false;
+            }
             run.FontWeight = new FontWeight((ushort)Math.Clamp(Number(each, "weight") ?? 400, 1, 999));
             if (Is(each, "isItalic")) run.FontStyle = FontStyle.Italic;
             if (Is(each, "isMonospaced")) run.FontFamily = new FontFamily("Cascadia Mono");

@@ -346,6 +346,7 @@ public sealed partial class TepWinUIRenderer
     /// </summary>
     private void ApplySplitPaneMode(NavigationView nav)
     {
+        if (!_ownPaneWidths.Contains(nav)) nav.OpenPaneLength = PaneWidth(240, nav);
         var detailOnly = _splitDetailOnly.GetValueOrDefault(nav);
         var native = _nativeSidebars.Contains(nav);
         var mode = detailOnly
@@ -365,6 +366,23 @@ public sealed partial class TepWinUIRenderer
     }
 
     private readonly Dictionary<NavigationView, bool> _foldedPanes = new();
+
+    /// <summary>The sidebars whose width the app gave.</summary>
+    private readonly HashSet<NavigationView> _ownPaneWidths = new();
+
+    /// <summary>A pane's width with room for its titles in the person's size of text, but at most a third of a window where it grows.</summary>
+    private static double PaneWidth(double usual, NavigationView nav)
+    {
+        const double besideTitle = 60; // the symbol and the row's own edges
+        var grown = besideTitle + (usual - besideTitle) * TepWinUIApplication.TextScale;
+        return Math.Max(usual, Math.Min(grown, nav.ActualWidth / 3));
+    }
+
+    internal void ApplyPaneWidths()
+    {
+        foreach (var nav in _splitDetailOnly.Keys) ApplySplitPaneMode(nav);
+        foreach (var nav in _adaptiveTabViews) nav.OpenPaneLength = PaneWidth(200, nav);
+    }
 
     /// <summary>Whether the sidebar has <c>.toolbar(removing: .sidebarToggle)</c>.</summary>
     private bool RemovesSidebarToggle(NavigationView nav)

@@ -24,7 +24,16 @@ public abstract partial class TepWinUIApplication
         if ((settings, textScale) == _toldAccessibility) return;
         _toldAccessibility = (settings, textScale);
         TepWinUINativeBridge.SetAccessibility(settings, textScale);
+        if (textScale == TextScale) return;
+        TextScale = textScale;
+        TextScaleChanged?.Invoke();
     }
+
+    /// <summary>The person's size of text: 1 to 2.25.</summary>
+    internal static double TextScale { get; private set; } = 1;
+
+    /// <summary>For what WinUI gives a width that doesn't grow with its text.</summary>
+    internal static event Action? TextScaleChanged;
 
     internal static double ReadSystemTextScale()
     {
