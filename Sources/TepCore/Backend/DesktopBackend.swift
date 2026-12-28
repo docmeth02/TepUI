@@ -686,9 +686,6 @@ public protocol DesktopBackend: AnyObject {
     /// Whether the core animates `.transition`, and keeps a removed view until it has left. If not,
     /// the host does what it can with `transitionName`.
     var showsTransitionFrames: Bool { get }
-    /// Whether a drag of no distance is told of when the finger goes down, and also when it leaves
-    /// without having moved. Without that, gestures of several kinds use the host's own for each.
-    var reportsTouchDown: Bool { get }
     /// Whether one tap on a row does the primary action of its menu, as on a phone. Elsewhere it
     /// takes two clicks, as one selects the row.
     var opensRowsOnTap: Bool { get }
@@ -773,7 +770,6 @@ public extension DesktopBackend {
     var sectionRowsBuiltFirst: Int? { nil }
     var clipsToCircles: Bool { true }
     var showsTransitionFrames: Bool { false }
-    var reportsTouchDown: Bool { true }
     var opensRowsOnTap: Bool { false }
     var fillsWhenOpened: Bool { false }
     var showsProgressTitles: Bool { true }

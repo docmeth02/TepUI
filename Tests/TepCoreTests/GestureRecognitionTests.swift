@@ -318,13 +318,12 @@ struct GestureRecognitionTests {
         #expect(log.take() == [])
     }
 
-    @Test("Where the host tells of movement only, each kind has its own widget")
-    func withoutTouchDown() throws {
+    @Test("Touches have one widget, and pinches another")
+    func hosts() {
         let leaves = LongPressGesture().sequenced(before: DragGesture(minimumDistance: 4)).allLeaves
-        #expect(_GestureHost.hosts(for: leaves, reportsTouchDown: false).map(\.kind) == ["longPress", "drag"])
-        #expect(_GestureHost.hosts(for: leaves, reportsTouchDown: true).map(\.kind) == ["drag"])
+        #expect(_GestureHost.hosts(for: leaves).map(\.kind) == ["drag"])
         let all = DragGesture().simultaneously(with: MagnifyGesture()).allLeaves
-        #expect(_GestureHost.hosts(for: all, reportsTouchDown: true).map(\.kind) == ["drag", "magnification"])
+        #expect(_GestureHost.hosts(for: all).map(\.kind) == ["drag", "magnification"])
     }
 
     @Test("Android sends the angle with a pinch")

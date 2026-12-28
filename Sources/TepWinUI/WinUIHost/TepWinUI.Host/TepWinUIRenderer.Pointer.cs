@@ -8,9 +8,92 @@ using Windows.System;
 
 namespace TepWinUI.Host;
 
-/// <summary><c>onSecondaryDrag</c> and <c>onScrollWheel</c>.</summary>
+/// <summary>Drags, <c>onSecondaryDrag</c> and <c>onScrollWheel</c>.</summary>
 public sealed partial class TepWinUIRenderer
 {
+    /// <summary>What the core sends as the amount of gestures without a drag among them.</summary>
+    private const double NoDrag = -1e6;
+
+    /// <summary>
+    /// A drag with the left button, a finger or a pen. WinUI begins a manipulation with the first movement, so a
+    /// drag of no distance is told of the press itself, and of a release without any movement.
+    /// </summary>
+    /// <param name="amount">
+    /// The least distance. Below zero: for so many seconds a scroll view around it can have a finger, and
+    /// <see cref="NoDrag"/> where there are only taps and long presses.
+    /// </param>
+    private Grid CreateDragHost(ulong handle, double amount)
+    {
+        var scrolls = amount <= NoDrag;
+        var host = new Grid
+        {
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            // A manipulation would keep a finger from scrolling the page.
+            ManipulationMode = scrolls ? ManipulationModes.System : ManipulationModes.TranslateX | ManipulationModes.TranslateY,
+        };
+        var start = new Point();
+        uint? pressed = null; // until it moves
+        var isDragging = false;
+
+        void Report(string phase, Point by)
+        {
+            if (!_isApplyingProperties) _events.SendDrag(handle, phase, start.X, start.Y, start.X + by.X, start.Y + by.Y);
+        }
+        Point Way(PointerRoutedEventArgs e)
+        {
+            var at = e.GetCurrentPoint(host).Position;
+            return scrolls ? new Point(at.X - start.X, at.Y - start.Y) : new Point();
+        }
+        void Finish(PointerRoutedEventArgs e, string phase)
+        {
+            if (pressed != e.Pointer.PointerId) return;
+            pressed = null;
+            Report(phase, Way(e));
+        }
+
+        host.PointerPressed += (_, e) =>
+        {
+            var at = e.GetCurrentPoint(host);
+            if (isDragging || pressed is not null || !at.Properties.IsLeftButtonPressed) return;
+            // Below zero it isn't a distance.
+            if (!_store.Nodes.TryGetValue(handle, out var node) || node.DoubleValue > 0) return;
+            pressed = e.Pointer.PointerId;
+            start = at.Position;
+            Report("changed", new Point());
+        };
+        host.PointerMoved += (_, e) =>
+        {
+            if (scrolls && pressed == e.Pointer.PointerId) Report("changed", Way(e));
+        };
+        host.PointerReleased += (_, e) => Finish(e, "ended");
+        // A release elsewhere isn't told here, and capturing the pointer would take the taps from the views inside.
+        // Those tell of leaving them too.
+        host.PointerExited += (_, e) =>
+        {
+            var at = e.GetCurrentPoint(host).Position;
+            if (at.X < 0 || at.Y < 0 || at.X >= host.ActualWidth || at.Y >= host.ActualHeight) Finish(e, "cancelled");
+        };
+        host.PointerCanceled += (_, e) => Finish(e, "cancelled");
+        host.Unloaded += (_, _) =>
+        {
+            var wasPressed = pressed is not null;
+            (pressed, isDragging) = (null, false);
+            if (wasPressed) Report("cancelled", new Point());
+        };
+        host.ManipulationStarted += (_, e) =>
+        {
+            (isDragging, pressed) = (true, null);
+            start = e.Position;
+        };
+        host.ManipulationDelta += (_, e) => Report("changed", e.Cumulative.Translation);
+        host.ManipulationCompleted += (_, e) =>
+        {
+            isDragging = false;
+            Report("ended", e.Cumulative.Translation);
+        };
+        return host;
+    }
+
     /// <summary>
     /// A drag with the right or middle button, or a pen's barrel button. A press that doesn't move
     /// as far as the view's minimum distance is left to the context menu.

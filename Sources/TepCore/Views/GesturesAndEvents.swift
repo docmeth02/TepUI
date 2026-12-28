@@ -490,7 +490,7 @@ public struct GestureModifierView<Content: View, G: Gesture>: _BuiltinView {
             return input.kind == .time ? reconciler?.batched(recognize) ?? nil : recognize()
         }
 
-        var hosts = _GestureHost.hosts(for: leaves, reportsTouchDown: reconciler.backend.reportsTouchDown)
+        var hosts = _GestureHost.hosts(for: leaves)
         let inner = hosts.count > 1 ? hosts.removeLast() : nil
         let host = hosts[0]
         var props = WidgetProperties()
@@ -545,7 +545,7 @@ struct _GestureHost {
     var amount: Double?
 
     /// One, or two around each other.
-    static func hosts(for leaves: [_GestureLeaf], reportsTouchDown: Bool) -> [_GestureHost] {
+    static func hosts(for leaves: [_GestureLeaf]) -> [_GestureHost] {
         var hosts: [_GestureHost] = []
         func dragKind(_ leaf: _GestureLeaf) -> String {
             #if os(Windows)
@@ -562,10 +562,8 @@ struct _GestureHost {
             case .drag, .pinch: _GestureHost(kind: dragKind(leaf), amount: leaf.amount)
             }
         }
-        if let leaf = touches.first, touches.count == 1 || !reportsTouchDown,
-           leaf.kind != .longPress || leaf.amount == 0.5 || !reportsTouchDown {
+        if let leaf = touches.first, touches.count == 1, leaf.kind != .longPress || leaf.amount == 0.5 {
             hosts.append(host(leaf))
-            if let other = touches.first(where: { $0.kind != leaf.kind }) { hosts.append(host(other)) }
         } else if !touches.isEmpty {
             // From touch down. Below zero: a scroll view around it can have the touch for this many seconds.
             let waits = touches.filter { $0.kind == .drag }.map(\.waits).min() ?? 1e6
