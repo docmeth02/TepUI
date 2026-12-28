@@ -2079,8 +2079,7 @@ public sealed partial class TepWinUIRenderer
                     SetSymbol(icon, node.FluentIcon, node.FluentGlyph);
                     // Image(systemName:).font(...) sizes the symbol like text, as in SwiftUI.
                     // With no font it goes with body text: 16, Fluent's icon size beside 14-point text.
-                    icon.FontSize = node.FontSize ?? 16;
-                    icon.IsTextScaleFactorEnabled = !node.IsFontSizeFixed;
+                    SizeSymbol(icon, node);
                     if (BrushFrom(node.ForegroundHex) is { } tint) icon.Foreground = tint;
                     else icon.ClearValue(IconElement.ForegroundProperty); // a button's or row's own
                     break;

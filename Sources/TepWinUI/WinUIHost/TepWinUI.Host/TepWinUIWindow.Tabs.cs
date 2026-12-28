@@ -161,6 +161,7 @@ public sealed partial class TepWinUIWindow
     private void OnTextScaleChanged()
     {
         Renderer.ApplyPaneWidths();
+        Renderer.ApplySymbolSizes();
         if (_tabs is not null) GrowTabs();
     }
 

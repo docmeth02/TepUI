@@ -32,6 +32,10 @@ public abstract partial class TepWinUIApplication
     /// <summary>The person's size of text: 1 to 2.25.</summary>
     internal static double TextScale { get; private set; } = 1;
 
+    /// <summary>The size that WinUI shows text of a size in: the larger it is, the less it grows.</summary>
+    internal static double ShownTextSize(double size) =>
+        TextScale == 1 ? size : size + Math.Max(0, 18 - Math.E * Math.Log(size)) * (TextScale - 1);
+
     /// <summary>For what WinUI gives a width that doesn't grow with its text.</summary>
     internal static event Action? TextScaleChanged;
 

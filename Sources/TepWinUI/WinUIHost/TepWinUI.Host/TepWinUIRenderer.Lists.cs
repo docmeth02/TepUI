@@ -198,7 +198,7 @@ public sealed partial class TepWinUIRenderer
     /// <summary>The label of Button("Title", systemImage: "name"): the symbol, the title or both.</summary>
     private sealed class SymbolLabel : StackPanel
     {
-        public readonly FontIcon Icon = new() { FontSize = 16, IsTextScaleFactorEnabled = true };
+        public readonly FontIcon Icon = new() { FontSize = 16 };
         public readonly TextBlock Title = new() { VerticalAlignment = VerticalAlignment.Center };
 
         public SymbolLabel()
@@ -209,6 +209,9 @@ public sealed partial class TepWinUIRenderer
         }
     }
 
+    private SymbolLabel? SymbolLabelOf(Button button) =>
+        (_rowChromes.TryGetValue(button, out var chrome) ? chrome.Children.ElementAtOrDefault(1) : button.Content) as SymbolLabel;
+
     private void ShowButtonLabel(Button button, TepWinUIWidgetNode node)
     {
         if (string.IsNullOrEmpty(node.FluentIcon) && string.IsNullOrEmpty(node.FluentGlyph))
@@ -217,10 +220,10 @@ public sealed partial class TepWinUIRenderer
             return;
         }
         var chrome = _rowChromes.TryGetValue(button, out var row) ? row : null;
-        var shown = (chrome is null ? button.Content : chrome.Children.ElementAtOrDefault(1)) as SymbolLabel;
+        var shown = SymbolLabelOf(button);
         var label = shown ?? new SymbolLabel();
         SetSymbol(label.Icon, node.FluentIcon, node.FluentGlyph);
-        SetOptional(label.Icon, FontIcon.FontSizeProperty, node.FontSize);
+        SizeSymbol(label.Icon, node);
         label.Title.Text = node.Title ?? string.Empty;
         label.Title.Visibility = string.IsNullOrEmpty(node.Title) ? Visibility.Collapsed : Visibility.Visible;
         label.Spacing = string.IsNullOrEmpty(node.Title) ? 0 : 8;

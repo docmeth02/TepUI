@@ -5042,12 +5042,13 @@ public static class Scenarios
                 { "op": "create", "handle": 5, "widget": { "kind": "image", "fluentGlyph": "\uE8B7", "fontSize": 20 } },
                 { "op": "create", "handle": 6, "widget": { "kind": "image", "fluentGlyph": "\uE8B7", "fontSize": 20, "fontSizeIsFixed": true } },
                 { "op": "create", "handle": 7, "widget": { "kind": "text", "text": "Badged", "badgeText": "132" } },
+                { "op": "create", "handle": 9, "widget": { "kind": "button", "title": "Folder", "fluentGlyph": "\uE8B7", "fontSize": 20 } },
                 { "op": "create", "handle": 8, "widget": { "kind": "canvas", "width": 200, "height": 100, "canvasColors": ["#FFFF0000", "#FFFF0000", "#FFFF0000", "#FFFF0000"],
                     "canvasCommands": [
                         { "drawText": { "text": "label", "at": { "x": 50, "y": 20 }, "fontSize": 20 } },
                         { "drawText": { "text": "fixed label", "at": { "x": 150, "y": 20 }, "fontSize": 20, "fixed": true } },
                         { "styledText": { "_0": { "runs": [ { "text": "part", "size": 20 }, { "text": "fixed part", "size": 20, "fixed": true } ] }, "at": { "x": 100, "y": 70 }, "anchor": { "x": 0.5, "y": 0.5 } } } ] } },
-                { "op": "setChildren", "handle": 1, "children": [2, 3, 4, 5, 6, 7, 8] },
+                { "op": "setChildren", "handle": 1, "children": [2, 3, 4, 5, 6, 7, 8, 9] },
                 { "op": "setRoot", "handle": 1 }] }
             """);
         window.Activate();
@@ -5066,8 +5067,7 @@ public static class Scenarios
             var runs = Element<TextBlock>(4).Inlines.OfType<Microsoft.UI.Xaml.Documents.Run>().Select(run => run.IsTextScaleFactorEnabled);
             ctx.Expect(runs.SequenceEqual(new[] { true, false }), "a11y.fixed-size: each part of a text should be as its own font says");
             var (symbol, stillSymbol) = (Element<FontIcon>(5), Element<FontIcon>(6));
-            ctx.Expect(symbol.IsTextScaleFactorEnabled && !stillSymbol.IsTextScaleFactorEnabled, "a11y.fixed-size: a symbol should be as text is");
-            Compare("a symbol", symbol.ActualHeight, stillSymbol.ActualHeight);
+            var labelSymbol = VisualTreeDump.Walk(Element<Button>(9)).OfType<FontIcon>().First();
             var drawn = VisualTreeDump.Walk(top).OfType<TextBlock>().ToList();
             var parts = drawn.SelectMany(t => t.Inlines.OfType<Microsoft.UI.Xaml.Documents.Run>()).ToList();
             ctx.Expect(drawn.Any(t => t.Text == "label" && t.IsTextScaleFactorEnabled) && drawn.Any(t => t.Text == "fixed label" && !t.IsTextScaleFactorEnabled),
@@ -5084,13 +5084,17 @@ public static class Scenarios
 
             var tab = (TabViewItem)VisualTreeDump.Walk(top).OfType<TabView>().First().TabItems[0];
             var tabs = new List<double>();
+            var symbols = new List<double>();
             foreach (var size in new[] { 1, 2.25, 1 })
             {
                 TepWinUIApplication.ReadTextScale = () => size;
                 TepWinUIApplication.SyncAccessibility();
                 await Task.Delay(300);
                 tabs.Add((double)Application.Current.Resources["TabViewItemMinWidth"]);
+                symbols.AddRange([Math.Round(symbol.FontSize, 1), Math.Round(labelSymbol.FontSize, 1), stillSymbol.FontSize]);
             }
+            ctx.Expect(symbols.SequenceEqual(new[] { 20, 20, 20, 32.3, 32.3, 20, 20, 20, 20 }),
+                $"a11y.fixed-size: a symbol and a button's should be as large as text is shown, and one of a fixed size should stay ({string.Join(", ", symbols)})");
             ctx.Expect(tabs.SequenceEqual(new[] { 100, 162.5, 100 }), $"a11y.tab-width: a tab's least width should have room for a larger title, and be WinUI's own otherwise ({string.Join(", ", tabs)})");
         }
         finally
