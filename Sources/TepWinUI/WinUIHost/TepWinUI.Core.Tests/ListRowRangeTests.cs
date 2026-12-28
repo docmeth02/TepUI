@@ -25,5 +25,14 @@ public class ListRowRangeTests
     public void WithoutItsStartOnlyTheRowClickedIsLeft() => Assert.Equal([9], Between(4, 9));
 
     [Fact]
+    public void ASelectionGrowsAndShrinksAtItsEnd()
+    {
+        Assert.Equal([5, 0, 9, 3], ListRowRange.Extended([5, 0], [0, 9, 3]));
+        Assert.Equal([3, 9, 0], ListRowRange.Extended([3, 9], [0, 9])); // upwards
+        Assert.Equal([5, 0], ListRowRange.Extended([5, 0, 9], [0, 9]));
+        Assert.Equal([5], ListRowRange.Extended([5], [5]));
+    }
+
+    [Fact]
     public void WhatIsInARowIsNoRow() => Assert.DoesNotContain(7, Between(5, 3));
 }

@@ -11,7 +11,7 @@ namespace TepWinUI.Host;
 
 /// <summary>
 /// A row of a <c>List(selection:)</c> that is not a button itself. A click anywhere in it, Space or
-/// Enter selects it, the arrow keys go to the next one, and it looks and reads like a native list item.
+/// Enter selects it, the arrow keys select the next one, and it looks and reads like a native list item.
 /// </summary>
 internal sealed class TepListRow : Grid
 {
@@ -46,16 +46,18 @@ internal sealed class TepListRow : Grid
             if (!ReferenceEquals(e.OriginalSource, this)) return;
             switch (e.Key)
             {
+                // Enter on a selected row is for the views around the list, which may open it.
+                case VirtualKey.Enter when _isSelected:
+                    break;
                 case VirtualKey.Space or VirtualKey.Enter:
                     Choose(IsDown(VirtualKey.Control), IsDown(VirtualKey.Shift));
                     e.Handled = true;
                     break;
                 case VirtualKey.Up or VirtualKey.Down:
-                    DependencyObject? list = this;
-                    while (list is not null and not ScrollViewer) list = VisualTreeHelper.GetParent(list);
-                    if (list is null) break;
-                    e.Handled = FocusManager.TryMoveFocus(e.Key == VirtualKey.Up ? FocusNavigationDirection.Up : FocusNavigationDirection.Down,
-                        new FindNextElementOptions { SearchRoot = list });
+                    e.Handled = WentOn?.Invoke(e.Key == VirtualKey.Down, IsDown(VirtualKey.Control), IsDown(VirtualKey.Shift)) == true;
+                    break;
+                case VirtualKey.A when IsDown(VirtualKey.Control) && !IsDown(VirtualKey.Shift) && !IsDown(VirtualKey.Menu):
+                    e.Handled = AllChosen?.Invoke() == true;
                     break;
             }
         };
@@ -66,6 +68,15 @@ internal sealed class TepListRow : Grid
     /// says whether the row is selected.
     /// </summary>
     public Action<bool, bool>? Chosen { get; set; }
+
+    /// <summary>Selects every row, and says whether the list can have several selected.</summary>
+    public Func<bool>? AllChosen { get; set; }
+
+    /// <summary>
+    /// Goes to the row below (or above) and selects it, or the ones up to it with Shift. With Ctrl only
+    /// the focus goes there. False if there is none.
+    /// </summary>
+    public Func<bool, bool, bool, bool>? WentOn { get; set; }
 
     /// <summary>The list that the row is in.</summary>
     public ulong List { get; set; }

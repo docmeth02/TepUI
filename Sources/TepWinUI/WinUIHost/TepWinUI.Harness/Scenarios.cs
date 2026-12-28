@@ -193,6 +193,12 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_movingrows_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_listkeys_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_listkeyslong_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_dragitems_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_rowdrops_session();
@@ -322,6 +328,8 @@ public static class Scenarios
         ["stackframes"] = new Scenario("stackframes", tepui_demo_create_winui_stackframes_session, CheckStackFramesAsync),
         ["spokenactions"] = new Scenario("spokenactions", tepui_demo_create_winui_spokenactions_session, CheckSpokenActionsAsync),
         ["sliders"] = new Scenario("sliders", tepui_demo_create_winui_sliders_session, CheckSlidersAsync),
+        ["listkeyslong"] = new Scenario("listkeyslong", tepui_demo_create_winui_listkeyslong_session, CheckListKeysLongAsync),
+        ["listkeys"] = new Scenario("listkeys", tepui_demo_create_winui_listkeys_session, CheckListKeysAsync),
         ["movingrows"] = new Scenario("movingrows", tepui_demo_create_winui_movingrows_session, CheckMovingRowsAsync),
         ["dragitems"] = new Scenario("dragitems", tepui_demo_create_winui_dragitems_session, CheckDragItemsAsync),
         ["rowdrops"] = new Scenario("rowdrops", tepui_demo_create_winui_rowdrops_session, CheckRowDropsAsync),
@@ -1801,6 +1809,102 @@ public static class Scenarios
         await mouse.LeftAsync(down: false);
         await ctx.ExpectSoonAsync("Held ()[]", "controls.slider: one drag should have one beginning and one end");
         ctx.Expect(part.Value > 0.51 && part.Value < 1, $"controls.slider: the thumb should have followed the pointer (at {part.Value})");
+    }
+
+    /// <summary>TepListKeysLongDemoView: the same keys past headers and rows that aren't built yet.</summary>
+    private static async Task CheckListKeysLongAsync(HarnessContext ctx)
+    {
+        const Windows.System.VirtualKey up = Windows.System.VirtualKey.Up, down = Windows.System.VirtualKey.Down;
+        Grid? Row(string text)
+        {
+            DependencyObject? at = ctx.TextBlockWith(text);
+            while (at is not null and not Grid { IsTabStop: true }) at = VisualTreeHelper.GetParent(at);
+            return at as Grid;
+        }
+        string? Shown() => ctx.Find<TextBlock>(t => t.Text.StartsWith("Many ", StringComparison.Ordinal))?.Text;
+        async Task ExpectAsync(string expected, string why)
+        {
+            for (var i = 0; i < 30 && Shown() != expected; i++) await Task.Delay(50);
+            ctx.Expect(Shown() == expected, $"lists.keys: {why} ('{Shown()}', not '{expected}')");
+        }
+        void ExpectFocus(string row, string why)
+        {
+            var list = ctx.BoundsOf(ctx.TepElements().OfType<ScrollViewer>().First());
+            ctx.Expect(Row(row) is { } at && at.FocusState != FocusState.Unfocused && ctx.BoundsOf(at) is var box && box.Top >= list.Top - 1 && box.Bottom <= list.Bottom + 1,
+                $"lists.keys: {why}: '{row}' should have the focus and be in view");
+        }
+
+        ctx.Expect(Row("A1")?.Focus(FocusState.Keyboard) == true, "lists.keys: 'A1' should take the focus");
+        for (var i = 0; i < 29; i++) await ctx.PressKeyAsync(down);
+        await ExpectAsync("Many 1, A30", "Down should reach the last row of a section, also those that weren't built");
+        ExpectFocus("A30", "at the end of a section");
+        await ctx.PressKeyAsync(down);
+        await ExpectAsync("Many 1, B1", "and go past the next section's header");
+        await ctx.PressKeyAsync(down);
+        await ExpectAsync("Many 1, B3", "and past a row that can't be selected");
+        await ctx.PressKeyAsync(up);
+        await ctx.PressKeyAsync(up);
+        await ExpectAsync("Many 1, A30", "Up should go the same way back");
+        await ctx.CaptureAsync("sections");
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.A, withControl: true);
+        await ExpectAsync("Many 434, ", "Ctrl+A should select every row that can be, built or not");
+        HarnessApp.Log($"listkeyslong: Ctrl+A over 435 rows took {watch.ElapsedMilliseconds} ms with 150 ms of waiting");
+        ExpectFocus("A30", "after Ctrl+A");
+        ctx.Expect(ctx.TepElements().OfType<TextBlock>().Count(t => t.Text == "Detail") < 150, "lists.keys: after Ctrl+A only the rows near the view should stay built");
+
+        for (var i = 0; i < 5; i++) await ctx.PressKeyAsync(down);
+        await ExpectAsync("Many 1, C1", "Down should select one row again");
+        for (var i = 0; i < 70; i++) await ctx.PressKeyAsync(down, withShift: true);
+        await ExpectAsync("Many 71, ", "Shift+Down should keep the rows it began with, which aren't built any more");
+        ExpectFocus("C71", "far down");
+        for (var i = 0; i < 3; i++) await ctx.PressKeyAsync(up, withShift: true);
+        await ExpectAsync("Many 68, ", "and Shift+Up should take the last ones out");
+        await ctx.CaptureAsync("long");
+    }
+
+    /// <summary>TepListKeysDemoView: the keys that select rows, as in Windows' own lists.</summary>
+    private static async Task CheckListKeysAsync(HarnessContext ctx)
+    {
+        const Windows.System.VirtualKey up = Windows.System.VirtualKey.Up, down = Windows.System.VirtualKey.Down,
+            enter = Windows.System.VirtualKey.Enter, space = Windows.System.VirtualKey.Space;
+        Grid? Row(string text)
+        {
+            DependencyObject? at = ctx.TextBlockWith(text);
+            while (at is not null and not Grid { IsTabStop: true }) at = VisualTreeHelper.GetParent(at);
+            return at as Grid;
+        }
+        void Focus(string row) => ctx.Expect(Row(row)?.Focus(FocusState.Keyboard) == true, $"lists.keys: '{row}' should take the focus");
+        async Task PressAsync(string expected, string why, Windows.System.VirtualKey key, bool control = false, bool shift = false, int times = 1)
+        {
+            for (var i = 0; i < times; i++) await ctx.PressKeyAsync(key, control, shift);
+            await Task.Delay(100);
+            var shown = ctx.Find<TextBlock>(t => t.Text.StartsWith("Many ", StringComparison.Ordinal))?.Text;
+            ctx.Expect(shown == expected, $"lists.keys: {why} ('{shown}', not '{expected}')");
+        }
+        Focus("Row 1");
+        await PressAsync("Many 1, one 0, opened 0", "Enter should select a row that isn't selected", enter);
+        await PressAsync("Many 1, one 0, opened 1", "Enter on the selected row should reach the view around the list", enter);
+        await PressAsync("Many 2, one 0, opened 1", "Down should select the next row", down);
+        await PressAsync("Many 2, one 0, opened 2", "and Enter should be for that one", enter);
+        await PressAsync("Many 2 3 4, one 0, opened 2", "Shift+Down should add the rows it reaches", down, shift: true, times: 2);
+        await PressAsync("Many 2 3, one 0, opened 2", "Shift+Up should take the last one out again", up, shift: true);
+        await PressAsync("Many 2 3, one 0, opened 2", "Ctrl+Down should move the focus only", down, control: true, times: 2);
+        await PressAsync("Many 2 3 5, one 0, opened 2", "Ctrl+Space should add the row with the focus", space, control: true);
+        await PressAsync("Many 2 3, one 0, opened 2", "and take it out again", space, control: true);
+        await PressAsync("Many 20, one 0, opened 2", "Down should go on to rows out of sight", down, times: 15);
+        var list = ctx.BoundsOf(ctx.TepElements().OfType<ScrollViewer>().First());
+        ctx.Expect(Row("Row 20") is { } reached && ctx.BoundsOf(reached) is var at && at.Top >= list.Top - 1 && at.Bottom <= list.Bottom + 1, "lists.keys: and bring them into view");
+        await PressAsync("Many " + string.Join(" ", Enumerable.Range(1, 30)) + ", one 0, opened 2", "Ctrl+A should select all rows", Windows.System.VirtualKey.A, control: true);
+        await PressAsync("Many 19, one 0, opened 2", "Up should select one row again", up);
+
+        ctx.Expect(ctx.Find<Button>(b => VisualTreeDump.TextOf(b)?.Contains("Info 19") == true)?.Focus(FocusState.Keyboard) == true, "lists.keys: a button in a row should take the focus");
+        await PressAsync("Many 19, one 0, opened 2", "Ctrl+A on a button in a row should not select all", Windows.System.VirtualKey.A, control: true);
+
+        Focus("Single 1");
+        await PressAsync("Many 19, one 2, opened 2", "Down should select in a list with one selection too", down);
+        await PressAsync("Many 19, one 2, opened 2", "where Ctrl+A does nothing", Windows.System.VirtualKey.A, control: true);
     }
 
     /// <summary>TepMovingRowsDemoView, with the mouse: a click still chooses a row, and a drag moves it.</summary>

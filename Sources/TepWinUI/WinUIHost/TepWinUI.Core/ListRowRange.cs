@@ -11,7 +11,28 @@ public static class ListRowRange
     public static List<int> Between(
         ulong list, int anchor, int clicked, Func<ulong, IReadOnlyList<ulong>> childrenOf, Func<ulong, int?> numberOf)
     {
-        List<int> shown = [];
+        var shown = Shown(list, childrenOf, view => numberOf(view) is not null).Select(view => numberOf(view)!.Value).ToList();
+        var (from, to) = (shown.IndexOf(anchor), shown.IndexOf(clicked));
+        if (from < 0 || to < 0) return [clicked];
+        return shown.GetRange(Math.Min(from, to), Math.Abs(from - to) + 1);
+    }
+
+    /// <summary>
+    /// The rows of a selection once its end has moved. <paramref name="rows"/> are those selected so far,
+    /// from where it began, and <paramref name="moved"/> are those from its old end to the new one or the
+    /// other way round.
+    /// </summary>
+    public static List<int> Extended(List<int> rows, List<int> moved)
+    {
+        var path = moved[0] == rows[^1] ? moved : [.. Enumerable.Reverse(moved)];
+        if (path[0] != rows[^1]) return [path[^1]]; // its old end is gone too
+        var back = rows.IndexOf(path[^1]);
+        return back >= 0 ? rows.GetRange(0, back + 1) : [.. rows, .. path.Skip(1)];
+    }
+
+    /// <summary>The rows of a list, in the order in which it shows them. What isn't a row may hold some.</summary>
+    public static IEnumerable<ulong> Shown(ulong list, Func<ulong, IReadOnlyList<ulong>> childrenOf, Func<ulong, bool> isRow)
+    {
         var next = new Stack<ulong>();
         void Push(ulong parent)
         {
@@ -21,11 +42,8 @@ public static class ListRowRange
         Push(list);
         while (next.TryPop(out var view))
         {
-            if (numberOf(view) is { } number) shown.Add(number);
+            if (isRow(view)) yield return view;
             else Push(view);
         }
-        var (from, to) = (shown.IndexOf(anchor), shown.IndexOf(clicked));
-        if (from < 0 || to < 0) return [clicked];
-        return shown.GetRange(Math.Min(from, to), Math.Abs(from - to) + 1);
     }
 }
