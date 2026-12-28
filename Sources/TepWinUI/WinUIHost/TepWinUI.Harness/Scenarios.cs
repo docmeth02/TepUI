@@ -4806,6 +4806,59 @@ public static class Scenarios
         await Task.Delay(2500);
         ctx.Expect(left.SelectedIndex == 1, "scenes.window-tabs: a closed window's strip should be left alone");
         await CheckRoomBesideTabsAsync(ctx);
+        await CheckSelectedTabInSightAsync(ctx);
+    }
+
+    /// <summary>With more tabs than fit, the selected one stays in sight when the window gets narrower.</summary>
+    private static async Task CheckSelectedTabInSightAsync(HarnessContext ctx)
+    {
+        var store = new TepWinUIStore();
+        var window = new TepWinUIWindow("Narrower", store, new SentMessages());
+        void Resize(int width)
+        {
+            var scale = ctx.Root.XamlRoot.RasterizationScale;
+            window.AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(width * scale), (int)(500 * scale)));
+        }
+        void Show(string op, IEnumerable<int> numbers, string after = "")
+        {
+            var tabs = string.Join(",", numbers.Select(i => $$"""{ "key": "t{{i}}", "title": "Document {{i}}", "isClosable": true }"""));
+            store.ApplyMutationBatchJson($$"""
+                { "abiVersion": 1, "mutations": [
+                    { "op": "{{op}}", "handle": 1, "widget": { "kind": "group", "windowTabs": { "canAdd": true, "canMove": false, "selected": "t8", "tabs": [ {{tabs}} ] } } }{{after}}] }
+                """);
+        }
+        Resize(1000);
+        Show("create", Enumerable.Range(1, 8), """, { "op": "setRoot", "handle": 1 }""");
+        window.Activate();
+        await Task.Delay(900);
+        DependencyObject top = window.Content;
+        while (VisualTreeHelper.GetParent(top) is { } above) top = above;
+        var strip = VisualTreeDump.Walk(top).OfType<TabView>().First();
+        var scroller = VisualTreeDump.Walk(strip).OfType<ScrollViewer>().First(s => s.Name == "ScrollViewer");
+        var add = VisualTreeDump.Walk(strip).OfType<Button>().First(b => b.Name == "AddButton");
+        add.Focus(FocusState.Programmatic);
+        string? Sight()
+        {
+            var tab = (TabViewItem)strip.SelectedItem;
+            var left = tab.TransformToVisual(scroller).TransformPoint(new Windows.Foundation.Point(0, 0)).X;
+            return left >= -1 && left + tab.ActualWidth <= scroller.ActualWidth + 1 ? null : $"{left:F0} to {left + tab.ActualWidth:F0} of {scroller.ActualWidth:F0}, scrolled by {scroller.HorizontalOffset:F0}";
+        }
+        foreach (var width in new[] { 850, 700, 560, 1000, 600 })
+        {
+            Resize(width);
+            await Task.Delay(500);
+            ctx.Expect(Sight() is null, $"scenes.window-tabs: the selected tab should be in sight, {width} wide: {Sight()}");
+        }
+        ctx.Expect(ReferenceEquals(Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(strip.XamlRoot), add), "scenes.window-tabs: the focus should stay where it was");
+
+        // Scrolled away by the person, another tab closed: no jump.
+        scroller.ChangeView(0, null, null, true);
+        await Task.Delay(300);
+        ctx.Expect(Sight() is not null, "scenes.window-tabs: the selected tab should be scrolled away now");
+        Show("update", new[] { 1, 3, 4, 5, 6, 7, 8 });
+        await Task.Delay(500);
+        ctx.Expect(scroller.HorizontalOffset < 1, $"scenes.window-tabs: closing another tab should leave the strip where it was, not scroll it by {scroller.HorizontalOffset:F0}");
+        window.Close();
     }
 
     /// <summary>The strip's arrow and + stay clear of the window's own buttons, however many tabs there are and whatever width it has.</summary>

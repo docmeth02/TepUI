@@ -25,6 +25,8 @@ public sealed partial class TepWinUIWindow
     private Action? _addTab;
     private bool _isUpdatingTabs;
     private bool _isTabCheckQueued;
+    private bool _isSelectedTabQueued;
+    private double _stripWidth;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _wishTimer;
 
     internal void ShowTabs(TepWinUIWindowTabs? tabs, Action<string> wish, Action add)
@@ -61,6 +63,7 @@ public sealed partial class TepWinUIWindow
         tabs.TabCloseRequested += (_, e) => Wish("close", e.Tab);
         tabs.SelectionChanged += (_, _) => QueueTabCheck();
         tabs.TabItemsChanged += (_, _) => QueueTabCheck();
+        tabs.SizeChanged += (_, _) => QueueSelectedTab();
         // The strip keeps as much room for its footer as the footer had when it was last measured. With more tabs than fit from
         // the start that's none, and the window's own buttons lie over the strip's arrow and +. So the tabs come after it.
         tabs.Loaded += (_, _) =>
@@ -152,6 +155,23 @@ public sealed partial class TepWinUIWindow
         strip.UpdateLayout();
         strip.Margin = new Thickness(0);
         strip.UpdateLayout();
+    }
+
+    /// <summary>
+    /// Keeps the selected tab in sight in a narrower window. WinUI does it only while the tabs change their width, so no
+    /// longer once all have the smallest one. <see cref="ShareOutWidth"/> ends with the width it began with.
+    /// </summary>
+    private void QueueSelectedTab()
+    {
+        if (_isSelectedTabQueued) return;
+        _isSelectedTabQueued = true;
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            _isSelectedTabQueued = false;
+            if (_tabs is not { } strip || strip.ActualWidth == _stripWidth) return;
+            _stripWidth = strip.ActualWidth;
+            (strip.SelectedItem as TabViewItem)?.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+        });
     }
 
     /// <summary>
