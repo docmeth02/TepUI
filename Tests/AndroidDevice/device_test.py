@@ -554,6 +554,14 @@ def screens_of_the_first_half():
     show("rowMenus", "chosen none")
     tap("pick Ben")
     expect("a row with a menu is selected by a tap", "chosen Ben")
+    if is_emulator():
+        # It has a keyboard.
+        shell("input keyevent KEYCODE_FORWARD_DEL")
+        expect("a key after a tap on a row reaches the list", "did delete Ben")
+        shell("input keyevent KEYCODE_DPAD_UP")
+        expect("the selection follows the arrow keys", "chosen Ada")
+        tap("pick Ben")
+        expect("and a tap", "chosen Ben")
     touch(find("pick Ada"), hold=900)
     tap("Remove")
     expect("a selection menu is about the row it was opened on", "did remove Ada")

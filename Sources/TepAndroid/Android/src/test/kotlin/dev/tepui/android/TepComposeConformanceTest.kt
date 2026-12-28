@@ -4341,6 +4341,26 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    @Config(sdk = [34], qualifiers = "w411dp-h800dp-mdpi-keysexposed-qwerty")
+    fun theSelectionOfAListFollowsTheArrowKeys() {
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "list", "accessibilityIdentifier": "list" } }""",
+            *(0..2).map { """{ "op": "create", "handle": ${10 + it}, "widget": { "kind": "text", "text": "Row $it", "listRowIndex": $it, "listRowIsSelected": false } }""" }.toTypedArray(),
+            """{ "op": "create", "handle": 20, "widget": { "kind": "text", "text": "No row of the selection" } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [10, 20, 11, 12] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun keys(act: androidx.compose.ui.test.KeyInjectionScope.() -> Unit) = composeRule.onNodeWithTag("list").performKeyInput(act)
+        composeRule.onNodeWithText("Row 0").performClick()
+        keys { pressKey(Key.DirectionDown) }
+        assertEquals(listOf(0, -1, 1), bridge.selectionChanges.map { it.second })
+        keys { keyDown(Key.ShiftLeft); pressKey(Key.DirectionDown); keyUp(Key.ShiftLeft) }
+        assertEquals(listOf(0, -1, 1, 2), bridge.selectionChanges.map { it.second })
+        keys { keyDown(Key.CtrlLeft); pressKey(Key.DirectionUp); keyUp(Key.CtrlLeft); pressKey(Key.Spacebar) }
+        assertEquals(listOf(0, -1, 1, 2, 1), bridge.selectionChanges.map { it.second })
+    }
+
+    @Test
     fun aRowCanBeSwipedToBothSides() {
         val (_, bridge) = show(
             """{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "width": 300, "height": 500 } }""",

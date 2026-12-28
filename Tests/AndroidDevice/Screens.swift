@@ -546,6 +546,7 @@ private struct RowMenusScreen: View {
                 .contextMenu(forSelectionType: String.self) { items in
                     Button("Remove") { action = "remove \(items.joined())" }
                 }
+                .onDeleteCommand { action = "delete \(selection ?? "none")" }
             List(["Cy", "Di"], id: \.self, selection: $selection) { Text(verbatim: "open \($0)") }
                 .contextMenu(forSelectionType: String.self) { _ in
                     Button("Rename") {}

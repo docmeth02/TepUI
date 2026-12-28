@@ -139,6 +139,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
@@ -304,6 +305,24 @@ private val LocalTepTextStyle = compositionLocalOf<TextStyle?> { null }
 private val LocalTepFormRow = compositionLocalOf<Long?> { null }
 /** The list that a row is in, which is told when the row is selected. */
 private val LocalTepList = compositionLocalOf { 0L }
+
+/** The selection of a list follows the focus, which Compose moves from row to row, while an arrow key is down. */
+private class TepListKeys {
+    var arrow: KeyEvent? = null
+
+    fun note(event: KeyEvent): Boolean {
+        arrow = event.takeIf { it.type == KeyEventType.KeyDown && !it.isCtrlPressed && (it.key == Key.DirectionDown || it.key == Key.DirectionUp) }
+        return false
+    }
+}
+
+private val LocalTepListKeys = compositionLocalOf<TepListKeys?> { null }
+
+/** Whether there are real keys. */
+@Composable
+private fun tepHasKeyboard(): Boolean = LocalConfiguration.current.run {
+    keyboard != Configuration.KEYBOARD_NOKEYS && hardKeyboardHidden != Configuration.HARDKEYBOARDHIDDEN_YES
+}
 /** The color of the cards of a list. */
 private val LocalTepListColor = compositionLocalOf<Color?> { null }
 /** The least height of a list's rows, if the app set one. */
@@ -1902,9 +1921,7 @@ internal fun TepRenderNode(
                 val parts = partitionCommandMenuHostChildren(node.children, store)
                 TepSizedBox(modifier = baseModifier.fillMaxSize()) {
                     // As on an iPad, for those who work with a keyboard. Shortcuts act without the bar too.
-                    val hasKeyboard = LocalConfiguration.current.run {
-                        keyboard != Configuration.KEYBOARD_NOKEYS && hardKeyboardHidden != Configuration.HARDKEYBOARDHIDDEN_YES
-                    }
+                    val hasKeyboard = tepHasKeyboard()
                     val showMenuBar = hasKeyboard && store.menuBarHiders.isEmpty() && parts.menus.isNotEmpty() && maxWidth >= 600.dp && maxHeight >= 500.dp
                     Column(modifier = Modifier.fillMaxSize()) {
                         if (showMenuBar) {
@@ -2517,8 +2534,10 @@ internal fun TepRenderNode(
                 store.nodes[child]?.takeIf { it.kind == "section" }?.listIndex?.label?.takeIf { it.isNotEmpty() }?.let { it to place }
             }
             val listColor = if (node.hidesScrollBackground) Color.Transparent else colorScheme.surfaceContainerLow
+            val listKeys = remember { TepListKeys() }
             val listContent: @Composable (Modifier) -> Unit = { listMod ->
                 CompositionLocalProvider(
+                    LocalTepListKeys provides listKeys,
                     LocalTepScrollViewport provides viewport,
                     LocalTepInList provides true,
                     LocalTepInHorizontalRow provides false,
@@ -2531,7 +2550,7 @@ internal fun TepRenderNode(
                     LocalTepInVerticalScroll provides true,
                 ) {
                 val border = if (node.listStyle == "bordered") Modifier.border(1.dp, colorScheme.outlineVariant) else Modifier
-                Box(modifier = listMod.fillMaxWidth().then(border)) {
+                Box(modifier = listMod.fillMaxWidth().then(border).onPreviewKeyEvent(listKeys::note)) {
                     val spacing = node.listSectionSpacing?.dp?.takeIf { hasSections } ?: node.listRowSpacing?.dp?.takeIf { !hasSections }
                         ?: if (!isInsetCard) 4.dp else if (hasSections) 16.dp else 0.dp
                     val rowHeights = remember { mutableStateMapOf<Long, Int>() }
@@ -7656,12 +7675,30 @@ private fun TepListRowBody(
     val insets = rowNode?.listRowInsets?.let {
         PaddingValues(it.leading.coerceAtLeast(0f).dp, it.top.coerceAtLeast(0f).dp, it.trailing.coerceAtLeast(0f).dp, it.bottom.coerceAtLeast(0f).dp)
     }
+    val keys = LocalTepListKeys.current
+    val focus = remember { FocusRequester() }
+    val takesFocus = rowIndex != null && tepHasKeyboard()
+    val focuses = if (!takesFocus) Modifier else Modifier
+        // By itself a row takes no focus from a finger, and the keys after that would go nowhere.
+        .focusProperties { canFocus = !rowNode!!.isDisabled }
+        .focusRequester(focus)
+        .onFocusChanged {
+            val arrow = keys?.arrow
+            if (!it.isFocused || arrow == null) return@onFocusChanged
+            keys.arrow = null
+            if (!arrow.isShiftPressed) bridge.onSelectionChanged(list, -1) // Only a selection of several rows hears this.
+            if (!arrow.isShiftPressed || !isSelectedRow) bridge.onSelectionChanged(list, rowIndex!!)
+        }
+    fun tapped(act: () -> Unit) {
+        if (takesFocus) focus.requestFocus()
+        act()
+    }
     val selects = if (opensOnTap) {
-        Modifier.selectable(selected = isSelectedRow, enabled = !rowNode.isDisabled) { bridge.onClick(handle) }
+        focuses.selectable(selected = isSelectedRow, enabled = !rowNode.isDisabled) { tapped { bridge.onClick(handle) } }
     } else if (rowIndex == null) {
         Modifier
     } else {
-        Modifier.selectable(selected = isSelectedRow, enabled = !rowNode.isDisabled) { bridge.onSelectionChanged(list, rowIndex) }
+        focuses.selectable(selected = isSelectedRow, enabled = !rowNode.isDisabled) { tapped { bridge.onSelectionChanged(list, rowIndex) } }
     }
     if (childNode?.kind == "navigationLink") {
         val rowBg = if (childNode.isSelected) {
