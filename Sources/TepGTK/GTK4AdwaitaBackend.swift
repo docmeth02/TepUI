@@ -1739,7 +1739,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     tepui_widget_set_expand(childPtr, 1, 1)
                     tepui_widget_set_align(childPtr, 0, 0)
                 }
-                if !isCustomLayoutZStack { stackPlaces[childHandle] = (defaultH, defaultV) }
+                stackPlaces[childHandle] = (defaultH, defaultV)
                 hCodes.append((childFrame?.maxWidth == .infinity || fillContainerH || childExpandsH) ? 0 : defaultH)
                 vCodes.append((childFrame?.maxHeight == .infinity || fillContainerV || childExpandsV) ? 0 : defaultV)
             }

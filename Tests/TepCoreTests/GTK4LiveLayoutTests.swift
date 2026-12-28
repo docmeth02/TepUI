@@ -607,6 +607,34 @@ extension GTK4LiveBackendTests {
         }
     }
 
+    @Test("A view centered on a point stays there as it grows")
+    func livePlacedViewGrows() async throws {
+        final class Size: TepCore.ObservableObject { @TepCore.Published var isLarge = false }
+        struct Placed: View {
+            @TepCore.ObservedObject var size: Size
+            var body: some View { Color.green.frame(width: size.isLarge ? 80 : 20, height: size.isLarge ? 40 : 10) }
+        }
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let size = Size()
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(ZStack { Placed(size: size).position(x: 60, y: 100) }.frame(width: 300, height: 160))
+        await backend.withLiveTestWindow(width: 300, height: 160) {
+            @MainActor func place() async -> CGRect {
+                for _ in 0..<12 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+                return backend.liveWidgets.first { $0.value.kind == .color }.map { backend.livePlace(of: $0.key) } ?? .null
+            }
+            let small = await place()
+            size.isLarge = true
+            let large = await place()
+            #expect(small == CGRect(x: 50, y: 95, width: 20, height: 10) && large == CGRect(x: 20, y: 80, width: 80, height: 40), "\(small), \(large)")
+        }
+    }
+
     @Test("A font of a fixed size stays when the text gets larger")
     func liveFixedFonts() async throws {
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
