@@ -284,7 +284,7 @@ struct ControlFormsTests {
             ShareLink(item: "b")
         })
         let names = backend.widgets.values.compactMap { $0.descriptor.properties.title ?? $0.descriptor.properties.text }
-        #expect(Set(names) == ["Export", "PDF", "Share"] && names.count == 3)
+        #expect(Set(names).subtracting([""]) == ["Export", "PDF", "Share", "Copy", "Email"], "\(names)")
     }
 
     @Test("Several items are shared, after the message")
@@ -299,6 +299,26 @@ struct ControlFormsTests {
         backend.tap(try #require(backend.findFirst(kind: .button)).handle)
         reconciler.flushIfNeeded()
         #expect(handler.shared == ["look", "a", "b"])
+    }
+
+    @Test("Without a share sheet, a ShareLink offers to copy and to send an email")
+    func shareWithoutSheet() throws {
+        final class Board: TepClipboard {
+            var text: String?
+            func setString(_ value: String) { text = value }
+            func getString() -> String? { text }
+        }
+        final class Opened { var urls: [URL] = [] }
+        let board = Board(), opened = Opened()
+        let (backend, reconciler) = mounted(
+            ShareLink("Send", items: ["a b", "c&d"]).environment(\.clipboard, board)
+                .environment(\.openURL, OpenURLAction { opened.urls.append($0); return .handled }))
+        for title in ["Copy", "Email"] {
+            backend.tap(try #require(backend.widgets.first { $0.value.descriptor.properties.title == title }?.key))
+            reconciler.flushIfNeeded()
+        }
+        #expect(board.text == "a b\nc&d")
+        #expect(opened.urls.map(\.absoluteString) == ["mailto:?body=a%20b%0Ac%26d"])
     }
 
     @Test("Values with a format, and labels of the asset catalog's images")

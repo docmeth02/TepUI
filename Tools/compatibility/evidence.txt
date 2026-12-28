@@ -477,10 +477,9 @@ android works device: fileExporter saves through the system's dialog
 android works device: fileImporter reads what the person chose
 android works test: filesAreOpenedSavedAndWrittenBack
 [ShareLink]
-shared shown PasteButton, TepClipboard, Gauge, ShareLink
+shared works Without a share sheet, a ShareLink offers to copy and to send an email
 android works device: ShareLink opens the share sheet
-gap gtk does nothing (strata-as2)
-gap winui does nothing (strata-as2)
+gap winui a menu with Copy and Email, not the system's share sheet (strata-as2)
 [@Environment(\.dismiss)]
 shared works Sheet presentation mounts modal content and wires
 gtk works present.sheet.dismiss
