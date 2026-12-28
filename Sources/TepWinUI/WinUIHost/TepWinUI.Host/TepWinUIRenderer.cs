@@ -1737,7 +1737,8 @@ public sealed partial class TepWinUIRenderer
                         var wireKey = MapVirtualKeyToWireName(e.Key);
                         if (wireKey is not null)
                         {
-                            _events.SendKeyPress(handle, wireKey, CurrentKeyModifierMask());
+                            _events.SendKeyPress(handle, wireKey, CurrentKeyModifierMask(), e.KeyStatus.WasKeyDown);
+                            e.Handled = _store.KeyWasHandled;
                         }
                     };
                     return keyHost;

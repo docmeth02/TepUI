@@ -312,6 +312,9 @@ public sealed class TepWinUIStore
     /// its first mutation, cleared after BatchApplied.
     public string? BatchAnimationName { get; private set; }
 
+    /// <summary>Whether the view answered the last key press with .handled.</summary>
+    public bool KeyWasHandled { get; internal set; }
+
     /// <summary>Raised before a batch's first mutation (BatchAnimationName is already set).</summary>
     public event Action? BatchStarting;
 
@@ -328,6 +331,7 @@ public sealed class TepWinUIStore
         {
             return;
         }
+        if (doc.RootElement.TryGetProperty("keyWasHandled", out var handled) && handled.ValueKind == JsonValueKind.True) KeyWasHandled = true;
         // Most state changes that touch no widget still send a batch. Nothing in the tree changed,
         // so the renderer's pass over all of it has nothing to do.
         if (mutations.GetArrayLength() == 0) return;

@@ -1791,6 +1791,45 @@ public func tepui_demo_create_winui_timers_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepTimersDemoView() } } ?? 0
 }
 
+/// Which view gets a key: the innermost first, and the ones around it only if it doesn't handle it.
+private struct TepKeysDemoView: View {
+    @State private var inner = 0
+    @State private var outer = 0
+    @State private var cancelled = 0
+    @State private var arrows = 0
+    @State private var isInnerOn = true
+    @State private var isOuterOn = true
+    @State private var showsSheet = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(verbatim: "Keys: inner \(inner), outer \(outer), cancelled \(cancelled), arrows \(arrows)")
+            VStack { Button("Within") {} }
+                .onExitCommand(perform: isInnerOn ? { inner += 1 } : nil)
+            Button("Inner off") { isInnerOn = false }
+            Button("Outer off") { isOuterOn = false }
+            Button("Give up") { cancelled += 1 }.keyboardShortcut(.cancelAction)
+            Button("Open sheet") { showsSheet = true }
+        }
+        .onExitCommand(perform: isOuterOn ? { outer += 1 } : nil)
+        .sheet(isPresented: $showsSheet) {
+            ScrollView {
+                VStack {
+                    Button("Marks") {}
+                        .onKeyPress(.downArrow) { arrows += 1; return .handled }
+                    Color.gray.frame(width: 200, height: 2000)
+                }
+            }
+            .frame(width: 300, height: 300)
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_keys_session")
+public func tepui_demo_create_winui_keys_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepKeysDemoView() } } ?? 0
+}
+
 /// `.preferredColorScheme`: a cover and a window with a scheme of their own.
 private struct TepOwnSchemeDemoView: View {
     @State var ofWindow: ColorScheme?

@@ -166,6 +166,9 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_timers_session();
 
     [DllImport("TepApp")]
+    private static extern ulong tepui_demo_create_winui_keys_session();
+
+    [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_ownscheme_session();
 
     [DllImport("TepApp")]
@@ -296,6 +299,7 @@ public static class Scenarios
         ["suggestionkeys"] = new Scenario("suggestionkeys", tepui_demo_create_winui_textsuggestions_session, CheckSuggestionKeysAsync),
         ["searchsuggestions"] = new Scenario("searchsuggestions", tepui_demo_create_winui_searchsuggestions_session, CheckSearchSuggestionsAsync),
         ["timers"] = new Scenario("timers", tepui_demo_create_winui_timers_session, CheckTimersAsync),
+        ["keys"] = new Scenario("keys", tepui_demo_create_winui_keys_session, CheckKeysAsync),
         ["ownscheme"] = new Scenario("ownscheme", tepui_demo_create_winui_ownscheme_session, CheckOwnSchemeAsync),
         ["ownschemestart"] = new Scenario("ownschemestart", tepui_demo_create_winui_ownschemestart_session, CheckOwnSchemeAtStartAsync),
         ["undokeys"] = new Scenario("undokeys", tepui_demo_create_winui_undo_session, CheckUndoKeysAsync),
@@ -4984,6 +4988,38 @@ public static class Scenarios
     }
 
     /// <summary>commands.undo-keys: Ctrl+Z and Ctrl+Shift+Z undo and redo the typing in a focused text field, and are the menu's anywhere else.</summary>
+    /// <summary>TepKeysDemoView: a key goes to the innermost view first, and no further once it is handled.</summary>
+    private static async Task CheckKeysAsync(HarnessContext ctx)
+    {
+        Button? Named(string text) => ctx.AllIncludingPopups().OfType<Button>().FirstOrDefault(b => VisualTreeDump.TextOf(b)?.Contains(text) == true);
+        async Task PressAsync(string focused, Windows.System.VirtualKey key, string expected, string why, int repeats = 0)
+        {
+            ctx.Expect(Named(focused)?.Focus(FocusState.Keyboard) == true, $"stateflow.keys: '{focused}' should take the focus");
+            await Task.Delay(200);
+            await ctx.PressKeyAsync(key, repeats: repeats);
+            await Task.Delay(200);
+            var shown = ctx.Find<TextBlock>(t => t.Text.StartsWith("Keys: ", StringComparison.Ordinal))?.Text;
+            ctx.Expect(shown == "Keys: " + expected, $"stateflow.keys: {why} ('{shown}', not '{expected}')");
+        }
+        const Windows.System.VirtualKey escape = Windows.System.VirtualKey.Escape;
+        await PressAsync("Within", escape, "inner 1, outer 0, cancelled 0, arrows 0", "Escape should reach the inner view only");
+        await PressAsync("Within", escape, "inner 2, outer 0, cancelled 0, arrows 0", "a held Escape should count once", repeats: 3);
+        await PressAsync("Inner off", escape, "inner 2, outer 1, cancelled 0, arrows 0", "Escape beside the inner view should reach the outer one");
+        await ctx.InvokeButtonAsync("Inner off");
+        await PressAsync("Within", escape, "inner 2, outer 2, cancelled 0, arrows 0", "Escape should go past an inner view without an action");
+        await ctx.InvokeButtonAsync("Outer off");
+        await PressAsync("Within", escape, "inner 2, outer 2, cancelled 1, arrows 0", "Escape that no view handles should reach the shortcut");
+
+        await ctx.InvokeButtonAsync("Open sheet");
+        await Task.Delay(500);
+        ScrollViewer? Around() { DependencyObject? at = Named("Marks"); while (at is not null and not ScrollViewer) at = VisualTreeHelper.GetParent(at); return at as ScrollViewer; }
+        await PressAsync("Marks", Windows.System.VirtualKey.Down, "inner 2, outer 2, cancelled 1, arrows 3", "a held arrow should arrive each time", repeats: 2);
+        ctx.Expect(Around() is { VerticalOffset: 0, ScrollableHeight: > 0 }, $"stateflow.keys: a handled arrow should not scroll the page ({Around()?.VerticalOffset} of {Around()?.ScrollableHeight})");
+        await PressAsync("Marks", escape, "inner 2, outer 2, cancelled 1, arrows 3", "Escape in a sheet should not reach what is behind it");
+        await Task.Delay(500);
+        ctx.Expect(Around() is null, "stateflow.keys: an Escape that is not handled should close the sheet");
+    }
+
     private static async Task CheckUndoKeysAsync(HarnessContext ctx)
     {
         var field = ctx.Find<TextBox>(_ => true);
