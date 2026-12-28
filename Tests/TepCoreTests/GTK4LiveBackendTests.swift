@@ -3268,6 +3268,205 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("GTK4: a click on a button of an alert runs its action, and Escape only closes it")
+    func alertClicks() async throws {
+        final class Model: ObservableObject { @Published var question: String?; var answers: [String] = [] }
+        struct Screen: View {
+            @ObservedObject var model: Model
+            var body: some View {
+                Text("Page").alert("Sure?", isPresented: Binding(get: { model.question != nil }, set: { if !$0 { model.question = nil } }), presenting: model.question) { question in
+                    Button("Remove", role: .destructive) { model.answers.append("removed \(question)") }
+                    Button("Keep", role: .cancel) { model.answers.append("kept \(question)") }
+                } message: { Text($0) }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let model = Model()
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(Screen(model: model))
+        func alert(in node: ViewNode?) -> WidgetHandle? {
+            guard let node else { return nil }
+            if node.lastDescriptor?.kind == .alert { return node.widgetHandle }
+            return node.children.lazy.compactMap { alert(in: $0) }.first
+        }
+        await backend.withLiveTestWindow(width: 500, height: 400) {
+            @MainActor func settle(until isDone: () -> Bool) async {
+                for _ in 0..<200 where !isDone() {
+                    reconciler.flushIfNeeded()
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    try? await Task.sleep(for: .milliseconds(10))
+                }
+            }
+            for (index, label) in ["Remove", "Keep", "Remove"].enumerated() {
+                model.question = "\(index)"
+                await settle { alert(in: reconciler.rootNode).map(backend.livePresentationIsDialogOpen(for:)) == true }
+                #expect(alert(in: reconciler.rootNode).map { backend.clickLiveAlertButton(label, in: $0) } == true)
+                await settle { model.answers.count > index && model.question == nil }
+                #expect(model.question == nil)
+            }
+            #expect(model.answers == ["removed 0", "kept 1", "removed 2"])
+        }
+    }
+
+    @Test("GTK4: the focus goes from one field to the other without a time between")
+    func focusMovesAtOnce() async throws {
+        final class Seen { var fields: [String?] = [] }
+        struct Fields: View {
+            let seen: Seen
+            @State private var text = ""
+            @FocusState private var field: String?
+            var body: some View {
+                VStack {
+                    TextField("a", text: $text).focused($field, equals: "a")
+                    TextField("b", text: $text).focused($field, equals: "b")
+                }
+                .onChange(of: field) { seen.fields.append(field) }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let seen = Seen()
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(Fields(seen: seen))
+        func fields(in node: ViewNode?) -> [WidgetHandle] {
+            guard let node else { return [] }
+            if node.lastDescriptor?.kind == .textField { return node.widgetHandle.map { [$0] } ?? [] }
+            return node.children.flatMap { fields(in: $0) }
+        }
+        let both = fields(in: reconciler.rootNode)
+        try #require(both.count == 2)
+        await backend.withLiveTestWindow(width: 500, height: 400) {
+            @MainActor func settle() async {
+                for _ in 0..<10 {
+                    reconciler.flushIfNeeded()
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    try? await Task.sleep(for: .milliseconds(10))
+                }
+            }
+            await settle()
+            for index in [0, 1, 0] {
+                backend.focusLiveText(both[index], at: 0)
+                await settle()
+                #expect(backend.liveFocusedPosition(in: both[index]) != nil)
+            }
+            #expect(seen.fields == ["a", "b", "a"])
+        }
+    }
+
+    @Test("GTK4: what is narrower than a horizontal scroll view starts at its leading edge")
+    func narrowScrollContent() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(ScrollView(.horizontal) { HStack { Text("a"); Text("b") } })
+        func label(in node: ViewNode?) -> WidgetHandle? {
+            guard let node else { return nil }
+            if node.lastDescriptor?.properties.text == "a" { return node.widgetHandle }
+            return node.children.lazy.compactMap { label(in: $0) }.first
+        }
+        let first = try #require(label(in: reconciler.rootNode))
+        await backend.withLiveTestWindow(width: 500, height: 400) {
+            for _ in 0..<10 {
+                reconciler.flushIfNeeded()
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+            #expect(backend.livePlace(of: first).minX < 40)
+        }
+    }
+
+    @Test("GTK4: a list with a border shows which row is selected")
+    func borderedSelection() async throws {
+        struct Rows: View {
+            @State private var items = ["a", "b"]
+            @State private var selection: String?
+            var body: some View {
+                List(selection: $selection) {
+                    ForEach(items, id: \.self) { Text($0) }.onMove { _, _ in }
+                }
+                .listStyle(.bordered)
+                .onAppear { selection = "a" }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(Rows())
+        func list(in node: ViewNode?) -> WidgetHandle? {
+            guard let node else { return nil }
+            if node.lastDescriptor?.kind == .list { return node.widgetHandle }
+            return node.children.lazy.compactMap { list(in: $0) }.first
+        }
+        let rows = try #require(list(in: reconciler.rootNode))
+        await backend.withLiveTestWindow(width: 500, height: 400) {
+            for _ in 0..<10 {
+                reconciler.flushIfNeeded()
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+            #expect(backend.liveSelectedRow(of: rows) == 0)
+        }
+    }
+
+    @Test("GTK4: a form may be replaced because one of its fields loses the focus")
+    func focusLeavesReplacedForm() async throws {
+        final class Model: ObservableObject { @Published var id = 0; @Published var text = "abc" }
+        struct Fields: View {
+            @ObservedObject var model: Model
+            @FocusState private var isFocused: Bool
+            var body: some View {
+                // The window of the test keeps the outer view.
+                VStack {
+                    VStack {
+                        TextField("Name", text: $model.text)
+                            .focused($isFocused)
+                            .onHover { _ in }
+                            .onKeyPress { _ in .ignored }
+                            .onTapGesture {}
+                            .onChange(of: isFocused) { if !isFocused { model.id += 1 } }
+                        TextField("Other", text: $model.text)
+                    }
+                    .id(model.id)
+                }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let model = Model()
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(Fields(model: model))
+        func fields(in node: ViewNode?) -> [WidgetHandle] {
+            guard let node else { return [] }
+            if node.lastDescriptor?.kind == .textField { return node.widgetHandle.map { [$0] } ?? [] }
+            return node.children.flatMap { fields(in: $0) }
+        }
+        await backend.withLiveTestWindow(width: 500, height: 400) {
+            @MainActor func settle() async {
+                for _ in 0..<5 {
+                    reconciler.flushIfNeeded()
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    try? await Task.sleep(for: .milliseconds(10))
+                }
+            }
+            await settle()
+            for round in 1...20 {
+                let current = fields(in: reconciler.rootNode)
+                guard current.count == 2 else { Issue.record("no fields in round \(round)"); return }
+                backend.focusLiveText(current[0], at: 1)
+                await settle()
+                backend.focusLiveText(current[1], at: 1)
+                await settle()
+                #expect(model.id == round)
+            }
+        }
+    }
+
     @Test("GTK4: rows that are added, removed and moved end up in order", arguments: 0..<5)
     func childrenStayInOrder(container: Int) throws {
         final class Model: ObservableObject { @Published var items = [1, 2, 3] }

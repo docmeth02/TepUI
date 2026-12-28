@@ -1283,6 +1283,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var presentedDialogs: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var presentedDialogClosedSignals: [WidgetHandle: gulong] = [:]
     private var presentedAlertResponseSignals: [WidgetHandle: gulong] = [:]
+    /// What to tell the views once the focus or the pointer has arrived.
+    private var crossings: [@MainActor (GTK4AdwaitaBackend) -> Void] = []
+    /// Updates that wait until all views know about the focus or the pointer.
+    private var heldFlushes: [@MainActor () -> Void]?
+    /// Alerts that are closed and may still tell which button was clicked.
+    private var closedAlerts: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var presentedAlertButtonMap: [WidgetHandle: [String: WidgetHandle]] = [:]
     private var presentedAlertOrderedLabels: [WidgetHandle: [(id: String, label: String)]] = [:]
     private var presentedPopovers: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
@@ -3024,7 +3030,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
                 MainActor.assumeIsolated {
                     box.backend?.withEventLocation(in: box.handle) {
-                        box.backend?.handleNativeHoverChange(box.handle, isHovering: hovering != 0)
+                        box.backend?.handleNativeHoverChange(box.handle, isHovering: hovering != 0, isMove: hovering == 2)
                     }
                 }
             }, rawCtx)
@@ -3514,6 +3520,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     public func scheduleFlush(_ callback: @escaping @MainActor () -> Void) {
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        if heldFlushes != nil {
+            heldFlushes?.append(callback)
+            return
+        }
+        #endif
         let prev = activeBatchAnimationName
         activeBatchAnimationName = TepAnimationContext.shared.takePendingBatchAnimation()?.name
         #if os(Linux) && canImport(CGTK4Adwaita)
@@ -4698,12 +4710,52 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if appliedFocus[handle] != nil { appliedFocus[handle] = isFocused }
         #endif
         guard !isApplyingProperties else { return }
-        focusHandlers[handle]?(isFocused)
+        afterCrossing(of: handle) { $0.focusHandlers[handle]?(isFocused) }
     }
 
-    private func handleNativeHoverChange(_ handle: WidgetHandle, isHovering: Bool) {
+    /// GTK takes the focus and the pointer from one view to the other in steps, and nothing may come, go or move until
+    /// it has arrived. So the views are told afterwards, but before the next event.
+    private func afterCrossing(of handle: WidgetHandle, _ tell: @escaping @MainActor (GTK4AdwaitaBackend) -> Void) {
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        guard let context = callbackContexts[handle] else { return tell(self) }
+        crossings.append(tell)
+        guard crossings.count == 1 else { return }
+        _ = tepui_schedule_before_events({ raw in
+            guard let raw else { return }
+            let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeRetainedValue()
+            MainActor.assumeIsolated {
+                guard let backend = box.backend else { return }
+                let crossings = backend.crossings
+                backend.crossings = []
+                // One field loses the focus and another gets it: that is one change, and no view sees the time between.
+                backend.heldFlushes = []
+                for tell in crossings { tell(backend) }
+                let flushes = backend.heldFlushes ?? []
+                backend.heldFlushes = nil
+                for flush in flushes { backend.scheduleFlush(flush) }
+            }
+        }, Unmanaged.passRetained(context).toOpaque())
+        #else
+        tell(self)
+        #endif
+    }
+
+    private func handleNativeHoverChange(_ handle: WidgetHandle, isHovering: Bool, isMove: Bool) {
         guard !isApplyingProperties else { return }
+        if isMove {
+            hoverHandlers[handle]?(isHovering)
+            return
+        }
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        let location = eventLocation
+        afterCrossing(of: handle) {
+            $0.eventLocation = location
+            defer { $0.eventLocation = nil }
+            $0.hoverHandlers[handle]?(isHovering)
+        }
+        #else
         hoverHandlers[handle]?(isHovering)
+        #endif
     }
 
     private func handleNativeLongPress(_ handle: WidgetHandle) {
@@ -5356,7 +5408,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
                 MainActor.assumeIsolated {
                     box.backend?.withEventLocation(in: box.handle) {
-                        box.backend?.handleNativeHoverChange(box.handle, isHovering: hovering != 0)
+                        box.backend?.handleNativeHoverChange(box.handle, isHovering: hovering != 0, isMove: hovering == 2)
                     }
                 }
             },
