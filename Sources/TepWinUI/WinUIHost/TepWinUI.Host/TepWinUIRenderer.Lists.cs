@@ -472,6 +472,7 @@ public sealed partial class TepWinUIRenderer
             {
                 selectable!.List = list;
                 selectable.Chosen = (toggles, extends) => ChooseListRow(childHandle, list, toggles, extends);
+                selectable.Opened = child is { Kind: "contextMenu", GestureKind: "tap" } ? () => _events.SendClick(childHandle) : null;
                 selectable.AllChosen = () => ChooseAllListRows(list);
                 selectable.WentOn = (down, focusOnly, extends) => GoToNextListRow(childHandle, list, down, focusOnly, extends);
                 selectable.Show(child.ListRowIsSelected, !child.IsDisabled);

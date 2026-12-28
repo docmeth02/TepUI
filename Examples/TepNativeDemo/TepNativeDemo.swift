@@ -4720,6 +4720,11 @@ private struct TepListKeysDemoView: View {
             List(selection: $one) {
                 ForEach(1...3, id: \.self) { Text("Single \($0)") }
             }
+            .contextMenu(forSelectionType: Int.self) { _ in
+                Button("Open") {}
+            } primaryAction: { rows in
+                opened = 100 + (rows.first ?? 0)
+            }
             .frame(height: 120)
             Text(verbatim: "Many \(many.sorted().map(String.init).joined(separator: " ")), one \(one ?? 0), opened \(opened)")
         }
