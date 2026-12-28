@@ -15,6 +15,11 @@ struct SemanticSymbolTests {
         }
     }
 
+    @Test func knowsWhichSymbolsHaveAnIcon() {
+        #expect(SemanticSymbol.table.keys.allSatisfy(SemanticSymbol.isKnown))
+        #expect(SemanticSymbol.isKnown("questionmark.circle.fill") && !SemanticSymbol.isKnown("no.such.symbol"))
+    }
+
     @Test func everyPlaceholderSegoeEntryHasAFluentSystemIcon() {
         // Entries with no faithful Segoe Fluent Icons glyph draw from the bundled Fluent UI System Icons font instead.
         let placeholderUsers = SemanticSymbol.table.filter { $0.value.fluentGlyph == placeholder }

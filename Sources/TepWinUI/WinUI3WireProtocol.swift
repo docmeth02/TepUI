@@ -340,9 +340,6 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let imagePointWidth: Double?
     public let imagePointHeight: Double?
 
-    /// What the lookup of a symbol gives where Segoe Fluent Icons has none for it.
-    private static let unknownGlyph = SemanticSymbol.lookup("").fluentGlyph
-
     public init(descriptor: WidgetDescriptor) {
         let p = descriptor.properties
         self.kind = descriptor.kind.rawValue
@@ -531,13 +528,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.visibleRowStart = p.visibleRowStart
         self.visibleRowEnd = p.visibleRowEnd
         self.options = p.options
-        let isPicker = descriptor.kind == .picker
-        let symbols = p.tabIcons?.map { name -> SemanticSymbol? in
-            guard !name.isEmpty else { return nil }
-            let symbol = SemanticSymbol.lookup(name)
-            // An option of a picker shows its name rather than the glyph for symbols that Windows doesn't have.
-            return isPicker && symbol.fluentIconSpec == nil && symbol.fluentGlyph == Self.unknownGlyph ? nil : symbol
-        }
+        let symbols = p.tabIcons?.map { $0.isEmpty ? nil : SemanticSymbol.lookup($0) }
         self.tabGlyphs = symbols?.map { $0?.fluentGlyph ?? "" }
         self.tabFluentIcons = symbols?.map { $0?.fluentIconSpec ?? "" }
         self.tabViewStyle = p.tabViewStyleName

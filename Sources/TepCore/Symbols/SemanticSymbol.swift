@@ -78,7 +78,11 @@ public struct SemanticSymbol: Equatable, Hashable, Sendable {
     }
 
     /// Whether there is an icon for it, and not only the placeholder.
-    static func isKnown(_ systemName: String) -> Bool { lookup(systemName).materialIconName != "help_outline" }
+    static func isKnown(_ systemName: String) -> Bool {
+        let symbol = lookup(systemName)
+        // Known ones have one of the two for their own.
+        return symbol.materialIconName != "help_outline" || symbol.freedesktopIconName != "image-missing-symbolic"
+    }
 
     private static func entry(
         _ name: String, _ glyph: String?, _ freedesktop: String, _ material: String,

@@ -716,7 +716,9 @@ public struct Picker<SelectionValue: Hashable, Content: View>: _BuiltinView {
             resolvedOptions = entries.compactMap { entry in
                 if let typed = entry.tag?.base as? SelectionValue {
                     let label = entry.title.isEmpty ? String(describing: typed) : entry.title
-                    return (label, entry.hasNoText ? entry.systemImage : nil, typed)
+                    // A symbol without an icon would only show a placeholder.
+                    let picture = entry.hasNoText ? entry.systemImage.flatMap { SemanticSymbol.isKnown($0) ? $0 : nil } : nil
+                    return (label, picture, typed)
                 }
                 if SelectionValue.self == String.self, let labelAsValue = entry.title as? SelectionValue {
                     return (entry.title, nil, labelAsValue)

@@ -302,12 +302,12 @@ struct NavigationAndSelectionTests {
         Reconciler(backend: backend).mount(Picker("Layout", selection: choice) {
             Image(systemName: "tablecells").tag(0).accessibilityLabel("Table")
             Image(systemName: "text.justify.leading").accessibilityLabel("Lines").tag(1)
-            Image(systemName: "star").tag(2)
+            Image(systemName: "no.such.symbol").tag(2)
             Label("Both", systemImage: "gear").accessibilityLabel("Other").tag(3)
         })
         let properties = try #require(backend.findFirst(kind: .picker)).descriptor.properties
         #expect(properties.options == ["Table", "Lines", "2", "Both"])
-        #expect(properties.tabIcons == ["tablecells", "text.justify.leading", "star", ""])
+        #expect(properties.tabIcons == ["tablecells", "text.justify.leading", "", ""], "an unknown symbol shows the name")
         #expect(properties.selectedIndex == 1)
 
         let texts = MockBackend()
