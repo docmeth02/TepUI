@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using TepWinUI.Core;
 
 namespace TepWinUI.Host;
 
@@ -41,6 +42,25 @@ public sealed partial class TepWinUIRenderer
         HasFluentSystemIcons && fluentIcon is { Length: > 2 } && fluentIcon[1] == ':'
             ? (fluentIcon[0] == 'f' ? FluentFilled : FluentRegular, fluentIcon[2..])
             : (SegoeIcons, string.IsNullOrEmpty(segoeGlyph) ? "\uE946" : segoeGlyph);
+
+    /// <summary>A symbol is as large as the text beside it, also for a person with larger text, which WinUI doesn't do for symbols.</summary>
+    private static void SizeSymbol(FontIcon icon, TepWinUIWidgetNode node)
+    {
+        var size = node.FontSize ?? 16;
+        icon.FontSize = node.IsFontSizeFixed ? size : TepWinUIApplication.ShownTextSize(size);
+        icon.IsTextScaleFactorEnabled = false;
+    }
+
+    internal void ApplySymbolSizes()
+    {
+        foreach (var (handle, element) in _elements)
+        {
+            if (!_store.Nodes.TryGetValue(handle, out var node)) continue;
+            var content = ContentElementOf(handle, element);
+            if (content is FontIcon icon) SizeSymbol(icon, node);
+            else if (content is Button button && SymbolLabelOf(button) is { } label) SizeSymbol(label.Icon, node);
+        }
+    }
 
     internal static FontIcon SymbolIcon(string? fluentIcon, string? segoeGlyph)
     {

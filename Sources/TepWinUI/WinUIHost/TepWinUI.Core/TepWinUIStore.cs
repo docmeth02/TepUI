@@ -29,7 +29,8 @@ public sealed record TepWinUITextRun(
     string? FluentGlyph = null,
     string? ImageName = null,
     double? ImageWidth = null,
-    double? ImageHeight = null)
+    double? ImageHeight = null,
+    bool IsFontSizeFixed = false)
 {
     /// <summary>Whether a symbol is shown in place of <see cref="Text"/>.</summary>
     public bool IsSymbol => !string.IsNullOrEmpty(FluentIcon) || !string.IsNullOrEmpty(FluentGlyph);
@@ -137,6 +138,8 @@ public sealed record TepWinUIWidgetNode(
     double? ScrollAlignmentX = null,
     double? ScrollAlignmentY = null,
     double? FontSize = null,
+    // Whether it stays when the person changes the size of text, as .system(size:) does.
+    bool IsFontSizeFixed = false,
     string? FluentFontWeight = null,
     string? FluentFontFamily = null,
     bool IsMonospacedDigit = false,
@@ -479,7 +482,8 @@ public sealed class TepWinUIStore
                 GetString(run, "fluentGlyph"),
                 GetString(run, "imageName"),
                 GetDouble(run, "imageWidth"),
-                GetDouble(run, "imageHeight"))).ToList();
+                GetDouble(run, "imageHeight"),
+                GetBool(run, "fontSizeIsFixed") ?? false)).ToList();
         }
 
         string? canvasCommandsJson = null;
@@ -584,6 +588,7 @@ public sealed class TepWinUIStore
             ScrollAlignmentX: GetDouble(el, "scrollAlignmentX"),
             ScrollAlignmentY: GetDouble(el, "scrollAlignmentY"),
             FontSize: GetDouble(el, "fontSize"),
+            IsFontSizeFixed: GetBool(el, "fontSizeIsFixed") ?? false,
             FluentFontWeight: GetString(el, "fluentFontWeight"),
             FluentFontFamily: GetString(el, "fluentFontFamily"),
             IsMonospacedDigit: GetBool(el, "isMonospacedDigit") ?? false,

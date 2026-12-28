@@ -72,6 +72,7 @@ public sealed partial class TepWinUIWindow
             tabs.UpdateLayout();
             UpdateTabs();
         };
+        GrowTabs();
         _titleBar.Children.Add(tabs);
         _tabs = tabs;
         SetTitleBar(drag); // all else in the row takes clicks
@@ -155,6 +156,20 @@ public sealed partial class TepWinUIWindow
         strip.UpdateLayout();
         strip.Margin = new Thickness(0);
         strip.UpdateLayout();
+    }
+
+    private void OnTextScaleChanged()
+    {
+        Renderer.ApplyPaneWidths();
+        Renderer.ApplySymbolSizes();
+        if (_tabs is not null) GrowTabs();
+    }
+
+    /// <summary>WinUI gives a tab at least 100 points, half of them for its title, however large the person's text is.</summary>
+    private void GrowTabs()
+    {
+        Application.Current.Resources["TabViewItemMinWidth"] = 50 + 50 * TepWinUIApplication.TextScale;
+        if (_tabs is { IsLoaded: true } strip) ShareOutWidth(strip);
     }
 
     /// <summary>
