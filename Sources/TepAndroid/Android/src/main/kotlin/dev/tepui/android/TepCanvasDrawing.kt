@@ -390,20 +390,15 @@ private class TepCanvasPainter(
 
     /** Android blurs the shadow: going through all pixels here would take long for a large layer. */
     private fun shadowed(bitmap: Bitmap, shadow: JSONObject, density: Float): Bitmap {
-        // The inverse of how Android makes a deviation of a radius.
-        val radius = ((shadow.optDouble("radius") * density - 0.5) / 0.57735).toFloat()
-        val blur = Paint().asFrameworkPaint().apply { if (radius > 0) maskFilter = BlurMaskFilter(radius, BlurMaskFilter.Blur.NORMAL) }
-        val at = IntArray(2)
-        val shape = bitmap.extractAlpha(blur, at)
         val result = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
         val canvas = android.graphics.Canvas(result)
         val isAlone = shadow.optBoolean("isAlone")
         val isAbove = shadow.optBoolean("isAbove")
         if (!isAlone && isAbove) canvas.drawBitmap(bitmap, 0f, 0f, null)
-        canvas.drawBitmap(
-            shape, at[0] + (shadow.optDouble("x") * density).roundToInt().toFloat(), at[1] + (shadow.optDouble("y") * density).roundToInt().toFloat(),
-            android.graphics.Paint().apply { color = parseCanvasColor(shadow.optJSONObject("color"), colors).toArgb() },
-        )
+        canvas.save()
+        canvas.translate((shadow.optDouble("x") * density).roundToInt().toFloat(), (shadow.optDouble("y") * density).roundToInt().toFloat())
+        canvas.drawBlurred(bitmap, shadow.optDouble("radius") * density, parseCanvasColor(shadow.optJSONObject("color"), colors).toArgb())
+        canvas.restore()
         if (!isAlone && !isAbove) canvas.drawBitmap(bitmap, 0f, 0f, null)
         return result
     }
@@ -525,4 +520,19 @@ private class TepCanvasPainter(
         "luminosity" -> BlendMode.Luminosity
         else -> BlendMode.SrcOver
     }
+}
+
+/** The shape of the picture in one color. A wide blur is made of a picture half as large, which looks the same and takes half the time. */
+internal fun android.graphics.Canvas.drawBlurred(picture: Bitmap, deviation: Double, color: Int) {
+    val isWide = deviation > 12 && picture.width > 1 && picture.height > 1
+    val shown = if (isWide) Bitmap.createScaledBitmap(picture, (picture.width + 1) / 2, (picture.height + 1) / 2, true) else picture
+    // The inverse of how Android makes a deviation of a radius.
+    val radius = (((if (isWide) deviation / 2 else deviation) - 0.5) / 0.57735).toFloat()
+    val blur = android.graphics.Paint().apply { if (radius > 0) maskFilter = BlurMaskFilter(radius, BlurMaskFilter.Blur.NORMAL) }
+    val at = IntArray(2)
+    val shape = shown.extractAlpha(blur, at)
+    save()
+    scale(picture.width.toFloat() / shown.width, picture.height.toFloat() / shown.height)
+    drawBitmap(shape, at[0].toFloat(), at[1].toFloat(), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG).apply { this.color = color })
+    restore()
 }

@@ -4502,6 +4502,29 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aWideBlurOfASmallerPictureLooksTheSame() {
+        fun picture(draw: (android.graphics.Canvas) -> Unit) =
+            android.graphics.Bitmap.createBitmap(601, 401, android.graphics.Bitmap.Config.ARGB_8888).also { draw(android.graphics.Canvas(it)) }
+        val paint = android.graphics.Paint().apply { color = android.graphics.Color.RED }
+        val drawn = picture {
+            for (x in 150 until 300 step 9) it.drawRect(x.toFloat(), 150f, x + 2f, 250f, paint) // like letters
+            it.drawRect(350f, 150f, 450f, 250f, paint)
+        }
+        for (radius in listOf(12f, 25f, 45f, 90f)) {
+            val whole = picture {
+                val at = IntArray(2)
+                val blur = android.graphics.Paint().apply { maskFilter = android.graphics.BlurMaskFilter(radius, android.graphics.BlurMaskFilter.Blur.NORMAL) }
+                it.drawBitmap(drawn.extractAlpha(blur, at), at[0].toFloat(), at[1].toFloat(), android.graphics.Paint())
+            }
+            val small = picture { it.drawBlurred(drawn, radius * 0.57735 + 0.5, android.graphics.Color.BLACK) }
+            var most = 0
+            for (y in 0 until 401) for (x in 0 until 601) most = maxOf(most, kotlin.math.abs((whole.getPixel(x, y) ushr 24) - (small.getPixel(x, y) ushr 24)))
+            assertTrue("radius $radius: $most of 255 apart", most <= 8)
+        }
+    }
+
+    @Test
     @Config(sdk = [34], qualifiers = "w800dp-h1280dp-mdpi")
     fun anOverlayThatFillsLeavesARowItsFixedHeight() {
         show(
