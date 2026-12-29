@@ -7088,7 +7088,7 @@ struct GTK4LiveBackendTests {
     func gridCellPlaces() async throws {
         struct Cells: View {
             var body: some View {
-                LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(), GridItem(.flexible(), alignment: .trailing)], spacing: 0) {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 0, alignment: .leading), GridItem(), GridItem(.flexible(), alignment: .trailing)], spacing: 0) {
                     ForEach(0..<3) { Color.red.frame(width: 20, height: 20).accessibilityIdentifier("cell \($0)") }
                     Section { Color.red.frame(height: 20).accessibilityIdentifier("row") } header: { Color.red.frame(height: 20).accessibilityIdentifier("header") }
                 }
