@@ -242,13 +242,30 @@ internal static class TepViewPictures
 
     private const uint Quit = 0x0012, Remove = 1, AnyInput = 0x04FF;
 
+    /// <summary>
+    /// The messages of the keys wait until the picture is there. XAML draws no frame while one is in the queue, and after
+    /// a keyboard shortcut those of the keys that go up are.
+    /// </summary>
+    private const uint FirstKey = 0x0100, LastKey = 0x0109;
+
     /// <summary>Whether the task ended in time.</summary>
     private static bool Wait(Task task)
+    {
+        var keys = new List<Message>();
+        try { return Wait(task, keys); }
+        finally
+        {
+            foreach (var key in keys) _ = PostMessageW(key.Window, key.Id, key.WParam, key.LParam);
+        }
+    }
+
+    private static bool Wait(Task task, List<Message> keys)
     {
         var clock = Stopwatch.StartNew();
         while (!task.IsCompleted && clock.Elapsed < Most)
         {
             var any = false;
+            while (PeekMessageW(out var key, 0, FirstKey, LastKey, Remove)) keys.Add(key);
             foreach (var (first, last) in Handled)
             {
                 if (task.IsCompleted || !PeekMessageW(out var message, 0, first, last, Remove)) continue;
@@ -278,6 +295,7 @@ internal static class TepViewPictures
 
     [DllImport("user32.dll")] private static extern bool PeekMessageW(out Message message, nint window, uint first, uint last, uint remove);
     [DllImport("user32.dll")] private static extern nint DispatchMessageW(ref Message message);
+    [DllImport("user32.dll")] private static extern bool PostMessageW(nint window, uint id, nint wParam, nint lParam);
     [DllImport("user32.dll")] private static extern void PostQuitMessage(int code);
     [DllImport("user32.dll")] private static extern uint MsgWaitForMultipleObjectsEx(uint count, nint handles, uint milliseconds, uint wakeMask, uint flags);
 }
