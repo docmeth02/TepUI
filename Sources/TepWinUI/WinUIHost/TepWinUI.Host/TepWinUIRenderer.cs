@@ -123,6 +123,8 @@ public sealed partial class TepWinUIRenderer
             _foldedPanes.Remove(nav);
             _splitDetailOnly.Remove(nav);
             _ownPaneWidths.Remove(nav);
+            _narrowSplits.Remove(nav);
+            _narrowHosts.Remove(nav);
         }
         _elements.Remove(handle);
         _filledMenus.Remove(handle);
@@ -1655,7 +1657,11 @@ public sealed partial class TepWinUIRenderer
                     if (item.SelectsOnInvoked) _events.SendClick(row);
                     else ClickSidebarFooter(item, row);
                 };
-                splitNav.SizeChanged += (_, _) => ApplySplitPaneMode(splitNav);
+                splitNav.SizeChanged += (_, _) =>
+                {
+                    ApplySplitPaneMode(splitNav);
+                    if (_store.Nodes.TryGetValue(handle, out var split) && SyncNarrowSplit(splitNav, split)) SyncNavigationTitles();
+                };
                 return splitNav;
             }
 
@@ -1929,8 +1935,7 @@ public sealed partial class TepWinUIRenderer
                 {
                     if (node.SidebarWidth is double own and > 0)
                     {
-                        _ownPaneWidths.Add(splitNav);
-                        splitNav.OpenPaneLength = own;
+                        _ownPaneWidths[splitNav] = own;
                     }
                     else
                     {
@@ -1940,6 +1945,7 @@ public sealed partial class TepWinUIRenderer
                         (node.SplitColumns is { } columns && !columns.StartsWith("sidebar", StringComparison.Ordinal));
                     _splitDetailOnly[splitNav] = detailOnly;
                     ApplySplitPaneMode(splitNav);
+                    SyncNarrowSplit(splitNav, node);
                 }
                 if (node.GlassEffect && element is Border glassBorder)
                 {

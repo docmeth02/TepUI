@@ -137,6 +137,41 @@ public func tepui_demo_create_winui_paths_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { PathsDemoView() } } ?? 0
 }
 
+/// Three columns, of which a narrow window shows one.
+private struct NarrowSplitDemoView: View {
+    @State private var folder: String?
+    @State private var note: String?
+    @State private var stars = 0
+
+    var body: some View {
+        NavigationSplitView {
+            List(["Work", "Home"], id: \.self, selection: $folder) { Text($0) }
+                .navigationTitle("Folders")
+        } content: {
+            if let folder {
+                List(["\(folder) one", "\(folder) two"], id: \.self, selection: $note) { Text($0) }
+                    .navigationTitle("Notes")
+            } else {
+                Text("No folder")
+            }
+        } detail: {
+            NavigationStack {
+                VStack {
+                    Text(verbatim: "Shows \(note ?? "nothing"), \(stars) stars")
+                    Button("Star") { stars += 1 }
+                    NavigationLink("Read on") { Text("Further").navigationTitle("More of it") }
+                }
+                .navigationTitle("Note")
+            }
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_narrow_split_session")
+public func tepui_demo_create_winui_narrow_split_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { NarrowSplitDemoView() } } ?? 0
+}
+
 /// Views whose controls the program that hosts them gets, to set what SwiftUI has no word for.
 private struct NativeControlsDemoView: View {
     @State private var text = "a"

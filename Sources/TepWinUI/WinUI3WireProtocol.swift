@@ -297,6 +297,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let headingLevel: Int?
     public let layoutDirection: String?
     public let controlName: String?
+    public let compactColumn: Int?
     public let readsOnlyItsLabel: Bool?
     public let combinesChildren: Bool?
     public let isFocused: Bool?
@@ -520,6 +521,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.headingLevel = p.headingLevel
         self.layoutDirection = p.layoutDirection?.rawValue
         self.controlName = p.nativeControl
+        self.compactColumn = p.compactColumn
         self.readsOnlyItsLabel = p.readsOnlyItsLabel ? true : nil
         self.combinesChildren = p.accessibilityChildren == .combine ? true : nil
         self.isFocused = p.isFocused

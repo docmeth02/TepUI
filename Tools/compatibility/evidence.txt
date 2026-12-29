@@ -409,6 +409,7 @@ android works test: aPageIsStillScrolledWhenComingBackToIt
 shared works 3-column NavigationSplitView mounts
 gtk works split.select
 winui works split: split.push: the page should replace the detail only
+winui works narrowsplit: a narrow window should start with the sidebar
 android works test: threeColumnNavigationSplitViewSideBySideAtDesktop1280dp
 android works test: aPhoneShowsOneColumnOfASplitViewAtATime
 android works device: a selection shows the detail on a phone
