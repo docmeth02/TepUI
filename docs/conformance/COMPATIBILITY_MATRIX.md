@@ -14,10 +14,10 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 
 | | ✅ works | 🟡 shown | untested |
 | --- | ---: | ---: | ---: |
-| Shared logic | 123 | 4 | 38 |
-| Linux | 102 | 40 | 23 |
-| Windows | 102 | 30 | 33 |
-| Android | 146 | 12 | 7 |
+| Shared logic | 129 | 4 | 32 |
+| Linux | 119 | 29 | 17 |
+| Windows | 117 | 24 | 24 |
+| Android | 152 | 7 | 6 |
 
 On Android most checks use the real Compose toolkit with a stand-in for the Swift side; those marked `device` in `evidence.txt` run a release app with the real Swift library on emulators.
 
@@ -29,25 +29,26 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `DocumentGroup` | Android | shows one document at a time (strata-ogi) |
 | `DocumentGroup` | Windows | closing the window doesn't ask to save (strata-ogi) |
 | `@SceneStorage` | Windows | lost when the app quits (strata-0dt) |
-| `@FocusedValue` | all | a value is there even when its view has no focus (strata-y3n) |
-| `@FocusedBinding` | all | a value is there even when its view has no focus (strata-y3n) |
+| `@FocusedValue` | all | until a view has had the focus, the value of the last one built is there; Apple's is nil |
+| `@FocusedBinding` | all | until a view has had the focus, the value of the last one built is there; Apple's is nil |
+| `LazyVStack` | Windows | pinned headers and footers scroll away (strata-9r6d.35) |
 | `ScrollView` | all | .defaultScrollAnchor doesn't move content that is shorter than the view (strata-7vc) |
 | `Table` | Windows | .tableStyle and .alternatingRowBackgrounds change nothing (strata-roi.9) |
-| `Tab / TabSection` | all | people can't reorder or hide tabs themselves |
-| `Text` | Windows | parts of a text all look the same, and links in it can't be pressed (strata-akh.23) |
-| `TextEditor` | Windows | an editor doesn't show attributes, nor what the find bar finds (strata-rzy9) |
-| `MeshGradient` | Windows | the colors are cells of one color (strata-9r6d.39) |
+| `NavigationSplitView` | Windows | a narrow window still shows all columns (strata-6b4) |
+| `MeshGradient` | Windows | the colors are cells of one color (strata-b55r) |
 | `Canvas / GraphicsContext / Path` | Windows | a text drawn in a canvas ignores .baselineOffset |
 | `Canvas / GraphicsContext / Path` | Windows | the symbols of a canvas are nil (strata-q94) |
 | `.transition / AnyTransition` | Windows | moves and offsets only fade (strata-8st) |
 | `ImageRenderer` | Windows | the image is nil (strata-q94) |
-| `.clipShape / .cornerRadius` | Windows | an app's own shape doesn't clip (strata-4tg) |
-| `.clipShape / .cornerRadius` | Windows | Circle() clips to a pill unless the view is square (strata-4tg) |
+| `.clipShape / .cornerRadius` | Windows | an app's own shape doesn't clip (strata-b55r) |
+| `.clipShape / .cornerRadius` | Windows | Circle() clips to a pill unless the view is square (strata-b55r) |
+| `.buttonStyle / ButtonStyle` | Windows | configuration.isPressed is always false (strata-akh.16) |
 | `.accessibilityLabel / Hint / Value / Hidden` | Linux | .accessibilityElement(children: .combine) and .accessibilitySortPriority have no effect (strata-akh.15) |
 | `.accessibilityLabel / Hint / Value / Hidden` | Windows | .accessibilityElement(children: .combine) and .accessibilitySortPriority have no effect (strata-akh.15) |
 | `.accessibilityLabel / Hint / Value / Hidden` | all | .accessibilityRotor has no effect: TalkBack, Narrator and Orca have nothing like it |
 | `.accessibilityLabel / Hint / Value / Hidden` | Linux | .accessibilityFocused has no effect: GTK can't move the screen reader's focus |
 | `.accessibilityLabel / Hint / Value / Hidden` | Windows | .accessibilityFocused has no effect (strata-akh.15) |
+| `@Environment(\.layoutDirection)` | Windows | .environment(\.layoutDirection, …) on part of an app has no effect (strata-akh.20) |
 
 Modifiers that TepUI accepts but ignores say so once in the console of a debug build.
 
@@ -111,14 +112,14 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | | Shared logic | Linux | Windows | Android |
 | --- | --- | --- | --- | --- |
 | `App` | ✅ works | ✅ works | untested | ✅ works |
-| `WindowGroup` | ✅ works | ✅ works | untested | ✅ works |
+| `WindowGroup` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Settings` | ✅ works | ✅ works | untested | ✅ works |
 | `DocumentGroup` | ✅ works | ✅ works | 🟡 shown (gap) | untested (gap) |
-| `Window` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
+| `Window` | ✅ works | 🟡 shown | ✅ works | ✅ works |
 | `MenuBarExtra` | 🟡 shown | untested | untested | untested |
 | `Commands` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `CommandMenu` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `CommandGroup` | ✅ works | untested | ✅ works | ✅ works |
+| `CommandGroup` | ✅ works | 🟡 shown | ✅ works | ✅ works |
 | `SidebarCommands` | ✅ works | ✅ works | untested | untested |
 | `ScenePhase` | ✅ works | 🟡 shown | ✅ works | ✅ works |
 | `#Preview` | ✅ works | untested | untested | untested |
@@ -139,7 +140,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `@FocusState` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `@FocusedValue` | ✅ works (gap) | 🟡 shown (gap) | 🟡 shown (gap) | ✅ works (gap) |
 | `@FocusedBinding` | ✅ works (gap) | 🟡 shown (gap) | 🟡 shown (gap) | ✅ works (gap) |
-| `@Namespace` | untested | 🟡 shown | 🟡 shown | ✅ works |
+| `@Namespace` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
 | `PreferenceKey` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
 | `.task` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.onAppear` | ✅ works | ✅ works | ✅ works | ✅ works |
@@ -158,22 +159,22 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `Divider` | untested | 🟡 shown | ✅ works | ✅ works |
 | `Grid` | untested | ✅ works | ✅ works | ✅ works |
 | `GridRow` | untested | ✅ works | ✅ works | ✅ works |
-| `LazyVGrid` | untested | ✅ works | ✅ works | ✅ works |
+| `LazyVGrid` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `LazyHGrid` | untested | untested | untested | ✅ works |
-| `LazyVStack` | ✅ works | untested | ✅ works | ✅ works |
+| `LazyVStack` | ✅ works | untested | ✅ works (gap) | ✅ works |
 | `LazyHStack` | untested | 🟡 shown | 🟡 shown | ✅ works |
 | `GeometryReader` | ✅ works | ✅ works | 🟡 shown | ✅ works |
 | `Layout` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `AnyLayout` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
-| `ViewThatFits` | ✅ works | ✅ works | 🟡 shown | ✅ works |
-| `CGAffineTransform` | untested | 🟡 shown | 🟡 shown | ✅ works |
+| `ViewThatFits` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `CGAffineTransform` | untested | ✅ works | 🟡 shown | ✅ works |
 | `.frame` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.padding` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.overlay` | ✅ works | untested | untested | ✅ works |
+| `.overlay` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.background` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.aspectRatio` | ✅ works | untested | ✅ works | ✅ works |
-| `.fixedSize` | untested | untested | untested | ✅ works |
-| `.layoutPriority` | 🟡 shown | 🟡 shown | 🟡 shown | 🟡 shown |
+| `.aspectRatio` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.fixedSize` | untested | ✅ works | ✅ works | ✅ works |
+| `.layoutPriority` | 🟡 shown | 🟡 shown | 🟡 shown | ✅ works |
 | `.ignoresSafeArea` | 🟡 shown | untested | untested | ✅ works |
 | `.containerRelativeFrame` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
 
@@ -182,11 +183,11 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | | Shared logic | Linux | Windows | Android |
 | --- | --- | --- | --- | --- |
 | `List` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `ForEach` | ✅ works | ✅ works | untested | ✅ works |
+| `ForEach` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `ScrollView` | untested (gap) | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) |
 | `ScrollViewReader` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `Form` | untested | 🟡 shown | ✅ works | ✅ works |
-| `Section` | ✅ works | 🟡 shown | ✅ works | ✅ works |
+| `Form` | untested | ✅ works | ✅ works | ✅ works |
+| `Section` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Group` | ✅ works | untested | untested | ✅ works |
 | `GroupBox` | untested | 🟡 shown | ✅ works | 🟡 shown |
 | `DisclosureGroup` | ✅ works | ✅ works | ✅ works | ✅ works |
@@ -201,21 +202,21 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | | Shared logic | Linux | Windows | Android |
 | --- | --- | --- | --- | --- |
 | `NavigationStack` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `NavigationSplitView` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `NavigationSplitView` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `NavigationView` | ✅ works | ✅ works | untested | ✅ works |
 | `NavigationLink` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `NavigationPath` | ✅ works | untested | untested | ✅ works |
 | `.navigationDestination` | ✅ works | untested | ✅ works | ✅ works |
 | `.navigationTitle` | untested | ✅ works | ✅ works | ✅ works |
 | `TabView` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `Tab / TabSection` | ✅ works (gap) | ✅ works (gap) | untested (gap) | ✅ works (gap) |
+| `Tab / TabSection` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.toolbar` | untested | ✅ works | ✅ works | ✅ works |
 | `ToolbarItem` | untested | ✅ works | ✅ works | ✅ works |
 | `.searchable` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.inspector` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.refreshable` | ✅ works | untested | untested | ✅ works |
-| `.swipeActions` | ✅ works | untested | untested | 🟡 shown |
-| `.badge` | untested | ✅ works | ✅ works | 🟡 shown |
+| `.swipeActions` | ✅ works | ✅ works | untested | ✅ works |
+| `.badge` | ✅ works | ✅ works | ✅ works | ✅ works |
 
 ### Presentations & Menus
 
@@ -227,7 +228,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `.alert` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.confirmationDialog` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.contextMenu` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `Menu` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
+| `Menu` | ✅ works | 🟡 shown | ✅ works | ✅ works |
 | `.fileImporter / .fileExporter` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `ShareLink` | ✅ works | untested | ✅ works | ✅ works |
 | `@Environment(\.dismiss)` | ✅ works | ✅ works | ✅ works | ✅ works |
@@ -236,21 +237,21 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 
 | | Shared logic | Linux | Windows | Android |
 | --- | --- | --- | --- | --- |
-| `Text` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
+| `Text` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Label` | ✅ works | untested | ✅ works | ✅ works |
-| `Button` | untested | ✅ works | ✅ works | ✅ works |
+| `Button` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Toggle` | untested | ✅ works | ✅ works | ✅ works |
 | `TextField` | untested | ✅ works | ✅ works | ✅ works |
 | `SecureField` | ✅ works | untested | untested | ✅ works |
-| `TextEditor` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
+| `TextEditor` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Picker` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `DatePicker` | ✅ works | 🟡 shown | untested | ✅ works |
 | `ColorPicker` | ✅ works | ✅ works | untested | ✅ works |
 | `Slider` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `Stepper` | ✅ works | 🟡 shown | untested | ✅ works |
-| `ProgressView` | untested | ✅ works | ✅ works | 🟡 shown |
-| `Gauge` | ✅ works | ✅ works | untested | 🟡 shown |
-| `Link` | ✅ works | ✅ works | 🟡 shown | ✅ works |
+| `Stepper` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `ProgressView` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `Gauge` | ✅ works | ✅ works | 🟡 shown | ✅ works |
+| `Link` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `MultiDatePicker` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
 | `PasteButton` | ✅ works | ✅ works | untested | ✅ works |
 | `RenameButton` | ✅ works | ✅ works | ✅ works | ✅ works |
@@ -263,40 +264,40 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `AsyncImage` | ✅ works | 🟡 shown | 🟡 shown | 🟡 shown |
 | `Color` | untested | ✅ works | ✅ works | ✅ works |
 | `Shape (Rect/Circle/Capsule/RoundedRect)` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `LinearGradient` | untested | 🟡 shown | ✅ works | ✅ works |
+| `LinearGradient` | untested | ✅ works | ✅ works | ✅ works |
 | `RadialGradient` | untested | 🟡 shown | ✅ works | ✅ works |
-| `AngularGradient` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
+| `AngularGradient` | ✅ works | ✅ works | 🟡 shown | ✅ works |
 | `MeshGradient` | ✅ works | ✅ works | 🟡 shown (gap) | ✅ works |
 | `Canvas / GraphicsContext / Path` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `TimelineView` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
 | `withAnimation / .animation` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.transition / AnyTransition` | ✅ works | ✅ works | 🟡 shown (gap) | ✅ works |
 | `PhaseAnimator / KeyframeAnimator` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
-| `.matchedGeometryEffect` | untested | 🟡 shown | 🟡 shown | ✅ works |
-| `.visualEffect / .scrollTransition` | ✅ works | 🟡 shown | ✅ works | ✅ works |
+| `.matchedGeometryEffect` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
+| `.visualEffect / .scrollTransition` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `ImageRenderer` | ✅ works | ✅ works | untested (gap) | ✅ works |
 
 ### Styling & Modifiers
 
 | | Shared logic | Linux | Windows | Android |
 | --- | --- | --- | --- | --- |
-| `.font / Font` | ✅ works | 🟡 shown | ✅ works | ✅ works |
-| `.foregroundStyle / .foregroundColor` | ✅ works | 🟡 shown | ✅ works | ✅ works |
+| `.font / Font` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.foregroundStyle / .foregroundColor` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.tint` | ✅ works | 🟡 shown | ✅ works | ✅ works |
 | `.opacity` | ✅ works | 🟡 shown | ✅ works | ✅ works |
 | `.clipShape / .cornerRadius` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `.border` | 🟡 shown | untested | untested | ✅ works |
 | `.shadow` | untested | 🟡 shown | ✅ works | ✅ works |
-| `.buttonStyle / ButtonStyle` | ✅ works | untested | ✅ works | ✅ works |
+| `.buttonStyle / ButtonStyle` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `.pickerStyle` | untested | ✅ works | ✅ works | ✅ works |
 | `.textFieldStyle` | untested | ✅ works | ✅ works | untested |
 | `.listStyle` | untested | ✅ works | ✅ works | untested |
-| `.toggleStyle / ToggleStyle` | ✅ works | ✅ works | 🟡 shown | ✅ works |
+| `.toggleStyle / ToggleStyle` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.progressViewStyle / ProgressViewStyle` | untested | ✅ works | ✅ works | ✅ works |
 | `.tabViewStyle` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `ViewModifier` | ✅ works | untested | untested | ✅ works |
 | `Material (.ultraThinMaterial, etc.)` | untested | 🟡 shown | ✅ works | 🟡 shown |
-| `.scaleEffect / .rotationEffect / .offset` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
+| `.scaleEffect / .rotationEffect / .offset` | ✅ works | 🟡 shown | ✅ works | ✅ works |
 | `.blur / .blendMode / .mask` | untested | 🟡 shown | 🟡 shown | 🟡 shown |
 | `.glassEffect (Liquid Glass)` | untested | 🟡 shown | 🟡 shown | 🟡 shown |
 
@@ -307,19 +308,19 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `.accessibilityLabel / Hint / Value / Hidden` | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) |
 | `.onTapGesture` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.onLongPressGesture` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `DragGesture / MagnificationGesture` | ✅ works | ✅ works | untested | ✅ works |
+| `DragGesture / MagnificationGesture` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.onHover` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.onKeyPress / KeyPress` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.keyboardShortcut` | untested | ✅ works | ✅ works | ✅ works |
 | `.draggable / .dropDestination` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.help (Tooltip)` | untested | 🟡 shown | untested | ✅ works |
-| `.disabled` | ✅ works | 🟡 shown | ✅ works | ✅ works |
+| `.help (Tooltip)` | untested | ✅ works | untested | ✅ works |
+| `.disabled` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.onSubmit` | ✅ works | untested | untested | ✅ works |
-| `@Environment(\.openURL)` | ✅ works | ✅ works | untested | ✅ works |
+| `@Environment(\.openURL)` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `@Environment(\.colorScheme)` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `@Environment(\.layoutDirection)` | ✅ works | ✅ works | untested | ✅ works |
+| `@Environment(\.layoutDirection)` | ✅ works | ✅ works | untested (gap) | ✅ works |
 | `Asset Catalog (.xcassets)` | ✅ works | ✅ works | untested | ✅ works |
-| `NativeRepresentable Escape Hatch` | ✅ works | 🟡 shown | 🟡 shown | untested |
+| `NativeRepresentable Escape Hatch` | ✅ works | ✅ works | ✅ works | ✅ works |
 
 ## Changing this
 
