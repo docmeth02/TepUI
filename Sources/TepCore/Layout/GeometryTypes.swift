@@ -58,6 +58,17 @@ final class _HeightReads: @unchecked Sendable {
     var happened = false
 }
 
+/// A size with a height that a custom `Layout` asked one of its views about, in whole points.
+public struct AskedSize: Hashable, Sendable {
+    /// Nil for no width.
+    public var width: Double?
+    public var height: Double
+
+    public init(width: Double?, height: Double) {
+        (self.width, self.height) = (width?.rounded(), height.rounded())
+    }
+}
+
 /// How high a custom `Layout` is that asked for the height it is offered.
 public struct LayoutHeights: Equatable, Hashable, Sendable {
     /// Its answers to a height of 0, to none, and to an infinite one.

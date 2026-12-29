@@ -3845,8 +3845,23 @@ public static class Scenarios
             var texts = over.Height + under.Height;
             var end = height is { } limit ? over.Top + texts + (limit - texts) * 0.75 : last.Bottom + under.Height;
             ctx.Expect(Math.Abs(first.Top - over.Bottom) < 2 && Math.Abs(under.Bottom - end) < 2, $"layout.heights: {when}, 'Under' should end at {end:F0} ({over}, {first}, {last}, {under})");
+            DependencyObject? at = ctx.TextBlockWith("Line 1");
+            while (at is not null and not ScrollViewer) at = VisualTreeHelper.GetParent(at);
+            ctx.Expect(at is ScrollViewer lines && Math.Abs(ctx.BoundsOf(lines).Bottom - under.Top) < 2, $"layout.heights: {when}, the lines should scroll above 'Under' ({(at as ScrollViewer)?.ActualHeight})");
         }
         ExpectAtMost(null, "with room for all lines");
+        // The square is as large as the texts around it let it be, and the text under it is always in sight.
+        void ExpectSquares(double height, string when)
+        {
+            foreach (var (number, above) in new[] { ("", 0.0), (" 2", Text("Title").Height) })
+            {
+                var (name, square, buttons) = (Text("Name" + number), Fill("Square" + number), Text("Buttons" + number));
+                var side = Math.Min(160, height - above - name.Height - buttons.Height);
+                ctx.Expect(Math.Abs(square.Height - side) < 2.5 && Math.Abs(square.Width - side) < 2.5 && Math.Abs(square.Top - name.Bottom) < 2 && Math.Abs(buttons.Top - square.Bottom) < 2,
+                    $"layout.heights: {when}, 'Square{number}' should be {side:F0} wide and high, with a text above and below it ({name}, {square}, {buttons})");
+            }
+        }
+        ExpectSquares(300, "in a high box");
         await ctx.CaptureAsync("high");
 
         await ctx.InvokeButtonAsync("Change Heights");
@@ -3854,6 +3869,7 @@ public static class Scenarios
         await Task.Delay(500);
         ExpectFilled(200);
         ExpectAtMost(120, "in a low box");
+        ExpectSquares(120, "in a low box");
         var lines = ctx.Find<TextBlock>(t => t.Text.Contains("Last line"));
         ctx.Expect(lines is { ActualHeight: > 60 }, $"layout.heights: a view that grows gets its new height ({lines?.ActualHeight})");
         if (lines is not null) ExpectColumn(lines.Text, "after the first has grown");
@@ -3861,6 +3877,7 @@ public static class Scenarios
         await ctx.InvokeButtonAsync("Change Heights");
         await Task.Delay(500);
         ExpectAtMost(null, "in the high box again");
+        ExpectSquares(300, "in the high box again");
         ExpectFilled(300);
     }
 

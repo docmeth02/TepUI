@@ -116,6 +116,7 @@ public final class WinUI3Backend: TepBackend {
     private var dropHandlers: [WidgetHandle: @MainActor ([String]) -> Bool] = [:]
     private var hoverHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
     private var geometryHandlers: [WidgetHandle: @MainActor (CGSize) -> Void] = [:]
+    private var sizeHandlers: [WidgetHandle: @MainActor (AskedSize, CGSize) -> Void] = [:]
     private var positionHandlers: [WidgetHandle: @MainActor (CGPoint) -> Void] = [:]
     private var rowsNeededHandlers: [WidgetHandle: @MainActor (Range<Int>) -> Void] = [:]
     private var selectionHandlers: [WidgetHandle: @MainActor (Int) -> Void] = [:]
@@ -161,6 +162,7 @@ public final class WinUI3Backend: TepBackend {
         dropHandlers.removeValue(forKey: handle)
         hoverHandlers.removeValue(forKey: handle)
         geometryHandlers.removeValue(forKey: handle)
+        sizeHandlers.removeValue(forKey: handle)
         positionHandlers.removeValue(forKey: handle)
         rowsNeededHandlers.removeValue(forKey: handle)
         selectionHandlers.removeValue(forKey: handle)
@@ -233,6 +235,10 @@ public final class WinUI3Backend: TepBackend {
 
     public func setHoverChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {
         hoverHandlers[handle] = handler
+    }
+
+    public func setSizeAnswered(_ handler: (@MainActor (AskedSize, CGSize) -> Void)?, for handle: WidgetHandle) {
+        sizeHandlers[handle] = handler
     }
 
     public func setGeometryChanged(_ handler: (@MainActor (CGSize) -> Void)?, for handle: WidgetHandle) {
@@ -376,6 +382,10 @@ public final class WinUI3Backend: TepBackend {
         case .sizeChanged:
             if let width = event.doubleValue, let height = event.heightValue {
                 geometryHandlers[handle]?(CGSize(width: width, height: height))
+            }
+        case .sizeAnswered:
+            if let height = event.y, let itsWidth = event.doubleValue, let itsHeight = event.heightValue {
+                sizeHandlers[handle]?(AskedSize(width: event.x, height: height), CGSize(width: itsWidth, height: itsHeight))
             }
         case .positionChanged:
             if let x = event.x, let y = event.y { positionHandlers[handle]?(CGPoint(x: x, y: y)) }

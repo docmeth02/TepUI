@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using TepWinUI.Core;
 using Windows.Foundation;
 
 namespace TepWinUI.Host;
@@ -29,6 +30,21 @@ public sealed class TepIdealHeightHost : Grid
         set { if (_fillsHeight != value) { _fillsHeight = value; if (_placedHeight is not null) InvalidateMeasure(); } }
     }
 
+    /// <summary>Whether the view takes all the width it is offered.</summary>
+    public bool FillsWidth { get; set; }
+
+    private TepAskedSizes? _asked;
+
+    /// <summary>Other sizes that the layout wants to know the view's size for.</summary>
+    public TepAskedSizes? Asked
+    {
+        get => _asked;
+        set { if (!Equals(_asked, value)) { _asked = value; InvalidateMeasure(); } }
+    }
+
+    /// <summary>Raised with each asked size and the view's size for it, whenever the view is measured.</summary>
+    public event Action<(double Width, double Height), Size>? Answered;
+
     /// <summary>The view's height at this width with no limit.</summary>
     public double IdealHeight { get; private set; }
 
@@ -43,10 +59,29 @@ public sealed class TepIdealHeightHost : Grid
             IdealHeight = ideal.Height;
             IdealHeightChanged?.Invoke();
         }
-        if (PlacedHeight is not { } placed || !FillsHeight && ideal.Height <= placed + 0.5) return ideal;
+        var isAsked = _asked is { Sizes.Count: > 0 } && Answered is not null;
+        if (!isAsked && !IsLimited(PlacedHeight)) return ideal;
         // Lines of text, controls and fixed frames aren't cut: they reach past the height, as in a stack.
-        var height = Math.Max(placed, this.ChildrenNow().Select(TepStackLayoutPanel.LeastHeight).DefaultIfEmpty(0).Max());
-        var size = base.MeasureOverride(new Size(availableSize.Width, height));
-        return new Size(size.Width, FillsHeight ? height : size.Height);
+        var least = this.ChildrenNow().Select(TepStackLayoutPanel.LeastHeight).DefaultIfEmpty(0).Max();
+        if (isAsked)
+        {
+            foreach (var asked in _asked!.Sizes)
+            {
+                var answer = Take(asked.Width, asked.Height);
+                Answered!(asked, new Size(FillsWidth && !double.IsInfinity(asked.Width) ? asked.Width : answer.Width, answer.Height));
+            }
+        }
+        // Last, as the view is arranged in what it was measured with.
+        return IsLimited(PlacedHeight) ? Take(availableSize.Width, PlacedHeight!.Value)
+            : base.MeasureOverride(new Size(availableSize.Width, double.PositiveInfinity));
+
+        bool IsLimited(double? placed) => placed is { } limit && (FillsHeight || ideal.Height > limit + 0.5);
+
+        Size Take(double width, double offered)
+        {
+            var height = Math.Max(offered, least);
+            var size = base.MeasureOverride(new Size(width, height));
+            return new Size(size.Width, FillsHeight ? height : size.Height);
+        }
     }
 }

@@ -420,7 +420,7 @@ public sealed partial class TepWinUIRenderer
         // The app says from the row's height whether it goes before or after.
         if (_store.Nodes.GetValueOrDefault(handle)?.RowDrop is not null
             && (_listRows.GetValueOrDefault(handle) ?? _elements.GetValueOrDefault(handle)) is FrameworkElement row)
-            _events.SendLayoutChanged([(handle, row.ActualWidth, row.ActualHeight)], []);
+            _events.SendLayoutChanged([(handle, row.ActualWidth, row.ActualHeight)], [], []);
         _events.SendDrop(handle, items, x, y);
         _events.SendHoverChanged(handle, false);
     }

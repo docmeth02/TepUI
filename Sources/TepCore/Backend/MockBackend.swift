@@ -31,6 +31,7 @@ public final class MockBackend: DesktopBackend {
     private var selectionHandlers: [WidgetHandle: @MainActor (Int) -> Void] = [:]
     private var hoverHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
     private var geometryHandlers: [WidgetHandle: @MainActor (CGSize) -> Void] = [:]
+    private var sizeHandlers: [WidgetHandle: @MainActor (AskedSize, CGSize) -> Void] = [:]
     private var positionHandlers: [WidgetHandle: @MainActor (CGPoint) -> Void] = [:]
     private var rowsNeededHandlers: [WidgetHandle: @MainActor (Range<Int>) -> Void] = [:]
     private var longPressHandlers: [WidgetHandle: @MainActor () -> Void] = [:]
@@ -88,6 +89,7 @@ public final class MockBackend: DesktopBackend {
         selectionHandlers.removeValue(forKey: handle)
         hoverHandlers.removeValue(forKey: handle)
         geometryHandlers.removeValue(forKey: handle)
+        sizeHandlers.removeValue(forKey: handle)
         positionHandlers.removeValue(forKey: handle)
         rowsNeededHandlers.removeValue(forKey: handle)
         longPressHandlers.removeValue(forKey: handle)
@@ -137,6 +139,10 @@ public final class MockBackend: DesktopBackend {
 
     public func setHoverChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {
         hoverHandlers[handle] = handler
+    }
+
+    public func setSizeAnswered(_ handler: (@MainActor (AskedSize, CGSize) -> Void)?, for handle: WidgetHandle) {
+        sizeHandlers[handle] = handler
     }
 
     public func setGeometryChanged(_ handler: (@MainActor (CGSize) -> Void)?, for handle: WidgetHandle) {
@@ -273,6 +279,11 @@ public final class MockBackend: DesktopBackend {
     /// Reports a laid-out size for a `.onGeometryChange` host, as a native host would.
     public func layOut(_ handle: WidgetHandle, size: CGSize) {
         geometryHandlers[handle]?(size)
+    }
+
+    /// Tells the size of the view in a slot at one of its `askedSizes`, as a native host would.
+    public func answer(_ handle: WidgetHandle, _ asked: AskedSize, with size: CGSize) {
+        sizeHandlers[handle]?(asked, size)
     }
 
     /// Reports where a widget with `positionSources` is, as a native host would.

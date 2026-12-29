@@ -3314,6 +3314,23 @@ private struct TepAtMostLayout: Layout {
     }
 }
 
+/// A view with a square in it, as large as the row under it leaves room for. What is around the square it learns from
+/// the view's height when it is offered none.
+private struct TepSquareOverRowLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let row = subviews[1].sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)).height
+        let around = subviews[0].sizeThatFits(ProposedViewSize(width: bounds.width, height: 0)).height
+        let side = min(bounds.width, bounds.height - row - around)
+        let size = subviews[0].sizeThatFits(ProposedViewSize(width: bounds.width, height: around + side))
+        subviews[0].place(at: CGPoint(x: bounds.midX, y: bounds.minY), anchor: .top, proposal: ProposedViewSize(size))
+        subviews[1].place(at: CGPoint(x: bounds.midX, y: bounds.minY + size.height), anchor: .top, proposal: ProposedViewSize(width: bounds.width, height: row))
+    }
+}
+
 /// A view that gets more lines by itself.
 private struct TepGrowingNote: View {
     @State private var isLong = false
@@ -3369,6 +3386,25 @@ public struct TepLayoutHeightsDemoView: View {
                     Text("Under")
                 }
                 .frame(width: 160, height: isLow ? 120 : 300, alignment: .top).background(.gray.opacity(0.2))
+                TepSquareOverRowLayout() {
+                    VStack(spacing: 0) {
+                        Text("Name")
+                        Color.purple.aspectRatio(1, contentMode: .fit).accessibilityLabel("Square")
+                    }
+                    Text("Buttons")
+                }
+                .frame(width: 160, height: isLow ? 120 : 300).background(.gray.opacity(0.2))
+                VStack(spacing: 0) {
+                    Text("Title")
+                    TepSquareOverRowLayout() {
+                        VStack(spacing: 0) {
+                            Text("Name 2")
+                            Color.purple.aspectRatio(1, contentMode: .fit).accessibilityLabel("Square 2")
+                        }
+                        Text("Buttons 2")
+                    }
+                }
+                .frame(width: 160, height: isLow ? 120 : 300).background(.gray.opacity(0.2))
             }
         }
         .padding(12)

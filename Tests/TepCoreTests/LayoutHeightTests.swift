@@ -45,6 +45,23 @@ private struct AtMost: Layout {
     }
 }
 
+/// A view with a square in it, as large as the row under it leaves room for. What is around the square it learns from the view's
+/// height when it is offered none.
+private struct SquareOverRow: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        let row = subviews[1].sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)).height
+        let around = subviews[0].sizeThatFits(ProposedViewSize(width: bounds.width, height: 0)).height
+        let side = min(bounds.width, bounds.height - row - around)
+        let size = subviews[0].sizeThatFits(ProposedViewSize(width: bounds.width, height: around + side))
+        subviews[0].place(at: CGPoint(x: bounds.midX, y: 0), anchor: .top, proposal: ProposedViewSize(size))
+        subviews[1].place(at: CGPoint(x: 0, y: size.height), proposal: ProposedViewSize(width: bounds.width, height: row))
+    }
+}
+
 @MainActor private var evaluations = 0
 
 private struct Counted: View {
@@ -86,6 +103,51 @@ struct LayoutHeightTests {
 
     private func y(of text: String) -> Double? {
         backend.widgets.values.first { $0.descriptor.properties.text == text }.map { $0.descriptor.properties.offsetY ?? 0 }
+    }
+
+    /// Answers one question of those that weren't answered yet, about a view with a square and 20 points around it.
+    private func answerOne(_ known: inout [AskedSize: CGSize], from last: Bool, around: Double = 20) throws -> Bool {
+        let slot = try slot(of: "Square")
+        let open = (slot.descriptor.properties.askedSizes ?? []).filter { known[$0] == nil }
+        guard let question = last ? open.last : open.first else { return false }
+        let side = max(0, min(question.width ?? 1_000, question.height - around))
+        known[question] = CGSize(width: question.width ?? side, height: side + around)
+        backend.answer(slot.handle, question, with: known[question]!)
+        reconciler.flushIfNeeded()
+        return true
+    }
+
+    @Test("A layout can ask its views about sizes with a height, which the host answers one by one in any order", arguments: [false, true])
+    func questions(lastFirst: Bool) throws {
+        reconciler.mount(SquareOverRow { Counted(text: "Square"); Counted(text: "Row") })
+        let natural = ["Square": 220.0]
+        try layOut(offered: 150, heights: natural)
+        // It isn't shown with its views placed by a guess.
+        #expect(container?.opacity == 0)
+        var known: [AskedSize: CGSize] = [:], rounds = 0
+        while rounds < 10, try answerOne(&known, from: lastFirst) { rounds += 1 }
+        #expect(rounds < 5 && known.keys.contains(AskedSize(width: 200, height: 0)))
+        #expect(container?.opacity != 0)
+        #expect(y(of: "Row") == 120)
+        #expect(try slot(of: "Square").descriptor.properties.placedHeight == 120)
+
+        // Other content around the square: only the places change.
+        let before = evaluations
+        known = [:]
+        rounds = 0
+        while rounds < 10, try answerOne(&known, from: lastFirst, around: 50) { rounds += 1 }
+        #expect(rounds < 5 && y(of: "Row") == 120 && evaluations == before)
+        // And in a high box the square is as wide as it can be.
+        try layOut(offered: 500, heights: natural)
+        while rounds < 20, try answerOne(&known, from: lastFirst, around: 50) { rounds += 1 }
+        #expect(y(of: "Row") == 250 && evaluations == before)
+    }
+
+    @Test("What a view is offered at its own height, or without one, is no question")
+    func noQuestions() throws {
+        reconciler.mount(Column { Text("One"); Text("Two") })
+        try layOut(offered: 500, heights: ["One": 90])
+        #expect(backend.widgets.values.allSatisfy { $0.descriptor.properties.askedSizes == nil })
     }
 
     /// Plays the host, which offers a height, nil for no limit. Texts are 30 high.

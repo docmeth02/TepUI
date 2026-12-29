@@ -646,7 +646,12 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
             let childID = node.identity.appending(.explicit(AnyHashableSendable(id)))
             let slotWidth = state.slotWidths[id] ?? nil
             let childNode = reconciler.reconcile(
-                view: _LayoutMeasureSlot(content: subview, width: slotWidth, height: state.placedHeights[id]) { [weak node, weak state] size in
+                view: _LayoutMeasureSlot(
+                    content: subview, width: slotWidth, height: state.placedHeights[id], asked: state.asked[id],
+                    answered: { [weak node, weak state] asked, size in
+                        if state?.isNews(size, at: asked, for: id) == true { node?.markForLayout() }
+                    }
+                ) { [weak node, weak state] size in
                     guard let node, let state else { return }
                     let measured = _LayoutMeasureState.Measured(size: size, width: slotWidth, after: state.measured[id])
                     if slotWidth == nil {
@@ -697,6 +702,9 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         var placedOrigins: [Int: (origin: CGPoint, size: CGSize)] = [:]
         var proposedWidths: [Subview.ID: Double?] = [:]
         var placedHeights: [Subview.ID: Double] = [:]
+        var asked: [Subview.ID: [AskedSize]] = [:]
+        var isAsking = true
+        var waitsForAnswer = false
         let availW: Double? = {
             if let w = modifiers.widthInFrame, w.isFinite { return w }
             if idealAxes.contains(.horizontal) { return nil }
@@ -733,8 +741,18 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
                        let ideal = childNode.stretchedIdealWidth(reconciler.backend) {
                         return CGSize(width: min(CGFloat(ideal), natural.size.width), height: natural.size.height)
                     }
-                    return reported.size(for: subProposal, natural: natural)
+                    let size = reported.size(for: subProposal, natural: natural)
+                    // Offered the height that it has by itself, that is what it takes.
+                    guard offersHeights, let height = subProposal.height, height.isFinite, abs(height - size.height) >= 0.5 else { return size }
+                    let question = AskedSize(width: subProposal.width.flatMap { $0.isFinite ? Double($0) : nil }, height: max(0, Double(height)))
+                    let id = ids[idx], answer = state.answers[id]?[question]
+                    if isAsking, asked[id]?.contains(question) != true, (asked[id]?.count ?? 0) < _LayoutMeasureState.mostQuestions {
+                        asked[id, default: []].append(question)
+                        if answer == nil { waitsForAnswer = true }
+                    }
+                    return answer ?? state.guess(at: question, for: id, natural: size)
                 }
+                if offersHeights, let height = subProposal.height, height.isFinite { waitsForAnswer = true }
                 guard let first = handles.first else {
                     return subProposal.replacingUnspecifiedDimensions(by: CGSize(width: 44, height: 24))
                 }
@@ -751,10 +769,11 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
                 layoutValues: subviewValues.layoutValues,
                 measure: measure,
                 place: { point, anchor, subProposal in
-                    let measuredSize = measure(subProposal)
+                    let measuredSize = anchor == .topLeading ? .zero : measure(subProposal)
                     proposedWidths[ids[idx]] = subProposal.width.flatMap { $0.isFinite ? Double($0) : nil }
                     // A view with the height it has by itself keeps it when it grows, until the layout knows.
-                    if let height = subProposal.height, height.isFinite, abs(height - measuredSize.height) >= 0.5 {
+                    if let height = subProposal.height, height.isFinite,
+                       abs(height - measure(ProposedViewSize(width: subProposal.width)).height) >= 0.5 {
                         placedHeights[ids[idx]] = max(0, Double(height))
                     } else {
                         placedHeights[ids[idx]] = nil
@@ -779,6 +798,7 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         let bounds = CGRect(origin: .zero, size: fittedSize)
         if let placeSubviewsClosure { reconciler.tracked(node) { placeSubviewsClosure(bounds, proposal, subviewsCollection) } }
 
+        isAsking = false
         var heights: LayoutHeights?
         defer { state.asksForHeight = heights != nil }
         if heightReads.happened {
@@ -813,8 +833,10 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         // at most.
         if !state.hasShown {
             state.passes += 1
+            // A host may tell sizes and answers one by one, each of which is a pass.
+            let mostPasses = offersHeights && waitsForAnswer ? 6 + childNodes.count * (2 + _LayoutMeasureState.mostQuestions) : 6
             state.hasShown = !reconciler.backend.reportsLaidOutSizes || childNodes.isEmpty
-                || (state.containerWidth != nil && (settles || state.passes > 6))
+                || (state.containerWidth != nil && ((settles && !waitsForAnswer) || state.passes > mostPasses))
         }
 
         // The container takes the width offered, to know it. A layout that needs less is where its stack would put it.
@@ -850,10 +872,12 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
 
         if offersHeights {
             state.placedHeights = placedHeights
+            state.ask(asked)
             for (id, slot) in zip(ids, childNodes) {
                 guard let handle = slot.widgetHandle, var descriptor = slot.lastDescriptor,
-                      descriptor.properties.placedHeight != placedHeights[id] else { continue }
+                      descriptor.properties.placedHeight != placedHeights[id] || descriptor.properties.askedSizes != asked[id] else { continue }
                 descriptor.properties.placedHeight = placedHeights[id]
+                descriptor.properties.askedSizes = asked[id]
                 slot.lastDescriptor = descriptor
                 reconciler.backend.updateWidget(handle, descriptor: descriptor)
             }
@@ -982,6 +1006,39 @@ final class _LayoutMeasureState {
     /// The heights that the layout placed its views with, where those aren't the ones they have by themselves.
     var placedHeights: [Subview.ID: Double] = [:]
 
+    /// The sizes with a height that the layout asked its views about when it last ran, and the answers of the host.
+    private(set) var asked: [Subview.ID: [AskedSize]] = [:]
+    private(set) var answers: [Subview.ID: [AskedSize: CGSize]] = [:]
+    /// Each one is measured by the host whenever the view changes.
+    static let mostQuestions = 6
+
+    func ask(_ questions: [Subview.ID: [AskedSize]]) {
+        guard questions != asked || !answers.isEmpty else { return }
+        asked = questions
+        // The last answers stay for a guess, until those to the new questions are there.
+        for (id, known) in answers {
+            guard let current = questions[id] else { answers[id] = nil; continue }
+            if known.count > 3 * Self.mostQuestions { answers[id] = known.filter { current.contains($0.key) } }
+        }
+    }
+
+    /// Takes an answer, and tells whether it is news for the layout.
+    func isNews(_ size: CGSize, at question: AskedSize, for id: Subview.ID) -> Bool {
+        let isAsked = asked[id]?.contains(question) == true
+        if let last = answers[id]?[question], abs(last.width - size.width) < 0.5, abs(last.height - size.height) < 0.5 { return false }
+        // It is that of other content: what it said about other sizes, which nobody asks now, may be wrong too.
+        if answers[id]?[question] != nil { answers[id] = answers[id]?.filter { asked[id]?.contains($0.key) == true } }
+        answers[id, default: [:]][question] = size
+        return isAsked
+    }
+
+    /// Until the host has answered: what the view took at the most similar height, or no more than it is offered.
+    func guess(at question: AskedSize, for id: Subview.ID, natural: CGSize) -> CGSize {
+        let nearest = answers[id]?.min { abs($0.key.height - question.height) < abs($1.key.height - question.height) }
+        guard let nearest else { return CGSize(width: natural.width, height: min(natural.height, CGFloat(question.height))) }
+        return CGSize(width: natural.width, height: nearest.value.height)
+    }
+
     /// Whether its answer depends on the height it is offered. The host reports the height it has otherwise.
     var asksForHeight = false
     /// The height the layout is offered, as its host reported it. Nil inside if that is unlimited.
@@ -1016,6 +1073,8 @@ final class _LayoutMeasureState {
         slotWidths = slotWidths.filter { ids.contains($0.key) }
         remeasuring.formIntersection(ids)
         placedHeights = placedHeights.filter { ids.contains($0.key) }
+        asked = asked.filter { ids.contains($0.key) }
+        answers = answers.filter { ids.contains($0.key) }
     }
 }
 
@@ -1088,6 +1147,8 @@ struct _LayoutMeasureSlot<Content: View>: _BuiltinView {
     nonisolated(unsafe) let content: Content
     let width: Double?
     let height: Double?
+    let asked: [AskedSize]?
+    let answered: @MainActor (AskedSize, CGSize) -> Void
     let report: @MainActor (CGSize) -> Void
 
     func _reconcile(
@@ -1103,12 +1164,14 @@ struct _LayoutMeasureSlot<Content: View>: _BuiltinView {
         // would otherwise report back whatever height it was first given.
         props.measuresIdealHeight = true
         props.placedHeight = height
+        props.askedSizes = asked
         props.frame = FrameConstraints(width: width, alignment: .topLeading)
-        _ = reconciler.upsertWidget(
+        let handle = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .group, properties: props),
             geometryChanged: report
         )
+        if reconciler.backend.offersHeightsToLayouts { reconciler.backend.setSizeAnswered(answered, for: handle) }
         // Only what reads the width of the slot is evaluated again when that changes, as in a GeometryReader.
         var childEnvironment = environment
         let evaluation = reconciler.evaluationCount
