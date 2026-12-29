@@ -413,7 +413,8 @@ public final class Reconciler {
             windowSizeReaders.remove(node.nodeID)
             isViewShownAgain = true
             defer { isViewShownAgain = false }
-            updating(with: transaction) { node.reevaluateSelf?() }
+            let update = node.needsOnlyLayout ? node.layOutAgain : node.reevaluateSelf
+            updating(with: transaction) { update?() }
             endReadingWindowSize(node, outerWasRead)
             var ancestor = node.parent
             while let current = ancestor {
@@ -491,13 +492,14 @@ public final class Reconciler {
     // MARK: - Internal Scheduling
 
     /// Every way for a node to become dirty ends here.
-    private func addDirty(_ node: ViewNode) {
+    private func addDirty(_ node: ViewNode, onlyForLayout: Bool = false) {
         node.dirtySince = evaluationCount
+        node.needsOnlyLayout = onlyForLayout
         dirtyNodes[node.nodeID] = node
     }
 
-    func scheduleDirtyNode(_ node: ViewNode) {
-        addDirty(node)
+    func scheduleDirtyNode(_ node: ViewNode, onlyForLayout: Bool = false) {
+        addDirty(node, onlyForLayout: onlyForLayout)
         if let transaction = TepAnimationContext.shared.currentTransaction { dirtyTransactions[node.nodeID] = transaction }
         if !isFlushing {
             runs.note(node)
@@ -1511,6 +1513,7 @@ public final class Reconciler {
         }
         node.stateBackings.removeAll()
         node.reevaluateSelf = nil
+        node.layOutAgain = nil
         animator.forget(node)
         dirtyNodes.removeValue(forKey: node.nodeID)
         dirtyTransactions.removeValue(forKey: node.nodeID)

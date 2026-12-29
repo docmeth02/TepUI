@@ -3,7 +3,16 @@ import Foundation
 
 public struct ProposedViewSize: Equatable, Hashable, Sendable {
     public var width: CGFloat?
-    public var height: CGFloat?
+    public var height: CGFloat? {
+        get {
+            heightReads?.happened = true
+            return ownHeight
+        }
+        set { (ownHeight, heightReads) = (newValue, nil) }
+    }
+    private var ownHeight: CGFloat?
+    /// Set in what a custom layout is offered: most work with widths only, and needn't hear of heights then.
+    var heightReads: _HeightReads?
 
     public static let zero = ProposedViewSize(width: 0, height: 0)
     public static let unspecified = ProposedViewSize(width: nil, height: nil)
@@ -11,17 +20,22 @@ public struct ProposedViewSize: Equatable, Hashable, Sendable {
 
     public init(width: CGFloat? = nil, height: CGFloat? = nil) {
         self.width = width
-        self.height = height
+        self.ownHeight = height
     }
 
     public init(_ size: CGSize) {
-        self.width = size.width
-        self.height = size.height
+        self.init(width: size.width, height: size.height)
     }
 
     public init(_ size: LayoutSize) {
-        self.width = CGFloat(size.width)
-        self.height = CGFloat(size.height)
+        self.init(width: CGFloat(size.width), height: CGFloat(size.height))
+    }
+
+    public static func == (a: Self, b: Self) -> Bool { a.width == b.width && a.height == b.height }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(width)
+        hasher.combine(height)
     }
 
     public func replacingUnspecifiedDimensions(by defaultSize: CGSize = CGSize(width: 10, height: 10)) -> CGSize {
@@ -36,6 +50,37 @@ public struct ProposedViewSize: Equatable, Hashable, Sendable {
             width: width.map(Double.init) ?? defaultSize.width,
             height: height.map(Double.init) ?? defaultSize.height
         )
+    }
+}
+
+/// Whether the height of an offered size was read. Used on the main actor only, where layouts run.
+final class _HeightReads: @unchecked Sendable {
+    var happened = false
+}
+
+/// A size with a height that a custom `Layout` asked one of its views about, in whole points.
+public struct AskedSize: Hashable, Sendable {
+    /// Nil for no width.
+    public var width: Double?
+    public var height: Double
+
+    public init(width: Double?, height: Double) {
+        (self.width, self.height) = (width?.rounded(), height.rounded())
+    }
+}
+
+/// How high a custom `Layout` is that asked for the height it is offered.
+public struct LayoutHeights: Equatable, Hashable, Sendable {
+    /// Its answers to a height of 0, to none, and to an infinite one.
+    public var least: Double
+    public var ideal: Double
+    public var most: Double
+    /// The height it was last offered, nil if that was unlimited, and its answer.
+    public var offered: Double?
+    public var answer: Double
+
+    public init(least: Double, ideal: Double, most: Double, offered: Double?, answer: Double) {
+        (self.least, self.ideal, self.most, self.offered, self.answer) = (least, ideal, most, offered, answer)
     }
 }
 

@@ -3321,6 +3321,153 @@ public func tepui_demo_create_winui_layoutplace_session() -> UInt64 {
     } ?? 0
 }
 
+/// A row at the bottom, and a view that has the height that leaves.
+private struct TepFillOverRowLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let row = subviews[1].sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)).height
+        return CGSize(width: proposal.width ?? 100, height: proposal.height ?? row + 40)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let row = subviews[1].sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)).height
+        subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: bounds.height - row))
+        subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.maxY - row), proposal: ProposedViewSize(width: bounds.width, height: row))
+    }
+}
+
+/// Views in a column, each placed with the height it was measured at.
+private struct TepMeasuredColumnLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let heights = subviews.map { $0.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)).height }
+        return CGSize(width: proposal.width ?? 100, height: heights.reduce(0, +))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for view in subviews {
+            let height = view.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)).height
+            view.place(at: CGPoint(x: bounds.minX, y: y), proposal: ProposedViewSize(width: bounds.width, height: height))
+            y += height
+        }
+    }
+}
+
+/// As high as its view, but no higher than three quarters of what it is offered.
+private struct TepAtMostLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let ideal = subviews[0].sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)).height
+        return CGSize(width: proposal.width ?? 100, height: min(ideal, proposal.height.map { $0 * 0.75 } ?? ideal))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
+/// A view with a square in it, as large as the row under it leaves room for. What is around the square it learns from
+/// the view's height when it is offered none.
+private struct TepSquareOverRowLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let row = subviews[1].sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)).height
+        let around = subviews[0].sizeThatFits(ProposedViewSize(width: bounds.width, height: 0)).height
+        let side = min(bounds.width, bounds.height - row - around)
+        let size = subviews[0].sizeThatFits(ProposedViewSize(width: bounds.width, height: around + side))
+        subviews[0].place(at: CGPoint(x: bounds.midX, y: bounds.minY), anchor: .top, proposal: ProposedViewSize(size))
+        subviews[1].place(at: CGPoint(x: bounds.midX, y: bounds.minY + size.height), anchor: .top, proposal: ProposedViewSize(width: bounds.width, height: row))
+    }
+}
+
+/// A view that gets more lines by itself.
+private struct TepGrowingNote: View {
+    @State private var isLong = false
+
+    var body: some View {
+        VStack {
+            Button("Grow") { isLong.toggle() }
+            Text(isLong ? "First line\nSecond line\nThird line\nLast line" : "First line")
+        }
+    }
+}
+
+/// Custom layouts in boxes of a height, which are lower than the window (`layout.heights`).
+public struct TepLayoutHeightsDemoView: View {
+    @State private var isLow = false
+
+    public init() {}
+
+    public var body: some View {
+        VStack(spacing: 8) {
+            Button("Change Heights") { isLow.toggle() }
+            HStack(alignment: .top, spacing: 8) {
+                VStack(spacing: 0) {
+                    Text("Above")
+                    TepFillOverRowLayout() {
+                        Color.orange.accessibilityLabel("Fill")
+                        Text("Row")
+                    }
+                }
+                .frame(width: 160, height: isLow ? 200 : 300).background(.gray.opacity(0.2))
+                ScrollView {
+                    TepFillOverRowLayout() {
+                        Color.orange.accessibilityLabel("Scrolled fill")
+                        Text("Scrolled row")
+                    }
+                }
+                .frame(width: 160, height: 200).background(.gray.opacity(0.2))
+                VStack(spacing: 0) {
+                    TepMeasuredColumnLayout() {
+                        TepGrowingNote()
+                        Text("After")
+                    }
+                    Text("Below")
+                }
+                .frame(width: 160, height: 300, alignment: .top).background(.gray.opacity(0.2))
+                VStack(spacing: 0) {
+                    Text("Over")
+                    TepAtMostLayout() {
+                        ScrollView {
+                            VStack(spacing: 0) { ForEach(1..<11, id: \.self) { Text("Line \($0)") } }
+                        }
+                    }
+                    Text("Under")
+                }
+                .frame(width: 160, height: isLow ? 120 : 300, alignment: .top).background(.gray.opacity(0.2))
+                TepSquareOverRowLayout() {
+                    VStack(spacing: 0) {
+                        Text("Name")
+                        Color.purple.aspectRatio(1, contentMode: .fit).accessibilityLabel("Square")
+                    }
+                    Text("Buttons")
+                }
+                .frame(width: 160, height: isLow ? 120 : 300).background(.gray.opacity(0.2))
+                VStack(spacing: 0) {
+                    Text("Title")
+                    TepSquareOverRowLayout() {
+                        VStack(spacing: 0) {
+                            Text("Name 2")
+                            Color.purple.aspectRatio(1, contentMode: .fit).accessibilityLabel("Square 2")
+                        }
+                        Text("Buttons 2")
+                    }
+                }
+                .frame(width: 160, height: isLow ? 120 : 300).background(.gray.opacity(0.2))
+            }
+        }
+        .padding(12)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_layoutheights_session")
+public func tepui_demo_create_winui_layoutheights_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepLayoutHeightsDemoView() }
+    } ?? 0
+}
+
 /// The same views for three boxes: one with room for the first view, one for the second, one for neither (`layout.fits-height`).
 public struct TepFitsHeightDemoView: View {
     @State private var isFirstHigh = false

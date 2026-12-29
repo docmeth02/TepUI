@@ -128,6 +128,8 @@ public sealed partial class TepWinUIRenderer
         _positioned.Remove(handle);
         _draggedRows.Remove(handle);
         _ratioBoxes.Remove(handle);
+        _layoutsWithHeights.Remove(handle);
+        _sentAnswers.Remove(handle);
         _listRows.Remove(handle);
         _tables.Remove(handle);
         CloseNativeView(handle);
@@ -840,6 +842,11 @@ public sealed partial class TepWinUIRenderer
         HorizontalAlignment? frameX = isLayers && FramesWidth(parent) ? ToHorizontal(parent.FrameHorizontalAlignment) : null;
         VerticalAlignment? frameY = isLayers && FramesHeight(parent) ? ToVertical(parent.FrameVerticalAlignment) : null;
         ulong? framedView = parent.StackSizedBy is not { } sizedBy || childHandles.Count == 0 ? null : sizedBy == "last" ? childHandles[^1] : childHandles[0];
+        if (boxElement is TepIdealHeightHost slot)
+        {
+            slot.FillsWidth = childHandles.Any(h => IsGreedy(h, horizontal: true));
+            slot.FillsHeight = childHandles.Any(h => IsGreedy(h, horizontal: false));
+        }
         if (boxElement is TepLayersPanel layers)
             layers.SetBlockPosition(
                 frameX is { } x && x != ToHorizontal(parent.HorizontalAlignment) && !childHandles.Any(h => IsGreedy(h, horizontal: true)) ? Fraction(x) : null,
@@ -898,18 +905,38 @@ public sealed partial class TepWinUIRenderer
     {
         element.SetValue(TepModifiedViewPanel.ReportsSizeProperty, true);
         var reported = Size.Empty;
-        element.SizeChanged += (_, e) =>
+        element.SizeChanged += (_, e) => Report(e.NewSize);
+        if (element is TepIdealHeightHost slot)
         {
+            slot.IdealHeightChanged += ReportAgain;
+            slot.Answered += (asked, size) => QueueAnswer(slot, handle, asked, new Size(Math.Ceiling(size.Width), Math.Round(size.Height)));
+        }
+        if (element is TepLayoutPanel layout) layout.OfferChanged += ReportAgain;
+
+        // Without a width yet, the size that comes with it tells the height too.
+        void ReportAgain()
+        {
+            if (element.ActualWidth > 0) Report(new Size(element.ActualWidth, element.ActualHeight));
+        }
+
+        void Report(Size laidOut)
+        {
+            var height = element switch
+            {
+                TepIdealHeightHost view => view.IdealHeight,
+                TepLayoutPanel { OfferedHeight: { } offered } => offered,
+                _ => laidOut.Height,
+            };
             // A custom Layout gives a child the width it reported here, so a natural width rounds
             // up, with half a point to spare: XAML itself rounds a text to the nearest pixel, and a hair
             // less than its true width makes it wrap or end in "…".
             var isNatural = element is TepIdealHeightHost && double.IsNaN(element.Width);
-            var size = new Size(isNatural ? Math.Ceiling(e.NewSize.Width + 0.5) : Math.Round(e.NewSize.Width), Math.Round(e.NewSize.Height));
+            var size = new Size(isNatural ? Math.Ceiling(laidOut.Width + 0.5) : Math.Round(laidOut.Width), Math.Round(height));
             if (size == reported) return;
             reported = size;
             HideUntilSized(element, handle);
             QueueSizeReport(element, handle, size);
-        };
+        }
     }
 
     private readonly Dictionary<ulong, FrameworkElement> _unsized = new();
@@ -971,6 +998,37 @@ public sealed partial class TepWinUIRenderer
         _pendingSizes[handle] = size;
         if (IsFirstSize(handle, size) && _pacer.Delay(_clock.Elapsed) > TimeSpan.Zero) QueueFirstSizes(element.DispatcherQueue);
         QueueFlush(element.DispatcherQueue);
+    }
+
+    // What the app was told about sizes its layouts asked for, and what it wasn't yet.
+    private readonly Dictionary<ulong, Dictionary<(double Width, double Height), Size>> _sentAnswers = new();
+    private readonly Dictionary<(ulong Handle, double Width, double Height), Size> _pendingAnswers = new();
+
+    private void QueueAnswer(FrameworkElement element, ulong handle, (double Width, double Height) asked, Size size)
+    {
+        if (_sentAnswers.TryGetValue(handle, out var sent) && sent.TryGetValue(asked, out var known) && known == size)
+        {
+            _pendingAnswers.Remove((handle, asked.Width, asked.Height));
+            return;
+        }
+        _pendingAnswers[(handle, asked.Width, asked.Height)] = size;
+        QueueFlush(element.DispatcherQueue);
+    }
+
+    /// <summary>The answers that the app doesn't have, which it gets now.</summary>
+    private List<TepSizeAnswer> TakeAnswers()
+    {
+        if (_pendingAnswers.Count == 0) return [];
+        var answers = new List<TepSizeAnswer>();
+        foreach (var ((handle, width, height), size) in _pendingAnswers)
+        {
+            if (!_store.Nodes.TryGetValue(handle, out var node) || node.AskedSizes is not { } asked || !asked.Sizes.Contains((width, height))) continue;
+            if (!_sentAnswers.TryGetValue(handle, out var sent)) _sentAnswers[handle] = sent = new();
+            sent[(width, height)] = size;
+            answers.Add(new(handle, width, height, size.Width, size.Height));
+        }
+        _pendingAnswers.Clear();
+        return answers;
     }
 
     private void QueueFlush(Microsoft.UI.Dispatching.DispatcherQueue queue)
@@ -1062,7 +1120,7 @@ public sealed partial class TepWinUIRenderer
             _sentSizes[handle] = new Size(width, height);
         }
         var started = _clock.Elapsed;
-        _events.SendLayoutChanged(sizes, []);
+        _events.SendLayoutChanged(sizes, [], TakeAnswers());
         _pacer.SentFirstSizes(_clock.Elapsed, _clock.Elapsed - started);
     }
 
@@ -1098,14 +1156,15 @@ public sealed partial class TepWinUIRenderer
         {
             (CurrentRootElement as FrameworkElement)?.UpdateLayout();
             var sizes = PendingFirstSizes();
-            areNew |= sizes.Count > 0;
+            // Views placed by a guess at how high they are would be seen to move.
+            areNew |= sizes.Count > 0 || _pendingAnswers.Count > 0;
             // Without new views nothing is hidden, and the others' sizes can take their turn.
             if (!areNew && views is null) return false;
             sizes.AddRange(_pendingSizes
                 .Where(p => _store.Nodes.ContainsKey(p.Key) && !IsFirstSize(p.Key, p.Value) && views?.Contains(p.Key) != false
                     && !(_sentSizes.TryGetValue(p.Key, out var known) && known == p.Value))
                 .Select(p => (p.Key, p.Value.Width, p.Value.Height)));
-            if (sizes.Count == 0) break;
+            if (sizes.Count + _pendingAnswers.Count == 0) break;
             if (_clock.Elapsed - started > LongestTurn && IsStepWaiting())
             {
                 // The rest takes its turns in the queue, with steps of the drag between them.
@@ -1173,17 +1232,18 @@ public sealed partial class TepWinUIRenderer
     {
         _sizeFlushQueued = false;
         var positions = MovedViews();
-        if (_pendingSizes.Count + positions.Count == 0) return false;
+        var answers = TakeAnswers();
+        if (_pendingSizes.Count + positions.Count + answers.Count == 0) return false;
         var sizes = _pendingSizes
             .Where(p => _store.Nodes.ContainsKey(p.Key) && !(_sentSizes.TryGetValue(p.Key, out var sent) && sent == p.Value))
             .Select(p => (p.Key, p.Value.Width, p.Value.Height))
             .ToList();
         _pendingSizes.Clear();
-        if (sizes.Count + positions.Count == 0) return false;
+        if (sizes.Count + positions.Count + answers.Count == 0) return false;
         foreach (var gone in _sentSizes.Keys.Where(h => !_store.Nodes.ContainsKey(h)).ToList()) _sentSizes.Remove(gone);
         foreach (var (handle, width, height) in sizes) _sentSizes[handle] = new Size(width, height);
         foreach (var (handle, x, y) in positions) _positioned[handle] = new Point(x, y);
-        _events.SendLayoutChanged(sizes, positions);
+        _events.SendLayoutChanged(sizes, positions, answers);
         return true;
     }
 
@@ -1633,7 +1693,8 @@ public sealed partial class TepWinUIRenderer
 
             case "zStack":
                 // Grid children share one cell, so they overlay back-to-front like a ZStack.
-                Grid zStack = node.StackSizedBy is { } sizedBy ? new TepModifiedViewPanel { IsViewLast = sizedBy == "last" } : new TepLayersPanel();
+                Grid zStack = node.StackSizedBy is { } sizedBy ? new TepModifiedViewPanel { IsViewLast = sizedBy == "last" }
+                    : node.GestureKind == "geometry" ? new TepLayoutPanel() : new TepLayersPanel();
                 if (node.GestureKind == "geometry") ReportLaidOutSize(zStack, handle); // a measured custom Layout
                 return zStack;
 
@@ -1820,6 +1881,19 @@ public sealed partial class TepWinUIRenderer
             if (node.Kind == "groupBox" && element is Grid groupBoxHost) SyncGroupBoxTitle(groupBoxHost, node);
             if (node.Kind == "section" && element is StackPanel sectionPanel) SyncSectionHeader(sectionPanel, node);
             if (node.Kind == "nativeHost") SyncNativeView(node);
+            if (element is TepLayoutPanel layout)
+            {
+                layout.Heights = node.LayoutHeights;
+                if (node.LayoutHeights is null) _layoutsWithHeights.Remove(node.Handle);
+                else _layoutsWithHeights.Add(node.Handle);
+            }
+            if (element is TepIdealHeightHost slot)
+            {
+                slot.PlacedHeight = node.PlacedHeight;
+                // The app keeps the answers to what it asks now only.
+                if (!Equals(slot.Asked, node.AskedSizes)) _sentAnswers.Remove(node.Handle);
+                slot.Asked = node.AskedSizes;
+            }
 
             if (element is FrameworkElement fe)
             {

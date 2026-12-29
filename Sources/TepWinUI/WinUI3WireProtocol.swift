@@ -142,6 +142,11 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     /// Of a menu or swipe actions: tell of opening it (`boolChanged`), and its content comes.
     public let fillsWhenOpened: Bool?
     public let measuresIdealHeight: Bool?
+    public let placedHeight: Double?
+    /// Width and height of each asked size, -1 for no width.
+    public let askedSizes: [Double]?
+    /// `LayoutHeights` as [least, ideal, most, offered, answer], where -1 is unlimited.
+    public let layoutHeights: [Double]?
     /// Whether the host sends `positionChanged` for this widget.
     public let reportsPosition: Bool?
     /// For a `group` that stands in for unbuilt rows: `LazyRowsSpan` as
@@ -392,6 +397,11 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.gestureKind = p.gestureKind
         self.fillsWhenOpened = p.fillsWhenOpened
         self.measuresIdealHeight = p.measuresIdealHeight
+        self.placedHeight = p.placedHeight
+        self.askedSizes = p.askedSizes?.flatMap { [$0.width ?? -1, $0.height] }
+        self.layoutHeights = p.layoutHeights.map {
+            [$0.least, $0.ideal, $0.most, $0.offered ?? .infinity, $0.answer].map { $0.isFinite ? $0 : -1 }
+        }
         self.reportsPosition = p.positionSources != nil ? true : nil
         self.lazyRows = p.lazyRows.map {
             [Int($0.group), $0.first, $0.count, $0.builtFirst, $0.builtCount, $0.builtWidgets, $0.total]
@@ -724,6 +734,9 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         case scrollWheel
         /// A .onGeometryChange host was laid out (`doubleValue` = width, `heightValue` = height).
         case sizeChanged
+        /// The view in a slot with `askedSizes` has the size `doubleValue` x `heightValue` when it is offered the one asked
+        /// about (`x`, none if there was no width, and `y`).
+        case sizeAnswered
         /// A widget with `reportsPosition` moved in its window (`x`, `y`: its top left corner).
         case positionChanged
         /// Rows of a lazily built `ForEach` came near the viewport (`intValue` ..< `endValue`).
