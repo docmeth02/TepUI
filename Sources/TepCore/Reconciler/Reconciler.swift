@@ -646,16 +646,27 @@ public final class Reconciler {
         if !isMeasurementProbe { Self.reader = node }
         defer { (Self.bindingReader, Self.reader) = (outer, outerReader) }
         if asksOnlyForSize, let frame = modifiers.frame, let width = frame.width, let height = frame.height, width.isFinite, height.isFinite {
-            var props = WidgetProperties()
-            modifiers.applying(to: &props, environment: environment)
-            _ = upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .group, properties: props))
-            return
+            return showFrameOnly(on: node, environment: environment, modifiers: modifiers)
         }
-        if environment.isFormRow, let row = view as? any (_FormRow & View) {
-            row.formRow(modifiers)._reconcile(into: node, reconciler: self, environment: environment, modifiers: modifiers)
-            return
-        }
+        if environment.isFormRow, showsFormRow(view, on: node, environment: environment, modifiers: modifiers) { return }
         view._reconcile(into: node, reconciler: self, environment: environment, modifiers: modifiers)
+    }
+
+    // What is on the stack in `reconcile`, `render` and `reconcileBuiltin` is there for every level of the tree, whether it is
+    // used or not. So what is rare is in functions of its own.
+
+    @inline(never)
+    private func showFrameOnly(on node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext) {
+        var props = WidgetProperties()
+        modifiers.applying(to: &props, environment: environment)
+        _ = upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .group, properties: props))
+    }
+
+    @inline(never)
+    private func showsFormRow(_ view: any _BuiltinView, on node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext) -> Bool {
+        guard let row = view as? any (_FormRow & View) else { return false }
+        row.formRow(modifiers)._reconcile(into: node, reconciler: self, environment: environment, modifiers: modifiers)
+        return true
     }
 
     /// Removes a transparent node's own widget (its children are adopted by the parent's).
@@ -822,6 +833,23 @@ public final class Reconciler {
         WindowSize.wasRead = outer || (wasRead && isMeasurementProbe)
     }
 
+    @inline(never)
+    private func showsRowBackground<V: View>(
+        _ target: V, on node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext
+    ) -> Bool {
+        guard let background = environment.rowBackground, (target as? any _RowsWrapper)?._holdsRows != true else { return false }
+        let row = _RowWithBackground(
+            content: AnyView(target), background: background,
+            ownModifiers: (target as? any _RowsWrapper)?._rowModifiers() ?? ModifierContext())
+        reconcileBuiltin(row, into: node, environment: environment, modifiers: modifiers)
+        node.reevaluateSelf = { [weak self, weak node] in
+            guard let self, let node else { return }
+            self.render(target, on: node, environment: node.environment, modifiers: modifiers)
+            self.propagateChildAttachmentUpward(from: node)
+        }
+        return true
+    }
+
     private func render<V: View>(_ target: V, on node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext) {
         evaluationCount += 1
         node.lastEvaluation = evaluationCount
@@ -835,18 +863,7 @@ public final class Reconciler {
         }
         let outerWasRead = beginReadingWindowSize()
         defer { endReadingWindowSize(node, outerWasRead) }
-        if let background = environment.rowBackground, (target as? any _RowsWrapper)?._holdsRows != true {
-            let row = _RowWithBackground(
-                content: AnyView(target), background: background,
-                ownModifiers: (target as? any _RowsWrapper)?._rowModifiers() ?? ModifierContext())
-            reconcileBuiltin(row, into: node, environment: environment, modifiers: modifiers)
-            node.reevaluateSelf = { [weak self, weak node] in
-                guard let self, let node else { return }
-                self.render(target, on: node, environment: node.environment, modifiers: modifiers)
-                self.propagateChildAttachmentUpward(from: node)
-            }
-            return
-        }
+        if environment.rowBackground != nil, showsRowBackground(target, on: node, environment: environment, modifiers: modifiers) { return }
         let view = animator.shown(target, on: node)
         if let builtin = view as? any _BuiltinView {
             reconcileBuiltin(builtin, into: node, environment: environment, modifiers: modifiers)
