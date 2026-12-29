@@ -947,6 +947,7 @@ public final class Reconciler {
         let body: V.Body = _SubviewOwner.during(node) { tracked(node) { view.body } }
         let reads = EnvironmentLocation.reads ?? []
         EnvironmentLocation.reads = outerReads
+        if ChangeReport.isWanted { ChangeReport.tell(view, on: node) }
         keepReevaluating(view, on: node, modifiers: modifiers)
         return _EvaluatedInputs(view: view, body: body, modifiers: modifiers, properties: properties, reads: reads)
     }
