@@ -104,7 +104,22 @@ public struct Material: ShapeStyle, Equatable, Hashable, Sendable {
     public static let bar = Material(name: "bar")
 
     public var resolvedColorValue: ColorValue? {
-        ColorValue(semantic: .material, red: 0.94, green: 0.94, blue: 0.96, opacity: 0.85)
+        ColorValue(semantic: .material, red: 0.94, green: 0.94, blue: 0.96, opacity: opacity)
+    }
+
+    /// Only Windows blurs what is behind. Elsewhere little of it may show, or it makes a text hard to read.
+    private var opacity: Double {
+        #if os(Windows)
+        0.85
+        #else
+        switch name {
+        case "ultraThinMaterial": 0.92
+        case "thinMaterial": 0.94
+        case "thickMaterial": 0.98
+        case "ultraThickMaterial": 1
+        default: 0.96
+        }
+        #endif
     }
 }
 

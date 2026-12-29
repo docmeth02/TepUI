@@ -110,7 +110,7 @@ struct GTK4LiveBackendTests {
         #expect(GTK4StyleRenderer.cssColor(BackgroundStyle().resolvedColorValue!) == "@window_bg_color")
         #expect(GTK4StyleRenderer.cssColor(BackgroundStyle().secondary.resolvedColorValue!) == "@view_bg_color")
         #expect(GTK4StyleRenderer.cssColor(BackgroundStyle().tertiary.resolvedColorValue!) == "@card_bg_color")
-        #expect(GTK4StyleRenderer.cssColor(Material.thinMaterial.resolvedColorValue!) == "alpha(@headerbar_bg_color, 0.85)")
+        #expect(GTK4StyleRenderer.cssColor(ColorValue(semantic: .material, opacity: 0.94)) == "alpha(@headerbar_bg_color, 0.94)")
         #expect(GTK4StyleRenderer.cssColor(SeparatorShapeStyle().resolvedColorValue!) == "@borders")
 
         // Fixed RGB colors stay literal rgba(...)

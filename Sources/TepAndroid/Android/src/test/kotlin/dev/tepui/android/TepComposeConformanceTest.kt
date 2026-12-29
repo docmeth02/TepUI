@@ -2897,6 +2897,33 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // with real fonts
+    fun controlsTakeTheRoomTheyShowAndAFingerFindsThemBesideIt() {
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "toggle", "labelsHidden": true, "accessibilityIdentifier": "switch" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "button", "title": "One", "buttonStyle": "bordered", "accessibilityIdentifier": "one" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "stepper", "accessibilityIdentifier": "stepper" } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "spacer", "height": 30 } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "vStack", "spacing": 0 } }""",
+            """{ "op": "setChildren", "handle": 5, "children": [1, 4, 2, 3] }""",
+            """{ "op": "setRoot", "handle": 5 }""",
+        )
+        fun height(tag: String) = composeRule.onNodeWithTag(tag, useUnmergedTree = true).getUnclippedBoundsInRoot().run { (bottom - top).value }
+        assertEquals("a switch", 32f, height("switch"), 1f)
+        assertEquals("a button", 40f, height("one"), 1f)
+        assertEquals("a stepper", 40f, height("stepper"), 1f)
+        fun tap(tag: String, x: Float, y: Float) {
+            composeRule.onNodeWithTag(tag, useUnmergedTree = true).performTouchInput { down(Offset(x, y)); up() }
+            composeRule.waitForIdle()
+        }
+        // Above and below there is nothing else.
+        tap("switch", 20f, 37f)
+        tap("one", 20f, -3f)
+        assertEquals(listOf(1L to true) to listOf(2L), bridge.boolChanges to bridge.clicks)
+    }
+
+    @Test
     fun aPullDownMenuIsFilledWhenItOpensOrForAShortcutInIt() {
         val (store, bridge) = show(
             """{ "op": "create", "handle": 1, "widget": { "kind": "menu", "fillsWhenOpened": true } }""",

@@ -950,7 +950,6 @@ internal fun TepRenderNode(
                     }
                     Row(
                         modifier = baseModifier
-                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .pointerHoverIcon(PointerIcon.Hand)
                             .toggleable(
@@ -1004,7 +1003,6 @@ internal fun TepRenderNode(
                         SwitchDefaults.colors()
                     }
                     val rowMod = (if (node.widthDp != null || !node.hasLabel) baseModifier else baseModifier.fillMaxWidth())
-                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .pointerHoverIcon(PointerIcon.Hand)
                         .toggleable(
@@ -1434,8 +1432,8 @@ internal fun TepRenderNode(
             val step = if (node.stepValue > 0.0) node.stepValue else 1.0
             val canDecrement = !node.isDisabled && (!node.hasRangeUpper || node.doubleValue > node.rangeLower)
             val canIncrement = !node.isDisabled && (!node.hasRangeUpper || node.doubleValue < node.rangeUpper)
-            Row(
-                modifier = baseModifier.heightIn(min = 48.dp),
+            TepAsLargeAsShown { Row(
+                modifier = baseModifier,
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -1460,7 +1458,7 @@ internal fun TepRenderNode(
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = "Increment")
                 }
-            }
+            } }
         }
 
         "image" -> TepImageNode(
@@ -1735,7 +1733,7 @@ internal fun TepRenderNode(
                 }
             }
             Box(modifier = baseModifier) {
-                if (node.buttonStyle == "borderedProminent" || node.buttonStyle == "glassProminent") {
+                TepAsLargeAsShown(isWanted = !inToolbar) { if (node.buttonStyle == "borderedProminent" || node.buttonStyle == "glassProminent") {
                     Button(
                         onClick = { expanded = true },
                         enabled = !node.isDisabled,
@@ -1761,7 +1759,7 @@ internal fun TepRenderNode(
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         content = menuLabelContent,
                     )
-                }
+                } }
                 DropdownMenu(
                     expanded = expanded,
                     onDismissRequest = { expanded = false },
@@ -3642,7 +3640,7 @@ private fun TepButtonContent(
         node.controlSize == "extraLarge" -> modifier.heightIn(min = 56.dp)
         else -> modifier
     }
-    when {
+    TepAsLargeAsShown(isWanted = !inToolbar) { when {
         isIconOnlyToolbarAction -> IconButton(
             onClick = { bridge.onClick(handle) },
             enabled = !node.isDisabled,
@@ -3704,7 +3702,16 @@ private fun TepButtonContent(
             modifier = sizedModifier,
             content = content,
         )
-    }
+    } }
+}
+
+/**
+ * A control takes as much room as it shows, as in SwiftUI; Material would keep 48 dp for a finger. Compose finds one that is
+ * smaller also beside it, up to these 48 dp or to the middle between two, and tells screen readers the same.
+ */
+@Composable
+private fun TepAsLargeAsShown(isWanted: Boolean = true, control: @Composable () -> Unit) {
+    if (isWanted) CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp, content = control) else control()
 }
 
 private fun tepStackAlignment(node: TepWidgetNode): Alignment {
@@ -6115,8 +6122,8 @@ private fun TepDatePickerNode(
     val showTime = node.options.contains("hourAndMinute")
     val formattedDate = remember(millis) { DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(millis)) }
     val formattedTime = remember(millis) { DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(millis)) }
-    Row(
-        modifier = (if (node.title.isNullOrEmpty()) modifier else modifier.fillMaxWidth()).heightIn(min = 48.dp),
+    TepAsLargeAsShown { Row(
+        modifier = if (node.title.isNullOrEmpty()) modifier else modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -6133,7 +6140,7 @@ private fun TepDatePickerNode(
                 }
             }
         }
-    }
+    } }
     if (showDateDialog) {
         val initialUtcMillis = remember(millis) { localMillisToUtcMidnightMillis(millis) }
         val minUtcMillis = if (node.hasRangeUpper) localMillisToUtcMidnightMillis((node.rangeLower * 1000.0).toLong()) else null
