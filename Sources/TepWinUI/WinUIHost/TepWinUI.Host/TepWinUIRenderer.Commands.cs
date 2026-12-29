@@ -479,7 +479,8 @@ public sealed partial class TepWinUIRenderer
         for (DependencyObject? around = text; around is not null; around = VisualTreeHelper.GetParent(around))
         {
             if (around is not FrameworkElement host || !_contextHosts.TryGetValue(host, out var handle)) continue;
-            var at = text.TransformToVisual(host).TransformPoint(new(e.CursorLeft, e.CursorTop));
+            // The place is that in the window.
+            var at = text.XamlRoot.Content.TransformToVisual(host).TransformPoint(new(e.CursorLeft, e.CursorTop));
             e.Handled = OpenContextMenu(host, (ulong)handle, at);
             return;
         }
