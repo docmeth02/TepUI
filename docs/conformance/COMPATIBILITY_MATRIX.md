@@ -18,7 +18,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | Shared logic | 164 | 1 | 0 |
 | Linux | 162 | 1 | 1 |
 | Windows | 157 | 4 | 3 |
-| Android | 162 | 0 | 1 |
+| Android | 163 | 0 | 0 |
 
 On Android most checks use the real Compose toolkit with a stand-in for the Swift side; those marked `device` in `evidence.txt` run a release app with the real Swift library on emulators.
 
@@ -118,7 +118,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `Commands` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `CommandMenu` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `CommandGroup` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `SidebarCommands` | ✅ works | ✅ works | ✅ works | untested |
+| `SidebarCommands` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `ScenePhase` | ✅ works | 🟡 shown | ✅ works | ✅ works |
 | `#Preview` | ✅ works | – | – | – |
 

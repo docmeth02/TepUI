@@ -1032,6 +1032,7 @@ gtk works menus.settings
 android works device: openSettings shows Settings
 winui works settings: scenes.settings: the settings should say
 [SidebarCommands]
+android works test: navigationSplitViewDetailOnlyAndCustomSidebarWidth
 shared works SidebarCommands toggles NavigationSplitView live
 gtk works menus.toggle-sidebar
 winui works settings: commands.sidebar: it should show again
