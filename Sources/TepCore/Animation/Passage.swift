@@ -18,6 +18,8 @@ struct TransitionEffect: Equatable {
     /// In parts of the view's own size.
     var shift = CGSize.zero
     var blur = 0.0
+    /// Set if it comes from another view's place.
+    var matched: MatchedPlace?
 
     static let fade = TransitionEffect(opacity: 0)
 
@@ -77,6 +79,7 @@ struct TransitionEffect: Equatable {
 
     /// `values` when the view is `amount` of the way out. Springs go beyond 0 and 1.
     func apply(_ amount: Double, to values: inout WidgetProperties.Values) {
+        matched?.apply(amount, to: &values)
         if opacity != 1 { values.opacity = min(max((values.opacity ?? 1) * (1 - amount * (1 - opacity)), 0), 1) }
         if scale != 1 {
             let now = max(1 - amount * (1 - scale), 0.001)
@@ -93,6 +96,49 @@ struct TransitionEffect: Equatable {
             values.shiftX = (values.shiftX ?? 0) + shift.width * amount
             values.shiftY = (values.shiftY ?? 0) + shift.height * amount
         }
+    }
+}
+
+/// Where a view with a `.matchedGeometryEffect` starts: at the place, and as large as, the view with the same id.
+/// Only the main actor changes it.
+final class MatchedPlace: Equatable, @unchecked Sendable {
+    let start: CGRect
+    /// Its own place, once it was laid out.
+    var own: CGRect?
+
+    init(start: CGRect) { self.start = start }
+
+    static func == (a: MatchedPlace, b: MatchedPlace) -> Bool { a === b }
+
+    func apply(_ amount: Double, to values: inout WidgetProperties.Values) {
+        // For the one frame that lays it out.
+        guard let own else { return values.opacity = 0 }
+        let anchor = values.transformAnchor ?? .center
+        values.scaleX = (values.scaleX ?? 1) * max(1 + amount * (start.width / own.width - 1), 0.001)
+        values.scaleY = (values.scaleY ?? 1) * max(1 + amount * (start.height / own.height - 1), 0.001)
+        values.offsetX = (values.offsetX ?? 0) + amount * (start.minX - own.minX + anchor.x * (start.width - own.width))
+        values.offsetY = (values.offsetY ?? 0) + amount * (start.minY - own.minY + anchor.y * (start.height - own.height))
+    }
+}
+
+/// The views of an update with a `.matchedGeometryEffect`, by its id.
+@MainActor
+struct MatchedViews {
+    private var shown: [String: WidgetHandle] = [:]
+    /// Those that were removed in the update of that time.
+    private var removed: [String: (place: CGRect, time: Double)] = [:]
+
+    func place(_ id: String, at time: Double, in backend: any DesktopBackend) -> CGRect? {
+        shown[id].flatMap(backend.place(of:)) ?? removed[id].flatMap { $0.time == time ? $0.place : nil }
+    }
+
+    mutating func add(_ id: String, _ handle: WidgetHandle) { shown[id] = handle }
+
+    mutating func remove(_ id: String, _ handle: WidgetHandle, at time: Double, in backend: any DesktopBackend) {
+        guard shown[id] == handle else { return }
+        shown[id] = nil
+        removed = removed.filter { $0.value.time == time }
+        if let place = backend.place(of: handle) { removed[id] = (place, time) }
     }
 }
 
@@ -229,8 +275,10 @@ extension Reconciler {
     /// The transition a new widget comes in with.
     func entrance(of node: ViewNode, _ descriptor: WidgetDescriptor) -> Passage? {
         let values = descriptor.properties.values
-        guard let name = values.transitionName, let animation = entranceAnimation(of: node, values.transitionTiming) else { return nil }
-        let effect = TransitionEffect(name: name, isRemoval: false)
+        let matched = values.matchedGeometryID.flatMap { matchedViews.place($0, at: animator.time, in: backend) }
+        guard matched != nil || values.transitionName != nil, let animation = entranceAnimation(of: node, values.transitionTiming) else { return nil }
+        var effect = values.transitionName.map { TransitionEffect(name: $0, isRemoval: false) } ?? TransitionEffect()
+        effect.matched = matched.map(MatchedPlace.init)
         guard effect != TransitionEffect() else { return nil }
         let from = returning(at: node)?.amount ?? 1
         return Passage(effect: effect, animation: animation, start: animator.time, from: from)

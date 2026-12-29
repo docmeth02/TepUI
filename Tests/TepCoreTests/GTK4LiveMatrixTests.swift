@@ -66,6 +66,7 @@ extension GTK4LiveBackendTests {
         }
         try await showing(VStack(alignment: .leading, spacing: 0) {
             VStack(spacing: 0) { box("over"); Divider().accessibilityIdentifier("line"); box("under") }.frame(width: 100)
+            ScrollView { ForEach(0..<2) { box("bare \($0)") } }.frame(width: 100, height: 40)
             ScrollView(.horizontal) { LazyHStack(spacing: 5) { box("lazy 0"); box("lazy 1") } }.frame(width: 100, height: 20)
             ScrollView { LazyVStack(spacing: 5) { box("row 0"); box("row 1") } }.frame(width: 100, height: 40)
             ScrollView(.horizontal) {
@@ -82,6 +83,7 @@ extension GTK4LiveBackendTests {
             #expect(place("under").minY == place("over").maxY + place("line").height)
             #expect(place("lazy 1").minX == place("lazy 0").maxX + 5 && place("lazy 1").minY == place("lazy 0").minY)
             #expect(place("row 1").minY == place("row 0").maxY + 5 && place("row 1").midX == place("row 0").midX)
+            #expect(place("bare 1").minY == place("bare 0").maxY + 8 && place("bare 1").midX == place("bare 0").midX)
             // A grid of rows fills a column first.
             #expect(place("cell 1").minY == place("cell 0").maxY + 4 && place("cell 1").minX == place("cell 0").minX)
             #expect(place("cell 2").minX == place("cell 0").maxX + 6 && place("cell 2").minY == place("cell 0").minY)
@@ -145,6 +147,61 @@ extension GTK4LiveBackendTests {
             for _ in 0..<20 where shown.color("loaded")[2] < 250 || shown.color("loaded")[0] > 5 { await shown.rest(5) }
             #expect(shown.color("loaded") == [0, 0, 255])
             #expect(shown.place("all") == CGRect(x: 0, y: 0, width: 300, height: 300))
+        }
+    }
+
+    @Test("Matrix: a view of the same matched geometry comes from the place of the one that goes")
+    func matrixMatched() async throws {
+        struct Tabs: View {
+            @Namespace private var space
+            @State private var isFirst = true
+            let red = Color(red: 1, green: 0, blue: 0)
+            var body: some View {
+                HStack(spacing: 0) {
+                    ZStack { Color.white; if isFirst { red.frame(width: 20, height: 20).matchedGeometryEffect(id: "it", in: space) } }.frame(width: 100, height: 40)
+                    ZStack { Color.white; if !isFirst { red.frame(width: 40, height: 40).matchedGeometryEffect(id: "it", in: space) } }.frame(width: 100, height: 40)
+                }
+                .accessibilityIdentifier("tabs")
+                Button("Other") { withAnimation(.linear(duration: 0.6)) { isFirst = false } }
+            }
+        }
+        try await showing(Tabs()) { shown in
+            guard let button = shown.backend.liveWidgets.first(where: { $0.value.kind == .button })?.key else { return }
+            @MainActor func red(_ x: Double) -> Bool { shown.color("tabs", x / 200, 0.5) == [255, 0, 0] }
+            #expect(red(50) && !red(150))
+            shown.backend.emitNativeClick(for: button)
+            // Seen on the way, between both.
+            var passed = false
+            for _ in 0..<80 where !red(150) {
+                await shown.rest(1)
+                if red(100) { passed = true }
+            }
+            await shown.rest(40)
+            #expect(passed && red(150) && red(132) && !red(50))
+        }
+    }
+
+    @Test("Matrix: a long LazyHStack builds more of its views as it is scrolled, and has room for all")
+    func matrixLazyRow() async throws {
+        final class Log { var built: Set<Int> = [] }
+        let log = Log()
+        try await showing(ScrollView(.horizontal) {
+            LazyHStack(spacing: 8) { ForEach(0..<500) { i in red.frame(width: 30, height: 20).onAppear { log.built.insert(i) } } }
+        }.accessibilityIdentifier("scroll")) { shown in
+            await shown.rest()
+            #expect(log.built == Set(0..<40))
+            guard let scroll = shown.backend.liveWidgets.first(where: { $0.value.kind == .scrollView })?.key,
+                  let view = shown.backend.nativePointers[scroll] else { Issue.record("no scroll view"); return }
+            let across = gtk_scrolled_window_get_hadjustment(OpaquePointer(view))
+            #expect(gtk_adjustment_get_upper(across) == 500 * 38 - 8, "\(gtk_adjustment_get_upper(across))")
+            gtk_adjustment_set_value(across, 1400)
+            await shown.rest()
+            #expect((50..<100).contains(log.built.count), "\(log.built.count)")
+            // Also where nothing was built yet.
+            gtk_adjustment_set_value(across, 9000)
+            await shown.rest()
+            #expect(log.built.contains(9300 / 38) && log.built.count < 400, "\(log.built.count)")
+            #expect(gtk_adjustment_get_value(across) == 9000 && gtk_adjustment_get_upper(across) == 500 * 38 - 8)
         }
     }
 

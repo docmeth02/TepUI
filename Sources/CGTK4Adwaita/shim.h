@@ -11169,6 +11169,20 @@ static inline gboolean tepui_is_near_view(GtkWidget *w) {
     return TRUE;
 }
 
+/// Where `w` starts in `row`, how far that is from the start of what shows of it, and how much shows.
+static inline gboolean tepui_columns_place(GtkWidget *w, GtkWidget *row, double *along, double *ahead, double *page) {
+    if (!w || !row || !gtk_widget_get_mapped(w)) return FALSE;
+    GtkWidget *view = gtk_widget_get_ancestor(row, GTK_TYPE_SCROLLED_WINDOW);
+    if (!view) view = GTK_WIDGET(gtk_widget_get_root(row));
+    graphene_rect_t in_row, in_view;
+    if (!view || !gtk_widget_compute_bounds(w, row, &in_row) || !gtk_widget_compute_bounds(w, view, &in_view)) return FALSE;
+    gboolean from_right = gtk_widget_get_direction(row) == GTK_TEXT_DIR_RTL;
+    *page = gtk_widget_get_width(view);
+    *along = from_right ? gtk_widget_get_width(row) - in_row.origin.x - in_row.size.width : in_row.origin.x;
+    *ahead = from_right ? *page - in_view.origin.x - in_view.size.width : in_view.origin.x;
+    return *page > 0;
+}
+
 /// Scrolls the content that `w` is in, as if by hand.
 static inline void tepui_scroll_content_by(GtkWidget *w, double distance) {
     GtkWidget *scroller = gtk_widget_get_ancestor(w, GTK_TYPE_SCROLLED_WINDOW);
@@ -11262,6 +11276,10 @@ static inline void tepui_on_lazy_map(GtkWidget *w, gpointer user_data) {
     for (GtkWidget *a = gtk_widget_get_parent(w); a; a = gtk_widget_get_parent(a)) {
         if (!GTK_IS_SCROLLED_WINDOW(a)) continue;
         GtkAdjustment *adj = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(a));
+        g_signal_connect_swapped(adj, "value-changed", G_CALLBACK(tepui_lazy_queue), w);
+        g_signal_connect_swapped(adj, "changed", G_CALLBACK(tepui_lazy_queue), w);
+        g_ptr_array_add(watch->adjustments, g_object_ref(adj));
+        adj = gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(a));
         g_signal_connect_swapped(adj, "value-changed", G_CALLBACK(tepui_lazy_queue), w);
         g_signal_connect_swapped(adj, "changed", G_CALLBACK(tepui_lazy_queue), w);
         g_ptr_array_add(watch->adjustments, g_object_ref(adj));

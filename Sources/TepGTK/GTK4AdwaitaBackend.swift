@@ -12,6 +12,21 @@ public protocol TepGTKWidget: AnyObject {
     var gtkWidget: UnsafeMutableRawPointer { get }
 }
 
+/// What the app does with the widgets of views with `.nativeControl("name")`.
+///
+///     TepGTKNativeControls.register("hinted") { widget in
+///         gtk_widget_set_tooltip_text(widget.assumingMemoryBound(to: GtkWidget.self), "…")
+///     }
+@MainActor
+public enum TepGTKNativeControls {
+    static var adjusters: [String: @MainActor (UnsafeMutableRawPointer) -> Void] = [:]
+
+    /// `adjust` gets a `GtkWidget *`, each time that TepUI has set it up. Don't keep it: it goes with its view.
+    public static func register(_ name: String, adjust: @escaping @MainActor (UnsafeMutableRawPointer) -> Void) {
+        adjusters[name] = adjust
+    }
+}
+
 /// Builds scoped GTK4 CSS rules for a widget from its `WidgetProperties`.
 /// Exposed publicly so styling output can be unit-tested on macOS, Linux, and Windows.
 public enum GTK4StyleRenderer {
@@ -300,9 +315,6 @@ public enum GTK4StyleRenderer {
             if properties.cornerRadius == nil {
                 declarations.append("border-radius: 12px;")
             }
-        }
-        if let matchedID = properties.matchedGeometryID, !matchedID.isEmpty {
-            declarations.append("transition: all 220ms ease;")
         }
 
         let cls = cssClass(for: handle, inWindow: window)
@@ -1212,6 +1224,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var activeBatchAnimationName: String?
     /// Those with a direction of their own.
     private var directedWidgets: Set<WidgetHandle> = []
+    /// Of `.accessibilityElement(children: .combine)`, and whether what is inside is skipped, as they say it.
+    private var combining: [WidgetHandle: Bool] = [:]
+    private var combiningToSync: Set<WidgetHandle> = []
     private var tableFocusedRow: [WidgetHandle: Int] = [:]
 
     #if os(Linux) && canImport(CGTK4Adwaita)
@@ -1455,6 +1470,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         #endif
         let destroyedDescriptor = liveWidgets.removeValue(forKey: handle)
         directedWidgets.remove(handle)
+        combining[handle] = nil
         let kind = destroyedDescriptor?.kind
         let hadNavigationTitle = !(destroyedDescriptor?.properties.navigationTitle?.isEmpty ?? true)
         let formerParent = parentMap[handle]
@@ -2337,7 +2353,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
             refreshConstrainedTextFit(in: parent)
         }
         // Children arriving under a container marked accessibilityHidden(true) inherit hidden state.
-        if isAccessibilityHidden(parent) || descriptor.properties.readsOnlyItsLabel {
+        syncCombined(around: parent)
+        if isAccessibilityHidden(parent) || descriptor.properties.readsOnlyItsLabel || combining[parent] == true {
             for child in children {
                 applyAccessibilityHiddenRecursively(handle: child, hidden: true)
             }
@@ -3133,6 +3150,18 @@ public final class GTK4AdwaitaBackend: TepBackend {
         return CGRect(x: x, y: y, width: width, height: height)
     }
 
+    public func place(of handle: WidgetHandle) -> CGRect? {
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        var x = 0.0, y = 0.0, width = 0.0, height = 0.0
+        guard let widget = nativePointers[handle], gtk_widget_get_mapped(widget) != 0, let root = gtk_widget_get_root(widget),
+              tepui_widget_compute_bounds_in(widget, UnsafeMutableRawPointer(root).assumingMemoryBound(to: GtkWidget.self), &x, &y, &width, &height) != 0,
+              width > 0, height > 0 else { return nil }
+        return CGRect(x: x, y: y, width: width, height: height)
+        #else
+        return nil
+        #endif
+    }
+
     public func scrollLive(_ handle: WidgetHandle, to offset: Double) {
         tepui_scrolled_window_set_offset(tableBodies[handle]?.scroller ?? nativePointers[handle], offset)
     }
@@ -3248,6 +3277,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var heightsOfGrowing: [WidgetHandle: Double] = [:]
 
     public var buildsRowsLazily: Bool { isLiveDisplayActive }
+    public var buildsColumnsLazily: Bool { isLiveDisplayActive }
     public var sectionRowsBuiltFirst: Int? { isLiveDisplayActive ? 40 : nil }
     public var showsProgressTitles: Bool { false }
     /// As between the parts of an AdwActionRow.
@@ -3332,7 +3362,27 @@ public final class GTK4AdwaitaBackend: TepBackend {
         return nil
     }
 
+    /// The `LazyHStack` that this placeholder is in.
+    private func lazyRow(of placeholder: WidgetHandle) -> WidgetHandle? {
+        parentMap[placeholder].flatMap { liveWidgets[$0]?.kind == .hStack ? $0 : nil }
+    }
+
+    /// After a layout: gives the views that aren't built the room that the others need, and asks for more near the end.
+    private func requestColumns(for placeholder: WidgetHandle, in row: WidgetHandle, _ span: LazyRowsSpan) {
+        var along = 0.0, ahead = 0.0, page = 0.0
+        guard tepui_columns_place(nativePointers[placeholder], nativePointers[row], &along, &ahead, &page) != 0 else { return }
+        let each = along / Double(span.builtCount)
+        guard each > 0 else { return }
+        // Not more than GTK can add up.
+        let width = min(each * Double(span.count) - Double(liveWidgets[row]?.properties.spacing ?? 0), 10_000_000)
+        gtk_widget_set_size_request(nativePointers[placeholder], gint(max(0, width)), -1)
+        let missing = page * 1.5 - ahead
+        guard missing > 0 else { return }
+        rowsNeededHandlers[placeholder]?(0..<min(span.total, span.first + max(20, Int((missing / each).rounded(.up)))))
+    }
+
     private func updatePlaceholderHeight(_ handle: WidgetHandle, _ span: LazyRowsSpan) {
+        guard lazyRow(of: handle) == nil else { return }
         let unmeasuredRowHeight = 44.0
         lazyGroups[span.group, default: LazyGroup()].placeholders.insert(handle)
         if lazyGroups[span.group]?.heights?.total != span.total { lazyGroups[span.group]?.heights?.total = span.total }
@@ -3345,6 +3395,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
     /// Before the next layout: sizes the placeholders so that the topmost row in view, if it is
     /// still there, stays where it is.
     private func settleLazyRows(around placeholder: WidgetHandle) {
+        if lazyRow(of: placeholder) != nil {
+            gtk_widget_set_size_request(nativePointers[placeholder], -1, -1)
+            tepui_lazy_queue(nativePointers[placeholder])
+            return
+        }
         guard let parts = lazyParts(around: placeholder) else { return }
         let group = parts.span.group
         updatePlaceholderHeight(placeholder, parts.span)
@@ -3365,6 +3420,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     /// After a layout: remembers the rows' heights, and asks for others if the viewport needs them.
     private func requestRows(for placeholder: WidgetHandle) {
+        if let row = lazyRow(of: placeholder), let span = liveWidgets[placeholder]?.properties.lazyRows {
+            requestColumns(for: placeholder, in: row, span)
+            return
+        }
         if let span = liveWidgets[placeholder]?.properties.lazyRows, span.isOfShortSection {
             if tepui_is_near_view(nativePointers[placeholder]) != 0 {
                 if let section = parentMap[placeholder], let panel = tepui_slot_get_panel(nativePointers[placeholder]),
@@ -3533,6 +3592,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 scrolledToPlace = []
                 for view in scrolled { placeInScroll(view) }
             }
+            if !isInFlushBatch { syncCombined() }
             if !isInFlushBatch && sharedCSSDirty {
                 flushSharedCSSProvider()
             }
@@ -5237,7 +5297,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         while let h = cur, hops < 32 {
             hops += 1
             if let properties = liveWidgets[h]?.properties {
-                if properties.accessibilityHidden == true || (h != handle && properties.readsOnlyItsLabel) { return true }
+                if properties.accessibilityHidden == true || (h != handle && (properties.readsOnlyItsLabel || combining[h] == true)) { return true }
             }
             cur = parentMap[h]
         }
@@ -5250,9 +5310,51 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         for child in childMap[handle] ?? [] {
             let childOwnHidden = liveWidgets[child]?.properties.accessibilityHidden == true
-            let isIgnored = liveWidgets[handle]?.properties.readsOnlyItsLabel == true
+            let isIgnored = liveWidgets[handle]?.properties.readsOnlyItsLabel == true || combining[handle] == true
             applyAccessibilityHiddenRecursively(handle: child, hidden: hidden || childOwnHidden || isIgnored)
         }
+    }
+
+    /// What changed in `view` may be said by one that combines what is in it.
+    private func syncCombined(around view: WidgetHandle) {
+        guard !combining.isEmpty else { return }
+        var next: WidgetHandle? = view
+        while let handle = next {
+            if combining[handle] != nil { combiningToSync.insert(handle) }
+            next = parentMap[handle]
+        }
+        if !isInFlushBatch { syncCombined() }
+    }
+
+    private func syncCombined() {
+        let changed = combiningToSync
+        combiningToSync = []
+        for handle in changed {
+            guard let wasOne = combining[handle], let ptr = nativePointers[handle], let properties = liveWidgets[handle]?.properties else { continue }
+            let words = properties.accessibilityChildren == .combine ? wordsToSay(in: handle) : nil
+            combining[handle] = properties.accessibilityChildren == .combine ? words != nil : nil
+            if properties.accessibilityLabel?.isEmpty ?? true { tepui_accessible_set_label(ptr, words?.joined(separator: ", ") ?? "") }
+            if wasOne || words != nil { applyAccessibilityHiddenRecursively(handle: handle, hidden: isAccessibilityHidden(handle)) }
+        }
+    }
+
+    /// Of what is inside; nil if there is something to act on, which has to keep an element of its own.
+    private func wordsToSay(in handle: WidgetHandle) -> [String]? {
+        var words: [String] = []
+        for child in childMap[handle] ?? [] {
+            guard let view = liveWidgets[child], view.properties.accessibilityHidden != true else { continue }
+            if let kind = view.properties.gestureKind, kind != "geometry" { return nil }
+            switch view.kind {
+            case .text, .image, .divider, .spacer, .color, .shape, .linearGradient, .radialGradient, .progress, .gauge,
+                 .vStack, .hStack, .zStack, .grid, .gridRow, .group: break
+            default: return nil
+            }
+            guard let inside = wordsToSay(in: child) else { return nil }
+            if let label = view.properties.accessibilityLabel ?? view.properties.text ?? view.properties.title, !label.isEmpty { words.append(label) }
+            if let value = view.properties.accessibilityValue, !value.isEmpty { words.append(value) }
+            if !view.properties.readsOnlyItsLabel { words += inside }
+        }
+        return words
     }
 
     /// Whether a button is the one of its bar that confirms.
@@ -8221,6 +8323,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
             applyAccessibilityHiddenRecursively(handle: handle, hidden: hidden)
         }
 
+        if props.accessibilityChildren == .combine, combining[handle] == nil { combining[handle] = false }
+        syncCombined(around: handle)
+
         // Keyboard shortcuts (.keyboardShortcut) & Drag-and-Drop (.draggable / .dropDestination).
         syncKeyboardShortcut(for: handle, ptr: ptr, shortcut: props.keyboardShortcut)
         if let dragPayload = props.dragPayload, !dragPayload.isEmpty {
@@ -8322,6 +8427,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
         gtk_widget_set_can_target(ptr, props.allowsHitTesting == false ? 0 : 1)
         tepui_stack_set_solid(ptr, props.backgroundColor != nil ? 1 : 0)
         if [.scrollView, .list, .form, .table].contains(descriptor.kind) { tepui_set_scroll_disabled(ptr, props.scrollDisabled == true ? 1 : 0) }
+        if let adjust = props.nativeControl.flatMap({ TepGTKNativeControls.adjusters[$0] }) {
+            adjust(textEditorViews[handle] ?? searchBarEntries[handle] ?? toggleSwitches[handle] ?? stepperSpins[handle] ?? pickerControls[handle] ?? ptr)
+        }
     }
 
     private func updateWidgetSharedCSS(

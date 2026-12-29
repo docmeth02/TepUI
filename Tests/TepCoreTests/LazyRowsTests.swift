@@ -44,6 +44,44 @@ struct LazyRowsTests {
         #expect(list.children.count == 41 && list.children.last == rest.handle)
     }
 
+    private struct Chips: View {
+        var body: some View {
+            ScrollViewReader { reader in
+                Button("Go") { reader.scrollTo(700) }
+                ScrollView(.horizontal) { LazyHStack { ForEach(0..<1000, id: \.self) { Text("\($0)") } } }
+            }
+        }
+    }
+
+    @Test("A long LazyHStack builds its first views, more as the host asks, and up to one that is scrolled to")
+    func acrossARow() throws {
+        let backend = MockBackend(autoFlush: true)
+        (backend.buildsRowsLazily, backend.buildsColumnsLazily) = (true, true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Chips())
+        defer { reconciler.unmount() }
+        #expect(rows(backend) == Array(0..<40))
+        let rest = try #require(placeholders(backend).first)
+        #expect(placeholders(backend).count == 1 && rest.span.first == 40 && rest.span.count == 960)
+        backend.needRows(rest.handle, 0..<70)
+        reconciler.flushIfNeeded()
+        #expect(rows(backend) == Array(0..<70))
+        // What is built stays.
+        backend.needRows(rest.handle, 0..<50)
+        reconciler.flushIfNeeded()
+        #expect(rows(backend) == Array(0..<70))
+        backend.tap(try #require(backend.widgets.values.first { $0.descriptor.kind == .button }).handle)
+        reconciler.flushIfNeeded()
+        #expect(rows(backend) == Array(0..<720) && placeholders(backend).first?.span.count == 280)
+    }
+
+    @Test("A host that doesn't show placeholders in a row gets all of its views")
+    func acrossARowAtOnce() {
+        let (backend, reconciler) = mount(Chips())
+        defer { reconciler.unmount() }
+        #expect(rows(backend).count == 1000)
+    }
+
     private struct Sections: View {
         static let sizes = [10, 25, 8, 4, 2, 70, 5]
         @State private var isLonger = false

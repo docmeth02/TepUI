@@ -52,6 +52,7 @@ public final class MockBackend: DesktopBackend {
     public var reportsLaidOutSizes = false
     public var offersHeightsToLayouts = false
     public var buildsRowsLazily = false
+    public var buildsColumnsLazily = false
     public var sectionRowsBuiltFirst: Int?
     /// Every `scrollIntoView` so far.
     public private(set) var scrolls: [(handle: WidgetHandle, anchor: UnitPoint?)] = []
@@ -151,6 +152,8 @@ public final class MockBackend: DesktopBackend {
 
     public var reportsPositions = false
     public var showsTransitionFrames = true
+    public var places: [WidgetHandle: CGRect] = [:]
+    public func place(of handle: WidgetHandle) -> CGRect? { places[handle] }
     public var boxesFramesOfRatios = false
     public var opensRowsOnTap = false
     public var fillsWhenOpened = false

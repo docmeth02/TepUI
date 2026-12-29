@@ -294,6 +294,27 @@ time, without volume, repeats or an end that the delegate hears of (`strata-0vmi
 **Pictures of views.** `ImageRenderer` draws on Linux and Android; on Windows its images are nil. On Android it needs a
 window of the app, and what loads later, such as `AsyncImage`, isn't in the picture. `render` draws pixels.
 
+**One property that SwiftUI has no word for.** `.nativeControl("name")` hands the control behind a standard view to code of
+yours. Register that code under the name, once, before the first window opens. On Linux it gets the `GtkWidget`:
+
+```swift
+TepGTKNativeControls.register("hinted") { widget in
+    gtk_widget_set_tooltip_text(widget.assumingMemoryBound(to: GtkWidget.self), "…")
+}
+```
+
+Compose has no control to hand out, but what it draws and does follows from the composition locals around it. So on Android
+your code gets the control as a function, and calls it once:
+
+```kotlin
+TepNativeControls.register("quiet") { control ->
+    CompositionLocalProvider(LocalRippleConfiguration provides null) { control() }
+}
+```
+
+It runs again each time that TepUI sets up the view. Which control a view has can change with a version of TepUI, so check
+its type. Windows doesn't have this yet (`strata-eajm`).
+
 `TepNativeViewRepresentable` shows a control of your own. On Linux, `makeNativeView` returns an object that conforms to
 `TepGTKWidget` and holds a `GtkWidget`, which `updateNativeView` keeps up to date. Give it a `frame`.
 

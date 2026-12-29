@@ -64,58 +64,54 @@ struct _InheritedStyles {
 
     /// Fills in what the widget does not set itself.
     func apply(to descriptor: inout WidgetDescriptor) {
-        func fill<T>(_ value: T?, _ property: WritableKeyPath<WidgetProperties, T?>) {
-            if let value, descriptor.properties[keyPath: property] == nil {
-                descriptor.properties[keyPath: property] = value
-            }
-        }
-        fill(allowsHitTesting, \.allowsHitTesting)
+        // Written out: a function that takes a key path makes one at each call, also for what isn't set.
+        if let allowsHitTesting, descriptor.properties.allowsHitTesting == nil { descriptor.properties.allowsHitTesting = allowsHitTesting }
         applyToContent(of: &descriptor)
         switch descriptor.kind {
         case .button:
-            fill(buttonStyleName, \.buttonStyleName)
-            fill(controlSize, \.controlSize)
+            if let buttonStyleName, descriptor.properties.buttonStyleName == nil { descriptor.properties.buttonStyleName = buttonStyleName }
+            if let controlSize, descriptor.properties.controlSize == nil { descriptor.properties.controlSize = controlSize }
         case .menu:
             if menuStyleName == "borderlessButton" {
                 descriptor.properties.buttonStyleName = "borderless"
             } else {
-                fill(buttonStyleName, \.buttonStyleName)
+                if let buttonStyleName, descriptor.properties.buttonStyleName == nil { descriptor.properties.buttonStyleName = buttonStyleName }
             }
         case .toggle:
-            fill(toggleStyleName, \.toggleStyleName)
-            fill(labelsHidden, \.labelsHidden)
+            if let toggleStyleName, descriptor.properties.toggleStyleName == nil { descriptor.properties.toggleStyleName = toggleStyleName }
+            if let labelsHidden, descriptor.properties.labelsHidden == nil { descriptor.properties.labelsHidden = labelsHidden }
         case .stepper, .datePicker, .slider, .colorPicker:
-            fill(labelsHidden, \.labelsHidden)
+            if let labelsHidden, descriptor.properties.labelsHidden == nil { descriptor.properties.labelsHidden = labelsHidden }
         case .textField:
-            fill(textFieldStyleName, \.textFieldStyleName)
-            fill(autocorrectionDisabled, \.autocorrectionDisabled)
-            fill(submitLabel, \.submitLabel)
-            fill(textContentType, \.textContentType)
+            if let textFieldStyleName, descriptor.properties.textFieldStyleName == nil { descriptor.properties.textFieldStyleName = textFieldStyleName }
+            if let autocorrectionDisabled, descriptor.properties.autocorrectionDisabled == nil { descriptor.properties.autocorrectionDisabled = autocorrectionDisabled }
+            if let submitLabel, descriptor.properties.submitLabel == nil { descriptor.properties.submitLabel = submitLabel }
+            if let textContentType, descriptor.properties.textContentType == nil { descriptor.properties.textContentType = textContentType }
             shapeField(&descriptor.properties)
         case .secureField:
-            fill(textFieldStyleName, \.textFieldStyleName)
+            if let textFieldStyleName, descriptor.properties.textFieldStyleName == nil { descriptor.properties.textFieldStyleName = textFieldStyleName }
             shapeField(&descriptor.properties)
-            fill(submitLabel, \.submitLabel)
-            fill(textContentType, \.textContentType)
+            if let submitLabel, descriptor.properties.submitLabel == nil { descriptor.properties.submitLabel = submitLabel }
+            if let textContentType, descriptor.properties.textContentType == nil { descriptor.properties.textContentType = textContentType }
         case .scrollView, .list, .form:
-            fill(scrollDismissesKeyboard, \.scrollDismissesKeyboard)
-            fill(scrollDisabled, \.scrollDisabled)
+            if let scrollDismissesKeyboard, descriptor.properties.scrollDismissesKeyboard == nil { descriptor.properties.scrollDismissesKeyboard = scrollDismissesKeyboard }
+            if let scrollDisabled, descriptor.properties.scrollDisabled == nil { descriptor.properties.scrollDisabled = scrollDisabled }
         case .table:
-            fill(scrollDisabled, \.scrollDisabled)
+            if let scrollDisabled, descriptor.properties.scrollDisabled == nil { descriptor.properties.scrollDisabled = scrollDisabled }
         case .picker:
-            fill(pickerStyleName, \.pickerStyleName)
-            fill(labelsHidden, \.labelsHidden)
+            if let pickerStyleName, descriptor.properties.pickerStyleName == nil { descriptor.properties.pickerStyleName = pickerStyleName }
+            if let labelsHidden, descriptor.properties.labelsHidden == nil { descriptor.properties.labelsHidden = labelsHidden }
         case .text:
-            fill(isBold, \.isBold)
-            fill(isItalic, \.isItalic)
-            fill(isMonospacedDigit, \.isMonospacedDigit)
-            fill(lineLimit, \.lineLimit)
-            fill(truncationMode, \.truncationMode)
-            fill(isTextSelectable, \.isTextSelectable)
-            fill(minimumScaleFactor, \.minimumScaleFactor)
-            fill(lineSpacing, \.lineSpacing)
-            fill(tracking, \.tracking)
-            fill(textAlignment, \.textAlignment)
+            if let isBold, descriptor.properties.isBold == nil { descriptor.properties.isBold = isBold }
+            if let isItalic, descriptor.properties.isItalic == nil { descriptor.properties.isItalic = isItalic }
+            if let isMonospacedDigit, descriptor.properties.isMonospacedDigit == nil { descriptor.properties.isMonospacedDigit = isMonospacedDigit }
+            if let lineLimit, descriptor.properties.lineLimit == nil { descriptor.properties.lineLimit = lineLimit }
+            if let truncationMode, descriptor.properties.truncationMode == nil { descriptor.properties.truncationMode = truncationMode }
+            if let isTextSelectable, descriptor.properties.isTextSelectable == nil { descriptor.properties.isTextSelectable = isTextSelectable }
+            if let minimumScaleFactor, descriptor.properties.minimumScaleFactor == nil { descriptor.properties.minimumScaleFactor = minimumScaleFactor }
+            if let lineSpacing, descriptor.properties.lineSpacing == nil { descriptor.properties.lineSpacing = lineSpacing }
+            if let tracking, descriptor.properties.tracking == nil { descriptor.properties.tracking = tracking }
+            if let textAlignment, descriptor.properties.textAlignment == nil { descriptor.properties.textAlignment = textAlignment }
         default:
             break
         }

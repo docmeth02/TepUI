@@ -487,6 +487,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var headingLevel: Int?
         /// Higher ones are read first.
         public var accessibilitySortPriority: Double?
+        /// `.nativeControl`: under this name the app has registered what it does with the host's own control.
+        public var nativeControl: String?
         /// The direction of this widget and what is in it, if not the app's.
         public var layoutDirection: LayoutDirection?
         public var accessibilityChildren: AccessibilityChildBehavior?
@@ -664,8 +666,12 @@ public struct LazyRowsSpan: Hashable, Sendable {
     public var builtCount: Int
     public var builtWidgets: Int
     public var total: Int
+    /// Whether all rows are built as soon as the host asks for any. It should as the placeholder comes near the part
+    /// that shows, not only when it is in it.
+    public var isOfShortSection: Bool
 
-    public init(group: UInt64, first: Int, count: Int, builtFirst: Int, builtCount: Int, builtWidgets: Int, total: Int) {
+    public init(group: UInt64, first: Int, count: Int, builtFirst: Int, builtCount: Int, builtWidgets: Int, total: Int, isOfShortSection: Bool = false) {
+        self.isOfShortSection = isOfShortSection
         self.group = group
         self.first = first
         self.count = count
@@ -674,10 +680,6 @@ public struct LazyRowsSpan: Hashable, Sendable {
         self.builtWidgets = builtWidgets
         self.total = total
     }
-
-    /// Whether all rows are built as soon as the host asks for any. It should as the placeholder comes near the part
-    /// that shows, not only when it is in it.
-    public var isOfShortSection: Bool { total <= _LazyRows.threshold }
 }
 
 @MainActor
@@ -697,6 +699,12 @@ public protocol DesktopBackend: AnyObject {
     /// Whether the host shows `lazyRows` placeholders and calls the `setRowsNeeded` handler. If
     /// not, a `List` or `LazyVStack` builds all its rows.
     var buildsRowsLazily: Bool { get }
+    /// How many rows it then builds before it knows which show: more than fit in most windows. Half as many again are
+    /// built at once.
+    var rowsBuiltFirst: Int { get }
+    /// Whether it also does so in an `hStack`: with one placeholder after the views that are built, which asks for
+    /// more as it comes near the part that shows. If not, a `LazyHStack` builds all its views.
+    var buildsColumnsLazily: Bool { get }
     /// For a host that also does so for short sections (`LazyRowsSpan.isOfShortSection`): how many rows of sections an
     /// update builds before the others wait. Nil if short sections are built whole.
     var sectionRowsBuiltFirst: Int? { get }
@@ -706,6 +714,9 @@ public protocol DesktopBackend: AnyObject {
     /// Whether the core animates `.transition`, and keeps a removed view until it has left. If not,
     /// the host does what it can with `transitionName`.
     var showsTransitionFrames: Bool { get }
+    /// Where a widget is in its window as it is drawn now, if the core is to move views of the same matched geometry.
+    /// Nil if the host does, or before it was laid out.
+    func place(of handle: WidgetHandle) -> CGRect?
     /// Whether one tap on a row does the primary action of its menu, as on a phone. Elsewhere it
     /// takes two clicks, as one selects the row.
     var opensRowsOnTap: Bool { get }
@@ -794,9 +805,12 @@ public extension DesktopBackend {
     var reportsPositions: Bool { false }
     var eventLocation: CGPoint? { nil }
     var buildsRowsLazily: Bool { false }
+    var rowsBuiltFirst: Int { 40 }
+    var buildsColumnsLazily: Bool { false }
     var sectionRowsBuiltFirst: Int? { nil }
     var clipsToCircles: Bool { true }
     var showsTransitionFrames: Bool { false }
+    func place(of handle: WidgetHandle) -> CGRect? { nil }
     var opensRowsOnTap: Bool { false }
     var fillsWhenOpened: Bool { false }
     var showsProgressTitles: Bool { true }

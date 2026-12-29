@@ -41,6 +41,8 @@ public final class ViewNode {
     /// Whether a `ForEach` directly in this node's container (a `List`, a `LazyVStack`) builds
     /// only the rows near the viewport.
     var laysOutRowsLazily = false
+    /// Of a `LazyHStack`.
+    var laysOutColumnsLazily = false
     /// For a stack or grid: which parts of the sections in it stay in view.
     var pinnedViews: PinnedScrollableViews = []
     var sectionGrid: SectionGrid?

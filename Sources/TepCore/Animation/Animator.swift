@@ -209,6 +209,7 @@ final class Animator {
     /// `descriptor` as it looks on its way in or out.
     func passing(_ node: ViewNode, _ descriptor: WidgetDescriptor) -> WidgetDescriptor {
         guard let passage = node.passage else { return descriptor }
+        if let matched = passage.effect.matched, matched.own == nil { matched.own = node.widgetHandle.flatMap(reconciler.backend.place(of:)) }
         var values = descriptor.properties.values
         passage.effect.apply(passage.amount(at: time) ?? (passage.leaving == nil ? 0 : 1), to: &values)
         values.animationName = nil

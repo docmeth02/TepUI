@@ -285,6 +285,32 @@ struct OwnTransitionTests {
         #expect(stage.text("it")?.projection == nil)
     }
 
+    @Test("A view with the matched geometry of one that goes starts at its place, as large as it")
+    func matched() throws {
+        struct Tabs: View {
+            @Namespace private var space
+            @State private var isFirst = true
+            var body: some View {
+                Button("Other") { withAnimation(.linear(duration: 1)) { isFirst.toggle() } }
+                if isFirst { Text("one").matchedGeometryEffect(id: "line", in: space) } else { Text("two").matchedGeometryEffect(id: "line", in: space) }
+            }
+        }
+        let stage = Stage(Tabs())
+        func handle(_ text: String) throws -> WidgetHandle { try #require(stage.backend.findWidgets { $0.descriptor.properties.text == text }.first).handle }
+        stage.backend.places[try handle("one")] = CGRect(x: 10, y: 20, width: 40, height: 10)
+        stage.tap("Other")
+        // Until it was laid out nobody knows how far that is.
+        #expect(stage.text("one") == nil && stage.text("two")?.opacity == 0)
+        stage.backend.places[try handle("two")] = CGRect(x: 110, y: 20, width: 80, height: 10)
+        stage.wait(0.25)
+        // From 30 to 150 in the middle, and from half as wide.
+        var two = stage.text("two")
+        #expect(near(two?.offsetX, -90) && near(two?.offsetY, 0) && near(two?.scaleX, 0.625) && near(two?.scaleY, 1) && two?.opacity == nil)
+        stage.wait(1)
+        two = stage.text("two")
+        #expect(two?.offsetX == nil && two?.scaleX == nil)
+    }
+
     @Test("Shear and perspective reach the host as a matrix, and are animated")
     func shear() {
         struct Leans: View {

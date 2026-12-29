@@ -68,6 +68,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.hasScrollAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -1040,6 +1041,38 @@ class TepComposeConformanceTest {
         composeRule.onNodeWithText("Left Split").assertIsDisplayed()
         composeRule.onNodeWithText("Top Right").assertIsDisplayed()
         composeRule.onNodeWithText("Bottom Right").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+    fun aLongLazyRowAsksForMoreNearItsEnd() {
+        val asked = mutableListOf<Int>()
+        val bridge = object : RecordingBridge() {
+            override fun onRowsNeeded(handle: Long, first: Int, end: Int) { asked += end }
+        }
+        val boxes = (4..6).joinToString { """{ "op": "create", "handle": $it, "widget": { "kind": "color", "width": 200, "height": 40 } }""" }
+        val store = TepStore()
+        store.applyMutationBatchJson(
+            """
+            { "abiVersion": 1, "mutations": [
+              { "op": "create", "handle": 1, "widget": { "kind": "scrollView", "scrollAxes": "horizontal", "accessibilityIdentifier": "scroll" } },
+              { "op": "create", "handle": 2, "widget": { "kind": "hStack", "spacing": 8 } }, $boxes,
+              { "op": "create", "handle": 7, "widget": { "kind": "group", "lazyRows": [7, 3, 97, 0, 3, 3, 100] } },
+              { "op": "setChildren", "handle": 2, "children": [4, 5, 6, 7] },
+              { "op": "setChildren", "handle": 1, "children": [2] },
+              { "op": "setRoot", "handle": 1 }
+            ] }
+            """.trimIndent(),
+        )
+        composeRule.setContent { MaterialTheme(colorScheme = lightColorScheme()) { TepComposeHost(store = store, bridge = bridge) } }
+        composeRule.waitForIdle()
+        // The third box ends at 616; one and a half pages are 540.
+        assertEquals(emptyList<Int>(), asked)
+        val scroll = composeRule.onNode(hasScrollAction())
+        assertEquals(100 * 208f - 8 - 360, scroll.fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange].maxValue(), 2f)
+        scroll.performSemanticsAction(SemanticsActions.ScrollBy) { it(200f, 0f) }
+        composeRule.waitForIdle()
+        assertEquals(23, asked.last())
     }
 
     @Test
@@ -4061,6 +4094,30 @@ class TepComposeConformanceTest {
         )
         val (w, h) = size("w3")
         assertTrue("$w x $h", w >= 10f && h >= 10f && w < 100f)
+    }
+
+    @Test
+    fun theAppIsAroundTheControlsItAskedFor() {
+        TepNativeControls.register("green") { control -> androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides androidx.compose.ui.graphics.Color.Green) { control() } }
+        val seen = mutableMapOf<String, androidx.compose.ui.graphics.Color>()
+        TepNativeViewRegistry.register("Probe") { node, _, _ -> seen[node.nativeViewData["name"]!!] = androidx.compose.material3.LocalContentColor.current }
+        val store = TepStore()
+        fun probe(handle: Int, name: String) =
+            """{ "op": "create", "handle": $handle, "widget": { "kind": "nativeHost", "nativeViewType": "Probe", "nativeViewData": { "name": "$name" } } }"""
+        fun row(op: String, more: String) = """{ "op": "$op", "handle": 1, "widget": { "kind": "hStack" $more } }"""
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [ ${row("create", """, "nativeControl": "green" """)}, ${probe(2, "inside")}, ${probe(3, "outside")},
+                { "op": "create", "handle": 4, "widget": { "kind": "vStack", "nativeControl": "unknown" } },
+                { "op": "setChildren", "handle": 1, "children": [2] }, { "op": "setChildren", "handle": 4, "children": [1, 3] },
+                { "op": "setRoot", "handle": 4 } ] }""",
+        )
+        composeRule.setContent { MaterialTheme { TepComposeHost(store = store, bridge = RecordingBridge()) } }
+        composeRule.runOnIdle {
+            assertEquals(androidx.compose.ui.graphics.Color.Green, seen["inside"])
+            assertTrue(seen["outside"] != null && seen["outside"] != androidx.compose.ui.graphics.Color.Green)
+            store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ ${row("update", "")} ] }""")
+        }
+        composeRule.runOnIdle { assertTrue(seen["inside"] != androidx.compose.ui.graphics.Color.Green) }
     }
 
     @Test

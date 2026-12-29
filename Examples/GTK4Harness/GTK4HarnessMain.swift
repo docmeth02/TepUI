@@ -1,4 +1,5 @@
 #if os(Linux)
+import CGTK4Adwaita
 import Foundation
 import TepApp
 import TepCore
@@ -22,7 +23,7 @@ struct GTK4HarnessMain {
         "split", "navigation", "theme", "unavailable", "decor", "symbols",
         "toolbar", "a11y", "commands", "styles", "motion", "table",
         "controls", "drawing", "gestures", "stateflow", "containers", "scenes",
-        "relaunch", "documents", "quitting", "window-tabs", "windows", "app-menus",
+        "relaunch", "documents", "quitting", "window-tabs", "windows", "phase", "app-menus",
         "timers",
     ]
 
@@ -132,6 +133,7 @@ struct GTK4HarnessMain {
         case "quitting": runQuitting(runner)
         case "window-tabs": runWindowTabs(runner)
         case "windows": runWindows(runner)
+        case "phase": runPhase(runner)
         case "app-menus": runAppMenus(runner)
         case "timers": runTimers(runner)
         default:
@@ -1270,6 +1272,41 @@ struct GTK4HarnessMain {
         host.run(app: DocumentApp())
         driver.cancel()
         r.check("documents.windows", steps == ["2 windows", "Cancel 0", "Don't Save 0", "Don't Save 1"], "\(steps)")
+    }
+
+    /// The keyboard goes from an app's window to one that isn't the app's, and back.
+    private static func runPhase(_ r: ScenarioRunner) {
+        final class Seen { var phases: [ScenePhase] = [] }
+        struct Watcher: View {
+            let seen: Seen
+            @Environment(\.scenePhase) private var phase
+            var body: some View { Text("Phase").onChange(of: phase) { seen.phases.append(phase) } }
+        }
+        struct PhaseApp: App {
+            static let seen = Seen()
+            var body: some Scene { WindowGroup { Watcher(seen: Self.seen) } }
+        }
+        let host = GTK4AppHost(applicationID: "dev.tepui.harness.phase", title: "Phase of an app")
+        func focus(_ title: String) async {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/xdotool")
+            process.arguments = ["search", "--name", "^\(title)$", "windowfocus"]
+            do { try process.run() } catch { return print("xdotool: \(error)") }
+            try? await Task.sleep(for: .milliseconds(400))
+        }
+        let driver = Task { @MainActor in
+            guard let other = gtk_window_new() else { return }
+            tepui_window_set_title(other, "Elsewhere")
+            tepui_window_present(other)
+            try? await Task.sleep(for: .milliseconds(400))
+            for title in ["Phase of an app", "Elsewhere", "Phase of an app"] { await focus(title) }
+            tepui_window_press_close(other)
+        }
+        setenv("TEPUI_AUTO_EXIT_MS", "2200", 1)
+        defer { unsetenv("TEPUI_AUTO_EXIT_MS") }
+        host.run(app: PhaseApp())
+        driver.cancel()
+        r.check("phase.follows-the-focus", PhaseApp.seen.phases.prefix(2) == [.inactive, .active], "\(PhaseApp.seen.phases)")
     }
 
     /// The documents of a window as tabs, in an app.

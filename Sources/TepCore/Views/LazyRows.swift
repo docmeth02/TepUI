@@ -9,21 +9,27 @@ import Foundation
 ///
 /// A row that scrolls far out of view is unmounted. Its `@State` and `@StateObject`s wait for its
 /// return, for as long as it is in the data.
+///
+/// In a `LazyHStack` the views from the first on are built, and stay: only the end moves.
 @MainActor
 enum _LazyRows {
-    /// Lists up to this long build every row.
-    nonisolated static let threshold = 60
-    /// The rows built before the host has reported which it needs.
-    nonisolated static let initialCount = 40
+    /// Lists up to this long build every row. `first` is the host's `rowsBuiltFirst`.
+    nonisolated static func threshold(_ first: Int) -> Int { first * 3 / 2 }
 
     private static let stateSlot = 101
 
     private final class Window {
-        var rows = 0..<_LazyRows.initialCount
+        var rows: Range<Int>
+        /// The host's `rowsBuiltFirst`.
+        let first: Int
         /// Whether it is short, and only its first rows are built so far.
         var isShort = false
+        /// Whether it is in a `LazyHStack`.
+        var isAcross = false
         /// The views with a state that waits, by the id of their row.
         var waiting: [AnyHashableSendable: [ViewIdentity]] = [:]
+
+        init(_ first: Int) { (self.first, rows) = (first, 0..<first) }
     }
 
     private struct Placeholder {}
@@ -31,12 +37,14 @@ enum _LazyRows {
     /// The rows to build now: all of them, unless this is a long lazy list.
     static func builtRows(of total: Int, in node: ViewNode, reconciler: Reconciler) -> Range<Int> {
         let known = node.stateBackings[stateSlot] as? Window
-        guard reconciler.backend.buildsRowsLazily, let container = node.parent?.nearestWidgetNode, container.laysOutRowsLazily else {
+        let backend = reconciler.backend, initialCount = backend.rowsBuiltFirst, container = node.parent?.nearestWidgetNode
+        let isAcross = container?.laysOutColumnsLazily == true && backend.buildsColumnsLazily
+        guard let container, isAcross || container.laysOutRowsLazily && backend.buildsRowsLazily else {
             known?.rows = 0..<initialCount
             known?.isShort = false
             return 0..<total
         }
-        if total <= threshold {
+        if total <= threshold(initialCount) {
             if let known, known.isShort, total > known.rows.count { return known.rows }
             known?.rows = 0..<initialCount
             known?.isShort = false
@@ -49,16 +57,19 @@ enum _LazyRows {
                 return 0..<total
             }
             reconciler.sectionRowsBuilt += first
-            let window = Window()
+            let window = Window(initialCount)
             window.isShort = true
             window.rows = 0..<first
             return start(window, in: node, reconciler: reconciler)
         } else if let known {
             known.isShort = false
+            known.isAcross = isAcross
             return clamped(known.rows, to: total)
         }
         reconciler.sectionRowsBuilt += initialCount
-        return clamped(start(Window(), in: node, reconciler: reconciler), to: total)
+        let window = Window(initialCount)
+        window.isAcross = isAcross
+        return clamped(start(window, in: node, reconciler: reconciler), to: total)
     }
 
     /// Whether rows of `node` come and go as the host needs them.
@@ -76,7 +87,11 @@ enum _LazyRows {
     static func reveal(_ index: Int, in node: ViewNode) {
         guard let window = node.stateBackings[stateSlot] as? Window else { return }
         window.isShort = false
-        let count = max(window.rows.count, initialCount)
+        if window.isAcross {
+            window.rows = 0..<max(window.rows.upperBound, index + window.first / 2)
+            return
+        }
+        let count = max(window.rows.count, window.first)
         window.rows = max(0, index - count / 2)..<(max(0, index - count / 2) + count)
     }
 
@@ -149,12 +164,14 @@ enum _LazyRows {
                 builtFirst: built.lowerBound,
                 builtCount: built.count,
                 builtWidgets: widgets,
-                total: total
+                total: total,
+                isOfShortSection: total <= threshold(window.first)
             )
             _ = reconciler.upsertWidget(
                 on: child,
                 descriptor: WidgetDescriptor(kind: .group, properties: props),
                 rowsNeeded: { [weak node] needed in
+                    let needed = window.isAcross ? 0..<max(window.rows.upperBound, needed.upperBound) : needed
                     guard let node, !needed.isEmpty, needed != window.rows else { return }
                     window.isShort = false
                     window.rows = needed

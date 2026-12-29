@@ -453,7 +453,7 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
             _LazyRows.reveal(data.distance(from: data.startIndex, to: row), in: node)
             return true
         }
-        node.revealAllRows = built.count == total || total > _LazyRows.threshold ? nil : { [weak node] in
+        node.revealAllRows = built.count == total || total > _LazyRows.threshold(reconciler.backend.rowsBuiltFirst) ? nil : { [weak node] in
             if let node { _LazyRows.reveal(0, in: node) }
         }
         // Rows that can be edited, moved or dropped on, or that aren't all there, depend on more than this.

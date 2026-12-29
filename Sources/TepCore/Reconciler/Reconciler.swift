@@ -28,6 +28,7 @@ public final class Reconciler {
     /// The one of what is being updated now.
     private(set) var transaction = Transaction()
     private(set) lazy var animator = Animator(reconciler: self)
+    var matchedViews = MatchedViews()
     private var runs = _UpdateRuns()
     /// What this update makes an app do, until its views are up to date.
     private var lifecycleActions = _LifecycleActions()
@@ -819,11 +820,12 @@ public final class Reconciler {
 
     /// Evaluates what is in `container` and read its size, after that has changed.
     func containerSizeChanged(in container: ViewNode, since evaluation: UInt64) {
+        guard let size = container.containerSize else { return }
         for id in windowSizeReaders {
             guard let node = nodesByID[id], node !== container, node.lastEvaluation <= evaluation, dirtyNodes[id] == nil else { continue }
-            var ancestor = node.parent
-            while let current = ancestor, current !== container { ancestor = current.parent }
-            guard ancestor != nil else { continue }
+            var around = node.environment.container
+            while let current = around, current !== size { around = current.around }
+            guard around != nil else { continue }
             node.isDirty = true
             addDirty(node)
         }
@@ -1258,6 +1260,7 @@ public final class Reconciler {
             handle = backend.createWidget(animator.passing(node, descriptor))
             node.widgetHandle = handle
             node.lastDescriptor = descriptor
+            if let id = descriptor.properties.matchedGeometryID { matchedViews.add(id, handle) }
             if descriptor.changesPageTitle(from: nil) { mayChangePageTitle = true }
         }
 
@@ -1381,7 +1384,7 @@ public final class Reconciler {
     /// apart by their places.
     private func childrenWithSeveralWidgets(in container: ViewNode) -> Int {
         switch container.lastDescriptor?.kind {
-        case .navigationStack, .navigationSplitView, .inspector, .searchBar: 0
+        case .navigationStack, .navigationSplitView, .inspector, .searchBar, .scrollView: 0
         case .tabView: container.presentedChildren == nil ? .max : 0 // without tabs, each view is a page
         case .sheet, .popover: 1
         default: .max
@@ -1510,6 +1513,7 @@ public final class Reconciler {
         }
         if let handle = node.widgetHandle {
             if node.lastDescriptor?.changesPageTitle(from: nil) == true { mayChangePageTitle = true }
+            if let id = node.lastDescriptor?.properties.matchedGeometryID { matchedViews.remove(id, handle, at: animator.time, in: backend) }
             backend.destroyWidget(handle)
             node.widgetHandle = nil
             node.lastDescriptor = nil
@@ -1701,6 +1705,7 @@ public struct ModifierContext {
         var removedAccessibilityTraits: AccessibilityTraits = []
         var headingLevel: Int?
         var accessibilitySortPriority: Double?
+        var nativeControl: String?
         public var accessibilityChildren: AccessibilityChildBehavior?
         public var accessibilityActions: [AccessibilityActionEntry]?
         public var matchedGeometryID: String?
@@ -1880,6 +1885,7 @@ public struct ModifierContext {
             if let sectionIndexLabel { properties.sectionIndexLabel = sectionIndexLabel }
             if let accessibilityTraits { properties.accessibilityTraits = accessibilityTraits }
             if let headingLevel { properties.headingLevel = headingLevel }
+            if let nativeControl { properties.nativeControl = nativeControl }
             if let accessibilitySortPriority { properties.accessibilitySortPriority = accessibilitySortPriority }
             if let accessibilityActions { properties.accessibilityActions = accessibilityActions }
             for (text, isImportant) in accessibilityContent ?? [] {
