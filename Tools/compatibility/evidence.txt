@@ -45,6 +45,8 @@ winui shown scenes: conformance-aux
 android works device: openWindow shows a Window
 winui works windows: scenes.windows: the main window stays
 [MenuBarExtra]
+gtk works test: A menu bar extra is a menu in the main menu
+gap gtk no icon in the system's bar, where there is one (strata-3bze)
 android none there is no menu bar
 shared shown OutlineGroup, MultiDatePicker, RenameButton, DocumentGroup
 [Commands]

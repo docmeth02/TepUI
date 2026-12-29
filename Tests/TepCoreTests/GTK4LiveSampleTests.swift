@@ -416,14 +416,34 @@ extension GTK4LiveBackendTests {
         }
     }
 
+    private struct InBar: App {
+        nonisolated(unsafe) static var watered = 0
+        var body: some Scene {
+            WindowGroup { NavigationSplitView { Text("beds") } detail: { Text("garden") } }
+            MenuBarExtra("Garden", systemImage: "leaf") { Button("Water") { Self.watered += 1 } }
+        }
+    }
+
+    @Test("A menu bar extra is a menu in the main menu, and its buttons act")
+    func liveMenuBarExtra() async throws {
+        try await choose(["Down", "Return", "Return"], of: InBar()) { InBar.watered }
+        #expect(InBar.watered == 1)
+    }
+
     @Test("A command that an app adds to a standard menu acts, with the keyboard alone")
     func liveCommandGroup() async throws {
+        try await choose(["Return", "Return"], of: Growing()) { Growing.planted }
+        #expect(Growing.planted == 1)
+    }
+
+    /// Opens the main menu with F10 and presses these keys, until something was chosen.
+    private func choose(_ keys: [String], of app: some App, count: () -> Int) async throws {
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
         backend.managesWindowChrome = true
         let reconciler = Reconciler(backend: backend)
-        reconciler.mount(AppSceneView(Growing()))
+        reconciler.mount(AppSceneView(app))
         defer { reconciler.unmount() }
-        let root = try #require(backend.currentRoot)
+        let root = try #require(backend.liveWidgets.first { $0.value.properties.hostsCommandMenus == true }?.key)
         await backend.withLiveTestWindow(width: 400, height: 300) {
             @MainActor func press(_ keys: String) async {
                 let process = Process()
@@ -437,9 +457,8 @@ extension GTK4LiveBackendTests {
                 }
             }
             for _ in 0..<4 where backend.liveMainMenuIsOpen(for: root) != true { await press("F10") }
-            for _ in 0..<3 where Growing.planted == 0 { await press("Return") }
+            for key in keys where count() == 0 { await press(key) }
         }
-        #expect(Growing.planted == 1)
     }
 
     @Test("An app's commands are in a main menu in the header bar, which F10 opens")

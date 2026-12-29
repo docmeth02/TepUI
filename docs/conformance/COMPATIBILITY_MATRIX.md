@@ -16,7 +16,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | | ✅ works | 🟡 shown | untested |
 | --- | ---: | ---: | ---: |
 | Shared logic | 164 | 1 | 0 |
-| Linux | 162 | 1 | 1 |
+| Linux | 163 | 1 | 0 |
 | Windows | 157 | 4 | 3 |
 | Android | 163 | 0 | 0 |
 
@@ -29,6 +29,7 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `DocumentGroup` | Windows | shows one document at a time (strata-ogi) |
 | `DocumentGroup` | Android | shows one document at a time (strata-ogi) |
 | `DocumentGroup` | Windows | closing the window doesn't ask to save (strata-ogi) |
+| `MenuBarExtra` | Linux | no icon in the system's bar, where there is one (strata-3bze) |
 | `@FocusedValue` | all | until a view has had the focus, the value of the last one built is there; Apple's is nil |
 | `@FocusedBinding` | all | until a view has had the focus, the value of the last one built is there; Apple's is nil |
 | `LazyVStack` | Windows | pinned headers and footers scroll away (strata-9r6d.35) |
@@ -114,7 +115,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `Settings` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `DocumentGroup` | ✅ works | ✅ works | 🟡 shown (gap) | ✅ works (gap) |
 | `Window` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `MenuBarExtra` | 🟡 shown | untested | untested | – |
+| `MenuBarExtra` | 🟡 shown | ✅ works (gap) | untested | – |
 | `Commands` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `CommandMenu` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `CommandGroup` | ✅ works | ✅ works | ✅ works | ✅ works |
