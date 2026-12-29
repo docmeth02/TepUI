@@ -45,6 +45,19 @@ struct FrameRoomTests {
         #expect(texts(10) == ["long"] && texts(40) == ["short"])
     }
 
+    @Test("ViewThatFits counts a frame with its ideal width and height")
+    func idealChoice() {
+        func texts(_ axes: Axis.Set, @ViewBuilder _ content: () -> some View) -> [String] {
+            mount(ViewThatFits(in: axes, content: content).frame(width: 100, height: 60))
+                .widgets.values.filter { $0.descriptor.kind == .text }.compactMap(\.descriptor.properties.text)
+        }
+        let line = String(repeating: "many words ", count: 10)
+        #expect(texts(.horizontal) { Text(line).frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity); Text("short") } == [line])
+        #expect(texts(.horizontal) { Text("a").frame(idealWidth: 150); Text("short") } == ["short"])
+        #expect(texts(.horizontal) { Text(line).frame(minWidth: 150, idealWidth: 0); Text("short") } == ["short"])
+        #expect(texts(.vertical) { Text("a").frame(idealHeight: 90); Text("short") } == ["short"])
+    }
+
     /// Columns as wide as the widest view's ideal width, or as the room offered allows.
     private struct Columns: TepCore.Layout {
         func column(_ width: CGFloat?, _ subviews: Subviews) -> CGFloat {
