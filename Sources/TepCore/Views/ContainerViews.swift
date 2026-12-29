@@ -529,24 +529,31 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
             props.selectedIndices = entries.indices.filter { index in
                 (entries[index].tag?.base as? SelectionValue).map(binding.wrappedValue.contains) ?? false
             }
+            // One click can come as several changes. A binding may give the old value until the view is evaluated again.
+            var last: (before: Set<SelectionValue>, after: Set<SelectionValue>)?
+            func change(_ update: (inout Set<SelectionValue>) -> Void) {
+                let before = binding.wrappedValue
+                let current = last.flatMap { $0.before == before ? $0.after : nil } ?? before
+                var after = current
+                update(&after)
+                guard after != current else { return }
+                last = (before, after)
+                // A binding may refuse a value, so the next click starts from what it gives by then.
+                Task { @MainActor in last = nil }
+                binding.wrappedValue = after
+            }
             selectionHandler = { idx in
                 if idx == -1 {
-                    if !binding.wrappedValue.isEmpty { binding.wrappedValue = [] }
+                    change { $0 = [] }
                     return
                 }
                 if idx == -2 {
                     let all = rows.all(in: node, entries).compactMap { $0.base as? SelectionValue }
-                    if !all.isEmpty { binding.wrappedValue = Set(all) }
+                    if !all.isEmpty { change { $0 = Set(all) } }
                     return
                 }
                 guard let value = rows.value(at: idx, in: entries)?.base as? SelectionValue else { return }
-                var next = binding.wrappedValue
-                if next.contains(value) {
-                    next.remove(value)
-                } else {
-                    next.insert(value)
-                }
-                binding.wrappedValue = next
+                change { if $0.remove(value) == nil { $0.insert(value) } }
             }
         }
 
