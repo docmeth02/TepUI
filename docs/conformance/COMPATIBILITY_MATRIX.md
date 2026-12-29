@@ -17,7 +17,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | --- | ---: | ---: | ---: |
 | Shared logic | 165 | 0 | 0 |
 | Linux | 164 | 0 | 0 |
-| Windows | 157 | 4 | 3 |
+| Windows | 160 | 1 | 3 |
 | Android | 163 | 0 | 0 |
 
 On Android most checks use the real Compose toolkit with a stand-in for the Swift side; those marked `device` in `evidence.txt` run a release app with the real Swift library on emulators.
@@ -36,11 +36,8 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `LazyHStack` | Windows | builds all of its views at once (strata-3fpd) |
 | `Table` | Windows | .tableStyle and .alternatingRowBackgrounds change nothing (strata-roi.9) |
 | `NavigationSplitView` | Windows | a narrow window still shows all columns (strata-6b4) |
-| `MeshGradient` | Windows | the colors are cells of one color (strata-b55r) |
-| `Canvas / GraphicsContext / Path` | Windows | a text drawn in a canvas ignores .baselineOffset |
-| `.clipShape / .cornerRadius` | Windows | an app's own shape doesn't clip (strata-b55r) |
-| `.clipShape / .cornerRadius` | Windows | Circle() clips to a pill unless the view is square (strata-b55r) |
 | `.blur / .blendMode / .mask` | Linux | .blendMode mixes with the views below in the same ZStack only, and .plusLighter is like .screen |
+| `.blur / .blendMode / .mask` | Windows | .destinationOut and the other blend modes that erase what is below only work within a Canvas |
 | `.accessibilityLabel / Hint / Value / Hidden` | Linux | .accessibilitySortPriority has no effect: Orca reads widgets in their order |
 | `.accessibilityLabel / Hint / Value / Hidden` | Windows | .accessibilitySortPriority has no effect (strata-akh.15) |
 | `.accessibilityLabel / Hint / Value / Hidden` | all | .accessibilityRotor has no effect: TalkBack, Narrator and Orca have nothing like it |
@@ -265,8 +262,8 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `LinearGradient` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `RadialGradient` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `AngularGradient` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `MeshGradient` | ✅ works | ✅ works | 🟡 shown (gap) | ✅ works |
-| `Canvas / GraphicsContext / Path` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
+| `MeshGradient` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `Canvas / GraphicsContext / Path` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `TimelineView` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `withAnimation / .animation` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.transition / AnyTransition` | ✅ works | ✅ works | ✅ works | ✅ works |
@@ -283,7 +280,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `.foregroundStyle / .foregroundColor` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.tint` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.opacity` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.clipShape / .cornerRadius` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
+| `.clipShape / .cornerRadius` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.border` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.shadow` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.buttonStyle / ButtonStyle` | ✅ works | ✅ works | ✅ works | ✅ works |
@@ -296,8 +293,8 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `ViewModifier` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Material (.ultraThinMaterial, etc.)` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.scaleEffect / .rotationEffect / .offset` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.blur / .blendMode / .mask` | ✅ works | ✅ works (gap) | 🟡 shown | ✅ works |
-| `.glassEffect (Liquid Glass)` | ✅ works | ✅ works | 🟡 shown | ✅ works |
+| `.blur / .blendMode / .mask` | ✅ works | ✅ works (gap) | ✅ works (gap) | ✅ works |
+| `.glassEffect (Liquid Glass)` | ✅ works | ✅ works | ✅ works | ✅ works |
 
 ### Accessibility, Input & Services
 
