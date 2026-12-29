@@ -100,10 +100,10 @@ public sealed partial class TepWinUIRenderer
             {
                 if (!_elements.TryGetValue(h, out var e) || e is not FrameworkElement fe) continue;
                 fe.HorizontalAlignment = IsGreedy(h, horizontal: true)
-                    ? HorizontalAlignment.Stretch
+                    ? FillHorizontal(_store.Nodes.GetValueOrDefault(h), fe)
                     : ToHorizontal(node.HorizontalAlignment);
                 fe.VerticalAlignment = IsGreedy(h, horizontal: false)
-                    ? VerticalAlignment.Stretch
+                    ? FillVertical(_store.Nodes.GetValueOrDefault(h), fe)
                     : ToVertical(row?.VerticalAlignment ?? node.VerticalAlignment);
             }
         }
@@ -116,10 +116,10 @@ public sealed partial class TepWinUIRenderer
         {
             if (!_elements.TryGetValue(h, out var e) || e is not FrameworkElement fe) continue;
             fe.HorizontalAlignment = IsGreedy(h, horizontal: true)
-                ? HorizontalAlignment.Stretch
+                ? FillHorizontal(_store.Nodes.GetValueOrDefault(h), fe)
                 : node.Kind == "lazyVGrid" ? ToHorizontal(node.HorizontalAlignment) : HorizontalAlignment.Center;
             fe.VerticalAlignment = IsGreedy(h, horizontal: false)
-                ? VerticalAlignment.Stretch
+                ? FillVertical(_store.Nodes.GetValueOrDefault(h), fe)
                 : node.Kind == "lazyHGrid" ? ToVertical(node.VerticalAlignment) : VerticalAlignment.Center;
         }
     }

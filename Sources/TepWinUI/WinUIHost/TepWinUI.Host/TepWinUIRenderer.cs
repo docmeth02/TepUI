@@ -1366,6 +1366,10 @@ public sealed partial class TepWinUIRenderer
                 pwd.PasswordChanged += (_, _) => ReportText(handle, pwd, pwd.Password);
                 pwd.GotFocus += (_, _) => TellFieldFocus(handle, pwd, true);
                 pwd.LostFocus += (_, _) => TellFieldFocus(handle, pwd, false);
+                pwd.KeyDown += (_, e) =>
+                {
+                    if (!_isApplyingProperties && e.Key == VirtualKey.Enter) _events.SendClick(handle);
+                };
                 return pwd;
             }
 
@@ -1473,30 +1477,12 @@ public sealed partial class TepWinUIRenderer
 
             case "datePicker":
             {
-                var dp = new CalendarDatePicker();
-                dp.DateChanged += (_, e) =>
-                {
-                    if (!_isApplyingProperties && e.NewDate is DateTimeOffset dto)
-                    {
-                        _events.SendDoubleChanged(handle, dto.ToUnixTimeSeconds());
-                    }
-                };
-                return dp;
+                return new TepDatePicker(seconds => _events.SendDoubleChanged(handle, seconds));
             }
 
             case "colorPicker":
             {
-                var cp = new ColorPicker();
-                cp.ColorChanged += (_, e) =>
-                {
-                    if (!_isApplyingProperties)
-                    {
-                        var c = e.NewColor;
-                        var hex = $"#{c.A:X2}{c.R:X2}{c.G:X2}{c.B:X2}";
-                        _events.SendTextChanged(handle, hex);
-                    }
-                };
-                return cp;
+                return new TepColorWell(hex => _events.SendTextChanged(handle, hex));
             }
 
             case "progress":
@@ -2344,13 +2330,16 @@ public sealed partial class TepWinUIRenderer
                     bar.Value = node.DoubleValue;
                     break;
 
-                case CalendarDatePicker dp:
-                    dp.Header = VisibleLabel(node);
-                    NameHiddenLabel(dp, node);
-                    if (node.DoubleValue > 0)
-                    {
-                        dp.Date = DateTimeOffset.FromUnixTimeSeconds((long)node.DoubleValue);
-                    }
+                case TepDatePicker picker:
+                {
+                    var parts = node.Options ?? [];
+                    picker.Configure(VisibleLabel(node), node.AutomationName ?? node.Title, node.DoubleValue, node.LeastDate, node.LatestDate,
+                        hasDay: !parts.Contains("hourAndMinute") || parts.Contains("date"), hasTime: parts.Contains("hourAndMinute"));
+                    break;
+                }
+
+                case TepColorWell well:
+                    well.Configure(VisibleLabel(node), node.AutomationName ?? node.Title, ColorFrom(node.FillHex), hasOpacity: node.IsOn);
                     break;
 
                 case Canvas canvas:

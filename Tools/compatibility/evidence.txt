@@ -107,8 +107,8 @@ android works device: @EnvironmentObject updates the views
 shared works @AppStorage takes UserDefaults
 shared works @AppStorage persists across FilePreferencesStore reloads
 android works device: settings outlive a forced stop
-winui shown gestures: gestures.appstorage-toggle
 shared works @AppStorage follows what an app writes to UserDefaults itself
+winui works settings: stateflow.app-storage: the value should be stored and show in both
 [@SceneStorage]
 shared works @SceneStorage isolates per-window state
 gtk works stateflow.object-receive-scene
@@ -127,14 +127,14 @@ winui works lostfocus: focus.lost: nothing should get the focus
 [@FocusedValue]
 shared works @FocusedValue and @FocusedBinding read and mutate
 gtk shown stateflow.initial-objects
-winui shown stateflow: Focused: ActiveDoc | Flag: on
 android works device: @FocusedValue reads what a view offers
+winui works paths: stateflow.focused-value: in the lower field
 gap all until a view has had the focus, the value of the last one built is there; Apple's is nil
 [@FocusedBinding]
 shared works @FocusedValue and @FocusedBinding read and mutate
 gtk shown stateflow.initial-objects
-winui shown stateflow: Focused: ActiveDoc | Flag: on
 android works device: @FocusedBinding changes the focused view's value
+winui works paths: stateflow.focused-binding: the upper count should change
 gap all until a view has had the focus, the value of the last one built is there; Apple's is nil
 [@Namespace]
 gtk shown gestures.namespace-timeline
@@ -400,6 +400,7 @@ shared works NavigationStack(path:) supports value NavigationLink
 android works device: appending to a NavigationPath pushes
 android works device: Back takes the last value off the path
 android works device: an empty path goes to the root
+winui works paths: nav.path: Back should show the value before
 [.navigationDestination]
 shared works NavigationStack(path:) supports value NavigationLink
 winui works split: Inside Drinks
@@ -445,11 +446,13 @@ android works device: an inspector opens
 [.refreshable]
 shared works List(selection: Set), .swipeActions, and .refreshable
 android works device: pulling down refreshes
+winui works paths: containers.refreshable: the app's action should run once
 [.swipeActions]
 shared works List(selection: Set), .swipeActions, and .refreshable
 android shown test: harmonyWave4CanvasChartsColorDialogDateTimeSecureFieldStepperAndSwipeActions
 gtk works test: The buttons of a menu and of swipe actions
 android works device: a row that is swiped away does its action
+winui works paths: containers.swipe-actions: the action should remove its row
 [.badge]
 gtk works styles.badge
 winui works styles: styles.badge: the Controls tab
@@ -556,6 +559,7 @@ shared works Interactive Slider, Stepper, SecureField
 android works test: harmonyWave4CanvasChartsColorDialogDateTimeSecureFieldStepperAndSwipeActions
 android works device: a secure field takes text, and Return submits it
 android works device: a secure field hides what it has
+winui works inputs: controls.secure-field: the app should get what is typed
 [TextEditor]
 gtk works test: Live GTK4 ColorPicker GtkColorDialogButton, TextEditor
 winui works changes: controls.editor: the update should not rewrite
@@ -581,10 +585,12 @@ android works device: a picker's menu chooses
 shared works DatePicker, ColorPicker, determinate ProgressView
 gtk shown controls.pickers
 android works device: a date picker's dialog chooses
+winui works inputs: controls.date-picker: a chosen time should keep the day
 [ColorPicker]
 shared works DatePicker, ColorPicker, determinate ProgressView
 gtk works test: Live GTK4 ColorPicker GtkColorDialogButton
 android works test: harmonyWave4CanvasChartsColorDialogDateTimeSecureFieldStepperAndSwipeActions
+winui works inputs: controls.color-picker: the app should get the chosen color
 [Slider]
 shared works Interactive Slider, Stepper, SecureField
 gtk works test: A slider moves in steps, tells when it is held
@@ -619,9 +625,9 @@ winui works styledtext: link.open-url: the menu shows its link
 [MultiDatePicker]
 shared works OutlineGroup, MultiDatePicker, RenameButton
 gtk shown scenes.rename-and-multidate
-winui shown scenes: 28
 android works device: a multi-date picker chooses days
 android works device: a multi-date picker takes a day back
+winui works inputs: controls.multi-date: a press on a chosen day should take it back
 [PasteButton]
 shared works Android: text copied in other apps can be pasted
 android works test: textFromOtherAppsCanBeRead
@@ -924,6 +930,7 @@ gtk works test: A field that is disabled or taken out
 shared works DatePicker, ColorPicker, determinate ProgressView
 android works test: submitLabelSetsTheKeyboardActionAndStillSubmits
 android works device: a secure field takes text, and Return submits it
+winui works inputs: controls.submit: Return should submit
 [@Environment(\.openURL)]
 shared works openURL reports what became of the URL
 gtk works test: GTK4: a link goes through
@@ -965,9 +972,11 @@ shared works Window & Settings scenes open as native sheets
 shared works TepPlatformWindowManager delegates openWindow, openSettings
 gtk works menus.settings
 android works device: openSettings shows Settings
+winui works settings: scenes.settings: the settings should say
 [SidebarCommands]
 shared works SidebarCommands toggles NavigationSplitView live
 gtk works menus.toggle-sidebar
+winui works settings: commands.sidebar: it should show again
 [#Preview]
 shared works Previews type-check, and nothing of them runs
 [NavigationView]
@@ -975,3 +984,4 @@ shared works NavigationView shows two views as columns
 gtk works menus.navigation-view
 android works device: a NavigationView shows its first view on a phone
 android works device: a link in a NavigationView pushes
+winui works paths: nav.view: a link should open in the second column
