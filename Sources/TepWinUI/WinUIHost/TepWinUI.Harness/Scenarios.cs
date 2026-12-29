@@ -271,6 +271,9 @@ public static class Scenarios
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_native_controls_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_narrow_split_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_menus_when_opened_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -382,6 +385,7 @@ public static class Scenarios
         ["lostfocus"] = new Scenario("lostfocus", tepui_demo_create_winui_lost_focus_session, CheckLostFocusAsync),
         ["filledmenus"] = new Scenario("filledmenus", tepui_demo_create_winui_menus_when_opened_session, CheckFilledMenusAsync),
         ["shortsections"] = new Scenario("shortsections", tepui_demo_create_winui_short_sections_session, CheckShortSectionsAsync),
+        ["narrowsplit"] = new Scenario("narrowsplit", tepui_demo_create_winui_narrow_split_session, CheckNarrowSplitAsync),
         ["nativecontrols"] = new Scenario("nativecontrols", tepui_demo_create_winui_native_controls_session, CheckNativeControlsAsync),
         ["keptrows"] = new Scenario("keptrows", tepui_demo_create_winui_kept_rows_session, CheckKeptRowsAsync),
         ["paint"] = new Scenario("paint", tepui_demo_create_winui_paint_session, CheckPaintAsync),
@@ -7903,6 +7907,79 @@ public static class Scenarios
         await Ask("Slides");
         ctx.Expect(Open().SelectMany(p => VisualTreeDump.Walk(p.Child)).OfType<Slider>().Any(), "menu.context.filled: a menu of views should show them");
         await CloseAll();
+    }
+
+    /// <summary>NarrowSplitDemoView: split.narrow.</summary>
+    private static async Task CheckNarrowSplitAsync(HarnessContext ctx)
+    {
+        var texts = new[] { "Work", "Work one", "No folder", "Shows nothing, 0 stars", "Shows Work one, 0 stars", "Shows Work one, 1 stars", "Further" };
+        static bool IsShown(DependencyObject? at)
+        {
+            for (; at is not null; at = VisualTreeHelper.GetParent(at)) if (at is UIElement { Visibility: Visibility.Collapsed } or UIElement { Opacity: 0 }) return false;
+            return true;
+        }
+        // What can be seen in the window: in it, wide enough to read, and not in something hidden.
+        string Seen() => string.Join(", ", texts.Where(text => ctx.TextBlockWith(text) is { ActualWidth: > 10 } block && IsShown(block) &&
+            ctx.BoundsOf(block) is var at && at.Left >= 0 && at.Right <= ctx.Root.ActualWidth + 1));
+        void ExpectSeen(string expected, string why) => ctx.Expect(Seen() == expected, $"split.narrow: {why} ('{Seen()}', not '{expected}')");
+        List<Button> Backs() => ctx.All().OfType<Button>().Where(b => b.ActualWidth > 0 && IsShown(b) &&
+            (b.Name == "NavigationViewBackButton" || AutomationProperties.GetName(b) == "Back")).ToList();
+        async Task BackAsync(string why)
+        {
+            var backs = Backs();
+            ctx.Expect(backs.Count == 1, $"split.narrow: there should be one way back {why} ({backs.Count})");
+            if (backs.Count > 0) await ctx.InvokeAsync(backs[0], "Back");
+            await Task.Delay(400);
+        }
+        // A row of a list, as a screen reader chooses it.
+        async Task ChooseAsync(string text)
+        {
+            var row = ctx.TextBlockWith(text) is { } block ? FindAncestor<TepListRow>(block, _ => true) : null;
+            var pattern = row is null ? null : FrameworkElementAutomationPeer.CreatePeerForElement(row).GetPattern(PatternInterface.SelectionItem);
+            if (pattern is Microsoft.UI.Xaml.Automation.Provider.ISelectionItemProvider item) item.Select();
+            else ctx.Expect(false, $"split.narrow: no row '{text}'");
+            await Task.Delay(200);
+        }
+        async Task SizeAsync(double width)
+        {
+            var scale = ctx.Root.XamlRoot.RasterizationScale;
+            ctx.Window.AppWindow.Resize(new((int)(width * scale), (int)(600 * scale)));
+            await Task.Delay(500);
+        }
+        ExpectSeen("Work, No folder, Shows nothing, 0 stars", "a wide window shows all columns");
+        await SizeAsync(480);
+        ExpectSeen("Work", "a narrow window should start with the sidebar");
+        ctx.Expect(Backs().Count == 0, "split.narrow: from which there is no way back");
+        await ctx.CaptureAsync("sidebar");
+        await ChooseAsync("Work");
+        await Task.Delay(400);
+        ExpectSeen("Work one", "a choice should show the next column");
+        await ctx.CaptureAsync("content");
+        await ChooseAsync("Work one");
+        await Task.Delay(400);
+        ExpectSeen("Shows Work one, 0 stars", "and the one in that the detail");
+        await ctx.InvokeButtonAsync("Star");
+        await ctx.CaptureAsync("detail");
+        await ctx.InvokeButtonAsync("Read on");
+        await Task.Delay(300);
+        ExpectSeen("Further", "a link should push onto the detail");
+        await BackAsync("from the pushed page");
+        ExpectSeen("Shows Work one, 1 stars", "Back should take the page off first");
+
+        await SizeAsync(900);
+        ExpectSeen("Work, Work one, Shows Work one, 1 stars", "in a wide window all columns should be back, as they were");
+        ctx.Expect(Backs().Count == 0, "split.narrow: without a way back");
+        await ctx.CaptureAsync("wide");
+        await SizeAsync(480);
+        ExpectSeen("Shows Work one, 1 stars", "a narrow one should then show the detail");
+        await BackAsync("from the detail");
+        ExpectSeen("Work one", "Back should show the middle column");
+        await ChooseAsync("Work one");
+        await Task.Delay(400);
+        ExpectSeen("Shows Work one, 1 stars", "where the same row can be chosen again");
+        await BackAsync("from the detail again");
+        await BackAsync("from the middle column");
+        ExpectSeen("Work", "and Back from there the sidebar");
     }
 
     // What the app got under each name, in order.
