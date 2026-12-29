@@ -178,7 +178,7 @@ public sealed partial class TepWinUIRenderer
     }
 
     /// <summary>What applies to a view with all that is drawn around it (see ApplyProperties), for a wrapper it gets.</summary>
-    private static void MoveEffects(UIElement element, UIElement wrapper)
+    private void MoveEffects(ulong handle, UIElement element, UIElement wrapper)
     {
         wrapper.Opacity = element.Opacity;
         element.Opacity = 1;
@@ -189,6 +189,8 @@ public sealed partial class TepWinUIRenderer
             SetOptional(element, property, null);
             SetOptional(wrapper, property, value);
         }
+        // It is moved by a share of its size, which the wrapper gets only at the next layout.
+        if (_store.Nodes.TryGetValue(handle, out var node)) SyncShift(wrapper, node);
     }
 
     /// <summary>Puts a new wrapper where the element was: in its aspect-ratio box, or in the parent.</summary>
@@ -200,7 +202,7 @@ public sealed partial class TepWinUIRenderer
             return;
         }
         _elements[handle] = wrapper;
-        MoveEffects(element, wrapper);
+        MoveEffects(handle, element, wrapper);
         if (attached) ReattachToParent(handle, element);
     }
 

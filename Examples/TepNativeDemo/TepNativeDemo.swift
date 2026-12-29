@@ -5289,6 +5289,7 @@ public struct TepPositionsDemoView: View {
                 TepPlacedGrower().position(x: 150, y: 30)
                 Color.red.frame(width: 20, height: 10).accessibilityIdentifier("shifted").offset(x: 5, y: 7).position(x: 200, y: 30)
                 Text("measured").position(x: 260, y: 30)
+                Text("card").padding(4).background(Color.gray, in: RoundedRectangle(cornerRadius: 4)).shadow(radius: 2).position(x: 290, y: 46)
             }
             .frame(width: 320, height: 60)
             .background(Color.gray.opacity(0.3).accessibilityIdentifier("space"))

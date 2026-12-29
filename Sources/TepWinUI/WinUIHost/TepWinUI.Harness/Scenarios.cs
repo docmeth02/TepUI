@@ -6279,6 +6279,7 @@ public static class Scenarios
             IsCentered(when, "button", Named("counter"), 80, 30);
             IsCentered(when, "view with an offset", Named("shifted"), 205, 37);
             IsCentered(when, "text", ctx.BoundsOfText("measured") ?? default, 260, 30);
+            IsCentered(when, "text with a background and a shadow", ctx.BoundsOfText("card") ?? default, 290, 46);
         }
         AllPlaced("at first");
         await ctx.InvokeButtonAsync("Count 0");

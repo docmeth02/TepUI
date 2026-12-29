@@ -30,7 +30,7 @@ public sealed partial class TepWinUIRenderer
             if (!WantsRatioBox(node)) return;
             box = new TepAspectRatioBox();
             _elements[node.Handle] = box;
-            MoveEffects(element, box);
+            MoveEffects(node.Handle, element, box);
             if (attached) ReattachToParent(node.Handle, element);
             _ratioBoxes[node.Handle] = box;
             box.Child = element;
