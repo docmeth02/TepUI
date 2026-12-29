@@ -43,13 +43,14 @@ public sealed partial class TepWinUIRenderer
     private static bool CanDecorateNatively(UIElement element) => element is StackPanel or Grid and not TepModifiedViewPanel or Control or Border;
 
     /// <summary>
-    /// A text, image or icon in a fixed .frame is laid out through a wrapper Border the frame's
+    /// A text, image or icon in a fixed .frame, and a text in one with a least size, is laid out through a wrapper Border the frame's
     /// size, so it sits at the frame's alignment (center by default) with any padding that came
     /// before the frame inside it, as in SwiftUI. Sized directly, it would draw top-left.
     /// </summary>
     private static bool WantsFrameWrapper(TepWinUIWidgetNode node, UIElement content) =>
         (node.Width is not null || node.Height is not null) &&
         content is TextBlock or RichTextBlock or Image or IconElement ||
+        node is { MinWidth: > 0 } or { MinHeight: > 0 } && content is TextBlock or RichTextBlock ||
         HasPaddingInFrame(node) ||
         content is ProgressRing && (IsRoomy(node.Width) || IsRoomy(node.Height) || IsRoomy(node.MinWidth) || IsRoomy(node.MinHeight));
 

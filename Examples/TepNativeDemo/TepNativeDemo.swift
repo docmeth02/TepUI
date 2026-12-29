@@ -458,6 +458,12 @@ public struct TepSpacerDemoView: View {
             // layout.frame.alignment
             Text("Framed leading")
                 .frame(width: 220, height: 40, alignment: .leading)
+            // layout.frame.minimum
+            HStack {
+                Text("7").frame(minWidth: 60, minHeight: 34).background { Capsule().fill(.red) }
+                Text("8").frame(minWidth: 60, minHeight: 34, alignment: .bottomTrailing)
+                Text("Longer than its least width").frame(minWidth: 60)
+            }
         }
         .padding(16)
     }

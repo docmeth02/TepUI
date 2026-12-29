@@ -3002,6 +3002,21 @@ public static class Scenarios
                 $"frame.center: the text should be centered in its frame (frame {b}, text {ct})");
         }
         else ctx.Expect(false, "frame.center: the framed text should be laid out in a frame box");
+        // layout.frame.minimum: the same in a frame that only has a least size.
+        if (FrameOf("7") is { } leastBox && ctx.BoundsOfText("7") is { } seven)
+        {
+            var b = ctx.BoundsOf(leastBox);
+            ctx.Expect(Math.Abs(b.Width - 60) <= 1 && Math.Abs(b.Height - 34) <= 1, $"frame.minimum: .frame(minWidth: 60, minHeight: 34) should be 60x34 (was {b.Width:F0}x{b.Height:F0})");
+            ctx.Expect(Math.Abs((b.Left + b.Right) / 2 - (seven.Left + seven.Right) / 2) <= 1 && Math.Abs((b.Top + b.Bottom) / 2 - (seven.Top + seven.Bottom) / 2) <= 1,
+                $"frame.minimum: the text should be centered in its frame (frame {b}, text {seven})");
+        }
+        else ctx.Expect(false, "frame.minimum: the framed text should be laid out in a frame box");
+        if (FrameOf("8") is { } cornerBox && ctx.BoundsOfText("8") is { } eight)
+        {
+            var b = ctx.BoundsOf(cornerBox);
+            ctx.Expect(Math.Abs(b.Right - eight.Right) <= 1 && Math.Abs(b.Bottom - eight.Bottom) <= 1, $"frame.minimum: the text should be at its frame's lower right corner (frame {b}, text {eight})");
+        }
+        else ctx.Expect(false, "frame.minimum: the text in the corner should be laid out in a frame box");
         if (FrameOf("Framed leading") is { } leadBox && ctx.BoundsOfText("Framed leading") is { } lt)
         {
             var b = ctx.BoundsOf(leadBox);
