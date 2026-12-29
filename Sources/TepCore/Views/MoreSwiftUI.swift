@@ -99,9 +99,15 @@ extension View {
         return ModifierView(content: self) { $0.scrollDisabled = disabled }
     }
 
+    /// The Delete key; elsewhere than on Windows, whose lists leave Backspace alone, that key too.
     public func onDeleteCommand(perform action: (@MainActor () -> Void)?) -> some View {
         onKeyPress { event in
-            guard let action, event.key == .delete || event.key == .deleteForward else { return .ignored }
+            #if os(Windows)
+            let deletes = event.key == .deleteForward
+            #else
+            let deletes = event.key == .delete || event.key == .deleteForward
+            #endif
+            guard let action, deletes else { return .ignored }
             action()
             return .handled
         }

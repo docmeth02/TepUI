@@ -2463,7 +2463,8 @@ public sealed partial class TepWinUIRenderer
         VirtualKey.Escape => "escape",
         VirtualKey.Tab => "tab",
         VirtualKey.Space => "space",
-        VirtualKey.Back or VirtualKey.Delete => "delete",
+        VirtualKey.Back => "delete", // as the key above Return is called on a Mac
+        VirtualKey.Delete => "deleteForward",
         VirtualKey.Up => "upArrow",
         VirtualKey.Down => "downArrow",
         VirtualKey.Left => "leftArrow",

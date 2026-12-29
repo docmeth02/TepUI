@@ -147,6 +147,8 @@ struct CrossBackendParityTests {
         #expect(KeyEquivalent.fromWireName("leftArrow") == .leftArrow)
         #expect(KeyEquivalent.fromWireName("rightArrow") == .rightArrow)
         #expect(KeyEquivalent.fromWireName("space") == .space)
+        #expect(KeyEquivalent.fromWireName("delete") == .delete)
+        #expect(KeyEquivalent.fromWireName("deleteForward") == .deleteForward)
         #expect(KeyEquivalent.fromWireName("a") == KeyEquivalent("a"))
         #expect(KeyEquivalent.fromWireName("unknownMultiCharKey") == nil)
     }

@@ -5636,6 +5636,16 @@ public static class Scenarios
         await TypeAsync(ctx.Find<PasswordBox>(_ => true), x, " outer x typed", "a, 1 secret");
         await TypeAsync(Named("Beside the fields"), a, " inner a outer a", "a, 1 secret");
 
+        // stateflow.delete-keys: Backspace and Delete are two keys, and only Delete is the delete command.
+        foreach (var (key, erased) in new[] { (Windows.System.VirtualKey.Back, " back"), (Windows.System.VirtualKey.Delete, " back forward deletes") })
+        {
+            Named("Erases").Focus(FocusState.Keyboard);
+            await Task.Delay(100);
+            await ctx.PressKeyAsync(key);
+            await Task.Delay(200);
+            ctx.Expect(Shown("Erased:") == erased, $"stateflow.delete-keys: after {key} it should say '{erased}', not '{Shown("Erased:")}'");
+        }
+
         const Windows.System.VirtualKey escape = Windows.System.VirtualKey.Escape;
         await PressAsync("Within", escape, "inner 1, outer 0, cancelled 0, arrows 0", "Escape should reach the inner view only");
         await PressAsync("Within", escape, "inner 2, outer 0, cancelled 0, arrows 0", "a held Escape should count once", repeats: 3);
