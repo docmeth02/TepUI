@@ -293,6 +293,9 @@ private val LocalTepTextInputFocused = compositionLocalOf<MutableState<Boolean>>
     mutableStateOf(false)
 }
 /** Whether the menu of a page's title is open, for the title to open it too. */
+/** Material's bar has been this high since 2025; the one in Compose has the 80 dp of before. Large text makes it higher. */
+private val TepTabBarHeight = 64.dp
+
 private val LocalTepTitleMenu = compositionLocalOf<MutableState<Boolean>?> { null }
 
 internal val LocalTepInToolbar = compositionLocalOf { false }
@@ -2935,13 +2938,14 @@ internal fun TepRenderNode(
                                 Scaffold(
                                     modifier = Modifier.fillMaxSize().then(hiding.modifier),
                                     bottomBar = {
-                                        TepHidingBar(hiding, NavigationBarDefaults.windowInsets.only(WindowInsetsSides.Bottom)) { NavigationBar(Modifier.tepBehindKeyboard()) {
+                                        TepHidingBar(hiding, NavigationBarDefaults.windowInsets.only(WindowInsetsSides.Bottom)) { NavigationBar(Modifier.tepBehindKeyboard().heightIn(min = TepTabBarHeight + NavigationBarDefaults.windowInsets.asPaddingValues().calculateBottomPadding())) {
                                             node.options.forEachIndexed { idx, tabTitle ->
                                                 val iconName = node.tabIcons.getOrNull(idx).orEmpty().ifEmpty { "info" }
                                                 val tabBadge = node.tabBadges.getOrNull(idx)?.takeIf { it.isNotEmpty() }
                                                 NavigationBarItem(
                                                     selected = idx == selectedIdx,
                                                     onClick = { bridge.onSelectionChanged(handle, idx) },
+                                                    modifier = Modifier.heightIn(min = TepTabBarHeight),
                                                     icon = { TepTabIcon(iconName, tabTitle, tabBadge) },
                                                     label = {
                                                         val style = LocalTextStyle.current

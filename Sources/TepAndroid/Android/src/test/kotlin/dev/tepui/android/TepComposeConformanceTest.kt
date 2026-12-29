@@ -2924,6 +2924,29 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // with real fonts
+    fun theTabBarHasMaterialsHeightAndGrowsWithTheText() {
+        val scale = mutableStateOf(1f)
+        val store = TepStore()
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "tabView", "options": ["Home", "More"], "tabIcons": ["home", "settings"], "selectedIndex": 0 } },
+                { "op": "create", "handle": 2, "widget": { "kind": "color", "accessibilityIdentifier": "page" } },
+                { "op": "setChildren", "handle": 1, "children": [2] },
+                { "op": "setRoot", "handle": 1 } ] }""",
+        )
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides androidx.compose.ui.unit.Density(1f, scale.value)) { TepComposeHost(store = store, bridge = RecordingBridge()) }
+        }
+        fun height() = composeRule.onNodeWithText("Home", useUnmergedTree = false).getUnclippedBoundsInRoot().run { (bottom - top).value }
+        assertEquals(64f, height(), 1f)
+        scale.value = 2f
+        composeRule.waitForIdle()
+        assertTrue("${height()}", height() > 70f)
+    }
+
+    @Test
     fun aPullDownMenuIsFilledWhenItOpensOrForAShortcutInIt() {
         val (store, bridge) = show(
             """{ "op": "create", "handle": 1, "widget": { "kind": "menu", "fillsWhenOpened": true } }""",
