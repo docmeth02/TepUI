@@ -62,8 +62,7 @@ struct UserDefaultsPreferencesStoreTests {
             private let lock = NSLock()
             private var threads: [Bool] = []
             var all: [Bool] { lock.withLock { threads } }
-            func add() { lock.withLock { threads.append(pthread_equal(pthread_self(), main) != 0) } }
-            let main = pthread_self()
+            func add() { lock.withLock { threads.append(Thread.isMainThread) } }
         }
         let (delay, save) = (TepDefaultsPersistence.delay, TepDefaultsPersistence.saveAllInBackground)
         defer { (TepDefaultsPersistence.delay, TepDefaultsPersistence.saveAllInBackground) = (delay, save) }
