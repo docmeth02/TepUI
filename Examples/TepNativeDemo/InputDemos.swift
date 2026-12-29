@@ -137,6 +137,36 @@ public func tepui_demo_create_winui_paths_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { PathsDemoView() } } ?? 0
 }
 
+/// Views whose controls the program that hosts them gets, to set what SwiftUI has no word for.
+private struct NativeControlsDemoView: View {
+    @State private var text = "a"
+    @State private var isOn = false
+    @State private var beside = 0
+
+    var body: some View {
+        VStack {
+            Button("Next") { text += "b" }
+            Button("Beside") { beside += 1 }
+            TextField("Name", text: $text).nativeControl("own field")
+            TextEditor(text: $text).nativeControl("own editor").frame(height: 60)
+            Toggle("Switch", isOn: $isOn).nativeControl("own switch")
+            Text("framed").nativeControl("own text").frame(width: 200, height: 30).background(.yellow)
+            Text("unknown").nativeControl("nobody")
+            Text(verbatim: "Beside \(beside), \(isOn ? "on" : "off")")
+            List {
+                Button("In a list") {}.nativeControl("own row")
+                Text(verbatim: "Row \(beside)")
+            }
+            .frame(height: 120)
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_native_controls_session")
+public func tepui_demo_create_winui_native_controls_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { NativeControlsDemoView() } } ?? 0
+}
+
 /// Its settings are open for as long as the person likes, and both windows show the same stored value.
 private struct SettingsDemoApp: App {
     private struct Page: View {

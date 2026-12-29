@@ -303,6 +303,15 @@ TepGTKNativeControls.register("hinted") { widget in
 }
 ```
 
+On Windows it gets the `FrameworkElement`. Register it in the C# program that hosts the app, in `OnTepLaunched`:
+
+```csharp
+TepWinUINativeControls.Register("short", control =>
+{
+    if (control is TextBox box) box.MaxLength = 7;
+});
+```
+
 Compose has no control to hand out, but what it draws and does follows from the composition locals around it. So on Android
 your code gets the control as a function, and calls it once:
 
@@ -313,7 +322,7 @@ TepNativeControls.register("quiet") { control ->
 ```
 
 It runs again each time that TepUI sets up the view. Which control a view has can change with a version of TepUI, so check
-its type. Windows doesn't have this yet (`strata-eajm`).
+its type.
 
 `TepNativeViewRepresentable` shows a control of your own. On Linux, `makeNativeView` returns an object that conforms to
 `TepGTKWidget` and holds a `GtkWidget`, which `updateNativeView` keeps up to date. Give it a `frame`.
