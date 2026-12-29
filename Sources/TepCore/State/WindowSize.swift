@@ -21,6 +21,10 @@ final class ContainerSize {
     var height: CGFloat?
     /// What this is in.
     weak var around: ContainerSize?
+    /// Whether this has no size of its own, and what is in it reads that of what is around.
+    var hasSizeAround = false
+    var givenWidth: CGFloat? { hasSizeAround ? around?.givenWidth : width }
+    var givenHeight: CGFloat? { hasSizeAround ? around?.givenHeight : height }
 
     /// Whether the host hasn't said yet how large this is.
     private(set) var isGuess = false
@@ -54,10 +58,12 @@ final class ContainerSize {
     }
 
     var readWidth: CGFloat? {
+        let width = givenWidth
         if width != nil { WindowSize.wasRead = true }
         return width
     }
     var readHeight: CGFloat? {
+        let height = givenHeight
         if height != nil { WindowSize.wasRead = true }
         return height
     }
@@ -69,7 +75,8 @@ extension ViewNode {
     func environment(_ environment: EnvironmentValues, inWidth width: CGFloat) -> (environment: EnvironmentValues, isNewSize: Bool) {
         let size = containerSize ?? ContainerSize()
         containerSize = size
-        let old = (size.width, size.height)
+        let old = (size.givenWidth, size.givenHeight)
+        size.hasSizeAround = false
         size.width = width
         size.height = environment.ownViewportHeight ?? environment.container?.readHeight
         var inside = environment
@@ -78,6 +85,19 @@ extension ViewNode {
         inside.ownViewportWidth = nil
         inside.ownViewportHeight = nil
         return (inside, old != (size.width, size.height))
+    }
+
+    /// `environment` for what has the whole room now, and had or gets a part of it at another time. In the plain
+    /// one everything inside would be looked through at each such change, as its container would be another one.
+    func environmentInWholeRoom(_ environment: EnvironmentValues) -> (environment: EnvironmentValues, isNewSize: Bool) {
+        let size = containerSize ?? ContainerSize()
+        containerSize = size
+        let old = (size.givenWidth, size.givenHeight)
+        size.hasSizeAround = true
+        size.around = environment.container
+        var inside = environment
+        inside.container = size
+        return (inside, old != (size.givenWidth, size.givenHeight))
     }
 }
 
@@ -96,7 +116,7 @@ public extension EnvironmentValues {
 extension EnvironmentValues {
     /// Whether the size of the window can be read from this.
     var hasWindowSize: Bool {
-        (ownViewportWidth ?? container?.width) == nil || (ownViewportHeight ?? container?.height) == nil
+        (ownViewportWidth ?? container?.givenWidth) == nil || (ownViewportHeight ?? container?.givenHeight) == nil
     }
 
     /// Setting one side leaves the other the window's, without reading it.

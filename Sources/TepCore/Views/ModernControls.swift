@@ -363,6 +363,8 @@ public struct LazyVGrid<Content: View>: _BuiltinView {
                 let perCol = max(1, (availW - colSpacing * Double(columns.count - 1)) / Double(columns.count))
                 (childEnv, isNewSize) = node.environment(environment, inWidth: CGFloat(perCol))
             }
+        } else {
+            (childEnv, isNewSize) = node.environmentInWholeRoom(environment)
         }
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
