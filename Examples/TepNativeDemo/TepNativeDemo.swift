@@ -6620,6 +6620,8 @@ public func tepui_demo_create_android_scenes_session() -> UInt64 {
     } ?? 0
 }
 
+// With names that a Mac has in AppKit.
+#if !os(macOS)
 /// An image goes to the system's clipboard and comes back from there.
 public struct TepClipboardImagesDemoView: View {
     @State private var found = "nothing"
@@ -6692,3 +6694,4 @@ struct TepAppAlertsDemoApp: App {
 public func tepui_demo_create_winui_appalerts_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createAppSession(TepAppAlertsDemoApp()) } ?? 0
 }
+#endif
