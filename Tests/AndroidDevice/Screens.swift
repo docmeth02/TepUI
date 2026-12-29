@@ -98,6 +98,7 @@ struct Screens: View {
         case "lostFocus": LostFocusScreen()
         case "ownLayout": OwnLayoutScreen()
         case "limits": LimitsScreen()
+        case "looks": LooksScreen()
         case "frames": FramesScreen()
         case "positions": PositionsScreen()
         case "links": LinksScreen()
