@@ -327,6 +327,7 @@ public sealed partial class TepWinUIRenderer
         SyncDividers();
         SyncInspectors();
         SyncRatios();
+        SyncMasks();
         foreach (var node in _store.Nodes.Values)
         {
             if (node.Kind is "list" or "form") _changed.Within(node.Handle, _store.Nodes);
@@ -1933,10 +1934,6 @@ public sealed partial class TepWinUIRenderer
                     if (!node.FixedSizeHorizontal) fe.HorizontalAlignment = HorizontalAlignment.Stretch;
                     if (!node.FixedSizeVertical) fe.VerticalAlignment = VerticalAlignment.Stretch;
                 }
-                if (node.BlurRadius is double blur && blur > 0.01)
-                {
-                    whole.Opacity = Math.Min(whole.Opacity, Math.Clamp(1.0 - blur * 0.02, 0.35, 0.92));
-                }
                 if (node.Kind == "navigationSplitView" && element is NavigationView splitNav)
                 {
                     if (node.SidebarWidth is double own and > 0)
@@ -2431,8 +2428,8 @@ public sealed partial class TepWinUIRenderer
                     {
                         SetOptional(border, Border.BackgroundProperty, BrushFrom(node.FillHex ?? node.BackgroundHex));
                     }
-                    var stroke = BrushFrom(node.StrokeHex ?? node.BorderHex);
-                    var strokeWidth = stroke is null ? null : node.StrokeWidth ?? node.BorderWidth;
+                    var stroke = BrushFrom(node.StrokeHex); // a .border is a line of its own, see SyncBorder
+                    var strokeWidth = stroke is null ? null : node.StrokeWidth;
                     SetOptional(border, Border.BorderBrushProperty, strokeWidth is null ? null : stroke);
                     SetOptional(border, Border.BorderThicknessProperty, strokeWidth is double bw ? new Thickness(bw) : null);
                     break;

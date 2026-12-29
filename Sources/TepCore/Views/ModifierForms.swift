@@ -100,16 +100,13 @@ extension View {
     public func colorMultiply(_ color: Color) -> some View {
         let color = color.resolve(in: EnvironmentValues())
         let factors = [color.red, color.green, color.blue, color.opacity].map(Double.init)
-        return colorLayer(_ColorEffect(kind: .multiply, factors: factors), "colorMultiply(_:)")
+        return colorLayer(_ColorEffect(kind: .multiply, factors: factors))
     }
 
     /// Black becomes clear, and white opaque.
-    public func luminanceToAlpha() -> some View { colorLayer(_ColorEffect(kind: .luminanceToAlpha), "luminanceToAlpha()") }
+    public func luminanceToAlpha() -> some View { colorLayer(_ColorEffect(kind: .luminanceToAlpha)) }
 
-    private func colorLayer(_ effect: _ColorEffect, _ name: StaticString) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet(name)
-        #endif
+    private func colorLayer(_ effect: _ColorEffect) -> some View {
         #if os(Linux)
         // GTK can do this to what is in a widget, not to its background.
         return ModifierView(content: ZStack { self }) { $0.colorEffects = [effect] }

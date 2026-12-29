@@ -67,10 +67,7 @@ public struct _ColorEffect: Equatable, Hashable, Sendable {
 
 public extension View {
     nonisolated private func colorEffect(_ kind: _ColorEffect.Kind, _ amount: Double) -> ModifierView<Self> {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return ModifierView(content: self) { $0.colorEffects = [_ColorEffect(kind: kind, amount: amount)] }
+        ModifierView(content: self) { $0.colorEffects = [_ColorEffect(kind: kind, amount: amount)] }
     }
 
     nonisolated func grayscale(_ amount: Double) -> ModifierView<Self> { colorEffect(.saturation, 1 - min(max(amount, 0), 1)) }

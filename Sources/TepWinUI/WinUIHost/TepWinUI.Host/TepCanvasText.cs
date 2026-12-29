@@ -29,8 +29,18 @@ internal static class TepCanvasText
         _settings.TextScaleFactorChanged += (_, _) => queue.TryEnqueue(AnswerSwift);
     }
 
-    /// <summary>The text as a block. The colors are asked for in their order, each run's own and then the one behind it.</summary>
-    public static TextBlock Block(JsonElement text, Func<Brush?>? nextColor = null)
+    /// <summary>How far above the baseline its runs are. A block has them all on one, so there is one for each of these.</summary>
+    public static IReadOnlyList<double> Raises(JsonElement text)
+    {
+        var all = text.GetProperty("runs").EnumerateArray().Select(run => Number(run, "baselineOffset") ?? 0).Distinct().Order().ToList();
+        return all.Count == 0 ? [0] : all;
+    }
+
+    /// <summary>
+    /// The text as a block. The colors are asked for in their order, each run's own and then the one behind it.
+    /// With <paramref name="raise"/> only the runs that are raised so far are seen, where they are in the whole text.
+    /// </summary>
+    public static TextBlock Block(JsonElement text, Func<Brush?>? nextColor = null, double? raise = null)
     {
         // Rounded to whole pixels it would be another size on another screen, and before it is on one.
         var block = new TextBlock { UseLayoutRounding = false };
@@ -56,12 +66,14 @@ internal static class TepCanvasText
             if (Number(each, "tracking") is { } tracking) run.CharacterSpacing = (int)Math.Round(tracking / size * 1000);
             if (nextColor is not null)
             {
-                run.Foreground = nextColor();
+                var isSeen = raise is null || (Number(each, "baselineOffset") ?? 0) == raise;
+                var color = nextColor();
+                run.Foreground = isSeen ? color : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
                 if (each.TryGetProperty("background", out var behind) && behind.ValueKind == JsonValueKind.Object)
                 {
                     var highlighter = new TextHighlighter { Background = nextColor(), Foreground = run.Foreground };
                     highlighter.Ranges.Add(new TextRange { StartIndex = start, Length = run.Text.Length });
-                    if (run.Text.Length > 0) block.TextHighlighters.Add(highlighter);
+                    if (run.Text.Length > 0 && isSeen) block.TextHighlighters.Add(highlighter);
                 }
             }
             block.Inlines.Add(run);

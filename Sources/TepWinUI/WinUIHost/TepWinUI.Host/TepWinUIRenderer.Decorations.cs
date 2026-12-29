@@ -15,6 +15,9 @@ public sealed partial class TepWinUIRenderer
         public Grid? ShadowHost { get; set; }
         public Canvas? ShadowLayer { get; set; }
         public Border? Line { get; set; }
+        /// <summary>Around the content, and around all of it (see Effects.cs).</summary>
+        public TepEffectHost? InnerEffects { get; set; }
+        public TepEffectHost? OuterEffects { get; set; }
         public Microsoft.UI.Composition.SpriteVisual? ShadowSprite { get; set; }
     }
 
@@ -75,10 +78,11 @@ public sealed partial class TepWinUIRenderer
 
     /// <summary>
     /// A color, a shape or a button with a bezel paints only itself, so a background under the padding
-    /// around it needs a wrapper.
+    /// around it needs a wrapper. So does one behind a color or shape, which it may show through.
     /// </summary>
     private static bool WantsBackgroundWrapper(TepWinUIWidgetNode node, UIElement content) =>
-        (content is Border || (content is ButtonBase && node.FluentButtonStyle != PlainButtonStyleKey)) && node is { PaddingInsideBackground: true, BackgroundHex: not null, Padding: { } padding } && ToThickness(padding) != default;
+        (content is Border || (content is ButtonBase && node.FluentButtonStyle != PlainButtonStyleKey)) && node is { PaddingInsideBackground: true, BackgroundHex: not null, Padding: { } padding } && ToThickness(padding) != default
+        || content is Border && node is { FillHex: not null, BackgroundHex: not null };
 
     /// <summary>One line that gets smaller to fit, in a <see cref="TepShrinkHost"/> inside its wrapper.</summary>
     private static bool WantsShrinking(TepWinUIWidgetNode node, UIElement content) =>
@@ -141,6 +145,7 @@ public sealed partial class TepWinUIRenderer
             if (pressable is not null) MoveSpeech(node, content, pressable);
             ApplyWrapper(node, decoration.Wrapper, decoration.Content);
             SyncShadow(node, decoration, attached);
+            SyncEffects(node, decoration, attached);
         }
         else if (WantsDecoration(node) || node.CornerRadius is not null)
         {
@@ -151,6 +156,7 @@ public sealed partial class TepWinUIRenderer
         {
             RemoveNativeDecoration(content);
         }
+        if ((hasWrapper ? decoration!.Wrapper : content) is FrameworkElement clipped) SyncCircleClip(node, clipped);
         SyncAccessibilityActions(node, content, pressable);
     }
 
@@ -269,7 +275,7 @@ public sealed partial class TepWinUIRenderer
             if (node.FillMaxWidth) wrapper.HorizontalAlignment = HorizontalAlignment.Stretch;
             if (node.FillMaxHeight) wrapper.VerticalAlignment = VerticalAlignment.Stretch;
             // The outermost of the hosts around it sits there instead.
-            if (wrapper.Child is Panel host and (TepActionHost or TepShrinkHost))
+            if (wrapper.Child is Panel host and (TepActionHost or TepShrinkHost or TepEffectHost))
             {
                 (host.HorizontalAlignment, host.VerticalAlignment) = (fe.HorizontalAlignment, fe.VerticalAlignment);
                 (fe.HorizontalAlignment, fe.VerticalAlignment) = (HorizontalAlignment.Stretch, VerticalAlignment.Stretch);

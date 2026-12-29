@@ -18,7 +18,7 @@ public sealed partial class TepWinUIRenderer
 
     /// <summary>A view needing the overlay host: a shadow under it, or a border or badge on it (not a tab's content).</summary>
     private bool WantsOverlay(TepWinUIWidgetNode node) =>
-        WantsShadow(node) || HasBorder(node) || (node.BadgeText is not null && !IsTabContent(_store.Nodes.Values.FirstOrDefault(n => n.SafeChildren.Contains(node.Handle))));
+        WantsShadow(node) || HasBorder(node) || WantsEffects(node) || (node.BadgeText is not null && !IsTabContent(_store.Nodes.Values.FirstOrDefault(n => n.SafeChildren.Contains(node.Handle))));
 
     /// <summary>
     /// .shadow(color:radius:x:y:) (strata-637.5): a composition DropShadow on a layer behind the

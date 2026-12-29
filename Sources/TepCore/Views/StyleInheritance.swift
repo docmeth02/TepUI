@@ -253,7 +253,7 @@ extension ModifierContext {
             if self.frame != nil || self.padding != nil || self.backgroundColor != nil || self.borderColor != nil { return true }
             if self.shadowColor != nil || self.cornerRadius != nil || self.clipShapeKind != nil { return true }
         }
-        if own.colorEffects != nil, self.backgroundColor != nil || self.borderColor != nil || self.shadowColor != nil { return true }
+        if own.colorEffects != nil || own.blurRadius != nil || own.blendMode != nil, self.backgroundColor != nil || self.borderColor != nil || self.shadowColor != nil { return true }
         // What is outside the clipping keeps its room and its color.
         if own.isClipped == true, self.frame != nil || self.padding != nil || self.backgroundColor != nil { return true }
         return false

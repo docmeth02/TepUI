@@ -358,6 +358,16 @@ struct CommonAPITests {
         #expect(backend.findFirst(kind: .slider)?.descriptor.properties.accessibilityHidden != true)
     }
 
+    @Test("A background after a blur or blend mode is outside of it", arguments: [AnyView(Text("A").blur(radius: 3)), AnyView(Text("A").blendMode(.multiply))])
+    func effectsInsideBackground(_ view: AnyView) throws {
+        let backend = MockBackend()
+        Reconciler(backend: backend).mount(view.background(Color.red))
+        let text = try #require(backend.findFirst(kind: .text)?.descriptor.properties)
+        #expect(text.blurRadius != nil || text.blendMode != nil)
+        #expect(text.backgroundColor == nil)
+        #expect(backend.widgets.values.contains { $0.descriptor.properties.backgroundColor != nil && $0.descriptor.properties.blurRadius == nil && $0.descriptor.properties.blendMode == nil })
+    }
+
     @Test("Color effects add up, from the inside out")
     func colorEffects() throws {
         let (backend, _) = mounted(VStack {

@@ -1846,13 +1846,7 @@ public struct _VisualEffectModifierView<Content: View>: _BuiltinView {
 public extension View {
     /// Shows this view where `mask` is opaque.
     nonisolated func mask<Mask: View>(alignment: Alignment = .center, @ViewBuilder _ mask: () -> Mask) -> some View {
-        #if os(Windows)
-        _ = mask
-        _hasNoEffectYet()
-        return self
-        #else
-        return _MaskView(content: self, alignment: alignment, mask: mask())
-        #endif
+        _MaskView(content: self, alignment: alignment, mask: mask())
     }
 
     @_disfavoredOverload
@@ -3141,7 +3135,7 @@ public extension View {
     /// Mixes the view's colors with what is behind it. On Android, where version 9 only knows multiply, screen,
     /// overlay, darken, lighten and plusLighter; and on Linux, with what is behind it in the same `ZStack`.
     nonisolated func blendMode(_ blendMode: BlendMode) -> ModifierView<Self> {
-        #if !os(Android) && !os(Linux)
+        #if !os(Android) && !os(Linux) && !os(Windows)
         _hasNoEffectYet()
         #endif
         return ModifierView(content: self) { $0.blendMode = blendMode == .normal ? nil : blendMode.rawValue }
