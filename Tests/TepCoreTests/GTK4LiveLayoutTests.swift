@@ -957,5 +957,39 @@ extension GTK4LiveBackendTests {
             }
         }
     }
+
+    @Test("A gauge is as wide as the room it has, also below its label")
+    @MainActor
+    func liveGaugeWidth() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        struct Page: View {
+            var body: some View {
+                VStack(spacing: 0) {
+                    Gauge(value: 0.4) { Text("Fuel") }
+                    Gauge(value: 0.4) { Text("In a large frame") }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    HStack { Text("Beside"); Gauge(value: 0.4) { EmptyView() } }
+                    Gauge(value: 0.4) { Text("Narrow") }.frame(width: 200)
+                }
+            }
+        }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Page())
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 600, height: 400) {
+            for _ in 0..<20 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+            let widths = backend.liveWidgets.filter { $0.value.kind == .gauge }.keys.sorted { $0.rawValue < $1.rawValue }
+                .map { backend.livePlace(of: $0).width }
+            guard widths.count == 4 else { Issue.record("\(widths)"); return }
+            #expect(widths[0] == 600 && widths[1] == 600 && widths[3] == 200, "\(widths)")
+            #expect(widths[2] > 500 && widths[2] < 600, "\(widths)")
+            let cut = backend.liveWidgets.filter { $0.value.kind == .text }.keys.filter { backend.livePlace(of: $0).width < 20 }
+            #expect(cut.isEmpty)
+        }
+    }
 }
 #endif

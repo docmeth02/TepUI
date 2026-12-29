@@ -4908,7 +4908,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     /// Controls that are as wide as they can be in a row.
-    private static let takesRowWidth: Set<WidgetKind> = [.textField, .secureField, .searchBar, .textEditor, .slider, .progress]
+    private static let takesRowWidth: Set<WidgetKind> = [.textField, .secureField, .searchBar, .textEditor, .slider, .gauge, .progress]
 
     /// Whether a progress view is a bar, which takes the width there is.
     private func isBar(_ progress: WidgetProperties) -> Bool {
@@ -4991,7 +4991,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if desc.properties.frame?.width != nil || limit(of: handle, .horizontal) > 0 { return false }
         switch desc.kind {
         case .scrollView, .list, .table, .textEditor, .navigationSplitView, .navigationStack, .tabView,
-             .textField, .secureField, .searchBar, .slider, .contentUnavailable, .form, .hSplitView, .vSplitView, .canvas:
+             .textField, .secureField, .searchBar, .slider, .gauge, .contentUnavailable, .form, .hSplitView, .vSplitView, .canvas:
             return true
         case .group where hasFixedRatio(handle) || desc.properties.windowTabs != nil:
             return true
