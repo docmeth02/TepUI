@@ -32,8 +32,6 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `MenuBarExtra` | Linux | no icon in the system's bar, where there is one (strata-3bze) |
 | `@FocusedValue` | all | until a view has had the focus, the value of the last one built is there; Apple's is nil |
 | `@FocusedBinding` | all | until a view has had the focus, the value of the last one built is there; Apple's is nil |
-| `LazyVStack` | Windows | pinned headers and footers scroll away (strata-9r6d.35) |
-| `LazyHStack` | Windows | builds all of its views at once (strata-3fpd) |
 | `Table` | Windows | .tableStyle and .alternatingRowBackgrounds change nothing (strata-roi.9) |
 | `NavigationSplitView` | Windows | a narrow window still shows all columns (strata-6b4) |
 | `.blur / .blendMode / .mask` | Linux | .blendMode mixes with the views below in the same ZStack only, and .plusLighter is like .screen |
@@ -156,8 +154,8 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `GridRow` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `LazyVGrid` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `LazyHGrid` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `LazyVStack` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
-| `LazyHStack` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
+| `LazyVStack` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `LazyHStack` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `GeometryReader` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Layout` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `AnyLayout` | ✅ works | ✅ works | ✅ works | ✅ works |
