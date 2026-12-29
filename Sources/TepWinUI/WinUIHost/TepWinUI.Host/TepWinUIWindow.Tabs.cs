@@ -41,10 +41,13 @@ public sealed partial class TepWinUIWindow
         if (_tabs is { IsLoaded: true }) UpdateTabs();
     }
 
-    /// <summary>Ends a long title in an ellipsis; a tab without a template cuts it off within a letter.</summary>
+    /// <summary>
+    /// Ends a long title in an ellipsis; a tab without a template cuts it off within a letter. The margin takes back the room
+    /// that a tab keeps free above and below its title, which a large title needs. A tab isn't less than 32 high without it.
+    /// </summary>
     private static DataTemplate TabTitleTemplate => (DataTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load(
         "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'>" +
-        "<TextBlock Text='{Binding}' TextTrimming='CharacterEllipsis'/></DataTemplate>");
+        "<TextBlock Text='{Binding}' TextTrimming='CharacterEllipsis' Margin='0,-3'/></DataTemplate>");
 
     private void AddTabs()
     {
@@ -72,9 +75,9 @@ public sealed partial class TepWinUIWindow
             tabs.UpdateLayout();
             UpdateTabs();
         };
+        _tabs = tabs;
         GrowTabs();
         _titleBar.Children.Add(tabs);
-        _tabs = tabs;
         SetTitleBar(drag); // all else in the row takes clicks
         foreach (var accelerator in TabAccelerators) RootHost.KeyboardAccelerators.Add(accelerator);
     }
@@ -165,11 +168,19 @@ public sealed partial class TepWinUIWindow
         if (_tabs is not null) GrowTabs();
     }
 
-    /// <summary>WinUI gives a tab at least 100 points, half of them for its title, however large the person's text is.</summary>
+    /// <summary>
+    /// WinUI gives a tab at least 100 points, half of them for its title, however large the person's text is. It also keeps
+    /// 8 points free above the tabs, and a large title needs some of them.
+    /// </summary>
     private void GrowTabs()
     {
         Application.Current.Resources["TabViewItemMinWidth"] = 50 + 50 * TepWinUIApplication.TextScale;
-        if (_tabs is { IsLoaded: true } strip) ShareOutWidth(strip);
+        if (_tabs is not { } strip) return;
+        // A tab's text size, in the font that this PC has for it. The tab adds its border.
+        var title = new TextBlock { Text = "X", FontSize = TepWinUIApplication.ShownTextSize(12), IsTextScaleFactorEnabled = false };
+        title.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        strip.Padding = new Thickness(0, Math.Clamp(TitleBarHeight - Math.Ceiling(title.DesiredSize.Height) - 2, 0, 8), 0, 0);
+        if (strip.IsLoaded) ShareOutWidth(strip);
     }
 
     /// <summary>

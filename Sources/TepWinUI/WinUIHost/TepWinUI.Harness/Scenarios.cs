@@ -5301,7 +5301,11 @@ public static class Scenarios
 
             var tab = (TabViewItem)VisualTreeDump.Walk(top).OfType<TabView>().First().TabItems[0];
             var tabs = new List<double>();
+            var heights = new List<double>();
             var symbols = new List<double>();
+            var title = VisualTreeDump.Walk(tab).OfType<TextBlock>().First(t => t.Text == "Document 1");
+            var container = VisualTreeDump.Walk(tab).OfType<Grid>().First(g => g.Name == "TabContainer");
+            var strip = VisualTreeDump.Walk(top).OfType<TabView>().First();
             foreach (var size in new[] { 1, 2.25, 1 })
             {
                 TepWinUIApplication.ReadTextScale = () => size;
@@ -5309,9 +5313,22 @@ public static class Scenarios
                 await Task.Delay(300);
                 tabs.Add((double)Application.Current.Resources["TabViewItemMinWidth"]);
                 symbols.AddRange([Math.Round(symbol.FontSize, 1), Math.Round(labelSymbol.FontSize, 1), stillSymbol.FontSize]);
+                var isShown = TepWinUIApplication.ReadSystemTextScale();
+                if (isShown != 1 && isShown != size) continue;
+                // Only the app has been told this size, so the title gets the one that Windows would show it in.
+                if (isShown == 1) title.FontSize = TepWinUIApplication.ShownTextSize(12);
+                await Task.Delay(200);
+                if (size == 1) heights.Add(Math.Round(tab.ActualHeight));
+                double Top(FrameworkElement element) => element.TransformToVisual(strip).TransformPoint(default).Y;
+                ctx.Expect(Top(title) >= Top(container) - 0.5 && Top(title) + title.ActualHeight <= Top(container) + container.ActualHeight + 0.5
+                    && Top(container) >= 0 && Top(container) + container.ActualHeight <= strip.ActualHeight + 0.5,
+                    $"a11y.tab-title: at a text size of {size} the title should be whole in its tab, and the tab in the title bar: title {Top(title):0.0} to {Top(title) + title.ActualHeight:0.0}, tab {Top(container):0.0} to {Top(container) + container.ActualHeight:0.0}, bar {strip.ActualHeight:0.0}");
+                var grip = (FrameworkElement)strip.TabStripFooter;
+                ctx.Expect(grip.ActualHeight >= 32 && Top(grip) + grip.ActualHeight >= 39, $"a11y.tab-title: at a text size of {size} the title bar beside the tabs should still move the window: {Top(grip):0.0}, {grip.ActualHeight:0.0} high");
             }
             ctx.Expect(symbols.SequenceEqual(new[] { 20, 20, 20, 32.3, 32.3, 20, 20, 20, 20 }),
                 $"a11y.fixed-size: a symbol and a button's should be as large as text is shown, and one of a fixed size should stay ({string.Join(", ", symbols)})");
+            ctx.Expect(heights.All(height => height == 32), $"a11y.tab-title: a tab should be as high as WinUI's at the usual size ({string.Join(", ", heights)})");
             ctx.Expect(tabs.SequenceEqual(new[] { 100, 162.5, 100 }), $"a11y.tab-width: a tab's least width should have room for a larger title, and be WinUI's own otherwise ({string.Join(", ", tabs)})");
         }
         finally
