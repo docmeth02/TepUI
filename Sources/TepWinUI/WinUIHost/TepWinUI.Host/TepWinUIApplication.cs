@@ -102,6 +102,7 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
         ConnectLinks();
         SyncAccessibility();
         TepCanvasText.AnswerSwift();
+        TepViewPictures.AnswerSwift();
         OnTepLaunched(args);
     }
 

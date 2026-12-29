@@ -82,6 +82,8 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_clipboard_images_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_view_pictures_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_stateflow_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_containers_session();
@@ -303,6 +305,7 @@ public static class Scenarios
         ["pinch"] = new Scenario("pinch", tepui_demo_create_winui_pinch_session, CheckPinchAsync),
         ["presses"] = new Scenario("presses", tepui_demo_create_winui_presses_session, CheckPressesAsync),
         ["drawing"] = new Scenario("drawing", tepui_demo_create_winui_drawing_session, CheckDrawingAsync),
+        ["viewpictures"] = new Scenario("viewpictures", tepui_demo_create_winui_view_pictures_session, CheckViewPicturesAsync),
         ["gestures"] = new Scenario("gestures", tepui_demo_create_winui_gestures_session, CheckGesturesAsync),
         ["clipboardimages"] = new Scenario("clipboardimages", tepui_demo_create_winui_clipboard_images_session, CheckClipboardImagesAsync),
         ["stateflow"] = new Scenario("stateflow", tepui_demo_create_winui_stateflow_session, CheckStateFlowAsync),
@@ -3441,6 +3444,49 @@ public static class Scenarios
             package.SetText(before);
             if (before == "") Clipboard.Clear(); else { Clipboard.SetContent(package); Clipboard.Flush(); }
         }
+    }
+
+    /// <summary>
+    /// TepViewPicturesDemoView: ImageRenderer draws before the window is open and in a click, and a canvas has its symbols.
+    /// What the windows tell the app while it waits for a picture comes after it.
+    /// </summary>
+    private static async Task CheckViewPicturesAsync(HarnessContext ctx)
+    {
+        IEnumerable<string> Texts() => ctx.All().OfType<TextBlock>().Select(t => t.Text);
+        void Wrong(string when)
+        {
+            foreach (var text in Texts().Where(t => t.StartsWith($"Wrong {when}"))) ctx.Expect(false, text);
+        }
+        Wrong("before the window");
+        ctx.Expect(ctx.TextBlockWith("All as it should be before the window") is not null, "The first pictures are missing");
+        // Its timer goes off while a picture is drawn.
+        var count = ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "Count")!;
+        var peer = new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(count);
+        var clicks = 0;
+        var timer = ctx.Root.DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(20);
+        timer.Tick += (_, _) =>
+        {
+            clicks++;
+            peer.Invoke();
+        };
+        timer.Start();
+        var clock = Stopwatch.StartNew();
+        await ctx.InvokeButtonAsync("Draw");
+        while (!Texts().Any(t => t.Contains("in a click")) && clock.ElapsedMilliseconds < 20_000) await Task.Delay(20);
+        timer.Stop();
+        Console.WriteLine($"viewpictures: drawn after {clock.ElapsedMilliseconds} ms, {clicks} clicks meanwhile");
+        await Task.Delay(300);
+        Wrong("in a click");
+        ctx.Expect(ctx.TextBlockWith("All as it should be in a click") is not null, "The pictures of the click are missing");
+        var said = Texts().FirstOrDefault(t => t.StartsWith("Counted")) ?? "";
+        ctx.Expect(clicks > 3, $"Only {clicks} clicks came while it was drawing");
+        ctx.Expect(said == $"Counted {clicks}, drawn then task", $"{clicks} clicks and a task should wait for the pictures: {said}");
+        clock.Restart();
+        await ctx.InvokeButtonAsync("Draw later");
+        while (!Texts().Any(t => t.Contains("in a task")) && clock.ElapsedMilliseconds < 20_000) await Task.Delay(20);
+        Wrong("in a task");
+        ctx.Expect(ctx.TextBlockWith("All as it should be in a task") is not null, "The pictures of the task are missing");
     }
 
     /// <summary>TepGesturesDemoView: @Observable, .onAppear, .onChange, .task, onTapGesture, DragGesture, MagnificationGesture, @Namespace/.matchedGeometryEffect, @FocusState, @AppStorage, TimelineView.</summary>

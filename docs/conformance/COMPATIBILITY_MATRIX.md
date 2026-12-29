@@ -16,7 +16,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | --- | ---: | ---: | ---: |
 | Shared logic | 129 | 4 | 32 |
 | Linux | 119 | 29 | 17 |
-| Windows | 118 | 24 | 23 |
+| Windows | 119 | 24 | 22 |
 | Android | 152 | 7 | 6 |
 
 On Android most checks use the real Compose toolkit with a stand-in for the Swift side; those marked `device` in `evidence.txt` run a release app with the real Swift library on emulators.
@@ -36,9 +36,7 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `NavigationSplitView` | Windows | a narrow window still shows all columns (strata-6b4) |
 | `MeshGradient` | Windows | the colors are cells of one color (strata-b55r) |
 | `Canvas / GraphicsContext / Path` | Windows | a text drawn in a canvas ignores .baselineOffset |
-| `Canvas / GraphicsContext / Path` | Windows | the symbols of a canvas are nil (strata-q94) |
 | `.transition / AnyTransition` | Windows | moves and offsets only fade (strata-8st) |
-| `ImageRenderer` | Windows | the image is nil (strata-q94) |
 | `.clipShape / .cornerRadius` | Windows | an app's own shape doesn't clip (strata-b55r) |
 | `.clipShape / .cornerRadius` | Windows | Circle() clips to a pill unless the view is square (strata-b55r) |
 | `.buttonStyle / ButtonStyle` | Windows | configuration.isPressed is always false (strata-akh.16) |
@@ -274,7 +272,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `PhaseAnimator / KeyframeAnimator` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
 | `.matchedGeometryEffect` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
 | `.visualEffect / .scrollTransition` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `ImageRenderer` | ✅ works | ✅ works | untested (gap) | ✅ works |
+| `ImageRenderer` | ✅ works | ✅ works | ✅ works | ✅ works |
 
 ### Styling & Modifiers
 
