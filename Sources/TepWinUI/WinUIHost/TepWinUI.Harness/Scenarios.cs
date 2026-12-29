@@ -4908,6 +4908,7 @@ public static class Scenarios
         ctx.Expect(Shortcut("Tab three") is { Key: Windows.System.VirtualKey.Number3 } three && three.Modifiers == control, "shortcuts: Command+3 is Ctrl+3");
         ctx.Expect(Shortcut("Default")?.Key == Windows.System.VirtualKey.Enter, "shortcuts: .defaultAction is Enter");
         ctx.Expect(Shortcut("Back out")?.Key == Windows.System.VirtualKey.Escape, "shortcuts: .cancelAction is Escape");
+        ctx.Expect(Shortcut("Erase")?.Key == Windows.System.VirtualKey.Delete, $"commands.delete-shortcut: .delete should be the Delete key, not {Shortcut("Erase")?.Key}");
 
         await ctx.InvokeButtonAsync("Switch");
         await Task.Delay(300);
