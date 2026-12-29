@@ -24,6 +24,7 @@ Every case sits inside `VStack(alignment: .leading, spacing: 16) { ... }.padding
 | `layout.spacer.push-footer` | `VStack { Text("Top"); Spacer(); Text("Footer") }.frame(height: 160)` | "Footer" sits at the bottom of the 160pt box, so its bottom is 160pt below the top of "Top". |
 | `layout.frame.center` | `Text("Framed center").padding(8).frame(width: 220, height: 60)` | The frame is 220×60 with the padding inside it, and the text is centered in it. |
 | `layout.frame.alignment` | `Text("Framed leading").frame(width: 220, height: 40, alignment: .leading)` | The text starts at the frame's leading edge and is centered vertically. |
+| `layout.frame.minimum` | `Text("7").frame(minWidth: 60, minHeight: 34)` | The frame is 60×34 and the text is centered in it, or at its `alignment:`. A longer text makes the frame wider. |
 | `layout.frame.padding` | `VStack { … }.padding(.leading, 30).frame(width: 150)` | 150 wide with the padding in it: the content has 120. The same for colors, controls and `minWidth`. Padding after the frame is around it: `.frame(width: 40).padding(2).background(…)` is 44 wide. |
 | `layout.frame.stack` | `VStack(alignment: .leading) { … }.frame(width: 200)` with narrower children | The children line up with each other, and the frame's alignment places them as one block: centered here. The same for `maxWidth: .infinity` and for an `HStack` in a higher frame. |
 | `layout.frame.layers` | `Text(…).background(shape).frame(maxWidth: .infinity, alignment: .trailing)`, the same with an `.overlay`, and a `ZStack` in a larger frame | The view with its background or overlay, or the layers of the `ZStack`, sit at the frame's alignment as one block; the layers keep their places to each other. |
@@ -55,6 +56,7 @@ Also implied by the cases above, and checked on WinUI:
 | `layout.spacer.push-footer` | pass | pass (`GTK4Harness --scenario spacer`) | pass (device + Robolectric `w360dp`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
 | `layout.frame.center` | pass | pass (`GTK4Harness --scenario spacer`) | pass (device + Robolectric `w360dp`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
 | `layout.frame.alignment` | pass | pass (`GTK4Harness --scenario spacer`) | pass (device + Robolectric `w360dp`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
+| `layout.frame.minimum` | pass (`TepWinUI.Harness --scenario spacer`) | not checked | not checked | not checked | not checked |
 | `layout.spacer.priority` | pass (`TepWinUI.Harness --scenario spacerpriority`) | not checked | not checked | not checked | not checked |
 | `geometry.position.reader` (`GeometryProxy.frame(in:)` in the window and in a `.coordinateSpace`, also after a move) | pass (`TepWinUI.Harness --scenario positions`) | not checked | not checked | not checked | not checked |
 | `geometry.position.guide` (an `AlignmentID` guide in a stack, a Layout stack, an overlay, a background or a frame) | pass (`TepWinUI.Harness --scenario positions`) | not checked | not checked | not checked | not checked |
