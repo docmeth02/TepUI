@@ -116,4 +116,34 @@ final class ScrollToTests {
         try tap(backend)
         #expect(scrolledTo(backend) == ["a2", "b1", "b1"])
     }
+
+    @Test("A scroll that the host reports doesn't replace one that the app has just asked for")
+    func positionReportedMeanwhile() throws {
+        final class Host { var report: (@MainActor () -> Void)? }
+        struct Positioned: View {
+            let host: Host
+            @TepCore.State private var position = TepCore.ScrollPosition()
+            var body: some View {
+                TepCore.Button("go") { position.scrollTo(id: 1, anchor: .top); host.report?() }
+                TepCore.ScrollView { TepCore.ForEach(0..<3, id: \.self) { TepCore.Text("row \($0)") } }
+                    .scrollPosition($position)
+            }
+        }
+        let host = Host()
+        let backend = mount(Positioned(host: host))
+        func targets(in node: ViewNode?) -> _ScrollTargets? {
+            guard let node else { return nil }
+            return node.stateBackings[104] as? _ScrollTargets ?? node.children.lazy.compactMap { targets(in: $0) }.first
+        }
+        let targets = try #require(targets(in: live.last?.rootNode))
+        host.report = { targets.onScroll?(AnyHashableSendable(2)) }
+        try tap(backend)
+        #expect(scrolledTo(backend) == ["row 1"])
+        // Where the user scrolled is known, and isn't scrolled to.
+        host.report?()
+        #expect(scrolledTo(backend) == ["row 1"])
+        host.report = nil
+        try tap(backend)
+        #expect(scrolledTo(backend) == ["row 1", "row 1"])
+    }
 }
