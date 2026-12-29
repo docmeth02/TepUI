@@ -59,9 +59,9 @@ struct FormColumnsTests {
         let reconciler = Reconciler(backend: backend)
         reconciler.mount(Settings(style: .grouped, showsSheet: true))
         #expect(backend.findFirst(kind: .form) != nil && backend.findFirst(kind: .grid) == nil)
-        // A field with a prompt has its title before it.
+        // A field has its title before it, with a prompt or without.
         let texts = backend.widgets.values.compactMap(\.descriptor.properties.text)
-        #expect(texts.contains("Mail") && !texts.contains("Name") && !texts.contains("Inside") && !texts.contains("Sheet"))
+        #expect(texts.contains("Mail") && texts.contains("Name") && !texts.contains("Inside") && !texts.contains("Sheet"))
         #expect(backend.widgets.values.contains { $0.descriptor.properties.placeholder == "in a sheet" })
         let mail = backend.widgets.values.map(\.descriptor).first { $0.kind == .textField && $0.properties.placeholder == "you@example.com" }
         #expect(mail?.properties.isDisabled == true && mail?.properties.accessibilityLabel == "Mail")
@@ -92,7 +92,7 @@ struct FormColumnsTests {
                 LabeledContent("Password") { SecureField("secret", text: .constant("")) }
                 LabeledContent("Year") { TextField("own", text: .constant("")).frame(width: 60) }
                 LabeledContent("Path") { HStack { TextField("inside", text: .constant("")); Text("...") } }
-                TextField("no label", text: .constant(""))
+                TextField("no label", text: .constant("")).labelsHidden()
             }
         }
         func widths<V: View>(_ view: V) -> [String: Double?] {

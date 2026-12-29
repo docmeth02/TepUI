@@ -204,7 +204,7 @@ extension _FormRow where Self: View {
     }
 }
 
-/// A field with a prompt shows its title before it in a grouped form, where nothing else would.
+/// A field shows its title before it in a grouped form, as on a Mac: once something is written in it, nothing else would.
 @MainActor
 protocol _PromptedField: _FormRow {
     var promptTitle: String? { get }
@@ -218,16 +218,17 @@ extension Reconciler {
     func reconcileGroupedFormRow(_ view: any (_FormRow & View), into node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext) {
         var environment = environment
         environment.isGroupedFormRow = false
-        guard let title = (view as? any _PromptedField)?.promptTitle, !title.isEmpty, modifiers.labelsHidden != true else {
+        guard view is any _PromptedField, let title = view.formLabel, !title.isEmpty, modifiers.labelsHidden != true else {
             (view as? any _BuiltinView)?._reconcile(into: node, reconciler: self, environment: environment, modifiers: modifiers)
             return
         }
         releaseWidget(of: node)
         var modifiers = modifiers
         if modifiers.accessibilityLabel == nil { modifiers.accessibilityLabel = title }
+        let field: any (_FormRow & View) = view.withoutFormLabel
         let row = _LabeledContentBody(
             label: Text(verbatim: title).accessibilityHidden(true),
-            content: _FormColumnsRow.Control(content: AnyView(view), modifiers: modifiers)
+            content: _FormColumnsRow.Control(content: AnyView(field), modifiers: modifiers)
         )
         let id = node.identity.appending(.slot(91))
         let child = reconcile(
