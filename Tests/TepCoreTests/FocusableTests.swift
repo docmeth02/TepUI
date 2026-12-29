@@ -37,6 +37,26 @@ struct FocusableTests {
         #expect(wanted() == ["false", "false"] && isShown("at none"))
     }
 
+    @Test("What a screen reader says of a view with keys is of the view that has the focus")
+    func speechWithKeys() throws {
+        struct Root: View {
+            var body: some View {
+                VStack { Text(verbatim: "Bars") }.focusable()
+                    .onKeyPress(.rightArrow) { .handled }
+                    .accessibilityLabel("Chart").accessibilityValue("Second bar").accessibilityHint("Arrows choose a bar")
+                    .accessibilityAction(named: "Table") {}
+                    .opacity(0.5)
+            }
+        }
+        let backend = MockBackend(autoFlush: true)
+        Reconciler(backend: backend).mount(Root())
+        let chart = try #require(backend.findWidgets { $0.descriptor.properties.isFocusable == true }.first).descriptor.properties
+        #expect(chart.accessibilityLabel == "Chart" && chart.accessibilityValue == "Second bar")
+        #expect(chart.accessibilityHint == "Arrows choose a bar" && chart.accessibilityActions?.count == 1)
+        let keys = try #require(backend.findWidgets { $0.descriptor.properties.gestureKind == "keyPress" }.first).descriptor.properties
+        #expect(keys.accessibilityLabel == nil && keys.accessibilityValue == nil && keys.accessibilityActions == nil && keys.opacity == 0.5)
+    }
+
     @Observable @MainActor
     fileprivate final class Model { var version = 0 }
 

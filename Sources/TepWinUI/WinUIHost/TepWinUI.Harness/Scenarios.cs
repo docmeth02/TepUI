@@ -465,6 +465,19 @@ public static class Scenarios
             foreach (var stop in stops) await Over(text, stop);
         }
 
+        var lines = ctx.TextBlockWith("First line to choose.\nSecond line to choose.\nThird line to choose.");
+        if (lines is null) ctx.Expect(false, "text.selection: the text with three lines should be there");
+        else
+        {
+            var place = ctx.BoundsOf(lines);
+            await mouse.MoveAsync(new(place.Left + 60, place.Top + place.Height / 2));
+            await mouse.DoubleClickAsync();
+            await mouse.LeftAsync(down: true);
+            await mouse.LeftAsync(down: false);
+            for (var wait = 0; wait < 30 && lines.SelectedText != "Second line to choose."; wait++) await Task.Delay(100);
+            ctx.Expect(lines.SelectedText == "Second line to choose.", $"text.selection: a triple click should select the line, not '{lines.SelectedText}'");
+        }
+
         await Drag("Press here");
         await ctx.ExpectSoonAsync("Press: down", "gestures.press: a drag of no distance should be told of the press");
         await mouse.LeftAsync(down: false);
@@ -1675,6 +1688,23 @@ public static class Scenarios
         ctx.Expect(Hits("Back pane (0)"), "hit.transparent: clicks should pass through the transparent pane to the one behind");
         ctx.Expect(!Exposed(ButtonNamed("Front pane")), "a11y.transparent: a view at opacity 0 should not be exposed");
         ctx.Expect(Tab() is { } hiddenTab && !Exposed(hiddenTab), "a11y.parts: a hidden selector bar's items should not be exposed");
+        // focus.transparent: Tab goes past what is at opacity 0, in both directions.
+        string Step(string from, Microsoft.UI.Xaml.Input.FocusNavigationDirection direction)
+        {
+            ButtonNamed(from)?.Focus(FocusState.Keyboard);
+            Microsoft.UI.Xaml.Input.FocusManager.TryMoveFocus(direction, new() { SearchRoot = ctx.Root.XamlRoot.Content });
+            return Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(ctx.Root.XamlRoot) switch
+            {
+                SelectorBarItem item => item.Text,
+                FrameworkElement view => VisualTreeDump.TextOf(view) ?? view.GetType().Name,
+                _ => "nothing",
+            };
+        }
+        var (next, previous) = (Microsoft.UI.Xaml.Input.FocusNavigationDirection.Next, Microsoft.UI.Xaml.Input.FocusNavigationDirection.Previous);
+        var stop = Step("Back pane (0)", next);
+        ctx.Expect(stop == "Under a tint", $"focus.transparent: after the pane that shows comes what follows the hidden one, not '{stop}'");
+        stop = Step("Under a tint", previous);
+        ctx.Expect(stop == "Back pane (0)", $"focus.transparent: and backwards the same, not '{stop}'");
         ctx.Expect(Hits("Under a tint"), "hit.disallowed: clicks should pass through .allowsHitTesting(false)");
         await ctx.InvokeButtonAsync("Switch panes");
         await Task.Delay(300);
@@ -1682,6 +1712,10 @@ public static class Scenarios
         ctx.Expect(Exposed(ButtonNamed("Front pane")), "a11y.transparent: the pane is exposed again once it shows");
         ctx.Expect(Exposed(Tab()), "a11y.parts: they are exposed again once the pane shows");
         ctx.Expect(ButtonNamed("Back pane (0)") is { } back && !Exposed(back), "a11y.transparent: the pane now hidden should not be exposed");
+        stop = Step("Front pane", next);
+        ctx.Expect(stop == "First", $"focus.transparent: the pane has its stops again once it shows, not '{stop}'");
+        stop = Step("Front pane", previous);
+        ctx.Expect(stop is not ("Back pane (0)" or "Front pane" or "nothing"), $"focus.transparent: the pane now hidden should have none ('{stop}')");
         await ctx.CaptureAsync("a11y");
     }
 
@@ -6726,6 +6760,7 @@ public static class Scenarios
             IsCentered(when, "button", Named("counter"), 80, 30);
             IsCentered(when, "view with an offset", Named("shifted"), 205, 37);
             IsCentered(when, "text", ctx.BoundsOfText("measured") ?? default, 260, 30);
+            IsCentered(when, "text with a background and a shadow", ctx.BoundsOfText("card") ?? default, 290, 46);
         }
         AllPlaced("at first");
         await ctx.InvokeButtonAsync("Count 0");

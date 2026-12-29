@@ -1933,4 +1933,23 @@ public struct ModifierContext {
             Self.empty.applying(to: &properties, environment: environment)
         }
     }
+
+    /// Takes out what a screen reader says of the view, for the view inside a group that isn't one to a person.
+    mutating func takeSpeech() -> ModifierContext {
+        var speech = ModifierContext()
+        guard let values = storage?.values else { return speech }
+        func move<Value>(_ path: WritableKeyPath<Values, Value?>) {
+            guard let value = values[keyPath: path] else { return }
+            speech[dynamicMember: path] = value
+            self[dynamicMember: path] = nil
+        }
+        move(\.accessibilityLabel)
+        move(\.accessibilityHint)
+        move(\.accessibilityValue)
+        move(\.accessibilityContent)
+        move(\.accessibilityTraits)
+        move(\.accessibilityChildren)
+        move(\.accessibilityActions)
+        return speech
+    }
 }
