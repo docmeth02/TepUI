@@ -650,7 +650,15 @@ private struct GardenApp: App {
             }
         Window("Almanac", id: "almanac") { Text("moon phases") }
         WindowGroup("Bed", for: Int.self) { number in
-            Button("bed \(number.wrappedValue ?? 0)") { number.wrappedValue = (number.wrappedValue ?? 0) + 1 }
+            VStack {
+                Button("bed \(number.wrappedValue ?? 0)") { number.wrappedValue = (number.wrappedValue ?? 0) + 1 }
+                Button("Weed it") {
+                    let alert = NSAlert()
+                    alert.messageText = "Weeds"
+                    alert.addButton(withTitle: "Pull")
+                    alert.runModal()
+                }
+            }
         }
         Settings { Text("watering times") }
     }

@@ -6930,7 +6930,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
             // Return is a click on the button that isn't for cancelling, unless there is a choice or something gets lost.
             if let button = normalButtons.last, !controls.isEmpty || (normalButtons.count == 1 && destructiveButtons.isEmpty) {
                 tepui_adw_alert_dialog_set_default_response(dialog, "btn-\(button.rawValue)")
+            } else if orderedEntries.count == 1 {
+                tepui_adw_alert_dialog_set_default_response(dialog, orderedEntries[0].id)
             }
+            if controls.isEmpty { tepui_adw_alert_dialog_focus_default(dialog) }
 
             if let ctx = callbackContexts[handle] {
                 let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()
@@ -6943,15 +6946,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     }
                 }, rawCtx)
                 presentedAlertResponseSignals[handle] = respSig
-
-                let closedSig = tepui_adw_dialog_connect_closed(dialog, { raw in
-                    guard let raw else { return }
-                    let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
-                    MainActor.assumeIsolated {
-                        box.backend?.handleNativePresentationClosed(box.handle)
-                    }
-                }, rawCtx)
-                presentedDialogClosedSignals[handle] = closedSig
+                // Its "closed" comes before the response to a click, and says less. Escape is a response as well.
             }
 
             presentedDialogs[handle] = dialog

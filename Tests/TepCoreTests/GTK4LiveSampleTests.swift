@@ -502,5 +502,95 @@ extension GTK4LiveBackendTests {
             await waitFor(nil)
         }
     }
+
+    private struct NotesWithSheet: App {
+        final class Presses { var count = 0 }
+        static let presses = Presses()
+        var body: some Scene {
+            WindowGroup {
+                Text("notes").frame(maxWidth: .infinity, maxHeight: .infinity).sheet(isPresented: .constant(true)) {
+                    Button("Press") { Self.presses.count += 1 }.keyboardShortcut(.defaultAction).padding(60)
+                }
+            }
+        }
+    }
+
+    @Test("A real click on an alert's button runs its action, as Return does; Escape only closes it", arguments: [
+        ("mousemove 300 229 sleep 0.1 click 1", ["closed", "fine"]), ("key Return", ["closed", "fine"]), ("key Escape", ["closed"]),
+    ])
+    func liveAlertInput(_ input: String, _ expected: [String]) async throws {
+        final class Log { var said: [String] = [] }
+        struct Page: View {
+            let log: Log
+            @State var shows = true
+            var body: some View {
+                Text("page").frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .alert("Really?", isPresented: Binding(get: { shows }, set: { shows = $0; log.said.append("closed") })) {
+                        Button("Fine") { log.said.append("fine") }
+                    }
+            }
+        }
+        try #require(FileManager.default.isExecutableFile(atPath: "/usr/bin/xdotool"), "install xdotool")
+        let log = Log(), backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Page(log: log)); defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 600, height: 400, hostsDialogs: true) {
+            @MainActor func wait(_ rounds: Int) async {
+                for _ in 0..<rounds {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(10))
+                }
+            }
+            await wait(80)
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/xdotool")
+            process.arguments = input.split(separator: " ").map(String.init)
+            try? process.run()
+            await wait(100)
+        }
+        #expect(log.said.sorted() == expected.sorted())
+    }
+
+    @Test("NSAlert is in front of a sheet that is open, which is there again afterwards")
+    func liveAlertOverSheet() async throws {
+        try #require(FileManager.default.isExecutableFile(atPath: "/usr/bin/xdotool"), "install xdotool")
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(app: NotesWithSheet()); defer { reconciler.unmount() }
+        let host = try #require(backend.liveWidgets.first { $0.value.kind == .alert }?.key)
+        await backend.withLiveTestWindow(width: 600, height: 400, hostsDialogs: true) {
+            @MainActor func wait(_ rounds: Int) async {
+                for _ in 0..<rounds {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(10))
+                }
+            }
+            @MainActor func pressReturn() async {
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: "/usr/bin/xdotool")
+                process.arguments = ["key", "Return"]
+                try? process.run()
+                while process.isRunning { await wait(1) }
+                await wait(60)
+            }
+            await wait(60)
+            await pressReturn()
+            #expect(NotesWithSheet.presses.count == 1, "The sheet has the keyboard.")
+            var answer: NSApplication.ModalResponse?
+            let question = NSAlert()
+            question.messageText = "Delete the notes?"
+            question.beginSheetModal(for: NSApp.keyWindow) { answer = $0 }
+            await wait(60)
+            #expect(backend.liveAlertHeading(for: host) == "Delete the notes?")
+            await pressReturn()
+            #expect(answer == .alertFirstButtonReturn && NotesWithSheet.presses.count == 1, "The alert has it now.")
+            await pressReturn()
+            #expect(NotesWithSheet.presses.count == 2, "The sheet has it again.")
+        }
+    }
 }
 #endif

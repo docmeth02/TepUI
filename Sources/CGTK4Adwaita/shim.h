@@ -4356,6 +4356,12 @@ static inline void tepui_adw_alert_dialog_set_default_response(GtkWidget *dialog
     if (dialog) adw_alert_dialog_set_default_response(ADW_ALERT_DIALOG(dialog), id);
 }
 
+/// Its text would get the focus, and Return do nothing there.
+static inline void tepui_adw_alert_dialog_focus_default(GtkWidget *dialog) {
+    GtkWidget *button = dialog ? adw_dialog_get_default_widget(ADW_DIALOG(dialog)) : NULL;
+    if (button) adw_dialog_set_focus(ADW_DIALOG(dialog), button);
+}
+
 /// Puts controls between the text and the buttons.
 static inline void tepui_adw_alert_dialog_set_controls(GtkWidget *dialog, GtkWidget *const *controls, int count) {
     if (!dialog) return;
