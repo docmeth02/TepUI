@@ -1673,6 +1673,11 @@ public struct TepAccessibilityDemoView: View {
             }
             .accessibilityHidden(true)
             Text("Announced")
+            HStack {
+                VStack { Text("Tonight"); Text("Wind").accessibilityValue("\(volume) km/h"); Button("Details") {} }
+                    .accessibilityElement(children: .combine)
+                HStack { Text("Tide chart"); Text("High at noon") }.focusable().onTapGesture {}
+            }
             // Two panes in one place, both kept alive: only the visible one is there to click or read.
             ZStack(alignment: .topLeading) {
                 VStack(alignment: .leading) {
