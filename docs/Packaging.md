@@ -113,7 +113,7 @@ WinUI 3 apps support two official deployment modes: **Unpackaged Self-Contained 
 
 `tepui package --target windows --format zip` makes one on Windows, for the package in the current folder. It builds the app's
 library and TepUI's launcher, and adds Swift's runtime and the resources of the package. With `--format nsis` and
-[NSIS](https://nsis.sourceforge.io) on the PATH it makes an installer from that, which also adds the app to the Start menu and
+[NSIS](https://nsis.sourceforge.io) 3.06 or newer on the PATH it makes an installer from that, which also adds the app to the Start menu and
 Windows' list of apps. CI makes one for a new app, installs it, opens the app and removes it
 ([test](../Tests/WindowsPackages/test.ps1)).
 
