@@ -91,7 +91,7 @@ struct GTK4LiveSampleTests {
                         Text("Over Wi-Fi only").accessibilityIdentifier("subtitle")
                     }.accessibilityIdentifier("sync")
                     if isOn { Text("On").accessibilityIdentifier("more") }
-                    TextField("Name", text: $name).accessibilityIdentifier("name")
+                    TextField("Name", text: $name).labelsHidden().accessibilityIdentifier("name")
                 } header: {
                     Text("Account").accessibilityIdentifier("header")
                 }

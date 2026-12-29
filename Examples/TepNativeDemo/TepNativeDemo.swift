@@ -3969,7 +3969,7 @@ public struct TepFormDemoView: View {
     public var body: some View {
         Form {
             Section {
-                TextField("Name, saved \(saves) times", text: $name)
+                TextField("Name, saved \(saves) times", text: $name).labelsHidden()
                 HStack {
                     Text("Owner")
                     Spacer()
