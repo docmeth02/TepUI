@@ -327,6 +327,25 @@ extension _SuggestedFileNameTransferRepresentation: _ReadingRepresentation {
     }
 }
 
+public struct _ConditionalTransferRepresentation<Base: TransferRepresentation>: TransferRepresentation {
+    public typealias Item = Base.Item
+    let base: Base
+    let condition: @Sendable (Item) -> Bool
+}
+
+extension _ConditionalTransferRepresentation: _WritingRepresentation {
+    func parts(of item: Any) async throws -> [(type: UTType, data: Data)] {
+        guard let item = item as? Item, condition(item) else { return [] }
+        return try await (base as? any _WritingRepresentation)?.parts(of: item) ?? []
+    }
+}
+
+extension _ConditionalTransferRepresentation: _ReadingRepresentation {
+    func item(from source: _TransferSource) async throws -> Any? {
+        try await (base as? any _ReadingRepresentation)?.item(from: source)
+    }
+}
+
 public extension TransferRepresentation {
     nonisolated func suggestedFileName(_ fileName: String?) -> _SuggestedFileNameTransferRepresentation<Self> {
         _SuggestedFileNameTransferRepresentation(base: self) { _ in fileName }
@@ -336,6 +355,11 @@ public extension TransferRepresentation {
         _ fileName: @escaping @Sendable (Item) -> String?
     ) -> _SuggestedFileNameTransferRepresentation<Self> {
         _SuggestedFileNameTransferRepresentation(base: self, fileName: fileName)
+    }
+
+    /// Only offers items in this format for which the condition holds.
+    nonisolated func exportingCondition(_ condition: @escaping @Sendable (Item) -> Bool) -> _ConditionalTransferRepresentation<Self> {
+        _ConditionalTransferRepresentation(base: self, condition: condition)
     }
 
     /// Always holds: other apps only get text and URLs from a drag or the clipboard, all else stays in the app.

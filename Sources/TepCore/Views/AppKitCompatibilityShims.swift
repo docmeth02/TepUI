@@ -24,10 +24,19 @@ public final class NSAppearance: Equatable, Hashable, Sendable {
         nonisolated public static let vibrantDark = Name("NSAppearanceNameVibrantDark")
     }
 
+    /// The one that colors are for while `performAsCurrentDrawingAppearance` runs.
+    @TaskLocal static var drawing: NSAppearance?
+
     public let name: Name
 
     nonisolated public init?(named name: Name) {
         self.name = name
+    }
+
+    fileprivate var isDark: Bool { name == .darkAqua || name == .vibrantDark }
+
+    nonisolated public func performAsCurrentDrawingAppearance(_ block: () -> Void) {
+        Self.$drawing.withValue(self, operation: block)
     }
 
     nonisolated public func bestMatch(from appearances: [Name]) -> Name? {
@@ -147,9 +156,18 @@ public final class NSColor: Equatable, Hashable, Sendable {
     nonisolated public var blueComponent: CGFloat { CGFloat(colorValue.blue) }
     nonisolated public var alphaComponent: CGFloat { CGFloat(colorValue.opacity) }
 
+    /// The components of a dynamic color are those for the appearance that is drawn.
     nonisolated public func usingColorSpace(_ space: NSColorSpace) -> NSColor? {
         _ = space
-        return self
+        guard NSAppearance.drawing?.isDark == true else { return self }
+        if let darkColorValue { return NSColor(colorValue: darkColorValue) }
+        switch colorValue.semantic {
+        // About what Adwaita and Fluent have for them.
+        case .background: return NSColor(colorValue: .rgba(red: 0.12, green: 0.12, blue: 0.13, opacity: colorValue.opacity))
+        case .secondaryBackground: return NSColor(colorValue: .rgba(red: 0.17, green: 0.17, blue: 0.18, opacity: colorValue.opacity))
+        case .primary, .secondary, .tertiary: return NSColor(colorValue: .rgba(red: 1, green: 1, blue: 1, opacity: colorValue.opacity))
+        default: return self
+        }
     }
 
     nonisolated public convenience init?(cgColor: CGColor) {
@@ -211,6 +229,7 @@ public final class NSColor: Equatable, Hashable, Sendable {
     nonisolated public static let underPageBackgroundColor = NSColor(colorValue: ColorValue(semantic: .secondaryBackground, red: 0.92, green: 0.92, blue: 0.94, opacity: 1.0))
     nonisolated public static let unemphasizedSelectedContentBackgroundColor = NSColor(colorValue: ColorValue(semantic: .secondaryBackground, red: 0.86, green: 0.86, blue: 0.88, opacity: 1.0))
     nonisolated public static let selectedContentBackgroundColor = NSColor(colorValue: .accentColor)
+    nonisolated public static let alternateSelectedControlTextColor = NSColor(colorValue: .white)
     nonisolated public static let controlAccentColor = NSColor(colorValue: .accentColor)
     nonisolated public static let separatorColor = NSColor(colorValue: ColorValue(semantic: .separator, red: 0.5, green: 0.5, blue: 0.52, opacity: 0.35))
     nonisolated public static let gridColor = NSColor(colorValue: ColorValue(semantic: .separator, red: 0.82, green: 0.82, blue: 0.84, opacity: 0.6))
@@ -728,9 +747,12 @@ public final class NSPasteboard {
             }
             #endif
         }
-        changeCountValue += 1
         return true
     }
+
+    /// Everything can be set without it here. The count of changes stays as it is, as on the Mac.
+    @discardableResult
+    public func addTypes(_ newTypes: [PasteboardType], owner newOwner: Any?) -> Int { changeCountValue }
 
     public func string(forType dataType: PasteboardType) -> String? {
         if dataType == .string {
@@ -749,7 +771,6 @@ public final class NSPasteboard {
     @discardableResult
     public func setData(_ data: Data?, forType dataType: PasteboardType) -> Bool {
         dataStorage[dataType] = data
-        changeCountValue += 1
         #if !((os(iOS) || os(tvOS) || os(visionOS) || os(watchOS) || targetEnvironment(macCatalyst)) && canImport(UIKit))
         if Self.imageTypes.contains(dataType), let image = copiedImage {
             UIPasteboard.general.setImage(image, text: storage[.string])
