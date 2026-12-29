@@ -4844,11 +4844,22 @@ public static class Scenarios
             TepSharing.Open = window => opened = window;
             await ctx.InvokeButtonAsync("Share");
             await Task.Delay(300);
-            TepSharing.Open = open;
             ctx.Expect(opened == own, "share.link: a ShareLink opens the share window over its own window");
             var offer = TepSharing.OfferOf(own);
             ctx.Expect(offer is { Title: "Words to share", Text: "Words to share\nhttps://example.com/page" }
                 && offer.WebLink == new Uri("https://example.com/page"), $"share.link: it should offer the words and the link, not {offer}");
+
+            // share.item: an item of the app's own is exported when the button is pressed, and shared as a file.
+            opened = 0;
+            await ctx.InvokeButtonAsync("Share Card");
+            for (var i = 0; i < 100 && opened == 0; i++) await Task.Delay(50);
+            TepSharing.Open = open;
+            offer = TepSharing.OfferOf(own);
+            var file = offer?.Files.FirstOrDefault();
+            ctx.Expect(opened == own && offer is { Text: "A card", Files.Count: 1 } && Path.GetFileName(file) == "Rose- 1-2.png",
+                $"share.item: it should offer the message and the card's file, not {offer?.Text} and '{file}'");
+            byte[] png = [0x89, 0x50, 0x4E, 0x47];
+            ctx.Expect(file is not null && File.Exists(file) && File.ReadAllBytes(file).AsSpan().StartsWith(png), "share.item: the file should be the picture");
         }
 
         const uint WM_SYSCOMMAND = 0x0112;

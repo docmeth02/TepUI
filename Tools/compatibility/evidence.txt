@@ -503,7 +503,9 @@ android works test: filesAreOpenedSavedAndWrittenBack
 [ShareLink]
 shared works Without a share sheet, a ShareLink offers to copy and to send an email
 android works device: ShareLink opens the share sheet
+shared works An item of the app's own is exported when it is shared, as a file with its name
 winui works appservices: share.link: a ShareLink opens the share window over its own window
+winui works appservices: share.item: the file should be the picture
 [@Environment(\.dismiss)]
 shared works Sheet presentation mounts modal content and wires
 gtk works present.sheet.dismiss

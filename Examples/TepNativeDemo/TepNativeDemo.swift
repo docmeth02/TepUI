@@ -4953,13 +4953,24 @@ public struct TepWindowTabsDemoView: View {
 }
 
 #if !os(macOS)
-/// Keeps the screen on while a switch is on, shares words and a link, and asks before the app quits.
+/// Keeps the screen on while a switch is on, shares words, a link and a picture, and asks before the app quits.
 public struct TepAppServicesDemoView: View {
     private final class Delegate: NSObject, NSApplicationDelegate {
         var asks: () -> Void = {}
         func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
             asks()
             return .terminateCancel
+        }
+    }
+
+    /// Its picture is made when it is shared.
+    private struct Card: Transferable {
+        let title: String
+        static var transferRepresentation: some TransferRepresentation {
+            DataRepresentation(exportedContentType: .png) { _ in
+                Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAECAIAAAA8r+mnAAAAEklEQVR4nGP4z8CAFWEXJUsCAFpeH+EeQoQoAAAAAElFTkSuQmCC")!
+            }
+            .suggestedFileName { $0.title }
         }
     }
 
@@ -4974,6 +4985,7 @@ public struct TepAppServicesDemoView: View {
             Button(keepsOn ? "Release" : "Keep On") { keepsOn.toggle() }
             Text("Asked to quit \(asked) times")
             ShareLink("Share", items: ["Words to share", "https://example.com/page"])
+            ShareLink("Share Card", item: Card(title: "Rose: 1/2"), message: Text(verbatim: "A card"))
         }
         .padding()
         .onChange(of: keepsOn) { UIApplication.shared.isIdleTimerDisabled = keepsOn }
