@@ -2691,6 +2691,20 @@ class TepComposeConformanceTest {
         check(0f)
     }
 
+    /** A chart or a shape of the app's own is drawn at the size that was read last, which isn't what it needs. */
+    @Test
+    fun aViewThatReadsItsSizeShrinksWithTheStack() {
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "spacing": 0, "width": 60, "height": 40 } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "zStack", "gestureKind": "geometry", "fillMaxWidth": true, "fillMaxHeight": true } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "text", "text": "drawn", "width": 60, "height": 500 } }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        assertEquals(listOf(40.0), bridge.sizeChanges.map { it.third }.distinct())
+    }
+
     /** A page with something that scrolls takes what is left of a stack, but no less than the rows beside that need. */
     @Test
     fun aPageInAStackThatIsTooLowStaysBelowWhatIsBeforeIt() {
