@@ -93,7 +93,7 @@ public final class Reconciler {
     }
 
     /// Where a widget can have a color that is another one with another tint or theme.
-    private static let colorProperties: [WritableKeyPath<WidgetProperties, ColorValue?>] = [
+    private static let colorProperties: [WritableKeyPath<WidgetProperties.Values, ColorValue?>] = [
         \.color, \.strokeColor, \.foregroundColor, \.backgroundColor, \.borderColor, \.tintColor, \.shadowColor,
         \.barBackground, \.sheetBackground, \.listRowBackground, \.separatorTintAbove, \.separatorTintBelow,
     ]
@@ -1199,8 +1199,8 @@ public final class Reconciler {
         let scheme = node.environment.colorScheme
         let levels = node.environment.foregroundLevels
         for property in Self.colorProperties {
-            if let color = descriptor.properties[keyPath: property], color.needsPlace {
-                descriptor.properties[keyPath: property] = color.resolved(tint: tint, scheme, levels: levels)
+            if let color = descriptor.properties[dynamicMember: property], color.needsPlace {
+                descriptor.properties[dynamicMember: property] = color.resolved(tint: tint, scheme, levels: levels)
             }
         }
         if let runs = descriptor.properties.textRuns, runs.contains(where: { $0.foregroundColor?.needsPlace == true || $0.backgroundColor?.needsPlace == true }) {
@@ -1259,15 +1259,22 @@ public final class Reconciler {
             }
             handle = backend.createWidget(animator.passing(node, descriptor))
             node.widgetHandle = handle
+            node.handlers = 0
             node.lastDescriptor = descriptor
             if let id = descriptor.properties.matchedGeometryID { matchedViews.add(id, handle) }
             if descriptor.changesPageTitle(from: nil) { mayChangePageTitle = true }
         }
 
-        backend.setAction(batching(action), for: handle)
-        backend.setBoolChanged(batching(boolChanged), for: handle)
-        backend.setTextChanged(batching(textChanged), for: handle)
-        backend.setDoubleChanged(batching(doubleChanged), for: handle)
+        // Most widgets have no handler of a kind, and had none: the backend needn't hear that each time.
+        func tell<Handler>(_ kind: UInt16, _ handler: Handler?, _ set: (Handler?, WidgetHandle) -> Void) {
+            guard handler != nil || node.handlers & (1 << kind) != 0 else { return }
+            if handler == nil { node.handlers &= ~(1 << kind) } else { node.handlers |= 1 << kind }
+            set(handler, handle)
+        }
+        tell(0, batching(action)) { backend.setAction($0, for: $1) }
+        tell(1, batching(boolChanged)) { backend.setBoolChanged($0, for: $1) }
+        tell(2, batching(textChanged)) { backend.setTextChanged($0, for: $1) }
+        tell(3, batching(doubleChanged)) { backend.setDoubleChanged($0, for: $1) }
         var focusChanged = focusChanged
         if focusChanged == nil, descriptor.properties.isFocused != nil {
             // Any view can be `.focused`, not only a text field.
@@ -1283,11 +1290,11 @@ public final class Reconciler {
                 if !offering.isEmpty { FocusedValuesStore.shared.gainedFocus(in: offering) }
             }
         }
-        backend.setFocusChanged(batching(focusChanged), for: handle)
-        backend.setSelectionChanged(batching(selectionChanged), for: handle)
-        backend.setHoverChanged(batching(hoverChanged), for: handle)
-        backend.setLongPress(batching(longPress), for: handle)
-        backend.setKeyPress(batching(keyPress), for: handle)
+        tell(4, batching(focusChanged)) { backend.setFocusChanged($0, for: $1) }
+        tell(5, batching(selectionChanged)) { backend.setSelectionChanged($0, for: $1) }
+        tell(6, batching(hoverChanged)) { backend.setHoverChanged($0, for: $1) }
+        tell(7, batching(longPress)) { backend.setLongPress($0, for: $1) }
+        tell(8, batching(keyPress)) { backend.setKeyPress($0, for: $1) }
         var dropReceived = dropReceived, geometryChanged = geometryChanged
         if let row = descriptor.properties.movableRow {
             let own = dropReceived, ownGeometry = geometryChanged
@@ -1312,9 +1319,9 @@ public final class Reconciler {
                 ownGeometry?($0)
             }
         }
-        backend.setDropReceived(batching(dropReceived), for: handle)
-        backend.setGestureEvent(batching(gestureEvent), for: handle)
-        backend.setGeometryChanged(geometryChanged, for: handle)
+        tell(9, batching(dropReceived)) { backend.setDropReceived($0, for: $1) }
+        tell(10, batching(gestureEvent)) { backend.setGestureEvent($0, for: $1) }
+        tell(11, geometryChanged) { backend.setGeometryChanged($0, for: $1) }
         if let actions = descriptor.properties.accessibilityActions {
             backend.setAccessibilityAction({ [weak self] index, increments in
                 guard actions.indices.contains(index) else { return }
@@ -1341,7 +1348,7 @@ public final class Reconciler {
         } else if hadTextSelection {
             backend.setTextSelectionChanged(nil, for: handle)
         }
-        backend.setRowsNeeded(rowsNeeded, for: handle)
+        tell(12, rowsNeeded) { backend.setRowsNeeded($0, for: $1) }
         return handle
     }
 

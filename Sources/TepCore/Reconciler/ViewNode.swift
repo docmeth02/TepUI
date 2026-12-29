@@ -38,6 +38,9 @@ public final class ViewNode {
     /// Last `WidgetDescriptor` sent to the backend (used for minimal diff patching).
     var lastDescriptor: WidgetDescriptor?
 
+    /// Which kinds of event handlers the backend has for the widget, as bits: see `upsertWidget`.
+    var handlers: UInt16 = 0
+
     /// Whether a `ForEach` directly in this node's container (a `List`, a `LazyVStack`) builds
     /// only the rows near the viewport.
     var laysOutRowsLazily = false
