@@ -268,6 +268,9 @@ public static class Scenarios
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_kept_rows_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_native_controls_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_menus_when_opened_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -379,6 +382,7 @@ public static class Scenarios
         ["lostfocus"] = new Scenario("lostfocus", tepui_demo_create_winui_lost_focus_session, CheckLostFocusAsync),
         ["filledmenus"] = new Scenario("filledmenus", tepui_demo_create_winui_menus_when_opened_session, CheckFilledMenusAsync),
         ["shortsections"] = new Scenario("shortsections", tepui_demo_create_winui_short_sections_session, CheckShortSectionsAsync),
+        ["nativecontrols"] = new Scenario("nativecontrols", tepui_demo_create_winui_native_controls_session, CheckNativeControlsAsync),
         ["keptrows"] = new Scenario("keptrows", tepui_demo_create_winui_kept_rows_session, CheckKeptRowsAsync),
         ["paint"] = new Scenario("paint", tepui_demo_create_winui_paint_session, CheckPaintAsync),
         ["windowtabs"] = new Scenario("windowtabs", tepui_demo_create_winui_windowtabs_session, CheckWindowTabsAsync),
@@ -7899,6 +7903,52 @@ public static class Scenarios
         await Ask("Slides");
         ctx.Expect(Open().SelectMany(p => VisualTreeDump.Walk(p.Child)).OfType<Slider>().Any(), "menu.context.filled: a menu of views should show them");
         await CloseAll();
+    }
+
+    // What the app got under each name, in order.
+    private static readonly List<(string Name, FrameworkElement Control)> HandedControls = new();
+
+    internal static void RegisterNativeControls()
+    {
+        void Register(string name, Action<FrameworkElement> adjust) => TepWinUINativeControls.Register(name, control =>
+        {
+            HandedControls.Add((name, control));
+            adjust(control);
+        });
+        Register("own field", c => { if (c is TextBox box) box.MaxLength = 7; });
+        Register("own editor", c => c.Tag = "own");
+        // Turning it on is the app's doing and not the person's: the view must not hear of it.
+        Register("own switch", c => { if (c is ToggleSwitch s) { s.OnContent = "Yes"; s.IsOn = true; } });
+        Register("own text", c => { if (c is TextBlock t) t.CharacterSpacing = 200; });
+        Register("own row", c => { if (c is Button b) b.Padding = new Thickness(40, 8, 12, 8); }); // TepUI sets it too
+    }
+
+    /// <summary>NativeControlsDemoView: native-control.</summary>
+    private static async Task CheckNativeControlsAsync(HarnessContext ctx)
+    {
+        string Kinds() => string.Join(", ", HandedControls.Select(h => $"{h.Name} {h.Control.GetType().Name}").Distinct().Order());
+        ctx.Expect(Kinds() == "own editor TextBox, own field TextBox, own row Button, own switch ToggleSwitch, own text TextBlock",
+            $"native-control: the app should get the control behind each view, and not what TepUI has put around it ({Kinds()})");
+        var field = ctx.Find<TextBox>(b => b.MaxLength == 7);
+        ctx.Expect(field is not null, "native-control: what the app sets on the field should stay");
+        ctx.Expect(ctx.TextBlockWith("framed")?.CharacterSpacing == 200, "native-control: and on a text in a frame");
+        ctx.ExpectText("Beside 0, off");
+
+        double RowPadding() => ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "In a list")?.Padding.Left ?? -1;
+        ctx.Expect(RowPadding() == 40, $"native-control: the app comes after TepUI's own look of a row ({RowPadding()})");
+        HandedControls.Clear();
+        await ctx.InvokeButtonAsync("Beside");
+        await Task.Delay(200);
+        ctx.ExpectText("Beside 1, off");
+        ctx.Expect(Kinds() == "own row Button", $"native-control: a change beside them should leave the others alone, and style the rows of its list again ({Kinds()})");
+        ctx.Expect(RowPadding() == 40, $"native-control: and after that the app comes again ({RowPadding()})");
+
+        HandedControls.Clear();
+        await ctx.InvokeButtonAsync("Next");
+        await Task.Delay(200);
+        ctx.Expect(field?.Text == "ab" && field.MaxLength == 7, $"native-control: the field should follow its text and keep what the app set ('{field?.Text}', {field?.MaxLength})");
+        ctx.Expect(Kinds() == "own editor TextBox, own field TextBox", $"native-control: the app should get what changed, once more ({Kinds()})");
+        ctx.Expect(HandedControls.All(h => h.Name != "own field" || ReferenceEquals(h.Control, field)), "native-control: and it is the same control");
     }
 
     /// <summary>TepKeptRowsDemoView: a list or form where nothing changed is not gone through, and its rows stay as they are.</summary>

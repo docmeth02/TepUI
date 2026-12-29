@@ -76,6 +76,7 @@ public sealed partial class TepWinUIRenderer
     {
         _changed.Add(node.Handle);
         _created.Add(node.Handle);
+        NoteNativeControl(node);
         var element = CreateNativeElement(node);
         _elements[node.Handle] = element;
         ApplyProperties(node, element);
@@ -89,6 +90,7 @@ public sealed partial class TepWinUIRenderer
     private void OnNodeUpdated(TepWinUIWidgetNode node)
     {
         _changed.Add(node.Handle);
+        NoteNativeControl(node);
         using var drawing = DrawFor(node.Handle);
         if (_elements.TryGetValue(node.Handle, out var element) && IsOtherText(node, ContentElementOf(node.Handle, element)))
         {
@@ -108,6 +110,7 @@ public sealed partial class TepWinUIRenderer
     private void OnNodeDestroyed(ulong handle)
     {
         _dividers.Remove(handle);
+        _handedControls.Remove(handle);
         if (TryGetContentElement(handle, out var content) && content is FrameworkElement tinted) _tinted.Remove(tinted);
         if (_elements.TryGetValue(handle, out var destroyed) && destroyed is NavigationView nav)
         {
@@ -355,6 +358,7 @@ public sealed partial class TepWinUIRenderer
         SyncLazyRowsAfterLayout();
         SyncPositionReports();
         PerformScrolls();
+        AdjustNativeControls();
         FinishAnimatedBatch();
         _changed.Clear();
     }
