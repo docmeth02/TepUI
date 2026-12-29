@@ -2362,7 +2362,8 @@ public sealed partial class TepWinUIRenderer
                     RenderWinUICanvas(canvas, node.CanvasCommandsJson, node.CanvasColors, isShape: node.IsOpaque is null);
                     break;
 
-                case Border border:
+                case Border shape:
+                    var border = CircleIn(shape, node) ?? shape;
                     if (node.ShapeKind is "circle" or "capsule")
                     {
                         SetCornerRadius(border, double.PositiveInfinity);

@@ -2006,7 +2006,10 @@ public static class Scenarios
         // motion.transition: an unanimated change has no transition; removing the details under
         // withAnimation keeps it drawing (hide animation) while it scales out.
         await ctx.InvokeButtonAsync("Details");
-        await Task.Delay(100);
+        await Task.Delay(400);
+        ctx.Expect(ctx.TextBlockWith("Details panel") is { } leaving && ctx.BoundsOf(leaving) is { Width: var narrower } && narrower > 1 && narrower < leaving.ActualWidth * 0.95,
+            "motion.transition: on its way out the details should still show, smaller");
+        await Task.Delay(1000);
         ctx.Expect(ctx.TextBlockWith("Details panel") is null, "motion.transition: toggling again should remove the details");
         await Task.Delay(1500);
 
@@ -3409,6 +3412,12 @@ public static class Scenarios
             ctx.Expect(Near(edge.Left - outer.Left, 10) && Near(outer.Right - edge.Right, 10), $"layout.measured: a border should take no room ({edge.Left - outer.Left:F0} instead of 10 to the text)");
         }
         else ctx.Expect(false, "layout.measured: no view with a border");
+
+        var round = Identified(ctx, "round");
+        var disc = round is null ? null : AncestorsAndSelf(round).OfType<Border>().Select(b => b.Child).OfType<Border>().Prepend(round as Border).LastOrDefault(b => b?.Background is not null);
+        var drawn = disc is null ? Windows.Foundation.Rect.Empty : ctx.BoundsOf(disc);
+        ctx.Expect(disc is not null && Near(drawn.Width, 20) && Near(drawn.Height, 20) && Near(drawn.Left + drawn.Width / 2, ctx.BoundsOf(round!).Left + 30) && Near(disc.CornerRadius.TopLeft, 10, 0.5),
+            $"layout.measured: a circle in a room of 60 by 20 should be 20 wide, in the middle, not {Text(drawn)}");
 
         await ctx.InvokeButtonAsync("Modifier 0");
         await ctx.ExpectSoonAsync("Modifier 1", "layout.measured: a ViewModifier should keep a state of its own");

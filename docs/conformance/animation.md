@@ -6,7 +6,7 @@ Platform-neutral cases using `TepMotionDemoView` (`Examples/TepNativeDemo`).
 | --- | --- | --- | --- | --- | --- |
 | `motion.animation-modifier` | `Text(…).opacity(dimmed ? 0.3 : 1).animation(.easeInOut(duration: 1), value: dimmed)` | Changing the value fades the opacity over 1 s instead of jumping. | harness `motion` (opacity measured mid-fade and after) | harness `motion` (frames in between, then 0.3) | `device_test.py` (screen `motion`) |
 | `motion.with-animation` | `withAnimation(.easeInOut(duration: 1)) { showDetails.toggle() }` | Views that move because of the change (the footer below the inserted details) slide to their new place over 1 s. Later changes made without an animation snap. | harness `motion` (implicit `Offset` animation present, then gone) | harness `motion` (batch `animationName` CSS transition) | verified on device (`animateContentSize` on batch animation) |
-| `motion.transition` | `if showDetails { Text("Details panel").transition(.scale) }` | Inserted under an animation, the view grows from its center; removed under one, it shrinks away before it disappears. `.opacity` fades, `.slide` moves in from the leading edge and out to the trailing edge. Without an animation it appears and disappears at once. | harness `motion` (insert and remove; the animation itself is not measured) | harness `motion` (insert/remove with transition CSS) | verified on device (insert `.scale`/`.opacity`/`.slide` via `Animatable`) |
+| `motion.transition` | `if showDetails { Text("Details panel").transition(.scale) }` | Inserted under an animation, the view grows from its center; removed under one, it shrinks away before it disappears. `.opacity` fades, `.slide` moves in from the leading edge and out to the trailing edge. Without an animation it appears and disappears at once. | harness `motion` (it gets smaller, then it is gone) | harness `motion` (insert/remove with transition CSS) | verified on device (insert `.scale`/`.opacity`/`.slide` via `Animatable`) |
 | `motion.drag-source` | `Text("Drag me").draggable("tepui payload")` | The view can be dragged to other views and apps, carrying the text. | harness `motion` (`CanDrag`) | harness `motion` (`GtkDragSource`) | verified on device (`Modifier.dragAndDropSource` OS touch drag) |
 | `motion.drop-destination` | `.dropDestination(for: String.self) { items, _ in … } isTargeted: { … }` | The view, including the views inside it such as its label, accepts dropped text, links and files. `isTargeted` follows the drag in and out, and the action gets the dropped items. | harness `motion` (`AllowDrop`; items delivered through the renderer's drop path) | harness `motion` (`GtkDropTarget`) | verified on device (`Modifier.dragAndDropTarget` → `Dropped: tepui payload`) |
 | `motion.drag-preview` | `.draggable(_:preview:)`, `.onDrag(_:preview:)` (`TepRowDropsDemoView`) | The preview is under the pointer instead of the view itself. | harness `rowdrops` (the picture, and its color on the screen during a drag) | TepCore test `RowDropTests` | not checked |
@@ -30,10 +30,12 @@ value to the new one a frame at a time, and hosts only show the frames.
   where it is; a spring also takes over the speed.
 - **`PhaseAnimator`** waits for each phase's animation; **`KeyframeAnimator`** follows its tracks.
 - **`.transition`:** the named ones and an app's own `Transition` or `AnyTransition.modifier(active:identity:)`,
-  coming in and leaving, with the animation's own curve. On Windows the host shows them: it knows fading,
-  scaling and sliding, and fades an app's own. One that comes back before it has left goes on from how it looks.
-- **`GeometryEffect`**, `projectionEffect` and `transformEffect` move, turn and scale, and on Android and Linux also
-  shear and draw in perspective; Windows leaves those two out. The size is zero until the view has been laid out. A
+  coming in and leaving, with the animation's own curve. One that comes back before it has left goes on from how
+  it looks. Harness `passages` (`motion.measured`) follows `.move`, `.offset`, `.scale` with an anchor and
+  `.asymmetric` from frame to frame on Windows, and `.matchedGeometryEffect`, whose new view starts at the place and
+  size of the old one.
+- **`GeometryEffect`**, `projectionEffect` and `transformEffect` move, turn and scale, shear
+  and draw in perspective. The size is zero until the view has been laid out. A
   finger on Android finds a view that is sheared or in perspective where it would be without that. Linux needs a
   graphics processor for perspective and `rotation3DEffect`; without one, and in the pictures of `ImageRenderer`,
   views only get narrower.

@@ -87,6 +87,7 @@ public struct TepArrangementsDemoView: View {
 
     @ViewBuilder private var frames: some View {
         Text("Edge").padding(10).border(Color.red, width: 4).accessibilityIdentifier("bordered")
+        HStack { Circle().fill(Color.blue).accessibilityIdentifier("round") }.frame(width: 60, height: 20)
         Text("Counted").modifier(Countable())
         let arrangement = isColumn ? AnyLayout(VStackLayout(alignment: .leading, spacing: 5)) : AnyLayout(HStackLayout(spacing: 5))
         arrangement {
