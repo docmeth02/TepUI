@@ -103,6 +103,8 @@ public final class WinUI3Backend: TepBackend {
     private var childMap: [WidgetHandle: [WidgetHandle]] = [:]
     private var rootHandle: WidgetHandle?
     private var pendingMutations: [WinUIMutation] = []
+    /// The data of each image as the host has it, which isn't sent again while other things about the image change.
+    private var sentImageData: [WidgetHandle: Data] = [:]
     /// Whether there are changes the host has not collected.
     var hasPendingMutations: Bool { !pendingMutations.isEmpty }
 
@@ -303,11 +305,32 @@ public final class WinUI3Backend: TepBackend {
         return batch
     }
 
+    private func encoded(_ mutation: WinUIMutation) -> WinUIMutationOp {
+        switch mutation {
+        case .create(let handle, let descriptor):
+            sentImageData[handle] = descriptor.properties.imageData
+        case .update(let handle, var descriptor):
+            let data = descriptor.properties.imageData
+            guard let data, data == sentImageData[handle] else {
+                sentImageData[handle] = data
+                break
+            }
+            descriptor.properties.imageData = nil
+            var op = WinUIMutationOp(mutation: .update(handle: handle, descriptor: descriptor))
+            op.keepsImageData = true
+            return op
+        case .destroy(let handle):
+            sentImageData[handle] = nil
+        default: break
+        }
+        return WinUIMutationOp(mutation: mutation)
+    }
+
     public func drainEncodedBatchJSON() throws -> Data {
         defer { wasKeyHandled = false }
         let batch = WinUIMutationBatch(
             abiVersion: TepWinUIABI.version,
-            mutations: drainMutationBatch().map(WinUIMutationOp.init),
+            mutations: drainMutationBatch().map(encoded),
             animationName: TepAnimationContext.shared.takePendingBatchAnimation()?.name,
             keyWasHandled: wasKeyHandled ? true : nil
         )

@@ -377,6 +377,22 @@ public sealed class TepWinUIStoreTests
     }
 
     [Fact]
+    public void AnImageKeepsItsDataWhenAnUpdateSaysSo()
+    {
+        var store = new TepWinUIStore();
+        void Apply(string op, string more) => store.ApplyMutationBatchJson(
+            """{"abiVersion":1,"mutations":[{"handle":7,""" + op + ""","widget":{"kind":"image","nativeControl":"Microsoft.UI.Xaml.Controls.Image" """ + more + "}}]}");
+
+        Apply("""  "op":"create" """, """,  "imageDataBase64":"AQID" """);
+        Apply("""  "op":"update","keepsImageData":true """, """,  "opacity":0.5 """);
+        Assert.Equal("AQID", store.Nodes[7].ImageDataBase64);
+        Assert.Equal(0.5, store.Nodes[7].Opacity);
+
+        Apply("""  "op":"update" """, "");
+        Assert.Null(store.Nodes[7].ImageDataBase64);
+    }
+
+    [Fact]
     public void ParsesTextLineSpacing()
     {
         var store = new TepWinUIStore();

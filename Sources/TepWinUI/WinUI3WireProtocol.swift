@@ -631,6 +631,8 @@ public struct WinUIMutationOp: Codable, Equatable, Sendable {
     public var anchorY: Double?
     /// For `preferredColorScheme`, `dark` or `light`; absent for the system's.
     public var text: String?
+    /// For `update`: the image's data is the same as before, and isn't in `widget`.
+    public var keepsImageData: Bool?
 
     public init(mutation: WinUIMutation) {
         switch mutation {
