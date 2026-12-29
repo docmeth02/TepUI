@@ -7335,7 +7335,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private func allocateNativeWidget(for descriptor: WidgetDescriptor) -> UnsafeMutablePointer<GtkWidget>? {
         switch descriptor.kind {
         case .text:
-            return gtk_label_new(descriptor.properties.text ?? "")
+            return tepui_text_new(descriptor.properties.text ?? "")
         case .button:
             return gtk_button_new_with_label(descriptor.properties.title ?? "")
         case .toggle:

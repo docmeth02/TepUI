@@ -10565,6 +10565,29 @@ static inline GtkWidget *tepui_stack_box_new(GtkOrientation orientation, int spa
     return box;
 }
 
+static inline GQuark tepui_text_quark(void) { return g_quark_from_static_string("tepui-text"); }
+
+static inline void tepui_text_measure(GtkWidget *w, GtkOrientation orientation, int for_size, int *minimum, int *natural, int *minimum_baseline, int *natural_baseline) {
+    typedef void (*Measure)(GtkWidget *, GtkOrientation, int, int *, int *, int *, int *);
+    Measure plain = (Measure)g_type_get_qdata(GTK_TYPE_LABEL, tepui_text_quark());
+    if (orientation == GTK_ORIENTATION_HORIZONTAL && g_object_get_qdata(G_OBJECT(w), tepui_text_quark())) for_size = -1;
+    plain(w, orientation, for_size, minimum, natural, minimum_baseline, natural_baseline);
+}
+
+/// A label that is as wide as it likes at any height, as in SwiftUI. GtkLabel tries many widths to find the least that
+/// makes it so high, and GTK asks for that below each widget that doesn't fill its room: most of the time of a layout.
+/// It can't be a type of ours, as newer versions of GTK make it final. Other labels in the app stay as they are.
+static inline GtkWidget *tepui_text_new(const char *text) {
+    GtkWidget *label = gtk_label_new(text);
+    GtkWidgetClass *type = GTK_WIDGET_GET_CLASS(label);
+    if (!g_type_get_qdata(GTK_TYPE_LABEL, tepui_text_quark())) {
+        g_type_set_qdata(GTK_TYPE_LABEL, tepui_text_quark(), (gpointer)type->measure);
+        type->measure = tepui_text_measure;
+    }
+    g_object_set_qdata(G_OBJECT(label), tepui_text_quark(), label);
+    return label;
+}
+
 /// How far a view in an overlay is moved: by a distance, and by a share of its own size.
 typedef struct { double x, y, share_x, share_y; } TepuiShift;
 
