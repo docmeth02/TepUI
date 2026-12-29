@@ -751,7 +751,47 @@ extension ShareLink where LabelView == Text {
 
 // MARK: - The rest
 
+extension Color {
+    nonisolated public init(cgColor: CGColor) {
+        #if (os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)) && canImport(CoreGraphics)
+        let color = CGColorSpace(name: CGColorSpace.sRGB).flatMap { cgColor.converted(to: $0, intent: .defaultIntent, options: nil) }
+        #else
+        let color: CGColor? = cgColor
+        #endif
+        let values = (color?.components ?? []).map { Double($0) }
+        switch values.count {
+        case 4: self.init(.sRGB, red: values[0], green: values[1], blue: values[2], opacity: values[3])
+        case 2: self.init(.sRGB, red: values[0], green: values[0], blue: values[0], opacity: values[1])
+        default: self.init(.sRGB, red: 0, green: 0, blue: 0, opacity: 0)
+        }
+    }
+}
+
+private extension Binding<CGColor> {
+    nonisolated var color: Binding<Color> {
+        Binding<Color>(get: { Color(cgColor: wrappedValue) }, set: {
+            let color = $0.value.resolved(tint: nil, .light)
+            wrappedValue = CGColor(srgbRed: color.red, green: color.green, blue: color.blue, alpha: color.opacity)
+        })
+    }
+}
+
 extension ColorPicker {
+    nonisolated public init(_ titleKey: LocalizedStringKey, selection: Binding<CGColor>, supportsOpacity: Bool = true) {
+        self.init(titleKey, selection: selection.color, supportsOpacity: supportsOpacity)
+    }
+
+    @_disfavoredOverload
+    nonisolated public init(_ title: String, selection: Binding<CGColor>, supportsOpacity: Bool = true) {
+        self.init(title, selection: selection.color, supportsOpacity: supportsOpacity)
+    }
+
+    nonisolated public init<LabelView: View>(
+        selection: Binding<CGColor>, supportsOpacity: Bool = true, @ViewBuilder label: () -> LabelView
+    ) {
+        self.init(selection: selection.color, supportsOpacity: supportsOpacity, label: label)
+    }
+
     nonisolated public init<LabelView: View>(
         selection: Binding<Color>, supportsOpacity: Bool = true, @ViewBuilder label: () -> LabelView
     ) {

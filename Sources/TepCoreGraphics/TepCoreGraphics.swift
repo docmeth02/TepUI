@@ -450,6 +450,12 @@ public final class CGColor: Equatable, Hashable, Sendable {
         self.alpha = alpha
     }
 
+    nonisolated public init(srgbRed red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat) {
+        self.colorSpace = CGColorSpace(name: CGColorSpace.sRGB)
+        self.components = [red, green, blue, alpha]
+        self.alpha = alpha
+    }
+
     nonisolated public init(gray: CGFloat, alpha: CGFloat) {
         self.colorSpace = CGColorSpaceCreateDeviceGray()
         self.components = [gray, alpha]
