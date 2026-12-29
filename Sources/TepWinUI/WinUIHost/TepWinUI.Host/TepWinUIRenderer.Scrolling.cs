@@ -142,7 +142,7 @@ public sealed partial class TepWinUIRenderer
     }
 
     /// <summary>Scrolls every scroll view around the element, from the inside out.</summary>
-    private static void ScrollIntoView(FrameworkElement element, double? x, double? y, bool animated)
+    private void ScrollIntoView(FrameworkElement element, double? x, double? y, bool animated)
     {
         element.UpdateLayout();
         // Where the element is once the scrolling so far has ended.
@@ -158,7 +158,13 @@ public sealed partial class TepWinUIRenderer
             var left = Offset(scroller.HorizontalOffset, bounds.X + pending.X, bounds.Width, scroller.ViewportWidth, scroller.ScrollableWidth, x);
             var top = Offset(scroller.VerticalOffset, bounds.Y + pending.Y, bounds.Height, scroller.ViewportHeight, scroller.ScrollableHeight, y);
             pending = new Point(pending.X + scroller.HorizontalOffset - left, pending.Y + scroller.VerticalOffset - top);
-            scroller.ChangeView(left, top, null, disableAnimation: !animated);
+            var isMoving = scroller.ChangeView(left, top, null, disableAnimation: !animated);
+            if (!_scrollHolds.TryGetValue(scroller, out var hold) || scroller.ViewportHeight <= 0) continue;
+            // At once: content that grows before the view has moved would pull it back.
+            hold.Start = null;
+            hold.IsAtX = hold.X is not { } atX || Math.Abs(left - scroller.ScrollableWidth * atX) <= 2;
+            hold.IsAtY = hold.Y is not { } atY || Math.Abs(top - scroller.ScrollableHeight * atY) <= 2;
+            hold.IsMoving = isMoving;
         }
         if (!animated) element.UpdateLayout();
 
