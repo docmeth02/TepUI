@@ -276,17 +276,19 @@ public struct Button<LabelView: View>: _BuiltinView {
         self.customLabel = label()
     }
 
+    // `Void?` because a literal title is a `String` before it is a key: the closure has to be converted here, so that
+    // the form for keys in LocalizedTitles.swift comes first.
     @_disfavoredOverload
     @MainActor public init(
         _ title: String,
         role: ButtonRole? = nil,
-        action: @escaping () -> Void
+        action: @escaping () -> Void?
     ) where LabelView == Text {
         nonisolated(unsafe) let callback = action
         self.title = title
         self.systemImage = nil
         self.role = role
-        self.action = { callback() }
+        self.action = { _ = callback() }
         self.customLabel = nil
     }
 
@@ -295,13 +297,13 @@ public struct Button<LabelView: View>: _BuiltinView {
         _ title: String,
         systemImage: String,
         role: ButtonRole? = nil,
-        action: @escaping () -> Void
+        action: @escaping () -> Void?
     ) where LabelView == TepCore.Label<Text, Image> {
         nonisolated(unsafe) let callback = action
         self.title = title
         self.systemImage = systemImage
         self.role = role
-        self.action = { callback() }
+        self.action = { _ = callback() }
         self.customLabel = nil
     }
 
@@ -583,6 +585,7 @@ public struct TextField<Label: View>: _BuiltinView {
         self.text = text
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ placeholder: String, text: Binding<String>, axis: Axis) where Label == Text {
         self.placeholder = placeholder
         self.isMultiline = (axis == .vertical)

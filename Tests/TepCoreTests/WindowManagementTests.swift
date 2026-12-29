@@ -200,6 +200,21 @@ struct WindowManagementTests {
         notes.end()
     }
 
+    private struct ReaderApp: App {
+        var body: some Scene {
+            Window("Reader", id: "reader") { Text("reader") }
+            WindowGroup("Page", id: "page", for: Int.self) { number in Text("page \(number.wrappedValue ?? 0)") }
+        }
+    }
+
+    @Test("An app doesn't start with a window for a value if it has another before that")
+    func startsWithoutValue() {
+        let reader = Host(ReaderApp())
+        #expect(texts(reader.backend) == ["reader"])
+        #expect(TepAppLauncher.primaryTitle(of: ReaderApp()) == "Reader")
+        reader.end()
+    }
+
     // MARK: - What a window allows
 
     private struct StrictApp: App {

@@ -374,6 +374,10 @@ public extension TextField where Label == Text {
     ) {
         self.init(titleKey.stringValue, text: text, prompt: prompt, axis: axis)
     }
+
+    nonisolated init(_ titleKey: LocalizedStringKey, text: Binding<String>, axis: Axis) {
+        self.init(titleKey.stringValue, text: text, axis: axis)
+    }
 }
 
 public extension View {
