@@ -152,6 +152,41 @@ struct LazyRowsTests {
         #expect(placeholders(backend).map(\.span.count) == [960])
     }
 
+    private struct PickedRows: View {
+        @State private var picked: Int? = 35
+        @State private var ending = ""
+        var body: some View {
+            Button("Pick") { picked = 36 }
+            Button("Change") { ending = "!" }
+            List(0..<1000, id: \.self, selection: $picked) { row in HStack { Text(verbatim: "\(row)\(ending)") } }
+        }
+    }
+
+    @Test("Only the new rows are evaluated when others are needed, and those that stay follow the data and the selection")
+    func keepsRows() throws {
+        let (backend, reconciler) = mount(PickedRows())
+        defer { reconciler.unmount() }
+        func tap(_ title: String) throws {
+            backend.tap(try #require(backend.widgets.values.first { $0.descriptor.properties.title == title }).handle)
+            reconciler.flushIfNeeded()
+        }
+        func texts() -> Set<String> { Set(backend.widgets.values.compactMap(\.descriptor.properties.text)) }
+        func picked() -> [String] {
+            backend.widgets.values.filter { $0.descriptor.properties.listRowIsSelected == true }
+                .compactMap { $0.children.first.flatMap { backend.widgets[$0]?.descriptor.properties.text } }
+        }
+        let before = reconciler.evaluationCount
+        backend.needRows(try #require(placeholders(backend).first).handle, 10..<50)
+        // An HStack and a Text for each of the ten.
+        #expect(reconciler.evaluationCount - before == 20)
+        #expect(texts() == Set((10..<50).map(String.init)) && picked() == ["35"])
+        try tap("Pick")
+        #expect(picked() == ["36"])
+        backend.needRows(try #require(placeholders(backend).first).handle, 20..<60)
+        try tap("Change")
+        #expect(texts() == Set((20..<60).map { "\($0)!" }) && picked() == ["36!"])
+    }
+
     @Test("Rows of several widgets are counted as such")
     func countsWidgets() throws {
         let (backend, reconciler) = mount(LazyVStack {

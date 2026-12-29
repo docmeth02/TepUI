@@ -26,6 +26,8 @@ enum _LazyRows {
         var isShort = false
         /// Whether it is in a `LazyHStack`.
         var isAcross = false
+        /// Whether the update at hand is only for other rows: the data and all around it are as they were.
+        var isMoving = false
         /// The views with a state that waits, by the id of their row.
         var waiting: [AnyHashableSendable: [ViewIdentity]] = [:]
 
@@ -75,8 +77,16 @@ enum _LazyRows {
     /// Whether rows of `node` come and go as the host needs them.
     static func isWindowed(_ node: ViewNode) -> Bool { node.stateBackings[stateSlot] != nil }
 
+    /// Whether the rows that are there stay as they are in this update.
+    static func isMoving(_ node: ViewNode) -> Bool { (node.stateBackings[stateSlot] as? Window)?.isMoving == true }
+
     private static func start(_ window: Window, in node: ViewNode, reconciler: Reconciler) -> Range<Int> {
         node.stateBackings[stateSlot] = window
+        node.layOutAgain = { [weak node] in
+            window.isMoving = true
+            defer { window.isMoving = false }
+            node?.reevaluateSelf?()
+        }
         node.cleanupActions.append { [weak reconciler] in
             window.waiting.values.forEach { reconciler?.forgetStates(of: $0) }
         }
@@ -175,7 +185,7 @@ enum _LazyRows {
                     guard let node, !needed.isEmpty, needed != window.rows else { return }
                     window.isShort = false
                     window.rows = needed
-                    node.markDirty()
+                    node.markForLayout()
                 }
             )
             return [child]

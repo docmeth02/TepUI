@@ -483,7 +483,8 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
         }
         // As when another row is selected.
         let sameIDs = old == new ? lastIDs : nil
-        if let list, sameIDs == nil { list.forget(lastIDs.map { $0[old].map(AnyHashable.init) }, in: node) }
+        let isMoving = _LazyRows.isMoving(node)
+        if let list, sameIDs == nil, !isMoving { list.forget(lastIDs.map { $0[old].map(AnyHashable.init) }, in: node) }
         var newChildren: [ViewNode] = []
         newChildren.reserveCapacity(new.count)
         var timesSeen: [ID: Int] = [:]
@@ -502,6 +503,10 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
                 timesSeen[id] = 1
             }
             let existing = node.childrenByIdentity[childIdentity]
+            if isMoving, let existing {
+                newChildren.append(existing)
+                continue
+            }
             let childNode: ViewNode
             var modifiers = modifiers
             var childEnv = childEnv
