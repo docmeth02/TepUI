@@ -114,6 +114,14 @@ public final class TepWinUISessionRegistry {
         InMemoryClipboard.shared.getString()
         #endif
     }
+    /// Where a window keeps its `@SceneStorage` between launches.
+    var sceneStorage: @MainActor (_ window: String) -> any PreferencesStore = { window in
+        #if os(Windows)
+        FilePreferencesStore(fileURL: TepWinUISessionRegistry.sceneStorageFile(window: window))
+        #else
+        InMemoryPreferencesStore()
+        #endif
+    }
     private var isApplication = false
     var keepScreenOn: @MainActor (Bool) -> Void = { keepsOn in
         #if os(Windows)
@@ -195,7 +203,10 @@ public final class TepWinUISessionRegistry {
                 ))
                 return true
             }
-            let sessionID = self.createSession {
+            var environment = EnvironmentValues()
+            // Documents have no window of their own that would be the same one next time.
+            if request.kind != TepWindowOpenRequest.documentKind { environment.sceneStorageStore = self.sceneStorage("window " + request.id) }
+            let sessionID = self.createSession(environment: environment) {
                 request.makeRootView()
             }
             self.auxiliarySessionByWindowID[request.id] = sessionID
@@ -229,6 +240,22 @@ public final class TepWinUISessionRegistry {
             self.destroySession(id: sessionID)
             return true
         }
+    }
+
+    /// In a folder next to the file with the app's settings.
+    static func sceneStorageFile(
+        window: String,
+        application: String = ProcessInfo.processInfo.processName,
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> URL {
+        let data = environment["LOCALAPPDATA"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) } ?? FileManager.default.temporaryDirectory
+        var name = window.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "window"
+        // The name of a file is at most 255 characters long, and a window's may have a whole value in it.
+        if name.count > 200 {
+            let hash = window.utf8.reduce(0xcbf2_9ce4_8422_2325 as UInt64) { ($0 ^ UInt64($1)) &* 0x100_0000_01b3 }
+            name = String(name.prefix(180)) + "-" + String(hash, radix: 16)
+        }
+        return data.appendingPathComponent("\(application).scenes").appendingPathComponent("\(name).json")
     }
 
     public func enqueueOpenURL(_ url: URL) {
@@ -429,7 +456,7 @@ public final class TepWinUISessionRegistry {
         _ app: A = A(),
         environment: EnvironmentValues = EnvironmentValues()
     ) -> UInt64 {
-        createSession(environment: environment) {
+        createSession(environment: keepingSceneStorage(environment)) {
             AppSceneView(app)
         }
     }
@@ -439,9 +466,17 @@ public final class TepWinUISessionRegistry {
         environment: EnvironmentValues = EnvironmentValues()
     ) -> UInt64 {
         guard let factory = TepAppLauncher.registeredAppFactory else { return 0 }
-        return createSession(environment: environment) {
+        return createSession(environment: keepingSceneStorage(environment)) {
             factory()
         }
+    }
+
+    private func keepingSceneStorage(_ environment: EnvironmentValues) -> EnvironmentValues {
+        // Unless the caller gave it a store of its own.
+        guard environment.sceneStorageStore === InMemoryPreferencesStore.shared else { return environment }
+        var environment = environment
+        environment.sceneStorageStore = sceneStorage("main")
+        return environment
     }
 
     public func session(id: UInt64) -> Session? {
