@@ -271,7 +271,7 @@ struct _MaskView<Content: View, Mask: View>: View, _SeveralWrapping {
     nonisolated(unsafe) let mask: Mask
 
     var body: some View {
-        ZStack(alignment: .center, sizedBy: "first", isMask: true) {
+        ZStack(alignment: alignment, sizedBy: "first", isMask: true) {
             content
             ZStack(alignment: alignment) { mask }.foregroundStyle(Color.black).allowsHitTesting(false).accessibilityHidden(true)
         }

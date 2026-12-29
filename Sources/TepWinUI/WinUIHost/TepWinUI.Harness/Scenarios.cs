@@ -180,6 +180,9 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_passages_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_view_effects_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_files_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_clipboard_session();
@@ -324,6 +327,7 @@ public static class Scenarios
         ["presses"] = new Scenario("presses", tepui_demo_create_winui_presses_session, CheckPressesAsync),
         ["arrangements"] = new Scenario("arrangements", tepui_demo_create_winui_arrangements_session, CheckArrangementsAsync),
         ["passages"] = new Scenario("passages", tepui_demo_create_winui_passages_session, CheckPassagesAsync),
+        ["vieweffects"] = new Scenario("vieweffects", tepui_demo_create_winui_view_effects_session, CheckViewEffectsAsync),
         ["drawing"] = new Scenario("drawing", tepui_demo_create_winui_drawing_session, CheckDrawingAsync),
         ["viewpictures"] = new Scenario("viewpictures", tepui_demo_create_winui_view_pictures_session, CheckViewPicturesAsync),
         ["realpresses"] = new Scenario("realpresses", tepui_demo_create_winui_real_presses_session, CheckRealPressesAsync),
@@ -3540,6 +3544,123 @@ public static class Scenarios
     /// <summary>Where a view is drawn in the window, with its transforms. Empty if it isn't there.</summary>
     private static Windows.Foundation.Rect DrawnAt(HarnessContext ctx, string id) =>
         Identified(ctx, id) is { } view ? view.TransformToVisual(null).TransformBounds(new(0, 0, view.ActualWidth, view.ActualHeight)) : Windows.Foundation.Rect.Empty;
+
+    /// <summary>drawing.measured: the colors on the screen of what effects make of a view.</summary>
+    private static async Task CheckViewEffectsAsync(HarnessContext ctx)
+    {
+        await Task.Delay(800);
+        using var mouse = ctx.TakeMouse();
+        async Task<Windows.UI.Color> At(string place, double x, double y)
+        {
+            var bounds = Identified(ctx, place) is { } view ? ctx.BoundsOf(view) : default;
+            return await mouse.ColorAtAsync(new Windows.Foundation.Point(bounds.X + x, bounds.Y + y));
+        }
+        async Task Is(string what, string place, double x, double y, int red, int green, int blue, int by = 6)
+        {
+            var c = await At(place, x, y);
+            ctx.Expect(Math.Abs(c.R - red) <= by && Math.Abs(c.G - green) <= by && Math.Abs(c.B - blue) <= by,
+                $"drawing.measured: {what}: {place} at {x}, {y} should be {red} {green} {blue}, not {c.R} {c.G} {c.B}");
+        }
+
+        await Is("colorInvert should turn red into cyan", "invert", 40, 20, 0, 255, 255);
+        await Is("grayscale should leave blue its lightness", "gray", 40, 20, 18, 18, 18, 12);
+        var hue = await At("hue", 40, 20);
+        ctx.Expect(hue.G > hue.R + 60 && hue.G > hue.B + 60, $"drawing.measured: hueRotation by a third should turn red into green, not {hue.R} {hue.G} {hue.B}");
+        await Is("brightness should add to each part", "brighter", 40, 20, 153, 153, 153);
+        await Is("contrast should move the parts away from the middle", "contrast", 40, 20, 204, 204, 204);
+        await Is("colorMultiply should leave what both have", "multiplied", 40, 20, 0, 255, 0);
+        await Is("luminanceToAlpha should make black clear", "luminance", 10, 20, 255, 255, 255);
+        await Is("luminanceToAlpha should leave white opaque", "luminance", 70, 20, 255, 255, 255);
+
+        async Task<bool> IsSoft(double at) => (await At("blur", 40 - at, 20)) is { R: > 12 and < 200 };
+        await Is("blur should mix both sides at the line between them", "blur", 40, 20, 128, 128, 128, 25);
+        ctx.Expect(await IsSoft(6), "drawing.measured: a blur of 6 should reach 6 points from the line");
+        await Is("a background outside of a blur should stay sharp", "background", 12, 7, 255, 0, 0);
+        await Is("a background outside of a blur should end at its edge", "background", 7, 20, 255, 255, 255);
+
+        await Is("a mask should show the view where it is opaque", "circle mask", 40, 20, 255, 0, 0);
+        await Is("a mask should hide the view where it is clear", "circle mask", 10, 20, 255, 255, 255);
+        await Is("a mask should show as much as it is opaque", "half clear", 10, 20, 255, 127, 127);
+        await Is("a mask should be where its alignment puts it", "half clear", 30, 20, 255, 255, 255);
+        await Is("a view under a mask should keep its own place and opacity", "moved", 45, 20, 255, 127, 127);
+        await Is("a view under a mask should be nowhere else", "moved", 35, 20, 255, 255, 255);
+        await Is("a mask should stay where the view was before it moved", "moved", 55, 20, 255, 255, 255);
+
+        await Is("clipShape should show what is inside an outline", "outline", 20, 30, 255, 0, 0);
+        await Is("clipShape should hide what is outside an outline", "outline", 60, 10, 255, 255, 255);
+        await Is("clipShape(Circle()) should show the middle", "circle", 40, 20, 255, 0, 0);
+        await Is("clipShape(Circle()) should be as wide as the shorter side", "circle", 15, 20, 255, 255, 255);
+        await Is("a background outside of an outline should be whole", "around", 55, 14, 0, 0, 255);
+        await Is("the view in it should be clipped", "around", 26, 26, 255, 0, 0);
+
+        await Is("multiply should mix with the view below", "multiply", 40, 20, 0, 255, 0);
+        await Is("multiply should leave the rest of the view below", "multiply", 10, 20, 255, 255, 0);
+        await Is("difference should mix with the view below", "difference", 40, 20, 0, 255, 0);
+        await Is("an effect should be made of the clipped view", "both", 20, 30, 0, 255, 255);
+        await Is("an effect of a clipped view should leave the outside alone", "both", 60, 10, 255, 255, 255);
+
+        await Is("a mesh should have the first color at its side", "mesh", 2, 20, 255, 0, 0, 12);
+        await Is("a mesh should mix its colors between them", "mesh", 40, 20, 128, 0, 128, 12);
+        await Is("a mesh should have the last color at its other side", "mesh", 78, 20, 0, 0, 255, 12);
+        var soft = new List<int>();
+        for (var i = 0; i < 16; i++) soft.Add((await At("mesh", 38 + (i + 0.5) / ctx.Root.XamlRoot.RasterizationScale, 20)).R);
+        ctx.Expect(soft.Zip(soft.Skip(1)).All(p => p.First - p.Second is >= 0 and <= 8) && soft.Distinct().Count() > 10,
+            $"drawing.measured: a mesh should have no steps between its colors, not {string.Join(" ", soft)}");
+
+        var lines = Identified(ctx, "raised") is { } raised ? VisualTreeDump.Walk(raised).OfType<TextBlock>().Where(t => t.Text == "lowhigh").ToList() : [];
+        ctx.Expect(lines.Count == 2 && Math.Abs(ctx.BoundsOf(lines[0]).Top - ctx.BoundsOf(lines[1]).Top - 8) < 1 && Math.Abs(ctx.BoundsOf(lines[0]).Left - ctx.BoundsOf(lines[1]).Left) < 1,
+            $"drawing.measured: a part of a text in a canvas should be 8 higher, not {string.Join(" | ", lines.Select(ctx.BoundsOf))}");
+
+        // A line one point wide on both sides of the middle, pixel by pixel.
+        var scale = ctx.Root.XamlRoot.RasterizationScale;
+        var steps = Enumerable.Range(-3, 8).Select(i => 40 + (i + 0.5) / scale).ToList();
+        var (plain, drawn) = (new List<int>(), new List<int>());
+        foreach (var x in steps)
+        {
+            plain.Add((await At("plain line", x, 20)).R);
+            drawn.Add((await At("drawn line", x, 20)).R);
+        }
+        ctx.Expect(plain.Min() < 60 && plain.Zip(drawn).All(p => Math.Abs(p.First - p.Second) <= 8),
+            $"drawing.measured: a view should be as sharp through an effect as without one, {string.Join(" ", plain)} and not {string.Join(" ", drawn)}");
+
+        foreach (var glass in new[] { "material", "glass" })
+        {
+            var (dark, light) = ((await At(glass, 42, 20)).G, (await At(glass, 46, 20)).G);
+            var (outsideDark, outsideLight) = ((await At(glass, 2, 20)).G, (await At(glass, 6, 20)).G);
+            ctx.Expect(outsideLight - outsideDark > 200 && Math.Abs(light - dark) < 12,
+                $"drawing.measured: stripes behind a {glass} should run together, {outsideDark} and {outsideLight} beside it, but {dark} and {light} behind it");
+        }
+        await Is("glass should have the corners of its shape", "glass", 18, 2, 0, 0, 0, 20);
+
+        if (Identified(ctx, "scrolled") is { } scrolled && VisualTreeDump.Walk(scrolled).OfType<ScrollViewer>().FirstOrDefault() is { } viewer)
+        {
+            await Is("a view should start above what is scrolled to later", "scrolled", 40, 20, 255, 255, 255);
+            viewer.ChangeView(null, viewer.ScrollableHeight, null, true);
+            await Task.Delay(400);
+            await Is("a masked view that is scrolled to should be drawn", "scrolled", 40, 20, 255, 0, 0);
+        }
+        else ctx.Expect(false, "drawing.measured: there should be a view that scrolls");
+
+        if (ctx.TextBlockWith("Clicked 0") is { } label)
+        {
+            var bounds = ctx.BoundsOf(label);
+            await mouse.MoveAsync(new Windows.Foundation.Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2));
+            await mouse.LeftAsync(true);
+            await mouse.LeftAsync(false);
+            await Task.Delay(200);
+        }
+        ctx.ExpectText("Clicked 1");
+
+        await ctx.InvokeButtonAsync("Change");
+        await Task.Delay(400);
+        ctx.Expect(!await IsSoft(6), "drawing.measured: a blur should follow its radius");
+        await Is("a mask should follow its view", "half clear", 50, 20, 255, 127, 127);
+        foreach (var y in new[] { 4.0, 20, 36 })
+        {
+            await Is("a mask should have a sharp edge from top to bottom", "half clear", 60 - 0.5 / scale, y, 255, 127, 127);
+            await Is("a mask should have a sharp edge from top to bottom", "half clear", 60 + 0.5 / scale, y, 255, 255, 255);
+        }
+    }
 
     /// <summary>TepArrangementsDemoView: each feature is measured by the places of its views.</summary>
     private static async Task CheckArrangementsAsync(HarnessContext ctx)

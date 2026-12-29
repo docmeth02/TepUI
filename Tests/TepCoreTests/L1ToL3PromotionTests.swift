@@ -49,8 +49,8 @@ struct L1ToL3PromotionTests {
                     .progressViewStyle(.linear)
                     .layoutPriority(2.0)
                     .ignoresSafeArea()
-                    .blur(radius: 6)
                     .glassEffect()
+                    .blur(radius: 6)
             }
         )
 
@@ -126,11 +126,7 @@ struct L1ToL3PromotionTests {
 
         let canvases = backend.findWidgets { $0.descriptor.kind == .canvas }
         #expect(canvases.count == 1)
-        #if os(Windows) // cells of one color each
-        #expect((canvases[0].descriptor.properties.canvasCommands?.count ?? 0) > 60)
-        #else
         #expect(canvases[0].descriptor.properties.canvasCommands?.contains { if case .mesh = $0 { true } else { false } } == true)
-        #endif
     }
 
     @Test("TimelineView schedules live periodic ticks and cancels cleanly on unmount")

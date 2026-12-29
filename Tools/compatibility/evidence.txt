@@ -728,10 +728,10 @@ gtk works test: Gradients fill and outline shapes
 [MeshGradient]
 shared works MeshGradient renders real vector Canvas draw commands
 gtk works test: A mesh gradient follows its points
-winui shown drawing: drawing.canvas: expected Canvas + AngularGradient
+winui works vieweffects: a mesh should have no steps between its colors
 android works device: a mesh gradient has its corners' colors
-gap winui the colors are cells of one color (strata-b55r)
 [Canvas / GraphicsContext / Path]
+winui works vieweffects: a part of a text in a canvas should be 8 higher
 shared works Canvas + GraphicsContext + Path emit
 gtk shown drawing.canvas-bounds
 gtk works test: A canvas measures texts as it draws them
@@ -740,7 +740,6 @@ winui works canvas: drawing.canvas-measure
 gtk works test: A canvas blurs, casts shadows, mixes colors and cuts out as Apple's does
 android works device: a canvas blurs
 android works device: a layer cuts out
-gap winui a text drawn in a canvas ignores .baselineOffset
 shared works A symbol is found by its tag, and drawn where the app puts it
 gtk works test: A canvas draws views as symbols, at the sizes and places of Apple's
 android works device: a canvas draws a view
@@ -825,8 +824,7 @@ shared works Offsets and opacities add up
 winui works motion: Math.Abs(settled - 0.3) < 0.01
 android works device: opacity lets the background through
 [.clipShape / .cornerRadius]
-gap winui an app's own shape doesn't clip (strata-b55r)
-gap winui Circle() clips to a pill unless the view is square (strata-b55r)
+winui works vieweffects: clipShape should hide what is outside an outline
 shared works Padding outside clipped() is not clipped
 winui works decor: decor.chip: corners should be rounded 8
 shared works clipShape sends the outline of an app's own shape
@@ -892,6 +890,7 @@ android works device: a material dims what is behind it
 shared works What a view or modifier says reaches the host
 gtk works test: Matrix: colors, shadows, effects and moves
 winui works theme: AcrylicInAppFillColorDefaultBrush
+winui works vieweffects: drawing.measured: stripes behind a
 [.scaleEffect / .rotationEffect / .offset]
 gtk works test: Matrix: colors, shadows, effects and moves
 android works device: an effect scales a symbol
@@ -906,13 +905,16 @@ winui works moved: styles.background.moves: .offset should move
 android works device: views are mixed as their blend mode says
 shared works What a view or modifier says reaches the host
 gtk works test: Matrix: colors, shadows, effects and moves
-winui shown drawing: Soft Blur
+winui works vieweffects: multiply should mix with the view below
+winui works vieweffects: a mask should hide the view where it is clear
+winui works vieweffects: blur should mix both sides at the line
 gap gtk .blendMode mixes with the views below in the same ZStack only, and .plusLighter is like .screen
+gap winui .destinationOut and the other blend modes that erase what is below only work within a Canvas
 [.glassEffect (Liquid Glass)]
 android works device: glass has a shape of its own
 gtk works test: Matrix: colors, shadows, effects and moves are drawn
 shared works What a view or modifier says reaches the host
-winui shown drawing: Glass Card
+winui works vieweffects: glass should have the corners of its shape
 
 [.accessibilityLabel / Hint / Value / Hidden]
 shared works Outer modifiers win over inner ones about traits

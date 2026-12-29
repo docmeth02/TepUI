@@ -212,6 +212,11 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let collapses: String?
     /// The nine parts of a matrix, row by row.
     public let projection: [Double]?
+    /// Four rows of five parts for red, green, blue and opacity.
+    public let colorMatrix: [Double]?
+    public let clipPath: [Path.Command]?
+    public let blendMode: String?
+    public let isMask: Bool?
     public let webHTML: String?
     public let webBaseURL: String?
     public let webJavaScriptEnabled: Bool?
@@ -501,7 +506,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.shapeKind = p.shapeKind
         self.strokeHex = p.strokeColor.map { WinUI3StyleRenderer.fluentColorSpec($0) }
         self.strokeWidth = p.strokeWidth
-        self.cornerRadius = p.cornerRadius
+        self.cornerRadius = p.clipPath == nil ? p.cornerRadius : nil
         self.opacity = p.opacity
         self.isDisabled = p.isDisabled
         self.isClipped = p.isClipped
@@ -590,6 +595,10 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.shiftY = p.shiftY
         self.collapses = p.collapses
         self.projection = p.projection?.parts
+        self.colorMatrix = p.colorEffects.map(_ColorEffect.matrix(of:))
+        self.clipPath = p.clipPath
+        self.blendMode = p.blendMode
+        self.isMask = p.isMask
         self.webHTML = p.webHTML
         self.webBaseURL = p.webBaseURL
         self.webJavaScriptEnabled = p.webJavaScriptEnabled
@@ -617,6 +626,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         case .fill(_, let color), .stroke(_, let color, _, _, _), .drawText(_, _, let color, _, _, _, _): [color]
         case .fillLinearGradient(_, let stops, _, _), .fillRadialGradient(_, let stops, _, _, _): stops.map(\.color)
         case .paint(_, let paint, _, _): paint.stops.map(\.color)
+        case .mesh(let mesh): mesh.colors
         case .layer(let layer): (layer.effects ?? []).compactMap(\.color)
         case .styledText(let text, _, _): text.runs.flatMap { [$0.color] + ($0.background.map { [$0] } ?? []) }
         default: []

@@ -172,6 +172,92 @@ public struct TepPassagesDemoView: View {
     }
 }
 
+/// An outline of an app's own: the lower left half of its room.
+private struct Half: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+            path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+            path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+            path.closeSubpath()
+        }
+    }
+}
+
+/// drawing.measured: what is made of the picture of a view. Each is on white, 80 by 40.
+public struct TepViewEffectsDemoView: View {
+    @State private var isChanged = false
+    @State private var clicks = 0
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                place("invert") { Color(red: 1, green: 0, blue: 0).colorInvert() }
+                place("gray") { Color(red: 0, green: 0, blue: 1).grayscale(1) }
+                place("hue") { Color(red: 1, green: 0, blue: 0).hueRotation(.degrees(120)) }
+                place("brighter") { Color(red: 0.2, green: 0.2, blue: 0.2).brightness(0.4) }
+                place("contrast") { Color(red: 0.6, green: 0.6, blue: 0.6).contrast(3) }
+                place("multiplied") { Color(red: 1, green: 1, blue: 0).colorMultiply(Color(red: 0, green: 1, blue: 1)) }
+            }
+            HStack(spacing: 12) {
+                place("luminance") {
+                    HStack(spacing: 0) { Color.black; Color.white }.luminanceToAlpha().colorInvert()
+                }
+                place("blur") { HStack(spacing: 0) { Color.black; Color.white }.blur(radius: isChanged ? 1 : 6) }
+                place("background") { Text("II").foregroundStyle(.black).blur(radius: 3).frame(width: 60, height: 30).background(Color(red: 1, green: 0, blue: 0)) }
+                place("circle mask") { Color(red: 1, green: 0, blue: 0).mask { Circle() } }
+                place("half clear") { Color(red: 1, green: 0, blue: 0).mask(alignment: .leading) { Color.black.opacity(0.5).frame(width: isChanged ? 60 : 20) } }
+                place("moved") { Color(red: 1, green: 0, blue: 0).frame(width: 20, height: 20).offset(x: 10).opacity(0.5).mask { Rectangle() } }
+            }
+            HStack(spacing: 12) {
+                place("outline") { Color(red: 1, green: 0, blue: 0).clipShape(Half()) }
+                place("circle") { Color(red: 1, green: 0, blue: 0).clipShape(Circle()) }
+                place("around") { Color(red: 1, green: 0, blue: 0).frame(width: 40, height: 20).clipShape(Half()).padding(10).background(Color(red: 0, green: 0, blue: 1)) }
+                place("multiply") { Color(red: 1, green: 1, blue: 0); Color(red: 0, green: 1, blue: 1).frame(width: 40).blendMode(.multiply) }
+                place("difference") { Color(red: 1, green: 1, blue: 1); Color(red: 1, green: 0, blue: 1).frame(width: 40).blendMode(.difference) }
+                place("both") { Color(red: 1, green: 0, blue: 0).clipShape(Half()).colorInvert() }
+            }
+            HStack(spacing: 12) {
+                place("plain line") { Color.black.frame(width: 1) }
+                place("drawn line") { Color.black.frame(width: 1).frame(width: 80).saturation(0.5) }
+                place("material") { stripes; Color.clear.background(.ultraThinMaterial).frame(width: 48) }
+                place("glass") { stripes; Text(" ").frame(width: 48, height: 40).glassEffect(.regular, in: RoundedRectangle(cornerRadius: 20)) }
+                ScrollView {
+                    VStack {
+                        Color.white.frame(height: 100)
+                        Color(red: 1, green: 0, blue: 0).frame(height: 40).mask { Circle() }.saturation(0.999)
+                    }
+                }
+                .frame(width: 80, height: 40)
+                .accessibilityIdentifier("scrolled")
+            }
+            HStack(spacing: 12) {
+                place("mesh") {
+                    MeshGradient(width: 2, height: 2, points: [[0, 0], [1, 0], [0, 1], [1, 1]], colors: [
+                        Color(red: 1, green: 0, blue: 0), Color(red: 0, green: 0, blue: 1), Color(red: 1, green: 0, blue: 0), Color(red: 0, green: 0, blue: 1),
+                    ])
+                }
+                place("raised") {
+                    Canvas { context, _ in context.draw(Text("low\(Text("high").baselineOffset(8))"), at: CGPoint(x: 40, y: 20)) }
+                }
+            }
+            Button("Clicked \(clicks)") { clicks += 1 }.saturation(0.5).blur(radius: 0.3)
+            Button("Change") { isChanged.toggle() }
+        }
+        .padding()
+    }
+
+    /// Each 4 wide, black and white.
+    private var stripes: some View {
+        HStack(spacing: 0) { ForEach(0..<20) { index in index % 2 == 0 ? Color.black : Color.white } }
+    }
+
+    private func place(_ name: String, @ViewBuilder _ content: () -> some View) -> some View {
+        ZStack { Color.white; content() }.frame(width: 80, height: 40).accessibilityIdentifier(name)
+    }
+}
+
 @_cdecl("tepui_demo_create_winui_arrangements_session")
 public func tepui_demo_create_winui_arrangements_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepArrangementsDemoView() } } ?? 0
@@ -180,4 +266,9 @@ public func tepui_demo_create_winui_arrangements_session() -> UInt64 {
 @_cdecl("tepui_demo_create_winui_passages_session")
 public func tepui_demo_create_winui_passages_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepPassagesDemoView() } } ?? 0
+}
+
+@_cdecl("tepui_demo_create_winui_view_effects_session")
+public func tepui_demo_create_winui_view_effects_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepViewEffectsDemoView() } } ?? 0
 }
