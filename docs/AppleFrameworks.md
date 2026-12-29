@@ -245,6 +245,7 @@ Linux. On Android an app in the background can't clear the clipboard: the text g
 | `NSOpenPanel`, `NSSavePanel` | keep them, with `begin { … }` or `await panel.begin()` in place of `runModal()`, which can't wait on other platforms. On Android a save panel answers `.cancel`, as an app gets no file there that it could write to by itself: use `.fileExporter` |
 | `UIDocumentPickerViewController` | `.fileImporter`, `.fileExporter` |
 | `NSAlert`, `UIAlertController` | keep them: the app's main window shows them, one after the other. Code that needs the answer of an `NSAlert` gets it from `beginSheetModal(for:)`, with a completion handler or `await`: `runModal()` can't wait on other platforms and returns nothing. `addTextField` is missing: use `.alert` with a `TextField` |
+| `NSCursor` | keep `push()`, `pop()` and `set()` in `.onHover`, `.onContinuousHover` and gestures, or use `.pointerStyle`. Neither has an effect on Windows yet |
 | `UIActivityViewController` | keep it for texts and URLs, presented or in a representable. Its completion handler hears that the system got the items, not what became of them |
 | `NSSharingServicePicker` | `ShareLink` |
 | `beginBackgroundTask`, `endBackgroundTask` | keep them. They do nothing: desktop programs go on running in the background. On Android, work that has to be finished belongs in a `WorkManager` job |

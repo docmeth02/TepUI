@@ -38,6 +38,9 @@ public final class ViewNode {
     /// Last `WidgetDescriptor` sent to the backend (used for minimal diff patching).
     var lastDescriptor: WidgetDescriptor?
 
+    /// What an `NSCursor` was set to while the pointer was over it.
+    var cursor: PointerStyle?
+
     /// Which kinds of event handlers the backend has for the widget, as bits: see `upsertWidget`.
     var handlers: UInt16 = 0
 

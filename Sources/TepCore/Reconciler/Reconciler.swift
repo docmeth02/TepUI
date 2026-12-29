@@ -556,6 +556,19 @@ public final class Reconciler {
         }
     }
 
+    /// The view whose handler of the pointer runs, for `NSCursor`.
+    static weak var pointedNode: ViewNode?
+
+    private func batching<Input>(_ handler: (@MainActor (Input) -> Void)?, pointingAt node: ViewNode) -> (@MainActor (Input) -> Void)? {
+        guard let handler else { return nil }
+        return batching { [weak node] (input: Input) in
+            let outer = Self.pointedNode
+            Self.pointedNode = node
+            defer { Self.pointedNode = outer }
+            handler(input)
+        }
+    }
+
     private func batching(_ handler: (@MainActor () -> Void)?) -> (@MainActor () -> Void)? {
         guard let handler else { return nil }
         return { [weak self] () -> Void in
@@ -1149,6 +1162,7 @@ public final class Reconciler {
             descriptor.properties.offsetX = (descriptor.properties.offsetX ?? 0) + Double(place.x)
             descriptor.properties.offsetY = (descriptor.properties.offsetY ?? 0) + Double(place.y)
         }
+        if let cursor = node.cursor { descriptor.properties.pointerStyle = cursor.rawValue }
         if descriptor.properties.lineLimit == 0 { descriptor.properties.lineLimit = nil }
         if let direction = node.environment.ownLayoutDirection { descriptor.properties.layoutDirection = direction }
         if descriptor.kind != .sheet, let scheme = node.environment.ownColorScheme, node.widgetAround?.environment.ownColorScheme != scheme {
@@ -1292,7 +1306,7 @@ public final class Reconciler {
         }
         tell(4, batching(focusChanged)) { backend.setFocusChanged($0, for: $1) }
         tell(5, batching(selectionChanged)) { backend.setSelectionChanged($0, for: $1) }
-        tell(6, batching(hoverChanged)) { backend.setHoverChanged($0, for: $1) }
+        tell(6, batching(hoverChanged, pointingAt: node)) { backend.setHoverChanged($0, for: $1) }
         tell(7, batching(longPress)) { backend.setLongPress($0, for: $1) }
         tell(8, batching(keyPress)) { backend.setKeyPress($0, for: $1) }
         var dropReceived = dropReceived, geometryChanged = geometryChanged
@@ -1320,7 +1334,7 @@ public final class Reconciler {
             }
         }
         tell(9, batching(dropReceived)) { backend.setDropReceived($0, for: $1) }
-        tell(10, batching(gestureEvent)) { backend.setGestureEvent($0, for: $1) }
+        tell(10, batching(gestureEvent, pointingAt: node)) { backend.setGestureEvent($0, for: $1) }
         tell(11, geometryChanged) { backend.setGeometryChanged($0, for: $1) }
         if let actions = descriptor.properties.accessibilityActions {
             backend.setAccessibilityAction({ [weak self] index, increments in
