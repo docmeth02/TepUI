@@ -1882,6 +1882,7 @@ private struct TepKeysDemoView: View {
     @State private var typed = ""
     @State private var secret = ""
     @State private var heard = ""
+    @State private var erased = ""
 
     private func hear(_ press: KeyPress, by name: String) -> KeyPress.Result {
         heard += " \(name) \(press.key == .upArrow ? "up" : press.characters)\(press.isFromTextInput ? " typed" : "")"
@@ -1904,6 +1905,10 @@ private struct TepKeysDemoView: View {
             }
             .onKeyPress(keys: ["a", "x", .upArrow]) { hear($0, by: "inner") }
             .onKeyPress(keys: ["a", "x", .upArrow]) { hear($0, by: "outer") }
+            Button("Erases") {}
+                .onKeyPress(keys: [.delete, .deleteForward]) { erased += $0.key == .delete ? " back" : " forward"; return .ignored }
+                .onDeleteCommand { erased += " deletes" }
+            Text(verbatim: "Erased:\(erased)")
             Text(verbatim: "Fields: \(typed), \(secret.count) secret")
             Text(verbatim: "Heard:\(heard)")
         }

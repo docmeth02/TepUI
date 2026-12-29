@@ -42,6 +42,7 @@ public extension KeyEquivalent {
         case "tab", "\t": return .tab
         case "space", " ": return .space
         case "delete", "backspace", "\u{7F}": return .delete
+        case "deleteForward": return .deleteForward
         case "upArrow", "up", "ArrowUp": return .upArrow
         case "downArrow", "down", "ArrowDown": return .downArrow
         case "leftArrow", "left", "ArrowLeft": return .leftArrow
