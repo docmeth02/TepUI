@@ -3554,13 +3554,47 @@ class TepComposeConformanceTest {
         assertEquals("https://example.com/a", started.dataString)
         assertEquals("x", clipboard.primaryClip!!.getItemAt(0).text)
         composeRule.runOnIdle {
-            store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ { "op": "shareText", "text": "words" } ] }""")
+            store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ { "op": "share", "text": "words" } ] }""")
         }
         val chooser = org.robolectric.Shadows.shadowOf(app).nextStartedActivity
         assertEquals(android.content.Intent.ACTION_CHOOSER, chooser.action)
         @Suppress("DEPRECATION")
         val sent = chooser.getParcelableExtra<android.content.Intent>(android.content.Intent.EXTRA_INTENT)!!
         assertEquals("words", sent.getStringExtra(android.content.Intent.EXTRA_TEXT))
+    }
+
+    @Test
+    fun filesAreSharedAsAddressesThatAnotherAppMayRead() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val made = java.io.File(app.cacheDir, "tmp/tepui-share/1/A report.csv").apply { parentFile!!.mkdirs(); writeText("a,b") }
+        val own = java.io.File(app.filesDir, "notes.txt").apply { writeText("notes") }
+        val (store, _) = show("""{ "op": "create", "handle": 1, "widget": { "kind": "text", "text": "Page" } }""", """{ "op": "setRoot", "handle": 1 }""")
+        @Suppress("DEPRECATION")
+        fun send(text: String, vararg files: java.io.File): android.content.Intent? {
+            composeRule.runOnIdle {
+                store.applyMutationBatchJson(
+                    """{ "abiVersion": 1, "mutations": [ { "op": "share", "text": "$text", "shared": [${files.joinToString { "\"$it\"" }}] } ] }""",
+                )
+            }
+            return org.robolectric.Shadows.shadowOf(app).nextStartedActivity?.getParcelableExtra(android.content.Intent.EXTRA_INTENT)
+        }
+        fun read(uri: android.net.Uri) = app.contentResolver.openInputStream(uri)!!.use { String(it.readBytes()) }
+
+        val one = send("", made)!!
+        @Suppress("DEPRECATION")
+        val uri = one.getParcelableExtra<android.net.Uri>(android.content.Intent.EXTRA_STREAM)!!
+        assertEquals(android.content.Intent.ACTION_SEND, one.action)
+        assertEquals("content", uri.scheme)
+        assertEquals("A report.csv", uri.lastPathSegment)
+        assertEquals("a,b", read(uri))
+        assertFalse(one.hasExtra(android.content.Intent.EXTRA_TEXT))
+        assertTrue(one.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+
+        val both = send("Look", made, own)!!
+        assertEquals(android.content.Intent.ACTION_SEND_MULTIPLE, both.action)
+        assertEquals("Look", both.getStringExtra(android.content.Intent.EXTRA_TEXT))
+        assertEquals(listOf("a,b", "notes"), (0 until both.clipData!!.itemCount).map { read(both.clipData!!.getItemAt(it).uri) })
+        assertEquals("a file that isn't there", null, send("", java.io.File(app.filesDir, "gone.txt")))
     }
 
     @Test

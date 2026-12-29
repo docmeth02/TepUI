@@ -753,7 +753,7 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
     /// For `scrollIntoView`; absent to scroll as little as it takes.
     public var anchorX: Double?
     public var anchorY: Double?
-    /// For `openURL`, `copyText`, `shareText`, `sceneState`, and `openWindow` (scene ID).
+    /// For `openURL`, `copyText`, `share`, `sceneState`, and `openWindow` (scene ID).
     public var text: String?
     /// Optional extra payload for `openWindow`.
     public var payload: String?
@@ -761,6 +761,8 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
     public var boolValue: Bool?
     /// For `requestFiles`.
     public var files: WireFileRequest?
+    /// For `share`, the paths of the files.
+    public var shared: [String]?
     public var sound: WireSound?
     /// For `dragBegins`; absent for a picture of the view itself.
     public var dragPicture: WireDragPicture?
@@ -799,16 +801,17 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
             self.children = nil
             self.anchorX = anchor.map { Double($0.x) }
             self.anchorY = anchor.map { Double($0.y) }
-        case .openURL(let text), .shareText(let text), .sceneState(let text):
+        case .openURL(let text), .share(let text, _), .sceneState(let text):
             self.op = switch mutation {
             case .openURL: "openURL"
-            case .shareText: "shareText"
+            case .share: "share"
             default: "sceneState"
             }
             self.handle = nil
             self.widget = nil
             self.children = nil
             self.text = text
+            if case .share(_, let files) = mutation, !files.isEmpty { self.shared = files }
         case .copyText(let text, let imageFile):
             self.op = "copyText"
             self.handle = nil
