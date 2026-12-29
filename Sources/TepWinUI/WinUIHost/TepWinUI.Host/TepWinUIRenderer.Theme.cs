@@ -69,8 +69,14 @@ public sealed partial class TepWinUIRenderer
         _ => ElementTheme.Default,
     };
 
-    /// <summary>The theme of the views in a sheet that has its own, <c>.preferredColorScheme</c>, or is in one that has.</summary>
+    /// <summary>
+    /// The theme of the views in a sheet that has its own, <c>.preferredColorScheme</c>, or in a part of the page
+    /// that has, <c>.environment(\.colorScheme)</c>, or in what is inside of these.
+    /// </summary>
     private Dictionary<ulong, ElementTheme> _ownThemes = new();
+
+    /// <summary>The parts of pages that WinUI was told a theme for.</summary>
+    private readonly HashSet<ulong> _themedParts = new();
 
     private ElementTheme OwnThemeOf(ulong handle) => _ownThemes.GetValueOrDefault(handle);
 
@@ -83,6 +89,7 @@ public sealed partial class TepWinUIRenderer
     /// <summary>Views are made before it is known which sheet they are in, so they get its colors here.</summary>
     private void SyncOwnThemes()
     {
+        _themedParts.RemoveWhere(handle => !_store.Nodes.ContainsKey(handle));
         if (_ownThemes.Count == 0 && _store.Nodes.Values.All(n => n.PreferredColorScheme is null)) return;
         var before = _ownThemes;
         _ownThemes = new();
@@ -96,9 +103,21 @@ public sealed partial class TepWinUIRenderer
         {
             if (theme != ElementTheme.Default) _ownThemes[handle] = theme;
             if (!_store.Nodes.TryGetValue(handle, out var node)) return;
-            var inside = ThemeNamed(node.PreferredColorScheme) is var own and not ElementTheme.Default ? own : theme;
+            var asked = ThemeNamed(node.PreferredColorScheme);
+            var inside = asked != ElementTheme.Default ? asked : theme;
             // The first child of a sheet is the view that it is attached to.
-            for (var i = 0; i < node.SafeChildren.Count; i++) Visit(node.SafeChildren[i], i == 0 ? theme : inside);
+            var isSheet = PresentationKinds.Contains(node.Kind);
+            if (!isSheet) SyncPart(handle, asked);
+            if (!isSheet && inside != ElementTheme.Default) _ownThemes[handle] = inside;
+            for (var i = 0; i < node.SafeChildren.Count; i++) Visit(node.SafeChildren[i], i == 0 && isSheet ? theme : inside);
+        }
+
+        // Texts and controls take their colors from WinUI's own theme.
+        void SyncPart(ulong handle, ElementTheme asked)
+        {
+            if (asked != ElementTheme.Default) _themedParts.Add(handle);
+            else if (!_themedParts.Remove(handle)) return;
+            if (_elements.TryGetValue(handle, out var element) && element is FrameworkElement part && part.RequestedTheme != asked) part.RequestedTheme = asked;
         }
     }
 
