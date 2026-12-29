@@ -1761,9 +1761,15 @@ func _estimateIdealTreeSize(
     }
 
     if let w = props.frame?.width, w.isFinite { natural.width = w }
-    else if let minW = props.frame?.minWidth, minW.isFinite { natural.width = max(natural.width, minW) }
+    else {
+        if let ideal = props.frame?.idealWidth, ideal.isFinite { natural.width = ideal }
+        if let minW = props.frame?.minWidth, minW.isFinite { natural.width = max(natural.width, minW) }
+    }
     if let h = props.frame?.height, h.isFinite { natural.height = h }
-    else if let minH = props.frame?.minHeight, minH.isFinite { natural.height = max(natural.height, minH) }
+    else {
+        if let ideal = props.frame?.idealHeight, ideal.isFinite { natural.height = ideal }
+        if let minH = props.frame?.minHeight, minH.isFinite { natural.height = max(natural.height, minH) }
+    }
 
     return LayoutSize(width: natural.width + paddingH, height: natural.height + paddingV)
 }
