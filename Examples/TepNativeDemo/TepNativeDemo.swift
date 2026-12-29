@@ -6064,6 +6064,7 @@ public func tepui_demo_create_winui_short_sections_session() -> UInt64 {
 public struct TepKeptRowsDemoView: View {
     @State private var count = 0
     @State private var stars = 0
+    @State private var tagged: Set<Int> = []
 
     public init() {}
 
@@ -6076,6 +6077,11 @@ public struct TepKeptRowsDemoView: View {
                 Group { Button("Pushed") {}.buttonStyle(.bordered) }
                     .contextMenu { Button("More") {} }
                 Button("Stars: \(stars)") { stars += 1 }
+            }
+            List(selection: $tagged) {
+                Text("Tagged with a menu").tag(1).contextMenu { Button("More") {} }
+                Text("And with actions").tag(2).contextMenu { Button("More") {} }.swipeActions { Button("Pin") {} }
+                Text("Tagged alone").tag(3)
             }
             Form {
                 Button("In a form") {}

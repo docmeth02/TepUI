@@ -153,7 +153,7 @@ public sealed partial class TepWinUIRenderer
         {
             if (_elements.TryGetValue(childId, out var childEl))
             {
-                childElements.Add(AsListRow(childId, childEl));
+                childElements.Add(AsListRow(childId, childEl, parentNode));
             }
         }
 
