@@ -3389,7 +3389,7 @@ struct GTK4LiveBackendTests {
                             HStack(spacing: 0) {
                                 ForEach(["a", "b"], id: \.self) { column in
                                     GeometryReader { _ in
-                                        VStack(spacing: 0) { List { Text("row \(column)") } }
+                                        VStack(spacing: 0) { List { Text("row \(column)"); Text("\(column) is much too long for a column of only two hundred points").lineLimit(1) } }
                                     }
                                     .frame(width: 200)
                                 }
@@ -3419,6 +3419,8 @@ struct GTK4LiveBackendTests {
             }
             let path = label("path", in: reconciler.rootNode).map(backend.livePlace)
             #expect((path?.minY ?? 0) > 460)
+            let long = label("a is much too long for a column of only two hundred points", in: reconciler.rootNode).map(backend.livePlace)
+            #expect((long?.width ?? 0) > 100 && (long?.maxX ?? 0) <= 200, "\(String(describing: long))")
             for (text, start) in [("row a", 0.0), ("row b", 200)] {
                 let row = label(text, in: reconciler.rootNode).map(backend.livePlace)
                 #expect((row?.height ?? 0) > 5)

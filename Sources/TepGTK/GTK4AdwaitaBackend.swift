@@ -4976,7 +4976,15 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
     }
 
+    /// Whether what is in this view has only so much width, also where it can be scrolled sideways.
+    private func hasOwnWidth(_ view: WidgetDescriptor?) -> Bool {
+        guard let view else { return false }
+        if let width = view.properties.frame?.width ?? view.properties.frame?.maxWidth, width.isFinite { return true }
+        return [.list, .table, .form].contains(view.kind)
+    }
+
     private func isInsideHorizontalScroll(_ handle: WidgetHandle) -> Bool {
+        if hasOwnWidth(liveWidgets[handle]) { return false }
         var current = parentMap[handle]
         var hops = 0
         while let ancestor = current, hops < 16 {
@@ -4984,6 +4992,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             if let desc = liveWidgets[ancestor], desc.kind == .scrollView {
                 return desc.properties.scrollAxes?.contains(.horizontal) == true
             }
+            if hasOwnWidth(liveWidgets[ancestor]) { return false }
             current = parentMap[ancestor]
         }
         return false
@@ -4997,7 +5006,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     private func refreshHorizontalScrollLabelsRecursively(under handle: WidgetHandle, depth: Int = 0) {
-        guard depth < 16 else { return }
+        guard depth < 16, !hasOwnWidth(liveWidgets[handle]) else { return }
         if let desc = liveWidgets[handle], desc.kind == .text,
            desc.properties.lineLimit == 1,
            let ptr = nativePointers[handle] {
