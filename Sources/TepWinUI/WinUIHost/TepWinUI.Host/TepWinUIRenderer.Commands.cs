@@ -1,5 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using System.Runtime.CompilerServices;
 using TepWinUI.Core;
 
 namespace TepWinUI.Host;
@@ -445,17 +447,42 @@ public sealed partial class TepWinUIRenderer
     private Grid CreateContextHost(ulong handle)
     {
         var host = new Grid();
+        _contextHosts.AddOrUpdate(host, handle);
         host.ContextRequested += (_, e) =>
         {
             if (e.Handled || !_store.Nodes.TryGetValue(handle, out var node) || !node.FillsWhenOpened) return;
-            _events.SendBoolChanged(handle, true); // the items are there when this returns
             // WinUI looked for the menu before this, so the first time it doesn't show it itself.
-            if (host.ContextFlyout is not { } menu) return;
-            if (e.TryGetPosition(host, out var at)) menu.ShowAt(host, new() { Position = at });
-            else menu.ShowAt(host);
-            e.Handled = true;
+            e.Handled = OpenContextMenu(host, handle, e.TryGetPosition(host, out var at) ? at : null);
         };
         return host;
+    }
+
+    private readonly ConditionalWeakTable<FrameworkElement, object> _contextHosts = new();
+
+    private bool OpenContextMenu(FrameworkElement host, ulong handle, Windows.Foundation.Point? at)
+    {
+        // The items are there when this returns.
+        if (_store.Nodes.TryGetValue(handle, out var node) && node.FillsWhenOpened) _events.SendBoolChanged(handle, true);
+        if (host.ContextFlyout is not { } menu) return false;
+        if (at is { } position) menu.ShowAt(host, new() { Position = position });
+        else menu.ShowAt(host);
+        return true;
+    }
+
+    /// <summary>
+    /// Text that can be selected has a menu of its own, which is only of use for what is selected in it.
+    /// Else that of the view around it opens.
+    /// </summary>
+    private void OfferMenuAround(FrameworkElement text, Func<string> selected, ContextMenuEventArgs e)
+    {
+        if (e.Handled || selected().Length > 0) return;
+        for (DependencyObject? around = text; around is not null; around = VisualTreeHelper.GetParent(around))
+        {
+            if (around is not FrameworkElement host || !_contextHosts.TryGetValue(host, out var handle)) continue;
+            var at = text.TransformToVisual(host).TransformPoint(new(e.CursorLeft, e.CursorTop));
+            e.Handled = OpenContextMenu(host, (ulong)handle, at);
+            return;
+        }
     }
 
     private static void SetMenuFlyout(FrameworkElement owner, bool isMenu, Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase? flyout)

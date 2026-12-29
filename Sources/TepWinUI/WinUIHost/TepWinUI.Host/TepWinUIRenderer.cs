@@ -1200,7 +1200,17 @@ public sealed partial class TepWinUIRenderer
         switch (node.Kind)
         {
             case "text":
-                return node.HasPicturesInText ? new RichTextBlock() : new TextBlock();
+            {
+                if (node.HasPicturesInText)
+                {
+                    var pictured = new RichTextBlock();
+                    pictured.ContextMenuOpening += (_, e) => OfferMenuAround(pictured, () => pictured.SelectedText, e);
+                    return pictured;
+                }
+                var words = new TextBlock();
+                words.ContextMenuOpening += (_, e) => OfferMenuAround(words, () => words.SelectedText, e);
+                return words;
+            }
 
             case "button":
             case "navigationLink":
