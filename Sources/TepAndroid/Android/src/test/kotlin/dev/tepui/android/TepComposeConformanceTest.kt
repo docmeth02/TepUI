@@ -2692,6 +2692,34 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun rowsAndAFormShareTheHeightOfAStack() {
+        fun row(handle: Int) = arrayOf(
+            """{ "op": "create", "handle": $handle, "widget": { "kind": "hStack", "accessibilityIdentifier": "row $handle" } }""",
+            """{ "op": "create", "handle": ${handle + 1}, "widget": { "kind": "zStack", "fillMaxWidth": true, "fillMaxHeight": true } }""",
+            """{ "op": "create", "handle": ${handle + 2}, "widget": { "kind": "text", "text": "in $handle" } }""",
+            """{ "op": "setChildren", "handle": ${handle + 1}, "children": [${handle + 2}] }""",
+            """{ "op": "setChildren", "handle": $handle, "children": [${handle + 1}] }""",
+        )
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "width": 200, "height": 300, "spacing": 0 } }""",
+            *row(10), *row(20), *row(30), *row(40),
+            """{ "op": "create", "handle": 4, "widget": { "kind": "vStack", "width": 200, "height": 200, "spacing": 0 } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "vStack" } }""",
+            """{ "op": "setChildren", "handle": 4, "children": [30, 40] }""",
+            """{ "op": "setChildren", "handle": 5, "children": [1, 4] }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "form", "accessibilityIdentifier": "form" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "color", "width": 50, "height": 1000 } }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [10, 20, 2] }""",
+            """{ "op": "setRoot", "handle": 5 }""",
+        )
+        val heights = listOf("row 10", "row 20", "form", "row 30", "row 40").map { tag ->
+            composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot().let { it.bottom.value - it.top.value }
+        }
+        assertTrue("$heights", heights.all { it in 99f..101f })
+    }
+
+    @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun aStackThatIsTooLowCutsNothing() {
         val long = "Many lines that give way first, since a text of several lines can do with fewer of them and still be read"

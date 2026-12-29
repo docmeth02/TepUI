@@ -1428,6 +1428,13 @@ def screens_of_the_second_half():
     wide, small = bounds(find("wide")), bounds(find("small"))
     check("a flexible button takes the width", wide[0] + wide[2] > small[0] + small[2] + 200, (wide, small))
 
+    show("framedControls", "framed controls")
+    own, framed = bounds(find("own"))[0], bounds(find("framed"))[0]
+    check("a button in a large frame is in the middle of it", framed > own + 100, (own, framed))
+    rows = [bounds(find(text)) for text in ("framed", "menu", "link")]
+    middles = [(top + bottom) // 2 for _, top, _, bottom in rows]
+    check("rows that fill the height share it", abs((middles[2] - middles[0]) - 4 * (middles[1] - middles[0])) < 40, middles)
+
     show("dialogOptions", "Rename it")
     message, field, button = bounds(find("Give it a name")), bounds(control("EditText")), bounds(find("Do it"))
     check("an alert's field is between its message and its buttons", message[3] <= field[1] and field[3] <= button[1], (message, field, button))

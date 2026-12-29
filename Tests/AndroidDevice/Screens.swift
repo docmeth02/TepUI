@@ -102,6 +102,7 @@ struct Screens: View {
         case "positions": PositionsScreen()
         case "links": LinksScreen()
         case "smallControls": SmallControlsScreen()
+        case "framedControls": FramedControlsScreen()
         case "dialogOptions": DialogOptionsScreen()
         case "barsAndTabs": BarsAndTabsScreen()
         case "ratios": RatiosScreen()
@@ -1502,6 +1503,48 @@ private struct SmallControlsScreen: View {
             }
         }
         .padding()
+    }
+}
+
+/// Controls in frames that are larger than they are.
+private struct FramedControlsScreen: View {
+    @State private var number = 1
+    @State private var isOn = true
+    @State private var words = "words"
+
+    private func large(_ view: some View, _ color: Color) -> some View {
+        view.frame(maxWidth: .infinity, maxHeight: .infinity).background(color.opacity(0.25))
+    }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Text("framed controls")
+            HStack { Button("own") {}.buttonStyle(.borderedProminent); Spacer() }
+            HStack(spacing: 4) {
+                large(Button("framed") {}.buttonStyle(.borderedProminent), .red)
+                large(Button("plain") {}, .blue)
+            }
+            HStack(spacing: 4) {
+                large(Toggle("on", isOn: $isOn), .green)
+                large(Menu("menu") { Button("one") {} }, .yellow)
+            }
+            HStack(spacing: 4) {
+                large(Picker("number", selection: $number) { Text("1").tag(1); Text("2").tag(2) }, .red)
+                large(Picker("part", selection: $number) { Text("a").tag(1); Text("b").tag(2) }.labelsHidden().pickerStyle(.segmented), .blue)
+            }
+            HStack(spacing: 4) {
+                large(Stepper("step", value: $number).labelsHidden(), .green)
+                large(Slider(value: .constant(0.5)), .yellow)
+            }
+            HStack(spacing: 4) {
+                large(TextField("field", text: $words), .red)
+                large(Link("link", destination: URL(string: "https://example.com")!), .blue)
+            }
+            HStack(spacing: 4) {
+                large(ProgressView(), .green)
+                large(ProgressView(value: 0.5), .yellow)
+            }
+        }
     }
 }
 
