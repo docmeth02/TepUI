@@ -1437,7 +1437,7 @@ def screens_of_the_second_half():
 
     show("sharing", "sharing")
     tap("Share the report")
-    expect("an item of the app's own is shared as a file with its name", "Shared report.csv", seconds=20)
+    check("an item of the app's own is shared as a file with its name", find("Shared report.csv", seconds=20) is not None)
     check("which the list of apps may read", "Permission Denial" not in adb("logcat", "-d", check=False))
     shell("input keyevent BACK")
 

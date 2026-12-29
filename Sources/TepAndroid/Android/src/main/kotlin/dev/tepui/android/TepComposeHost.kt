@@ -1584,7 +1584,7 @@ internal fun TepRenderNode(
                 specs = node.gridColumnSpecs,
                 fallbackCount = node.gridColumnCount,
                 availableWidthDp = maxWidth.value,
-                spacingDp = node.spacingDp,
+                spacingDp = node.gridHorizontalSpacingDp ?: node.spacingDp,
             )
             val rows = tepGridLines(node.children, cols, store)
             Column(
@@ -1599,7 +1599,7 @@ internal fun TepRenderNode(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(
-                            node.spacingDp.dp,
+                            (node.gridHorizontalSpacingDp ?: node.spacingDp).dp,
                             // What columns of a fixed width leave is around them.
                             when (node.horizontalAlignment) {
                                 "leading" -> Alignment.Start

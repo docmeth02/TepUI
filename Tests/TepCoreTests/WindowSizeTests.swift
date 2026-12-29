@@ -106,7 +106,7 @@ struct WindowSizeTests {
     @Test("In a grid, only a view that reads its size is evaluated when the columns get another width")
     func grid() {
         let counts = Counts()
-        let (backend, reconciler) = mounted(LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+        let (backend, reconciler) = mounted(LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())]) {
             Plain(name: "plain", counts: counts) { VStack { ForEach(0..<20) { _ in HStack { Text("still") } } } }
             Reader(counts: counts)
         })
@@ -129,7 +129,7 @@ struct WindowSizeTests {
     func sectionInGrid() {
         let counts = Counts(), header = Counts()
         let (backend, reconciler) = mounted(VStack {
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())]) {
                 Section { Reader(counts: counts) } header: { Reader(counts: header) }
             }
         })

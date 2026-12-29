@@ -949,12 +949,28 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
         return stroke(content, style: style)
     }
 
+    /// The background is a rectangle, which one widget can't draw behind the shape too.
+    @inline(never)
+    private func showBeforeBackground(on node: ViewNode, reconciler: Reconciler, environment: EnvironmentValues, modifiers: ModifierContext) {
+        let (box, rest) = modifiers.splitForBox()
+        var props = WidgetProperties()
+        box.applying(to: &props, environment: environment)
+        _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .group, properties: props))
+        let id = node.identity.appending(.slot(0))
+        reconciler.attachChildren([reconciler.reconcile(
+            view: self, existing: node.childrenByIdentity[id], identity: id, environment: environment, modifiers: rest, parent: node
+        )], to: node)
+    }
+
     func _reconcile(
         into node: ViewNode,
         reconciler: Reconciler,
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if modifiers.backgroundColor != nil, shape.shapeKind != "rectangle" {
+            return showBeforeBackground(on: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
+        }
         var modifiers = modifiers
         if viewStyle == nil, paint == nil, gradientStops == nil, fillColor.opacity == 0 { modifiers.letTouchesThrough() }
         if let painting = viewStyle?.painting {

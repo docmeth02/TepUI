@@ -150,7 +150,7 @@ struct GTK4LiveBackendTests {
         var tintedProps = WidgetProperties()
         tintedProps.tintColor = .orange
         let tintCSS = GTK4StyleRenderer.cssRules(for: tintedProps, handle: WidgetHandle(rawValue: 102))
-        #expect(tintCSS.contains("--accent-bg-color: rgba("))
+        #expect(tintCSS.contains(".suggested-action { background-color: rgba("))
         #expect(tintCSS.contains(".tepui-w-102:checked"))
         #expect(tintCSS.contains(".tepui-w-102 switch:checked"))
         #expect(tintCSS.contains("background-color: rgba("))

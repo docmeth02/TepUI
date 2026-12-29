@@ -1481,6 +1481,41 @@ static inline int tepui_stack_part(GtkWidget *child, GtkOrientation axis) {
     return gtk_widget_compute_expand(child, axis) ? 2 : 0;
 }
 
+static inline int tepui_priority_of(GtkWidget *child) {
+    return GPOINTER_TO_INT(g_object_get_data(G_OBJECT(child), "tepui-priority"));
+}
+
+/// Gives `spare` to the views of the greatest priority first: up to what they want, or all of it if they fill their
+/// room. The others keep their least length until it is their turn.
+static inline void tepui_stack_share_by_priority(GtkRequestedSize *sizes, int n, int spare, GtkOrientation axis) {
+    GtkRequestedSize *turn = g_new0(GtkRequestedSize, n + 1);
+    int above = G_MAXINT;
+    while (n > 0) {
+        int now = G_MININT, filling = 0;
+        for (int i = 0; i < n; i++) {
+            int its = tepui_priority_of(GTK_WIDGET(sizes[i].data));
+            if (its < above) now = MAX(now, its);
+        }
+        if (now == G_MININT) break;
+        for (int i = 0; i < n; i++) {
+            turn[i] = sizes[i];
+            if (tepui_priority_of(GTK_WIDGET(sizes[i].data)) != now) turn[i].natural_size = turn[i].minimum_size;
+            else if (gtk_widget_compute_expand(GTK_WIDGET(sizes[i].data), axis)) filling++;
+        }
+        spare = gtk_distribute_natural_allocation(spare, (guint)n, turn);
+        for (int i = 0; i < n; i++) {
+            sizes[i].minimum_size = turn[i].minimum_size;
+            GtkWidget *child = GTK_WIDGET(sizes[i].data);
+            if (tepui_priority_of(child) != now || !gtk_widget_compute_expand(child, axis)) continue;
+            int share = spare / filling--;
+            sizes[i].minimum_size += share;
+            spare -= share;
+        }
+        above = now;
+    }
+    g_free(turn);
+}
+
 /// The lengths of the visible children in `room`, or the ones they want if it is negative. To be freed.
 static inline GtkRequestedSize *tepui_stack_lengths(GtkWidget *w, int across, int room, int *count, int *least, int *wanted) {
     GtkOrientation axis = tepui_stack_axis(w);
@@ -1502,7 +1537,9 @@ static inline GtkRequestedSize *tepui_stack_lengths(GtkWidget *w, int across, in
         i++;
     }
     int spare = room < 0 ? *wanted - *least : MAX(room - *least, 0);
-    if (shares && room >= 0) {
+    if (room >= 0 && g_object_get_data(G_OBJECT(w), "tepui-stack-priorities")) {
+        tepui_stack_share_by_priority(sizes, n, spare, axis);
+    } else if (shares && room >= 0) {
         // First what keeps its size, then from the least flexible on: each is offered an equal part of what is left.
         GtkRequestedSize *kept = g_new0(GtkRequestedSize, n + 1);
         int left = 0, parts[4] = { 0, 0, 0, 0 };
@@ -1659,7 +1696,8 @@ static inline void tepui_stack_allocate(GtkWidget *w, int width, int height, int
 /// Gives the box the layout that its spacing and children need.
 static inline void tepui_stack_update_layout(GtkWidget *box) {
     int spacing = tepui_stack_spacing(box);
-    gboolean own = spacing < 0 || g_object_get_data(G_OBJECT(box), "tepui-stack-shares") || g_object_get_data(G_OBJECT(box), "tepui-section");
+    gboolean own = spacing < 0 || g_object_get_data(G_OBJECT(box), "tepui-stack-shares") || g_object_get_data(G_OBJECT(box), "tepui-section")
+        || g_object_get_data(G_OBJECT(box), "tepui-stack-priorities");
     gboolean had = tepui_stack_has_own_layout(box);
     if (own && !had) {
         g_object_set_data(G_OBJECT(box), "tepui-stack-axis", GINT_TO_POINTER(gtk_orientable_get_orientation(GTK_ORIENTABLE(box))));
@@ -1696,6 +1734,17 @@ static inline void tepui_stack_set_shares(GtkWidget *box, gboolean shares) {
     if (!shares && !g_object_get_data(G_OBJECT(box), "tepui-stack-shares")) return;
     g_object_set_data(G_OBJECT(box), "tepui-stack-shares", GINT_TO_POINTER(shares ? 1 : 0));
     tepui_stack_update_layout(box);
+}
+
+/// Whether views in the box have a `.layoutPriority`.
+static inline void tepui_stack_set_priorities(GtkWidget *box, gboolean has_some) {
+    if (!has_some && !g_object_get_data(G_OBJECT(box), "tepui-stack-priorities")) return;
+    g_object_set_data(G_OBJECT(box), "tepui-stack-priorities", GINT_TO_POINTER(has_some));
+    tepui_stack_update_layout(box);
+}
+
+static inline void tepui_widget_set_priority(GtkWidget *w, double priority) {
+    g_object_set_data(G_OBJECT(w), "tepui-priority", GINT_TO_POINTER((int)CLAMP(priority * 1000, -1e9, 1e9)));
 }
 
 static inline void tepui_widget_mark_spacer(GtkWidget *w) {
@@ -10549,8 +10598,39 @@ static inline gboolean tepui_overlay_place_shifted(GtkOverlay *overlay, GtkWidge
     return TRUE;
 }
 
+/// Draws the views up to `last`. One with a blend mode is mixed with those below it.
+static inline void tepui_stack_overlay_draw(GtkWidget *w, GtkWidget *last, GtkSnapshot *snapshot) {
+    GtkWidget *mixed = last;
+    while (mixed && !g_object_get_data(G_OBJECT(mixed), "tepui-blend")) mixed = gtk_widget_get_prev_sibling(mixed);
+    if (mixed) {
+        gtk_snapshot_push_blend(snapshot, (GskBlendMode)GPOINTER_TO_INT(g_object_get_data(G_OBJECT(mixed), "tepui-blend")));
+        tepui_stack_overlay_draw(w, gtk_widget_get_prev_sibling(mixed), snapshot);
+        gtk_snapshot_pop(snapshot);
+        gtk_widget_snapshot_child(w, mixed, snapshot);
+        gtk_snapshot_pop(snapshot);
+    }
+    if (mixed == last) return;
+    for (GtkWidget *child = mixed ? gtk_widget_get_next_sibling(mixed) : gtk_widget_get_first_child(w); child; child = gtk_widget_get_next_sibling(child)) {
+        gtk_widget_snapshot_child(w, child, snapshot);
+        if (child == last) return;
+    }
+}
+
+static inline void tepui_stack_overlay_snapshot(GtkWidget *w, GtkSnapshot *snapshot) {
+    tepui_stack_overlay_draw(w, gtk_widget_get_last_child(w), snapshot);
+}
+
+/// 0 is to be drawn as it is.
+static inline void tepui_widget_set_blend(GtkWidget *w, int mode) {
+    if (GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "tepui-blend")) == mode) return;
+    g_object_set_data(G_OBJECT(w), "tepui-blend", GINT_TO_POINTER(mode));
+    GtkWidget *parent = gtk_widget_get_parent(w);
+    if (parent) gtk_widget_queue_draw(parent);
+}
+
 static inline GtkWidget *tepui_stack_overlay_new(void) {
     GtkWidget *overlay = GTK_WIDGET(g_object_new(tepui_stack_type(GTK_TYPE_OVERLAY, "TepuiStackOverlay"), NULL));
+    GTK_WIDGET_GET_CLASS(overlay)->snapshot = tepui_stack_overlay_snapshot;
     g_signal_connect(overlay, "get-child-position", G_CALLBACK(tepui_overlay_place_shifted), NULL);
     return overlay;
 }
