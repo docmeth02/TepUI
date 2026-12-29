@@ -253,6 +253,10 @@ public sealed record TepWinUIWidgetNode(
     double? OffsetY = null,
     double? ShiftX = null,
     double? ShiftY = null,
+    /// "vertical" or "horizontal": a removed view on its way out, which takes no room in its stack any more.
+    string? Collapses = null,
+    /// <summary>The nine parts of a matrix the view is drawn through, row by row.</summary>
+    IReadOnlyList<double>? Projection = null,
     string? WebHTML = null,
     string? WebBaseURL = null,
     bool WebJavaScriptEnabled = true,
@@ -712,6 +716,8 @@ public sealed class TepWinUIStore
             OffsetY: GetDouble(el, "offsetY"),
             ShiftX: GetDouble(el, "shiftX"),
             ShiftY: GetDouble(el, "shiftY"),
+            Collapses: GetString(el, "collapses"),
+            Projection: GetList(el, "projection", v => v.ValueKind == JsonValueKind.Number ? v.GetDouble() : (double?)null),
             WebHTML: GetString(el, "webHTML"),
             WebBaseURL: GetString(el, "webBaseURL"),
             WebJavaScriptEnabled: GetBool(el, "webJavaScriptEnabled") ?? true,

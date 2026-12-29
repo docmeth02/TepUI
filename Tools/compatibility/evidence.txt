@@ -142,14 +142,14 @@ winui works paths: stateflow.focused-binding: the upper count should change
 gap all until a view has had the focus, the value of the last one built is there; Apple's is nil
 [@Namespace]
 gtk shown gestures.namespace-timeline
-winui shown gestures: Hero Badge
+winui works passages: motion.measured: a view of the same geometry should start where the other one was
 android works device: matchedGeometryEffect moves from the old view
 shared works @Namespace persists ID
 [PreferenceKey]
 gtk works test: The app hears what a real mouse and keyboard do
 shared works PreferenceKey bubbles upward
 shared works A preference changed by a descendant's own state
-winui shown stateflow: Scene: draft | Pref: ready
+winui works arrangements: layout.measured: a preference should carry the widest text's
 android works device: preferences reach the container
 [.task]
 shared works .task launches async work, restarts on id change
@@ -227,7 +227,8 @@ gap winui pinned headers and footers scroll away (strata-9r6d.35)
 [LazyHStack]
 shared works What a view or modifier says reaches the host
 gtk works test: Matrix: stacks, grids and layouts put their views
-winui shown containers: Chip 0
+winui works arrangements: layout.measured: a LazyHStack should lay its views in a row
+gap winui builds all of its views at once (strata-3fpd)
 android works device: a lazy row builds what is near
 [GeometryReader]
 shared works GeometryReader reports the size it was laid out at
@@ -244,7 +245,7 @@ android works device: an app's layout knows the sizes of several views in one
 [AnyLayout]
 gtk works test: Matrix: stacks, grids and layouts put their views
 shared works Custom Layout executes sizeThatFits
-winui shown containers: Layout A
+winui works arrangements: layout.measured: an AnyLayout should turn its row into a column
 android works device: AnyLayout changes from a row to a column
 [ViewThatFits]
 shared works ViewThatFits selects first candidate
@@ -255,7 +256,7 @@ winui works fitsheight: layout.fits-height: a view that fits nowhere
 [CGAffineTransform]
 shared works Rotation, scale and transforms keep their anchor
 gtk shown containers.layout-and-splits
-winui shown containers: Transform tx: 12
+winui works arrangements: layout.measured: transformEffect should lean a view
 android works device: transformEffect moves
 gtk works test: A sheared view leans
 [.frame]
@@ -287,7 +288,7 @@ gtk works test: Views of a fixed ratio fit what a stack
 [.layoutPriority]
 shared works What a view or modifier says reaches the host
 gtk works test: Matrix: room goes to a priority
-winui shown drawing: Priority High
+winui works arrangements: layout.measured: the text of higher priority should stay whole
 android shown test: drawingAndEffectsConformanceLiveRendering
 android works test: aViewOfHigherPriorityLeavesTheOthersOfItsRowTheirLeastWidth
 [.ignoresSafeArea]
@@ -296,12 +297,10 @@ shared works What a view or modifier says reaches the host
 android works device: ignoresSafeArea reaches the edge of the screen
 winui works windowtoolbar: toolbar.window: the cover should reach the window's top edge
 [.containerRelativeFrame]
-gap gtk measures the window, not the nearest scroll view (strata-da2h)
 shared works containerRelativeFrame computes real
-gtk shown drawing.layout-modifiers
-winui shown drawing: Relative Box
+gtk works test: Matrix: room goes to a priority
+winui works arrangements: layout.measured: two of a container's width of 210 should be 100 wide each
 android works device: containerRelativeFrame divides the container
-gap all in a scroll view or a column of a split view it takes the size of the window (strata-da2h)
 
 [List]
 winui works movingrows: lists.selection
@@ -368,6 +367,7 @@ gtk works test: The app hears what a real mouse and keyboard do
 shared works OutlineGroup, MultiDatePicker, RenameButton
 android works device: an outline starts closed
 android works device: an outline opens
+winui works arrangements: layout.measured: an open branch should show its views below it
 [Table]
 gtk works test: Every other row of a list and of a table has a tint
 android works device: every other row of a table has a tint
@@ -386,7 +386,7 @@ android works device: the parts of a split fill it
 android works test: partsOfASplitFillItAndTheirLineIsDragged
 shared works What a view or modifier says reaches the host
 gtk works test: Matrix: room goes to a priority
-winui shown containers: Left Split
+winui works arrangements: layout.measured: splits should share their room
 [EditButton / .onDelete / .onMove]
 shared works Rows say whether they can be deleted, moved and selected
 winui works movingrows: lists.move
@@ -645,7 +645,7 @@ android works device: a linear progress view is wide
 shared works PasteButton, TepClipboard, Gauge
 gtk works test: Live GTK4 deep controls: GtkDropDown
 android shown device: progress and gauges are shown
-winui shown controls: controls.gauge: a gauge should fill
+winui works arrangements: layout.measured: a gauge should follow its value
 android works device: a gauge leaves room for the labels of its ends
 [Link]
 shared works A link goes through the environment's openURL
@@ -682,7 +682,7 @@ android works test: aLargeImageIsDecodedOffTheMainThreadAndKeepsItsPlace
 android works device: a picture is loaded from its address
 gtk works test: Matrix: a picture from an address
 shared works AsyncImage transitions from placeholder
-winui shown scenes: Async Placeholder
+winui works arrangements: layout.measured: an AsyncImage should show its picture
 [Color]
 shared works What a view or modifier says reaches the host
 winui works theme: theme.named-colors: .blue text
@@ -747,7 +747,7 @@ android works device: a pie slice is the right one
 [TimelineView]
 gtk works test: The app hears what a real mouse and keyboard do
 shared works TimelineView schedules live periodic ticks
-winui shown gestures: Timeline Ready
+winui works passages: motion.measured: a timeline of 4 a second should go on
 android works device: a timeline goes on
 [withAnimation / .animation]
 shared works withAnimation moves, turns, scales, fades, colors and resizes
@@ -764,10 +764,9 @@ winui works motion: motion.with-animation: the footer should slide
 shared works An app's own transition shows its phases, coming in and leaving
 gtk works test: A view comes and goes with its transition
 gtk works test: A transition and a geometry effect of an app's own move their views
-winui shown motion: motion.transition: toggling again
+winui works passages: motion.measured: an asymmetric transition should come from the bottom
 android works device: a transition moves the view in
 android works device: a transition ends in place
-gap winui moves and offsets only fade (strata-8st)
 android works device: a removed view is gone in the end
 android works device: an app's own transition moves the view in
 [PhaseAnimator / KeyframeAnimator]
@@ -775,12 +774,12 @@ gtk works test: The app hears what a real mouse and keyboard do
 shared works Keyframe tracks move on their own times
 android works device: keyframes move
 shared works withAnimation completion, Spring, PhaseAnimator
-winui shown scenes: Keyframe 100%
+winui works passages: motion.measured: keyframes should go 120 to the right
 android shown test: scenesAndMediaConformanceLiveRendering
 [.matchedGeometryEffect]
 gap gtk the view that comes does not start at the place of the one that goes (strata-tnug)
 gtk shown gestures.namespace-timeline
-winui shown gestures: Hero Badge
+winui works passages: motion.measured: a view of the same geometry should start where the other one was
 android shown test: gesturesAndLifecycleConformanceLiveInteraction
 android works device: matchedGeometryEffect moves from the old view
 shared works @Namespace persists ID
@@ -832,6 +831,7 @@ android works device: clipShape cuts to an app's own shape
 shared works What a view or modifier says reaches the host
 gtk works test: Matrix: colors, shadows, effects and moves
 android works device: a border lies at the edge
+winui works arrangements: layout.measured: a border should be 4 wide at each edge
 [.shadow]
 shared works What a view or modifier says reaches the host
 gtk works test: Matrix: colors, shadows, effects and moves
@@ -880,6 +880,7 @@ android works device: pages of a TabView can be swiped
 gtk works test: The app hears what a real mouse and keyboard do
 shared works ViewModifier, Color.opacity, Font.weight
 android works device: a ViewModifier has state
+winui works arrangements: layout.measured: a ViewModifier's body should be around its content
 [Material (.ultraThinMaterial, etc.)]
 android works device: a material dims what is behind it
 shared works What a view or modifier says reaches the host
@@ -1008,6 +1009,7 @@ android works test: aNativeViewGetsItsDataAndAnswers
 shared works What a view or modifier says reaches the host
 gtk works test: Matrix: stacks, grids and layouts put their views
 android works device: a lazy grid fills its rows first
+winui works arrangements: layout.measured: a LazyHGrid should fill its rows first
 [.fixedSize]
 shared works What a view or modifier says reaches the host
 android works device: fixedSize text keeps its width, in the middle

@@ -101,10 +101,14 @@ extension GTK4LiveBackendTests {
             }
             .frame(width: 280)
             HSplitView { red.accessibilityIdentifier("left"); blue.accessibilityIdentifier("right") }.frame(width: 300, height: 40)
+            ScrollView(.horizontal) {
+                red.frame(height: 10).containerRelativeFrame(.horizontal, count: 3, spacing: 0).accessibilityIdentifier("third")
+            }
             GroupBox("Title") { red.frame(width: 50, height: 10).accessibilityIdentifier("inside") }.accessibilityIdentifier("box")
         }) { shown in
             let place = shown.place
             #expect(place("prior").width > place("first").width + 100, "\(place("prior")) \(place("first"))")
+            #expect(place("third").width == 100, "\(place("third"))")
             #expect(place("left").maxX <= place("right").minX && place("right").maxX == 300 && place("left").width > 50)
             #expect(place("box").insetBy(dx: 2, dy: 2).contains(place("inside")) && place("inside").minY > place("box").minY + 15)
         }

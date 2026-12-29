@@ -174,6 +174,12 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_windowtoolbar_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_arrangements_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_passages_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_files_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_clipboard_session();
@@ -316,6 +322,8 @@ public static class Scenarios
         ["pointer"] = new Scenario("pointer", tepui_demo_create_winui_pointer_session, CheckPointerAsync),
         ["pinch"] = new Scenario("pinch", tepui_demo_create_winui_pinch_session, CheckPinchAsync),
         ["presses"] = new Scenario("presses", tepui_demo_create_winui_presses_session, CheckPressesAsync),
+        ["arrangements"] = new Scenario("arrangements", tepui_demo_create_winui_arrangements_session, CheckArrangementsAsync),
+        ["passages"] = new Scenario("passages", tepui_demo_create_winui_passages_session, CheckPassagesAsync),
         ["drawing"] = new Scenario("drawing", tepui_demo_create_winui_drawing_session, CheckDrawingAsync),
         ["viewpictures"] = new Scenario("viewpictures", tepui_demo_create_winui_view_pictures_session, CheckViewPicturesAsync),
         ["realpresses"] = new Scenario("realpresses", tepui_demo_create_winui_real_presses_session, CheckRealPressesAsync),
@@ -2187,7 +2195,10 @@ public static class Scenarios
         // motion.transition: an unanimated change has no transition; removing the details under
         // withAnimation keeps it drawing (hide animation) while it scales out.
         await ctx.InvokeButtonAsync("Details");
-        await Task.Delay(100);
+        await Task.Delay(400);
+        ctx.Expect(ctx.TextBlockWith("Details panel") is { } leaving && ctx.BoundsOf(leaving) is { Width: var narrower } && narrower > 1 && narrower < leaving.ActualWidth * 0.95,
+            "motion.transition: on its way out the details should still show, smaller");
+        await Task.Delay(1000);
         ctx.Expect(ctx.TextBlockWith("Details panel") is null, "motion.transition: toggling again should remove the details");
         await Task.Delay(1500);
 
@@ -3521,6 +3532,182 @@ public static class Scenarios
         await ctx.InvokeButtonAsync("Drop pages");
         await Task.Delay(300);
         Is(Pages(), "Pages: 4 / On both sides", "Pages: 4, On both sides");
+    }
+
+    private static FrameworkElement? Identified(HarnessContext ctx, string id) =>
+        ctx.Find<FrameworkElement>(e => Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(e) == id);
+
+    /// <summary>Where a view is drawn in the window, with its transforms. Empty if it isn't there.</summary>
+    private static Windows.Foundation.Rect DrawnAt(HarnessContext ctx, string id) =>
+        Identified(ctx, id) is { } view ? view.TransformToVisual(null).TransformBounds(new(0, 0, view.ActualWidth, view.ActualHeight)) : Windows.Foundation.Rect.Empty;
+
+    /// <summary>TepArrangementsDemoView: each feature is measured by the places of its views.</summary>
+    private static async Task CheckArrangementsAsync(HarnessContext ctx)
+    {
+        await Task.Delay(500);
+        await ctx.CaptureAsync("start");
+        Windows.Foundation.Rect At(string id) => DrawnAt(ctx, id);
+        bool Near(double a, double b, double by = 1) => Math.Abs(a - b) <= by;
+        string Text(Windows.Foundation.Rect r) => r.IsEmpty ? "nothing" : $"{r.Left:F0},{r.Top:F0} {r.Width:F0}x{r.Height:F0}";
+
+        var cells = Enumerable.Range(0, 5).Select(i => At($"cell {i}")).ToList();
+        ctx.Expect(cells.All(c => !c.IsEmpty) && Near(cells[0].Left, cells[1].Left) && Near(cells[1].Top, cells[0].Top + 24) && Near(cells[0].Height, 20) && Near(cells[1].Height, 30)
+            && Near(cells[2].Left, cells[0].Left + 46) && Near(cells[2].Top, cells[0].Top) && Near(cells[4].Left, cells[0].Left + 92),
+            $"layout.measured: a LazyHGrid should fill its rows first, column by column, not {string.Join(" | ", cells.Select(Text))}");
+
+        var (first, second) = (At("chip 0"), At("chip 1"));
+        ctx.Expect(Near(second.Left - first.Left, 58) && Near(second.Top, first.Top) && Near(first.Width, 50),
+            $"layout.measured: a LazyHStack should lay its views in a row, 8 apart, not {Text(first)} | {Text(second)}");
+
+        ctx.Expect(ctx.HasText("Trunk") && ctx.HasText("Stone") && !ctx.HasText("Twig"), "layout.measured: an outline should start closed");
+        var trunk = ctx.TextBlockWith("Trunk");
+        if (trunk is not null && FindAncestor<Expander>(trunk, _ => true) is { } branch) branch.IsExpanded = true;
+        else ctx.Expect(false, "layout.measured: a branch of an outline should be able to open");
+        await Task.Delay(600);
+        ctx.Expect(ctx.BoundsOfText("Twig") is { } twig && ctx.BoundsOfText("Leaf") is { } leaf && ctx.BoundsOfText("Trunk") is { } above && ctx.BoundsOfText("Stone") is { } stone
+            && above.Bottom <= twig.Top + 1 && twig.Bottom <= leaf.Top + 1 && leaf.Bottom <= stone.Top + 1 && twig.Left > above.Left + 5,
+            $"layout.measured: an open branch should show its views below it, further in ({ctx.BoundsOfText("Trunk")}, {ctx.BoundsOfText("Twig")}, {ctx.BoundsOfText("Stone")})");
+
+        var (split, left, upper, lower) = (At("split"), At("left part"), At("upper part"), At("lower part"));
+        ctx.Expect(left.Width >= 60 && upper.Left >= left.Right && Near(lower.Right, split.Right, 1.5) && Near(left.Height, split.Height, 1.5) && lower.Top >= upper.Bottom
+            && Near(lower.Left, upper.Left) && Near(lower.Bottom, split.Bottom, 1.5),
+            $"layout.measured: splits should share their room side by side and one above the other, not {Text(left)} | {Text(upper)} | {Text(lower)} in {Text(split)}");
+
+        ctx.ExpectText("Waiting");
+        await ctx.InvokeButtonAsync("Load");
+        for (var i = 0; i < 40 && Identified(ctx, "loaded") is null; i++) await Task.Delay(50);
+        await Task.Delay(200);
+        var loaded = At("loaded");
+        ctx.Expect(Near(loaded.Width, 8) && Near(loaded.Height, 4) && !ctx.HasText("Waiting"), $"layout.measured: an AsyncImage should show its picture of 8 by 4, not {Text(loaded)}");
+
+        // The border lies inside the view's edge: red at 2, what is behind the view at 7.
+        // The text has the name. Around it are the box with the padding, and what holds that and the line.
+        if (Identified(ctx, "bordered") is { } named && ctx.StackChildOf(named) is { } box && VisualTreeHelper.GetParent(box) is FrameworkElement bordered)
+        {
+            var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+            await bitmap.RenderAsync(bordered);
+            var pixels = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(await bitmap.GetPixelsAsync());
+            bool IsRed(double x, double y)
+            {
+                var scale = bitmap.PixelWidth / bordered.ActualWidth;
+                var i = ((int)(y * scale) * bitmap.PixelWidth + (int)(x * scale)) * 4;
+                return i + 3 < pixels.Length && pixels[i + 2] > 200 && pixels[i + 1] < 90 && pixels[i + 3] > 200;
+            }
+            var (w, h) = (bordered.ActualWidth, bordered.ActualHeight);
+            ctx.Expect(IsRed(2, h / 2) && IsRed(w - 2, h / 2) && IsRed(w / 2, 2) && IsRed(w / 2, h - 2) && !IsRed(7, h / 2) && !IsRed(w / 2, h - 7),
+                "layout.measured: a border should be 4 wide at each edge, and no wider");
+            var edge = ctx.BoundsOfText("Edge") ?? default;
+            var outer = ctx.BoundsOf(bordered);
+            ctx.Expect(Near(edge.Left - outer.Left, 10) && Near(outer.Right - edge.Right, 10), $"layout.measured: a border should take no room ({edge.Left - outer.Left:F0} instead of 10 to the text)");
+        }
+        else ctx.Expect(false, "layout.measured: no view with a border");
+
+        var round = Identified(ctx, "round");
+        var disc = round is null ? null : AncestorsAndSelf(round).OfType<Border>().Select(b => b.Child).OfType<Border>().Prepend(round as Border).LastOrDefault(b => b?.Background is not null);
+        var drawn = disc is null ? Windows.Foundation.Rect.Empty : ctx.BoundsOf(disc);
+        ctx.Expect(disc is not null && Near(drawn.Width, 20) && Near(drawn.Height, 20) && Near(drawn.Left + drawn.Width / 2, ctx.BoundsOf(round!).Left + 30) && Near(disc.CornerRadius.TopLeft, 10, 0.5),
+            $"layout.measured: a circle in a room of 60 by 20 should be 20 wide, in the middle, not {Text(drawn)}");
+
+        await ctx.InvokeButtonAsync("Modifier 0");
+        await ctx.ExpectSoonAsync("Modifier 1", "layout.measured: a ViewModifier should keep a state of its own");
+        ctx.Expect(ctx.BoundsOfText("Counted") is { } counted && ctx.BoundsOfText("Modifier 1") is { } counter && counter.Left > counted.Right,
+            "layout.measured: a ViewModifier's body should be around its content");
+
+        var (one, two) = (At("first of two"), At("second of two"));
+        ctx.Expect(Near(two.Left, one.Right + 5) && two.Top < one.Bottom, $"layout.measured: an AnyLayout of a row should lay a row, not {Text(one)} | {Text(two)}");
+        await ctx.InvokeButtonAsync("Kept 0");
+        await ctx.InvokeButtonAsync("Turn");
+        await Task.Delay(300);
+        (one, two) = (At("first of two"), At("second of two"));
+        ctx.Expect(Near(two.Top, one.Bottom + 5) && Near(two.Left, one.Left), $"layout.measured: an AnyLayout should turn its row into a column, not {Text(one)} | {Text(two)}");
+        ctx.Expect(ctx.HasText("Kept 1"), "layout.measured: the views of an AnyLayout should keep their state");
+
+        // Places in the row: 0, 100 and 200, moved, twice as wide and leaning about the top left corner.
+        var row = At("shifted").Left - 12;
+        var (shifted, doubled, leaning) = (At("shifted"), At("doubled"), At("leaning"));
+        ctx.Expect(Near(doubled.Left, row + 100) && Near(doubled.Width, 80) && Near(doubled.Height, 30) && Near(shifted.Top, doubled.Top + 4) && Near(shifted.Width, 40),
+            $"layout.measured: transformEffect should move and enlarge from the top left corner, not {Text(shifted)} | {Text(doubled)}");
+        ctx.Expect(Near(leaning.Left, row + 200) && Near(leaning.Width, 50) && Near(leaning.Height, 20), $"layout.measured: transformEffect should lean a view, not {Text(leaning)}");
+
+        var gives = ctx.TextBlockWith("This one gives way to the other");
+        var stays = ctx.TextBlockWith("This one stays whole");
+        ctx.Expect(gives is not null && stays is { IsTextTrimmed: false } && gives.IsTextTrimmed && ctx.BoundsOf(stays).Right - ctx.BoundsOf(gives).Left <= 221,
+            $"layout.measured: the text of higher priority should stay whole and the other one be cut ({stays?.ActualWidth:F0} and {gives?.ActualWidth:F0} of 220)");
+
+        var halves = Enumerable.Range(0, 2).Select(i => At($"half {i}")).ToList();
+        ctx.Expect(Near(halves[0].Width, 100) && Near(halves[1].Left, halves[0].Left + 110), $"layout.measured: two of a container's width of 210 should be 100 wide each, not {Text(halves[0])} | {Text(halves[1])}");
+
+        var widest = ctx.BoundsOfText("The longest of them") ?? default;
+        ctx.Expect(widest.Width > 60 && Near(At("as wide as the widest").Width, widest.Width, 1.5), $"layout.measured: a preference should carry the widest text's {widest.Width:F0} up, not {At("as wide as the widest").Width:F0}");
+
+        double? Filled() => Identified(ctx, "gauge") is { } gauge ? VisualTreeDump.Walk(gauge).OfType<ProgressBar>().Select(b => (double?)((b.Value - b.Minimum) / (b.Maximum - b.Minimum))).FirstOrDefault() : null;
+        ctx.Expect(Filled() is { } at && Near(at, 0.125, 0.005), $"layout.measured: a gauge should be filled to an eighth, not {Filled()}");
+        await ctx.InvokeButtonAsync("Fill");
+        await Task.Delay(300);
+        ctx.Expect(Filled() is { } then && Near(then, 0.75, 0.005) && ctx.HasText("Level"), $"layout.measured: a gauge should follow its value to three quarters, not {Filled()}");
+        await ctx.CaptureAsync("end");
+    }
+
+    /// <summary>TepPassagesDemoView: where views are while they come, go and move.</summary>
+    private static async Task CheckPassagesAsync(HarnessContext ctx)
+    {
+        await Task.Delay(500);
+        // The places of the views in each frame until they rest.
+        async Task<Dictionary<string, List<(Windows.Foundation.Rect Box, double Opacity)>>> WatchAsync(string button, int milliseconds, params string[] ids)
+        {
+            var seen = ids.ToDictionary(id => id, _ => new List<(Windows.Foundation.Rect, double)>());
+            void OnRendering(object? sender, object e)
+            {
+                foreach (var id in ids)
+                    if (Identified(ctx, id) is { } view) seen[id].Add((DrawnAt(ctx, id), AncestorsAndSelf(view).Aggregate(1.0, (all, v) => all * v.Opacity)));
+            }
+            await ctx.InvokeButtonAsync(button);
+            Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += OnRendering;
+            await Task.Delay(milliseconds);
+            Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= OnRendering;
+            return seen;
+        }
+        bool Near(double a, double b, double by = 1.5) => Math.Abs(a - b) <= by;
+
+        var beat = int.Parse(ctx.Find<TextBlock>(t => t.Text.StartsWith("Beat "))!.Text[5..]);
+        await Task.Delay(1500);
+        var later = int.Parse(ctx.Find<TextBlock>(t => t.Text.StartsWith("Beat "))!.Text[5..]);
+        ctx.Expect(later - beat is >= 4 and <= 8, $"motion.measured: a timeline of 4 a second should go on by 6 in 1.5 s, not {later - beat}");
+
+        string[] ids = ["moved in", "offset in", "grown in", "one way"];
+        var coming = await WatchAsync("Pass", 1500, ids);
+        await ctx.CaptureAsync("shown");
+        foreach (var id in ids) ctx.Expect(coming[id].Count > 10, $"motion.measured: '{id}' should show while it comes ({coming[id].Count} frames)");
+        if (ids.All(id => coming[id].Count > 10))
+        {
+            double Widest(string id, Func<Windows.Foundation.Rect, double> place) => coming[id].Max(s => Math.Abs(place(s.Box) - place(coming[id][^1].Box)));
+            int Steps(string id, Func<Windows.Foundation.Rect, double> place) => coming[id].Select(s => Math.Round(place(s.Box), 1)).Distinct().Count();
+            ctx.Expect(Widest("moved in", b => b.Left) is > 60 and < 82 && Steps("moved in", b => b.Left) > 10, $"motion.measured: .move(edge: .leading) should come from 80 to the left, not {Widest("moved in", b => b.Left):F0} in {Steps("moved in", b => b.Left)} steps");
+            ctx.Expect(Widest("offset in", b => b.Top) is > 30 and < 42 && Steps("offset in", b => b.Top) > 10, $"motion.measured: .offset should come from 40 below, not {Widest("offset in", b => b.Top):F0}");
+            ctx.Expect(coming["grown in"].Min(s => s.Box.Width) < 40 && Near(coming["grown in"][^1].Box.Width, 80) && Widest("grown in", b => b.Left) < 2, $"motion.measured: .scale should grow from its anchor, a corner (from {coming["grown in"].Min(s => s.Box.Width):F0}, corner moved {Widest("grown in", b => b.Left):F0})");
+            ctx.Expect(Widest("one way", b => b.Top) is > 30 and < 42 && Near(coming["one way"][^1].Opacity, 1, 0.01), $"motion.measured: an asymmetric transition should come from the bottom, not from {Widest("one way", b => b.Top):F0}");
+        }
+        var leaving = await WatchAsync("Pass", 1500, ids);
+        foreach (var id in ids) ctx.Expect(leaving[id].Count > 10 && Identified(ctx, id) is null, $"motion.measured: '{id}' should show while it leaves, and be gone then ({leaving[id].Count} frames)");
+        if (leaving["one way"].Count > 10 && leaving["moved in"].Count > 10)
+        {
+            var (start, end) = (leaving["one way"][0].Box, leaving["one way"][^1]);
+            ctx.Expect(Near(start.Top, end.Box.Top) && end.Opacity < 0.4, $"motion.measured: an asymmetric transition should leave by fading in its place (moved {end.Box.Top - start.Top:F0}, opacity {end.Opacity:F2})");
+            ctx.Expect(leaving["moved in"][0].Box.Left - leaving["moved in"][^1].Box.Left > 60, $"motion.measured: .move(edge: .leading) should leave to the left, not {leaving["moved in"][0].Box.Left - leaving["moved in"][^1].Box.Left:F0}");
+        }
+
+        var (phases, keys) = (DrawnAt(ctx, "phases").Left, DrawnAt(ctx, "keys").Left);
+        var run = await WatchAsync("Run", 1800, "phases", "keys");
+        ctx.Expect(Near(run["phases"].Max(s => s.Box.Left), phases + 80, 4) && Near(run["phases"][^1].Box.Left, phases) && run["phases"].Select(s => Math.Round(s.Box.Left)).Distinct().Count() > 10,
+            $"motion.measured: phases should go 80 to the right and back, not {run["phases"].Max(s => s.Box.Left) - phases:F0} and {run["phases"][^1].Box.Left - phases:F0}");
+        ctx.Expect(Near(run["keys"].Max(s => s.Box.Left), keys + 120, 8) && Near(run["keys"][^1].Box.Left, keys + 30) && run["keys"].Select(s => Math.Round(s.Box.Left)).Distinct().Count() > 10,
+            $"motion.measured: keyframes should go 120 to the right and end at 30, not {run["keys"].Max(s => s.Box.Left) - keys:F0} and {run["keys"][^1].Box.Left - keys:F0}");
+
+        var from = DrawnAt(ctx, "at the left");
+        var swap = await WatchAsync("Swap", 1500, "at the right");
+        var way = swap["at the right"];
+        ctx.Expect(way.Count > 10 && way.Min(s => s.Box.Left) < from.Left + 80 && Near(way[^1].Box.Width, 80) && way[^1].Box.Left > from.Left + 400 && way.Select(s => Math.Round(s.Box.Left)).Distinct().Count() > 10,
+            $"motion.measured: a view of the same geometry should start where the other one was, {from.Left:F0}, not at {(way.Count > 0 ? way.Min(s => s.Box.Left) : -1):F0}, and end in its own place");
     }
 
     /// <summary>TepDrawingDemoView: Canvas, Radial/Angular/Mesh gradients, glass/blur/transforms, layoutPriority, ViewThatFits, GeometryReader, containerRelativeFrame.</summary>

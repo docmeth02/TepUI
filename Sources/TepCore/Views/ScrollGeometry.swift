@@ -34,18 +34,33 @@ final class _ScrollContainer {
 
     let source = PositionSource()
     let isHorizontal: Bool
+    /// Those around the content.
+    var margins = EdgeInsets()
     private(set) var isUsed = false
     var onFirstUse: (@MainActor () -> Void)?
     var size: CGSize? {
         didSet {
             source.size = size
-            if size != oldValue { source.notifyReaders() }
+            guard size != oldValue else { return }
+            source.notifyReaders()
+            followers = followers.filter { $0.value.node != nil }
+            for follower in followers.values { follower.node?.markDirty() }
         }
     }
 
     init(isHorizontal: Bool) {
         self.isHorizontal = isHorizontal
         source.onSizeUse = { [weak self] in self?.use() }
+    }
+
+    private struct Follower { weak var node: ViewNode? }
+    private var followers: [ObjectIdentifier: Follower] = [:]
+
+    /// The size, for a view that is evaluated again when it changes. Nil until the host has reported it.
+    func size(for node: ViewNode) -> CGSize? {
+        followers[ObjectIdentifier(node)] = Follower(node: node)
+        use()
+        return size
     }
 
     func use() {

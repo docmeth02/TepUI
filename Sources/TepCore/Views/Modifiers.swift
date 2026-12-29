@@ -387,8 +387,8 @@ extension FrameConstraints {
 public extension View {
     func padding(_ insets: EdgeInsets) -> ModifierView<Self> {
         ModifierView(content: self) {
-            // Modifiers apply outermost first: a background already set wraps this padding.
-            let insideBackground = $0.backgroundColor != nil
+            // Modifiers apply outermost first: a background or border already set wraps this padding.
+            let insideBackground = $0.backgroundColor != nil || $0.borderColor != nil
             // Likewise a frame with a size already set is outside this padding.
             let insideFrame = $0.frame?.countsPadding == true
             if let outer = $0.padding,

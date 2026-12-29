@@ -285,7 +285,6 @@ struct OwnTransitionTests {
         #expect(stage.text("it")?.projection == nil)
     }
 
-    #if !os(Windows)
     @Test("Shear and perspective reach the host as a matrix, and are animated")
     func shear() {
         struct Leans: View {
@@ -310,7 +309,6 @@ struct OwnTransitionTests {
         let other = Stage(VStack { Text("it").projectionEffect(far) })
         #expect(other.text("it")?.projection == far)
     }
-    #endif
 
     @Test("An app's own animation is asked for each frame, with what it kept")
     func custom() {

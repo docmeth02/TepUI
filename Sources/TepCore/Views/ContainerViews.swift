@@ -273,6 +273,7 @@ public struct ScrollView<Content: View>: _BuiltinView {
         let isHorizontal = axes == .horizontal
         let container = node.scrollContainer.flatMap { $0.isHorizontal == isHorizontal ? $0 : nil } ?? _ScrollContainer(isHorizontal: isHorizontal)
         node.scrollContainer = container
+        container.margins = contentModifiers.padding ?? EdgeInsets()
         let targets = environment.scrollTargets.forScrollView
         let visibility = environment.scrollTargets.visibilityForScrollView
         environment.scrollTargets = _ScrollTargetsScope(forLayout: targets, visibilityForLayout: visibility)

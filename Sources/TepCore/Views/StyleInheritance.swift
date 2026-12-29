@@ -223,12 +223,14 @@ extension ModifierContext {
         // A frame around a colored view doesn't grow the color.
         if own.backgroundColor != nil, self.backgroundColor != nil || self.frame != nil { return true }
         if own.padding != nil, self.padding != nil {
-            let insideBackground = self.backgroundColor != nil
+            let insideBackground = self.backgroundColor != nil || self.borderColor != nil
             let insideFrame = self.frame?.countsPadding == true
             if (self.paddingInsideBackground ?? false) != insideBackground || (self.paddingInsideFrame ?? false) != insideFrame {
                 return true
             }
         }
+        // The padding between a background and a border further out isn't of the background's color.
+        if own.backgroundColor != nil, self.padding != nil, self.borderColor != nil { return true }
         if own.cornerRadius != nil, self.cornerRadius != nil || self.backgroundColor != nil { return true }
         if own.borderColor != nil, self.borderColor != nil || (self.backgroundColor != nil && self.padding != nil) { return true }
         // What is outside of a shadow casts none, and what is outside of a clear view is as it was.

@@ -336,11 +336,9 @@ public extension View {
         }
     }
 
-    /// Draws the view through this matrix. Windows leaves out perspective and shear.
+    /// Draws the view through this matrix.
     func projectionEffect(_ transform: ProjectionTransform) -> ModifierView<Self> {
-        #if !os(Windows)
         if !transform.isAffine, transform.parts.allSatisfy(\.isFinite) { return _projected(transform) }
-        #endif
         let affine = transform.affine
         let isFinite = [affine.a, affine.b, affine.c, affine.d, affine.tx, affine.ty].allSatisfy(\.isFinite)
         return transformEffect(isFinite ? affine : .identity)

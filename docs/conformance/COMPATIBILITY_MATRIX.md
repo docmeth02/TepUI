@@ -16,8 +16,8 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | | ✅ works | 🟡 shown | untested |
 | --- | ---: | ---: | ---: |
 | Shared logic | 164 | 1 | 0 |
-| Linux | 159 | 4 | 1 |
-| Windows | 139 | 18 | 7 |
+| Linux | 160 | 3 | 1 |
+| Windows | 157 | 4 | 3 |
 | Android | 162 | 0 | 1 |
 
 On Android most checks use the real Compose toolkit with a stand-in for the Swift side; those marked `device` in `evidence.txt` run a release app with the real Swift library on emulators.
@@ -32,14 +32,12 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `@FocusedValue` | all | until a view has had the focus, the value of the last one built is there; Apple's is nil |
 | `@FocusedBinding` | all | until a view has had the focus, the value of the last one built is there; Apple's is nil |
 | `LazyVStack` | Windows | pinned headers and footers scroll away (strata-9r6d.35) |
-| `.containerRelativeFrame` | Linux | measures the window, not the nearest scroll view (strata-da2h) |
-| `.containerRelativeFrame` | all | in a scroll view or a column of a split view it takes the size of the window (strata-da2h) |
+| `LazyHStack` | Windows | builds all of its views at once (strata-3fpd) |
 | `ScrollView` | all | .defaultScrollAnchor doesn't move content that is shorter than the view (strata-7vc) |
 | `Table` | Windows | .tableStyle and .alternatingRowBackgrounds change nothing (strata-roi.9) |
 | `NavigationSplitView` | Windows | a narrow window still shows all columns (strata-6b4) |
 | `MeshGradient` | Windows | the colors are cells of one color (strata-b55r) |
 | `Canvas / GraphicsContext / Path` | Windows | a text drawn in a canvas ignores .baselineOffset |
-| `.transition / AnyTransition` | Windows | moves and offsets only fade (strata-8st) |
 | `.matchedGeometryEffect` | Linux | the view that comes does not start at the place of the one that goes (strata-tnug) |
 | `.clipShape / .cornerRadius` | Windows | an app's own shape doesn't clip (strata-b55r) |
 | `.clipShape / .cornerRadius` | Windows | Circle() clips to a pill unless the view is square (strata-b55r) |
@@ -141,8 +139,8 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `@FocusState` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `@FocusedValue` | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) |
 | `@FocusedBinding` | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) |
-| `@Namespace` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
-| `PreferenceKey` | ✅ works | ✅ works | 🟡 shown | ✅ works |
+| `@Namespace` | ✅ works | 🟡 shown | ✅ works | ✅ works |
+| `PreferenceKey` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.task` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.onAppear` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.onDisappear` | ✅ works | ✅ works | ✅ works | ✅ works |
@@ -161,23 +159,23 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `Grid` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `GridRow` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `LazyVGrid` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `LazyHGrid` | ✅ works | ✅ works | untested | ✅ works |
+| `LazyHGrid` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `LazyVStack` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
-| `LazyHStack` | ✅ works | ✅ works | 🟡 shown | ✅ works |
+| `LazyHStack` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `GeometryReader` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Layout` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `AnyLayout` | ✅ works | ✅ works | 🟡 shown | ✅ works |
+| `AnyLayout` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `ViewThatFits` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `CGAffineTransform` | ✅ works | ✅ works | 🟡 shown | ✅ works |
+| `CGAffineTransform` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.frame` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.padding` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.overlay` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.background` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.aspectRatio` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.fixedSize` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.layoutPriority` | ✅ works | ✅ works | 🟡 shown | ✅ works |
+| `.layoutPriority` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.ignoresSafeArea` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.containerRelativeFrame` | ✅ works (gap) | 🟡 shown (gap) | 🟡 shown (gap) | ✅ works (gap) |
+| `.containerRelativeFrame` | ✅ works | ✅ works | ✅ works | ✅ works |
 
 ### Structural Containers
 
@@ -192,10 +190,10 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `Group` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `GroupBox` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `DisclosureGroup` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `OutlineGroup` | ✅ works | ✅ works | untested | ✅ works |
+| `OutlineGroup` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Table` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `ContentUnavailableView` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `HSplitView / VSplitView` | ✅ works | ✅ works | 🟡 shown | ✅ works |
+| `HSplitView / VSplitView` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `EditButton / .onDelete / .onMove` | ✅ works | ✅ works | ✅ works | ✅ works |
 
 ### Navigation & Chrome
@@ -251,7 +249,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `Slider` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Stepper` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `ProgressView` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `Gauge` | ✅ works | ✅ works | 🟡 shown | ✅ works |
+| `Gauge` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Link` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `MultiDatePicker` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `PasteButton` | ✅ works | ✅ works | ✅ works | ✅ works |
@@ -262,7 +260,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | | Shared logic | Linux | Windows | Android |
 | --- | --- | --- | --- | --- |
 | `Image` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `AsyncImage` | ✅ works | ✅ works | 🟡 shown | ✅ works |
+| `AsyncImage` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Color` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Shape (Rect/Circle/Capsule/RoundedRect)` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `LinearGradient` | ✅ works | ✅ works | ✅ works | ✅ works |
@@ -270,11 +268,11 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `AngularGradient` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `MeshGradient` | ✅ works | ✅ works | 🟡 shown (gap) | ✅ works |
 | `Canvas / GraphicsContext / Path` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
-| `TimelineView` | ✅ works | ✅ works | 🟡 shown | ✅ works |
+| `TimelineView` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `withAnimation / .animation` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.transition / AnyTransition` | ✅ works | ✅ works | 🟡 shown (gap) | ✅ works |
-| `PhaseAnimator / KeyframeAnimator` | ✅ works | ✅ works | 🟡 shown | ✅ works |
-| `.matchedGeometryEffect` | ✅ works | 🟡 shown (gap) | 🟡 shown | ✅ works |
+| `.transition / AnyTransition` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `PhaseAnimator / KeyframeAnimator` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.matchedGeometryEffect` | ✅ works | 🟡 shown (gap) | ✅ works | ✅ works |
 | `.visualEffect / .scrollTransition` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `ImageRenderer` | ✅ works | ✅ works | ✅ works | ✅ works |
 
@@ -287,7 +285,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `.tint` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.opacity` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.clipShape / .cornerRadius` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
-| `.border` | ✅ works | ✅ works | untested | ✅ works |
+| `.border` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.shadow` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.buttonStyle / ButtonStyle` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.pickerStyle` | ✅ works | ✅ works | ✅ works | ✅ works |
@@ -296,7 +294,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `.toggleStyle / ToggleStyle` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.progressViewStyle / ProgressViewStyle` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.tabViewStyle` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `ViewModifier` | ✅ works | ✅ works | untested | ✅ works |
+| `ViewModifier` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Material (.ultraThinMaterial, etc.)` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.scaleEffect / .rotationEffect / .offset` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.blur / .blendMode / .mask` | ✅ works | ✅ works (gap) | 🟡 shown | ✅ works |

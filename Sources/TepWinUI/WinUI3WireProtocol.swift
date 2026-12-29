@@ -209,6 +209,9 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let offsetY: Double?
     public let shiftX: Double?
     public let shiftY: Double?
+    public let collapses: String?
+    /// The nine parts of a matrix, row by row.
+    public let projection: [Double]?
     public let webHTML: String?
     public let webBaseURL: String?
     public let webJavaScriptEnabled: Bool?
@@ -585,6 +588,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.offsetY = p.offsetY
         self.shiftX = p.shiftX
         self.shiftY = p.shiftY
+        self.collapses = p.collapses
+        self.projection = p.projection?.parts
         self.webHTML = p.webHTML
         self.webBaseURL = p.webBaseURL
         self.webJavaScriptEnabled = p.webJavaScriptEnabled
