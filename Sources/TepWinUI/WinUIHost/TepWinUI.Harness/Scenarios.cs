@@ -8030,6 +8030,14 @@ public static class Scenarios
             ? $"{name} {ctx.BoundsOf(b)} {b.HorizontalAlignment} {b.HorizontalContentAlignment}" : $"no {name}"));
         var before = Look();
         ctx.Expect(!before.Contains("no "), $"list.kept-rows: all rows should be shown ({before})");
+        // A menu around a tagged view is the row then, with the view in it: one row to tab to and to read.
+        foreach (var text in new[] { "Tagged with a menu", "And with actions", "Tagged alone" })
+        {
+            var stops = 0;
+            for (DependencyObject? at = ctx.TextBlockWith(text); at is not null; at = VisualTreeHelper.GetParent(at))
+                if (at is Grid { IsTabStop: true }) stops++;
+            ctx.Expect(stops == 1, $"list.kept-rows: '{text}' should be one row ({stops} rows, one in the other)");
+        }
         var passes = ctx.Renderer!.RowPasses.Lists;
         await ctx.InvokeButtonAsync("Count");
         await Task.Delay(200);

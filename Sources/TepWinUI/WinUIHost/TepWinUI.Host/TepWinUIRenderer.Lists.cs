@@ -40,8 +40,10 @@ public sealed partial class TepWinUIRenderer
     private readonly Dictionary<ulong, TepListRow> _listRows = new();
 
     /// <summary>A button or link in a selectable list does by itself what a click on it does.</summary>
-    private bool WantsListRow(TepWinUIWidgetNode node)
+    private bool WantsListRow(TepWinUIWidgetNode node, TepWinUIWidgetNode parent)
     {
+        // A menu around a tagged view has the row's number too, and is the row.
+        if (parent.ListRowIndex is not null && (parent.Kind is "contextMenu" or "swipeActions" || IsPresentationKind(parent.Kind))) return false;
         return node.ListRowIndex is not null && WithoutWrappers(node).Kind is not ("button" or "navigationLink" or "section"); // the rows in a section are rows, not it
     }
 
@@ -178,9 +180,9 @@ public sealed partial class TepWinUIRenderer
         return true;
     }
 
-    private UIElement AsListRow(ulong handle, UIElement element)
+    private UIElement AsListRow(ulong handle, UIElement element, TepWinUIWidgetNode parent)
     {
-        var wants = _store.Nodes.TryGetValue(handle, out var node) && WantsListRow(node);
+        var wants = _store.Nodes.TryGetValue(handle, out var node) && WantsListRow(node, parent);
         if (!_listRows.TryGetValue(handle, out var row))
         {
             if (!wants) return element;
@@ -458,7 +460,7 @@ public sealed partial class TepWinUIRenderer
     {
         if (depth > 8) return;
         // What a row is made of, or whether it can be selected, may be known only after it came.
-        if (container.SafeChildren.Any(h => _store.Nodes.TryGetValue(h, out var n) && WantsListRow(n) != _listRows.ContainsKey(h)))
+        if (container.SafeChildren.Any(h => _store.Nodes.TryGetValue(h, out var n) && WantsListRow(n, container) != _listRows.ContainsKey(h)))
         {
             OnChildrenChanged(container.Handle, []);
             OnChildrenChanged(container.Handle, container.SafeChildren);
@@ -474,6 +476,12 @@ public sealed partial class TepWinUIRenderer
             if (child.ListRowIndex is not null && element is FrameworkElement dragged) SyncDragAndDrop(child, selectable ?? dragged);
             if (isSelectable)
             {
+                // The view in it may have come as a row, before the menu around it was known to be one.
+                if (child.SafeChildren.Any(_listRows.ContainsKey) && child.Kind is not "list")
+                {
+                    OnChildrenChanged(childHandle, []);
+                    OnChildrenChanged(childHandle, child.SafeChildren);
+                }
                 selectable!.List = list;
                 selectable.Chosen = (toggles, extends) => ChooseListRow(childHandle, list, toggles, extends);
                 selectable.AllChosen = () => ChooseAllListRows(list);
