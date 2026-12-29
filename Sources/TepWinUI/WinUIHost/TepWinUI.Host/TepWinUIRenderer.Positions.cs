@@ -105,7 +105,13 @@ public sealed partial class TepWinUIRenderer
         {
             if (at is not ScrollViewer scroller || _followed.TryGetValue(scroller, out _)) continue;
             _followed.Add(scroller, scroller);
-            scroller.ViewChanged += (_, _) => LookForMoves();
+            // The handler holds on to the scroll view: a list's own is in no field here, and a garbage collection would take
+            // its entry, so that it is followed twice.
+            scroller.ViewChanged += (_, _) =>
+            {
+                GC.KeepAlive(scroller);
+                LookForMoves();
+            };
         }
     }
 }

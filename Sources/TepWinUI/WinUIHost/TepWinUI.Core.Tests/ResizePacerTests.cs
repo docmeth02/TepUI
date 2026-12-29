@@ -162,6 +162,27 @@ public class ResizePacerTests
     }
 
     [Fact]
+    public void OneSlowStepAmongQuickOnesDoesNotDecide()
+    {
+        var pacer = new ResizePacer();
+        pacer.Resized(Ms(1000));
+        pacer.Sent(Ms(13), now: Ms(1000));
+        pacer.Sent(Ms(76), now: Ms(1000), took: Ms(90));
+        Assert.Equal(TimeSpan.Zero, pacer.Delay(Ms(1000)));
+        pacer.Sent(Ms(76), now: Ms(1000)); // but two in a row do
+        Assert.Equal(ResizePacer.Rest, pacer.Delay(Ms(1000)));
+
+        pacer.Sent(Ms(13), now: Ms(1000));
+        pacer.Sent(Ms(141), now: Ms(1000)); // and one that would be felt as a halt
+        Assert.Equal(ResizePacer.Rest, pacer.Delay(Ms(1000)));
+
+        pacer.Sent(Ms(13), now: Ms(1000));
+        pacer.Sent(Ms(20), resizedWindow: false, broughtViews: true, newPage: true); // quick was another page
+        pacer.Sent(Ms(76), now: Ms(1000));
+        Assert.Equal(ResizePacer.Rest, pacer.Delay(Ms(1000)));
+    }
+
+    [Fact]
     public void AStepThatIsMuchTooSlowGetsNoOther()
     {
         var pacer = new ResizePacer();
