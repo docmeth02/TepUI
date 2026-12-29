@@ -223,7 +223,7 @@ android works device: a lazy row builds what is near
 shared works GeometryReader reports the size it was laid out at
 shared works A reader's frame is where it is in the window
 gtk works test: GTK4: a view reports where it is in its window
-winui shown drawing: Viewport:
+winui works positions: geometry.position.reader: {when}, the reader should say
 android works test: positionsAreReportedWhenAskedForAndWhileScrolling
 [Layout]
 shared works Custom Layout executes sizeThatFits
@@ -282,6 +282,7 @@ android works test: aViewOfHigherPriorityLeavesTheOthersOfItsRowTheirLeastWidth
 [.ignoresSafeArea]
 shared shown layoutPriority, ignoresSafeArea
 android works device: ignoresSafeArea reaches the edge of the screen
+winui works windowtoolbar: toolbar.window: the cover should reach the window's top edge
 [.containerRelativeFrame]
 shared works containerRelativeFrame computes real
 gtk shown drawing.layout-modifiers
@@ -334,6 +335,7 @@ gtk works test: Sections of lists and forms are as far apart
 [Group]
 shared works Two backgrounds nest
 android works device: a group's views are rows
+winui works longtitle: toolbar.page: the page's item should go with its page
 [GroupBox]
 gtk shown controls.groupbox
 winui works controls: Grouped metrics
@@ -670,7 +672,7 @@ android works device: a radial gradient runs outward
 [AngularGradient]
 shared works A partial sweep fills the rest with its last and first colors
 gtk shown drawing.canvas-and-gradients
-winui shown drawing: drawing.canvas: expected Canvas + AngularGradient
+winui works paint: drawing.canvas-paint: {drawing} at {x},{y} should be
 android works device: an angular gradient goes around
 gtk works test: Gradients fill and outline shapes
 [MeshGradient]
