@@ -2213,6 +2213,12 @@ public struct TepStylesDemoView: View {
                     .pickerStyle(.segmented)
                     Text(isTable ? "Table \(mixed)" : "Lines \(mixed)")
                 }
+                Picker("Way", selection: $flavor) {
+                    Text("Learning by heart").tag(0)
+                    Text("Practice").tag(1)
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 130)
                 HStack(spacing: 12) {
                     TextField("Plain field", text: $plain)
                         .textFieldStyle(.plain)

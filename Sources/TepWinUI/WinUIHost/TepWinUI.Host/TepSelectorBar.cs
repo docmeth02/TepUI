@@ -67,6 +67,8 @@ public sealed partial class TepSelectorBar : UserControl
         private List<int> _shown = new();
         private bool _updating;
         private bool _measuredIdeal;
+        /// <summary>How wide the only option may be when even that doesn't fit; infinite when it does.</summary>
+        private double _limit = double.PositiveInfinity;
 
         public readonly SelectorBar Bar = new();
         public readonly DropDownButton More = new() { Content = "More", VerticalAlignment = VerticalAlignment.Center };
@@ -142,18 +144,48 @@ public sealed partial class TepSelectorBar : UserControl
         private SelectorBarItem MakeItem(int index)
         {
             var name = _owner.Options[index];
-            if (_owner.PictureOf(index) is not { } picture) return new SelectorBarItem { Text = name };
+            if (_owner.PictureOf(index) is not { } picture)
+            {
+                var named = new SelectorBarItem { Text = name };
+                named.Loaded += (_, _) => Shorten(named);
+                return named;
+            }
             var item = new SelectorBarItem { Icon = picture };
             AutomationProperties.SetName(item, name);
             ToolTipService.SetToolTip(item, name);
             return item;
         }
 
-        private void ShowAfterLayout(IReadOnlyList<int> fitting)
+        private double LimitFor(IReadOnlyList<int> shown, double room, double moreWidth)
+        {
+            if (shown.Count < _widths.Length) room -= moreWidth;
+            return shown.Count == 1 && _widths[shown[0]] > room + 0.5 ? Math.Max(0, room) : double.PositiveInfinity;
+        }
+
+        private void Limit(double limit)
+        {
+            if (limit == _limit) return;
+            _limit = limit;
+            if (Bar.Items.Count > 0) Shorten(Bar.Items[0]);
+        }
+
+        /// <summary>The item's template offers its text any width and cuts it, so the text itself has the limit.</summary>
+        private void Shorten(SelectorBarItem item)
+        {
+            if (Bar.Items.Count != 1) return;
+            foreach (var text in TepWinUIRenderer.Descendants(item).OfType<TextBlock>())
+            {
+                (text.TextTrimming, text.TextWrapping) = (TextTrimming.CharacterEllipsis, TextWrapping.NoWrap);
+                text.MaxWidth = Math.Max(0, _limit - FallbackItemPadding);
+            }
+        }
+
+        private void ShowAfterLayout(IReadOnlyList<int> fitting, double limit)
         {
             // The options may have changed since; the next layout decides again.
             if (fitting.Any(index => index >= _owner.Options.Count)) return;
             Show(fitting);
+            Limit(limit);
             InvalidateMeasure();
         }
 
@@ -168,6 +200,7 @@ public sealed partial class TepSelectorBar : UserControl
             if (!ideal || _shown.Count == 0)
             {
                 Show(SelectorOverflow.Shown(_widths, available.Width + 2 * Edge, moreWidth, _owner.SelectedIndex));
+                Limit(LimitFor(_shown, available.Width + 2 * Edge, moreWidth));
             }
             var overflowing = _shown.Count < _widths.Length;
             Bar.Measure(new Size(ideal ? double.PositiveInfinity : Math.Max(0, available.Width + 2 * Edge - (overflowing ? moreWidth : 0)), available.Height));
@@ -183,7 +216,8 @@ public sealed partial class TepSelectorBar : UserControl
             {
                 // After this pass: new items inside it start layout again, in a cycle WinUI ends the app for.
                 var fitting = SelectorOverflow.Shown(_widths, final.Width + 2 * Edge, More.DesiredSize.Width, _owner.SelectedIndex);
-                if (!fitting.SequenceEqual(_shown)) DispatcherQueue.TryEnqueue(() => ShowAfterLayout(fitting));
+                var limit = LimitFor(fitting, final.Width + 2 * Edge, More.DesiredSize.Width);
+                if (!fitting.SequenceEqual(_shown) || limit != _limit) DispatcherQueue.TryEnqueue(() => ShowAfterLayout(fitting, limit));
             }
             var overflowing = _shown.Count < _widths.Length;
             var more = overflowing ? More.DesiredSize.Width : 0;

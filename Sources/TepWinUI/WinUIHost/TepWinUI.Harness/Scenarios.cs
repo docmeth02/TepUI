@@ -2542,6 +2542,18 @@ public static class Scenarios
         }
         else ctx.Expect(false, "styles.picker-segmented-picture: two pickers with symbols expected");
 
+        // styles.picker-segmented-narrow: an option too long for the place beside More ends in an ellipsis.
+        if (PickerNamed("Way") is { Bar.Items: [{ Text: "Learning by heart" } only] } way)
+        {
+            var title = VisualTreeDump.Walk(only).OfType<TextBlock>().FirstOrDefault(t => t.Text == only.Text);
+            var right = title is null ? double.NaN : ctx.BoundsOf(title).Right;
+            ctx.Expect(title is { IsTextTrimmed: true, ActualWidth: > 20 } && right <= ctx.BoundsOf(way.More).Left + 1 && ctx.BoundsOf(way.More).Right <= ctx.BoundsOf(way).Right + 13,
+                $"styles.picker-segmented-narrow: the option should end in an ellipsis before More (trimmed {title?.IsTextTrimmed}, ends at {right}, More from {ctx.BoundsOf(way.More).Left} to {ctx.BoundsOf(way.More).Right}, the picker ends at {ctx.BoundsOf(way).Right})");
+            ctx.Expect((way.More.Flyout as MenuFlyout)?.Items.OfType<MenuFlyoutItem>().Select(i => i.Text).SequenceEqual(new[] { "Practice" }) == true,
+                "styles.picker-segmented-narrow: the other option should be under More");
+        }
+        else ctx.Expect(false, $"styles.picker-segmented-narrow: the picker should show only 'Learning by heart' ({string.Join(", ", PickerNamed("Way")?.Bar.Items.Select(Shown) ?? [])})");
+
         // styles.picker-inline: radio buttons under the label.
         var radios = ctx.Find<RadioButtons>(_ => true);
         var shownRadios = radios is null ? new List<string>() : Descendants(radios).OfType<RadioButton>().Where(r => r.ActualHeight > 0).Select(r => r.Content?.ToString() ?? "").ToList();
