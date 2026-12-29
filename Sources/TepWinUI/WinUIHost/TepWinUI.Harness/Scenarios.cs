@@ -2547,6 +2547,15 @@ public static class Scenarios
             ctx.Expect(widths.All(w => Math.Abs(w - 40) <= 1), $"styles.picker-segmented-picture: a symbol's segment is taken to be 40 wide (was {string.Join(", ", widths)})");
             ctx.Expect(liked is ["All", var star, "Odd"] && star.EndsWith("]Liked"),
                 $"styles.picker-segmented-picture: a text, a symbol, and the name of an unknown symbol ({string.Join(", ", liked)})");
+            foreach (var narrow in new[] { 55, 45 }) // both less than a symbol and More, with another limit
+            {
+                layout.MaxWidth = narrow;
+                await Task.Delay(300);
+            }
+            var glyph = layout.Bar.Items.Count == 1 ? VisualTreeDump.Walk(layout.Bar.Items[0]).OfType<TextBlock>().FirstOrDefault(t => t.ActualWidth > 0) : null;
+            ctx.Expect(glyph is { TextTrimming: TextTrimming.None } && double.IsInfinity(glyph.MaxWidth), $"styles.picker-segmented-picture: a symbol should never be shortened ({layout.Bar.Items.Count} shown, at most {glyph?.MaxWidth} wide)");
+            layout.MaxWidth = double.PositiveInfinity;
+            await Task.Delay(300);
             layout.Bar.SelectedItem = layout.Bar.Items[1];
             await ctx.ExpectSoonAsync("Lines 0", "styles.picker-segmented-picture: choosing the second should update the selection");
             await Task.Delay(300);
@@ -2559,6 +2568,19 @@ public static class Scenarios
             await Task.Delay(300);
         }
         else ctx.Expect(false, "styles.picker-segmented-picture: two pickers with symbols expected");
+
+        // styles.picker-segmented-narrow: an option too long for the place beside More ends in an ellipsis.
+        if (PickerNamed("Way") is { Bar.Items: [{ Text: "Learning by heart" } only] } way)
+        {
+            var title = VisualTreeDump.Walk(only).OfType<TextBlock>().FirstOrDefault(t => t.Text == only.Text);
+            var right = title is null ? double.NaN : ctx.BoundsOf(title).Right;
+            ctx.Expect(title is { IsTextTrimmed: true, ActualWidth: > 20 } && right <= ctx.BoundsOf(way.More).Left + 1 && ctx.BoundsOf(way.More).Right <= ctx.BoundsOf(way).Right + 13,
+                $"styles.picker-segmented-narrow: the option should end in an ellipsis before More (trimmed {title?.IsTextTrimmed}, ends at {right}, More from {ctx.BoundsOf(way.More).Left} to {ctx.BoundsOf(way.More).Right}, the picker ends at {ctx.BoundsOf(way).Right})");
+            ctx.Expect(ToolTipService.GetToolTip(only) as string == only.Text, "styles.picker-segmented-narrow: a tooltip should have the whole name");
+            ctx.Expect((way.More.Flyout as MenuFlyout)?.Items.OfType<MenuFlyoutItem>().Select(i => i.Text).SequenceEqual(new[] { "Practice" }) == true,
+                "styles.picker-segmented-narrow: the other option should be under More");
+        }
+        else ctx.Expect(false, $"styles.picker-segmented-narrow: the picker should show only 'Learning by heart' ({string.Join(", ", PickerNamed("Way")?.Bar.Items.Select(Shown) ?? [])})");
 
         // styles.picker-inline: radio buttons under the label.
         var radios = ctx.Find<RadioButtons>(_ => true);
