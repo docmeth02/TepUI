@@ -3490,6 +3490,62 @@ public static class Scenarios
         while (!Texts().Any(t => t.Contains("in a task")) && clock.ElapsedMilliseconds < 20_000) await Task.Delay(20);
         Wrong("in a task");
         ctx.Expect(ctx.TextBlockWith("All as it should be in a task") is not null, "The pictures of the task are missing");
+        // From a real press XAML is still handling the mouse or the key while it has to draw.
+        using var mouse = ctx.TakeMouse();
+        if (mouse is null) { ctx.Expect(false, "viewpictures: the harness window is not in the foreground, so nothing was pressed"); return; }
+        string Pressed() => Texts().First(t => t.StartsWith("Pressed: ", StringComparison.Ordinal))["Pressed: ".Length..];
+        async Task DrawsAsync(string what, Func<Task> press)
+        {
+            var before = Pressed();
+            clock.Restart();
+            await press();
+            while (Pressed() == before && clock.ElapsedMilliseconds < 5_000) await Task.Delay(20);
+            var news = Pressed()[before.Length..].TrimStart(',', ' ');
+            Console.WriteLine($"viewpictures: {what}: {news} after {clock.ElapsedMilliseconds} ms");
+            ctx.Expect(news == "drawn", $"viewpictures: a picture for {what} should be 'drawn', not '{news}'");
+        }
+        async Task ClickAsync(string text)
+        {
+            var target = ctx.AllIncludingPopups().OfType<TextBlock>().LastOrDefault(t => t.Text == text && t.ActualWidth > 0);
+            if (target is null) { ctx.Expect(false, $"viewpictures: '{text}' isn't there"); return; }
+            await mouse.MoveAsync(target.TransformToVisual(ctx.Root).TransformPoint(new(target.ActualWidth / 2, target.ActualHeight / 2)));
+            await mouse.LeftAsync(down: true);
+            await mouse.LeftAsync(down: false);
+            await Task.Delay(400);
+        }
+        await DrawsAsync("a click", () => ClickAsync("Press"));
+        await DrawsAsync("the space bar", () => ctx.PressKeyAsync(Windows.System.VirtualKey.Space));
+        await DrawsAsync("Return", () => ctx.PressKeyAsync(Windows.System.VirtualKey.Enter));
+        await DrawsAsync("a shortcut", () => ctx.PressKeyAsync(Windows.System.VirtualKey.D, withControl: true, withShift: true));
+        await DrawsAsync("a tap", () => ClickAsync("Tap"));
+        await DrawsAsync("a key", async () =>
+        {
+            await ClickAsync("Keys");
+            await ctx.PressKeyAsync(Windows.System.VirtualKey.K);
+        });
+        // The mouse goes on moving meanwhile.
+        using (var stop = new CancellationTokenSource())
+        {
+            var target = ctx.All().OfType<TextBlock>().First(t => t.Text == "Shortcut");
+            var middle = target.TransformToVisual(ctx.Root).TransformPoint(new(target.ActualWidth / 2, target.ActualHeight / 2));
+            await mouse.MoveAsync(middle);
+            var moves = mouse.ShakeAsync(stop.Token);
+            await DrawsAsync("a shortcut while the mouse moves", () => ctx.PressKeyAsync(Windows.System.VirtualKey.D, withControl: true, withShift: true));
+            stop.Cancel();
+            await moves;
+        }
+        await DrawsAsync("a menu", async () =>
+        {
+            await ClickAsync("Menu");
+            await ClickAsync("In the menu");
+        });
+        await DrawsAsync("a switch", async () =>
+        {
+            var target = ctx.Find<ToggleSwitch>(_ => true)!;
+            await mouse.MoveAsync(target.TransformToVisual(ctx.Root).TransformPoint(new(target.ActualWidth / 2, target.ActualHeight / 2)));
+            await mouse.LeftAsync(down: true);
+            await mouse.LeftAsync(down: false);
+        });
     }
 
     /// <summary>
