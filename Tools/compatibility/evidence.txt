@@ -18,6 +18,7 @@
 shared works App.main() and TepAppLauncher register
 gtk works test: Live GTK4 drop-in runtime: App.main()
 android works device: the app starts
+winui works firstwindow: scenes.first-window: the app goes on
 [WindowGroup]
 gtk works test: Live GTK4 drop-in runtime: App.main()
 shared works A WindowGroup with commands mounts
@@ -800,7 +801,7 @@ winui works styles: styles.button-height: a plain button
 android works device: an app's ButtonStyle draws the button
 android works device: a button with a style of the app acts
 gtk works test: A style of the app shows a pressed button
-gap winui configuration.isPressed is always false (strata-akh.16)
+winui works pointer: is down
 [.pickerStyle]
 gtk works styles.picker-inline
 winui works styles: styles.picker-inline: choosing Mint
@@ -912,6 +913,7 @@ android works device: an item of a grid is dragged to another place
 gtk shown controls.disabled-help
 android works device: help shows as a tooltip
 gtk works test: A pointer style, a tooltip
+winui works split: split.sidebar-native: a row should keep its help
 [.disabled]
 shared works @Environment propagates custom keys and .disabled()
 gtk shown controls.disabled-help
