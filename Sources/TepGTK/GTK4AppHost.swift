@@ -170,9 +170,14 @@ private final class GTK4WindowManners {
     var fitsContent = false
     var canFullScreen: Bool { traits.canEnterFullScreen }
 
+    /// Where the size is kept that the person gave the window: Linux tells no place that could be kept too.
+    private let store: any PreferencesStore
+    private static let frameKey = "tepui.window.frame"
+    private var isMaximized = false
+
     /// `main` is what it can stay above.
-    init(_ window: UnsafeMutablePointer<GtkWidget>, of host: TepHostWindow, main: @escaping @MainActor () -> UnsafeMutablePointer<GtkWidget>?) {
-        self.window = window
+    init(_ window: UnsafeMutablePointer<GtkWidget>, of host: TepHostWindow, store: any PreferencesStore, main: @escaping @MainActor () -> UnsafeMutablePointer<GtkWidget>?) {
+        (self.window, self.store) = (window, store)
         host.setFitsContent = { [weak self] in self?.fitsContent = $0 }
         host.setHidden = { hidden in
             if hidden { gtk_widget_set_visible(window, 0) } else { tepui_window_present(window) }
@@ -191,11 +196,30 @@ private final class GTK4WindowManners {
         tepui_window_set_resizable(window, traits.canResize && (!fitsContent || stretches) ? 1 : 0)
     }
 
+    /// After the window has another size.
+    func resized(_ host: TepHostWindow) {
+        let isByPerson = tepui_window_is_resized_by_person(window) != 0
+        if isByPerson { host.isResized() }
+        var width: Int32 = 0, height: Int32 = 0, isMaximized: Int32 = 0
+        guard host.keepsFrame, tepui_window_get_frame(window, &width, &height, &isMaximized) != 0,
+              isByPerson || (isMaximized == 1) != self.isMaximized else { return }
+        self.isMaximized = isMaximized == 1
+        store.set("\(width) \(height) \(isMaximized)", forKey: Self.frameKey)
+    }
+
     /// Before the window is first shown.
     func place(_ host: TepHostWindow, default size: CGSize) {
         var width: Int32 = 1280, height: Int32 = 800
         tepui_display_size(&width, &height)
         let bounds = CGRect(x: 0, y: 0, width: Int(width), height: Int(height))
+        // As the person left it, in this launch of the app or an earlier one.
+        let kept = host.keepsFrame ? store.string(forKey: Self.frameKey)?.split(separator: " ").compactMap { Int32($0) } : nil
+        if let kept, kept.count == 3, kept[0] > 0, kept[1] > 0 {
+            tepui_window_set_default_size(window, min(kept[0], width), min(kept[1], height))
+            isMaximized = kept[2] == 1
+            if isMaximized { gtk_window_maximize(UnsafeMutableRawPointer(window).assumingMemoryBound(to: GtkWindow.self)) }
+            return
+        }
         let placed = host.placedSize(default: size, display: DisplayProxy(bounds: bounds, visibleRect: bounds)) { [window] proposal in
             func whole(_ length: CGFloat?) -> Int32 { length.map { $0.isFinite ? Int32(clamping: Int($0)) : .max } ?? -1 }
             var width = whole(proposal.width), height = whole(proposal.height)
@@ -595,7 +619,7 @@ public final class GTK4AppHost {
             )
             mainHostWindow = hostWindow
             initialEnv.hostWindow = hostWindow
-            let manners = window.map { GTK4WindowManners($0, of: hostWindow, main: { nil }) }
+            let manners = window.map { GTK4WindowManners($0, of: hostWindow, store: initialEnv.sceneStorageStore, main: { nil }) }
             hostWindow.close = { withoutAsking in
                 if withoutAsking { closesWithoutAsking = true }
                 tepui_window_close(window)
@@ -663,7 +687,7 @@ public final class GTK4AppHost {
                     present: { tepui_window_present(auxWin) }
                 )
                 auxEnv.hostWindow = auxHostWindow
-                let auxManners = GTK4WindowManners(auxWin, of: auxHostWindow, main: { retainedWindow })
+                let auxManners = GTK4WindowManners(auxWin, of: auxHostWindow, store: auxEnv.sceneStorageStore, main: { retainedWindow })
                 auxEnv.viewportSize = CGSize(width: Double(auxWidth), height: Double(auxHeight))
                 auxEnv._barLabels = .icons
                 auxEnv._secondaryActionsAreInMenu = true
@@ -724,7 +748,7 @@ public final class GTK4AppHost {
                     auxReconciler?.setViewportSize(size)
                     TepPlatformWindowBridge.shared.frame = mainFrame
                     isReportingSize = false
-                    if tepui_window_is_resized_by_person(auxWin) != 0 { auxHostWindow.isResized() }
+                    auxManners.resized(auxHostWindow)
                 }
                 auxManners.place(auxHostWindow, default: CGSize(width: Int(auxWidth), height: Int(auxHeight)))
                 tepui_window_present(auxWin)
@@ -846,7 +870,7 @@ public final class GTK4AppHost {
                 backend?.isNarrow = size.width < 600
                 reconciler?.setViewportSize(size)
                 isReportingSize = false
-                if tepui_window_is_resized_by_person(window) != 0 { hostWindow.isResized() }
+                manners?.resized(hostWindow)
             }
             manners?.place(hostWindow, default: CGSize(width: self.defaultWidth, height: self.defaultHeight))
             tepui_window_present(window)

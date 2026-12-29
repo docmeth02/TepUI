@@ -3691,6 +3691,14 @@ static inline void tepui_window_set_default_size(GtkWidget *win, int width, int 
     }
 }
 
+/// The size the window has when it isn't maximized, also while it is, and whether it is. False in full screen.
+static inline gboolean tepui_window_get_frame(GtkWidget *win, int *width, int *height, int *is_maximized) {
+    if (!GTK_IS_WINDOW(win) || gtk_window_is_fullscreen(GTK_WINDOW(win))) return FALSE;
+    gtk_window_get_default_size(GTK_WINDOW(win), width, height);
+    *is_maximized = gtk_window_is_maximized(GTK_WINDOW(win)) ? 1 : 0;
+    return *width > 0 && *height > 0;
+}
+
 static inline int tepui_window_is_full_screen(GtkWidget *win) {
     return win && gtk_window_is_fullscreen(GTK_WINDOW(win)) ? 1 : 0;
 }
