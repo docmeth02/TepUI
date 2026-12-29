@@ -28,6 +28,18 @@ struct ControlFormsTests {
         backend.findWidgets { $0.descriptor.kind == .text }.compactMap(\.descriptor.properties.text)
     }
 
+    @Test("A choice with an empty name stays empty, and one without a name shows its tag")
+    func pickerWithEmptyName() throws {
+        let picker = Picker("Limit", selection: .constant(Int?.none)) {
+            Text("").tag(Int?.none)
+            Text("10").tag(Int?.some(10))
+            Color.red.tag(Int?.some(20))
+        }
+        let (backend, _) = mounted(picker)
+        let record = try #require(backend.findFirst(kind: .picker))
+        #expect(record.descriptor.properties.options == ["", "10", "Optional(20)"])
+    }
+
     @Test("A picker or toggle for several things sets them all, and shows no choice while they differ")
     func sources() throws {
         struct Root: View {
