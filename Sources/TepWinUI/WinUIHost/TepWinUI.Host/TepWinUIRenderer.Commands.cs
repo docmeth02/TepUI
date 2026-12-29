@@ -247,12 +247,13 @@ public sealed partial class TepWinUIRenderer
     private void AddMenuItems(IList<MenuFlyoutItemBase> items, IEnumerable<ulong> handles, int depth)
     {
         if (depth > 16) return;
+        if (depth == 0) _endsSection.Clear();
         foreach (var handle in handles)
         {
             if (!_store.Nodes.TryGetValue(handle, out var node)) continue;
             var h = handle;
             // A section is set apart by lines: one before it, and one before whatever follows it.
-            if (items.Count > 0 && items[^1] is not MenuFlyoutSeparator && (node.Kind == "section" || _endsSection.TryGetValue(items[^1], out _)) && node.Kind != "divider")
+            if (items.Count > 0 && items[^1] is not MenuFlyoutSeparator && (node.Kind == "section" || _endsSection.Contains(items[^1])) && node.Kind != "divider")
             {
                 items.Add(new MenuFlyoutSeparator());
             }
@@ -322,7 +323,7 @@ public sealed partial class TepWinUIRenderer
                     if (!string.IsNullOrEmpty(node.Title)) items.Add(new MenuFlyoutItem { Text = node.Title, IsEnabled = false });
                     var before = items.Count;
                     AddMenuItems(items, node.SafeChildren, depth + 1);
-                    if (items.Count > before) _endsSection.AddOrUpdate(items[^1], this);
+                    if (items.Count > before) _endsSection.Add(items[^1]);
                     break;
                 }
                 case var kind when IsPresentationKind(kind):
@@ -351,8 +352,8 @@ public sealed partial class TepWinUIRenderer
         foreach (var accelerator in item.KeyboardAccelerators) accelerator.IsEnabled = false;
     }
 
-    // The last item of each section.
-    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<MenuFlyoutItemBase, object> _endsSection = new();
+    // The last item of each section, in the menu being filled.
+    private readonly HashSet<MenuFlyoutItemBase> _endsSection = new();
 
     private static void AddMenuItem(IList<MenuFlyoutItemBase> items, MenuFlyoutItemBase item, TepWinUIWidgetNode node)
     {
@@ -379,7 +380,15 @@ public sealed partial class TepWinUIRenderer
 
     // MARK: - Menu and .contextMenu
 
-    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<MenuFlyout, string> _menuSignatures = new();
+    /// <summary>
+    /// The menu of each Menu and .contextMenu, and what is in it. This holds on to the menu: its button does so only in
+    /// WinUI, and a garbage collection would take what .NET knows it by, so that every menu is filled again after it.
+    /// </summary>
+    private readonly Dictionary<ulong, (MenuFlyout Menu, string Signature)> _filledMenus = new();
+
+    /// <summary>How often a menu was filled, for tests.</summary>
+    internal int MenuFills { get; private set; }
+
     // Menus whose children changed since the last pass.
     private readonly HashSet<ulong> _changedMenus = new();
 
@@ -401,24 +410,27 @@ public sealed partial class TepWinUIRenderer
 
             if (handles.Count > 0 && !handles.All(h => HasMenuItem(h, 0)))
             {
+                _filledMenus.Remove(node.Handle);
                 if (changed || current is not Flyout) SetMenuFlyout(owner, isMenu, ViewsFlyout(handles));
                 continue;
             }
             if (handles.Count == 0)
             {
+                _filledMenus.Remove(node.Handle);
                 if (current is not null) SetMenuFlyout(owner, isMenu, null);
                 continue;
             }
             var signature = MenuSignature(handles);
             var menu = current as MenuFlyout;
-            if (menu is not null && _menuSignatures.TryGetValue(menu, out var last) && last == signature) continue;
+            if (menu is not null && _filledMenus.TryGetValue(node.Handle, out var filled) && filled.Signature == signature && ReferenceEquals(filled.Menu, menu)) continue;
             if (menu is null)
             {
                 menu = new MenuFlyout();
                 if (isMenu) menu.Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft;
                 SetMenuFlyout(owner, isMenu, menu);
             }
-            _menuSignatures.AddOrUpdate(menu, signature);
+            _filledMenus[node.Handle] = (menu, signature);
+            MenuFills++;
             menu.Items.Clear();
             _menuBeingFilled = owner;
             AddMenuItems(menu.Items, handles, depth: 0);

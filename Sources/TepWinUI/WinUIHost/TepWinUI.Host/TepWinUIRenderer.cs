@@ -122,6 +122,7 @@ public sealed partial class TepWinUIRenderer
             _ownPaneWidths.Remove(nav);
         }
         _elements.Remove(handle);
+        _filledMenus.Remove(handle);
         _lazyPlaceholders.Remove(handle);
         _decorations.Remove(handle);
         _positioned.Remove(handle);
