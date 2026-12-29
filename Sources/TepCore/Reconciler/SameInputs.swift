@@ -174,6 +174,9 @@ enum SameInputs {
             }
             return elements.contains { $0.comparison.isNever } ? .never : .fields(elements)
         case Kind.existential:
+            // The same as for a class. An ArraySlice has such a reference to its elements, and what all empty ones have in
+            // common lacks a part of its type on Windows, so the app would end when it is made an `Any`.
+            if type == AnyObject.self { return .bytes(MemoryLayout<UInt>.size) }
             func openProtocol<T>(_ type: T.Type) -> Comparison { comparison(ofExistential: type) }
             return _openExistential(type, do: openProtocol)
         case Kind.opaque:

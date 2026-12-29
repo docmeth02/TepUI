@@ -138,6 +138,17 @@ struct UnchangedViewsTests {
         #expect(bodies["keeper"] == 2 && test.backend.findWidgets { $0.descriptor.properties.title == "count 1" }.count == 1)
     }
 
+    @Test("Slices are the same if they are the same part of the same elements, also when there are none")
+    func slices() {
+        struct Entry { let text: String }
+        struct List { var entries: ArraySlice<Entry> }
+        let all = [Entry(text: "a"), Entry(text: "b")]
+        #expect(SameInputs.areSame(List(entries: []), List(entries: [])))
+        #expect(SameInputs.areSame(List(entries: all[0..<1]), List(entries: all[0..<1])))
+        #expect(!SameInputs.areSame(List(entries: all[0..<1]), List(entries: all[1..<2])))
+        #expect(!SameInputs.areSame(List(entries: []), List(entries: all[...])))
+    }
+
     @Test("A view with a text that is translated is left alone while the text is the same")
     func translatedTexts() throws {
         let test = mounted(Parent { value, _ in
