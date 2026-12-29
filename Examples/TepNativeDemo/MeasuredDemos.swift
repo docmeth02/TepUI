@@ -258,6 +258,85 @@ public struct TepViewEffectsDemoView: View {
     }
 }
 
+/// Sections that stay in view, sections in a grid, and a long row of views.
+public struct TepLazyStacksDemoView: View {
+    @State private var presses = 0
+
+    public init() {}
+
+    private let red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
+
+    public var body: some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 12) {
+                ScrollView {
+                    LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
+                        ForEach(0..<4) { index in
+                            Section {
+                                Color.white.frame(height: 400)
+                            } header: {
+                                ZStack {
+                                    red
+                                    Button("Header \(index): \(presses)") { presses += 1 }.buttonStyle(.plain)
+                                }
+                                .frame(height: 40)
+                                .accessibilityIdentifier("header \(index)")
+                            } footer: {
+                                blue.frame(height: 20).accessibilityIdentifier("footer \(index)")
+                            }
+                        }
+                    }
+                }
+                .frame(width: 240, height: 200)
+                .accessibilityIdentifier("down")
+                ScrollView {
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 10, pinnedViews: .sectionFooters) {
+                        ForEach(0..<2) { section in
+                            Section {
+                                ForEach(0..<10) { item in
+                                    Text("\(section).\(item)").frame(maxWidth: .infinity, minHeight: 40).accessibilityIdentifier("cell \(section).\(item)")
+                                }
+                            } header: {
+                                red.frame(height: 20).accessibilityIdentifier("grid header \(section)")
+                            } footer: {
+                                blue.frame(height: 20).accessibilityIdentifier("grid footer \(section)")
+                            }
+                        }
+                    }
+                }
+                .frame(width: 240, height: 200)
+                .accessibilityIdentifier("grid")
+            }
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 0, pinnedViews: [.sectionHeaders, .sectionFooters]) {
+                    Section {
+                        Color.white.frame(width: 1000, height: 60)
+                    } header: {
+                        red.frame(width: 40, height: 60).accessibilityIdentifier("start")
+                    } footer: {
+                        blue.frame(width: 20, height: 60).accessibilityIdentifier("end")
+                    }
+                }
+            }
+            .frame(width: 492, height: 80)
+            .accessibilityIdentifier("across")
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 10) {
+                    ForEach(0..<1000) { index in Text("Column \(index)").frame(width: 90, height: 40) }
+                }
+            }
+            .frame(width: 492, height: 60)
+            .accessibilityIdentifier("columns")
+        }
+        .padding()
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_lazy_stacks_session")
+public func tepui_demo_create_winui_lazy_stacks_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepLazyStacksDemoView() } } ?? 0
+}
+
 @_cdecl("tepui_demo_create_winui_arrangements_session")
 public func tepui_demo_create_winui_arrangements_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepArrangementsDemoView() } } ?? 0

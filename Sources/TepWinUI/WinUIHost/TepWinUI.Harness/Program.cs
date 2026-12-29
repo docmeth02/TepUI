@@ -747,6 +747,11 @@ public sealed class HarnessMouse : IDisposable
     public async Task<Windows.UI.Color> ColorAtAsync(Windows.Foundation.Point at)
     {
         await Task.Delay(100);
+        return ColorNow(at);
+    }
+
+    public Windows.UI.Color ColorNow(Windows.Foundation.Point at)
+    {
         var inWindow = _root.TransformToVisual(null).TransformPoint(at);
         var scale = _root.XamlRoot.RasterizationScale;
         var point = new NativeInput.POINT { X = (int)Math.Round(inWindow.X * scale), Y = (int)Math.Round(inWindow.Y * scale) };

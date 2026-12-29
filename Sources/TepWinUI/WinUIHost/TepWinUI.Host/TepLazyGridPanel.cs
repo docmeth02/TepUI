@@ -18,7 +18,8 @@ namespace TepWinUI.Host;
 /// </list>
 /// Cells flow across the tracks, then on to the next line; each line is as long as its longest
 /// cell. A cell sits in its slot at its track's <c>GridItem</c> alignment ("…@leading,top"), else
-/// with its own alignment (default center).
+/// with its own alignment (default center). A section takes a line of its own, as wide as the grid
+/// (<see cref="GetIsWholeLine"/>); it has a grid like this one for its rows.
 /// </summary>
 public sealed class TepLazyGridPanel : Panel
 {
@@ -63,6 +64,32 @@ public sealed class TepLazyGridPanel : Panel
     private double Line(Size s) => IsVertical ? s.Height : s.Width;  // along the flow
     private Size MakeSize(double track, double line) => IsVertical ? new Size(track, line) : new Size(line, track);
 
+    public static readonly DependencyProperty IsWholeLineProperty = DependencyProperty.RegisterAttached(
+        "IsWholeLine", typeof(bool), typeof(TepLazyGridPanel), new PropertyMetadata(false));
+
+    public static bool GetIsWholeLine(UIElement element) => (bool)element.GetValue(IsWholeLineProperty);
+    public static void SetIsWholeLine(UIElement element, bool value)
+    {
+        if (GetIsWholeLine(element) == value) return;
+        element.SetValue(IsWholeLineProperty, value);
+        ((element as FrameworkElement)?.Parent as TepLazyGridPanel)?.InvalidateMeasure();
+    }
+
+    /// <summary>The views of each line: a section alone, others as many as there are tracks.</summary>
+    private static List<List<UIElement>> LinesOf(IEnumerable<UIElement> children, int perLine)
+    {
+        var lines = new List<List<UIElement>>();
+        var isOpen = false;
+        foreach (var child in children)
+        {
+            var isWhole = GetIsWholeLine(child);
+            if (isWhole || !isOpen || lines[^1].Count == perLine) lines.Add(new List<UIElement>());
+            lines[^1].Add(child);
+            isOpen = !isWhole;
+        }
+        return lines;
+    }
+
     private double[] _tracks = Array.Empty<double>();
     private (string? horizontal, string? vertical)[] _trackAlignments = Array.Empty<(string?, string?)>();
     private readonly List<double> _lines = new();
@@ -99,7 +126,7 @@ public sealed class TepLazyGridPanel : Panel
         {
             // Unbounded (e.g. a LazyVGrid in a horizontal ScrollView): size to the widest cell.
             var natural = 0.0;
-            foreach (var c in children)
+            foreach (var c in children.Where(c => !GetIsWholeLine(c)))
             {
                 c.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
                 natural = Math.Max(natural, Track(c.DesiredSize));
@@ -157,20 +184,20 @@ public sealed class TepLazyGridPanel : Panel
         _trackAlignments = ResolveTrackAlignments();
         _lines.Clear();
 
-        var perLine = Math.Max(1, _tracks.Length);
-        for (var start = 0; start < children.Count; start += perLine)
+        var trackTotal = _tracks.Sum() + _spacing * Math.Max(0, _tracks.Length - 1);
+        foreach (var views in LinesOf(children, Math.Max(1, _tracks.Length)))
         {
             var line = 0.0;
-            for (var i = 0; i < perLine && start + i < children.Count; i++)
+            for (var i = 0; i < views.Count; i++)
             {
-                var child = children[start + i];
-                child.Measure(MakeSize(_tracks[i], double.PositiveInfinity));
-                line = Math.Max(line, Line(child.DesiredSize));
+                var isWhole = GetIsWholeLine(views[i]);
+                views[i].Measure(MakeSize(isWhole ? Track(availableSize) : _tracks[i], double.PositiveInfinity));
+                line = Math.Max(line, Line(views[i].DesiredSize));
+                if (isWhole) trackTotal = Math.Max(trackTotal, Track(views[i].DesiredSize));
             }
             _lines.Add(line);
         }
 
-        var trackTotal = _tracks.Sum() + _spacing * Math.Max(0, _tracks.Length - 1);
         var lineTotal = _lines.Sum() + _lineSpacing * Math.Max(0, _lines.Count - 1);
         // A grid with flexible or adaptive tracks takes the whole length it is offered across them.
         var across = !double.IsInfinity(Track(availableSize)) && _specs.Any(s => !s.StartsWith("fixed", StringComparison.Ordinal))
@@ -188,15 +215,20 @@ public sealed class TepLazyGridPanel : Panel
         var trackTotal = _tracks.Sum() + _spacing * Math.Max(0, _tracks.Length - 1);
         var offset = Math.Max(0, (Track(finalSize) - trackTotal) / 2);
 
-        var perLine = _tracks.Length;
         double linePos = 0;
-        for (var l = 0; l * perLine < children.Count; l++)
+        var lines = LinesOf(children, _tracks.Length);
+        for (var l = 0; l < lines.Count; l++)
         {
             var lineLength = l < _lines.Count ? _lines[l] : 0;
             double trackPos = offset;
-            for (var i = 0; i < perLine && l * perLine + i < children.Count; i++)
+            for (var i = 0; i < lines[l].Count; i++)
             {
-                var child = children[l * perLine + i];
+                var child = lines[l][i];
+                if (GetIsWholeLine(child))
+                {
+                    child.Arrange(IsVertical ? new Rect(0, linePos, Track(finalSize), lineLength) : new Rect(linePos, 0, lineLength, Track(finalSize)));
+                    break;
+                }
                 var slot = IsVertical
                     ? new Rect(trackPos, linePos, _tracks[i], lineLength)
                     : new Rect(linePos, trackPos, lineLength, _tracks[i]);

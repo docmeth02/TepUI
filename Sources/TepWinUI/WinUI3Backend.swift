@@ -14,6 +14,7 @@ public final class WinUI3Backend: TepBackend {
     public let offersHeightsToLayouts = true
     public let reportsPositions = true
     public let buildsRowsLazily = true
+    public let buildsColumnsLazily = true
     /// As many as a tall window shows at once, or rows would be missing in the first frame.
     public var sectionRowsBuiltFirst: Int? { 24 }
 
