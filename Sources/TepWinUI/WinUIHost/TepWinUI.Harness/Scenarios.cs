@@ -96,6 +96,8 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_layoutplace_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_layoutheights_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_fitsheight_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -306,6 +308,7 @@ public static class Scenarios
         ["tightstack"] = new Scenario("tightstack", tepui_demo_create_winui_tightstack_session, CheckTightStackAsync),
         ["fitsheight"] = new Scenario("fitsheight", tepui_demo_create_winui_fitsheight_session, CheckFitsHeightAsync),
         ["layoutlabels"] = new Scenario("layoutlabels", tepui_demo_create_winui_layoutlabels_session, CheckLayoutLabelsAsync),
+        ["layoutheights"] = new Scenario("layoutheights", tepui_demo_create_winui_layoutheights_session, CheckLayoutHeightsAsync),
         ["layoutplace"] = new Scenario("layoutplace", tepui_demo_create_winui_layoutplace_session, CheckLayoutPlaceAsync),
         ["windows"] = new Scenario("windows", tepui_demo_create_winui_windows_session, CheckWindowsAsync),
         ["firstwindow"] = new Scenario("firstwindow", tepui_demo_create_winui_firstwindow_session, CheckFirstWindowAsync),
@@ -3806,6 +3809,59 @@ public static class Scenarios
         await ctx.InvokeButtonAsync("Change the notes");
         await ExpectPlacesAsync(1);
         await ctx.CaptureAsync("places");
+    }
+
+    /// <summary>
+    /// TepLayoutHeightsDemoView: a custom Layout is offered the height it has, not the window's, and gives its views the
+    /// heights it places them with. Its views' own heights stay theirs.
+    /// </summary>
+    private static async Task CheckLayoutHeightsAsync(HarnessContext ctx)
+    {
+        await Task.Delay(700);
+        Windows.Foundation.Rect Text(string text) => ctx.BoundsOfText(text) is { } at ? at : throw new InvalidOperationException($"no text '{text}'");
+        Windows.Foundation.Rect Fill(string name)
+        {
+            var fill = ctx.Find<FrameworkElement>(e => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(e) == name);
+            return fill is null ? throw new InvalidOperationException($"no view '{name}'") : ctx.BoundsOf(fill);
+        }
+        void ExpectFilled(double height)
+        {
+            var (above, fill, row) = (Text("Above"), Fill("Fill"), Text("Row"));
+            ctx.Expect(Math.Abs(row.Bottom - above.Top - height) < 2, $"layout.heights: the row should end the box of {height}, but is {row.Bottom - above.Top:F0} below its top");
+            ctx.Expect(Math.Abs(fill.Top - above.Bottom) < 2 && Math.Abs(fill.Bottom - row.Top) < 2, $"layout.heights: the fill ({fill}) should go from 'Above' ({above}) to the row ({row})");
+        }
+        ExpectFilled(300);
+        var (scrolled, scrolledRow) = (Fill("Scrolled fill"), Text("Scrolled row"));
+        ctx.Expect(Math.Abs(scrolled.Height - 40) < 2 && Math.Abs(scrolledRow.Top - scrolled.Bottom) < 2, $"layout.heights: without a limit the layout has its own height ({scrolled}, {scrolledRow})");
+        void ExpectColumn(string last, string when)
+        {
+            var (note, after, below) = (Text(last), Text("After"), Text("Below"));
+            ctx.Expect(Math.Abs(after.Top - note.Bottom) < 2 && Math.Abs(below.Top - after.Bottom) < 2, $"layout.heights: {when}, the texts should stand below each other ({note}, {after}, {below})");
+        }
+        ExpectColumn("First line", "at first");
+        void ExpectAtMost(double? height, string when)
+        {
+            var (over, first, last, under) = (Text("Over"), Text("Line 1"), Text("Line 10"), Text("Under"));
+            var texts = over.Height + under.Height;
+            var end = height is { } limit ? over.Top + texts + (limit - texts) * 0.75 : last.Bottom + under.Height;
+            ctx.Expect(Math.Abs(first.Top - over.Bottom) < 2 && Math.Abs(under.Bottom - end) < 2, $"layout.heights: {when}, 'Under' should end at {end:F0} ({over}, {first}, {last}, {under})");
+        }
+        ExpectAtMost(null, "with room for all lines");
+        await ctx.CaptureAsync("high");
+
+        await ctx.InvokeButtonAsync("Change Heights");
+        await ctx.InvokeButtonAsync("Grow");
+        await Task.Delay(500);
+        ExpectFilled(200);
+        ExpectAtMost(120, "in a low box");
+        var lines = ctx.Find<TextBlock>(t => t.Text.Contains("Last line"));
+        ctx.Expect(lines is { ActualHeight: > 60 }, $"layout.heights: a view that grows gets its new height ({lines?.ActualHeight})");
+        if (lines is not null) ExpectColumn(lines.Text, "after the first has grown");
+        await ctx.CaptureAsync("low");
+        await ctx.InvokeButtonAsync("Change Heights");
+        await Task.Delay(500);
+        ExpectAtMost(null, "in the high box again");
+        ExpectFilled(300);
     }
 
     /// <summary>

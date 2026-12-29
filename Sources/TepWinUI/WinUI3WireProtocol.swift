@@ -142,6 +142,9 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     /// Of a menu or swipe actions: tell of opening it (`boolChanged`), and its content comes.
     public let fillsWhenOpened: Bool?
     public let measuresIdealHeight: Bool?
+    public let placedHeight: Double?
+    /// `LayoutHeights` as [least, ideal, most, offered, answer], where -1 is unlimited.
+    public let layoutHeights: [Double]?
     /// Whether the host sends `positionChanged` for this widget.
     public let reportsPosition: Bool?
     /// For a `group` that stands in for unbuilt rows: `LazyRowsSpan` as
@@ -392,6 +395,10 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.gestureKind = p.gestureKind
         self.fillsWhenOpened = p.fillsWhenOpened
         self.measuresIdealHeight = p.measuresIdealHeight
+        self.placedHeight = p.placedHeight
+        self.layoutHeights = p.layoutHeights.map {
+            [$0.least, $0.ideal, $0.most, $0.offered ?? .infinity, $0.answer].map { $0.isFinite ? $0 : -1 }
+        }
         self.reportsPosition = p.positionSources != nil ? true : nil
         self.lazyRows = p.lazyRows.map {
             [Int($0.group), $0.first, $0.count, $0.builtFirst, $0.builtCount, $0.builtWidgets, $0.total]

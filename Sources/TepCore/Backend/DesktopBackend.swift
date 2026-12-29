@@ -166,6 +166,12 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         /// A custom `Layout`'s subview slot: the host lays its content out at its ideal height
         /// (unbounded, as when a layout proposes only a width) and reports that size.
         public var measuresIdealHeight: Bool?
+        /// Of such a slot: the height that the layout placed its view with, if that isn't the ideal one. The view
+        /// is laid out in it, and the host still reports the ideal height. Needs `offersHeightsToLayouts`.
+        public var placedHeight: Double?
+        /// Of the container of a custom `Layout` that asked for the height it is offered: the host reports that
+        /// height with the container's width, 0 if it is unlimited. Needs `offersHeightsToLayouts`.
+        public var layoutHeights: LayoutHeights?
         /// A `GeometryReader` container: accepts parent-offered space without adopting its child's
         /// minimum size, preventing layout feedback loops on toolkits whose size requests raise
         /// ancestor minimums.
@@ -675,6 +681,9 @@ public protocol DesktopBackend: AnyObject {
     var largeImageData: LargeImageDataTiming { get }
     /// Whether the host calls the `setGeometryChanged` handler with laid-out sizes.
     var reportsLaidOutSizes: Bool { get }
+    /// Whether the host knows `layoutHeights` and `placedHeight`. If not, a custom `Layout` is offered the
+    /// height of the window, and its views have their ideal height.
+    var offersHeightsToLayouts: Bool { get }
     /// Whether the host calls the `setPositionChanged` handler of widgets with `positionSources`.
     var reportsPositions: Bool { get }
     /// Where in the widget the click, drop or hover being handled is, if the host knows.
@@ -771,6 +780,7 @@ public extension DesktopBackend {
     func wantsFrames(_ show: (@MainActor () -> Void)?) -> Bool { false }
     var largeImageData: LargeImageDataTiming { .immediately }
     var reportsLaidOutSizes: Bool { false }
+    var offersHeightsToLayouts: Bool { false }
     var reportsPositions: Bool { false }
     var eventLocation: CGPoint? { nil }
     var buildsRowsLazily: Bool { false }

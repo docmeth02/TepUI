@@ -140,6 +140,9 @@ public final class ViewNode {
 
     /// Whether this node is currently marked dirty for the next flush.
     var isDirty: Bool = false
+    /// For a custom layout: places its views again without evaluating them, and whether that is all it is dirty for.
+    var layOutAgain: (@MainActor () -> Void)?
+    var needsOnlyLayout = false
     /// The reconciler's count of evaluated views when this was last one of them.
     var lastEvaluation: UInt64 = 0
     /// The same count when this was last marked dirty.
@@ -164,6 +167,13 @@ public final class ViewNode {
         if let passesOnDirt { return passesOnDirt() }
         isDirty = true
         reconciler?.scheduleDirtyNode(self)
+    }
+
+    /// Has the views in a custom layout placed again.
+    func markForLayout() {
+        guard layOutAgain != nil, !isDirty || needsOnlyLayout else { return markDirty() }
+        isDirty = true
+        reconciler?.scheduleDirtyNode(self, onlyForLayout: true)
     }
 
     /// Collects the immediate native `WidgetHandle`s rendered by this node or its transparent descendants

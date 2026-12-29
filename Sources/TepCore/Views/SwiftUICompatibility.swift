@@ -646,7 +646,7 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
             let childID = node.identity.appending(.explicit(AnyHashableSendable(id)))
             let slotWidth = state.slotWidths[id] ?? nil
             let childNode = reconciler.reconcile(
-                view: _LayoutMeasureSlot(content: subview, width: slotWidth) { [weak node, weak state] size in
+                view: _LayoutMeasureSlot(content: subview, width: slotWidth, height: state.placedHeights[id]) { [weak node, weak state] size in
                     guard let node, let state else { return }
                     let measured = _LayoutMeasureState.Measured(size: size, width: slotWidth, after: state.measured[id])
                     if slotWidth == nil {
@@ -671,10 +671,32 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
             }
             state.texts[id] = texts
         }
+        let layOut: @MainActor () -> Void = { [weak node, weak reconciler, weak state] in
+            guard let node, let reconciler, let state else { return }
+            layOutViews(childNodes, extracted, ids, in: node, state, reconciler: reconciler, environment: node.environment, modifiers: modifiers)
+        }
+        layOut()
+        node.layOutAgain = layOut
+        reconciler.attachChildren(childNodes, to: node)
+
+        node.reevaluateSelf = { [weak reconciler, weak node] in
+            guard let reconciler, let node else { return }
+            self._reconcile(into: node, reconciler: reconciler, environment: node.environment, modifiers: modifiers)
+            reconciler.propagateChildAttachmentUpward(from: node)
+        }
+    }
+
+    /// Asks the layout for its size and for the places of its views, which are up to date.
+    private func layOutViews(
+        _ childNodes: [ViewNode], _ extracted: SubviewsCollection, _ ids: [Subview.ID], in node: ViewNode, _ state: _LayoutMeasureState,
+        reconciler: Reconciler, environment: EnvironmentValues, modifiers: ModifierContext
+    ) {
         state.resolveNaturalLimits()
         let idealAxes = reconciler.idealAxes
+        let offersHeights = reconciler.backend.offersHeightsToLayouts
         var placedOrigins: [Int: (origin: CGPoint, size: CGSize)] = [:]
         var proposedWidths: [Subview.ID: Double?] = [:]
+        var placedHeights: [Subview.ID: Double] = [:]
         let availW: Double? = {
             if let w = modifiers.widthInFrame, w.isFinite { return w }
             if idealAxes.contains(.horizontal) { return nil }
@@ -685,12 +707,15 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         let availH: Double? = {
             if let h = modifiers.heightInFrame, h.isFinite { return h }
             if idealAxes.contains(.vertical) { return nil }
+            if offersHeights, let offer = state.offer { return offer.height }
             if let mh = modifiers.maxHeightInFrame, mh.isFinite { return mh }
             return Double(environment.viewportHeight)
         }()
         let proposalW: CGFloat? = availW.map { CGFloat($0) }
         let proposalH: CGFloat? = availH.map { CGFloat($0) }
-        let proposal = ProposedViewSize(width: proposalW, height: proposalH)
+        var proposal = ProposedViewSize(width: proposalW, height: proposalH)
+        let heightReads = _HeightReads()
+        if offersHeights, modifiers.heightInFrame == nil, !idealAxes.contains(.vertical) { proposal.heightReads = heightReads }
 
         var layoutProxies: [LayoutSubview] = []
         layoutProxies.reserveCapacity(childNodes.count)
@@ -728,6 +753,12 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
                 place: { point, anchor, subProposal in
                     let measuredSize = measure(subProposal)
                     proposedWidths[ids[idx]] = subProposal.width.flatMap { $0.isFinite ? Double($0) : nil }
+                    // A view with the height it has by itself keeps it when it grows, until the layout knows.
+                    if let height = subProposal.height, height.isFinite, abs(height - measuredSize.height) >= 0.5 {
+                        placedHeights[ids[idx]] = max(0, Double(height))
+                    } else {
+                        placedHeights[ids[idx]] = nil
+                    }
                     let origin = CGPoint(
                         x: point.x - measuredSize.width * CGFloat(anchor.x),
                         y: point.y - measuredSize.height * CGFloat(anchor.y)
@@ -740,10 +771,28 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
 
         let subviewsCollection = LayoutSubviews(layoutProxies)
         // What the layout reads of the app's objects lays out again when it changes.
-        let fittedSize = sizeThatFitsClosure.map { fits in reconciler.tracked(node) { fits(proposal, subviewsCollection) } }
-            ?? proposal.replacingUnspecifiedDimensions(by: CGSize(width: 100, height: 40))
+        func answer(to proposal: ProposedViewSize) -> CGSize {
+            sizeThatFitsClosure.map { fits in reconciler.tracked(node) { fits(proposal, subviewsCollection) } }
+                ?? proposal.replacingUnspecifiedDimensions(by: CGSize(width: 100, height: 40))
+        }
+        let fittedSize = answer(to: proposal)
         let bounds = CGRect(origin: .zero, size: fittedSize)
         if let placeSubviewsClosure { reconciler.tracked(node) { placeSubviewsClosure(bounds, proposal, subviewsCollection) } }
+
+        var heights: LayoutHeights?
+        defer { state.asksForHeight = heights != nil }
+        if heightReads.happened {
+            func height(at offer: CGFloat?) -> Double {
+                let height = Double(answer(to: ProposedViewSize(width: proposalW, height: offer)).height)
+                return height.isNaN ? .infinity : max(0, height)
+            }
+            let (least, ideal, most) = (height(at: 0), height(at: nil), height(at: .infinity))
+            // One that asks and has the same height all the same is like any other.
+            if max(least, ideal, most) - min(least, ideal, most) >= 0.5 || (ideal.isInfinite && least < ideal) {
+                heights = LayoutHeights(
+                    least: min(least, most), ideal: ideal, most: max(least, most), offered: availH, answer: Double(fittedSize.height))
+            }
+        }
 
         // A slot takes the width its child was proposed, so its next report is at that width. Not
         // before the child has reported its natural size: a slot held at an estimate never would.
@@ -773,6 +822,12 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         let greatest = modifiers.frame?.width != nil ? nil : modifiers.maxWidthInFrame.flatMap { $0.isFinite ? $0 : nil }
         let room = greatest != nil ? 0 : (state.containerWidth ?? 0) - Double(fittedSize.width)
         let inset = room > 0.5 ? CGFloat((room * node.horizontalPlaceInStack(modifiers.frame)).rounded(.down)) : 0
+        // In a frame that fills the height, a lower layout is where the frame puts it.
+        var insetY: CGFloat = 0
+        if let heights, let offered = heights.offered, let frame = modifiers.frame, frame.maxHeight == .infinity, offered > heights.answer {
+            let place = frame.alignment.vertical == .top ? 0 : frame.alignment.vertical == .bottom ? 1 : 0.5
+            insetY = CGFloat(((offered - heights.answer) * place).rounded(.down))
+        }
 
         // Apply placed offsets directly onto each child's root widget descriptor.
         for (idx, childNode) in childNodes.enumerated() {
@@ -783,13 +838,24 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
                 continue
             }
             // Kept for when the view changes by itself, and added to an offset of its own.
-            let last = leafNode.placement ?? .zero, place = CGPoint(x: placement.origin.x + inset, y: placement.origin.y)
+            let last = leafNode.placement ?? .zero, place = CGPoint(x: placement.origin.x + inset, y: placement.origin.y + insetY)
             leafNode.placement = place
             desc.properties.offsetX = (desc.properties.offsetX ?? 0) + Double(place.x - last.x)
             desc.properties.offsetY = (desc.properties.offsetY ?? 0) + Double(place.y - last.y)
             if desc != leafNode.lastDescriptor {
                 leafNode.lastDescriptor = desc
                 reconciler.backend.updateWidget(handle, descriptor: desc)
+            }
+        }
+
+        if offersHeights {
+            state.placedHeights = placedHeights
+            for (id, slot) in zip(ids, childNodes) {
+                guard let handle = slot.widgetHandle, var descriptor = slot.lastDescriptor,
+                      descriptor.properties.placedHeight != placedHeights[id] else { continue }
+                descriptor.properties.placedHeight = placedHeights[id]
+                slot.lastDescriptor = descriptor
+                reconciler.backend.updateWidget(handle, descriptor: descriptor)
             }
         }
 
@@ -805,7 +871,9 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         if let greatest, let outside = modifiers.frame?.maxWidth {
             containerFrame.width = max(Double(fittedSize.width) + outside - greatest, modifiers.frame?.minWidth ?? 0)
         }
-        if containerFrame.height == nil && fittedSize.height > 0 {
+        if let heights {
+            if heights.most == .infinity, containerFrame.maxHeight == nil { containerFrame.maxHeight = .infinity }
+        } else if containerFrame.height == nil && fittedSize.height > 0 {
             containerFrame.height = Double(fittedSize.height)
         }
         if !idealAxes.isEmpty {
@@ -817,6 +885,7 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         containerProps.frame = containerFrame
         modifiers.applying(to: &containerProps, environment: environment)
         containerProps.frame = containerFrame
+        containerProps.layoutHeights = heights
         if !state.hasShown { containerProps.opacity = 0 }
         _ = reconciler.upsertWidget(
             on: node,
@@ -824,18 +893,15 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
             geometryChanged: { [weak node, weak state] size in
                 guard let node, let state else { return }
                 let width = Double(size.width)
-                if let previous = state.containerWidth, abs(previous - width) < 0.5 { return }
+                let hasNewHeight = state.asksForHeight && state.isNewOffer(size.height > 0 ? Double(size.height) : nil)
+                if let previous = state.containerWidth, abs(previous - width) < 0.5 {
+                    if hasNewHeight { node.markForLayout() }
+                    return
+                }
                 state.containerWidth = width
                 node.markDirty()
             }
         )
-        reconciler.attachChildren(childNodes, to: node)
-
-        node.reevaluateSelf = { [weak reconciler, weak node] in
-            guard let reconciler, let node else { return }
-            self._reconcile(into: node, reconciler: reconciler, environment: node.environment, modifiers: modifiers)
-            reconciler.propagateChildAttachmentUpward(from: node)
-        }
     }
 }
 
@@ -913,6 +979,34 @@ final class _LayoutMeasureState {
     var textSize: DynamicTypeSize?
     var slotWidths: [Subview.ID: Double?] = [:]
     var containerWidth: Double?
+    /// The heights that the layout placed its views with, where those aren't the ones they have by themselves.
+    var placedHeights: [Subview.ID: Double] = [:]
+
+    /// Whether its answer depends on the height it is offered. The host reports the height it has otherwise.
+    var asksForHeight = false
+    /// The height the layout is offered, as its host reported it. Nil inside if that is unlimited.
+    struct Offer: Equatable { var height: Double? }
+    private(set) var offer: Offer?
+    /// The offer before that one, and when offers began to go back and forth between the two.
+    private var lastOffer: Offer?
+    private var swings: (count: Int, latest: ContinuousClock.Instant) = (0, .now)
+
+    /// Takes a reported height, and tells whether it is news for the layout.
+    func isNewOffer(_ height: Double?) -> Bool {
+        func isClose(_ other: Offer?) -> Bool {
+            guard let other else { return false }
+            guard let height, let known = other.height else { return height == nil && other.height == nil }
+            return abs(height - known) < 0.5
+        }
+        if isClose(offer) { return false }
+        // What is around a layout can offer another height only because of its answer to this one. After a few turns
+        // it keeps the lower one, which its views fit into, until it is offered something else.
+        let now = ContinuousClock.now
+        swings = isClose(lastOffer) && now - swings.latest < .milliseconds(250) ? (swings.count + 1, now) : (0, now)
+        if swings.count >= 4, height ?? .infinity > offer?.height ?? .infinity { return false }
+        (lastOffer, offer) = (offer, Offer(height: height))
+        return true
+    }
 
     func forget(allBut ids: Set<Subview.ID>) {
         guard texts.keys.contains(where: { !ids.contains($0) }) else { return }
@@ -921,6 +1015,7 @@ final class _LayoutMeasureState {
         texts = texts.filter { ids.contains($0.key) }
         slotWidths = slotWidths.filter { ids.contains($0.key) }
         remeasuring.formIntersection(ids)
+        placedHeights = placedHeights.filter { ids.contains($0.key) }
     }
 }
 
@@ -992,6 +1087,7 @@ struct _LayoutMeasureSlot<Content: View>: _BuiltinView {
 
     nonisolated(unsafe) let content: Content
     let width: Double?
+    let height: Double?
     let report: @MainActor (CGSize) -> Void
 
     func _reconcile(
@@ -1006,6 +1102,7 @@ struct _LayoutMeasureSlot<Content: View>: _BuiltinView {
         // (which the layout sized from the previous report): a view that fills its container
         // would otherwise report back whatever height it was first given.
         props.measuresIdealHeight = true
+        props.placedHeight = height
         props.frame = FrameConstraints(width: width, alignment: .topLeading)
         _ = reconciler.upsertWidget(
             on: node,

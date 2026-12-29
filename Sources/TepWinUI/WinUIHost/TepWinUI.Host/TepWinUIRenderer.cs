@@ -839,6 +839,7 @@ public sealed partial class TepWinUIRenderer
         HorizontalAlignment? frameX = isLayers && FramesWidth(parent) ? ToHorizontal(parent.FrameHorizontalAlignment) : null;
         VerticalAlignment? frameY = isLayers && FramesHeight(parent) ? ToVertical(parent.FrameVerticalAlignment) : null;
         ulong? framedView = parent.StackSizedBy is not { } sizedBy || childHandles.Count == 0 ? null : sizedBy == "last" ? childHandles[^1] : childHandles[0];
+        if (boxElement is TepIdealHeightHost slot) slot.FillsHeight = childHandles.Any(h => IsGreedy(h, horizontal: false));
         if (boxElement is TepLayersPanel layers)
             layers.SetBlockPosition(
                 frameX is { } x && x != ToHorizontal(parent.HorizontalAlignment) && !childHandles.Any(h => IsGreedy(h, horizontal: true)) ? Fraction(x) : null,
@@ -897,18 +898,34 @@ public sealed partial class TepWinUIRenderer
     {
         element.SetValue(TepModifiedViewPanel.ReportsSizeProperty, true);
         var reported = Size.Empty;
-        element.SizeChanged += (_, e) =>
+        element.SizeChanged += (_, e) => Report(e.NewSize);
+        if (element is TepIdealHeightHost slot) slot.IdealHeightChanged += ReportAgain;
+        if (element is TepLayoutPanel layout) layout.OfferChanged += ReportAgain;
+
+        // Without a width yet, the size that comes with it tells the height too.
+        void ReportAgain()
         {
+            if (element.ActualWidth > 0) Report(new Size(element.ActualWidth, element.ActualHeight));
+        }
+
+        void Report(Size laidOut)
+        {
+            var height = element switch
+            {
+                TepIdealHeightHost view => view.IdealHeight,
+                TepLayoutPanel { OfferedHeight: { } offered } => offered,
+                _ => laidOut.Height,
+            };
             // A custom Layout gives a child the width it reported here, so a natural width rounds
             // up, with half a point to spare: XAML itself rounds a text to the nearest pixel, and a hair
             // less than its true width makes it wrap or end in "…".
             var isNatural = element is TepIdealHeightHost && double.IsNaN(element.Width);
-            var size = new Size(isNatural ? Math.Ceiling(e.NewSize.Width + 0.5) : Math.Round(e.NewSize.Width), Math.Round(e.NewSize.Height));
+            var size = new Size(isNatural ? Math.Ceiling(laidOut.Width + 0.5) : Math.Round(laidOut.Width), Math.Round(height));
             if (size == reported) return;
             reported = size;
             HideUntilSized(element, handle);
             QueueSizeReport(element, handle, size);
-        };
+        }
     }
 
     private readonly Dictionary<ulong, FrameworkElement> _unsized = new();
@@ -1632,7 +1649,8 @@ public sealed partial class TepWinUIRenderer
 
             case "zStack":
                 // Grid children share one cell, so they overlay back-to-front like a ZStack.
-                Grid zStack = node.StackSizedBy is { } sizedBy ? new TepModifiedViewPanel { IsViewLast = sizedBy == "last" } : new TepLayersPanel();
+                Grid zStack = node.StackSizedBy is { } sizedBy ? new TepModifiedViewPanel { IsViewLast = sizedBy == "last" }
+                    : node.GestureKind == "geometry" ? new TepLayoutPanel() : new TepLayersPanel();
                 if (node.GestureKind == "geometry") ReportLaidOutSize(zStack, handle); // a measured custom Layout
                 return zStack;
 
@@ -1822,6 +1840,13 @@ public sealed partial class TepWinUIRenderer
             if (node.Kind == "groupBox" && element is Grid groupBoxHost) SyncGroupBoxTitle(groupBoxHost, node);
             if (node.Kind == "section" && element is StackPanel sectionPanel) SyncSectionHeader(sectionPanel, node);
             if (node.Kind == "nativeHost") SyncNativeView(node);
+            if (element is TepLayoutPanel layout)
+            {
+                layout.Heights = node.LayoutHeights;
+                if (node.LayoutHeights is null) _layoutsWithHeights.Remove(node.Handle);
+                else _layoutsWithHeights.Add(node.Handle);
+            }
+            if (element is TepIdealHeightHost slot) slot.PlacedHeight = node.PlacedHeight;
 
             if (element is FrameworkElement fe)
             {
