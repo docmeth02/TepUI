@@ -168,4 +168,84 @@ struct AppAlertTests {
         #expect(await save.begin() == .cancel && save.url == nil && dialogs.requests.count == 3)
     }
     #endif
+
+    // MARK: Sharing
+
+    private final class Shares: ShareHandler {
+        var items: [[String]] = []
+        func share(_ items: [String]) { self.items.append(items) }
+    }
+
+    private struct ShareSheet: UIViewControllerRepresentable {
+        let items: [Any]
+        func makeUIViewController(context: Context) -> UIActivityViewController {
+            UIActivityViewController(activityItems: items, applicationActivities: nil)
+        }
+        func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+    }
+
+    @Test("UIActivityViewController hands texts and URLs to the system's share sheet")
+    func activityController() async throws {
+        defer { reconciler.unmount() }
+        let shares = Shares(), presenter = Presenter()
+        _AppAlerts.shared.shareHandler = shares
+        defer { _AppAlerts.shared.shareHandler = nil }
+        var log: [Bool] = []
+        let activity = UIActivityViewController(activityItems: ["Rose", URL(string: "https://example.com")!, 3], applicationActivities: nil)
+        activity.completionWithItemsHandler = { _, completed, _, _ in log.append(completed) }
+        presenter.present(activity, animated: true)
+        #expect(shares.items == [["Rose", "https://example.com"]] && log == [true])
+        #expect(presenter.presentedViewController == nil && shown == nil)
+    }
+
+    @Test("Without a share sheet, UIActivityViewController offers to copy")
+    func activityControllerWithoutShareSheet() async throws {
+        defer { reconciler.unmount() }
+        let presenter = Presenter()
+        var log: [Bool] = []
+        for title in ["Copy", "Cancel"] {
+            let activity = UIActivityViewController(activityItems: ["Rose " + title], applicationActivities: nil)
+            activity.completionWithItemsHandler = { _, completed, _, _ in log.append(completed) }
+            presenter.present(activity, animated: true)
+            #expect(shown?.alertTitle == "Rose " + title && presenter.presentedViewController === activity)
+            backend.tap(try button(title).handle)
+            await settle()
+            #expect(shown == nil && presenter.presentedViewController == nil)
+        }
+        #expect(UIPasteboard.general.string == "Rose Copy" && log == [true, false])
+
+        presenter.present(UIActivityViewController(activityItems: ["Rose"], applicationActivities: nil), animated: true)
+        #expect(shown != nil)
+        presenter.dismiss(animated: true)
+        await settle()
+        #expect(shown == nil)
+    }
+
+    @Test("A UIActivityViewController in a sheet makes way for the system's", arguments: [true, false])
+    func activityControllerInSheet(systemShares: Bool) async throws {
+        reconciler.unmount()
+        let shares = Shares(), backend = MockBackend(autoFlush: true), open = Box(true)
+        var environment = EnvironmentValues()
+        environment.shareHandler = systemShares ? shares : nil
+        let reconciler = Reconciler(backend: backend, environment: environment)
+        defer { reconciler.unmount() }
+        reconciler.mount(
+            Text("notes").sheet(isPresented: Binding(get: { open.value }, set: { open.value = $0 })) { ShareSheet(items: ["Rose"]) })
+        reconciler.flushIfNeeded()
+        if !systemShares {
+            #expect(open.value)
+            backend.tap(try #require(backend.findWidgets { $0.descriptor.kind == .button && $0.descriptor.properties.title == "Copy" }.first).handle)
+        }
+        #expect(shares.items == (systemShares ? [["Rose"]] : []) && !open.value)
+    }
+
+    private final class Box { var value: Bool; init(_ value: Bool) { self.value = value } }
+
+    @Test("Each background task has an identifier of its own")
+    func backgroundTasks() {
+        defer { reconciler.unmount() }
+        let first = UIApplication.shared.beginBackgroundTask(withName: "save") {}, second = UIApplication.shared.beginBackgroundTask()
+        #expect(first != .invalid && second != .invalid && first != second)
+        UIApplication.shared.endBackgroundTask(first)
+    }
 }

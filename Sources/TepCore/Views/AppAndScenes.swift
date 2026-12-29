@@ -1802,6 +1802,7 @@ public struct AppSceneView<A: App>: _BuiltinView {
         if environment._sceneToShow == nil {
             _AppAlerts.shared.hasWindow = true
             _AppAlerts.shared.fileDialogs = environment.fileDialogHandler
+            _AppAlerts.shared.shareHandler = environment.shareHandler
             collected.alerts.append { AnyView(_AppAlertHost(content: $0)) }
         }
         let basePrimary = collected.alerts.reduce(collected.primaryView ?? AnyView(EmptyView())) { $1($0) }

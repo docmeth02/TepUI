@@ -693,6 +693,9 @@ private struct GardenView: View {
                 Button("Freeze") { Garden.shared.isFreezing = true }
                 Button("Menus") { hidesMenus.toggle() }
                 Button("Dig") { Self.ask() }
+                Button("Send plan") {
+                    UIViewController().present(UIActivityViewController(activityItems: ["two rows of beans"], applicationActivities: nil), animated: true)
+                }
                 NavigationLink("Beds", destination: Text("four beds"))
             }
             Text("the second column")

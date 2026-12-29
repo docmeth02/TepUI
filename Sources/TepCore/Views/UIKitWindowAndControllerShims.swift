@@ -237,7 +237,7 @@ open class UIViewController: UIResponder {
         _ = flag
         presentedViewController = viewControllerToPresent
         viewControllerToPresent.presentingViewController = self
-        (viewControllerToPresent as? UIAlertController)?.show()
+        viewControllerToPresent.wasPresented()
         completion?()
     }
 
@@ -246,14 +246,18 @@ open class UIViewController: UIResponder {
         if let presented = presentedViewController {
             presented.presentingViewController = nil
             presentedViewController = nil
-            (presented as? UIAlertController)?.hide()
+            presented.wasDismissed()
         } else if let presenter = presentingViewController {
             presenter.presentedViewController = nil
             presentingViewController = nil
-            (self as? UIAlertController)?.hide()
+            wasDismissed()
         }
         completion?()
     }
+
+    /// For those that show something by themselves, without their `view`.
+    func wasPresented() {}
+    func wasDismissed() {}
 }
 
 // MARK: - UIScene, UIWindowScene & UIWindow

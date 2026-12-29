@@ -111,6 +111,13 @@ def seen_on_screen(name):
     return [node.get("text") for node in nodes() if node.get("text")]
 
 
+def share_sheet_opens():
+    end = time.time() + 15
+    while not (shared := re.search(r"mCurrentFocus=.*(Chooser|Resolver)", shell("dumpsys window"))) and time.time() < end:
+        time.sleep(1)
+    return shared is not None
+
+
 def expect(what, text):
     if find(text) is not None:
         print(f"ok    {what}", flush=True)
@@ -706,6 +713,10 @@ def screens_of_the_first_half():
     back()
     tap("Beds")
     expect("a link in a NavigationView pushes", "four beds")
+    back()
+    tap("Send plan")
+    check("UIActivityViewController opens the share sheet", share_sheet_opens())
+    # The sheet stays open: the next link has to reach the app below it.
 
     show("paths", "depth 0")
     tap("Go deep")
@@ -775,10 +786,7 @@ def screens_of_the_first_half():
     check("help shows as a tooltip", changed > 60, f"{changed} of {len(above)} places above the button changed")
     held.join()
     tap("Send it")
-    end = time.time() + 15
-    while not (shared := re.search(r"mCurrentFocus=.*(Chooser|Resolver)", shell("dumpsys window"))) and time.time() < end:
-        time.sleep(1)
-    check("ShareLink opens the share sheet", shared is not None)
+    check("ShareLink opens the share sheet", share_sheet_opens())
     # The share sheet stays open: the next link has to reach the app below it.
 
     # emulator.sh turns animations off, and then nothing moves. A real device keeps its settings.

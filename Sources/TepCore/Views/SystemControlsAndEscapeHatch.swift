@@ -252,18 +252,33 @@ public struct ShareLink<LabelView: View>: View {
     }
 }
 
-private struct ShareWays: View {
+/// What `ShareLink` and `UIActivityViewController` offer where the system has no share sheet.
+enum ShareWay: CaseIterable {
+    case copy, email
+
+    var title: String { self == .copy ? "Copy" : "Email" }
+
+    static func mail(_ items: [String]) -> URL? {
+        // Not a "+" for a space, which mail programs show as it is, nor a "&" that ends the text.
+        let plain = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
+        return items.joined(separator: "\n").addingPercentEncoding(withAllowedCharacters: plain).flatMap { URL(string: "mailto:?body=\($0)") }
+    }
+}
+
+struct ShareWays: View {
     let items: [String]
+    var done: () -> Void = {}
     @Environment(\.clipboard) private var clipboard
     @Environment(\.openURL) private var openURL
 
     @ViewBuilder var body: some View {
-        let text = items.joined(separator: "\n")
-        Button("Copy", systemImage: "doc.on.doc") { clipboard.setString(text) }
+        Button("Copy", systemImage: "doc.on.doc") {
+            clipboard.setString(items.joined(separator: "\n"))
+            done()
+        }
         Button("Email", systemImage: "envelope") {
-            // Not a "+" for a space, which mail programs show as it is, nor a "&" that ends the text.
-            let plain = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
-            if let body = text.addingPercentEncoding(withAllowedCharacters: plain), let mail = URL(string: "mailto:?body=\(body)") { openURL(mail) }
+            if let mail = ShareWay.mail(items) { openURL(mail) }
+            done()
         }
     }
 }

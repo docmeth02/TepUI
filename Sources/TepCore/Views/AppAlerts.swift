@@ -28,6 +28,8 @@ final class _AppAlerts: ObservableObject {
     var hasWindow = false
     /// That window's, for `NSOpenPanel` and `NSSavePanel`.
     weak var fileDialogs: (any FileDialogHandler)?
+    /// That window's too, for `UIActivityViewController`. Nil where the system has no share sheet.
+    weak var shareHandler: (any ShareHandler)?
 
     /// Returns what `withdraw(_:)` takes.
     @discardableResult
@@ -130,7 +132,7 @@ public final class UIAlertController: UIViewController {
 
     public func addAction(_ action: UIAlertAction) { actions.append(action) }
 
-    func show() {
+    override func wasPresented() {
         let actions = actions
         shownID = _AppAlerts.shared.show(_AppAlert(
             title: title ?? message ?? "", message: title == nil ? nil : message,
@@ -147,7 +149,7 @@ public final class UIAlertController: UIViewController {
         })
     }
 
-    func hide() {
+    override func wasDismissed() {
         guard let id = shownID else { return }
         shownID = nil
         _AppAlerts.shared.withdraw(id)
