@@ -754,6 +754,11 @@ public final class Reconciler {
         return last
     }
 
+    /// Whether `node` shows the same as `view` would, where all that is around it is as it was.
+    func isShowing<V: View>(_ view: V, on node: ViewNode) -> Bool {
+        node.viewTypeID == ObjectIdentifier(V.self) && unchangedInputs(of: node, view: view, isShownAgain: false) != nil
+    }
+
     @inline(never)
     private func showsSameRows<V: View>(_ view: V, on node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext) -> Bool {
         guard let last = node.keptRows as? _KeptRows<V>, isUnchanged(node, in: environment, with: modifiers) else { return false }

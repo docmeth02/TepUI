@@ -85,27 +85,77 @@ struct WorkPerChangeTests {
         withExtendedLifetime(reconciler) {}
     }
 
+    private struct PickingScreen: View {
+        @State private var items = (0..<1000).map { Item(id: $0, title: "row \($0)") }
+        @State private var picked = 10
+        @State private var isOn = false
+        var body: some View {
+            VStack {
+                Button("Pick") { picked = picked == 10 ? 900 : 10 }
+                Button("Remove") { items.remove(at: 500) }
+                Toggle("On", isOn: $isOn)
+                VStack { ForEach(items) { PickedRow(item: $0, isPicked: $0.id == picked) } }
+            }
+        }
+    }
+
+    private struct PickedRow: View {
+        let item: Item
+        let isPicked: Bool
+        var body: some View {
+            bodies += 1
+            return Text(verbatim: isPicked ? "> \(item.title)" : item.title)
+        }
+    }
+
+    @Test("Rows that use something around them are left alone while it says the same for them")
+    func capturing() throws {
+        let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
+        reconciler.mount(PickingScreen())
+        func press(_ title: String) throws -> (bodies: Int, views: UInt64) {
+            let before = reconciler.evaluationCount
+            Self.bodies = 0
+            backend.tap(try #require(backend.findWidgets { $0.descriptor.properties.title == title }.first).handle)
+            reconciler.flushIfNeeded()
+            return (Self.bodies, reconciler.evaluationCount - before)
+        }
+        func marked() -> [String?] { backend.findWidgets { $0.descriptor.properties.text?.hasPrefix(">") == true }.map(\.descriptor.properties.text) }
+        #expect(marked() == ["> row 10"])
+        let picked = try press("Pick")
+        #expect(marked() == ["> row 900"] && picked.bodies == 2 && picked.views < 40, "\(picked)")
+        let removed = try press("Remove")
+        #expect(removed.bodies == 0 && removed.views < 40, "\(removed)")
+        #expect(try press("Pick").bodies == 2 && marked() == ["> row 10"])
+        #expect(backend.findWidgets { $0.descriptor.properties.text == "row 500" }.isEmpty)
+    }
+
     private struct CountingRow: View {
         let item: Item
+        var mark = ""
         @State private var taps = 0
         var body: some View {
-            Button(item.title) { taps += 1 }
+            Button(item.title + mark) { taps += 1 }
             Text(verbatim: "\(item.id): \(taps)")
         }
     }
 
     private struct Rows: View {
         @ObservedObject var model: Model
+        let captures: Bool
         var body: some View {
             VStack {
                 Text(verbatim: "top")
-                ForEach(model.items) { CountingRow(item: $0) }
+                if captures {
+                    ForEach(model.items) { CountingRow(item: $0, mark: model.mark) }
+                } else {
+                    ForEach(model.items) { CountingRow(item: $0) }
+                }
                 Text(verbatim: "bottom")
             }
         }
     }
 
-    private final class Model: TepCore.ObservableObject { @TepCore.Published var items: [Item] = [] }
+    private final class Model: TepCore.ObservableObject { @TepCore.Published var items: [Item] = []; @TepCore.Published var mark = "" }
 
     /// What the stack shows, in order.
     private func shown(_ backend: MockBackend) throws -> [String] {
@@ -114,8 +164,8 @@ struct WorkPerChangeTests {
         return stack.children.compactMap { backend.widgets[$0]?.descriptor.properties }.map { $0.title ?? $0.text ?? "" }
     }
 
-    @Test("After any change of the data the same is shown as if made anew, and rows keep their state", arguments: 1...20)
-    func randomChanges(seed: UInt64) throws {
+    @Test("After any change of the data the same is shown as if made anew, and rows keep their state", arguments: 1...20, [false, true])
+    func randomChanges(seed: UInt64, captures: Bool) throws {
         var random = seed
         func pick(_ count: Int) -> Int {
             random = random &* 6364136223846793005 &+ 1442695040888963407
@@ -123,7 +173,7 @@ struct WorkPerChangeTests {
         }
         let model = Model(), backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
         model.items = (0..<6).map { Item(id: $0, title: "row \($0)") }
-        reconciler.mount(Rows(model: model))
+        reconciler.mount(Rows(model: model, captures: captures))
         var next = 6, taps: [Int: Int] = [:], hadRepeats = false
         for step in 0..<60 {
             var items = model.items
@@ -140,19 +190,21 @@ struct WorkPerChangeTests {
             }
             // One that went and came back in the same change is still the same.
             model.items = items
+            if captures, pick(4) == 0 { model.mark = "\(step)" }
             reconciler.flushIfNeeded()
             if !hadRepeats, let item = items.isEmpty ? nil : items[pick(items.count)] {
-                let button = try #require(backend.findWidgets { $0.descriptor.kind == .button && $0.descriptor.properties.title == item.title }.first)
+                let button = try #require(backend.findWidgets { $0.descriptor.kind == .button && $0.descriptor.properties.title == item.title + model.mark }.first)
                 backend.tap(button.handle)
                 reconciler.flushIfNeeded()
                 taps[item.id, default: 0] += 1
             }
             let seen = try shown(backend)
-            if hadRepeats {
-                #expect(seen.filter { !$0.contains(":") } == ["top"] + items.map(\.title) + ["bottom"], "step \(step)")
-            } else {
-                #expect(seen == ["top"] + items.flatMap { [$0.title, "\($0.id): \(taps[$0.id] ?? 0)"] } + ["bottom"], "step \(step)")
+            let mark = model.mark
+            let rows: [[String]] = items.map { item in
+                hadRepeats ? [item.title + mark] : [item.title + mark, "\(item.id): \(taps[item.id] ?? 0)"]
             }
+            let expected = ["top"] + rows.joined() + ["bottom"]
+            #expect((hadRepeats ? seen.filter { !$0.contains(":") } : seen) == expected, "step \(step)")
         }
         #expect(backend.widgets.count < 3 * model.items.count + 10, "Nothing is left behind.")
     }
