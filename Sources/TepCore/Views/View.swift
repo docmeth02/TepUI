@@ -268,7 +268,13 @@ public struct _IndexedBindingElement<Index, ID: Hashable> {
     public let id: ID
 }
 
-public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>: _BuiltinView {
+/// What a `ForEach` was last evaluated with.
+final class _KeptRows<Rows> {
+    let view: Rows
+    init(_ view: Rows) { self.view = view }
+}
+
+public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>: _BuiltinView, _ComparedInput {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -277,6 +283,12 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
     nonisolated(unsafe) public let data: Data
     nonisolated(unsafe) let idProvider: (Data.Element) -> ID
     package let content: @MainActor (Data.Element) -> Content
+    /// Where the id is, unless the type of the elements says so.
+    nonisolated(unsafe) private var idPath: AnyKeyPath?
+
+    func isSameInput(as other: Self) -> Bool {
+        idPath == other.idPath && SameInputs.areSame(content, other.content) && SameInputs.areIdentical(data, other.data)
+    }
 
     nonisolated public init(
         _ data: Data,
@@ -285,6 +297,7 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
     ) {
         self.data = data
         self.idProvider = { $0[keyPath: id] }
+        self.idPath = id
         self.content = content
     }
 
@@ -494,6 +507,9 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
         movable?.keep(Set(rows.map { AnyHashable($0.1) }))
         newChildren = _LazyRows.addingPlaceholders(to: newChildren, built: built, total: total, in: node, reconciler: reconciler)
         reconciler.replaceChildren(of: node, with: newChildren)
+        // Rows that can be edited, moved or dropped on, or that aren't all there, depend on more than this.
+        let isPlain = !hasEditActions && movable == nil && drops == nil && built.count == total
+        node.keptRows = isPlain ? _KeptRows(self) : nil
     }
 }
 

@@ -70,7 +70,9 @@ struct WorkPerChangeTests {
 
         let changed = try work { try press("Change one") }
         #expect(changed.bodies == 1 && changed.made == 0 && changed.updated == 1 && changed.removed == 0, "\(changed)")
+        let evaluated = reconciler.evaluationCount
         let typed = work { backend.enterText(field, text: "a") }
+        #expect(reconciler.evaluationCount - evaluated < 20, "The rows aren't looked through.")
         #expect(typed.bodies == 0 && typed.made == 0 && typed.updated <= 1 && typed.arranged == 0, "\(typed)")
         let added = try work { try press("Add one") }
         #expect(added.bodies == 1 && added.made == 4 && added.updated == 0 && added.arranged <= 2, "\(added)")

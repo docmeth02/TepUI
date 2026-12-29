@@ -707,6 +707,7 @@ public final class Reconciler {
             case .nothing: break
             }
         }
+        if node.keptRows != nil, showsSameRows(view, on: node, environment: environment, modifiers: modifiers) { return node }
         node.environment = environment
         // A view that changed by itself keeps its own animation when one around it evaluates it.
         // (No closure here either: see `beginReadingWindowSize`.)
@@ -751,6 +752,12 @@ public final class Reconciler {
         guard !evaluatesAll, !isMeasurementProbe, !node.isDirty,
               let last = node.evaluatedInputs as? _EvaluatedInputs<V>, isShownAgain || SameInputs.areSame(view, last.view) else { return nil }
         return last
+    }
+
+    @inline(never)
+    private func showsSameRows<V: View>(_ view: V, on node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext) -> Bool {
+        guard let last = node.keptRows as? _KeptRows<V>, isUnchanged(node, in: environment, with: modifiers) else { return false }
+        return SameInputs.areSame(view, last.view)
     }
 
     private enum Reuse { case all, body, nothing }
@@ -812,6 +819,7 @@ public final class Reconciler {
         evaluationCount += 1
         node.lastEvaluation = evaluationCount
         node.evaluatedInputs = nil
+        node.keptRows = nil
         node.shownModifiers = modifiers
         // It may have a size of its own by now, and is added again if it still reads this one.
         windowSizeReaders.remove(node.nodeID)

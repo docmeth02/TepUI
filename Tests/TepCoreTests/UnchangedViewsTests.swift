@@ -266,6 +266,55 @@ struct UnchangedViewsTests {
         #expect(whole.environment.container === part.environment.container)
     }
 
+    private struct ById: Identifiable, Equatable {
+        let id: Int
+        var title: String
+        static func == (a: Self, b: Self) -> Bool { a.id == b.id }
+    }
+    private final class Changing: Identifiable { var title = "old" }
+    private struct InAValue: Identifiable { let id = 1; let object: Changing }
+
+    private struct ManyRows: View {
+        let objects: [Changing], holding: [InAValue]
+        @State private var byID = [ById(id: 1, title: "old")]
+        @State private var names = ["a", "b"]
+        @State private var suffix = ""
+        @State private var other = 0
+        var body: some View {
+            VStack {
+                Button("same id") { byID[0].title = "new" }
+                Button("object") { objects[0].title = "new"; other += 1 }
+                Button("suffix") { suffix = "!" }
+                Button("other") { other += 1 }
+                ForEach(byID) { Text(verbatim: "id \($0.title)") }
+                ForEach(objects) { Text(verbatim: "object \($0.title)") }
+                ForEach(holding) { Text(verbatim: "held \($0.object.title)") }
+                ForEach(names, id: \.self) { Text(verbatim: $0 + suffix) }
+                ForEach(names, id: \.self) { name in ran("plain row"); return Keeper().help(name) }
+            }
+        }
+    }
+
+    @Test("Rows are left alone only if nothing they show can be another one")
+    func rows() throws {
+        let object = Changing()
+        let test = mounted(ManyRows(objects: [object], holding: [InAValue(object: object)]))
+        func shown() -> [String] { texts(test.backend) }
+        #expect(shown() == ["id old", "object old", "held old", "a", "b"])
+        #expect(bodies["plain row"] == 2)
+        try press("other", test)
+        #expect(bodies["plain row"] == 2)
+        try press("count 0", test) // a row's own state
+        #expect(test.backend.findWidgets { $0.descriptor.properties.title == "count 1" }.count == 1)
+        try press("same id", test)
+        #expect(shown() == ["id new", "object old", "held old", "a", "b"])
+        try press("object", test)
+        #expect(shown() == ["id new", "object new", "held new", "a", "b"])
+        try press("suffix", test)
+        #expect(shown() == ["id new", "object new", "held new", "a!", "b!"])
+        #expect(bodies["plain row"] == 2)
+    }
+
     @Test("Other modifiers or another environment around a view evaluate it")
     func surroundings() throws {
         let test = mounted(Parent { value, _ in
