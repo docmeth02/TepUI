@@ -490,6 +490,14 @@ public enum CGLineCap: Int32, Equatable, Hashable, Sendable {
     case square = 2
 }
 
+public enum CGInterpolationQuality: Int32, Equatable, Hashable, Sendable {
+    case `default` = 0
+    case none = 1
+    case low = 2
+    case medium = 4
+    case high = 3
+}
+
 public enum CGLineJoin: Int32, Equatable, Hashable, Sendable {
     case miter = 0
     case round = 1
@@ -509,6 +517,33 @@ public final class CGContext: @unchecked Sendable {
 
     private var pixels: [UInt8]
     private var externalBuffer: UnsafeMutableRawPointer?
+    /// How the caller's buffer holds a pixel. `pixels` always has red, green, blue and alpha, not premultiplied.
+    private let externalLayout: ExternalLayout
+
+    private enum ExternalLayout {
+        case alpha, gray, rgba, premultipliedRGBA
+
+        nonisolated init(space: CGColorSpace, info: CGBitmapInfo) {
+            let alpha = CGImageAlphaInfo(rawValue: info.rawValue & CGBitmapInfo.alphaInfoMask.rawValue)
+            if alpha == .alphaOnly {
+                self = .alpha
+            } else if space.model == .monochrome, alpha == CGImageAlphaInfo.none {
+                self = .gray
+            } else {
+                self = alpha == .premultipliedLast ? .premultipliedRGBA : .rgba
+            }
+        }
+
+        nonisolated var bytesPerPixel: Int {
+            switch self {
+            case .alpha, .gray: return 1
+            case .rgba, .premultipliedRGBA: return 4
+            }
+        }
+    }
+
+    /// Makes `draw(_:in:)` take the nearest pixel if it is `.none`, and the mean of all that become one otherwise.
+    public var interpolationQuality: CGInterpolationQuality = .default
 
     private struct GState {
         var fillRGBA: (Double, Double, Double, Double) = (0, 0, 0, 1)
@@ -545,15 +580,59 @@ public final class CGContext: @unchecked Sendable {
         self.width = width
         self.height = height
         self.bitsPerComponent = bitsPerComponent > 0 ? bitsPerComponent : 8
-        let stride = bytesPerRow > 0 ? bytesPerRow : width * 4
+        let layout = ExternalLayout(space: space, info: CGBitmapInfo(rawValue: bitmapInfo))
+        let stride = bytesPerRow > 0 ? bytesPerRow : width * layout.bytesPerPixel
+        guard stride >= width * layout.bytesPerPixel else { return nil }
         self.bytesPerRow = stride
         self.colorSpace = space
         self.bitmapInfo = CGBitmapInfo(rawValue: bitmapInfo)
+        self.externalLayout = layout
         self.externalBuffer = data
         self.pixels = [UInt8](repeating: 0, count: width * height * 4)
-        if let data {
-            let src = UnsafeRawBufferPointer(start: data, count: min(stride * height, pixels.count))
-            for i in 0..<src.count { pixels[i] = src[i] }
+        if data != nil {
+            for y in 0..<height {
+                for x in 0..<width { loadPixel(x: x, y: y) }
+            }
+        }
+    }
+
+    /// Takes a pixel from the caller's buffer.
+    nonisolated private func loadPixel(x: Int, y: Int) {
+        guard let buffer = externalBuffer?.assumingMemoryBound(to: UInt8.self) else { return }
+        let source = buffer + y * bytesPerRow + x * externalLayout.bytesPerPixel
+        let offset = (y * width + x) * 4
+        switch externalLayout {
+        case .alpha:
+            pixels[offset + 3] = source[0]
+        case .gray:
+            for i in 0..<3 { pixels[offset + i] = source[0] }
+            pixels[offset + 3] = 255
+        case .rgba:
+            for i in 0..<4 { pixels[offset + i] = source[i] }
+        case .premultipliedRGBA:
+            let alpha = Int(source[3])
+            for i in 0..<3 { pixels[offset + i] = alpha == 0 ? 0 : UInt8(min(255, (Int(source[i]) * 255 + alpha / 2) / alpha)) }
+            pixels[offset + 3] = source[3]
+        }
+    }
+
+    /// Writes a pixel into the caller's buffer, who may read it at any time.
+    nonisolated private func storePixel(x: Int, y: Int) {
+        guard let buffer = externalBuffer?.assumingMemoryBound(to: UInt8.self) else { return }
+        let target = buffer + y * bytesPerRow + x * externalLayout.bytesPerPixel
+        let offset = (y * width + x) * 4
+        switch externalLayout {
+        case .alpha:
+            target[0] = pixels[offset + 3]
+        case .gray:
+            let sum = 299 * Int(pixels[offset]) + 587 * Int(pixels[offset + 1]) + 114 * Int(pixels[offset + 2])
+            target[0] = UInt8((sum + 500) / 1000)
+        case .rgba:
+            for i in 0..<4 { target[i] = pixels[offset + i] }
+        case .premultipliedRGBA:
+            let alpha = Int(pixels[offset + 3])
+            for i in 0..<3 { target[i] = UInt8((Int(pixels[offset + i]) * alpha + 127) / 255) }
+            target[3] = pixels[offset + 3]
         }
     }
 
@@ -642,6 +721,7 @@ public final class CGContext: @unchecked Sendable {
         pixels[offset + 1] = UInt8(max(0, min(255, Int((outG * 255.0).rounded()))))
         pixels[offset + 2] = UInt8(max(0, min(255, Int((outB * 255.0).rounded()))))
         pixels[offset + 3] = UInt8(max(0, min(255, Int((outA * 255.0).rounded()))))
+        storePixel(x: x, y: y)
     }
 
     nonisolated private func transformed(_ rect: CGRect) -> (Int, Int, Int, Int) {
@@ -665,6 +745,7 @@ public final class CGContext: @unchecked Sendable {
                 pixels[offset + 1] = 0
                 pixels[offset + 2] = 0
                 pixels[offset + 3] = 0
+                storePixel(x: x, y: y)
             }
         }
     }
@@ -779,35 +860,44 @@ public final class CGContext: @unchecked Sendable {
         let (x0, y0, x1, y1) = transformed(rect)
         let dstW = max(1, x1 - x0)
         let dstH = max(1, y1 - y0)
-        let src = [UInt8](image.rgbaData)
-        for y in y0..<y1 {
-            let sy = min(image.height - 1, max(0, (y - y0) * image.height / dstH))
-            for x in x0..<x1 {
-                let sx = min(image.width - 1, max(0, (x - x0) * image.width / dstW))
-                let off = (sy * image.width + sx) * 4
-                guard off + 3 < src.count else { continue }
-                blendPixel(
-                    x: x,
-                    y: y,
-                    rgba: (
-                        Double(src[off]) / 255.0,
-                        Double(src[off + 1]) / 255.0,
-                        Double(src[off + 2]) / 255.0,
-                        Double(src[off + 3]) / 255.0
+        image.rgbaData.withUnsafeBytes { src in
+            guard src.count >= image.width * image.height * 4 else { return }
+            for y in y0..<y1 {
+                let top = min(image.height - 1, (y - y0) * image.height / dstH)
+                let bottom = interpolationQuality == .none ? top + 1 : max(top + 1, (y + 1 - y0) * image.height / dstH)
+                for x in x0..<x1 {
+                    let left = min(image.width - 1, (x - x0) * image.width / dstW)
+                    let right = interpolationQuality == .none ? left + 1 : max(left + 1, (x + 1 - x0) * image.width / dstW)
+                    // Colors count as much as they can be seen, so that those of clear pixels don't show.
+                    var red = 0, green = 0, blue = 0, alpha = 0
+                    for row in top..<bottom {
+                        for column in left..<right {
+                            let off = (row * image.width + column) * 4
+                            let share = Int(src[off + 3])
+                            red += Int(src[off]) * share
+                            green += Int(src[off + 1]) * share
+                            blue += Int(src[off + 2]) * share
+                            alpha += share
+                        }
+                    }
+                    guard alpha > 0 else { continue }
+                    let divisor = Double(alpha) * 255.0
+                    blendPixel(
+                        x: x,
+                        y: y,
+                        rgba: (
+                            Double(red) / divisor,
+                            Double(green) / divisor,
+                            Double(blue) / divisor,
+                            Double(alpha) / Double((bottom - top) * (right - left)) / 255.0
+                        )
                     )
-                )
+                }
             }
         }
     }
 
     nonisolated public func makeImage() -> CGImage? {
-        if let externalBuffer {
-            pixels.withUnsafeBytes { raw in
-                if let base = raw.baseAddress {
-                    externalBuffer.copyMemory(from: base, byteCount: min(bytesPerRow * height, raw.count))
-                }
-            }
-        }
         guard let provider = CGDataProvider(data: Data(pixels)) else { return nil }
         return CGImage(
             width: width,

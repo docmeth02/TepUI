@@ -141,6 +141,38 @@ struct TepChartsAndParityTests {
         #expect(env.appearsActive == true)
     }
 
+    @Test("A bitmap CGContext draws into the buffer of the caller, in its layout")
+    func coreGraphicsBitmapContextWritesBuffer() throws {
+        // Left half clear red, right half opaque blue, four times as large as what is drawn.
+        let half: [UInt8] = [255, 0, 0, 0, 255, 0, 0, 0, 0, 0, 255, 255, 0, 0, 255, 255]
+        let provider = TepCoreGraphics.CGDataProvider(data: Data((0..<4).flatMap { _ in half }))!
+        let decoded = TepCoreGraphics.CGImage(
+            width: 4, height: 4, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 16, space: TepCoreGraphics.CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: TepCoreGraphics.CGBitmapInfo(rawValue: TepCoreGraphics.CGImageAlphaInfo.last.rawValue), provider: provider)
+        let image = try #require(decoded)
+
+        func drawn(_ width: Int, _ bytesPerPixel: Int, _ space: TepCoreGraphics.CGColorSpace, _ alpha: TepCoreGraphics.CGImageAlphaInfo, on start: UInt8 = 0) -> [UInt8] {
+            // One more byte in each row, which stays as it is.
+            let stride = width * bytesPerPixel + 1
+            var bytes = [UInt8](repeating: start, count: stride * 2)
+            bytes.withUnsafeMutableBytes { buffer in
+                let context = TepCoreGraphics.CGContext(
+                    data: buffer.baseAddress, width: width, height: 2, bitsPerComponent: 8, bytesPerRow: stride, space: space, bitmapInfo: alpha.rawValue)
+                context?.draw(image, in: CGRect(x: 0, y: 0, width: width, height: 2))
+            }
+            return bytes
+        }
+
+        let rgb = TepCoreGraphics.CGColorSpaceCreateDeviceRGB(), gray = TepCoreGraphics.CGColorSpaceCreateDeviceGray()
+        #expect(drawn(2, 1, gray, .alphaOnly) == [0, 255, 0, 0, 255, 0])
+        #expect(drawn(2, 4, rgb, .last) == [0, 0, 0, 0, 0, 0, 255, 255, 0, 0, 0, 0, 0, 0, 0, 255, 255, 0])
+        // One pixel for the whole row: the clear red doesn't show.
+        #expect(drawn(1, 4, rgb, .last) == [0, 0, 255, 128, 0, 0, 0, 255, 128, 0])
+        #expect(drawn(1, 4, rgb, .premultipliedLast) == [0, 0, 128, 128, 0, 0, 0, 128, 128, 0])
+        #expect(drawn(1, 4, rgb, .noneSkipLast, on: 255) == [128, 128, 255, 255, 255, 128, 128, 255, 255, 255])
+        #expect(drawn(2, 1, gray, .none, on: 255) == [255, 29, 255, 255, 29, 255])
+    }
+
     @Test("TepCoreGraphics CGColor and bitmap CGContext render pixels into CGImage")
     func coreGraphicsBitmapContextRendersImage() {
         let cs = TepCoreGraphics.CGColorSpaceCreateDeviceRGB()
