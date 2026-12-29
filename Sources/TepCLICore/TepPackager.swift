@@ -922,7 +922,9 @@ public enum TepPackagePlanner {
         let manifestJSON = TepWindowsRuntimePack.appManifestJSON(
             appName: options.appName,
             dllName: dllName,
-            entrySymbol: options.windowsEntrySymbol
+            entrySymbol: options.windowsEntrySymbol,
+            urlScheme: options.urlScheme,
+            opensFiles: !options.opens.isEmpty
         )
         generatedFiles.append(TepPackageFileWrite(
             path: "\(stageDir)/tepui-app.json",
@@ -960,7 +962,9 @@ public enum TepPackagePlanner {
                 arch: spec.arch,
                 stageDirectory: whole(stageDir),
                 outputInstallerPath: whole(unsignedInstaller),
-                iconPath: options.windowsIconPath.flatMap { $0.isEmpty ? nil : whole($0) }
+                iconPath: options.windowsIconPath.flatMap { $0.isEmpty ? nil : whole($0) },
+                urlScheme: options.urlScheme,
+                fileExtensions: Set(options.opens.flatMap { TepWindowsRuntimePack.extensions(for: $0) ?? [] }).sorted()
             ))
             generatedFiles.append(TepPackageFileWrite(path: nsiPath, contents: nsisScript + "\n"))
 

@@ -223,7 +223,8 @@ into the desktop, with a tool such as Gear Lever, before links reach it.
 On Windows, list the schemes as `"linkSchemes": ["myapp"]` in `tepui-app.json`, or start an app of your own with
 `TepWinUIApplication.RunSingleInstance`; it then also runs only once. Windows learns about the scheme from `windows.protocol`
 in a package's manifest, or from your installer, which writes `Software\Classes\myapp` in the registry with the command
-`"MyApp.exe" "%1"`. `tepui package --target windows` doesn't do that part yet.
+`"MyApp.exe" "%1"`. `tepui package --target windows --format nsis --url-scheme myapp` makes both; a ZIP has no installer, so with
+`--format zip` Windows doesn't learn about the scheme.
 
 ### Files that the app opens
 
@@ -235,10 +236,13 @@ tepui init MyApp --opens text/plain,image/png                   # writes them to
 tepui add android --opens text/plain,image/png                  # the same, for an existing package
 tepui package --target macos --opens text/plain,image/png       # Info.plist
 tepui package --target linux --opens text/plain,image/png       # the .desktop file
+tepui package --target windows --opens text/plain,.page         # the installer; an extension names a kind of your own
 ```
 
-`image/*` stands for every image, except on Linux. `tepui package --target windows` doesn't do this yet. In an Android
-project that you already have, add this to the activity:
+`image/*` stands for every image, except on Linux. Windows goes by extensions: TepUI knows those of common kinds, and `.page` names
+one itself. The app is offered under "Open with"; which one opens a file by itself stays the person's choice. An app with a host of
+its own passes `opensFiles: true` to `TepWinUIApplication.RunSingleInstance`. In an Android project that you already have, add this
+to the activity:
 
 ```xml
 <intent-filter>
