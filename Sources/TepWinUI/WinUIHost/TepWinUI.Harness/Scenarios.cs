@@ -7167,7 +7167,7 @@ public static class Scenarios
     {
         await ctx.CaptureAsync("fixedsize");
         // The same three buttons, first with all the room they want and then in the narrow row.
-        var all = ctx.TepElements().OfType<Button>().Where(b => b.ActualWidth > 0).Select(b => ctx.BoundsOf(b)).OrderBy(b => b.Top).ThenBy(b => b.Left).ToList();
+        var all = ctx.TepElements().OfType<Button>().Where(b => b.ActualWidth > 0).Select(b => ctx.BoundsOf(b)).OrderBy(b => b.Top).ThenBy(b => b.Left).Take(6).ToList();
         ctx.Expect(all.Count == 6, $"layout.fixed-size.stack: there should be 6 buttons, not {all.Count}");
         if (all.Count == 6)
         {
@@ -7175,6 +7175,20 @@ public static class Scenarios
                 ctx.Expect(Math.Abs(all[i].Width - all[i + 3].Width) <= 1, $"layout.fixed-size.stack: button {i + 1} should keep its width of {all[i].Width:F0} in the narrow row, not {all[i + 3].Width:F0}");
             ctx.Expect(Math.Abs(all[5].Right - all[0].Left - 280) <= 1.5, $"layout.fixed-size.stack: the last button should end at the row's end, 280, not {all[5].Right - all[0].Left:F0}");
         }
+
+        // controls.title-font: a title of the control's own has the font of the control, or of a view around it.
+        string FontOf(string text) => ctx.TextBlockWith(text) is { } t ? $"{t.FontSize} {t.FontWeight.Weight} {t.FontStyle}" : "missing";
+        void Same(string title, string text) => ctx.Expect(FontOf(title) == FontOf(text), $"controls.title-font: '{title}' should look like '{text}' ({FontOf(title)}, not {FontOf(text)})");
+        Same("Large title", "Large text");
+        ctx.Expect(FontOf("Plain title") == "14 400 Normal", $"controls.title-font: a title with no font of its own should be as usual, not {FontOf("Plain title")}");
+        foreach (var kind in new[] { "button", "prominent", "menu", "box", "toggle", "switch" }) Same($"Small {kind}", "Small text");
+        ctx.Expect(FontOf("Small text") == "12 700 Italic", $"controls.title-font: the text to compare with was {FontOf("Small text")}");
+        await ctx.InvokeButtonAsync("Large title");
+        await Task.Delay(200);
+        Same("Large title", "Plain title");
+        await ctx.InvokeButtonAsync("Large title");
+        await Task.Delay(200);
+        Same("Large title", "Large text");
     }
 
     /// <summary>TepMovedDemoView: styles.background.moves.</summary>

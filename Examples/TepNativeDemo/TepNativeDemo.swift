@@ -4590,7 +4590,31 @@ public struct TepScenePhaseDemoView: View {
 }
 
 public struct TepFixedSizeDemoView: View {
+    @State private var isLarge = true
+    @State private var isOn = false
+
     public init() {}
+
+    /// controls.title-font: titles that a control has itself, and texts to compare them with.
+    private var titles: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Button("Large title") { isLarge.toggle() }.font(isLarge ? .title : nil)
+                Button {} label: { Text("Large text").font(.title) }
+                Button("Plain title") {}
+            }
+            HStack {
+                Button("Small button") {}
+                Button("Small prominent") {}.buttonStyle(.borderedProminent)
+                Menu("Small menu") { Button("One") {} }
+                Toggle("Small box", isOn: $isOn).toggleStyle(.checkbox)
+                Toggle("Small toggle", isOn: $isOn).toggleStyle(.button)
+                Toggle("Small switch", isOn: $isOn)
+                Text("Small text")
+            }
+            .font(.caption.bold().italic())
+        }
+    }
 
     private var buttons: some View {
         HStack(spacing: 6) {
@@ -4612,6 +4636,7 @@ public struct TepFixedSizeDemoView: View {
                 Group { buttons }.accessibilityIdentifier("row buttons")
             }
             .frame(width: 280)
+            titles
         }
         .padding()
     }

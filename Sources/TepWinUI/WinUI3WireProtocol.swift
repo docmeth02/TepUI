@@ -461,7 +461,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         }
         self.fluentFontFamily = p.font.map { WinUI3StyleRenderer.fluentFontFamily(for: $0.design) }
         self.isMonospacedDigit = p.isMonospacedDigit
-        self.isItalic = p.isItalic
+        self.isItalic = p.isItalic ?? (p.font?.isItalic == true ? true : nil)
         self.lineLimit = p.lineLimit
         self.minimumScaleFactor = p.minimumScaleFactor.flatMap { $0 > 0 && $0 < 1 ? $0 : nil }
         self.lineSpacing = p.lineSpacing
