@@ -214,6 +214,35 @@ public final class NSColor: Equatable, Hashable, Sendable {
     nonisolated public static let controlAccentColor = NSColor(colorValue: .accentColor)
     nonisolated public static let separatorColor = NSColor(colorValue: ColorValue(semantic: .separator, red: 0.5, green: 0.5, blue: 0.52, opacity: 0.35))
     nonisolated public static let gridColor = NSColor(colorValue: ColorValue(semantic: .separator, red: 0.82, green: 0.82, blue: 0.84, opacity: 0.6))
+
+    nonisolated public static let quinaryLabel = primary(opacity: 0.05)
+    nonisolated public static let systemFill = primary(opacity: 0.1)
+    nonisolated public static let secondarySystemFill = primary(opacity: 0.08)
+    nonisolated public static let tertiarySystemFill = primary(opacity: 0.05)
+    nonisolated public static let quaternarySystemFill = primary(opacity: 0.03)
+    nonisolated public static let quinarySystemFill = primary(opacity: 0.01)
+    nonisolated public static let controlTextColor = NSColor(colorValue: .primary)
+    nonisolated public static let selectedControlTextColor = NSColor(colorValue: .primary)
+    nonisolated public static let unemphasizedSelectedTextColor = NSColor(colorValue: .primary)
+    nonisolated public static let headerTextColor = NSColor(colorValue: .primary)
+    nonisolated public static let windowFrameTextColor = NSColor(colorValue: .primary)
+    nonisolated public static let disabledControlTextColor = primary(opacity: 0.25)
+    nonisolated public static let alternateSelectedControlTextColor = NSColor(colorValue: .white)
+    nonisolated public static let selectedMenuItemTextColor = NSColor(colorValue: .white)
+    nonisolated public static let selectedControlColor = NSColor.controlAccentColor.withAlphaComponent(0.3)
+    nonisolated public static let selectedTextBackgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.3)
+    nonisolated public static let unemphasizedSelectedTextBackgroundColor = NSColor.unemphasizedSelectedContentBackgroundColor
+    nonisolated public static let keyboardFocusIndicatorColor = NSColor.controlAccentColor.withAlphaComponent(0.5)
+    nonisolated public static let textInsertionPointColor = NSColor(colorValue: .accentColor)
+    nonisolated public static let controlColor = NSColor(
+        colorValue: .rgba(red: 1, green: 1, blue: 1, opacity: 1), darkColorValue: .rgba(red: 1, green: 1, blue: 1, opacity: 0.25))
+    nonisolated public static let highlightColor = NSColor(
+        colorValue: .rgba(red: 1, green: 1, blue: 1, opacity: 1), darkColorValue: .rgba(red: 0.71, green: 0.71, blue: 0.71, opacity: 1))
+    nonisolated public static let shadowColor = NSColor(colorValue: .black)
+    nonisolated public static let findHighlightColor = NSColor(red: 1, green: 1, blue: 0, alpha: 1)
+
+    nonisolated private static func primary(opacity: CGFloat) -> NSColor { NSColor(colorValue: .primary).withAlphaComponent(opacity) }
+
     nonisolated public static let alternatingContentBackgroundColors: [NSColor] = [
         .controlBackgroundColor,
         .underPageBackgroundColor,
@@ -257,7 +286,7 @@ public extension Color {
         self.init(nsColor.colorValue.inDarkTheme(nsColor.darkColorValue))
     }
 
-    @_disfavoredOverload
+    /// Before the one for a `UIColor`, or `Color(.systemRed)` could mean either.
     nonisolated init(_ nsColor: NSColor) {
         self.init(nsColor.colorValue.inDarkTheme(nsColor.darkColorValue))
     }

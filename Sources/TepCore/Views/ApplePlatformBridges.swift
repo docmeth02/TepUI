@@ -324,7 +324,6 @@ public extension Color {
         }
     }
 
-    @_disfavoredOverload
     nonisolated init(_ nsColor: NSColor) {
         self.init(nsColor: nsColor)
     }
@@ -613,7 +612,6 @@ public extension Color {
         }
     }
 
-    @_disfavoredOverload
     nonisolated init(_ uiColor: UIColor) {
         self.init(uiColor: uiColor)
     }
