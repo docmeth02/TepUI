@@ -28,6 +28,10 @@ public sealed class TepAppManifest
     [JsonPropertyName("linkSchemes")]
     public string[] LinkSchemes { get; set; } = [];
 
+    /// <summary>Starting the app again brings its window forward, also without link schemes.</summary>
+    [JsonPropertyName("singleInstance")]
+    public bool SingleInstance { get; set; }
+
     [JsonPropertyName("width")]
     public int Width { get; set; } = 1000;
 
@@ -74,7 +78,7 @@ public static class Program
     private static void Main(string[] args)
     {
         var manifest = TepAppManifest.Load(AppContext.BaseDirectory, args);
-        if (manifest.LinkSchemes.Length > 0)
+        if (manifest.SingleInstance || manifest.LinkSchemes.Length > 0)
         {
             TepWinUIApplication.RunSingleInstance(manifest.AppName, manifest.LinkSchemes, () => new GenericTepApp(manifest));
         }

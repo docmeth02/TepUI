@@ -221,7 +221,7 @@ In an Android project that you already have, add this to the activity:
 into the desktop, with a tool such as Gear Lever, before links reach it.
 
 On Windows, list the schemes as `"linkSchemes": ["myapp"]` in `tepui-app.json`, or start an app of your own with
-`TepWinUIApplication.RunSingleInstance`; it then also runs only once. Windows learns about the scheme from `windows.protocol`
+`TepWinUIApplication.RunSingleInstance`; it then also runs only once. Without links, `"singleInstance": true` does that. Windows learns about the scheme from `windows.protocol`
 in a package's manifest, or from your installer, which writes `Software\Classes\myapp` in the registry with the command
 `"MyApp.exe" "%1"`. `tepui package --target windows` doesn't do that part yet.
 
