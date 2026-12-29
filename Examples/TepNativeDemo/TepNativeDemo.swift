@@ -3410,14 +3410,14 @@ public struct TepLayoutHeightsDemoView: View {
                         Text("Row")
                     }
                 }
-                .frame(width: 160, height: isLow ? 200 : 300).background(.gray.opacity(0.2))
+                .frame(width: 130, height: isLow ? 200 : 300).background(.gray.opacity(0.2))
                 ScrollView {
                     TepFillOverRowLayout() {
                         Color.orange.accessibilityLabel("Scrolled fill")
                         Text("Scrolled row")
                     }
                 }
-                .frame(width: 160, height: 200).background(.gray.opacity(0.2))
+                .frame(width: 130, height: 200).background(.gray.opacity(0.2))
                 VStack(spacing: 0) {
                     TepMeasuredColumnLayout() {
                         TepGrowingNote()
@@ -3425,7 +3425,7 @@ public struct TepLayoutHeightsDemoView: View {
                     }
                     Text("Below")
                 }
-                .frame(width: 160, height: 300, alignment: .top).background(.gray.opacity(0.2))
+                .frame(width: 130, height: 300, alignment: .top).background(.gray.opacity(0.2))
                 VStack(spacing: 0) {
                     Text("Over")
                     TepAtMostLayout() {
@@ -3435,7 +3435,7 @@ public struct TepLayoutHeightsDemoView: View {
                     }
                     Text("Under")
                 }
-                .frame(width: 160, height: isLow ? 120 : 300, alignment: .top).background(.gray.opacity(0.2))
+                .frame(width: 130, height: isLow ? 120 : 300, alignment: .top).background(.gray.opacity(0.2))
                 TepSquareOverRowLayout() {
                     VStack(spacing: 0) {
                         Text("Name")
@@ -3443,7 +3443,7 @@ public struct TepLayoutHeightsDemoView: View {
                     }
                     Text("Buttons")
                 }
-                .frame(width: 160, height: isLow ? 120 : 300).background(.gray.opacity(0.2))
+                .frame(width: 130, height: isLow ? 120 : 300).background(.gray.opacity(0.2))
                 VStack(spacing: 0) {
                     Text("Title")
                     TepSquareOverRowLayout() {
@@ -3454,7 +3454,7 @@ public struct TepLayoutHeightsDemoView: View {
                         Text("Buttons 2")
                     }
                 }
-                .frame(width: 160, height: isLow ? 120 : 300).background(.gray.opacity(0.2))
+                .frame(width: 130, height: isLow ? 120 : 300).background(.gray.opacity(0.2))
             }
         }
         .padding(12)
