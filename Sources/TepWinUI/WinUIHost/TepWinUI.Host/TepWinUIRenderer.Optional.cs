@@ -48,8 +48,8 @@ public sealed partial class TepWinUIRenderer
         '\u001B' => VirtualKey.Escape,
         '\t' => VirtualKey.Tab,
         ' ' => VirtualKey.Space,
-        '\u007F' or '\b' => VirtualKey.Back, // SwiftUI's .delete is the backspace key
-        '\uF728' => VirtualKey.Delete,
+        // .delete is the key above Return, which deletes on a Mac. On Windows the Delete key does.
+        '\u007F' or '\b' or '\uF728' => VirtualKey.Delete,
         '\uF700' => VirtualKey.Up,
         '\uF701' => VirtualKey.Down,
         '\uF702' => VirtualKey.Left,

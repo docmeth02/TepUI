@@ -6001,6 +6001,7 @@ public struct TepModifierChangesDemoView: View {
                 Button("Tab three") {}.keyboardShortcut("3")
                 Button("Default") {}.keyboardShortcut(.defaultAction)
                 Button("Back out") {}.keyboardShortcut(.cancelAction)
+                Button("Erase") {}.keyboardShortcut(.delete, modifiers: [])
             }
             TextEditor(text: $text).frame(height: 70)
             Text("Lines: \(text.split(separator: "\n", omittingEmptySubsequences: false).count)")
