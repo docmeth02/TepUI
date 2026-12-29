@@ -138,27 +138,33 @@ struct LocalizedTables: Sendable {
 
     init(named name: String, in roots: [String]) {
         for root in roots {
-            if let data = FileManager.default.contents(atPath: "\(root)/\(name).xcstrings") { addCatalog(data) }
+            let catalog = FileManager.default.contents(atPath: "\(root)/\(name).xcstrings").flatMap {
+                try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
+            }
+            if sourceLanguage == nil { sourceLanguage = catalog?["sourceLanguage"] as? String }
+            // What a folder says replaces the text of the catalog, which may be shared with an app for other systems.
             let folders = (try? FileManager.default.contentsOfDirectory(atPath: root)) ?? []
             for folder in folders.sorted() where folder.hasSuffix(".lproj") {
                 addFolder("\(root)/\(folder)", language: String(folder.dropLast(6)), table: name, root: root)
             }
+            if let catalog { addCatalog(catalog) }
         }
         if let sourceLanguage { languages.insert(sourceLanguage) }
     }
 
     /// The first bundle to have a key wins.
     private mutating func add(_ entry: LocalizedEntry, for key: String, in language: String) {
+        // SwiftPM writes the names of folders in small letters: zh-hans.lproj.
+        let language = languages.contains(language) ? language
+            : languages.first { $0.caseInsensitiveCompare(language) == .orderedSame } ?? language
         languages.insert(language)
         if entries[language]?[key] == nil { entries[language, default: [:]][key] = entry }
     }
 
     // MARK: String catalogs
 
-    mutating func addCatalog(_ data: Data) {
-        guard let catalog = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let strings = catalog["strings"] as? [String: Any] else { return }
-        if sourceLanguage == nil { sourceLanguage = catalog["sourceLanguage"] as? String }
+    private mutating func addCatalog(_ catalog: [String: Any]) {
+        guard let strings = catalog["strings"] as? [String: Any] else { return }
         for (key, item) in strings {
             let localizations = (item as? [String: Any])?["localizations"] as? [String: Any] ?? [:]
             for case (let language, let localization as [String: Any]) in localizations {
