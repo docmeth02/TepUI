@@ -16,9 +16,9 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | | ✅ works | 🟡 shown | untested |
 | --- | ---: | ---: | ---: |
 | Shared logic | 164 | 1 | 0 |
-| Linux | 155 | 8 | 1 |
+| Linux | 159 | 4 | 1 |
 | Windows | 139 | 18 | 7 |
-| Android | 152 | 7 | 4 |
+| Android | 162 | 0 | 1 |
 
 On Android most checks use the real Compose toolkit with a stand-in for the Swift side; those marked `device` in `evidence.txt` run a release app with the real Swift library on emulators.
 
@@ -32,6 +32,7 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `@FocusedValue` | all | until a view has had the focus, the value of the last one built is there; Apple's is nil |
 | `@FocusedBinding` | all | until a view has had the focus, the value of the last one built is there; Apple's is nil |
 | `LazyVStack` | Windows | pinned headers and footers scroll away (strata-9r6d.35) |
+| `.containerRelativeFrame` | Linux | measures the window, not the nearest scroll view (strata-da2h) |
 | `.containerRelativeFrame` | all | in a scroll view or a column of a split view it takes the size of the window (strata-da2h) |
 | `ScrollView` | all | .defaultScrollAnchor doesn't move content that is shorter than the view (strata-7vc) |
 | `Table` | Windows | .tableStyle and .alternatingRowBackgrounds change nothing (strata-roi.9) |
@@ -114,12 +115,12 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `App` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `WindowGroup` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Settings` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `DocumentGroup` | ✅ works | ✅ works | 🟡 shown (gap) | untested (gap) |
-| `Window` | ✅ works | 🟡 shown | ✅ works | ✅ works |
+| `DocumentGroup` | ✅ works | ✅ works | 🟡 shown (gap) | ✅ works (gap) |
+| `Window` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `MenuBarExtra` | 🟡 shown | untested | untested | – |
 | `Commands` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `CommandMenu` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `CommandGroup` | ✅ works | 🟡 shown | ✅ works | ✅ works |
+| `CommandGroup` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `SidebarCommands` | ✅ works | ✅ works | ✅ works | untested |
 | `ScenePhase` | ✅ works | 🟡 shown | ✅ works | ✅ works |
 | `#Preview` | ✅ works | – | – | – |
@@ -189,12 +190,12 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `Form` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Section` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Group` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `GroupBox` | ✅ works | ✅ works | ✅ works | 🟡 shown |
+| `GroupBox` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `DisclosureGroup` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `OutlineGroup` | ✅ works | ✅ works | untested | ✅ works |
 | `Table` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
-| `ContentUnavailableView` | ✅ works | ✅ works | ✅ works | 🟡 shown |
-| `HSplitView / VSplitView` | ✅ works | ✅ works | 🟡 shown | 🟡 shown |
+| `ContentUnavailableView` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `HSplitView / VSplitView` | ✅ works | ✅ works | 🟡 shown | ✅ works |
 | `EditButton / .onDelete / .onMove` | ✅ works | ✅ works | ✅ works | ✅ works |
 
 ### Navigation & Chrome
@@ -252,7 +253,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `ProgressView` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Gauge` | ✅ works | ✅ works | 🟡 shown | ✅ works |
 | `Link` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `MultiDatePicker` | ✅ works | 🟡 shown | ✅ works | ✅ works |
+| `MultiDatePicker` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `PasteButton` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `RenameButton` | ✅ works | ✅ works | ✅ works | ✅ works |
 
@@ -261,7 +262,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | | Shared logic | Linux | Windows | Android |
 | --- | --- | --- | --- | --- |
 | `Image` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `AsyncImage` | ✅ works | ✅ works | 🟡 shown | 🟡 shown |
+| `AsyncImage` | ✅ works | ✅ works | 🟡 shown | ✅ works |
 | `Color` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Shape (Rect/Circle/Capsule/RoundedRect)` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `LinearGradient` | ✅ works | ✅ works | ✅ works | ✅ works |
@@ -290,16 +291,16 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `.shadow` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.buttonStyle / ButtonStyle` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.pickerStyle` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.textFieldStyle` | ✅ works | ✅ works | ✅ works | untested |
-| `.listStyle` | ✅ works | ✅ works | ✅ works | untested |
+| `.textFieldStyle` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.listStyle` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.toggleStyle / ToggleStyle` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.progressViewStyle / ProgressViewStyle` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.tabViewStyle` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `ViewModifier` | ✅ works | ✅ works | untested | ✅ works |
-| `Material (.ultraThinMaterial, etc.)` | ✅ works | ✅ works | ✅ works | 🟡 shown |
+| `Material (.ultraThinMaterial, etc.)` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.scaleEffect / .rotationEffect / .offset` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.blur / .blendMode / .mask` | ✅ works | ✅ works (gap) | 🟡 shown | 🟡 shown |
-| `.glassEffect (Liquid Glass)` | ✅ works | 🟡 shown | 🟡 shown | 🟡 shown |
+| `.blur / .blendMode / .mask` | ✅ works | ✅ works (gap) | 🟡 shown | ✅ works |
+| `.glassEffect (Liquid Glass)` | ✅ works | ✅ works | 🟡 shown | ✅ works |
 
 ### Accessibility, Input & Services
 

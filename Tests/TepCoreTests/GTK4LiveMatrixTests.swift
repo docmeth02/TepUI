@@ -174,6 +174,7 @@ extension GTK4LiveBackendTests {
                 swatch(Circle().fill(red).background(blue), "behind")
                 swatch(small.opacity(0.5).background(blue), "clear")
                 swatch(Button("") {}.buttonStyle(.borderedProminent).tint(blue), "prominent")
+                swatch(ZStack { red; Color.clear.glassEffect() }, "glass")
             }
         }) { shown in
             @MainActor func color(_ name: String, _ x: Double = 0.5, _ y: Double = 0.5) -> [Int] { shown.color(name, x, y) }
@@ -194,6 +195,7 @@ extension GTK4LiveBackendTests {
             // What is behind a view with an opacity keeps its own.
             #expect(near(color("clear"), [128, 0, 128]), "\(color("clear"))")
             #expect(near(color("prominent"), [0, 0, 255]), "\(color("prominent"))")
+            #expect(color("glass")[1] > 40 && near(color("glass", 0.02, 0.03), [255, 0, 0]), "\(color("glass")) \(color("glass", 0.02, 0.03))")
             // A material lets something of what is behind it through, but not its colors as they are.
             let (left, right) = (color("material", 0.1), color("material", 0.9))
             #expect(left != right && !near(left, [255, 0, 0], by: 60) && !near(right, [0, 0, 255], by: 60), "\(left) \(right)")

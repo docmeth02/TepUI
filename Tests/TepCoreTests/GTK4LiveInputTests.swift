@@ -194,6 +194,8 @@ private let controls: [Control] = [
     Control("date, no earlier than allowed", "mousemove @datePicker:0.9 \(click) sleep 0.3 key Right key space sleep 0.2", hears: ["3/12"]) { heard in
         DayPage(first: day(12), heard: heard)
     },
+    // March 2026 starts on a Sunday, so Wednesday, the 18th, is in the middle.
+    Control("dates", "mousemove @grid:0.5 click 1 sleep 0.4 click 1 sleep 0.2", hears: ["17 18", "17"]) { heard in DaysPage(heard: heard) },
     Control("time of a timeline", "sleep 0.6", hears: ["third"]) { heard in
         TimelineView(.periodic(from: .now, by: 0.1)) { time in TickCounter(date: time.date, heard: heard) }
     },
@@ -254,6 +256,18 @@ private struct DayPage: View {
             let parts = Calendar.current.dateComponents([.month, .day], from: $0)
             heard.entries.append("\(parts.month!)/\(parts.day!)")
         }), in: first..., displayedComponents: .date)
+    }
+}
+
+private struct DaysPage: View {
+    @State private var days: Set = [DateComponents(year: 2026, month: 3, day: 17)]
+    let heard: Heard
+    var body: some View {
+        MultiDatePicker("Days", selection: Binding(get: { days }, set: {
+            days = $0
+            heard.entries.append($0.compactMap(\.day).sorted().map(String.init).joined(separator: " "))
+        }))
+        .environment(\.calendar, { var calendar = Calendar(identifier: .gregorian); calendar.firstWeekday = 1; return calendar }())
     }
 }
 

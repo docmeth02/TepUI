@@ -26,6 +26,7 @@ shared works A WindowGroup with commands mounts
 android works device: the app starts
 winui works firstwindow: scenes.first-window: the app goes on
 [DocumentGroup]
+android works device: a document is changed
 shared works Opening a document reads the file, and saving writes it back
 shared works Unsaved changes are not lost by opening another file
 shared works Closing the window asks about unsaved changes
@@ -38,8 +39,8 @@ shared works Android: files are asked for
 gtk shown scenes.descriptors-and-media
 winui shown scenes: conformance-aux
 [Window]
+gtk works relaunch.scene-storage
 shared works The main window's size is its scene's
-gtk shown scenes.descriptors-and-media
 winui shown scenes: conformance-aux
 android works device: openWindow shows a Window
 winui works windows: scenes.windows: the main window stays
@@ -57,10 +58,10 @@ gtk works commands.main-menu
 winui works commands: commands.invoke: Tools
 android works test: commandMenuFlattensSectionChildrenIntoMenuItems
 [CommandGroup]
+gtk works test: A command that an app adds to a standard menu acts
 shared works CommandGroup placements go to their standard menus
 winui works commands: commands.invoke: File
 android works test: commandMenuFlattensSectionChildrenIntoMenuItems
-gtk shown test: The menus of .commands are in one main menu
 [ScenePhase]
 shared works The phase reaches views
 gtk shown test: The scene phase is that of all windows together
@@ -295,6 +296,7 @@ shared works What a view or modifier says reaches the host
 android works device: ignoresSafeArea reaches the edge of the screen
 winui works windowtoolbar: toolbar.window: the cover should reach the window's top edge
 [.containerRelativeFrame]
+gap gtk measures the window, not the nearest scroll view (strata-da2h)
 shared works containerRelativeFrame computes real
 gtk shown drawing.layout-modifiers
 winui shown drawing: Relative Box
@@ -352,10 +354,10 @@ shared works Two backgrounds nest
 android works device: a group's views are rows
 winui works longtitle: toolbar.page: the page's item should go with its page
 [GroupBox]
+android works device: a group box has a title and a ground of its own
 shared works A group box style reads the environment
 gtk works test: Matrix: room goes to a priority
 winui works controls: Grouped metrics
-android shown test: controlsConformanceLiveRenderingAndDisclosure
 [DisclosureGroup]
 shared works A DisclosureGroup without a binding starts collapsed
 gtk works controls.disclosure-expanded
@@ -375,15 +377,15 @@ gtk works table.keyboard
 winui works table: table.keyboard: End should scroll
 android works test: gridAndTableConformancePhone360dp
 [ContentUnavailableView]
+android works device: a view for no content is a title over its description, in the middle
 shared works What a view or modifier says reaches the host
 gtk works unavailable.custom
 winui works unavailable: unavailable.standard: the description should be below
-android shown device: ContentUnavailableView is shown
 [HSplitView / VSplitView]
+android works device: the parts of a split are side by side
 shared works What a view or modifier says reaches the host
 gtk works test: Matrix: room goes to a priority
 winui shown containers: Left Split
-android shown test: containersAndSplitConformanceLiveInteraction
 [EditButton / .onDelete / .onMove]
 shared works Rows say whether they can be deleted, moved and selected
 winui works movingrows: lists.move
@@ -651,8 +653,8 @@ winui shown controls: controls.link: expected HyperlinkButton
 android works test: linksAndCopiesReachTheSystem
 winui works styledtext: link.open-url: the menu shows its link
 [MultiDatePicker]
+gtk works test: The app hears what a real mouse and keyboard do
 shared works OutlineGroup, MultiDatePicker, RenameButton
-gtk shown scenes.rename-and-multidate
 android works device: a multi-date picker chooses days
 android works device: a multi-date picker takes a day back
 winui works inputs: controls.multi-date: a press on a chosen day should take it back
@@ -676,10 +678,10 @@ gtk works test: GTK4: an image that is larger than its place
 winui works styles: styles.image-mode: each image should take
 android works test: aLargeImageIsDecodedOffTheMainThreadAndKeepsItsPlace
 [AsyncImage]
+android works device: a picture is loaded from its address
 gtk works test: Matrix: a picture from an address
 shared works AsyncImage transitions from placeholder
 winui shown scenes: Async Placeholder
-android shown test: scenesAndMediaConformanceLiveRendering
 [Color]
 shared works What a view or modifier says reaches the host
 winui works theme: theme.named-colors: .blue text
@@ -847,10 +849,12 @@ gtk works styles.picker-inline
 winui works styles: styles.picker-inline: choosing Mint
 android works device: a segmented picker chooses
 [.textFieldStyle]
+android works device: only a field with a border has one
 shared works Text fields with a border can be capsules
 gtk works styles.textfield
 winui works styles: styles.textfield: .roundedBorder
 [.listStyle]
+android works device: rows of an inset list keep off its edge
 shared works Styles without a body of their own reach the control by name
 gtk works styles.list-inset
 winui works styles: ctx.BoundsOfText("Drafts")
@@ -876,10 +880,10 @@ gtk works test: The app hears what a real mouse and keyboard do
 shared works ViewModifier, Color.opacity, Font.weight
 android works device: a ViewModifier has state
 [Material (.ultraThinMaterial, etc.)]
+android works device: a material dims what is behind it
 shared works What a view or modifier says reaches the host
 gtk works test: Matrix: colors, shadows, effects and moves
 winui works theme: AcrylicInAppFillColorDefaultBrush
-android shown test: scenesAndMediaConformanceLiveRendering
 [.scaleEffect / .rotationEffect / .offset]
 gtk works test: Matrix: colors, shadows, effects and moves
 android works device: an effect scales a symbol
@@ -891,16 +895,16 @@ winui shown drawing: Transformed
 android shown test: drawingAndEffectsConformanceLiveRendering
 winui works moved: styles.background.moves: .offset should move
 [.blur / .blendMode / .mask]
+android works device: views are mixed as their blend mode says
 shared works What a view or modifier says reaches the host
 gtk works test: Matrix: colors, shadows, effects and moves
 winui shown drawing: Soft Blur
-android shown test: drawingAndEffectsConformanceLiveRendering
 gap gtk .blendMode mixes with the views below in the same ZStack only, and .plusLighter is like .screen
 [.glassEffect (Liquid Glass)]
+android works device: glass has a shape of its own
+gtk works test: Matrix: colors, shadows, effects and moves are drawn
 shared works What a view or modifier says reaches the host
-gtk shown drawing.effects
 winui shown drawing: Glass Card
-android shown test: drawingAndEffectsConformanceLiveRendering
 
 [.accessibilityLabel / Hint / Value / Hidden]
 shared works Outer modifiers win over inner ones about traits
