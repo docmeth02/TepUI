@@ -134,6 +134,9 @@ public sealed class HarnessApp : TepWinUIApplication
         // The same size in points on every display, and so the same size class and layouts.
         var scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(_window)) / 96.0;
         _window.AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(900 * scale), (int)(700 * scale)));
+        // Windows puts each new window lower than the last, and its lower edge under the taskbar.
+        var (room, place) = (Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(_window.AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest).WorkArea, _window.AppWindow.Position);
+        _window.AppWindow.Move(new Windows.Graphics.PointInt32(place.X, Math.Max(room.Y, Math.Min(place.Y, room.Y + room.Height - _window.AppWindow.Size.Height))));
         _window.Activate();
         Log("window activated");
         // scenes.first-frame: a window isn't on the screen before its content is drawn.
