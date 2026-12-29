@@ -280,9 +280,15 @@ public sealed partial class TepWinUIWindow : Window
     /// Sizes the window so its client area is <paramref name="width"/> x <paramref name="height"/>
     /// effective pixels (SwiftUI points) below the title bar, whatever the display scale. <c>AppWindow</c>
     /// takes physical pixels, so at 150% a 1280 x 820 request would give an 853 x 547 window.
-    /// The window stays inside its display's work area, smaller than asked if it has to be.
+    /// The window stays inside its display's work area, smaller than asked if it has to be. Before the window is
+    /// first shown this is its size for a person who hasn't yet given it one: later it opens as they left it.
     /// </summary>
     public void ResizeClient(double width, double height)
+    {
+        if (!IgnoresFirstSize) SetClientSize(width, height);
+    }
+
+    private void SetClientSize(double width, double height)
     {
         var scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
         if (scale <= 0) scale = 1;

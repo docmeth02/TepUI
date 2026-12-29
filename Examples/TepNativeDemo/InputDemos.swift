@@ -137,6 +137,32 @@ public func tepui_demo_create_winui_paths_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { PathsDemoView() } } ?? 0
 }
 
+/// Windows that open again as the person left them, but for one.
+private struct KeptWindowsDemoApp: App {
+    private struct Main: View {
+        @Environment(\.openWindow) private var openWindow
+        var body: some View {
+            VStack {
+                Button("Open Kept") { openWindow(id: "kept") }
+                Button("Open Fresh") { openWindow(id: "fresh") }
+            }
+        }
+    }
+
+    var body: some Scene {
+        WindowGroup("Kept windows", id: "main") { Main() }
+        Window("Kept Window", id: "kept") { Text("Kept").frame(maxWidth: .infinity, maxHeight: .infinity) }
+            .defaultSize(width: 420, height: 300).defaultPosition(.topLeading)
+        Window("Fresh Window", id: "fresh") { Text("Fresh").frame(maxWidth: .infinity, maxHeight: .infinity) }
+            .defaultSize(width: 420, height: 300).defaultPosition(.topLeading).restorationBehavior(.disabled)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_kept_windows_session")
+public func tepui_demo_create_winui_kept_windows_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createAppSession(KeptWindowsDemoApp()) } ?? 0
+}
+
 /// Three columns, of which a narrow window shows one.
 private struct NarrowSplitDemoView: View {
     @State private var folder: String?

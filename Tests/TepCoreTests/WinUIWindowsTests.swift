@@ -157,6 +157,33 @@ struct WinUIWindowsTests {
         #expect(LaunchesApp.seen == ["main 0", "other 0", "main 1", "other 1"])
     }
 
+    @Test("A window keeps how the person left it for the next launch, but not with .restorationBehavior(.disabled)")
+    func keptFrames() throws {
+        struct FramesApp: App {
+            var body: some Scene {
+                WindowGroup { Main() }
+                Window("Fresh", id: "fresh") { Text("Fresh") }.restorationBehavior(.disabled)
+            }
+        }
+        var stores: [String: InMemoryPreferencesStore] = [:]
+        let left = TepWinUISessionRegistry.WindowFrame(x: -1200, y: 40.5, width: 800, height: 600, isMaximized: true)
+        for launch in 0..<2 {
+            let host = Host(FramesApp()) { window in
+                if stores[window] == nil { stores[window] = InMemoryPreferencesStore() }
+                return stores[window]!
+            }
+            defer { host.end() }
+            _ = try host.commands()
+            Shared.open?(id: "fresh")
+            let fresh = try #require(try host.commands().first { $0.action == "open" && $0.id == "fresh" }?.sessionID)
+            #expect(host.registry.keptFrame(sessionID: host.main) == (launch == 0 ? nil : left))
+            #expect(host.registry.keptFrame(sessionID: fresh) == nil)
+            host.registry.keep(left, sessionID: host.main)
+            host.registry.keep(left, sessionID: fresh)
+        }
+        #expect(TepWinUISessionRegistry.WindowFrame("1 2 0 4 0") == nil && TepWinUISessionRegistry.WindowFrame("1 2 3") == nil)
+    }
+
     @Test("Each window has a file of its own for @SceneStorage, whatever is in its name")
     func sceneStorageFiles() {
         let file = { TepWinUISessionRegistry.sceneStorageFile(window: $0, application: "app.exe", environment: ["LOCALAPPDATA": "/data"]) }

@@ -109,6 +109,14 @@ public sealed class HarnessApp : TepWinUIApplication
     {
         Log("launched: Fluent resources merged, TepApp.dll preloaded on the UI thread");
         var scenario = Scenarios.Get(_options.Scenario);
+        // What windows keep between launches is empty in each run, and nowhere near that of real apps.
+        var kept = Directory.CreateTempSubdirectory("tepui-harness-");
+        Environment.SetEnvironmentVariable("LOCALAPPDATA", kept.FullName);
+        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        {
+            try { kept.Delete(recursive: true); }
+            catch (IOException) { }
+        };
         var sessionId = scenario.CreateSession();
         Log($"Swift session {sessionId} created");
         if (sessionId == 0)

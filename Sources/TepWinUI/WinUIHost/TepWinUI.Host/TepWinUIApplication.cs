@@ -234,11 +234,16 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
         SessionWindows[sessionId] = window;
         var handle = WinRT.Interop.WindowNative.GetWindowHandle(window);
         // Raised for the person's ways to close a window, not for Window.Close().
-        window.AppWindow.Closing += (_, args) => args.Cancel = !window.LetsPersonClose || !bridge.CanClose();
+        window.AppWindow.Closing += (_, args) =>
+        {
+            window.KeepFrame(); // while it still has one
+            args.Cancel = !window.LetsPersonClose || !bridge.CanClose();
+        };
         window.Closed += (_, _) =>
         {
             if (SessionWindows.Count == 1) StopTakingStarts(); // before the session goes, which can take a while
             window.LetGoOfOwned();
+            window.KeepFrame();
             bridge.Dispose();
             SessionWindows.Remove(sessionId);
             TepSharing.Forget(handle);
@@ -248,6 +253,7 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
         };
         beforeInitialSync?.Invoke(window);
         bridge.SyncInitialTree(); // after the window: the renderer subscribes to store events
+        window.TakeKeptFrame();
         FollowPhase(window.DispatcherQueue);
         return window;
     }

@@ -274,6 +274,9 @@ public static class Scenarios
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_narrow_split_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_kept_windows_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_menus_when_opened_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -385,6 +388,7 @@ public static class Scenarios
         ["lostfocus"] = new Scenario("lostfocus", tepui_demo_create_winui_lost_focus_session, CheckLostFocusAsync),
         ["filledmenus"] = new Scenario("filledmenus", tepui_demo_create_winui_menus_when_opened_session, CheckFilledMenusAsync),
         ["shortsections"] = new Scenario("shortsections", tepui_demo_create_winui_short_sections_session, CheckShortSectionsAsync),
+        ["keptwindows"] = new Scenario("keptwindows", tepui_demo_create_winui_kept_windows_session, CheckKeptWindowsAsync),
         ["narrowsplit"] = new Scenario("narrowsplit", tepui_demo_create_winui_narrow_split_session, CheckNarrowSplitAsync),
         ["nativecontrols"] = new Scenario("nativecontrols", tepui_demo_create_winui_native_controls_session, CheckNativeControlsAsync),
         ["keptrows"] = new Scenario("keptrows", tepui_demo_create_winui_kept_rows_session, CheckKeptRowsAsync),
@@ -7907,6 +7911,80 @@ public static class Scenarios
         await Ask("Slides");
         ctx.Expect(Open().SelectMany(p => VisualTreeDump.Walk(p.Child)).OfType<Slider>().Any(), "menu.context.filled: a menu of views should show them");
         await CloseAll();
+    }
+
+    /// <summary>KeptWindowsDemoApp: scenes.kept-frame.</summary>
+    private static async Task CheckKeptWindowsAsync(HarnessContext ctx)
+    {
+        async Task<TepWinUIWindow?> OpenAsync(string name)
+        {
+            await ctx.InvokeButtonAsync($"Open {name}");
+            await Task.Delay(900);
+            var opened = TepWinUIApplication.OpenWindows.FirstOrDefault(w => w.AppWindow.Title.StartsWith(name, StringComparison.Ordinal));
+            ctx.Expect(opened is not null, $"scenes.kept-frame: '{name}' should open");
+            return opened;
+        }
+        static Windows.Graphics.RectInt32 FrameOf(Window w) => new(w.AppWindow.Position.X, w.AppWindow.Position.Y, w.AppWindow.Size.Width, w.AppWindow.Size.Height);
+        static string Text(Windows.Graphics.RectInt32 r) => $"{r.X},{r.Y} {r.Width}x{r.Height}";
+        static bool IsMaximized(Window w) => w.AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter { State: Microsoft.UI.Windowing.OverlappedPresenterState.Maximized };
+        // Within a pixel or two: the size is kept in points.
+        static bool IsNear(Windows.Graphics.RectInt32 a, Windows.Graphics.RectInt32 b) =>
+            Math.Abs(a.X - b.X) <= 2 && Math.Abs(a.Y - b.Y) <= 2 && Math.Abs(a.Width - b.Width) <= 2 && Math.Abs(a.Height - b.Height) <= 2;
+        async Task CloseAsync(TepWinUIWindow window)
+        {
+            PostMessageW(WinRT.Interop.WindowNative.GetWindowHandle(window), 0x0112, 0xF060, 0); // as its close button does
+            await Task.Delay(700);
+        }
+        var work = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(ctx.Window.AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest).WorkArea;
+        var left = new Windows.Graphics.RectInt32(work.X + work.Width / 4, work.Y + work.Height / 5, work.Width / 2, work.Height / 2);
+        foreach (var name in new[] { "Kept", "Fresh" })
+        {
+            if (await OpenAsync(name) is not { } first) return;
+            var asked = FrameOf(first);
+            first.AppWindow.MoveAndResize(left);
+            await Task.Delay(100); // closed at once after it is moved
+            left = FrameOf(first);
+            await CloseAsync(first);
+            if (await OpenAsync(name) is not { } second) return;
+            var expected = name == "Kept" ? left : asked;
+            ctx.Expect(IsNear(FrameOf(second), expected), $"scenes.kept-frame: '{name}' should open again at {Text(expected)}, was {Text(FrameOf(second))}");
+            if (name == "Kept")
+            {
+                (second.AppWindow.Presenter as Microsoft.UI.Windowing.OverlappedPresenter)?.Maximize();
+                await Task.Delay(900); // now it is kept without being closed, as when the PC is turned off
+                ctx.Expect(IsMaximized(second), "scenes.kept-frame: the window should be maximized for this check");
+                await CloseAsync(second);
+                if (await OpenAsync(name) is not { } third) return;
+                ctx.Expect(IsMaximized(third), "scenes.kept-frame: a maximized window should open maximized");
+                (third.AppWindow.Presenter as Microsoft.UI.Windowing.OverlappedPresenter)?.Restore();
+                await Task.Delay(500);
+                ctx.Expect(IsNear(FrameOf(third), left), $"scenes.kept-frame: and go back to {Text(left)}, was {Text(FrameOf(third))}");
+                // Off every display, as when the one it was on is gone.
+                third.AppWindow.Move(new(work.X + work.Width * 5, work.Y));
+                await CloseAsync(third);
+                if (await OpenAsync(name) is not { } fourth) return;
+                var at = FrameOf(fourth);
+                ctx.Expect(at.X >= work.X && at.X + at.Width <= work.X + work.Width && Math.Abs(at.Width - left.Width) <= 2,
+                    $"scenes.kept-frame: a window that would be off the displays should open on one ({Text(at)})");
+                await CloseAsync(fourth);
+            }
+            else await CloseAsync(second);
+        }
+
+        // The app's first window, whose size the program around it gives.
+        ctx.Window.AppWindow.MoveAndResize(left);
+        await Task.Delay(900);
+        var main = FrameOf(ctx.Window);
+        var again = TepWinUIApplication.OpenSessionWindow("Again", tepui_demo_create_winui_kept_windows_session());
+        again.SetMinimumSize(300, 200);
+        again.ResizeClient(500, 320);
+        again.Activate();
+        await Task.Delay(900);
+        ctx.Expect(IsNear(FrameOf(again), main), $"scenes.kept-frame: the first window should open at {Text(main)}, was {Text(FrameOf(again))}");
+        again.ResizeClient(500, 320);
+        await Task.Delay(200);
+        ctx.Expect(FrameOf(again).Width < main.Width, "scenes.kept-frame: once it is open, the program can give it a size");
+        again.Close();
     }
 
     /// <summary>NarrowSplitDemoView: split.narrow.</summary>
