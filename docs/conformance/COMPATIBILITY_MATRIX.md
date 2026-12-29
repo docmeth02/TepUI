@@ -16,7 +16,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | --- | ---: | ---: | ---: |
 | Shared logic | 129 | 4 | 32 |
 | Linux | 119 | 29 | 17 |
-| Windows | 117 | 24 | 24 |
+| Windows | 118 | 24 | 23 |
 | Android | 152 | 7 | 6 |
 
 On Android most checks use the real Compose toolkit with a stand-in for the Swift side; those marked `device` in `evidence.txt` run a release app with the real Swift library on emulators.
@@ -252,7 +252,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `Gauge` | ✅ works | ✅ works | 🟡 shown | ✅ works |
 | `Link` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `MultiDatePicker` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
-| `PasteButton` | ✅ works | ✅ works | untested | ✅ works |
+| `PasteButton` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `RenameButton` | ✅ works | ✅ works | ✅ works | ✅ works |
 
 ### Drawing, Media & Animation

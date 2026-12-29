@@ -368,3 +368,62 @@ struct WinUIWindowsTests {
         #expect(asked == [ProposedViewSize(width: 200, height: nil)])
     }
 }
+
+#if os(Windows)
+import WinSDK
+
+@Suite("Images on the Windows clipboard")
+struct WindowsClipboardTests {
+    /// A bitmap as programs put it on the clipboard: a header, then `rest`.
+    private func bitmap(_ width: Int32, _ height: Int32, bits: UInt16, compression: Int32 = 0, _ rest: [UInt8]) -> [UInt8] {
+        var header = BITMAPINFOHEADER()
+        header.biSize = DWORD(MemoryLayout<BITMAPINFOHEADER>.size)
+        (header.biWidth, header.biHeight, header.biPlanes, header.biBitCount) = (width, height, 1, bits)
+        header.biCompression = DWORD(compression)
+        return withUnsafeBytes(of: header) { [UInt8]($0) } + rest
+    }
+
+    /// What `pixels`, in red, green, blue and alpha, are as a PNG file.
+    private func png(_ width: Int, _ pixels: [UInt8]) -> Data? {
+        TepRasterImageEncoder.encodePNG(rgba: Data(pixels), width: width, height: pixels.count / 4 / width)
+    }
+
+    @Test("A bitmap that another program copied is read whatever its kind")
+    func bitmaps() {
+        func read(_ bytes: [UInt8]) -> Data? { bytes.withUnsafeBytes { WindowsClipboard.pngFile(ofBitmap: $0) } }
+        let redOverBlue = png(1, [255, 0, 0, 255, 0, 0, 255, 255])
+        // The rows of most start at the bottom, and each takes a multiple of four bytes.
+        #expect(read(bitmap(1, 2, bits: 24, [255, 0, 0, 9, 0, 0, 255, 9])) == redOverBlue)
+        #expect(read(bitmap(1, -2, bits: 32, [0, 0, 255, 0, 255, 0, 0, 0])) == redOverBlue)
+        // With masks that swap red and blue.
+        let masks: [UInt8] = [0xFF, 0, 0, 0, 0, 0xFF, 0, 0, 0, 0, 0xFF, 0]
+        #expect(read(bitmap(1, -2, bits: 32, compression: 3, masks + [255, 0, 0, 0, 0, 0, 255, 0])) == redOverBlue)
+        // With a palette of two colors.
+        #expect(read(bitmap(2, 1, bits: 1, [0, 0, 255, 0, 255, 0, 0, 0] + [0b0100_0000, 0, 0, 0])) == png(2, [255, 0, 0, 255, 0, 0, 255, 255]))
+    }
+
+    @Test("What says that it is a bitmap and isn't is left alone")
+    func brokenBitmaps() {
+        func read(_ bytes: [UInt8]) -> Data? { bytes.withUnsafeBytes { WindowsClipboard.pngFile(ofBitmap: $0) } }
+        let good = bitmap(1, 2, bits: 24, [255, 0, 0, 9, 0, 0, 255, 9])
+        #expect(read(good) != nil)
+        #expect(read([]) == nil && read(Array(good.dropLast())) == nil && read(Array(good.prefix(20))) == nil)
+        #expect(read(bitmap(1, Int32.min, bits: 24, [])) == nil)
+        #expect(read(bitmap(Int32.max, Int32.max, bits: 32, [])) == nil)
+        #expect(read(bitmap(-1, 1, bits: 32, [0, 0, 0, 0])) == nil)
+        #expect(read(bitmap(1, 1, bits: 8, compression: 1, [UInt8](repeating: 0, count: 2000))) == nil)
+        var manyColors = good
+        manyColors.replaceSubrange(32..<36, with: [255, 255, 255, 255])
+        #expect(read(manyColors) == nil)
+    }
+
+    @Test("A PNG file is read up to its end")
+    func files() throws {
+        let file = try #require(png(1, [255, 0, 0, 255]))
+        func read(_ bytes: [UInt8]) -> Data? { bytes.withUnsafeBytes { WindowsClipboard.pngFile(at: $0) } }
+        #expect(read([UInt8](file)) == file)
+        #expect(read([UInt8](file) + [0, 0, 0, 0, 0, 0, 0]) == file)
+        #expect(read([UInt8](file.dropLast())) == nil && read(Array("no".utf8)) == nil)
+    }
+}
+#endif

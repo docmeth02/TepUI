@@ -515,6 +515,10 @@ public sealed class TepWinUIStoreTests
             """{"action":"copyClipboard","clipboardText":"hello"}""");
         Assert.Equal("copyClipboard", clipCmd!.Action);
         Assert.Equal("hello", clipCmd.ClipboardText);
+        Assert.Null(clipCmd.ClipboardImage);
+        var imageCmd = System.Text.Json.JsonSerializer.Deserialize<TepWinUIHostCommand>(
+            """{"action":"copyClipboard","clipboardImage":"iVBORwE="}""");
+        Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47, 1 }, imageCmd!.ClipboardImage);
     }
 
     [Fact]
