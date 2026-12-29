@@ -32,6 +32,16 @@ protocol _BuiltinView: View {
     )
 }
 
+/// A control, which has a height of its own whatever it is offered.
+protocol _ControlView: _BuiltinView {
+    /// Whether it is also only as wide as its label.
+    static var hugsLabel: Bool { get }
+}
+
+extension _ControlView {
+    static var hugsLabel: Bool { false }
+}
+
 extension Never: View {
     public var body: Never {
         fatalError("Never.body should never be evaluated")

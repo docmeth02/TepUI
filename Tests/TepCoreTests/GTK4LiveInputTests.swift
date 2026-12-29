@@ -69,7 +69,7 @@ private let controls: [Control] = [
     Control("picker", "mousemove @picker:0.97 \(click) key Down key Return", hears: ["is 2"]) { heard in
         With(1, heard) { Picker("Number", selection: $0) { ForEach(1..<4) { Text("\($0)").tag($0) } } }
     },
-    Control("segmented picker", "mousemove @picker:0.2 \(click)", hears: ["is 3"]) { heard in
+    Control("segmented picker", "mousemove @picker:0.9 \(click)", hears: ["is 3"]) { heard in
         With(1, heard) { Picker("Number", selection: $0) { ForEach(1..<4) { Text("\($0)").tag($0) } }.labelsHidden().pickerStyle(.segmented) }
     },
     Control("stepper", "mousemove @stepper:0.98 \(click)", hears: ["is 1"]) { heard in

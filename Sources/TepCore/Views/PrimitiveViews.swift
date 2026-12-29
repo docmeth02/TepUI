@@ -187,7 +187,8 @@ public enum ButtonRole: String, Equatable, Hashable, Sendable {
     case confirm
 }
 
-public struct Button<LabelView: View>: _BuiltinView {
+public struct Button<LabelView: View>: _ControlView {
+    static var hugsLabel: Bool { true }
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -461,7 +462,7 @@ public struct Button<LabelView: View>: _BuiltinView {
 
 // MARK: - Toggle
 
-public struct Toggle<LabelView: View>: _BuiltinView {
+public struct Toggle<LabelView: View>: _ControlView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -542,7 +543,7 @@ func _labelText(of label: (some View)?) -> String {
 
 // MARK: - TextField
 
-public struct TextField<Label: View>: _BuiltinView {
+public struct TextField<Label: View>: _ControlView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -875,7 +876,7 @@ private struct LabelLayout<Title: View, Icon: View>: View {
 
 // MARK: - ProgressView, Divider, Spacer, Color
 
-public struct ProgressView: _BuiltinView {
+public struct ProgressView: _ControlView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 

@@ -5,7 +5,7 @@ import Foundation
 
 // MARK: - SecureField & TextEditor
 
-public struct SecureField: _BuiltinView {
+public struct SecureField: _ControlView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -135,7 +135,7 @@ public struct TextEditor: _BuiltinView {
 
 // MARK: - Stepper
 
-public struct Stepper<LabelView: View>: _BuiltinView {
+public struct Stepper<LabelView: View>: _ControlView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -301,7 +301,8 @@ public struct Stepper<LabelView: View>: _BuiltinView {
 
 // MARK: - Link & Menu
 
-public struct Link<LabelView: View>: _BuiltinView {
+public struct Link<LabelView: View>: _ControlView {
+    static var hugsLabel: Bool { true }
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -363,7 +364,8 @@ public struct Link<LabelView: View>: _BuiltinView {
     }
 }
 
-public struct Menu<LabelView: View, Content: View>: _BuiltinView {
+public struct Menu<LabelView: View, Content: View>: _ControlView {
+    static var hugsLabel: Bool { true }
     public typealias Body = Never
     public var body: Never { fatalError() }
 

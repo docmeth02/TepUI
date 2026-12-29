@@ -63,7 +63,8 @@ public extension EnvironmentValues {
     }
 }
 
-public struct PasteButton: _BuiltinView {
+public struct PasteButton: _ControlView {
+    static var hugsLabel: Bool { true }
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -121,7 +122,7 @@ public struct PasteButton: _BuiltinView {
 
 // MARK: - Gauge
 
-public struct Gauge<LabelView: View>: _BuiltinView {
+public struct Gauge<LabelView: View>: _ControlView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 

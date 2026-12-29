@@ -910,5 +910,52 @@ extension GTK4LiveBackendTests {
             #expect(clipboard.getString() == text)
         }
     }
+
+    // Measured in SwiftUI on macOS 27.
+    @Test("A control in a larger frame keeps its size and its look, and the frame's color is around it")
+    func liveControlsInLargeFrames() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        struct Page: View {
+            @State var number = 1
+            var body: some View {
+                HStack(spacing: 0) {
+                    ForEach([false, true], id: \.self) { isFramed in
+                        VStack(spacing: 0) {
+                            if isFramed {
+                                Group { controls }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.red)
+                            } else {
+                                controls
+                            }
+                        }
+                    }
+                }
+            }
+            @ViewBuilder var controls: some View {
+                Button("Press") {}
+                Menu("Menu") { Button("One") {} }
+                Picker("Number", selection: $number) { Text("1").tag(1); Text("2").tag(2) }.labelsHidden().pickerStyle(.segmented)
+                Stepper("Step", value: $number).labelsHidden()
+                ProgressView()
+            }
+        }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Page())
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 600, height: 500) {
+            for _ in 0..<20 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+            for kind in [WidgetKind.button, .menu, .picker, .stepper, .progress] {
+                let two = backend.liveWidgets.filter { $0.value.kind == kind && $0.value.properties.title != "One" }.keys.sorted { $0.rawValue < $1.rawValue }
+                guard two.count == 2 else { Issue.record("\(kind): \(two.count)"); continue }
+                let (own, framed) = (backend.livePlace(of: two[0]), backend.livePlace(of: two[1]))
+                #expect(abs(own.height - framed.height) <= 1, "\(kind): \(own) \(framed)")
+                #expect(abs(framed.midX - 450) < 80, "\(kind): \(framed)")
+            }
+        }
+    }
 }
 #endif

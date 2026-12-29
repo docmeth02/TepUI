@@ -651,6 +651,7 @@ public final class Reconciler {
             return showFrameOnly(on: node, environment: environment, modifiers: modifiers)
         }
         if environment.isFormRow, showsFormRow(view, on: node, environment: environment, modifiers: modifiers) { return }
+        if boxesFrame(ofControl: view, on: node, environment: environment, modifiers: modifiers) { return }
         view._reconcile(into: node, reconciler: self, environment: environment, modifiers: modifiers)
     }
 

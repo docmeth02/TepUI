@@ -275,9 +275,11 @@ struct GTK4HarnessMain {
         if let a = r.find(s, matching: { $0.kind == .button && $0.properties.title == "Half A" }),
            let b = r.find(s, matching: { $0.kind == .button && $0.properties.title == "Half B" }),
            let ba = s.bounds(of: a), let bb = s.bounds(of: b) {
+            let (middleA, middleB) = (ba.origin.x + ba.size.width / 2, bb.origin.x + bb.size.width / 2)
             r.check("layout.flexible.equal-max-width",
-                    abs(ba.size.width - bb.size.width) <= 8.0 && ba.size.width >= 200,
-                    "Half A w=\(ba.size.width), Half B w=\(bb.size.width)")
+                    // The frames share the room, and the buttons keep their size in the middle of them.
+                    middleB - middleA >= 200 && ba.size.width < 150,
+                    "Half A at \(middleA) w=\(ba.size.width), Half B at \(middleB)")
         } else {
             r.check("layout.flexible.equal-max-width", false, "Missing Half A/B")
         }

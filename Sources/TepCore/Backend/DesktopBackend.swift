@@ -720,6 +720,8 @@ public protocol DesktopBackend: AnyObject {
     /// Whether a stack in a frame needs a group around it that has the frame, as the host's stacks
     /// can't place all their children together in a larger room.
     var boxesFramedStacks: Bool { get }
+    /// The same for controls, which the host would else make as large as the frame.
+    var boxesFramedControls: Bool { get }
     /// Whether `.aspectRatio(_, contentMode: .fit)` needs a group around the view, with the
     /// `gestureKind` "ratio", because the host's views can't take less than they are offered.
     var boxesFixedRatios: Bool { get }
@@ -800,6 +802,7 @@ public extension DesktopBackend {
     var showsProgressTitles: Bool { true }
     var rowLabelSpacing: CGFloat? { nil }
     var boxesFramedStacks: Bool { false }
+    var boxesFramedControls: Bool { false }
     var boxesFixedRatios: Bool { false }
     var boxesFramesOfRatios: Bool { false }
     func layout(_ text: CanvasText) -> CanvasTextLayout? { nil }

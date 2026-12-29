@@ -608,6 +608,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         #endif
     }
     public var boxesFramedStacks: Bool { true }
+    public var boxesFramedControls: Bool { true }
     public var boxesFixedRatios: Bool { true }
 
     /// Whether a live GTK4 display server is initialized and backing widget handles.

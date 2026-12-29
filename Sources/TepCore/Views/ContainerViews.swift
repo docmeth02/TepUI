@@ -936,6 +936,22 @@ extension Reconciler {
     /// Gives `node` a group with the frame, and what is drawn around it, with `stack` in it.
     fileprivate func boxesFrame(of stack: some View, on node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext) -> Bool {
         guard backend.boxesFramedStacks, modifiers.frame != nil else { return false }
+        boxFrame(of: stack, on: node, environment: environment, modifiers: modifiers)
+        return true
+    }
+
+    /// The same for a control in a frame that would make it larger than it is.
+    @inline(never)
+    func boxesFrame(ofControl view: any _BuiltinView, on node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext) -> Bool {
+        guard backend.boxesFramedControls, let frame = modifiers.frame, let control = view as? any _ControlView else { return false }
+        let mayGrow = frame.height != nil || frame.minHeight != nil || frame.maxHeight != nil
+            || (type(of: control).hugsLabel && (frame.width != nil || frame.minWidth != nil || frame.maxWidth != nil))
+        guard mayGrow else { return false }
+        boxFrame(of: control, on: node, environment: environment, modifiers: modifiers)
+        return true
+    }
+
+    private func boxFrame(of view: some View, on node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext) {
         let (box, rest) = modifiers.splitForBox()
         var props = WidgetProperties()
         box.applying(to: &props, environment: environment)
@@ -944,8 +960,7 @@ extension Reconciler {
         _ = upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .group, properties: props))
         let identity = node.identity.appending(.slot(0))
         let child = reconcile(
-            view: stack, existing: node.childrenByIdentity[identity], identity: identity, environment: environment, modifiers: rest, parent: node)
+            view: view, existing: node.childrenByIdentity[identity], identity: identity, environment: environment, modifiers: rest, parent: node)
         attachChildren([child], to: node)
-        return true
     }
 }
