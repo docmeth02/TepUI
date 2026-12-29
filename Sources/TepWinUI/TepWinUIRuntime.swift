@@ -140,6 +140,33 @@ public final class TepWinUISessionRegistry {
             }
         }
     }
+    fileprivate var pictureAnswer: _ViewPicture?
+    /// The host works on while it draws a picture, but the app is in the middle of something then.
+    private var picturesInWork = 0
+
+    /// `drawer` draws a session off screen, and answers with `tepui_winui_answer_picture` before it returns.
+    func setPictureDrawer(_ drawer: (@convention(c) (UInt64, Double, Double, Double) -> Void)?) {
+        _ViewPictures.draw = drawer.map { drawer in
+            { [unowned self] view, size, scale in
+                let id = createSession { view }
+                previews.insert(id)
+                picturesInWork += 1
+                pictureAnswer = nil
+                defer {
+                    pictureAnswer = nil
+                    picturesInWork -= 1
+                    if previews.contains(id) { destroySession(id: id) }
+                }
+                drawer(id, Double(size.width ?? -1), Double(size.height ?? -1), scale)
+                return pictureAnswer
+            }
+        }
+    }
+
+    private func runTasks() {
+        if picturesInWork == 0 { TepUIThread.drainMainQueue() }
+    }
+
     /// Whether the app has been told that it quits.
     private var isTerminating = false
     private var pendingWindowCommands: [AuxiliaryWindowCommand] = []
@@ -383,7 +410,7 @@ public final class TepWinUISessionRegistry {
     /// The person starts or stops resizing the window.
     public func setResizing(sessionID: UInt64, _ isResizing: Bool) {
         guard let session = sessions[sessionID] else { return }
-        TepUIThread.drainMainQueue()
+        runTasks()
         session.hostWindow.isResizing(isResizing)
         wakeHosts()
     }
@@ -399,7 +426,7 @@ public final class TepWinUISessionRegistry {
     /// window, and a `close` command follows if they let it go, or a `hide` command comes in its place.
     public func canClose(sessionID: UInt64) -> Bool {
         guard let session = sessions[sessionID] else { return true }
-        TepUIThread.drainMainQueue()
+        runTasks()
         let canClose = mayClose(session) && !shut(sessionID)
         if !canClose { wakeHosts() } // to show the question, or to hide the window
         return canClose
@@ -450,7 +477,7 @@ public final class TepWinUISessionRegistry {
 
     public func drainBatchJSON(sessionID: UInt64) -> String? {
         guard let session = sessions[sessionID] else { return nil }
-        TepUIThread.drainMainQueue()
+        runTasks()
         session.reconciler.flushIfNeeded()
         guard let data = try? session.backend.drainEncodedBatchJSON(),
               let json = String(data: data, encoding: .utf8) else {
@@ -475,7 +502,7 @@ public final class TepWinUISessionRegistry {
             return nil
         }
         do {
-            TepUIThread.drainMainQueue()
+            runTasks()
             // For a gesture that this event is for: it moves the window it is in.
             _WindowDragging.begin = hostCommandsEnabled ? { [weak self] in self?.enqueueWindowCommand("move", sessionID: sessionID) } : nil
             defer { _WindowDragging.begin = nil }
@@ -517,7 +544,7 @@ public final class TepWinUISessionRegistry {
 
     public func setColorSchemeJSON(sessionID: UInt64, isDark: Bool) -> String? {
         guard let session = sessions[sessionID] else { return nil }
-        TepUIThread.drainMainQueue()
+        runTasks()
         session.reconciler.setColorScheme(isDark ? .dark : .light)
         guard let data = try? session.backend.drainEncodedBatchJSON(),
               let json = String(data: data, encoding: .utf8) else {
@@ -528,7 +555,7 @@ public final class TepWinUISessionRegistry {
 
     public func setViewportSizeJSON(sessionID: UInt64, width: Double, height: Double) -> String? {
         guard let session = sessions[sessionID] else { return nil }
-        TepUIThread.drainMainQueue()
+        runTasks()
         session.reconciler.setViewportSize(CGSize(width: width, height: height))
         guard let data = try? session.backend.drainEncodedBatchJSON(),
               let json = String(data: data, encoding: .utf8) else {
@@ -547,9 +574,9 @@ public final class TepWinUISessionRegistry {
 
     private func update(_ sessionID: UInt64, _ change: (Reconciler) -> Void) -> String? {
         guard let session = sessions[sessionID] else { return nil }
-        TepUIThread.drainMainQueue()
+        runTasks()
         change(session.reconciler)
-        TepUIThread.drainMainQueue()
+        runTasks()
         session.reconciler.flushIfNeeded()
         guard let data = try? session.backend.drainEncodedBatchJSON() else { return nil }
         return String(data: data, encoding: .utf8)
@@ -684,6 +711,18 @@ public func tepui_winui_answer_text(_ layout: UnsafePointer<CChar>?) {
     guard let layout else { return }
     let answer = String(cString: layout)
     _ = TepUIThread.withUIThread { TepWinUISessionRegistry.shared.textAnswer = answer }
+}
+
+@_cdecl("tepui_winui_set_picture_drawer")
+public func tepui_winui_set_picture_drawer(_ drawer: (@convention(c) (UInt64, Double, Double, Double) -> Void)?) {
+    _ = TepUIThread.withUIThread { TepWinUISessionRegistry.shared.setPictureDrawer(drawer) }
+}
+
+@_cdecl("tepui_winui_answer_picture")
+public func tepui_winui_answer_picture(_ rgba: UnsafePointer<UInt8>?, _ width: Int32, _ height: Int32) {
+    guard let rgba, width > 0, height > 0 else { return }
+    let picture = _ViewPicture(rgba: Data(bytes: rgba, count: Int(width) * Int(height) * 4), width: Int(width), height: Int(height))
+    _ = TepUIThread.withUIThread { TepWinUISessionRegistry.shared.pictureAnswer = picture }
 }
 
 @_cdecl("tepui_winui_set_color_scheme")

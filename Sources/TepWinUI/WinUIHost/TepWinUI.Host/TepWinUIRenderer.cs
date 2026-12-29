@@ -2162,6 +2162,7 @@ public sealed partial class TepWinUIRenderer
                         {
                             var bytes = Convert.FromBase64String(node.ImageDataBase64);
                             var bitmap = new BitmapImage();
+                            TepViewPictures.Expect(bitmap);
                             using var ms = new MemoryStream(bytes);
                             bitmap.SetSource(ms.AsRandomAccessStream());
                             img.Source = bitmap;
