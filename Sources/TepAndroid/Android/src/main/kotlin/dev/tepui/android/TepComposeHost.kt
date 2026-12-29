@@ -786,6 +786,7 @@ internal fun TepRenderNode(
         baseModifier = baseModifier.semantics { isTraversalGroup = true }
     }
     LocalTepSnapTargets.current?.let { targets -> baseModifier = baseModifier.onPlaced { targets.placed[handle] = it } }
+    baseModifier = baseModifier.tepLeastHeight(node)
     if (node.reportsPosition) {
         val density = LocalDensity.current.density
         baseModifier = baseModifier.onGloballyPositioned { coordinates ->

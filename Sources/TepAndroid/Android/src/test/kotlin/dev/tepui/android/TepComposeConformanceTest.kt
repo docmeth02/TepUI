@@ -2691,6 +2691,41 @@ class TepComposeConformanceTest {
         check(0f)
     }
 
+    /** A page with something that scrolls takes what is left of a stack, but no less than the rows beside that need. */
+    @Test
+    fun aPageInAStackThatIsTooLowStaysBelowWhatIsBeforeIt() {
+        fun row(handle: Int) = arrayOf(
+            """{ "op": "create", "handle": $handle, "widget": { "kind": "hStack", "minHeight": 48, "accessibilityIdentifier": "row $handle" } }""",
+            """{ "op": "create", "handle": ${handle + 1}, "widget": { "kind": "text", "text": "in $handle" } }""",
+            """{ "op": "setChildren", "handle": $handle, "children": [${handle + 1}] }""",
+        )
+        fun page(handle: Int, height: Int) = arrayOf(
+            *row(handle), *row(handle + 2), *row(handle + 4),
+            """{ "op": "create", "handle": ${handle + 6}, "widget": { "kind": "vStack", "spacing": 0, "width": 200, "height": $height } }""",
+            """{ "op": "create", "handle": ${handle + 7}, "widget": { "kind": "zStack" } }""",
+            """{ "op": "create", "handle": ${handle + 8}, "widget": { "kind": "vStack", "spacing": 0 } }""",
+            """{ "op": "create", "handle": ${handle + 9}, "widget": { "kind": "scrollView", "scrollAxes": "vertical", "accessibilityIdentifier": "scroll $handle" } }""",
+            """{ "op": "create", "handle": ${handle + 10}, "widget": { "kind": "color", "width": 50, "height": 1000 } }""",
+            """{ "op": "setChildren", "handle": ${handle + 9}, "children": [${handle + 10}] }""",
+            """{ "op": "setChildren", "handle": ${handle + 8}, "children": [${handle + 2}, ${handle + 9}, ${handle + 4}] }""",
+            """{ "op": "setChildren", "handle": ${handle + 7}, "children": [${handle + 8}] }""",
+            """{ "op": "setChildren", "handle": ${handle + 6}, "children": [$handle, ${handle + 7}] }""",
+        )
+        show(
+            *page(10, 80), *page(30, 300),
+            """{ "op": "create", "handle": 1, "widget": { "kind": "hStack" } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [16, 36] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun place(tag: String) = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot().let { it.top.value to it.bottom.value }
+        for (first in listOf(10, 30)) {
+            val rows = listOf(first, first + 2, first + 4).map { place("row $it") }
+            assertTrue("$rows", rows.zipWithNext().all { (above, below) -> above.second <= below.first + 1 } && rows.all { it.second - it.first > 47 })
+        }
+        val scroll = place("scroll 30")
+        assertEquals("what is left of 300", 300f - 3 * 48, scroll.second - scroll.first, 1f)
+    }
+
     @Test
     fun rowsAndAFormShareTheHeightOfAStack() {
         fun row(handle: Int) = arrayOf(
