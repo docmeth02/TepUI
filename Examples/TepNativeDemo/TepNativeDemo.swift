@@ -6434,3 +6434,95 @@ public func tepui_demo_create_android_scenes_session() -> UInt64 {
         }
     } ?? 0
 }
+
+// MARK: - Real presses
+
+/// Notes each value that a control writes, for checks with the real mouse and keyboard.
+@MainActor
+struct TepRealPressesDemoView: View {
+    @State private var written: [String] = []
+    @State private var tab = "one"
+    @State private var row: String? = "first"
+    @State private var part = "left"
+    @State private var menu = "small"
+    @State private var isOn = false
+    @State private var count = 0
+    @State private var opened: String?
+
+    private func noting<Value>(_ name: String, _ value: Binding<Value>) -> Binding<Value> {
+        Binding {
+            value.wrappedValue
+        } set: {
+            written.append("\(name) \(($0 as? String?).map { $0 ?? "nothing" } ?? "\($0)")")
+            value.wrappedValue = $0
+        }
+    }
+
+    private func isOpen(_ name: String) -> Binding<Bool> {
+        Binding { opened == name } set: { opened = $0 ? name : nil }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(verbatim: "Written: \(written.joined(separator: ", "))")
+            HStack {
+                TabView(selection: noting("tab", $tab)) {
+                    Text("Page one").tabItem { Text("Tab one") }.tag("one")
+                    Text("Page two").tabItem { Text("Tab two") }.tag("two")
+                }
+                List(selection: noting("row", $row)) {
+                    Text("First row").tag("first")
+                    Text("Second row").tag("second")
+                }
+                .frame(width: 200)
+            }
+            .frame(height: 170)
+            Picker("Part", selection: noting("part", $part)) {
+                Text("Left part").tag("left")
+                Text("Right part").tag("right")
+            }
+            .pickerStyle(.segmented)
+            Picker("Size", selection: noting("size", $menu)) {
+                Text("Small size").tag("small")
+                Text("Large size").tag("large")
+            }
+            Toggle("Switch", isOn: noting("switch", $isOn))
+            Stepper("Count", value: noting("count", $count))
+            HStack {
+                Button("Open alert") { opened = "alert" }
+                Button("Open choices") { opened = "choices" }
+                Button("Open warning") { opened = "warning" }
+                Button("Open sheet") { opened = "sheet" }
+                Button("Open popover") { opened = "popover" }
+                    .popover(isPresented: isOpen("popover")) {
+                        Button("In popover") { written.append("in popover") }.padding()
+                    }
+                Menu("Open menu") { Button("In menu") { written.append("in menu") } }
+            }
+        }
+        .padding(16)
+        .alert("Remove it?", isPresented: isOpen("alert")) {
+            Button("Remove", role: .destructive) { written.append("removed") }
+            Button("Keep", role: .cancel) { written.append("kept") }
+        }
+        .alert("Erase all?", isPresented: isOpen("warning")) {
+            Button("Erase", role: .destructive) { written.append("erased") }
+        }
+        .confirmationDialog("Which one?", isPresented: isOpen("choices"), titleVisibility: .visible) {
+            Button("The first") { written.append("chose first") }
+            Button("The last") { written.append("chose last") }
+        }
+        .sheet(isPresented: isOpen("sheet"), onDismiss: { written.append("sheet closed") }) {
+            Text("Only words here").padding(40)
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_real_presses_session")
+public func tepui_demo_create_winui_real_presses_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepRealPressesDemoView()
+        }
+    } ?? 0
+}
