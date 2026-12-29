@@ -48,12 +48,16 @@ public sealed class TepIdealHeightHost : Grid
     /// <summary>The view's height at this width with no limit.</summary>
     public double IdealHeight { get; private set; }
 
+    /// <summary>How much wider the view would be with no limit to its height, as a square is.</summary>
+    public double WidthLostToHeight { get; private set; }
+
     /// <summary>Raised when <see cref="IdealHeight"/> has changed.</summary>
     public event Action? IdealHeightChanged;
 
     protected override Size MeasureOverride(Size availableSize)
     {
         var ideal = base.MeasureOverride(new Size(availableSize.Width, double.PositiveInfinity));
+        WidthLostToHeight = 0;
         if (Math.Abs(ideal.Height - IdealHeight) >= 0.5)
         {
             IdealHeight = ideal.Height;
@@ -72,8 +76,10 @@ public sealed class TepIdealHeightHost : Grid
             }
         }
         // Last, as the view is arranged in what it was measured with.
-        return IsLimited(PlacedHeight) ? Take(availableSize.Width, PlacedHeight!.Value)
-            : base.MeasureOverride(new Size(availableSize.Width, double.PositiveInfinity));
+        if (!IsLimited(PlacedHeight)) return base.MeasureOverride(new Size(availableSize.Width, double.PositiveInfinity));
+        var placed = Take(availableSize.Width, PlacedHeight!.Value);
+        WidthLostToHeight = Math.Max(ideal.Width - placed.Width, 0);
+        return placed;
 
         bool IsLimited(double? placed) => placed is { } limit && (FillsHeight || ideal.Height > limit + 0.5);
 
