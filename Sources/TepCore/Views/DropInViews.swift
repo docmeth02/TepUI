@@ -293,6 +293,8 @@ public struct Stepper<LabelView: View>: _BuiltinView {
                 parent: node
             )
             reconciler.attachChildren([childNode], to: node)
+        } else if customLabel != nil, !node.children.isEmpty {
+            reconciler.attachChildren([], to: node) // a label that was shown until now
         }
     }
 }

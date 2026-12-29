@@ -255,6 +255,10 @@ public sealed partial class TepWinUIRenderer
                 SetExpanderChildren(expander, parentNode, childHandles, childElements);
                 break;
 
+            case NumberBox stepper:
+                SetStepperLabel(stepper, parentNode, childHandles, childElements);
+                break;
+
             case RefreshContainer refreshContainer:
                 refreshContainer.Content = childElements.FirstOrDefault();
                 break;
@@ -655,6 +659,33 @@ public sealed partial class TepWinUIRenderer
         if (ReferenceEquals(expander.Header, children[0])) return;
         DetachFromParent(children[0]);
         expander.Header = children[0];
+    }
+
+    /// <summary>The label views of a stepper are its header; a title is set with the properties. More texts say more about the first.</summary>
+    private void SetStepperLabel(
+        NumberBox stepper, TepWinUIWidgetNode node, IReadOnlyList<ulong> childHandles, List<UIElement> children)
+    {
+        if (children.Count == 0)
+        {
+            if (stepper.Header is UIElement) stepper.Header = VisibleLabel(node);
+            return;
+        }
+        var header = children[0];
+        if (children.Count > 1)
+        {
+            // The tag tells it from a label view that is a panel itself.
+            var several = stepper.Header is StackPanel { Tag: NumberBox } own ? own : new StackPanel { Spacing = 2, Tag = stepper };
+            several.Orientation = childHandles.All(c => _store.Nodes.TryGetValue(c, out var child) && child.Kind == "text")
+                ? Orientation.Vertical : Orientation.Horizontal;
+            header = several;
+        }
+        if (!ReferenceEquals(stepper.Header, header))
+        {
+            stepper.Header = null; // a view of it may go into the panel, or come out of it
+            DetachFromParent(header);
+        }
+        if (children.Count > 1) SyncPanelChildren((StackPanel)header, children);
+        stepper.Header = header;
     }
 
     private static HorizontalAlignment ToHorizontal(string? a) => a switch
@@ -2071,7 +2102,8 @@ public sealed partial class TepWinUIRenderer
                     break;
 
                 case NumberBox numBox:
-                    numBox.Header = VisibleLabel(node);
+                    // A label built from views is its header already (SetChildren).
+                    if (node.SafeChildren.Count == 0) numBox.Header = VisibleLabel(node);
                     NameHiddenLabel(numBox, node);
                     numBox.Minimum = node.RangeLower;
                     numBox.Maximum = node.RangeUpper;
