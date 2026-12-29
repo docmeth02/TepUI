@@ -138,13 +138,18 @@ extension DocumentTests {
     @Test("The Edit menu undoes and redoes what an editor registers, in a document or any other window", .ownWindows, arguments: [true, false])
     func undoInWindow(ofDocument: Bool) async throws {
         TepPlatformIncomingURLCenter.shared.reset()
-        let backend = MockBackend(), reconciler = Reconciler(backend: backend)
+        let backend = MockBackend()
+        // Said here, as another test may be what makes the views update, and `shared` is its own window then.
+        var environment = EnvironmentValues()
+        environment.hostWindow = .shared
+        let reconciler = Reconciler(backend: backend, environment: environment)
         if ofDocument { reconciler.mount(app: DocumentApp()) } else { reconciler.mount(app: WindowApp()) }
         defer {
             reconciler.unmount()
             TepHostWindow.shared.documentCommands.reset()
             TepPlatformIncomingURLCenter.shared.reset()
         }
+        let undo = TepHostWindow.shared.documentCommands.undo
         func settle() {
             reconciler.flushIfNeeded()
             backend.drainFlushes()
@@ -158,7 +163,6 @@ extension DocumentTests {
             backend.tap(try item(prefix).handle)
             settle()
         }
-        let undo = TepHostWindow.shared.documentCommands.undo
         // The menu hears of a change a moment later where the main actor isn't on the main thread, as in tests on Linux.
         func wait(_ what: String, _ isDone: () throws -> Bool) async throws {
             for _ in 0..<1000 {
