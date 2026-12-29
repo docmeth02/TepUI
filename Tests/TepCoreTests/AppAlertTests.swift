@@ -31,6 +31,16 @@ struct AppAlertTests {
         return try #require(backend.findWidgets { $0.descriptor.kind == .button && $0.descriptor.properties.title == title }.first)
     }
 
+    @Test("An alert of a view doesn't say that it is above sheets, as one that code shows does")
+    func viewsAlert() {
+        reconciler.unmount()
+        let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
+        reconciler.mount(Text("notes").alert("From a view", isPresented: .constant(true)) { Button("OK") {} })
+        defer { reconciler.unmount() }
+        let alert = backend.findWidgets { $0.descriptor.kind == .alert }.first?.descriptor.properties
+        #expect(alert?.isPresented == true && alert?.isAboveSheets == nil)
+    }
+
     /// What is done once an alert has gone comes a moment later.
     private func settle() async { for _ in 0..<20 { await Task.yield() }; reconciler.flushIfNeeded() }
 
@@ -48,6 +58,7 @@ struct AppAlertTests {
         presenter.present(alert, animated: true)
         #expect(shown?.alertTitle == "Delete it?" && shown?.alertMessage == "It can't be undone.")
         #expect(presenter.presentedViewController === alert)
+        #expect(shown?.isAboveSheets == true)
         #expect(try button("Delete").descriptor.properties.buttonRole == "destructive")
         backend.tap(try button("Delete").handle)
         await settle()

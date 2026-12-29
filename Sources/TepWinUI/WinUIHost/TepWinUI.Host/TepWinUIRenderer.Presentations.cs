@@ -191,9 +191,9 @@ public sealed partial class TepWinUIRenderer
             FillDialog(node, state, open);
             return;
         }
-        // From inside the topmost dialog it shows above it; from elsewhere, when that one closes.
+        // From inside the topmost dialog, or from the app's code, it shows above it; from elsewhere, when that one closes.
         var nested = _openDialogs.Count > 0;
-        if (nested && !IsInside(host, _openDialogs[^1])) return;
+        if (nested && !node.IsAboveSheets && !IsInside(host, _openDialogs[^1])) return;
 
         var handle = node.Handle;
         var dialog = new ContentDialog

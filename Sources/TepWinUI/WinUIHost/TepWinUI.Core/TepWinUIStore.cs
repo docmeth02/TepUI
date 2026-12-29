@@ -216,6 +216,8 @@ public sealed record TepWinUIWidgetNode(
     int SelectedIndex = 0,
     bool IsPresented = false,
     bool CoversWindow = false,
+    /// <summary>An alert that code showed, not a view: it doesn't wait for an open sheet.</summary>
+    bool IsAboveSheets = false,
     /// <summary>What the views of a sheet ask for, <c>dark</c> or <c>light</c>.</summary>
     string? PreferredColorScheme = null,
     string? AlertTitle = null,
@@ -668,6 +670,7 @@ public sealed class TepWinUIStore
             SelectedIndex: GetInt(el, "selectedIndex") ?? 0,
             IsPresented: GetBool(el, "isPresented") ?? false,
             CoversWindow: GetBool(el, "coversWindow") ?? false,
+            IsAboveSheets: GetBool(el, "isAboveSheets") ?? false,
             PreferredColorScheme: GetString(el, "preferredColorScheme"),
             AlertTitle: GetString(el, "alertTitle"),
             AlertMessage: GetString(el, "alertMessage"),

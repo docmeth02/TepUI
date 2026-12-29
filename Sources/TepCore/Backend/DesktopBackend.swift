@@ -409,6 +409,9 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var isPresented: Bool?
         /// A sheet as large as its window, which only the app closes (`.fullScreenCover`).
         public var coversWindow: Bool?
+        /// An alert that was shown by code, not by a view (`NSAlert`, `UIAlertController`): it is above an open sheet, while
+        /// an `.alert` outside of the sheet waits for it. It says nothing about how severe the alert is.
+        public var isAboveSheets: Bool?
         /// `dark` or `light`, for a sheet whose content asks for one, and for the outermost widget of a part of the window
         /// that has a scheme of its own.
         public var preferredColorScheme: String?
