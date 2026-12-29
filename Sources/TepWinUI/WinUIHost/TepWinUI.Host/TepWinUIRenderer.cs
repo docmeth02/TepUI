@@ -930,8 +930,10 @@ public sealed partial class TepWinUIRenderer
             // A custom Layout gives a child the width it reported here, so a natural width rounds
             // up, with half a point to spare: XAML itself rounds a text to the nearest pixel, and a hair
             // less than its true width makes it wrap or end in "…".
+            // Its height is the one without a limit, and so has to be its width.
             var isNatural = element is TepIdealHeightHost && double.IsNaN(element.Width);
-            var size = new Size(isNatural ? Math.Ceiling(laidOut.Width + 0.5) : Math.Round(laidOut.Width), Math.Round(height));
+            var width = isNatural ? Math.Ceiling(laidOut.Width + ((TepIdealHeightHost)element).WidthLostToHeight + 0.5) : Math.Round(laidOut.Width);
+            var size = new Size(width, Math.Round(height));
             if (size == reported) return;
             reported = size;
             HideUntilSized(element, handle);
