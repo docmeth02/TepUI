@@ -32,8 +32,8 @@ struct StackDepthTests {
         #expect(places.addresses.count == 9)
         // Eight nodes a level: the view, a stack, a condition, three modifiers, AnyView and the next.
         let perLevel = abs(first - last) / 8
-        // 18 KB when this was written; with large structs passed by value it was 125 KB.
-        #expect(perLevel < 45_000, "\(perLevel)")
+        // 35 KB on a Mac, 2026-12-29; with large structs passed by value it was 125 KB.
+        #expect(perLevel < 40_000, "\(perLevel)")
     }
 
     #if os(Linux)
