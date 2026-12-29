@@ -47,13 +47,7 @@ struct ReachesHostTests {
         },
         Case("blur") { Text("a").blur(radius: 4) } reaches: { $0.properties.blurRadius == 4 },
         Case("blendMode") { ZStack { Color.red; Color.blue.blendMode(.multiply) } } reaches: { $0.properties.blendMode == "multiply" },
-        Case("mask") { Color.red.mask { Text("a") } } reaches: {
-            #if os(Windows)
-            true // It has no effect there yet.
-            #else
-            $0.properties.isMask == true
-            #endif
-        },
+        Case("mask") { Color.red.mask { Text("a") } } reaches: { $0.properties.isMask == true },
         Case("glassEffect") { Text("a").glassEffect() } reaches: { $0.properties.glassEffect == true },
         Case("Material") { Text("a").background(.thinMaterial) } reaches: { $0.properties.backgroundColor?.semantic == .material },
         Case("help") { Button("a") {}.help("Says more") } reaches: { $0.properties.helpText == "Says more" },
