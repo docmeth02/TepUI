@@ -1004,6 +1004,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     list.navigation-sidebar .tepui-section-header, list.navigation-sidebar .header { margin-left: 18px; margin-right: 18px; }
     list.tepui-sectioned { background: none; box-shadow: none; }
     list.tepui-sectioned > row.tepui-list-row { background: none; border: none; padding: 6px 0; }
+    list.navigation-sidebar.tepui-sectioned > row.tepui-list-row.activatable { margin: 0 12px; padding: 7px 12px; border-radius: 6px; }
     preferencesgroup list.boxed-list > row.tepui-list-row { min-height: 34px; }
     preferencesgroup list.boxed-list > row.tepui-list-row > entry { background: none; box-shadow: none; margin: -8px -12px; padding: 8px 12px; }
     preferencesgroup list.boxed-list > row.tepui-list-row > button { margin: -8px -12px; padding: 8px 12px; border-radius: 0; }
