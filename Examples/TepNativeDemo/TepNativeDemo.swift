@@ -1142,6 +1142,44 @@ public struct TepPointerDemoView: View {
     }
 }
 
+/// Two fingers on a view.
+public struct TepPinchDemoView: View {
+    @State private var size = "none"
+    @State private var angle = "none"
+    @State private var ends = 0
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Size: \(size)")
+            Text("Angle: \(angle)")
+            Text("Ends: \(ends)")
+            Text("Pinch and turn")
+                .frame(width: 320, height: 240)
+                .background(.blue)
+                .gesture(
+                    MagnifyGesture().simultaneously(with: RotateGesture())
+                        .onChanged { value in
+                            if let first = value.first {
+                                size = "\(Int((first.magnification * 100).rounded())) from \(Int(first.startLocation.x)),\(Int(first.startLocation.y))"
+                            }
+                            if let second = value.second { angle = "\(Int(second.rotation.degrees.rounded()))" }
+                        }
+                        .onEnded { _ in ends += 1 }
+                )
+        }
+        .padding(16)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_pinch_session")
+public func tepui_demo_create_winui_pinch_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepPinchDemoView() }
+    } ?? 0
+}
+
 @_cdecl("tepui_demo_create_winui_pointer_session")
 public func tepui_demo_create_winui_pointer_session() -> UInt64 {
     TepUIThread.withUIThread {

@@ -63,7 +63,7 @@ public interface ITepWinUIEventSink
     void SendDrag(ulong handle, string phase, double startX, double startY, double x, double y) { }
     void SendDrag(ulong handle, string phase, double startX, double startY, double x, double y, string button, string pointerKind) { }
     void SendScrollWheel(ulong handle, double deltaX, double deltaY, double x, double y) { }
-    void SendMagnification(ulong handle, string phase, double scale) { }
+    void SendMagnification(ulong handle, string phase, double startX, double startY, double scale, double rotation) { }
     void SendSizeChanged(ulong handle, double width, double height) { }
     void SendRowsNeeded(ulong handle, int first, int end) { }
 
@@ -638,9 +638,9 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     public void SendScrollWheel(ulong handle, double deltaX, double deltaY, double x, double y) =>
         Dispatch(new { type = "scrollWheel", handle, deltaX, deltaY, x, y });
 
-    /// <summary>Pinch/scale magnification gesture update/end fired on a MagnificationGesture host.</summary>
-    public void SendMagnification(ulong handle, string phase, double scale) =>
-        Dispatch(new { type = "magnification", handle, textValue = phase, scale });
+    /// <summary>Two fingers pinch or turn on the host of such a gesture. The rotation is in degrees, clockwise.</summary>
+    public void SendMagnification(ulong handle, string phase, double startX, double startY, double scale, double rotation) =>
+        Dispatch(new { type = "magnification", handle, textValue = phase, startX, startY, scale, rotation });
 
     /// <summary>A .onGeometryChange host was laid out at a new size.</summary>
     public void SendSizeChanged(ulong handle, double width, double height) =>

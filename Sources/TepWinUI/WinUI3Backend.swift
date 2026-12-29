@@ -438,7 +438,10 @@ public final class WinUI3Backend: TepBackend {
                 GestureEvent(
                     kind: .magnification,
                     phase: phase,
-                    scale: event.scale ?? event.doubleValue ?? 1.0
+                    startX: event.startX ?? 0,
+                    startY: event.startY ?? 0,
+                    scale: event.scale ?? event.doubleValue ?? 1.0,
+                    rotation: event.rotation ?? 0
                 )
             )
         }
