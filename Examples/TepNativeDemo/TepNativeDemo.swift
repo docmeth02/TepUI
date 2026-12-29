@@ -6434,3 +6434,39 @@ public func tepui_demo_create_android_scenes_session() -> UInt64 {
         }
     } ?? 0
 }
+
+/// An image goes to the system's clipboard and comes back from there.
+public struct TepClipboardImagesDemoView: View {
+    @State private var found = "nothing"
+    @State private var pasted: Image?
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Found \(found)")
+            Button("Copy image") {
+                // Eight by four, red at the left and blue at the right.
+                UIPasteboard.general.image = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAECAIAAAA8r+mnAAAAEklEQVR4nGP4z8CAFWEXJUsCAFpeH+EeQoQoAAAAAElFTkSuQmCC").flatMap { UIImage(data: $0) }
+            }
+            Button("Copy text") { UIPasteboard.general.string = "words" }
+            Button("Look") {
+                let clipboard = UIPasteboard.general
+                let size = clipboard.image.map { "\(Int($0.size.width)) by \(Int($0.size.height))" }
+                found = "\(size ?? "no image"), \(clipboard.hasImages), \(clipboard.string ?? "no text")"
+            }
+            PasteButton(payloadType: Image.self) { pasted = $0.first }
+            if let pasted {
+                pasted.resizable().frame(width: 80, height: 40).accessibilityLabel("Pasted image")
+            }
+        }
+        .padding(16)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_clipboard_images_session")
+public func tepui_demo_create_winui_clipboard_images_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepClipboardImagesDemoView() }
+    } ?? 0
+}

@@ -78,6 +78,9 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_drawing_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_gestures_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_clipboard_images_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_stateflow_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -295,6 +298,7 @@ public static class Scenarios
         ["presses"] = new Scenario("presses", tepui_demo_create_winui_presses_session, CheckPressesAsync),
         ["drawing"] = new Scenario("drawing", tepui_demo_create_winui_drawing_session, CheckDrawingAsync),
         ["gestures"] = new Scenario("gestures", tepui_demo_create_winui_gestures_session, CheckGesturesAsync),
+        ["clipboardimages"] = new Scenario("clipboardimages", tepui_demo_create_winui_clipboard_images_session, CheckClipboardImagesAsync),
         ["stateflow"] = new Scenario("stateflow", tepui_demo_create_winui_stateflow_session, CheckStateFlowAsync),
         ["containers"] = new Scenario("containers", tepui_demo_create_winui_containers_session, CheckContainersAsync),
         ["scrollto"] = new Scenario("scrollto", tepui_demo_create_winui_scrollto_session, CheckScrollToAsync),
@@ -3276,6 +3280,78 @@ public static class Scenarios
         for (var i = 0; i < 300 && !(shown && steps == 15); i++) { Look(); await Task.Delay(10); }
         ctx.Expect(shown && !shownWithout, $"scenes.first-frame.sized: the window should show with its sized view (shown {shown}, without it {shownWithout})");
         window.Close();
+    }
+
+    [DllImport("user32.dll")] private static extern bool OpenClipboard(nint window);
+    [DllImport("user32.dll")] private static extern bool EmptyClipboard();
+    [DllImport("user32.dll")] private static extern nint SetClipboardData(uint format, nint memory);
+    [DllImport("user32.dll")] private static extern bool CloseClipboard();
+    [DllImport("user32.dll")] private static extern bool IsClipboardFormatAvailable(uint format);
+
+    /// <summary>TepClipboardImagesDemoView, on the system's clipboard.</summary>
+    private static async Task CheckClipboardImagesAsync(HarnessContext ctx)
+    {
+        // scenes.clipboard-images: images go to other programs and come from them.
+        const string QuitAfter = "TEPUI_HARNESS_COPIES";
+        if (Environment.GetEnvironmentVariable(QuitAfter) is { } only) // another copy's helper, see below
+        {
+            await ctx.InvokeButtonAsync(only);
+            return;
+        }
+        var held = Clipboard.GetContent();
+        var before = held.Contains(StandardDataFormats.Text) ? await held.GetTextAsync() : "";
+        if (Environment.GetEnvironmentVariable("CI") is null && before == "" && held.AvailableFormats.Any(f => f != StandardDataFormats.Text))
+        {
+            ctx.Expect(false, "scenes.clipboard-images: there is something on the clipboard that this check can't put back: empty it first");
+            return;
+        }
+        const uint Bitmap = 8; // CF_DIB
+        async Task ExpectFoundAsync(string text)
+        {
+            await ctx.InvokeButtonAsync("Look");
+            ctx.ExpectText("Found " + text);
+        }
+        try
+        {
+            // What an app copied is there after it has quit.
+            foreach (var (button, left) in new[] { ("Copy text", StandardDataFormats.Text), ("Copy image", "PNG") })
+            {
+                var folder = Directory.CreateTempSubdirectory("tepui-copies-");
+                var start = new ProcessStartInfo(Environment.ProcessPath!, ["--scenario", "clipboardimages", "--out", folder.FullName]) { UseShellExecute = false };
+                start.Environment[QuitAfter] = button;
+                using var helper = Process.Start(start)!;
+                await helper.WaitForExitAsync();
+                folder.Delete(recursive: true);
+                var kept = Clipboard.GetContent().AvailableFormats;
+                ctx.Expect(kept.Contains(left), $"scenes.clipboard-images: '{button}' should outlive the app, which left '{string.Join(", ", kept)}'");
+            }
+
+            await ctx.InvokeButtonAsync("Copy image");
+            var formats = Clipboard.GetContent().AvailableFormats;
+            ctx.Expect(formats.Contains("PNG") && IsClipboardFormatAvailable(Bitmap), $"scenes.clipboard-images: other programs should get a PNG file and a bitmap, not {string.Join(", ", formats)}");
+            await ExpectFoundAsync("8 by 4, true, no text");
+            await ctx.InvokeButtonAsync("Copy text");
+            await ExpectFoundAsync("no image, false, words");
+
+            // As an older program copies: only a bitmap, here of three by two.
+            var picture = new byte[40 + 2 * 12];
+            (picture[0], picture[4], picture[8], picture[12], picture[14]) = (40, 3, 2, 1, 24);
+            var memory = Marshal.AllocHGlobal(picture.Length); // the clipboard's from then on
+            Marshal.Copy(picture, 0, memory, picture.Length);
+            ctx.Expect(OpenClipboard(0) && EmptyClipboard() && SetClipboardData(Bitmap, memory) != 0 && CloseClipboard(), "scenes.clipboard-images: the bitmap could not be copied");
+            await ExpectFoundAsync("3 by 2, true, no text");
+            await ctx.InvokeButtonAsync("Paste");
+            bool HasImage() => ctx.Find<FrameworkElement>(e => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(e) == "Pasted image") is not null;
+            for (var i = 0; i < 40 && !HasImage(); i++) await Task.Delay(50);
+            ctx.Expect(HasImage(), "scenes.clipboard-images: the paste button should give the image");
+        }
+        finally
+        {
+            // The machine's owner may be using it.
+            var package = new DataPackage();
+            package.SetText(before);
+            if (before == "") Clipboard.Clear(); else { Clipboard.SetContent(package); Clipboard.Flush(); }
+        }
     }
 
     /// <summary>TepGesturesDemoView: @Observable, .onAppear, .onChange, .task, onTapGesture, DragGesture, MagnificationGesture, @Namespace/.matchedGeometryEffect, @FocusState, @AppStorage, TimelineView.</summary>

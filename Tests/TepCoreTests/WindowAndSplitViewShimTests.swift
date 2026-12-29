@@ -588,17 +588,27 @@ struct WindowAndSplitViewShimTests {
         TepPlatformWindowManager.shared.reset()
         TepPlatformWindowBridge.shared.reset()
         let systemClipboardText = TepWinUISessionRegistry.shared.systemClipboardText
+        let systemClipboardImage = TepWinUISessionRegistry.shared.systemClipboardImage
+        let systemClipboardHasImage = TepWinUISessionRegistry.shared.systemClipboardHasImage
         defer {
             TepPlatformWindowManager.shared.reset()
             TepPlatformWindowBridge.shared.reset()
             TepPlatformURLOpener.handler = nil
             TepWinUISessionRegistry.shared.systemClipboardText = systemClipboardText
+            TepWinUISessionRegistry.shared.systemClipboardImage = systemClipboardImage
+            TepWinUISessionRegistry.shared.systemClipboardHasImage = systemClipboardHasImage
+            UIPasteboard.general.onWriteImage = nil
+            UIPasteboard.general.onReadImage = nil
+            UIPasteboard.general.onCheckImage = nil
             UIPasteboard.general.onReadString = nil
             UIPasteboard.general.onWriteLocalString = nil
             UIAccessibility.onPost = nil
         }
         var systemText: String?
         TepWinUISessionRegistry.shared.systemClipboardText = { systemText }
+        var systemImage: Data?
+        TepWinUISessionRegistry.shared.systemClipboardImage = { systemImage }
+        TepWinUISessionRegistry.shared.systemClipboardHasImage = { systemImage != nil }
 
         struct ResponsiveView: View {
             @Environment(\.horizontalSizeClass) var hClass
@@ -662,6 +672,28 @@ struct WindowAndSplitViewShimTests {
         UIPasteboard.general.string = nil
         #expect(TepWinUISessionRegistry.shared.popWindowCommandJSON()?.contains("\"clipboardText\":\"\"") == true)
 
+        // An image goes along with its text, and is what pasting gives even before the host has copied it.
+        struct Copy: Decodable { let clipboardText: String?; let clipboardImage: Data? }
+        func nextCopy() throws -> Copy {
+            try JSONDecoder().decode(Copy.self, from: Data(#require(TepWinUISessionRegistry.shared.popWindowCommandJSON()).utf8))
+        }
+        let (ours, theirs) = (Data([0x89, 0x50, 0x4E, 0x47, 1]), Data([0x89, 0x50, 0x4E, 0x47, 2]))
+        (systemText, systemImage) = ("from-elsewhere", theirs)
+        #expect(UIPasteboard.general.hasImages && UIPasteboard.general.imageData == theirs)
+        UIPasteboard.general.setImage(ours, text: nil)
+        #expect(UIPasteboard.general.imageData == ours && UIPasteboard.general.string == nil)
+        UIPasteboard.general.setImage(ours, text: "a red one")
+        #expect(UIPasteboard.general.string == "a red one")
+        var copy = try nextCopy()
+        #expect(copy.clipboardImage == ours && copy.clipboardText == nil)
+        copy = try nextCopy()
+        #expect(copy.clipboardImage == ours && copy.clipboardText == "a red one")
+        // A text that is copied takes the place of an image.
+        UIPasteboard.general.string = "words"
+        #expect(!UIPasteboard.general.hasImages && UIPasteboard.general.imageData == nil)
+        copy = try nextCopy()
+        #expect(copy.clipboardImage == nil && copy.clipboardText == "words")
+
         // What the app announces goes to screen readers in order, if there is something to say.
         UIAccessibility.post(notification: .announcement, argument: "Saved")
         UIAccessibility.post(notification: .announcement, argument: "")
@@ -680,6 +712,9 @@ struct WindowAndSplitViewShimTests {
             TepPlatformWindowBridge.shared.reset()
             TepPlatformURLOpener.handler = nil
             UIPasteboard.general.onReadString = nil
+            UIPasteboard.general.onWriteImage = nil
+            UIPasteboard.general.onReadImage = nil
+            UIPasteboard.general.onCheckImage = nil
         }
         final class Sharer { var handler: (any ShareHandler)? }
         struct SharingView: View {
@@ -725,6 +760,9 @@ struct WindowAndSplitViewShimTests {
             TepPlatformWindowBridge.shared.reset()
             TepPlatformURLOpener.handler = nil
             UIPasteboard.general.onReadString = nil
+            UIPasteboard.general.onWriteImage = nil
+            UIPasteboard.general.onReadImage = nil
+            UIPasteboard.general.onCheckImage = nil
         }
         final class Asker { var dialogs: (any FileDialogHandler)? }
         struct AskingView: View {

@@ -31,6 +31,8 @@ public final class TepWinUISessionRegistry {
         public let clipboardText: String?
         /// Whether the text stays on this PC and out of the clipboard's history.
         public let clipboardIsLocal: Bool?
+        /// The contents of an image file that is copied, with or without a text.
+        public let clipboardImage: Data?
         /// What a screen reader says.
         public let announcement: String?
         public let files: WireWindowsFileRequest?
@@ -51,6 +53,7 @@ public final class TepWinUISessionRegistry {
             url: String? = nil,
             clipboardText: String? = nil,
             clipboardIsLocal: Bool? = nil,
+            clipboardImage: Data? = nil,
             announcement: String? = nil,
             files: WireWindowsFileRequest? = nil,
             window: WireWindowState? = nil,
@@ -67,6 +70,7 @@ public final class TepWinUISessionRegistry {
             self.url = url
             self.clipboardText = clipboardText
             self.clipboardIsLocal = clipboardIsLocal
+            self.clipboardImage = clipboardImage
             self.announcement = announcement
             self.files = files
             self.window = window
@@ -102,6 +106,15 @@ public final class TepWinUISessionRegistry {
         func getString() -> String? {
             registry.map(\.clipboardText) ?? InMemoryClipboard.shared.getString()
         }
+
+        func setImage(_ data: Data, text: String?) {
+            InMemoryClipboard.shared.setImage(data, text: text)
+            registry?.enqueueClipboardCopy(image: data, text: text)
+        }
+
+        func getImage() -> Data? {
+            registry.map(\.clipboardImage) ?? InMemoryClipboard.shared.getImage()
+        }
     }
 
     private var nextID: UInt64 = 1
@@ -112,6 +125,20 @@ public final class TepWinUISessionRegistry {
         WindowsClipboard.text()
         #else
         InMemoryClipboard.shared.getString()
+        #endif
+    }
+    var systemClipboardImage: @MainActor () -> Data? = {
+        #if os(Windows)
+        WindowsClipboard.image()
+        #else
+        InMemoryClipboard.shared.getImage()
+        #endif
+    }
+    var systemClipboardHasImage: @MainActor () -> Bool = {
+        #if os(Windows)
+        WindowsClipboard.hasImage
+        #else
+        InMemoryClipboard.shared.getImage() != nil
         #endif
     }
     private var isApplication = false
@@ -177,6 +204,12 @@ public final class TepWinUISessionRegistry {
         }
         UIPasteboard.general.onWriteLocalString = { [weak self] in self?.enqueueClipboardCopy($0, isLocal: true) }
         UIPasteboard.general.onReadString = { [weak self] in self?.clipboardText }
+        UIPasteboard.general.onWriteImage = { [weak self] in self?.enqueueClipboardCopy(image: $0, text: $1) }
+        UIPasteboard.general.onReadImage = { [weak self] in self?.clipboardImage }
+        UIPasteboard.general.onCheckImage = { [weak self] in
+            guard let self, hostCommandsEnabled else { return InMemoryClipboard.shared.getImage() != nil }
+            return pendingCopy.map { $0.clipboardImage != nil } ?? systemClipboardHasImage()
+        }
         UIAccessibility.onPost = { [weak self] notification, argument in
             if notification == .announcement, let text = argument as? String { self?.enqueueAnnouncement(text) }
         }
@@ -249,16 +282,31 @@ public final class TepWinUISessionRegistry {
         ))
     }
 
+    public func enqueueClipboardCopy(image: Data, text: String?) {
+        guard hostCommandsEnabled else { return }
+        pendingWindowCommands.append(AuxiliaryWindowCommand(action: "copyClipboard", clipboardText: text, clipboardImage: image))
+    }
+
     public func enqueueAnnouncement(_ text: String) {
         guard hostCommandsEnabled, !text.isEmpty else { return }
         pendingWindowCommands.append(AuxiliaryWindowCommand(action: "announce", announcement: text))
         wakeHosts() // Often posted outside of any event, such as from a task.
     }
 
-    /// What pasting gives: a copy that the host hasn't made yet, or else what is on the system's clipboard.
+    /// A copy that the host hasn't made yet.
+    private var pendingCopy: AuxiliaryWindowCommand? { pendingWindowCommands.last { $0.action == "copyClipboard" } }
+
+    /// What pasting gives: a copy that is on its way, or else what is on the system's clipboard.
     private var clipboardText: String? {
         guard hostCommandsEnabled else { return InMemoryClipboard.shared.getString() }
-        return pendingWindowCommands.last { $0.action == "copyClipboard" }?.clipboardText ?? systemClipboardText()
+        if let pendingCopy { return pendingCopy.clipboardText }
+        return systemClipboardText()
+    }
+
+    private var clipboardImage: Data? {
+        guard hostCommandsEnabled else { return InMemoryClipboard.shared.getImage() }
+        if let pendingCopy { return pendingCopy.clipboardImage }
+        return systemClipboardImage()
     }
 
     public func popWindowCommandJSON() -> String? {

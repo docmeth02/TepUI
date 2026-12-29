@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.XamlTypeInfo;
 using TepWinUI.Core;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Graphics;
+using Windows.Storage.Streams;
 using Windows.System;
 
 namespace TepWinUI.Host;
@@ -252,6 +253,33 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
 
     internal static IReadOnlyCollection<TepWinUIWindow> OpenWindows => SessionWindows.Values;
 
+    /// <summary>
+    /// Copies the contents of an image file: as a bitmap, which every program takes, and a PNG file also as itself, as
+    /// a bitmap has no transparency.
+    /// </summary>
+    private static void CopyImage(byte[] file, string? text)
+    {
+        var stream = new InMemoryRandomAccessStream();
+        using (var writer = new DataWriter(stream.GetOutputStreamAt(0)))
+        {
+            writer.WriteBytes(file);
+            writer.StoreAsync().AsTask().Wait(); // in memory
+        }
+        var package = new DataPackage();
+        package.SetBitmap(RandomAccessStreamReference.CreateFromStream(stream));
+        if (file.AsSpan().StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47])) package.SetData("PNG", stream.CloneStream());
+        if (!string.IsNullOrEmpty(text)) package.SetText(text);
+        CopyForGood(package);
+    }
+
+    /// <summary>Copies what other programs can still paste when this one has quit.</summary>
+    private static void CopyForGood(DataPackage package)
+    {
+        Clipboard.SetContent(package);
+        try { Clipboard.Flush(); }
+        catch (COMException) { } // another program looks at the clipboard: then it stays only while the app runs
+    }
+
     private static void HandleHostCommand(TepWinUIHostCommand cmd)
     {
         switch (cmd.Action)
@@ -317,6 +345,9 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
                 }
                 break;
             }
+            case "copyClipboard" when cmd.ClipboardImage is not null:
+                CopyImage(cmd.ClipboardImage, cmd.ClipboardText);
+                break;
             case "copyClipboard" when cmd.ClipboardText is "":
                 Clipboard.Clear();
                 break;
@@ -326,7 +357,7 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
                 pkg.SetText(cmd.ClipboardText);
                 // A local text also goes when the app quits.
                 if (cmd.ClipboardIsLocal) Clipboard.SetContentWithOptions(pkg, new ClipboardContentOptions { IsAllowedInHistory = false, IsRoamable = false });
-                else Clipboard.SetContent(pkg);
+                else CopyForGood(pkg);
                 break;
             }
             case "announce" when !string.IsNullOrEmpty(cmd.Announcement):
