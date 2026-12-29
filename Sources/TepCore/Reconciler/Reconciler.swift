@@ -755,7 +755,7 @@ public final class Reconciler {
     /// Whether all that is around a view is as it was, so that the same view can be left alone. What it
     /// read that changes by itself marks it as dirty.
     @inline(never)
-    private func isUnchanged(
+    func isUnchanged(
         _ node: ViewNode, in environment: EnvironmentValues, with modifiers: ModifierContext, evenIfDirty: Bool = false
     ) -> Bool {
         guard !evaluatesAll, !isMeasurementProbe, evenIfDirty || !node.isDirty, let last = node.shownModifiers, modifiers.isSame(as: last) else { return false }

@@ -247,6 +247,46 @@ struct WorkPerChangeTests {
         }
     }
 
+    private struct PeopleTable: View {
+        @ObservedObject var model: Model
+        @State private var text = ""
+        var body: some View {
+            VStack {
+                Button("Change one") { model.items[3].title += "!" }
+                Button("Pick") { model.picked = model.picked == [2] ? [4] : [2] }
+                TextField("Name", text: $text)
+                Table(model.items, selection: $model.picked) {
+                    TableColumn("Title") { Text(verbatim: $0.title) }
+                    TableColumn("Row") { Row(item: $0) }
+                }
+            }
+        }
+    }
+
+    @Test("Cells of a table are left alone while they say the same")
+    func table() throws {
+        let model = Model(), backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
+        model.items = (0..<1000).map { Item(id: $0, title: "row \($0)") }
+        model.picked = [2]
+        reconciler.mount(PeopleTable(model: model))
+        let rows = UInt64(backend.findWidgets { $0.descriptor.kind == .tableRow }.count)
+        func views(_ change: () throws -> Void) rethrows -> UInt64 {
+            let before = reconciler.evaluationCount
+            try change()
+            reconciler.flushIfNeeded()
+            return reconciler.evaluationCount - before
+        }
+        func press(_ title: String) throws { backend.tap(try #require(backend.findWidgets { $0.descriptor.properties.title == title }.first).handle) }
+        func texts(_ text: String) -> Int { backend.findWidgets { $0.descriptor.properties.text == text }.count }
+        let field = try #require(backend.findFirst(kind: .textField)).handle
+        #expect(views { backend.enterText(field, text: "a") } < rows + 30, "one for each row, none for the cells")
+        #expect(try views { try press("Change one") } < rows + 50)
+        #expect(texts("row 3") == 0 && texts("row 3!") == 2)
+        #expect(try views { try press("Pick") } < rows + 30)
+        let selected = backend.findWidgets { $0.descriptor.kind == .tableRow && $0.descriptor.properties.isSelected == true }
+        #expect(selected.count == 1)
+    }
+
     @Test("After any change of the data and the selection a list shows the right rows as selected", arguments: 1...20, [false, true])
     func randomSelections(seed: UInt64, isSingle: Bool) throws {
         var random = seed
