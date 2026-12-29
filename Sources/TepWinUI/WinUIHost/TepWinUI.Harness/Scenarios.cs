@@ -3245,6 +3245,31 @@ public static class Scenarios
         ctx.Expect(ctx.Find<TextBlock>(tb => tb.Text.StartsWith("Viewport:", StringComparison.Ordinal)) is not null,
             "drawing.geometry-reader: expected GeometryReader Viewport text");
         await CheckFirstFrameSizedAsync(ctx);
+        await CheckReaderKeepsItsSizeAsync(ctx);
+    }
+
+    /// <summary>drawing.reader-size: a reader is as large as its place, also if its content was made for a larger one.</summary>
+    private static async Task CheckReaderKeepsItsSizeAsync(HarnessContext ctx)
+    {
+        var store = new TepWinUIStore();
+        var window = new TepWinUIWindow("Reader", store, new SentMessages());
+        store.ApplyMutationBatchJson("""
+            { "abiVersion": 1, "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "form", "fillMaxWidth": true, "fillMaxHeight": true } },
+                { "op": "create", "handle": 2, "widget": { "kind": "group", "gestureKind": "geometry", "fillMaxWidth": true, "height": 80 } },
+                { "op": "create", "handle": 3, "widget": { "kind": "canvas", "width": 5000, "height": 80 } },
+                { "op": "setChildren", "handle": 1, "children": [2] },
+                { "op": "setChildren", "handle": 2, "children": [3] },
+                { "op": "setRoot", "handle": 1 }] }
+            """);
+        window.Activate();
+        await Task.Delay(500);
+        var width = window.Renderer.TryGetElement(2, out var reader) ? ((FrameworkElement)reader).ActualWidth : -1;
+        var room = window.RootHost.ActualWidth;
+        var margin = reader is FrameworkElement row ? row.Margin : default;
+        ctx.Expect(width > 0 && Math.Abs(width + margin.Left + margin.Right - room) < 1 && margin.Left > 0 && margin.Right > 0,
+            $"drawing.reader-size: the reader should fit in {room} with the insets of a row, but is {width} wide with {margin}");
+        window.Close();
     }
 
     /// <summary>
