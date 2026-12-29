@@ -414,7 +414,6 @@ android works test: threeColumnNavigationSplitViewSideBySideAtDesktop1280dp
 android works test: aPhoneShowsOneColumnOfASplitViewAtATime
 android works device: a selection shows the detail on a phone
 shared works In a narrow window a split view starts with the sidebar
-gap winui a narrow window still shows all columns (strata-6b4)
 [NavigationLink]
 shared works Unmanaged NavigationStack pushes NavigationLink
 gtk works nav.push

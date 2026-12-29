@@ -33,7 +33,6 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `@FocusedValue` | all | until a view has had the focus, the value of the last one built is there; Apple's is nil |
 | `@FocusedBinding` | all | until a view has had the focus, the value of the last one built is there; Apple's is nil |
 | `Table` | Windows | .tableStyle and .alternatingRowBackgrounds change nothing (strata-roi.9) |
-| `NavigationSplitView` | Windows | a narrow window still shows all columns (strata-6b4) |
 | `.blur / .blendMode / .mask` | Linux | .blendMode mixes with the views below in the same ZStack only, and .plusLighter is like .screen |
 | `.blur / .blendMode / .mask` | Windows | .destinationOut and the other blend modes that erase what is below only work within a Canvas |
 | `.accessibilityLabel / Hint / Value / Hidden` | Linux | .accessibilitySortPriority has no effect: Orca reads widgets in their order |
@@ -195,7 +194,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | | Shared logic | Linux | Windows | Android |
 | --- | --- | --- | --- | --- |
 | `NavigationStack` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `NavigationSplitView` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
+| `NavigationSplitView` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `NavigationView` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `NavigationLink` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `NavigationPath` | ✅ works | ✅ works | ✅ works | ✅ works |
