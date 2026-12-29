@@ -68,6 +68,22 @@ struct FormColumnsTests {
         withExtendedLifetime(reconciler) {}
     }
 
+    @Test("A field with something behind or over it is still a row of a grouped form")
+    func layeredFields() {
+        func texts<V: View>(_ view: V) -> [String] {
+            let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
+            reconciler.mount(view)
+            defer { reconciler.unmount() }
+            return backend.widgets.values.compactMap(\.descriptor.properties.text).filter { !$0.isEmpty }.sorted()
+        }
+        let field = TextField("Mail", text: .constant(""), prompt: Text(verbatim: "you@example.com"))
+        #expect(texts(Form { field.background { EmptyView() } }) == ["Mail"])
+        #expect(texts(Form { field.overlay { EmptyView() } }) == ["Mail"])
+        #expect(texts(Form { field.background { TextField("Behind", text: .constant(""), prompt: Text(verbatim: "none")) } }) == ["Mail"])
+        #expect(texts(Form { HStack { field }.background { EmptyView() } }) == [])
+        #expect(texts(VStack { field.background { EmptyView() } }) == [])
+    }
+
     @Test("Text fields after a label in a grouped form have one width where a field has a box")
     func labeledFields() {
         struct Fields: View {

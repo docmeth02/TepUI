@@ -286,13 +286,19 @@ public struct OverlayModifierView<Content: View, OverlayContent: View>: View {
     let content: Content
     let alignment: Alignment
     let overlayContent: OverlayContent
+    @Environment(\.isGroupedFormRow) private var isGroupedFormRow
+
+    init(content: Content, alignment: Alignment, overlayContent: OverlayContent) {
+        (self.content, self.alignment, self.overlayContent) = (content, alignment, overlayContent)
+    }
 
     public var body: some View {
         if alignment.isCustom {
             _GuidedLayer(base: content, layer: overlayContent, alignment: alignment, isBehind: false)
         } else {
             ZStack(alignment: alignment, sizedBy: "first") {
-                content
+                // It is still the row, with its title before it.
+                content.environment(\.isGroupedFormRow, isGroupedFormRow)
                 overlayContent
             }
         }

@@ -851,6 +851,11 @@ public struct BackgroundModifierView<Content: View, BackgroundContent: View>: Vi
     let content: Content
     let alignment: Alignment
     let backgroundContent: BackgroundContent
+    @Environment(\.isGroupedFormRow) private var isGroupedFormRow
+
+    init(content: Content, alignment: Alignment, backgroundContent: BackgroundContent) {
+        (self.content, self.alignment, self.backgroundContent) = (content, alignment, backgroundContent)
+    }
 
     public var body: some View {
         if alignment.isCustom {
@@ -858,7 +863,8 @@ public struct BackgroundModifierView<Content: View, BackgroundContent: View>: Vi
         } else {
             ZStack(alignment: alignment, sizedBy: "last") {
                 backgroundContent
-                content
+                // It is still the row, with its title before it.
+                content.environment(\.isGroupedFormRow, isGroupedFormRow)
             }
         }
     }
