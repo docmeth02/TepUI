@@ -6261,6 +6261,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
             }, rawCtx)
             navStackBackSignalIDs[handle] = sigID
+            tepui_attach_shortcut_controller(backBtn, "<Alt>Left", { raw in
+                guard let raw else { return }
+                let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                MainActor.assumeIsolated { box.backend?.handleNativeClick(box.handle) }
+            }, rawCtx)
         }
 
         tepui_toolbar_view_add_top_bar(toolbarView, headerBar)
@@ -6903,6 +6908,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_adw_alert_dialog_add_response(dialog, okID, "OK", 0)
                 orderedEntries.append((id: okID, label: "OK"))
             } else {
+                // As SwiftUI does, where the app has none.
+                if cancelButtons.isEmpty, descriptor.kind == .confirmationDialog || !destructiveButtons.isEmpty {
+                    tepui_adw_alert_dialog_add_response(dialog, "__tepui_escape__", "Cancel", 0)
+                    orderedEntries.append((id: "__tepui_escape__", label: "Cancel"))
+                }
                 for btnHandle in orderedButtons {
                     let id = "btn-\(btnHandle.rawValue)"
                     let props = liveWidgets[btnHandle]?.properties
