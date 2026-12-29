@@ -158,7 +158,104 @@ private let controls: [Control] = [
     Control("shortcut", "mousemove 5 5 key ctrl+k", hears: ["shortcut"]) { heard in
         Button("Press") { heard.entries.append("shortcut") }.keyboardShortcut("k")
     },
+    Control("row of an outline", "mousemove 12 12 \(click) sleep 0.2", hears: ["leaf"]) { heard in
+        VStack(alignment: .leading) {
+            OutlineGroup([Branch(id: "tree", children: [Branch(id: "leaf")])], children: \.children) { branch in
+                Text(branch.id).onAppear { if branch.children == nil { heard.entries.append(branch.id) } }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    },
+    Control("path of a stack, and back", "mousemove @button \(click) sleep 0.5 key alt+Left sleep 0.5", hears: ["path 1", "page 7", "path 0"]) { heard in
+        PathPage(heard: heard)
+    },
+    Control("stored value", "mousemove @button \(click) click 1 sleep 0.2", hears: ["stored 1", "stored 2"]) { heard in
+        HStack { StoredButton(); StoredReader(heard: heard) }
+    },
+    Control("value of what has the focus", "mousemove @textField \(click) mousemove @secureField \(click)", hears: ["first", "second"]) { heard in
+        VStack {
+            TextField("Name", text: .constant("")).focusedValue(\.namedField, "first")
+            SecureField("Name", text: .constant("")).focusedValue(\.namedField, "second")
+            FocusReader(heard: heard)
+        }
+    },
+    Control("binding of what has the focus", "mousemove @textField \(click) mousemove @button \(click)", hears: ["is written"]) { heard in
+        With("", heard) { text in
+            VStack { TextField("Name", text: text).focusedValue(\.editedField, text); FocusWriter() }
+        }
+    },
+    Control("modifier of the app", "mousemove @text \(click) click 1 sleep 0.2", hears: ["taps 1", "taps 2"]) { heard in
+        Text("Words").modifier(CountsTaps(heard: heard))
+    },
+    Control("refreshing", "sleep 0.2 key F5 sleep 0.3", hears: ["refreshed"]) { heard in
+        List(["a", "b"], id: \.self) { Text($0) }.refreshable { heard.entries.append("refreshed") }
+    },
+    Control("preference of a view", "sleep 0.2", hears: ["width 120"]) { heard in
+        VStack {
+            GeometryReader { proxy in Color.red.preference(key: WidthKey.self, value: proxy.size.width) }.frame(width: 120, height: 20)
+        }
+        .onPreferenceChange(WidthKey.self) { if $0 > 0 { heard.entries.append("width \(Int($0))") } }
+    },
 ]
+
+private struct Branch: Identifiable { let id: String; var children: [Branch]? }
+
+private struct PathPage: View {
+    @State private var path = NavigationPath()
+    let heard: Heard
+    var body: some View {
+        NavigationStack(path: $path) {
+            Button("Go") { path.append(7) }
+                .navigationDestination(for: Int.self) { number in Text("Page").onAppear { heard.entries.append("page \(number)") } }
+        }
+        .onChange(of: path.count) { _, count in heard.entries.append("path \(count)") }
+    }
+}
+
+private let storedKey = "GTK4LiveInputTests.stored"
+
+private struct StoredButton: View {
+    @AppStorage(storedKey) private var count = 0
+    var body: some View { Button("Add") { count += 1 }.onAppear { count = 0 }.onDisappear { UserDefaults.standard.removeObject(forKey: storedKey) } }
+}
+
+private struct StoredReader: View {
+    @AppStorage(storedKey) private var count = 0
+    let heard: Heard
+    var body: some View { Text("\(count)").onChange(of: count) { _, new in heard.entries.append("stored \(new)") } }
+}
+
+private struct NamedFieldKey: FocusedValueKey { typealias Value = String }
+private struct EditedFieldKey: FocusedValueKey { typealias Value = Binding<String> }
+
+private extension FocusedValues {
+    var namedField: String? { get { self[NamedFieldKey.self] } set { self[NamedFieldKey.self] = newValue } }
+    var editedField: Binding<String>? { get { self[EditedFieldKey.self] } set { self[EditedFieldKey.self] = newValue } }
+}
+
+private struct FocusReader: View {
+    @FocusedValue(\.namedField) private var name
+    let heard: Heard
+    var body: some View { Text(name ?? "none").onChange(of: name) { _, new in if let new { heard.entries.append(new) } } }
+}
+
+private struct FocusWriter: View {
+    @FocusedBinding(\.editedField) private var text
+    var body: some View { Button("Write") { text = "written" }.focusable(false) }
+}
+
+private struct CountsTaps: ViewModifier {
+    @State private var count = 0
+    let heard: Heard
+    func body(content: Content) -> some View {
+        content.padding(4).onTapGesture { count += 1; heard.entries.append("taps \(count)") }
+    }
+}
+
+private struct WidthKey: PreferenceKey {
+    static var defaultValue: CGFloat { 0 }
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
 
 extension GTK4LiveBackendTests {
     // A control's signals, which other tests emit, may come in another order or not at all when somebody uses it.

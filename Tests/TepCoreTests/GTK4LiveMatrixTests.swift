@@ -74,6 +74,7 @@ extension GTK4LiveBackendTests {
             }.frame(width: 100, height: 30)
             HStack(spacing: 0) { Changing(isColumn: false, name: "in row"); Changing(isColumn: true, name: "in column") }
             Group { box("group 0"); box("group 1") }
+            Label { Text("Title").accessibilityIdentifier("title") } icon: { box("icon") }
         }) { shown in
             let place = shown.place
             #expect(place("line").width == 100 && (1...3).contains(place("line").height), "\(place("line"))")
@@ -86,6 +87,7 @@ extension GTK4LiveBackendTests {
             #expect(place("in row").minX == 20 && place("in column").minX == 40)
             #expect(place("in column").minY == place("in row").minY + 5, "\(place("in column")) \(place("in row"))")
             #expect(place("group 1").minY == place("group 0").maxY)
+            #expect(place("title").minX > place("icon").maxX && abs(place("title").midY - place("icon").midY) <= 1, "\(place("title")) \(place("icon"))")
         }
     }
 
@@ -104,6 +106,22 @@ extension GTK4LiveBackendTests {
             #expect(place("prior").width > place("first").width + 100, "\(place("prior")) \(place("first"))")
             #expect(place("left").maxX <= place("right").minX && place("right").maxX == 300 && place("left").width > 50)
             #expect(place("box").insetBy(dx: 2, dy: 2).contains(place("inside")) && place("inside").minY > place("box").minY + 15)
+        }
+    }
+
+    @Test("Matrix: a picture from an address and a view without a safe area")
+    func matrixPictures() async throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "matrix-\(UUID().uuidString).png")
+        let picture = try #require(ImageRenderer(content: blue.frame(width: 8, height: 8)).pngData)
+        try picture.write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try await showing(ZStack {
+            red.ignoresSafeArea().accessibilityIdentifier("all")
+            AsyncImage(url: file) { $0.resizable() } placeholder: { Color.white }.frame(width: 40, height: 40).accessibilityIdentifier("loaded")
+        }) { shown in
+            for _ in 0..<20 where shown.color("loaded")[2] < 250 || shown.color("loaded")[0] > 5 { await shown.rest(5) }
+            #expect(shown.color("loaded") == [0, 0, 255])
+            #expect(shown.place("all") == CGRect(x: 0, y: 0, width: 300, height: 300))
         }
     }
 
@@ -150,9 +168,10 @@ extension GTK4LiveBackendTests {
             #expect(near(color("turned", 0.5, 0.1), [255, 0, 0]) && near(color("turned", 0.25), [255, 255, 255]))
             #expect(color("blur").count == 3 && (60...200).contains(color("blur")[0]) && (60...200).contains(color("blur")[2]), "\(color("blur"))")
             #expect(near(color("blend"), [0, 0, 255]), "\(color("blend"))")
-            #expect(near(color("mask"), [255, 0, 0]) && near(color("mask", 0.05, 0.05), [255, 255, 255]))
+            #expect(near(color("mask"), [255, 0, 0]) && near(color("mask", 0.1), [255, 255, 255]))
             #expect(near(color("tint"), [0, 0, 255]), "\(color("tint"))")
-            #expect(near(color("behind", 0.5), [255, 0, 0]) && near(color("behind", 0.02, 0.03), [0, 0, 255]), "\(color("behind", 0.02, 0.03))")
+            // A circle 40 wide, in the middle of 60.
+            #expect(near(color("behind", 0.5), [255, 0, 0]) && near(color("behind", 0.1), [0, 0, 255]), "\(color("behind", 0.1))")
             // What is behind a view with an opacity keeps its own.
             #expect(near(color("clear"), [128, 0, 128]), "\(color("clear"))")
             #expect(near(color("prominent"), [0, 0, 255]), "\(color("prominent"))")

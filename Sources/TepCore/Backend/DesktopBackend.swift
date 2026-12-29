@@ -700,8 +700,8 @@ public protocol DesktopBackend: AnyObject {
     /// For a host that also does so for short sections (`LazyRowsSpan.isOfShortSection`): how many rows of sections an
     /// update builds before the others wait. Nil if short sections are built whole.
     var sectionRowsBuiltFirst: Int? { get }
-    /// Whether the host clips to a circle in the middle of a view that isn't square. If not, it
-    /// gets the circle as a `clipPath`.
+    /// Whether the host shows a circle, and clips to one, in the middle of a view that isn't square. If
+    /// not, it gets a canvas and a `clipPath`.
     var clipsToCircles: Bool { get }
     /// Whether the core animates `.transition`, and keeps a removed view until it has left. If not,
     /// the host does what it can with `transitionName`.

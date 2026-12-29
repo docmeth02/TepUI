@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 HERE = ROOT / "Tools/compatibility"
 MATRIX = ROOT / "docs/conformance/COMPATIBILITY_MATRIX.md"
 WHERE = {"shared": "Shared logic", "gtk": "Linux", "winui": "Windows", "android": "Android"}
-MARK = {"works": "✅ works", "shown": "🟡 shown", None: "untested"}
+MARK = {"works": "✅ works", "shown": "🟡 shown", None: "untested", "none": "–"}
 
 
 def surface():
@@ -37,11 +37,13 @@ def evidence():
             name = line[1:-1]
             if name not in known or name in result:
                 sys.exit(f"evidence.txt:{number}: {'given twice' if name in result else 'not in swiftui-surface.json'}: {name}")
-            current = result[name] = {"checks": [], "gaps": []}
+            current = result[name] = {"checks": [], "gaps": [], "none": set()}
             continue
         kind, second, rest = line.split(" ", 2)
         if kind == "gap" and second in (*WHERE, "all"):
             current["gaps"].append((second, rest))
+        elif kind in WHERE and second == "none":
+            current["none"].add(kind)
         elif kind in WHERE and second in ("works", "shown"):
             current["checks"].append((kind, second, rest))
         else:
@@ -253,27 +255,30 @@ SETS = {
 }
 
 def level(entry, where):
+    if where in entry["none"]:
+        return "none"
     levels = {l for w, l, _ in entry["checks"] if w == where}
     return "works" if "works" in levels else "shown" if levels else None
 
 
 def summary():
     data, entries = evidence(), surface()["entries"]
-    empty = {"checks": [], "gaps": []}
+    empty = {"checks": [], "gaps": [], "none": set()}
     return {where: collections.Counter(level(data.get(e["symbol"], empty), where) for e in entries) for where in WHERE}
 
 
 def render():
     data, all_symbols = evidence(), surface()
     entries, counts = all_symbols["entries"], summary()
-    empty = {"checks": [], "gaps": []}
+    empty = {"checks": [], "gaps": [], "none": set()}
     out = [
         "# What works where", "",
         "<!-- Written by Tools/compatibility/scorecard.py from Tools/compatibility/evidence.txt. Edit that file, not this one. -->", "",
         f"This looks at {len(entries)} parts of SwiftUI. Each claim below names a check, and CI fails if that check didn't run or didn't pass.", "",
         "- **✅ works**: a check uses it and sees the effect, such as a result, a measured place or a changed native control.",
         "- **🟡 shown**: a check only sees that it appears. It may not behave as in SwiftUI.",
-        "- **untested**: no check covers it. Most of these are implemented; nothing here says that they work.", "",
+        "- **untested**: no check covers it. Most of these are implemented; nothing here says that they work.",
+        "- **–**: the platform has nothing to show for it.", "",
         "A ✅ means that the main use is checked, not every option. **Shared logic** is the Swift code that every platform "
         "uses, tested without a native toolkit. Apple platforms aren't listed, since apps use Apple's own SwiftUI there.", "",
         "## Totals", "", "| | ✅ works | 🟡 shown | untested |", "| --- | ---: | ---: | ---: |",

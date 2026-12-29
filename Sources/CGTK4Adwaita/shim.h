@@ -10554,8 +10554,11 @@ static inline gboolean tepui_stack_contains(GtkWidget *w, double x, double y) {
     return listens;
 }
 
+static inline void tepui_stack_overlay_snapshot(GtkWidget *w, GtkSnapshot *snapshot);
+
 static inline void tepui_stack_class_init(gpointer klass, gpointer data) {
     (void)data;
+    if (G_TYPE_CHECK_CLASS_TYPE(klass, GTK_TYPE_OVERLAY)) GTK_WIDGET_CLASS(klass)->snapshot = tepui_stack_overlay_snapshot;
     GTK_WIDGET_CLASS(klass)->contains = tepui_stack_contains;
 }
 
@@ -10630,7 +10633,6 @@ static inline void tepui_widget_set_blend(GtkWidget *w, int mode) {
 
 static inline GtkWidget *tepui_stack_overlay_new(void) {
     GtkWidget *overlay = GTK_WIDGET(g_object_new(tepui_stack_type(GTK_TYPE_OVERLAY, "TepuiStackOverlay"), NULL));
-    GTK_WIDGET_GET_CLASS(overlay)->snapshot = tepui_stack_overlay_snapshot;
     g_signal_connect(overlay, "get-child-position", G_CALLBACK(tepui_overlay_place_shifted), NULL);
     return overlay;
 }

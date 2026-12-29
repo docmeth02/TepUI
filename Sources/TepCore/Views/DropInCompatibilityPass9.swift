@@ -1282,7 +1282,7 @@ public struct _CustomShapeView<S: Shape>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         if shape.reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
-        if shape.isDrawn(in: modifiers.frame) {
+        if shape.isDrawn(in: modifiers.frame, roundsCircles: reconciler.backend.clipsToCircles) {
             _ShapeDrawing(path: shape.outline(following: environment), fill: modifiers.foregroundColor ?? environment.foregroundColor ?? .primary)
                 .reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
             return
@@ -3066,8 +3066,12 @@ public struct DismissWindowAction: Sendable {
     }
 }
 
-public struct RefreshAction: Sendable {
+public struct RefreshAction: Sendable, _ComparedInput {
     private let handler: @Sendable () async -> Void
+    /// The `.refreshable` that it is of.
+    var origin: ObjectIdentifier?
+
+    func isSameInput(as other: Self) -> Bool { origin != nil && origin == other.origin }
 
     nonisolated public init(_ handler: @escaping @Sendable () async -> Void = {}) {
         self.handler = handler

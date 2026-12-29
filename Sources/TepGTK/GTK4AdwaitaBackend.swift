@@ -2457,17 +2457,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }, rawCtx)
                 clickSignalIDs[handle] = signalID
             } else if kind == .group && liveWidgets[handle]?.properties.gestureKind == "refresh" {
-                tepui_attach_key_controller(ptr, { raw, keyval, state in
-                    guard let raw else { return 0 }
-                    let isF5 = keyval == 0xffc2
-                    let isCtrlR = (keyval == 0x0072 || keyval == 0x0052) && ((state & (1 << 2)) != 0)
-                    guard isF5 || isCtrlR else { return 0 }
-                    let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
-                    MainActor.assumeIsolated {
-                        box.backend?.handleNativeClick(box.handle)
-                    }
-                    return 1
-                }, rawCtx)
+                syncKeyboardShortcut(for: handle, ptr: ptr, shortcut: nil)
             } else if liveWidgets[handle]?.properties.windowTabs != nil {
                 // The button in the strip. What is below it isn't one.
             } else if kind == .group || kind == .tableRow || kind == .contextMenu {
@@ -2482,7 +2472,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }, rawCtx)
             }
         } else if kind == .group && liveWidgets[handle]?.properties.gestureKind == "refresh" {
-            tepui_detach_key_controller(ptr)
+            tepui_detach_shortcut_controller(ptr)
         } else if kind == .group || kind == .tableRow || kind == .contextMenu {
             tepui_disconnect_tap_gesture(ptr)
         }
@@ -5271,11 +5261,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
     ) {
         // As on a Mac, and GNOME asks for it: to the search field.
         let shortcut = shortcut ?? (liveWidgets[handle]?.kind == .searchBar ? KeyboardShortcutDescriptor(key: "f") : nil)
-        guard let shortcut, let ctx = callbackContexts[handle] else {
+        let refreshes = liveWidgets[handle]?.properties.gestureKind == "refresh"
+        guard let accel = shortcut.map(GTK4StyleRenderer.gtkAccelerator) ?? (refreshes ? "F5|<Control>r" : nil), let ctx = callbackContexts[handle] else {
             tepui_detach_shortcut_controller(ptr)
             return
         }
-        let accel = GTK4StyleRenderer.gtkAccelerator(for: shortcut)
         let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()
         accel.withCString { accelPtr in
             tepui_attach_shortcut_controller(ptr, accelPtr, { raw in

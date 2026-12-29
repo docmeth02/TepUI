@@ -761,6 +761,17 @@ public enum HorizontalEdge: String, Equatable, Hashable, Sendable {
     case trailing
 }
 
+/// The newest action behind one that stays the same, so that a new closure doesn't update every view that can refresh.
+@MainActor
+private final class KeptAction {
+    var action: @MainActor () async -> Void = {}
+    private(set) lazy var refresh: RefreshAction = {
+        var refresh = RefreshAction { [weak self] in await self?.action() }
+        refresh.origin = ObjectIdentifier(self)
+        return refresh
+    }()
+}
+
 public struct RefreshableModifierView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
@@ -779,23 +790,27 @@ public struct RefreshableModifierView<Content: View>: _BuiltinView {
         props.gestureKind = "refresh"
         modifiers.applying(to: &props, environment: environment)
 
-        let refreshAction = action
+        let kept = node.stateBackings[119] as? KeptAction ?? KeptAction()
+        node.stateBackings[119] = kept
+        kept.action = action
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .group, properties: props),
             action: {
                 Task { @MainActor in
-                    await refreshAction()
+                    await kept.action()
                 }
             }
         )
 
+        var childEnvironment = environment
+        childEnvironment.refresh = kept.refresh
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
             view: content,
             existing: node.childrenByIdentity[childID],
             identity: childID,
-            environment: environment,
+            environment: childEnvironment,
             modifiers: ModifierContext(),
             parent: node
         )
