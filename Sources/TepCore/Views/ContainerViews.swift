@@ -597,8 +597,8 @@ final class _ListSelection {
     private let canSelect: (AnyHashable) -> Bool
     private var selectValue: @MainActor (AnyHashable) -> Bool = { _ in false }
     private var holds: (AnyHashable) -> Bool = { _ in false }
-    /// The views that asked, and what they were told.
-    private var askers: [UInt64: (node: () -> ViewNode?, answers: [AnyHashable: Bool])] = [:]
+    /// The views that asked, what they were told, and for which values that is another answer by now.
+    private var askers: [UInt64: (node: () -> ViewNode?, answers: [AnyHashable: Bool], changed: Set<AnyHashable>)] = [:]
 
     init<Value: Hashable>(of type: Value.Type) { canSelect = { $0.base is Value } }
 
@@ -608,9 +608,21 @@ final class _ListSelection {
     func isSelected(_ value: AnyHashable) -> Bool {
         let answer = holds(value)
         if let node = Reconciler.bindingReader {
-            askers[node.nodeID, default: ({ [weak node] in node }, [:])].answers[value] = answer
+            askers[node.nodeID, default: ({ [weak node] in node }, [:], [])].answers[value] = answer
         }
         return answer
+    }
+
+    /// The rows of a `ForEach` that have been selected, or aren't any more, since it asked this last.
+    func changedRows(in node: ViewNode) -> Set<AnyHashable> {
+        defer { askers[node.nodeID]?.changed = [] }
+        return askers[node.nodeID]?.changed ?? []
+    }
+
+    /// Before a `ForEach` asks again for rows that it makes anew: all of them, or those in the place of some.
+    func forget(_ rows: [AnyHashable]?, in node: ViewNode) {
+        guard let rows else { return askers[node.nodeID] = nil }
+        for row in rows { askers[node.nodeID]?.answers[row] = nil }
     }
 
     /// Before the rows are evaluated with the list.
@@ -622,10 +634,14 @@ final class _ListSelection {
                 askers[id] = nil
                 continue
             }
-            if asker.answers.contains(where: { isSelected($0.key) != $0.value }) {
-                askers[id] = nil // it asks again
-                node.markDirty()
+            let changed = asker.answers.filter { isSelected($0.key) != $0.value }
+            guard !changed.isEmpty else { continue }
+            for (value, answer) in changed {
+                askers[id]?.answers[value] = !answer
+                askers[id]?.changed.insert(value)
             }
+            node.keptRows?.isSelectionNew = true
+            node.markDirty()
         }
     }
 

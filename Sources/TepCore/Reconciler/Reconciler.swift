@@ -755,8 +755,10 @@ public final class Reconciler {
     /// Whether all that is around a view is as it was, so that the same view can be left alone. What it
     /// read that changes by itself marks it as dirty.
     @inline(never)
-    private func isUnchanged(_ node: ViewNode, in environment: EnvironmentValues, with modifiers: ModifierContext) -> Bool {
-        guard !evaluatesAll, !isMeasurementProbe, !node.isDirty, let last = node.shownModifiers, modifiers.isSame(as: last) else { return false }
+    private func isUnchanged(
+        _ node: ViewNode, in environment: EnvironmentValues, with modifiers: ModifierContext, evenIfDirty: Bool = false
+    ) -> Bool {
+        guard !evaluatesAll, !isMeasurementProbe, evenIfDirty || !node.isDirty, let last = node.shownModifiers, modifiers.isSame(as: last) else { return false }
         return environment.isUnchanged(from: node.environment) || SameInputs.areSame(environment, node.environment)
     }
 
@@ -775,8 +777,9 @@ public final class Reconciler {
 
     @inline(never)
     private func showsSameRows<V: View>(_ view: V, on node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext) -> Bool {
-        guard let last = node.keptRows as? _KeptRows<V>, isUnchanged(node, in: environment, with: modifiers) else { return false }
-        if SameInputs.areSame(view, last.view) { return true }
+        guard let last = node.keptRows as? _KeptRows<V>,
+              isUnchanged(node, in: environment, with: modifiers, evenIfDirty: last.isSelectionNew) else { return false }
+        if !last.isSelectionNew, SameInputs.areSame(view, last.view) { return true }
         last.isAroundSame = true
         return false
     }

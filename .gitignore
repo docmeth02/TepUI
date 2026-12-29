@@ -1,5 +1,6 @@
 .DS_Store
 /.build
+/Tools/speed/.build
 /Packages/*
 !/Packages/TepWebGPU
 xcuserdata/
