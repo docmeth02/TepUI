@@ -225,6 +225,9 @@ winui works longlists: longlists.lazy
 android works test: scrollingViewsInsideAScrollViewDoNotCrash
 gap winui pinned headers and footers scroll away (strata-9r6d.35)
 [LazyHStack]
+shared works A long LazyHStack builds its first views
+gtk works test: Matrix: a long LazyHStack builds more
+android works test: aLongLazyRowAsksForMoreNearItsEnd
 shared works What a view or modifier says reaches the host
 gtk works test: Matrix: stacks, grids and layouts put their views
 winui works arrangements: layout.measured: a LazyHStack should lay its views in a row

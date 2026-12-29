@@ -3248,6 +3248,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var heightsOfGrowing: [WidgetHandle: Double] = [:]
 
     public var buildsRowsLazily: Bool { isLiveDisplayActive }
+    public var buildsColumnsLazily: Bool { isLiveDisplayActive }
     public var sectionRowsBuiltFirst: Int? { isLiveDisplayActive ? 40 : nil }
     public var showsProgressTitles: Bool { false }
     /// As between the parts of an AdwActionRow.
@@ -3332,7 +3333,27 @@ public final class GTK4AdwaitaBackend: TepBackend {
         return nil
     }
 
+    /// The `LazyHStack` that this placeholder is in.
+    private func lazyRow(of placeholder: WidgetHandle) -> WidgetHandle? {
+        parentMap[placeholder].flatMap { liveWidgets[$0]?.kind == .hStack ? $0 : nil }
+    }
+
+    /// After a layout: gives the views that aren't built the room that the others need, and asks for more near the end.
+    private func requestColumns(for placeholder: WidgetHandle, in row: WidgetHandle, _ span: LazyRowsSpan) {
+        var along = 0.0, ahead = 0.0, page = 0.0
+        guard tepui_columns_place(nativePointers[placeholder], nativePointers[row], &along, &ahead, &page) != 0 else { return }
+        let each = along / Double(span.builtCount)
+        guard each > 0 else { return }
+        // Not more than GTK can add up.
+        let width = min(each * Double(span.count) - Double(liveWidgets[row]?.properties.spacing ?? 0), 10_000_000)
+        gtk_widget_set_size_request(nativePointers[placeholder], gint(max(0, width)), -1)
+        let missing = page * 1.5 - ahead
+        guard missing > 0 else { return }
+        rowsNeededHandlers[placeholder]?(0..<min(span.total, span.first + max(20, Int((missing / each).rounded(.up)))))
+    }
+
     private func updatePlaceholderHeight(_ handle: WidgetHandle, _ span: LazyRowsSpan) {
+        guard lazyRow(of: handle) == nil else { return }
         let unmeasuredRowHeight = 44.0
         lazyGroups[span.group, default: LazyGroup()].placeholders.insert(handle)
         if lazyGroups[span.group]?.heights?.total != span.total { lazyGroups[span.group]?.heights?.total = span.total }
@@ -3345,6 +3366,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
     /// Before the next layout: sizes the placeholders so that the topmost row in view, if it is
     /// still there, stays where it is.
     private func settleLazyRows(around placeholder: WidgetHandle) {
+        if lazyRow(of: placeholder) != nil {
+            gtk_widget_set_size_request(nativePointers[placeholder], -1, -1)
+            tepui_lazy_queue(nativePointers[placeholder])
+            return
+        }
         guard let parts = lazyParts(around: placeholder) else { return }
         let group = parts.span.group
         updatePlaceholderHeight(placeholder, parts.span)
@@ -3365,6 +3391,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     /// After a layout: remembers the rows' heights, and asks for others if the viewport needs them.
     private func requestRows(for placeholder: WidgetHandle) {
+        if let row = lazyRow(of: placeholder), let span = liveWidgets[placeholder]?.properties.lazyRows {
+            requestColumns(for: placeholder, in: row, span)
+            return
+        }
         if let span = liveWidgets[placeholder]?.properties.lazyRows, span.isOfShortSection {
             if tepui_is_near_view(nativePointers[placeholder]) != 0 {
                 if let section = parentMap[placeholder], let panel = tepui_slot_get_panel(nativePointers[placeholder]),

@@ -332,6 +332,7 @@ public final class ComposeBackend: TepBackend {
 
     public var reportsPositions: Bool { true }
     public var buildsRowsLazily: Bool { true }
+    public var buildsColumnsLazily: Bool { true }
     public var sectionRowsBuiltFirst: Int? { 40 }
     public var showsTransitionFrames: Bool { true }
     public var opensRowsOnTap: Bool { true }

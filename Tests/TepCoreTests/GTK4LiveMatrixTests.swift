@@ -148,6 +148,30 @@ extension GTK4LiveBackendTests {
         }
     }
 
+    @Test("Matrix: a long LazyHStack builds more of its views as it is scrolled, and has room for all")
+    func matrixLazyRow() async throws {
+        final class Log { var built: Set<Int> = [] }
+        let log = Log()
+        try await showing(ScrollView(.horizontal) {
+            LazyHStack(spacing: 8) { ForEach(0..<500) { i in red.frame(width: 30, height: 20).onAppear { log.built.insert(i) } } }
+        }.accessibilityIdentifier("scroll")) { shown in
+            await shown.rest()
+            #expect(log.built == Set(0..<40))
+            guard let scroll = shown.backend.liveWidgets.first(where: { $0.value.kind == .scrollView })?.key,
+                  let view = shown.backend.nativePointers[scroll] else { Issue.record("no scroll view"); return }
+            let across = gtk_scrolled_window_get_hadjustment(OpaquePointer(view))
+            #expect(gtk_adjustment_get_upper(across) == 500 * 38 - 8, "\(gtk_adjustment_get_upper(across))")
+            gtk_adjustment_set_value(across, 1400)
+            await shown.rest()
+            #expect((50..<100).contains(log.built.count), "\(log.built.count)")
+            // Also where nothing was built yet.
+            gtk_adjustment_set_value(across, 9000)
+            await shown.rest()
+            #expect(log.built.contains(9300 / 38) && log.built.count < 400, "\(log.built.count)")
+            #expect(gtk_adjustment_get_value(across) == 9000 && gtk_adjustment_get_upper(across) == 500 * 38 - 8)
+        }
+    }
+
     @Test("Matrix: colors, shadows, effects and moves are drawn")
     func matrixPixels() async throws {
         func swatch(_ view: some View, _ name: String) -> some View {

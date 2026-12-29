@@ -83,6 +83,8 @@ public struct HStack<Content: View>: _BuiltinView {
     nonisolated public let alignment: VerticalAlignment
     nonisolated public let spacing: Double?
     nonisolated(unsafe) public let content: Content
+    /// A `LazyHStack`.
+    nonisolated(unsafe) var isLazy = false
     nonisolated(unsafe) var pinnedViews: PinnedScrollableViews = []
     nonisolated(unsafe) var sectionPart: SectionPart?
 
@@ -117,6 +119,7 @@ public struct HStack<Content: View>: _BuiltinView {
             on: node,
             descriptor: WidgetDescriptor(kind: .hStack, properties: props)
         )
+        node.laysOutColumnsLazily = isLazy
         node.pinnedViews = pinnedViews
         return true
     }

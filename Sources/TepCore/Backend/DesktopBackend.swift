@@ -697,6 +697,9 @@ public protocol DesktopBackend: AnyObject {
     /// Whether the host shows `lazyRows` placeholders and calls the `setRowsNeeded` handler. If
     /// not, a `List` or `LazyVStack` builds all its rows.
     var buildsRowsLazily: Bool { get }
+    /// Whether it also does so in an `hStack`: with one placeholder after the views that are built, which asks for
+    /// more as it comes near the part that shows. If not, a `LazyHStack` builds all its views.
+    var buildsColumnsLazily: Bool { get }
     /// For a host that also does so for short sections (`LazyRowsSpan.isOfShortSection`): how many rows of sections an
     /// update builds before the others wait. Nil if short sections are built whole.
     var sectionRowsBuiltFirst: Int? { get }
@@ -794,6 +797,7 @@ public extension DesktopBackend {
     var reportsPositions: Bool { false }
     var eventLocation: CGPoint? { nil }
     var buildsRowsLazily: Bool { false }
+    var buildsColumnsLazily: Bool { false }
     var sectionRowsBuiltFirst: Int? { nil }
     var clipsToCircles: Bool { true }
     var showsTransitionFrames: Bool { false }

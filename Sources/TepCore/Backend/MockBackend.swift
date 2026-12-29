@@ -52,6 +52,7 @@ public final class MockBackend: DesktopBackend {
     public var reportsLaidOutSizes = false
     public var offersHeightsToLayouts = false
     public var buildsRowsLazily = false
+    public var buildsColumnsLazily = false
     public var sectionRowsBuiltFirst: Int?
     /// Every `scrollIntoView` so far.
     public private(set) var scrolls: [(handle: WidgetHandle, anchor: UnitPoint?)] = []

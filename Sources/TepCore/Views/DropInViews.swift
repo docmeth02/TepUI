@@ -770,6 +770,7 @@ public struct LazyHStack<Content: View>: View {
 
     public var body: some View {
         var stack = HStack(alignment: alignment, spacing: spacing.map { CGFloat($0) }) { content }
+        stack.isLazy = true
         stack.pinnedViews = pinnedViews
         return stack
     }

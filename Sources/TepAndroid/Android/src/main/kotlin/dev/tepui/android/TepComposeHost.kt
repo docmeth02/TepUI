@@ -2145,6 +2145,7 @@ internal fun TepRenderNode(
                                     TepRenderNode(child, store, bridge)
                                 }
                             }
+                            childNode?.unbuiltRows != null -> TepColumnsToCome(child, childNode.unbuiltRows, node.spacingDp.dp, bridge)
                             childNode?.kind == "spacer" && hasFillingSibling ->
                                 Spacer(modifier = Modifier.width((childNode.minLengthDp ?: 0f).dp))
                             childNode?.kind == "spacer" -> {
