@@ -181,6 +181,7 @@ public sealed partial class TepWinUIRenderer
     private void MoveEffects(ulong handle, UIElement element, UIElement wrapper)
     {
         wrapper.Opacity = element.Opacity;
+        if (wrapper.Opacity <= 0) TepHiddenFocus.Follow(wrapper);
         element.Opacity = 1;
         foreach (var property in new[] { UIElement.IsHitTestVisibleProperty, UIElement.RenderTransformOriginProperty, UIElement.RenderTransformProperty })
         {

@@ -1650,6 +1650,23 @@ public static class Scenarios
         ctx.Expect(Hits("Back pane (0)"), "hit.transparent: clicks should pass through the transparent pane to the one behind");
         ctx.Expect(!Exposed(ButtonNamed("Front pane")), "a11y.transparent: a view at opacity 0 should not be exposed");
         ctx.Expect(Tab() is { } hiddenTab && !Exposed(hiddenTab), "a11y.parts: a hidden selector bar's items should not be exposed");
+        // focus.transparent: Tab goes past what is at opacity 0, in both directions.
+        string Step(string from, Microsoft.UI.Xaml.Input.FocusNavigationDirection direction)
+        {
+            ButtonNamed(from)?.Focus(FocusState.Keyboard);
+            Microsoft.UI.Xaml.Input.FocusManager.TryMoveFocus(direction, new() { SearchRoot = ctx.Root.XamlRoot.Content });
+            return Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(ctx.Root.XamlRoot) switch
+            {
+                SelectorBarItem item => item.Text,
+                FrameworkElement view => VisualTreeDump.TextOf(view) ?? view.GetType().Name,
+                _ => "nothing",
+            };
+        }
+        var (next, previous) = (Microsoft.UI.Xaml.Input.FocusNavigationDirection.Next, Microsoft.UI.Xaml.Input.FocusNavigationDirection.Previous);
+        var stop = Step("Back pane (0)", next);
+        ctx.Expect(stop == "Under a tint", $"focus.transparent: after the pane that shows comes what follows the hidden one, not '{stop}'");
+        stop = Step("Under a tint", previous);
+        ctx.Expect(stop == "Back pane (0)", $"focus.transparent: and backwards the same, not '{stop}'");
         ctx.Expect(Hits("Under a tint"), "hit.disallowed: clicks should pass through .allowsHitTesting(false)");
         await ctx.InvokeButtonAsync("Switch panes");
         await Task.Delay(300);
@@ -1657,6 +1674,10 @@ public static class Scenarios
         ctx.Expect(Exposed(ButtonNamed("Front pane")), "a11y.transparent: the pane is exposed again once it shows");
         ctx.Expect(Exposed(Tab()), "a11y.parts: they are exposed again once the pane shows");
         ctx.Expect(ButtonNamed("Back pane (0)") is { } back && !Exposed(back), "a11y.transparent: the pane now hidden should not be exposed");
+        stop = Step("Front pane", next);
+        ctx.Expect(stop == "First", $"focus.transparent: the pane has its stops again once it shows, not '{stop}'");
+        stop = Step("Front pane", previous);
+        ctx.Expect(stop is not ("Back pane (0)" or "Front pane" or "nothing"), $"focus.transparent: the pane now hidden should have none ('{stop}')");
         await ctx.CaptureAsync("a11y");
     }
 

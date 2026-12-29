@@ -1820,6 +1820,7 @@ public sealed partial class TepWinUIRenderer
             var whole = _elements.TryGetValue(node.Handle, out var outermost) ? outermost : element;
             PrepareAnimatedChange(node, whole);
             whole.Opacity = node.Opacity;
+            if (node.Opacity <= 0) TepHiddenFocus.Follow(whole);
             // A view at opacity 0 takes no clicks either, as in SwiftUI: they reach what is behind it.
             SetOptional(whole, UIElement.IsHitTestVisibleProperty, node.LazyRows is null && node.AllowsHitTesting && node.Opacity > 0 ? null : false);
             if (node.LazyRows is { } lazyRows) SyncLazyRowsPlaceholder(node.Handle, lazyRows, (FrameworkElement)element);
