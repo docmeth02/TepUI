@@ -41,6 +41,7 @@ public sealed partial class TepWinUIRenderer
     private void ApplyPicturedText(RichTextBlock block, TepWinUIWidgetNode node)
     {
         block.IsTextSelectionEnabled = node.IsTextSelectable;
+        if (node.IsTextSelectable) TepTripleClick.Follow(block);
         SetOptional(block, RichTextBlock.FontSizeProperty, node.FontSize);
         SetOptional(block, RichTextBlock.IsTextScaleFactorEnabledProperty, node.IsFontSizeFixed ? false : null);
         SetOptional(block, RichTextBlock.FontFamilyProperty, node.FluentFontFamily is string family ? new FontFamily(family) : null);

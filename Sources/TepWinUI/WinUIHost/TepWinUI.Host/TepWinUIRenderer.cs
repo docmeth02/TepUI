@@ -1954,6 +1954,7 @@ public sealed partial class TepWinUIRenderer
             {
                 case TextBlock tb:
                     tb.IsTextSelectionEnabled = node.IsTextSelectable;
+                    if (node.IsTextSelectable) TepTripleClick.Follow(tb);
                     SetOptional(tb, TextBlock.FontSizeProperty, node.FontSize);
                     SetOptional(tb, TextBlock.IsTextScaleFactorEnabledProperty, node.IsFontSizeFixed ? false : null);
                     SetOptional(tb, TextBlock.FontFamilyProperty, node.FluentFontFamily is string fam ? new FontFamily(fam) : null);

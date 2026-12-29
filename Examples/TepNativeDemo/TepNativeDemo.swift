@@ -1056,10 +1056,13 @@ private struct TepPressesDemoView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Press: \(press)")
-            Text("Press here").frame(width: 240, height: 60).background(.blue)
-                .gesture(DragGesture(minimumDistance: 0)
-                    .onChanged { press = $0.translation == .zero ? "down" : "moving" }
-                    .onEnded { press = $0.translation == .zero ? "clicked" : "dragged" })
+            HStack(spacing: 20) {
+                Text("Press here").frame(width: 240, height: 60).background(.blue)
+                    .gesture(DragGesture(minimumDistance: 0)
+                        .onChanged { press = $0.translation == .zero ? "down" : "moving" }
+                        .onEnded { press = $0.translation == .zero ? "clicked" : "dragged" })
+                Text("First line to choose.\nSecond line to choose.\nThird line to choose.").textSelection(.enabled)
+            }
             Text("Far: \(far)")
             Text("Drag far").frame(width: 240, height: 40).background(.green)
                 .gesture(DragGesture().onChanged { _ in far = "moving" }.onEnded { _ in far = "dragged" })

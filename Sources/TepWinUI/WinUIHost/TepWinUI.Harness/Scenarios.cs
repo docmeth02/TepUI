@@ -448,6 +448,19 @@ public static class Scenarios
             foreach (var stop in stops) await Over(text, stop);
         }
 
+        var lines = ctx.TextBlockWith("First line to choose.\nSecond line to choose.\nThird line to choose.");
+        if (lines is null) ctx.Expect(false, "text.selection: the text with three lines should be there");
+        else
+        {
+            var place = ctx.BoundsOf(lines);
+            await mouse.MoveAsync(new(place.Left + 60, place.Top + place.Height / 2));
+            await mouse.DoubleClickAsync();
+            await mouse.LeftAsync(down: true);
+            await mouse.LeftAsync(down: false);
+            for (var wait = 0; wait < 30 && lines.SelectedText != "Second line to choose."; wait++) await Task.Delay(100);
+            ctx.Expect(lines.SelectedText == "Second line to choose.", $"text.selection: a triple click should select the line, not '{lines.SelectedText}'");
+        }
+
         await Drag("Press here");
         await ctx.ExpectSoonAsync("Press: down", "gestures.press: a drag of no distance should be told of the press");
         await mouse.LeftAsync(down: false);
