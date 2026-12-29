@@ -586,12 +586,13 @@ public static class Scenarios
         async Task ExpectAsync(double turn, double spread, int ends)
         {
             if (!await ctx.PinchAsync(middle, radius: 60, turn, spread)) { ctx.Expect(false, "gestures.pinch: the fingers were not sent"); return; }
+            // A busy machine is behind the fingers.
+            await ctx.ExpectSoonAsync($"Ends: {ends}", "gestures.pinch: it should end with the fingers up");
             ctx.Expect(int.TryParse(Said("Angle: "), out var angle) && Math.Abs(angle - turn) <= 6, $"gestures.pinch: a turn by {turn} should be told, not '{Said("Angle: ")}'");
             var parts = Said("Size: ").Split(' ', ',');
             ctx.Expect(int.TryParse(parts[0], out var size) && Math.Abs(size - spread * 100) <= 10, $"gestures.pinch: a size of {spread * 100} should be told, not '{parts[0]}'");
             ctx.Expect(parts.Length == 4 && Math.Abs(int.Parse(parts[2]) - 160) <= 6 && Math.Abs(int.Parse(parts[3]) - 120) <= 6,
                 $"gestures.pinch: it should begin in the middle, 160,120: '{Said("Size: ")}'");
-            ctx.ExpectText($"Ends: {ends}");
         }
         await ExpectAsync(turn: 45, spread: 1.5, ends: 1);
         await ExpectAsync(turn: -30, spread: 0.7, ends: 2);

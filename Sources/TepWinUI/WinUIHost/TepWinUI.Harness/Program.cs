@@ -755,7 +755,9 @@ public sealed class HarnessMouse : IDisposable
     {
         var inWindow = _root.TransformToVisual(null).TransformPoint(at);
         var scale = _root.XamlRoot.RasterizationScale;
-        var point = new NativeInput.POINT { X = (int)Math.Round(inWindow.X * scale), Y = (int)Math.Round(inWindow.Y * scale) };
+        // The pixel that the point is in. Rounded, the middle of a pixel would be the next one, or the one after that.
+        int Pixel(double place) => (int)Math.Floor(place * scale + 0.001);
+        var point = new NativeInput.POINT { X = Pixel(inWindow.X), Y = Pixel(inWindow.Y) };
         NativeInput.ClientToScreen(_window, ref point);
         var screen = NativeInput.GetDC(0);
         var color = NativeInput.GetPixel(screen, point.X, point.Y);
