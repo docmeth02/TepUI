@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
@@ -44,6 +45,12 @@ public static class Scenarios
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_navigation_session();
+    [DllImport("TepApp")]
+    private static extern ulong tepui_demo_create_winui_inputs_session();
+    [DllImport("TepApp")]
+    private static extern ulong tepui_demo_create_winui_paths_session();
+    [DllImport("TepApp")]
+    private static extern ulong tepui_demo_create_winui_settings_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_theme_session();
@@ -289,6 +296,9 @@ public static class Scenarios
         ["vector"] = new Scenario("vector", () => { WriteStyledVector(); return tepui_demo_create_winui_vector_session(); }, CheckVectorAsync),
         ["windowtoolbar"] = new Scenario("windowtoolbar", tepui_demo_create_winui_windowtoolbar_session, CheckWindowToolbarAsync),
         ["split"] = new Scenario("split", tepui_demo_create_winui_split_session, CheckSplitAsync),
+        ["inputs"] = new Scenario("inputs", tepui_demo_create_winui_inputs_session, CheckInputsAsync),
+        ["paths"] = new Scenario("paths", tepui_demo_create_winui_paths_session, CheckPathsAsync),
+        ["settings"] = new Scenario("settings", tepui_demo_create_winui_settings_session, CheckSettingsAsync),
         ["navigation"] = new Scenario("navigation", tepui_demo_create_winui_navigation_session, CheckNavigationAsync),
         ["theme"] = new Scenario("theme", tepui_demo_create_winui_theme_session, CheckThemeAsync),
         ["unavailable"] = new Scenario("unavailable", tepui_demo_create_winui_unavailable_session, CheckContentUnavailableAsync),
@@ -1114,6 +1124,173 @@ public static class Scenarios
                 "split.push: a new selection should show its detail, without the pushed page");
         }
         else ctx.Expect(false, "split.select: no selectable row for 'Drinks'");
+    }
+
+    /// <summary>InputsDemoView: what a password field and the pickers of dates and colors tell the app.</summary>
+    private static async Task CheckInputsAsync(HarnessContext ctx)
+    {
+        static string NameOf(UIElement view) => FrameworkElementAutomationPeer.CreatePeerForElement(view).GetName();
+
+        // controls.secure-field: it hides what is typed, tells the app, and Return submits.
+        var password = ctx.Find<PasswordBox>(_ => true)!;
+        ctx.Expect(password.PasswordRevealMode != PasswordRevealMode.Visible, "controls.secure-field: the text should be hidden");
+        password.Password = "swordfish";
+        await ctx.ExpectSoonAsync("Secret swordfish, sent nothing", "controls.secure-field: the app should get what is typed");
+        password.Focus(FocusState.Programmatic);
+        await Task.Delay(150);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.Enter);
+        await ctx.ExpectSoonAsync("Secret swordfish, sent swordfish", "controls.submit: Return should submit");
+
+        // controls.date-picker: the day and the time, in this time zone, and the app's range.
+        CalendarDatePicker Day(string name) => ctx.Find<CalendarDatePicker>(d => d.Visibility == Visibility.Visible && AutomationProperties.GetName(d) == name)!;
+        TimePicker Time(string name) => ctx.Find<TimePicker>(d => d.Visibility == Visibility.Visible && AutomationProperties.GetName(d) == name)!;
+        var (day, time) = (Day("Meeting"), Time("Meeting"));
+        ctx.ExpectText("Meeting 3/14 9:30, any 3/14 9:30");
+        ctx.Expect(day?.Date?.LocalDateTime.Date == new DateTime(2026, 3, 14) && time?.Time == new TimeSpan(9, 30, 0), $"controls.date-picker: it should show the app's day and time ({day?.Date}, {time?.Time})");
+        if (day is null || time is null) return;
+        ctx.Expect(day.MinDate.LocalDateTime.Date == new DateTime(2026, 3, 5) && day.MaxDate.LocalDateTime.Date == new DateTime(2026, 3, 25), $"controls.date-picker: the days should end with the range ({day.MinDate} to {day.MaxDate})");
+        ctx.Expect(Math.Abs(ctx.BoundsOf(day).Bottom - ctx.BoundsOf(time).Bottom) < 1.5 && ctx.BoundsOf(time).Left > ctx.BoundsOf(day).Right, "controls.date-picker: the time should be beside the day");
+        ctx.ExpectText("Meeting");
+        day.Date = new DateTimeOffset(new DateTime(2026, 3, 20));
+        await ctx.ExpectSoonAsync("Meeting 3/20 9:30, any 3/14 9:30", "controls.date-picker: a chosen day should keep the time");
+        time.Time = new TimeSpan(16, 45, 0);
+        await ctx.ExpectSoonAsync("Meeting 3/20 16:45, any 3/14 9:30", "controls.date-picker: a chosen time should keep the day");
+        await ctx.InvokeButtonAsync("Next day");
+        ctx.Expect(day.Date?.LocalDateTime.Date == new DateTime(2026, 3, 21), $"controls.date-picker: it should follow the app ({day.Date})");
+        day.Date = null; // a second click on the chosen day
+        await Task.Delay(150);
+        ctx.Expect(day.Date?.LocalDateTime.Date == new DateTime(2026, 3, 21), "controls.date-picker: a date should always be chosen");
+        day.Date = new DateTimeOffset(new DateTime(2026, 3, 25));
+        time.Time = new TimeSpan(20, 0, 0);
+        await ctx.ExpectSoonAsync("Meeting 3/25 18:0, any 3/14 9:30", "controls.date-picker: a time past the range's end should become its end");
+        ctx.Expect(time.Time == new TimeSpan(18, 0, 0), $"controls.date-picker: and the control should show that ({time.Time})");
+        ctx.Expect(Day("Any day") is not null && Time("Any day") is null && Day("Any time") is null && Time("Any time") is not null, "controls.date-picker: .date has no time and .hourAndMinute no day");
+        await ctx.CaptureAsync("dates");
+
+        // controls.color-picker: a button in the app's color, whose palette tells the app.
+        var well = ctx.Find<DropDownButton>(b => NameOf(b) == "Ink");
+        Windows.UI.Color? Shown() => (well?.Content as Border)?.Background is SolidColorBrush brush ? brush.Color : null;
+        ctx.Expect(Shown() == Windows.UI.Color.FromArgb(255, 255, 0, 0), $"controls.color-picker: the button should have the app's color ({Shown()})");
+        if ((well?.Flyout as Flyout)?.Content is ColorPicker palette)
+        {
+            ctx.Expect(palette.Color == Windows.UI.Color.FromArgb(255, 255, 0, 0) && !palette.IsAlphaEnabled, "controls.color-picker: the palette should start with it, without opacity");
+            palette.Color = Windows.UI.Color.FromArgb(255, 0, 0, 255);
+            await ctx.ExpectSoonAsync("Color blue", "controls.color-picker: the app should get the chosen color");
+            ctx.Expect(Shown() == Windows.UI.Color.FromArgb(255, 0, 0, 255), "controls.color-picker: the button should have the chosen color");
+            await ctx.InvokeButtonAsync("Red again");
+            ctx.Expect(Shown() == Windows.UI.Color.FromArgb(255, 255, 0, 0) && palette.Color == Shown(), "controls.color-picker: it should follow the app");
+        }
+        else ctx.Expect(false, "controls.color-picker: no palette");
+
+        // controls.multi-date: a press chooses a day, and a second one takes it back.
+        async Task PressDayAsync(int number)
+        {
+            // Its number is what is seen, and the whole date what a screen reader says.
+            var view = ctx.Find<TepTapGestureHost>(h => VisualTreeDump.Walk(h).OfType<TextBlock>().Any(t => t.Text == $"{number}") && NameOf(h).Contains("2026", StringComparison.Ordinal));
+            ctx.Expect(view is not null, $"controls.multi-date: no day {number}");
+            if (view is not null) await ctx.InvokeAsync(view, $"day {number}");
+        }
+        // layout.grid.fills: a text that takes its column's width is in the middle of it, as the days below are.
+        var (letter, wednesday) = (ctx.BoundsOfText("W"), ctx.BoundsOfText("18"));
+        ctx.Expect(letter is { } w && wednesday is { } d && Math.Abs((w.Left + w.Right) - (d.Left + d.Right)) / 2 < 1.5, $"layout.grid.fills: the weekday should be above its days ({letter}, {wednesday})");
+        ctx.ExpectText("Days 14");
+        await PressDayAsync(20);
+        await ctx.ExpectSoonAsync("Days 14 20", "controls.multi-date: a press should choose a day");
+        await PressDayAsync(14);
+        await ctx.ExpectSoonAsync("Days 20", "controls.multi-date: a press on a chosen day should take it back");
+        await ctx.CaptureAsync("inputs");
+    }
+
+    /// <summary>PathsDemoView: a NavigationPath, the focused view's values, a list's refresh and swipe actions, a NavigationView.</summary>
+    private static async Task CheckPathsAsync(HarnessContext ctx)
+    {
+        Button? Back() => ctx.Find<Button>(b => AutomationProperties.GetName(b) == "Back" && b.Visibility == Visibility.Visible);
+
+        // nav.path: what the app appends is pushed, Back takes it off, and an empty path is the root.
+        await ctx.InvokeButtonAsync("Push two");
+        await ctx.ExpectSoonAsync("String word", "nav.path: the last value should be on top");
+        ctx.ExpectText("Depth 2");
+        if (Back() is { } back) await ctx.InvokeAsync(back, "back button");
+        await ctx.ExpectSoonAsync("Number 1", "nav.path: Back should show the value before");
+        ctx.ExpectText("Depth 1");
+        await ctx.InvokeButtonAsync("To the root");
+        await ctx.ExpectSoonAsync("Depth 0", "nav.path: an empty path");
+        await ctx.InvokeButtonAsync("Number seven");
+        await ctx.ExpectSoonAsync("Number 7", "nav.path: a link should push its value");
+        ctx.ExpectText("Depth 1");
+
+        // stateflow.focused-value: the value of the field with the focus, which a button can change.
+        async Task GoToAsync(string field)
+        {
+            ctx.Find<TextBox>(t => t.PlaceholderText == field)?.Focus(FocusState.Programmatic);
+            await Task.Delay(200);
+        }
+        await GoToAsync("Upper");
+        await ctx.ExpectSoonAsync("At Upper, count 0", "stateflow.focused-value: in the upper field");
+        await ctx.InvokeButtonAsync("Count here");
+        await ctx.ExpectSoonAsync("Upper 1", "stateflow.focused-binding: the upper count should change");
+        await GoToAsync("Lower");
+        await ctx.ExpectSoonAsync("At Lower, count 0", "stateflow.focused-value: in the lower field");
+        ctx.ExpectText("Lower 0");
+
+        // containers.refreshable: what a pull and F5 start.
+        ctx.ExpectText("Refreshed 0, names Ada Ben Cleo");
+        ctx.Find<RefreshContainer>(_ => true)?.RequestRefresh();
+        await ctx.ExpectSoonAsync("Refreshed 1, names Ada Ben Cleo", "containers.refreshable: the app's action should run once");
+
+        // containers.swipe-actions: with a mouse they are in the row's menu.
+        FrameworkElementAutomationPeer.CreatePeerForElement(ctx.TextBlockWith("Ben")).ShowContextMenu(); // as a right click on it does
+        await Task.Delay(400);
+        await ctx.InvokePopupButtonAsync("Remove");
+        await ctx.ExpectSoonAsync("Refreshed 1, names Ada Cleo", "containers.swipe-actions: the action should remove its row");
+
+        // nav.view: the first view beside the second, where its links open.
+        var (side, detail) = (ctx.BoundsOfText("Open tea"), ctx.BoundsOfText("Choose a drink"));
+        ctx.Expect(side is not null && detail is not null && side.Value.Right < detail.Value.Left, $"nav.view: two columns ({side}, {detail})");
+        await ctx.SelectNavigationItemAsync("Open tea");
+        await ctx.ExpectSoonAsync("About tea", "nav.view: a link should open in the second column");
+        ctx.Expect(!ctx.HasText("Choose a drink") && ctx.HasText("Open tea"), "nav.view: in place of what was there, and the first stays");
+        await ctx.CaptureAsync("paths");
+    }
+
+    /// <summary>SettingsDemoApp: the Settings scene, @AppStorage in two windows, SidebarCommands.</summary>
+    private static async Task CheckSettingsAsync(HarnessContext ctx)
+    {
+        // scenes.settings: they open, and what is chosen there is stored and shows in the first window too.
+        await ctx.InvokeButtonAsync("Open the settings");
+        await Task.Delay(700);
+        var failures = new List<string>();
+        var opened = TepWinUIApplication.OpenWindows.FirstOrDefault(w => !ReferenceEquals(w, ctx.Window));
+        var page = opened is null ? ctx : new HarnessContext(opened.RootHost, failures, window: opened);
+        async Task ChooseAsync(string units)
+        {
+            if (opened is null) await ctx.InvokePopupButtonAsync($"Use {units}");
+            else await page.InvokeButtonAsync($"Use {units}");
+            await ctx.ExpectSoonAsync($"Units {units}, stored {units}", "stateflow.app-storage: the value should be stored and show in both");
+            ctx.Expect(opened is null ? ctx.PopupHasText($"Settings say {units}") : page.HasText($"Settings say {units}"), $"scenes.settings: the settings should say {units}");
+        }
+        await ChooseAsync("metric");
+        await ChooseAsync("imperial");
+        await ChooseAsync("metric");
+        foreach (var failure in failures) ctx.Expect(false, failure);
+        opened?.Close();
+        ctx.OpenDialog()?.Hide();
+        await Task.Delay(500);
+
+        // commands.sidebar: SidebarCommands hides the sidebar and shows it again.
+        var bar = ctx.Find<MenuBar>(_ => true);
+        var item = bar?.Items.SelectMany(m => m.Items).OfType<MenuFlyoutItem>().FirstOrDefault(i => i.Text.Contains("Sidebar", StringComparison.Ordinal));
+        ctx.Expect(item is not null, "commands.sidebar: no menu item for the sidebar");
+        if (item is null) return;
+        bool IsSideShown() => ctx.BoundsOfText("Side row") is { Width: > 0 } place && place.Right > 0 && ctx.TextBlockWith("Side row") is { } side && IsShown(side);
+        ctx.Expect(IsSideShown(), "commands.sidebar: the sidebar should show at first");
+        await ctx.InvokeAsync(item, "sidebar item");
+        await Task.Delay(700);
+        ctx.Expect(!IsSideShown(), "commands.sidebar: it should be hidden");
+        await ctx.InvokeAsync(item, "sidebar item");
+        await Task.Delay(700);
+        ctx.Expect(IsSideShown(), "commands.sidebar: it should show again");
+        await ctx.CaptureAsync("settings");
     }
 
     /// <summary>

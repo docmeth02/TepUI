@@ -1,0 +1,179 @@
+import Foundation
+import TepCore
+import TepWinUI
+
+// Pages whose texts say what came of an input, for the checks "inputs", "paths" and "settings".
+
+private struct DemoTopicKey: FocusedValueKey { typealias Value = String }
+private struct DemoCountKey: FocusedValueKey { typealias Value = Binding<Int> }
+
+extension FocusedValues {
+    fileprivate var demoTopic: String? {
+        get { self[DemoTopicKey.self] }
+        set { self[DemoTopicKey.self] = newValue }
+    }
+    fileprivate var demoCount: Binding<Int>? {
+        get { self[DemoCountKey.self] }
+        set { self[DemoCountKey.self] = newValue }
+    }
+}
+
+private func demoDate(_ day: Int, _ hour: Int = 0, _ minute: Int = 0) -> Date {
+    Calendar.current.date(from: DateComponents(year: 2026, month: 3, day: day, hour: hour, minute: minute))!
+}
+
+private struct InputsDemoView: View {
+    @State private var secret = ""
+    @State private var sent = "nothing"
+    @State private var date = demoDate(14, 9, 30)
+    @State private var free = demoDate(14, 9, 30)
+    @State private var color = Color(red: 1, green: 0, blue: 0)
+    @State private var days: Set<DateComponents> = [DateComponents(year: 2026, month: 3, day: 14)]
+
+    private func text(_ date: Date) -> String {
+        let c = Calendar.current.dateComponents([.month, .day, .hour, .minute], from: date)
+        return "\(c.month!)/\(c.day!) \(c.hour!):\(c.minute!)"
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(verbatim: "Secret \(secret), sent \(sent)")
+                SecureField("Password", text: $secret).onSubmit { sent = secret }
+                Text(verbatim: "Meeting \(text(date)), any \(text(free))")
+                DatePicker("Meeting", selection: $date, in: demoDate(5, 8)...demoDate(25, 18))
+                DatePicker("Any day", selection: $free, displayedComponents: .date)
+                DatePicker("Any time", selection: $free, displayedComponents: .hourAndMinute)
+                Button("Next day") { date += 86_400 }
+                Text(verbatim: "Color \(color.value == Color(red: 0, green: 0, blue: 1).value ? "blue" : color.value == Color(red: 1, green: 0, blue: 0).value ? "red" : "other")")
+                ColorPicker("Ink", selection: $color, supportsOpacity: false)
+                Button("Red again") { color = Color(red: 1, green: 0, blue: 0) }
+                Text(verbatim: "Days \(days.compactMap(\.day).sorted().map(String.init).joined(separator: " "))")
+                MultiDatePicker("Days off", selection: $days).frame(width: 320)
+            }
+            .padding(16)
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_inputs_session")
+public func tepui_demo_create_winui_inputs_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { InputsDemoView() } } ?? 0
+}
+
+private struct FocusedPartDemoView: View {
+    let topic: String
+    @State private var count = 0
+    @State private var text = ""
+
+    var body: some View {
+        HStack {
+            TextField(topic, text: $text)
+            Text(verbatim: "\(topic) \(count)")
+        }
+        .focusedValue(\.demoTopic, topic)
+        .focusedValue(\.demoCount, $count)
+    }
+}
+
+private struct FocusedReaderDemoView: View {
+    @FocusedValue(\.demoTopic) private var topic
+    @FocusedBinding(\.demoCount) private var count
+
+    var body: some View {
+        HStack {
+            Text(verbatim: "At \(topic ?? "nothing"), count \(count ?? -1)")
+            Button("Count here") { count? += 1 }.focusable(false)
+        }
+    }
+}
+
+private struct PathsDemoView: View {
+    @State private var path = NavigationPath()
+    @State private var names = ["Ada", "Ben", "Cleo"]
+    @State private var refreshed = 0
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 16) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(verbatim: "Depth \(path.count)")
+                Button("Push two") { path.append(1); path.append("word") }
+                Button("To the root") { path = NavigationPath() }
+                NavigationStack(path: $path) {
+                    NavigationLink("Number seven", value: 7)
+                        .navigationDestination(for: Int.self) { Text(verbatim: "Number \($0)") }
+                        .navigationDestination(for: String.self) { Text(verbatim: "String \($0)") }
+                }
+                .frame(height: 160)
+                FocusedReaderDemoView()
+                FocusedPartDemoView(topic: "Upper")
+                FocusedPartDemoView(topic: "Lower")
+            }
+            .frame(width: 300)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(verbatim: "Refreshed \(refreshed), names \(names.joined(separator: " "))")
+                List {
+                    ForEach(names, id: \.self) { name in
+                        Text(name).swipeActions {
+                            Button("Remove", role: .destructive) { names.removeAll { $0 == name } }
+                        }
+                    }
+                }
+                .refreshable { refreshed += 1 }
+                .frame(height: 200)
+                NavigationView {
+                    List { NavigationLink("Open tea") { Text("About tea") } }
+                    Text("Choose a drink")
+                }
+                .frame(height: 240)
+            }
+        }
+        .padding(16)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_paths_session")
+public func tepui_demo_create_winui_paths_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { PathsDemoView() } } ?? 0
+}
+
+/// Its settings are open for as long as the person likes, and both windows show the same stored value.
+private struct SettingsDemoApp: App {
+    private struct Page: View {
+        @AppStorage("tepui.demo.units") private var units = "metric"
+        @Environment(\.openSettings) private var openSettings
+
+        var body: some View {
+            NavigationSplitView {
+                List { Text("Side row") }
+            } detail: {
+                VStack {
+                    Text(verbatim: "Units \(units), stored \(UserDefaults.standard.string(forKey: "tepui.demo.units") ?? "nothing")")
+                    Button("Open the settings") { openSettings() }
+                }
+            }
+        }
+    }
+
+    private struct SettingsPage: View {
+        @AppStorage("tepui.demo.units") private var units = "metric"
+        var body: some View {
+            VStack {
+                Text(verbatim: "Settings say \(units)")
+                Button("Use imperial") { units = "imperial" }
+                Button("Use metric") { units = "metric" }
+            }
+            .padding(24)
+        }
+    }
+
+    var body: some Scene {
+        WindowGroup("Units") { Page() }.commands { SidebarCommands() }
+        Settings { SettingsPage() }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_settings_session")
+public func tepui_demo_create_winui_settings_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createAppSession(SettingsDemoApp()) } ?? 0
+}
