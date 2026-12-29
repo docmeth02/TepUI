@@ -954,6 +954,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
     public static func freedesktopIconName(for systemName: String) -> String {
         let raw = SemanticSymbol.lookup(systemName).freedesktopIconName
         #if os(Linux) && canImport(CGTK4Adwaita)
+        // An application can bring an icon of its own, named after the symbol.
+        if tepui_icon_theme_has_icon("\(systemName)-symbolic") != 0 {
+            return "\(systemName)-symbolic"
+        }
         if tepui_icon_theme_has_icon(raw) != 0 {
             return raw
         }
@@ -5229,7 +5233,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 return expandsVertically(first, depth: depth + 1)
             }
             return false
-        case .zStack, .group, .vStack, .hStack:
+        case .zStack, .group, .button, .navigationLink, .vStack, .hStack:
             if desc.kind == .zStack && desc.properties.gestureKind == "geometry" {
                 return false
             }
@@ -8231,7 +8235,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
             if finiteW > 0 || finiteH > 0 {
                 tepui_widget_set_size_request(ptr, finiteW, finiteH)
             }
-            if descriptor.kind == .group, props.gestureKind == nil, props.windowTabs == nil {
+            // A menu or popover only adds something to a view, in a box like that of a group.
+            if descriptor.kind == .contextMenu || descriptor.kind == .popover || descriptor.kind == .group && props.gestureKind == nil && props.windowTabs == nil {
                 let width = frame.width.map { $0.isFinite ? Int32($0.rounded()) : 0 } ?? 0
                 let height = frame.height.map { $0.isFinite ? Int32($0.rounded()) : 0 } ?? 0
                 tepui_fixed_frame_set(ptr, max(width, 0), max(height, 0))

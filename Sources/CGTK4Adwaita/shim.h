@@ -888,6 +888,11 @@ static inline GtkAlign tepui_align_from_code(int code) {
 
 static inline void tepui_widget_set_align(GtkWidget *w, int halign, int valign) {
     if (!w) return;
+    // A wheel would be drawn as large as its room.
+    if (GTK_IS_SPINNER(w)) {
+        if (halign == 0) halign = 2;
+        if (valign == 0) valign = 2;
+    }
     // It is as wide as it can be, to tell how much that is, and the view in it is aligned.
     if (halign >= 0 && strcmp(G_OBJECT_TYPE_NAME(w), "TepuiProposal") == 0) {
         gtk_widget_set_halign(w, GTK_ALIGN_FILL);
@@ -4710,6 +4715,20 @@ static inline void tepui_on_context_menu_pressed(
     tepui_context_menu_open(gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(gesture)), x, y);
 }
 
+// Text that can be selected has a menu of its own, which is only of use for what is selected in it. Else that of the view
+// around it opens. This comes before the text gets the press.
+static inline void tepui_on_text_menu_pressed(GtkGestureClick *gesture, int n_press, double x, double y, gpointer user_data) {
+    (void)n_press; (void)user_data;
+    GtkWidget *owner = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(gesture));
+    GtkWidget *text = gtk_widget_pick(owner, x, y, GTK_PICK_DEFAULT);
+    if (!text || !GTK_IS_LABEL(text) || !gtk_label_get_selectable(GTK_LABEL(text)) || gtk_label_get_selection_bounds(GTK_LABEL(text), NULL, NULL)) return;
+    GtkWidget *nearest = text;
+    while (nearest && !g_object_get_data(G_OBJECT(nearest), "tepui-ctx-menu-gesture")) nearest = gtk_widget_get_parent(nearest);
+    if (nearest != owner) return;
+    gtk_gesture_set_state(GTK_GESTURE(gesture), GTK_EVENT_SEQUENCE_CLAIMED);
+    tepui_context_menu_open(owner, x, y);
+}
+
 static inline GtkWidget *tepui_find_context_menu(GtkWidget *w) {
     if (g_object_get_data(G_OBJECT(w), "tepui-ctx-menu-gesture")) return w;
     GtkWidget *found = NULL;
@@ -4756,6 +4775,12 @@ static inline void tepui_attach_context_menu_gesture(GtkWidget *parent, GtkWidge
     );
     gtk_widget_add_controller(parent, GTK_EVENT_CONTROLLER(gesture));
     g_object_set_data(G_OBJECT(parent), "tepui-ctx-menu-gesture", gesture);
+    GtkGesture *above = gtk_gesture_click_new();
+    gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(above), GDK_BUTTON_SECONDARY);
+    gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(above), GTK_PHASE_CAPTURE);
+    g_signal_connect(above, "pressed", G_CALLBACK(tepui_on_text_menu_pressed), NULL);
+    gtk_widget_add_controller(parent, GTK_EVENT_CONTROLLER(above));
+    g_object_set_data(G_OBJECT(parent), "tepui-ctx-menu-above", above);
     if (!g_object_get_data(G_OBJECT(parent), "tepui-menu-root")) {
         g_object_set_data(G_OBJECT(parent), "tepui-menu-root", GINT_TO_POINTER(1));
         g_signal_connect(parent, "notify::root", G_CALLBACK(tepui_context_menu_on_root), NULL);
@@ -4771,6 +4796,11 @@ static inline void tepui_detach_context_menu_gesture(GtkWidget *parent) {
     if (existing) {
         gtk_widget_remove_controller(parent, existing);
         g_object_set_data(G_OBJECT(parent), "tepui-ctx-menu-gesture", NULL);
+    }
+    GtkEventController *above = (GtkEventController *)g_object_get_data(G_OBJECT(parent), "tepui-ctx-menu-above");
+    if (above) {
+        gtk_widget_remove_controller(parent, above);
+        g_object_set_data(G_OBJECT(parent), "tepui-ctx-menu-above", NULL);
     }
 }
 
@@ -9333,7 +9363,16 @@ static inline void tepui_swipe_actions_configure(
 
 // 7. TextEditor -> Framed GtkScrolledWindow + word-wrapping padded GtkTextView
 static inline void tepui_text_editor_set_frame(GtkWidget *w, int has_frame) {
-    if (w && GTK_IS_SCROLLED_WINDOW(w)) gtk_scrolled_window_set_has_frame(GTK_SCROLLED_WINDOW(w), has_frame != 0);
+    if (!w || !GTK_IS_SCROLLED_WINDOW(w)) return;
+    gtk_scrolled_window_set_has_frame(GTK_SCROLLED_WINDOW(w), has_frame != 0);
+    // Without a frame the text begins where it does on the Mac, and the view around decides how high it is.
+    GtkWidget *view = g_object_get_data(G_OBJECT(w), "tepui-text-view");
+    if (!view) return;
+    gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(w), has_frame ? 96 : -1);
+    gtk_text_view_set_top_margin(GTK_TEXT_VIEW(view), has_frame ? 8 : 0);
+    gtk_text_view_set_bottom_margin(GTK_TEXT_VIEW(view), has_frame ? 8 : 0);
+    gtk_text_view_set_left_margin(GTK_TEXT_VIEW(view), has_frame ? 10 : 5);
+    gtk_text_view_set_right_margin(GTK_TEXT_VIEW(view), has_frame ? 10 : 5);
 }
 
 static inline GtkWidget *tepui_text_editor_new(void) {
