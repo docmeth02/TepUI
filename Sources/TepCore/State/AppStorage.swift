@@ -214,7 +214,7 @@ public enum TepDefaultsPersistence {
 /// (usable on Linux, Windows, macOS, and Android without Foundation `UserDefaults` quirks).
 @MainActor
 public final class FilePreferencesStore: PreferencesStore {
-    private struct Snapshot: Codable {
+    fileprivate struct Snapshot: Codable, Sendable {
         var bools: [String: Bool] = [:]
         var ints: [String: Int] = [:]
         var doubles: [String: Double] = [:]
@@ -223,9 +223,15 @@ public final class FilePreferencesStore: PreferencesStore {
 
     public let fileURL: URL
     private var snapshot: Snapshot
+    private let file: File
+    private static var files: [() -> File?] = []
 
     public init(fileURL: URL) {
+        Self.saveAll() // This can be the file of another store.
         self.fileURL = fileURL
+        let file = File(url: fileURL)
+        self.file = file
+        Self.files = Self.files.filter { $0() != nil } + [{ [weak file] in file }]
         if let data = try? Data(contentsOf: fileURL),
            let decoded = try? JSONDecoder().decode(Snapshot.self, from: data) {
             self.snapshot = decoded
@@ -240,23 +246,27 @@ public final class FilePreferencesStore: PreferencesStore {
     public func string(forKey key: String) -> String? { snapshot.strings[key] }
 
     public func set(_ value: Bool, forKey key: String) {
+        guard snapshot.bools[key] != value else { return }
         snapshot.bools[key] = value
-        persist()
+        file.saveSoon(snapshot)
     }
 
     public func set(_ value: Int, forKey key: String) {
+        guard snapshot.ints[key] != value else { return }
         snapshot.ints[key] = value
-        persist()
+        file.saveSoon(snapshot)
     }
 
     public func set(_ value: Double, forKey key: String) {
+        guard snapshot.doubles[key] != value else { return }
         snapshot.doubles[key] = value
-        persist()
+        file.saveSoon(snapshot)
     }
 
     public func set(_ value: String, forKey key: String) {
+        guard snapshot.strings[key] != value else { return }
         snapshot.strings[key] = value
-        persist()
+        file.saveSoon(snapshot)
     }
 
     public func removeValue(forKey key: String) {
@@ -264,14 +274,46 @@ public final class FilePreferencesStore: PreferencesStore {
         snapshot.ints.removeValue(forKey: key)
         snapshot.doubles.removeValue(forKey: key)
         snapshot.strings.removeValue(forKey: key)
-        persist()
+        file.saveSoon(snapshot)
     }
 
-    private func persist() {
-        let dir = fileURL.deletingLastPathComponent()
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        if let data = try? JSONEncoder().encode(snapshot) {
-            try? data.write(to: fileURL, options: .atomic)
+    /// Writes what isn't in the files yet, as when a window closes.
+    static func saveAll() {
+        for file in files { file()?.save() }
+    }
+
+    /// Writes changes together a moment after the first one, not on the main thread: a value can change at every key or frame.
+    private final class File: @unchecked Sendable {
+        private let url: URL
+        private let lock = NSLock()
+        /// Held while the file is written, which `lock` isn't, so that the main thread doesn't wait for it.
+        private let writing = NSLock()
+        private var next: Snapshot?
+
+        init(url: URL) { self.url = url }
+
+        func saveSoon(_ snapshot: Snapshot) {
+            let isWaiting = lock.withLock {
+                defer { next = snapshot }
+                return next != nil
+            }
+            if isWaiting { return }
+            Task.detached {
+                try? await Task.sleep(for: .milliseconds(500))
+                self.save()
+            }
+        }
+
+        func save() {
+            writing.withLock {
+                let snapshot = lock.withLock {
+                    defer { next = nil }
+                    return next
+                }
+                guard let snapshot, let data = try? JSONEncoder().encode(snapshot) else { return }
+                try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? data.write(to: url, options: .atomic)
+            }
         }
     }
 }

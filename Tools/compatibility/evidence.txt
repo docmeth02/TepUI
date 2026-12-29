@@ -690,7 +690,7 @@ gap winui a text drawn in a canvas ignores .baselineOffset
 shared works A symbol is found by its tag, and drawn where the app puts it
 gtk works test: A canvas draws views as symbols, at the sizes and places of Apple's
 android works device: a canvas draws a view
-gap winui the symbols of a canvas are nil (strata-q94)
+winui works viewpictures: "All as it should be before the window"
 winui works canvaslayers: canvas.layers: '{id}' should be
 winui works drawing: peak.Figures[0].IsClosed
 winui works canvas: drawing.canvas-layers
@@ -746,7 +746,7 @@ gtk works test: Views in a scroll view know how much
 shared works BlendMode modifier and ImageRenderer
 gtk works test: ImageRenderer draws the view
 android works device: ImageRenderer draws a view at its size and scale
-gap winui the image is nil (strata-q94)
+winui works viewpictures: "All as it should be in a click"
 [.font / Font]
 shared works Text styles on a container reach its children
 gtk shown test: GTK4StyleRenderer emits scoped CSS

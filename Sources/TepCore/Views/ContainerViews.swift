@@ -597,8 +597,8 @@ final class _ListSelection {
     private let canSelect: (AnyHashable) -> Bool
     private var selectValue: @MainActor (AnyHashable) -> Bool = { _ in false }
     private var holds: (AnyHashable) -> Bool = { _ in false }
-    /// The views that asked, and what they were told.
-    private var askers: [UInt64: (node: () -> ViewNode?, answers: [AnyHashable: Bool])] = [:]
+    /// The views that asked, what they were told, and for which values that is another answer by now.
+    private var askers: [UInt64: (node: () -> ViewNode?, answers: [AnyHashable: Bool], changed: Set<AnyHashable>)] = [:]
 
     init<Value: Hashable>(of type: Value.Type) { canSelect = { $0.base is Value } }
 
@@ -608,9 +608,21 @@ final class _ListSelection {
     func isSelected(_ value: AnyHashable) -> Bool {
         let answer = holds(value)
         if let node = Reconciler.bindingReader {
-            askers[node.nodeID, default: ({ [weak node] in node }, [:])].answers[value] = answer
+            askers[node.nodeID, default: ({ [weak node] in node }, [:], [])].answers[value] = answer
         }
         return answer
+    }
+
+    /// The rows of a `ForEach` that have been selected, or aren't any more, since it asked this last.
+    func changedRows(in node: ViewNode) -> Set<AnyHashable> {
+        defer { askers[node.nodeID]?.changed = [] }
+        return askers[node.nodeID]?.changed ?? []
+    }
+
+    /// Before a `ForEach` asks again for rows that it makes anew: all of them, or those in the place of some.
+    func forget(_ rows: [AnyHashable]?, in node: ViewNode) {
+        guard let rows else { return askers[node.nodeID] = nil }
+        for row in rows { askers[node.nodeID]?.answers[row] = nil }
     }
 
     /// Before the rows are evaluated with the list.
@@ -622,10 +634,14 @@ final class _ListSelection {
                 askers[id] = nil
                 continue
             }
-            if asker.answers.contains(where: { isSelected($0.key) != $0.value }) {
-                askers[id] = nil // it asks again
-                node.markDirty()
+            let changed = asker.answers.filter { isSelected($0.key) != $0.value }
+            guard !changed.isEmpty else { continue }
+            for (value, answer) in changed {
+                askers[id]?.answers[value] = !answer
+                askers[id]?.changed.insert(value)
             }
+            node.keptRows?.isSelectionNew = true
+            node.markDirty()
         }
     }
 
@@ -936,6 +952,22 @@ extension Reconciler {
     /// Gives `node` a group with the frame, and what is drawn around it, with `stack` in it.
     fileprivate func boxesFrame(of stack: some View, on node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext) -> Bool {
         guard backend.boxesFramedStacks, modifiers.frame != nil else { return false }
+        boxFrame(of: stack, on: node, environment: environment, modifiers: modifiers)
+        return true
+    }
+
+    /// The same for a control in a frame that would make it larger than it is.
+    @inline(never)
+    func boxesFrame(ofControl view: any _BuiltinView, on node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext) -> Bool {
+        guard backend.boxesFramedControls, let frame = modifiers.frame, let control = view as? any _ControlView else { return false }
+        let mayGrow = frame.height != nil || frame.minHeight != nil || frame.maxHeight != nil
+            || (type(of: control).hugsLabel && (frame.width != nil || frame.minWidth != nil || frame.maxWidth != nil))
+        guard mayGrow else { return false }
+        boxFrame(of: control, on: node, environment: environment, modifiers: modifiers)
+        return true
+    }
+
+    private func boxFrame(of view: some View, on node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext) {
         let (box, rest) = modifiers.splitForBox()
         var props = WidgetProperties()
         box.applying(to: &props, environment: environment)
@@ -944,8 +976,7 @@ extension Reconciler {
         _ = upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .group, properties: props))
         let identity = node.identity.appending(.slot(0))
         let child = reconcile(
-            view: stack, existing: node.childrenByIdentity[identity], identity: identity, environment: environment, modifiers: rest, parent: node)
+            view: view, existing: node.childrenByIdentity[identity], identity: identity, environment: environment, modifiers: rest, parent: node)
         attachChildren([child], to: node)
-        return true
     }
 }

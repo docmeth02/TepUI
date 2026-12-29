@@ -156,6 +156,7 @@ public final class MockBackend: DesktopBackend {
     public var fillsWhenOpened = false
     public var showsProgressTitles = true
     public var boxesFramedStacks = false
+    public var boxesFramedControls = false
 
     private var accessibilityHandlers: [WidgetHandle: @MainActor (Int, Bool) -> Void] = [:]
 

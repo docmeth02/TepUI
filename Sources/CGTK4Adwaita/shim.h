@@ -4209,8 +4209,26 @@ static void tepui_adw_dialog_on_parent_map(GtkWidget *parent, gpointer data) {
     gtk_widget_add_tick_callback(parent, tepui_adw_dialog_present_waiting, g_new0(int, 1), g_free);
 }
 
+static gboolean tepui_adw_dialog_take_focus(GtkWidget *dialog, GdkFrameClock *clock, gpointer data) {
+    (void)clock;
+    (void)data;
+    GtkRoot *root = gtk_widget_get_root(dialog);
+    GtkWidget *focus = root ? gtk_root_get_focus(root) : NULL;
+    GtkWidget *child = adw_dialog_get_child(ADW_DIALOG(dialog));
+    // Not with grab_focus, which such a widget passes on to what is in it.
+    if (root && child && !(focus && gtk_widget_is_ancestor(focus, dialog))) gtk_root_set_focus(root, child);
+    return G_SOURCE_REMOVE;
+}
+
+/// Escape and other keys go to a sheet only while the focus is in it. With texts alone it has nothing that takes it.
+static void tepui_adw_dialog_on_map(GtkWidget *dialog, gpointer data) {
+    (void)data;
+    gtk_widget_add_tick_callback(dialog, tepui_adw_dialog_take_focus, NULL, NULL);
+}
+
 static inline void tepui_adw_dialog_present(GtkWidget *dialog, GtkWidget *parent) {
     if (!dialog) return;
+    if (!ADW_IS_ALERT_DIALOG(dialog)) g_signal_connect(dialog, "map", G_CALLBACK(tepui_adw_dialog_on_map), NULL);
     if (parent && !gtk_widget_get_root(parent)) {
         // What is presented from the start waits for its window.
         g_object_set_data_full(G_OBJECT(parent), "tepui-waiting-dialog", g_object_ref_sink(dialog), g_object_unref);
@@ -8699,6 +8717,13 @@ typedef struct {
     void *ctx;
 } tepui_tab_select_closure;
 
+/// GTK tells of a tab more than once, and of the one that is shown already when the focus comes to the tabs.
+static inline void tepui_tell_tab(GObject *tabs, tepui_tab_select_closure *c, int index) {
+    if (index < 0 || index == GPOINTER_TO_INT(g_object_get_data(tabs, "tepui-shown-tab"))) return;
+    g_object_set_data(tabs, "tepui-shown-tab", GINT_TO_POINTER(index));
+    c->fn(c->ctx, index);
+}
+
 static inline void tepui_on_view_stack_visible_changed(GObject *obj, GParamSpec *pspec, gpointer user_data) {
     (void)pspec;
     tepui_tab_select_closure *c = (tepui_tab_select_closure *)user_data;
@@ -8706,18 +8731,14 @@ static inline void tepui_on_view_stack_visible_changed(GObject *obj, GParamSpec 
     if (GPOINTER_TO_INT(g_object_get_data(obj, "tepui-syncing-tabs")) != 0) return;
     const char *name = adw_view_stack_get_visible_child_name(ADW_VIEW_STACK(obj));
     if (!name || strncmp(name, "tab-", 4) != 0) return;
-    int idx = atoi(name + 4);
-    c->fn(c->ctx, idx);
+    tepui_tell_tab(obj, c, atoi(name + 4));
 }
 
 static inline void tepui_on_sidebar_tab_row_selected(GtkListBox *box, GtkListBoxRow *row, gpointer user_data) {
     tepui_tab_select_closure *c = (tepui_tab_select_closure *)user_data;
     if (!c || !c->fn || !row) return;
     if (GPOINTER_TO_INT(g_object_get_data(G_OBJECT(box), "tepui-syncing-tabs")) != 0) return;
-    int idx = gtk_list_box_row_get_index(row);
-    if (idx >= 0) {
-        c->fn(c->ctx, idx);
-    }
+    tepui_tell_tab(G_OBJECT(box), c, gtk_list_box_row_get_index(row));
 }
 
 static inline void tepui_tab_bar_configure_top(
@@ -8779,6 +8800,7 @@ static inline void tepui_tab_bar_configure_top(
     }
 
     g_object_set_data(G_OBJECT(stack), "tepui-syncing-tabs", GINT_TO_POINTER(1));
+    g_object_set_data(G_OBJECT(stack), "tepui-shown-tab", GINT_TO_POINTER(selected_index));
     // Clear existing placeholder pages from the backing AdwViewStack.
     GtkWidget *page_child = gtk_widget_get_first_child(GTK_WIDGET(stack));
     while (page_child) {
@@ -8862,6 +8884,7 @@ static inline void tepui_tab_bar_configure_sidebar(
     }
 
     g_object_set_data(G_OBJECT(list), "tepui-syncing-tabs", GINT_TO_POINTER(1));
+    g_object_set_data(G_OBJECT(list), "tepui-shown-tab", GINT_TO_POINTER(selected_index));
     // The titles of sections are children of the list too.
     GtkListBoxRow *row;
     while ((row = gtk_list_box_get_row_at_index(GTK_LIST_BOX(list), 0))) gtk_list_box_remove(GTK_LIST_BOX(list), GTK_WIDGET(row));

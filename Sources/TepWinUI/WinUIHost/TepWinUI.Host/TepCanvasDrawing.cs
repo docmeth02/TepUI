@@ -313,6 +313,7 @@ public sealed partial class TepWinUIRenderer
             else if (_canvasPictures.Count >= AllCanvasPictures) Forget(_canvasPictures.Values.MinBy(p => p.LastUse)!);
             _canvasPictures[(path, size)] = picture;
         }
+        else if (!picture.IsOpen) TepViewPictures.Expect(picture.Source); // a window waits for it too
         picture.LastUse = ++_canvasPictureUses;
         return picture;
     }

@@ -328,6 +328,38 @@ struct TepWinUIBridgeTests {
         #expect(backend.layout(text) == nil)
     }
 
+    @Test("tepui_winui_set_picture_drawer: the host draws a session of its own, and no task of the app runs meanwhile")
+    func picturesViaCAbi() throws {
+        nonisolated(unsafe) var asked: [String] = [], turns: [Int] = []
+        nonisolated(unsafe) var drawn: UInt64 = 0
+        let (run, draw) = (TepUIThread.runWaitingTasks, _ViewPictures.draw)
+        TepUIThread.runWaitingTasks = { turns.append(0) }
+        PictureAsking.draw = { id, width, height, scale in
+            drawn = id
+            let batch = tepui_winui_drain_batch(id)
+            asked.append("\(batch.map { String(cString: $0).contains("In a picture") } == true) \(width) \(height) \(scale)")
+            tepui_winui_string_free(batch)
+            if width == 30 { tepui_winui_answer_picture([1, 2, 3, 4, 5, 6, 7, 8], 1, 2) }
+        }
+        tepui_winui_set_picture_drawer { PictureAsking.draw?($0, $1, $2, $3) }
+        defer {
+            tepui_winui_set_picture_drawer(nil)
+            (TepUIThread.runWaitingTasks, _ViewPictures.draw, PictureAsking.draw) = (run, draw, nil)
+        }
+        let session = TepWinUISessionRegistry.shared.createSession { Text("window") }
+        defer { tepui_winui_destroy_session(session) }
+        let picture = try #require(_ViewPictures.draw?(AnyView(Text("In a picture")), ProposedViewSize(width: 30, height: nil), 2))
+        #expect(picture.width == 1 && picture.height == 2 && [UInt8](picture.rgba) == Array(1...8))
+        #expect(_ViewPictures.draw?(AnyView(Text("In a picture")), .unspecified, 1) == nil, "a picture that the host can't draw isn't the one before")
+        #expect(asked == ["true 30.0 -1.0 2.0", "true -1.0 -1.0 1.0"])
+        #expect(turns.isEmpty)
+        #expect(TepWinUISessionRegistry.shared.session(id: drawn) == nil, "it goes when it has been drawn")
+        tepui_winui_string_free(tepui_winui_drain_batch(session))
+        #expect(turns.count == 1)
+    }
+
+    private enum PictureAsking { nonisolated(unsafe) static var draw: ((UInt64, Double, Double, Double) -> Void)? }
+
     @Test("An editor's selection goes to the host and comes back, after the text")
     func textSelection() throws {
         final class Page { var text = AttributedString("a bold end"), selection = AttributedTextSelection() }

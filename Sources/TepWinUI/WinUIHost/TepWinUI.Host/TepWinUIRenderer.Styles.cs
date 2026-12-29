@@ -310,8 +310,12 @@ public sealed partial class TepWinUIRenderer
         }
     }
 
-    private static ImageSource ImageSourceFor(Uri uri) =>
-        uri.AbsoluteUri.EndsWith(".svg", StringComparison.OrdinalIgnoreCase) ? SvgSource(uri) : new BitmapImage(uri);
+    private static ImageSource ImageSourceFor(Uri uri)
+    {
+        ImageSource source = uri.AbsoluteUri.EndsWith(".svg", StringComparison.OrdinalIgnoreCase) ? SvgSource(uri) : new BitmapImage(uri);
+        TepViewPictures.Expect(source);
+        return source;
+    }
 
     /// <summary>An SVG file, its style sheet written onto its shapes (see <see cref="SvgStyles"/>).</summary>
     private static SvgImageSource SvgSource(Uri uri)

@@ -77,10 +77,14 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_drawing_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_real_presses_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_gestures_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_clipboard_images_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_view_pictures_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_stateflow_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -303,6 +307,8 @@ public static class Scenarios
         ["pinch"] = new Scenario("pinch", tepui_demo_create_winui_pinch_session, CheckPinchAsync),
         ["presses"] = new Scenario("presses", tepui_demo_create_winui_presses_session, CheckPressesAsync),
         ["drawing"] = new Scenario("drawing", tepui_demo_create_winui_drawing_session, CheckDrawingAsync),
+        ["viewpictures"] = new Scenario("viewpictures", tepui_demo_create_winui_view_pictures_session, CheckViewPicturesAsync),
+        ["realpresses"] = new Scenario("realpresses", tepui_demo_create_winui_real_presses_session, CheckRealPressesAsync),
         ["gestures"] = new Scenario("gestures", tepui_demo_create_winui_gestures_session, CheckGesturesAsync),
         ["clipboardimages"] = new Scenario("clipboardimages", tepui_demo_create_winui_clipboard_images_session, CheckClipboardImagesAsync),
         ["stateflow"] = new Scenario("stateflow", tepui_demo_create_winui_stateflow_session, CheckStateFlowAsync),
@@ -3441,6 +3447,212 @@ public static class Scenarios
             package.SetText(before);
             if (before == "") Clipboard.Clear(); else { Clipboard.SetContent(package); Clipboard.Flush(); }
         }
+    }
+
+    /// <summary>
+    /// TepViewPicturesDemoView: ImageRenderer draws before the window is open and in a click, and a canvas has its symbols.
+    /// What the windows tell the app while it waits for a picture comes after it.
+    /// </summary>
+    private static async Task CheckViewPicturesAsync(HarnessContext ctx)
+    {
+        IEnumerable<string> Texts() => ctx.All().OfType<TextBlock>().Select(t => t.Text);
+        void Wrong(string when)
+        {
+            foreach (var text in Texts().Where(t => t.StartsWith($"Wrong {when}"))) ctx.Expect(false, text);
+        }
+        Wrong("before the window");
+        ctx.Expect(ctx.TextBlockWith("All as it should be before the window") is not null, "The first pictures are missing");
+        // Its timer goes off while a picture is drawn.
+        var count = ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "Count")!;
+        var peer = new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(count);
+        var clicks = 0;
+        var timer = ctx.Root.DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(20);
+        timer.Tick += (_, _) =>
+        {
+            clicks++;
+            peer.Invoke();
+        };
+        timer.Start();
+        var clock = Stopwatch.StartNew();
+        await ctx.InvokeButtonAsync("Draw");
+        while (!Texts().Any(t => t.Contains("in a click")) && clock.ElapsedMilliseconds < 20_000) await Task.Delay(20);
+        timer.Stop();
+        Console.WriteLine($"viewpictures: drawn after {clock.ElapsedMilliseconds} ms, {clicks} clicks meanwhile");
+        await Task.Delay(300);
+        Wrong("in a click");
+        ctx.Expect(ctx.TextBlockWith("All as it should be in a click") is not null, "The pictures of the click are missing");
+        var said = Texts().FirstOrDefault(t => t.StartsWith("Counted")) ?? "";
+        ctx.Expect(clicks > 3, $"Only {clicks} clicks came while it was drawing");
+        ctx.Expect(said == $"Counted {clicks}, drawn then task", $"{clicks} clicks and a task should wait for the pictures: {said}");
+        clock.Restart();
+        await ctx.InvokeButtonAsync("Draw later");
+        while (!Texts().Any(t => t.Contains("in a task")) && clock.ElapsedMilliseconds < 20_000) await Task.Delay(20);
+        Wrong("in a task");
+        ctx.Expect(ctx.TextBlockWith("All as it should be in a task") is not null, "The pictures of the task are missing");
+        // From a real press XAML is still handling the mouse or the key while it has to draw.
+        using var mouse = ctx.TakeMouse();
+        if (mouse is null) { ctx.Expect(false, "viewpictures: the harness window is not in the foreground, so nothing was pressed"); return; }
+        string Pressed() => Texts().First(t => t.StartsWith("Pressed: ", StringComparison.Ordinal))["Pressed: ".Length..];
+        async Task DrawsAsync(string what, Func<Task> press)
+        {
+            var before = Pressed();
+            clock.Restart();
+            await press();
+            while (Pressed() == before && clock.ElapsedMilliseconds < 5_000) await Task.Delay(20);
+            var news = Pressed()[before.Length..].TrimStart(',', ' ');
+            Console.WriteLine($"viewpictures: {what}: {news} after {clock.ElapsedMilliseconds} ms");
+            ctx.Expect(news == "drawn", $"viewpictures: a picture for {what} should be 'drawn', not '{news}'");
+        }
+        async Task ClickAsync(string text)
+        {
+            var target = ctx.AllIncludingPopups().OfType<TextBlock>().LastOrDefault(t => t.Text == text && t.ActualWidth > 0);
+            if (target is null) { ctx.Expect(false, $"viewpictures: '{text}' isn't there"); return; }
+            await mouse.MoveAsync(target.TransformToVisual(ctx.Root).TransformPoint(new(target.ActualWidth / 2, target.ActualHeight / 2)));
+            await mouse.LeftAsync(down: true);
+            await mouse.LeftAsync(down: false);
+            await Task.Delay(400);
+        }
+        await DrawsAsync("a click", () => ClickAsync("Press"));
+        await DrawsAsync("the space bar", () => ctx.PressKeyAsync(Windows.System.VirtualKey.Space));
+        await DrawsAsync("Return", () => ctx.PressKeyAsync(Windows.System.VirtualKey.Enter));
+        await DrawsAsync("a shortcut", () => ctx.PressKeyAsync(Windows.System.VirtualKey.D, withControl: true, withShift: true));
+        await DrawsAsync("a tap", () => ClickAsync("Tap"));
+        await DrawsAsync("a key", async () =>
+        {
+            await ClickAsync("Keys");
+            await ctx.PressKeyAsync(Windows.System.VirtualKey.K);
+        });
+        // The mouse goes on moving meanwhile.
+        using (var stop = new CancellationTokenSource())
+        {
+            var target = ctx.All().OfType<TextBlock>().First(t => t.Text == "Shortcut");
+            var middle = target.TransformToVisual(ctx.Root).TransformPoint(new(target.ActualWidth / 2, target.ActualHeight / 2));
+            await mouse.MoveAsync(middle);
+            var moves = mouse.ShakeAsync(stop.Token);
+            await DrawsAsync("a shortcut while the mouse moves", () => ctx.PressKeyAsync(Windows.System.VirtualKey.D, withControl: true, withShift: true));
+            stop.Cancel();
+            await moves;
+        }
+        await DrawsAsync("a menu", async () =>
+        {
+            await ClickAsync("Menu");
+            await ClickAsync("In the menu");
+        });
+        await DrawsAsync("a switch", async () =>
+        {
+            var target = ctx.Find<ToggleSwitch>(_ => true)!;
+            await mouse.MoveAsync(target.TransformToVisual(ctx.Root).TransformPoint(new(target.ActualWidth / 2, target.ActualHeight / 2)));
+            await mouse.LeftAsync(down: true);
+            await mouse.LeftAsync(down: false);
+        });
+    }
+
+    /// <summary>
+    /// TepRealPressesDemoView, with the real mouse and keyboard: other checks have UI Automation press, which passes by the pointer,
+    /// the focus and what lies over a control. Each click writes one value, and once.
+    /// </summary>
+    private static async Task CheckRealPressesAsync(HarnessContext ctx)
+    {
+        using var mouse = ctx.TakeMouse();
+        if (mouse is null) { ctx.Expect(false, "realpresses: the harness window is not in the foreground, so the mouse was not used"); return; }
+
+        string Written() => ctx.All().OfType<TextBlock>().First(t => t.Text.StartsWith("Written: ", StringComparison.Ordinal)).Text["Written: ".Length..];
+        FrameworkElement? Shown(string text) => ctx.AllIncludingPopups().OfType<TextBlock>().LastOrDefault(t => t.Text == text && t.ActualWidth > 0);
+        async Task ClickAsync(FrameworkElement? target, string what)
+        {
+            if (target is null) { ctx.Expect(false, $"realpresses: {what} isn't there"); return; }
+            await mouse.MoveAsync(target.TransformToVisual(ctx.Root).TransformPoint(new(target.ActualWidth / 2, target.ActualHeight / 2)));
+            await mouse.LeftAsync(down: true);
+            await mouse.LeftAsync(down: false);
+            await Task.Delay(400);
+        }
+        async Task ExpectAsync(string what, string wrote, Func<Task> act)
+        {
+            var before = Written();
+            await act();
+            var news = Written()[before.Length..].TrimStart(',', ' ');
+            ctx.Expect(news == wrote, $"realpresses: {what} should write '{wrote}', not '{news}'");
+        }
+        Task PressAsync(string text) => ClickAsync(Shown(text), $"'{text}'");
+        bool IsOpen(string text) => ctx.PopupHasText(text);
+
+        await ExpectAsync("a click on a tab", "tab two", () => PressAsync("Tab two"));
+        ctx.ExpectText("Page two");
+        await ExpectAsync("a click on the tab that is shown", "", () => PressAsync("Tab two"));
+        await ExpectAsync("a click on a row", "row second", () => PressAsync("Second row"));
+        await ExpectAsync("a click on a segment", "part right", () => PressAsync("Right part"));
+        await ExpectAsync("a choice in a menu picker", "size large", async () =>
+        {
+            await PressAsync("Small size");
+            await PressAsync("Large size");
+        });
+        await ExpectAsync("a click on a switch", "switch true", () => ClickAsync(ctx.Find<ToggleSwitch>(_ => true), "the switch"));
+        await ExpectAsync("a click on a stepper", "count 1", () => ClickAsync(ctx.Find<RepeatButton>(b => b.Name == "UpSpinButton" || b.Name.Contains("Up")), "the stepper's button"));
+
+        await ExpectAsync("a click on an alert's button", "removed", async () =>
+        {
+            await PressAsync("Open alert");
+            await PressAsync("Remove");
+        });
+        ctx.Expect(!IsOpen("Remove it?"), "realpresses: a click on its button should close the alert");
+        await ExpectAsync("Escape in an alert", "kept", async () =>
+        {
+            await PressAsync("Open alert");
+            await ctx.PressKeyAsync(Windows.System.VirtualKey.Escape);
+            await Task.Delay(400);
+        });
+        ctx.Expect(!IsOpen("Remove it?"), "realpresses: Escape should close the alert");
+        await ExpectAsync("Cancel in an alert that only has a button to erase", "", async () =>
+        {
+            await PressAsync("Open warning");
+            await PressAsync("Cancel");
+        });
+        ctx.Expect(!IsOpen("Erase all?"), "realpresses: Cancel should close the alert");
+
+        await ExpectAsync("a click on a choice", "chose last", async () =>
+        {
+            await PressAsync("Open choices");
+            await PressAsync("The last");
+        });
+        ctx.Expect(!IsOpen("Which one?"), "realpresses: a choice should close the dialog");
+        await ExpectAsync("Cancel in a confirmation dialog", "", async () =>
+        {
+            await PressAsync("Open choices");
+            await PressAsync("Cancel");
+        });
+        ctx.Expect(!IsOpen("Which one?"), "realpresses: Cancel should close the dialog");
+
+        await ExpectAsync("Escape in a sheet with nothing but a text", "sheet closed", async () =>
+        {
+            await PressAsync("Open sheet");
+            ctx.Expect(IsOpen("Only words here"), "realpresses: the sheet should open");
+            await ctx.PressKeyAsync(Windows.System.VirtualKey.Escape);
+            await Task.Delay(500);
+        });
+        ctx.Expect(!IsOpen("Only words here"), "realpresses: Escape should close the sheet");
+        if (ctx.OpenDialog() is { } left) left.Hide();
+
+        await ExpectAsync("a click in a popover", "in popover", async () =>
+        {
+            await PressAsync("Open popover");
+            await PressAsync("In popover");
+        });
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.Escape);
+        await Task.Delay(400);
+        ctx.Expect(!IsOpen("In popover"), "realpresses: Escape should close the popover");
+        await ExpectAsync("a click in a menu", "in menu", async () =>
+        {
+            await PressAsync("Open menu");
+            await PressAsync("In menu");
+        });
+
+        // The keyboard comes back to where it was, so that it goes on without the mouse.
+        await PressAsync("Open choices");
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.Escape);
+        await Task.Delay(500);
+        var focused = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(ctx.Root.XamlRoot);
+        ctx.Expect(focused is Button back && VisualTreeDump.TextOf(back) == "Open choices", $"realpresses: the button that opened the dialog should have the keyboard again, not {focused?.GetType().Name ?? "nothing"}");
     }
 
     /// <summary>TepGesturesDemoView: @Observable, .onAppear, .onChange, .task, onTapGesture, DragGesture, MagnificationGesture, @Namespace/.matchedGeometryEffect, @FocusState, @AppStorage, TimelineView.</summary>

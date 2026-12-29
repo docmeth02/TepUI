@@ -32,6 +32,16 @@ protocol _BuiltinView: View {
     )
 }
 
+/// A control, which has a height of its own whatever it is offered.
+protocol _ControlView: _BuiltinView {
+    /// Whether it is also only as wide as its label.
+    static var hugsLabel: Bool { get }
+}
+
+extension _ControlView {
+    static var hugsLabel: Bool { false }
+}
+
 extension Never: View {
     public var body: Never {
         fatalError("Never.body should never be evaluated")
@@ -279,6 +289,8 @@ final class _KeptRows<Rows>: _AnyKeptRows {
 class _AnyKeptRows {
     /// Whether only the `ForEach` itself is another one now, so that rows whose element is the same can stay.
     var isAroundSame = false
+    /// Whether some of the rows are selected now that weren't, or the other way round.
+    var isSelectionNew = false
 }
 
 public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>: _BuiltinView, _ComparedInput {
@@ -302,13 +314,14 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
     /// Leaves out the first and the last of `rows` that `node` shows already, by moving the bounds of the `old` and `new` part.
     /// False if a row has an id that another one has as well, which is for the slow way to sort out.
     private func trim(
-        _ rows: inout ArraySlice<Row>, old: inout Range<Int>, new: inout Range<Int>, ids: [ID], on node: ViewNode, reconciler: Reconciler
+        _ rows: inout ArraySlice<Row>, old: inout Range<Int>, new: inout Range<Int>, ids: [ID], on node: ViewNode,
+        isShowing: (Row, ViewNode) -> Bool
     ) -> Bool {
-        while let row = rows.first, let place = old.first, ids[place] == row.id, reconciler.isShowing(row.content, on: node.children[place]) {
+        while let row = rows.first, let place = old.first, ids[place] == row.id, isShowing(row, node.children[place]) {
             rows.removeFirst()
             (old, new) = (old.dropFirst(), new.dropFirst())
         }
-        while let row = rows.last, let place = old.last, ids[place] == row.id, reconciler.isShowing(row.content, on: node.children[place]) {
+        while let row = rows.last, let place = old.last, ids[place] == row.id, isShowing(row, node.children[place]) {
             rows.removeLast()
             (old, new) = (old.dropLast(), new.dropLast())
         }
@@ -445,30 +458,38 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
         }
         // Rows that can be edited, moved or dropped on, or that aren't all there, depend on more than this.
         let isPlain = !hasEditActions && movable == nil && drops == nil && built.count == total
+        // In a list, a row also shows whether it is selected.
+        let list = environment.listOfRows
+        let showsElements = list == nil || (list === environment.listSelection && environment.rowMenu == nil)
+        let reselected = list?.changedRows(in: node) ?? []
         // Of the rows there were, and of those there are, the part to do again. If nothing around them has changed, and no row
         // shows more than its element, that is from the first to the last one that differs.
         var old = 0..<node.children.count, new = built
-        var lastIDs = isPlain && environment.listOfRows == nil && !_LazyRows.isWindowed(node) ? last?.ids as? [ID] : nil
+        var lastIDs = isPlain && showsElements && !_LazyRows.isWindowed(node) ? last?.ids as? [ID] : nil
         if lastIDs?.count != old.count { lastIDs = nil }
-        if lastIDs != nil, let last, idPath == last.view.idPath, SameInputs.areSame(content, last.view.content),
+        if lastIDs != nil, let last, !last.isSelectionNew, idPath == last.view.idPath, SameInputs.areSame(content, last.view.content),
            let before = last.view.data as? [Data.Element], let now = data as? [Data.Element],
            let changed = SameInputs.changedPart(from: before, to: now) { (old, new) = changed }
         func make() -> ArraySlice<Row> {
             reconciler.tracked(node) { data.dropFirst(new.lowerBound).prefix(new.count).map { (idProvider($0), content($0)) } }[...]
         }
+        func isShowing(_ row: Row, on child: ViewNode) -> Bool {
+            (reselected.isEmpty || !reselected.contains(AnyHashable(row.id))) && reconciler.isShowing(row.content, on: child)
+        }
         var rows = make()
-        if let ids = lastIDs, !trim(&rows, old: &old, new: &new, ids: ids, on: node, reconciler: reconciler) {
+        if let ids = lastIDs, !trim(&rows, old: &old, new: &new, ids: ids, on: node, isShowing: isShowing) {
             (lastIDs, new) = (nil, built)
             rows = make()
         }
         // As when another row is selected.
         let sameIDs = old == new ? lastIDs : nil
+        if let list, sameIDs == nil { list.forget(lastIDs.map { $0[old].map(AnyHashable.init) }, in: node) }
         var newChildren: [ViewNode] = []
         newChildren.reserveCapacity(new.count)
         var timesSeen: [ID: Int] = [:]
         timesSeen.reserveCapacity(rows.count)
         for (idx, (id, rowContent)) in zip(new, rows) {
-            if let sameIDs, sameIDs[idx] == id, reconciler.isShowing(rowContent, on: node.children[idx]) {
+            if let sameIDs, sameIDs[idx] == id, isShowing((id, rowContent), on: node.children[idx]) {
                 newChildren.append(node.children[idx])
                 continue
             }

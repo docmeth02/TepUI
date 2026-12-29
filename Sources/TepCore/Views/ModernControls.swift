@@ -12,7 +12,7 @@ public struct DatePickerComponents: OptionSet, Equatable, Hashable, Sendable {
     public static let hourAndMinute = DatePickerComponents(rawValue: 1 << 1)
 }
 
-public struct DatePicker: _BuiltinView {
+public struct DatePicker: _ControlView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -210,7 +210,7 @@ public struct DatePicker: _BuiltinView {
 
 // MARK: - ColorPicker
 
-public struct ColorPicker: _BuiltinView {
+public struct ColorPicker: _ControlView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 

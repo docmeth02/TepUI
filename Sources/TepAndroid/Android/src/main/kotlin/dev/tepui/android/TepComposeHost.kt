@@ -7344,11 +7344,11 @@ private fun containsVerticalExpandingChild(handle: Long, store: TepStore, depth:
     if (node.fillMaxHeight) return true
     if (node.maxHeightDp != null) return false
     return when (node.kind) {
-        "list", "table", "textEditor", "navigationSplitView", "navigationStack", "tabView", "contentUnavailable", "toolbar" -> true
+        "list", "table", "form", "textEditor", "navigationSplitView", "navigationStack", "tabView", "contentUnavailable", "toolbar" -> true
         "scrollView" -> node.scrollAxes != "horizontal"
         "sheet", "popover", "alert", "confirmationDialog", "contextMenu" ->
             node.children.firstOrNull()?.let { containsVerticalExpandingChild(it, store, depth + 1) } ?: false
-        "group", "zStack", "vStack", "button", "navigationLink" -> {
+        "group", "zStack", "vStack", "hStack", "button", "navigationLink" -> {
             if (node.kind == "zStack" && node.gestureKind == "geometry") return false
             node.sizingChildren.any { containsVerticalExpandingChild(it, store, depth + 1) }
         }

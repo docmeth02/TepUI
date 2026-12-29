@@ -25,7 +25,7 @@ public struct SliderDetails: Equatable, Hashable, Sendable, Codable {
     public init() {}
 }
 
-public struct Slider: _BuiltinView {
+public struct Slider: _ControlView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 

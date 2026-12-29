@@ -652,7 +652,7 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
 
 // MARK: - Interactive @ViewBuilder Picker
 
-public struct Picker<SelectionValue: Hashable, Content: View>: _BuiltinView {
+public struct Picker<SelectionValue: Hashable, Content: View>: _ControlView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 

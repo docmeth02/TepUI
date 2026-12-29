@@ -338,6 +338,7 @@ public final class ComposeBackend: TepBackend {
     /// Compose measures; without this a custom layout would hold its views at estimated widths.
     public var reportsLaidOutSizes: Bool { true }
     public var boxesFramedStacks: Bool { true }
+    public var boxesFramedControls: Bool { true }
     public var boxesFramesOfRatios: Bool { true }
     public internal(set) var eventLocation: CGPoint?
 

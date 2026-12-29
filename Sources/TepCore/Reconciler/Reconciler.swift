@@ -118,7 +118,12 @@ public final class Reconciler {
     public func setScenePhase(_ phase: ScenePhase) {
         TepAppLifecycle.shared.windowChanged(ObjectIdentifier(self), to: phase)
         // With what the views do about it.
-        defer { if phase != .active { TepDefaultsPersistence.saveAll() } }
+        defer {
+            if phase != .active {
+                TepDefaultsPersistence.saveAll()
+                FilePreferencesStore.saveAll()
+            }
+        }
         guard windowActivity.phase != phase else { return }
         windowActivity.set(phase)
         animator.isPaused = phase == .background
@@ -293,6 +298,7 @@ public final class Reconciler {
         nodesByID.removeAll()
         animator.leaveDisplay()
         TepAppLifecycle.shared.windowClosed(ObjectIdentifier(self))
+        FilePreferencesStore.saveAll()
     }
 
     /// Flushes any dirty nodes invalidated by `@State` mutations or `@Observable` property changes.
@@ -651,6 +657,7 @@ public final class Reconciler {
             return showFrameOnly(on: node, environment: environment, modifiers: modifiers)
         }
         if environment.isFormRow, showsFormRow(view, on: node, environment: environment, modifiers: modifiers) { return }
+        if boxesFrame(ofControl: view, on: node, environment: environment, modifiers: modifiers) { return }
         view._reconcile(into: node, reconciler: self, environment: environment, modifiers: modifiers)
     }
 
@@ -754,8 +761,10 @@ public final class Reconciler {
     /// Whether all that is around a view is as it was, so that the same view can be left alone. What it
     /// read that changes by itself marks it as dirty.
     @inline(never)
-    private func isUnchanged(_ node: ViewNode, in environment: EnvironmentValues, with modifiers: ModifierContext) -> Bool {
-        guard !evaluatesAll, !isMeasurementProbe, !node.isDirty, let last = node.shownModifiers, modifiers.isSame(as: last) else { return false }
+    func isUnchanged(
+        _ node: ViewNode, in environment: EnvironmentValues, with modifiers: ModifierContext, evenIfDirty: Bool = false
+    ) -> Bool {
+        guard !evaluatesAll, !isMeasurementProbe, evenIfDirty || !node.isDirty, let last = node.shownModifiers, modifiers.isSame(as: last) else { return false }
         return environment.isUnchanged(from: node.environment) || SameInputs.areSame(environment, node.environment)
     }
 
@@ -774,8 +783,9 @@ public final class Reconciler {
 
     @inline(never)
     private func showsSameRows<V: View>(_ view: V, on node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext) -> Bool {
-        guard let last = node.keptRows as? _KeptRows<V>, isUnchanged(node, in: environment, with: modifiers) else { return false }
-        if SameInputs.areSame(view, last.view) { return true }
+        guard let last = node.keptRows as? _KeptRows<V>,
+              isUnchanged(node, in: environment, with: modifiers, evenIfDirty: last.isSelectionNew) else { return false }
+        if !last.isSelectionNew, SameInputs.areSame(view, last.view) { return true }
         last.isAroundSame = true
         return false
     }
@@ -937,6 +947,7 @@ public final class Reconciler {
         let body: V.Body = _SubviewOwner.during(node) { tracked(node) { view.body } }
         let reads = EnvironmentLocation.reads ?? []
         EnvironmentLocation.reads = outerReads
+        if ChangeReport.isWanted { ChangeReport.tell(view, on: node) }
         keepReevaluating(view, on: node, modifiers: modifiers)
         return _EvaluatedInputs(view: view, body: body, modifiers: modifiers, properties: properties, reads: reads)
     }

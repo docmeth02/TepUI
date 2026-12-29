@@ -37,6 +37,14 @@ char *tepui_winui_dispatch_event(uint64_t session_id, const char *event_json);
 void tepui_winui_set_text_measurer(void (*measurer)(const char *text_json));
 void tepui_winui_answer_text(const char *layout_json);
 
+/// Sets who draws pictures of views, for ImageRenderer and the symbols of a Canvas. It is called on the UI thread
+/// with a session that is in no window, the size offered to it in points (below 0 for its own), and pixels per point. It calls
+/// `tepui_winui_answer_picture` before it returns, with red, green, blue and alpha (not premultiplied), or
+/// doesn't if there is nothing to draw. Meanwhile only that session can be used: the app is in the middle of
+/// something else. Destroying the session is up to either side.
+void tepui_winui_set_picture_drawer(void (*drawer)(uint64_t session_id, double width, double height, double scale));
+void tepui_winui_answer_picture(const uint8_t *rgba, int32_t width, int32_t height);
+
 /// Tells every session, also those created later, what the person has set up to use the PC more
 /// easily: 1 a screen reader, 2 reduced motion, 4 more contrast, 8 bold text, 16 inverted colors,
 /// and 256 times the text size in percent, unless it is 100.

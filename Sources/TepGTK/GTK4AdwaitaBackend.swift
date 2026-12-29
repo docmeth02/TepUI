@@ -608,6 +608,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         #endif
     }
     public var boxesFramedStacks: Bool { true }
+    public var boxesFramedControls: Bool { true }
     public var boxesFixedRatios: Bool { true }
 
     /// Whether a live GTK4 display server is initialized and backing widget handles.
@@ -4907,7 +4908,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     /// Controls that are as wide as they can be in a row.
-    private static let takesRowWidth: Set<WidgetKind> = [.textField, .secureField, .searchBar, .textEditor, .slider, .progress]
+    private static let takesRowWidth: Set<WidgetKind> = [.textField, .secureField, .searchBar, .textEditor, .slider, .gauge, .progress]
 
     /// Whether a progress view is a bar, which takes the width there is.
     private func isBar(_ progress: WidgetProperties) -> Bool {
@@ -4990,7 +4991,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if desc.properties.frame?.width != nil || limit(of: handle, .horizontal) > 0 { return false }
         switch desc.kind {
         case .scrollView, .list, .table, .textEditor, .navigationSplitView, .navigationStack, .tabView,
-             .textField, .secureField, .searchBar, .slider, .contentUnavailable, .form, .hSplitView, .vSplitView, .canvas:
+             .textField, .secureField, .searchBar, .slider, .gauge, .contentUnavailable, .form, .hSplitView, .vSplitView, .canvas:
             return true
         case .group where hasFixedRatio(handle) || desc.properties.windowTabs != nil:
             return true
@@ -6261,6 +6262,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
             }, rawCtx)
             navStackBackSignalIDs[handle] = sigID
+            tepui_attach_shortcut_controller(backBtn, "<Alt>Left", { raw in
+                guard let raw else { return }
+                let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                MainActor.assumeIsolated { box.backend?.handleNativeClick(box.handle) }
+            }, rawCtx)
         }
 
         tepui_toolbar_view_add_top_bar(toolbarView, headerBar)
@@ -6903,6 +6909,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_adw_alert_dialog_add_response(dialog, okID, "OK", 0)
                 orderedEntries.append((id: okID, label: "OK"))
             } else {
+                // As SwiftUI does, where the app has none.
+                if cancelButtons.isEmpty, descriptor.kind == .confirmationDialog || !destructiveButtons.isEmpty {
+                    tepui_adw_alert_dialog_add_response(dialog, "__tepui_escape__", "Cancel", 0)
+                    orderedEntries.append((id: "__tepui_escape__", label: "Cancel"))
+                }
                 for btnHandle in orderedButtons {
                     let id = "btn-\(btnHandle.rawValue)"
                     let props = liveWidgets[btnHandle]?.properties

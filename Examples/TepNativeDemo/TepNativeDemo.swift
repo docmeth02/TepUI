@@ -6695,3 +6695,239 @@ public func tepui_demo_create_winui_appalerts_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createAppSession(TepAppAlertsDemoApp()) } ?? 0
 }
 #endif
+
+// MARK: - Pictures of views
+
+#if !os(macOS) // where Apple's draws them
+/// What ImageRenderer draws, looked at pixel by pixel. The first pictures are drawn before a window is open.
+@MainActor
+struct TepViewPicturesDemoView: View {
+    @State private var results: [String]
+    @State private var clicks = 0
+    @State private var order: [String] = []
+    @State private var pressed: [String] = []
+
+    init() { _results = State(initialValue: Self.look(at: "before the window")) }
+
+    private static let red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
+
+    private struct Sized: View {
+        var body: some View {
+            HStack(spacing: 0) {
+                TepViewPicturesDemoView.red
+                GeometryReader { Color(red: 0, green: $0.size.width == 60 ? 1 : 0, blue: 1) }
+            }
+            .frame(width: 120, height: 60)
+        }
+    }
+
+    private static func symbols() -> some View {
+        Canvas { context, size in
+            if let color = context.resolveSymbol(id: "color") { context.draw(color, in: CGRect(x: 0, y: 0, width: 10, height: 10)) }
+            if let box = context.resolveSymbol(id: "box") { context.draw(box, at: CGPoint(x: 50, y: 30)) }
+            if let circle = context.resolveSymbol(id: "circle") { context.draw(circle, in: CGRect(x: 80, y: 0, width: 20, height: 20)) }
+        } symbols: {
+            red.tag("color")
+            red.frame(width: 20, height: 10).tag("box")
+            Circle().fill(blue).tag("circle")
+        }
+        .frame(width: 100, height: 60)
+    }
+
+    /// Each finding that is wrong, or that all is as it should be.
+    static func look(at when: String) -> [String] {
+        var wrong: [String] = []
+        func draw(_ name: String, _ view: some View, scale: CGFloat = 1, size: ProposedViewSize = .unspecified) -> CGImage? {
+            let renderer = ImageRenderer(content: view)
+            (renderer.scale, renderer.proposedSize) = (scale, size)
+            let image = renderer.cgImage
+            if image == nil { wrong.append("\(name): no picture") }
+            return image
+        }
+        func check(_ name: String, _ image: CGImage?, _ width: Int, _ height: Int, _ pixels: [(Int, Int, [Int])]) {
+            guard let image else { return }
+            if image.width != width || image.height != height { return wrong.append("\(name): \(image.width) x \(image.height)") }
+            for (x, y, color) in pixels {
+                let at = (y * width + x) * 4, seen = image.rgbaData[at..<(at + 4)].map(Int.init)
+                if seen != color { wrong.append("\(name) at \(x), \(y): \(seen)") }
+            }
+        }
+        let isRed = [255, 0, 0, 255], isBlue = [0, 0, 255, 255], isClear = [0, 0, 0, 0]
+        let shapes = HStack(spacing: 0) {
+            red.frame(width: 20, height: 10)
+            Circle().fill(blue).frame(width: 30, height: 10)
+        }
+        for scale in [1, 2, 3] {
+            check("shapes at \(scale)", draw("shapes", shapes, scale: CGFloat(scale)), 50 * scale, 10 * scale, [
+                (5 * scale, 5 * scale, isRed), (35 * scale, 5 * scale, isBlue), (22 * scale, 5 * scale, isClear), (49 * scale, 5 * scale, isClear),
+            ])
+        }
+        check("half", draw("half", red.opacity(0.5).frame(width: 10, height: 10)), 10, 10, [(5, 5, [255, 0, 0, 128])])
+        check("sized", draw("sized", Sized()), 120, 60, [(30, 30, isRed), (90, 30, [0, 255, 255, 255])])
+        check("filling", draw("filling", red), 10, 10, [(9, 9, isRed)])
+        check("filled", draw("filled", red, size: ProposedViewSize(width: 40, height: 30)), 40, 30, [(0, 0, isRed), (39, 29, isRed)])
+        let wide = HStack(spacing: 0) { red.frame(width: 30, height: 20); blue.frame(width: 30, height: 20) }.padding(5)
+        check("wider", draw("wider", wide, size: ProposedViewSize(width: 40, height: 10)), 70, 30, [(6, 6, isRed), (63, 23, isBlue), (2, 2, isClear)])
+        let cut = VStack(spacing: 0) {
+            red.frame(width: 60, height: 10).frame(width: 20, height: 10).clipped()
+            blue.frame(height: 10)
+        }
+        check("cut", draw("cut", cut, size: ProposedViewSize(width: 40, height: 20)), 40, 20, [(20, 5, isRed), (5, 5, isClear), (1, 15, isBlue), (38, 15, isBlue)])
+        check("light", draw("light", Color.primary.frame(width: 10, height: 10).environment(\.colorScheme, .dark).background(red)), 10, 10, [(5, 5, [255, 255, 255, 255])])
+        check("symbols", draw("symbols", symbols()), 100, 60, [
+            (1, 1, isRed), (41, 26, isRed), (58, 33, isRed), (38, 30, isClear), (90, 10, isBlue), (81, 1, isClear),
+        ])
+        let renderer = ImageRenderer(content: red.frame(width: 20, height: 20))
+        if let data = renderer.pngData, let image = UIImage(data: data) {
+            check("an image", draw("an image", Image(uiImage: image).resizable().frame(width: 40, height: 40)), 40, 40, [(20, 20, isRed)])
+        } else {
+            wrong.append("no file")
+        }
+        for scale in [1.0, 4.0] {
+            guard let text = draw("text", Text(verbatim: "Hello").foregroundStyle(red), scale: scale) else { continue }
+            let points = (Double(text.width) / scale, Double(text.height) / scale)
+            if points.0 < 20 || points.0 > 60 || points.1 < 12 || points.1 > 30 { wrong.append("text: \(points)") }
+            let alphas = (0..<text.width * text.height).map { text.rgbaData[$0 * 4 + 3] }
+            let solid = alphas.filter { $0 == 255 }.count, soft = alphas.filter { $0 > 0 && $0 < 255 }.count
+            // Enlarged from fewer pixels it would be soft all over.
+            if scale == 4, solid < soft { wrong.append("text: \(solid) solid pixels and \(soft) soft ones") }
+        }
+        if ImageRenderer(content: EmptyView()).cgImage != nil { wrong.append("nothing has a picture") }
+        return wrong.isEmpty ? ["All as it should be \(when)"] : wrong.map { "Wrong \(when): \($0)" }
+    }
+
+    private func drawOne() {
+        let image = ImageRenderer(content: Self.red.frame(width: 10, height: 10)).cgImage
+        pressed.append(image.map { Array($0.rgbaData.prefix(4)) == [255, 0, 0, 255] } == true ? "drawn" : "nothing")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(results, id: \.self) { Text(verbatim: $0) }
+            Button("Draw") {
+                Task { order.append("task") }
+                let before = clicks
+                let found = Self.look(at: "in a click")
+                order.append(clicks == before ? "drawn" : "interrupted")
+                results += found
+            }
+            Button("Draw later") { Task { results += Self.look(at: "in a task") } }
+            // Pressed for real: XAML is still handling the key or the mouse then.
+            HStack {
+                Button("Press") { drawOne() }
+                Button("Shortcut") { drawOne() }.keyboardShortcut("d", modifiers: [.command, .shift])
+                Text("Tap").onTapGesture { drawOne() }
+                Text("Keys").focusable().onKeyPress("k") { drawOne(); return .handled }
+                Menu("Menu") { Button("In the menu") { drawOne() } }
+                Toggle("Switch", isOn: Binding { false } set: { _ in drawOne() })
+            }
+            Text(verbatim: "Pressed: \(pressed.joined(separator: ", "))")
+            Button("Count") { clicks += 1 }
+            Text(verbatim: "Counted \(clicks), \(order.joined(separator: " then "))")
+            Self.symbols()
+        }
+        .padding(16)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_view_pictures_session")
+public func tepui_demo_create_winui_view_pictures_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepViewPicturesDemoView()
+        }
+    } ?? 0
+}
+#endif
+
+// MARK: - Real presses
+
+/// Notes each value that a control writes, for checks with the real mouse and keyboard.
+@MainActor
+struct TepRealPressesDemoView: View {
+    @State private var written: [String] = []
+    @State private var tab = "one"
+    @State private var row: String? = "first"
+    @State private var part = "left"
+    @State private var menu = "small"
+    @State private var isOn = false
+    @State private var count = 0
+    @State private var opened: String?
+
+    private func noting<Value>(_ name: String, _ value: Binding<Value>) -> Binding<Value> {
+        Binding {
+            value.wrappedValue
+        } set: {
+            written.append("\(name) \(($0 as? String?).map { $0 ?? "nothing" } ?? "\($0)")")
+            value.wrappedValue = $0
+        }
+    }
+
+    private func isOpen(_ name: String) -> Binding<Bool> {
+        Binding { opened == name } set: { opened = $0 ? name : nil }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(verbatim: "Written: \(written.joined(separator: ", "))")
+            HStack {
+                TabView(selection: noting("tab", $tab)) {
+                    Text("Page one").tabItem { Text("Tab one") }.tag("one")
+                    Text("Page two").tabItem { Text("Tab two") }.tag("two")
+                }
+                List(selection: noting("row", $row)) {
+                    Text("First row").tag("first")
+                    Text("Second row").tag("second")
+                }
+                .frame(width: 200)
+            }
+            .frame(height: 170)
+            Picker("Part", selection: noting("part", $part)) {
+                Text("Left part").tag("left")
+                Text("Right part").tag("right")
+            }
+            .pickerStyle(.segmented)
+            Picker("Size", selection: noting("size", $menu)) {
+                Text("Small size").tag("small")
+                Text("Large size").tag("large")
+            }
+            Toggle("Switch", isOn: noting("switch", $isOn))
+            Stepper("Count", value: noting("count", $count))
+            HStack {
+                Button("Open alert") { opened = "alert" }
+                Button("Open choices") { opened = "choices" }
+                Button("Open warning") { opened = "warning" }
+                Button("Open sheet") { opened = "sheet" }
+                Button("Open popover") { opened = "popover" }
+                    .popover(isPresented: isOpen("popover")) {
+                        Button("In popover") { written.append("in popover") }.padding()
+                    }
+                Menu("Open menu") { Button("In menu") { written.append("in menu") } }
+            }
+        }
+        .padding(16)
+        .alert("Remove it?", isPresented: isOpen("alert")) {
+            Button("Remove", role: .destructive) { written.append("removed") }
+            Button("Keep", role: .cancel) { written.append("kept") }
+        }
+        .alert("Erase all?", isPresented: isOpen("warning")) {
+            Button("Erase", role: .destructive) { written.append("erased") }
+        }
+        .confirmationDialog("Which one?", isPresented: isOpen("choices"), titleVisibility: .visible) {
+            Button("The first") { written.append("chose first") }
+            Button("The last") { written.append("chose last") }
+        }
+        .sheet(isPresented: isOpen("sheet"), onDismiss: { written.append("sheet closed") }) {
+            Text("Only words here").padding(40)
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_real_presses_session")
+public func tepui_demo_create_winui_real_presses_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepRealPressesDemoView()
+        }
+    } ?? 0
+}

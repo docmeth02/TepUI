@@ -5,7 +5,7 @@ import Foundation
 
 // MARK: - SecureField & TextEditor
 
-public struct SecureField: _BuiltinView {
+public struct SecureField: _ControlView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -15,8 +15,9 @@ public struct SecureField: _BuiltinView {
     private let text: Binding<String>
     var onCommit: (@MainActor () -> Void)?
 
-    nonisolated public init(_ placeholder: String, text: Binding<String>) {
-        self.placeholder = placeholder
+    @_disfavoredOverload
+    nonisolated public init<S: StringProtocol>(_ placeholder: S, text: Binding<String>) {
+        self.placeholder = String(placeholder)
         self.text = text
     }
 
@@ -135,7 +136,7 @@ public struct TextEditor: _BuiltinView {
 
 // MARK: - Stepper
 
-public struct Stepper<LabelView: View>: _BuiltinView {
+public struct Stepper<LabelView: View>: _ControlView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -301,7 +302,8 @@ public struct Stepper<LabelView: View>: _BuiltinView {
 
 // MARK: - Link & Menu
 
-public struct Link<LabelView: View>: _BuiltinView {
+public struct Link<LabelView: View>: _ControlView {
+    static var hugsLabel: Bool { true }
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -363,7 +365,8 @@ public struct Link<LabelView: View>: _BuiltinView {
     }
 }
 
-public struct Menu<LabelView: View, Content: View>: _BuiltinView {
+public struct Menu<LabelView: View, Content: View>: _ControlView {
+    static var hugsLabel: Bool { true }
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -1758,9 +1761,15 @@ func _estimateIdealTreeSize(
     }
 
     if let w = props.frame?.width, w.isFinite { natural.width = w }
-    else if let minW = props.frame?.minWidth, minW.isFinite { natural.width = max(natural.width, minW) }
+    else {
+        if let ideal = props.frame?.idealWidth, ideal.isFinite { natural.width = ideal }
+        if let minW = props.frame?.minWidth, minW.isFinite { natural.width = max(natural.width, minW) }
+    }
     if let h = props.frame?.height, h.isFinite { natural.height = h }
-    else if let minH = props.frame?.minHeight, minH.isFinite { natural.height = max(natural.height, minH) }
+    else {
+        if let ideal = props.frame?.idealHeight, ideal.isFinite { natural.height = ideal }
+        if let minH = props.frame?.minHeight, minH.isFinite { natural.height = max(natural.height, minH) }
+    }
 
     return LayoutSize(width: natural.width + paddingH, height: natural.height + paddingV)
 }

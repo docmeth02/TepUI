@@ -13,9 +13,15 @@ enum TepDiagnostics {
     static func report(_ message: String) {
         lock.lock()
         let isNew = reported.insert(message).inserted
+        lock.unlock()
+        if isNew { tell(message) }
+    }
+
+    /// Also what was told before.
+    static func tell(_ message: String) {
+        lock.lock()
         let receiver = receiver
         lock.unlock()
-        guard isNew else { return }
         if let receiver { return receiver(message) }
         #if canImport(Android)
         _ = __android_log_write(Int32(ANDROID_LOG_WARN.rawValue), "TepUI", message)
