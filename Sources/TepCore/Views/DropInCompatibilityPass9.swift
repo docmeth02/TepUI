@@ -1356,7 +1356,7 @@ public struct LocalizedStringResource: ExpressibleByStringLiteral, ExpressibleBy
     public let key: String
     public let defaultValue: String.LocalizationValue
     public let table: String?
-    public let locale: Locale
+    public var locale: Locale
     public let bundle: BundleDescription
 
     public enum BundleDescription: Equatable, Hashable, Sendable {
