@@ -323,7 +323,10 @@ public struct KeyPressModifierView<Content: View>: _BuiltinView {
         props.gestureKind = "keyPress"
         if isEditCommand { props.subtitle = "editCommand" }
         if let exits { (props.subtitle, props.isOn) = ("exitCommand", exits) }
-        modifiers.applying(to: &props, environment: environment)
+        // What a screen reader says is of the view itself, which can have the focus, and not of the group with its keys.
+        var ownModifiers = modifiers
+        let speech = ownModifiers.takeSpeech()
+        ownModifiers.applying(to: &props, environment: environment)
 
         let phases = phases, action = action
         let keyAction: @MainActor (KeyPressEvent) -> KeyPressResult = { phases.contains($0.phase) ? action($0) : .ignored }
@@ -338,7 +341,7 @@ public struct KeyPressModifierView<Content: View>: _BuiltinView {
             existing: node.childrenByIdentity[childID],
             identity: childID,
             environment: environment,
-            modifiers: ModifierContext(),
+            modifiers: speech,
             parent: node
         )
         reconciler.attachChildren([childNode], to: node)
