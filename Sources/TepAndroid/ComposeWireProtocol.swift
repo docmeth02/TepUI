@@ -319,6 +319,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let listRowSpacing: Double?
     public let accessibilityTraits: [String]?
     public let accessibilitySortPriority: Double?
+    public let nativeControl: String?
     public let layoutDirection: String?
     public let accessibilityChildren: String?
     /// The kind of each action, or its name after "named:".
@@ -631,6 +632,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.hidesSectionIndex = p.hidesSectionIndex
         self.listRowSpacing = p.listRowSpacing
         self.accessibilitySortPriority = p.accessibilitySortPriority
+        self.nativeControl = p.nativeControl
         self.layoutDirection = p.layoutDirection?.rawValue
         self.accessibilityTraits = p.accessibilityTraits.map { traits in
             [("header", .isHeader), ("button", .isButton), ("image", .isImage), ("selected", .isSelected)]

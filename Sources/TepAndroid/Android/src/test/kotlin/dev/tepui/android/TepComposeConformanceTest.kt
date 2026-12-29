@@ -4097,6 +4097,30 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun theAppIsAroundTheControlsItAskedFor() {
+        TepNativeControls.register("green") { control -> androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides androidx.compose.ui.graphics.Color.Green) { control() } }
+        val seen = mutableMapOf<String, androidx.compose.ui.graphics.Color>()
+        TepNativeViewRegistry.register("Probe") { node, _, _ -> seen[node.nativeViewData["name"]!!] = androidx.compose.material3.LocalContentColor.current }
+        val store = TepStore()
+        fun probe(handle: Int, name: String) =
+            """{ "op": "create", "handle": $handle, "widget": { "kind": "nativeHost", "nativeViewType": "Probe", "nativeViewData": { "name": "$name" } } }"""
+        fun row(op: String, more: String) = """{ "op": "$op", "handle": 1, "widget": { "kind": "hStack" $more } }"""
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [ ${row("create", """, "nativeControl": "green" """)}, ${probe(2, "inside")}, ${probe(3, "outside")},
+                { "op": "create", "handle": 4, "widget": { "kind": "vStack", "nativeControl": "unknown" } },
+                { "op": "setChildren", "handle": 1, "children": [2] }, { "op": "setChildren", "handle": 4, "children": [1, 3] },
+                { "op": "setRoot", "handle": 4 } ] }""",
+        )
+        composeRule.setContent { MaterialTheme { TepComposeHost(store = store, bridge = RecordingBridge()) } }
+        composeRule.runOnIdle {
+            assertEquals(androidx.compose.ui.graphics.Color.Green, seen["inside"])
+            assertTrue(seen["outside"] != null && seen["outside"] != androidx.compose.ui.graphics.Color.Green)
+            store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ ${row("update", "")} ] }""")
+        }
+        composeRule.runOnIdle { assertTrue(seen["inside"] != androidx.compose.ui.graphics.Color.Green) }
+    }
+
+    @Test
     fun aNativeViewGetsItsDataAndAnswers() {
         TepNativeViewRegistry.register("Place") { node, _, bridge ->
             Text("at ${node.nativeViewData["name"]}", Modifier.clickable { bridge.sendToSwift(node.handle, "tapped") })

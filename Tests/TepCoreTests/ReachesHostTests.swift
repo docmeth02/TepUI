@@ -56,6 +56,7 @@ struct ReachesHostTests {
         },
         Case("glassEffect") { Text("a").glassEffect() } reaches: { $0.properties.glassEffect == true },
         Case("Material") { Text("a").background(.thinMaterial) } reaches: { $0.properties.backgroundColor?.semantic == .material },
+        Case("nativeControl") { Text("a").nativeControl("own") } reaches: { $0.properties.nativeControl == "own" },
         Case("help") { Button("a") {}.help("Says more") } reaches: { $0.properties.helpText == "Says more" },
     ]
 

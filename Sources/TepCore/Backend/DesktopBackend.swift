@@ -487,6 +487,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var headingLevel: Int?
         /// Higher ones are read first.
         public var accessibilitySortPriority: Double?
+        /// `.nativeControl`: under this name the app has registered what it does with the host's own control.
+        public var nativeControl: String?
         /// The direction of this widget and what is in it, if not the app's.
         public var layoutDirection: LayoutDirection?
         public var accessibilityChildren: AccessibilityChildBehavior?

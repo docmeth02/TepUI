@@ -749,6 +749,11 @@ internal fun TepRenderNode(
             return
         }
     }
+    val own = store.nativeControls[handle]?.let { TepNativeControls.resolve(it) }
+    if (own != null && LocalTepOwnControl.current != handle) {
+        CompositionLocalProvider(LocalTepOwnControl provides handle) { own { TepRenderNode(handle, store, bridge) } }
+        return
+    }
     val hasNoWidth = if (node.widthDp != null) false else node.fixedSizeHorizontal || LocalTepHasNoWidth.current
     if (hasNoWidth != LocalTepHasNoWidth.current && node.children.isNotEmpty()) {
         CompositionLocalProvider(LocalTepHasNoWidth provides hasNoWidth) { TepRenderNode(handle, store, bridge) }
@@ -7011,6 +7016,29 @@ object TepNativeViewRegistry {
     internal fun resolve(typeName: String): (@Composable (TepWidgetNode, TepStore, TepEventBridge) -> Unit)? =
         factories[typeName]
 }
+
+/**
+ * What the app does around the controls of views with `.nativeControl("name")`. Compose has no control to hand out;
+ * what it draws and does follows from the composition locals around it, so the app gets the control as a function:
+ *
+ *     TepNativeControls.register("quiet") { control ->
+ *         CompositionLocalProvider(LocalRippleConfiguration provides null) { control() }
+ *     }
+ *
+ * Call it exactly once. A layout around it, such as a `Box`, takes the view's place in its stack.
+ */
+object TepNativeControls {
+    private val wrappers = LinkedHashMap<String, @Composable (control: @Composable () -> Unit) -> Unit>()
+
+    fun register(name: String, around: @Composable (control: @Composable () -> Unit) -> Unit) {
+        wrappers[name] = around
+    }
+
+    internal fun resolve(name: String) = wrappers[name]
+}
+
+/** The view that is inside what the app has around it. */
+private val LocalTepOwnControl = compositionLocalOf<Long?> { null }
 
 /** The held modifier keys as Swift's `EventModifiers`. */
 internal fun tepModifierKeys(event: android.view.KeyEvent): Int =

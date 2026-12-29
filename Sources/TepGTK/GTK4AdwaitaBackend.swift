@@ -12,6 +12,21 @@ public protocol TepGTKWidget: AnyObject {
     var gtkWidget: UnsafeMutableRawPointer { get }
 }
 
+/// What the app does with the widgets of views with `.nativeControl("name")`.
+///
+///     TepGTKNativeControls.register("hinted") { widget in
+///         gtk_widget_set_tooltip_text(widget.assumingMemoryBound(to: GtkWidget.self), "…")
+///     }
+@MainActor
+public enum TepGTKNativeControls {
+    static var adjusters: [String: @MainActor (UnsafeMutableRawPointer) -> Void] = [:]
+
+    /// `adjust` gets a `GtkWidget *`, each time that TepUI has set it up. Don't keep it: it goes with its view.
+    public static func register(_ name: String, adjust: @escaping @MainActor (UnsafeMutableRawPointer) -> Void) {
+        adjusters[name] = adjust
+    }
+}
+
 /// Builds scoped GTK4 CSS rules for a widget from its `WidgetProperties`.
 /// Exposed publicly so styling output can be unit-tested on macOS, Linux, and Windows.
 public enum GTK4StyleRenderer {
@@ -8412,6 +8427,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
         gtk_widget_set_can_target(ptr, props.allowsHitTesting == false ? 0 : 1)
         tepui_stack_set_solid(ptr, props.backgroundColor != nil ? 1 : 0)
         if [.scrollView, .list, .form, .table].contains(descriptor.kind) { tepui_set_scroll_disabled(ptr, props.scrollDisabled == true ? 1 : 0) }
+        if let adjust = props.nativeControl.flatMap({ TepGTKNativeControls.adjusters[$0] }) {
+            adjust(textEditorViews[handle] ?? searchBarEntries[handle] ?? toggleSwitches[handle] ?? stepperSpins[handle] ?? pickerControls[handle] ?? ptr)
+        }
     }
 
     private func updateWidgetSharedCSS(

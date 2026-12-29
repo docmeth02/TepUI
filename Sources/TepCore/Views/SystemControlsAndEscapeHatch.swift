@@ -334,6 +334,18 @@ struct ShareWays: View {
     }
 }
 
+extension View {
+    /// Hands the platform's own control behind this view to code of the app, for what SwiftUI has no word for.
+    ///
+    /// That code is registered under `name`, once, before the first window opens: on Linux with
+    /// `TepGTKNativeControls`, on Windows with `TepWinUINativeControls`, and on Android with `TepNativeControls`. It
+    /// runs each time that TepUI has set up the view, also after changes. Which control a view has is not promised:
+    /// it can change with a version of TepUI, so check its type.
+    nonisolated public func nativeControl(_ name: String) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.nativeControl = name }
+    }
+}
+
 // MARK: - TepNativeViewRepresentable (Cross-Platform Native Escape Hatch)
 
 @MainActor

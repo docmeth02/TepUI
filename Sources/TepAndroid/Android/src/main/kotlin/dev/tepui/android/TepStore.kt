@@ -431,7 +431,11 @@ class TepStore {
     /** `.focusable()` views. */
     internal val tapFocusTakers = mutableStateMapOf<Long, Unit>()
 
+    /** The names that views have by `.nativeControl`. */
+    internal val nativeControls = mutableStateMapOf<Long, String>()
+
     private fun noteFlags(handle: Long, payload: JSONObject) {
+        payload.optStringOrNull("nativeControl").let { if (it != null) nativeControls[handle] = it else nativeControls.remove(handle) }
         payload.optStringOrNull("preferredColorScheme").let { if (it != null) sheetSchemes[handle] = it else sheetSchemes.remove(handle) }
         val flags = listOf(
             "hidesWindowToolbar" to menuBarHiders, "removesSidebarToggle" to sidebarToggleRemovers, "coversWindow" to windowCovers,

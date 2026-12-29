@@ -4227,6 +4227,39 @@ struct GTK4LiveBackendTests {
         #expect(hidden == [false, true, true])
     }
 
+    @Test("GTK4: the app gets the widget behind a view, again after each change, and can set what SwiftUI has no word for")
+    func nativeControls() throws {
+        struct Page: View {
+            @State private var text = "a"
+            var body: some View {
+                Button("Next") { text += "b" }
+                TextField("Name", text: $text).nativeControl("own field")
+                TextEditor(text: $text).nativeControl("own editor")
+                Text("unknown").nativeControl("nobody")
+            }
+        }
+        var kinds: [String: [String]] = [:]
+        for name in ["own field", "own editor"] {
+            TepGTKNativeControls.register(name) { widget in
+                kinds[name, default: []].append(String(cString: g_type_name_from_instance(widget.assumingMemoryBound(to: GTypeInstance.self))))
+                gtk_widget_set_tooltip_text(widget.assumingMemoryBound(to: GtkWidget.self), name)
+            }
+        }
+        defer { TepGTKNativeControls.adjusters = [:] }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(VStack { Page() })
+        #expect(Set(kinds["own field"] ?? []) == ["GtkEntry"] && Set(kinds["own editor"] ?? []) == ["GtkTextView"], "\(kinds)")
+        let field = try #require(backend.liveWidgets.first { $0.value.kind == .textField }?.key)
+        #expect(gtk_widget_get_tooltip_text(backend.nativePointers[field]).map { String(cString: $0) } == "own field")
+        kinds = [:]
+        backend.emitNativeClick(for: try #require(backend.liveWidgets.first { $0.value.properties.title == "Next" }?.key))
+        reconciler.flushIfNeeded()
+        #expect(kinds.keys.sorted() == ["own editor", "own field"])
+    }
+
     @Test("GTK4: what combines its views says what they say, and they are skipped unless one of them acts")
     func combinedElements() throws {
         struct Card: View {

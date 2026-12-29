@@ -1704,6 +1704,7 @@ public struct ModifierContext {
         var removedAccessibilityTraits: AccessibilityTraits = []
         var headingLevel: Int?
         var accessibilitySortPriority: Double?
+        var nativeControl: String?
         public var accessibilityChildren: AccessibilityChildBehavior?
         public var accessibilityActions: [AccessibilityActionEntry]?
         public var matchedGeometryID: String?
@@ -1883,6 +1884,7 @@ public struct ModifierContext {
             if let sectionIndexLabel { properties.sectionIndexLabel = sectionIndexLabel }
             if let accessibilityTraits { properties.accessibilityTraits = accessibilityTraits }
             if let headingLevel { properties.headingLevel = headingLevel }
+            if let nativeControl { properties.nativeControl = nativeControl }
             if let accessibilitySortPriority { properties.accessibilitySortPriority = accessibilitySortPriority }
             if let accessibilityActions { properties.accessibilityActions = accessibilityActions }
             for (text, isImportant) in accessibilityContent ?? [] {
