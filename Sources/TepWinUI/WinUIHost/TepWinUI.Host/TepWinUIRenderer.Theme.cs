@@ -184,7 +184,7 @@ public sealed partial class TepWinUIRenderer
     }
 
     /// <summary>A border whose brushes WinUI keeps in the theme of where it is.</summary>
-    private static Border ThemedBorder(string background, string? border = null) =>
+    internal static Border ThemedBorder(string background, string? border = null) =>
         (Border)XamlReader.Load(
             "<Border xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' " +
             $"Background='{{ThemeResource {background}}}'" + (border is null ? "" : $" BorderBrush='{{ThemeResource {border}}}'") + "/>");

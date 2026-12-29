@@ -2,6 +2,7 @@ using System.Numerics;
 using Microsoft.UI;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
@@ -13,9 +14,11 @@ public sealed partial class TepWinUIRenderer
 {
     private static bool WantsShadow(TepWinUIWidgetNode node) => node.ShadowRadius is not null;
 
-    /// <summary>A view needing the overlay host: a shadow under it, or a badge on it (not a tab's content).</summary>
+    private static bool HasBorder(TepWinUIWidgetNode node) => node.BorderHex is not null && node.BorderWidth is > 0;
+
+    /// <summary>A view needing the overlay host: a shadow under it, or a border or badge on it (not a tab's content).</summary>
     private bool WantsOverlay(TepWinUIWidgetNode node) =>
-        WantsShadow(node) || (node.BadgeText is not null && !IsTabContent(_store.Nodes.Values.FirstOrDefault(n => n.SafeChildren.Contains(node.Handle))));
+        WantsShadow(node) || HasBorder(node) || (node.BadgeText is not null && !IsTabContent(_store.Nodes.Values.FirstOrDefault(n => n.SafeChildren.Contains(node.Handle))));
 
     /// <summary>
     /// .shadow(color:radius:x:y:) (strata-637.5): a composition DropShadow on a layer behind the
@@ -49,9 +52,39 @@ public sealed partial class TepWinUIRenderer
         }
         if (node.FillMaxWidth) decoration.ShadowHost.HorizontalAlignment = HorizontalAlignment.Stretch;
         if (node.FillMaxHeight) decoration.ShadowHost.VerticalAlignment = VerticalAlignment.Stretch;
+        SyncBorder(node, decoration);
         UpdateShadow(node, decoration);
         SyncOverlayBadge(node, decoration.ShadowHost);
     }
+
+    /// <summary>.border: a line on the view, inside its edge. It takes no room, unlike a border of WinUI's.</summary>
+    private static void SyncBorder(TepWinUIWidgetNode node, Decoration decoration)
+    {
+        var (host, wrapper) = (decoration.ShadowHost!, decoration.Wrapper);
+        if (!HasBorder(node))
+        {
+            if (decoration.Line is { } old) host.Children.Remove(old);
+            decoration.Line = null;
+            return;
+        }
+        if (decoration.Line is not { } line)
+        {
+            decoration.Line = line = new Border { IsHitTestVisible = false };
+            AutomationProperties.SetAccessibilityView(line, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+            host.Children.Insert(host.Children.IndexOf(wrapper) + 1, line);
+        }
+        line.BorderBrush = BrushFrom(node.BorderHex);
+        line.BorderThickness = new Thickness(node.BorderWidth ?? 0);
+        SetCornerRadius(line, node.CornerRadius ?? 0);
+        foreach (var property in _placing) line.SetValue(property, wrapper.GetValue(property));
+    }
+
+    private static readonly DependencyProperty[] _placing =
+    {
+        FrameworkElement.MarginProperty, FrameworkElement.WidthProperty, FrameworkElement.HeightProperty,
+        FrameworkElement.MinWidthProperty, FrameworkElement.MinHeightProperty, FrameworkElement.MaxWidthProperty,
+        FrameworkElement.MaxHeightProperty, FrameworkElement.HorizontalAlignmentProperty, FrameworkElement.VerticalAlignmentProperty,
+    };
 
     /// <summary>.badge on a view (e.g. a List row): an InfoBadge at its trailing edge.</summary>
     private void SyncOverlayBadge(TepWinUIWidgetNode node, Grid host)
@@ -76,6 +109,7 @@ public sealed partial class TepWinUIRenderer
     private void UpdateShadow(TepWinUIWidgetNode node, Decoration d)
     {
         if (d.ShadowHost is not { } host || d.ShadowLayer is not { } layer) return;
+        if (d.ShadowSprite is null && !WantsShadow(node)) return;
         var compositor = ElementCompositionPreview.GetElementVisual(layer).Compositor;
         if (d.ShadowSprite is null)
         {
@@ -100,7 +134,7 @@ public sealed partial class TepWinUIRenderer
 
         // What casts the shadow: the wrapper's background, or the content's own drawing.
         var wrapper = d.Wrapper;
-        var paintsBackground = wrapper.Background is not null || wrapper.BorderBrush is not null;
+        var paintsBackground = wrapper.Background is not null || d.Line is not null;
         FrameworkElement caster = paintsBackground || d.Content is not FrameworkElement c ? wrapper : c;
         if (caster.ActualWidth <= 0 || caster.ActualHeight <= 0 || caster.XamlRoot is null)
         {

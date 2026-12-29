@@ -14,7 +14,6 @@ namespace TepWinUI.Host;
 // (strata-637.9). Cases in docs/conformance/animation.md.
 public sealed partial class TepWinUIRenderer
 {
-    private readonly List<UIElement> _pendingShowClears = new();
     private int _batchAnimationGeneration;
 
     /// <summary>SwiftUI's default animation is about 0.35 s; parameterized ones carry their duration.</summary>
@@ -62,66 +61,35 @@ public sealed partial class TepWinUIRenderer
     }
 
     /// <summary>
-    /// An animated batch may remove views with a .transition: give them their hide animation
-    /// before the removals land (XAML keeps a removed element drawing until it finishes).
-    /// </summary>
-    private void OnBatchStarting()
-    {
-        if (_store.BatchAnimationName is not { } name) return;
-        foreach (var node in _store.Nodes.Values)
-        {
-            if (!HasTransition(node) || !_elements.TryGetValue(node.Handle, out var element)) continue;
-            ElementCompositionPreview.SetImplicitHideAnimation(element, TransitionAnimation(element, node.TransitionName!, AnimationDuration(name), show: false));
-        }
-    }
-
-    private static bool HasTransition(TepWinUIWidgetNode node) => node.TransitionName is { } t && t != "identity";
-
-    /// <summary>A view with a .transition inserted under an animation plays its show animation.</summary>
-    private void PrepareInsertionTransition(TepWinUIWidgetNode node)
-    {
-        if (!HasTransition(node) || EffectiveAnimation(node) is not { } name || !_elements.TryGetValue(node.Handle, out var element)) return;
-        ElementCompositionPreview.SetImplicitShowAnimation(element, TransitionAnimation(element, node.TransitionName!, AnimationDuration(name), show: true));
-        _pendingShowClears.Add(element);
-    }
-
-    /// <summary>
     /// After an animated batch's mutations, before layout: views that move or resize because of
     /// it slide to their new place. Batch-scoped animations are removed once they have run, so
     /// later unanimated changes snap as in SwiftUI.
     /// </summary>
     private void FinishAnimatedBatch()
     {
-        var batchAnimation = _store.BatchAnimationName;
-        var survivors = _elements.Values.ToList();
-        if (batchAnimation is not null)
+        if (_store.BatchAnimationName is not { } batchAnimation) return;
+        // A new view is in its place from the start. How it comes in is its transition's.
+        var survivors = _elements.Where(e => !_created.Contains(e.Key)).Select(e => e.Value).ToList();
+        var duration = AnimationDuration(batchAnimation);
+        MoveMatchedViews(duration);
+        foreach (var element in survivors)
         {
-            var duration = AnimationDuration(batchAnimation);
-            foreach (var element in survivors)
-            {
-                var visual = ElementCompositionPreview.GetElementVisual(element);
-                var offset = visual.Compositor.CreateVector3KeyFrameAnimation();
-                offset.Target = "Offset";
-                offset.InsertExpressionKeyFrame(1f, "this.FinalValue");
-                offset.Duration = duration;
-                var implicitAnimations = visual.Compositor.CreateImplicitAnimationCollection();
-                implicitAnimations["Offset"] = offset;
-                visual.ImplicitAnimations = implicitAnimations;
-                // Survivors keep no hide animation (it was only for the views this batch removed).
-                ElementCompositionPreview.SetImplicitHideAnimation(element, null);
-            }
+            var visual = ElementCompositionPreview.GetElementVisual(element);
+            var offset = visual.Compositor.CreateVector3KeyFrameAnimation();
+            offset.Target = "Offset";
+            offset.InsertExpressionKeyFrame(1f, "this.FinalValue");
+            offset.Duration = duration;
+            var implicitAnimations = visual.Compositor.CreateImplicitAnimationCollection();
+            implicitAnimations["Offset"] = offset;
+            visual.ImplicitAnimations = implicitAnimations;
         }
-        var shows = _pendingShowClears.ToList();
-        _pendingShowClears.Clear();
-        if (batchAnimation is null && shows.Count == 0) return;
 
         var generation = ++_batchAnimationGeneration;
-        var wait = AnimationDuration(batchAnimation ?? "default") + TimeSpan.FromMilliseconds(150);
+        var wait = duration + TimeSpan.FromMilliseconds(150);
         var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
         _ = Task.Delay(wait).ContinueWith(_ => queue?.TryEnqueue(() =>
         {
-            foreach (var element in shows) ElementCompositionPreview.SetImplicitShowAnimation(element, null);
-            if (batchAnimation is null || generation != _batchAnimationGeneration) return; // a newer animated batch owns them
+            if (generation != _batchAnimationGeneration) return; // a newer animated batch owns them
             foreach (var element in survivors)
             {
                 var own = _elements.FirstOrDefault(kv => ReferenceEquals(kv.Value, element)).Key;
@@ -129,50 +97,6 @@ public sealed partial class TepWinUIRenderer
                 ElementCompositionPreview.GetElementVisual(element).ImplicitAnimations = null;
             }
         }));
-    }
-
-    /// <summary>
-    /// .transition: opacity fades, scale grows from / shrinks to the center, slide comes in from
-    /// the leading edge and leaves toward the trailing edge (each with a fade).
-    /// </summary>
-    private static ICompositionAnimationBase TransitionAnimation(UIElement element, string transition, TimeSpan duration, bool show)
-    {
-        var compositor = ElementCompositionPreview.GetElementVisual(element).Compositor;
-        var group = compositor.CreateAnimationGroup();
-        var fade = compositor.CreateScalarKeyFrameAnimation();
-        fade.Target = "Opacity";
-        fade.InsertKeyFrame(0f, show ? 0f : 1f);
-        fade.InsertKeyFrame(1f, show ? 1f : 0f);
-        fade.Duration = duration;
-        group.Add(fade);
-        switch (transition)
-        {
-            case "scale":
-            {
-                var center = compositor.CreateExpressionAnimation("Vector3(this.Target.Size.X / 2, this.Target.Size.Y / 2, 0)");
-                center.Target = "CenterPoint";
-                group.Add(center);
-                var scale = compositor.CreateVector3KeyFrameAnimation();
-                scale.Target = "Scale";
-                scale.InsertKeyFrame(0f, show ? new Vector3(0.01f, 0.01f, 1) : Vector3.One);
-                scale.InsertKeyFrame(1f, show ? Vector3.One : new Vector3(0.01f, 0.01f, 1));
-                scale.Duration = duration;
-                group.Add(scale);
-                break;
-            }
-            case "slide":
-            {
-                ElementCompositionPreview.SetIsTranslationEnabled(element, true);
-                var slide = compositor.CreateScalarKeyFrameAnimation();
-                slide.Target = "Translation.X";
-                slide.InsertExpressionKeyFrame(0f, show ? "-this.Target.Size.X" : "0");
-                slide.InsertExpressionKeyFrame(1f, show ? "0" : "this.Target.Size.X");
-                slide.Duration = duration;
-                group.Add(slide);
-                break;
-            }
-        }
-        return group;
     }
 
     /// <summary>Keeps surviving children in place and changes only what differs (insert/remove).</summary>

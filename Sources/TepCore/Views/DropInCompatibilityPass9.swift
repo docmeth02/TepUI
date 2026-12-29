@@ -1516,11 +1516,18 @@ public struct _ContainerRelativeFrameView<Content: View>: _BuiltinView {
     ) {
         var nextModifiers = modifiers
         var frame = nextModifiers.frame ?? FrameConstraints(alignment: alignment)
+        // The nearest scroll view, less the margins of its content, or the window's part around this.
+        let scrolled = environment.scrollContainer?.size(for: node)
+        let margins = environment.scrollContainer?.margins ?? EdgeInsets()
         if axes.contains(.horizontal) {
-            frame.width = Double(max(0, reconciler.tracked(node) { sizer(environment.viewportWidth, .horizontal) }))
+            frame.width = Double(max(0, reconciler.tracked(node) {
+                sizer(max(0, (scrolled?.width ?? environment.viewportWidth) - margins.leading - margins.trailing), .horizontal)
+            }))
         }
         if axes.contains(.vertical) {
-            frame.height = Double(max(0, reconciler.tracked(node) { sizer(environment.viewportHeight, .vertical) }))
+            frame.height = Double(max(0, reconciler.tracked(node) {
+                sizer(max(0, (scrolled?.height ?? environment.viewportHeight) - margins.top - margins.bottom), .vertical)
+            }))
         }
         frame.alignment = alignment
         nextModifiers.frame = frame

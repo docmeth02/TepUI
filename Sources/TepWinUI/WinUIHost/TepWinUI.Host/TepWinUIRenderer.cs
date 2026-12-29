@@ -54,7 +54,7 @@ public sealed partial class TepWinUIRenderer
         _store.ScrollRequested += (handle, x, y) => _pendingScrolls.Add((handle, x, y));
         _store.BatchApplied += OnBatchApplied;
         _store.BatchStarting += UseOwnProbes;
-        _store.BatchStarting += OnBatchStarting;
+        _store.BatchStarting += NoteMatchedPlaces;
     }
 
     /// <summary>The element that renders a node, for diagnostics and host-side tooling.</summary>
@@ -75,12 +75,12 @@ public sealed partial class TepWinUIRenderer
     private void OnNodeCreated(TepWinUIWidgetNode node)
     {
         _changed.Add(node.Handle);
+        _created.Add(node.Handle);
         var element = CreateNativeElement(node);
         _elements[node.Handle] = element;
         ApplyProperties(node, element);
         SyncDecoration(node, attached: false);
         SyncRatioBox(node, attached: false);
-        PrepareInsertionTransition(node);
         SyncRowDrags(node);
         SyncPositioned(node);
         if (node.Kind == "divider") _dividers.Add(node.Handle);
@@ -218,6 +218,10 @@ public sealed partial class TepWinUIRenderer
             case TepPageHost pages:
                 if (childElements.FirstOrDefault() is { } shownPage && !ReferenceEquals(pages.Page, shownPage)) DetachFromParent(shownPage);
                 pages.Page = childElements.FirstOrDefault();
+                break;
+
+            case TepSplitPanel split:
+                split.SetParts(childElements, DetachFromParent);
                 break;
 
             case TepInspectorLayout inspector:
@@ -817,6 +821,8 @@ public sealed partial class TepWinUIRenderer
                 TepStackLayoutPanel.SetIsSpacer(childEl, isSpacer);
                 TepStackLayoutPanel.SetMaxLength(childEl, greedyAlongAxis && !isSpacer ? LongestLength(childHandle, horizontalStack) : double.PositiveInfinity);
                 TepStackLayoutPanel.SetKeepsLength(childEl, KeepsLength(childHandle, horizontalStack));
+                TepStackLayoutPanel.SetPriority(childEl, isSpacer ? 0 : childNode.LayoutPriority ?? 0);
+                TepStackLayoutPanel.SetIsLeaving(childEl, childNode.Collapses is not null);
                 TepStackLayoutPanel.SetFits(childEl, !isSpacer && Fits(childHandle, horizontalStack));
                 // A flexible child fills its share: a control's own default alignment (a Button's
                 // is Left) would otherwise keep it at its natural length inside that share.
@@ -1611,10 +1617,12 @@ public sealed partial class TepWinUIRenderer
                 return form;
 
             case "vSplitView":
-                return new StackPanel { Orientation = Orientation.Vertical };
+                return new TepSplitPanel(Orientation.Vertical);
+
+            case "hSplitView":
+                return new TepSplitPanel(Orientation.Horizontal);
 
             case "gridRow":
-            case "hSplitView":
                 return new StackPanel { Orientation = Orientation.Horizontal };
 
             case "inspector":
@@ -1918,10 +1926,6 @@ public sealed partial class TepWinUIRenderer
                 // stretches outside stacks (ScrollView content, Border children), which that pass skips.
                 if (node.FillMaxWidth && !node.FixedSizeHorizontal) fe.HorizontalAlignment = FillHorizontal(node, fe);
                 if (node.FillMaxHeight && !node.FixedSizeVertical) fe.VerticalAlignment = FillVertical(node, fe);
-                if (node.LayoutPriority is double lp && lp > 0 && !node.FixedSizeHorizontal)
-                {
-                    fe.HorizontalAlignment = HorizontalAlignment.Stretch;
-                }
                 if (node.IgnoresSafeArea)
                 {
                     fe.Margin = new Thickness(0);
@@ -1973,6 +1977,7 @@ public sealed partial class TepWinUIRenderer
                     TranslateY = node.OffsetY ?? 0,
                 });
                 SyncShift(whole, node);
+                SyncProjection(whole, node);
                 SetOptional(fe, ToolTipService.ToolTipProperty, NonEmpty(node.TooltipText) ?? TepToolbarRow.CompactTip(fe));
                 SetOptional(fe, AutomationProperties.NameProperty, NonEmpty(node.AutomationName));
                 SetOptional(fe, AutomationProperties.HelpTextProperty, NonEmpty(node.AccessibilityHint));
@@ -2452,7 +2457,8 @@ public sealed partial class TepWinUIRenderer
                     break;
 
                 case TepLazyGridPanel lazyGrid:
-                    lazyGrid.Spacing = node.Spacing;
+                    var (down, across) = (node.Spacing, node.GridHorizontalSpacing ?? node.Spacing);
+                    (lazyGrid.Spacing, lazyGrid.LineSpacing) = lazyGrid.Orientation == Orientation.Vertical ? (across, down) : (down, across);
                     if (node.GridColumnSpecs is { Count: > 0 } specs) lazyGrid.Specs = specs;
                     break;
             }

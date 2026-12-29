@@ -228,6 +228,23 @@ struct WindowSizeTests {
         #expect(texts(backend).contains("narrow"))
     }
 
+    @Test("Frames relative to a scroll view follow its size, less the margins of its content")
+    func inScrollView() throws {
+        let (backend, reconciler) = mounted(ScrollView(.horizontal) {
+            Text("half").containerRelativeFrame(.horizontal, count: 2, spacing: 10)
+        }.contentMargins(.horizontal, 20))
+        func half() -> Double? { backend.widgets.values.compactMap { $0.descriptor.properties.frame?.width }.first }
+        // The window's, until the host has laid the scroll view out.
+        #expect(half() == 425)
+        let scroll = try #require(backend.widgets.values.first { $0.descriptor.kind == .scrollView }).handle
+        backend.layOut(scroll, size: CGSize(width: 250, height: 40))
+        reconciler.flushIfNeeded()
+        #expect(half() == 100)
+        backend.layOut(scroll, size: CGSize(width: 350, height: 40))
+        reconciler.flushIfNeeded()
+        #expect(half() == 150)
+    }
+
     @Test("What a candidate reads while it is measured counts for the view that measures it")
     func measuredCandidate() {
         struct Half: View {

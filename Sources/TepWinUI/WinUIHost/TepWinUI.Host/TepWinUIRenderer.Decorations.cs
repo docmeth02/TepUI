@@ -14,6 +14,7 @@ public sealed partial class TepWinUIRenderer
         /// <summary>With .shadow: a Grid holding the shadow layer behind the wrapper (see Shadows.cs).</summary>
         public Grid? ShadowHost { get; set; }
         public Canvas? ShadowLayer { get; set; }
+        public Border? Line { get; set; }
         public Microsoft.UI.Composition.SpriteVisual? ShadowSprite { get; set; }
     }
 
@@ -240,16 +241,6 @@ public sealed partial class TepWinUIRenderer
         wrapper.Margin = inside ? new Thickness(0) : pad;
         wrapper.Background = BrushFrom(node.BackgroundHex);
         SetCornerRadius(wrapper, node.CornerRadius ?? 0);
-        if (BrushFrom(node.BorderHex) is { } borderBrush && node.BorderWidth is double bw)
-        {
-            wrapper.BorderBrush = borderBrush;
-            wrapper.BorderThickness = new Thickness(bw);
-        }
-        else
-        {
-            wrapper.BorderBrush = null;
-            wrapper.BorderThickness = new Thickness(0);
-        }
 
         // The wrapper is what the parent lays out: frame sizes move to it from the content.
         if (content is FrameworkElement fe)

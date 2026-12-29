@@ -23,7 +23,7 @@ namespace TepWinUI.Host;
 public sealed class TepLazyGridPanel : Panel
 {
     private Orientation _orientation = Orientation.Vertical;
-    private double _spacing = 8;
+    private double _spacing = 8, _lineSpacing = 8;
     private IReadOnlyList<string> _specs = new[] { "flexible:10:inf" };
 
     /// <summary>Vertical: a LazyVGrid (tracks are columns). Horizontal: a LazyHGrid (tracks are rows).</summary>
@@ -33,6 +33,14 @@ public sealed class TepLazyGridPanel : Panel
         set { if (_orientation != value) { _orientation = value; InvalidateMeasure(); } }
     }
 
+    /// <summary>Between the lines, along the flow.</summary>
+    public double LineSpacing
+    {
+        get => _lineSpacing;
+        set { if (_lineSpacing != value) { _lineSpacing = value; InvalidateMeasure(); } }
+    }
+
+    /// <summary>Between the tracks.</summary>
     public double Spacing
     {
         get => _spacing;
@@ -163,7 +171,7 @@ public sealed class TepLazyGridPanel : Panel
         }
 
         var trackTotal = _tracks.Sum() + _spacing * Math.Max(0, _tracks.Length - 1);
-        var lineTotal = _lines.Sum() + _spacing * Math.Max(0, _lines.Count - 1);
+        var lineTotal = _lines.Sum() + _lineSpacing * Math.Max(0, _lines.Count - 1);
         // A grid with flexible or adaptive tracks takes the whole length it is offered across them.
         var across = !double.IsInfinity(Track(availableSize)) && _specs.Any(s => !s.StartsWith("fixed", StringComparison.Ordinal))
             ? Math.Max(Track(availableSize), trackTotal)
@@ -195,7 +203,7 @@ public sealed class TepLazyGridPanel : Panel
                 child.Arrange(i < _trackAlignments.Length ? Place(child, slot, _trackAlignments[i]) : slot);
                 trackPos += _tracks[i] + _spacing;
             }
-            linePos += lineLength + _spacing;
+            linePos += lineLength + _lineSpacing;
         }
         return finalSize;
     }
