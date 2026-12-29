@@ -188,7 +188,7 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
             _ShapePaint(kind: .linear, stops: $0, start: gradientStart ?? .top, end: gradientEnd ?? .bottom)
         }
         let followsContainer = shape is ContainerRelativeShape && environment.containerShape != nil
-        if !(shape is Path), shape.isDrawn(in: modifiers.frame) || followsContainer || paint != nil || strokePaint != nil || !dash.isEmpty {
+        if !(shape is Path), shape.isDrawn(in: modifiers.frame, roundsCircles: reconciler.backend.clipsToCircles) || followsContainer || paint != nil || strokePaint != nil || !dash.isEmpty {
             _ShapeDrawing(
                 path: shape.outline(following: environment), fill: fillColor, paint: fillPaint,
                 stroke: strokeColor, strokePaint: strokePaint, lineWidth: lineWidth, dash: dash, ends: ends

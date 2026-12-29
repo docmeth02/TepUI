@@ -1,4 +1,5 @@
 #if os(Linux) && canImport(CGTK4Adwaita)
+import CGTK4Adwaita
 import Foundation
 import Testing
 @testable import TepCore
@@ -74,6 +75,7 @@ extension GTK4LiveBackendTests {
             }.frame(width: 100, height: 30)
             HStack(spacing: 0) { Changing(isColumn: false, name: "in row"); Changing(isColumn: true, name: "in column") }
             Group { box("group 0"); box("group 1") }
+            Label { Text("Title").accessibilityIdentifier("title") } icon: { box("icon") }
         }) { shown in
             let place = shown.place
             #expect(place("line").width == 100 && (1...3).contains(place("line").height), "\(place("line"))")
@@ -86,6 +88,7 @@ extension GTK4LiveBackendTests {
             #expect(place("in row").minX == 20 && place("in column").minX == 40)
             #expect(place("in column").minY == place("in row").minY + 5, "\(place("in column")) \(place("in row"))")
             #expect(place("group 1").minY == place("group 0").maxY)
+            #expect(place("title").minX > place("icon").maxX && abs(place("title").midY - place("icon").midY) <= 1, "\(place("title")) \(place("icon"))")
         }
     }
 
@@ -98,12 +101,50 @@ extension GTK4LiveBackendTests {
             }
             .frame(width: 280)
             HSplitView { red.accessibilityIdentifier("left"); blue.accessibilityIdentifier("right") }.frame(width: 300, height: 40)
+            ScrollView(.horizontal) {
+                red.frame(height: 10).containerRelativeFrame(.horizontal, count: 3, spacing: 0).accessibilityIdentifier("third")
+            }
             GroupBox("Title") { red.frame(width: 50, height: 10).accessibilityIdentifier("inside") }.accessibilityIdentifier("box")
         }) { shown in
             let place = shown.place
             #expect(place("prior").width > place("first").width + 100, "\(place("prior")) \(place("first"))")
+            #expect(place("third").width == 100, "\(place("third"))")
             #expect(place("left").maxX <= place("right").minX && place("right").maxX == 300 && place("left").width > 50)
             #expect(place("box").insetBy(dx: 2, dy: 2).contains(place("inside")) && place("inside").minY > place("box").minY + 15)
+        }
+    }
+
+    @Test("Matrix: a calendar goes back to the app's date if that stays as it is")
+    func matrixDates() async throws {
+        let march = { (day: Int) in Calendar.current.date(from: DateComponents(year: 2026, month: 3, day: day, hour: 12))! }
+        try await showing(DatePicker("Day", selection: .constant(march(14)), in: march(12)..., displayedComponents: .date)) { shown in
+            guard let picker = shown.backend.liveWidgets.first(where: { $0.value.kind == .datePicker })?.key,
+                  let root = shown.backend.nativePointers[picker],
+                  let calendar = g_object_get_data(UnsafeMutableRawPointer(root).assumingMemoryBound(to: GObject.self), "tepui-dp-calendar")
+            else { Issue.record("no calendar"); return }
+            let before = shown.backend.liveDatePickerButtonLabel(for: picker), other = g_date_time_new_local(2026, 2, 3, 12, 0, 0)
+            #expect(before?.contains("14") == true)
+            gtk_calendar_select_day(OpaquePointer(calendar), other)
+            g_date_time_unref(other)
+            #expect(shown.backend.liveDatePickerButtonLabel(for: picker) != before)
+            await shown.rest()
+            #expect(shown.backend.liveDatePickerButtonLabel(for: picker) == before)
+        }
+    }
+
+    @Test("Matrix: a picture from an address and a view without a safe area")
+    func matrixPictures() async throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "matrix-\(UUID().uuidString).png")
+        let picture = try #require(ImageRenderer(content: blue.frame(width: 8, height: 8)).pngData)
+        try picture.write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try await showing(ZStack {
+            red.ignoresSafeArea().accessibilityIdentifier("all")
+            AsyncImage(url: file) { $0.resizable() } placeholder: { Color.white }.frame(width: 40, height: 40).accessibilityIdentifier("loaded")
+        }) { shown in
+            for _ in 0..<20 where shown.color("loaded")[2] < 250 || shown.color("loaded")[0] > 5 { await shown.rest(5) }
+            #expect(shown.color("loaded") == [0, 0, 255])
+            #expect(shown.place("all") == CGRect(x: 0, y: 0, width: 300, height: 300))
         }
     }
 
@@ -137,6 +178,7 @@ extension GTK4LiveBackendTests {
                 swatch(Circle().fill(red).background(blue), "behind")
                 swatch(small.opacity(0.5).background(blue), "clear")
                 swatch(Button("") {}.buttonStyle(.borderedProminent).tint(blue), "prominent")
+                swatch(ZStack { red; Color.clear.glassEffect() }, "glass")
             }
         }) { shown in
             @MainActor func color(_ name: String, _ x: Double = 0.5, _ y: Double = 0.5) -> [Int] { shown.color(name, x, y) }
@@ -150,12 +192,14 @@ extension GTK4LiveBackendTests {
             #expect(near(color("turned", 0.5, 0.1), [255, 0, 0]) && near(color("turned", 0.25), [255, 255, 255]))
             #expect(color("blur").count == 3 && (60...200).contains(color("blur")[0]) && (60...200).contains(color("blur")[2]), "\(color("blur"))")
             #expect(near(color("blend"), [0, 0, 255]), "\(color("blend"))")
-            #expect(near(color("mask"), [255, 0, 0]) && near(color("mask", 0.05, 0.05), [255, 255, 255]))
+            #expect(near(color("mask"), [255, 0, 0]) && near(color("mask", 0.1), [255, 255, 255]))
             #expect(near(color("tint"), [0, 0, 255]), "\(color("tint"))")
-            #expect(near(color("behind", 0.5), [255, 0, 0]) && near(color("behind", 0.02, 0.03), [0, 0, 255]), "\(color("behind", 0.02, 0.03))")
+            // A circle 40 wide, in the middle of 60.
+            #expect(near(color("behind", 0.5), [255, 0, 0]) && near(color("behind", 0.1), [0, 0, 255]), "\(color("behind", 0.1))")
             // What is behind a view with an opacity keeps its own.
             #expect(near(color("clear"), [128, 0, 128]), "\(color("clear"))")
             #expect(near(color("prominent"), [0, 0, 255]), "\(color("prominent"))")
+            #expect(color("glass")[1] > 40 && near(color("glass", 0.02, 0.03), [255, 0, 0]), "\(color("glass")) \(color("glass", 0.02, 0.03))")
             // A material lets something of what is behind it through, but not its colors as they are.
             let (left, right) = (color("material", 0.1), color("material", 0.9))
             #expect(left != right && !near(left, [255, 0, 0], by: 60) && !near(right, [0, 0, 255], by: 60), "\(left) \(right)")

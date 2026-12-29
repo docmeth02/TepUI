@@ -135,7 +135,8 @@ struct AppAlertTests {
         #expect(answers == [.alertFirstButtonReturn, .alertSecondButtonReturn, .cancel])
 
         async let answer = alert.beginSheetModal(for: nil)
-        await settle()
+        // Without its button nobody would ever answer.
+        while shown == nil { try await Task.sleep(for: .milliseconds(1)) }
         backend.tap(try button("Delete").handle)
         #expect(await answer == .alertFirstButtonReturn)
     }

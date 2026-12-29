@@ -144,13 +144,15 @@ struct _CommandsView: _BuiltinView {
 }
 
 extension Shape {
-    /// Whether no native box looks like this shape in a frame like this.
-    nonisolated func isDrawn(in frame: FrameConstraints?) -> Bool {
+    /// Whether no native box looks like this shape in a frame like this. `roundsCircles`: the host shows a circle in a
+    /// room that isn't square.
+    nonisolated func isDrawn(in frame: FrameConstraints?, roundsCircles: Bool = true) -> Bool {
         if self is Path { return false } // It has a place and size of its own.
         if shapeKind == "custom" || self is UnevenRoundedRectangle { return true }
         if let shape = self as? ContainerRelativeShape, shape.insetAmount != 0 { return true }
+        guard shapeKind == "circle" else { return false }
         // Native circles are round boxes, which are pills unless they are square.
-        guard shapeKind == "circle", let width = frame?.width, let height = frame?.height else { return false }
+        guard let width = frame?.width, let height = frame?.height else { return !roundsCircles }
         return width != height
     }
 }

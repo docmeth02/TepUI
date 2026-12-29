@@ -409,6 +409,39 @@ private struct CommandsInColumns: App {
 }
 
 extension GTK4LiveBackendTests {
+    private struct Growing: App {
+        nonisolated(unsafe) static var planted = 0
+        var body: some Scene {
+            WindowGroup { NavigationSplitView { Text("beds") } detail: { Text("garden") } }.commands { CommandGroup(after: .newItem) { Button("Plant") { Self.planted += 1 } } }
+        }
+    }
+
+    @Test("A command that an app adds to a standard menu acts, with the keyboard alone")
+    func liveCommandGroup() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        backend.managesWindowChrome = true
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(AppSceneView(Growing()))
+        defer { reconciler.unmount() }
+        let root = try #require(backend.currentRoot)
+        await backend.withLiveTestWindow(width: 400, height: 300) {
+            @MainActor func press(_ keys: String) async {
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: "/usr/bin/xdotool")
+                process.arguments = "mousemove 200 280 sleep 0.1 key \(keys)".split(separator: " ").map(String.init)
+                try? process.run()
+                for _ in 0..<30 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+            }
+            for _ in 0..<4 where backend.liveMainMenuIsOpen(for: root) != true { await press("F10") }
+            for _ in 0..<3 where Growing.planted == 0 { await press("Return") }
+        }
+        #expect(Growing.planted == 1)
+    }
+
     @Test("An app's commands are in a main menu in the header bar, which F10 opens")
     func liveMainMenu() async throws {
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)

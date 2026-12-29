@@ -158,7 +158,163 @@ private let controls: [Control] = [
     Control("shortcut", "mousemove 5 5 key ctrl+k", hears: ["shortcut"]) { heard in
         Button("Press") { heard.entries.append("shortcut") }.keyboardShortcut("k")
     },
+    Control("row of an outline", "mousemove 12 12 \(click) sleep 0.2", hears: ["leaf"]) { heard in
+        VStack(alignment: .leading) {
+            OutlineGroup([Branch(id: "tree", children: [Branch(id: "leaf")])], children: \.children) { branch in
+                Text(branch.id).onAppear { if branch.children == nil { heard.entries.append(branch.id) } }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    },
+    Control("path of a stack, and back", "mousemove @button \(click) sleep 0.5 key alt+Left sleep 0.5", hears: ["path 1", "page 7", "path 0"]) { heard in
+        PathPage(heard: heard)
+    },
+    Control("stored value", "mousemove @button \(click) click 1 sleep 0.2", hears: ["stored 1", "stored 2"]) { heard in
+        HStack { StoredButton(); StoredReader(heard: heard) }
+    },
+    Control("value of what has the focus", "mousemove @textField \(click) mousemove @secureField \(click)", hears: ["first", "second"]) { heard in
+        VStack {
+            TextField("Name", text: .constant("")).focusedValue(\.namedField, "first")
+            SecureField("Name", text: .constant("")).focusedValue(\.namedField, "second")
+            FocusReader(heard: heard)
+        }
+    },
+    Control("binding of what has the focus", "mousemove @textField \(click) mousemove @button \(click)", hears: ["is written"]) { heard in
+        With("", heard) { text in
+            VStack { TextField("Name", text: text).focusedValue(\.editedField, text); FocusWriter() }
+        }
+    },
+    Control("modifier of the app", "mousemove @text \(click) click 1 sleep 0.2", hears: ["taps 1", "taps 2"]) { heard in
+        Text("Words").modifier(CountsTaps(heard: heard))
+    },
+    // Space picks the day under the calendar's cursor, which starts in its corner: Sunday, February 22.
+    Control("date", "mousemove @datePicker:0.9 \(click) sleep 0.3 key Right key space sleep 0.2 key Right key space sleep 0.2", hears: ["2/22", "2/23"]) { heard in
+        DayPage(first: .distantPast, heard: heard)
+    },
+    Control("date, no earlier than allowed", "mousemove @datePicker:0.9 \(click) sleep 0.3 key Right key space sleep 0.2", hears: ["3/12"]) { heard in
+        DayPage(first: day(12), heard: heard)
+    },
+    // March 2026 starts on a Sunday, so Wednesday, the 18th, is in the middle.
+    Control("dates", "mousemove @grid:0.5 click 1 sleep 0.4 click 1 sleep 0.2", hears: ["17 18", "17"]) { heard in DaysPage(heard: heard) },
+    Control("time of a timeline", "sleep 0.6", hears: ["third"]) { heard in
+        TimelineView(.periodic(from: .now, by: 0.1)) { time in TickCounter(date: time.date, heard: heard) }
+    },
+    Control("phases of an animation", "mousemove @button \(click) sleep 0.8", hears: ["phase 1", "phase 2", "phase 0"]) { heard in
+        With(0, heard, "asked") { asked in
+            Button("Go") { asked.wrappedValue += 1; heard.entries = [] }
+                .phaseAnimator([0, 1, 2], trigger: asked.wrappedValue) { view, phase in
+                    PhaseReader(view: view, phase: phase, heard: heard)
+                } animation: { _ in .linear(duration: 0.1) }
+        }
+    },
+    Control("refreshing", "sleep 0.2 key F5 sleep 0.3", hears: ["refreshed"]) { heard in
+        List(["a", "b"], id: \.self) { Text($0) }.refreshable { heard.entries.append("refreshed") }
+    },
+    Control("preference of a view", "sleep 0.2", hears: ["width 120"]) { heard in
+        VStack {
+            GeometryReader { proxy in Color.red.preference(key: WidthKey.self, value: proxy.size.width) }.frame(width: 120, height: 20)
+        }
+        .onPreferenceChange(WidthKey.self) { if $0 > 0 { heard.entries.append("width \(Int($0))") } }
+    },
 ]
+
+private struct Branch: Identifiable { let id: String; var children: [Branch]? }
+
+private struct PathPage: View {
+    @State private var path = NavigationPath()
+    let heard: Heard
+    var body: some View {
+        NavigationStack(path: $path) {
+            Button("Go") { path.append(7) }
+                .navigationDestination(for: Int.self) { number in Text("Page").onAppear { heard.entries.append("page \(number)") } }
+        }
+        .onChange(of: path.count) { _, count in heard.entries.append("path \(count)") }
+    }
+}
+
+private let storedKey = "GTK4LiveInputTests.stored"
+
+private struct StoredButton: View {
+    @AppStorage(storedKey) private var count = 0
+    var body: some View { Button("Add") { count += 1 }.onAppear { count = 0 }.onDisappear { UserDefaults.standard.removeObject(forKey: storedKey) } }
+}
+
+private struct StoredReader: View {
+    @AppStorage(storedKey) private var count = 0
+    let heard: Heard
+    var body: some View { Text("\(count)").onChange(of: count) { _, new in heard.entries.append("stored \(new)") } }
+}
+
+private func day(_ day: Int) -> Date { Calendar.current.date(from: DateComponents(year: 2026, month: 3, day: day, hour: 12))! }
+
+private struct DayPage: View {
+    @State private var date = day(14)
+    let first: Date, heard: Heard
+    var body: some View {
+        DatePicker("Day", selection: Binding(get: { date }, set: {
+            date = $0
+            let parts = Calendar.current.dateComponents([.month, .day], from: $0)
+            heard.entries.append("\(parts.month!)/\(parts.day!)")
+        }), in: first..., displayedComponents: .date)
+    }
+}
+
+private struct DaysPage: View {
+    @State private var days: Set = [DateComponents(year: 2026, month: 3, day: 17)]
+    let heard: Heard
+    var body: some View {
+        MultiDatePicker("Days", selection: Binding(get: { days }, set: {
+            days = $0
+            heard.entries.append($0.compactMap(\.day).sorted().map(String.init).joined(separator: " "))
+        }))
+        .environment(\.calendar, { var calendar = Calendar(identifier: .gregorian); calendar.firstWeekday = 1; return calendar }())
+    }
+}
+
+private struct TickCounter: View {
+    @State private var ticks = 0
+    let date: Date, heard: Heard
+    var body: some View {
+        Text("\(ticks)").onChange(of: date) { ticks += 1; if ticks == 3 { heard.entries.append("third") } }
+    }
+}
+
+private struct PhaseReader<Content: View>: View {
+    let view: Content, phase: Int, heard: Heard
+    var body: some View { view.onChange(of: phase, initial: true) { _, new in heard.entries.append("phase \(new)") } }
+}
+
+private struct NamedFieldKey: FocusedValueKey { typealias Value = String }
+private struct EditedFieldKey: FocusedValueKey { typealias Value = Binding<String> }
+
+private extension FocusedValues {
+    var namedField: String? { get { self[NamedFieldKey.self] } set { self[NamedFieldKey.self] = newValue } }
+    var editedField: Binding<String>? { get { self[EditedFieldKey.self] } set { self[EditedFieldKey.self] = newValue } }
+}
+
+private struct FocusReader: View {
+    @FocusedValue(\.namedField) private var name
+    let heard: Heard
+    var body: some View { Text(name ?? "none").onChange(of: name) { _, new in if let new { heard.entries.append(new) } } }
+}
+
+private struct FocusWriter: View {
+    @FocusedBinding(\.editedField) private var text
+    var body: some View { Button("Write") { text = "written" }.focusable(false) }
+}
+
+private struct CountsTaps: ViewModifier {
+    @State private var count = 0
+    let heard: Heard
+    func body(content: Content) -> some View {
+        content.padding(4).onTapGesture { count += 1; heard.entries.append("taps \(count)") }
+    }
+}
+
+private struct WidthKey: PreferenceKey {
+    static var defaultValue: CGFloat { 0 }
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
 
 extension GTK4LiveBackendTests {
     // A control's signals, which other tests emit, may come in another order or not at all when somebody uses it.

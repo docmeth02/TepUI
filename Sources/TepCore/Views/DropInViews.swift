@@ -1014,7 +1014,7 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
             return
         }
         let followsContainer = shape is ContainerRelativeShape && environment.containerShape != nil
-        if shape.isDrawn(in: modifiers.frame) || followsContainer || isRadialGradient || paint != nil || strokePaint != nil || eoFill || !dash.isEmpty {
+        if shape.isDrawn(in: modifiers.frame, roundsCircles: reconciler.backend.clipsToCircles) || followsContainer || isRadialGradient || paint != nil || strokePaint != nil || eoFill || !dash.isEmpty {
             let start = gradientStart ?? (isRadialGradient ? .center : .top)
             let stops = gradientStops.map {
                 isRadialGradient ? _ShapePaint(kind: .radial, stops: $0, start: start, to: 100)
@@ -1188,7 +1188,7 @@ public struct Circle: Shape, _BuiltinView, Equatable, Sendable {
         modifiers: ModifierContext
     ) {
         if reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
-        if isDrawn(in: modifiers.frame) {
+        if isDrawn(in: modifiers.frame, roundsCircles: reconciler.backend.clipsToCircles) {
             _CustomShapeView(shape: self)._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
             return
         }
@@ -1315,7 +1315,7 @@ public struct ContainerRelativeShape: Shape, _BuiltinView, Equatable, Sendable {
         modifiers: ModifierContext
     ) {
         if reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
-        if isDrawn(in: modifiers.frame) || environment.containerShape != nil {
+        if isDrawn(in: modifiers.frame, roundsCircles: reconciler.backend.clipsToCircles) || environment.containerShape != nil {
             _ShapeDrawing(path: outline(following: environment), fill: modifiers.foregroundColor ?? environment.foregroundColor ?? .primary)
                 .reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
             return

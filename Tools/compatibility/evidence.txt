@@ -3,6 +3,7 @@
 #   [symbol]                      as in swiftui-surface.json
 #   <where> works <check>         the check sees the effect: a result, a measured place, a changed native control
 #   <where> shown <check>         the check only sees that it appears
+#   <where> none <why>            the platform has nothing to show for it
 #   gap <where|all> <what>        something known not to work
 #
 # Where, and what a check is there:
@@ -25,6 +26,7 @@ shared works A WindowGroup with commands mounts
 android works device: the app starts
 winui works firstwindow: scenes.first-window: the app goes on
 [DocumentGroup]
+android works device: a document is changed
 shared works Opening a document reads the file, and saving writes it back
 shared works Unsaved changes are not lost by opening another file
 shared works Closing the window asks about unsaved changes
@@ -37,12 +39,13 @@ shared works Android: files are asked for
 gtk shown scenes.descriptors-and-media
 winui shown scenes: conformance-aux
 [Window]
+gtk works relaunch.scene-storage
 shared works The main window's size is its scene's
-gtk shown scenes.descriptors-and-media
 winui shown scenes: conformance-aux
 android works device: openWindow shows a Window
 winui works windows: scenes.windows: the main window stays
 [MenuBarExtra]
+android none there is no menu bar
 shared shown OutlineGroup, MultiDatePicker, RenameButton, DocumentGroup
 [Commands]
 shared works CommandGroup placements go to their standard menus
@@ -55,10 +58,10 @@ gtk works commands.main-menu
 winui works commands: commands.invoke: Tools
 android works test: commandMenuFlattensSectionChildrenIntoMenuItems
 [CommandGroup]
+gtk works test: A command that an app adds to a standard menu acts
 shared works CommandGroup placements go to their standard menus
 winui works commands: commands.invoke: File
 android works test: commandMenuFlattensSectionChildrenIntoMenuItems
-gtk shown test: The menus of .commands are in one main menu
 [ScenePhase]
 shared works The phase reaches views
 gtk shown test: The scene phase is that of all windows together
@@ -104,11 +107,12 @@ gtk works stateflow.object-receive-scene
 winui works stateflow: Observed: 1 | EnvObj: 1
 android works device: @EnvironmentObject updates the views
 [@AppStorage]
+gtk works test: The app hears what a real mouse and keyboard do
 shared works @AppStorage takes UserDefaults
 shared works @AppStorage persists across FilePreferencesStore reloads
 android works device: settings outlive a forced stop
-winui shown gestures: gestures.appstorage-toggle
 shared works @AppStorage follows what an app writes to UserDefaults itself
+winui works settings: stateflow.app-storage: the value should be stored and show in both
 [@SceneStorage]
 shared works @SceneStorage isolates per-window state
 gtk works stateflow.object-receive-scene
@@ -125,16 +129,16 @@ gtk works test: A field that is disabled or taken out loses the focus
 android works device: a field that is disabled loses the focus
 winui works lostfocus: focus.lost: nothing should get the focus
 [@FocusedValue]
+gtk works test: The app hears what a real mouse and keyboard do
 shared works @FocusedValue and @FocusedBinding read and mutate
-gtk shown stateflow.initial-objects
-winui shown stateflow: Focused: ActiveDoc | Flag: on
 android works device: @FocusedValue reads what a view offers
+winui works paths: stateflow.focused-value: in the lower field
 gap all until a view has had the focus, the value of the last one built is there; Apple's is nil
 [@FocusedBinding]
+gtk works test: The app hears what a real mouse and keyboard do
 shared works @FocusedValue and @FocusedBinding read and mutate
-gtk shown stateflow.initial-objects
-winui shown stateflow: Focused: ActiveDoc | Flag: on
 android works device: @FocusedBinding changes the focused view's value
+winui works paths: stateflow.focused-binding: the upper count should change
 gap all until a view has had the focus, the value of the last one built is there; Apple's is nil
 [@Namespace]
 gtk shown gestures.namespace-timeline
@@ -142,9 +146,9 @@ winui works passages: motion.measured: a view of the same geometry should start 
 android works device: matchedGeometryEffect moves from the old view
 shared works @Namespace persists ID
 [PreferenceKey]
+gtk works test: The app hears what a real mouse and keyboard do
 shared works PreferenceKey bubbles upward
 shared works A preference changed by a descendant's own state
-gtk shown stateflow.initial-objects
 winui works arrangements: layout.measured: a preference should carry the widest text's
 android works device: preferences reach the container
 [.task]
@@ -194,15 +198,18 @@ gtk works layout.spacer.push-trailing
 winui works spacer: push-trailing: 'Leading' should start
 android works test: layoutConformancePhone360dp
 [Divider]
+shared works What a view or modifier says reaches the host
 gtk works test: Matrix: stacks, grids and layouts put their views
 winui works theme: theme.switch: Divider should change
 winui works canvas: stacks.divider: 17 between the texts
 android works device: a divider lies between
 [Grid]
+shared works contentMargins are inside the scroll view, and grid cells keep
 gtk works grid.columns-align
 winui works grid: columns-align: column 1 should be leading-aligned
 android works test: gridAndTableConformancePhone360dp
 [GridRow]
+shared works contentMargins are inside the scroll view, and grid cells keep
 gtk works grid.columns-align
 winui works grid: columns-align: the second row should be below
 android works test: gridAndTableConformancePhone360dp
@@ -218,6 +225,7 @@ winui works longlists: longlists.lazy
 android works test: scrollingViewsInsideAScrollViewDoNotCrash
 gap winui pinned headers and footers scroll away (strata-9r6d.35)
 [LazyHStack]
+shared works What a view or modifier says reaches the host
 gtk works test: Matrix: stacks, grids and layouts put their views
 winui works arrangements: layout.measured: a LazyHStack should lay its views in a row
 gap winui builds all of its views at once (strata-3fpd)
@@ -246,6 +254,7 @@ winui shown drawing: Fits Compact
 android works device: ViewThatFits takes the first that fits
 winui works fitsheight: layout.fits-height: a view that fits nowhere
 [CGAffineTransform]
+shared works Rotation, scale and transforms keep their anchor
 gtk shown containers.layout-and-splits
 winui works arrangements: layout.measured: transformEffect should lean a view
 android works device: transformEffect moves
@@ -277,21 +286,21 @@ winui works styles: styles.image-mode: each image should take
 android works device: aspectRatio sets the height
 gtk works test: Views of a fixed ratio fit what a stack
 [.layoutPriority]
+shared works What a view or modifier says reaches the host
 gtk works test: Matrix: room goes to a priority
-shared shown layoutPriority, ignoresSafeArea
 winui works arrangements: layout.measured: the text of higher priority should stay whole
 android shown test: drawingAndEffectsConformanceLiveRendering
 android works test: aViewOfHigherPriorityLeavesTheOthersOfItsRowTheirLeastWidth
 [.ignoresSafeArea]
-shared shown layoutPriority, ignoresSafeArea
+gtk works test: Matrix: a picture from an address
+shared works What a view or modifier says reaches the host
 android works device: ignoresSafeArea reaches the edge of the screen
 winui works windowtoolbar: toolbar.window: the cover should reach the window's top edge
 [.containerRelativeFrame]
 shared works containerRelativeFrame computes real
-gtk shown drawing.layout-modifiers
+gtk works test: Matrix: room goes to a priority
 winui works arrangements: layout.measured: two of a container's width of 210 should be 100 wide each
 android works device: containerRelativeFrame divides the container
-gap all in a scroll view or a column of a split view it takes the size of the window (strata-da2h)
 
 [List]
 winui works movingrows: lists.selection
@@ -313,6 +322,7 @@ gtk works test: GTK4: rows that are added, removed and moved
 android works device: a link opens a list
 winui works keptrows: list.kept-rows: a change in a row
 [ScrollView]
+shared works scrollTo in onAppear and to an .id
 gtk works test: scrollTo scrolls a real ScrollView
 winui works scrollto: scroll.appear
 android works test: scrollViewScrollsToAnchorsAndAsLittleAsItTakes
@@ -326,6 +336,7 @@ gtk works test: GTK4: scrollTo gets to a row of a long list
 winui works scrollto: scroll.lazy
 android works test: scrollViewScrollsToAnchorsAndAsLittleAsItTakes
 [Form]
+shared works Menu and form styles draw around what they get
 winui works form: containers.form: a form taller than its window
 gtk shown test: Harmony Wave 2: AdwPreferencesGroup
 android works device: a stepper stops at the end of its range
@@ -342,15 +353,17 @@ shared works Two backgrounds nest
 android works device: a group's views are rows
 winui works longtitle: toolbar.page: the page's item should go with its page
 [GroupBox]
+android works device: a group box has a title and a ground of its own
+shared works A group box style reads the environment
 gtk works test: Matrix: room goes to a priority
 winui works controls: Grouped metrics
-android shown test: controlsConformanceLiveRenderingAndDisclosure
 [DisclosureGroup]
 shared works A DisclosureGroup without a binding starts collapsed
 gtk works controls.disclosure-expanded
 winui works controls: controls.disclosure: should start collapsed
 android works test: controlsConformanceLiveRenderingAndDisclosure
 [OutlineGroup]
+gtk works test: The app hears what a real mouse and keyboard do
 shared works OutlineGroup, MultiDatePicker, RenameButton
 android works device: an outline starts closed
 android works device: an outline opens
@@ -364,14 +377,18 @@ gtk works table.keyboard
 winui works table: table.keyboard: End should scroll
 android works test: gridAndTableConformancePhone360dp
 [ContentUnavailableView]
+android works device: a view for no content is a title over its description, in the middle
+shared works What a view or modifier says reaches the host
 gtk works unavailable.custom
 winui works unavailable: unavailable.standard: the description should be below
-android shown device: ContentUnavailableView is shown
 [HSplitView / VSplitView]
+android works device: the parts of a split fill it
+android works test: partsOfASplitFillItAndTheirLineIsDragged
+shared works What a view or modifier says reaches the host
 gtk works test: Matrix: room goes to a priority
 winui works arrangements: layout.measured: splits should share their room
-android shown test: containersAndSplitConformanceLiveInteraction
 [EditButton / .onDelete / .onMove]
+shared works Rows say whether they can be deleted, moved and selected
 winui works movingrows: lists.move
 gtk works test: Live GTK4 drop-in runtime: App.main()
 android works device: EditButton and onDelete take a row out
@@ -398,15 +415,19 @@ gtk works test: GTK4: a page is still scrolled when coming back to it
 winui works navigation: Message: Hello
 android works device: a link opens a list
 [NavigationPath]
+gtk works test: The app hears what a real mouse and keyboard do
 shared works NavigationStack(path:) supports value NavigationLink
 android works device: appending to a NavigationPath pushes
 android works device: Back takes the last value off the path
 android works device: an empty path goes to the root
+winui works paths: nav.path: Back should show the value before
 [.navigationDestination]
+gtk works test: The app hears what a real mouse and keyboard do
 shared works NavigationStack(path:) supports value NavigationLink
 winui works split: Inside Drinks
 android works device: a value finds its navigationDestination
 [.navigationTitle]
+shared works It follows the stack and a changed title
 gtk works nav.title
 winui works navigation: nav.title: 'Inbox' should sit above
 android works test: navigationBarCanBeHidden
@@ -427,10 +448,12 @@ winui works tabsidebar: tabs.sections: titles above the tabs
 winui works tabsidebar: tabs.editing: a hidden tab goes
 android works device: the tabs of a sidebar can be edited
 [.toolbar]
+shared works Toolbars have menus for the title and for what is used less
 gtk works toolbar.content
 winui works toolbar: Message 3
 android works test: harmonyWave3TypographyHoistedToolbarPillSearchAndDesktopBounds
 [ToolbarItem]
+shared works Toolbars have menus for the title and for what is used less
 gtk works toolbar.placement
 winui works toolbar: toolbar.placement: actions should be at the trailing edge
 android works test: multiToolbarHoistingThroughAlertAndCustomLabelLink
@@ -445,13 +468,17 @@ gtk works containers.inspector
 winui works containers: Inspector Panel
 android works device: an inspector opens
 [.refreshable]
+shared works Views inside .refreshable can refresh
+gtk works test: The app hears what a real mouse and keyboard do
 shared works List(selection: Set), .swipeActions, and .refreshable
 android works device: pulling down refreshes
+winui works paths: containers.refreshable: the app's action should run once
 [.swipeActions]
 shared works List(selection: Set), .swipeActions, and .refreshable
 android shown test: harmonyWave4CanvasChartsColorDialogDateTimeSecureFieldStepperAndSwipeActions
 gtk works test: The buttons of a menu and of swipe actions
 android works device: a row that is swiped away does its action
+winui works paths: containers.swipe-actions: the action should remove its row
 [.badge]
 gtk works styles.badge
 winui works styles: styles.badge: the Controls tab
@@ -466,6 +493,7 @@ winui works presentation: Sheet dismissals: 2
 android works device: Back closes the sheet
 android works test: aSwipeClosesASheet
 [.fullScreenCover]
+shared works Only a full-screen cover asks for the whole window
 gtk works containers.full-screen-cover
 winui works containers: Full Screen Cover Body
 android works device: a full screen cover opens, and dismiss closes it
@@ -490,7 +518,7 @@ gtk works test: Live GTK4 modal presentations
 android works device: a context menu opens and acts
 winui works filledmenus: menu.context.filled: the menu should open with its item
 [Menu]
-gtk shown test: Live GTK4 fidelity: Image(data:)
+gtk works test: The app hears what a real mouse and keyboard do
 winui shown layout: Menu should render as a DropDownButton
 android works test: menuExtractsLabelChildrenAndCustomLabelSubmenu
 shared works Menus follow button styles, and menuStyle
@@ -537,6 +565,7 @@ winui works styledtext: text.runs: only the bold part is bold
 winui works styledtext: text.link: a press should reach openURL
 winui works styles: styles.minimum-scale: a line should shrink to its frame
 [Label]
+gtk works test: Matrix: stacks, grids and layouts put their views
 shared works titleOnly and iconOnly show one part
 winui works unavailable: unavailable.custom: the label's symbol
 android works test: menuExtractsLabelChildrenAndCustomLabelSubmenu
@@ -546,18 +575,22 @@ winui works demo: Count: 1
 android works device: a button changes @State
 shared works Interactive Slider, Stepper, SecureField
 [Toggle]
+shared works A custom ToggleStyle draws the toggle
 gtk works test: Live GTK4 + libadwaita widgets mount, emit GObject signals
 winui works commands: commands.toggle: unchecking it
 android works device: a toggle changes its binding
 [TextField]
+shared works Bindings to a model drive a sheet and a text field
 gtk works test: GTK4: a text field keeps the focus
 winui works presentation: Characters: 3
 android works device: every letter typed arrives
 [SecureField]
+gtk works test: The app hears what a real mouse and keyboard do
 shared works Interactive Slider, Stepper, SecureField
 android works test: harmonyWave4CanvasChartsColorDialogDateTimeSecureFieldStepperAndSwipeActions
 android works device: a secure field takes text, and Return submits it
 android works device: a secure field hides what it has
+winui works inputs: controls.secure-field: the app should get what is typed
 [TextEditor]
 gtk works test: Live GTK4 ColorPicker GtkColorDialogButton, TextEditor
 winui works changes: controls.editor: the update should not rewrite
@@ -580,13 +613,15 @@ gtk works styles.picker-segmented
 winui works styles: styles.picker-segmented: choosing L
 android works device: a picker's menu chooses
 [DatePicker]
+gtk works test: The app hears what a real mouse and keyboard do
 shared works DatePicker, ColorPicker, determinate ProgressView
-gtk shown controls.pickers
 android works device: a date picker's dialog chooses
+winui works inputs: controls.date-picker: a chosen time should keep the day
 [ColorPicker]
 shared works DatePicker, ColorPicker, determinate ProgressView
 gtk works test: Live GTK4 ColorPicker GtkColorDialogButton
 android works test: harmonyWave4CanvasChartsColorDialogDateTimeSecureFieldStepperAndSwipeActions
+winui works inputs: controls.color-picker: the app should get the chosen color
 [Slider]
 shared works Interactive Slider, Stepper, SecureField
 gtk works test: A slider moves in steps, tells when it is held
@@ -619,11 +654,11 @@ winui shown controls: controls.link: expected HyperlinkButton
 android works test: linksAndCopiesReachTheSystem
 winui works styledtext: link.open-url: the menu shows its link
 [MultiDatePicker]
+gtk works test: The app hears what a real mouse and keyboard do
 shared works OutlineGroup, MultiDatePicker, RenameButton
-gtk shown scenes.rename-and-multidate
-winui shown scenes: 28
 android works device: a multi-date picker chooses days
 android works device: a multi-date picker takes a day back
+winui works inputs: controls.multi-date: a press on a chosen day should take it back
 [PasteButton]
 shared works Android: text copied in other apps can be pasted
 android works test: textFromOtherAppsCanBeRead
@@ -644,11 +679,12 @@ gtk works test: GTK4: an image that is larger than its place
 winui works styles: styles.image-mode: each image should take
 android works test: aLargeImageIsDecodedOffTheMainThreadAndKeepsItsPlace
 [AsyncImage]
+android works device: a picture is loaded from its address
+gtk works test: Matrix: a picture from an address
 shared works AsyncImage transitions from placeholder
-gtk shown scenes.descriptors-and-media
 winui works arrangements: layout.measured: an AsyncImage should show its picture
-android shown test: scenesAndMediaConformanceLiveRendering
 [Color]
+shared works What a view or modifier says reaches the host
 winui works theme: theme.named-colors: .blue text
 gtk works test: Colors, shapes and gradients fill the room
 android works device: colors and foreground styles fill
@@ -666,12 +702,14 @@ gtk works test: Colors, shapes and gradients fill the room
 winui works drawing: drawn[1].Stroke
 android works test: overlayShapeFillsPrimaryAndFlexibleVStackKeepsFooterVisible
 [LinearGradient]
+shared works Any gradient fills and outlines a shape
 gtk shown decor.gradient
 winui works decor: At(g.StartPoint, 0, 0.5)
 android works test: outerPaddingFixedFrameGradientZStackAndUnboundedLayoutMeasureSlot
 android works device: a linear gradient runs across
 gtk works test: Gradients fill and outline shapes
 [RadialGradient]
+shared works Any gradient fills and outlines a shape
 gtk works test: Matrix: colors, shadows, effects and moves
 winui works decor: OfType<RadialGradientBrush>
 android works device: a radial gradient runs outward
@@ -706,8 +744,8 @@ winui works canvas: drawing.canvas-layers
 android works device: a canvas draws
 android works device: a pie slice is the right one
 [TimelineView]
+gtk works test: The app hears what a real mouse and keyboard do
 shared works TimelineView schedules live periodic ticks
-gtk shown gestures.namespace-timeline
 winui works passages: motion.measured: a timeline of 4 a second should go on
 android works device: a timeline goes on
 [withAnimation / .animation]
@@ -731,13 +769,14 @@ android works device: a transition ends in place
 android works device: a removed view is gone in the end
 android works device: an app's own transition moves the view in
 [PhaseAnimator / KeyframeAnimator]
+gtk works test: The app hears what a real mouse and keyboard do
 shared works Keyframe tracks move on their own times
 android works device: keyframes move
 shared works withAnimation completion, Spring, PhaseAnimator
-gtk shown scenes.descriptors-and-media
 winui works passages: motion.measured: keyframes should go 120 to the right
 android shown test: scenesAndMediaConformanceLiveRendering
 [.matchedGeometryEffect]
+gap gtk the view that comes does not start at the place of the one that goes (strata-tnug)
 gtk shown gestures.namespace-timeline
 winui works passages: motion.measured: a view of the same geometry should start where the other one was
 android shown test: gesturesAndLifecycleConformanceLiveInteraction
@@ -787,11 +826,12 @@ gtk works test: clipShape cuts to the outline of any shape
 android works device: clipShape cuts to a circle
 android works device: clipShape cuts to an app's own shape
 [.border]
+shared works What a view or modifier says reaches the host
 gtk works test: Matrix: colors, shadows, effects and moves
-shared shown Gradients, Shape.stroke, border, shadow
 android works device: a border lies at the edge
 winui works arrangements: layout.measured: a border should be 4 wide at each edge
 [.shadow]
+shared works What a view or modifier says reaches the host
 gtk works test: Matrix: colors, shadows, effects and moves
 winui works decor: decor.shadow: four views have .shadow
 android works device: a shadow is outside of its view, where it was moved to
@@ -803,13 +843,18 @@ android works device: a button with a style of the app acts
 gtk works test: A style of the app shows a pressed button
 winui works pointer: is down
 [.pickerStyle]
+shared works Styles without a body of their own reach the control by name
 gtk works styles.picker-inline
 winui works styles: styles.picker-inline: choosing Mint
 android works device: a segmented picker chooses
 [.textFieldStyle]
+android works device: only a field with a border has one
+shared works Text fields with a border can be capsules
 gtk works styles.textfield
 winui works styles: styles.textfield: .roundedBorder
 [.listStyle]
+android works device: rows of an inset list keep off its edge
+shared works Styles without a body of their own reach the control by name
 gtk works styles.list-inset
 winui works styles: ctx.BoundsOfText("Drafts")
 [.toggleStyle / ToggleStyle]
@@ -819,6 +864,7 @@ winui shown stateflow: stateflow.checkbox-toggle
 android works test: stateFlowAndInputConformanceLiveInteraction
 winui works stateflow: stateflow.toggle-label: both should show
 [.progressViewStyle / ProgressViewStyle]
+shared works Gauge and progress styles get the part that is done
 gtk works test: GTK4 ProgressView with title allocates
 winui works controls: controls.progress-circular
 android works device: a circular progress view is round
@@ -829,13 +875,15 @@ gtk works test: Live GTK4 TabView honors .tabViewStyle
 winui works showcase: navView.PaneDisplayMode == expected
 android works device: pages of a TabView can be swiped
 [ViewModifier]
+gtk works test: The app hears what a real mouse and keyboard do
 shared works ViewModifier, Color.opacity, Font.weight
 android works device: a ViewModifier has state
 winui works arrangements: layout.measured: a ViewModifier's body should be around its content
 [Material (.ultraThinMaterial, etc.)]
+android works device: a material dims what is behind it
+shared works What a view or modifier says reaches the host
 gtk works test: Matrix: colors, shadows, effects and moves
 winui works theme: AcrylicInAppFillColorDefaultBrush
-android shown test: scenesAndMediaConformanceLiveRendering
 winui works vieweffects: drawing.measured: stripes behind a
 [.scaleEffect / .rotationEffect / .offset]
 gtk works test: Matrix: colors, shadows, effects and moves
@@ -848,22 +896,25 @@ winui shown drawing: Transformed
 android shown test: drawingAndEffectsConformanceLiveRendering
 winui works moved: styles.background.moves: .offset should move
 [.blur / .blendMode / .mask]
+android works device: views are mixed as their blend mode says
+shared works What a view or modifier says reaches the host
+gtk works test: Matrix: colors, shadows, effects and moves
 winui works vieweffects: multiply should mix with the view below
 winui works vieweffects: a mask should hide the view where it is clear
-gtk works test: Matrix: colors, shadows, effects and moves
 winui works vieweffects: blur should mix both sides at the line
-android shown test: drawingAndEffectsConformanceLiveRendering
 gap gtk .blendMode mixes with the views below in the same ZStack only, and .plusLighter is like .screen
 gap winui .destinationOut and the other blend modes that erase what is below only work within a Canvas
 [.glassEffect (Liquid Glass)]
-gtk shown drawing.effects
+android works device: glass has a shape of its own
+gtk works test: Matrix: colors, shadows, effects and moves are drawn
+shared works What a view or modifier says reaches the host
 winui works vieweffects: glass should have the corners of its shape
-android shown test: drawingAndEffectsConformanceLiveRendering
 
 [.accessibilityLabel / Hint / Value / Hidden]
 shared works Outer modifiers win over inner ones about traits
 gap gtk .accessibilityElement(children: .combine) and .accessibilitySortPriority have no effect (strata-akh.15)
-gap winui .accessibilityElement(children: .combine) and .accessibilitySortPriority have no effect (strata-akh.15)
+winui works a11y: a11y.combine: the views should be one element
+gap winui .accessibilitySortPriority has no effect (strata-akh.15)
 gap all .accessibilityRotor has no effect: TalkBack, Narrator and Orca have nothing like it
 gap gtk .accessibilityFocused has no effect: GTK can't move the screen reader's focus
 gap winui .accessibilityFocused has no effect (strata-akh.15)
@@ -906,6 +957,7 @@ shared works onKeyPress is told of the phases it asks for
 android works device: a key that was handled doesn't move the focus
 winui works focusable: the view's keys should arrive
 [.keyboardShortcut]
+shared works Desktop WindowGroup commands and keyboard shortcuts
 gtk works commands.shortcut
 winui works changes: shortcuts: .defaultAction is Enter
 android works test: hardwareShortcutsFocusGuardTouchTargetsThemeAndDnD
@@ -915,6 +967,7 @@ gtk works test: Rows and other items are dragged to new places with the mouse
 winui works motion: Dropped: hello,world
 android works device: an item of a grid is dragged to another place
 [.help (Tooltip)]
+shared works What a view or modifier says reaches the host
 gtk shown controls.disabled-help
 android works device: help shows as a tooltip
 gtk works test: A pointer style, a tooltip
@@ -926,9 +979,11 @@ winui works controls: controls.disabled: Disabled Action button
 android works test: controlsConformanceLiveRenderingAndDisclosure
 gtk works test: A field that is disabled or taken out
 [.onSubmit]
+gtk works test: The app hears what a real mouse and keyboard do
 shared works DatePicker, ColorPicker, determinate ProgressView
 android works test: submitLabelSetsTheKeyboardActionAndStillSubmits
 android works device: a secure field takes text, and Return submits it
+winui works inputs: controls.submit: Return should submit
 [@Environment(\.openURL)]
 shared works openURL reports what became of the URL
 gtk works test: GTK4: a link goes through
@@ -953,10 +1008,12 @@ gtk works test: A GTK widget of the app's own is shown
 winui works nativepage: native.page.update: the page should stay
 android works test: aNativeViewGetsItsDataAndAnswers
 [LazyHGrid]
+shared works What a view or modifier says reaches the host
 gtk works test: Matrix: stacks, grids and layouts put their views
 android works device: a lazy grid fills its rows first
 winui works arrangements: layout.measured: a LazyHGrid should fill its rows first
 [.fixedSize]
+shared works What a view or modifier says reaches the host
 android works device: fixedSize text keeps its width, in the middle
 gtk works test: Frames, padding, fixed sizes and overlays
 winui works fixedsize: layout.fixed-size.stack: button
@@ -971,13 +1028,19 @@ shared works Window & Settings scenes open as native sheets
 shared works TepPlatformWindowManager delegates openWindow, openSettings
 gtk works menus.settings
 android works device: openSettings shows Settings
+winui works settings: scenes.settings: the settings should say
 [SidebarCommands]
 shared works SidebarCommands toggles NavigationSplitView live
 gtk works menus.toggle-sidebar
+winui works settings: commands.sidebar: it should show again
 [#Preview]
 shared works Previews type-check, and nothing of them runs
+gtk none only a compiler reads it
+winui none only a compiler reads it
+android none only a compiler reads it
 [NavigationView]
 shared works NavigationView shows two views as columns
 gtk works menus.navigation-view
 android works device: a NavigationView shows its first view on a phone
 android works device: a link in a NavigationView pushes
+winui works paths: nav.view: a link should open in the second column
