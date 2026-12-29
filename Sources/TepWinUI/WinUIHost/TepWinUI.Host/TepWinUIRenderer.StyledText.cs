@@ -132,9 +132,10 @@ public sealed partial class TepWinUIRenderer
             {
                 inlines.Add(part);
             }
-            if (BrushFrom(run.BackgroundHex) is { } background && part.Text.Length > 0)
+            // A highlighter leaves out the opacity of a brush, so the color has to carry it.
+            if (TryParseColor(run.BackgroundHex, out var background) && part.Text.Length > 0)
             {
-                var highlighter = new TextHighlighter { Background = background };
+                var highlighter = new TextHighlighter { Background = new SolidColorBrush(background) };
                 // A highlighter draws its text in the system's highlight color unless given one.
                 highlighter.Foreground = BrushFrom(run.ForegroundHex) ?? usual;
                 highlighter.Ranges.Add(new TextRange { StartIndex = start, Length = part.Text.Length });
