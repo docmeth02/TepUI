@@ -853,7 +853,8 @@ android shown test: drawingAndEffectsConformanceLiveRendering
 [.accessibilityLabel / Hint / Value / Hidden]
 shared works Outer modifiers win over inner ones about traits
 gap gtk .accessibilityElement(children: .combine) and .accessibilitySortPriority have no effect (strata-akh.15)
-gap winui .accessibilityElement(children: .combine) and .accessibilitySortPriority have no effect (strata-akh.15)
+winui works a11y: a11y.combine: the views should be one element
+gap winui .accessibilitySortPriority has no effect (strata-akh.15)
 gap all .accessibilityRotor has no effect: TalkBack, Narrator and Orca have nothing like it
 gap gtk .accessibilityFocused has no effect: GTK can't move the screen reader's focus
 gap winui .accessibilityFocused has no effect (strata-akh.15)

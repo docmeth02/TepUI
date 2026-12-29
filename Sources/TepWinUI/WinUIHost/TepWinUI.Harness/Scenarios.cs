@@ -1825,6 +1825,18 @@ public static class Scenarios
         ctx.Expect(taps.Contains("Open, 70 files"), $"a11y.tap-name: its texts should name it (names: {string.Join(" | ", taps)})");
         ctx.Expect(taps.Contains("Drawing of two bars"), $"a11y.tap-name: the first label should name it, not every label in it (names: {string.Join(" | ", taps)})");
 
+        // a11y.combine: one element with all of its texts and values, beside the button in it.
+        var together = ctx.TepElements().OfType<Panel>().FirstOrDefault(p => Peer(p)?.GetName() == "Tonight, Wind, 70 km/h");
+        ctx.Expect(together is not null && Exposed(together), "a11y.combine: the views should be one element with their texts and values");
+        ctx.Expect(!Exposed(ctx.TextBlockWith("Tonight")) && !Exposed(ctx.TextBlockWith("Wind")), "a11y.combine: the texts in it should not be read on their own as well");
+        ctx.Expect(ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "Details") is { } details && Exposed(details), "a11y.combine: a button in it should still be reachable");
+
+        // a11y.tap-focusable: a tap around a view that has the keyboard's focus adds no element of its own.
+        var chart = ctx.TepElements().OfType<Panel>().FirstOrDefault(p => p.IsTabStop && Peer(p)?.GetName() == "Tide chart");
+        DependencyObject? around = chart;
+        while (around is not null and not TepWinUI.Host.TepTapGestureHost) around = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(around);
+        ctx.Expect(chart is not null && around is UIElement tapped && Peer(tapped) is { } quiet && !quiet.IsControlElement() && !quiet.IsContentElement(), "a11y.tap-focusable: only the view itself should be read");
+
         // a11y.hidden: hidden views and everything inside them are not exposed; others are.
         var star = ctx.TepElements().OfType<FontIcon>().FirstOrDefault();
         ctx.Expect(star is not null && !Exposed(star), "a11y.hidden: the hidden star image should not be exposed");
