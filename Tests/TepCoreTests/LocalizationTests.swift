@@ -159,6 +159,18 @@ struct LocalizationTests {
         _ = TepCore.Text("x").alert(variable, isPresented: .constant(false)) { TepCore.Button("OK") {} }
     }
 
+    @Test("A button's literal title is a key, whatever its action is")
+    func buttonActions() {
+        let plain: () -> Void = {}
+        let grouped = TepCore.LocalizedStringKey("\(1234) files").stringValue
+        #expect(grouped != "1234 files")
+        #expect(TepCore.Button("\(1234) files") {}.title == grouped)
+        #expect(TepCore.Button("\(1234) files", role: .cancel) {}.title == grouped)
+        #expect(TepCore.Button("\(1234) files", action: plain).title == grouped)
+        #expect(TepCore.Button("\(1234) files", role: .cancel, action: plain).title == grouped)
+        #expect(TepCore.Button("\(1234) files", systemImage: "doc", action: plain).title == grouped)
+    }
+
     @Test(".environment(\\.locale) translates the texts below it")
     func environmentLocale() throws {
         struct Localized: View {
