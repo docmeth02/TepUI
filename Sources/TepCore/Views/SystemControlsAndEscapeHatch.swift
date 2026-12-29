@@ -207,7 +207,14 @@ public struct Gauge<LabelView: View>: _ControlView {
 
 @MainActor
 public protocol ShareHandler: AnyObject {
+    /// Texts and addresses.
     func share(_ items: [String])
+    /// Whether it can share files too, which come as their `file:` address. False unless a handler says so.
+    var takesFiles: Bool { get }
+}
+
+extension ShareHandler {
+    public var takesFiles: Bool { false }
 }
 
 private struct ShareHandlerKey: EnvironmentKey {
@@ -223,16 +230,16 @@ public extension EnvironmentValues {
 
 public struct ShareLink<LabelView: View>: View {
     public let title: String
-    private let items: [String]
+    nonisolated(unsafe) private let items: [_SharedItem]
     nonisolated(unsafe) private let customLabel: LabelView?
     @Environment(\.shareHandler) private var handler
 
-    /// The first item, as text.
-    nonisolated public var itemDescription: String { items.first ?? "" }
+    /// The first item, as text. Empty for one that is made when it is shared.
+    nonisolated public var itemDescription: String { items.first?.text ?? "" }
 
-    nonisolated init(_ title: String, _ items: [String], _ message: Text?, _ label: LabelView?) {
+    nonisolated init(_ title: String, _ items: [_SharedItem], _ message: Text?, _ label: LabelView?) {
         self.title = title
-        self.items = (message.map { [$0.content] } ?? []) + items
+        self.items = (message.map { [.text($0.content)] } ?? []) + items
         self.customLabel = label
         self._handler = Environment(\.shareHandler)
     }
@@ -240,9 +247,9 @@ public struct ShareLink<LabelView: View>: View {
     public var body: some View {
         if let handler {
             if let customLabel {
-                Button { handler.share(items) } label: { customLabel }
+                Button { share(with: handler) } label: { customLabel }
             } else {
-                Button(title, systemImage: "square.and.arrow.up") { handler.share(items) }
+                Button(title, systemImage: "square.and.arrow.up") { share(with: handler) }
             }
         } else if let customLabel {
             // Where the system has no share sheet, as on Linux.
@@ -250,6 +257,10 @@ public struct ShareLink<LabelView: View>: View {
         } else {
             Menu(title, systemImage: "square.and.arrow.up") { ShareWays(items: items) }
         }
+    }
+
+    private func share(with handler: any ShareHandler) {
+        _SharedItem.hand(items, takesFiles: handler.takesFiles) { handler.share($0) }
     }
 }
 
@@ -267,19 +278,58 @@ enum ShareWay: CaseIterable {
 }
 
 struct ShareWays: View {
-    let items: [String]
+    let items: [_SharedItem]
     var done: () -> Void = {}
     @Environment(\.clipboard) private var clipboard
     @Environment(\.openURL) private var openURL
+    @Environment(\.fileDialogHandler) private var dialogs
 
     @ViewBuilder var body: some View {
-        Button("Copy", systemImage: "doc.on.doc") {
-            clipboard.setString(items.joined(separator: "\n"))
+        let types = items.compactMap(\.fileType)
+        if types.isEmpty {
+            textWays
+        } else {
+            if types.count == 1, types[0].conforms(to: .image) {
+                Button("Copy", systemImage: "doc.on.doc") {
+                    files { files, texts in clipboard.setImage(files[0].data, text: texts.isEmpty ? nil : texts.joined(separator: "\n")) }
+                }
+            }
+            if let dialogs {
+                Button("Save As…", systemImage: "square.and.arrow.down") {
+                    files { files, _ in
+                        if files.count == 1 {
+                            dialogs.save(files[0].data, FileDialogRequest(mode: .save, allowedContentTypes: types, defaultFilename: files[0].name)) { _ in }
+                        } else {
+                            dialogs.export(files, types, FileDialogRequest(mode: .open, allowedContentTypes: [.folder])) { _ in }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Hands over what the items export, and the texts beside that.
+    private func files(_ receive: @escaping @MainActor (_ files: [(name: String, data: Data)], _ texts: [String]) -> Void) {
+        _SharedItem.hand(items, takesFiles: true) { made in
+            let urls = zip(items, made).filter { $0.0.fileType != nil }.compactMap { URL(string: $0.1) }
+            let files = urls.compactMap { url in (try? Data(contentsOf: url)).map { (name: url.lastPathComponent, data: $0) } }
+            if !files.isEmpty { receive(files, zip(items, made).filter { $0.0.fileType == nil }.map(\.1)) }
             done()
         }
+    }
+
+    @ViewBuilder private var textWays: some View {
+        Button("Copy", systemImage: "doc.on.doc") {
+            _SharedItem.hand(items, takesFiles: false) {
+                clipboard.setString($0.joined(separator: "\n"))
+                done()
+            }
+        }
         Button("Email", systemImage: "envelope") {
-            if let mail = ShareWay.mail(items) { openURL(mail) }
-            done()
+            _SharedItem.hand(items, takesFiles: false) {
+                if let mail = ShareWay.mail($0) { openURL(mail) }
+                done()
+            }
         }
     }
 }

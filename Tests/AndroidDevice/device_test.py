@@ -1435,6 +1435,12 @@ def screens_of_the_second_half():
     middles = [(top + bottom) // 2 for _, top, _, bottom in rows]
     check("rows that fill the height share it", abs((middles[2] - middles[0]) - 4 * (middles[1] - middles[0])) < 40, middles)
 
+    show("sharing", "sharing")
+    tap("Share the report")
+    check("an item of the app's own is shared as a file with its name", find("Shared report.csv", seconds=20) is not None)
+    check("which the list of apps may read", "Permission Denial" not in adb("logcat", "-d", check=False))
+    shell("input keyevent BACK")
+
     show("dialogOptions", "Rename it")
     message, field, button = bounds(find("Give it a name")), bounds(control("EditText")), bounds(find("Do it"))
     check("an alert's field is between its message and its buttons", message[3] <= field[1] and field[3] <= button[1], (message, field, button))
@@ -2368,6 +2374,8 @@ if "mDreamingLockscreen=true" in shell("wm dismiss-keyguard; sleep 1; dumpsys wi
     sys.exit("The device is locked. Unlock it and keep it awake, then run this again.")
 rotation = shell("settings get system accelerometer_rotation; settings get system user_rotation").split()
 night = shell("cmd uimode night").split(":")[-1].strip()
+# The device can be somebody's phone: it gets back what the checks change.
+kept = {name: shell(f"settings get {name}").strip() for name in ("global animator_duration_scale", "system font_scale")}
 adb("uninstall", PACKAGE, check=False)
 # Up to minutes on a busy CI machine.
 try:
@@ -2393,6 +2401,8 @@ finally:
         print("FAIL  the app crashed:", *re.findall(r".*(?:FATAL|AndroidRuntime:|DEBUG +:).*", log)[:40], sep="\n")
     if len(rotation) == 2 and "null" not in rotation:
         shell(f"settings put system user_rotation {rotation[1]}; settings put system accelerometer_rotation {rotation[0]}")
+    for name, value in kept.items():
+        shell(f"settings delete {name}" if value == "null" else f"settings put {name} {value}")
     shell(f"cmd uimode night {night if night in ('yes', 'no', 'auto') else 'no'}", check=False)
     adb("uninstall", PACKAGE, check=False)
 print(f"{len(failures)} failed" if failures else "all passed")

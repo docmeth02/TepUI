@@ -181,6 +181,9 @@ public enum GTK4StyleRenderer {
 
         if let bg = properties.backgroundColor ?? (kind == .colorPicker ? nil : properties.color) {
             declarations.append("background-color: \(cssColor(bg, role: .background));")
+            if kind == .color || kind == .shape, properties.backgroundColor != nil, let color = properties.color.map({ cssColor($0, role: .background) }) {
+                declarations.append("background-image: linear-gradient(\(color), \(color));") // in front of its background
+            }
         }
 
         if (properties.paddingInsideBackground == true || properties.paddingInsideFrame == true),
@@ -193,11 +196,14 @@ public enum GTK4StyleRenderer {
         }
 
         if let stops = properties.gradientStops, stops.count >= 2 {
-            let stopCSS = stops.map { "\(cssColor($0.color)) \(Int(($0.location * 100).rounded()))%" }.joined(separator: ", ")
+            // CSS measures a radius from the center.
+            let radius = kind == .radialGradient ? max(properties.rangeUpper ?? 0, 0) : 0
+            let start = radius > 0 ? min(max((properties.rangeLower ?? 0) / radius, 0), 1) : 0
+            let stopCSS = stops.map { "\(cssColor($0.color)) \(Int(((start + $0.location * (1 - start)) * 100).rounded()))%" }.joined(separator: ", ")
             if kind == .radialGradient {
                 let cx = Int(((properties.gradientStart?.x ?? 0.5) * 100).rounded())
                 let cy = Int(((properties.gradientStart?.y ?? 0.5) * 100).rounded())
-                declarations.append("background-image: radial-gradient(circle at \(cx)% \(cy)%, \(stopCSS));")
+                declarations.append("background-image: radial-gradient(circle\(radius > 0 ? " \(Int(radius.rounded(.up)))px" : "") at \(cx)% \(cy)%, \(stopCSS));")
             } else {
                 let direction = cssGradientDirection(
                     start: properties.gradientStart,
@@ -300,7 +306,7 @@ public enum GTK4StyleRenderer {
         }
 
         let cls = cssClass(for: handle, inWindow: window)
-        if let tint = properties.tintColor {
+        if let tint = properties.tintColor, supportsVariables {
             let tintBg = cssColor(tint, role: .background)
             let tintFg = cssColor(tint, role: .foreground)
             declarations.append("--accent-bg-color: \(tintBg);")
@@ -312,7 +318,7 @@ public enum GTK4StyleRenderer {
         }
         if let tint = properties.tintColor {
             let tintCSS = cssColor(tint, role: .background)
-            blocks.append(".\(cls):checked, .\(cls) switch:checked, .\(cls) highlight, .\(cls) progress { background-color: \(tintCSS); }")
+            blocks.append(".\(cls):checked, .\(cls) switch:checked, .\(cls) highlight, .\(cls) progress, .\(cls).suggested-action { background-color: \(tintCSS); }")
         }
         // The bar above, the sheet around and the row of a view get a class of the view's own.
         if let color = properties.barBackground { blocks.append("headerbar.\(cls)-bar { background: \(cssColor(color, role: .background)); }") }
@@ -394,6 +400,15 @@ public enum GTK4StyleRenderer {
             self.fixedTrackSizes = fixedTrackSizes
             self.isHomogeneous = isHomogeneous
         }
+    }
+
+    /// Before 4.16, GTK reports each variable in CSS as an error.
+    private static var supportsVariables: Bool {
+        #if canImport(CGTK4Adwaita)
+        gtk_get_minor_version() >= 16
+        #else
+        true
+        #endif
     }
 
     /// Computes track count and fixed widths from `gridColumnSpecs` (`fixed:`, `flexible:`, `adaptive:`).
@@ -1905,6 +1920,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_widget_set_align(parentPtr, -1, 0)
             }
             tepui_stack_set_shares(parentPtr, children.contains { hasFixedRatio($0) } ? 1 : 0)
+            tepui_stack_set_priorities(parentPtr, children.contains { (liveWidgets[$0]?.properties.layoutPriority ?? 0) != 0 } ? 1 : 0)
             let ordered = descriptor.properties.sectionPart == .section ? partsOfSection(children, in: parentPtr) : childPtrs
             ordered.withUnsafeBufferPointer { buf in
                 tepui_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
@@ -1953,6 +1969,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
             }
             tepui_stack_set_shares(parentPtr, children.contains { hasFixedRatio($0) } ? 1 : 0)
+            tepui_stack_set_priorities(parentPtr, children.contains { (liveWidgets[$0]?.properties.layoutPriority ?? 0) != 0 } ? 1 : 0)
             let ordered = descriptor.properties.sectionPart == .section ? partsOfSection(children, in: parentPtr) : childPtrs
             ordered.withUnsafeBufferPointer { buf in
                 tepui_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
@@ -5033,6 +5050,28 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
     }
 
+    /// GTK has no sums and no Porter-Duff operators.
+    private static func blendMode(_ name: String?) -> GskBlendMode {
+        switch name {
+        case "multiply": GSK_BLEND_MODE_MULTIPLY
+        case "screen", "plusLighter": GSK_BLEND_MODE_SCREEN
+        case "overlay": GSK_BLEND_MODE_OVERLAY
+        case "darken", "plusDarker": GSK_BLEND_MODE_DARKEN
+        case "lighten": GSK_BLEND_MODE_LIGHTEN
+        case "colorDodge": GSK_BLEND_MODE_COLOR_DODGE
+        case "colorBurn": GSK_BLEND_MODE_COLOR_BURN
+        case "hardLight": GSK_BLEND_MODE_HARD_LIGHT
+        case "softLight": GSK_BLEND_MODE_SOFT_LIGHT
+        case "difference": GSK_BLEND_MODE_DIFFERENCE
+        case "exclusion": GSK_BLEND_MODE_EXCLUSION
+        case "hue": GSK_BLEND_MODE_HUE
+        case "saturation": GSK_BLEND_MODE_SATURATION
+        case "color": GSK_BLEND_MODE_COLOR
+        case "luminosity": GSK_BLEND_MODE_LUMINOSITY
+        default: GSK_BLEND_MODE_DEFAULT
+        }
+    }
+
     /// Whether a `Spacer` in this column takes the height that is left.
     private func pushesApart(_ handle: WidgetHandle, depth: Int = 0) -> Bool {
         guard depth < 96, let desc = liveWidgets[handle], desc.properties.fixedSizeVertical != true, desc.properties.frame?.height == nil else { return false }
@@ -5488,17 +5527,16 @@ public final class GTK4AdwaitaBackend: TepBackend {
         descriptor: WidgetDescriptor,
         children: [WidgetHandle]
     ) {
-        let spacing = descriptor.properties.spacing ?? 8
         let isVertical = descriptor.kind == .lazyVGrid
+        let down = descriptor.properties.spacing ?? 8, across = descriptor.properties.gridHorizontalSpacing ?? down
         let availSize = isVertical ? descriptor.properties.frame?.width : descriptor.properties.frame?.height
         let plan = GTK4StyleRenderer.lazyGridTrackPlan(
             specs: descriptor.properties.gridColumnSpecs,
             fallbackCount: descriptor.properties.gridColumnCount,
             availableSize: availSize,
-            spacing: spacing
+            spacing: isVertical ? across : down
         )
-        let sp = Int32(spacing.rounded())
-        tepui_grid_set_spacing(parentPtr, sp, sp, (isVertical && plan.isHomogeneous) ? 1 : 0)
+        tepui_grid_set_spacing(parentPtr, Int32(down.rounded()), Int32(across.rounded()), (isVertical && plan.isHomogeneous) ? 1 : 0)
         keepOnlyChildren(children, inGrid: parentPtr)
 
         let tracks = max(1, plan.trackCount)
@@ -5520,11 +5558,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 continue
             }
             if track < plan.fixedTrackSizes.count, let fixedSize = plan.fixedTrackSizes[track] {
+                let own = liveWidgets[childHandle]?.properties.frame
+                func request(_ length: Double?) -> Int32 { length.map { $0.isFinite ? Int32($0.rounded()) : -1 } ?? -1 }
                 if isVertical {
-                    tepui_widget_set_size_request(childPtr, Int32(fixedSize), -1)
+                    tepui_widget_set_size_request(childPtr, Int32(fixedSize), request(own?.height ?? own?.minHeight))
                     gtk_widget_set_hexpand(childPtr, 0)
                 } else {
-                    tepui_widget_set_size_request(childPtr, -1, Int32(fixedSize))
+                    tepui_widget_set_size_request(childPtr, request(own?.width ?? own?.minWidth), Int32(fixedSize))
                     gtk_widget_set_vexpand(childPtr, 0)
                 }
             } else if isVertical {
@@ -8137,11 +8177,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         if placedInHeight.contains(handle) { gtk_widget_set_vexpand(ptr, 1) }
         syncFixedRatio(of: handle, ptr: ptr)
-        if let priority = props.layoutPriority, priority > 0 {
-            if props.fixedSizeHorizontal != true {
-                gtk_widget_set_hexpand(ptr, 1)
-            }
-        }
+        tepui_widget_set_priority(ptr, props.layoutPriority ?? 0)
+        tepui_widget_set_blend(ptr, Int32(Self.blendMode(props.blendMode).rawValue))
         if props.ignoresSafeArea == true {
             gtk_widget_set_margin_top(ptr, 0)
             gtk_widget_set_margin_bottom(ptr, 0)

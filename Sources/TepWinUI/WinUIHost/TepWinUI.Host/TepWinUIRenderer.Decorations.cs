@@ -44,13 +44,14 @@ public sealed partial class TepWinUIRenderer
     private static bool CanDecorateNatively(UIElement element) => element is StackPanel or Grid and not TepModifiedViewPanel or Control or Border;
 
     /// <summary>
-    /// A text, image or icon in a fixed .frame is laid out through a wrapper Border the frame's
+    /// A text, image or icon in a fixed .frame, and a text in one with a least size, is laid out through a wrapper Border the frame's
     /// size, so it sits at the frame's alignment (center by default) with any padding that came
     /// before the frame inside it, as in SwiftUI. Sized directly, it would draw top-left.
     /// </summary>
     private static bool WantsFrameWrapper(TepWinUIWidgetNode node, UIElement content) =>
         (node.Width is not null || node.Height is not null) &&
         content is TextBlock or RichTextBlock or Image or IconElement ||
+        node is { MinWidth: > 0 } or { MinHeight: > 0 } && content is TextBlock or RichTextBlock ||
         HasPaddingInFrame(node) ||
         content is ProgressRing && (IsRoomy(node.Width) || IsRoomy(node.Height) || IsRoomy(node.MinWidth) || IsRoomy(node.MinHeight));
 
@@ -179,9 +180,10 @@ public sealed partial class TepWinUIRenderer
     }
 
     /// <summary>What applies to a view with all that is drawn around it (see ApplyProperties), for a wrapper it gets.</summary>
-    private static void MoveEffects(UIElement element, UIElement wrapper)
+    private void MoveEffects(ulong handle, UIElement element, UIElement wrapper)
     {
         wrapper.Opacity = element.Opacity;
+        if (wrapper.Opacity <= 0) TepHiddenFocus.Follow(wrapper);
         element.Opacity = 1;
         foreach (var property in new[] { UIElement.IsHitTestVisibleProperty, UIElement.RenderTransformOriginProperty, UIElement.RenderTransformProperty })
         {
@@ -190,6 +192,8 @@ public sealed partial class TepWinUIRenderer
             SetOptional(element, property, null);
             SetOptional(wrapper, property, value);
         }
+        // It is moved by a share of its size, which the wrapper gets only at the next layout.
+        if (_store.Nodes.TryGetValue(handle, out var node)) SyncShift(wrapper, node);
     }
 
     /// <summary>Puts a new wrapper where the element was: in its aspect-ratio box, or in the parent.</summary>
@@ -201,7 +205,7 @@ public sealed partial class TepWinUIRenderer
             return;
         }
         _elements[handle] = wrapper;
-        MoveEffects(element, wrapper);
+        MoveEffects(handle, element, wrapper);
         if (attached) ReattachToParent(handle, element);
     }
 

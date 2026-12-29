@@ -624,7 +624,7 @@ class TepStore {
                 "copyText" -> send(TepHostCommand.CopyText(item.getString("text"), item.optStringOrNull("payload")))
                 "copyLocalText" -> send(TepHostCommand.CopyText(item.getString("text"), isLocal = true))
                 "expireClipboard" -> send(TepHostCommand.ExpireClipboard(item.getString("text").toLong()))
-                "shareText" -> send(TepHostCommand.ShareText(item.getString("text")))
+                "share" -> send(TepHostCommand.Share(item.getString("text"), item.optJSONArray("shared")?.let { files -> List(files.length()) { files.getString(it) } }.orEmpty()))
                 "openWindow" -> send(
                     TepHostCommand.OpenWindow(
                         sceneId = item.optString("text", ""),

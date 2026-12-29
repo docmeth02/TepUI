@@ -18,6 +18,7 @@
 shared works App.main() and TepAppLauncher register
 gtk works test: Live GTK4 drop-in runtime: App.main()
 android works device: the app starts
+winui works firstwindow: scenes.first-window: the app goes on
 [WindowGroup]
 gtk works test: Live GTK4 drop-in runtime: App.main()
 shared works A WindowGroup with commands mounts
@@ -193,7 +194,7 @@ gtk works layout.spacer.push-trailing
 winui works spacer: push-trailing: 'Leading' should start
 android works test: layoutConformancePhone360dp
 [Divider]
-gtk shown theme.separator
+gtk works test: Matrix: stacks, grids and layouts put their views
 winui works theme: theme.switch: Divider should change
 winui works canvas: stacks.divider: 17 between the texts
 android works device: a divider lies between
@@ -211,12 +212,13 @@ winui works grid: flexible-3: column pitch
 android works test: gridAndTableConformancePhone360dp
 shared works A GridItem's alignment reaches the host
 [LazyVStack]
+gtk works test: Matrix: stacks, grids and layouts put their views
 shared works Sections of a list build their rows lazily
 winui works longlists: longlists.lazy
 android works test: scrollingViewsInsideAScrollViewDoNotCrash
 gap winui pinned headers and footers scroll away (strata-9r6d.35)
 [LazyHStack]
-gtk shown containers.layout-and-splits
+gtk works test: Matrix: stacks, grids and layouts put their views
 winui shown containers: Chip 0
 android works device: a lazy row builds what is near
 [GeometryReader]
@@ -232,8 +234,8 @@ winui works layoutlabels: at its natural width no label wraps
 android works test: customLayoutHoistsSlotOffsetAndPreservesClickHitTesting
 android works device: an app's layout knows the sizes of several views in one
 [AnyLayout]
+gtk works test: Matrix: stacks, grids and layouts put their views
 shared works Custom Layout executes sizeThatFits
-gtk shown containers.layout-and-splits
 winui shown containers: Layout A
 android works device: AnyLayout changes from a row to a column
 [ViewThatFits]
@@ -274,8 +276,8 @@ winui works styles: styles.image-mode: each image should take
 android works device: aspectRatio sets the height
 gtk works test: Views of a fixed ratio fit what a stack
 [.layoutPriority]
+gtk works test: Matrix: room goes to a priority
 shared shown layoutPriority, ignoresSafeArea
-gtk shown drawing.layout-modifiers
 winui shown drawing: Priority High
 android shown test: drawingAndEffectsConformanceLiveRendering
 android works test: aViewOfHigherPriorityLeavesTheOthersOfItsRowTheirLeastWidth
@@ -288,6 +290,7 @@ shared works containerRelativeFrame computes real
 gtk shown drawing.layout-modifiers
 winui shown drawing: Relative Box
 android works device: containerRelativeFrame divides the container
+gap all in a scroll view or a column of a split view it takes the size of the window (strata-da2h)
 
 [List]
 winui works movingrows: lists.selection
@@ -333,11 +336,12 @@ android works test: rowsInASectionAreAsTallAsOtherRows
 gtk shown test: Harmony Wave 2: AdwPreferencesGroup
 gtk works test: Sections of lists and forms are as far apart
 [Group]
+gtk works test: Matrix: stacks, grids and layouts put their views
 shared works Two backgrounds nest
 android works device: a group's views are rows
 winui works longtitle: toolbar.page: the page's item should go with its page
 [GroupBox]
-gtk shown controls.groupbox
+gtk works test: Matrix: room goes to a priority
 winui works controls: Grouped metrics
 android shown test: controlsConformanceLiveRenderingAndDisclosure
 [DisclosureGroup]
@@ -362,7 +366,7 @@ gtk works unavailable.custom
 winui works unavailable: unavailable.standard: the description should be below
 android shown device: ContentUnavailableView is shown
 [HSplitView / VSplitView]
-gtk shown containers.layout-and-splits
+gtk works test: Matrix: room goes to a priority
 winui shown containers: Left Split
 android shown test: containersAndSplitConformanceLiveInteraction
 [EditButton / .onDelete / .onMove]
@@ -505,7 +509,11 @@ android works test: filesAreOpenedSavedAndWrittenBack
 [ShareLink]
 shared works Without a share sheet, a ShareLink offers to copy and to send an email
 android works device: ShareLink opens the share sheet
+shared works An item of the app's own is exported when it is shared, as a file with its name
 winui works appservices: share.link: a ShareLink opens the share window over its own window
+winui works appservices: share.item: the file should be the picture
+android works device: an item of the app's own is shared as a file with its name
+gtk works test: Without a share sheet, what an item exports can be saved, and a picture copied
 [@Environment(\.dismiss)]
 shared works Sheet presentation mounts modal content and wires
 gtk works present.sheet.dismiss
@@ -662,7 +670,7 @@ android works test: outerPaddingFixedFrameGradientZStackAndUnboundedLayoutMeasur
 android works device: a linear gradient runs across
 gtk works test: Gradients fill and outline shapes
 [RadialGradient]
-gtk shown decor.gradient
+gtk works test: Matrix: colors, shadows, effects and moves
 winui works decor: OfType<RadialGradientBrush>
 android works device: a radial gradient runs outward
 [AngularGradient]
@@ -761,14 +769,14 @@ android works device: a shape has its foreground style
 android works device: a shape inherits the foreground style
 gtk works test: A gradient colors a text and a symbol
 [.tint]
+gtk works test: Matrix: colors, shadows, effects and moves
 shared works .tint propagates through EnvironmentValues
-gtk shown styles.tint
 winui works styles: tint is { R: > 200
 android works device: tint colors what is inside
 [.opacity]
+gtk works test: Matrix: colors, shadows, effects and moves
 shared works Offsets and opacities add up
 winui works motion: Math.Abs(settled - 0.3) < 0.01
-gtk shown motion.animation-modifier
 android works device: opacity lets the background through
 [.clipShape / .cornerRadius]
 gap winui an app's own shape doesn't clip (strata-b55r)
@@ -780,10 +788,11 @@ gtk works test: clipShape cuts to the outline of any shape
 android works device: clipShape cuts to a circle
 android works device: clipShape cuts to an app's own shape
 [.border]
+gtk works test: Matrix: colors, shadows, effects and moves
 shared shown Gradients, Shape.stroke, border, shadow
 android works device: a border lies at the edge
 [.shadow]
-gtk shown decor.shadow
+gtk works test: Matrix: colors, shadows, effects and moves
 winui works decor: decor.shadow: four views have .shadow
 android works device: a shadow is outside of its view, where it was moved to
 [.buttonStyle / ButtonStyle]
@@ -792,7 +801,7 @@ winui works styles: styles.button-height: a plain button
 android works device: an app's ButtonStyle draws the button
 android works device: a button with a style of the app acts
 gtk works test: A style of the app shows a pressed button
-gap winui configuration.isPressed is always false (strata-akh.16)
+winui works pointer: is down
 [.pickerStyle]
 gtk works styles.picker-inline
 winui works styles: styles.picker-inline: choosing Mint
@@ -823,23 +832,24 @@ android works device: pages of a TabView can be swiped
 shared works ViewModifier, Color.opacity, Font.weight
 android works device: a ViewModifier has state
 [Material (.ultraThinMaterial, etc.)]
-gtk shown theme.material
+gtk works test: Matrix: colors, shadows, effects and moves
 winui works theme: AcrylicInAppFillColorDefaultBrush
 android shown test: scenesAndMediaConformanceLiveRendering
 [.scaleEffect / .rotationEffect / .offset]
+gtk works test: Matrix: colors, shadows, effects and moves
 android works device: an effect scales a symbol
 shared works What is outside of a turned or moved view stays as it is
 android works device: rotation keeps its anchor
 android works device: transformEffect moves
 shared works Offsets and opacities add up
-gtk shown drawing.effects
 winui shown drawing: Transformed
 android shown test: drawingAndEffectsConformanceLiveRendering
 winui works moved: styles.background.moves: .offset should move
 [.blur / .blendMode / .mask]
-gtk shown drawing.effects
+gtk works test: Matrix: colors, shadows, effects and moves
 winui shown drawing: Soft Blur
 android shown test: drawingAndEffectsConformanceLiveRendering
+gap gtk .blendMode mixes with the views below in the same ZStack only, and .plusLighter is like .screen
 [.glassEffect (Liquid Glass)]
 gtk shown drawing.effects
 winui shown drawing: Glass Card
@@ -903,6 +913,7 @@ android works device: an item of a grid is dragged to another place
 gtk shown controls.disabled-help
 android works device: help shows as a tooltip
 gtk works test: A pointer style, a tooltip
+winui works split: split.sidebar-native: a row should keep its help
 [.disabled]
 shared works @Environment propagates custom keys and .disabled()
 gtk shown controls.disabled-help
@@ -937,6 +948,7 @@ gtk works test: A GTK widget of the app's own is shown
 winui works nativepage: native.page.update: the page should stay
 android works test: aNativeViewGetsItsDataAndAnswers
 [LazyHGrid]
+gtk works test: Matrix: stacks, grids and layouts put their views
 android works device: a lazy grid fills its rows first
 [.fixedSize]
 android works device: fixedSize text keeps its width, in the middle

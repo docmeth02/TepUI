@@ -301,6 +301,115 @@ struct ControlFormsTests {
         #expect(handler.shared == ["look", "a", "b"])
     }
 
+    #if !canImport(Darwin)
+    private struct Report: Transferable {
+        var name: String?
+        var fails = false
+        static var transferRepresentation: some TransferRepresentation {
+            DataRepresentation(exportedContentType: .html) { report in
+                if report.fails { throw CocoaError(.fileWriteUnknown) }
+                return Data("<p>Rose</p>".utf8)
+            }
+            .suggestedFileName { $0.name }
+        }
+    }
+
+    private struct Named: Transferable {
+        static var transferRepresentation: some TransferRepresentation { ProxyRepresentation { (_: Named) in "Rose" } }
+    }
+
+    private final class Sheet: ShareHandler {
+        let takesFiles: Bool
+        var shared: [String]?
+        init(takesFiles: Bool) { self.takesFiles = takesFiles }
+        func share(_ items: [String]) { shared = items }
+    }
+
+    /// What a share handler gets from a button, or nil if it gets nothing.
+    private func shared(_ link: some View, takesFiles: Bool = true) async throws -> [String]? {
+        let handler = Sheet(takesFiles: takesFiles)
+        let (backend, reconciler) = mounted(link.environment(\.shareHandler, handler))
+        backend.tap(try #require(backend.findFirst(kind: .button)).handle)
+        reconciler.flushIfNeeded()
+        for _ in 0..<100 where handler.shared == nil { try await Task.sleep(for: .milliseconds(5)) }
+        return handler.shared
+    }
+
+    @Test("An item of the app's own is exported when it is shared, as a file with its name")
+    func shareExported() async throws {
+        let items = try #require(await shared(ShareLink("Send", item: Report(name: "Roses: 1/2"), message: Text(verbatim: "look"))))
+        try #require(items.count == 2 && items[0] == "look")
+        let file = try #require(URL(string: items[1]))
+        #expect(file.isFileURL && file.lastPathComponent == "Roses- 1-2.html", "\(file)")
+        #expect(try String(contentsOf: file, encoding: .utf8) == "<p>Rose</p>")
+        let two = try #require(await shared(ShareLink("Send", items: [Report(name: "One"), Report(name: "Two")])))
+        #expect(two.compactMap { URL(string: $0)?.lastPathComponent } == ["One.html", "Two.html"])
+        // One that stands for a text is shared as that, also where files can't be.
+        #expect(try await shared(ShareLink("Send", item: Named()), takesFiles: false) == ["Rose"])
+    }
+
+    @Test("What can't be exported, or not as a file, isn't shared")
+    func shareNothing() async throws {
+        #expect(try await shared(ShareLink("Send", items: [Report(), Report(fails: true)])) == nil)
+        #expect(try await shared(ShareLink("Send", item: Report()), takesFiles: false) == nil)
+    }
+
+    private struct Drawing: Transferable {
+        static var transferRepresentation: some TransferRepresentation { DataRepresentation(exportedContentType: .png) { _ in Data([1, 2]) } }
+    }
+
+    @Test("Without a share sheet, what an item exports can be saved, and a picture copied")
+    func shareFilesWithoutSheet() async throws {
+        final class Board: TepClipboard {
+            var image: Data?
+            func setString(_ value: String) {}
+            func getString() -> String? { nil }
+            func setImage(_ data: Data, text: String?) { image = data }
+        }
+        final class Dialogs: FileDialogHandler {
+            var saved: [String: Data] = [:]
+            func save(_ data: Data, _ request: FileDialogRequest, completion: @escaping @MainActor (Result<URL, any Error>) -> Void) {
+                saved[request.defaultFilename ?? ""] = data
+            }
+        }
+        let board = Board(), dialogs = Dialogs()
+        func ways(_ link: some View, press: [String]) throws -> [String] {
+            let (backend, reconciler) = mounted(link.environment(\.clipboard, board).environment(\.fileDialogHandler, dialogs))
+            let buttons = backend.widgets.filter { ["Copy", "Email", "Save As…"].contains($0.value.descriptor.properties.title ?? "") }
+            for button in buttons where press.contains(button.value.descriptor.properties.title ?? "") {
+                backend.tap(button.key)
+                reconciler.flushIfNeeded()
+            }
+            return buttons.compactMap(\.value.descriptor.properties.title).sorted()
+        }
+        #expect(try ways(ShareLink("Send", item: Drawing()), press: ["Copy"]) == ["Copy", "Save As…"])
+        #expect(try ways(ShareLink("Send", item: Report(name: "Rose")), press: ["Save As…"]) == ["Save As…"])
+        #expect(try ways(ShareLink("Send", item: Named()), press: []) == ["Copy", "Email"])
+        for _ in 0..<100 where board.image == nil || dialogs.saved.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(board.image == Data([1, 2]))
+        #expect(dialogs.saved == ["Rose.html": Data("<p>Rose</p>".utf8)])
+    }
+
+    @Test("A shared file has a name that every system takes, with its type's ending", arguments: [
+        ("Rose", "Rose.png"), ("Rose.PNG", "Rose.PNG"), ("12.2026 recap", "12.2026 recap.png"), ("a.html", "a.html.png"),
+        ("a\\b\n. ", "a-b-.png"), (nil, "item.png"), ("", "item.png"),
+    ] as [(String?, String)])
+    func sharedNames(name: String?, file: String) { #expect(_SharedFiles.fileName(name, for: .png) == file) }
+
+    @Test("A shared plain text keeps the ending that the app gives it", arguments: [
+        ("moves.log", "moves.log"), ("Rose", "Rose.txt"), ("Rose vs. Lily", "Rose vs. Lily.txt"), ("12.2026", "12.2026.txt"),
+    ])
+    func sharedTextNames(name: String, file: String) { #expect(_SharedFiles.fileName(name, for: .plainText) == file) }
+
+    @Test("A share deletes the files of earlier ones that are an hour old")
+    func sharedFilesGo() throws {
+        let old = try _SharedFiles.write(Data(), named: "old", type: .png), recent = try _SharedFiles.write(Data(), named: "recent", type: .png)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -4_000)], ofItemAtPath: old.deletingLastPathComponent().path)
+        _ = try _SharedFiles.write(Data(), named: nil, type: .png)
+        #expect(!FileManager.default.fileExists(atPath: old.path) && FileManager.default.fileExists(atPath: recent.path))
+    }
+    #endif
+
     @Test("Without a share sheet, a ShareLink offers to copy and to send an email")
     func shareWithoutSheet() throws {
         final class Board: TepClipboard {

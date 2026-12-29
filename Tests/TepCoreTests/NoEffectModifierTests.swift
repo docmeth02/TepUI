@@ -9,7 +9,7 @@ struct NoEffectModifierTests {
             for _ in 0 ..< 3 { _ = Text("Hi").blendMode(.multiply).opacity(0.5) }
         }
         #expect(messages.filter { $0.contains("opacity") }.isEmpty)
-        #if DEBUG
+        #if DEBUG && !os(Linux) // where it has one
         #expect(messages.filter { $0.hasPrefix(".blendMode(_:) has no effect") }.count == 1)
         #endif
     }

@@ -178,7 +178,7 @@ struct LinksAndWireTests {
         }
         let share = try #require(created.first { $0.widget?.title == "Send" }?.handle)
         let shared = try ops(#"{"type":"click","handle":\#(share)}"#)
-        #expect(shared.map(\.op) == ["shareText"] && shared.first?.text == "words")
+        #expect(shared.map(\.op) == ["share"] && shared.first?.text == "words")
         let keys = try #require(created.first { $0.widget?.gestureKind == "keyPress" }?.handle)
         #expect(try ops(#"{"type":"keyPress","handle":\#(keys),"textValue":"downArrow","intValue":0}"#).map(\.op) == ["keyHandled"])
         #expect(try ops(#"{"type":"keyPress","handle":\#(keys),"textValue":"upArrow","intValue":0}"#).isEmpty)

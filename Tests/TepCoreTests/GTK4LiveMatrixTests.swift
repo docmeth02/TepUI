@@ -1,0 +1,165 @@
+#if os(Linux) && canImport(CGTK4Adwaita)
+import Foundation
+import Testing
+@testable import TepCore
+@testable import TepGTK
+
+// For the compatibility matrix: that a view or modifier does its main thing on Linux, read from places and pixels.
+extension GTK4LiveBackendTests {
+    /// Shows a view in a window of 300 x 300, for `look` to read it.
+    private func showing(_ view: some View, look: @MainActor (_ on: MatrixWindow) async -> Void) async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(view)
+        let shown = MatrixWindow(backend: backend, reconciler: reconciler)
+        await backend.withLiveTestWindow(width: 300, height: 300) {
+            await shown.rest()
+            await look(shown)
+        }
+    }
+
+    @MainActor
+    struct MatrixWindow {
+        let backend: GTK4AdwaitaBackend, reconciler: Reconciler
+
+        func rest(_ frames: Int = 15) async {
+            for _ in 0..<frames {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+        }
+
+        func handle(_ name: String) -> WidgetHandle? {
+            backend.liveWidgets.first { $0.value.properties.accessibilityIdentifier == name }?.key
+        }
+
+        func place(_ name: String) -> CGRect { handle(name).map { backend.livePlace(of: $0) } ?? .null }
+
+        /// Red, green and blue from 0 to 255 at a part of the width and height.
+        func color(_ name: String, _ x: Double = 0.5, _ y: Double = 0.5) -> [Int] {
+            guard let color = handle(name).flatMap({ backend.liveColor(of: $0, x: x, y: y) }) else { return [] }
+            return [color >> 16 & 255, color >> 8 & 255, color & 255]
+        }
+    }
+
+    private var red: Color { Color(red: 1, green: 0, blue: 0) }
+    private var blue: Color { Color(red: 0, green: 0, blue: 1) }
+
+    @Test("Matrix: stacks, grids and layouts put their views where SwiftUI does")
+    func matrixPlaces() async throws {
+        struct Changing: View {
+            let isColumn: Bool, name: String
+            var body: some View {
+                let layout = isColumn ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+                layout {
+                    Color.red.frame(width: 20, height: 10)
+                    Color.blue.frame(width: 20, height: 10).accessibilityIdentifier(name)
+                }
+            }
+        }
+        func box(_ name: String, _ width: CGFloat = 20, _ height: CGFloat = 10) -> some View {
+            red.frame(width: width, height: height).accessibilityIdentifier(name)
+        }
+        try await showing(VStack(alignment: .leading, spacing: 0) {
+            VStack(spacing: 0) { box("over"); Divider().accessibilityIdentifier("line"); box("under") }.frame(width: 100)
+            ScrollView(.horizontal) { LazyHStack(spacing: 5) { box("lazy 0"); box("lazy 1") } }.frame(width: 100, height: 20)
+            ScrollView { LazyVStack(spacing: 5) { box("row 0"); box("row 1") } }.frame(width: 100, height: 40)
+            ScrollView(.horizontal) {
+                LazyHGrid(rows: [GridItem(.fixed(10), spacing: 4), GridItem(.fixed(10))], spacing: 6) {
+                    ForEach(0..<4) { box("cell \($0)") }
+                }
+            }.frame(width: 100, height: 30)
+            HStack(spacing: 0) { Changing(isColumn: false, name: "in row"); Changing(isColumn: true, name: "in column") }
+            Group { box("group 0"); box("group 1") }
+        }) { shown in
+            let place = shown.place
+            #expect(place("line").width == 100 && (1...3).contains(place("line").height), "\(place("line"))")
+            #expect(place("under").minY == place("over").maxY + place("line").height)
+            #expect(place("lazy 1").minX == place("lazy 0").maxX + 5 && place("lazy 1").minY == place("lazy 0").minY)
+            #expect(place("row 1").minY == place("row 0").maxY + 5 && place("row 1").midX == place("row 0").midX)
+            // A grid of rows fills a column first.
+            #expect(place("cell 1").minY == place("cell 0").maxY + 4 && place("cell 1").minX == place("cell 0").minX)
+            #expect(place("cell 2").minX == place("cell 0").maxX + 6 && place("cell 2").minY == place("cell 0").minY)
+            #expect(place("in row").minX == 20 && place("in column").minX == 40)
+            #expect(place("in column").minY == place("in row").minY + 5, "\(place("in column")) \(place("in row"))")
+            #expect(place("group 1").minY == place("group 0").maxY)
+        }
+    }
+
+    @Test("Matrix: room goes to a priority, split panes and a titled box")
+    func matrixRoom() async throws {
+        try await showing(VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                Text("A text that needs more room than there is").lineLimit(1).accessibilityIdentifier("first")
+                Text("A text that needs more room than there is").lineLimit(1).layoutPriority(1).accessibilityIdentifier("prior")
+            }
+            .frame(width: 280)
+            HSplitView { red.accessibilityIdentifier("left"); blue.accessibilityIdentifier("right") }.frame(width: 300, height: 40)
+            GroupBox("Title") { red.frame(width: 50, height: 10).accessibilityIdentifier("inside") }.accessibilityIdentifier("box")
+        }) { shown in
+            let place = shown.place
+            #expect(place("prior").width > place("first").width + 100, "\(place("prior")) \(place("first"))")
+            #expect(place("left").maxX <= place("right").minX && place("right").maxX == 300 && place("left").width > 50)
+            #expect(place("box").insetBy(dx: 2, dy: 2).contains(place("inside")) && place("inside").minY > place("box").minY + 15)
+        }
+    }
+
+    @Test("Matrix: colors, shadows, effects and moves are drawn")
+    func matrixPixels() async throws {
+        func swatch(_ view: some View, _ name: String) -> some View {
+            // In a stack, as the name would be of a widget inside.
+            ZStack { view.frame(width: 60, height: 40).background(Color.white) }.accessibilityIdentifier(name)
+        }
+        let small = red.frame(width: 20, height: 20)
+        try await showing(VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                swatch(red.opacity(0.5), "half")
+                swatch(red.border(blue, width: 5), "border")
+                swatch(RadialGradient(colors: [red, blue], center: .center, startRadius: 0, endRadius: 20), "radial")
+                swatch(small.shadow(color: .black, radius: 2, x: 0, y: 14), "shadow")
+            }
+            HStack(spacing: 0) {
+                swatch(small.offset(x: 20), "offset")
+                swatch(small.scaleEffect(1.8), "scale")
+                swatch(red.frame(width: 40, height: 10).rotationEffect(.degrees(90)), "turned")
+                swatch(HStack(spacing: 0) { red; blue }.blur(radius: 6), "blur")
+            }
+            HStack(spacing: 0) {
+                swatch(ZStack { Color(red: 0, green: 1, blue: 1); Color(red: 1, green: 0, blue: 1).blendMode(.multiply) }, "blend")
+                swatch(red.mask(Circle()), "mask")
+                swatch(Rectangle().fill(.tint).tint(blue), "tint")
+                swatch(ZStack { HStack(spacing: 0) { red; blue }; Rectangle().fill(.ultraThinMaterial) }, "material")
+            }
+            HStack(spacing: 0) {
+                swatch(Circle().fill(red).background(blue), "behind")
+                swatch(small.opacity(0.5).background(blue), "clear")
+                swatch(Button("") {}.buttonStyle(.borderedProminent).tint(blue), "prominent")
+            }
+        }) { shown in
+            @MainActor func color(_ name: String, _ x: Double = 0.5, _ y: Double = 0.5) -> [Int] { shown.color(name, x, y) }
+            func near(_ color: [Int], _ other: [Int], by: Int = 12) -> Bool { color.count == 3 && zip(color, other).allSatisfy { abs($0 - $1) <= by } }
+            #expect(near(color("half"), [255, 128, 128]), "\(color("half"))")
+            #expect(near(color("border", 0.04), [0, 0, 255]) && near(color("border"), [255, 0, 0]))
+            #expect(near(color("radial"), [255, 0, 0], by: 30) && near(color("radial", 0.03, 0.05), [0, 0, 255]))
+            #expect(color("shadow", 0.5, 0.9)[0] < 150 && near(color("shadow", 0.05, 0.9), [255, 255, 255]), "\(color("shadow", 0.5, 0.9))")
+            #expect(near(color("offset", 0.8), [255, 0, 0]) && near(color("offset", 0.4), [255, 255, 255]))
+            #expect(near(color("scale", 0.25), [255, 0, 0]) && near(color("scale", 0.1), [255, 255, 255]))
+            #expect(near(color("turned", 0.5, 0.1), [255, 0, 0]) && near(color("turned", 0.25), [255, 255, 255]))
+            #expect(color("blur").count == 3 && (60...200).contains(color("blur")[0]) && (60...200).contains(color("blur")[2]), "\(color("blur"))")
+            #expect(near(color("blend"), [0, 0, 255]), "\(color("blend"))")
+            #expect(near(color("mask"), [255, 0, 0]) && near(color("mask", 0.05, 0.05), [255, 255, 255]))
+            #expect(near(color("tint"), [0, 0, 255]), "\(color("tint"))")
+            #expect(near(color("behind", 0.5), [255, 0, 0]) && near(color("behind", 0.02, 0.03), [0, 0, 255]), "\(color("behind", 0.02, 0.03))")
+            // What is behind a view with an opacity keeps its own.
+            #expect(near(color("clear"), [128, 0, 128]), "\(color("clear"))")
+            #expect(near(color("prominent"), [0, 0, 255]), "\(color("prominent"))")
+            // A material lets something of what is behind it through, but not its colors as they are.
+            let (left, right) = (color("material", 0.1), color("material", 0.9))
+            #expect(left != right && !near(left, [255, 0, 0], by: 60) && !near(right, [0, 0, 255], by: 60), "\(left) \(right)")
+        }
+    }
+}
+#endif

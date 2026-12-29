@@ -294,6 +294,7 @@ public struct GridItem: Equatable, Hashable, Sendable {
     }
 
     public var size: Size
+    /// To the next track. A grid uses that of its first track for all.
     public var spacing: Double?
     public var alignment: Alignment?
 
@@ -339,6 +340,7 @@ public struct LazyVGrid<Content: View>: _BuiltinView {
         var props = WidgetProperties()
         props.horizontalAlignment = alignment
         props.spacing = spacing ?? 8
+        props.gridHorizontalSpacing = columns.first?.spacing ?? 8
         props.gridColumnCount = max(1, columns.count)
         props.gridColumnSpecs = columns.map(\.wireSpec)
         modifiers.applying(to: &props, environment: environment)
@@ -357,7 +359,7 @@ public struct LazyVGrid<Content: View>: _BuiltinView {
             if isNewSize { reconciler.containerSizeChanged(in: node, since: evaluation) }
         }
         if columns.count > 1 {
-            let colSpacing = spacing ?? 8
+            let colSpacing = columns.first?.spacing ?? 8
             let availW = Double(modifiers.widthInFrame ?? modifiers.maxWidthInFrame ?? environment.viewportWidth)
             if availW.isFinite && availW > 0 {
                 let perCol = max(1, (availW - colSpacing * Double(columns.count - 1)) / Double(columns.count))
@@ -410,7 +412,8 @@ public struct LazyHGrid<Content: View>: _BuiltinView {
     ) {
         var props = WidgetProperties()
         props.verticalAlignment = alignment
-        props.spacing = spacing ?? 8
+        props.spacing = rows.first?.spacing ?? 8
+        props.gridHorizontalSpacing = spacing ?? 8
         props.gridColumnCount = max(1, rows.count)
         props.gridColumnSpecs = rows.map(\.wireSpec)
         modifiers.applying(to: &props, environment: environment)

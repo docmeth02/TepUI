@@ -116,6 +116,16 @@ extension Section: _SectionEntryProvider {
     func _collectSectionEntries() -> [_SelectionEntry] { isExpandedBinding?.wrappedValue == false ? [] : _extractEntries(from: content) }
 }
 
+/// Does something at a time, and shows what is in it. Around a `Section`, that is still one.
+@MainActor
+protocol _SectionWrapper {
+    var wrapped: any View { get }
+}
+
+extension TaskModifierView: _SectionWrapper { var wrapped: any View { content } }
+extension OnAppearView: _SectionWrapper { var wrapped: any View { content } }
+extension OnChangeView: _SectionWrapper { var wrapped: any View { content } }
+
 @MainActor
 protocol _SelectionEntryProvider {
     func _collectSelectionEntries() -> [_SelectionEntry]
@@ -142,7 +152,9 @@ func _extractEntries<V: View>(from view: V) -> [_SelectionEntry] {
     )
     entry.hasNoText = label.title.isEmpty
     if let action = (view as? any _AccessibilityActionProvider)?._accessibilityEntry { entry.accessibilityActions = [action] }
-    if let section = view as? any _SectionEntryProvider {
+    var inside: any View = view
+    while let wrapper = inside as? any _SectionWrapper { inside = wrapper.wrapped }
+    if let section = inside as? any _SectionEntryProvider {
         entry.sectionEntries = { section._collectSectionEntries() }
     }
     return [entry]
@@ -332,6 +344,14 @@ extension TupleView: _SelectionEntryProvider {
         }
         return result
     }
+}
+
+extension OnDeleteModifierView: _SelectionEntryProvider {
+    func _collectSelectionEntries() -> [_SelectionEntry] { _extractEntries(from: content) }
+}
+
+extension OnMoveModifierView: _SelectionEntryProvider {
+    func _collectSelectionEntries() -> [_SelectionEntry] { _extractEntries(from: content) }
 }
 
 extension Group: _SelectionEntryProvider {

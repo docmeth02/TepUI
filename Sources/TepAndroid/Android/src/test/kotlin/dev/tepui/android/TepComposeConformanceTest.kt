@@ -2691,6 +2691,55 @@ class TepComposeConformanceTest {
         check(0f)
     }
 
+    /** A chart or a shape of the app's own is drawn at the size that was read last, which isn't what it needs. */
+    @Test
+    fun aViewThatReadsItsSizeShrinksWithTheStack() {
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "spacing": 0, "width": 60, "height": 40 } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "zStack", "gestureKind": "geometry", "fillMaxWidth": true, "fillMaxHeight": true } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "text", "text": "drawn", "width": 60, "height": 500 } }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        assertEquals(listOf(40.0), bridge.sizeChanges.map { it.third }.distinct())
+    }
+
+    /** A page with something that scrolls takes what is left of a stack, but no less than the rows beside that need. */
+    @Test
+    fun aPageInAStackThatIsTooLowStaysBelowWhatIsBeforeIt() {
+        fun row(handle: Int) = arrayOf(
+            """{ "op": "create", "handle": $handle, "widget": { "kind": "hStack", "minHeight": 48, "accessibilityIdentifier": "row $handle" } }""",
+            """{ "op": "create", "handle": ${handle + 1}, "widget": { "kind": "text", "text": "in $handle" } }""",
+            """{ "op": "setChildren", "handle": $handle, "children": [${handle + 1}] }""",
+        )
+        fun page(handle: Int, height: Int) = arrayOf(
+            *row(handle), *row(handle + 2), *row(handle + 4),
+            """{ "op": "create", "handle": ${handle + 6}, "widget": { "kind": "vStack", "spacing": 0, "width": 200, "height": $height } }""",
+            """{ "op": "create", "handle": ${handle + 7}, "widget": { "kind": "zStack" } }""",
+            """{ "op": "create", "handle": ${handle + 8}, "widget": { "kind": "vStack", "spacing": 0 } }""",
+            """{ "op": "create", "handle": ${handle + 9}, "widget": { "kind": "scrollView", "scrollAxes": "vertical", "accessibilityIdentifier": "scroll $handle" } }""",
+            """{ "op": "create", "handle": ${handle + 10}, "widget": { "kind": "color", "width": 50, "height": 1000 } }""",
+            """{ "op": "setChildren", "handle": ${handle + 9}, "children": [${handle + 10}] }""",
+            """{ "op": "setChildren", "handle": ${handle + 8}, "children": [${handle + 2}, ${handle + 9}, ${handle + 4}] }""",
+            """{ "op": "setChildren", "handle": ${handle + 7}, "children": [${handle + 8}] }""",
+            """{ "op": "setChildren", "handle": ${handle + 6}, "children": [$handle, ${handle + 7}] }""",
+        )
+        show(
+            *page(10, 80), *page(30, 300),
+            """{ "op": "create", "handle": 1, "widget": { "kind": "hStack" } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [16, 36] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun place(tag: String) = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot().let { it.top.value to it.bottom.value }
+        for (first in listOf(10, 30)) {
+            val rows = listOf(first, first + 2, first + 4).map { place("row $it") }
+            assertTrue("$rows", rows.zipWithNext().all { (above, below) -> above.second <= below.first + 1 } && rows.all { it.second - it.first > 47 })
+        }
+        val scroll = place("scroll 30")
+        assertEquals("what is left of 300", 300f - 3 * 48, scroll.second - scroll.first, 1f)
+    }
+
     @Test
     fun rowsAndAFormShareTheHeightOfAStack() {
         fun row(handle: Int) = arrayOf(
@@ -3505,13 +3554,47 @@ class TepComposeConformanceTest {
         assertEquals("https://example.com/a", started.dataString)
         assertEquals("x", clipboard.primaryClip!!.getItemAt(0).text)
         composeRule.runOnIdle {
-            store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ { "op": "shareText", "text": "words" } ] }""")
+            store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ { "op": "share", "text": "words" } ] }""")
         }
         val chooser = org.robolectric.Shadows.shadowOf(app).nextStartedActivity
         assertEquals(android.content.Intent.ACTION_CHOOSER, chooser.action)
         @Suppress("DEPRECATION")
         val sent = chooser.getParcelableExtra<android.content.Intent>(android.content.Intent.EXTRA_INTENT)!!
         assertEquals("words", sent.getStringExtra(android.content.Intent.EXTRA_TEXT))
+    }
+
+    @Test
+    fun filesAreSharedAsAddressesThatAnotherAppMayRead() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val made = java.io.File(app.cacheDir, "tmp/tepui-share/1/A report.csv").apply { parentFile!!.mkdirs(); writeText("a,b") }
+        val own = java.io.File(app.filesDir, "notes.txt").apply { writeText("notes") }
+        val (store, _) = show("""{ "op": "create", "handle": 1, "widget": { "kind": "text", "text": "Page" } }""", """{ "op": "setRoot", "handle": 1 }""")
+        @Suppress("DEPRECATION")
+        fun send(text: String, vararg files: java.io.File): android.content.Intent? {
+            composeRule.runOnIdle {
+                store.applyMutationBatchJson(
+                    """{ "abiVersion": 1, "mutations": [ { "op": "share", "text": "$text", "shared": [${files.joinToString { "\"$it\"" }}] } ] }""",
+                )
+            }
+            return org.robolectric.Shadows.shadowOf(app).nextStartedActivity?.getParcelableExtra(android.content.Intent.EXTRA_INTENT)
+        }
+        fun read(uri: android.net.Uri) = app.contentResolver.openInputStream(uri)!!.use { String(it.readBytes()) }
+
+        val one = send("", made)!!
+        @Suppress("DEPRECATION")
+        val uri = one.getParcelableExtra<android.net.Uri>(android.content.Intent.EXTRA_STREAM)!!
+        assertEquals(android.content.Intent.ACTION_SEND, one.action)
+        assertEquals("content", uri.scheme)
+        assertEquals("A report.csv", uri.lastPathSegment)
+        assertEquals("a,b", read(uri))
+        assertFalse(one.hasExtra(android.content.Intent.EXTRA_TEXT))
+        assertTrue(one.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+
+        val both = send("Look", made, own)!!
+        assertEquals(android.content.Intent.ACTION_SEND_MULTIPLE, both.action)
+        assertEquals("Look", both.getStringExtra(android.content.Intent.EXTRA_TEXT))
+        assertEquals(listOf("a,b", "notes"), (0 until both.clipData!!.itemCount).map { read(both.clipData!!.getItemAt(it).uri) })
+        assertEquals("a file that isn't there", null, send("", java.io.File(app.filesDir, "gone.txt")))
     }
 
     @Test

@@ -473,6 +473,19 @@ public static class Scenarios
             foreach (var stop in stops) await Over(text, stop);
         }
 
+        var lines = ctx.TextBlockWith("First line to choose.\nSecond line to choose.\nThird line to choose.");
+        if (lines is null) ctx.Expect(false, "text.selection: the text with three lines should be there");
+        else
+        {
+            var place = ctx.BoundsOf(lines);
+            await mouse.MoveAsync(new(place.Left + 60, place.Top + place.Height / 2));
+            await mouse.DoubleClickAsync();
+            await mouse.LeftAsync(down: true);
+            await mouse.LeftAsync(down: false);
+            for (var wait = 0; wait < 30 && lines.SelectedText != "Second line to choose."; wait++) await Task.Delay(100);
+            ctx.Expect(lines.SelectedText == "Second line to choose.", $"text.selection: a triple click should select the line, not '{lines.SelectedText}'");
+        }
+
         await Drag("Press here");
         await ctx.ExpectSoonAsync("Press: down", "gestures.press: a drag of no distance should be told of the press");
         await mouse.LeftAsync(down: false);
@@ -1683,6 +1696,23 @@ public static class Scenarios
         ctx.Expect(Hits("Back pane (0)"), "hit.transparent: clicks should pass through the transparent pane to the one behind");
         ctx.Expect(!Exposed(ButtonNamed("Front pane")), "a11y.transparent: a view at opacity 0 should not be exposed");
         ctx.Expect(Tab() is { } hiddenTab && !Exposed(hiddenTab), "a11y.parts: a hidden selector bar's items should not be exposed");
+        // focus.transparent: Tab goes past what is at opacity 0, in both directions.
+        string Step(string from, Microsoft.UI.Xaml.Input.FocusNavigationDirection direction)
+        {
+            ButtonNamed(from)?.Focus(FocusState.Keyboard);
+            Microsoft.UI.Xaml.Input.FocusManager.TryMoveFocus(direction, new() { SearchRoot = ctx.Root.XamlRoot.Content });
+            return Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(ctx.Root.XamlRoot) switch
+            {
+                SelectorBarItem item => item.Text,
+                FrameworkElement view => VisualTreeDump.TextOf(view) ?? view.GetType().Name,
+                _ => "nothing",
+            };
+        }
+        var (next, previous) = (Microsoft.UI.Xaml.Input.FocusNavigationDirection.Next, Microsoft.UI.Xaml.Input.FocusNavigationDirection.Previous);
+        var stop = Step("Back pane (0)", next);
+        ctx.Expect(stop == "Under a tint", $"focus.transparent: after the pane that shows comes what follows the hidden one, not '{stop}'");
+        stop = Step("Under a tint", previous);
+        ctx.Expect(stop == "Back pane (0)", $"focus.transparent: and backwards the same, not '{stop}'");
         ctx.Expect(Hits("Under a tint"), "hit.disallowed: clicks should pass through .allowsHitTesting(false)");
         await ctx.InvokeButtonAsync("Switch panes");
         await Task.Delay(300);
@@ -1690,6 +1720,10 @@ public static class Scenarios
         ctx.Expect(Exposed(ButtonNamed("Front pane")), "a11y.transparent: the pane is exposed again once it shows");
         ctx.Expect(Exposed(Tab()), "a11y.parts: they are exposed again once the pane shows");
         ctx.Expect(ButtonNamed("Back pane (0)") is { } back && !Exposed(back), "a11y.transparent: the pane now hidden should not be exposed");
+        stop = Step("Front pane", next);
+        ctx.Expect(stop == "First", $"focus.transparent: the pane has its stops again once it shows, not '{stop}'");
+        stop = Step("Front pane", previous);
+        ctx.Expect(stop is not ("Back pane (0)" or "Front pane" or "nothing"), $"focus.transparent: the pane now hidden should have none ('{stop}')");
         await ctx.CaptureAsync("a11y");
     }
 
@@ -3050,6 +3084,21 @@ public static class Scenarios
                 $"frame.center: the text should be centered in its frame (frame {b}, text {ct})");
         }
         else ctx.Expect(false, "frame.center: the framed text should be laid out in a frame box");
+        // layout.frame.minimum: the same in a frame that only has a least size.
+        if (FrameOf("7") is { } leastBox && ctx.BoundsOfText("7") is { } seven)
+        {
+            var b = ctx.BoundsOf(leastBox);
+            ctx.Expect(Math.Abs(b.Width - 60) <= 1 && Math.Abs(b.Height - 34) <= 1, $"frame.minimum: .frame(minWidth: 60, minHeight: 34) should be 60x34 (was {b.Width:F0}x{b.Height:F0})");
+            ctx.Expect(Math.Abs((b.Left + b.Right) / 2 - (seven.Left + seven.Right) / 2) <= 1 && Math.Abs((b.Top + b.Bottom) / 2 - (seven.Top + seven.Bottom) / 2) <= 1,
+                $"frame.minimum: the text should be centered in its frame (frame {b}, text {seven})");
+        }
+        else ctx.Expect(false, "frame.minimum: the framed text should be laid out in a frame box");
+        if (FrameOf("8") is { } cornerBox && ctx.BoundsOfText("8") is { } eight)
+        {
+            var b = ctx.BoundsOf(cornerBox);
+            ctx.Expect(Math.Abs(b.Right - eight.Right) <= 1 && Math.Abs(b.Bottom - eight.Bottom) <= 1, $"frame.minimum: the text should be at its frame's lower right corner (frame {b}, text {eight})");
+        }
+        else ctx.Expect(false, "frame.minimum: the text in the corner should be laid out in a frame box");
         if (FrameOf("Framed leading") is { } leadBox && ctx.BoundsOfText("Framed leading") is { } lt)
         {
             var b = ctx.BoundsOf(leadBox);
@@ -4988,11 +5037,22 @@ public static class Scenarios
             TepSharing.Open = window => opened = window;
             await ctx.InvokeButtonAsync("Share");
             await Task.Delay(300);
-            TepSharing.Open = open;
             ctx.Expect(opened == own, "share.link: a ShareLink opens the share window over its own window");
             var offer = TepSharing.OfferOf(own);
             ctx.Expect(offer is { Title: "Words to share", Text: "Words to share\nhttps://example.com/page" }
                 && offer.WebLink == new Uri("https://example.com/page"), $"share.link: it should offer the words and the link, not {offer}");
+
+            // share.item: an item of the app's own is exported when the button is pressed, and shared as a file.
+            opened = 0;
+            await ctx.InvokeButtonAsync("Share Card");
+            for (var i = 0; i < 100 && opened == 0; i++) await Task.Delay(50);
+            TepSharing.Open = open;
+            offer = TepSharing.OfferOf(own);
+            var file = offer?.Files.FirstOrDefault();
+            ctx.Expect(opened == own && offer is { Text: "A card", Files.Count: 1 } && Path.GetFileName(file) == "Rose- 1-2.png",
+                $"share.item: it should offer the message and the card's file, not {offer?.Text} and '{file}'");
+            byte[] png = [0x89, 0x50, 0x4E, 0x47];
+            ctx.Expect(file is not null && File.Exists(file) && File.ReadAllBytes(file).AsSpan().StartsWith(png), "share.item: the file should be the picture");
         }
 
         const uint WM_SYSCOMMAND = 0x0112;
@@ -6904,6 +6964,7 @@ public static class Scenarios
             IsCentered(when, "button", Named("counter"), 80, 30);
             IsCentered(when, "view with an offset", Named("shifted"), 205, 37);
             IsCentered(when, "text", ctx.BoundsOfText("measured") ?? default, 260, 30);
+            IsCentered(when, "text with a background and a shadow", ctx.BoundsOfText("card") ?? default, 290, 46);
         }
         AllPlaced("at first");
         await ctx.InvokeButtonAsync("Count 0");

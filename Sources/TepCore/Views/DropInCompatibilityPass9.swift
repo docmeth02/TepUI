@@ -3138,10 +3138,10 @@ public enum ColorRenderingMode: String, Equatable, Hashable, Sendable {
 }
 
 public extension View {
-    /// Mixes the view's colors with what is behind it. On Android; version 9 only knows multiply, screen,
-    /// overlay, darken, lighten and plusLighter.
+    /// Mixes the view's colors with what is behind it. On Android, where version 9 only knows multiply, screen,
+    /// overlay, darken, lighten and plusLighter; and on Linux, with what is behind it in the same `ZStack`.
     nonisolated func blendMode(_ blendMode: BlendMode) -> ModifierView<Self> {
-        #if !os(Android)
+        #if !os(Android) && !os(Linux)
         _hasNoEffectYet()
         #endif
         return ModifierView(content: self) { $0.blendMode = blendMode == .normal ? nil : blendMode.rawValue }

@@ -103,6 +103,7 @@ struct Screens: View {
         case "links": LinksScreen()
         case "smallControls": SmallControlsScreen()
         case "framedControls": FramedControlsScreen()
+        case "sharing": SharingScreen()
         case "dialogOptions": DialogOptionsScreen()
         case "barsAndTabs": BarsAndTabsScreen()
         case "ratios": RatiosScreen()
@@ -1503,6 +1504,22 @@ private struct SmallControlsScreen: View {
             }
         }
         .padding()
+    }
+}
+
+/// An item of the app's own is shared as the file that it exports.
+private struct SharingScreen: View {
+    private struct Report: Transferable {
+        static var transferRepresentation: some TransferRepresentation {
+            DataRepresentation(exportedContentType: .commaSeparatedText) { _ in Data("a,b\n1,2\n".utf8) }.suggestedFileName("Shared report")
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Text("sharing")
+            ShareLink("Share the report", item: Report(), preview: SharePreview("Report"))
+        }
     }
 }
 

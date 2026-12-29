@@ -308,7 +308,12 @@ public final class TepAndroidSessionRegistry {
     private final class SystemShareHandler: ShareHandler {
         private weak var backend: ComposeBackend?
         init(backend: ComposeBackend) { self.backend = backend }
-        func share(_ items: [String]) { backend?.shareText(items.joined(separator: "\n")) }
+        var takesFiles: Bool { true }
+        func share(_ items: [String]) {
+            let files = items.compactMap { URL(string: $0) }.filter(\.isFileURL)
+            let texts = items.filter { URL(string: $0)?.isFileURL != true }
+            backend?.share(texts.joined(separator: "\n"), files: files.map(\.path))
+        }
     }
 
     @MainActor

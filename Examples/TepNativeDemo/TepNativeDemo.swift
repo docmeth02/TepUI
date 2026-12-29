@@ -458,6 +458,12 @@ public struct TepSpacerDemoView: View {
             // layout.frame.alignment
             Text("Framed leading")
                 .frame(width: 220, height: 40, alignment: .leading)
+            // layout.frame.minimum
+            HStack {
+                Text("7").frame(minWidth: 60, minHeight: 34).background { Capsule().fill(.red) }
+                Text("8").frame(minWidth: 60, minHeight: 34, alignment: .bottomTrailing)
+                Text("Longer than its least width").frame(minWidth: 60)
+            }
         }
         .padding(16)
     }
@@ -1056,10 +1062,13 @@ private struct TepPressesDemoView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Press: \(press)")
-            Text("Press here").frame(width: 240, height: 60).background(.blue)
-                .gesture(DragGesture(minimumDistance: 0)
-                    .onChanged { press = $0.translation == .zero ? "down" : "moving" }
-                    .onEnded { press = $0.translation == .zero ? "clicked" : "dragged" })
+            HStack(spacing: 20) {
+                Text("Press here").frame(width: 240, height: 60).background(.blue)
+                    .gesture(DragGesture(minimumDistance: 0)
+                        .onChanged { press = $0.translation == .zero ? "down" : "moving" }
+                        .onEnded { press = $0.translation == .zero ? "clicked" : "dragged" })
+                Text("First line to choose.\nSecond line to choose.\nThird line to choose.").textSelection(.enabled)
+            }
             Text("Far: \(far)")
             Text("Drag far").frame(width: 240, height: 40).background(.green)
                 .gesture(DragGesture().onChanged { _ in far = "moving" }.onEnded { _ in far = "dragged" })
@@ -4950,13 +4959,24 @@ public struct TepWindowTabsDemoView: View {
 }
 
 #if !os(macOS)
-/// Keeps the screen on while a switch is on, shares words and a link, and asks before the app quits.
+/// Keeps the screen on while a switch is on, shares words, a link and a picture, and asks before the app quits.
 public struct TepAppServicesDemoView: View {
     private final class Delegate: NSObject, NSApplicationDelegate {
         var asks: () -> Void = {}
         func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
             asks()
             return .terminateCancel
+        }
+    }
+
+    /// Its picture is made when it is shared.
+    private struct Card: Transferable {
+        let title: String
+        static var transferRepresentation: some TransferRepresentation {
+            DataRepresentation(exportedContentType: .png) { _ in
+                Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAECAIAAAA8r+mnAAAAEklEQVR4nGP4z8CAFWEXJUsCAFpeH+EeQoQoAAAAAElFTkSuQmCC")!
+            }
+            .suggestedFileName { $0.title }
         }
     }
 
@@ -4971,6 +4991,7 @@ public struct TepAppServicesDemoView: View {
             Button(keepsOn ? "Release" : "Keep On") { keepsOn.toggle() }
             Text("Asked to quit \(asked) times")
             ShareLink("Share", items: ["Words to share", "https://example.com/page"])
+            ShareLink("Share Card", item: Card(title: "Rose: 1/2"), message: Text(verbatim: "A card"))
         }
         .padding()
         .onChange(of: keepsOn) { UIApplication.shared.isIdleTimerDisabled = keepsOn }
@@ -5474,6 +5495,7 @@ public struct TepPositionsDemoView: View {
                 TepPlacedGrower().position(x: 150, y: 30)
                 Color.red.frame(width: 20, height: 10).accessibilityIdentifier("shifted").offset(x: 5, y: 7).position(x: 200, y: 30)
                 Text("measured").position(x: 260, y: 30)
+                Text("card").padding(4).background(Color.gray, in: RoundedRectangle(cornerRadius: 4)).shadow(radius: 2).position(x: 290, y: 46)
             }
             .frame(width: 320, height: 60)
             .background(Color.gray.opacity(0.3).accessibilityIdentifier("space"))

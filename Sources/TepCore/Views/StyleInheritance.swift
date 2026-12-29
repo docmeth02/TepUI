@@ -233,7 +233,9 @@ extension ModifierContext {
         if own.backgroundColor != nil, self.padding != nil, self.borderColor != nil { return true }
         if own.cornerRadius != nil, self.cornerRadius != nil || self.backgroundColor != nil { return true }
         if own.borderColor != nil, self.borderColor != nil || (self.backgroundColor != nil && self.padding != nil) { return true }
-        if own.shadowColor != nil, self.shadowColor != nil { return true }
+        // What is outside of a shadow casts none, and what is outside of a clear view is as it was.
+        if own.shadowColor != nil, self.shadowColor != nil || self.backgroundColor != nil || self.frame != nil { return true }
+        if own.opacity != nil, self.backgroundColor != nil || self.borderColor != nil || self.shadowColor != nil { return true }
         // A coordinate space around padding begins at the padding.
         if own.padding != nil, self.positionSources != nil { return true }
         // What is outside of a moved, turned or scaled view stays where it is, and as it is.

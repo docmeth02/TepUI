@@ -19,7 +19,8 @@ public enum ComposeMutation: Equatable, Sendable {
     case copyLocalText(String)
     /// What was copied last goes after this many milliseconds.
     case expireClipboard(Int)
-    case shareText(String)
+    /// The paths of files go with the text.
+    case share(String, files: [String])
     /// The key press that was just sent goes no further.
     case keyHandled
     /// The answer to a drag that is about to begin: the text to drag, or nil not to.
@@ -245,8 +246,8 @@ public final class ComposeBackend: TepBackend {
     }
 
     /// Has the host show the system's share sheet.
-    func shareText(_ text: String) {
-        pendingMutations.append(.shareText(text))
+    func share(_ text: String, files: [String]) {
+        pendingMutations.append(.share(text, files: files))
     }
 
     /// What `copyText` was given and the host doesn't have yet.
