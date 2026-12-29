@@ -310,6 +310,7 @@ public sealed partial class TepWinUIWindow : Window
     /// </summary>
     internal void StepAside(IEnumerable<TepWinUIWindow> others)
     {
+        if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter { State: Microsoft.UI.Windowing.OverlappedPresenterState.Maximized }) return;
         var work = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest).WorkArea;
         var (x, y) = WindowPlacement.StepAside(
             (AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height),

@@ -7953,9 +7953,10 @@ public static class Scenarios
                 (second.AppWindow.Presenter as Microsoft.UI.Windowing.OverlappedPresenter)?.Maximize();
                 await Task.Delay(900); // now it is kept without being closed, as when the PC is turned off
                 ctx.Expect(IsMaximized(second), "scenes.kept-frame: the window should be maximized for this check");
+                var whole = FrameOf(second);
                 await CloseAsync(second);
                 if (await OpenAsync(name) is not { } third) return;
-                ctx.Expect(IsMaximized(third), "scenes.kept-frame: a maximized window should open maximized");
+                ctx.Expect(IsMaximized(third) && IsNear(FrameOf(third), whole), $"scenes.kept-frame: a maximized window should open maximized at {Text(whole)}, was {Text(FrameOf(third))}");
                 (third.AppWindow.Presenter as Microsoft.UI.Windowing.OverlappedPresenter)?.Restore();
                 await Task.Delay(500);
                 ctx.Expect(IsNear(FrameOf(third), left), $"scenes.kept-frame: and go back to {Text(left)}, was {Text(FrameOf(third))}");
@@ -7985,6 +7986,17 @@ public static class Scenarios
         await Task.Delay(200);
         ctx.Expect(FrameOf(again).Width < main.Width, "scenes.kept-frame: once it is open, the program can give it a size");
         again.Close();
+        await Task.Delay(500);
+        (ctx.Window.AppWindow.Presenter as Microsoft.UI.Windowing.OverlappedPresenter)?.Maximize();
+        await Task.Delay(900);
+        var all = FrameOf(ctx.Window);
+        var large = TepWinUIApplication.OpenSessionWindow("Large", tepui_demo_create_winui_kept_windows_session());
+        large.SetMinimumSize(300, 200);
+        large.ResizeClient(500, 320);
+        large.Activate();
+        await Task.Delay(900);
+        ctx.Expect(IsMaximized(large) && IsNear(FrameOf(large), all), $"scenes.kept-frame: the first window should open maximized at {Text(all)}, was {Text(FrameOf(large))}");
+        large.Close();
     }
 
     /// <summary>NarrowSplitDemoView: split.narrow.</summary>
