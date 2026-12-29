@@ -382,7 +382,8 @@ shared works What a view or modifier says reaches the host
 gtk works unavailable.custom
 winui works unavailable: unavailable.standard: the description should be below
 [HSplitView / VSplitView]
-android works device: the parts of a split are side by side
+android works device: the parts of a split fill it
+android works test: partsOfASplitFillItAndTheirLineIsDragged
 shared works What a view or modifier says reaches the host
 gtk works test: Matrix: room goes to a priority
 winui shown containers: Left Split

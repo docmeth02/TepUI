@@ -4,7 +4,7 @@ import SwiftUI
 /// What styles, effects, a split and a loaded picture look like, on white and with plain colors to compare.
 struct LooksScreen: View {
     private static let picture = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEElEQVR4nGNgYPiPAw0pCQCpcD/BFMrqcwAAAABJRU5ErkJggg=="
-    @State private var words = "a"
+    @State private var words = ""
     private let red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
 
     private func box(_ name: String, width: CGFloat = 60, height: CGFloat = 40, _ view: some View) -> some View {
@@ -32,7 +32,7 @@ struct LooksScreen: View {
                 box("loaded", AsyncImage(url: file) { $0.resizable() } placeholder: { red })
                 box("split", width: 200, HSplitView { red; blue })
             }
-            box("group", width: 200, height: 100, GroupBox("Titled") { red.frame(width: 60, height: 20) })
+            GroupBox("Titled") { red.frame(width: 60, height: 20).accessibilityLabel("within") }.frame(width: 200)
             HStack(spacing: 6) {
                 box("plainField", width: 150, height: 56, TextField("", text: $words).textFieldStyle(.plain))
                 box("borderedField", width: 150, height: 56, TextField("", text: $words).textFieldStyle(.roundedBorder))

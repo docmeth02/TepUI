@@ -1043,6 +1043,37 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    @Config(sdk = [34], qualifiers = "w1000dp-h800dp-mdpi")
+    fun partsOfASplitFillItAndTheirLineIsDragged() {
+        val store = TepStore()
+        store.applyMutationBatchJson(
+            """
+            { "abiVersion": 1, "mutations": [
+              { "op": "create", "handle": 1, "widget": { "kind": "hSplitView" } },
+              { "op": "create", "handle": 2, "widget": { "kind": "color", "accessibilityIdentifier": "one" } },
+              { "op": "create", "handle": 3, "widget": { "kind": "color", "accessibilityIdentifier": "two" } },
+              { "op": "create", "handle": 4, "widget": { "kind": "color", "accessibilityIdentifier": "three" } },
+              { "op": "setChildren", "handle": 1, "children": [2, 3, 4] },
+              { "op": "setRoot", "handle": 1 }
+            ] }
+            """.trimIndent(),
+        )
+        composeRule.setContent { MaterialTheme(colorScheme = lightColorScheme()) { TepComposeHost(store = store, bridge = RecordingBridge()) } }
+        fun box(tag: String) = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+        val (one, two, three) = listOf(box("one"), box("two"), box("three"))
+        assertEquals(800f, (one.bottom - one.top).value, 1f)
+        assertEquals((1000f - 24f) / 3, (one.right - one.left).value, 1f)
+        assertEquals(12f, (two.left - one.right).value, 1f)
+        assertEquals(1000f, three.right.value, 1f)
+        composeRule.onRoot().performTouchInput {
+            down(Offset(one.right.value + 6f, 400f)); moveBy(Offset(30f, 0f)); moveBy(Offset(40f, 0f)); up()
+        }
+        val moved = (box("one").right - one.right).value
+        assertTrue("moved by $moved", moved in 40f..70f)
+        assertEquals(three.left.value, box("three").left.value, 1f)
+    }
+
+    @Test
     @Config(sdk = [34], qualifiers = "w1280dp-h800dp-mdpi")
     fun scenesAndMediaConformanceLiveRendering() {
         val store = TepStore()

@@ -1843,7 +1843,7 @@ def screens_of_the_second_half():
         check(f"a color reports the size it was given: {words}", find(words, seconds=5) is not None)
 
     show("looks", "looks")
-    Picture().shows("a picture is loaded from its address", "loaded", (0.5, 0.5, "blue"))
+    Picture().shows("a picture is loaded from its address", "loaded", (0.05, 0.1, "blue"), (0.95, 0.9, "blue"))
     picture = Picture()
     picture.shows("a mask cuts a view out", "masked", (0.5, 0.5, "red"), (0.05, 0.5, "white"))
     picture.shows("views are mixed as their blend mode says", "mixed", (0.5, 0.5, "blue"))
@@ -1854,9 +1854,10 @@ def screens_of_the_second_half():
     check("a material dims what is behind it", left != right and left[1] > 60 and right[1] > 60, (left, right))
     middle, corner = picture.color("glass", 0.5, 0.5), picture.color("glass", 0.02, 0.03)
     check("glass has a shape of its own", middle[1] > 60 and corner[0] > 200 and corner[1] < 30, (middle, corner))
-    picture.shows("the parts of a split are side by side", "split", (0.05, 0.5, "red"), (0.95, 0.5, "blue"))
-    title, inside = find("Titled"), picture.color("group", 0.9, 0.9)
-    check("a group box has a title and a ground of its own", title is not None and min(inside) < 253, (title is not None, inside))
+    # On a phone they are below each other.
+    picture.shows("the parts of a split fill it", "split", (0.02, 0.05, "red"), (0.98, 0.95, "blue"))
+    title, within, ground = bounds(find("Titled")), bounds(find("within")), picture.color("within", 1.5, 0.5)
+    check("a group box has a title and a ground of its own", 0 < title[3] <= within[1] and min(ground) < 253, (title, within, ground))
     def edge(name):
         return min(min(picture.color(name, step / 200, 0.5)) for step in range(12))
     check("only a field with a border has one", edge("plainField") > 245 > 215 > edge("borderedField"), (edge("plainField"), edge("borderedField")))

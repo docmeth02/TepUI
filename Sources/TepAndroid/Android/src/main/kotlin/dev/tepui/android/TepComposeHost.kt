@@ -98,7 +98,7 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
@@ -2196,137 +2196,9 @@ internal fun TepRenderNode(
         }
 
         else -> TepOwnMethod { when (node.kind) {
-        "hSplitView" -> {
-            val first = node.children.getOrNull(0)
-            val second = node.children.getOrNull(1)
-            if (LocalTepWindowWidthDp.current < 600.dp) {
-                Column(modifier = baseModifier.fillMaxSize()) {
-                    if (first != null) {
-                        Box(modifier = Modifier.weight(0.45f).fillMaxWidth()) {
-                            TepRenderNode(first, store, bridge)
-                        }
-                    }
-                    if (first != null && second != null) {
-                        HorizontalDivider()
-                    }
-                    if (second != null) {
-                        Box(modifier = Modifier.weight(0.55f).fillMaxWidth()) {
-                            TepRenderNode(second, store, bridge)
-                        }
-                    }
-                }
-            } else {
-                var fraction by rememberSaveable(handle) { mutableFloatStateOf(0.35f) }
-                var totalWidthPx by remember { mutableFloatStateOf(0f) }
-                val latestWidthPx by rememberUpdatedState(totalWidthPx)
-                val density = LocalDensity.current
-                val minPanePx = with(density) { 260.dp.toPx() }
-                val resizeContext = LocalContext.current
-                val resizeIcon = remember(resizeContext) {
-                    PointerIcon(
-                        android.view.PointerIcon.getSystemIcon(
-                            resizeContext,
-                            android.view.PointerIcon.TYPE_HORIZONTAL_DOUBLE_ARROW,
-                        ),
-                    )
-                }
-                Row(
-                    modifier = baseModifier
-                        .fillMaxSize()
-                        .onSizeChanged { totalWidthPx = it.width.toFloat() },
-                ) {
-                    val safeFraction = fraction.coerceIn(0.15f, 0.85f)
-                    if (first != null) {
-                        Box(modifier = Modifier.weight(safeFraction).fillMaxHeight()) {
-                            TepRenderNode(first, store, bridge)
-                        }
-                    }
-                    if (first != null && second != null) {
-                        Box(
-                            modifier = Modifier
-                                .width(12.dp)
-                                .fillMaxHeight()
-                                .pointerHoverIcon(resizeIcon, overrideDescendants = true)
-                                .pointerInput(handle) {
-                                    detectHorizontalDragGestures { change, dragAmount ->
-                                        change.consume()
-                                        val w = latestWidthPx
-                                        if (w <= 1f) return@detectHorizontalDragGestures
-                                        val minFrac = if (w >= minPanePx * 2f) (minPanePx / w) else 0.2f
-                                        val maxFrac = (1f - minFrac).coerceAtLeast(minFrac)
-                                        fraction = (fraction + dragAmount / w).coerceIn(minFrac, maxFrac)
-                                    }
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            VerticalDivider(color = colorScheme.outlineVariant)
-                        }
-                    }
-                    if (second != null) {
-                        Box(modifier = Modifier.weight((1f - safeFraction).coerceAtLeast(0.15f)).fillMaxHeight()) {
-                            TepRenderNode(second, store, bridge)
-                        }
-                    }
-                }
-            }
-        }
-
-        "vSplitView" -> {
-            val top = node.children.getOrNull(0)
-            val bottom = node.children.getOrNull(1)
-            var fraction by rememberSaveable(handle) { mutableFloatStateOf(0.5f) }
-            var totalHeightPx by remember { mutableFloatStateOf(0f) }
-            val latestHeightPx by rememberUpdatedState(totalHeightPx)
-            val density = LocalDensity.current
-            val minPanePx = with(density) { 160.dp.toPx() }
-            val resizeContext = LocalContext.current
-            val resizeIcon = remember(resizeContext) {
-                PointerIcon(
-                    android.view.PointerIcon.getSystemIcon(
-                        resizeContext,
-                        android.view.PointerIcon.TYPE_VERTICAL_DOUBLE_ARROW,
-                    ),
-                )
-            }
-            Column(
-                modifier = baseModifier
-                    .fillMaxSize()
-                    .onSizeChanged { totalHeightPx = it.height.toFloat() },
-            ) {
-                val safeFraction = fraction.coerceIn(0.15f, 0.85f)
-                if (top != null) {
-                    Box(modifier = Modifier.weight(safeFraction).fillMaxWidth()) {
-                        TepRenderNode(top, store, bridge)
-                    }
-                }
-                if (top != null && bottom != null) {
-                    Box(
-                        modifier = Modifier
-                            .height(12.dp)
-                            .fillMaxWidth()
-                            .pointerHoverIcon(resizeIcon, overrideDescendants = true)
-                            .pointerInput(handle) {
-                                detectVerticalDragGestures { change, dragAmount ->
-                                    change.consume()
-                                    val h = latestHeightPx
-                                    if (h <= 1f) return@detectVerticalDragGestures
-                                    val minFrac = if (h >= minPanePx * 2f) (minPanePx / h) else 0.2f
-                                    val maxFrac = (1f - minFrac).coerceAtLeast(minFrac)
-                                    fraction = (fraction + dragAmount / h).coerceIn(minFrac, maxFrac)
-                                }
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        HorizontalDivider(color = colorScheme.outlineVariant)
-                    }
-                }
-                if (bottom != null) {
-                    Box(modifier = Modifier.weight((1f - safeFraction).coerceAtLeast(0.15f)).fillMaxWidth()) {
-                        TepRenderNode(bottom, store, bridge)
-                    }
-                }
-            }
-        }
+        // Side by side, or below each other where a phone has no room for that.
+        "hSplitView" -> TepSplit(handle, node, store, bridge, baseModifier, isRow = LocalTepWindowWidthDp.current >= 600.dp)
+        "vSplitView" -> TepSplit(handle, node, store, bridge, baseModifier, isRow = false)
 
         "inspector" -> {
             val content = node.children.getOrNull(0)
@@ -7262,12 +7134,75 @@ internal fun tepFills(handle: Long, store: TepStore, horizontal: Boolean, depth:
     if (!horizontal && (node.heightDp != null || node.maxHeightDp != null || node.fixedSizeVertical)) return false
     val sizing = when (node.kind) {
         "color", "shape", "linearGradient", "radialGradient" -> return true
+        "image" -> return node.imageResizable && node.imageContentMode == null && node.aspectRatioContentMode == null
         "zStack", "group", "hStack", "vStack", "button", "navigationLink" -> node.sizingChildren
         else -> return false
     }
     // The slot of a custom layout tells the size that its view wants. Other views that report theirs change nothing about it.
     if (node.gestureKind == "geometry" && (node.kind != "group" || node.measuresIdealHeight)) return false
     return sizing.any { tepFills(it, store, horizontal, depth + 1) }
+}
+
+/** The parts of a split, with lines between them to drag. */
+@Composable
+private fun TepSplit(handle: Long, node: TepWidgetNode, store: TepStore, bridge: TepEventBridge, modifier: Modifier, isRow: Boolean) {
+    val count = node.children.size
+    var shares by rememberSaveable(handle, count) {
+        mutableStateOf(if (node.kind == "hSplitView" && count == 2) floatArrayOf(0.35f, 0.65f) else FloatArray(count) { 1f / count })
+    }
+    var room by remember { mutableIntStateOf(0) }
+    val leastPx = with(LocalDensity.current) { (if (isRow) 260.dp else 160.dp).toPx() }
+    fun drag(line: Int, by: Float) {
+        if (room <= 1) return
+        val least = if (room >= leastPx * count) leastPx / room else 0.4f / count
+        val (from, to) = least - shares[line] to shares[line + 1] - least
+        if (from > to) return
+        val change = (by / room).coerceIn(from, to)
+        shares = shares.copyOf().also { it[line] += change; it[line + 1] -= change }
+    }
+    val sized = modifier.fillMaxSize().onSizeChanged { room = if (isRow) it.width else it.height }
+    if (isRow) Row(sized) {
+        node.children.forEachIndexed { index, child ->
+            key(child) {
+                if (index > 0) TepSplitLine(isRow = true) { drag(index - 1, it) }
+                TepSplitPart(child, store, bridge, Modifier.weight(shares[index]).fillMaxHeight())
+            }
+        }
+    } else Column(sized) {
+        node.children.forEachIndexed { index, child ->
+            key(child) {
+                if (index > 0) TepSplitLine(isRow = false) { drag(index - 1, it) }
+                TepSplitPart(child, store, bridge, Modifier.weight(shares[index]).fillMaxWidth())
+            }
+        }
+    }
+}
+
+@Composable
+private fun TepSplitPart(child: Long, store: TepStore, bridge: TepEventBridge, modifier: Modifier) =
+    Box(modifier, propagateMinConstraints = tepFillsBoth(child, store)) { TepRenderNode(child, store, bridge) }
+
+@Composable
+private fun TepSplitLine(isRow: Boolean, onDrag: (Float) -> Unit) {
+    val context = LocalContext.current
+    val icon = remember(context, isRow) {
+        val type = if (isRow) android.view.PointerIcon.TYPE_HORIZONTAL_DOUBLE_ARROW else android.view.PointerIcon.TYPE_VERTICAL_DOUBLE_ARROW
+        PointerIcon(android.view.PointerIcon.getSystemIcon(context, type))
+    }
+    val drags by rememberUpdatedState(onDrag)
+    Box(
+        modifier = (if (isRow) Modifier.width(12.dp).fillMaxHeight() else Modifier.height(12.dp).fillMaxWidth())
+            .pointerHoverIcon(icon, overrideDescendants = true)
+            .pointerInput(isRow) {
+                detectDragGestures { change, amount ->
+                    change.consume()
+                    drags(if (isRow) amount.x else amount.y)
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (isRow) VerticalDivider() else HorizontalDivider()
+    }
 }
 
 /** Whether the only view of a group is as large as the group in each direction in which that has a size from outside. */
