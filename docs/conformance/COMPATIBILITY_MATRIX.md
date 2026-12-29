@@ -16,7 +16,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | | ✅ works | 🟡 shown | untested |
 | --- | ---: | ---: | ---: |
 | Shared logic | 164 | 1 | 0 |
-| Linux | 160 | 3 | 1 |
+| Linux | 162 | 1 | 1 |
 | Windows | 157 | 4 | 3 |
 | Android | 162 | 0 | 1 |
 
@@ -38,7 +38,6 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `NavigationSplitView` | Windows | a narrow window still shows all columns (strata-6b4) |
 | `MeshGradient` | Windows | the colors are cells of one color (strata-b55r) |
 | `Canvas / GraphicsContext / Path` | Windows | a text drawn in a canvas ignores .baselineOffset |
-| `.matchedGeometryEffect` | Linux | the view that comes does not start at the place of the one that goes (strata-tnug) |
 | `.clipShape / .cornerRadius` | Windows | an app's own shape doesn't clip (strata-b55r) |
 | `.clipShape / .cornerRadius` | Windows | Circle() clips to a pill unless the view is square (strata-b55r) |
 | `.blur / .blendMode / .mask` | Linux | .blendMode mixes with the views below in the same ZStack only, and .plusLighter is like .screen |
@@ -139,7 +138,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `@FocusState` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `@FocusedValue` | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) |
 | `@FocusedBinding` | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) |
-| `@Namespace` | ✅ works | 🟡 shown | ✅ works | ✅ works |
+| `@Namespace` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `PreferenceKey` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.task` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.onAppear` | ✅ works | ✅ works | ✅ works | ✅ works |
@@ -272,7 +271,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `withAnimation / .animation` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.transition / AnyTransition` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `PhaseAnimator / KeyframeAnimator` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.matchedGeometryEffect` | ✅ works | 🟡 shown (gap) | ✅ works | ✅ works |
+| `.matchedGeometryEffect` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.visualEffect / .scrollTransition` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `ImageRenderer` | ✅ works | ✅ works | ✅ works | ✅ works |
 

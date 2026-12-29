@@ -141,7 +141,8 @@ android works device: @FocusedBinding changes the focused view's value
 winui works paths: stateflow.focused-binding: the upper count should change
 gap all until a view has had the focus, the value of the last one built is there; Apple's is nil
 [@Namespace]
-gtk shown gestures.namespace-timeline
+shared works A view with the matched geometry of one that goes
+gtk works test: Matrix: a view of the same matched geometry
 winui works passages: motion.measured: a view of the same geometry should start where the other one was
 android works device: matchedGeometryEffect moves from the old view
 shared works @Namespace persists ID
@@ -780,8 +781,8 @@ shared works withAnimation completion, Spring, PhaseAnimator
 winui works passages: motion.measured: keyframes should go 120 to the right
 android shown test: scenesAndMediaConformanceLiveRendering
 [.matchedGeometryEffect]
-gap gtk the view that comes does not start at the place of the one that goes (strata-tnug)
-gtk shown gestures.namespace-timeline
+shared works A view with the matched geometry of one that goes
+gtk works test: Matrix: a view of the same matched geometry
 winui works passages: motion.measured: a view of the same geometry should start where the other one was
 android shown test: gesturesAndLifecycleConformanceLiveInteraction
 android works device: matchedGeometryEffect moves from the old view

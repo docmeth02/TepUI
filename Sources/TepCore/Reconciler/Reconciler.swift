@@ -28,6 +28,7 @@ public final class Reconciler {
     /// The one of what is being updated now.
     private(set) var transaction = Transaction()
     private(set) lazy var animator = Animator(reconciler: self)
+    var matchedViews = MatchedViews()
     private var runs = _UpdateRuns()
     /// What this update makes an app do, until its views are up to date.
     private var lifecycleActions = _LifecycleActions()
@@ -1258,6 +1259,7 @@ public final class Reconciler {
             handle = backend.createWidget(animator.passing(node, descriptor))
             node.widgetHandle = handle
             node.lastDescriptor = descriptor
+            if let id = descriptor.properties.matchedGeometryID { matchedViews.add(id, handle) }
             if descriptor.changesPageTitle(from: nil) { mayChangePageTitle = true }
         }
 
@@ -1510,6 +1512,7 @@ public final class Reconciler {
         }
         if let handle = node.widgetHandle {
             if node.lastDescriptor?.changesPageTitle(from: nil) == true { mayChangePageTitle = true }
+            if let id = node.lastDescriptor?.properties.matchedGeometryID { matchedViews.remove(id, handle, at: animator.time, in: backend) }
             backend.destroyWidget(handle)
             node.widgetHandle = nil
             node.lastDescriptor = nil

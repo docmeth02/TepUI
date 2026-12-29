@@ -148,6 +148,37 @@ extension GTK4LiveBackendTests {
         }
     }
 
+    @Test("Matrix: a view of the same matched geometry comes from the place of the one that goes")
+    func matrixMatched() async throws {
+        struct Tabs: View {
+            @Namespace private var space
+            @State private var isFirst = true
+            let red = Color(red: 1, green: 0, blue: 0)
+            var body: some View {
+                HStack(spacing: 0) {
+                    ZStack { Color.white; if isFirst { red.frame(width: 20, height: 20).matchedGeometryEffect(id: "it", in: space) } }.frame(width: 100, height: 40)
+                    ZStack { Color.white; if !isFirst { red.frame(width: 40, height: 40).matchedGeometryEffect(id: "it", in: space) } }.frame(width: 100, height: 40)
+                }
+                .accessibilityIdentifier("tabs")
+                Button("Other") { withAnimation(.linear(duration: 0.6)) { isFirst = false } }
+            }
+        }
+        try await showing(Tabs()) { shown in
+            guard let button = shown.backend.liveWidgets.first(where: { $0.value.kind == .button })?.key else { return }
+            @MainActor func red(_ x: Double) -> Bool { shown.color("tabs", x / 200, 0.5) == [255, 0, 0] }
+            #expect(red(50) && !red(150))
+            shown.backend.emitNativeClick(for: button)
+            // Seen on the way, between both.
+            var passed = false
+            for _ in 0..<80 where !red(150) {
+                await shown.rest(1)
+                if red(100) { passed = true }
+            }
+            await shown.rest(40)
+            #expect(passed && red(150) && red(132) && !red(50))
+        }
+    }
+
     @Test("Matrix: a long LazyHStack builds more of its views as it is scrolled, and has room for all")
     func matrixLazyRow() async throws {
         final class Log { var built: Set<Int> = [] }

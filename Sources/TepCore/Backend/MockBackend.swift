@@ -152,6 +152,8 @@ public final class MockBackend: DesktopBackend {
 
     public var reportsPositions = false
     public var showsTransitionFrames = true
+    public var places: [WidgetHandle: CGRect] = [:]
+    public func place(of handle: WidgetHandle) -> CGRect? { places[handle] }
     public var boxesFramesOfRatios = false
     public var opensRowsOnTap = false
     public var fillsWhenOpened = false

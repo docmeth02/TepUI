@@ -301,9 +301,6 @@ public enum GTK4StyleRenderer {
                 declarations.append("border-radius: 12px;")
             }
         }
-        if let matchedID = properties.matchedGeometryID, !matchedID.isEmpty {
-            declarations.append("transition: all 220ms ease;")
-        }
 
         let cls = cssClass(for: handle, inWindow: window)
         if let tint = properties.tintColor, supportsVariables {
@@ -3131,6 +3128,18 @@ public final class GTK4AdwaitaBackend: TepBackend {
         guard let ptr = nativePointers[handle], let root = currentRoot.flatMap({ nativePointers[$0] }),
               tepui_widget_compute_bounds_in(ptr, root, &x, &y, &width, &height) != 0 else { return .zero }
         return CGRect(x: x, y: y, width: width, height: height)
+    }
+
+    public func place(of handle: WidgetHandle) -> CGRect? {
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        var x = 0.0, y = 0.0, width = 0.0, height = 0.0
+        guard let widget = nativePointers[handle], gtk_widget_get_mapped(widget) != 0, let root = gtk_widget_get_root(widget),
+              tepui_widget_compute_bounds_in(widget, UnsafeMutableRawPointer(root).assumingMemoryBound(to: GtkWidget.self), &x, &y, &width, &height) != 0,
+              width > 0, height > 0 else { return nil }
+        return CGRect(x: x, y: y, width: width, height: height)
+        #else
+        return nil
+        #endif
     }
 
     public func scrollLive(_ handle: WidgetHandle, to offset: Double) {
