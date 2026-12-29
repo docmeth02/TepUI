@@ -1730,6 +1730,13 @@ def screens_of_the_second_half():
     if is_emulator():
         shell(f"settings put global animator_duration_scale {scale}")
 
+    show("positions", "positions")
+    space = bounds(find("space"))
+    for title in ("short", "a much longer title", "short"):
+        it = bounds(find(title))
+        check(f"'{title}' is centered on its position", all(abs(it[i] + it[i + 2] - space[i] - space[i + 2]) <= 6 for i in (0, 1)), f"{it} in {space}")
+        tap(title)
+
     show("links", "links")
     check("what is told of a view in a frame is the view's size", find("the view is 120 wide") is not None)
     tap("Off")

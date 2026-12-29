@@ -73,8 +73,7 @@ public struct _PhasedEffectView<Content: View>: _BuiltinView {
     let phase: TransitionPhase
 
     func _reconcile(into node: ViewNode, reconciler: Reconciler, environment: EnvironmentValues, modifiers: ModifierContext) {
-        let effect = TransitionEffect(
-            name: name, isRemoval: phase == .didDisappear, isRightToLeft: environment.layoutDirection == .rightToLeft)
+        let effect = TransitionEffect(name: name, isRemoval: phase == .didDisappear)
         let amount = phase.isIdentity ? 0.0 : 1.0
         // The same modifiers in each phase, so that there is something in between.
         ModifierView(content: content) { context in

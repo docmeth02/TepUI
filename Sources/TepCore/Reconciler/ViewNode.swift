@@ -47,8 +47,6 @@ public final class ViewNode {
 
     /// Last child widget handles attached to `widgetHandle`.
     var lastAttachedChildHandles: [WidgetHandle] = []
-    /// The fixed size of the view that this node centers on a point.
-    var placedFixedSize: CGSize?
     /// A native stack around the widgets here, while there are several in a place for one.
     var stackHandle: WidgetHandle?
     var lastStackedHandles: [WidgetHandle] = []

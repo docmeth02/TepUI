@@ -5558,6 +5558,12 @@ private fun Modifier.applyTepWidgetModifiers(
     if (!skipOffset && (offsetXDp != null || offsetYDp != null)) {
         mod = mod.offset(x = (offsetXDp ?: 0f).dp, y = (offsetYDp ?: 0f).dp)
     }
+    if (shiftX != 0f || shiftY != 0f) {
+        mod = mod.layout { measurable, constraints ->
+            val view = measurable.measure(constraints)
+            layout(view.width, view.height) { view.placeRelative((shiftX * view.width).roundToInt(), (shiftY * view.height).roundToInt()) }
+        }
+    }
     fun applyPadding(m: Modifier): Modifier {
         val p = padding ?: return m
         return m.padding(
@@ -5720,7 +5726,7 @@ private fun Modifier.applyTepWidgetModifiers(
     }
     val hasExplicitTransform = rotationDegrees != null || scaleX != null || scaleY != null || turn.rotationX != 0f || turn.rotationY != 0f
     turn.projection?.let { mod = mod.tepProjected(it) }
-    if (hasExplicitTransform || shiftX != 0f || shiftY != 0f) {
+    if (hasExplicitTransform) {
         // Inside the block these names are those of the layer.
         val wide = scaleX ?: 1f
         val high = scaleY ?: 1f
@@ -5731,8 +5737,6 @@ private fun Modifier.applyTepWidgetModifiers(
             if (anchorX != null && anchorY != null) transformOrigin = TransformOrigin(anchorX, anchorY)
             this.scaleX = wide
             this.scaleY = high
-            translationX = shiftX * size.width
-            translationY = shiftY * size.height
             alpha = effectiveOpacity
         }
     } else if (effectiveOpacity < 1f) {

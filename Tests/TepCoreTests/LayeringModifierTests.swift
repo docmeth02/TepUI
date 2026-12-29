@@ -49,8 +49,8 @@ final class LayeringModifierTests {
     func position() throws {
         let backend = mount(Color.red.frame(width: 40, height: 20).position(x: 100, y: 50))
         let placed = try #require(backend.widgets.values.first { $0.descriptor.properties.offsetX != nil })
-        #expect(placed.descriptor.properties.offsetX == 80)
-        #expect(placed.descriptor.properties.offsetY == 40)
+        let properties = placed.descriptor.properties
+        #expect([properties.offsetX, properties.offsetY, properties.shiftX, properties.shiftY] == [100, 50, -0.5, -0.5])
         let space = try #require(backend.findFirst(kind: .zStack)).descriptor.properties.frame
         #expect(space?.height == nil && space?.maxHeight == .infinity && space?.maxWidth == .infinity)
     }

@@ -267,7 +267,7 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var transitionName: String?
         /// Not for hosts: when the core animates the transition.
         public var transitionTiming: _TransitionTiming?
-        /// How far from its place the view is drawn, in parts of its own size.
+        /// How far from its place the view is, in parts of its own size. As `offsetX`, across is toward the trailing edge.
         public var shiftX: Double?
         public var shiftY: Double?
         /// "vertical" or "horizontal" for a view that has been removed and is still shown until its

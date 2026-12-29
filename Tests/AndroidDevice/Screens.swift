@@ -99,6 +99,7 @@ struct Screens: View {
         case "ownLayout": OwnLayoutScreen()
         case "limits": LimitsScreen()
         case "frames": FramesScreen()
+        case "positions": PositionsScreen()
         case "links": LinksScreen()
         case "smallControls": SmallControlsScreen()
         case "dialogOptions": DialogOptionsScreen()

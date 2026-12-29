@@ -507,7 +507,7 @@ public extension Layout {
 
     @MainActor
     func callAsFunction<V: View>(@ViewBuilder content: () -> V) -> AnyLayoutContainer<V> {
-        var container = AnyLayoutContainer(
+        AnyLayoutContainer(
             content: content(),
             fastPath: _fastPath(for: self),
             sizeThatFits: { proposal, subviews in
@@ -519,8 +519,6 @@ public extension Layout {
                 self.placeSubviews(in: bounds, proposal: proposal, subviews: subviews, cache: &cache)
             }
         )
-        container.position = (self as? _PositionLayout)?.point
-        return container
     }
 }
 
@@ -544,10 +542,6 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
 
     nonisolated(unsafe) public let content: Content
     internal let fastPath: _LayoutContainerFastPath?
-    /// Where the views inside are centered, for `.position`.
-    internal var position: CGPoint?
-    /// Takes the space offered in both directions, whatever the views inside need.
-    private var fillsOfferedSpace: Bool { position != nil }
     nonisolated(unsafe) internal let sizeThatFitsClosure: ((ProposedViewSize, LayoutSubviews) -> CGSize)?
     nonisolated(unsafe) internal let placeSubviewsClosure: ((CGRect, ProposedViewSize, LayoutSubviews) -> Void)?
 
@@ -652,7 +646,7 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
             let childID = node.identity.appending(.explicit(AnyHashableSendable(id)))
             let slotWidth = state.slotWidths[id] ?? nil
             let childNode = reconciler.reconcile(
-                view: _LayoutMeasureSlot(content: subview, width: slotWidth, measuresFixedSize: position == nil || extracted.count > 1) { [weak node, weak state] size in
+                view: _LayoutMeasureSlot(content: subview, width: slotWidth) { [weak node, weak state] size in
                     guard let node, let state else { return }
                     let measured = _LayoutMeasureState.Measured(size: size, width: slotWidth, after: state.measured[id])
                     if slotWidth == nil {
@@ -661,7 +655,7 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
                     }
                     if let previous = state.measured[id], previous.isClose(to: measured) { return }
                     state.measured[id] = measured
-                    if !state.isFixedSize { node.markDirty() }
+                    node.markDirty()
                 },
                 existing: node.childrenByIdentity[childID],
                 identity: childID,
@@ -678,97 +672,83 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
             state.texts[id] = texts
         }
         state.resolveNaturalLimits()
-        // To center a view on a point takes only its size, which needs no measuring if it is fixed.
-        let fixedSize = position != nil && childNodes.count == 1 ? childNodes[0].fixedSize() : nil
-        state.isFixedSize = fixedSize != nil
-        node.placedFixedSize = fixedSize
-
         let idealAxes = reconciler.idealAxes
         var placedOrigins: [Int: (origin: CGPoint, size: CGSize)] = [:]
         var proposedWidths: [Subview.ID: Double?] = [:]
-        let fittedSize: CGSize
-        if let position, let fixedSize, idealAxes.isEmpty {
-            // Neither the space around it nor the window's size matters: a new one leaves the view alone.
-            placedOrigins[0] = (CGPoint(x: position.x - fixedSize.width / 2, y: position.y - fixedSize.height / 2), fixedSize)
-            proposedWidths[ids[0]] = .some(nil)
-            fittedSize = .zero
-        } else {
-            let availW: Double? = {
-                if let w = modifiers.widthInFrame, w.isFinite { return w }
-                if idealAxes.contains(.horizontal) { return nil }
-                if let mw = modifiers.maxWidthInFrame, mw.isFinite { return mw }
-                if let reported = state.containerWidth { return reported }
-                return Double(environment.viewportWidth)
-            }()
-            let availH: Double? = {
-                if let h = modifiers.heightInFrame, h.isFinite { return h }
-                if idealAxes.contains(.vertical) { return nil }
-                if let mh = modifiers.maxHeightInFrame, mh.isFinite { return mh }
-                return Double(environment.viewportHeight)
-            }()
-            let proposalW: CGFloat? = availW.map { CGFloat($0) }
-            let proposalH: CGFloat? = availH.map { CGFloat($0) }
-            let proposal = ProposedViewSize(width: proposalW, height: proposalH)
+        let availW: Double? = {
+            if let w = modifiers.widthInFrame, w.isFinite { return w }
+            if idealAxes.contains(.horizontal) { return nil }
+            if let mw = modifiers.maxWidthInFrame, mw.isFinite { return mw }
+            if let reported = state.containerWidth { return reported }
+            return Double(environment.viewportWidth)
+        }()
+        let availH: Double? = {
+            if let h = modifiers.heightInFrame, h.isFinite { return h }
+            if idealAxes.contains(.vertical) { return nil }
+            if let mh = modifiers.maxHeightInFrame, mh.isFinite { return mh }
+            return Double(environment.viewportHeight)
+        }()
+        let proposalW: CGFloat? = availW.map { CGFloat($0) }
+        let proposalH: CGFloat? = availH.map { CGFloat($0) }
+        let proposal = ProposedViewSize(width: proposalW, height: proposalH)
 
-            var layoutProxies: [LayoutSubview] = []
-            layoutProxies.reserveCapacity(childNodes.count)
+        var layoutProxies: [LayoutSubview] = []
+        layoutProxies.reserveCapacity(childNodes.count)
 
-            for (idx, childNode) in childNodes.enumerated() {
-                let handles = (childNode.children.first ?? childNode).collectWidgetHandles()
-                let subviewValues = extracted[idx].containerValues
-                let reported = state.measured[ids[idx]]
-                let natural = state.natural[ids[idx]]
-                let measure: (ProposedViewSize) -> CGSize = { subProposal in
-                    if let fixedSize { return fixedSize }
-                    if let reported {
-                        // Asked for its ideal, a view that stretches is not as wide as the room it
-                        // filled: a row would then squeeze what stands beside it.
-                        if subProposal.width == nil, let natural, natural.filledItsContainer,
-                           let ideal = childNode.stretchedIdealWidth(reconciler.backend) {
-                            return CGSize(width: min(CGFloat(ideal), natural.size.width), height: natural.size.height)
-                        }
-                        return reported.size(for: subProposal, natural: natural)
+        for (idx, childNode) in childNodes.enumerated() {
+            let handles = (childNode.children.first ?? childNode).collectWidgetHandles()
+            let subviewValues = extracted[idx].containerValues
+            let reported = state.measured[ids[idx]]
+            let natural = state.natural[ids[idx]]
+            let measure: (ProposedViewSize) -> CGSize = { subProposal in
+                if let reported {
+                    // Asked for its ideal, a view that stretches is not as wide as the room it
+                    // filled: a row would then squeeze what stands beside it.
+                    if subProposal.width == nil, let natural, natural.filledItsContainer,
+                       let ideal = childNode.stretchedIdealWidth(reconciler.backend) {
+                        return CGSize(width: min(CGFloat(ideal), natural.size.width), height: natural.size.height)
                     }
-                    guard let first = handles.first else {
-                        return subProposal.replacingUnspecifiedDimensions(by: CGSize(width: 44, height: 24))
-                    }
-                    if !idealAxes.isEmpty, let probe = reconciler.backend as? MockBackend {
-                        let ideal = _estimateIdealTreeSize(handle: first, backend: probe)
-                        if ideal.width <= Double(subProposal.width ?? .infinity) { return CGSize(width: ideal.width, height: ideal.height) }
-                    }
-                    let measured = reconciler.backend.measureWidget(first, proposal: subProposal)
-                    return CGSize(width: measured.width, height: measured.height)
+                    return reported.size(for: subProposal, natural: natural)
                 }
-                let proxy = LayoutSubview(
-                    id: idx,
-                    containerValues: subviewValues,
-                    layoutValues: subviewValues.layoutValues,
-                    measure: measure,
-                    place: { point, anchor, subProposal in
-                        let measuredSize = measure(subProposal)
-                        proposedWidths[ids[idx]] = subProposal.width.flatMap { $0.isFinite ? Double($0) : nil }
-                        let origin = CGPoint(
-                            x: point.x - measuredSize.width * CGFloat(anchor.x),
-                            y: point.y - measuredSize.height * CGFloat(anchor.y)
-                        )
-                        placedOrigins[idx] = (origin, measuredSize)
-                    }
-                )
-                layoutProxies.append(proxy)
+                guard let first = handles.first else {
+                    return subProposal.replacingUnspecifiedDimensions(by: CGSize(width: 44, height: 24))
+                }
+                if !idealAxes.isEmpty, let probe = reconciler.backend as? MockBackend {
+                    let ideal = _estimateIdealTreeSize(handle: first, backend: probe)
+                    if ideal.width <= Double(subProposal.width ?? .infinity) { return CGSize(width: ideal.width, height: ideal.height) }
+                }
+                let measured = reconciler.backend.measureWidget(first, proposal: subProposal)
+                return CGSize(width: measured.width, height: measured.height)
             }
-
-            let subviewsCollection = LayoutSubviews(layoutProxies)
-            // What the layout reads of the app's objects lays out again when it changes.
-            fittedSize = sizeThatFitsClosure.map { fits in reconciler.tracked(node) { fits(proposal, subviewsCollection) } }
-                ?? proposal.replacingUnspecifiedDimensions(by: CGSize(width: 100, height: 40))
-            let bounds = CGRect(origin: .zero, size: fittedSize)
-            if let placeSubviewsClosure { reconciler.tracked(node) { placeSubviewsClosure(bounds, proposal, subviewsCollection) } }
+            let proxy = LayoutSubview(
+                id: idx,
+                containerValues: subviewValues,
+                layoutValues: subviewValues.layoutValues,
+                measure: measure,
+                place: { point, anchor, subProposal in
+                    let measuredSize = measure(subProposal)
+                    proposedWidths[ids[idx]] = subProposal.width.flatMap { $0.isFinite ? Double($0) : nil }
+                    let origin = CGPoint(
+                        x: point.x - measuredSize.width * CGFloat(anchor.x),
+                        y: point.y - measuredSize.height * CGFloat(anchor.y)
+                    )
+                    placedOrigins[idx] = (origin, measuredSize)
+                }
+            )
+            layoutProxies.append(proxy)
         }
+
+        let subviewsCollection = LayoutSubviews(layoutProxies)
+        // What the layout reads of the app's objects lays out again when it changes.
+        let fittedSize = sizeThatFitsClosure.map { fits in reconciler.tracked(node) { fits(proposal, subviewsCollection) } }
+            ?? proposal.replacingUnspecifiedDimensions(by: CGSize(width: 100, height: 40))
+        let bounds = CGRect(origin: .zero, size: fittedSize)
+        if let placeSubviewsClosure { reconciler.tracked(node) { placeSubviewsClosure(bounds, proposal, subviewsCollection) } }
 
         // A slot takes the width its child was proposed, so its next report is at that width. Not
         // before the child has reported its natural size: a slot held at an estimate never would.
         if reconciler.backend.reportsLaidOutSizes {
-            for id in proposedWidths.keys where fixedSize != nil || state.natural[id] == nil || state.remeasuring.contains(id) {
+            for id in proposedWidths.keys where state.natural[id] == nil || state.remeasuring.contains(id) {
                 proposedWidths[id] = .some(nil)
             }
         }
@@ -784,14 +764,14 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         // at most.
         if !state.hasShown {
             state.passes += 1
-            state.hasShown = !reconciler.backend.reportsLaidOutSizes || childNodes.isEmpty || fixedSize != nil
+            state.hasShown = !reconciler.backend.reportsLaidOutSizes || childNodes.isEmpty
                 || (state.containerWidth != nil && (settles || state.passes > 6))
         }
 
         // The container takes the width offered, to know it. A layout that needs less is where its stack would put it.
         // In a frame with a greatest width it is as wide as its answer: hosts would make it as wide as its widest view.
-        let greatest = fillsOfferedSpace || modifiers.frame?.width != nil ? nil : modifiers.maxWidthInFrame.flatMap { $0.isFinite ? $0 : nil }
-        let room = fillsOfferedSpace || greatest != nil ? 0 : (state.containerWidth ?? 0) - Double(fittedSize.width)
+        let greatest = modifiers.frame?.width != nil ? nil : modifiers.maxWidthInFrame.flatMap { $0.isFinite ? $0 : nil }
+        let room = greatest != nil ? 0 : (state.containerWidth ?? 0) - Double(fittedSize.width)
         let inset = room > 0.5 ? CGFloat((room * node.horizontalPlaceInStack(modifiers.frame)).rounded(.down)) : 0
 
         // Apply placed offsets directly onto each child's root widget descriptor.
@@ -825,9 +805,7 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         if let greatest, let outside = modifiers.frame?.maxWidth {
             containerFrame.width = max(Double(fittedSize.width) + outside - greatest, modifiers.frame?.minWidth ?? 0)
         }
-        if fillsOfferedSpace, containerFrame.height == nil, containerFrame.maxHeight == nil {
-            containerFrame.maxHeight = .infinity
-        } else if containerFrame.height == nil && fittedSize.height > 0 {
+        if containerFrame.height == nil && fittedSize.height > 0 {
             containerFrame.height = Double(fittedSize.height)
         }
         if !idealAxes.isEmpty {
@@ -847,10 +825,8 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
                 guard let node, let state else { return }
                 let width = Double(size.width)
                 if let previous = state.containerWidth, abs(previous - width) < 0.5 { return }
-                let isFirst = state.containerWidth == nil
                 state.containerWidth = width
-                // A point stays where it is in a wider space.
-                if !fillsOfferedSpace || isFirst && !state.hasShown { node.markDirty() }
+                node.markDirty()
             }
         )
         reconciler.attachChildren(childNodes, to: node)
@@ -928,8 +904,6 @@ final class _LayoutMeasureState {
 
     /// Whether the layout has been shown, which it is from its first pass with measured sizes.
     var hasShown = false
-    /// Whether the layout knows its view's size without a report.
-    var isFixedSize = false
     var passes = 0
     var measured: [Subview.ID: Measured] = [:]
     var natural: [Subview.ID: Natural] = [:]
@@ -947,22 +921,6 @@ final class _LayoutMeasureState {
         texts = texts.filter { ids.contains($0.key) }
         slotWidths = slotWidths.filter { ids.contains($0.key) }
         remeasuring.formIntersection(ids)
-    }
-}
-
-extension ViewNode {
-    /// The size of the one widget in this slot, if its frame says it.
-    func fixedSize() -> CGSize? {
-        guard let content = children.first, content.collectWidgetHandles().count == 1,
-              let properties = _firstWidgetNode(in: content)?.lastDescriptor?.properties, properties.padding == nil,
-              let width = properties.frame?.width, let height = properties.frame?.height, width.isFinite, height.isFinite else { return nil }
-        return CGSize(width: width, height: height)
-    }
-
-    /// Has a view centered on a point again if it got another size by itself. This is the first widget around the change.
-    func followPlacedSize() {
-        let placing = placedFixedSize == nil ? parent : self
-        if let placing, let size = placing.placedFixedSize, placing.children.first?.fixedSize() != size { placing.markDirty() }
     }
 }
 
@@ -1034,8 +992,6 @@ struct _LayoutMeasureSlot<Content: View>: _BuiltinView {
 
     nonisolated(unsafe) let content: Content
     let width: Double?
-    /// False if a view with a width and a height of its own needs no widget to tell its size.
-    let measuresFixedSize: Bool
     let report: @MainActor (CGSize) -> Void
 
     func _reconcile(
@@ -1051,15 +1007,11 @@ struct _LayoutMeasureSlot<Content: View>: _BuiltinView {
         // would otherwise report back whatever height it was first given.
         props.measuresIdealHeight = true
         props.frame = FrameConstraints(width: width, alignment: .topLeading)
-        func upsertWidget() {
-            _ = reconciler.upsertWidget(
-                on: node,
-                descriptor: WidgetDescriptor(kind: .group, properties: props),
-                geometryChanged: report
-            )
-        }
-        let isSureToMeasure = measuresFixedSize || node.widgetHandle != nil
-        if isSureToMeasure { upsertWidget() }
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .group, properties: props),
+            geometryChanged: report
+        )
         // Only what reads the width of the slot is evaluated again when that changes, as in a GeometryReader.
         var childEnvironment = environment
         let evaluation = reconciler.evaluationCount
@@ -1080,16 +1032,6 @@ struct _LayoutMeasureSlot<Content: View>: _BuiltinView {
             parent: node,
             storedIn: Self.self
         )
-        if !isSureToMeasure {
-            reconciler.replaceChildren(of: node, with: [childNode])
-            if node.fixedSize() != nil { return }
-            // It moves from its container into the slot, and hosts want it to be in one place.
-            if let container = node.parent, let handle = container.widgetHandle, !container.lastAttachedChildHandles.isEmpty {
-                reconciler.backend.setChildren([], of: handle)
-                container.lastAttachedChildHandles = []
-            }
-            upsertWidget()
-        }
         reconciler.attachChildren([childNode], to: node)
     }
 }
@@ -1101,20 +1043,6 @@ private func _firstWidgetNode(in node: ViewNode) -> ViewNode? {
         if let found = _firstWidgetNode(in: child) { return found }
     }
     return nil
-}
-
-struct _PositionLayout: Layout, Sendable {
-    let point: CGPoint
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
-        let ideal = subviews.first?.sizeThatFits(.unspecified) ?? .zero
-        return proposal.replacingUnspecifiedDimensions(by: ideal)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
-        let center = CGPoint(x: bounds.minX + point.x, y: bounds.minY + point.y)
-        for subview in subviews { subview.place(at: center, anchor: .center, proposal: .unspecified) }
-    }
 }
 
 public struct HStackLayout: Layout, Sendable {
@@ -1704,13 +1632,19 @@ public extension View {
         tracking(kerning)
     }
 
-    /// Puts the view's center at a point of the space offered, all of which it takes.
+    /// Puts the view's center at a point of the space offered, all of which it takes. The host moves it back by half of
+    /// its own size, so it stays there whatever size it gets.
     func position(x: CGFloat = 0, y: CGFloat = 0) -> some View {
-        _PositionLayout(point: CGPoint(x: x, y: y)) { self }
+        ZStack(alignment: .topLeading) {
+            ModifierView(content: self) {
+                ($0.offsetX, $0.offsetY, $0.shiftX, $0.shiftY) = (Double(x), Double(y), -0.5, -0.5)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     func position(_ position: CGPoint) -> some View {
-        _PositionLayout(point: position) { self }
+        self.position(x: position.x, y: position.y)
     }
 
     func onOpenURL(perform action: @escaping @MainActor (URL) -> Void) -> OnOpenURLView<Self> {

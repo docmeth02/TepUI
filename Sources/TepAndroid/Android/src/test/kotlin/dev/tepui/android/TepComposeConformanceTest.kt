@@ -2542,6 +2542,32 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun aViewStaysCenteredOnItsPositionWhateverItsSize() {
+        fun view(width: Int) =
+            """"widget": { "kind": "color", "color": { "r": 1.0, "g": 0.0, "b": 0.0, "a": 1.0 }, "accessibilityIdentifier": "it", "offsetX": 200.0, "offsetY": 100.0, "shiftX": -0.5, "shiftY": -0.5, "width": $width.0, "height": 60.0 }"""
+        val space = """"accessibilityIdentifier": "space", "alignment": "top_leading", "fillMaxWidth": true, "fillMaxHeight": true"""
+        val (store, _) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "zStack", $space } }""",
+            """{ "op": "create", "handle": 2, ${view(100)} }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun check(width: Float, isMirrored: Boolean = false) {
+            val (space, it) = listOf("space", "it").map { composeRule.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
+            assertEquals(width, it.width, 1f)
+            assertEquals(200f, if (isMirrored) space.right - it.center.x else it.center.x - space.left, 1f)
+            assertEquals(100f, it.center.y - space.top, 1f)
+        }
+        check(100f)
+        composeRule.runOnIdle { store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [{ "op": "update", "handle": 2, ${view(300)} }] }""") }
+        check(300f)
+        composeRule.runOnIdle {
+            store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [{ "op": "update", "handle": 1, "widget": { "kind": "zStack", "layoutDirection": "rightToLeft", $space } }] }""")
+        }
+        check(300f, isMirrored = true)
+    }
+
+    @Test
     fun aPartOfTheWindowHasAColorSchemeOfItsOwn() {
         show(
             """{ "op": "create", "handle": 1, "widget": { "kind": "vStack" } }""",

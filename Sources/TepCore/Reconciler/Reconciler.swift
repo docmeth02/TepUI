@@ -1370,7 +1370,6 @@ public final class Reconciler {
         while let current = cursor {
             if current.widgetHandle != nil {
                 syncNativeChildren(of: current)
-                current.followPlacedSize()
                 // A view added beside an attached one belongs to the container further up.
                 if !current.isAttachedPresentation { return }
             }

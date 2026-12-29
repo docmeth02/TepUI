@@ -1754,14 +1754,15 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 hCodes.withUnsafeBufferPointer { hBuf in
                     vCodes.withUnsafeBufferPointer { vBuf in
                         let sizedBy = descriptor.properties.stackSizedBy
-                        if isCustomLayoutZStack || (sizedBy == "last" && children.count > 1) {
+                        let startsWithMoved = children.first.flatMap { liveWidgets[$0]?.properties.shiftX } != nil
+                        if isCustomLayoutZStack || (sizedBy == "last" && children.count > 1) || (sizedBy == nil && startsWithMoved) {
                             tepui_overlay_set_children_unmeasured(
                                 parentPtr,
                                 ptrBuf.baseAddress,
                                 hBuf.baseAddress,
                                 vBuf.baseAddress,
                                 Int32(ptrBuf.count),
-                                isCustomLayoutZStack ? 0 : 1
+                                Int32(isCustomLayoutZStack ? ptrBuf.count : sizedBy == nil ? 0 : ptrBuf.count - 1)
                             )
                         } else {
                             tepui_overlay_clear_and_set(
@@ -1780,6 +1781,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 for childHandle in children {
                     syncCustomLayoutSlotPosition(slotHandle: childHandle, refreshChildCSS: true)
                 }
+            }
+            for childHandle in children where liveWidgets[childHandle]?.properties.shiftX != nil {
+                // The stack can place it only from now on.
+                if let child = liveWidgets[childHandle], let childPtr = nativePointers[childHandle] { applyNativeProperties(child, handle: childHandle, to: childPtr) }
             }
             if descriptor.properties.frame?.width != nil || descriptor.properties.frame?.height != nil {
                 for childHandle in children {
@@ -8217,7 +8222,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if effectiveProps.animationName == nil, effectiveProps.transitionName == nil, let batchAnim = activeBatchAnimationName {
             effectiveProps.animationName = batchAnim
         }
-        if let slotHandle = customLayoutSlotAncestor(for: handle),
+        let isMoved = (effectiveProps.shiftX ?? 0) != 0 || (effectiveProps.shiftY ?? 0) != 0
+        if tepui_widget_set_shift(
+            ptr, isMoved ? 1 : 0, effectiveProps.offsetX ?? 0, effectiveProps.offsetY ?? 0, effectiveProps.shiftX ?? 0, effectiveProps.shiftY ?? 0
+        ) != 0 {
+            (effectiveProps.offsetX, effectiveProps.offsetY, effectiveProps.shiftX, effectiveProps.shiftY) = (nil, nil, nil, nil)
+        } else if let slotHandle = customLayoutSlotAncestor(for: handle),
            effectiveProps.offsetX != nil || effectiveProps.offsetY != nil {
             effectiveProps.offsetX = nil
             effectiveProps.offsetY = nil
@@ -8235,7 +8245,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 // It isn't laid out yet, and would show in its place for a frame.
                 effectiveProps.opacity = 0
             } else {
-                effectiveProps.offsetX = (effectiveProps.offsetX ?? 0) + x * size.width
+                effectiveProps.offsetX = (effectiveProps.offsetX ?? 0) + (gtk_widget_get_direction(ptr) == GTK_TEXT_DIR_RTL ? -x : x) * size.width
                 effectiveProps.offsetY = (effectiveProps.offsetY ?? 0) + y * size.height
             }
         }
