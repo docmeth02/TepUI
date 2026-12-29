@@ -483,6 +483,9 @@ class TepStore {
 
     /** `dark` or `light` if the window's views ask for it. */
     internal var preferredColorScheme by mutableStateOf<String?>(null)
+
+    /** The title of the page that the window shows. */
+    internal var pageTitle by mutableStateOf<String?>(null)
         private set
 
     /** Grows with each change to what is shown. */
@@ -631,6 +634,7 @@ class TepStore {
                 )
                 "keepScreenOn" -> keepsScreenOn = item.optBoolean("boolValue", false)
                 "preferredColorScheme" -> preferredColorScheme = item.optStringOrNull("text")
+                "pageTitle" -> pageTitle = item.optStringOrNull("text")
                 "announce" -> send(TepHostCommand.Announce(item.getString("text")))
                 "haptic" -> send(TepHostCommand.Vibrate(item.getString("text")))
                 "sound" -> send(TepHostCommand.Sound(TepSoundRequest(item.getJSONObject("sound"))))

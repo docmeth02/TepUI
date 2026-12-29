@@ -77,7 +77,7 @@ struct FormattingTests {
 
         var name = PersonNameComponents(givenName: "Ada", familyName: "Lovelace")
         #expect(name.formatted() == "Ada Lovelace")
-        #expect(name.formatted(.name(style: .short)) == "Ada")
+        #expect(PersonNameText.string(name, .short) == "Ada") // Apple's own asks the Mac's settings how
         name.namePrefix = "Dr."; name.middleName = "King"; name.nameSuffix = "PhD"; name.nickname = "Addy"
         #expect(name.formatted(.name(style: .short)) == "Addy")
         #expect(name.formatted(.name(style: .long)) == "Dr. Ada King Lovelace PhD")

@@ -61,6 +61,8 @@ public final class Reconciler {
     private(set) var windowSchemeWishes: _ColorSchemeWishes?
     var presentedSchemes: [(node: UInt64, scheme: ColorScheme)] = []
     var accessibility: AccessibilitySettings = []
+    private var pageTitle: String?
+    private var mayChangePageTitle = false
 
     public init(backend: any DesktopBackend, environment: EnvironmentValues = EnvironmentValues()) {
         self.backend = backend
@@ -591,6 +593,13 @@ public final class Reconciler {
             lastRootHandle = nextRoot
             backend.setRoot(nextRoot)
         }
+        guard mayChangePageTitle else { return }
+        mayChangePageTitle = false
+        let title = shownPageTitle
+        if title != pageTitle {
+            pageTitle = title
+            backend.setPageTitle(title)
+        }
     }
 
     // MARK: - Observation outside `body`
@@ -711,6 +720,7 @@ public final class Reconciler {
             case .nothing: break
             }
         }
+        if node.keptRows != nil, showsSameRows(view, on: node, environment: environment, modifiers: modifiers) { return node }
         node.environment = environment
         // A view that changed by itself keeps its own animation when one around it evaluates it.
         // (No closure here either: see `beginReadingWindowSize`.)
@@ -755,6 +765,12 @@ public final class Reconciler {
         guard !evaluatesAll, !isMeasurementProbe, !node.isDirty,
               let last = node.evaluatedInputs as? _EvaluatedInputs<V>, isShownAgain || SameInputs.areSame(view, last.view) else { return nil }
         return last
+    }
+
+    @inline(never)
+    private func showsSameRows<V: View>(_ view: V, on node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext) -> Bool {
+        guard let last = node.keptRows as? _KeptRows<V>, isUnchanged(node, in: environment, with: modifiers) else { return false }
+        return SameInputs.areSame(view, last.view)
     }
 
     private enum Reuse { case all, body, nothing }
@@ -824,6 +840,7 @@ public final class Reconciler {
         evaluationCount += 1
         node.lastEvaluation = evaluationCount
         node.evaluatedInputs = nil
+        node.keptRows = nil
         node.shownModifiers = modifiers
         // It may have a size of its own by now, and is added again if it still reads this one.
         windowSizeReaders.remove(node.nodeID)
@@ -1216,6 +1233,7 @@ public final class Reconciler {
             handle = existingHandle
             if let last = node.lastDescriptor, last != descriptor {
                 backend.updateWidget(handle, descriptor: animator.shown(on: node, from: last, to: descriptor))
+                if descriptor.changesPageTitle(from: last) { mayChangePageTitle = true }
                 let isMoved = node.lastDescriptor?.properties.zIndex != descriptor.properties.zIndex
                 node.lastDescriptor = descriptor
                 if isMoved { propagateChildAttachmentUpward(from: node) }
@@ -1230,6 +1248,7 @@ public final class Reconciler {
             handle = backend.createWidget(animator.passing(node, descriptor))
             node.widgetHandle = handle
             node.lastDescriptor = descriptor
+            if descriptor.changesPageTitle(from: nil) { mayChangePageTitle = true }
         }
 
         backend.setAction(batching(action), for: handle)
@@ -1389,7 +1408,6 @@ public final class Reconciler {
         while let current = cursor {
             if current.widgetHandle != nil {
                 syncNativeChildren(of: current)
-                current.followPlacedSize()
                 // A view added beside an attached one belongs to the container further up.
                 if !current.isAttachedPresentation { return }
             }
@@ -1470,6 +1488,7 @@ public final class Reconciler {
             node.lastStackedHandles = []
         }
         if let handle = node.widgetHandle {
+            if node.lastDescriptor?.changesPageTitle(from: nil) == true { mayChangePageTitle = true }
             backend.destroyWidget(handle)
             node.widgetHandle = nil
             node.lastDescriptor = nil

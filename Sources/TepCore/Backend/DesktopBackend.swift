@@ -267,7 +267,7 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var transitionName: String?
         /// Not for hosts: when the core animates the transition.
         public var transitionTiming: _TransitionTiming?
-        /// How far from its place the view is drawn, in parts of its own size.
+        /// How far from its place the view is, in parts of its own size. As `offsetX`, across is toward the trailing edge.
         public var shiftX: Double?
         public var shiftY: Double?
         /// "vertical" or "horizontal" for a view that has been removed and is still shown until its
@@ -736,6 +736,8 @@ public protocol DesktopBackend: AnyObject {
     /// What the window's views ask for with `.preferredColorScheme`, and those of what is in front, a sheet or the window.
     /// A sheet's own is also its `preferredColorScheme`.
     func setPreferredColorScheme(_ window: ColorScheme?, inFront: ColorScheme?)
+    /// The title of the page that the window shows, which is then the window's name; nil if the page has none.
+    func setPageTitle(_ title: String?)
     func setSelectionChanged(_ handler: (@MainActor (Int) -> Void)?, for handle: WidgetHandle)
     func setHoverChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle)
     func setLongPress(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle)
@@ -796,6 +798,7 @@ public extension DesktopBackend {
     func setDoubleChanged(_ handler: (@MainActor (Double) -> Void)?, for handle: WidgetHandle) {}
     func setFocusChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {}
     func setPreferredColorScheme(_ window: ColorScheme?, inFront: ColorScheme?) {}
+    func setPageTitle(_ title: String?) {}
     func setSelectionChanged(_ handler: (@MainActor (Int) -> Void)?, for handle: WidgetHandle) {}
     func setHoverChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {}
     func setLongPress(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {}

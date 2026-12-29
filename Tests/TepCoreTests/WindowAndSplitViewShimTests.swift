@@ -673,6 +673,51 @@ struct WindowAndSplitViewShimTests {
         #expect(TepWinUISessionRegistry.shared.popWindowCommandJSON() == nil)
     }
 
+    @Test("Sharing asks the WinUI host for the share window over the window that shares")
+    func winUISharing() throws {
+        defer {
+            TepPlatformWindowManager.shared.reset()
+            TepPlatformWindowBridge.shared.reset()
+            TepPlatformURLOpener.handler = nil
+            UIPasteboard.general.onReadString = nil
+        }
+        final class Sharer { var handler: (any ShareHandler)? }
+        struct SharingView: View {
+            let sharer: Sharer
+            @Environment(\.shareHandler) var handler
+            var body: some View {
+                sharer.handler = handler
+                return Text("Share")
+            }
+        }
+        struct Command: Decodable {
+            let action: String
+            let sessionID: UInt64
+            let shared: [String]
+        }
+        let registry = TepWinUISessionRegistry.shared
+        registry.installMultiWindowHooks()
+        // Without a share window, a ShareLink offers what needs none.
+        let without = Sharer()
+        registry.destroySession(id: registry.createSession { SharingView(sharer: without) })
+        #expect(without.handler == nil)
+
+        tepui_winui_enable_sharing()
+        defer { registry.hasShareWindow = false }
+        let sharers = [Sharer(), Sharer()]
+        let sessions = sharers.map { sharer in registry.createSession { SharingView(sharer: sharer) } }
+        defer { sessions.forEach { registry.destroySession(id: $0) } }
+        for (session, sharer) in zip(sessions, sharers) {
+            let handler = try #require(sharer.handler)
+            handler.share([])
+            handler.share(["Words", "https://example.com"])
+            let json = try #require(registry.popWindowCommandJSON())
+            let command = try JSONDecoder().decode(Command.self, from: Data(json.utf8))
+            #expect(command.action == "share" && command.sessionID == session)
+            #expect(command.shared == ["Words", "https://example.com"])
+        }
+    }
+
     @Test("A file dialog asks the WinUI host and gives its answer to the view that asked")
     func winUIFileDialogs() throws {
         defer {

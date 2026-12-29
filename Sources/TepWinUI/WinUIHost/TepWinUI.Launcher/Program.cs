@@ -32,6 +32,10 @@ public sealed class TepAppManifest
     [JsonPropertyName("singleInstance")]
     public bool SingleInstance { get; set; }
 
+    /// <summary>Whether files that a person opens with the app reach it. It then also runs only once.</summary>
+    [JsonPropertyName("opensFiles")]
+    public bool OpensFiles { get; set; }
+
     [JsonPropertyName("width")]
     public int Width { get; set; } = 1000;
 
@@ -78,9 +82,9 @@ public static class Program
     private static void Main(string[] args)
     {
         var manifest = TepAppManifest.Load(AppContext.BaseDirectory, args);
-        if (manifest.SingleInstance || manifest.LinkSchemes.Length > 0)
+        if (manifest.SingleInstance || manifest.LinkSchemes.Length > 0 || manifest.OpensFiles)
         {
-            TepWinUIApplication.RunSingleInstance(manifest.AppName, manifest.LinkSchemes, () => new GenericTepApp(manifest));
+            TepWinUIApplication.RunSingleInstance(manifest.AppName, manifest.LinkSchemes, () => new GenericTepApp(manifest), opensFiles: manifest.OpensFiles);
         }
         else
         {

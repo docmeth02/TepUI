@@ -1214,6 +1214,22 @@ public static class Scenarios
             ctx.Expect(swatch == purple, $"theme.named-colors: a .purple.opacity(0.5) fill should be {purple} in {(isDark ? "dark" : "light")} (was {swatch})");
         }
         NamedColors(dark);
+        // theme.part: a part with a color scheme of its own keeps it, whatever the window has.
+        void Cards(string when)
+        {
+            foreach (var (name, isDark) in new[] { ("Dark", true), ("Light", false) })
+            {
+                var theme = isDark ? ElementTheme.Dark : ElementTheme.Light;
+                foreach (var words in new[] { $"{name} card", $"{name} details", $"{name} button" })
+                {
+                    var text = ctx.TextBlockWith(words);
+                    var color = ColorOf(text?.Foreground);
+                    ctx.Expect(text?.ActualTheme == theme && color is { } c && (isDark ? Luma(c) > 0.5 : Luma(c) < 0.5),
+                        $"theme.part: '{words}' should be in the {theme} theme {when} (is {text?.ActualTheme}, {color})");
+                }
+            }
+        }
+        Cards("at first");
         await ctx.CaptureAsync("theme");
 
         // theme.switch (strata-637.18): flipping the window between light and dark re-resolves
@@ -1241,6 +1257,8 @@ public static class Scenarios
         Flipped(".background", before.bg, after.bg, lighterWhenDark: false);
         ctx.Expect(after.sep is not null && after.sep != before.sep, $"theme.switch: .separator should change ({before.sep:F2} -> {after.sep:F2})");
         ctx.Expect(after.divider is not null && after.divider != before.divider, $"theme.switch: Divider should change ({before.divider:F2} -> {after.divider:F2})");
+        Cards("in the other theme");
+        ctx.Expect(ctx.TextBlockWith("Primary text")?.ActualTheme == ctx.Root.ActualTheme, "theme.part: the text beside the cards should have the window's theme");
         await ctx.CaptureAsync("theme-switched");
         host.ClearValue(FrameworkElement.RequestedThemeProperty);
         await Task.Delay(300);
@@ -2537,6 +2555,15 @@ public static class Scenarios
             ctx.Expect(widths.All(w => Math.Abs(w - 40) <= 1), $"styles.picker-segmented-picture: a symbol's segment is taken to be 40 wide (was {string.Join(", ", widths)})");
             ctx.Expect(liked is ["All", var star, "Odd"] && star.EndsWith("]Liked"),
                 $"styles.picker-segmented-picture: a text, a symbol, and the name of an unknown symbol ({string.Join(", ", liked)})");
+            foreach (var narrow in new[] { 55, 45 }) // both less than a symbol and More, with another limit
+            {
+                layout.MaxWidth = narrow;
+                await Task.Delay(300);
+            }
+            var glyph = layout.Bar.Items.Count == 1 ? VisualTreeDump.Walk(layout.Bar.Items[0]).OfType<TextBlock>().FirstOrDefault(t => t.ActualWidth > 0) : null;
+            ctx.Expect(glyph is { TextTrimming: TextTrimming.None } && double.IsInfinity(glyph.MaxWidth), $"styles.picker-segmented-picture: a symbol should never be shortened ({layout.Bar.Items.Count} shown, at most {glyph?.MaxWidth} wide)");
+            layout.MaxWidth = double.PositiveInfinity;
+            await Task.Delay(300);
             layout.Bar.SelectedItem = layout.Bar.Items[1];
             await ctx.ExpectSoonAsync("Lines 0", "styles.picker-segmented-picture: choosing the second should update the selection");
             await Task.Delay(300);
@@ -2549,6 +2576,19 @@ public static class Scenarios
             await Task.Delay(300);
         }
         else ctx.Expect(false, "styles.picker-segmented-picture: two pickers with symbols expected");
+
+        // styles.picker-segmented-narrow: an option too long for the place beside More ends in an ellipsis.
+        if (PickerNamed("Way") is { Bar.Items: [{ Text: "Learning by heart" } only] } way)
+        {
+            var title = VisualTreeDump.Walk(only).OfType<TextBlock>().FirstOrDefault(t => t.Text == only.Text);
+            var right = title is null ? double.NaN : ctx.BoundsOf(title).Right;
+            ctx.Expect(title is { IsTextTrimmed: true, ActualWidth: > 20 } && right <= ctx.BoundsOf(way.More).Left + 1 && ctx.BoundsOf(way.More).Right <= ctx.BoundsOf(way).Right + 13,
+                $"styles.picker-segmented-narrow: the option should end in an ellipsis before More (trimmed {title?.IsTextTrimmed}, ends at {right}, More from {ctx.BoundsOf(way.More).Left} to {ctx.BoundsOf(way.More).Right}, the picker ends at {ctx.BoundsOf(way).Right})");
+            ctx.Expect(ToolTipService.GetToolTip(only) as string == only.Text, "styles.picker-segmented-narrow: a tooltip should have the whole name");
+            ctx.Expect((way.More.Flyout as MenuFlyout)?.Items.OfType<MenuFlyoutItem>().Select(i => i.Text).SequenceEqual(new[] { "Practice" }) == true,
+                "styles.picker-segmented-narrow: the other option should be under More");
+        }
+        else ctx.Expect(false, $"styles.picker-segmented-narrow: the picker should show only 'Learning by heart' ({string.Join(", ", PickerNamed("Way")?.Bar.Items.Select(Shown) ?? [])})");
 
         // styles.picker-inline: radio buttons under the label.
         var radios = ctx.Find<RadioButtons>(_ => true);
@@ -2990,10 +3030,16 @@ public static class Scenarios
 
         // Menu: opens as a drop-down, items run their actions, the menu closes afterwards.
         ctx.Expect(ctx.Find<DropDownButton>(_ => true) is not null, "Menu should render as a DropDownButton");
+        // menu.kept: only a menu whose items change is filled again, whatever .NET has cleaned up since.
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        var fills = ctx.Renderer.MenuFills;
         if (await ctx.ExpandAsync("Actions"))
         {
             await ctx.InvokePopupButtonAsync("Add 10");
             ctx.ExpectText("Taps: 11");
+            ctx.Expect(fills > 0 && ctx.Renderer.MenuFills == fills, $"menu.kept: another number of taps should fill no menu again ({ctx.Renderer.MenuFills - fills} filled, {fills} before)");
             ctx.Expect(!VisualTreeHelper.GetOpenPopupsForXamlRoot(ctx.Root.XamlRoot).Any(p => p.IsOpen && p.Child is FlyoutPresenter or MenuFlyoutPresenter),
                 "menu flyout should close after choosing an item");
         }
@@ -3123,6 +3169,54 @@ public static class Scenarios
         await ctx.InvokeButtonAsync("Add a file");
         await Task.Delay(200);
         Called("Storage, 1 files");
+
+        // controls.stepper-label: a label made of views stands above the field, follows the value and names the field.
+        NumberBox Copies() => ctx.Find<NumberBox>(b => b.Maximum == 9)!;
+        async Task Labelled(string words)
+        {
+            await ctx.ExpectSoonAsync(words, "controls.stepper-label");
+            var box = Copies();
+            var label = VisualTreeDump.Walk(box).OfType<TextBlock>().FirstOrDefault(t => t.Text == words);
+            var field = VisualTreeDump.Walk(box).OfType<TextBox>().FirstOrDefault();
+            var isAbove = label is not null && field is not null && label.ActualHeight > 0 &&
+                label.TransformToVisual(field).TransformPoint(new Windows.Foundation.Point(0, label.ActualHeight)).Y <= 1;
+            ctx.Expect(isAbove, $"controls.stepper-label: '{words}' should stand above the stepper's field");
+            var heard = field is null ? "no field" : Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(field).GetName();
+            ctx.Expect(heard.StartsWith(words), $"controls.stepper-label: the field should be called '{words}' (WinUI adds the limits), not '{heard}'");
+        }
+        await Labelled("Copies: 1");
+        Copies().Value = 2;
+        await Labelled("Copies: 2");
+
+        // Hidden, it still names the field, and it comes back with the value it has by then.
+        string Heard(NumberBox box) => Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer
+            .CreatePeerForElement(VisualTreeDump.Walk(box).OfType<TextBox>().First()).GetName();
+        string Shown(NumberBox box) => string.Join(" / ", VisualTreeDump.Walk(box).OfType<TextBlock>()
+            .Where(t => t.ActualHeight > 0 && (t.Text.StartsWith("Copies") || t.Text.StartsWith("Pages") || t.Text.StartsWith("On "))).Select(t => t.Text));
+        void Is(NumberBox box, string shown, string heard) => ctx.Expect(Shown(box) == shown && Heard(box).StartsWith(heard) && (heard.Length > 0 || !Heard(box).Contains("Pages")),
+            $"controls.stepper-label: should show '{shown}' and be called '{heard}', not '{Shown(box)}' and '{Heard(box)}'");
+        await ctx.InvokeButtonAsync("Hide copies");
+        await Task.Delay(300);
+        Is(Copies(), "", "Copies: 2");
+        Copies().Value = 3;
+        await Task.Delay(300);
+        Is(Copies(), "", "Copies: 3");
+        await ctx.InvokeButtonAsync("Hide copies");
+        await Task.Delay(300);
+        Is(Copies(), "Copies: 3", "Copies: 3");
+        Copies().Value = 4;
+        await Task.Delay(300);
+        Is(Copies(), "Copies: 4", "Copies: 4");
+
+        // Several views are all shown, and a label can go and come back.
+        NumberBox Pages() => ctx.Find<NumberBox>(b => b.Maximum == 8)!;
+        Is(Pages(), "Pages: 4 / On both sides", "Pages: 4, On both sides");
+        await ctx.InvokeButtonAsync("Drop pages");
+        await Task.Delay(300);
+        Is(Pages(), "", "");
+        await ctx.InvokeButtonAsync("Drop pages");
+        await Task.Delay(300);
+        Is(Pages(), "Pages: 4 / On both sides", "Pages: 4, On both sides");
     }
 
     /// <summary>TepDrawingDemoView: Canvas, Radial/Angular/Mesh gradients, glass/blur/transforms, layoutPriority, ViewThatFits, GeometryReader, containerRelativeFrame.</summary>
@@ -4164,14 +4258,31 @@ public static class Scenarios
             ctx.Expect(await WaitAsync(() => second.HasExited && Said(first, "link")) && !Said(second, "window"),
                 "scenes.single-instance: a second start should give its link to the running copy, and end");
 
+            // scenes.open-file: a file that is opened with the app arrives as a link does.
+            var page = Path.Combine(folder, "My page.txt");
+            File.WriteAllText(page, "");
+            var opener = Start(page);
+            ctx.Expect(await WaitAsync(() => opener.HasExited && Said(first, "file")) && !Said(opener, "window"),
+                "scenes.open-file: a file opened with the app should reach the running copy");
+
             // Two more, while the first has closed its window but not ended.
             File.WriteAllText(Path.Combine(folder, $"{first.Id}.close"), "");
             ctx.Expect(await WaitAsync(() => Said(first, "closed")) && !first.HasExited, "scenes.start-while-closing: the first copy should take a while to end");
-            var (third, fourth) = (Start("harness://page"), Start("harness://page"));
-            ctx.Expect(await WaitAsync(() => Said(third, "link") || Said(fourth, "link")), "scenes.start-while-closing: a start while the app closes should open it anew, with its link");
+            var (third, fourth) = (Start("harness://page"), Start(page));
+            ctx.Expect(await WaitAsync(() => Said(third, "link") || Said(fourth, "link")), "scenes.start-while-closing: a start while the app closes should open it anew, with what it was started with");
             ctx.Expect(await WaitAsync(() => third.HasExited || fourth.HasExited) && Said(third, "window") != Said(fourth, "window"),
                 "scenes.start-while-closing: only one of two starts should open a window");
             ctx.Expect(!Said(third, "early") && !Said(fourth, "early"), "scenes.start-while-closing: the new copy should wait until the old one has ended");
+
+            // app.unhandled-error: what ends the app is on record. In a copy of its own.
+            using var failing = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                Environment.ProcessPath!, ["--copy", $"Failing{Environment.ProcessId}", folder]) { RedirectStandardError = true })!;
+            var record = failing.StandardError.ReadToEndAsync();
+            await WaitAsync(() => Said(failing, "window"));
+            File.WriteAllText(Path.Combine(folder, $"{failing.Id}.throw"), "");
+            if (!await WaitAsync(() => failing.HasExited)) failing.Kill();
+            ctx.Expect((await record).Contains("Thrown for a check") && (await record).Contains(nameof(CopyApp)),
+                $"app.unhandled-error: an error that ends the app should say what and where, not '{await record}'");
         }
         finally
         {
@@ -4250,6 +4361,23 @@ public static class Scenarios
         await ctx.InvokeButtonAsync("Release");
         await Task.Delay(300);
         ctx.Expect(!KeepsScreenOn(), "screen: it may turn off again");
+
+        // share.link: the system's share window opens over this one, with what the button has. That window
+        // belongs to another program, so a stand-in takes its place.
+        var own = WinRT.Interop.WindowNative.GetWindowHandle(ctx.Window);
+        if (DataTransferManager.IsSupported())
+        {
+            var open = TepSharing.Open;
+            nint opened = 0;
+            TepSharing.Open = window => opened = window;
+            await ctx.InvokeButtonAsync("Share");
+            await Task.Delay(300);
+            TepSharing.Open = open;
+            ctx.Expect(opened == own, "share.link: a ShareLink opens the share window over its own window");
+            var offer = TepSharing.OfferOf(own);
+            ctx.Expect(offer is { Title: "Words to share", Text: "Words to share\nhttps://example.com/page" }
+                && offer.WebLink == new Uri("https://example.com/page"), $"share.link: it should offer the words and the link, not {offer}");
+        }
 
         const uint WM_SYSCOMMAND = 0x0112;
         const nint SC_CLOSE = 0xF060;
@@ -4744,6 +4872,18 @@ public static class Scenarios
         ctx.Expect(quick >= 5, $"resize.quick: a quick view should follow the drag, not change {quick} times");
         var busy = await DragWithoutPauseAsync();
         ctx.Expect(busy >= 3, $"resize.busy: a quick view should also follow a drag that leaves the window no pause, not change {busy} times");
+        // resize.share: a view that takes longer than a step should gets sizes now and then in a drag without a rest.
+        var wide = ctx.Window.AppWindow.Size;
+        await ctx.InvokeButtonAsync("Steady");
+        await Task.Delay(300);
+        await DragAsync();
+        ctx.Window.AppWindow.Resize(wide); // the drags after it need the room
+        await Task.Delay(800);
+        var time = System.Diagnostics.Stopwatch.StartNew();
+        var steady = await DragWithoutPauseAsync();
+        var most = (int)((time.ElapsedMilliseconds - 800) * 0.3 / 20); // it takes 20 ms each time
+        HarnessApp.Log($"resize.share: {steady} times in {time.ElapsedMilliseconds - 800} ms, at most {most}");
+        ctx.Expect(steady >= 10 && steady <= most, $"resize.share: the view should follow the drag 10 to {most} times, not {steady} times");
         await ctx.InvokeButtonAsync("Slow");
         await Task.Delay(300);
         await DragAsync(); // the host finds out how long the view takes
@@ -4888,6 +5028,7 @@ public static class Scenarios
         ctx.Expect(Shortcut("Tab three") is { Key: Windows.System.VirtualKey.Number3 } three && three.Modifiers == control, "shortcuts: Command+3 is Ctrl+3");
         ctx.Expect(Shortcut("Default")?.Key == Windows.System.VirtualKey.Enter, "shortcuts: .defaultAction is Enter");
         ctx.Expect(Shortcut("Back out")?.Key == Windows.System.VirtualKey.Escape, "shortcuts: .cancelAction is Escape");
+        ctx.Expect(Shortcut("Erase")?.Key == Windows.System.VirtualKey.Delete, $"commands.delete-shortcut: .delete should be the Delete key, not {Shortcut("Erase")?.Key}");
 
         await ctx.InvokeButtonAsync("Switch");
         await Task.Delay(300);
@@ -5169,7 +5310,11 @@ public static class Scenarios
 
             var tab = (TabViewItem)VisualTreeDump.Walk(top).OfType<TabView>().First().TabItems[0];
             var tabs = new List<double>();
+            var heights = new List<double>();
             var symbols = new List<double>();
+            var title = VisualTreeDump.Walk(tab).OfType<TextBlock>().First(t => t.Text == "Document 1");
+            var container = VisualTreeDump.Walk(tab).OfType<Grid>().First(g => g.Name == "TabContainer");
+            var strip = VisualTreeDump.Walk(top).OfType<TabView>().First();
             foreach (var size in new[] { 1, 2.25, 1 })
             {
                 TepWinUIApplication.ReadTextScale = () => size;
@@ -5177,9 +5322,22 @@ public static class Scenarios
                 await Task.Delay(300);
                 tabs.Add((double)Application.Current.Resources["TabViewItemMinWidth"]);
                 symbols.AddRange([Math.Round(symbol.FontSize, 1), Math.Round(labelSymbol.FontSize, 1), stillSymbol.FontSize]);
+                var isShown = TepWinUIApplication.ReadSystemTextScale();
+                if (isShown != 1 && isShown != size) continue;
+                // Only the app has been told this size, so the title gets the one that Windows would show it in.
+                if (isShown == 1) title.FontSize = TepWinUIApplication.ShownTextSize(12);
+                await Task.Delay(200);
+                if (size == 1) heights.Add(Math.Round(tab.ActualHeight));
+                double Top(FrameworkElement element) => element.TransformToVisual(strip).TransformPoint(default).Y;
+                ctx.Expect(Top(title) >= Top(container) - 0.5 && Top(title) + title.ActualHeight <= Top(container) + container.ActualHeight + 0.5
+                    && Top(container) >= 0 && Top(container) + container.ActualHeight <= strip.ActualHeight + 0.5,
+                    $"a11y.tab-title: at a text size of {size} the title should be whole in its tab, and the tab in the title bar: title {Top(title):0.0} to {Top(title) + title.ActualHeight:0.0}, tab {Top(container):0.0} to {Top(container) + container.ActualHeight:0.0}, bar {strip.ActualHeight:0.0}");
+                var grip = (FrameworkElement)strip.TabStripFooter;
+                ctx.Expect(grip.ActualHeight >= 32 && Top(grip) + grip.ActualHeight >= 39, $"a11y.tab-title: at a text size of {size} the title bar beside the tabs should still move the window: {Top(grip):0.0}, {grip.ActualHeight:0.0} high");
             }
             ctx.Expect(symbols.SequenceEqual(new[] { 20, 20, 20, 32.3, 32.3, 20, 20, 20, 20 }),
                 $"a11y.fixed-size: a symbol and a button's should be as large as text is shown, and one of a fixed size should stay ({string.Join(", ", symbols)})");
+            ctx.Expect(heights.All(height => height == 32), $"a11y.tab-title: a tab should be as high as WinUI's at the usual size ({string.Join(", ", heights)})");
             ctx.Expect(tabs.SequenceEqual(new[] { 100, 162.5, 100 }), $"a11y.tab-width: a tab's least width should have room for a larger title, and be WinUI's own otherwise ({string.Join(", ", tabs)})");
         }
         finally
@@ -5615,6 +5773,47 @@ public static class Scenarios
         await TypeAsync(ctx.Find<PasswordBox>(_ => true), a, " outer a typed inner a typed", "a, 1 secret");
         await TypeAsync(ctx.Find<PasswordBox>(_ => true), x, " outer x typed", "a, 1 secret");
         await TypeAsync(Named("Beside the fields"), a, " inner a outer a", "a, 1 secret");
+
+        // stateflow.delete-keys: Backspace and Delete are two keys, and only Delete is the delete command.
+        foreach (var (key, erased) in new[] { (Windows.System.VirtualKey.Back, " back"), (Windows.System.VirtualKey.Delete, " back forward deletes") })
+        {
+            Named("Erases").Focus(FocusState.Keyboard);
+            await Task.Delay(100);
+            await ctx.PressKeyAsync(key);
+            await Task.Delay(200);
+            ctx.Expect(Shown("Erased:") == erased, $"stateflow.delete-keys: after {key} it should say '{erased}', not '{Shown("Erased:")}'");
+        }
+
+        ctx.Expect(Named("Phases")?.Focus(FocusState.Keyboard) == true, "stateflow.key-phases: the button should take the focus");
+        await Task.Delay(200);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.H, repeats: 2);
+        await Task.Delay(200);
+        ctx.Expect(Shown("Phases:") == " down repeat repeat up", $"stateflow.key-phases: H held and let go should be heard as down, twice repeated and up, not as{Shown("Phases:")}");
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.Space);
+        ctx.Expect(Shown("Phases:") == " down repeat repeat up pressed", $"stateflow.key-phases: Space on a button should press it, and neither part of it go to the view around it: {Shown("Phases:")}");
+
+        bool Has(string text) => ctx.Find<TextBlock>(t => t.Text == text) is not null;
+        await ctx.HoldKeyAsync(Windows.System.VirtualKey.Shift, async () =>
+        {
+            ctx.Expect(Has("With Shift") && !Has("Plain"), "stateflow.held-keys: the other view should show while Shift is held");
+            await ctx.HoldKeyAsync(Windows.System.VirtualKey.Control, () => Task.CompletedTask);
+        });
+        ctx.Expect(Has("Plain") && !Has("With Shift"), "stateflow.held-keys: the view should be back once Shift is let go");
+        // Alt first: that key alone comes as a system key. With no other key it would move the focus to the title bar.
+        await ctx.HoldKeyAsync(Windows.System.VirtualKey.Menu, () => ctx.HoldKeyAsync(Windows.System.VirtualKey.Control, () => Task.CompletedTask));
+        ctx.Expect(Shown("Held:") == " 1 3 1 0 4 6 4 0", $"stateflow.held-keys: Shift, Control and Alt should come and go one by one, not as{Shown("Held:")}");
+        var before = Shown("Held:").Length;
+        await ctx.HoldKeyAsync(Windows.System.VirtualKey.Shift, async () =>
+        {
+            var other = new Window();
+            other.Activate();
+            await Task.Delay(500);
+            ctx.Expect(Shown("Held:")[before..] == " 1 0", $"stateflow.held-keys: no key should count as held once another window has the keyboard:{Shown("Held:")[before..]}");
+            other.Close();
+            ctx.Window.Activate();
+            await Task.Delay(500);
+            ctx.Expect(Shown("Held:")[before..] == " 1 0 1", $"stateflow.held-keys: Shift should count again once the window is back in front:{Shown("Held:")[before..]}");
+        });
 
         const Windows.System.VirtualKey escape = Windows.System.VirtualKey.Escape;
         await PressAsync("Within", escape, "inner 1, outer 0, cancelled 0, arrows 0", "Escape should reach the inner view only");
@@ -6104,6 +6303,15 @@ public static class Scenarios
             IsCentered(step == 0 ? "once it grew" : "once it had no fixed size", "growing button", Named("grower"), 150, 30);
         }
         AllPlaced("once the button beside them grew");
+
+        for (var step = 0; step < 3; step++)
+        {
+            var (space, moved) = (Named("shift space"), Named("shifted grower"));
+            ctx.Expect(Math.Abs(moved.Width - 50 - 30 * step) <= 1 && Math.Abs(moved.Right + 6 - space.Left) <= 1 && Math.Abs(moved.Top - 6 - space.Top) <= 1,
+                $"geometry.position.shift: in step {step} the view should end, with its padding, where its place begins ({moved} beside {space})");
+            await ctx.InvokeButtonAsync($"S{step}");
+            await Task.Delay(300);
+        }
 
         ctx.Expect(ctx.TextBlockWith("Scrolled 0") is not null, "geometry.position.scroll: nothing is scrolled at first");
         ctx.Find<ScrollViewer>(v => v.ScrollableHeight > 100)?.ChangeView(null, 120, null, true);
@@ -6670,6 +6878,42 @@ public static class Scenarios
             await Task.Delay(200);
         }
 
+        // focus.controls: a control that the person goes to tells the app, and so does one that is left.
+        async Task Go(Control to, string words, FocusState how = FocusState.Keyboard)
+        {
+            to.Focus(how);
+            await ctx.ExpectSoonAsync(words, $"focus.controls: with the focus on {Name(Focused())}");
+        }
+        foreach (var how in new[] { FocusState.Keyboard, FocusState.Pointer })
+        {
+            await Go(The("Held"), "Held has the focus", how);
+            await Go(The("Next"), "Held has no focus", how);
+            var count = ctx.Find<NumberBox>(_ => true)!;
+            await Go(count, "Focus in count", how);
+            ctx.Expect(Focused() is TextBox field && VisualTreeDump.Walk(count).Contains(field), $"focus.controls: the stepper's field should keep the focus, not {Name(Focused())}");
+            await Go(ctx.Find<ComboBox>(_ => true)!, "Focus in size", how);
+            ctx.Find<ComboBox>(_ => true)!.IsDropDownOpen = true;
+            await Task.Delay(400);
+            ctx.ExpectText("Focus in size");
+            ctx.Find<ComboBox>(_ => true)!.IsDropDownOpen = false;
+            await Task.Delay(400);
+            await Go(The("Next"), "Focus in none", how);
+
+            // One that is disabled gives it up for good, also when a part of it has it.
+            foreach (var (control, part) in new[] { ((Control)count, "count"), (ctx.Find<ComboBox>(_ => true)!, "size") })
+            {
+                await Go(control, $"Focus in {part}", how);
+                foreach (var isEnabled in new[] { false, true })
+                {
+                    await ctx.InvokeButtonAsync("Lock");
+                    await ctx.ExpectSoonAsync("Focus in none", $"focus.controls: with the {part} control {(isEnabled ? "enabled again" : "disabled")}");
+                    ctx.Expect(control.IsEnabled == isEnabled && Focused() is not (TextBox or ComboBox or Button),
+                        $"focus.controls: the {part} control should have given up the focus, {Name(Focused())} has it");
+                }
+            }
+        }
+        ctx.ExpectText("Held has no focus");
+
         for (var round = 0; round < 2; round++)
         {
             await Press("Search", "Search");
@@ -7067,7 +7311,7 @@ public static class Scenarios
     {
         await ctx.CaptureAsync("fixedsize");
         // The same three buttons, first with all the room they want and then in the narrow row.
-        var all = ctx.TepElements().OfType<Button>().Where(b => b.ActualWidth > 0).Select(b => ctx.BoundsOf(b)).OrderBy(b => b.Top).ThenBy(b => b.Left).ToList();
+        var all = ctx.TepElements().OfType<Button>().Where(b => b.ActualWidth > 0).Select(b => ctx.BoundsOf(b)).OrderBy(b => b.Top).ThenBy(b => b.Left).Take(6).ToList();
         ctx.Expect(all.Count == 6, $"layout.fixed-size.stack: there should be 6 buttons, not {all.Count}");
         if (all.Count == 6)
         {
@@ -7075,6 +7319,20 @@ public static class Scenarios
                 ctx.Expect(Math.Abs(all[i].Width - all[i + 3].Width) <= 1, $"layout.fixed-size.stack: button {i + 1} should keep its width of {all[i].Width:F0} in the narrow row, not {all[i + 3].Width:F0}");
             ctx.Expect(Math.Abs(all[5].Right - all[0].Left - 280) <= 1.5, $"layout.fixed-size.stack: the last button should end at the row's end, 280, not {all[5].Right - all[0].Left:F0}");
         }
+
+        // controls.title-font: a title of the control's own has the font of the control, or of a view around it.
+        string FontOf(string text) => ctx.TextBlockWith(text) is { } t ? $"{t.FontSize} {t.FontWeight.Weight} {t.FontStyle}" : "missing";
+        void Same(string title, string text) => ctx.Expect(FontOf(title) == FontOf(text), $"controls.title-font: '{title}' should look like '{text}' ({FontOf(title)}, not {FontOf(text)})");
+        Same("Large title", "Large text");
+        ctx.Expect(FontOf("Plain title") == "14 400 Normal", $"controls.title-font: a title with no font of its own should be as usual, not {FontOf("Plain title")}");
+        foreach (var kind in new[] { "button", "prominent", "menu", "box", "toggle", "switch" }) Same($"Small {kind}", "Small text");
+        ctx.Expect(FontOf("Small text") == "12 700 Italic", $"controls.title-font: the text to compare with was {FontOf("Small text")}");
+        await ctx.InvokeButtonAsync("Large title");
+        await Task.Delay(200);
+        Same("Large title", "Plain title");
+        await ctx.InvokeButtonAsync("Large title");
+        await Task.Delay(200);
+        Same("Large title", "Large text");
     }
 
     /// <summary>TepMovedDemoView: styles.background.moves.</summary>

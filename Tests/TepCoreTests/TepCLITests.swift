@@ -404,7 +404,33 @@ struct TepCLITests {
         let read = try PropertyListSerialization.propertyList(from: Data(plist.utf8), format: nil) as? [String: Any]
         #expect((read?["CFBundleDocumentTypes"] as? [Any])?.count == 1)
 
-        for (target, wrong, reason) in [("linux", "image/*", "name each kind"), ("macos", "txt", "MIME types"), ("macos", "", "MIME types")] {
+        // Windows goes by extensions, and offers the app without making it the one that opens them.
+        func windows(scheme: String?, _ opens: [String]) throws -> [TepPackageFileWrite] {
+            try TepPackagePlanner.plan(
+                options: TepPackageOptions(targetOS: .windows, arch: .x86_64, format: .nsis, appName: "My App", urlScheme: scheme, opens: opens),
+                host: TepHostPlatform(os: .windows, arch: .x86_64)
+            ).generatedFiles
+        }
+        let both = try windows(scheme: "myapp", ["text/plain", "image/jpeg", ".page"])
+        let script = try file(".nsi", in: both)
+        for suffix in ["txt", "jpg", "jpeg", "page"] {
+            #expect(script.contains(#"WriteRegStr HKLM "Software\Classes\.\#(suffix)\OpenWithProgids" "MyApp.File" """#))
+            #expect(script.contains(#"DeleteRegValue HKLM "Software\Classes\.\#(suffix)\OpenWithProgids" "MyApp.File""#))
+        }
+        #expect(script.contains(#"WriteRegStr HKLM "Software\Classes\MyApp.File\shell\open\command" "" '"$INSTDIR\${APP_EXE}" "%1"'"#))
+        #expect(script.contains(#"WriteRegStr HKLM "Software\Classes\myapp" "URL Protocol" """#))
+        let launch = try #require(try JSONSerialization.jsonObject(with: Data(file("tepui-app.json", in: both).utf8)) as? [String: Any])
+        #expect(launch["linkSchemes"] as? [String] == ["myapp"] && launch["opensFiles"] as? Bool == true)
+        let foreign = try TepPackagePlanner.plan(
+            options: TepPackageOptions(targetOS: .windows, arch: .x86_64, format: .nsis, appName: "地図 1", opens: [".page"]),
+            host: TepHostPlatform(os: .windows, arch: .x86_64)
+        ).generatedFiles
+        #expect(try file(".nsi", in: foreign).contains(#"OpenWithProgids" "地図1.File""#))
+        let neither = try windows(scheme: nil, [])
+        #expect(try !file(".nsi", in: neither).contains(#"Software\Classes"#))
+        #expect(try file("tepui-app.json", in: neither).contains(#""opensFiles": false"#))
+
+        for (target, wrong, reason) in [("windows", "application/x-page", "extensions"), ("macos", ".page", "MIME types"), ("linux", "image/*", "name each kind"), ("macos", "txt", "MIME types"), ("macos", "", "MIME types")] {
             var errors: [String] = []
             let cli = TepCLI(host: TepHostPlatform(os: .macos, arch: .arm64), writeOut: { _ in }, writeErr: { errors.append($0) })
             #expect(cli.run(arguments: ["package", "--target", target, "--dry-run", "--opens", wrong]) == 2)

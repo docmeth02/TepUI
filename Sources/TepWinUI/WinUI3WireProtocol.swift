@@ -206,6 +206,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let anchorY: Double?
     public let offsetX: Double?
     public let offsetY: Double?
+    public let shiftX: Double?
+    public let shiftY: Double?
     public let webHTML: String?
     public let webBaseURL: String?
     public let webJavaScriptEnabled: Bool?
@@ -466,7 +468,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         }
         self.fluentFontFamily = p.font.map { WinUI3StyleRenderer.fluentFontFamily(for: $0) }
         self.isMonospacedDigit = p.isMonospacedDigit
-        self.isItalic = p.isItalic
+        self.isItalic = p.isItalic ?? (p.font?.isItalic == true ? true : nil)
         self.lineLimit = p.lineLimit
         self.minimumScaleFactor = p.minimumScaleFactor.flatMap { $0 > 0 && $0 < 1 ? $0 : nil }
         self.lineSpacing = p.lineSpacing
@@ -575,6 +577,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.anchorY = p.transformAnchor.map { Double($0.y) }
         self.offsetX = p.offsetX
         self.offsetY = p.offsetY
+        self.shiftX = p.shiftX
+        self.shiftY = p.shiftY
         self.webHTML = p.webHTML
         self.webBaseURL = p.webBaseURL
         self.webJavaScriptEnabled = p.webJavaScriptEnabled
@@ -718,6 +722,8 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         case longPress
         /// Hardware key press event on a .onKeyPress host (`textValue` = wire key name, `intValue` = EventModifiers rawValue).
         case keyPress
+        /// The modifier keys that are held now (`intValue` = EventModifiers rawValue), of no widget.
+        case modifierKeys
         /// Pointer/touch drag gesture event (`textValue` = "changed"/"ended", startX/startY/x/y).
         case drag
         /// Pinch/scale magnification gesture event (`textValue` = "changed"/"ended", scale).
@@ -755,6 +761,8 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
     public let pointerKind: String?
     /// Of a `keyPress`.
     public let isFromTextInput: Bool?
+    /// Of a `keyPress`, one of `KeyPressPhases`.
+    public let keyPhase: Int?
     public let deltaX: Double?
     public let deltaY: Double?
 
@@ -776,12 +784,14 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         button: String? = nil,
         pointerKind: String? = nil,
         isFromTextInput: Bool? = nil,
+        keyPhase: Int? = nil,
         deltaX: Double? = nil,
         deltaY: Double? = nil
     ) {
         self.button = button
         self.pointerKind = pointerKind
         self.isFromTextInput = isFromTextInput
+        self.keyPhase = keyPhase
         self.deltaX = deltaX
         self.deltaY = deltaY
         self.textValues = textValues

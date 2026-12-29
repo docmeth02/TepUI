@@ -32,6 +32,37 @@ enum SameInputs {
         return _openExistential(dynamicType, do: open)
     }
 
+    /// Whether two arrays, or ranges, are one and the same, with nothing in them that could have changed since: an
+    /// object can. An app's own `==` isn't asked, as it may look at an id only.
+    static func areIdentical<T>(_ first: T, _ second: T) -> Bool {
+        guard _isPOD(T.self) || T.self is any _ArrayInput.Type, isPlainValue(T.self) else { return false }
+        return withUnsafeBytes(of: first) { first in withUnsafeBytes(of: second) { first.elementsEqual($0) } }
+    }
+
+    private static var plainValues: [ObjectIdentifier: Bool] = [:]
+
+    /// Whether values of a type hold no object, as far as is known.
+    static func isPlainValue(_ type: Any.Type) -> Bool {
+        if let known = plainValues[ObjectIdentifier(type)] { return known }
+        plainValues[ObjectIdentifier(type)] = false // for a type that holds itself
+        let isPlain = findPlainValue(type)
+        plainValues[ObjectIdentifier(type)] = isPlain
+        return isPlain
+    }
+
+    private static func findPlainValue(_ type: Any.Type) -> Bool {
+        func open<T>(_ type: T.Type) -> Bool { _isPOD(type) }
+        if type == String.self || type == URL.self || type == Data.self || _openExistential(type, do: open) { return true }
+        if let elements = (type as? any _HoldsElements.Type)?.elementTypes { return elements.allSatisfy(isPlainValue) }
+        guard unsafeBitCast(type, to: UnsafePointer<Int>.self).pointee == Kind.struct, fieldCount(type) > 0 else { return false }
+        return (0..<fieldCount(type)).allSatisfy { index in
+            var field = FieldMetadata()
+            let fieldType = fieldType(type, index: index, metadata: &field)
+            field.free?(field.name)
+            return field.isStrong && isPlainValue(fieldType)
+        }
+    }
+
     indirect enum Comparison {
         case never
         case nothing
@@ -228,6 +259,12 @@ extension Optional: _OptionalInput {
 }
 
 private protocol _ArrayInput {}
+
+private protocol _HoldsElements { static var elementTypes: [Any.Type] { get } }
+extension Array: _HoldsElements { static var elementTypes: [Any.Type] { [Element.self] } }
+extension Set: _HoldsElements { static var elementTypes: [Any.Type] { [Element.self] } }
+extension Optional: _HoldsElements { static var elementTypes: [Any.Type] { [Wrapped.self] } }
+extension Dictionary: _HoldsElements { static var elementTypes: [Any.Type] { [Key.self, Value.self] } }
 
 extension Array: _ArrayInput, _ComparedInput {
     func isSameInput(as other: Self) -> Bool {

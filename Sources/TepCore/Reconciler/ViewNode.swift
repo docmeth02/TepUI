@@ -47,8 +47,6 @@ public final class ViewNode {
 
     /// Last child widget handles attached to `widgetHandle`.
     var lastAttachedChildHandles: [WidgetHandle] = []
-    /// The fixed size of the view that this node centers on a point.
-    var placedFixedSize: CGSize?
     /// A native stack around the widgets here, while there are several in a place for one.
     var stackHandle: WidgetHandle?
     var lastStackedHandles: [WidgetHandle] = []
@@ -131,6 +129,8 @@ public final class ViewNode {
     /// What this node's view was last evaluated with, an `_EvaluatedInputs`, if that can be left
     /// out while it stays the same.
     var evaluatedInputs: AnyObject?
+    /// The `ForEach` that this node's rows are those of, a `_KeptRows`, if they can stay while it is the same.
+    var keptRows: AnyObject?
     /// The modifiers that this node's view was last shown with.
     var shownModifiers: ModifierContext?
     /// Where a custom layout around this node's widget has placed it, which its own offset is added to.

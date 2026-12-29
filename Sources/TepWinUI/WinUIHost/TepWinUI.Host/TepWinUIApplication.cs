@@ -1,4 +1,5 @@
 using System.Runtime.ExceptionServices;
+using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Markup;
@@ -91,15 +92,42 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
 
     protected sealed override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        UnhandledException += Record;
         Resources.MergedDictionaries.Add(new XamlControlsResources());
         TepWinUINativeBridge.Preload(NativeLibraryName);
         ApplyAppAccent(Resources);
         TepWinUINativeBridge.EnableMultiWindow();
+        if (TepSharing.IsSupported) TepWinUINativeBridge.EnableSharing();
         ConnectLinks();
         SyncAccessibility();
         TepCanvasText.AnswerSwift();
         OnTepLaunched(args);
     }
+
+    /// <summary>
+    /// WinUI ends the app on an error that nobody catches, and leaves only a number. This puts what went wrong and
+    /// where on the console and into the event log, where .NET's own programs have it. Only errors in WinUI's events
+    /// come here, not those in queued work and timers. An app that handles errors in its constructor comes first.
+    /// </summary>
+    private static void Record(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
+    {
+        if (e.Handled) return;
+        // Not Environment.FailFast, which would do both: it can show the person a box, "Unknown Hard Error".
+        var text = $"Application: {Path.GetFileName(Environment.ProcessPath)}\nThe process ends because of an unhandled exception.\n{e.Exception}";
+        Console.Error.WriteLine(text);
+        if (RegisterEventSourceW(null, ".NET Runtime") is var log && log == 0) return;
+        ReportEventW(log, 1, 0, 1026, 0, 1, 0, [text[..Math.Min(text.Length, 30000)]], 0);
+        DeregisterEventSource(log);
+    }
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
+    private static extern nint RegisterEventSourceW(string? server, string source);
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool ReportEventW(nint log, ushort type, ushort category, uint id, nint user, ushort strings, uint dataSize, string[] texts, nint data);
+
+    [DllImport("advapi32.dll")]
+    private static extern bool DeregisterEventSource(nint log);
 
     /// <summary>
     /// Makes the app's accent (its AccentColor color set, as on Apple platforms) the accent of
@@ -202,6 +230,7 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
         var window = new TepWinUIWindow(title, store, bridge);
         _mainWindow ??= window;
         SessionWindows[sessionId] = window;
+        var handle = WinRT.Interop.WindowNative.GetWindowHandle(window);
         // Raised for the person's ways to close a window, not for Window.Close().
         window.AppWindow.Closing += (_, args) => args.Cancel = !window.LetsPersonClose || !bridge.CanClose();
         window.Closed += (_, _) =>
@@ -210,6 +239,7 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
             window.LetGoOfOwned();
             bridge.Dispose();
             SessionWindows.Remove(sessionId);
+            TepSharing.Forget(handle);
             if (_mainWindow == window) _mainWindow = null;
             FrontOrder.Remove(window);
             QueuePhase();
@@ -318,6 +348,12 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
             case "attention" when (_mainWindow ?? WindowInFront()) is { } wanting:
                 TepTaskbar.Flash(WinRT.Interop.WindowNative.GetWindowHandle(wanting), cmd.IsUrgent);
                 break;
+            case "share" when cmd.Shared is not null:
+            {
+                var sharing = SessionWindows.GetValueOrDefault(cmd.SessionId ?? 0) ?? WindowInFront();
+                if (sharing is not null) TepSharing.Share(WinRT.Interop.WindowNative.GetWindowHandle(sharing), cmd.Shared);
+                break;
+            }
             case "chooseFiles" when cmd.Files is not null:
             {
                 var owner = SessionWindows.GetValueOrDefault(cmd.SessionId ?? 0) ?? WindowInFront();

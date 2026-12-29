@@ -394,13 +394,15 @@ public final class WinUI3Backend: TepBackend {
             } else {
                 actions[handle]?()
             }
+        case .modifierKeys:
+            _HeldModifierKeys.shared.keys = EventModifiers(rawValue: event.intValue ?? 0)
         case .keyPress:
             if let keyName = event.textValue,
                let key = KeyEquivalent.fromWireName(keyName) {
                 let modifiers = EventModifiers(rawValue: event.intValue ?? 0)
                 let pressEvent = KeyPressEvent(
                     key: key, characters: String(key.character), modifiers: modifiers,
-                    phase: event.boolValue == true ? .repeat : .down, isFromTextInput: event.isFromTextInput ?? false
+                    phase: event.keyPhase.map(KeyPressPhases.init(rawValue:)) ?? .down, isFromTextInput: event.isFromTextInput ?? false
                 )
                 wasKeyHandled = keyPressHandlers[handle]?(pressEvent) == .handled
             }

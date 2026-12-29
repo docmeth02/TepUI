@@ -92,7 +92,8 @@ struct UserDefaultsPreferencesStoreTests {
         }
 
         var body: some View {
-            Button("\(count) \(mode.rawValue) \(blob.count) \(date?.timeIntervalSince1970 ?? 0) \(inherited)") {
+            let time = "\(date?.timeIntervalSince1970 ?? 0)" // not written as the Mac's language writes numbers
+            return Button("\(count) \(mode.rawValue) \(blob.count) \(time) \(inherited)") {
                 count += 1
                 mode = .dark
                 blob = Data([1, 2, 3])
@@ -163,11 +164,11 @@ struct UserDefaultsPreferencesStoreTests {
         func titles() -> [String?] {
             backend.findWidgets(where: { $0.descriptor.kind == .button }).map(\.descriptor.properties.title)
         }
-        #expect(titles() == ["0 light 0 0.000000 none", "0 light 0 0.000000 none"])
+        #expect(titles() == ["0 light 0 0.0 none", "0 light 0 0.0 none"])
         backend.tap(try #require(buttons().first))
         reconciler.flushIfNeeded()
 
-        #expect(titles() == ["1 dark 3 5.000000 set", "1 dark 3 5.000000 set"])
+        #expect(titles() == ["1 dark 3 5.0 set", "1 dark 3 5.0 set"])
         #expect(defaults.data(forKey: "blob") == Data([1, 2, 3]) && defaults.string(forKey: "inherited") == "set")
         #expect(UserDefaults.standard.object(forKey: "inherited") == nil)
     }

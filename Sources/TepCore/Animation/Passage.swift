@@ -22,23 +22,22 @@ struct TransitionEffect: Equatable {
     static let fade = TransitionEffect(opacity: 0)
 
     /// Reads the names that `AnyTransition` has, such as "move(leading)+opacity".
-    init(name: String, isRemoval: Bool, isRightToLeft: Bool = false) {
+    init(name: String, isRemoval: Bool) {
         for part in Self.split(name, at: "+") {
             let kind = part.prefix { $0 != "(" }
             let values = part.count > kind.count ? Self.split(String(part.dropFirst(kind.count + 1).dropLast()), at: ",") : []
             func number(_ index: Int, _ missing: Double) -> Double {
                 values.indices.contains(index) ? Double(values[index]) ?? missing : missing
             }
-            let leading: Double = isRightToLeft ? 1 : -1
             switch kind {
             case "identity", AnyTransition.ownName: break
-            case "slide": shift.width = isRemoval ? -leading : leading
+            case "slide": shift.width = isRemoval ? 1 : -1
             case "move":
                 switch values.first {
                 case "top": shift.height = -1
                 case "bottom": shift.height = 1
-                case "trailing": shift.width = -leading
-                default: shift.width = leading
+                case "trailing": shift.width = 1
+                default: shift.width = -1
                 }
             case "offset":
                 offset.width += number(0, 0)
@@ -52,7 +51,7 @@ struct TransitionEffect: Equatable {
                 blur = 12
             case "asymmetric":
                 guard values.count == 2 else { break }
-                let own = TransitionEffect(name: values[isRemoval ? 1 : 0], isRemoval: isRemoval, isRightToLeft: isRightToLeft)
+                let own = TransitionEffect(name: values[isRemoval ? 1 : 0], isRemoval: isRemoval)
                 opacity *= own.opacity
                 blur = max(blur, own.blur)
                 scale *= own.scale
@@ -165,7 +164,6 @@ extension ViewNode {
         return children.count == 1 ? children[0].transitionProperties : nil
     }
 
-    fileprivate var isRightToLeft: Bool { environment.layoutDirection == .rightToLeft }
 }
 
 extension Reconciler {
@@ -180,7 +178,7 @@ extension Reconciler {
             guard let values = widget.transitionProperties, let name = values.transitionName else {
                 return transaction.animation.map { (widget, .fade, $0) }
             }
-            let effect = TransitionEffect(name: name, isRemoval: true, isRightToLeft: widget.isRightToLeft)
+            let effect = TransitionEffect(name: name, isRemoval: true)
             guard effect != TransitionEffect() || name == AnyTransition.ownName, let animation = values.transitionTiming?.removal ?? transaction.animation else { return nil }
             return (widget, effect, animation)
         }
@@ -232,7 +230,7 @@ extension Reconciler {
     func entrance(of node: ViewNode, _ descriptor: WidgetDescriptor) -> Passage? {
         let values = descriptor.properties.values
         guard let name = values.transitionName, let animation = entranceAnimation(of: node, values.transitionTiming) else { return nil }
-        let effect = TransitionEffect(name: name, isRemoval: false, isRightToLeft: node.isRightToLeft)
+        let effect = TransitionEffect(name: name, isRemoval: false)
         guard effect != TransitionEffect() else { return nil }
         let from = returning(at: node)?.amount ?? 1
         return Passage(effect: effect, animation: animation, start: animator.time, from: from)

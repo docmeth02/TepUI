@@ -123,6 +123,7 @@ public sealed partial class TepWinUIRenderer
         }
         _elements.Remove(handle);
         _compactRows.Remove(handle);
+        _filledMenus.Remove(handle);
         _lazyPlaceholders.Remove(handle);
         _decorations.Remove(handle);
         _positioned.Remove(handle);
@@ -254,6 +255,10 @@ public sealed partial class TepWinUIRenderer
 
             case Expander expander:
                 SetExpanderChildren(expander, parentNode, childHandles, childElements);
+                break;
+
+            case NumberBox stepper:
+                SetStepperLabel(stepper, parentNode, childHandles, childElements);
                 break;
 
             case RefreshContainer refreshContainer:
@@ -660,6 +665,33 @@ public sealed partial class TepWinUIRenderer
         if (ReferenceEquals(expander.Header, children[0])) return;
         DetachFromParent(children[0]);
         expander.Header = children[0];
+    }
+
+    /// <summary>The label views of a stepper are its header; a title is set with the properties. More texts say more about the first.</summary>
+    private void SetStepperLabel(
+        NumberBox stepper, TepWinUIWidgetNode node, IReadOnlyList<ulong> childHandles, List<UIElement> children)
+    {
+        if (children.Count == 0)
+        {
+            if (stepper.Header is UIElement) stepper.Header = VisibleLabel(node);
+            return;
+        }
+        var header = children[0];
+        if (children.Count > 1)
+        {
+            // The tag tells it from a label view that is a panel itself.
+            var several = stepper.Header is StackPanel { Tag: NumberBox } own ? own : new StackPanel { Spacing = 2, Tag = stepper };
+            several.Orientation = childHandles.All(c => _store.Nodes.TryGetValue(c, out var child) && child.Kind == "text")
+                ? Orientation.Vertical : Orientation.Horizontal;
+            header = several;
+        }
+        if (!ReferenceEquals(stepper.Header, header))
+        {
+            stepper.Header = null; // a view of it may go into the panel, or come out of it
+            DetachFromParent(header);
+        }
+        if (children.Count > 1) SyncPanelChildren((StackPanel)header, children);
+        stepper.Header = header;
     }
 
     private static HorizontalAlignment ToHorizontal(string? a) => a switch
@@ -1110,6 +1142,7 @@ public sealed partial class TepWinUIRenderer
         }
         ReleaseRatios();
         var started = _clock.Elapsed;
+        var paused = GC.GetTotalPauseDuration();
         var known = _sentSizes.Keys.ToHashSet();
         var resizedWindow = false;
         if (_pendingWindowSize is { } windowSize && windowSize != _sentWindowSize)
@@ -1123,10 +1156,12 @@ public sealed partial class TepWinUIRenderer
         // A drag that ends where it began says nothing about how long the app takes.
         if (isNews)
         {
-            var cost = _clock.Elapsed - started;
+            // A collection that fell into this step says nothing about the next one.
+            var cost = _clock.Elapsed - started - (GC.GetTotalPauseDuration() - paused);
             var broughtViews = SendSizesOfNewViews(null, started);
             var newPage = _sentSizes.Keys.Count(view => !known.Contains(view)) * 2 > _sentSizes.Count;
-            _pacer.Sent(cost, resizedWindow, broughtViews, newPage);
+            var now = _clock.Elapsed;
+            _pacer.Sent(cost, resizedWindow, broughtViews, newPage, now, took: now - started - (GC.GetTotalPauseDuration() - paused));
         }
         ShowSized();
     }
@@ -1712,7 +1747,7 @@ public sealed partial class TepWinUIRenderer
                 if (node.GestureKind == "keyPress")
                 {
                     var keyHost = new Grid();
-                    void Hear(KeyRoutedEventArgs e, bool isFirst)
+                    void Hear(KeyRoutedEventArgs e, bool isFirst, bool isUp = false)
                     {
                         // The views around a text input hear its keys before it does, as on a Mac. Copying, pasting
                         // and Escape are the text input's first.
@@ -1723,13 +1758,16 @@ public sealed partial class TepWinUIRenderer
                         if (wireKey is not null)
                         {
                             // What the key does may need all that was typed before it.
-                            if (isTyped && e.OriginalSource is Control input && _reportsNow.TryGetValue(input, out var report)) report();
-                            _events.SendKeyPress(handle, wireKey, CurrentKeyModifierMask(), e.KeyStatus.WasKeyDown, isTyped);
+                            if (!isUp && isTyped && e.OriginalSource is Control input && _reportsNow.TryGetValue(input, out var report)) report();
+                            _events.SendKeyPress(handle, wireKey, CurrentKeyModifierMask(),
+                                isUp ? TepKeyPhase.Up : e.KeyStatus.WasKeyDown ? TepKeyPhase.Repeat : TepKeyPhase.Down, isTyped);
                             e.Handled = _store.KeyWasHandled;
                         }
                     }
                     keyHost.PreviewKeyDown += (_, e) => Hear(e, isFirst: true);
                     keyHost.KeyDown += (_, e) => Hear(e, isFirst: false);
+                    keyHost.PreviewKeyUp += (_, e) => Hear(e, isFirst: true, isUp: true);
+                    keyHost.KeyUp += (_, e) => Hear(e, isFirst: false, isUp: true);
                     return keyHost;
                 }
                 return new TepFrameBox();
@@ -1762,6 +1800,17 @@ public sealed partial class TepWinUIRenderer
             Child = new TextBlock { Text = message, FontSize = 11, Opacity = 0.8 },
         });
         return panel;
+    }
+
+    /// <summary>The font of a title that a control shows itself, as a <c>Text</c> in its label would have it.</summary>
+    private static void SyncTitleFont(FrameworkElement titled, TepWinUIWidgetNode node, DependencyProperty size, DependencyProperty weight,
+        DependencyProperty family, DependencyProperty style, DependencyProperty isScaled)
+    {
+        SetOptional(titled, size, node.FontSize);
+        SetOptional(titled, weight, node.FluentFontWeight is string name ? ParseFontWeight(name) : null);
+        SetOptional(titled, family, node.FluentFontFamily is string its ? new FontFamily(its) : null);
+        SetOptional(titled, style, node.IsItalic ? FontStyle.Italic : null);
+        SetOptional(titled, isScaled, node.IsFontSizeFixed ? false : null);
     }
 
     private void ApplyProperties(TepWinUIWidgetNode node, UIElement element)
@@ -1844,7 +1893,8 @@ public sealed partial class TepWinUIRenderer
                         glassBorder.CornerRadius = new CornerRadius(16);
                     }
                 }
-                var transformed = node.RotationDegrees is not null || node.ScaleX is not null || node.ScaleY is not null || node.OffsetX is not null || node.OffsetY is not null;
+                var transformed = node.RotationDegrees is not null || node.ScaleX is not null || node.ScaleY is not null || node.OffsetX is not null || node.OffsetY is not null
+                    || node.ShiftX is not null || node.ShiftY is not null;
                 SetOptional(whole, UIElement.RenderTransformOriginProperty, transformed ? new Point(node.AnchorX ?? 0.5, node.AnchorY ?? 0.5) : null);
                 SetOptional(whole, UIElement.RenderTransformProperty, !transformed ? null : new CompositeTransform
                 {
@@ -1854,6 +1904,7 @@ public sealed partial class TepWinUIRenderer
                     TranslateX = node.OffsetX ?? 0,
                     TranslateY = node.OffsetY ?? 0,
                 });
+                SyncShift(whole, node);
                 SetOptional(fe, ToolTipService.ToolTipProperty, NonEmpty(node.TooltipText) ?? TepToolbarRow.CompactTip(fe));
                 SetOptional(fe, AutomationProperties.NameProperty, NonEmpty(node.AutomationName));
                 SetOptional(fe, AutomationProperties.HelpTextProperty, NonEmpty(node.AccessibilityHint));
@@ -1880,7 +1931,11 @@ public sealed partial class TepWinUIRenderer
                 SyncEnabled(control, node);
                 // These only hold others, and take no focus of their own.
                 if (control is NavigationView or ScrollViewer) SyncFocusable(control, node);
-                else SyncFocus(control, node.IsFocused);
+                else
+                {
+                    FollowControlFocus(control, node);
+                    SyncFocus(control, node.IsFocused);
+                }
             }
             else
             {
@@ -1891,6 +1946,11 @@ public sealed partial class TepWinUIRenderer
             {
                 ApplyContentUnavailable(node, unavailableHost);
             }
+
+            // A label view has fonts of its own. Buttons of a command bar have the size that WinUI gives them.
+            if (element is ButtonBase titled and not ICommandBarElement
+                && (node.SafeChildren.Count == 0 || node.Kind == "menu" && !string.IsNullOrEmpty(node.Title)))
+                SyncTitleFont(titled, node, Control.FontSizeProperty, Control.FontWeightProperty, Control.FontFamilyProperty, Control.FontStyleProperty, Control.IsTextScaleFactorEnabledProperty);
 
             switch (element)
             {
@@ -2007,6 +2067,7 @@ public sealed partial class TepWinUIRenderer
                 case Grid { Children: [TextBlock toggleLabel, ToggleSwitch toggle, ..] } when node.Kind == "toggle":
                     toggleLabel.Text = node.Title ?? string.Empty;
                     toggleLabel.Visibility = VisibleLabel(node) is null ? Visibility.Collapsed : Visibility.Visible;
+                    SyncTitleFont(toggleLabel, node, TextBlock.FontSizeProperty, TextBlock.FontWeightProperty, TextBlock.FontFamilyProperty, TextBlock.FontStyleProperty, TextBlock.IsTextScaleFactorEnabledProperty);
                     Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, node.Title ?? string.Empty);
                     toggle.IsOn = node.IsOn;
                     toggle.IsEnabled = !node.IsDisabled; // the row is a Grid, which has no such state
@@ -2065,7 +2126,8 @@ public sealed partial class TepWinUIRenderer
                     break;
 
                 case NumberBox numBox:
-                    numBox.Header = VisibleLabel(node);
+                    // A label built from views is its header already (SetChildren).
+                    if (node.SafeChildren.Count == 0) numBox.Header = VisibleLabel(node);
                     NameHiddenLabel(numBox, node);
                     numBox.Minimum = node.RangeLower;
                     numBox.Maximum = node.RangeUpper;
@@ -2457,7 +2519,8 @@ public sealed partial class TepWinUIRenderer
         VirtualKey.Escape => "escape",
         VirtualKey.Tab => "tab",
         VirtualKey.Space => "space",
-        VirtualKey.Back or VirtualKey.Delete => "delete",
+        VirtualKey.Back => "delete", // as the key above Return is called on a Mac
+        VirtualKey.Delete => "deleteForward",
         VirtualKey.Up => "upArrow",
         VirtualKey.Down => "downArrow",
         VirtualKey.Left => "leftArrow",
@@ -2471,7 +2534,7 @@ public sealed partial class TepWinUIRenderer
         _ => null,
     };
 
-    private static int CurrentKeyModifierMask()
+    internal static int CurrentKeyModifierMask()
     {
         var mask = 0;
         var down = Windows.UI.Core.CoreVirtualKeyStates.Down;

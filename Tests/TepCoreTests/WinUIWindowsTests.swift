@@ -262,6 +262,37 @@ struct WinUIWindowsTests {
         #expect(host.registry.session(id: opened) != nil)
     }
 
+    private struct SizedApp: App {
+        var body: some Scene {
+            Window("Help", id: "help") { Text("Help") }.defaultSize(width: 300, height: 200)
+            WindowGroup { Text("Main") }.defaultSize(width: 1000, height: 700)
+        }
+    }
+
+    private struct HighApp: App {
+        var body: some Scene {
+            WindowGroup { Text("Main") }.defaultSize(width: 1000, height: 700)
+                .defaultWindowPlacement { _, _ in WindowPlacement(height: 500) }
+        }
+    }
+
+    @Test("The main window starts at its scene's size, not at the host's")
+    func mainSize() {
+        func size(_ app: some App) -> CGSize? {
+            let host = Host(app)
+            defer { host.end() }
+            let display = DisplayProxy(bounds: CGRect(x: 0, y: 0, width: 1920, height: 1080), visibleRect: CGRect(x: 0, y: 0, width: 1920, height: 1040))
+            return host.registry.placed(sessionID: host.main, default: CGSize(width: 640, height: 480), frame: .zero, display: display) { _ in .zero }.size
+        }
+        #expect(size(SizedApp()) == CGSize(width: 1000, height: 700))
+        #expect(size(HighApp()) == CGSize(width: 1000, height: 500))
+        #expect(size(PlainApp()) == nil)
+    }
+
+    private struct PlainApp: App {
+        var body: some Scene { WindowGroup { Text("Main") } }
+    }
+
     private struct ResizeApp: App {
         static let log = Log()
         @MainActor final class Log { var lines: [Bool] = [] }

@@ -614,11 +614,19 @@ extension GTK4LiveBackendTests {
             @TepCore.ObservedObject var size: Size
             var body: some View { Color.green.frame(width: size.isLarge ? 80 : 20, height: size.isLarge ? 40 : 10) }
         }
+        struct Words: View {
+            @TepCore.ObservedObject var size: Size
+            var body: some View { Text(size.isLarge ? "a longer text" : "text").padding(6) }
+        }
         let backend = GTK4AdwaitaBackend()
         guard backend.isLiveDisplayActive else { return }
         let size = Size()
         let reconciler = Reconciler(backend: backend)
-        reconciler.mount(ZStack { Placed(size: size).position(x: 60, y: 100) }.frame(width: 300, height: 160))
+        reconciler.mount(ZStack {
+            Placed(size: size).position(x: 60, y: 100)
+            Words(size: size).position(x: 200, y: 50)
+            Color.blue.frame(width: 30, height: 10).position(x: 60, y: 20).environment(\.layoutDirection, .rightToLeft)
+        }.frame(width: 300, height: 160))
         await backend.withLiveTestWindow(width: 300, height: 160) {
             @MainActor func place() async -> CGRect {
                 for _ in 0..<12 {
@@ -626,11 +634,18 @@ extension GTK4LiveBackendTests {
                     reconciler.flushIfNeeded()
                     try? await Task.sleep(for: .milliseconds(17))
                 }
-                return backend.liveWidgets.first { $0.value.kind == .color }.map { backend.livePlace(of: $0.key) } ?? .null
+                return backend.liveWidgets.filter { $0.value.kind == .color }.map { backend.livePlace(of: $0.key) }.first { $0.width != 30 } ?? .null
             }
-            let small = await place()
+            @MainActor func words() -> CGRect { backend.liveWidgets.first { $0.value.kind == .text }.map { backend.livePlace(of: $0.key) } ?? .null }
+            let small = await place(), short = words()
             size.isLarge = true
-            let large = await place()
+            let large = await place(), long = words()
+            // From the leading edge, which is on the right there.
+            let mirrored = backend.liveWidgets.filter { $0.value.kind == .color }.map { backend.livePlace(of: $0.key) }.first { $0.width == 30 }
+            #expect(mirrored == CGRect(x: 225, y: 15, width: 30, height: 10), "\(mirrored as Any)")
+            // Its size is only known to GTK.
+            #expect(long.width > short.width + 20, "\(short), \(long)")
+            for place in [short, long] { #expect(abs(place.midX - 200) <= 1 && abs(place.midY - 50) <= 1, "\(place)") }
             #expect(small == CGRect(x: 50, y: 95, width: 20, height: 10) && large == CGRect(x: 20, y: 80, width: 80, height: 40), "\(small), \(large)")
         }
     }

@@ -1,6 +1,6 @@
 {
- "date": "2026-12-25",
- "commit": "29c9c5c",
+ "date": "2026-12-28",
+ "commit": "a9a1097",
  "apps": [
   {
    "name": "ComposingCustomLayouts (Apple)",
@@ -204,7 +204,7 @@
      1
     ],
     [
-     "cannot convert value of type 'KeyPath<Root, Value>' to expected argument type 'Value.Type'",
+     "generic parameter 'Value' could not be inferred",
      1
     ]
    ]
@@ -265,8 +265,8 @@
    "errors": 3,
    "absent": [
     "UserNotifications",
-    "FirebaseCore",
-    "FirebaseMessaging"
+    "FirebaseMessaging",
+    "FirebaseCore"
    ],
    "messages": [
     [
@@ -407,7 +407,7 @@
    "files": 630,
    "tried": 513,
    "clean": 299,
-   "errors": 1267,
+   "errors": 1265,
    "absent": [
     "LanguageServerProtocol",
     "CodeEditSourceEditor",
@@ -425,8 +425,8 @@
     "UserNotifications",
     "LogStream",
     "Security",
-    "DequeModule",
     "OrderedCollections",
+    "DequeModule",
     "GRDB",
     "ExtensionKit",
     "JSONRPC",
@@ -519,8 +519,8 @@
     "CoreML",
     "Accelerate",
     "CoreImage",
-    "MetalPerformanceShaders",
     "MetalPerformanceShadersGraph",
+    "MetalPerformanceShaders",
     "Metal",
     "AVFoundation",
     "MessageUI"
@@ -547,7 +547,7 @@
    "files": 20,
    "tried": 15,
    "clean": 9,
-   "errors": 21,
+   "errors": 19,
    "absent": [
     "AppTrackingTransparency",
     "GoogleMobileAds",
@@ -717,7 +717,7 @@
    "files": 77,
    "tried": 37,
    "clean": 1,
-   "errors": 1680,
+   "errors": 1679,
    "absent": [
     "LegadoCore",
     "AVFoundation",
@@ -726,16 +726,16 @@
     "CryptoKit",
     "MediaPlayer",
     "Photos",
-    "ReadiumNavigator",
-    "ReadiumShared",
     "ReadiumStreamer",
+    "ReadiumShared",
+    "ReadiumNavigator",
     "JavaScriptCore",
     "SherpaOnnxC",
     "FoundationModels",
     "CoreText",
     "GameController",
-    "CoreImage.CIFilterBuiltins",
     "MetalKit",
+    "CoreImage.CIFilterBuiltins",
     "Network",
     "AVFAudio",
     "Vision",
@@ -817,15 +817,15 @@
    "files": 427,
    "tried": 384,
    "clean": 230,
-   "errors": 622,
+   "errors": 618,
    "absent": [
     "AppIntents",
     "Vision",
     "WebKit",
     "AVFoundation",
     "FoundationModels",
-    "Translation",
     "ImageIO",
+    "Translation",
     "WidgetKit",
     "EventKit",
     "ActivityKit",
@@ -835,8 +835,8 @@
     "UserNotifications",
     "Speech",
     "BackgroundTasks",
-    "CryptoKit",
     "Security",
+    "CryptoKit",
     "WatchConnectivity",
     "PDFKit",
     "QuickLook",
@@ -914,8 +914,8 @@
     "AuthenticationServices",
     "Security",
     "Nuke",
-    "NotificationCenter",
     "BackgroundTasks",
+    "NotificationCenter",
     "CloudKit",
     "UserNotifications",
     "Sentry",

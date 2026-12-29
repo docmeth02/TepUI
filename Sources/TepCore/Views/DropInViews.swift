@@ -294,6 +294,8 @@ public struct Stepper<LabelView: View>: _BuiltinView {
                 parent: node
             )
             reconciler.attachChildren([childNode], to: node)
+        } else if customLabel != nil, !node.children.isEmpty {
+            reconciler.attachChildren([], to: node) // a label that was shown until now
         }
     }
 }
@@ -1850,23 +1852,19 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
             state = _ViewThatFitsState()
             node.stateBackings[_ViewThatFitsState.slot] = state
         }
+        // What doesn't depend on the size offered.
+        let ownWidth: Double? = axes.contains(.horizontal)
+            ? [modifiers.widthInFrame, modifiers.maxWidthInFrame].compactMap { $0 }.first(where: \.isFinite) : .infinity
+        let ownHeight: Double? = axes.contains(.vertical)
+            ? [modifiers.heightInFrame, modifiers.maxHeightInFrame].compactMap { $0 }.first(where: \.isFinite) : .infinity
         // A side that isn't compared isn't read either: this would be evaluated whenever it changes.
-        let availW: Double = {
-            guard axes.contains(.horizontal) else { return .infinity }
-            if let w = modifiers.widthInFrame, w.isFinite { return w }
-            if let mw = modifiers.maxWidthInFrame, mw.isFinite { return mw }
-            return modifiers.widthInPadding(state.proposedWidth ?? Double(environment.viewportWidth))
-        }()
-        let availH: Double = {
-            guard axes.contains(.vertical) else { return .infinity }
-            if let h = modifiers.heightInFrame, h.isFinite { return h }
-            if let mh = modifiers.maxHeightInFrame, mh.isFinite { return mh }
-            return modifiers.heightInPadding(state.proposedHeight ?? Double(environment.viewportHeight))
-        }()
+        let availW = ownWidth ?? modifiers.widthInPadding(state.proposedWidth ?? Double(environment.viewportWidth))
+        let availH = ownHeight ?? modifiers.heightInPadding(state.proposedHeight ?? Double(environment.viewportHeight))
+        state.roomHeight = availH
+        state.idealSizes = []
 
         var chosenIndex = candidates.count - 1
-        var isTooTall = false
-        for (idx, candidate) in candidates.enumerated() {
+        for candidate in candidates {
             let probeBackend = MockBackend(autoFlush: true)
             probeBackend.largeImageData = .never
             probeBackend.textScale = environment.dynamicTypeSize.textScale
@@ -1883,14 +1881,13 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
             } else {
                 ideal = .zero
             }
-            let fitsH = !axes.contains(.horizontal) || ideal.width <= availW + 0.5
-            let fitsV = !axes.contains(.vertical) || ideal.height <= availH + 0.5
-            if fitsH && fitsV {
-                chosenIndex = idx
+            state.idealSizes.append(ideal)
+            if let choice = state.choice(of: candidates.count, inWidth: availW, height: availH) {
+                chosenIndex = choice
                 break
             }
-            if fitsH { isTooTall = true }
         }
+        let isTooTall = state.idealSizes.contains { $0.width <= availW + 0.5 && $0.height > availH + 0.5 }
         // A stack can offer more only because a lower view is shown. If the taller one gives way again at once, it is so, and
         // the height that brought it back doesn't count from then on.
         if let shown = state.shown, chosenIndex < shown {
@@ -1900,6 +1897,7 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
         }
         state.shown = chosenIndex
 
+        let candidateCount = candidates.count
         let childID = node.identity.appending(.slot(chosenIndex))
         let childNode = reconciler.reconcile(
             view: candidates[chosenIndex],
@@ -1925,7 +1923,14 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
                     if abs(misleading - (height ?? 0)) < 0.5 { height = state.proposedHeight } else { state.misleadingHeight = nil }
                 }
                 if let previous = state.proposedWidth, abs(previous - width) < 0.5, abs((state.proposedHeight ?? 0) - (height ?? 0)) < 0.5 { return }
+                // The first report of a side takes the place of the viewport, which is read no longer then.
+                let isKnown = state.proposedWidth != nil && (state.proposedHeight == nil) == (height == nil)
                 (state.proposedWidth, state.proposedHeight) = (width, height)
+                // The views are as large as they were, whatever is offered. So in a drag of the window nothing is evaluated
+                // until another one fits.
+                if isKnown, state.shown == state.choice(
+                    of: candidateCount, inWidth: ownWidth ?? modifiers.widthInPadding(width),
+                    height: ownHeight ?? height.map { modifiers.heightInPadding($0) } ?? state.roomHeight) { return }
                 node.markDirty()
             }
         )
@@ -1946,7 +1951,15 @@ final class _ViewThatFitsState {
     /// Nil if it is unlimited, or the host can't tell it from the view's own.
     var proposedHeight: Double?
     var shown: Int?
+    /// The ideal sizes of its views, up to the one that fits, and the height that they were compared with.
+    var idealSizes: [LayoutSize] = []
+    var roomHeight = Double.infinity
     /// When it last went back to an earlier view, and with which height (0 is unlimited).
     var wentBack: (at: ContinuousClock.Instant, height: Double)?
     var misleadingHeight: Double?
+
+    /// The first of `count` views that fits, or the last; nil if that takes a size not measured yet.
+    func choice(of count: Int, inWidth width: Double, height: Double) -> Int? {
+        idealSizes.firstIndex { $0.width <= width + 0.5 && $0.height <= height + 0.5 } ?? (idealSizes.count == count ? count - 1 : nil)
+    }
 }

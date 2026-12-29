@@ -82,6 +82,7 @@ void tepui_winui_set_wakeup_callback(tepui_winui_wakeup_callback_t callback, voi
 /// Installs `TepPlatformWindowManager` multi-window hooks so `openWindow(id:)`,
 /// `openSettings()`, and `dismissWindow(id:)` queue auxiliary WinUI 3 session commands.
 void tepui_winui_enable_multi_window(void);
+void tepui_winui_enable_sharing(void);
 
 /// Pops the next queued auxiliary window command (`open` / `dismiss`) as UTF-8 JSON, or NULL.
 /// Caller must free non-NULL return values with `tepui_winui_string_free`.

@@ -1301,8 +1301,22 @@ public struct TepThemeDemoView: View {
             RoundedRectangle(cornerRadius: 8).fill(.thinMaterial).frame(width: 160, height: 24)
             Rectangle().fill(.separator).frame(width: 160, height: 2)
             Divider()
+            HStack(spacing: 8) {
+                card("Dark").environment(\.colorScheme, .dark)
+                card("Light").environment(\.colorScheme, .light)
+            }
         }
         .padding(16)
+    }
+
+    private func card(_ name: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("\(name) card")
+            Text("\(name) details").foregroundStyle(.secondary)
+            Button("\(name) button") {}
+        }
+        .padding(8)
+        .background(.background)
     }
 }
 
@@ -1868,6 +1882,9 @@ private struct TepKeysDemoView: View {
     @State private var typed = ""
     @State private var secret = ""
     @State private var heard = ""
+    @State private var erased = ""
+    @State private var phases = ""
+    @State private var held = ""
 
     private func hear(_ press: KeyPress, by name: String) -> KeyPress.Result {
         heard += " \(name) \(press.key == .upArrow ? "up" : press.characters)\(press.isFromTextInput ? " typed" : "")"
@@ -1890,6 +1907,20 @@ private struct TepKeysDemoView: View {
             }
             .onKeyPress(keys: ["a", "x", .upArrow]) { hear($0, by: "inner") }
             .onKeyPress(keys: ["a", "x", .upArrow]) { hear($0, by: "outer") }
+            Button("Erases") {}
+                .onKeyPress(keys: [.delete, .deleteForward]) { erased += $0.key == .delete ? " back" : " forward"; return .ignored }
+                .onDeleteCommand { erased += " deletes" }
+            Text(verbatim: "Erased:\(erased)")
+            Button("Phases") { phases += " pressed" }
+                .onKeyPress(keys: ["h", .space], phases: .all) { press in
+                    phases += press.phase == .down ? " down" : press.phase == .repeat ? " repeat" : " up"
+                    return .handled
+                }
+                .onKeyPress(keys: ["h"], phases: .up) { _ in phases += " outer"; return .ignored }
+            Text(verbatim: "Phases:\(phases)")
+            Text("Plain").modifierKeyAlternate(.shift) { Text("With Shift") }
+                .onModifierKeysChanged(initial: false) { held += " \($1.rawValue)" }
+            Text(verbatim: "Held:\(held)")
             Text(verbatim: "Fields: \(typed), \(secret.count) secret")
             Text(verbatim: "Heard:\(heard)")
         }
@@ -2213,6 +2244,12 @@ public struct TepStylesDemoView: View {
                     .pickerStyle(.segmented)
                     Text(isTable ? "Table \(mixed)" : "Lines \(mixed)")
                 }
+                Picker("Way", selection: $flavor) {
+                    Text("Learning by heart").tag(0)
+                    Text("Practice").tag(1)
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 130)
                 HStack(spacing: 12) {
                     TextField("Plain field", text: $plain)
                         .textFieldStyle(.plain)
@@ -2649,6 +2686,9 @@ public struct TepControlsDemoView: View {
     @State private var notes: String = "Editable notes"
     @State private var expanded: Bool = false
     @State private var files = 0
+    @State private var copies = 1
+    @State private var hidesCopies = false
+    @State private var hasPages = true
 
     public init() {}
 
@@ -2727,6 +2767,18 @@ public struct TepControlsDemoView: View {
                 }
                 DisclosureGroup { Text("Named detail") } label: { Text("Shown name") }
                     .accessibilityLabel("Own name")
+                Stepper(value: $copies, in: 1...9) {
+                    Label("Copies: \(copies)", systemImage: "star")
+                }
+                .labelsVisibility(hidesCopies ? .hidden : .automatic)
+                Stepper(value: $copies, in: 1...8) {
+                    if hasPages {
+                        Text("Pages: \(copies)")
+                        Text("On both sides")
+                    }
+                }
+                Button("Hide copies") { hidesCopies.toggle() }
+                Button("Drop pages") { hasPages.toggle() }
             }
             .padding(16)
         }
@@ -3747,7 +3799,7 @@ struct TepFirstWindowDemoApp: App {
                 number = model.made
             }
             .onDisappear { model.pages -= 1 }
-            .onOpenURL { _ in model.link = "page \(number)" }
+            .onOpenURL { model.link = "page \(number)\($0.isFileURL ? " with \($0.lastPathComponent)" : "")" }
         }
     }
 
@@ -3803,7 +3855,8 @@ public func tepui_demo_create_winui_dialogs_session() -> UInt64 {
     } ?? 0
 }
 
-/// Views that follow the size of their window, quickly or slowly (`resize.quick`, `resize.slow`), and
+/// Views that follow the size of their window, quickly, now and then or slowly (`resize.quick`,
+/// `resize.share`, `resize.slow`), and
 /// one with another layout at its own width than at the window's (`resize.first`), and one that
 /// makes way for another in a narrower window (`resize.switch`). Rows with a reader each come as the
 /// window gets higher (`resize.rows`).
@@ -3811,22 +3864,25 @@ public struct TepResizeDemoView: View {
     @Environment(\.viewportSize) private var window
     @State private var narrowBelow: CGFloat = 0
     @State private var hasRows = false
-    @State private var isSlow = false
+    /// What the reader takes for a size, in seconds.
+    @State private var pause = 0.0
     @State private var isOpen = false
     @State private var evaluations = Evaluations()
 
     @MainActor
     private final class Evaluations {
         var count = 0
-        func add(slowly: Bool) -> Int {
-            if slowly { Thread.sleep(forTimeInterval: 0.08) }
+        func add(pause: Double) -> Int {
+            // Counts the time out: a sleep can take half as long again.
+            let end = ContinuousClock.now + .seconds(pause)
+            while ContinuousClock.now < end {}
             count += 1
             return count
         }
     }
 
-    private func pause(_ isSlow: Bool) -> String {
-        if isSlow { Thread.sleep(forTimeInterval: 0.05) }
+    private func slowText() -> String {
+        if pause > 0 { Thread.sleep(forTimeInterval: 0.05) }
         return ""
     }
 
@@ -3835,7 +3891,11 @@ public struct TepResizeDemoView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(verbatim: "Window \(Int(window.width))")
-            Button("Slow") { isSlow = true }
+            HStack {
+                // A size has the reader evaluated twice.
+                Button("Steady") { pause = 0.02 }
+                Button("Slow") { pause = 0.15 }
+            }
             Button("Open") { isOpen = true }
             Button("Split") { narrowBelow = window.width }
             Button("Rows") { hasRows = true }
@@ -3843,7 +3903,7 @@ public struct TepResizeDemoView: View {
                 if window.width < narrowBelow {
                     GeometryReader { geometry in
                         HStack(spacing: 0) {
-                            Text(verbatim: "Below \(Int(geometry.size.width))\(pause(isSlow))")
+                            Text(verbatim: "Below \(Int(geometry.size.width))\(slowText())")
                             // Its size follows from the outer one's, so it has a second one.
                             HStack { GeometryReader { inner in Text(verbatim: "Part \(Int(inner.size.width))") } }
                                 .frame(width: geometry.size.width / 3)
@@ -3870,7 +3930,7 @@ public struct TepResizeDemoView: View {
                 .frame(width: 200, height: 50)
             }
             GeometryReader { geometry in
-                Text(verbatim: "Reader \(Int(geometry.size.width)) count \(evaluations.add(slowly: isSlow))")
+                Text(verbatim: "Reader \(Int(geometry.size.width)) count \(evaluations.add(pause: pause))")
             }
             if hasRows {
                 ScrollView {
@@ -4568,7 +4628,31 @@ public struct TepScenePhaseDemoView: View {
 }
 
 public struct TepFixedSizeDemoView: View {
+    @State private var isLarge = true
+    @State private var isOn = false
+
     public init() {}
+
+    /// controls.title-font: titles that a control has itself, and texts to compare them with.
+    private var titles: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Button("Large title") { isLarge.toggle() }.font(isLarge ? .title : nil)
+                Button {} label: { Text("Large text").font(.title) }
+                Button("Plain title") {}
+            }
+            HStack {
+                Button("Small button") {}
+                Button("Small prominent") {}.buttonStyle(.borderedProminent)
+                Menu("Small menu") { Button("One") {} }
+                Toggle("Small box", isOn: $isOn).toggleStyle(.checkbox)
+                Toggle("Small toggle", isOn: $isOn).toggleStyle(.button)
+                Toggle("Small switch", isOn: $isOn)
+                Text("Small text")
+            }
+            .font(.caption.bold().italic())
+        }
+    }
 
     private var buttons: some View {
         HStack(spacing: 6) {
@@ -4590,6 +4674,7 @@ public struct TepFixedSizeDemoView: View {
                 Group { buttons }.accessibilityIdentifier("row buttons")
             }
             .frame(width: 280)
+            titles
         }
         .padding()
     }
@@ -4680,7 +4765,7 @@ public struct TepWindowTabsDemoView: View {
 }
 
 #if !os(macOS)
-/// Keeps the screen on while a switch is on, and asks before the app quits.
+/// Keeps the screen on while a switch is on, shares words and a link, and asks before the app quits.
 public struct TepAppServicesDemoView: View {
     private final class Delegate: NSObject, NSApplicationDelegate {
         var asks: () -> Void = {}
@@ -4700,6 +4785,7 @@ public struct TepAppServicesDemoView: View {
             Text("Screen \(keepsOn ? "stays on" : "may turn off")")
             Button(keepsOn ? "Release" : "Keep On") { keepsOn.toggle() }
             Text("Asked to quit \(asked) times")
+            ShareLink("Share", items: ["Words to share", "https://example.com/page"])
         }
         .padding()
         .onChange(of: keepsOn) { UIApplication.shared.isIdleTimerDisabled = keepsOn }
@@ -5129,6 +5215,18 @@ private struct TepPlacedCounter: View {
     }
 }
 
+/// Wider and higher with each press, by itself.
+private struct TepShiftedGrower: View {
+    @State private var step = 0
+
+    var body: some View {
+        Button("S\(step)") { step += 1 }
+            .frame(width: 50 + 30 * CGFloat(step), height: 34 + 10 * CGFloat(step))
+            .accessibilityIdentifier("shifted grower")
+            .padding(6)
+    }
+}
+
 public struct TepPositionsDemoView: View {
     @State private var top = 0.0
     @State private var isLower = false
@@ -5200,6 +5298,15 @@ public struct TepPositionsDemoView: View {
             .frame(width: 320, height: 60)
             .background(Color.gray.opacity(0.3).accessibilityIdentifier("space"))
             Button("Lower") { isLower = true }
+            // geometry.position.shift: a view moved by its own size, as it would come in from that edge.
+            HStack(alignment: .top, spacing: 0) {
+                Color.clear.frame(width: 150, height: 1)
+                ZStack(alignment: .topLeading) {
+                    Color.gray.opacity(0.3).accessibilityIdentifier("shift space")
+                    MoveTransition(edge: .leading).apply(content: TepShiftedGrower(), phase: .willAppear)
+                }
+                .frame(width: 150, height: 60)
+            }
         }
         .padding(20)
     }
@@ -5637,6 +5744,9 @@ public struct TepLostFocusDemoView: View {
     @State private var isOver = false
     @FocusState private var isFirstFocused: Bool
     @FocusState private var isHeldFocused: Bool
+    @State private var count = 1
+    @State private var size = "S"
+    @FocusState private var part: String?
 
     public init() {}
 
@@ -5667,6 +5777,9 @@ public struct TepLostFocusDemoView: View {
                 isFirstFocused = true
             }
             .disabled(isOver)
+            Text(verbatim: "Focus in \(part ?? "none")")
+            Stepper("Count", value: $count).focused($part, equals: "count").disabled(isLocked)
+            Picker("Size", selection: $size) { ForEach(["S", "M"], id: \.self) { Text($0) } }.focused($part, equals: "size").disabled(isLocked)
         }
         .padding()
     }
@@ -5911,6 +6024,7 @@ public struct TepModifierChangesDemoView: View {
                 Button("Tab three") {}.keyboardShortcut("3")
                 Button("Default") {}.keyboardShortcut(.defaultAction)
                 Button("Back out") {}.keyboardShortcut(.cancelAction)
+                Button("Erase") {}.keyboardShortcut(.delete, modifiers: [])
             }
             TextEditor(text: $text).frame(height: 70)
             Text("Lines: \(text.split(separator: "\n", omittingEmptySubsequences: false).count)")

@@ -211,6 +211,9 @@ public final class MockBackend: DesktopBackend {
         return true
     }
 
+    public private(set) var pageTitle: String?
+    public func setPageTitle(_ title: String?) { pageTitle = title }
+
     public func scheduleFlush(_ callback: @escaping @MainActor () -> Void) {
         if autoFlush {
             callback()

@@ -883,6 +883,12 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
             self.widget = nil
             self.children = nil
             self.text = scheme?.rawValue
+        case .pageTitle(let title):
+            self.op = "pageTitle"
+            self.handle = nil
+            self.widget = nil
+            self.children = nil
+            self.text = title
         case .setFullscreen(let enabled), .keepScreenOn(let enabled):
             self.op = if case .keepScreenOn = mutation { "keepScreenOn" } else { "setFullscreen" }
             self.handle = nil

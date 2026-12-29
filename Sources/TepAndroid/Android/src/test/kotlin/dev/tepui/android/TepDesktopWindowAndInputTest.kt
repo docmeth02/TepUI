@@ -71,6 +71,25 @@ class TepDesktopWindowAndInputTest {
     }
 
     @Test
+    fun aWindowIsNamedByItsPage() {
+        val store = TepStore()
+        fun tell(title: String) = store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [{ "op": "pageTitle", "text": $title }] }""")
+        tell("\"Notes\"")
+        assertEquals("Notes", store.pageTitle)
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        fun name(): String? =
+            org.robolectric.util.ReflectionHelpers.getField<android.app.ActivityManager.TaskDescription?>(activity, "mTaskDescription")?.label
+        TepCaptionAppearance.name(activity, 0, store.pageTitle)
+        assertEquals("Notes", name())
+        // The caption's colors don't take the name away.
+        TepCaptionAppearance.apply(activity, 0, isDark = true, name = store.pageTitle)
+        assertEquals("Notes", name())
+        tell("null")
+        TepCaptionAppearance.name(activity, 0, store.pageTitle)
+        assertEquals(null, name())
+    }
+
+    @Test
     fun aWindowHasItsSceneAndValueAsAddress() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         fun intent(value: String?, isNew: Boolean = false) =

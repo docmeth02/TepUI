@@ -3,7 +3,8 @@ namespace TepWinUI.Core;
 /// <summary>
 /// Decides when the app hears of new sizes while its window is being resized. An app that takes
 /// them quickly gets them all along a drag. One that takes long would hold the window up at
-/// every step, so it gets them when the drag rests; until then XAML stretches what is there.
+/// every step, so it gets them now and then (<see cref="Share"/>), or only when the drag rests if it
+/// takes very long; until then XAML stretches what is there.
 /// </summary>
 public sealed class ResizePacer
 {
@@ -15,6 +16,18 @@ public sealed class ResizePacer
 
     /// <summary>The longest an app can take and still get sizes during a drag.</summary>
     public static readonly TimeSpan Quick = TimeSpan.FromMilliseconds(30);
+
+    /// <summary>
+    /// The share of a drag's time that sizes may take when the app is too slow to get them all: with
+    /// 45 ms for each it hears of about four a second. A hand that moves on never lets the drag rest.
+    /// </summary>
+    public const double Share = 0.2;
+
+    /// <summary>
+    /// The longest a size can take, with its layout, and still be sent before the drag rests. The hand feels
+    /// longer ones as a stutter.
+    /// </summary>
+    public static readonly TimeSpan LongestStep = TimeSpan.FromMilliseconds(70);
 
     /// <summary>
     /// What the first sizes of new views may cost at once. A new layout sends them two or three
@@ -37,6 +50,9 @@ public sealed class ResizePacer
     private TimeSpan? _resizedAt;
     private TimeSpan _step;
     private TimeSpan _cost;
+    private bool _wasSlow, _wasQuick;
+    private TimeSpan _took;
+    private TimeSpan _nextTurn;
     private bool _broughtViews;
     private TimeSpan _firstCost;
     private TimeSpan _firstAt;
@@ -63,11 +79,26 @@ public sealed class ResizePacer
     /// <param name="broughtViews">Whether other views came of it, as when a layout changes at some width. That
     /// says little about the next step, unless each one does it.</param>
     /// <param name="newPage">Whether most views are new: what was measured before was another page's.</param>
-    public void Sent(TimeSpan cost, bool resizedWindow = true, bool broughtViews = false, bool newPage = false)
+    /// <param name="now">When it was done. The next size of a drag that goes on may follow after a while that this
+    /// step, whatever it brought, takes its <see cref="Share"/> of.</param>
+    /// <param name="took">The cost and the layout of what came of it: the window stood still for that long.</param>
+    public void Sent(TimeSpan cost, bool resizedWindow = true, bool broughtViews = false, bool newPage = false,
+        TimeSpan now = default, TimeSpan? took = null)
     {
+        if (newPage) (_took, _wasQuick) = (TimeSpan.Zero, false);
         if (newPage && !resizedWindow) _cost = cost * ShareOfANewPage;
-        else if (!broughtViews || resizedWindow && _broughtViews) _cost = resizedWindow || cost > _cost ? cost : _cost;
-        if (resizedWindow) _broughtViews = broughtViews;
+        else if (!broughtViews || resizedWindow && _broughtViews)
+        {
+            // The first step of a drag takes longer than those after it, so one that is a little slow doesn't decide.
+            // Nor does a slow one after a quick one, or the page would stand still for the rest of the drag. The next does.
+            var getsAnother = resizedWindow && !_wasSlow && cost > Quick && cost <= (_wasQuick ? LongestStep : Quick) * 2;
+            if (resizedWindow) (_wasSlow, _wasQuick) = (cost > Quick, cost <= Quick);
+            _cost = getsAnother ? Quick : resizedWindow || cost > _cost ? cost : _cost;
+            if (resizedWindow) _took = took ?? cost;
+        }
+        if (!resizedWindow) return;
+        _broughtViews = broughtViews;
+        _nextTurn = now + (took ?? cost) * (1 / Share - 1);
     }
 
     /// <summary>
@@ -107,11 +138,13 @@ public sealed class ResizePacer
         var rest = _step * StepsInARest;
         rest = rest < Rest ? Rest : rest > LongestRest ? LongestRest : rest;
         var left = resizedAt + rest - now;
+        if (_cost <= LongestStep && _took <= LongestStep && _nextTurn - now < left) left = _nextTurn - now;
         return left > TimeSpan.Zero ? left : TimeSpan.Zero;
     }
 
     /// <summary>
-    /// Whether sizes have waited too long for their turn. Those that wait for the drag to rest never have.
+    /// Whether sizes have waited too long for their turn. Those that wait for the drag to rest, or for their
+    /// share of its time, haven't.
     /// </summary>
     /// <param name="queuedAt">When the first of them was queued: newer ones don't put it off.</param>
     public bool IsOverdue(TimeSpan queuedAt, TimeSpan now) => Delay(now) == TimeSpan.Zero && now - queuedAt >= LongestWait;

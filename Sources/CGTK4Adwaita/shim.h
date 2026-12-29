@@ -3760,25 +3760,25 @@ static inline void tepui_overlay_clear_and_set(
     tepui_focus_restore(kept);
 }
 
-/// None of the children decides the size, or only the last one.
+/// The children from `first_measured` on decide the size, and all of them can be moved (see `tepui_widget_set_shift`).
 static inline void tepui_overlay_set_children_unmeasured(
     GtkWidget *overlay,
     GtkWidget *const *children,
     const int *halign_codes,
     const int *valign_codes,
     int count,
-    gboolean last_decides
+    int first_measured
 ) {
     if (!overlay) return;
     GtkWidget *main_child = gtk_overlay_get_child(GTK_OVERLAY(overlay));
     if (!main_child || g_object_get_data(G_OBJECT(main_child), "tepui-overlay-anchor") == NULL) {
         gtk_overlay_set_child(GTK_OVERLAY(overlay), NULL);
         GtkWidget *anchor = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-        if (!last_decides) gtk_widget_set_hexpand(anchor, TRUE);
+        if (first_measured >= count) gtk_widget_set_hexpand(anchor, TRUE);
         g_object_set_data(G_OBJECT(anchor), "tepui-overlay-anchor", GINT_TO_POINTER(1));
         gtk_overlay_set_child(GTK_OVERLAY(overlay), anchor);
     }
-    tepui_overlay_sync(overlay, children, 0, children ? count : 0, halign_codes, valign_codes, last_decides ? count - 1 : count, count);
+    tepui_overlay_sync(overlay, children, 0, children ? count : 0, halign_codes, valign_codes, first_measured, count);
 }
 
 static inline int tepui_overlay_child_count(GtkWidget *overlay) {
@@ -10726,8 +10726,55 @@ static inline GtkWidget *tepui_stack_box_new(GtkOrientation orientation, int spa
     return box;
 }
 
+/// How far a view in an overlay is moved: by a distance, and by a share of its own size.
+typedef struct { double x, y, share_x, share_y; } TepuiShift;
+
+static inline double tepui_shift_start(GtkAlign align, int room, int length) {
+    return align == GTK_ALIGN_END ? room - length : align == GTK_ALIGN_CENTER ? (room - length) / 2.0 : 0;
+}
+
+/// Places a moved view with the size that it has in this same layout.
+static inline gboolean tepui_overlay_place_shifted(GtkOverlay *overlay, GtkWidget *child, GdkRectangle *place, gpointer data) {
+    (void)data;
+    TepuiShift *shift = (TepuiShift *)g_object_get_data(G_OBJECT(child), "tepui-shift");
+    if (!shift) return FALSE;
+    int width = gtk_widget_get_width(GTK_WIDGET(overlay)), height = gtk_widget_get_height(GTK_WIDGET(overlay)), least, wish;
+    GtkAlign across = gtk_widget_get_halign(child), down = gtk_widget_get_valign(child);
+    gtk_widget_measure(child, GTK_ORIENTATION_HORIZONTAL, -1, &least, &wish, NULL, NULL);
+    place->width = MAX(least, across == GTK_ALIGN_FILL ? width : MIN(wish, width));
+    gtk_widget_measure(child, GTK_ORIENTATION_VERTICAL, place->width, &least, &wish, NULL, NULL);
+    place->height = MAX(least, down == GTK_ALIGN_FILL ? height : MIN(wish, height));
+    place->x = (int)round(tepui_shift_start(across, width, place->width) + shift->x + shift->share_x * place->width);
+    if (gtk_widget_get_direction(GTK_WIDGET(overlay)) == GTK_TEXT_DIR_RTL) place->x = width - place->x - place->width;
+    place->y = (int)round(tepui_shift_start(down, height, place->height) + shift->y + shift->share_y * place->height);
+    return TRUE;
+}
+
 static inline GtkWidget *tepui_stack_overlay_new(void) {
-    return GTK_WIDGET(g_object_new(tepui_stack_type(GTK_TYPE_OVERLAY, "TepuiStackOverlay"), NULL));
+    GtkWidget *overlay = GTK_WIDGET(g_object_new(tepui_stack_type(GTK_TYPE_OVERLAY, "TepuiStackOverlay"), NULL));
+    g_signal_connect(overlay, "get-child-position", G_CALLBACK(tepui_overlay_place_shifted), NULL);
+    return overlay;
+}
+
+/// Moves a view that is over a stack, or stops to. Returns whether the stack places it.
+static inline gboolean tepui_widget_set_shift(GtkWidget *w, gboolean is_shifted, double x, double y, double share_x, double share_y) {
+    GtkWidget *parent = gtk_widget_get_parent(w);
+    gboolean is_over = parent && GTK_IS_OVERLAY(parent) && gtk_overlay_get_child(GTK_OVERLAY(parent)) != w
+        && g_strcmp0(G_OBJECT_TYPE_NAME(parent), "TepuiStackOverlay") == 0;
+    TepuiShift *old = (TepuiShift *)g_object_get_data(G_OBJECT(w), "tepui-shift");
+    if (!is_shifted || !is_over) {
+        if (old) {
+            g_object_set_data(G_OBJECT(w), "tepui-shift", NULL);
+            if (parent) gtk_widget_queue_allocate(parent);
+        }
+        return FALSE;
+    }
+    if (old && old->x == x && old->y == y && old->share_x == share_x && old->share_y == share_y) return TRUE;
+    TepuiShift *shift = g_new(TepuiShift, 1);
+    *shift = (TepuiShift){ x, y, share_x, share_y };
+    g_object_set_data_full(G_OBJECT(w), "tepui-shift", shift, g_free);
+    gtk_widget_queue_allocate(parent);
+    return TRUE;
 }
 
 static inline void tepui_stack_set_solid(GtkWidget *w, gboolean solid) {
