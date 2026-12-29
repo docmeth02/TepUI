@@ -522,6 +522,15 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     private final class Storage: @unchecked Sendable {
         var values: Values
         init(_ values: Values) { self.values = values }
+
+        /// Without the copy of all values that `values[keyPath:]` makes first: most of the time of an update.
+        func value<T>(_ keyPath: KeyPath<Values, T>) -> T {
+            withUnsafePointer(to: &values) { $0.pointer(to: keyPath)?.pointee ?? $0.pointee[keyPath: keyPath] }
+        }
+
+        func isEqual(to other: Storage) -> Bool {
+            withUnsafePointer(to: &values) { own in withUnsafePointer(to: &other.values) { own.pointee == $0.pointee } }
+        }
     }
 
     private static let empty = Storage(Values())
@@ -537,7 +546,7 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     }
 
     public subscript<T>(dynamicMember keyPath: WritableKeyPath<Values, T>) -> T {
-        get { storage.values[keyPath: keyPath] }
+        get { storage.value(keyPath) }
         set { mutate { $0[keyPath: keyPath] = newValue } }
     }
 
@@ -547,7 +556,7 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     }
 
     public static func == (lhs: WidgetProperties, rhs: WidgetProperties) -> Bool {
-        lhs.storage === rhs.storage || lhs.storage.values == rhs.storage.values
+        lhs.storage === rhs.storage || lhs.storage.isEqual(to: rhs.storage)
     }
 
     public func hash(into hasher: inout Hasher) { hasher.combine(storage.values) }
