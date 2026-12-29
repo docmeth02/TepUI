@@ -430,22 +430,16 @@ public struct Menu<LabelView: View, Content: View>: _ControlView {
             props.systemImage = systemImage
         }
         modifiers.applying(to: &props, environment: environment)
+        let items = _FilledWhenOpened(content, on: node, reconciler, isWanted: reconciler.backend.fillsMenusWhenOpened)
+        if items.isWaiting { props.fillsWhenOpened = true }
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .menu, properties: props)
         )
+        items.listen()
         var contentEnvironment = environment
         contentEnvironment.leaveBar()
-        let childID = node.identity.appending(.slot(0))
-        let childNode = reconciler.reconcile(
-            view: content,
-            existing: node.childrenByIdentity[childID],
-            identity: childID,
-            environment: contentEnvironment,
-            modifiers: ModifierContext(),
-            parent: node
-        )
-        var attached = [childNode]
+        var attached = items.nodes(of: content, at: node.identity.appending(.slot(0)), contentEnvironment)
         if let customLabel {
             let labelID = node.identity.appending(.slot(1))
             let labelNode = reconciler.reconcile(

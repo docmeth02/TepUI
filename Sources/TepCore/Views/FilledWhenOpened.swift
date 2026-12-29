@@ -14,9 +14,9 @@ struct _FilledWhenOpened {
     let isWaiting: Bool
 
     /// Once it was open the content stays, as an action in it can come after it has closed.
-    init(_ content: some View, on node: ViewNode, _ reconciler: Reconciler) {
+    init(_ content: some View, on node: ViewNode, _ reconciler: Reconciler, isWanted: Bool = true) {
         (self.node, self.reconciler) = (node, reconciler)
-        isWaiting = reconciler.backend.fillsWhenOpened && !reconciler.isMeasurementProbe
+        isWaiting = isWanted && reconciler.backend.fillsWhenOpened && !reconciler.isMeasurementProbe
             && !(node.stateBackings[Self.slot] is Opened) && !Self.isEmpty(content)
     }
 

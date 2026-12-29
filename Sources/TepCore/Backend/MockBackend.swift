@@ -157,6 +157,7 @@ public final class MockBackend: DesktopBackend {
     public var boxesFramesOfRatios = false
     public var opensRowsOnTap = false
     public var fillsWhenOpened = false
+    public var fillsMenusWhenOpened = false
     public var showsProgressTitles = true
     public var boxesFramedStacks = false
     public var boxesFramedControls = false

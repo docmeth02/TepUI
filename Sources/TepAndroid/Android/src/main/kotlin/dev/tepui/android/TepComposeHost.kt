@@ -427,7 +427,7 @@ fun TepComposeHost(
         if (keyEvent.type != KeyEventType.KeyDown) return@key false
         val wireKey = normalizeComposeKeyToWire(keyEvent.key)
         if (wireKey != null) {
-            val matched = matchShortcutNode(
+            fun match() = matchShortcutNode(
                 store = store,
                 keyName = wireKey,
                 ctrlOrMeta = keyEvent.isCtrlPressed || keyEvent.isMetaPressed,
@@ -438,6 +438,8 @@ fun TepComposeHost(
                 typed = keyEvent.nativeKeyEvent.run { getUnicodeChar(metaState and android.view.KeyEvent.META_SHIFT_MASK) }
                     .takeIf { it > 0 }?.let { String(Character.toChars(it)) },
             )
+            val isChord = keyEvent.isCtrlPressed || keyEvent.isMetaPressed || keyEvent.isAltPressed
+            val matched = match() ?: if (isChord && tepFillMenus(store, bridge)) match() else null
             if (matched != null) {
                 val targetNode = store.nodes[matched]
                 if (targetNode?.kind == "toggle") {
@@ -1707,9 +1709,9 @@ internal fun TepRenderNode(
             val isOpen: MutableState<Boolean> = LocalTepTitleMenu.current ?: remember { mutableStateOf(false) }
             var expanded by isOpen
             val inToolbar = LocalTepInToolbar.current
-            val hasCustomLabel = node.title.isNullOrEmpty() && node.children.size >= 2
-            val customLabel = if (hasCustomLabel) node.children.last() else null
-            val rawItems = if (hasCustomLabel) node.children.dropLast(1) else node.children
+            val customLabel = node.menuLabel
+            val rawItems = node.menuItems
+            TepFillMenu(node, expanded, bridge)
             val menuLabelContent: @Composable RowScope.() -> Unit = {
                 val symbol = store.nodes[customLabel]?.takeIf { it.kind == "image" }
                 if (inToolbar && symbol?.materialIcon == "more_horiz") {
@@ -6799,13 +6801,14 @@ internal fun ColumnScope.TepMenuItems(
 
             "menu" -> {
                 var subExpanded by remember(itemHandle) { mutableStateOf(false) }
-                val hasCustomSubLabel = itemNode.title.isNullOrEmpty() && itemNode.children.size >= 2
+                val subLabel = itemNode.menuLabel
+                TepFillMenu(itemNode, subExpanded, bridge)
                 val subTitle = itemNode.title?.takeIf { it.isNotEmpty() }
-                    ?: (if (hasCustomSubLabel) extractMenuLabelText(itemNode.children.last(), store) else null)?.takeIf { it.isNotEmpty() }
+                    ?: subLabel?.let { extractMenuLabelText(it, store) }?.takeIf { it.isNotEmpty() }
                     ?: "More"
                 val subIconName = itemNode.materialIcon?.takeIf { it.isNotEmpty() }
-                    ?: (if (hasCustomSubLabel) extractMenuLabelIcon(itemNode.children.last(), store) else null)
-                val subChildren = if (hasCustomSubLabel) itemNode.children.dropLast(1) else itemNode.children
+                    ?: subLabel?.let { extractMenuLabelIcon(it, store) }
+                val subChildren = itemNode.menuItems
                 DropdownMenuItem(
                     text = {
                         Text(

@@ -724,6 +724,9 @@ public protocol DesktopBackend: AnyObject {
     /// opens. Until then such a widget has `properties.fillsWhenOpened` and no second child, and right after it the
     /// children are there. If not, the content is made at once.
     var fillsWhenOpened: Bool { get }
+    /// Whether it does the same for a `menu`, whose label is then its only child until it opens. A shortcut in it has to
+    /// work before that.
+    var fillsMenusWhenOpened: Bool { get }
     /// Whether the host writes the title of a `progress` widget beside it. If not, a text of its own does.
     var showsProgressTitles: Bool { get }
     /// How far a label's icon is from its title in a row of a `List` or `Form`, unless the app says.
@@ -813,6 +816,7 @@ public extension DesktopBackend {
     func place(of handle: WidgetHandle) -> CGRect? { nil }
     var opensRowsOnTap: Bool { false }
     var fillsWhenOpened: Bool { false }
+    var fillsMenusWhenOpened: Bool { false }
     var showsProgressTitles: Bool { true }
     var rowLabelSpacing: CGFloat? { nil }
     var boxesFramedStacks: Bool { false }

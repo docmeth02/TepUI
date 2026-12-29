@@ -2897,6 +2897,40 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun aPullDownMenuIsFilledWhenItOpensOrForAShortcutInIt() {
+        val (store, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "menu", "fillsWhenOpened": true } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "More" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "menu", "title": "Other", "fillsWhenOpened": true } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "vStack" } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setChildren", "handle": 4, "children": [1, 3] }""",
+            """{ "op": "setRoot", "handle": 4 }""",
+        )
+        bridge.onBool = { handle, _ ->
+            val (title, item, children) = if (handle == 1L) Triple("", 5, "5, 2") else Triple("Other", 6, "6")
+            val key = if (handle == 3L) """, "acceleratorKey": "k", "acceleratorModifiers": ["Ctrl"]""" else ""
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [
+                    { "op": "create", "handle": $item, "widget": { "kind": "button", "title": "Item $item"$key } },
+                    { "op": "update", "handle": $handle, "widget": { "kind": "menu", "title": "$title" } },
+                    { "op": "setChildren", "handle": $handle, "children": [$children] }
+                ] }""",
+            )
+        }
+        composeRule.onNodeWithText("More").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Item 5").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(5L), bridge.clicks)
+        assertEquals(listOf(1L to true), bridge.boolChanges)
+        composeRule.onNodeWithText("Other").requestFocus()
+        composeRule.onNodeWithText("Other").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.K) } }
+        composeRule.waitForIdle()
+        assertEquals("the button in the menu that was never open", listOf(5L, 6L), bridge.clicks)
+    }
+
+    @Test
     fun aMenuIsFilledWhenItOpens() {
         val bridge = showFilledWhenOpened()
         assertEquals(emptyList<Pair<Long, Boolean>>(), bridge.boolChanges)
