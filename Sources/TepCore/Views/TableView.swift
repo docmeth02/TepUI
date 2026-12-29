@@ -372,7 +372,6 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        if environment.selectionMenu != nil { _hasNoEffectYet("contextMenu(forSelectionType:menu:primaryAction:) of a Table") }
         let window = (node.stateBackings[tableWindowSlot] as? TableWindowState) ?? {
             let state = TableWindowState()
             node.stateBackings[tableWindowSlot] = state
@@ -526,6 +525,15 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
             selectionChanged: tableSelectionHandler
         )
 
+        let menu = environment.selectionMenu
+        let selected: Set<AnyHashable> = switch selectionMode {
+        case .none: []
+        case .single(let binding): Set(binding.wrappedValue.map { [AnyHashable($0)] } ?? [])
+        case .multiple(let binding): menu == nil ? [] : Set(binding.wrappedValue.map { AnyHashable($0) })
+        }
+        var rowEnvironment = environment
+        rowEnvironment.selectionMenu = nil
+
         var rowNodes: [ViewNode] = []
         rowNodes.reserveCapacity(visibleRows.count)
 
@@ -560,13 +568,14 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
                 outline: isOutline ? (shown.depth, shown.isOpen, shown.toggle) : nil,
                 columns: shownColumns,
                 isSelected: isRowSelected,
-                onSelect: onSelect
+                onSelect: onSelect,
+                menu: menu?.row(AnyHashable(row.id), selection: selected, isEditing: false)
             )
             let rowNode = reconciler.reconcile(
                 view: rowView,
                 existing: node.childrenByIdentity[rowID],
                 identity: rowID,
-                environment: environment,
+                environment: rowEnvironment,
                 modifiers: ModifierContext(),
                 parent: node
             )
@@ -599,6 +608,8 @@ private struct _TableRowView<RowValue>: _BuiltinView {
     let columns: [TableColumn<RowValue>]
     let isSelected: Bool
     let onSelect: (@MainActor () -> Void)?
+    /// What the table offers for the row. A menu of the row's own goes before it.
+    let menu: _RowMenu?
 
     func _reconcile(
         into node: ViewNode,
@@ -627,7 +638,10 @@ private struct _TableRowView<RowValue>: _BuiltinView {
                     if idx == 0, let outline {
                         cell = AnyView(_TableOutlineCell(depth: outline.depth, isOpen: outline.isOpen, toggle: outline.toggle, cell: cell))
                     }
-                    return extras.menu?(cell) ?? cell
+                    guard extras.menu != nil || menu != nil else { return cell }
+                    // Also beside what the cell shows.
+                    cell = AnyView(cell.frame(maxWidth: .infinity, alignment: .leading))
+                    return extras.menu?(cell) ?? menu.map { AnyView($0.around(cell)) } ?? cell
                 },
                 existing: node.childrenByIdentity[cellID],
                 identity: cellID,

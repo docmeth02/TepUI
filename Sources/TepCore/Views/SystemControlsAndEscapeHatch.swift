@@ -237,10 +237,33 @@ public struct ShareLink<LabelView: View>: View {
     }
 
     public var body: some View {
-        if let customLabel {
-            Button { handler?.share(items) } label: { customLabel }
+        if let handler {
+            if let customLabel {
+                Button { handler.share(items) } label: { customLabel }
+            } else {
+                Button(title, systemImage: "square.and.arrow.up") { handler.share(items) }
+            }
+        } else if let customLabel {
+            // Where the system has no share sheet, as on Linux.
+            Menu { ShareWays(items: items) } label: { customLabel }
         } else {
-            Button(title, systemImage: "square.and.arrow.up") { handler?.share(items) }
+            Menu(title, systemImage: "square.and.arrow.up") { ShareWays(items: items) }
+        }
+    }
+}
+
+private struct ShareWays: View {
+    let items: [String]
+    @Environment(\.clipboard) private var clipboard
+    @Environment(\.openURL) private var openURL
+
+    @ViewBuilder var body: some View {
+        let text = items.joined(separator: "\n")
+        Button("Copy", systemImage: "doc.on.doc") { clipboard.setString(text) }
+        Button("Email", systemImage: "envelope") {
+            // Not a "+" for a space, which mail programs show as it is, nor a "&" that ends the text.
+            let plain = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
+            if let body = text.addingPercentEncoding(withAllowedCharacters: plain), let mail = URL(string: "mailto:?body=\(body)") { openURL(mail) }
         }
     }
 }

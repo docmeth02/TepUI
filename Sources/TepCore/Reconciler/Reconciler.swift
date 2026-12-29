@@ -71,6 +71,7 @@ public final class Reconciler {
         windowSize = WindowSize(env.viewportSize)
         env.follow(windowSize)
         systemColorScheme = env.colorScheme
+        env.follow(systemColorScheme)
         windowActivity = env.windowActivity ?? _WindowActivity()
         env.windowActivity = windowActivity
         // The phase to start with is the window's from here on.
@@ -1121,6 +1122,9 @@ public final class Reconciler {
         }
         if descriptor.properties.lineLimit == 0 { descriptor.properties.lineLimit = nil }
         if let direction = node.environment.ownLayoutDirection { descriptor.properties.layoutDirection = direction }
+        if descriptor.kind != .sheet, let scheme = node.environment.ownColorScheme, node.widgetAround?.environment.ownColorScheme != scheme {
+            descriptor.properties.preferredColorScheme = scheme.rawValue
+        }
         if descriptor.kind == .shape {
             let own = descriptor.properties
             if own.color == nil, own.gradientStops == nil, own.strokeColor == nil {

@@ -740,6 +740,15 @@ internal fun TepRenderNode(
         CompositionLocalProvider(LocalLayoutDirection provides direction) { TepRenderNode(handle, store, bridge) }
         return
     }
+    store.sheetSchemes[handle]?.takeIf { node.kind != "sheet" }?.let { scheme ->
+        val colors = tepPreferredColors(scheme)
+        if (colors !== MaterialTheme.colorScheme) {
+            MaterialTheme(colors) {
+                CompositionLocalProvider(LocalContentColor provides colors.onSurface) { TepRenderNode(handle, store, bridge) }
+            }
+            return
+        }
+    }
     val hasNoWidth = if (node.widthDp != null) false else node.fixedSizeHorizontal || LocalTepHasNoWidth.current
     if (hasNoWidth != LocalTepHasNoWidth.current && node.children.isNotEmpty()) {
         CompositionLocalProvider(LocalTepHasNoWidth provides hasNoWidth) { TepRenderNode(handle, store, bridge) }
@@ -4246,6 +4255,10 @@ private fun TepTableNode(
         fun RenderTableRow(globalRowIdx: Int, rowHandle: Long?, rowNode: TepWidgetNode?) {
             if (rowHandle != null && rowNode != null) TepOnSelection(rowNode.isSelected) {
                 val isFocusedRow = focusedRowIndex == globalRowIdx
+                // As in a list, a tap opens the row if the app says what that does.
+                val opens = rowNode.children.firstOrNull()?.takeIf { cell ->
+                    store.nodes[cell].let { it?.kind == "contextMenu" && it.gestureKind == "tap" && !it.isDisabled }
+                }
                 val bg = if (rowNode.isSelected) {
                     MaterialTheme.colorScheme.secondaryContainer
                 } else if (node.alternatesRows) {
@@ -4264,7 +4277,9 @@ private fun TepTableNode(
                     .clickable {
                         focusedRowIndex = globalRowIdx
                         runCatching { tableFocusRequester.requestFocus() }
-                        if (node.totalRowCount != null) {
+                        if (opens != null) {
+                            bridge.onClick(opens)
+                        } else if (node.totalRowCount != null) {
                             bridge.onTextChanged(handle, "select:$globalRowIdx")
                         } else if (rowNode.kind == "tableRow") {
                             bridge.onClick(rowHandle)
@@ -4289,6 +4304,8 @@ private fun TepTableNode(
                             rowNode.children.drop(1).forEachIndexed { offsetIdx, cellHandle ->
                                 val colTitle = node.columnTitles.getOrNull(offsetIdx + 1)
                                 Row(
+                                    // A cell as wide as it can be, as with a menu, leaves room for the others.
+                                    modifier = Modifier.weight(1f, fill = false),
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {

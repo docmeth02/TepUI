@@ -1014,10 +1014,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
     .tepui-focusable:focus:focus-visible { outline: 2px solid alpha(@accent_color, 0.5); outline-offset: 1px; border-radius: 6px; }
     .tepui-no-focus-effect:focus-visible, .tepui-no-focus-effect *:focus-visible,
     .tepui-no-focus-effect:focus-within, .tepui-no-focus-effect *:focus-within { outline-color: transparent; }
+    .tepui-own-scheme:not(.suggested-action):not(.destructive-action) { color: @window_fg_color; }
     .tepui-tab-badge { border-radius: 9999px; padding: 1px 7px; background-color: alpha(@window_fg_color, 0.14); }
     scrolledwindow.tepui-no-bars > scrollbar { opacity: 0; }
     .tepui-alternating row.tepui-list-row:nth-child(even):not(:selected) { background-color: alpha(@window_fg_color, 0.05); }
     .tepui-table-row { padding: 6px 12px; border-radius: 6px; }
+    /* The title is right above the cells, and its button reaches a little beyond. */
+    button.tepui-column-title { padding: 5px 6px; margin: 0 -6px; }
     .tepui-table-row.tepui-alternate { background-color: alpha(@window_fg_color, 0.05); }
     .tepui-bordered { border: 1px solid alpha(@window_fg_color, 0.15); border-radius: 6px; }
     .tepui-table-row.accent { background-color: alpha(@accent_bg_color, 0.14); }
@@ -1643,6 +1646,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
               let descriptor = liveWidgets[parent] else {
             return
         }
+        defer { tepui_widget_pass_scheme(parentPtr) }
         let childPtrs: [UnsafeMutablePointer<GtkWidget>?] = children.map { nativePointers[$0] }
         defer { placeInScroll(around: parent) }
         switch descriptor.kind {
@@ -8370,6 +8374,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             tepui_widget_set_direction(ptr, props.layoutDirection == nil ? 0 : props.layoutDirection == .leftToRight ? 1 : 2)
             if props.layoutDirection == nil { directedWidgets.remove(handle) } else { directedWidgets.insert(handle) }
         }
+        if descriptor.kind != .sheet { tepui_widget_set_own_scheme(ptr, props.preferredColorScheme.map { $0 == "dark" ? 2 : 1 } ?? 0) }
         if let traits = props.accessibilityTraits {
             if traits.contains(.isHeader) { tepui_accessible_set_level(ptr, Int32(props.headingLevel ?? 0)) }
             tepui_accessible_set_role(
@@ -8692,7 +8697,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     func resolvedCanvasRGBA(_ color: ColorValue, widget: UnsafeMutablePointer<GtkWidget>?) -> (Double, Double, Double, Double) {
-        let isDark = tepui_is_dark_mode() != 0
+        let isDark = tepui_widget_is_dark(widget) != 0
         switch color.semantic {
         case .primary:
             var r = 0.0, g = 0.0, b = 0.0, a = 1.0

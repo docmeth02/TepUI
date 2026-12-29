@@ -479,7 +479,7 @@ struct SwiftUIDropInPass9Tests {
         #expect(pickerWidget?.descriptor.properties.pickerStyleName == "segmented")
 
         let shareWidget = backend.widgets.values.first {
-            $0.descriptor.kind == .button && $0.descriptor.properties.title == "Example Link"
+            $0.descriptor.kind == .menu && $0.descriptor.properties.title == "Example Link"
         }
         #expect(shareWidget?.descriptor.properties.systemImage == "square.and.arrow.up")
 

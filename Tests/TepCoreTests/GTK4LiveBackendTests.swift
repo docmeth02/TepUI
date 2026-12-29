@@ -5304,6 +5304,91 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("A table's row opens the table's menu and acts on a double click, also beside the text")
+    func tableSelectionMenu() async throws {
+        struct Person: Identifiable { let id: String; let age: Int }
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        final class Seen { var selection: Set<String> = []; var opened: [Set<String>] = [] }
+        let seen = Seen()
+        reconciler.mount(
+            Table([Person(id: "a", age: 1), Person(id: "b", age: 2)], selection: Binding(get: { seen.selection }, set: { seen.selection = $0 })) {
+                TableColumn("Name") { Text($0.id) }
+                TableColumn("Age") { Text("\($0.age)") }.width(80)
+            }
+            .contextMenu(forSelectionType: String.self) { _ in Button("Delete") {} } primaryAction: { seen.opened.append($0) })
+        await backend.withLiveTestWindow(width: 400, height: 200) {
+            for _ in 0..<15 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            let cells = backend.liveWidgets.filter { $0.value.kind == .contextMenu }.keys.sorted { $0.rawValue < $1.rawValue }
+            #expect(cells.count == 4)
+            guard cells.count == 4 else { return }
+            let (wide, narrow) = (backend.liveSize(of: cells[2]), backend.liveSize(of: cells[3]))
+            #expect(wide.width > 200 && abs(narrow.width - 80) < 2, "\(wide) \(narrow)")
+            backend.emitNativeTapGesture(for: cells[2], press: 2, at: CGPoint(x: wide.width - 5, y: 5))
+            #expect(seen.opened == [["b"]])
+            backend.emitNativeContextMenuOpen(for: cells[3])
+            #expect(backend.livePopoverIsVisible(for: cells[3]) == true)
+        }
+    }
+
+    @Observable final class Shade { var isDark = true; var more = false }
+
+    private struct Shaded: View {
+        let shade: Shade
+
+        var body: some View {
+            VStack {
+                Text("outside")
+                VStack {
+                    Text("inside")
+                    Text("dimmed").foregroundStyle(.secondary)
+                    if shade.more { Text("added") }
+                    Text("again").colorScheme(.light)
+                    Button("Button") {}
+                    TextField("Field", text: .constant("typed"))
+                    Toggle("Toggle", isOn: .constant(true))
+                }
+                .padding()
+                .background(.background)
+                .environment(\.colorScheme, shade.isDark ? .dark : .light)
+            }
+        }
+    }
+
+    @Test("A part of a window has a color scheme of its own")
+    func ownColorScheme() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        let shade = Shade()
+        reconciler.mount(Shaded(shade: shade))
+        await backend.withLiveTestWindow(width: 300, height: 340) {
+            @MainActor func settle() async {
+                for _ in 0..<15 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+            }
+            @MainActor func red(_ text: String) -> Double? {
+                backend.liveWidgets.first { $0.value.properties.text == text }.flatMap { backend.liveTextColor(of: $0.key) }
+                    .map { Double($0 >> 16 & 255) / 255 }
+            }
+            await settle()
+            #expect(red("outside")! < 0.3 && red("inside")! > 0.7 && red("dimmed")! > 0.7 && red("again")! < 0.3)
+            shade.more = true
+            await settle()
+            #expect(red("added")! > 0.7)
+            shade.isDark = false
+            await settle()
+            #expect(red("inside")! < 0.3 && red("dimmed")! < 0.3)
+        }
+    }
+
     @Observable final class Apart { var spacing = -10.0 }
 
     private struct Overlapping: View {

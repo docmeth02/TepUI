@@ -2,6 +2,8 @@
 
 Thank you for taking a look. TepUI is young, and what helps most right now is hearing where it breaks: a view that looks wrong, SwiftUI code that doesn't compile, a step in a guide that doesn't work.
 
+Everyone here follows the [code of conduct](CODE_OF_CONDUCT.md).
+
 ## Report a problem
 
 [Open an issue](https://github.com/vindhyadatascience/TepUI/issues/new/choose). The best report is a small view that shows the problem, with the platform and what SwiftUI does with the same code on a Mac or iPhone. First check [what works where](docs/conformance/COMPATIBILITY_MATRIX.md), which lists the known gaps.

@@ -487,7 +487,7 @@ struct TepCLITests {
         #expect(nsiFile.contents.contains("Unicode True"))
         #expect(nsiFile.contents.contains("!include \"MUI2.nsh\""))
         #expect(nsiFile.contents.contains("VIProductVersion \"1.4.2.0\""))
-        #expect(nsiFile.contents.contains("!define MUI_ICON \"assets/app.ico\""))
+        #expect(nsiFile.contents.contains("/assets/app.ico\""))
         #expect(nsiFile.contents.contains("TepWinUI.Launcher.exe"))
         #expect(nsiFile.contents.contains("Section \"Uninstall\""))
 
@@ -529,6 +529,10 @@ struct TepCLITests {
         )
         #expect(winSignPlan.commands.map(\.executable) == ["swift", "xcopy", "makensis", "signtool", "move"])
 
+        // makensis looks for files beside its script, so that has whole paths.
+        let script = try #require(plan.generatedFiles.first { $0.path.hasSuffix(".nsi") }).contents
+        #expect(!script.contains("\"dist/") && script.contains("/dist/.tepui-stage/") && script.contains("/dist/SampleApp-win-x64-Setup-unsigned.exe"))
+
         // It uses only what a PC has, and builds the launcher from the TepUI of the app.
         let tar = #"C:\Windows\System32\tar.exe"#
         func windowsZip(hostPack: String? = nil, tepui: String? = nil, arch: TepArch = .x86_64) throws -> [TepPlannedCommand] {
@@ -551,7 +555,13 @@ struct TepCLITests {
         let tempOut = FileManager.default.temporaryDirectory
             .appendingPathComponent("tepui-win-pkg-test-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: tempOut) }
-        for file in ["products/TepApp.dll", "products/TepApp.lib", "products/Kit_Kit.resources", "runtime/swiftCore.dll", "runtime/swiftc.exe"] {
+        // Only a PC has Swift's runtime elsewhere than beside the library.
+        #if os(Windows)
+        let beside: [String] = []
+        #else
+        let beside = ["products/swiftCore.dll"]
+        #endif
+        for file in ["products/TepApp.dll", "products/TepApp.lib", "products/Kit_Kit.resources", "runtime/swiftCore.dll", "runtime/swiftc.exe"] + beside {
             let url = tempOut.appendingPathComponent(file)
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data(file.utf8).write(to: url)
@@ -579,11 +589,15 @@ struct TepCLITests {
             env: ["Path": #"C:\Elsewhere;\#(runtime)"#]
         )
         try TepPackager.execute(plan: execPlan, options: execOpts, runner: mock)
-        #if os(Windows)
         // What the library needs is beside it, and nothing else.
         let staged = try FileManager.default.contentsOfDirectory(atPath: "\(tempOut.path)/.tepui-stage/windows-win-x64/SampleApp")
         #expect(Set(staged) == ["tepui-app.json", "TepApp.dll", "Kit_Kit.resources", "swiftCore.dll"])
-        #endif
+        // A launcher of another TepUI doesn't fit.
+        let pack = URL(fileURLWithPath: "\(tempOut.path)/.tepui-stage/windows-win-x64/SampleApp/tepui-host-pack.json")
+        try Data(#"{ "version": "\#(TepCLI.version)" }"#.utf8).write(to: pack)
+        try TepPackager.execute(plan: execPlan, options: execOpts, runner: mock)
+        try Data(#"{ "version": "0.0.1" }"#.utf8).write(to: pack)
+        #expect(throws: TepWindowsProject.Problem.self) { try TepPackager.execute(plan: execPlan, options: execOpts, runner: mock) }
         #expect(FileManager.default.fileExists(atPath: "\(tempOut.path)/SampleApp-win-x64.nsi"))
         #expect(FileManager.default.fileExists(atPath: "\(tempOut.path)/.tepui-stage/windows-win-x64/SampleApp/tepui-app.json"))
     }

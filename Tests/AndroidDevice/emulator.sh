@@ -8,7 +8,11 @@ TOOLS=$(ls -d "$ANDROID_HOME"/cmdline-tools/latest/bin "$ANDROID_HOME"/cmdline-t
 ADB="$ANDROID_HOME/platform-tools/adb"
 export ANDROID_AVD_HOME; ANDROID_AVD_HOME=$(mktemp -d)
 if [ ! -d "$ANDROID_HOME/$(tr ';' / <<<"$IMAGE")" ] || [ ! -x "$ANDROID_HOME/emulator/emulator" ]; then
-    (yes || true) | "$TOOLS/sdkmanager" --install emulator platform-tools "$IMAGE" >/dev/null
+    # Now and then the download arrives broken.
+    for try in 1 2 3; do
+        (yes || true) | "$TOOLS/sdkmanager" --install emulator platform-tools "$IMAGE" >/dev/null && break
+        [ $try -lt 3 ] || exit 1
+    done
 fi
 echo no | "$TOOLS/avdmanager" create avd --name tepui --package "$IMAGE" --device pixel_5 --path "$ANDROID_AVD_HOME/tepui.avd" >/dev/null
 if [[ $IMAGE == *desktop* ]]; then  # A large screen and a keyboard, in place of the phone's.

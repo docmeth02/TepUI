@@ -1,6 +1,7 @@
 package dev.tepui.android
 
 import androidx.compose.runtime.key
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -2538,6 +2539,53 @@ class TepComposeConformanceTest {
         composeRule.onNodeWithText("Opens").performTouchInput { click() }
         composeRule.waitForIdle()
         assertEquals(listOf(4L, 5L), bridge.clicks)
+    }
+
+    @Test
+    fun aPartOfTheWindowHasAColorSchemeOfItsOwn() {
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Light" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "vStack", "preferredColorScheme": "dark" } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "text", "text": "Dark" } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "text", "text": "Again", "preferredColorScheme": "light" } }""",
+            """{ "op": "setChildren", "handle": 3, "children": [4, 5] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun luminance(text: String): Float {
+            val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            composeRule.onNodeWithText(text).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(results)
+            return results.single().layoutInput.style.color.luminance()
+        }
+        val (outside, inside, again) = listOf("Light", "Dark", "Again").map(::luminance)
+        assertTrue("$outside $inside $again", outside < 0.3f && inside > 0.7f && again < 0.3f)
+    }
+
+    @Test
+    fun aTableRowIsOpenedByATapWhereTheAppSaysWhatThatDoes() {
+        fun row(first: Int, action: String) = arrayOf(
+            """{ "op": "create", "handle": $first, "widget": { "kind": "tableRow" } }""",
+            """{ "op": "create", "handle": ${first + 1}, "widget": { "kind": "contextMenu" $action } }""",
+            """{ "op": "create", "handle": ${first + 2}, "widget": { "kind": "text", "text": "Row $first" } }""",
+            """{ "op": "setChildren", "handle": ${first + 1}, "children": [${first + 2}] }""",
+            """{ "op": "setChildren", "handle": $first, "children": [${first + 1}] }""",
+        )
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "table", "columnTitles": ["Name"], "totalRowCount": 2, "visibleRowEnd": 2 } }""",
+            *row(10, """, "gestureKind": "tap", "doubleValue": 1"""),
+            *row(20, ""),
+            """{ "op": "setChildren", "handle": 1, "children": [10, 20] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        composeRule.onNodeWithText("Row 10").performTouchInput { click() }
+        composeRule.waitForIdle()
+        assertEquals(listOf(11L), bridge.clicks)
+        fun selected() = bridge.textChanges.filter { it.second.startsWith("select:") }
+        assertEquals(emptyList<Pair<Long, String>>(), selected())
+        composeRule.onNodeWithText("Row 20").performTouchInput { click() }
+        composeRule.waitForIdle()
+        assertEquals(listOf(1L to "select:1"), selected())
     }
 
     @Test

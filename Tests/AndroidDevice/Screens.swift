@@ -537,6 +537,7 @@ private struct PicksScreen: View {
 }
 
 private struct RowMenusScreen: View {
+    private struct Named: Identifiable { let id: String }
     @State private var selection: String?
     @State private var action = "none"
 
@@ -553,6 +554,14 @@ private struct RowMenusScreen: View {
                 .contextMenu(forSelectionType: String.self) { _ in
                     Button("Rename") {}
                 } primaryAction: { action = "open \($0.joined())" }
+            Table(["Eve", "Fay"].map(Named.init), selection: $selection) {
+                TableColumn("Name") { Text(verbatim: "row \($0.id)") }
+                TableColumn("Size") { Text(verbatim: "size \($0.id)") }
+                TableColumn("Kind") { Text(verbatim: "kind \($0.id)") }
+            }
+            .contextMenu(forSelectionType: String.self) { items in
+                Button("Archive") { action = "archive \(items.joined())" }
+            } primaryAction: { action = "open \($0.joined())" }
         }
     }
 }

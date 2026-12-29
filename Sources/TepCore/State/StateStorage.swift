@@ -222,7 +222,7 @@ public struct EnvironmentValues {
     var listOfSectionRows: _ListSelection? = nil
     /// Whether the next views are rows of a list, and not in one.
     var isAmongListRows = false
-    /// Set by `.contextMenu(forSelectionType:)` for the list in it, and by that list for its rows.
+    /// Set by `.contextMenu(forSelectionType:)` for the list or table in it, and by that for its rows.
     var selectionMenu: _SelectionMenu? = nil
     var rowMenu: (@MainActor (AnyHashable) -> _RowMenu?)? = nil
     /// Styles a container passes to the controls and text inside it.
@@ -233,6 +233,8 @@ public struct EnvironmentValues {
     var openDocumentWindow: _DocumentWindowOpener? = nil
     /// A direction that a view set for what is in it, if it isn't the app's.
     var ownLayoutDirection: LayoutDirection? = nil
+    /// A scheme that a view set for what is in it.
+    var ownColorScheme: ColorScheme? = nil
     /// The `.coordinateSpace`s this is in.
     var coordinateSpaces: [String: PositionSource] = [:]
     /// A Label in a ContentUnavailableView's label slot shows a large icon above its title.
@@ -306,7 +308,16 @@ public struct EnvironmentValues {
 
     public var colorScheme: ColorScheme {
         get { self[ColorSchemeKey.self] }
-        set { self[ColorSchemeKey.self] = newValue }
+        set {
+            self[ColorSchemeKey.self] = newValue
+            ownColorScheme = newValue
+        }
+    }
+
+    /// Takes the scheme of the whole window or sheet, which has the platform's colors for it.
+    mutating func follow(_ scheme: ColorScheme) {
+        colorScheme = scheme
+        ownColorScheme = nil
     }
 
     public var font: Font? {
