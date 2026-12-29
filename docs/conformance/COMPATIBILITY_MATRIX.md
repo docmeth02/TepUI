@@ -16,7 +16,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | --- | ---: | ---: | ---: |
 | Shared logic | 129 | 4 | 32 |
 | Linux | 137 | 16 | 12 |
-| Windows | 123 | 22 | 20 |
+| Windows | 125 | 22 | 18 |
 | Android | 152 | 7 | 6 |
 
 On Android most checks use the real Compose toolkit with a stand-in for the Swift side; those marked `device` in `evidence.txt` run a release app with the real Swift library on emulators.
@@ -40,7 +40,6 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `.transition / AnyTransition` | Windows | moves and offsets only fade (strata-8st) |
 | `.clipShape / .cornerRadius` | Windows | an app's own shape doesn't clip (strata-b55r) |
 | `.clipShape / .cornerRadius` | Windows | Circle() clips to a pill unless the view is square (strata-b55r) |
-| `.buttonStyle / ButtonStyle` | Windows | configuration.isPressed is always false (strata-akh.16) |
 | `.blur / .blendMode / .mask` | Linux | .blendMode mixes with the views below in the same ZStack only, and .plusLighter is like .screen |
 | `.accessibilityLabel / Hint / Value / Hidden` | Linux | .accessibilityElement(children: .combine) and .accessibilitySortPriority have no effect (strata-akh.15) |
 | `.accessibilityLabel / Hint / Value / Hidden` | Windows | .accessibilityElement(children: .combine) and .accessibilitySortPriority have no effect (strata-akh.15) |
@@ -110,7 +109,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 
 | | Shared logic | Linux | Windows | Android |
 | --- | --- | --- | --- | --- |
-| `App` | ✅ works | ✅ works | untested | ✅ works |
+| `App` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `WindowGroup` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Settings` | ✅ works | ✅ works | untested | ✅ works |
 | `DocumentGroup` | ✅ works | ✅ works | 🟡 shown (gap) | untested (gap) |
@@ -287,7 +286,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `.clipShape / .cornerRadius` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `.border` | 🟡 shown | ✅ works | untested | ✅ works |
 | `.shadow` | untested | ✅ works | ✅ works | ✅ works |
-| `.buttonStyle / ButtonStyle` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
+| `.buttonStyle / ButtonStyle` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.pickerStyle` | untested | ✅ works | ✅ works | ✅ works |
 | `.textFieldStyle` | untested | ✅ works | ✅ works | untested |
 | `.listStyle` | untested | ✅ works | ✅ works | untested |
@@ -312,7 +311,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `.onKeyPress / KeyPress` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.keyboardShortcut` | untested | ✅ works | ✅ works | ✅ works |
 | `.draggable / .dropDestination` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.help (Tooltip)` | untested | ✅ works | untested | ✅ works |
+| `.help (Tooltip)` | untested | ✅ works | ✅ works | ✅ works |
 | `.disabled` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.onSubmit` | ✅ works | untested | untested | ✅ works |
 | `@Environment(\.openURL)` | ✅ works | ✅ works | ✅ works | ✅ works |
