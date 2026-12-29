@@ -407,6 +407,28 @@ public sealed class HarnessContext(FrameworkElement root, List<string> failures,
         await Task.Delay(150);
     }
 
+    /// <summary>Holds a key down while <paramref name="during"/> runs, as <see cref="PressKeyAsync"/> would.</summary>
+    public async Task HoldKeyAsync(Windows.System.VirtualKey key, Func<Task> during)
+    {
+        if (!IsInFront)
+        {
+            failures.Add($"key {key}: the harness window is not in the foreground, so the key was not sent");
+            return;
+        }
+        void Send(bool up) => NativeInput.SendInput(1, [NativeInput.Key((ushort)key, up)], System.Runtime.InteropServices.Marshal.SizeOf<NativeInput.INPUT>());
+        Send(up: false);
+        try
+        {
+            await Task.Delay(200);
+            await during();
+        }
+        finally
+        {
+            Send(up: true);
+        }
+        await Task.Delay(200);
+    }
+
     public bool IsInFront
     {
         get

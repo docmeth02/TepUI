@@ -1747,7 +1747,7 @@ public sealed partial class TepWinUIRenderer
                 if (node.GestureKind == "keyPress")
                 {
                     var keyHost = new Grid();
-                    void Hear(KeyRoutedEventArgs e, bool isFirst)
+                    void Hear(KeyRoutedEventArgs e, bool isFirst, bool isUp = false)
                     {
                         // The views around a text input hear its keys before it does, as on a Mac. Copying, pasting
                         // and Escape are the text input's first.
@@ -1757,12 +1757,15 @@ public sealed partial class TepWinUIRenderer
                         var wireKey = MapVirtualKeyToWireName(e.Key);
                         if (wireKey is not null)
                         {
-                            _events.SendKeyPress(handle, wireKey, CurrentKeyModifierMask(), e.KeyStatus.WasKeyDown, isTyped);
+                            _events.SendKeyPress(handle, wireKey, CurrentKeyModifierMask(),
+                                isUp ? TepKeyPhase.Up : e.KeyStatus.WasKeyDown ? TepKeyPhase.Repeat : TepKeyPhase.Down, isTyped);
                             e.Handled = _store.KeyWasHandled;
                         }
                     }
                     keyHost.PreviewKeyDown += (_, e) => Hear(e, isFirst: true);
                     keyHost.KeyDown += (_, e) => Hear(e, isFirst: false);
+                    keyHost.PreviewKeyUp += (_, e) => Hear(e, isFirst: true, isUp: true);
+                    keyHost.KeyUp += (_, e) => Hear(e, isFirst: false, isUp: true);
                     return keyHost;
                 }
                 return new TepFrameBox();
@@ -2528,7 +2531,7 @@ public sealed partial class TepWinUIRenderer
         _ => null,
     };
 
-    private static int CurrentKeyModifierMask()
+    internal static int CurrentKeyModifierMask()
     {
         var mask = 0;
         var down = Windows.UI.Core.CoreVirtualKeyStates.Down;

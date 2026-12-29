@@ -57,8 +57,9 @@ public interface ITepWinUIEventSink
     void SendHoverChanged(ulong handle, bool isHovered) { }
     void SendLongPress(ulong handle) { }
     void SendAccessibilityAction(ulong handle, int index, bool flag) { }
-    /// <param name="isRepeat">Whether the key is being held down.</param>
-    void SendKeyPress(ulong handle, string key, int modifiers = 0, bool isRepeat = false, bool isFromTextInput = false) { }
+    void SendKeyPress(ulong handle, string key, int modifiers = 0, TepKeyPhase phase = TepKeyPhase.Down, bool isFromTextInput = false) { }
+    /// <summary>The modifier keys that are held now, as in <see cref="SendKeyPress"/>.</summary>
+    void SendModifierKeys(int modifiers) { }
     void SendDrag(ulong handle, string phase, double startX, double startY, double x, double y) { }
     void SendDrag(ulong handle, string phase, double startX, double startY, double x, double y, string button, string pointerKind) { }
     void SendScrollWheel(ulong handle, double deltaX, double deltaY, double x, double y) { }
@@ -619,11 +620,13 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
         Dispatch(new { type = "accessibilityAction", handle, intValue = index, boolValue = flag });
 
     /// <summary>Hardware key press event fired on a .onKeyPress host.</summary>
-    public void SendKeyPress(ulong handle, string key, int modifiers = 0, bool isRepeat = false, bool isFromTextInput = false)
+    public void SendKeyPress(ulong handle, string key, int modifiers = 0, TepKeyPhase phase = TepKeyPhase.Down, bool isFromTextInput = false)
     {
         _store.KeyWasHandled = false;
-        Dispatch(new { type = "keyPress", handle, textValue = key, intValue = modifiers, boolValue = isRepeat, isFromTextInput });
+        Dispatch(new { type = "keyPress", handle, textValue = key, intValue = modifiers, keyPhase = (int)phase, isFromTextInput });
     }
+
+    public void SendModifierKeys(int modifiers) => Dispatch(new { type = "modifierKeys", handle = 0, intValue = modifiers });
 
     /// <summary>Drag gesture update/end fired on a DragGesture host.</summary>
     public void SendDrag(ulong handle, string phase, double startX, double startY, double x, double y) =>

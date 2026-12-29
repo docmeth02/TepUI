@@ -72,6 +72,24 @@ struct CrossBackendParityTests {
         #expect(refreshed >= 0) // refreshable launches an async Task; verify dispatch completes without error
     }
 
+    @Test("Windows tells the phase of a key, and the modifier keys that are held")
+    @MainActor
+    func windowsKeyDetails() throws {
+        let backend = WinUI3Backend(), reconciler = Reconciler(backend: backend)
+        var received: [KeyPress] = []
+        reconciler.mount(Text(verbatim: "keys").onKeyPress(phases: .all) { received.append($0); return .handled })
+        let batch = try JSONDecoder().decode(WinUIMutationBatch.self, from: backend.drainEncodedBatchJSON())
+        let handle = try #require(batch.mutations.first { $0.widget?.gestureKind == "keyPress" }?.handle)
+        for phase in [1, 2, 4] {
+            try backend.applyInboundEventJSON(Data(#"{"type":"keyPress","handle":\#(handle),"textValue":"a","intValue":1,"keyPhase":\#(phase)}"#.utf8))
+        }
+        #expect(received == [.down, .repeat, .up].map { KeyPress(key: "a", modifiers: .shift, phase: $0) })
+        try backend.applyInboundEventJSON(Data(#"{"type":"modifierKeys","handle":0,"intValue":5}"#.utf8))
+        #expect(_HeldModifierKeys.shared.keys == [.shift, .option])
+        _HeldModifierKeys.shared.keys = []
+        withExtendedLifetime(reconciler) {}
+    }
+
     @Test("Android tells what a key types, its phase, and the modifier keys that are held")
     @MainActor
     func androidKeyDetails() throws {

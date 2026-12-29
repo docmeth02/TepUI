@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Microsoft.UI.Dispatching;
+using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Input;
@@ -46,6 +47,45 @@ public sealed partial class TepWinUIWindow
             content.GotFocus -= OnGotFocus;
         }
     }
+
+    /// <summary>Tells which modifier keys are held while people work in this window. It leaves the keys to the views.</summary>
+    private void FollowModifierKeys(ITepWinUIEventSink events)
+    {
+        var held = 0;
+        InputKeyboardSource? keyboard = null;
+        RootHost.Loaded += (_, _) =>
+        {
+            if (keyboard is not null) return;
+            // Not the views' own key events: a control or a sheet can keep those to itself.
+            keyboard = InputKeyboardSource.GetForIsland(RootHost.XamlRoot.ContentIsland);
+            keyboard.KeyDown += OnKey;
+            keyboard.KeyUp += OnKey;
+            // Those with Alt.
+            keyboard.SystemKeyDown += OnKey;
+            keyboard.SystemKeyUp += OnKey;
+        };
+        Activated += (_, e) =>
+        {
+            // What was told last can be from another window, which was closed with Alt+F4 for example.
+            held = -1;
+            Tell(e.WindowActivationState == WindowActivationState.Deactivated ? 0 : TepWinUIRenderer.CurrentKeyModifierMask());
+        };
+
+        void OnKey(InputKeyboardSource sender, KeyEventArgs e)
+        {
+            if (IsModifier(e.VirtualKey)) Tell(TepWinUIRenderer.CurrentKeyModifierMask());
+        }
+        void Tell(int now)
+        {
+            if (now == held) return;
+            held = now;
+            events.SendModifierKeys(now);
+        }
+    }
+
+    private static bool IsModifier(VirtualKey key) => key is VirtualKey.Shift or VirtualKey.LeftShift or VirtualKey.RightShift
+        or VirtualKey.Control or VirtualKey.LeftControl or VirtualKey.RightControl
+        or VirtualKey.Menu or VirtualKey.LeftMenu or VirtualKey.RightMenu or VirtualKey.LeftWindows or VirtualKey.RightWindows;
 
     private TepWinUIWindowState _state = new();
     private readonly List<TepWinUIWindow> _owned = new();
