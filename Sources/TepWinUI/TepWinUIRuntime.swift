@@ -403,6 +403,7 @@ public final class TepWinUISessionRegistry {
         private weak var registry: TepWinUISessionRegistry?
         private let sessionID: UInt64
         init(registry: TepWinUISessionRegistry, sessionID: UInt64) { (self.registry, self.sessionID) = (registry, sessionID) }
+        var takesFiles: Bool { true }
         func share(_ items: [String]) {
             guard let registry, registry.hostCommandsEnabled, !items.isEmpty else { return }
             registry.pendingWindowCommands.append(AuxiliaryWindowCommand(action: "share", sessionID: sessionID, shared: items))

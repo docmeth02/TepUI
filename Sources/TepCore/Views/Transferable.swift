@@ -44,14 +44,26 @@ protocol _ReadingRepresentation {
     func item(from source: _TransferSource) async throws -> Any?
 }
 
+/// What a representation makes of an item.
+struct _ExportedPart: Sendable {
+    var type: UTType
+    var data: Data
+    /// The name for a file with it, from the app.
+    var name: String?
+}
+
 /// A representation that TepUI knows how to write with.
 protocol _WritingRepresentation {
-    func parts(of item: Any) async throws -> [(type: UTType, data: Data)]
+    func parts(of item: Any) async throws -> [_ExportedPart]
 }
 
 extension Transferable {
-    static func _parts(of item: Self) async throws -> [(type: UTType, data: Data)] {
+    static func _exports(of item: Self) async throws -> [_ExportedPart] {
         try await (transferRepresentation as? any _WritingRepresentation)?.parts(of: item) ?? []
+    }
+
+    static func _parts(of item: Self) async throws -> [(type: UTType, data: Data)] {
+        try await _exports(of: item).map { ($0.type, $0.data) }
     }
 
     static func _item(from source: _TransferSource) async throws -> Self? {
@@ -122,9 +134,9 @@ public struct DataRepresentation<Item>: TransferRepresentation {
 }
 
 extension DataRepresentation: _WritingRepresentation {
-    func parts(of item: Any) async throws -> [(type: UTType, data: Data)] {
+    func parts(of item: Any) async throws -> [_ExportedPart] {
         guard let exporter, let item = item as? Item else { return [] }
-        return [(contentType, try await exporter(item))]
+        return [_ExportedPart(type: contentType, data: try await exporter(item))]
     }
 }
 
@@ -170,9 +182,9 @@ public struct CodableRepresentation<Item: Codable, Encoder, Decoder>: TransferRe
 }
 
 extension CodableRepresentation: _WritingRepresentation {
-    func parts(of item: Any) async throws -> [(type: UTType, data: Data)] {
+    func parts(of item: Any) async throws -> [_ExportedPart] {
         guard let item = item as? Item, let data = try encode(item) else { return [] }
-        return [(contentType, data)]
+        return [_ExportedPart(type: contentType, data: data)]
     }
 }
 
@@ -224,9 +236,10 @@ public struct FileRepresentation<Item>: TransferRepresentation {
 }
 
 extension FileRepresentation: _WritingRepresentation {
-    func parts(of item: Any) async throws -> [(type: UTType, data: Data)] {
+    func parts(of item: Any) async throws -> [_ExportedPart] {
         guard let exporter, let item = item as? Item else { return [] }
-        return [(contentType, try Data(contentsOf: try await exporter(item).file))]
+        let file = try await exporter(item).file
+        return [_ExportedPart(type: contentType, data: try Data(contentsOf: file), name: file.lastPathComponent)]
     }
 }
 
@@ -261,9 +274,9 @@ public struct ProxyRepresentation<Item, Proxy: Transferable>: TransferRepresenta
 }
 
 extension ProxyRepresentation: _WritingRepresentation {
-    func parts(of item: Any) async throws -> [(type: UTType, data: Data)] {
+    func parts(of item: Any) async throws -> [_ExportedPart] {
         guard let exporter, let item = item as? Item else { return [] }
-        return try await Proxy._parts(of: try await exporter(item))
+        return try await Proxy._exports(of: try await exporter(item))
     }
 }
 
@@ -286,7 +299,7 @@ public struct _CombinedTransferRepresentation<First: TransferRepresentation, Sec
 }
 
 extension _CombinedTransferRepresentation: _WritingRepresentation {
-    func parts(of item: Any) async throws -> [(type: UTType, data: Data)] {
+    func parts(of item: Any) async throws -> [_ExportedPart] {
         nonisolated(unsafe) let item = item
         let others = try await (second as? any _WritingRepresentation)?.parts(of: item) ?? []
         return try await ((first as? any _WritingRepresentation)?.parts(of: item) ?? []) + others
@@ -316,8 +329,11 @@ public struct _SuggestedFileNameTransferRepresentation<Base: TransferRepresentat
 }
 
 extension _SuggestedFileNameTransferRepresentation: _WritingRepresentation {
-    func parts(of item: Any) async throws -> [(type: UTType, data: Data)] {
-        try await (base as? any _WritingRepresentation)?.parts(of: item) ?? []
+    func parts(of item: Any) async throws -> [_ExportedPart] {
+        let name = (item as? Item).flatMap(fileNameProvider)
+        return try await ((base as? any _WritingRepresentation)?.parts(of: item) ?? []).map {
+            _ExportedPart(type: $0.type, data: $0.data, name: name ?? $0.name)
+        }
     }
 }
 

@@ -85,7 +85,7 @@ private struct _ActivityView: View {
                 done()
             }
         } else {
-            VStack { ShareWays(items: items, done: done) }.padding()
+            VStack { ShareWays(items: items.map { .text($0) }, done: done) }.padding()
         }
     }
 
