@@ -718,7 +718,7 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         case modifierKeys
         /// Pointer/touch drag gesture event (`textValue` = "changed"/"ended", startX/startY/x/y).
         case drag
-        /// Pinch/scale magnification gesture event (`textValue` = "changed"/"ended", scale).
+        /// Two fingers that pinch or turn (`textValue` = "changed"/"ended", startX/startY, scale, rotation).
         case magnification
         /// The wheel turned over an .onScrollWheel host (deltaX/deltaY in notches, x/y).
         case scrollWheel
@@ -746,6 +746,8 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
     public let x: Double?
     public let y: Double?
     public let scale: Double?
+    /// Of a `magnification`, in degrees, clockwise.
+    public let rotation: Double?
     public let heightValue: Double?
     public let endValue: Int?
     /// `GestureEvent.PointerButton` and `PointerInputKind` of a `drag`.
@@ -771,6 +773,7 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         x: Double? = nil,
         y: Double? = nil,
         scale: Double? = nil,
+        rotation: Double? = nil,
         heightValue: Double? = nil,
         endValue: Int? = nil,
         button: String? = nil,
@@ -800,5 +803,6 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         self.x = x
         self.y = y
         self.scale = scale
+        self.rotation = rotation
     }
 }

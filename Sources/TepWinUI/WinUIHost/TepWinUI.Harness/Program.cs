@@ -444,6 +444,53 @@ public sealed class HarnessContext(FrameworkElement root, List<string> failures,
         return IsInFront ? new HarnessMouse(Root, WinRT.Interop.WindowNative.GetWindowHandle(Window), failures) : null;
     }
 
+    /// <summary>
+    /// Two fingers of a touch screen that isn't there, which turn (in degrees, clockwise) and spread around a point
+    /// of the Tep root. False if nothing was sent.
+    /// </summary>
+    public async Task<bool> PinchAsync(Windows.Foundation.Point around, double radius, double turn, double spread)
+    {
+        var window = WinRT.Interop.WindowNative.GetWindowHandle(Window);
+        var inWindow = Root.TransformToVisual(null).TransformPoint(around);
+        var scale = Root.XamlRoot.RasterizationScale;
+        if (!IsInFront || !NativeInput.InitializeTouchInjection(2, 3)) return false;
+        NativeInput.POINTER_TOUCH_INFO[] Fingers(double part, uint flags) => [.. new[] { 0, 1 }.Select(finger =>
+        {
+            var angle = turn * part * Math.PI / 180 + finger * Math.PI;
+            var away = radius * (1 + (spread - 1) * part);
+            var at = new NativeInput.POINT
+            {
+                X = (int)Math.Round((inWindow.X + Math.Cos(angle) * away) * scale),
+                Y = (int)Math.Round((inWindow.Y + Math.Sin(angle) * away) * scale),
+            };
+            NativeInput.ClientToScreen(window, ref at);
+            return new NativeInput.POINTER_TOUCH_INFO { Type = 2, Id = (uint)finger, Flags = flags, Location = at };
+        })];
+        const int Steps = 40;
+        var down = Fingers(0, 0x10000 | 0x2 | 0x4);
+        foreach (var finger in down)
+        {
+            NativeInput.GetWindowThreadProcessId(NativeInput.WindowFromPoint(finger.Location), out var process);
+            if (process != (uint)Environment.ProcessId) return false;
+        }
+        var frames = new[] { down }
+            .Concat(Enumerable.Range(1, Steps).Select(step => Fingers((double)step / Steps, 0x20000 | 0x2 | 0x4)))
+            .Append(Fingers(1, 0x40000)).ToArray();
+        // Not on the app's thread: Windows lifts fingers that it hears nothing of for a moment.
+        var wasSent = await Task.Run(() =>
+        {
+            var all = true;
+            foreach (var frame in frames)
+            {
+                all &= NativeInput.InjectTouchInput(2, frame);
+                Thread.Sleep(15);
+            }
+            return all;
+        });
+        await Task.Delay(300);
+        return wasSent;
+    }
+
     /// <summary>Invokes any element that exposes the UI Automation Invoke pattern.</summary>
     public async Task InvokeAsync(UIElement element, string description)
     {
@@ -756,6 +803,22 @@ internal static class NativeInput
         public int X;
         public int Y;
     }
+
+    /// <summary>POINTER_TOUCH_INFO, with only the parts that are filled in named.</summary>
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 144)]
+    public struct POINTER_TOUCH_INFO
+    {
+        [System.Runtime.InteropServices.FieldOffset(0)] public uint Type;
+        [System.Runtime.InteropServices.FieldOffset(4)] public uint Id;
+        [System.Runtime.InteropServices.FieldOffset(12)] public uint Flags;
+        [System.Runtime.InteropServices.FieldOffset(32)] public POINT Location;
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    public static extern bool InitializeTouchInjection(uint fingers, uint feedback);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    public static extern bool InjectTouchInput(uint count, [System.Runtime.InteropServices.In] POINTER_TOUCH_INFO[] fingers);
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     public static extern bool GetCursorPos(out POINT point);

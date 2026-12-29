@@ -1684,22 +1684,16 @@ public sealed partial class TepWinUIRenderer
                     var zoomHost = new Grid
                     {
                         Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
-                        ManipulationMode = ManipulationModes.Scale,
+                        ManipulationMode = ManipulationModes.Scale | ManipulationModes.Rotate,
                     };
-                    zoomHost.ManipulationDelta += (_, e) =>
+                    var start = new Point();
+                    void Report(string phase, Microsoft.UI.Input.ManipulationDelta sum)
                     {
-                        if (!_isApplyingProperties)
-                        {
-                            _events.SendMagnification(handle, "changed", e.Cumulative.Scale);
-                        }
-                    };
-                    zoomHost.ManipulationCompleted += (_, e) =>
-                    {
-                        if (!_isApplyingProperties)
-                        {
-                            _events.SendMagnification(handle, "ended", e.Cumulative.Scale);
-                        }
-                    };
+                        if (!_isApplyingProperties) _events.SendMagnification(handle, phase, start.X, start.Y, sum.Scale, sum.Rotation);
+                    }
+                    zoomHost.ManipulationStarted += (_, e) => start = e.Position;
+                    zoomHost.ManipulationDelta += (_, e) => Report("changed", e.Cumulative);
+                    zoomHost.ManipulationCompleted += (_, e) => Report("ended", e.Cumulative);
                     return zoomHost;
                 }
                 if (node.GestureKind == "longPress")

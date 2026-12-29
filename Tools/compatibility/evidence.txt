@@ -870,6 +870,7 @@ gtk works gestures.drag
 gtk works gestures.magnification
 android works test: dragsAreInDpAndZeroDistanceBeginsAtTouchDown
 shared works Pinching and turning at once gives both values
+winui works pinch: gestures.pinch: a turn by
 android works device: a drag after a long press moves the view, not the page
 winui works pointer: gestures.secondary-drag: a drag by 40,10
 [.onHover]

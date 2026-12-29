@@ -149,6 +149,8 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_vector_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_pointer_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_pinch_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_presses_session();
@@ -292,6 +294,7 @@ public static class Scenarios
         ["presentation"] = new Scenario("presentation", tepui_demo_create_winui_presentation_session, CheckPresentationAsync),
         ["controls"] = new Scenario("controls", tepui_demo_create_winui_controls_session, CheckControlsAsync),
         ["pointer"] = new Scenario("pointer", tepui_demo_create_winui_pointer_session, CheckPointerAsync),
+        ["pinch"] = new Scenario("pinch", tepui_demo_create_winui_pinch_session, CheckPinchAsync),
         ["presses"] = new Scenario("presses", tepui_demo_create_winui_presses_session, CheckPressesAsync),
         ["drawing"] = new Scenario("drawing", tepui_demo_create_winui_drawing_session, CheckDrawingAsync),
         ["gestures"] = new Scenario("gestures", tepui_demo_create_winui_gestures_session, CheckGesturesAsync),
@@ -511,6 +514,27 @@ public static class Scenarios
         await Task.Delay(200);
         var carried = ctx.Find<TextBlock>(t => t.Text.StartsWith("Carried: ", StringComparison.Ordinal))?.Text ?? "";
         ctx.Expect(int.TryParse(carried["Carried: ".Length..], out var way) && way is >= 50 and <= 61, $"gestures.press: a drag after a long press by 60, not '{carried}'");
+    }
+
+    /// <summary>TepPinchDemoView: with a touch screen that Windows pretends to have.</summary>
+    private static async Task CheckPinchAsync(HarnessContext ctx)
+    {
+        // gestures.pinch: what two fingers do is told from where they began, and clockwise is more.
+        var view = ctx.BoundsOfText("Pinch and turn")!.Value;
+        var middle = new Windows.Foundation.Point(view.Left + view.Width / 2, view.Top + view.Height / 2);
+        string Said(string label) => ctx.Find<TextBlock>(t => t.Text.StartsWith(label, StringComparison.Ordinal))?.Text[label.Length..] ?? "";
+        async Task ExpectAsync(double turn, double spread, int ends)
+        {
+            if (!await ctx.PinchAsync(middle, radius: 60, turn, spread)) { ctx.Expect(false, "gestures.pinch: the fingers were not sent"); return; }
+            ctx.Expect(int.TryParse(Said("Angle: "), out var angle) && Math.Abs(angle - turn) <= 6, $"gestures.pinch: a turn by {turn} should be told, not '{Said("Angle: ")}'");
+            var parts = Said("Size: ").Split(' ', ',');
+            ctx.Expect(int.TryParse(parts[0], out var size) && Math.Abs(size - spread * 100) <= 10, $"gestures.pinch: a size of {spread * 100} should be told, not '{parts[0]}'");
+            ctx.Expect(parts.Length == 4 && Math.Abs(int.Parse(parts[2]) - 160) <= 6 && Math.Abs(int.Parse(parts[3]) - 120) <= 6,
+                $"gestures.pinch: it should begin in the middle, 160,120: '{Said("Size: ")}'");
+            ctx.ExpectText($"Ends: {ends}");
+        }
+        await ExpectAsync(turn: 45, spread: 1.5, ends: 1);
+        await ExpectAsync(turn: -30, spread: 0.7, ends: 2);
     }
 
     /// <summary>TepPointerDemoView: with the mouse itself, where the window is in front.</summary>
