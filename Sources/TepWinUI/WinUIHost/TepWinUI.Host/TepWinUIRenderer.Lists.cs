@@ -42,11 +42,14 @@ public sealed partial class TepWinUIRenderer
     /// <summary>A button or link in a selectable list does by itself what a click on it does.</summary>
     private bool WantsListRow(TepWinUIWidgetNode node)
     {
-        if (node.ListRowIndex is null) return false;
-        var view = node;
+        return node.ListRowIndex is not null && WithoutWrappers(node).Kind is not ("button" or "navigationLink" or "section"); // the rows in a section are rows, not it
+    }
+
+    private TepWinUIWidgetNode WithoutWrappers(TepWinUIWidgetNode view)
+    {
         while (view.Kind != "section" && (ListRowWrapperKinds.Contains(view.Kind) || IsPresentationKind(view.Kind)) && view.SafeChildren.Count > 0 &&
             _store.Nodes.TryGetValue(view.SafeChildren[0], out var inner)) view = inner;
-        return view.Kind is not ("button" or "navigationLink" or "section"); // the rows in a section are rows, not it
+        return view;
     }
 
     // Where a selection with Shift starts, by list.
@@ -371,6 +374,15 @@ public sealed partial class TepWinUIRenderer
     private static readonly HashSet<string> ListRowWrapperKinds = new() { "group", "section", "contextMenu", "swipeActions" };
 
     /// <summary>
+    /// Whether the rows are in this view. A GeometryReader or ViewThatFits is a row itself: with the insets on its content,
+    /// it would tell the app a width that the content doesn't have.
+    /// </summary>
+    private bool WrapsRows(TepWinUIWidgetNode view) =>
+        IsPresentationKind(view.Kind) || ListRowWrapperKinds.Contains(view.Kind) &&
+        !(view is { Kind: "group", GestureKind: "geometry" or "proposal" } &&
+            WithoutWrappers(view).Kind is not ("button" or "navigationLink" or "menu" or "toggle" or "section"));
+
+    /// <summary>
     /// SwiftUI List rows span the list's width with leading content; a tappable row
     /// (Button / NavigationLink) is not drawn as a bordered push button, and the selected
     /// row is highlighted. Runs once per batch, after children have landed, for the lists in which
@@ -430,7 +442,7 @@ public sealed partial class TepWinUIRenderer
         {
             if (!_store.Nodes.TryGetValue(childHandle, out var child) ||
                 !_elements.TryGetValue(childHandle, out var element)) continue;
-            if (ListRowWrapperKinds.Contains(child.Kind) || IsPresentationKind(child.Kind))
+            if (WrapsRows(child))
             {
                 StyleFormRows(child, depth + 1);
                 continue;
@@ -476,7 +488,7 @@ public sealed partial class TepWinUIRenderer
                     content.HorizontalAlignment = HorizontalAlignment.Left;
                 continue;
             }
-            if (ListRowWrapperKinds.Contains(child.Kind) || IsPresentationKind(child.Kind))
+            if (WrapsRows(child))
             {
                 StyleListRows(child, list, depth + 1);
                 continue;
