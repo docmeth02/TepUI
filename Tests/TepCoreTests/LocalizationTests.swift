@@ -185,6 +185,17 @@ struct LocalizationTests {
         #expect(TepCore.Button("\(1234) files", systemImage: "doc", action: plain).title == grouped)
     }
 
+    @Test("A literal title of a text field is a key, with and without a prompt")
+    func fieldTitles() {
+        let grouped = TepCore.LocalizedStringKey("\(1234) files").stringValue, variable = "5% off"
+        #expect(grouped != "1234 files")
+        #expect(TepCore.TextField("\(1234) files", text: .constant("")).placeholder == grouped)
+        #expect(TepCore.TextField("Files", text: .constant(""), prompt: TepCore.Text("\(1234) files")).placeholder == grouped)
+        #expect(TepCore.SecureField("\(1234) files", text: .constant("")).placeholder == grouped)
+        #expect(TepCore.TextField(variable, text: .constant("")).placeholder == variable)
+        #expect(TepCore.SecureField(variable, text: .constant("")).placeholder == variable)
+    }
+
     @Test(".environment(\\.locale) translates the texts below it")
     func environmentLocale() throws {
         struct Localized: View {
