@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 @testable import TepCore
 import Testing
 
@@ -225,6 +226,54 @@ struct ViewThatFitsProposalTests {
         reconciler.flushIfNeeded()
         #expect(reconciler.renderPassCount == before)
         #expect(backend.widgets.values.contains { $0.descriptor.properties.text == "tall" })
+    }
+
+    @Observable final class Name { var text = "ab" }
+
+    @Test("A new size evaluates its views only if another one fits, and a change in them always")
+    func keepsWhatItMeasured() throws {
+        final class Count { var bodies = 0 }
+        struct Entry: View {
+            let name: Name, count: Count, title: String, width: CGFloat
+            var body: some View {
+                count.bodies += 1
+                return Text(title + name.text).frame(width: width * CGFloat(name.text.count), height: 20)
+            }
+        }
+        let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
+        let name = Name(), count = Count()
+        reconciler.mount(ViewThatFits(in: .horizontal) {
+            Entry(name: name, count: count, title: "wide ", width: 150)
+            Entry(name: name, count: count, title: "", width: 100)
+            Text("narrow")
+        })
+        let wrapper = try #require(backend.widgets.values.first { $0.descriptor.properties.gestureKind == "proposal" })
+        func shown() -> [String] { backend.widgets.values.compactMap(\.descriptor.properties.text).sorted() }
+        /// Returns how many bodies that took.
+        func offer(_ width: CGFloat) -> Int {
+            count.bodies = 0
+            backend.layOut(wrapper.handle, size: CGSize(width: width, height: 0))
+            reconciler.flushIfNeeded()
+            return count.bodies
+        }
+        _ = offer(280) // the first one takes the place of the window's
+        #expect(shown() == ["ab"])
+        for width in stride(from: 290 as CGFloat, through: 200, by: -10) { #expect(offer(width) == 0, "\(width)") }
+        #expect(offer(190) > 0)
+        #expect(shown() == ["narrow"])
+        #expect(offer(100) == 0)
+        #expect(offer(250) > 0)
+        #expect(shown() == ["ab"])
+        #expect(offer(300) > 0)
+        #expect(shown() == ["wide ab"])
+        #expect(offer(900) == 0)
+        #expect(offer(310) == 0)
+        // Each letter takes 150 or 100: now only the second one fits into the 310.
+        name.text = "abc"
+        reconciler.flushIfNeeded()
+        #expect(shown() == ["abc"])
+        #expect(offer(299) > 0)
+        #expect(shown() == ["narrow"])
     }
 
     private func isWide(_ row: some View, at width: CGFloat) throws -> Bool {
