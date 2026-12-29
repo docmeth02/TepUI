@@ -172,7 +172,8 @@ public sealed partial class TepSelectorBar : UserControl
         /// <summary>The item's template offers its text any width and cuts it, so the text itself has the limit.</summary>
         private void Shorten(SelectorBarItem item)
         {
-            if (Bar.Items.Count != 1) return;
+            if (Bar.Items.Count != 1 || item.Icon is not null) return; // a symbol is a text block too
+            ToolTipService.SetToolTip(item, double.IsInfinity(_limit) ? null : item.Text);
             foreach (var text in TepWinUIRenderer.Descendants(item).OfType<TextBlock>())
             {
                 (text.TextTrimming, text.TextWrapping) = (TextTrimming.CharacterEllipsis, TextWrapping.NoWrap);
