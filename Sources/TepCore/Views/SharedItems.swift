@@ -98,7 +98,7 @@ enum _SharedFiles {
         return file
     }
 
-    /// A name that every system takes, with the ending of its type.
+    /// A name that every system takes, with the ending of its type. A plain text can have any other, as many formats are one.
     nonisolated static func fileName(_ name: String?, for type: UTType) -> String {
         var name = String((name ?? "").map { character in
             "<>:\"/\\|?*".contains(character) || character.unicodeScalars.contains { $0.value < 32 } ? "-" : character
@@ -108,6 +108,8 @@ enum _SharedFiles {
         guard let ending = type.preferredFilenameExtension else { return name }
         let has = (name as NSString).pathExtension
         if !has.isEmpty, has.lowercased() == ending || UTType(filenameExtension: has.lowercased())?.conforms(to: type) == true { return name }
+        let looksLikeOne = has.first?.isLetter == true && has.count <= 12 && has.allSatisfy { $0.isLetter || $0.isNumber }
+        if looksLikeOne, [.text, .plainText, .utf8PlainText].contains(type) { return name }
         return name + "." + ending
     }
 }

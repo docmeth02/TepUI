@@ -396,6 +396,11 @@ struct ControlFormsTests {
     ] as [(String?, String)])
     func sharedNames(name: String?, file: String) { #expect(_SharedFiles.fileName(name, for: .png) == file) }
 
+    @Test("A shared plain text keeps the ending that the app gives it", arguments: [
+        ("moves.log", "moves.log"), ("Rose", "Rose.txt"), ("Rose vs. Lily", "Rose vs. Lily.txt"), ("12.2026", "12.2026.txt"),
+    ])
+    func sharedTextNames(name: String, file: String) { #expect(_SharedFiles.fileName(name, for: .plainText) == file) }
+
     @Test("A share deletes the files of earlier ones that are an hour old")
     func sharedFilesGo() throws {
         let old = try _SharedFiles.write(Data(), named: "old", type: .png), recent = try _SharedFiles.write(Data(), named: "recent", type: .png)
