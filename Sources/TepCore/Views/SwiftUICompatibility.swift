@@ -924,13 +924,21 @@ final class _LayoutMeasureState {
     }
 }
 
+private extension WidgetDescriptor {
+    /// Whether it adds something to a view, such as a menu or what happens under the pointer, and says nothing about its place.
+    var isOnlyAround: Bool {
+        kind == .popover || kind == .contextMenu || kind == .group && properties.alignment == nil && properties.frame == nil && properties.windowTabs == nil
+    }
+}
+
 private extension ViewNode {
     /// Where a view narrower than its room goes in what is around it: 0 for the leading edge, 1 for the trailing one.
     func horizontalPlaceInStack(_ frame: FrameConstraints?) -> Double {
         func place(_ alignment: HorizontalAlignment) -> Double { alignment == .leading ? 0 : alignment == .trailing ? 1 : 0.5 }
         if let frame, frame.width != nil || frame.maxWidth != nil { return place(frame.alignment.horizontal) }
         var ancestor = parent
-        while let node = ancestor, node.lastDescriptor == nil { ancestor = node.parent }
+        // What only adds something to a view is as wide as its room.
+        while let node = ancestor, node.lastDescriptor.map(\.isOnlyAround) ?? true { ancestor = node.parent }
         guard let around = ancestor?.lastDescriptor else { return 0.5 }
         switch around.kind {
         case .vStack: return place(around.properties.horizontalAlignment ?? .center)

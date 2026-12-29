@@ -57,6 +57,10 @@ extension AnyView: _PerhapsEmpty {
     fileprivate var isEmptyContent: Bool { _FilledWhenOpened.isEmpty(content) }
 }
 
+extension Optional: _PerhapsEmpty where Wrapped: View {
+    fileprivate var isEmptyContent: Bool { map { _FilledWhenOpened.isEmpty($0) } ?? true }
+}
+
 extension OptionalView: _PerhapsEmpty {
     fileprivate var isEmptyContent: Bool { content.map { _FilledWhenOpened.isEmpty($0) } ?? true }
 }
