@@ -135,7 +135,7 @@ extension DocumentTests {
         }
     }
 
-    @Test("The Edit menu undoes and redoes what an editor registers, in a document or any other window", arguments: [true, false])
+    @Test("The Edit menu undoes and redoes what an editor registers, in a document or any other window", .ownWindows, arguments: [true, false])
     func undoInWindow(ofDocument: Bool) async throws {
         TepPlatformIncomingURLCenter.shared.reset()
         let backend = MockBackend(), reconciler = Reconciler(backend: backend)
@@ -163,7 +163,8 @@ extension DocumentTests {
         func wait(_ what: String, _ isDone: () throws -> Bool) async throws {
             for _ in 0..<1000 {
                 settle()
-                if try isDone() { return }
+                // While the event of the last change isn't over, the next one would become part of it.
+                if try isDone(), undo.manager.groupingLevel == 0 { return }
                 try await Task.sleep(for: .milliseconds(5))
             }
             Issue.record("\(what)")
@@ -175,7 +176,6 @@ extension DocumentTests {
         try await wait("there is something to undo") {
             try item("Undo").title == "Undo Typing" && !item("Undo").isDisabled && item("Redo").isDisabled
         }
-        try await wait("the event ends before the next one") { undo.manager.groupingLevel == 0 }
         try press("Write")
         #expect(shows("A!!"))
         try press("Undo")
