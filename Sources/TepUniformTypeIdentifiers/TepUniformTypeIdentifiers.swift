@@ -132,6 +132,7 @@ public struct UTType: Equatable, Hashable, Sendable, Codable {
     public static let webP = UTType(identifier: "org.webmproject.webp", preferredFilenameExtension: "webp", preferredMIMEType: "image/webp", supertypes: ["public.image", "public.content", "public.data", "public.item"])
     public static let gif = UTType(identifier: "com.compuserve.gif", preferredFilenameExtension: "gif", preferredMIMEType: "image/gif", supertypes: ["public.image", "public.content", "public.data", "public.item"])
     public static let heic = UTType(identifier: "public.heic", preferredFilenameExtension: "heic", preferredMIMEType: "image/heic", supertypes: ["public.image", "public.content", "public.data", "public.item"])
+    public static let heif = UTType(identifier: "public.heif-standard", preferredFilenameExtension: "heif", preferredMIMEType: "image/heif", supertypes: ["public.image", "public.content", "public.data", "public.item"])
     public static let tiff = UTType(identifier: "public.tiff", preferredFilenameExtension: "tiff", preferredMIMEType: "image/tiff", supertypes: ["public.image", "public.content", "public.data", "public.item"])
     public static let bmp = UTType(identifier: "com.microsoft.bmp", preferredFilenameExtension: "bmp", preferredMIMEType: "image/bmp", supertypes: ["public.image", "public.content", "public.data", "public.item"])
     public static let svg = UTType(identifier: "public.svg-image", preferredFilenameExtension: "svg", preferredMIMEType: "image/svg+xml", supertypes: ["public.image", "public.xml", "public.content", "public.data", "public.item"])
@@ -148,7 +149,7 @@ public struct UTType: Equatable, Hashable, Sendable, Codable {
         .item, .content, .data, .directory, .folder, .url, .fileURL,
         .text, .plainText, .utf8PlainText, .utf16PlainText, .rtf, .html, .xml, .json, .yaml,
         .commaSeparatedText, .tabSeparatedText, .sourceCode, .swiftSource, .propertyList,
-        .image, .png, .jpeg, .gif, .heic, .tiff, .bmp, .svg,
+        .image, .png, .jpeg, .gif, .heic, .heif, .tiff, .bmp, .svg,
         .pdf, .spreadsheet, .audio, .movie, .mpeg4Movie, .zip, .gzip,
     ]
 

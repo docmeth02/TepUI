@@ -10,7 +10,9 @@ enum Localization {
         let fromEnvironment = languages(inEnvironment: ProcessInfo.processInfo.environment)
         if !fromEnvironment.isEmpty { return fromEnvironment }
         #elseif os(Windows)
-        let fromWindows = WindowsLocale.languages
+        // An app that lets its user choose sets LANGUAGE before it shows anything.
+        let chosen = ProcessInfo.processInfo.environment["LANGUAGE"].map { languages(inEnvironment: ["LANG": $0]) } ?? []
+        let fromWindows = chosen + WindowsLocale.languages
         if !fromWindows.isEmpty { return fromWindows }
         #endif
         return Locale.preferredLanguages
