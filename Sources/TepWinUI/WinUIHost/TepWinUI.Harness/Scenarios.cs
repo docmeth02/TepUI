@@ -5752,6 +5752,37 @@ public static class Scenarios
             ctx.Expect(Shown("Erased:") == erased, $"stateflow.delete-keys: after {key} it should say '{erased}', not '{Shown("Erased:")}'");
         }
 
+        ctx.Expect(Named("Phases")?.Focus(FocusState.Keyboard) == true, "stateflow.key-phases: the button should take the focus");
+        await Task.Delay(200);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.H, repeats: 2);
+        await Task.Delay(200);
+        ctx.Expect(Shown("Phases:") == " down repeat repeat up", $"stateflow.key-phases: H held and let go should be heard as down, twice repeated and up, not as{Shown("Phases:")}");
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.Space);
+        ctx.Expect(Shown("Phases:") == " down repeat repeat up pressed", $"stateflow.key-phases: Space on a button should press it, and neither part of it go to the view around it: {Shown("Phases:")}");
+
+        bool Has(string text) => ctx.Find<TextBlock>(t => t.Text == text) is not null;
+        await ctx.HoldKeyAsync(Windows.System.VirtualKey.Shift, async () =>
+        {
+            ctx.Expect(Has("With Shift") && !Has("Plain"), "stateflow.held-keys: the other view should show while Shift is held");
+            await ctx.HoldKeyAsync(Windows.System.VirtualKey.Control, () => Task.CompletedTask);
+        });
+        ctx.Expect(Has("Plain") && !Has("With Shift"), "stateflow.held-keys: the view should be back once Shift is let go");
+        // Alt first: that key alone comes as a system key. With no other key it would move the focus to the title bar.
+        await ctx.HoldKeyAsync(Windows.System.VirtualKey.Menu, () => ctx.HoldKeyAsync(Windows.System.VirtualKey.Control, () => Task.CompletedTask));
+        ctx.Expect(Shown("Held:") == " 1 3 1 0 4 6 4 0", $"stateflow.held-keys: Shift, Control and Alt should come and go one by one, not as{Shown("Held:")}");
+        var before = Shown("Held:").Length;
+        await ctx.HoldKeyAsync(Windows.System.VirtualKey.Shift, async () =>
+        {
+            var other = new Window();
+            other.Activate();
+            await Task.Delay(500);
+            ctx.Expect(Shown("Held:")[before..] == " 1 0", $"stateflow.held-keys: no key should count as held once another window has the keyboard:{Shown("Held:")[before..]}");
+            other.Close();
+            ctx.Window.Activate();
+            await Task.Delay(500);
+            ctx.Expect(Shown("Held:")[before..] == " 1 0 1", $"stateflow.held-keys: Shift should count again once the window is back in front:{Shown("Held:")[before..]}");
+        });
+
         const Windows.System.VirtualKey escape = Windows.System.VirtualKey.Escape;
         await PressAsync("Within", escape, "inner 1, outer 0, cancelled 0, arrows 0", "Escape should reach the inner view only");
         await PressAsync("Within", escape, "inner 2, outer 0, cancelled 0, arrows 0", "a held Escape should count once", repeats: 3);

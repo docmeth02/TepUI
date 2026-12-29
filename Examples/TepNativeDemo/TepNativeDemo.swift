@@ -1883,6 +1883,8 @@ private struct TepKeysDemoView: View {
     @State private var secret = ""
     @State private var heard = ""
     @State private var erased = ""
+    @State private var phases = ""
+    @State private var held = ""
 
     private func hear(_ press: KeyPress, by name: String) -> KeyPress.Result {
         heard += " \(name) \(press.key == .upArrow ? "up" : press.characters)\(press.isFromTextInput ? " typed" : "")"
@@ -1909,6 +1911,16 @@ private struct TepKeysDemoView: View {
                 .onKeyPress(keys: [.delete, .deleteForward]) { erased += $0.key == .delete ? " back" : " forward"; return .ignored }
                 .onDeleteCommand { erased += " deletes" }
             Text(verbatim: "Erased:\(erased)")
+            Button("Phases") { phases += " pressed" }
+                .onKeyPress(keys: ["h", .space], phases: .all) { press in
+                    phases += press.phase == .down ? " down" : press.phase == .repeat ? " repeat" : " up"
+                    return .handled
+                }
+                .onKeyPress(keys: ["h"], phases: .up) { _ in phases += " outer"; return .ignored }
+            Text(verbatim: "Phases:\(phases)")
+            Text("Plain").modifierKeyAlternate(.shift) { Text("With Shift") }
+                .onModifierKeysChanged(initial: false) { held += " \($1.rawValue)" }
+            Text(verbatim: "Held:\(held)")
             Text(verbatim: "Fields: \(typed), \(secret.count) secret")
             Text(verbatim: "Heard:\(heard)")
         }

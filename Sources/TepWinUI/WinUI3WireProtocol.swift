@@ -714,6 +714,8 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         case longPress
         /// Hardware key press event on a .onKeyPress host (`textValue` = wire key name, `intValue` = EventModifiers rawValue).
         case keyPress
+        /// The modifier keys that are held now (`intValue` = EventModifiers rawValue), of no widget.
+        case modifierKeys
         /// Pointer/touch drag gesture event (`textValue` = "changed"/"ended", startX/startY/x/y).
         case drag
         /// Pinch/scale magnification gesture event (`textValue` = "changed"/"ended", scale).
@@ -751,6 +753,8 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
     public let pointerKind: String?
     /// Of a `keyPress`.
     public let isFromTextInput: Bool?
+    /// Of a `keyPress`, one of `KeyPressPhases`.
+    public let keyPhase: Int?
     public let deltaX: Double?
     public let deltaY: Double?
 
@@ -772,12 +776,14 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         button: String? = nil,
         pointerKind: String? = nil,
         isFromTextInput: Bool? = nil,
+        keyPhase: Int? = nil,
         deltaX: Double? = nil,
         deltaY: Double? = nil
     ) {
         self.button = button
         self.pointerKind = pointerKind
         self.isFromTextInput = isFromTextInput
+        self.keyPhase = keyPhase
         self.deltaX = deltaX
         self.deltaY = deltaY
         self.textValues = textValues
