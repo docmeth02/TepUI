@@ -572,6 +572,7 @@ public struct TextField<Label: View>: _ControlView {
         self.outer = outer
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ placeholder: String, text: Binding<String>) where Label == Text {
         self.placeholder = placeholder
         self.isMultiline = false

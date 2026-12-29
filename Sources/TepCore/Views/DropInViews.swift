@@ -15,8 +15,9 @@ public struct SecureField: _ControlView {
     private let text: Binding<String>
     var onCommit: (@MainActor () -> Void)?
 
-    nonisolated public init(_ placeholder: String, text: Binding<String>) {
-        self.placeholder = placeholder
+    @_disfavoredOverload
+    nonisolated public init<S: StringProtocol>(_ placeholder: S, text: Binding<String>) {
+        self.placeholder = String(placeholder)
         self.text = text
     }
 
