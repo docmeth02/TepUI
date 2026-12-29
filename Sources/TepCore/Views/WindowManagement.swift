@@ -308,7 +308,9 @@ public extension Scene {
 
     /// `.disabled` forgets the `@SceneStorage` of a window when it closes.
     func restorationBehavior(_ behavior: SceneRestorationBehavior) -> some Scene {
-        _EnvironmentScene(content: self, wrap: { behavior.isDisabled ? AnyView(_WindowOnlyStorageView(content: $0)) : $0 })
+        _EnvironmentScene(content: _EnvironmentScene(content: self, wrap: { behavior.isDisabled ? AnyView(_WindowOnlyStorageView(content: $0)) : $0 })) {
+            $0.hostWindow?.keepsFrame = !behavior.isDisabled
+        }
     }
 
     func commands<C: Commands>(@CommandsBuilder content: () -> C) -> some Scene {

@@ -281,7 +281,7 @@ public sealed partial class TepWinUIWindow
         if (stretches) return;
         var size = Measure(null, null);
         if (size.Width < 1 || size.Height < 1) return;
-        if (Math.Abs(size.Width - RootHost.ActualWidth) >= 1 || Math.Abs(size.Height - RootHost.ActualHeight) >= 1) ResizeClient(size.Width, size.Height);
+        if (Math.Abs(size.Width - RootHost.ActualWidth) >= 1 || Math.Abs(size.Height - RootHost.ActualHeight) >= 1) SetClientSize(size.Width, size.Height);
         if (_hasFitted) return;
         _hasFitted = true;
         Place(takesSize: false); // its place at an edge depends on the size, which it has only now
@@ -307,7 +307,7 @@ public sealed partial class TepWinUIWindow
 
     private void Place(bool takesSize)
     {
-        if (_nativeBridge is null) return;
+        if (_nativeBridge is null || _hasKeptFrame) return;
         var scale = GetDpiForWindow(Handle) / 96.0;
         if (scale <= 0) scale = 1;
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest);

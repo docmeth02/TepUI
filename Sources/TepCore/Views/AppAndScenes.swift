@@ -692,6 +692,8 @@ public final class TepHostWindow {
     var defaultPosition: UnitPoint?
     /// The `.defaultSize` of the scene whose window this is, if the app itself is shown in it.
     var defaultSize: CGSize?
+    /// Whether the window opens where and as large as the person last left it: not with `.restorationBehavior(.disabled)`.
+    public internal(set) var keepsFrame = true
     var resizeActions: [UUID: (Bool) -> Void] = [:]
     private var resizeEnd: Task<Void, Never>?
     let documentCommands = TepDocumentCommandBridge()

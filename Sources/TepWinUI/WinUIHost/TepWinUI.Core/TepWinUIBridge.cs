@@ -270,6 +270,12 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
     private static extern void tepui_winui_place(ulong sessionId, [In, Out] double[] values, MeasureDelegate measure);
 
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int tepui_winui_kept_frame(ulong sessionId, [Out] double[] values);
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void tepui_winui_keep_frame(ulong sessionId, double x, double y, double width, double height, int isMaximized);
+
     /// <summary>The person starts or stops resizing the window.</summary>
     public void SetResizing(bool isResizing)
     {
@@ -297,6 +303,24 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
         tepui_winui_place(_sessionId, values, Measure);
         double? Said(int index) => double.IsFinite(values[index]) ? values[index] : null;
         return (Said(0), Said(1), Said(2), Said(3));
+    }
+
+    /// <summary>How the person left the window: its place in pixels and its size, with its frame, in points.</summary>
+    public (double X, double Y, double Width, double Height, bool IsMaximized)? KeptFrame
+    {
+        get
+        {
+            if (_disposed) return null;
+            VerifyThread();
+            var values = new double[5];
+            return tepui_winui_kept_frame(_sessionId, values) == 0 ? null : (values[0], values[1], values[2], values[3], values[4] != 0);
+        }
+        set
+        {
+            if (_disposed || value is not { } frame) return;
+            VerifyThread();
+            tepui_winui_keep_frame(_sessionId, frame.X, frame.Y, frame.Width, frame.Height, frame.IsMaximized ? 1 : 0);
+        }
     }
 
     /// <summary>Tells the app what the person chose for a <c>chooseFiles</c> command. Call it on the UI thread.</summary>

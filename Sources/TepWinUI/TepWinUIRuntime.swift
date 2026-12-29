@@ -17,6 +17,39 @@ public final class TepWinUISessionRegistry {
         public let reconciler: Reconciler
         var fileDialogs: WinUIFileDialogs?
         let hostWindow: TepHostWindow
+        /// Where the window's `@SceneStorage` is kept, if the window has one of its own.
+        let store: (any PreferencesStore)?
+    }
+
+    /// A window's place on the desktop, in pixels as displays are placed, and its size with its frame, in points.
+    public struct WindowFrame: Equatable, Sendable {
+        public var x, y, width, height: Double
+        public var isMaximized: Bool
+
+        public init(x: Double, y: Double, width: Double, height: Double, isMaximized: Bool) {
+            (self.x, self.y, self.width, self.height, self.isMaximized) = (x, y, width, height, isMaximized)
+        }
+
+        init?(_ text: String) {
+            let parts = text.split(separator: " ").compactMap { Double($0) }
+            guard parts.count == 5, parts.allSatisfy({ $0.isFinite && abs($0) < 1_000_000 }), parts[2] > 0, parts[3] > 0 else { return nil }
+            self.init(x: parts[0], y: parts[1], width: parts[2], height: parts[3], isMaximized: parts[4] == 1)
+        }
+
+        var text: String { "\(x) \(y) \(width) \(height) \(isMaximized ? 1 : 0)" }
+    }
+
+    private static let frameKey = "tepui.window.frame"
+
+    /// How the person left this window, in this launch of the app or an earlier one.
+    public func keptFrame(sessionID: UInt64) -> WindowFrame? {
+        guard let session = sessions[sessionID], session.hostWindow.keepsFrame else { return nil }
+        return session.store?.string(forKey: Self.frameKey).flatMap { WindowFrame($0) }
+    }
+
+    public func keep(_ frame: WindowFrame, sessionID: UInt64) {
+        guard let session = sessions[sessionID], session.hostWindow.keepsFrame else { return }
+        session.store?.set(frame.text, forKey: Self.frameKey)
     }
 
     public struct AuxiliaryWindowCommand: Encodable, Sendable {
@@ -421,7 +454,8 @@ public final class TepWinUISessionRegistry {
         reconciler.setAccessibility(accessibility)
         reconciler.setDynamicTypeSize(textSize)
         reconciler.mount(rootView())
-        sessions[id] = Session(id: id, backend: backend, reconciler: reconciler, fileDialogs: fileDialogs, hostWindow: hostWindow)
+        sessions[id] = Session(id: id, backend: backend, reconciler: reconciler, fileDialogs: fileDialogs, hostWindow: hostWindow,
+            store: environment.sceneStorageStore === InMemoryPreferencesStore.shared ? nil : environment.sceneStorageStore)
         return id
     }
 
@@ -955,6 +989,22 @@ public func tepui_winui_place(
             values[index] = value.map { Double($0) } ?? .nan
         }
     }
+}
+
+/// Where the person left the window: x and y in pixels, width and height in points, and 1 if it was maximized. 0 if
+/// it was never moved or resized, or doesn't keep that.
+@_cdecl("tepui_winui_kept_frame")
+public func tepui_winui_kept_frame(_ sessionID: UInt64, _ values: UnsafeMutablePointer<Double>) -> Int32 {
+    let kept: TepWinUISessionRegistry.WindowFrame? = TepUIThread.withUIThread { TepWinUISessionRegistry.shared.keptFrame(sessionID: sessionID) } ?? nil
+    guard let frame = kept else { return 0 }
+    for (index, value) in [frame.x, frame.y, frame.width, frame.height, frame.isMaximized ? 1 : 0].enumerated() { values[index] = value }
+    return 1
+}
+
+@_cdecl("tepui_winui_keep_frame")
+public func tepui_winui_keep_frame(_ sessionID: UInt64, _ x: Double, _ y: Double, _ width: Double, _ height: Double, _ isMaximized: Int32) {
+    let frame = TepWinUISessionRegistry.WindowFrame(x: x, y: y, width: width, height: height, isMaximized: isMaximized != 0)
+    _ = TepUIThread.withUIThread { TepWinUISessionRegistry.shared.keep(frame, sessionID: sessionID) }
 }
 
 /// After a `dragBegan` event: the text to drag, or null not to.
