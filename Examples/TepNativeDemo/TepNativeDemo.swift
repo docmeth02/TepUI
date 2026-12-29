@@ -6444,6 +6444,7 @@ struct TepViewPicturesDemoView: View {
     @State private var results: [String]
     @State private var clicks = 0
     @State private var order: [String] = []
+    @State private var pressed: [String] = []
 
     init() { _results = State(initialValue: Self.look(at: "before the window")) }
 
@@ -6534,6 +6535,11 @@ struct TepViewPicturesDemoView: View {
         return wrong.isEmpty ? ["All as it should be \(when)"] : wrong.map { "Wrong \(when): \($0)" }
     }
 
+    private func drawOne() {
+        let image = ImageRenderer(content: Self.red.frame(width: 10, height: 10)).cgImage
+        pressed.append(image.map { Array($0.rgbaData.prefix(4)) == [255, 0, 0, 255] } == true ? "drawn" : "nothing")
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(results, id: \.self) { Text(verbatim: $0) }
@@ -6545,6 +6551,16 @@ struct TepViewPicturesDemoView: View {
                 results += found
             }
             Button("Draw later") { Task { results += Self.look(at: "in a task") } }
+            // Pressed for real: XAML is still handling the key or the mouse then.
+            HStack {
+                Button("Press") { drawOne() }
+                Button("Shortcut") { drawOne() }.keyboardShortcut("d", modifiers: [.command, .shift])
+                Text("Tap").onTapGesture { drawOne() }
+                Text("Keys").focusable().onKeyPress("k") { drawOne(); return .handled }
+                Menu("Menu") { Button("In the menu") { drawOne() } }
+                Toggle("Switch", isOn: Binding { false } set: { _ in drawOne() })
+            }
+            Text(verbatim: "Pressed: \(pressed.joined(separator: ", "))")
             Button("Count") { clicks += 1 }
             Text(verbatim: "Counted \(clicks), \(order.joined(separator: " then "))")
             Self.symbols()

@@ -721,6 +721,16 @@ public sealed class HarnessMouse : IDisposable
         });
     }
 
+    /// <summary>Moves the mouse to and fro by a pixel until it is stopped, whatever the app does meanwhile.</summary>
+    public Task ShakeAsync(CancellationToken stop) => Task.Run(() =>
+    {
+        for (var by = 1; !stop.IsCancellationRequested; by = -by)
+        {
+            NativeInput.SendInput(1, [NativeInput.Mouse(0x0001, 0, by, 0)], System.Runtime.InteropServices.Marshal.SizeOf<NativeInput.INPUT>());
+            Thread.Sleep(8);
+        }
+    });
+
     /// <param name="notches">Positive turns the wheel away from the user, which scrolls up.</param>
     public Task WheelAsync(int notches) => IsOverOwnWindow() ? SendAsync(0x0800, notches * 120) : Task.CompletedTask;
 
