@@ -145,6 +145,34 @@ struct CommonAPITests {
         #expect(list.findWidgets { $0.descriptor.kind == .text }.map { $0.descriptor.properties.listRowIndex != nil } == [true, false, true])
     }
 
+    @Test("All rows of sections that a ForEach makes can be selected, also with edits and a task around them")
+    func selectsAllRowsInSections() throws {
+        struct Entry: Identifiable { let id: String }
+        struct Page: View {
+            let told: (Set<String>) -> Void
+            var body: some View {
+                List(selection: Binding { Set<String>() } set: { told($0) }) {
+                    ForEach(["A", "B"], id: \.self) { group in
+                        Section {
+                            HStack { Text(verbatim: group) }.selectionDisabled()
+                            ForEach((0..<100).map { Entry(id: "\(group)\($0)") }) { entry in
+                                Text(verbatim: entry.id).tag(entry.id).onTapGesture(count: 2) {}
+                            }.onMove { _, _ in }
+                        }.task(id: 1) {}
+                    }.onDelete { _ in }
+                }
+            }
+        }
+        for isLazy in [false, true] {
+            let backend = MockBackend(autoFlush: true)
+            if isLazy { (backend.buildsRowsLazily, backend.sectionRowsBuiltFirst) = (true, 40) }
+            var all: Set<String> = []
+            Reconciler(backend: backend).mount(Page { all = $0 })
+            backend.selectOption(try #require(backend.findFirst(kind: .list)).handle, index: -2)
+            #expect(all.count == 200 && !all.contains("A") && !all.contains("B"), "lazy: \(isLazy), \(all.count)")
+        }
+    }
+
     @Test("A host can select all rows, also those that aren't built, but not those that can't be selected")
     func selectsAllRows() throws {
         final class Chosen { var several: Set<Int> = [-5]; var one: Int? = 7 }

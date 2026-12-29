@@ -801,6 +801,9 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
     ) {
         var environment = environment
         environment.listOfRows = environment.listOfSectionRows
+        // Of a `ForEach` that makes sections. The rows are in it.
+        var modifiers = modifiers
+        if modifiers.listRowIndex != nil { (modifiers.listRowIndex, modifiers.listRowIsSelected) = (nil, nil) }
         let isExpanded = isExpandedBinding?.wrappedValue ?? true
         // One that makes nothing is none: hosts take the first widget for the header and the last for the footer.
         let headerView = headerView.flatMap { _FilledWhenOpened.isEmpty($0) ? nil : $0 }
