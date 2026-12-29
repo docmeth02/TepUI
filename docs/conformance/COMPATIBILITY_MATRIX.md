@@ -54,7 +54,7 @@ Modifiers that TepUI accepts but ignores say so once in the console of a debug b
 
 ## Do existing apps compile?
 
-Unchanged source of 26 sample and open-source apps, compiled on Linux on 2026-12-28 (commit a9a1097). Compiling says nothing about how an app looks or behaves. Files that import something TepUI has no replacement for, such as another package, are left out, and count as not compiling.
+Unchanged source of 26 sample and open-source apps, compiled on Linux on 2026-12-29 (commit b7cd9da). Compiling says nothing about how an app looks or behaves. Files that import something TepUI has no replacement for, such as another package, are left out, and count as not compiling. Other files use names from those; where that is all that is wrong with a file, it says nothing about TepUI, and the table counts it separately.
 
 **For an app of your own, expect something like the last group.** The first has guided the work on TepUI, so it does better.
 
@@ -62,48 +62,48 @@ Unchanged source of 26 sample and open-source apps, compiled on Linux on 2026-12
 
 Gaps found in these were fixed. 6 of 14 compile completely. 373 of 448 files have no errors, which is 83%, or 88% of the 420 that could be tried.
 
-| App | Files without errors | Tried | Left out, for importing |
-| --- | ---: | ---: | --- |
-| ComposingCustomLayouts (Apple) | 12 of 12 | 12 |  |
-| FocusCookbook (Apple) | 20 of 20 | 20 |  |
-| NavigationCookbook (Apple) | 19 of 21 | 21 |  |
-| BuildingAGreatMacApp / GardenApp (Apple) | 22 of 22 | 22 |  |
-| ManagingModelData (Apple) | 8 of 8 | 8 |  |
-| FoodTruckKit (Apple) | 25 of 30 | 29 | `AuthenticationServices` |
-| DestinationVideo (Apple) | 24 of 45 | 38 | `RealityKit`, `GroupActivities`, `AVFoundation`, `Studio` |
-| Landmarks Liquid Glass (Apple) | 35 of 37 | 37 |  |
-| TodoListMVVM (SwiftfulThinking) | 7 of 7 | 7 |  |
-| HackerNews (matteom) | 5 of 5 | 5 |  |
-| NavMultiplatform (tunds) | 29 of 32 | 30 | `UserNotifications`, `FirebaseMessaging`, `FirebaseCore` |
-| GithubUsers (meetAhmed) | 18 of 19 | 19 |  |
-| Basic-Car-Maintenance (mikaelacaron) | 13 of 47 | 31 | `FirebaseFirestore`, `FirebaseAuth`, `PDFKit`, `AuthenticationServices`, `FirebaseAnalytics`, `FirebaseCore`, `WidgetKit`, `CryptoKit` … |
-| NativeAppTemplate-Free-iOS | 136 of 143 | 141 | `Security`, `Network` |
+| App | Files without errors | Tried | Only miss a file left out | Left out, for importing |
+| --- | ---: | ---: | ---: | --- |
+| ComposingCustomLayouts (Apple) | 12 of 12 | 12 | 0 |  |
+| FocusCookbook (Apple) | 20 of 20 | 20 | 0 |  |
+| NavigationCookbook (Apple) | 19 of 21 | 21 | 0 |  |
+| BuildingAGreatMacApp / GardenApp (Apple) | 22 of 22 | 22 | 0 |  |
+| ManagingModelData (Apple) | 8 of 8 | 8 | 0 |  |
+| FoodTruckKit (Apple) | 25 of 30 | 29 | 0 | `AuthenticationServices` |
+| DestinationVideo (Apple) | 24 of 45 | 38 | 3 | `RealityKit`, `GroupActivities`, `AVFoundation`, `Studio` |
+| Landmarks Liquid Glass (Apple) | 35 of 37 | 37 | 0 |  |
+| TodoListMVVM (SwiftfulThinking) | 7 of 7 | 7 | 0 |  |
+| HackerNews (matteom) | 5 of 5 | 5 | 0 |  |
+| NavMultiplatform (tunds) | 29 of 32 | 30 | 0 | `UserNotifications`, `FirebaseCore`, `FirebaseMessaging` |
+| GithubUsers (meetAhmed) | 18 of 19 | 19 | 0 |  |
+| Basic-Car-Maintenance (mikaelacaron) | 13 of 47 | 31 | 6 | `FirebaseFirestore`, `FirebaseAuth`, `PDFKit`, `AuthenticationServices`, `FirebaseAnalytics`, `FirebaseCore`, `WidgetKit`, `CryptoKit` … |
+| NativeAppTemplate-Free-iOS | 136 of 143 | 141 | 3 | `Security`, `Network` |
 
 ### New apps used to find gaps
 
-Chosen by a rule in `corpus-manifest.json`, before any was compiled. When they were first compiled, 524 files had no errors. 0 of 6 compile completely. 570 of 1426 files have no errors, which is 39%, or 56% of the 1013 that could be tried.
+Chosen by a rule in `corpus-manifest.json`, before any was compiled. When they were first compiled, 524 files had no errors. 0 of 6 compile completely. 576 of 1426 files have no errors, which is 40%, or 56% of the 1013 that could be tried.
 
-| App | Files without errors | Tried | Left out, for importing |
-| --- | ---: | ---: | --- |
-| CodeEdit | 299 of 630 | 513 | `LanguageServerProtocol`, `CodeEditSourceEditor`, `CodeEditTextView`, `CodeEditSymbols`, `SwiftTerm`, `WelcomeWindow`, `CodeEditLanguages`, `CodeEditKit` … |
-| Queryable (mazzzystar) | 4 of 31 | 12 | `Photos`, `CoreML`, `Accelerate`, `CoreImage`, `MetalPerformanceShadersGraph`, `MetalPerformanceShaders`, `Metal`, `AVFoundation` … |
-| swift-paperless (paulgessinger) | 2 of 78 | 2 | `AppShared`, `AppViews`, `DataModel`, `Networking`, `Persistence`, `Common`, `Nuke`, `MarkdownUI` … |
-| Harbour (rrroyal) | 34 of 183 | 65 | `PortainerKit`, `CommonHaptics`, `CommonFoundation`, `CommonOSLog`, `CoreSpotlight`, `IndicatorsKit`, `AppIntents`, `UserNotifications` … |
-| legado-ios (Aminark) | 1 of 77 | 37 | `LegadoCore`, `AVFoundation`, `ImageIO`, `WebKit`, `CryptoKit`, `MediaPlayer`, `Photos`, `ReadiumStreamer` … |
-| Grocy-SwiftUI (supergeorg) | 230 of 427 | 384 | `AppIntents`, `Vision`, `WebKit`, `AVFoundation`, `FoundationModels`, `ImageIO`, `Translation`, `WidgetKit` … |
+| App | Files without errors | Tried | Only miss a file left out | Left out, for importing |
+| --- | ---: | ---: | ---: | --- |
+| CodeEdit | 305 of 630 | 513 | 68 | `LanguageServerProtocol`, `CodeEditSourceEditor`, `CodeEditTextView`, `CodeEditSymbols`, `SwiftTerm`, `WelcomeWindow`, `CodeEditLanguages`, `CodeEditKit` … |
+| Queryable (mazzzystar) | 4 of 31 | 12 | 5 | `Photos`, `CoreML`, `Accelerate`, `CoreImage`, `MetalPerformanceShadersGraph`, `Metal`, `MetalPerformanceShaders`, `AVFoundation` … |
+| swift-paperless (paulgessinger) | 2 of 78 | 2 | 0 | `AppShared`, `AppViews`, `DataModel`, `Networking`, `Persistence`, `Common`, `Nuke`, `MarkdownUI` … |
+| Harbour (rrroyal) | 34 of 183 | 65 | 16 | `PortainerKit`, `CommonHaptics`, `CommonFoundation`, `CommonOSLog`, `CoreSpotlight`, `IndicatorsKit`, `AppIntents`, `UserNotifications` … |
+| legado-ios (Aminark) | 1 of 77 | 37 | 0 | `LegadoCore`, `AVFoundation`, `ImageIO`, `WebKit`, `CryptoKit`, `MediaPlayer`, `Photos`, `ReadiumStreamer` … |
+| Grocy-SwiftUI (supergeorg) | 230 of 427 | 384 | 16 | `AppIntents`, `Vision`, `WebKit`, `AVFoundation`, `FoundationModels`, `ImageIO`, `Translation`, `WidgetKit` … |
 
 ### New apps that are only measured
 
 Chosen by the same rule. Their errors aren't looked at, so this is the fairest number. When they were first compiled, 114 files had no errors. 0 of 6 compile completely. 119 of 416 files have no errors, which is 28%, or 47% of the 248 that could be tried.
 
-| App | Files without errors | Tried | Left out, for importing |
-| --- | ---: | ---: | --- |
-| CountriesSwiftUI (nalexn) | 24 of 36 | 32 | `EnvironmentOverrides`, `UserNotifications` |
-| Edhita (tnantoka) | 9 of 20 | 15 | `AppTrackingTransparency`, `GoogleMobileAds`, `UserMessagingPlatform`, `Introspect`, `WebKit`, `Ink`, `SafariServices` |
-| macai (Renset) | 14 of 86 | 40 | `CoreData`, `AttributedText`, `Highlightr`, `PDFKit`, `Sparkle`, `CloudKit`, `UserNotifications`, `SQLite3` … |
-| V2exOS (isaced) | 4 of 20 | 8 | `V2exAPI`, `Kingfisher`, `MarkdownUI`, `KeychainAccess`, `SwiftUIIntrospect`, `RichText` |
-| Hacker News (IronsideXXVI) | 7 of 21 | 16 | `Sparkle`, `WebKit`, `Security` |
-| Cronica (eggerco) | 61 of 233 | 137 | `CronicaCore`, `NukeUI`, `CoreData`, `AppIntents`, `WidgetKit`, `CoreSpotlight`, `ActivityKit`, `EventKit` … |
+| App | Files without errors | Tried | Only miss a file left out | Left out, for importing |
+| --- | ---: | ---: | ---: | --- |
+| CountriesSwiftUI (nalexn) | 24 of 36 | 32 | 2 | `EnvironmentOverrides`, `UserNotifications` |
+| Edhita (tnantoka) | 9 of 20 | 15 | 1 | `AppTrackingTransparency`, `GoogleMobileAds`, `UserMessagingPlatform`, `Introspect`, `WebKit`, `Ink`, `SafariServices` |
+| macai (Renset) | 14 of 86 | 40 | 9 | `CoreData`, `AttributedText`, `Highlightr`, `PDFKit`, `Sparkle`, `CloudKit`, `UserNotifications`, `SQLite3` … |
+| V2exOS (isaced) | 4 of 20 | 8 | 0 | `V2exAPI`, `Kingfisher`, `MarkdownUI`, `KeychainAccess`, `SwiftUIIntrospect`, `RichText` |
+| Hacker News (IronsideXXVI) | 7 of 21 | 16 | 2 | `Sparkle`, `WebKit`, `Security` |
+| Cronica (eggerco) | 61 of 233 | 137 | 13 | `CronicaCore`, `NukeUI`, `CoreData`, `AppIntents`, `WidgetKit`, `CoreSpotlight`, `ActivityKit`, `EventKit` … |
 
 ## Everything
 

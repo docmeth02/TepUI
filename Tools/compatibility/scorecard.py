@@ -199,7 +199,7 @@ def compile_app(app, folder, binaries):
     subprocess.run([str(binaries / "tepui"), "symbols", str(root / app.get("catalogs", "")), "--out", str(symbols)], check=True, timeout=60)
     command.append(str(symbols))
     output = subprocess.run(command + [str(f) for f in used], capture_output=True, text=True, timeout=300).stderr if used else ""
-    errors, ours = set(), collections.Counter()
+    errors, ours, gaps = set(), collections.Counter(), set()  # gaps: files with an error that is not from a file left out
     for path, line, message in re.findall(r"^(/[^:\n]+):(\d+):\d+: error: (.*)$", output, re.M):
         name = re.search(r"cannot find (?:type )?'(\w+)'|has no member '(\w+)'", message)
         name = name and (name.group(1) or name.group(2))
@@ -208,7 +208,10 @@ def compile_app(app, folder, binaries):
         if (path, line, message) not in errors:
             errors.add((path, line, message))
             ours["from a file left out" if outside else message] += 1
+            if not outside:
+                gaps.add(path)
     broken = {path for path, _, _ in errors}
+    blocked = len(broken - gaps)
     if not errors and "error:" in output:
         ours[next(l for l in output.splitlines() if "error:" in l)[:200]] += 1
         broken = {str(f) for f in used}
@@ -216,7 +219,7 @@ def compile_app(app, folder, binaries):
         broken = {str(f) for f in used}  # The compiler stops there, without looking at the other files.
     return {
         "name": app["name"], "set": app["set"], "found": True, "files": len(files), "tried": len(used),
-        "clean": len([f for f in used if str(f) not in broken]), "errors": len(errors),
+        "clean": len([f for f in used if str(f) not in broken]), "blocked": blocked, "errors": len(errors),
         "absent": [m for m, _ in absent.most_common()],
         # The score of these apps stays honest only while nobody fixes TepUI for them.
         "messages": [] if app["set"] == "measured" else ours.most_common(12),
@@ -228,7 +231,7 @@ def corpus(options):
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         results = list(pool.map(lambda a: compile_app(a, Path(options.folder), Path(options.build).resolve()), apps))
     for r in results:
-        print(r["name"], "not found" if not r["found"] else f'{r["clean"]} of {r["files"]} files compile, {r["tried"]} tried, {r["errors"]} errors')
+        print(r["name"], "not found" if not r["found"] else f'{r["clean"]} of {r["files"]} files compile, {r["tried"]} tried, {r["blocked"]} only miss a file left out, {r["errors"]} errors')
         for message, count in r.get("messages", []):
             print(f"    {count} × {message}")
     if missing := [r["name"] for r in results if not r["found"]]:
@@ -291,7 +294,8 @@ def render():
         out += ["## Do existing apps compile?", "",
                 f"Unchanged source of {len(found)} sample and open-source apps, compiled on Linux on {results['date']} (commit {results['commit']}). "
                 "Compiling says nothing about how an app looks or behaves. Files that import something TepUI has no replacement for, such as "
-                "another package, are left out, and count as not compiling.", "",
+                "another package, are left out, and count as not compiling. Other files use names from those; where that is all that is wrong with a file, "
+                "it says nothing about TepUI, and the table counts it separately.", "",
                 "**For an app of your own, expect something like the last group.** The first has guided the work on TepUI, so it does better.", ""]
         first = {a["name"]: a["first"] for a in json.loads((HERE / "corpus-manifest.json").read_text())["apps"] if "first" in a}
         for kind, (title, about) in SETS.items():
@@ -304,8 +308,8 @@ def render():
                 about += f" When they were first compiled, {sum(first[a['name']] for a in apps)} files had no errors."
             out += [f"### {title}", "", f"{about} {whole} of {len(apps)} compile completely. {clean} of {files} files have no errors, "
                     f"which is {clean * 100 // files}%, or {clean * 100 // max(tried, 1)}% of the {tried} that could be tried.", "",
-                    "| App | Files without errors | Tried | Left out, for importing |", "| --- | ---: | ---: | --- |"]
-            out += [f"| {a['name']} | {a['clean']} of {a['files']} | {a['tried']} | {', '.join(f'`{m}`' for m in a['absent'][:8])}{' …' if len(a['absent']) > 8 else ''} |" for a in apps]
+                    "| App | Files without errors | Tried | Only miss a file left out | Left out, for importing |", "| --- | ---: | ---: | ---: | --- |"]
+            out += [f"| {a['name']} | {a['clean']} of {a['files']} | {a['tried']} | {a['blocked']} | {', '.join(f'`{m}`' for m in a['absent'][:8])}{' …' if len(a['absent']) > 8 else ''} |" for a in apps]
             out.append("")
     out += ["## Everything", ""]
     for domain in all_symbols["domains"]:
