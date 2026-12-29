@@ -451,6 +451,7 @@ public sealed partial class TepWinUIRenderer
                 continue;
             }
             if (element is not FrameworkElement row) continue;
+            if (ContentElementOf(childHandle, element) is TepSelectorBar bar) bar.ShowHeader(VisibleLabel(child));
             var hugs = child.Kind is "button" or "navigationLink" or "menu" && !child.FillMaxWidth;
             row.HorizontalAlignment = hugs ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
             InsetRow(row, child.ListRowInsets);

@@ -13,6 +13,8 @@ namespace TepWinUI.Host;
 public sealed partial class TepSelectorBar : UserControl
 {
     private readonly Row _row;
+    /// <summary>The label of a picker that is a row of a form, above its options as in a ComboBox. Elsewhere only a screen reader gets it.</summary>
+    private readonly TextBlock _header = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 4), TextWrapping = TextWrapping.Wrap };
 
     /// <summary>The reader chose the option at this index.</summary>
     public event Action<int>? Chosen;
@@ -20,7 +22,10 @@ public sealed partial class TepSelectorBar : UserControl
     public TepSelectorBar()
     {
         _row = new Row(this);
-        Content = _row;
+        var column = new StackPanel();
+        column.Children.Add(_header);
+        column.Children.Add(_row);
+        Content = column;
         IsTabStop = false;
     }
 
@@ -30,6 +35,12 @@ public sealed partial class TepSelectorBar : UserControl
     /// <summary>For each option its symbol (as for a tab), or two empty texts for one that shows its name.</summary>
     public IReadOnlyList<(string Icon, string Glyph)> Pictures { get; private set; } = Array.Empty<(string, string)>();
     public int SelectedIndex { get; private set; } = -1;
+
+    public void ShowHeader(string? header)
+    {
+        _header.Text = header ?? string.Empty;
+        _header.Visibility = header is null ? Visibility.Collapsed : Visibility.Visible;
+    }
 
     public void Apply(IReadOnlyList<string> options, IReadOnlyList<(string Icon, string Glyph)> pictures, int selected, string name)
     {
