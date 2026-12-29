@@ -1301,8 +1301,22 @@ public struct TepThemeDemoView: View {
             RoundedRectangle(cornerRadius: 8).fill(.thinMaterial).frame(width: 160, height: 24)
             Rectangle().fill(.separator).frame(width: 160, height: 2)
             Divider()
+            HStack(spacing: 8) {
+                card("Dark").environment(\.colorScheme, .dark)
+                card("Light").environment(\.colorScheme, .light)
+            }
         }
         .padding(16)
+    }
+
+    private func card(_ name: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("\(name) card")
+            Text("\(name) details").foregroundStyle(.secondary)
+            Button("\(name) button") {}
+        }
+        .padding(8)
+        .background(.background)
     }
 }
 

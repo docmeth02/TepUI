@@ -1214,6 +1214,22 @@ public static class Scenarios
             ctx.Expect(swatch == purple, $"theme.named-colors: a .purple.opacity(0.5) fill should be {purple} in {(isDark ? "dark" : "light")} (was {swatch})");
         }
         NamedColors(dark);
+        // theme.part: a part with a color scheme of its own keeps it, whatever the window has.
+        void Cards(string when)
+        {
+            foreach (var (name, isDark) in new[] { ("Dark", true), ("Light", false) })
+            {
+                var theme = isDark ? ElementTheme.Dark : ElementTheme.Light;
+                foreach (var words in new[] { $"{name} card", $"{name} details", $"{name} button" })
+                {
+                    var text = ctx.TextBlockWith(words);
+                    var color = ColorOf(text?.Foreground);
+                    ctx.Expect(text?.ActualTheme == theme && color is { } c && (isDark ? Luma(c) > 0.5 : Luma(c) < 0.5),
+                        $"theme.part: '{words}' should be in the {theme} theme {when} (is {text?.ActualTheme}, {color})");
+                }
+            }
+        }
+        Cards("at first");
         await ctx.CaptureAsync("theme");
 
         // theme.switch (strata-637.18): flipping the window between light and dark re-resolves
@@ -1241,6 +1257,8 @@ public static class Scenarios
         Flipped(".background", before.bg, after.bg, lighterWhenDark: false);
         ctx.Expect(after.sep is not null && after.sep != before.sep, $"theme.switch: .separator should change ({before.sep:F2} -> {after.sep:F2})");
         ctx.Expect(after.divider is not null && after.divider != before.divider, $"theme.switch: Divider should change ({before.divider:F2} -> {after.divider:F2})");
+        Cards("in the other theme");
+        ctx.Expect(ctx.TextBlockWith("Primary text")?.ActualTheme == ctx.Root.ActualTheme, "theme.part: the text beside the cards should have the window's theme");
         await ctx.CaptureAsync("theme-switched");
         host.ClearValue(FrameworkElement.RequestedThemeProperty);
         await Task.Delay(300);
