@@ -22,8 +22,9 @@ struct WinUIWindowsTests {
         let registry = TepWinUISessionRegistry()
         private(set) var main: UInt64 = 0
 
-        init<A: App>(_ app: A) {
+        init<A: App>(_ app: A, sceneStorage: @escaping @MainActor (String) -> any PreferencesStore = { _ in InMemoryPreferencesStore() }) {
             registry.wakeHosts = {}
+            registry.sceneStorage = sceneStorage
             registry.installMultiWindowHooks()
             main = registry.createAppSession(app)
         }
@@ -119,6 +120,51 @@ struct WinUIWindowsTests {
         openURL(URL(string: "https://a.example")!) { wasOpened = $0 }
         #expect(wasOpened == true)
         #expect(host.registry.popWindowCommandJSON()?.contains("a.example") == true)
+    }
+
+    private struct LaunchesApp: App {
+        static var seen: [String] = []
+        struct Launches: View {
+            let window: String
+            @SceneStorage("launches") private var launches = 0
+            @Environment(\.openWindow) private var openWindow
+            var body: some View {
+                Text("Launches \(launches)").onAppear {
+                    LaunchesApp.seen.append("\(window) \(launches)")
+                    launches += 1
+                    if window == "main" { openWindow(id: "other") }
+                }
+            }
+        }
+        var body: some Scene {
+            WindowGroup { Launches(window: "main") }
+            Window("Other", id: "other") { Launches(window: "other") }
+        }
+    }
+
+    @Test("@SceneStorage of each window is there again after the app quits")
+    func sceneStorage() {
+        LaunchesApp.seen = []
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tepui-scenes-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for _ in 0..<2 {
+            Host(LaunchesApp()) { window in
+                FilePreferencesStore(fileURL: TepWinUISessionRegistry.sceneStorageFile(
+                    window: window, application: "app.exe", environment: ["LOCALAPPDATA": folder.path]
+                ))
+            }.end()
+        }
+        #expect(LaunchesApp.seen == ["main 0", "other 0", "main 1", "other 1"])
+    }
+
+    @Test("Each window has a file of its own for @SceneStorage, whatever is in its name")
+    func sceneStorageFiles() {
+        let file = { TepWinUISessionRegistry.sceneStorageFile(window: $0, application: "app.exe", environment: ["LOCALAPPDATA": "/data"]) }
+        #expect(file("main").path.hasSuffix("/data/app.exe.scenes/main.json"))
+        let long = #"window note "/a folder/"# + String(repeating: "\u{e9}", count: 300)
+        let names = ["main", "window main", #"window note "a/b:c""#, long, long + "2"].map { file($0).lastPathComponent }
+        #expect(Set(names).count == 5)
+        #expect(names.allSatisfy { $0.count <= 255 && !$0.contains(":") })
     }
 
     @Test("What a window lets people do is said after the window is opened")

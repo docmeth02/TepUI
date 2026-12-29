@@ -28,7 +28,6 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `DocumentGroup` | Windows | shows one document at a time (strata-ogi) |
 | `DocumentGroup` | Android | shows one document at a time (strata-ogi) |
 | `DocumentGroup` | Windows | closing the window doesn't ask to save (strata-ogi) |
-| `@SceneStorage` | Windows | lost when the app quits (strata-0dt) |
 | `@FocusedValue` | all | until a view has had the focus, the value of the last one built is there; Apple's is nil |
 | `@FocusedBinding` | all | until a view has had the focus, the value of the last one built is there; Apple's is nil |
 | `LazyVStack` | Windows | pinned headers and footers scroll away (strata-9r6d.35) |
@@ -136,7 +135,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `@ObservedObject` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `@EnvironmentObject` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `@AppStorage` | ✅ works | untested | 🟡 shown | ✅ works |
-| `@SceneStorage` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
+| `@SceneStorage` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `@FocusState` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `@FocusedValue` | ✅ works (gap) | 🟡 shown (gap) | 🟡 shown (gap) | ✅ works (gap) |
 | `@FocusedBinding` | ✅ works (gap) | 🟡 shown (gap) | 🟡 shown (gap) | ✅ works (gap) |
