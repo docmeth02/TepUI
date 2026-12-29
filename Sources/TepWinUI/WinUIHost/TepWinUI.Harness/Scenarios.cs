@@ -101,6 +101,8 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_longlists_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_lazy_stacks_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_longtitle_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_changes_session();
@@ -361,6 +363,7 @@ public static class Scenarios
         ["resize"] = new Scenario("resize", tepui_demo_create_winui_resize_session, CheckResizeAsync),
         ["changes"] = new Scenario("changes", tepui_demo_create_winui_changes_session, CheckChangesAsync),
         ["longtitle"] = new Scenario("longtitle", tepui_demo_create_winui_longtitle_session, CheckLongTitleAsync),
+        ["lazystacks"] = new Scenario("lazystacks", tepui_demo_create_winui_lazy_stacks_session, CheckLazyStacksAsync),
         ["longlists"] = new Scenario("longlists", tepui_demo_create_winui_longlists_session, CheckLongListsAsync),
         ["scenes"] = new Scenario("scenes", tepui_demo_create_winui_scenes_session, CheckScenesAsync),
         ["textediting"] = new Scenario("textediting", tepui_demo_create_winui_textediting_session, CheckTextEditingAsync),
@@ -8503,6 +8506,83 @@ public static class Scenarios
             await ctx.InvokeButtonAsync(button);
             return await SystemFileDialog.WaitAsync(WinRT.Interop.WindowNative.GetWindowHandle(ctx.Window));
         }
+    }
+
+    private static async Task CheckLazyStacksAsync(HarnessContext ctx)
+    {
+        await Task.Delay(600);
+        using var mouse = ctx.TakeMouse();
+        ScrollViewer? Scroller(string name) => Identified(ctx, name) is { } view ? VisualTreeDump.Walk(view).OfType<ScrollViewer>().FirstOrDefault() ?? FindAncestor<ScrollViewer>(view, _ => true) : null;
+        Windows.Foundation.Rect In(ScrollViewer port, string name)
+        {
+            if (Identified(ctx, name) is not { } view) return new Windows.Foundation.Rect(-9999, -9999, 0, 0);
+            var (at, frame) = (ctx.BoundsOf(view), ctx.BoundsOf(port));
+            return new Windows.Foundation.Rect(at.X - frame.X, at.Y - frame.Y, at.Width, at.Height);
+        }
+        async Task To(ScrollViewer port, double offset, bool across = false)
+        {
+            port.ChangeView(across ? offset : null, across ? null : offset, null, disableAnimation: true);
+            await Task.Delay(350);
+        }
+        void Near(double value, double wanted, string what) => ctx.Expect(Math.Abs(value - wanted) < 1, $"lists.pinned: {what} should be at {wanted}, not {value:0.#}");
+
+        if (Scroller("down") is not { } down || Scroller("grid") is not { } grid || Scroller("across") is not { } across || Scroller("columns") is not { } columns)
+        {
+            ctx.Expect(false, "lists.pinned: the four scroll views should be there");
+            return;
+        }
+
+        await To(down, 200);
+        Near(In(down, "header 0").Y, 0, "the header of the section in view");
+        await To(down, 420);
+        Near(In(down, "header 0").Y, -20, "a header at the end of its rows");
+        Near(In(down, "header 1").Y, 40, "the next header");
+        await To(down, 600);
+        Near(In(down, "header 1").Y, 0, "the next header, once it is the one in view,");
+        Near(In(down, "footer 0").Y, 440 - 600, "a footer that isn't pinned");
+        // Clicks go where it shows.
+        var at = ctx.BoundsOf(Identified(ctx, "header 1")!);
+        await mouse.MoveAsync(new Windows.Foundation.Point(at.X + at.Width / 2, at.Y + 20));
+        await mouse.LeftAsync(down: true);
+        await mouse.LeftAsync(down: false);
+        await ctx.ExpectSoonAsync("Header 1: 1", "lists.pinned: a click on a button in a pinned header should count");
+        // The compositor scrolls while the app is busy: the header must not wait for it.
+        var corner = ctx.BoundsOf(down);
+        await To(down, 480);
+        down.ChangeView(null, 800, null);
+        await Task.Delay(30);
+        var red = 0;
+        for (var i = 0; i < 40; i++)
+        {
+            Thread.Sleep(10);
+            if (mouse.ColorNow(new Windows.Foundation.Point(corner.X + 6, corner.Y + 4)) is { R: > 240, G: < 20, B: < 20 }) red++;
+        }
+        ctx.Expect(red == 40, $"lists.pinned: a header should stay in view while the app is busy, not {red} of 40 times");
+        await Task.Delay(500);
+
+        Near(In(across, "start").X, 0, "a header at the start of a row");
+        Near(In(across, "end").X, 472, "a footer at the end of what shows");
+        await To(across, 300, across: true);
+        Near(In(across, "start").X, 0, "a header in a row that is scrolled");
+        Near(In(across, "end").X, 472, "a footer in a row that is scrolled");
+
+        Near(In(grid, "grid header 0").Width, 240, "the end of a section's header in a grid");
+        Near(In(grid, "cell 0.0") is var one ? one.Y + one.Height / 2 : 0, 50, "the middle of the first line of a section in a grid");
+        Near(In(grid, "cell 0.3") is var four ? four.Y + four.Height / 2 : 0, 100, "the middle of the second line of a section in a grid");
+        Near(In(grid, "cell 0.3").X, In(grid, "cell 0.0").X, "the fourth of three columns");
+        Near(In(grid, "grid footer 0").Y, 180, "a pinned footer in a grid");
+        Near(In(grid, "grid header 1").Y, 260, "the next section in a grid, after a line that isn't full,");
+
+        List<int> Built() => ctx.All().OfType<TextBlock>().Where(t => t.Text.StartsWith("Column ", StringComparison.Ordinal)).Select(t => int.Parse(t.Text[7..])).Order().ToList();
+        var first = Built();
+        ctx.Expect(first.Count is >= 8 and <= 80, $"lists.columns: a LazyHStack should build the first of 1000 views, not {first.Count}");
+        ctx.Expect(Math.Abs(columns.ExtentWidth - 99990) < 20, $"lists.columns: there should be room for all of them, not {columns.ExtentWidth:0}");
+        await To(columns, 20000, across: true);
+        var then = Built();
+        ctx.Expect(then.Count is >= 206 and <= 300 && then[^1] == then.Count - 1, $"lists.columns: those before what shows should be built, not {then.Count}");
+        var place = ctx.TextBlockWith("Column 201") is { } column ? ctx.BoundsOf(column) : default;
+        Near(place.X + place.Width / 2 - ctx.BoundsOf(columns).X, 145, "the middle of view 201 of a long row");
+        ctx.Expect(Math.Abs(columns.HorizontalOffset - 20000) < 1 && Math.Abs(columns.ExtentWidth - 99990) < 20, "lists.columns: building more should not move what shows");
     }
 
     private static async Task CheckLongListsAsync(HarnessContext ctx)

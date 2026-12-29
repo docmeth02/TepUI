@@ -222,19 +222,19 @@ winui works grid: flexible-3: column pitch
 android works test: gridAndTableConformancePhone360dp
 shared works A GridItem's alignment reaches the host
 [LazyVStack]
+winui works lazystacks: lists.pinned: a header should stay in view while the app is busy
 gtk works test: Matrix: stacks, grids and layouts put their views
 shared works Sections of a list build their rows lazily
 winui works longlists: longlists.lazy
 android works test: scrollingViewsInsideAScrollViewDoNotCrash
-gap winui pinned headers and footers scroll away (strata-9r6d.35)
 [LazyHStack]
+winui works lazystacks: a LazyHStack should build the first of 1000 views
 shared works A long LazyHStack builds its first views
 gtk works test: Matrix: a long LazyHStack builds more
 android works test: aLongLazyRowAsksForMoreNearItsEnd
 shared works What a view or modifier says reaches the host
 gtk works test: Matrix: stacks, grids and layouts put their views
 winui works arrangements: layout.measured: a LazyHStack should lay its views in a row
-gap winui builds all of its views at once (strata-3fpd)
 android works device: a lazy row builds what is near
 [GeometryReader]
 shared works GeometryReader reports the size it was laid out at

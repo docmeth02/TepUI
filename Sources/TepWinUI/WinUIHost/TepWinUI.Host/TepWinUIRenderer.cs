@@ -771,6 +771,7 @@ public sealed partial class TepWinUIRenderer
             labelHost.VerticalContentAlignment = IsGreedy(labelHandle, horizontal: false) ? VerticalAlignment.Stretch : VerticalAlignment.Center;
         }
         var wraps = parent.Kind is "group" or "searchBar" or "contextMenu" or "swipeActions" || IsPresentationKind(parent.Kind); // child fills the wrapper
+        if (parent.Kind is "vStack" or "hStack" or "lazyVGrid" or "lazyHGrid") SyncSectionParts(parent, childHandles);
         // A split view's columns center their content like a window, unless it takes all the space.
         var alignX = parent.Kind is "vStack" or "zStack" or "window" or "navigationSplitView" or "inspector" || wraps;
         var alignY = parent.Kind is "hStack" or "zStack" or "navigationSplitView" or "inspector" || wraps;

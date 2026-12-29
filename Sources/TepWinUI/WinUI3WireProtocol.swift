@@ -152,6 +152,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     /// For a `group` that stands in for unbuilt rows: `LazyRowsSpan` as
     /// [group, first, count, builtFirst, builtCount, builtWidgets, total].
     public let lazyRows: [Int]?
+    /// In a stack or grid: "section", "header", "footer", "pinnedHeader" or "pinnedFooter".
+    public let sectionPart: String?
     /// For `nativeHost`: the Swift type name of the `TepNativeViewRepresentable`.
     public let nativeViewType: String?
     /// For `nativeHost`: what its C# factory gets to show.
@@ -413,6 +415,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
             [$0.least, $0.ideal, $0.most, $0.offered ?? .infinity, $0.answer].map { $0.isFinite ? $0 : -1 }
         }
         self.reportsPosition = p.positionSources != nil ? true : nil
+        self.sectionPart = p.sectionPart?.rawValue
         self.lazyRows = p.lazyRows.map {
             [Int($0.group), $0.first, $0.count, $0.builtFirst, $0.builtCount, $0.builtWidgets, $0.total]
         }

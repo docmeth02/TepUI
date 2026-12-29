@@ -581,13 +581,6 @@ public struct PinnedScrollableViews: OptionSet, Sendable {
     nonisolated public init(rawValue: UInt32) { self.rawValue = rawValue }
     nonisolated public static let sectionHeaders = PinnedScrollableViews(rawValue: 1 << 0)
     nonisolated public static let sectionFooters = PinnedScrollableViews(rawValue: 1 << 1)
-
-    /// A host that doesn't move them lets them scroll with the rest.
-    nonisolated func note() {
-        #if os(Windows)
-        if !isEmpty { _hasNoEffectYet("pinnedViews") }
-        #endif
-    }
 }
 
 public extension LazyVStack {
@@ -595,7 +588,6 @@ public extension LazyVStack {
         alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil, pinnedViews: PinnedScrollableViews,
         @ViewBuilder content: () -> Content
     ) {
-        pinnedViews.note()
         self.init(alignment: alignment, spacing: spacing, content: content)
         self.pinnedViews = pinnedViews
     }
@@ -606,7 +598,6 @@ public extension LazyHStack {
         alignment: VerticalAlignment = .center, spacing: CGFloat? = nil, pinnedViews: PinnedScrollableViews,
         @ViewBuilder content: () -> Content
     ) {
-        pinnedViews.note()
         self.init(alignment: alignment, spacing: spacing, content: content)
         self.pinnedViews = pinnedViews
     }
@@ -617,7 +608,6 @@ public extension LazyVGrid {
         columns: [GridItem], alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil,
         pinnedViews: PinnedScrollableViews, @ViewBuilder content: () -> Content
     ) {
-        pinnedViews.note()
         self.init(columns: columns, alignment: alignment, spacing: spacing.map { Double($0) }, content: content)
         self.pinnedViews = pinnedViews
     }
@@ -628,7 +618,6 @@ public extension LazyHGrid {
         rows: [GridItem], alignment: VerticalAlignment = .center, spacing: CGFloat? = nil,
         pinnedViews: PinnedScrollableViews, @ViewBuilder content: () -> Content
     ) {
-        pinnedViews.note()
         self.init(rows: rows, alignment: alignment, spacing: spacing.map { Double($0) }, content: content)
         self.pinnedViews = pinnedViews
     }
