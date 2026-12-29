@@ -328,6 +328,7 @@ gtk works test: GTK4: rows that are added, removed and moved
 android works device: a link opens a list
 winui works keptrows: list.kept-rows: a change in a row
 [ScrollView]
+gtk works test: GTK4: a scroll view can start at one place, follow its end
 shared works scrollTo in onAppear and to an .id
 gtk works test: scrollTo scrolls a real ScrollView
 winui works scrollto: scroll.appear
@@ -335,7 +336,6 @@ android works test: scrollViewScrollsToAnchorsAndAsLittleAsItTakes
 gtk works test: GTK4: a scroll view or list starts at its anchor
 winui works scrollto: scroll.anchor
 android works test: scrollViewStaysAtItsAnchorUntilScrolledAway
-gap all .defaultScrollAnchor doesn't move content that is shorter than the view (strata-7vc)
 [ScrollViewReader]
 shared works scrollTo reaches a row added by the same handler
 gtk works test: GTK4: scrollTo gets to a row of a long list
@@ -916,7 +916,8 @@ winui shown drawing: Glass Card
 
 [.accessibilityLabel / Hint / Value / Hidden]
 shared works Outer modifiers win over inner ones about traits
-gap gtk .accessibilityElement(children: .combine) and .accessibilitySortPriority have no effect (strata-akh.15)
+gtk works test: GTK4: what combines its views says what they say
+gap gtk .accessibilitySortPriority has no effect: Orca reads widgets in their order
 winui works a11y: a11y.combine: the views should be one element
 gap winui .accessibilitySortPriority has no effect (strata-akh.15)
 gap all .accessibilityRotor has no effect: TalkBack, Narrator and Orca have nothing like it

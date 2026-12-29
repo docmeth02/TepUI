@@ -4227,6 +4227,44 @@ struct GTK4LiveBackendTests {
         #expect(hidden == [false, true, true])
     }
 
+    @Test("GTK4: what combines its views says what they say, and they are skipped unless one of them acts")
+    func combinedElements() throws {
+        struct Card: View {
+            @State private var stage = 0
+            var body: some View {
+                Button("Next") { stage += 1 }
+                HStack {
+                    Image(systemName: "leaf").accessibilityLabel("Leaf")
+                    VStack { Text(verbatim: "Basil"); Text(verbatim: "stage \(stage)") }
+                    Text(verbatim: "secret").accessibilityHidden(true)
+                    if stage == 2 { Button("Water") {} }
+                }
+                .accessibilityElement(children: .combine).accessibilityIdentifier("card")
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(VStack { Card() })
+        func view(_ matches: (WidgetDescriptor) -> Bool) throws -> WidgetHandle { try #require(backend.liveWidgets.first { matches($0.value) }?.key) }
+        func check(_ label: String, skips: Bool, _ stage: String) throws {
+            #expect(backend.liveAccessibilityLabel(for: try view { $0.properties.accessibilityChildren == .combine }) == label)
+            #expect(backend.liveAccessibility(of: try view { $0.properties.text == "Basil" }).isHidden == skips)
+            #expect(backend.liveAccessibility(of: try view { $0.properties.text == stage }).isHidden == skips)
+            #expect(backend.liveAccessibility(of: try view { $0.properties.text == "secret" }).isHidden)
+        }
+        func next() throws {
+            backend.emitNativeClick(for: try view { $0.properties.title == "Next" })
+            reconciler.flushIfNeeded()
+        }
+        try check("Leaf, Basil, stage 0", skips: true, "stage 0")
+        try next()
+        try check("Leaf, Basil, stage 1", skips: true, "stage 1")
+        try next()
+        try check("", skips: false, "stage 2")
+    }
+
     @Test("GTK4 vertical ScrollView top-aligns short full-width content")
     func verticalScrollViewTopAlignsShortChild() {
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)

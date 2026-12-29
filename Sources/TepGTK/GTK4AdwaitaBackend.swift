@@ -1209,6 +1209,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var activeBatchAnimationName: String?
     /// Those with a direction of their own.
     private var directedWidgets: Set<WidgetHandle> = []
+    /// Of `.accessibilityElement(children: .combine)`, and whether what is inside is skipped, as they say it.
+    private var combining: [WidgetHandle: Bool] = [:]
+    private var combiningToSync: Set<WidgetHandle> = []
     private var tableFocusedRow: [WidgetHandle: Int] = [:]
 
     #if os(Linux) && canImport(CGTK4Adwaita)
@@ -1452,6 +1455,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         #endif
         let destroyedDescriptor = liveWidgets.removeValue(forKey: handle)
         directedWidgets.remove(handle)
+        combining[handle] = nil
         let kind = destroyedDescriptor?.kind
         let hadNavigationTitle = !(destroyedDescriptor?.properties.navigationTitle?.isEmpty ?? true)
         let formerParent = parentMap[handle]
@@ -2334,7 +2338,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
             refreshConstrainedTextFit(in: parent)
         }
         // Children arriving under a container marked accessibilityHidden(true) inherit hidden state.
-        if isAccessibilityHidden(parent) || descriptor.properties.readsOnlyItsLabel {
+        syncCombined(around: parent)
+        if isAccessibilityHidden(parent) || descriptor.properties.readsOnlyItsLabel || combining[parent] == true {
             for child in children {
                 applyAccessibilityHiddenRecursively(handle: child, hidden: true)
             }
@@ -3572,6 +3577,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 scrolledToPlace = []
                 for view in scrolled { placeInScroll(view) }
             }
+            if !isInFlushBatch { syncCombined() }
             if !isInFlushBatch && sharedCSSDirty {
                 flushSharedCSSProvider()
             }
@@ -5276,7 +5282,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         while let h = cur, hops < 32 {
             hops += 1
             if let properties = liveWidgets[h]?.properties {
-                if properties.accessibilityHidden == true || (h != handle && properties.readsOnlyItsLabel) { return true }
+                if properties.accessibilityHidden == true || (h != handle && (properties.readsOnlyItsLabel || combining[h] == true)) { return true }
             }
             cur = parentMap[h]
         }
@@ -5289,9 +5295,51 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         for child in childMap[handle] ?? [] {
             let childOwnHidden = liveWidgets[child]?.properties.accessibilityHidden == true
-            let isIgnored = liveWidgets[handle]?.properties.readsOnlyItsLabel == true
+            let isIgnored = liveWidgets[handle]?.properties.readsOnlyItsLabel == true || combining[handle] == true
             applyAccessibilityHiddenRecursively(handle: child, hidden: hidden || childOwnHidden || isIgnored)
         }
+    }
+
+    /// What changed in `view` may be said by one that combines what is in it.
+    private func syncCombined(around view: WidgetHandle) {
+        guard !combining.isEmpty else { return }
+        var next: WidgetHandle? = view
+        while let handle = next {
+            if combining[handle] != nil { combiningToSync.insert(handle) }
+            next = parentMap[handle]
+        }
+        if !isInFlushBatch { syncCombined() }
+    }
+
+    private func syncCombined() {
+        let changed = combiningToSync
+        combiningToSync = []
+        for handle in changed {
+            guard let wasOne = combining[handle], let ptr = nativePointers[handle], let properties = liveWidgets[handle]?.properties else { continue }
+            let words = properties.accessibilityChildren == .combine ? wordsToSay(in: handle) : nil
+            combining[handle] = properties.accessibilityChildren == .combine ? words != nil : nil
+            if properties.accessibilityLabel?.isEmpty ?? true { tepui_accessible_set_label(ptr, words?.joined(separator: ", ") ?? "") }
+            if wasOne || words != nil { applyAccessibilityHiddenRecursively(handle: handle, hidden: isAccessibilityHidden(handle)) }
+        }
+    }
+
+    /// Of what is inside; nil if there is something to act on, which has to keep an element of its own.
+    private func wordsToSay(in handle: WidgetHandle) -> [String]? {
+        var words: [String] = []
+        for child in childMap[handle] ?? [] {
+            guard let view = liveWidgets[child], view.properties.accessibilityHidden != true else { continue }
+            if let kind = view.properties.gestureKind, kind != "geometry" { return nil }
+            switch view.kind {
+            case .text, .image, .divider, .spacer, .color, .shape, .linearGradient, .radialGradient, .progress, .gauge,
+                 .vStack, .hStack, .zStack, .grid, .gridRow, .group: break
+            default: return nil
+            }
+            guard let inside = wordsToSay(in: child) else { return nil }
+            if let label = view.properties.accessibilityLabel ?? view.properties.text ?? view.properties.title, !label.isEmpty { words.append(label) }
+            if let value = view.properties.accessibilityValue, !value.isEmpty { words.append(value) }
+            if !view.properties.readsOnlyItsLabel { words += inside }
+        }
+        return words
     }
 
     /// Whether a button is the one of its bar that confirms.
@@ -8259,6 +8307,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if hidden || props.accessibilityHidden != nil || props.readsOnlyItsLabel {
             applyAccessibilityHiddenRecursively(handle: handle, hidden: hidden)
         }
+
+        if props.accessibilityChildren == .combine, combining[handle] == nil { combining[handle] = false }
+        syncCombined(around: handle)
 
         // Keyboard shortcuts (.keyboardShortcut) & Drag-and-Drop (.draggable / .dropDestination).
         syncKeyboardShortcut(for: handle, ptr: ptr, shortcut: props.keyboardShortcut)

@@ -34,7 +34,6 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `@FocusedBinding` | all | until a view has had the focus, the value of the last one built is there; Apple's is nil |
 | `LazyVStack` | Windows | pinned headers and footers scroll away (strata-9r6d.35) |
 | `LazyHStack` | Windows | builds all of its views at once (strata-3fpd) |
-| `ScrollView` | all | .defaultScrollAnchor doesn't move content that is shorter than the view (strata-7vc) |
 | `Table` | Windows | .tableStyle and .alternatingRowBackgrounds change nothing (strata-roi.9) |
 | `NavigationSplitView` | Windows | a narrow window still shows all columns (strata-6b4) |
 | `MeshGradient` | Windows | the colors are cells of one color (strata-b55r) |
@@ -42,7 +41,7 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `.clipShape / .cornerRadius` | Windows | an app's own shape doesn't clip (strata-b55r) |
 | `.clipShape / .cornerRadius` | Windows | Circle() clips to a pill unless the view is square (strata-b55r) |
 | `.blur / .blendMode / .mask` | Linux | .blendMode mixes with the views below in the same ZStack only, and .plusLighter is like .screen |
-| `.accessibilityLabel / Hint / Value / Hidden` | Linux | .accessibilityElement(children: .combine) and .accessibilitySortPriority have no effect (strata-akh.15) |
+| `.accessibilityLabel / Hint / Value / Hidden` | Linux | .accessibilitySortPriority has no effect: Orca reads widgets in their order |
 | `.accessibilityLabel / Hint / Value / Hidden` | Windows | .accessibilitySortPriority has no effect (strata-akh.15) |
 | `.accessibilityLabel / Hint / Value / Hidden` | all | .accessibilityRotor has no effect: TalkBack, Narrator and Orca have nothing like it |
 | `.accessibilityLabel / Hint / Value / Hidden` | Linux | .accessibilityFocused has no effect: GTK can't move the screen reader's focus |
@@ -183,7 +182,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | --- | --- | --- | --- | --- |
 | `List` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `ForEach` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `ScrollView` | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) |
+| `ScrollView` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `ScrollViewReader` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Form` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Section` | ✅ works | ✅ works | ✅ works | ✅ works |
