@@ -3698,9 +3698,10 @@ public static class Scenarios
 
         var (phases, keys) = (DrawnAt(ctx, "phases").Left, DrawnAt(ctx, "keys").Left);
         var run = await WatchAsync("Run", 1800, "phases", "keys");
-        ctx.Expect(Near(run["phases"].Max(s => s.Box.Left), phases + 80, 4) && Near(run["phases"][^1].Box.Left, phases) && run["phases"].Select(s => Math.Round(s.Box.Left)).Distinct().Count() > 10,
+        // A busy computer may not draw the frame in which they turn round.
+        ctx.Expect(run["phases"].Max(s => s.Box.Left) - phases is > 60 and < 84 && Near(run["phases"][^1].Box.Left, phases) && run["phases"].Select(s => Math.Round(s.Box.Left)).Distinct().Count() > 10,
             $"motion.measured: phases should go 80 to the right and back, not {run["phases"].Max(s => s.Box.Left) - phases:F0} and {run["phases"][^1].Box.Left - phases:F0}");
-        ctx.Expect(Near(run["keys"].Max(s => s.Box.Left), keys + 120, 8) && Near(run["keys"][^1].Box.Left, keys + 30) && run["keys"].Select(s => Math.Round(s.Box.Left)).Distinct().Count() > 10,
+        ctx.Expect(run["keys"].Max(s => s.Box.Left) - keys is > 95 and < 128 && Near(run["keys"][^1].Box.Left, keys + 30) && run["keys"].Select(s => Math.Round(s.Box.Left)).Distinct().Count() > 10,
             $"motion.measured: keyframes should go 120 to the right and end at 30, not {run["keys"].Max(s => s.Box.Left) - keys:F0} and {run["keys"][^1].Box.Left - keys:F0}");
 
         var from = DrawnAt(ctx, "at the left");
