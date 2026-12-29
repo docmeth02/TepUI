@@ -269,9 +269,15 @@ public struct _IndexedBindingElement<Index, ID: Hashable> {
 }
 
 /// What a `ForEach` was last evaluated with.
-final class _KeptRows<Rows> {
+final class _KeptRows<Rows>: _AnyKeptRows {
     let view: Rows
-    init(_ view: Rows) { self.view = view }
+    let hasUniqueIDs: Bool
+    init(_ view: Rows, hasUniqueIDs: Bool) { (self.view, self.hasUniqueIDs) = (view, hasUniqueIDs) }
+}
+
+class _AnyKeptRows {
+    /// Whether only the `ForEach` itself is another one now, so that rows whose element is the same can stay.
+    var isAroundSame = false
 }
 
 public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>: _BuiltinView, _ComparedInput {
@@ -288,6 +294,22 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
 
     func isSameInput(as other: Self) -> Bool {
         idPath == other.idPath && SameInputs.areSame(content, other.content) && SameInputs.areIdentical(data, other.data)
+    }
+
+    /// The rows that have to be made again, among the old ones and the new ones, when nothing else has changed.
+    /// Nil if that isn't certain, or if a row shows more than its element.
+    private func changedRows(since last: _KeptRows<Self>, on node: ViewNode, environment: EnvironmentValues) -> (old: Range<Int>, new: Range<Int>)? {
+        guard last.isAroundSame, last.hasUniqueIDs, environment.listOfRows == nil, !_LazyRows.isWindowed(node),
+              idPath == last.view.idPath, SameInputs.areSame(content, last.view.content),
+              let old = last.view.data as? [Data.Element], let new = data as? [Data.Element], old.count == node.children.count,
+              let part = SameInputs.changedPart(from: old, to: new) else { return nil }
+        // An id that another row has as well is for the slow way to sort out.
+        let replaced = Set(node.children[part.old].map(\.identity)), ids = new[part.new].map(idProvider)
+        guard Set(ids).count == ids.count, ids.allSatisfy({
+            let identity = node.identity.appending(.explicit(AnyHashableSendable($0)))
+            return node.childrenByIdentity[identity] == nil || replaced.contains(identity)
+        }) else { return nil }
+        return part
     }
 
     nonisolated public init(
@@ -367,6 +389,8 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        let last = node.keptRows as? _KeptRows<Self>
+        node.keptRows = nil
         let onDelete = environment.listOnDelete
         let onMove = environment.listOnMove
         let hasEditActions = onDelete != nil || onMove != nil
@@ -411,15 +435,19 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
         node.revealAllRows = built.count == total || total > _LazyRows.threshold ? nil : { [weak node] in
             if let node { _LazyRows.reveal(0, in: node) }
         }
+        // Rows that can be edited, moved or dropped on, or that aren't all there, depend on more than this.
+        let isPlain = !hasEditActions && movable == nil && drops == nil && built.count == total
+        let changed = isPlain ? last.flatMap { changedRows(since: $0, on: node, environment: environment) } : nil
+        let made = changed?.new ?? built
         var newChildren: [ViewNode] = []
-        newChildren.reserveCapacity(built.count)
+        newChildren.reserveCapacity(made.count)
         let rows = reconciler.tracked(node) {
-            data.dropFirst(built.lowerBound).prefix(built.count).map { ($0, idProvider($0), content($0)) }
+            data.dropFirst(made.lowerBound).prefix(made.count).map { ($0, idProvider($0), content($0)) }
         }
         var timesSeen: [ID: Int] = [:]
         timesSeen.reserveCapacity(rows.count)
         for (offset, (_, id, rowContent)) in rows.enumerated() {
-            let idx = built.lowerBound + offset
+            let idx = made.lowerBound + offset
             var childIdentity = node.identity.appending(.explicit(AnyHashableSendable(id)))
             // Rows with the same id are an app bug, but each still needs a node of its own.
             if let repeats = timesSeen[id] {
@@ -498,6 +526,8 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
             }
             newChildren.append(childNode)
         }
+        node.keptRows = isPlain ? _KeptRows(self, hasUniqueIDs: timesSeen.count == rows.count) : nil
+        if let changed { return reconciler.replaceChildren(of: node, in: changed.old, with: newChildren) }
         _LazyRows.unmountRows(
             notIn: newChildren,
             of: node,
@@ -507,9 +537,6 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
         movable?.keep(Set(rows.map { AnyHashable($0.1) }))
         newChildren = _LazyRows.addingPlaceholders(to: newChildren, built: built, total: total, in: node, reconciler: reconciler)
         reconciler.replaceChildren(of: node, with: newChildren)
-        // Rows that can be edited, moved or dropped on, or that aren't all there, depend on more than this.
-        let isPlain = !hasEditActions && movable == nil && drops == nil && built.count == total
-        node.keptRows = isPlain ? _KeptRows(self) : nil
     }
 }
 

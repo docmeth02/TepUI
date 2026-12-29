@@ -130,7 +130,7 @@ public final class ViewNode {
     /// out while it stays the same.
     var evaluatedInputs: AnyObject?
     /// The `ForEach` that this node's rows are those of, a `_KeptRows`, if they can stay while it is the same.
-    var keptRows: AnyObject?
+    var keptRows: _AnyKeptRows?
     /// The modifiers that this node's view was last shown with.
     var shownModifiers: ModifierContext?
     /// Where a custom layout around this node's widget has placed it, which its own offset is added to.

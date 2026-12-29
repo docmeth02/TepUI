@@ -61,6 +61,9 @@ enum _LazyRows {
         return clamped(start(Window(), in: node, reconciler: reconciler), to: total)
     }
 
+    /// Whether rows of `node` come and go as the host needs them.
+    static func isWindowed(_ node: ViewNode) -> Bool { node.stateBackings[stateSlot] != nil }
+
     private static func start(_ window: Window, in node: ViewNode, reconciler: Reconciler) -> Range<Int> {
         node.stateBackings[stateSlot] = window
         node.cleanupActions.append { [weak reconciler] in

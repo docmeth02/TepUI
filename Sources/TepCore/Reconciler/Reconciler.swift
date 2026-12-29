@@ -757,7 +757,9 @@ public final class Reconciler {
     @inline(never)
     private func showsSameRows<V: View>(_ view: V, on node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext) -> Bool {
         guard let last = node.keptRows as? _KeptRows<V>, isUnchanged(node, in: environment, with: modifiers) else { return false }
-        return SameInputs.areSame(view, last.view)
+        if SameInputs.areSame(view, last.view) { return true }
+        last.isAroundSame = true
+        return false
     }
 
     private enum Reuse { case all, body, nothing }
@@ -819,10 +821,13 @@ public final class Reconciler {
         evaluationCount += 1
         node.lastEvaluation = evaluationCount
         node.evaluatedInputs = nil
-        node.keptRows = nil
         node.shownModifiers = modifiers
-        // It may have a size of its own by now, and is added again if it still reads this one.
-        windowSizeReaders.remove(node.nodeID)
+        // Rows that are left alone go on reading what they read.
+        if node.keptRows?.isAroundSame != true {
+            node.keptRows = nil
+            // It may have a size of its own by now, and is added again if it still reads this one.
+            windowSizeReaders.remove(node.nodeID)
+        }
         let outerWasRead = beginReadingWindowSize()
         defer { endReadingWindowSize(node, outerWasRead) }
         if let background = environment.rowBackground, (target as? any _RowsWrapper)?._holdsRows != true {
@@ -1398,6 +1403,17 @@ public final class Reconciler {
             map[child.identity] = child
         }
         node.childrenByIdentity = map
+    }
+
+    /// The same where only the children in `part` were made anew.
+    func replaceChildren(of node: ViewNode, in part: Range<Int>, with newChildren: [ViewNode]) {
+        let staying = Set(newChildren.map(\.identity))
+        for oldChild in node.children[part] where !staying.contains(oldChild.identity) {
+            if !letLeave(oldChild, from: node) { unmountNode(oldChild) }
+            node.childrenByIdentity[oldChild.identity] = nil
+        }
+        node.children.replaceSubrange(part, with: newChildren)
+        for child in newChildren { node.childrenByIdentity[child.identity] = child }
     }
 
     func allocateNode(identity: ViewIdentity, viewTypeID: ObjectIdentifier, parent: ViewNode?) -> ViewNode {
