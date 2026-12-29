@@ -31,7 +31,7 @@ struct CoordinateSpaceTests {
         let (reconciler, backend) = mount(
             VStack {
                 GeometryReader { proxy in
-                    Text("\(proxy.frame(in: .global).minY) \(proxy.frame(in: .named("page")).minY) \(proxy.frame(in: .local).minY)")
+                    Text(verbatim: "\(proxy.frame(in: .global).minY) \(proxy.frame(in: .named("page")).minY) \(proxy.frame(in: .local).minY)")
                 }
             }.coordinateSpace(name: "page")
         )
@@ -44,11 +44,11 @@ struct CoordinateSpaceTests {
         backend.place(page, at: CGPoint(x: 0, y: 100))
         backend.place(inner, at: CGPoint(x: 0, y: 140))
         let first = try text()
-        #expect(first == "140.000000 40.000000 0.000000")
+        #expect(first == "140.0 40.0 0.0")
         backend.place(page, at: CGPoint(x: 0, y: 90))
         backend.place(inner, at: CGPoint(x: 0, y: 130))
         let second = try text()
-        #expect(second == "130.000000 40.000000 0.000000")
+        #expect(second == "130.0 40.0 0.0")
     }
 
     @Test("Hosts report positions only for views that ask")
