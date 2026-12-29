@@ -187,6 +187,24 @@ private let controls: [Control] = [
     Control("modifier of the app", "mousemove @text \(click) click 1 sleep 0.2", hears: ["taps 1", "taps 2"]) { heard in
         Text("Words").modifier(CountsTaps(heard: heard))
     },
+    // Space picks the day under the calendar's cursor, which starts in its corner: Sunday, February 22.
+    Control("date", "mousemove @datePicker:0.9 \(click) sleep 0.3 key Right key space sleep 0.2 key Right key space sleep 0.2", hears: ["2/22", "2/23"]) { heard in
+        DayPage(first: .distantPast, heard: heard)
+    },
+    Control("date, no earlier than allowed", "mousemove @datePicker:0.9 \(click) sleep 0.3 key Right key space sleep 0.2", hears: ["3/12"]) { heard in
+        DayPage(first: day(12), heard: heard)
+    },
+    Control("time of a timeline", "sleep 0.6", hears: ["third"]) { heard in
+        TimelineView(.periodic(from: .now, by: 0.1)) { time in TickCounter(date: time.date, heard: heard) }
+    },
+    Control("phases of an animation", "mousemove @button \(click) sleep 0.8", hears: ["phase 1", "phase 2", "phase 0"]) { heard in
+        With(0, heard, "asked") { asked in
+            Button("Go") { asked.wrappedValue += 1; heard.entries = [] }
+                .phaseAnimator([0, 1, 2], trigger: asked.wrappedValue) { view, phase in
+                    PhaseReader(view: view, phase: phase, heard: heard)
+                } animation: { _ in .linear(duration: 0.1) }
+        }
+    },
     Control("refreshing", "sleep 0.2 key F5 sleep 0.3", hears: ["refreshed"]) { heard in
         List(["a", "b"], id: \.self) { Text($0) }.refreshable { heard.entries.append("refreshed") }
     },
@@ -223,6 +241,33 @@ private struct StoredReader: View {
     @AppStorage(storedKey) private var count = 0
     let heard: Heard
     var body: some View { Text("\(count)").onChange(of: count) { _, new in heard.entries.append("stored \(new)") } }
+}
+
+private func day(_ day: Int) -> Date { Calendar.current.date(from: DateComponents(year: 2026, month: 3, day: day, hour: 12))! }
+
+private struct DayPage: View {
+    @State private var date = day(14)
+    let first: Date, heard: Heard
+    var body: some View {
+        DatePicker("Day", selection: Binding(get: { date }, set: {
+            date = $0
+            let parts = Calendar.current.dateComponents([.month, .day], from: $0)
+            heard.entries.append("\(parts.month!)/\(parts.day!)")
+        }), in: first..., displayedComponents: .date)
+    }
+}
+
+private struct TickCounter: View {
+    @State private var ticks = 0
+    let date: Date, heard: Heard
+    var body: some View {
+        Text("\(ticks)").onChange(of: date) { ticks += 1; if ticks == 3 { heard.entries.append("third") } }
+    }
+}
+
+private struct PhaseReader<Content: View>: View {
+    let view: Content, phase: Int, heard: Heard
+    var body: some View { view.onChange(of: phase, initial: true) { _, new in heard.entries.append("phase \(new)") } }
 }
 
 private struct NamedFieldKey: FocusedValueKey { typealias Value = String }

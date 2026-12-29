@@ -610,8 +610,8 @@ gtk works styles.picker-segmented
 winui works styles: styles.picker-segmented: choosing L
 android works device: a picker's menu chooses
 [DatePicker]
+gtk works test: The app hears what a real mouse and keyboard do
 shared works DatePicker, ColorPicker, determinate ProgressView
-gtk shown controls.pickers
 android works device: a date picker's dialog chooses
 winui works inputs: controls.date-picker: a chosen time should keep the day
 [ColorPicker]
@@ -742,8 +742,8 @@ winui works canvas: drawing.canvas-layers
 android works device: a canvas draws
 android works device: a pie slice is the right one
 [TimelineView]
+gtk works test: The app hears what a real mouse and keyboard do
 shared works TimelineView schedules live periodic ticks
-gtk shown gestures.namespace-timeline
 winui shown gestures: Timeline Ready
 android works device: a timeline goes on
 [withAnimation / .animation]
@@ -768,13 +768,14 @@ gap winui moves and offsets only fade (strata-8st)
 android works device: a removed view is gone in the end
 android works device: an app's own transition moves the view in
 [PhaseAnimator / KeyframeAnimator]
+gtk works test: The app hears what a real mouse and keyboard do
 shared works Keyframe tracks move on their own times
 android works device: keyframes move
 shared works withAnimation completion, Spring, PhaseAnimator
-gtk shown scenes.descriptors-and-media
 winui shown scenes: Keyframe 100%
 android shown test: scenesAndMediaConformanceLiveRendering
 [.matchedGeometryEffect]
+gap gtk the view that comes does not start at the place of the one that goes (strata-tnug)
 gtk shown gestures.namespace-timeline
 winui shown gestures: Hero Badge
 android shown test: gesturesAndLifecycleConformanceLiveInteraction

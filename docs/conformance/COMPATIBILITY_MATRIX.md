@@ -16,7 +16,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | | ✅ works | 🟡 shown | untested |
 | --- | ---: | ---: | ---: |
 | Shared logic | 164 | 1 | 0 |
-| Linux | 152 | 11 | 1 |
+| Linux | 155 | 8 | 1 |
 | Windows | 139 | 18 | 7 |
 | Android | 152 | 7 | 4 |
 
@@ -39,11 +39,12 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `MeshGradient` | Windows | the colors are cells of one color (strata-b55r) |
 | `Canvas / GraphicsContext / Path` | Windows | a text drawn in a canvas ignores .baselineOffset |
 | `.transition / AnyTransition` | Windows | moves and offsets only fade (strata-8st) |
+| `.matchedGeometryEffect` | Linux | the view that comes does not start at the place of the one that goes (strata-tnug) |
 | `.clipShape / .cornerRadius` | Windows | an app's own shape doesn't clip (strata-b55r) |
 | `.clipShape / .cornerRadius` | Windows | Circle() clips to a pill unless the view is square (strata-b55r) |
 | `.blur / .blendMode / .mask` | Linux | .blendMode mixes with the views below in the same ZStack only, and .plusLighter is like .screen |
 | `.accessibilityLabel / Hint / Value / Hidden` | Linux | .accessibilityElement(children: .combine) and .accessibilitySortPriority have no effect (strata-akh.15) |
-| `.accessibilityLabel / Hint / Value / Hidden` | Windows | .accessibilityElement(children: .combine) and .accessibilitySortPriority have no effect (strata-akh.15) |
+| `.accessibilityLabel / Hint / Value / Hidden` | Windows | .accessibilitySortPriority has no effect (strata-akh.15) |
 | `.accessibilityLabel / Hint / Value / Hidden` | all | .accessibilityRotor has no effect: TalkBack, Narrator and Orca have nothing like it |
 | `.accessibilityLabel / Hint / Value / Hidden` | Linux | .accessibilityFocused has no effect: GTK can't move the screen reader's focus |
 | `.accessibilityLabel / Hint / Value / Hidden` | Windows | .accessibilityFocused has no effect (strata-akh.15) |
@@ -244,7 +245,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `SecureField` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `TextEditor` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Picker` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `DatePicker` | ✅ works | 🟡 shown | ✅ works | ✅ works |
+| `DatePicker` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `ColorPicker` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Slider` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Stepper` | ✅ works | ✅ works | ✅ works | ✅ works |
@@ -268,11 +269,11 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `AngularGradient` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `MeshGradient` | ✅ works | ✅ works | 🟡 shown (gap) | ✅ works |
 | `Canvas / GraphicsContext / Path` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
-| `TimelineView` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
+| `TimelineView` | ✅ works | ✅ works | 🟡 shown | ✅ works |
 | `withAnimation / .animation` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.transition / AnyTransition` | ✅ works | ✅ works | 🟡 shown (gap) | ✅ works |
-| `PhaseAnimator / KeyframeAnimator` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
-| `.matchedGeometryEffect` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
+| `PhaseAnimator / KeyframeAnimator` | ✅ works | ✅ works | 🟡 shown | ✅ works |
+| `.matchedGeometryEffect` | ✅ works | 🟡 shown (gap) | 🟡 shown | ✅ works |
 | `.visualEffect / .scrollTransition` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `ImageRenderer` | ✅ works | ✅ works | ✅ works | ✅ works |
 

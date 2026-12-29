@@ -1,4 +1,5 @@
 #if os(Linux) && canImport(CGTK4Adwaita)
+import CGTK4Adwaita
 import Foundation
 import Testing
 @testable import TepCore
@@ -106,6 +107,24 @@ extension GTK4LiveBackendTests {
             #expect(place("prior").width > place("first").width + 100, "\(place("prior")) \(place("first"))")
             #expect(place("left").maxX <= place("right").minX && place("right").maxX == 300 && place("left").width > 50)
             #expect(place("box").insetBy(dx: 2, dy: 2).contains(place("inside")) && place("inside").minY > place("box").minY + 15)
+        }
+    }
+
+    @Test("Matrix: a calendar goes back to the app's date if that stays as it is")
+    func matrixDates() async throws {
+        let march = { (day: Int) in Calendar.current.date(from: DateComponents(year: 2026, month: 3, day: day, hour: 12))! }
+        try await showing(DatePicker("Day", selection: .constant(march(14)), in: march(12)..., displayedComponents: .date)) { shown in
+            guard let picker = shown.backend.liveWidgets.first(where: { $0.value.kind == .datePicker })?.key,
+                  let root = shown.backend.nativePointers[picker],
+                  let calendar = g_object_get_data(UnsafeMutableRawPointer(root).assumingMemoryBound(to: GObject.self), "tepui-dp-calendar")
+            else { Issue.record("no calendar"); return }
+            let before = shown.backend.liveDatePickerButtonLabel(for: picker), other = g_date_time_new_local(2026, 2, 3, 12, 0, 0)
+            #expect(before?.contains("14") == true)
+            gtk_calendar_select_day(OpaquePointer(calendar), other)
+            g_date_time_unref(other)
+            #expect(shown.backend.liveDatePickerButtonLabel(for: picker) != before)
+            await shown.rest()
+            #expect(shown.backend.liveDatePickerButtonLabel(for: picker) == before)
         }
     }
 

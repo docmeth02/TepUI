@@ -2669,6 +2669,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
                     MainActor.assumeIsolated {
                         box.backend?.handleNativeDoubleChange(box.handle, value: val)
+                        // The app may have kept its date, as one out of its range.
+                        Task { @MainActor [weak box] in
+                            guard let box, let backend = box.backend, let ptr = backend.nativePointers[box.handle],
+                                  let descriptor = backend.liveWidgets[box.handle], descriptor.properties.doubleValue != val else { return }
+                            backend.applyNativeProperties(descriptor, handle: box.handle, to: ptr)
+                        }
                     }
                 }, rawCtx)
             }

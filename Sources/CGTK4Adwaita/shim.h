@@ -9652,27 +9652,15 @@ static inline void tepui_date_picker_refresh_button_label(GtkWidget *root_box) {
     if (!root_box) return;
     GtkWidget *menu_btn = (GtkWidget *)g_object_get_data(G_OBJECT(root_box), "tepui-dp-button");
     GtkWidget *cal = (GtkWidget *)g_object_get_data(G_OBJECT(root_box), "tepui-dp-calendar");
-    GtkWidget *hour_spin = (GtkWidget *)g_object_get_data(G_OBJECT(root_box), "tepui-dp-hour");
-    GtkWidget *min_spin = (GtkWidget *)g_object_get_data(G_OBJECT(root_box), "tepui-dp-minute");
     gboolean show_date = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(root_box), "tepui-dp-show-date")) != 0;
     gboolean show_time = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(root_box), "tepui-dp-show-time")) != 0;
     if (!menu_btn || !cal) return;
-    GDateTime *cal_dt = gtk_calendar_get_date(GTK_CALENDAR(cal));
-    int year = g_date_time_get_year(cal_dt);
-    int month = g_date_time_get_month(cal_dt);
-    int day = g_date_time_get_day_of_month(cal_dt);
-    g_date_time_unref(cal_dt);
-    int hour = hour_spin ? gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(hour_spin)) : 0;
-    int minute = min_spin ? gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(min_spin)) : 0;
-    char buf[64];
-    if (show_date && show_time) {
-        snprintf(buf, sizeof(buf), "%04d-%02d-%02d %02d:%02d", year, month, day, hour, minute);
-    } else if (show_time) {
-        snprintf(buf, sizeof(buf), "%02d:%02d", hour, minute);
-    } else {
-        snprintf(buf, sizeof(buf), "%04d-%02d-%02d", year, month, day);
-    }
-    gtk_menu_button_set_label(GTK_MENU_BUTTON(menu_btn), buf);
+    // As the person's language and country write it.
+    GDateTime *shown = g_date_time_new_from_unix_local((gint64)tepui_date_picker_compute_unix(root_box));
+    char *label = shown ? g_date_time_format(shown, show_date && show_time ? "%x %H:%M" : show_time ? "%H:%M" : "%x") : NULL;
+    if (label) gtk_menu_button_set_label(GTK_MENU_BUTTON(menu_btn), label);
+    g_free(label);
+    if (shown) g_date_time_unref(shown);
 }
 
 static inline void tepui_on_date_picker_changed(GtkWidget *widget, gpointer user_data) {
