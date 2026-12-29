@@ -296,6 +296,7 @@ public static class Scenarios
         ["styles"] = new Scenario("styles", () => { WriteSampleImage(); return tepui_demo_create_winui_styles_session(); }, CheckStylesAsync),
         ["table"] = new Scenario("table", tepui_demo_create_winui_table_session, CheckTableAsync),
         ["motion"] = new Scenario("motion", tepui_demo_create_winui_motion_session, CheckMotionAsync),
+        ["appalerts"] = new Scenario("appalerts", tepui_demo_create_winui_appalerts_session, CheckAppAlertsAsync),
         ["presentation"] = new Scenario("presentation", tepui_demo_create_winui_presentation_session, CheckPresentationAsync),
         ["controls"] = new Scenario("controls", tepui_demo_create_winui_controls_session, CheckControlsAsync),
         ["pointer"] = new Scenario("pointer", tepui_demo_create_winui_pointer_session, CheckPointerAsync),
@@ -2695,6 +2696,42 @@ public static class Scenarios
     /// ContentDialog / Flyout (not inline), their buttons run Swift actions, and native dismissal
     /// (Escape, light dismiss) flips the Swift binding back (docs/conformance/presentations.md).
     /// </summary>
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_appalerts_session();
+
+    /// <summary>TepAppAlertsDemoApp: an alert that code shows while a sheet is open.</summary>
+    private static async Task CheckAppAlertsAsync(HarnessContext ctx)
+    {
+        async Task ExpectTopAsync(string? title, string message)
+        {
+            for (var i = 0; i < 40 && ctx.OpenDialog()?.Title as string != title; i++) await Task.Delay(50);
+            ctx.Expect(ctx.OpenDialog()?.Title as string == title, $"present.app-alert: {message}, not '{ctx.OpenDialog()?.Title}'");
+        }
+        await ctx.InvokeButtonAsync("Show sheet");
+        await Task.Delay(500);
+        var sheet = ctx.OpenDialog();
+        ctx.Expect(sheet is not null && ctx.PopupHasText("Not asked"), "present.app-alert: the sheet should be open");
+
+        // One that a view outside of the sheet shows waits for it.
+        await ctx.InvokePopupButtonAsync("Ask outside");
+        await Task.Delay(500);
+        ctx.Expect(!ctx.PopupHasText("From the window"), "present.app-alert: an alert of a view outside of the sheet should wait until it is closed");
+
+        await ctx.InvokePopupButtonAsync("Ask");
+        await ExpectTopAsync("Replace the file?", "an NSAlert should be above the open sheet");
+        await ctx.CaptureAsync("over-sheet");
+        await ctx.InvokePopupButtonAsync("Replace");
+        await Task.Delay(500);
+        ctx.Expect(ReferenceEquals(ctx.OpenDialog(), sheet) && ctx.PopupHasText("Replaced"), "present.app-alert: the sheet should be there with the answer");
+        var focused = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(sheet!.XamlRoot) as DependencyObject;
+        while (focused is not null && !ReferenceEquals(focused, sheet)) focused = VisualTreeHelper.GetParent(focused);
+        ctx.Expect(focused is not null, "present.app-alert: the sheet should have the keyboard again");
+        await ctx.InvokePopupButtonAsync("Done");
+        await ExpectTopAsync("From the window", "the alert that waited should follow the sheet");
+        await ctx.InvokePopupButtonAsync("OK");
+        await ExpectTopAsync(null, "nothing should be open");
+    }
+
     private static async Task CheckPresentationAsync(HarnessContext ctx)
     {
         // present.*: nothing presented is rendered inline in the window.

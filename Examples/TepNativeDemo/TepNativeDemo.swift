@@ -6655,3 +6655,40 @@ public func tepui_demo_create_winui_clipboard_images_session() -> UInt64 {
         TepWinUISessionRegistry.shared.createSession { TepClipboardImagesDemoView() }
     } ?? 0
 }
+
+/// An alert that code shows while a sheet is open.
+struct TepAppAlertsDemoApp: App {
+    private struct Page: View {
+        @State private var hasSheet = false
+        @State private var asksOutside = false
+        @State private var answer = "Not asked"
+
+        var body: some View {
+            Button("Show sheet") { hasSheet = true }
+                .padding(20)
+                .sheet(isPresented: $hasSheet) {
+                    VStack(spacing: 12) {
+                        Text(answer)
+                        Button("Ask") {
+                            let alert = NSAlert()
+                            alert.messageText = "Replace the file?"
+                            alert.addButton(withTitle: "Replace")
+                            alert.addButton(withTitle: "Cancel")
+                            alert.beginSheetModal(for: nil) { answer = $0 == .alertFirstButtonReturn ? "Replaced" : "Kept" }
+                        }
+                        Button("Ask outside") { asksOutside = true }
+                        Button("Done") { hasSheet = false }
+                    }
+                    .padding(20)
+                }
+                .alert("From the window", isPresented: $asksOutside) { Button("OK") {} }
+        }
+    }
+
+    var body: some Scene { WindowGroup("Alerts") { Page() } }
+}
+
+@_cdecl("tepui_demo_create_winui_appalerts_session")
+public func tepui_demo_create_winui_appalerts_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createAppSession(TepAppAlertsDemoApp()) } ?? 0
+}

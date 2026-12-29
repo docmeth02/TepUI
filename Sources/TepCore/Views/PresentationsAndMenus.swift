@@ -317,6 +317,7 @@ public struct AlertPresentationView<Content: View, Actions: View, Message: View>
         props.alertMessage = resolvedMessage
         let options = isCritical.map { _DialogOptions(severity: $0 ? .critical : .automatic) } ?? environment.dialogOptions
         if nowPresented { props.systemImage = options.symbolName }
+        if isCritical != nil { props.isAboveSheets = true }
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
