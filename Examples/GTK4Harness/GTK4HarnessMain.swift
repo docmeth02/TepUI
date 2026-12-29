@@ -45,6 +45,7 @@ struct GTK4HarnessMain {
             }
         }
 
+        if scenarioArg == "speed" { return runSpeed() } // not one of "all": it checks nothing
         try? FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true)
         prepareSampleAsset(in: outDir)
 

@@ -9,3 +9,15 @@ swift run -c release --package-path Tools/speed
 
 Times differ between machines, and between a busy and an idle one. To compare two versions, run both one after the other on the
 same machine. What doesn't differ is how many views are made again and how many widgets change: `WorkPerChangeTests` checks those.
+
+## Beside plain GTK
+
+On Linux the harness has the same two screens in TepUI and in GTK alone, and prints how long the processor works on a change until
+it is drawn, in milliseconds:
+
+```bash
+swift build -c release --product GTK4Harness
+GSK_RENDERER=cairo xvfb-run -a .build/release/GTK4Harness --scenario speed
+```
+
+"Only draw" is the part that is the same whatever changes: the window is drawn three times each time.
