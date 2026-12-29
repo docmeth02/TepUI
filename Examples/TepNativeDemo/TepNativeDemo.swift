@@ -2663,6 +2663,9 @@ public struct TepControlsDemoView: View {
     @State private var notes: String = "Editable notes"
     @State private var expanded: Bool = false
     @State private var files = 0
+    @State private var copies = 1
+    @State private var hidesCopies = false
+    @State private var hasPages = true
 
     public init() {}
 
@@ -2741,6 +2744,18 @@ public struct TepControlsDemoView: View {
                 }
                 DisclosureGroup { Text("Named detail") } label: { Text("Shown name") }
                     .accessibilityLabel("Own name")
+                Stepper(value: $copies, in: 1...9) {
+                    Label("Copies: \(copies)", systemImage: "star")
+                }
+                .labelsVisibility(hidesCopies ? .hidden : .automatic)
+                Stepper(value: $copies, in: 1...8) {
+                    if hasPages {
+                        Text("Pages: \(copies)")
+                        Text("On both sides")
+                    }
+                }
+                Button("Hide copies") { hidesCopies.toggle() }
+                Button("Drop pages") { hasPages.toggle() }
             }
             .padding(16)
         }

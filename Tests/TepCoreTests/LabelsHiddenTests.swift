@@ -32,6 +32,18 @@ struct LabelsHiddenTests {
     }
 }
 
+private struct HidesLater: View {
+    @State private var isHidden = false
+    var body: some View {
+        VStack {
+            Button("Switch") { isHidden.toggle() }
+            Toggle(isOn: .constant(true)) { Text("Loud") }
+            Stepper(value: .constant(1), in: 0...9) { Text("Copies") }
+        }
+        .labelsVisibility(isHidden ? .hidden : .automatic)
+    }
+}
+
 @Suite("labelsHidden on hosts that show every title")
 @MainActor
 struct HiddenLabelDescriptorTests {
@@ -55,6 +67,21 @@ struct HiddenLabelDescriptorTests {
         reconciler.mount(Toggle(isOn: .constant(true)) { Text("Loud") }.labelsHidden())
         let toggle = try #require(backend.findFirst(kind: .toggle))
         #expect(toggle.children.isEmpty && toggle.descriptor.properties.title == "Loud")
+        withExtendedLifetime(reconciler) {}
+    }
+
+    @Test("A label made of views goes when it is hidden later, and comes back", arguments: [WidgetKind.toggle, .stepper])
+    func hiddenLater(kind: WidgetKind) throws {
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(HidesLater())
+        func labels() throws -> Int { try #require(backend.findFirst(kind: kind)).children.count }
+        let button = try #require(backend.findFirst(kind: .button))
+        #expect(try labels() == 1)
+        backend.tap(button.handle)
+        #expect(try labels() == 0)
+        backend.tap(button.handle)
+        #expect(try labels() == 1)
         withExtendedLifetime(reconciler) {}
     }
 }

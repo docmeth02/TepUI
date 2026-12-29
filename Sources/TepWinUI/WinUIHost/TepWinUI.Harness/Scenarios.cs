@@ -3133,6 +3133,54 @@ public static class Scenarios
         await ctx.InvokeButtonAsync("Add a file");
         await Task.Delay(200);
         Called("Storage, 1 files");
+
+        // controls.stepper-label: a label made of views stands above the field, follows the value and names the field.
+        NumberBox Copies() => ctx.Find<NumberBox>(b => b.Maximum == 9)!;
+        async Task Labelled(string words)
+        {
+            await ctx.ExpectSoonAsync(words, "controls.stepper-label");
+            var box = Copies();
+            var label = VisualTreeDump.Walk(box).OfType<TextBlock>().FirstOrDefault(t => t.Text == words);
+            var field = VisualTreeDump.Walk(box).OfType<TextBox>().FirstOrDefault();
+            var isAbove = label is not null && field is not null && label.ActualHeight > 0 &&
+                label.TransformToVisual(field).TransformPoint(new Windows.Foundation.Point(0, label.ActualHeight)).Y <= 1;
+            ctx.Expect(isAbove, $"controls.stepper-label: '{words}' should stand above the stepper's field");
+            var heard = field is null ? "no field" : Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(field).GetName();
+            ctx.Expect(heard.StartsWith(words), $"controls.stepper-label: the field should be called '{words}' (WinUI adds the limits), not '{heard}'");
+        }
+        await Labelled("Copies: 1");
+        Copies().Value = 2;
+        await Labelled("Copies: 2");
+
+        // Hidden, it still names the field, and it comes back with the value it has by then.
+        string Heard(NumberBox box) => Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer
+            .CreatePeerForElement(VisualTreeDump.Walk(box).OfType<TextBox>().First()).GetName();
+        string Shown(NumberBox box) => string.Join(" / ", VisualTreeDump.Walk(box).OfType<TextBlock>()
+            .Where(t => t.ActualHeight > 0 && (t.Text.StartsWith("Copies") || t.Text.StartsWith("Pages") || t.Text.StartsWith("On "))).Select(t => t.Text));
+        void Is(NumberBox box, string shown, string heard) => ctx.Expect(Shown(box) == shown && Heard(box).StartsWith(heard) && (heard.Length > 0 || !Heard(box).Contains("Pages")),
+            $"controls.stepper-label: should show '{shown}' and be called '{heard}', not '{Shown(box)}' and '{Heard(box)}'");
+        await ctx.InvokeButtonAsync("Hide copies");
+        await Task.Delay(300);
+        Is(Copies(), "", "Copies: 2");
+        Copies().Value = 3;
+        await Task.Delay(300);
+        Is(Copies(), "", "Copies: 3");
+        await ctx.InvokeButtonAsync("Hide copies");
+        await Task.Delay(300);
+        Is(Copies(), "Copies: 3", "Copies: 3");
+        Copies().Value = 4;
+        await Task.Delay(300);
+        Is(Copies(), "Copies: 4", "Copies: 4");
+
+        // Several views are all shown, and a label can go and come back.
+        NumberBox Pages() => ctx.Find<NumberBox>(b => b.Maximum == 8)!;
+        Is(Pages(), "Pages: 4 / On both sides", "Pages: 4, On both sides");
+        await ctx.InvokeButtonAsync("Drop pages");
+        await Task.Delay(300);
+        Is(Pages(), "", "");
+        await ctx.InvokeButtonAsync("Drop pages");
+        await Task.Delay(300);
+        Is(Pages(), "Pages: 4 / On both sides", "Pages: 4, On both sides");
     }
 
     /// <summary>TepDrawingDemoView: Canvas, Radial/Angular/Mesh gradients, glass/blur/transforms, layoutPriority, ViewThatFits, GeometryReader, containerRelativeFrame.</summary>
