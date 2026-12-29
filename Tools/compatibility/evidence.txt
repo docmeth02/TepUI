@@ -48,7 +48,7 @@ winui works windows: scenes.windows: the main window stays
 gtk works test: A menu bar extra is a menu in the main menu
 gap gtk no icon in the system's bar, where there is one (strata-3bze)
 android none there is no menu bar
-shared shown OutlineGroup, MultiDatePicker, RenameButton, DocumentGroup
+shared works A menu bar extra is a menu of the app
 [Commands]
 shared works CommandGroup placements go to their standard menus
 gtk works commands.invoke

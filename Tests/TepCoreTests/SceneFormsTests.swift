@@ -37,7 +37,7 @@ private struct ExtraApp: App {
 
     var body: some Scene {
         WindowGroup { Text("Main") }
-        MenuBarExtra("Extra", systemImage: "star", isInserted: .constant(isInserted)) { Button("C") {} }
+        MenuBarExtra("Extra", systemImage: "star", isInserted: .constant(isInserted)) { Button("C") { sceneLog.append("C") } }
     }
 }
 
@@ -67,6 +67,19 @@ struct SceneFormsTests {
         app.body._collectAllScenes(into: &collected)
         #expect(collected.primaryView != nil)
         return collected.primaryCommandMenus.map(\.title)
+    }
+
+    @Test("A menu bar extra is a menu of the app while it is inserted, and its buttons act")
+    func menuBarExtra() throws {
+        sceneLog = []
+        #expect(menus(of: ExtraApp()) == ["Extra"] && menus(of: ExtraApp(isInserted: false)).isEmpty)
+        let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
+        reconciler.mount(AppSceneView(ExtraApp()))
+        defer { reconciler.unmount() }
+        let menu = try #require(backend.findWidgets { $0.descriptor.kind == .menu && $0.descriptor.properties.title == "Extra" }.first)
+        #expect(menu.descriptor.properties.isCommandMenu == true)
+        backend.tap(try #require(backend.findWidgets { $0.descriptor.properties.title == "C" }.first).handle)
+        #expect(sceneLog == ["C"])
     }
 
     @Test("Commands are left out or replaced")

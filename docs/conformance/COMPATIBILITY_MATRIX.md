@@ -15,7 +15,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 
 | | ✅ works | 🟡 shown | untested |
 | --- | ---: | ---: | ---: |
-| Shared logic | 164 | 1 | 0 |
+| Shared logic | 165 | 0 | 0 |
 | Linux | 164 | 0 | 0 |
 | Windows | 157 | 4 | 3 |
 | Android | 163 | 0 | 0 |
@@ -115,7 +115,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `Settings` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `DocumentGroup` | ✅ works | ✅ works | 🟡 shown (gap) | ✅ works (gap) |
 | `Window` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `MenuBarExtra` | 🟡 shown | ✅ works (gap) | untested | – |
+| `MenuBarExtra` | ✅ works | ✅ works (gap) | untested | – |
 | `Commands` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `CommandMenu` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `CommandGroup` | ✅ works | ✅ works | ✅ works | ✅ works |
