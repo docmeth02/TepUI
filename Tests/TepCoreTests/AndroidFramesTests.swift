@@ -51,13 +51,23 @@ struct AndroidFramesTests {
         reconciler.mount(List { ForEach(0..<1000) { Text(verbatim: "\($0)") } })
         defer { reconciler.unmount() }
         func rows() -> [Int] { backend.liveWidgets.values.compactMap { $0.properties.text.flatMap { Int($0) } }.sorted() }
-        #expect(rows() == Array(0..<40))
+        #expect(rows() == Array(0..<20))
         let rest = try #require(backend.liveWidgets.first { $0.value.properties.lazyRows != nil })
         let group = try #require(rest.value.properties.lazyRows).group
         let sent = try #require(String(data: backend.drainEncodedBatchJSON(), encoding: .utf8))
-        #expect(sent.contains("\"lazyRows\":[\(group),40,960,0,40,40,1000]"))
+        #expect(sent.contains("\"lazyRows\":[\(group),20,980,0,20,20,1000]"))
         try backend.applyInboundEventJSON(Data(#"{"type": "rowsNeeded", "handle": \#(rest.key.rawValue), "intValue": 500, "x": 530}"#.utf8))
         reconciler.flushIfNeeded()
         #expect(rows() == Array(500..<530))
+    }
+
+    @Test("A stack of 53 rows sends the first 20 on a phone, and one of 30 all")
+    func lazyStacksOnAPhone() {
+        for (count, built) in [(30, 30), (31, 20), (53, 20)] {
+            let backend = ComposeBackend(), reconciler = Reconciler(backend: backend)
+            defer { reconciler.unmount() }
+            reconciler.mount(ScrollView { LazyVStack { ForEach(0..<count, id: \.self) { Text(verbatim: "\($0)") } } })
+            #expect(backend.liveWidgets.values.filter { $0.kind == .text }.count == built)
+        }
     }
 }

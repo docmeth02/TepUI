@@ -820,11 +820,12 @@ public final class Reconciler {
 
     /// Evaluates what is in `container` and read its size, after that has changed.
     func containerSizeChanged(in container: ViewNode, since evaluation: UInt64) {
+        guard let size = container.containerSize else { return }
         for id in windowSizeReaders {
             guard let node = nodesByID[id], node !== container, node.lastEvaluation <= evaluation, dirtyNodes[id] == nil else { continue }
-            var ancestor = node.parent
-            while let current = ancestor, current !== container { ancestor = current.parent }
-            guard ancestor != nil else { continue }
+            var around = node.environment.container
+            while let current = around, current !== size { around = current.around }
+            guard around != nil else { continue }
             node.isDirty = true
             addDirty(node)
         }

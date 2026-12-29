@@ -103,7 +103,9 @@ struct AppLifecycleTests {
         defaults.register(defaults: ["registered": 1])
         defaults.set(true, forKey: "flag"); defaults.set(3, forKey: "count"); defaults.set(0.5, forKey: "ratio")
         defaults.set(["a", "b"], forKey: "names"); defaults.set(date, forKey: "date")
-        SavedDefaults(directory: directory) { _, _ in set }.save(defaults, suite: name)
+        let saved = SavedDefaults(directory: directory) { _, _ in set }
+        saved.save(defaults, suite: name)
+        saved.waitUntilSaved()
 
         for key in set { defaults.removeObject(forKey: key) }
         SavedDefaults(directory: directory) { _, _ in set }.load(defaults, suite: name)

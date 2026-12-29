@@ -6,8 +6,7 @@ import Android
 
 /// Keeps `UserDefaults` in files of the app's own. Foundation for Android looks for them in
 /// `/Apple/Library/Preferences`, at the root of the device, where no app can write.
-@MainActor
-final class SavedDefaults {
+final class SavedDefaults: @unchecked Sendable {
     static let shared = SavedDefaults(
         directory: URL(fileURLWithPath: ProcessInfo.processInfo.environment["XDG_CONFIG_HOME"] ?? NSHomeDirectory())
             .appendingPathComponent("defaults", isDirectory: true),
@@ -16,24 +15,23 @@ final class SavedDefaults {
 
     private let directory: URL
     /// The keys that were set, without those that only have a registered default.
-    private let keys: @MainActor (UserDefaults, _ suite: String?) -> [String]
+    private let keys: @Sendable (UserDefaults, _ suite: String?) -> [String]
+    /// Everything below is done here: making a file of all values takes too long for the main thread.
+    private let queue = DispatchQueue(label: "dev.tepui.defaults")
     private var loaded: Set<String?> = []
     private var written: [String?: Data] = [:]
 
-    init(directory: URL, keys: @escaping @MainActor (UserDefaults, _ suite: String?) -> [String]) {
+    init(directory: URL, keys: @escaping @Sendable (UserDefaults, _ suite: String?) -> [String]) {
         self.directory = directory
         self.keys = keys
     }
 
-    func install() {
+    @MainActor func install() {
         TepDefaultsPersistence.load = { [self] in if let suite = known($0) { load($0, suite: suite) } }
         TepDefaultsPersistence.save = { [self] in if let suite = known($0) { save($0, suite: suite) } }
-        TepDefaultsPersistence.saveAll = { [self] in
-            save(.standard, suite: nil)
-            for name in SavedDefaults.suitesInUse() {
-                if let defaults = UserDefaults(suiteName: name) { save(defaults, suite: name) }
-            }
-        }
+        TepDefaultsPersistence.saveAllInBackground = { [self] in queue.async { self.writeAll() } }
+        // The app may be ended as soon as this returns.
+        TepDefaultsPersistence.saveAll = { [self] in queue.sync { writeAll() } }
         load(.standard, suite: nil)
         // An app may read these without `@AppStorage`.
         let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
@@ -43,7 +41,7 @@ final class SavedDefaults {
         }
     }
 
-    private func known(_ defaults: UserDefaults) -> String?? {
+    @MainActor private func known(_ defaults: UserDefaults) -> String?? {
         switch TepDefaultsPersistence.suite(of: defaults) {
         case .standard: .some(nil)
         case .named(let name): .some(name)
@@ -56,16 +54,32 @@ final class SavedDefaults {
         return directory.appendingPathComponent("\(name).plist")
     }
 
-    func load(_ defaults: UserDefaults, suite: String?) {
+    func load(_ defaults: UserDefaults, suite: String?) { queue.sync { read(defaults, suite: suite) } }
+
+    func save(_ defaults: UserDefaults, suite: String?) {
+        nonisolated(unsafe) let defaults = defaults
+        queue.async { self.write(defaults, suite: suite) }
+    }
+
+    func waitUntilSaved() { queue.sync {} }
+
+    private func writeAll() {
+        write(.standard, suite: nil)
+        for name in SavedDefaults.suitesInUse() {
+            if let defaults = UserDefaults(suiteName: name) { write(defaults, suite: name) }
+        }
+    }
+
+    private func read(_ defaults: UserDefaults, suite: String?) {
         guard loaded.insert(suite).inserted, let data = try? Data(contentsOf: file(for: suite)),
               let values = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { return }
         written[suite] = data
         for (key, value) in values { defaults.set(value, forKey: key) }
     }
 
-    func save(_ defaults: UserDefaults, suite: String?) {
+    private func write(_ defaults: UserDefaults, suite: String?) {
         // What is there must not be replaced by what was set before it was read.
-        load(defaults, suite: suite)
+        read(defaults, suite: suite)
         var values: [String: Any] = [:]
         for key in keys(defaults, suite) { values[key] = defaults.object(forKey: key) }
         guard let data = try? PropertyListSerialization.data(fromPropertyList: values, format: .xml, options: 0),

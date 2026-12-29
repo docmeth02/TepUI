@@ -333,7 +333,9 @@ public final class ComposeBackend: TepBackend {
     public var reportsPositions: Bool { true }
     public var buildsRowsLazily: Bool { true }
     public var buildsColumnsLazily: Bool { true }
-    public var sectionRowsBuiltFirst: Int? { 40 }
+    /// A phone shows few rows, and is slower than a computer. `TepUnbuiltRows.isShort` goes by this.
+    public var rowsBuiltFirst: Int { 20 }
+    public var sectionRowsBuiltFirst: Int? { 20 }
     public var showsTransitionFrames: Bool { true }
     public var opensRowsOnTap: Bool { true }
     public var fillsWhenOpened: Bool { true }

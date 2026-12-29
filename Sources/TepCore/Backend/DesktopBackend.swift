@@ -666,8 +666,12 @@ public struct LazyRowsSpan: Hashable, Sendable {
     public var builtCount: Int
     public var builtWidgets: Int
     public var total: Int
+    /// Whether all rows are built as soon as the host asks for any. It should as the placeholder comes near the part
+    /// that shows, not only when it is in it.
+    public var isOfShortSection: Bool
 
-    public init(group: UInt64, first: Int, count: Int, builtFirst: Int, builtCount: Int, builtWidgets: Int, total: Int) {
+    public init(group: UInt64, first: Int, count: Int, builtFirst: Int, builtCount: Int, builtWidgets: Int, total: Int, isOfShortSection: Bool = false) {
+        self.isOfShortSection = isOfShortSection
         self.group = group
         self.first = first
         self.count = count
@@ -676,10 +680,6 @@ public struct LazyRowsSpan: Hashable, Sendable {
         self.builtWidgets = builtWidgets
         self.total = total
     }
-
-    /// Whether all rows are built as soon as the host asks for any. It should as the placeholder comes near the part
-    /// that shows, not only when it is in it.
-    public var isOfShortSection: Bool { total <= _LazyRows.threshold }
 }
 
 @MainActor
@@ -699,6 +699,9 @@ public protocol DesktopBackend: AnyObject {
     /// Whether the host shows `lazyRows` placeholders and calls the `setRowsNeeded` handler. If
     /// not, a `List` or `LazyVStack` builds all its rows.
     var buildsRowsLazily: Bool { get }
+    /// How many rows it then builds before it knows which show: more than fit in most windows. Half as many again are
+    /// built at once.
+    var rowsBuiltFirst: Int { get }
     /// Whether it also does so in an `hStack`: with one placeholder after the views that are built, which asks for
     /// more as it comes near the part that shows. If not, a `LazyHStack` builds all its views.
     var buildsColumnsLazily: Bool { get }
@@ -802,6 +805,7 @@ public extension DesktopBackend {
     var reportsPositions: Bool { false }
     var eventLocation: CGPoint? { nil }
     var buildsRowsLazily: Bool { false }
+    var rowsBuiltFirst: Int { 40 }
     var buildsColumnsLazily: Bool { false }
     var sectionRowsBuiltFirst: Int? { nil }
     var clipsToCircles: Bool { true }

@@ -54,8 +54,8 @@ data class TepUnbuiltRows(
 ) {
     val builtEnd get() = builtFirst + builtCount
 
-    /** Up to so many rows all are built as soon as the host asks for any (`_LazyRows.threshold`). */
-    val isShort get() = total <= 60
+    /** Up to so many rows all are built as soon as the host asks for any (`_LazyRows.threshold` of `ComposeBackend.rowsBuiltFirst`). */
+    val isShort get() = total <= 30
 
     /**
      * The rows to build while those from `first` to before `end` show, or null while the built ones reach half a page

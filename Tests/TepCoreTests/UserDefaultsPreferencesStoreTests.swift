@@ -56,22 +56,25 @@ struct UserDefaultsPreferencesStoreTests {
         #expect(!TepDefaultsPersistence.isSavingSoon)
     }
 
-    @Test("A host's own save wakes the window, and that doesn't ask for the next one")
-    func ownSaveEnds() async throws {
-        let (delay, wakeTime, saveAll) = (TepDefaultsPersistence.delay, TepDefaultsPersistence.wakeTime, TepDefaultsPersistence.saveAll)
-        defer { (TepDefaultsPersistence.delay, TepDefaultsPersistence.wakeTime, TepDefaultsPersistence.saveAll) = (delay, wakeTime, saveAll) }
-        (TepDefaultsPersistence.delay, TepDefaultsPersistence.wakeTime) = (.milliseconds(5), .seconds(60))
-        TepDefaultsPersistence.saveAll = {}
-        func asksForSave() -> Bool {
-            TepDefaultsPersistence.saveSoon()
-            return TepDefaultsPersistence.isSavingSoon
+    @Test("A host's own save after an event isn't on the main thread either")
+    func ownSaveIsInBackground() async throws {
+        final class Log: @unchecked Sendable {
+            private let lock = NSLock()
+            private var threads: [Bool] = []
+            var all: [Bool] { lock.withLock { threads } }
+            func add() { lock.withLock { threads.append(pthread_equal(pthread_self(), main) != 0) } }
+            let main = pthread_self()
         }
-        #expect(asksForSave())
-        let end = Date.now + 60 // The save is a task of its own, which can wait long for its turn on a busy machine.
-        while asksForSave(), Date.now < end { try await Task.sleep(for: .milliseconds(5)) }
-        #expect(!asksForSave())
-        TepDefaultsPersistence.wakeTime = .zero
-        #expect(asksForSave(), "a later event is saved")
+        let (delay, save) = (TepDefaultsPersistence.delay, TepDefaultsPersistence.saveAllInBackground)
+        defer { (TepDefaultsPersistence.delay, TepDefaultsPersistence.saveAllInBackground) = (delay, save) }
+        let log = Log()
+        (TepDefaultsPersistence.delay, TepDefaultsPersistence.saveAllInBackground) = (.milliseconds(5), { log.add() })
+        let end = Date.now + 20 // One from another test may still wait for the usual time, with the usual save.
+        while log.all.isEmpty, Date.now < end {
+            TepDefaultsPersistence.saveSoon()
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(log.all.first == false)
     }
     #endif
 
