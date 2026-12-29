@@ -1383,7 +1383,7 @@ public final class Reconciler {
     /// apart by their places.
     private func childrenWithSeveralWidgets(in container: ViewNode) -> Int {
         switch container.lastDescriptor?.kind {
-        case .navigationStack, .navigationSplitView, .inspector, .searchBar: 0
+        case .navigationStack, .navigationSplitView, .inspector, .searchBar, .scrollView: 0
         case .tabView: container.presentedChildren == nil ? .max : 0 // without tabs, each view is a page
         case .sheet, .popover: 1
         default: .max

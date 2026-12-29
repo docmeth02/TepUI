@@ -66,6 +66,7 @@ extension GTK4LiveBackendTests {
         }
         try await showing(VStack(alignment: .leading, spacing: 0) {
             VStack(spacing: 0) { box("over"); Divider().accessibilityIdentifier("line"); box("under") }.frame(width: 100)
+            ScrollView { ForEach(0..<2) { box("bare \($0)") } }.frame(width: 100, height: 40)
             ScrollView(.horizontal) { LazyHStack(spacing: 5) { box("lazy 0"); box("lazy 1") } }.frame(width: 100, height: 20)
             ScrollView { LazyVStack(spacing: 5) { box("row 0"); box("row 1") } }.frame(width: 100, height: 40)
             ScrollView(.horizontal) {
@@ -82,6 +83,7 @@ extension GTK4LiveBackendTests {
             #expect(place("under").minY == place("over").maxY + place("line").height)
             #expect(place("lazy 1").minX == place("lazy 0").maxX + 5 && place("lazy 1").minY == place("lazy 0").minY)
             #expect(place("row 1").minY == place("row 0").maxY + 5 && place("row 1").midX == place("row 0").midX)
+            #expect(place("bare 1").minY == place("bare 0").maxY + 8 && place("bare 1").midX == place("bare 0").midX)
             // A grid of rows fills a column first.
             #expect(place("cell 1").minY == place("cell 0").maxY + 4 && place("cell 1").minX == place("cell 0").minX)
             #expect(place("cell 2").minX == place("cell 0").maxX + 6 && place("cell 2").minY == place("cell 0").minY)
