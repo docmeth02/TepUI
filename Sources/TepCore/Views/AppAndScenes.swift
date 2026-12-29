@@ -882,7 +882,7 @@ struct _CollectedScenes {
     var settingsScene: _AuxiliarySceneRegistration?
 
     /// Takes the scene as the one that the app starts with, if it ranks higher: a window group or
-    /// documents 2, a window 1, others less.
+    /// documents 2, a window or a group that needs a value 1, others less.
     mutating func offer(
         rank: Int, id: String? = nil, title: String? = nil, isSingle: Bool = false, menus: [CommandMenuDescriptor]? = nil,
         width: Double? = nil, height: Double? = nil, view: () -> AnyView
@@ -950,8 +950,10 @@ extension WindowGroup: _SceneContentProvider {
     }
 
     func _collectScenes(into collected: inout _CollectedScenes) {
+        // Without a value there is nothing to show, so an app with a window before the group starts with that.
+        let needsValue = Content.self is any _ValueWindowContent.Type && (content() as? any _ValueWindowContent)?.firstValue == nil
         collected.offer(
-            rank: 2, id: id, title: title, menus: commandMenus, width: defaultWindowWidth, height: defaultWindowHeight
+            rank: needsValue ? 1 : 2, id: id, title: title, menus: commandMenus, width: defaultWindowWidth, height: defaultWindowHeight
         ) { AnyView(content()) }
         if let id, !id.isEmpty {
             let contentBuilder = content
