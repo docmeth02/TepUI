@@ -4024,7 +4024,7 @@ public static class Scenarios
             foreach (var (number, above) in new[] { ("", 0.0), (" 2", Text("Title").Height) })
             {
                 var (name, square, buttons) = (Text("Name" + number), Fill("Square" + number), Text("Buttons" + number));
-                var side = Math.Min(160, height - above - name.Height - buttons.Height);
+                var side = Math.Min(130, height - above - name.Height - buttons.Height);
                 ctx.Expect(Math.Abs(square.Height - side) < 2.5 && Math.Abs(square.Width - side) < 2.5 && Math.Abs(square.Top - name.Bottom) < 2 && Math.Abs(buttons.Top - square.Bottom) < 2,
                     $"layout.heights: {when}, 'Square{number}' should be {side:F0} wide and high, with a text above and below it ({name}, {square}, {buttons})");
             }
