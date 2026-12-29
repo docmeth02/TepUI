@@ -54,7 +54,7 @@ Modifiers that TepUI accepts but ignores say so once in the console of a debug b
 
 ## Do existing apps compile?
 
-Unchanged source of 26 sample and open-source apps, compiled on Linux on 2026-12-25 (commit 29c9c5c). Compiling says nothing about how an app looks or behaves. Files that import something TepUI has no replacement for, such as another package, are left out, and count as not compiling.
+Unchanged source of 26 sample and open-source apps, compiled on Linux on 2026-12-28 (commit a9a1097). Compiling says nothing about how an app looks or behaves. Files that import something TepUI has no replacement for, such as another package, are left out, and count as not compiling.
 
 **For an app of your own, expect something like the last group.** The first has guided the work on TepUI, so it does better.
 
@@ -74,7 +74,7 @@ Gaps found in these were fixed. 6 of 14 compile completely. 373 of 448 files hav
 | Landmarks Liquid Glass (Apple) | 35 of 37 | 37 |  |
 | TodoListMVVM (SwiftfulThinking) | 7 of 7 | 7 |  |
 | HackerNews (matteom) | 5 of 5 | 5 |  |
-| NavMultiplatform (tunds) | 29 of 32 | 30 | `UserNotifications`, `FirebaseCore`, `FirebaseMessaging` |
+| NavMultiplatform (tunds) | 29 of 32 | 30 | `UserNotifications`, `FirebaseMessaging`, `FirebaseCore` |
 | GithubUsers (meetAhmed) | 18 of 19 | 19 |  |
 | Basic-Car-Maintenance (mikaelacaron) | 13 of 47 | 31 | `FirebaseFirestore`, `FirebaseAuth`, `PDFKit`, `AuthenticationServices`, `FirebaseAnalytics`, `FirebaseCore`, `WidgetKit`, `CryptoKit` … |
 | NativeAppTemplate-Free-iOS | 136 of 143 | 141 | `Security`, `Network` |
@@ -86,11 +86,11 @@ Chosen by a rule in `corpus-manifest.json`, before any was compiled. When they w
 | App | Files without errors | Tried | Left out, for importing |
 | --- | ---: | ---: | --- |
 | CodeEdit | 299 of 630 | 513 | `LanguageServerProtocol`, `CodeEditSourceEditor`, `CodeEditTextView`, `CodeEditSymbols`, `SwiftTerm`, `WelcomeWindow`, `CodeEditLanguages`, `CodeEditKit` … |
-| Queryable (mazzzystar) | 4 of 31 | 12 | `Photos`, `CoreML`, `Accelerate`, `CoreImage`, `MetalPerformanceShaders`, `MetalPerformanceShadersGraph`, `Metal`, `AVFoundation` … |
+| Queryable (mazzzystar) | 4 of 31 | 12 | `Photos`, `CoreML`, `Accelerate`, `CoreImage`, `MetalPerformanceShadersGraph`, `MetalPerformanceShaders`, `Metal`, `AVFoundation` … |
 | swift-paperless (paulgessinger) | 2 of 78 | 2 | `AppShared`, `AppViews`, `DataModel`, `Networking`, `Persistence`, `Common`, `Nuke`, `MarkdownUI` … |
 | Harbour (rrroyal) | 34 of 183 | 65 | `PortainerKit`, `CommonHaptics`, `CommonFoundation`, `CommonOSLog`, `CoreSpotlight`, `IndicatorsKit`, `AppIntents`, `UserNotifications` … |
-| legado-ios (Aminark) | 1 of 77 | 37 | `LegadoCore`, `AVFoundation`, `ImageIO`, `WebKit`, `CryptoKit`, `MediaPlayer`, `Photos`, `ReadiumNavigator` … |
-| Grocy-SwiftUI (supergeorg) | 230 of 427 | 384 | `AppIntents`, `Vision`, `WebKit`, `AVFoundation`, `FoundationModels`, `Translation`, `ImageIO`, `WidgetKit` … |
+| legado-ios (Aminark) | 1 of 77 | 37 | `LegadoCore`, `AVFoundation`, `ImageIO`, `WebKit`, `CryptoKit`, `MediaPlayer`, `Photos`, `ReadiumStreamer` … |
+| Grocy-SwiftUI (supergeorg) | 230 of 427 | 384 | `AppIntents`, `Vision`, `WebKit`, `AVFoundation`, `FoundationModels`, `ImageIO`, `Translation`, `WidgetKit` … |
 
 ### New apps that are only measured
 
