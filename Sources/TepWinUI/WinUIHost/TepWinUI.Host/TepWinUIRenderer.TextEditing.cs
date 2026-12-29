@@ -105,6 +105,12 @@ public sealed partial class TepWinUIRenderer
     private void ApplyRichEditor(TepRichEditor editor, TepWinUIWidgetNode node)
     {
         ApplyTextFieldStyle(editor, node.TextFieldStyle);
+        // Without its box, the text begins where it does on the Mac.
+        if (node.TextFieldStyle == "plain")
+        {
+            editor.Padding = new Thickness(5, 0, 5, 0);
+            if (node.MinHeight is null) editor.MinHeight = 0;
+        }
         editor.PlaceholderText = node.Placeholder ?? string.Empty;
         // What an input method is at is told when it is done, and the answer brings the looks.
         if (editor.IsComposing) return;
