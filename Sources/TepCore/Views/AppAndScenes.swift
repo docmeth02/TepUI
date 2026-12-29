@@ -1799,6 +1799,11 @@ public struct AppSceneView<A: App>: _BuiltinView {
             environment.hostWindow?.defaultSize = CGSize(width: width, height: height)
         }
         windowState.updates.values.forEach { $0() }
+        if environment._sceneToShow == nil {
+            _AppAlerts.shared.hasWindow = true
+            _AppAlerts.shared.fileDialogs = environment.fileDialogHandler
+            collected.alerts.append { AnyView(_AppAlertHost(content: $0)) }
+        }
         let basePrimary = collected.alerts.reduce(collected.primaryView ?? AnyView(EmptyView())) { $1($0) }
         let primaryHost: AnyView = isShut
             ? AnyView(EmptyView())

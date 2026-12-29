@@ -232,22 +232,25 @@ open class UIViewController: UIResponder {
     open func present(
         _ viewControllerToPresent: UIViewController,
         animated flag: Bool,
-        completion: (@MainActor () -> Void)? = nil
+        completion: (() -> Void)? = nil
     ) {
         _ = flag
         presentedViewController = viewControllerToPresent
         viewControllerToPresent.presentingViewController = self
+        (viewControllerToPresent as? UIAlertController)?.show()
         completion?()
     }
 
-    open func dismiss(animated flag: Bool, completion: (@MainActor () -> Void)? = nil) {
+    open func dismiss(animated flag: Bool, completion: (() -> Void)? = nil) {
         _ = flag
         if let presented = presentedViewController {
             presented.presentingViewController = nil
             presentedViewController = nil
+            (presented as? UIAlertController)?.hide()
         } else if let presenter = presentingViewController {
             presenter.presentedViewController = nil
             presentingViewController = nil
+            (self as? UIAlertController)?.hide()
         }
         completion?()
     }

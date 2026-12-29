@@ -663,6 +663,21 @@ private struct GardenApp: App {
 }
 
 private struct GardenView: View {
+    /// As code from a Mac does it, with a second alert once the first is answered.
+    private static func ask() {
+        let question = NSAlert()
+        question.messageText = "Dig it all up?"
+        question.informativeText = "Nothing will be left."
+        question.addButton(withTitle: "Dig up").hasDestructiveAction = true
+        question.addButton(withTitle: "Cancel")
+        question.beginSheetModal(for: NSApp.keyWindow) { answer in
+            Garden.shared.log += " \(answer.rawValue)"
+            let report = UIAlertController(title: "Tired", message: nil, preferredStyle: .alert)
+            report.addAction(UIAlertAction(title: "Rest", style: .default) { _ in Garden.shared.log += " rested" })
+            UIViewController().present(report, animated: true)
+        }
+    }
+
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
     @State private var hidesMenus = false
@@ -677,6 +692,7 @@ private struct GardenView: View {
                 Button("Open bed") { openWindow(value: 4) }
                 Button("Freeze") { Garden.shared.isFreezing = true }
                 Button("Menus") { hidesMenus.toggle() }
+                Button("Dig") { Self.ask() }
                 NavigationLink("Beds", destination: Text("four beds"))
             }
             Text("the second column")

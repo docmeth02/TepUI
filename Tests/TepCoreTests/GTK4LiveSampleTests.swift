@@ -460,5 +460,47 @@ extension GTK4LiveBackendTests {
         }
         #expect(log.widths == [400])
     }
+
+    private struct Notes: App {
+        var body: some Scene { WindowGroup { Text("notes").frame(maxWidth: .infinity, maxHeight: .infinity) } }
+    }
+
+    @Test("NSAlert is shown in the main window, and another one right after it")
+    func liveAlerts() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(app: Notes()); defer { reconciler.unmount() }
+        let host = try #require(backend.liveWidgets.first { $0.value.kind == .alert }?.key)
+        await backend.withLiveTestWindow(width: 600, height: 400, hostsDialogs: true) {
+            @MainActor func waitFor(_ title: String?) async {
+                for _ in 0..<300 where backend.liveAlertHeading(for: host) != title {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(10))
+                }
+                #expect(backend.liveAlertHeading(for: host) == title)
+            }
+            var answers: [NSApplication.ModalResponse] = []
+            let question = NSAlert()
+            question.messageText = "Delete the notes?"
+            question.informativeText = "They can't be brought back."
+            question.addButton(withTitle: "Delete").hasDestructiveAction = true
+            question.addButton(withTitle: "Cancel")
+            question.beginSheetModal(for: NSApp.keyWindow) { answer in
+                answers.append(answer)
+                let report = NSAlert()
+                report.messageText = "Deleted"
+                report.runModal()
+            }
+            await waitFor("Delete the notes?")
+            #expect(backend.liveAlertBody(for: host) == "They can't be brought back." && Set(backend.liveAlertResponseLabels(for: host)) == ["Delete", "Cancel"])
+            backend.emitNativeAlertChoice(for: host, label: "Delete")
+            await waitFor("Deleted")
+            #expect(answers == [.alertFirstButtonReturn] && backend.liveAlertResponseLabels(for: host) == ["OK"])
+            backend.emitNativeAlertChoice(for: host, label: "OK")
+            await waitFor(nil)
+        }
+    }
 }
 #endif
