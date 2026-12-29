@@ -15,7 +15,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | | ✅ works | 🟡 shown | untested |
 | --- | ---: | ---: | ---: |
 | Shared logic | 129 | 4 | 32 |
-| Linux | 119 | 29 | 17 |
+| Linux | 120 | 29 | 16 |
 | Windows | 119 | 24 | 22 |
 | Android | 152 | 7 | 6 |
 
@@ -227,7 +227,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `.contextMenu` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Menu` | ✅ works | 🟡 shown | ✅ works | ✅ works |
 | `.fileImporter / .fileExporter` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `ShareLink` | ✅ works | untested | ✅ works | ✅ works |
+| `ShareLink` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `@Environment(\.dismiss)` | ✅ works | ✅ works | ✅ works | ✅ works |
 
 ### Controls & Inputs
