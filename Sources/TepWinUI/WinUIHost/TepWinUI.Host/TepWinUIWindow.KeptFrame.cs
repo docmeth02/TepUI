@@ -8,7 +8,7 @@ namespace TepWinUI.Host;
 // A window opens as the person left it, as on a Mac. Only its first opening has the size that the app gives it.
 public sealed partial class TepWinUIWindow
 {
-    private bool _hasKeptFrame, _wasShown;
+    private bool _hasKeptFrame, _isShowing, _wasShown;
     private (double X, double Y, double Width, double Height, bool IsMaximized)? _lastFrame;
     private DispatcherQueueTimer? _frameTimer;
 
@@ -37,9 +37,14 @@ public sealed partial class TepWinUIWindow
         if (!window.IsVisible) return;
         if (!_wasShown)
         {
-            // What the app chose isn't kept: a later version of it can choose another.
-            _wasShown = true;
-            _lastFrame = CurrentFrame();
+            if (_isShowing) return;
+            _isShowing = true;
+            // Maximizing shows it too, before the program has given it a size: after the code that opens it.
+            _ = DispatcherQueue.TryEnqueue(() =>
+            {
+                _wasShown = true;
+                _lastFrame = CurrentFrame(); // what the app chose isn't kept: a later version of it can choose another
+            });
             return;
         }
         if (!args.DidPositionChange && !args.DidSizeChange && !args.DidPresenterChange) return;
