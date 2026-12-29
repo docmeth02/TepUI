@@ -3000,10 +3000,16 @@ public static class Scenarios
 
         // Menu: opens as a drop-down, items run their actions, the menu closes afterwards.
         ctx.Expect(ctx.Find<DropDownButton>(_ => true) is not null, "Menu should render as a DropDownButton");
+        // menu.kept: only a menu whose items change is filled again, whatever .NET has cleaned up since.
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        var fills = ctx.Renderer.MenuFills;
         if (await ctx.ExpandAsync("Actions"))
         {
             await ctx.InvokePopupButtonAsync("Add 10");
             ctx.ExpectText("Taps: 11");
+            ctx.Expect(fills > 0 && ctx.Renderer.MenuFills == fills, $"menu.kept: another number of taps should fill no menu again ({ctx.Renderer.MenuFills - fills} filled, {fills} before)");
             ctx.Expect(!VisualTreeHelper.GetOpenPopupsForXamlRoot(ctx.Root.XamlRoot).Any(p => p.IsOpen && p.Child is FlyoutPresenter or MenuFlyoutPresenter),
                 "menu flyout should close after choosing an item");
         }
