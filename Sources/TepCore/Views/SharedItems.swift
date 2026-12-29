@@ -3,8 +3,8 @@ import Foundation
 /// An item of a `ShareLink`.
 enum _SharedItem {
     case text(String)
-    /// Made when it is shared: a text, an address, or that of a file if those can be shared.
-    case exported(@Sendable (_ takesFiles: Bool) async throws -> String)
+    /// Made when it is shared: a text, an address, or that of a file if those can be shared. With the type of a file.
+    case exported(fileType: UTType?, @Sendable (_ takesFiles: Bool) async throws -> String)
 
     nonisolated init(_ item: some Transferable) {
         switch item {
@@ -12,9 +12,21 @@ enum _SharedItem {
         case let text as String: self = .text(text)
         default:
             nonisolated(unsafe) let item = item
-            self = .exported { try await _exportedForSharing(item, takesFiles: $0) }
+            self = .exported(fileType: Self.fileType(of: item)) { try await _exportedForSharing(item, takesFiles: $0) }
         }
     }
+
+    nonisolated private static func fileType<Item: Transferable>(of item: Item) -> UTType? {
+        #if canImport(Darwin)
+        nil
+        #else
+        guard let exports = (Item.transferRepresentation as? any _WritingRepresentation)?.exports else { return nil }
+        return exports.isNamed || !_textTypes.contains(exports.type) ? exports.type : nil
+        #endif
+    }
+
+    /// The type of one that is shared as a file.
+    nonisolated var fileType: UTType? { if case .exported(let type, _) = self { type } else { nil } }
 
     nonisolated var text: String? { if case .text(let text) = self { text } else { nil } }
 
@@ -28,7 +40,7 @@ enum _SharedItem {
             for item in items {
                 switch item {
                 case .text(let text): ready.append(text)
-                case .exported(let make):
+                case .exported(_, let make):
                     do { ready.append(try await make(takesFiles)) } catch {
                         #if DEBUG
                         TepDiagnostics.report("Nothing was shared: \(error)")
@@ -53,13 +65,16 @@ enum _SharingProblem: Error, CustomStringConvertible {
     }
 }
 
+/// What is shared as a text, unless it has a name of its own.
+nonisolated private let _textTypes: [UTType] = [.url, .plainText, .utf8PlainText]
+
 nonisolated private func _exportedForSharing<Item: Transferable>(_ item: Item, takesFiles: Bool) async throws -> String {
     #if canImport(Darwin)
     throw _SharingProblem.nothingExported("\(Item.self)") // Apple's own Transferable, which SwiftUI exports
     #else
     guard let part = try await Item._exports(of: item).first else { throw _SharingProblem.nothingExported("\(Item.self)") }
     // One with a name of its own is a file, whatever is in it.
-    if part.name == nil, [.url, .plainText, .utf8PlainText].contains(part.type) { return String(decoding: part.data, as: UTF8.self) }
+    if part.name == nil, _textTypes.contains(part.type) { return String(decoding: part.data, as: UTF8.self) }
     guard takesFiles else { throw _SharingProblem.noFiles }
     return try _SharedFiles.write(part.data, named: part.name, type: part.type).absoluteString
     #endif

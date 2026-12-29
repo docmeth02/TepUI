@@ -354,6 +354,42 @@ struct ControlFormsTests {
         #expect(try await shared(ShareLink("Send", item: Report()), takesFiles: false) == nil)
     }
 
+    private struct Drawing: Transferable {
+        static var transferRepresentation: some TransferRepresentation { DataRepresentation(exportedContentType: .png) { _ in Data([1, 2]) } }
+    }
+
+    @Test("Without a share sheet, what an item exports can be saved, and a picture copied")
+    func shareFilesWithoutSheet() async throws {
+        final class Board: TepClipboard {
+            var image: Data?
+            func setString(_ value: String) {}
+            func getString() -> String? { nil }
+            func setImage(_ data: Data, text: String?) { image = data }
+        }
+        final class Dialogs: FileDialogHandler {
+            var saved: [String: Data] = [:]
+            func save(_ data: Data, _ request: FileDialogRequest, completion: @escaping @MainActor (Result<URL, any Error>) -> Void) {
+                saved[request.defaultFilename ?? ""] = data
+            }
+        }
+        let board = Board(), dialogs = Dialogs()
+        func ways(_ link: some View, press: [String]) throws -> [String] {
+            let (backend, reconciler) = mounted(link.environment(\.clipboard, board).environment(\.fileDialogHandler, dialogs))
+            let buttons = backend.widgets.filter { ["Copy", "Email", "Save As…"].contains($0.value.descriptor.properties.title ?? "") }
+            for button in buttons where press.contains(button.value.descriptor.properties.title ?? "") {
+                backend.tap(button.key)
+                reconciler.flushIfNeeded()
+            }
+            return buttons.compactMap(\.value.descriptor.properties.title).sorted()
+        }
+        #expect(try ways(ShareLink("Send", item: Drawing()), press: ["Copy"]) == ["Copy", "Save As…"])
+        #expect(try ways(ShareLink("Send", item: Report(name: "Rose")), press: ["Save As…"]) == ["Save As…"])
+        #expect(try ways(ShareLink("Send", item: Named()), press: []) == ["Copy", "Email"])
+        for _ in 0..<100 where board.image == nil || dialogs.saved.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(board.image == Data([1, 2]))
+        #expect(dialogs.saved == ["Rose.html": Data("<p>Rose</p>".utf8)])
+    }
+
     @Test("A shared file has a name that every system takes, with its type's ending", arguments: [
         ("Rose", "Rose.png"), ("Rose.PNG", "Rose.PNG"), ("12.2026 recap", "12.2026 recap.png"), ("a.html", "a.html.png"),
         ("a\\b\n. ", "a-b-.png"), (nil, "item.png"), ("", "item.png"),

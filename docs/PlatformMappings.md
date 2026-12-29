@@ -61,7 +61,7 @@ This page says which native control each view maps to. [docs/conformance/COMPATI
 | `.swipeActions` | A short swipe opens the row at its leading or trailing buttons, one over half of the row does the first action | Trailing/leading hover action row | Hover-revealed flat `GtkRevealer` action buttons |
 | `.searchable` | M3 `SearchBar` / `DockedSearchBar` (`\.isSearching` / `\.dismissSearch`) | `AutoSuggestBox` above content | `GtkSearchEntry` bar above content |
 | `.fileImporter` / `.fileExporter` / `DocumentGroup` | The system's document picker (`ACTION_OPEN_DOCUMENT` / `ACTION_CREATE_DOCUMENT`). The URL is of a private copy; saving a document writes it back. An importer for files and folders asks for files, as the system has no dialog for both, nor has Linux. A folder (`ACTION_OPEN_DOCUMENT_TREE`) is copied with all that is in it; changes to the copy are not written back. `PhotosPicker` uses the system's photo picker | `FileOpenPicker` / `FileSavePicker` | `GtkFileDialog` (portal-ready in Flatpak) |
-| `ShareLink` | The system's share sheet (`ACTION_SEND`), also for files that an item exports | The system's share window, also for files that an item exports. Where there is none, a menu with Copy and Email, or your `\.shareHandler` | A menu with Copy and Email, or your `\.shareHandler`: Linux has no share sheet |
+| `ShareLink` | The system's share sheet (`ACTION_SEND`), also for files that an item exports | The system's share window, also for files that an item exports. Where there is none, a menu with Copy and Email, or your `\.shareHandler` | A menu, or your `\.shareHandler`: Linux has no share sheet. For texts and addresses it has Copy and Email, for files Save As, and Copy for a picture |
 
 ## Modifiers, Effects & Events
 

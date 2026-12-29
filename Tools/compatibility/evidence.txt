@@ -507,6 +507,7 @@ shared works An item of the app's own is exported when it is shared, as a file w
 winui works appservices: share.link: a ShareLink opens the share window over its own window
 winui works appservices: share.item: the file should be the picture
 android works device: an item of the app's own is shared as a file with its name
+gtk works test: Without a share sheet, what an item exports can be saved, and a picture copied
 [@Environment(\.dismiss)]
 shared works Sheet presentation mounts modal content and wires
 gtk works present.sheet.dismiss

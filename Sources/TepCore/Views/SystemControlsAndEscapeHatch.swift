@@ -282,8 +282,43 @@ struct ShareWays: View {
     var done: () -> Void = {}
     @Environment(\.clipboard) private var clipboard
     @Environment(\.openURL) private var openURL
+    @Environment(\.fileDialogHandler) private var dialogs
 
     @ViewBuilder var body: some View {
+        let types = items.compactMap(\.fileType)
+        if types.isEmpty {
+            textWays
+        } else {
+            if types.count == 1, types[0].conforms(to: .image) {
+                Button("Copy", systemImage: "doc.on.doc") {
+                    files { files, texts in clipboard.setImage(files[0].data, text: texts.isEmpty ? nil : texts.joined(separator: "\n")) }
+                }
+            }
+            if let dialogs {
+                Button("Save As…", systemImage: "square.and.arrow.down") {
+                    files { files, _ in
+                        if files.count == 1 {
+                            dialogs.save(files[0].data, FileDialogRequest(mode: .save, allowedContentTypes: types, defaultFilename: files[0].name)) { _ in }
+                        } else {
+                            dialogs.export(files, types, FileDialogRequest(mode: .open, allowedContentTypes: [.folder])) { _ in }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Hands over what the items export, and the texts beside that.
+    private func files(_ receive: @escaping @MainActor (_ files: [(name: String, data: Data)], _ texts: [String]) -> Void) {
+        _SharedItem.hand(items, takesFiles: true) { made in
+            let urls = zip(items, made).filter { $0.0.fileType != nil }.compactMap { URL(string: $0.1) }
+            let files = urls.compactMap { url in (try? Data(contentsOf: url)).map { (name: url.lastPathComponent, data: $0) } }
+            if !files.isEmpty { receive(files, zip(items, made).filter { $0.0.fileType == nil }.map(\.1)) }
+            done()
+        }
+    }
+
+    @ViewBuilder private var textWays: some View {
         Button("Copy", systemImage: "doc.on.doc") {
             _SharedItem.hand(items, takesFiles: false) {
                 clipboard.setString($0.joined(separator: "\n"))
