@@ -237,8 +237,8 @@ jobs:
       - name: Live WinUI 3 window harness (real controls, layout, UI Automation round-trips)
         # Opens a real WinUI 3 window per scenario, checks the rendered tree and layout, drives
         # controls through UI Automation, and captures screenshots. Self-contained Windows App SDK,
-        # so the runner needs no Windows App Runtime install.
-        timeout-minutes: 15
+        # so the runner needs no Windows App Runtime install. Over 220 windows of about four seconds.
+        timeout-minutes: 25
         run: |
           swift build --scratch-path C:\tepui\build --product TepApp
           $binDir = (swift build --scratch-path C:\tepui\build --show-bin-path).Trim()
