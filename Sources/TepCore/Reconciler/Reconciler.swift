@@ -118,7 +118,12 @@ public final class Reconciler {
     public func setScenePhase(_ phase: ScenePhase) {
         TepAppLifecycle.shared.windowChanged(ObjectIdentifier(self), to: phase)
         // With what the views do about it.
-        defer { if phase != .active { TepDefaultsPersistence.saveAll() } }
+        defer {
+            if phase != .active {
+                TepDefaultsPersistence.saveAll()
+                FilePreferencesStore.saveAll()
+            }
+        }
         guard windowActivity.phase != phase else { return }
         windowActivity.set(phase)
         animator.isPaused = phase == .background
@@ -293,6 +298,7 @@ public final class Reconciler {
         nodesByID.removeAll()
         animator.leaveDisplay()
         TepAppLifecycle.shared.windowClosed(ObjectIdentifier(self))
+        FilePreferencesStore.saveAll()
     }
 
     /// Flushes any dirty nodes invalidated by `@State` mutations or `@Observable` property changes.
