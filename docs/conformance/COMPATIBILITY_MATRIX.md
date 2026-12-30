@@ -89,7 +89,7 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.toolbarMinimizationBehavior` | other bars than the navigation bar | Android | For the tab bar there is `.tabBarMinimizeBehavior` |
 | `.toolbarVisibility` | `.bottomBar` and a sidebar's; on Windows `.tabBar` too | all | The navigation bar, the window's, and on Linux and Android the tab bar can be hidden |
 | `.windowFullScreenBehavior` |  | Windows | The window can always fill the screen |
-| `.windowStyle` |  | all | Linux and Windows could hide the title bar |
+| `.windowStyle` | `.hiddenTitleBar` and `.plain` | Windows | The title bar could be hidden, as on Linux |
 | `DocumentGroupLaunchScene` |  | all | Android could show it before a document is open |
 
 **No equivalent**
@@ -137,6 +137,7 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.windowLevel` | `.desktop` | all | Apps can't put windows behind all others there |
 | `.windowResizability(_:)` | on a view | all | On a scene, where SwiftUI has it, it works on Linux and Windows |
 | `.windowResizeAnchor` |  | all | The system decides which edges stay in place |
+| `.windowStyle` | `.hiddenTitleBar` and `.plain` | Android | The system draws the bar of a window |
 | `.windowToolbarFullScreenVisibility` | `.onHover` | all | Bars stay in windows that fill the screen there |
 | `.windowToolbarLabelStyle` |  | all | Only a Mac's toolbar lets people choose between icons and words |
 | `HelpLink` | with an `anchor` of a help book | all | Only a Mac has help books. One with a link or an action works |

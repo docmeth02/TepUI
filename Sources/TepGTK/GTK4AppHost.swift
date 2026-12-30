@@ -189,6 +189,7 @@ private final class GTK4WindowManners {
             tepui_window_set_above(window, traits.staysAboveMainWindow ? main() : nil)
             tepui_window_set_moves_by_background(window, traits.movesByBackground ? 1 : 0)
             tepui_window_set_resizable(window, traits.canResize ? 1 : 0)
+            tepui_window_set_title_bar(window, traits.titleBar == .shown ? 0 : traits.titleBar == .hidden ? 1 : 2)
         }
     }
 

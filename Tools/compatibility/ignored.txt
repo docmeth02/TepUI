@@ -81,7 +81,8 @@
 .windowLevel | none | `.desktop` | Apps can't put windows behind all others there
 .windowResizability(_:) | none | on a view | On a scene, where SwiftUI has it, it works on Linux and Windows
 .windowResizeAnchor | none | | The system decides which edges stay in place
-.windowStyle | todo | | Linux and Windows could hide the title bar
+.windowStyle @ Windows | todo | `.hiddenTitleBar` and `.plain` | The title bar could be hidden, as on Linux
+.windowStyle @ Android | none | `.hiddenTitleBar` and `.plain` | The system draws the bar of a window
 .windowToolbarFullScreenVisibility | none | `.onHover` | Bars stay in windows that fill the screen there
 .windowToolbarLabelStyle | none | | Only a Mac's toolbar lets people choose between icons and words
 DocumentGroupLaunchScene | todo | | Android could show it before a document is open

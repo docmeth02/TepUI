@@ -332,10 +332,14 @@ public extension EnvironmentValues {
 }
 
 public extension Scene {
-    nonisolated func windowStyle<S: WindowStyle>(_ style: S) -> Self {
-        _ = style
-        _hasNoEffectYet()
-        return self
+    /// `.hiddenTitleBar` lets the content use the title bar's room, below the window's buttons; `.plain` leaves
+    /// out both. On Linux, for windows without a navigation, whose bar stays.
+    func windowStyle<S: WindowStyle>(_ style: S) -> some Scene {
+        let titleBar: TepWindowTraits.TitleBar = style is PlainWindowStyle ? .absent : style is HiddenTitleBarWindowStyle ? .hidden : .shown
+        #if !os(Linux)
+        if titleBar != .shown { _hasNoEffectYet() }
+        #endif
+        return _EnvironmentScene(content: self) { $0.hostWindow?.sceneStyle.titleBar = titleBar }
     }
 }
 

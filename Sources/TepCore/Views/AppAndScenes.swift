@@ -725,6 +725,7 @@ public final class TepHostWindow {
         // One view that forbids it is enough.
         for (limit, allows) in limits.values where !allows { traits[keyPath: limit] = false }
         traits.movesByBackground = sceneStyle.movesByBackground
+        traits.titleBar = sceneStyle.titleBar
         traits.staysAboveMainWindow = switch sceneStyle.level.kind {
         case .floating: true
         case .normal, .desktop: false

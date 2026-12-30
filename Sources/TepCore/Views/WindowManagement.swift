@@ -40,6 +40,13 @@ public struct TepWindowTraits: Equatable, Sendable {
     public var staysAboveMainWindow = false
     /// Whether dragging where nothing else is moves it.
     public var movesByBackground = false
+    public enum TitleBar: Equatable, Sendable {
+        case shown
+        /// The content is as high as the window, with the window's buttons above it.
+        case hidden
+        case absent
+    }
+    public var titleBar = TitleBar.shown
     public init() {}
 }
 
@@ -49,6 +56,7 @@ struct _WindowSceneStyle: Equatable {
     var role = WindowManagerRole.automatic
     var isUtility = false
     var movesByBackground = false
+    var titleBar = TepWindowTraits.TitleBar.shown
 }
 
 private struct _WindowLimitView<Content: View>: View {

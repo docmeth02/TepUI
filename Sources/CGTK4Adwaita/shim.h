@@ -3386,6 +3386,24 @@ static inline void tepui_adw_window_set_content(GtkWidget *win, GtkWidget *conte
     adw_application_window_set_content(ADW_APPLICATION_WINDOW(win), content);
 }
 
+/// Shows the bar that the window has from us, if it has it, as `tepui_window_set_title_bar` says.
+static inline void tepui_window_update_title_bar(GtkWidget *win) {
+    GtkWidget *tv = adw_application_window_get_content(ADW_APPLICATION_WINDOW(win));
+    GtkWidget *title = tv ? (GtkWidget *)g_object_get_data(G_OBJECT(tv), "tepui-window-title") : NULL;
+    if (!title) return;
+    int kind = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(win), "tepui-title-bar"));
+    gtk_widget_set_visible(title, kind == 0);
+    adw_toolbar_view_set_extend_content_to_top_edge(ADW_TOOLBAR_VIEW(tv), kind == 1);
+    adw_toolbar_view_set_reveal_top_bars(ADW_TOOLBAR_VIEW(tv), kind != 2);
+}
+
+/// 0: a bar with the title, 1: only the window's buttons, above the content, 2: none.
+static inline void tepui_window_set_title_bar(GtkWidget *win, int kind) {
+    if (!win) return;
+    g_object_set_data(G_OBJECT(win), "tepui-title-bar", GINT_TO_POINTER(kind));
+    tepui_window_update_title_bar(win);
+}
+
 static inline void tepui_adw_window_set_managed_content(
     GtkWidget *win,
     const char *title,
@@ -3414,6 +3432,7 @@ static inline void tepui_adw_window_set_managed_content(
     adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), content);
     g_object_set_data(G_OBJECT(tv), "tepui-window-title", wt);
     adw_application_window_set_content(ADW_APPLICATION_WINDOW(win), tv);
+    tepui_window_update_title_bar(win);
 }
 
 static inline void tepui_window_present(GtkWidget *win) {

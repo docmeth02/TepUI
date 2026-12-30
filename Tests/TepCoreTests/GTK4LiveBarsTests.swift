@@ -281,5 +281,29 @@ extension GTK4LiveBackendTests {
             reconciler.unmount()
         }
     }
+
+    @Test("A window can do without its title bar, and keeps its buttons unless it is plain")
+    func windowsWithoutTitleBar() async throws {
+        #expect(GTK4AdwaitaBackend(enableLiveDisplay: true).isLiveDisplayActive)
+        let window = try #require(tepui_adw_window_new(nil, "Clock", 300, 200))
+        defer { tepui_test_window_close(window) }
+        let content = try #require(gtk_label_new("12:00"))
+        gtk_widget_set_vexpand(content, 1)
+        tepui_adw_window_set_managed_content(window, "Clock", content, 0)
+        tepui_window_present(window)
+        func top() async throws -> Double {
+            for _ in 0..<30 { try await Task.sleep(for: .milliseconds(20)); GTK4MainQueueBridge.iteratePendingMainLoopEvents() }
+            var place = graphene_rect_t()
+            #expect(gtk_widget_compute_bounds(content, window, &place) != 0)
+            return Double(place.origin.y)
+        }
+        #expect(try await top() > 20)
+        let buttons = try #require(tepui_find_window_controls(window))
+        for (kind, isAtTop, hasButtons) in [(1, true, true), (2, true, false), (0, false, true)] {
+            tepui_window_set_title_bar(window, Int32(kind))
+            #expect(try await (top() < 1) == isAtTop, "\(kind)")
+            #expect((gtk_widget_get_mapped(buttons) != 0) == hasButtons, "\(kind)")
+        }
+    }
 }
 #endif

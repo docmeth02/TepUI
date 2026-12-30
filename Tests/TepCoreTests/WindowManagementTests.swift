@@ -236,6 +236,7 @@ struct WindowManagementTests {
             WindowGroup { Main() }
                 .windowBackgroundDragBehavior(.enabled)
                 .windowLevel(.floating)
+                .windowStyle(.hiddenTitleBar)
         }
     }
 
@@ -245,6 +246,7 @@ struct WindowManagementTests {
         defer { host.end() }
         var expected = TepWindowTraits()
         expected.movesByBackground = true
+        expected.titleBar = .hidden
         expected.staysAboveMainWindow = true
         expected.canResize = false
         expected.canClose = false
