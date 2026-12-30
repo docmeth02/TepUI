@@ -90,6 +90,7 @@ struct Screens: View {
         case "narrow": NarrowScreen()
         case "phoneBars": PhoneBarsScreen()
         case "besideTabs": BesideTabsScreen()
+        case "barColors": BarColorsScreen()
         case "back": BackScreen()
         case "quickTyping": QuickTypingScreen()
         case "returnKey": ReturnKeyScreen()

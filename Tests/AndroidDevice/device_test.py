@@ -1970,6 +1970,22 @@ def screens_of_the_second_half():
     check("a view beside a tab view stays clear of the system's bar", floating[3] < size and page[0] == floating[0] == 0, (page, floating, size))
     check("whose own bar is 64 points high above that", abs(floating[3] - page[3] - 64 * density) <= 3, (page, floating, density))
 
+    show("barColors", "Open the page")
+    small, large = bounds(find("Small")), bounds(find("Large"))
+    check("radio buttons can be side by side", abs(small[1] - large[1]) <= 2 and large[0] > small[2], (small, large))
+    tap("Count")
+    tap("Add one")
+    tap("Add one")
+    tap("Finish")
+    expect("a menu can stay open after a choice", "count 2")
+    tap("Open the page")
+    find("Detail")
+    size, density = int(re.findall(r"\d+", shell("wm size"))[-1]), int(re.findall(r"\d+", shell("wm density"))[-1]) / 160
+    detail = bounds(find("detail"))
+    check("a page can hide the tab bar and gets its room", not any(n.get("text") == "Two" for n in nodes_at_rest()) and size - detail[3] < 60 * density, (detail, size))
+    shell("input keyevent BACK")
+    expect("the tab bar comes back with the page before", "Two")
+
     show("back", "page 0")
     tap("Deeper")
     tap("Deeper")
