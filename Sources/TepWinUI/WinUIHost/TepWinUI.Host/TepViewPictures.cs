@@ -46,6 +46,8 @@ internal static class TepViewPictures
     /// <summary>The images that a picture still waits for. Null while none is drawn.</summary>
     private static HashSet<ImageSource>? _loading;
 
+    internal static bool IsDrawing => _loading is not null;
+
     /// <summary>An image that is about to be shown. XAML loads it on its own time, and a picture has to wait for it.</summary>
     internal static void Expect(ImageSource source)
     {

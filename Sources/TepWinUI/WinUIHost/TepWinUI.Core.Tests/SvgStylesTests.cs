@@ -9,6 +9,24 @@ public class SvgStylesTests
     private static XElement Shape(string svg, string id) => XDocument.Parse(svg).Descendants().Single(e => (string?)e.Attribute("id") == id);
 
     [Fact]
+    public void OneColorForAllShapes()
+    {
+        var svg = SvgStyles.Colored("""
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 1"><style>.a{fill:red}</style>
+            <mask id="m"><rect id="mask" fill="white"/></mask>
+            <rect id="one" class="a"/><rect id="two" style="fill:none;stroke:blue"/><rect id="three"/>
+            </svg>
+            """, "#102030", 0.5)!;
+        Assert.Equal("#102030", (string?)Shape(svg, "one").Attribute("fill"));
+        Assert.Equal(("none", "#102030"), ((string?)Shape(svg, "two").Attribute("fill"), (string?)Shape(svg, "two").Attribute("stroke")));
+        Assert.Null(Shape(svg, "three").Attribute("fill"));
+        Assert.Equal("#102030", (string?)XDocument.Parse(svg).Root!.Attribute("fill"));
+        Assert.Equal("white", (string?)Shape(svg, "mask").Attribute("fill"));
+        Assert.Equal("0.5", (string?)Shape(svg, "one").Parent!.Attribute("opacity"));
+        Assert.Null(SvgStyles.Colored("no picture", "#102030"));
+    }
+
+    [Fact]
     public void ClassRulesBecomeAttributes()
     {
         var svg = SvgStyles.Inline("""

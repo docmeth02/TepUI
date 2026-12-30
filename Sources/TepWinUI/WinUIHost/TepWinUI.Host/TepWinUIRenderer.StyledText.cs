@@ -82,9 +82,13 @@ public sealed partial class TepWinUIRenderer
         return new InlineUIContainer { Child = image };
     }
 
-    /// <summary>Whether the text needs the other kind of element, as it got its first image or lost its last.</summary>
-    private static bool IsOtherText(TepWinUIWidgetNode node, UIElement element) =>
-        node.Kind == "text" && (element is RichTextBlock && !node.HasPicturesInText || element is TextBlock && node.HasPicturesInText);
+    /// <summary>
+    /// Whether the text needs the other kind of element, as it got its first image or lost its last, or an image because
+    /// it got caps, tiles or sharp pixels.
+    /// </summary>
+    private static bool IsOfOtherKind(TepWinUIWidgetNode node, UIElement element) =>
+        node.Kind == "text" && (element is RichTextBlock && !node.HasPicturesInText || element is TextBlock && node.HasPicturesInText) ||
+        node.Kind == "image" && (element is Image && IsDrawnPicture(node) || element is TepDrawnPicture && !IsDrawnPicture(node));
 
     private void ReplaceElement(TepWinUIWidgetNode node)
     {

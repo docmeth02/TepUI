@@ -25,6 +25,8 @@ harness generates that image: 160×80, red left half, blue right half.
 | `styles.list-inset` | `List { … }.listStyle(.inset)` | Rows sit on a rounded card inset from the edges. | harness `styles` | harness `styles` (`.boxed-list` `GtkListBox`) | verified on device (rounded tonal `Surface` card + dividers) |
 | `styles.badge` | `Text("Inbox").badge(3)` in a List; `.tabItem { … }.badge(2)` | The row shows a 3 at its trailing edge, and the tab shows a 2. | harness `styles` (`InfoBadge`) | harness `styles` (label + tab badge) | verified on device (`Badge` trailing in List + `BadgedBox` on `NavigationBarItem`) |
 | `styles.image-mode` | `Image("tepui-sample").resizable().aspectRatio(contentMode: .fit / .fill).frame(width: 80, height: 60)` | Named images load. With `.fit` the whole image fits inside the frame; with `.fill` it covers the frame, and without `.clipped()` it overflows. | harness `styles` (`Stretch.Uniform` / `UniformToFill`) | harness `styles` (`GtkPicture` `contain` / `cover`) | verified on device (Android `assets/` loader + `ContentScale.Fit` / `Crop`) |
+| `styles.image-fit` | `Image(…).resizable().scaledToFit()`, `.scaledToFill()`, `.aspectRatio(2, contentMode: .fit)` | The same as `aspectRatio(contentMode:)`. With a ratio of the app's, the image is stretched to that. | harness `picturemodes` | not checked | not checked |
+| `styles.template-image` | `Image(…).renderingMode(.template)`, alone, with `.foregroundStyle`, tiled, an SVG file, in a prominent button | Its shape is drawn in the foreground color, which is that of the button in one, and changes with it. | harness `picturemodes` | not checked | not checked |
 | `styles.svg-style-sheet` | `Image("tepui-styled")`, an SVG whose shapes take their fill from a `<style>` sheet by class | The shapes are drawn in their colors. | harness `vector`; `SvgStylesTests` | not checked | not checked |
 | `styles.line-room` | `Text(…).lineLimit(2, reservesSpace: true)`, `.lineLimit(2...)` | A shorter text is as high as two lines of its font. | harness `growingfields` | `GTK4LiveLayoutTests` | Android device test |
 | `styles.minimum-scale` | `Text(…).lineLimit(1).minimumScaleFactor(0.5)` in a narrow frame | The line gets smaller until it fits, but no smaller than its limit: past that it ends in an ellipsis. A line that fits keeps its size. | harness `styles` | unit test | unit test |
@@ -50,6 +52,7 @@ WinUI notes:
 
 Asset catalogs, everywhere: of an image set the file with the highest scale is used, in the size in points that the
 scale gives it, and the one for the dark appearance in the dark (not for images inside a `Text` or a `Canvas`). A set
-that Xcode renders as a template, or `.renderingMode(.template)`, is drawn in the foreground color on Linux and Android,
-and as it is on Windows. PDF files aren't drawn: export them as SVG or PNG. Next to a catalog, `name@2x.png` and
+that Xcode renders as a template, or `.renderingMode(.template)`, is drawn in the foreground color
+(on Windows not inside a `Text` or a `Canvas`).
+PDF files aren't drawn: export them as SVG or PNG. Next to a catalog, `name@2x.png` and
 `name@3x.png` count as in Xcode.

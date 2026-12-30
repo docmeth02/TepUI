@@ -306,12 +306,18 @@ public sealed partial class TepWinUIRenderer
     /// </summary>
     private static void ApplyImageSource(Microsoft.UI.Xaml.Controls.Image img, TepWinUIWidgetNode node)
     {
-        img.Stretch = !node.ImageResizable ? Stretch.None : node.ImageContentMode switch
+        img.Stretch = !node.ImageResizable ? Stretch.None : PictureModeOf(node) switch
         {
             "fit" => Stretch.Uniform,
             "fill" => Stretch.UniformToFill,
             _ => Stretch.Fill,
         };
+        if (node.IsTemplateImage)
+        {
+            TepTemplateImage.Show(img, PictureSourceOf(node), BrushFrom(node.ForegroundHex));
+            return;
+        }
+        TepTemplateImage.Stop(img);
         if (!string.IsNullOrEmpty(node.ImageDataBase64)) return; // decoded by the caller
         var location = ResolveImageLocation(node);
         if (location is null || string.Equals(img.Tag as string, location, StringComparison.Ordinal)) return;
@@ -321,6 +327,20 @@ public sealed partial class TepWinUIRenderer
             img.Tag = location;
         }
     }
+
+    /// <summary>
+    /// "fit", "fill" or null. An image has a mode of its own, but .scaledToFit() and .scaledToFill() are any view's. With a
+    /// ratio of the app's (see <see cref="WantsRatioBox"/>) the image is stretched to that.
+    /// </summary>
+    private static string? PictureModeOf(TepWinUIWidgetNode node) =>
+        WantsRatioBox(node) ? null : node.ImageContentMode ?? node.AspectRatioContentMode;
+
+    private static TepPictureSource PictureSourceOf(TepWinUIWidgetNode node) =>
+        string.IsNullOrEmpty(node.ImageDataBase64) ? new(ResolveImageLocation(node), null) : new(null, node.ImageDataBase64);
+
+    /// <summary>Whether WinUI's image can't show it. An SVG file has no pixels to draw with, so that is stretched.</summary>
+    private static bool IsDrawnPicture(TepWinUIWidgetNode node) =>
+        node.ImageResizable && (node.ImageResizing is not null || node.ImageIsSharp) && !PictureSourceOf(node).IsSvg;
 
     private static ImageSource ImageSourceFor(Uri uri)
     {

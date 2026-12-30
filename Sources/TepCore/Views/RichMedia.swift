@@ -601,9 +601,6 @@ extension Image: _BuiltinView, _LabelDescriptorProvider {
         if let file, file.scale != 1, let size = file.size { (props.imagePointWidth, props.imagePointHeight) = (size.width, size.height) }
         if case .systemSymbol = source {} else if templateMode.map({ $0 == .template }) ?? (asset?.isTemplate == true) {
             props.isTemplateImage = true
-            #if os(Windows)
-            _hasNoEffectYet("renderingMode")
-            #endif
         }
         if let largeCGImage {
             // Its size is known now, so nothing moves when the encoded image arrives.
@@ -631,9 +628,6 @@ extension Image: _BuiltinView, _LabelDescriptorProvider {
         props.imageContentMode = contentMode?.rawValue
         props.imageInterpolation = imageInterpolation?.rawValue
         props.imageResizing = resizing
-        #if os(Windows)
-        if resizing != nil { _hasNoEffectYet("resizable(capInsets:resizingMode:)") }
-        #endif
         if let explicitAspectRatio {
             props.aspectRatio = explicitAspectRatio
         }
