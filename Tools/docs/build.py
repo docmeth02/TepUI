@@ -9,6 +9,7 @@ Needs `docc`, which is part of Xcode and of Swift's toolchain for Linux.
 """
 
 import argparse
+import html
 import re
 import shutil
 import subprocess
@@ -55,6 +56,28 @@ def article(guide):
     return "".join(parts)
 
 
+def add_text(page, markdown):
+    """Puts a guide's title and text into its page, which DocC fills by script only, for search engines.
+
+    DocC has an option for that, --experimental-transform-for-static-hosting-with-content, but crashes with it on
+    Linux (Swift 6.4.2).
+    """
+    blocks = []
+    for block in re.split(r"\n\s*\n", FENCE.sub("", markdown)):
+        plain = re.sub(r"!?\[([^]]*)\]\([^)]*\)", r"\1", block)
+        level = re.match(r"#+ ", plain)
+        plain = " ".join(re.sub(r"(?m)^[#>\-\s]+|\||:?-{3,}:?|<[^>]+>", " ", re.sub(r"[`*]", "", plain)).split())
+        if plain and not plain.startswith("@"):  # DocC's own
+            blocks.append((f"h{len(level[0]) - 1}" if level else "p", html.escape(plain)))
+    title = next(text for kind, text in blocks if kind == "h1")
+    about = next(text for kind, text in blocks if kind == "p")
+    about = about if len(about) <= 200 else about[:200].rsplit(" ", 1)[0] + "…"
+    text = page.read_text(encoding="utf-8")
+    text = re.sub(r"<title>.*?</title>", lambda _: f'<title>{title if "TepUI" in title else title + " - TepUI"}</title><meta name="description" content="{about}">', text, count=1)
+    body = "".join(f"<{kind}>{text}</{kind}>" for kind, text in blocks)
+    page.write_text(re.sub(r"<noscript>.*?</noscript>", lambda _: f"<noscript>{body}</noscript>", text, count=1, flags=re.S), encoding="utf-8")
+
+
 def main():
     options = argparse.ArgumentParser()
     options.add_argument("output", type=Path)
@@ -75,11 +98,13 @@ def main():
             [
                 *docc, "convert", str(catalog), "--output-path", str(options.output),
                 "--fallback-display-name", "TepUI", "--fallback-bundle-identifier", "dev.tepui.TepUI",
-                "--transform-for-static-hosting", "--experimental-transform-for-static-hosting-with-content",  # for search
-                "--hosting-base-path", options.base_path, "--warnings-as-errors",
+                "--transform-for-static-hosting", "--hosting-base-path", options.base_path, "--warnings-as-errors",
             ],
             check=True,
         )
+        for guide in catalog.glob("*.md"):
+            name = "" if guide.stem == "TepUI" else guide.stem.lower()
+            add_text(options.output / "documentation/tepui" / name / "index.html", guide.read_text(encoding="utf-8"))
     # Every page of the site, for search engines.
     site = options.output.parent
     pages = sorted(page.parent.relative_to(site).as_posix() for page in site.rglob("index.html") if page.parent != options.output)
