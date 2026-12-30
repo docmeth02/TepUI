@@ -3268,6 +3268,40 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("GTK4: a list with a border shows which row is selected")
+    func borderedSelection() async throws {
+        struct Rows: View {
+            @State private var items = ["a", "b"]
+            @State private var selection: String?
+            var body: some View {
+                List(selection: $selection) {
+                    ForEach(items, id: \.self) { Text($0) }.onMove { _, _ in }
+                }
+                .listStyle(.bordered)
+                .onAppear { selection = "a" }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(Rows())
+        func list(in node: ViewNode?) -> WidgetHandle? {
+            guard let node else { return nil }
+            if node.lastDescriptor?.kind == .list { return node.widgetHandle }
+            return node.children.lazy.compactMap { list(in: $0) }.first
+        }
+        let rows = try #require(list(in: reconciler.rootNode))
+        await backend.withLiveTestWindow(width: 500, height: 400) {
+            for _ in 0..<10 {
+                reconciler.flushIfNeeded()
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+            #expect(backend.liveSelectedRow(of: rows) == 0)
+        }
+    }
+
     @Test("GTK4: rows that are added, removed and moved end up in order", arguments: 0..<5)
     func childrenStayInOrder(container: Int) throws {
         final class Model: ObservableObject { @Published var items = [1, 2, 3] }
