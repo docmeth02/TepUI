@@ -7923,7 +7923,9 @@ public static class Scenarios
         for (var step = 0; step < 3; step++)
         {
             var (space, moved) = (Named("shift space"), Named("shifted grower"));
-            ctx.Expect(Math.Abs(moved.Width - 50 - 30 * step) <= 1 && Math.Abs(moved.Right + 6 - space.Left) <= 1 && Math.Abs(moved.Top - 6 - space.Top) <= 1,
+            // The button keeps its size, in the middle of a frame that grows.
+            var (x, y) = (space.Left - 6 - (50 + 30 * step) / 2.0, space.Top + 6 + (34 + 10 * step) / 2.0);
+            ctx.Expect(Math.Abs(moved.Left + moved.Width / 2 - x) <= 1 && Math.Abs(moved.Top + moved.Height / 2 - y) <= 1,
                 $"geometry.position.shift: in step {step} the view should end, with its padding, where its place begins ({moved} beside {space})");
             await ctx.InvokeButtonAsync($"S{step}");
             await Task.Delay(300);
@@ -9392,9 +9394,9 @@ public static class Scenarios
         var under = ctx.Find<Border>(b => b.Background is not null && b.Child is Border color && Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(color) == "padded color");
         ctx.Expect(under is not null && Math.Abs(ctx.BoundsOf(under).Width - 44) <= 1.5, "layout.frame.padding: the background should show under the padding around a color");
         // decor.background.button: it is around the button, which keeps its bezel and its height.
-        // That isn't the same on every Windows (30 or 32): a button without a background tells it.
+        // A button without a background tells it.
         var plainHeight = ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "Add 0") is { } plain ? ctx.BoundsOf(plain).Height : 0;
-        foreach (var (name, width) in new[] { ("Go", 0.0), ("Go wide", 180.0) })
+        foreach (var (name, width) in new[] { ("Go", 0.0), ("Go wide", 180.0), ("Go small", 0.0) })
         {
             var go = ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == name);
             var around = go is null ? null : VisualTreeHelper.GetParent(go) as Border;

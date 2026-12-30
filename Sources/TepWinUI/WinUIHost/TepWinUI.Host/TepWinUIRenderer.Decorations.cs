@@ -262,6 +262,8 @@ public sealed partial class TepWinUIRenderer
             MoveSize(fe, wrapper, FrameworkElement.MinWidthProperty, node.MinWidth + room.Width);
             MoveSize(fe, wrapper, FrameworkElement.MaxWidthProperty, node.MaxWidth + room.Width);
             MoveSize(fe, wrapper, FrameworkElement.MinHeightProperty, node.MinHeight + room.Height);
+            // That is the frame's. A button's standard height stays its own.
+            if (node.MinHeight is null) SetOptional(fe, FrameworkElement.MinHeightProperty, StandardButtonHeight(node, fe));
             MoveSize(fe, wrapper, FrameworkElement.MaxHeightProperty, node.MaxHeight + room.Height);
             SetLines(node, fe); // its own height, not the frame's
             // A leaf centers in a frame larger than itself, as in SwiftUI; a container fills the
