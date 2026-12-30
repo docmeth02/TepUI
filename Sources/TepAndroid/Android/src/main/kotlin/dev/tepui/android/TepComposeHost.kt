@@ -7751,10 +7751,14 @@ private fun TepListRowContent(
     child: Long, handle: Long, next: Long?, place: Int, isInsetCard: Boolean, store: TepStore, bridge: TepEventBridge,
 ) {
     val movable = store.nodes[handle]?.takeIf { it.isMovable }
-    val moves = if (movable != null) tepDragAndDrop(movable, handle, store, bridge) else Modifier
     CompositionLocalProvider(LocalTepMovingRow provides if (movable != null) handle else LocalTepMovingRow.current) {
         TepOnSelection(store.nodes[handle]?.run { listRowIndex != null && listRowIsSelected } == true) {
-            TepListRowBody(child, handle, next, place, isInsetCard, moves, store, bridge)
+            if (movable == null) {
+                TepListRowBody(child, handle, next, place, isInsetCard, store, bridge)
+            } else {
+                // By itself, as Compose takes a drop below the place of a view that has padding after this.
+                Column(tepDragAndDrop(movable, handle, store, bridge)) { TepListRowBody(child, handle, next, place, isInsetCard, store, bridge) }
+            }
         }
     }
 }
@@ -7789,7 +7793,7 @@ private fun Modifier.tepTakesFocusWhenTapped(): Modifier {
 
 @Composable
 private fun TepListRowBody(
-    child: Long, handle: Long, next: Long?, place: Int, isInsetCard: Boolean, moves: Modifier, store: TepStore, bridge: TepEventBridge,
+    child: Long, handle: Long, next: Long?, place: Int, isInsetCard: Boolean, store: TepStore, bridge: TepEventBridge,
 ) {
     val childNode = store.nodes[child]
     val rowNode = store.nodes[handle]
@@ -7848,7 +7852,7 @@ private fun TepListRowBody(
         }
         CompositionLocalProvider(LocalContentColor provides rowContentColor) {
             Row(
-                modifier = moves
+                modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = minHeight)
                     .padding(horizontal = 8.dp)
@@ -7875,14 +7879,14 @@ private fun TepListRowBody(
         }
     } else if (childNode?.kind == "text" && childNode.backgroundColor == null && insets == null && ownMinHeight == null) {
         ListItem(
-            modifier = moves.then(selects),
+            modifier = selects,
             headlineContent = { TepRenderNode(child, store, bridge) },
             trailingContent = badge?.let { b -> { TepRowBadge(b, rowNode?.badgeProminence) } },
             colors = ListItemDefaults.colors(containerColor = rowColor),
         )
     } else if (badge != null || isInsetCard) {
         Row(
-            modifier = moves
+            modifier = Modifier
                 .fillMaxWidth()
                 .background(rowColor)
                 .then(selects)
@@ -7900,7 +7904,7 @@ private fun TepListRowBody(
         }
     } else {
         Box(
-            modifier = moves
+            modifier = Modifier
                 .fillMaxWidth()
                 .background(rowColor)
                 .then(selects)
