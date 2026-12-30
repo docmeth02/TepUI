@@ -6,7 +6,7 @@ Artwork inspired by the **Tepui Swift** (*Streptoprocne phelpsi*) soaring above 
 | :--- | :--- | :--- |
 | [TepUI-Icon.png](TepUI-Icon.png) | 1024×1024 full-bleed PNG | Master source icon (edge-to-edge, unmasked for OS clipping) |
 | [TepUI-Badge.png](TepUI-Badge.png) | 512×512 transparent squircle PNG | Docs, presentations |
-| [built-with-tepui.svg](built-with-tepui.svg) | 136×20 SVG | "Built with TepUI" badge for the READMEs of apps. They link to it on `main`, so its path has to stay |
+| [built-with-tepui.svg](built-with-tepui.svg) | 138×20 SVG | "Built with TepUI" badge for the READMEs of apps. They link to it on `main`, so its path has to stay |
 | [TepUI-Banner.png](TepUI-Banner.png) | 1280×640 PNG | GitHub social preview & `README.md` hero header |
 | [TepUI.icns](TepUI.icns) | macOS multi-size iconset (16–1024px) | macOS `.app` bundle icon (`CFBundleIconFile`) |
 | [TepUI.ico](TepUI.ico) | Windows multi-size ICO (16–256px) | `Examples/WinUIDemo`, `TepWinUI.Launcher`, and `tepui package --icon Assets/TepUI.ico` |

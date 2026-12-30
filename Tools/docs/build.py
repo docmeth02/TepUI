@@ -65,6 +65,9 @@ def main():
         catalog = Path(folder) / "TepUI.docc"
         catalog.mkdir()
         shutil.copy(Path(__file__).with_name("TepUI.md"), catalog)
+        theme = Path(__file__).with_name("theme-settings.json")
+        if theme.exists():
+            shutil.copy(theme, catalog)
         for guide in GUIDES:
             (catalog / guide.name).write_text(article(guide), encoding="utf-8")
         subprocess.run(
