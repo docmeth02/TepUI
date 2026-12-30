@@ -194,8 +194,8 @@ extension _InheritedStyles {
             descriptor.properties.systemImage = symbolVariants.applied(to: symbol)
         }
         if let buttonBorderShape, descriptor.kind == .button { descriptor.properties.buttonBorderShape = buttonBorderShape }
-        // Nothing is seen of what is behind a button of the accent color. Hosts would give it that color instead.
-        if descriptor.kind == .button, descriptor.properties.buttonStyleName == "borderedProminent" {
+        // Nothing is seen of what is behind a button of the accent color, unless it has padding. Hosts would give it that color instead.
+        if descriptor.kind == .button, descriptor.properties.buttonStyleName == "borderedProminent", descriptor.properties.padding == nil {
             descriptor.properties.backgroundColor = nil
         }
         if let imageScale, descriptor.kind == .image, descriptor.properties.systemImage != nil {
