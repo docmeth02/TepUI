@@ -42,6 +42,9 @@ struct SemanticSymbolTests {
 
     /// WinUI turns the ones with a capital letter around where text goes from right to left.
     @Test func onlyForwardAndBackwardPointAlongText() {
+        #expect(SemanticSymbol.lookup("arrow.forward.circle").materialIconSpec == "~arrow_forward")
+        #expect(SemanticSymbol.lookup("arrow.right").materialIconSpec == "arrow_forward" && SemanticSymbol.lookup("arrow.right").pointsToASide)
+        #expect(!SemanticSymbol.lookup("chevron.forward").pointsToASide && !SemanticSymbol.lookup("trash").pointsToASide)
         let turned = ["chevron.forward", "chevron.backward", "arrow.up.forward.square", "chevron.forward.circle"]
         let fixed = ["chevron.right", "chevron.left", "chevron.left.forwardslash.chevron.right", "forward.fill", "goforward", "trash"]
         #expect(turned.allSatisfy { SemanticSymbol.lookup($0).fluentIconSpec?.first?.isUppercase == true })

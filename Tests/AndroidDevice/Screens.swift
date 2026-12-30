@@ -1777,6 +1777,12 @@ private struct LayoutScreen: View {
                 Text("ends")
             }
             .environment(\.layoutDirection, .rightToLeft)
+            HStack(spacing: 0) {
+                ForEach(["chevron.forward", "chevron.right", "arrow.forward", "arrow.right"], id: \.self) { name in
+                    Image(systemName: name).foregroundStyle(.black).frame(width: 40, height: 40).background(Color.white).accessibilityLabel(name)
+                }
+            }
+            .environment(\.layoutDirection, .rightToLeft)
         }
     }
 }

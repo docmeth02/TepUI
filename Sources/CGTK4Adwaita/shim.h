@@ -5344,6 +5344,23 @@ static inline void tepui_widget_set_direction(GtkWidget *w, int direction) {
     if (w) gtk_widget_set_direction(w, direction == 0 ? GTK_TEXT_DIR_NONE : direction == 1 ? GTK_TEXT_DIR_LTR : GTK_TEXT_DIR_RTL);
 }
 
+/// The same for the icon of a button, which doesn't go by the button's own.
+static inline void tepui_button_set_icon_direction(GtkWidget *w, int direction) {
+    for (GtkWidget *child = w ? gtk_widget_get_first_child(w) : NULL; child; child = gtk_widget_get_next_sibling(child)) {
+        if (GTK_IS_IMAGE(child)) tepui_widget_set_direction(child, direction);
+        else tepui_button_set_icon_direction(child, direction);
+    }
+}
+
+/// 1 from left to right, 2 from right to left, 0 without an icon.
+static inline int tepui_button_icon_direction(GtkWidget *w) {
+    int found = 0;
+    for (GtkWidget *child = w ? gtk_widget_get_first_child(w) : NULL; child && !found; child = gtk_widget_get_next_sibling(child)) {
+        found = GTK_IS_IMAGE(child) ? (gtk_widget_get_direction(child) == GTK_TEXT_DIR_RTL ? 2 : 1) : tepui_button_icon_direction(child);
+    }
+    return found;
+}
+
 static inline int tepui_accessible_is_heading(GtkWidget *w) {
     return w && gtk_accessible_get_accessible_role(GTK_ACCESSIBLE(w)) == GTK_ACCESSIBLE_ROLE_HEADING;
 }

@@ -78,7 +78,7 @@ public struct WireTextRun: Codable, Equatable, Sendable {
         baselineOffset = run.baselineOffset
         link = run.link
         switch run.image {
-        case .systemSymbol(let name): (materialIcon, imageName) = (SemanticSymbol.lookup(name).materialIconName, nil)
+        case .systemSymbol(let name): (materialIcon, imageName) = (SemanticSymbol.lookup(name).materialIconSpec, nil)
         case .named(let name), .filePath(let name): (materialIcon, imageName) = (nil, name)
         case .url, .data, nil: (materialIcon, imageName) = (nil, nil)
         }
@@ -419,7 +419,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.title = p.title
         self.placeholder = p.placeholder
         self.subtitle = p.subtitle
-        self.materialIcon = p.systemImage.map { SemanticSymbol.lookup($0).materialIconName }
+        self.materialIcon = p.systemImage.map { SemanticSymbol.lookup($0).materialIconSpec }
         self.isOn = p.isOn
         self.hasDoubleValue = p.doubleValue != nil ? true : nil
         self.doubleValue = p.doubleValue
@@ -575,7 +575,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.visibleRowStart = p.visibleRowStart
         self.visibleRowEnd = p.visibleRowEnd
         self.options = p.options
-        self.tabIcons = p.tabIcons?.map { $0.isEmpty ? "" : SemanticSymbol.lookup($0).materialIconName }
+        self.tabIcons = p.tabIcons?.map { $0.isEmpty ? "" : SemanticSymbol.lookup($0).materialIconSpec }
         self.tabBadges = p.tabBadges
         self.selectedIndex = p.selectedIndex
         self.isPresented = p.isPresented

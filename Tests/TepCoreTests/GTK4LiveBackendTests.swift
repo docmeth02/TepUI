@@ -4544,6 +4544,31 @@ struct GTK4LiveBackendTests {
     }
 
     #if os(Linux) && canImport(CGTK4Adwaita)
+    @Test("From right to left only the arrows named forward turn around")
+    @MainActor
+    func arrowsRightToLeft() throws {
+        let names = ["chevron.forward", "chevron.right"]
+        let session = GTK4HarnessSession(title: "ArrowProbe", width: 400, height: 300)
+        defer { session.close() }
+        guard session.backend.isLiveDisplayActive else { return }
+        session.mountAndPresent(VStack {
+            ForEach(names, id: \.self) { Image(systemName: $0).font(.system(size: 48)).foregroundStyle(.black).background(Color.white) }
+            ForEach(names, id: \.self) { Button("", systemImage: $0) {} }
+        }.environment(\.layoutDirection, .rightToLeft))
+        session.pump(ticks: 20)
+        for (name, isLeft) in zip(names, [true, false]) {
+            let image = try #require(session.backend.liveWidgets.first { $0.value.kind == .image && $0.value.properties.systemImage == name }?.key)
+            // Just above its middle an arrow is dark near its tip.
+            let dark = stride(from: 0.02, to: 0.99, by: 0.02).filter { x in
+                session.backend.liveColor(of: image, x: x, y: 0.45).map { $0 & 0xFF < 100 } ?? false
+            }
+            let middle = dark.reduce(0, +) / Double(max(dark.count, 1))
+            #expect(!dark.isEmpty && (middle < 0.5) == isLeft, "\(name): \(dark)")
+            let button = try #require(session.backend.liveWidgets.first { $0.value.kind == .button && $0.value.properties.systemImage == name }?.key)
+            #expect(tepui_button_icon_direction(session.backend.nativePointers[button]) == (isLeft ? 2 : 1), "\(name) of a button")
+        }
+    }
+
     @Test("Part of an app can go from right to left, and back")
     @MainActor
     func liveGTK4LayoutDirection() throws {

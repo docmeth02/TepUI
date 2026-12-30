@@ -8336,9 +8336,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
         colorRows([handle])
         if let isLayout = props.isScrollTargetLayout { tepui_widget_set_snap_layout(ptr, isLayout ? 1 : 0) }
         if props.interactiveDismissDisabled != nil || props.sheetBackground != nil || props.sheetCornerRadius != nil, let sheet = presentingSheet(of: handle) { syncSheetClosing(for: sheet) }
-        if props.layoutDirection != nil || directedWidgets.contains(handle) {
-            tepui_widget_set_direction(ptr, props.layoutDirection == nil ? 0 : props.layoutDirection == .leftToRight ? 1 : 2)
-            if props.layoutDirection == nil { directedWidgets.remove(handle) } else { directedWidgets.insert(handle) }
+        // The theme has both arrows for a text direction, also for `chevron.right`, which points to the right in every one.
+        let keepsSide = props.systemImage.map { SemanticSymbol.lookup($0).pointsToASide } ?? false
+        if props.layoutDirection != nil || keepsSide || directedWidgets.contains(handle) {
+            let own: Int32 = props.layoutDirection == nil ? 0 : props.layoutDirection == .leftToRight ? 1 : 2
+            tepui_widget_set_direction(ptr, keepsSide && descriptor.kind == .image ? 1 : own)
+            if descriptor.kind == .button { tepui_button_set_icon_direction(ptr, keepsSide ? 1 : own) }
+            if own == 0 && !keepsSide { directedWidgets.remove(handle) } else { directedWidgets.insert(handle) }
         }
         if descriptor.kind != .sheet { tepui_widget_set_own_scheme(ptr, props.preferredColorScheme.map { $0 == "dark" ? 2 : 1 } ?? 0) }
         if let traits = props.accessibilityTraits {
