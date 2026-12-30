@@ -60,7 +60,8 @@ private val anyHeight = setOf(
 /** For [TepColumn], which gives a view at least the height that it needs. */
 internal fun Modifier.tepLeastHeight(node: TepWidgetNode): Modifier {
     // What is in a view that reads its size has that of the last time.
-    val isAny = node.kind in anyHeight || node.kind == "image" && node.imageResizable || node.gestureKind == "geometry" || node.gestureKind == "proposal"
+    val isAny = node.kind in anyHeight || node.kind == "image" && node.imageResizable || node.gestureKind == "geometry" || node.gestureKind == "proposal" ||
+        node.aspectRatio != null && node.aspectRatioContentMode != "fill"
     return if (isAny && node.heightDp == null) TepAnyHeight((node.minHeightDp ?: 0f).dp).then(this) else this
 }
 

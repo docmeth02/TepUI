@@ -2373,6 +2373,26 @@ def screens_of_the_second_half():
     check("padding is part of a least size around it, not of one within it", gaps == [80, 120], gaps)
     check("and so does a text field", (right - left) / unit > 160, (left, right, unit))
 
+    show("heights", "Lower")
+    for is_low in (False, True, False):
+        time.sleep(1.5)
+        at = {name: bounds(find(name)) for name in ("Above", "fill", "Row", "scrolled", "Over", "Under", "Title", "Name", "square", "Buttons")}
+        unit = (at["fill"][2] - at["fill"][0]) / 80
+        def top(name): return at[name][1] / unit
+        def bottom(name): return at[name][3] / unit
+        def high(name): return bottom(name) - top(name)
+        after = "after a change" if is_low else "at first and back"
+        room = 200 if is_low else 300
+        check(f"a layout fills the height it is offered {after}", abs(bottom("Row") - top("Above") - room) < 2
+              and abs(top("fill") - bottom("Above")) < 2 and abs(bottom("fill") - top("Row")) < 2, at)
+        check(f"and has its own in a page that scrolls {after}", abs(high("scrolled") - 40) < 2, high("scrolled"))
+        lines = min(8 * high("Over"), ((120 if is_low else 300) - high("Over") - high("Under")) * 0.75)
+        check(f"a layout takes a part of what is left {after}", abs(top("Under") - bottom("Over") - lines) < 2, (lines, at))
+        side = min(100, (120 if is_low else 300) - high("Title") - high("Name") - high("Buttons"))
+        check(f"a layout asks how high a view is at a height {after}", abs(high("square") - side) < 2.5
+              and abs(top("square") - bottom("Name")) < 2 and abs(top("Buttons") - bottom("square")) < 2.5, (side, at))
+        tap("Lower")
+
     show("layout", "first")
     (_, y1, _, _), (_, y2, _, _) = bounds(find("first")), bounds(find("second"))
     tap("Turn")

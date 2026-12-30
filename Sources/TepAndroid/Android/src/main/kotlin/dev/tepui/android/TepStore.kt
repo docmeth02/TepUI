@@ -434,9 +434,17 @@ class TepStore {
     /** The names that views have by `.nativeControl`. */
     internal val nativeControls = mutableStateMapOf<Long, String>()
 
+    /** The layouts that asked for the height they are offered, and the slots of their views that got or are asked one. */
+    internal val layoutHeights = mutableStateMapOf<Long, TepLayoutHeights>()
+    internal val slotHeights = mutableStateMapOf<Long, TepSlotHeights>()
+
     private fun noteFlags(handle: Long, payload: JSONObject) {
         payload.optStringOrNull("nativeControl").let { if (it != null) nativeControls[handle] = it else nativeControls.remove(handle) }
         payload.optStringOrNull("preferredColorScheme").let { if (it != null) sheetSchemes[handle] = it else sheetSchemes.remove(handle) }
+        payload.optJSONArray("layoutHeights").let { if (it != null) layoutHeights[handle] = tepLayoutHeights(it) else layoutHeights.remove(handle) }
+        tepSlotHeights(payload.optDouble("placedHeight"), payload.optJSONArray("askedSizes")).let {
+            if (it != null) slotHeights[handle] = it else slotHeights.remove(handle)
+        }
         val flags = listOf(
             "hidesWindowToolbar" to menuBarHiders, "removesSidebarToggle" to sidebarToggleRemovers, "coversWindow" to windowCovers,
             "fontSizeIsFixed" to fixedFonts, "takesFocusOnClick" to tapFocusTakers,
@@ -583,6 +591,8 @@ class TepStore {
                     menuBarHiders.remove(handle)
                     sidebarToggleRemovers.remove(handle)
                     windowCovers.remove(handle)
+                    layoutHeights.remove(handle)
+                    slotHeights.remove(handle)
                     sheetSchemes.remove(handle)
                     keptStates.remove(handle)
                     createdWith.remove(handle)

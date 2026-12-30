@@ -146,6 +146,7 @@ public final class ComposeBackend: TepBackend {
     private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPressEvent) -> KeyPressResult] = [:]
     private var gestureHandlers: [WidgetHandle: @MainActor (GestureEvent) -> Void] = [:]
     private var geometryHandlers: [WidgetHandle: @MainActor (CGSize) -> Void] = [:]
+    var answerHandlers: [WidgetHandle: @MainActor (AskedSize, CGSize) -> Void] = [:]
     private var positionHandlers: [WidgetHandle: @MainActor (CGPoint) -> Void] = [:]
     var rowsNeededHandlers: [WidgetHandle: @MainActor (Range<Int>) -> Void] = [:]
     private var accessibilityHandlers: [WidgetHandle: @MainActor (Int, Bool) -> Void] = [:]
@@ -188,6 +189,7 @@ public final class ComposeBackend: TepBackend {
         textSelectionHandlers.removeValue(forKey: handle)
         gestureHandlers.removeValue(forKey: handle)
         geometryHandlers.removeValue(forKey: handle)
+        answerHandlers.removeValue(forKey: handle)
         positionHandlers.removeValue(forKey: handle)
         rowsNeededHandlers.removeValue(forKey: handle)
         accessibilityHandlers.removeValue(forKey: handle)
@@ -342,6 +344,7 @@ public final class ComposeBackend: TepBackend {
     public var fillsMenusWhenOpened: Bool { true }
     /// Compose measures; without this a custom layout would hold its views at estimated widths.
     public var reportsLaidOutSizes: Bool { true }
+    public var offersHeightsToLayouts: Bool { true }
     public var boxesFramedStacks: Bool { true }
     public var boxesFramedControls: Bool { true }
     public var boxesFramesOfRatios: Bool { true }
@@ -363,6 +366,10 @@ public final class ComposeBackend: TepBackend {
 
     public func setGeometryChanged(_ handler: (@MainActor (CGSize) -> Void)?, for handle: WidgetHandle) {
         geometryHandlers[handle] = handler
+    }
+
+    public func setSizeAnswered(_ handler: (@MainActor (AskedSize, CGSize) -> Void)?, for handle: WidgetHandle) {
+        answerHandlers[handle] = handler
     }
 
     public func measureWidget(_ handle: WidgetHandle, proposal: ProposedViewSize) -> LayoutSize {

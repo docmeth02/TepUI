@@ -12,6 +12,7 @@ struct Screens: View {
     var body: some View {
         switch name {
         case "controls": ControlsScreen()
+        case "heights": HeightsScreen()
         case "dates": DatesScreen()
         case "state": StateScreen()
         case "follow": FollowScreen()
@@ -1648,6 +1649,87 @@ private struct SpacersScreen: View {
                 Color.red.frame(width: 10, height: 10).frame(minWidth: 100, minHeight: 80).padding(20)
                 part(.green, "bottom").frame(height: 10)
             }
+        }
+    }
+}
+
+/// A row at the bottom, and a view that has the height that leaves.
+private struct FillOverRow: TepCore.Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let row = subviews[1].sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)).height
+        return CGSize(width: proposal.width ?? 100, height: proposal.height ?? row + 40)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        let row = subviews[1].sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)).height
+        subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: bounds.height - row))
+        subviews[1].place(at: CGPoint(x: 0, y: bounds.height - row), proposal: ProposedViewSize(width: bounds.width, height: row))
+    }
+}
+
+/// As high as its view, but no higher than three quarters of what it is offered.
+private struct AtMost: TepCore.Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let ideal = subviews[0].sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)).height
+        return CGSize(width: proposal.width ?? 100, height: min(ideal, proposal.height.map { $0 * 0.75 } ?? ideal))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
+/// A view with a square in it, as large as the row under it leaves room for.
+private struct SquareOverRow: TepCore.Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        let row = subviews[1].sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)).height
+        let around = subviews[0].sizeThatFits(ProposedViewSize(width: bounds.width, height: 0)).height
+        let side = min(bounds.width, bounds.height - row - around)
+        let size = subviews[0].sizeThatFits(ProposedViewSize(width: bounds.width, height: around + side))
+        subviews[0].place(at: CGPoint(x: bounds.midX, y: 0), anchor: .top, proposal: ProposedViewSize(size))
+        subviews[1].place(at: CGPoint(x: 0, y: size.height), proposal: ProposedViewSize(width: bounds.width, height: row))
+    }
+}
+
+/// Custom layouts that go by the height they are offered.
+private struct HeightsScreen: View {
+    @State private var isLow = false
+
+    private func block(_ color: Color, _ name: String) -> some View { color.accessibilityElement().accessibilityLabel(name) }
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Button("Lower") { isLow.toggle() }
+            HStack(alignment: .top, spacing: 6) {
+                VStack(spacing: 0) {
+                    Text(verbatim: "Above")
+                    FillOverRow { block(.orange, "fill"); Text(verbatim: "Row") }
+                }
+                .frame(width: 80, height: isLow ? 200 : 300)
+                ScrollView {
+                    FillOverRow { block(.green, "scrolled"); Text(verbatim: "In") }
+                }
+                .frame(width: 50, height: 200)
+                VStack(spacing: 0) {
+                    Text(verbatim: "Over")
+                    AtMost { ScrollView { VStack(spacing: 0) { ForEach(0..<8, id: \.self) { Text(verbatim: "L\($0)") } } } }
+                    Text(verbatim: "Under")
+                }
+                .frame(width: 70, height: isLow ? 120 : 300, alignment: .top)
+                VStack(spacing: 0) {
+                    Text(verbatim: "Title")
+                    SquareOverRow {
+                        VStack(spacing: 0) { Text(verbatim: "Name"); block(.purple, "square").aspectRatio(1, contentMode: .fit) }
+                        Text(verbatim: "Buttons")
+                    }
+                }
+                .frame(width: 100, height: isLow ? 120 : 300)
+            }
+            Text(verbatim: "End")
         }
     }
 }

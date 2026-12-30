@@ -366,6 +366,11 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let aspectRatio: Double?
     public let aspectRatioContentMode: String?
     public let measuresIdealHeight: Bool?
+    public let placedHeight: Double?
+    /// A width, or -1 for none, and a height for each question of a layout.
+    public let askedSizes: [Double]?
+    /// The least, ideal and greatest height, the one offered, or -1 if that is unlimited, and the answer to it.
+    public let layoutHeights: [Double]?
     public let fixedSizeHorizontal: Bool?
     public let fixedSizeVertical: Bool?
     public let webHTML: String?
@@ -679,6 +684,10 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.aspectRatio = p.aspectRatio
         self.aspectRatioContentMode = p.aspectRatioContentMode
         self.measuresIdealHeight = p.measuresIdealHeight
+        self.placedHeight = p.placedHeight
+        self.askedSizes = p.askedSizes?.flatMap { [$0.width ?? -1, $0.height] }
+        // JSON has no infinity.
+        self.layoutHeights = p.layoutHeights.map { [$0.least, $0.ideal, $0.most, $0.offered ?? -1, $0.answer].map { min($0, 1e6) } }
         self.fixedSizeHorizontal = p.fixedSizeHorizontal
         self.fixedSizeVertical = p.fixedSizeVertical
         self.webHTML = p.webHTML
@@ -947,6 +956,8 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         case magnification
         case scrollWheel
         case sizeChanged
+        /// The view in a slot of a custom layout has the size `doubleValue`, `heightValue` at the one asked, `x`, `y`.
+        case sizeAnswered
         case positionChanged
         /// The rows from `intValue` to before `x` come near what shows; `handle` is a placeholder of theirs.
         case rowsNeeded
@@ -1197,6 +1208,10 @@ public extension ComposeBackend {
         case .sizeChanged:
             if let width = event.doubleValue, let height = event.heightValue {
                 dispatchGeometryChange(handle: handle, size: CGSize(width: width, height: height))
+            }
+        case .sizeAnswered:
+            if let asked = event.y, let width = event.doubleValue, let height = event.heightValue {
+                answerHandlers[handle]?(AskedSize(width: event.x, height: asked), CGSize(width: width, height: height))
             }
         case .windowActive:
             onWindowActive?(event.boolValue ?? true)

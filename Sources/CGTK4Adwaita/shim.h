@@ -10038,6 +10038,7 @@ typedef struct {
     GdkFrameClock *clock;
     gboolean is_position;
     gboolean reported;
+    int told;
     graphene_point_t last;
 } tepui_frame_observer;
 
@@ -10190,6 +10191,8 @@ static inline void tepui_on_frame_drawn(GdkFrameClock *clock, gpointer user_data
         now = GRAPHENE_POINT_INIT(gtk_widget_get_width(w), gtk_widget_get_height(w));
         if (now.x <= 0 && now.y <= 0) return;
         int told = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "tepui-told-height"));
+        if (told != o->told) o->reported = FALSE;
+        o->told = told;
         double width = 0, height = 0;
         if (told == 1) {
             tepui_slot_size(w, now.x, -1, &width, &height);

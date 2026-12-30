@@ -2066,7 +2066,7 @@ internal fun TepRenderNode(
                                         val height = when {
                                             fillsHeight -> Modifier.tepRest()
                                             !fills && mayGrow && (childNode?.fillMaxHeight == true || containsVerticalExpandingChild(child, store)) -> Modifier.tepRest()
-                                            mayGrow && containsAspectRatioFitChild(child, store) -> Modifier.tepRest(fills = false)
+                                            mayGrow && (child in store.layoutHeights || containsAspectRatioFitChild(child, store)) -> Modifier.tepRest(fills = false)
                                             !fills && isUnavailable -> Modifier.tepRest().fillMaxWidth()
                                             else -> null
                                         }
@@ -3778,7 +3778,10 @@ private fun TepZStackNode(
     val zAlignment = tepStackAlignment(node)
     val zDensity = LocalDensity.current.density
     var lastZSize by remember(handle) { mutableStateOf<Pair<Double, Double>?>(null) }
-    val zModifier = if (node.gestureKind == "geometry") {
+    val heights = store.layoutHeights[handle]
+    val zModifier = if (heights != null) {
+        modifier.tepOfferedHeight(handle, heights, bridge)
+    } else if (node.gestureKind == "geometry") {
         modifier.onSizeChanged { intSize ->
             val w = kotlin.math.round(intSize.width / zDensity).toDouble()
             val h = kotlin.math.round(intSize.height / zDensity).toDouble()
@@ -4555,6 +4558,11 @@ private fun TepGroupNode(
                 val placeable = measurable.measure(constraints)
                 layout(placeable.width, placeable.height) { placeable.place(0, 0) }
             }
+            node.gestureKind == "geometry" && node.measuresIdealHeight -> modifier.tepSlot(
+                handle, store.slotHeights[handle], bridge = bridge,
+                fillsWidth = node.children.any { tepFills(it, store, horizontal = true) || containsHorizontalExpandingChild(it, store) },
+                fillsHeight = node.children.any { tepFills(it, store, horizontal = false) || containsVerticalExpandingChild(it, store) },
+            )
             node.gestureKind == "geometry" -> modifier.onSizeChanged { intSize ->
                 val w = kotlin.math.round(intSize.width / groupDensity).toDouble()
                 val h = kotlin.math.round(intSize.height / groupDensity).toDouble()
