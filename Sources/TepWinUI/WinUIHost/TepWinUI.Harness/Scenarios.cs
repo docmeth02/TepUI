@@ -52,6 +52,8 @@ public static class Scenarios
     [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_fonts_session();
     [DllImport("TepApp")]
+    private static extern ulong tepui_demo_create_winui_field_fonts_session();
+    [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_paths_session();
     [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_settings_session();
@@ -336,6 +338,7 @@ public static class Scenarios
         ["split"] = new Scenario("split", tepui_demo_create_winui_split_session, CheckSplitAsync),
         ["inputs"] = new Scenario("inputs", tepui_demo_create_winui_inputs_session, CheckInputsAsync),
         ["growingfields"] = new Scenario("growingfields", tepui_demo_create_winui_growing_fields_session, CheckGrowingFieldsAsync),
+        ["fieldfonts"] = new Scenario("fieldfonts", tepui_demo_create_winui_field_fonts_session, CheckFieldFontsAsync),
         ["fonts"] = new Scenario("fonts", tepui_demo_create_winui_fonts_session, CheckFontsAsync),
         ["paths"] = new Scenario("paths", tepui_demo_create_winui_paths_session, CheckPathsAsync),
         ["settings"] = new Scenario("settings", tepui_demo_create_winui_settings_session, CheckSettingsAsync),
@@ -1267,6 +1270,45 @@ public static class Scenarios
         await PressDayAsync(14);
         await ctx.ExpectSoonAsync("Days 20", "controls.multi-date: a press on a chosen day should take it back");
         await ctx.CaptureAsync("inputs");
+    }
+
+    /// <summary>FieldFontsDemoView: text fields and editors with a font of their own, or of a view around them.</summary>
+    private static async Task CheckFieldFontsAsync(HarnessContext ctx)
+    {
+        string FontOf(string id) => Identified(ctx, id) is Control field
+            ? $"{field.FontSize} {field.FontWeight.Weight} {field.FontStyle} {field.FontFamily.Source.Split(',')[0]}" : "missing";
+        void Has(string id, string font) => ctx.Expect(FontOf(id) == font, $"controls.field-font: '{id}' should have {font}, not {FontOf(id)}");
+        var usual = FontOf("usual"); // which font that is depends on the PC
+        async Task CheckAsync()
+        {
+            Has("title", "24 600 Normal Segoe UI Variable");
+            Has("code", "14 400 Normal Cascadia Mono");
+            Has("secret", "24 600 Normal Segoe UI Variable");
+            foreach (var id in new[] { "inside", "editor", "styled" }) Has(id, "20 600 Italic Segoe UI Variable");
+            // What is drawn: the letters of the app's own font are as wide as they are high.
+            if (Identified(ctx, "blocks") is TextBox blocks)
+                ctx.Expect(Math.Abs(blocks.GetRectFromCharacterIndex(3, true).X - blocks.GetRectFromCharacterIndex(0, false).X - 80) < 2,
+                    $"controls.field-font: the app's own font in a field ({blocks.GetRectFromCharacterIndex(3, true).X - blocks.GetRectFromCharacterIndex(0, false).X})");
+            if (Identified(ctx, "styled") is RichEditBox { Document: var document })
+            {
+                var (plain, bold) = (document.GetRange(0, 5).CharacterFormat, document.GetRange(10, 14).CharacterFormat);
+                ctx.Expect(plain.Size == 15 && bold.Size == 15 && plain.Weight == 600 && bold.Weight >= 700 && plain.Italic == Microsoft.UI.Text.FormatEffect.On,
+                    $"controls.field-font: the styled parts of an editor ({plain.Size} {plain.Weight} {plain.Italic}, {bold.Size} {bold.Weight})");
+            }
+            ctx.Expect(ctx.BoundsOf(Identified(ctx, "title")!).Height > ctx.BoundsOf(Identified(ctx, "usual")!).Height + 5, "controls.field-font: a field should be as high as its font needs");
+            await Task.CompletedTask;
+        }
+        await CheckAsync();
+        await ctx.CaptureAsync("fonts");
+        await ctx.InvokeButtonAsync("Switch fonts");
+        await Task.Delay(200);
+        foreach (var id in new[] { "title", "code", "secret", "inside", "editor", "styled", "blocks" }) Has(id, usual);
+        if (Identified(ctx, "styled") is RichEditBox box)
+            ctx.Expect(box.Document.GetRange(0, 5).CharacterFormat is { Size: 10.5f, Weight: 400 }, $"controls.field-font: the parts without it ({box.Document.GetRange(0, 5).CharacterFormat.Size})");
+        await ctx.CaptureAsync("usual");
+        await ctx.InvokeButtonAsync("Switch fonts");
+        await Task.Delay(200);
+        await CheckAsync();
     }
 
     /// <summary>FontsDemoView: a font file of the app's, one of the PC, and one that there isn't.</summary>
