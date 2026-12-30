@@ -49,6 +49,45 @@ private struct LayoutCases: View {
     }
 }
 
+/// The page `layoutheights` of the demo (`layout.heights`).
+private struct HeightCases: View {
+    var isLow: Bool
+
+    private func square(_ number: Int) -> some View {
+        SquareOverRow {
+            VStack(spacing: 0) {
+                Text(verbatim: "Name").accessibilityIdentifier("name\(number)")
+                Color.purple.aspectRatio(1, contentMode: .fit).named("square\(number)")
+            }
+            Text(verbatim: "Buttons").accessibilityIdentifier("buttons\(number)")
+        }
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            VStack(spacing: 0) {
+                Text(verbatim: "Above").accessibilityIdentifier("above")
+                FillOverRow { Color.orange.named("fill"); Text(verbatim: "Row").accessibilityIdentifier("row") }
+            }
+            .frame(width: 100, height: isLow ? 200 : 300)
+            ScrollView {
+                FillOverRow { Color.orange.named("scrolled"); Text(verbatim: "Row") }
+            }
+            .frame(width: 100, height: 200)
+            VStack(spacing: 0) {
+                Text(verbatim: "Over").accessibilityIdentifier("over")
+                AtMost(share: 0.75) {
+                    ScrollView { VStack(spacing: 0) { ForEach(0..<8, id: \.self) { Text(verbatim: "Line \($0)") } } }.named("lines")
+                }
+                Text(verbatim: "Under").accessibilityIdentifier("under")
+            }
+            .frame(width: 100, height: isLow ? 120 : 300, alignment: .top)
+            square(1).frame(width: 130, height: isLow ? 120 : 300)
+            VStack(spacing: 0) { Text(verbatim: "Title"); square(2) }.frame(width: 130, height: isLow ? 120 : 300)
+        }
+    }
+}
+
 private extension View {
     func named(_ name: String) -> some View { VStack(spacing: 0) { self }.accessibilityIdentifier(name) }
 }
@@ -126,6 +165,49 @@ extension GTK4LiveBackendTests {
             #expect(colors("meter", (0.05, 0.2), (0.05, 0.3), (0.05, 0.7), (0.05, 0.8), (0.5, 0.5)) == "blue green green blue red")
             #expect(colors("larger", (0.1, 0.5), (0.25, 0.25), (0.75, 0.75), (0.9, 0.5)) == "blue green green blue")
             #expect(size("Several words here").width <= 80 && size("Several words here").height > 25)
+        }
+    }
+
+    @Test("A layout hears the height it is offered, and its views have the heights it gives them")
+    func layoutHeights() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(HeightCases(isLow: false))
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 640, height: 500) {
+            @MainActor func place(_ name: String) -> CGRect {
+                backend.liveWidgets.first { $0.value.properties.accessibilityIdentifier == name }.map { backend.livePlace(of: $0.key) } ?? .null
+            }
+            @MainActor func settle() async {
+                for _ in 0..<40 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+            }
+            for isLow in [false, true, false] {
+                reconciler.update(HeightCases(isLow: isLow))
+                await settle()
+                let (above, fill, row) = (place("above"), place("fill"), place("row"))
+                #expect(abs(row.maxY - above.minY - (isLow ? 200 : 300)) < 2, "\(isLow) \(above) \(fill) \(row)")
+                #expect(abs(fill.minY - above.maxY) < 2 && abs(fill.maxY - row.minY) < 2, "\(isLow) \(above) \(fill) \(row)")
+                #expect(abs(place("scrolled").height - 40) < 2, "\(place("scrolled"))")
+                let (over, lines, under) = (place("over"), place("lines"), place("under"))
+                let texts = over.height + under.height
+                let high = isLow ? (120 - texts) * 0.75 : min(8 * over.height, (300 - texts) * 0.75)
+                #expect(abs(lines.height - high) < 2 && abs(under.minY - lines.maxY) < 2, "\(isLow) \(high) \(over) \(lines) \(under)")
+                for number in [1, 2] {
+                    let (name, square, buttons) = (place("name\(number)"), place("square\(number)"), place("buttons\(number)"))
+                    let side = min(130, (isLow ? 120 : 300) - name.height - buttons.height - (number == 2 ? name.height : 0))
+                    #expect(abs(square.height - side) < 2.5 && abs(square.minY - name.maxY) < 2, "\(isLow) \(number) \(side) \(name) \(square) \(buttons)")
+                    #expect(abs(buttons.minY - square.maxY) < 2.5, "\(isLow) \(number) \(name) \(square) \(buttons)")
+                }
+            }
+            // Nothing goes on moving.
+            let evaluations = reconciler.evaluationCount
+            await settle()
+            #expect(reconciler.evaluationCount == evaluations)
         }
     }
 

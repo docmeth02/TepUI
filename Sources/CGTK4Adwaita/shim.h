@@ -495,7 +495,8 @@ static inline void tepui_scrolled_window_set_axes(GtkWidget *w, gboolean allow_h
         allow_h ? GTK_POLICY_AUTOMATIC : (allow_v ? GTK_POLICY_EXTERNAL : GTK_POLICY_NEVER),
         allow_v ? GTK_POLICY_AUTOMATIC : GTK_POLICY_NEVER
     );
-    gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(w), !allow_v);
+    gboolean tells_height = !allow_v || g_object_get_data(G_OBJECT(w), "tepui-tells-height");
+    gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(w), tells_height);
     gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(w), FALSE);
     gtk_widget_set_vexpand(w, allow_v ? TRUE : FALSE);
     tepui_scrolled_window_sync_hscroll_policy(w);
@@ -10040,6 +10041,140 @@ typedef struct {
     graphene_point_t last;
 } tepui_frame_observer;
 
+/// The height a widget is given to choose from, or -1 if that is unlimited, as in a ScrollView. GTK only tells the one a
+/// widget got, so this goes up to where the height is known and takes away what is beside the widget.
+static inline double tepui_offered_height(GtkWidget *w) {
+    GtkWidget *parent = gtk_widget_get_parent(w);
+    if (!parent || GTK_IS_NATIVE(w)) return gtk_widget_get_height(w);
+    if (GTK_IS_VIEWPORT(parent) || GTK_IS_SCROLLED_WINDOW(parent)) {
+        GtkWidget *scroller = gtk_widget_get_ancestor(parent, GTK_TYPE_SCROLLED_WINDOW);
+        GtkPolicyType down = GTK_POLICY_NEVER;
+        if (scroller) gtk_scrolled_window_get_policy(GTK_SCROLLED_WINDOW(scroller), NULL, &down);
+        if (down != GTK_POLICY_NEVER) return -1;
+    }
+    // A frame of a set height offers that.
+    gboolean is_set = g_object_get_data(G_OBJECT(parent), "tepui-exact-height") != NULL;
+    double room = is_set ? gtk_widget_get_height(parent) : tepui_offered_height(parent);
+    if (room < 0) return -1;
+    if (!is_set) {
+        GtkBorder padding = { 0, 0, 0, 0 };
+        G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+        gtk_style_context_get_padding(gtk_widget_get_style_context(parent), &padding);
+        G_GNUC_END_IGNORE_DEPRECATIONS
+        room -= padding.top + padding.bottom;
+    }
+    double own = gtk_widget_get_margin_top(w) + gtk_widget_get_margin_bottom(w);
+    // (A box with a layout of ours can't tell its orientation, nor its spacing.)
+    gboolean has_own = tepui_stack_has_own_layout(parent), is_column = has_own && tepui_stack_axis(parent) == GTK_ORIENTATION_VERTICAL;
+    if (!has_own && GTK_IS_BOX(parent) && GTK_IS_BOX_LAYOUT(gtk_widget_get_layout_manager(parent))) {
+        is_column = gtk_orientable_get_orientation(GTK_ORIENTABLE(parent)) == GTK_ORIENTATION_VERTICAL;
+    }
+    if (is_column) {
+        int filling = 0, count = 0;
+        for (GtkWidget *other = gtk_widget_get_first_child(parent); other; other = gtk_widget_get_next_sibling(other)) {
+            if (!gtk_widget_should_layout(other)) continue;
+            count++;
+            if (other == w) continue;
+            int least = 0;
+            if (gtk_widget_compute_expand(other, GTK_ORIENTATION_VERTICAL)) {
+                gtk_widget_measure(other, GTK_ORIENTATION_VERTICAL, -1, &least, NULL, NULL, NULL);
+                room -= least;
+                // Views that fill the height share it. A Spacer gets what they leave.
+                if (!g_object_get_data(G_OBJECT(other), "tepui-spacer")) filling++;
+            } else {
+                room -= gtk_widget_get_height(other) + gtk_widget_get_margin_top(other) + gtk_widget_get_margin_bottom(other);
+            }
+        }
+        room -= MAX(count - 1, 0) * (has_own ? tepui_stack_spacing(parent) : gtk_box_get_spacing(GTK_BOX(parent)));
+        return MAX((room - own) / (filling + 1), 0);
+    }
+    if (GTK_IS_BOX(parent) || GTK_IS_OVERLAY(parent) || ADW_IS_BIN(parent)) return MAX(room - own, 0);
+    return MAX(gtk_widget_get_height(w) + room - gtk_widget_get_height(parent), 0);
+}
+
+typedef void (*tepui_answer_fn)(void *ctx, double asked_width, double asked_height, double width, double height);
+
+/// What the layout around a slot asked about the view in it: four numbers for each question, the asked width (-1 for
+/// none) and height and the last answer.
+typedef struct {
+    tepui_answer_fn fn;
+    void *ctx;
+    int count;
+    double sizes[];
+} TepuiQuestions;
+
+/// By itself, a ScrollView is as high as what is in it, if a slot holds only that.
+static inline void tepui_slot_measure_scrolled(GtkWidget *w) {
+    for (; w && !GTK_IS_SCROLLED_WINDOW(w); w = gtk_widget_get_first_child(w)) {
+        GtkWidget *first = gtk_widget_get_first_child(w);
+        if (!first || gtk_widget_get_next_sibling(first)) return;
+    }
+    if (w && !gtk_scrolled_window_get_propagate_natural_height(GTK_SCROLLED_WINDOW(w))) {
+        g_object_set_data(G_OBJECT(w), "tepui-tells-height", GINT_TO_POINTER(1));
+        gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(w), TRUE);
+    }
+}
+
+/// How large the view in a slot is at a width, or its own one for -1, and with a height it is offered, or its own one for -1.
+static inline void tepui_slot_size(GtkWidget *slot, double offered_width, double offered_height, double *width, double *height) {
+    GtkWidget *box = adw_bin_get_child(ADW_BIN(slot));
+    int least_width = 0, own_width = 0, least = 0, own = 0;
+    tepui_slot_measure_scrolled(box);
+    gtk_widget_measure(box, GTK_ORIENTATION_HORIZONTAL, -1, &least_width, &own_width, NULL, NULL);
+    double across = MAX(offered_width < 0 ? own_width : offered_width, least_width);
+    gtk_widget_measure(box, GTK_ORIENTATION_VERTICAL, (int)across, &least, &own, NULL, NULL);
+    *width = offered_width >= 0 && gtk_widget_compute_expand(box, GTK_ORIENTATION_HORIZONTAL) ? across : MIN(own_width, across);
+    // Lines of text and controls aren't cut: they reach past the height.
+    *height = offered_height < 0 ? own
+        : gtk_widget_compute_expand(box, GTK_ORIENTATION_VERTICAL) ? MAX(offered_height, least) : CLAMP(offered_height, least, own);
+}
+
+static inline void tepui_slot_set_questions(GtkWidget *slot, const double *asked, int count, tepui_answer_fn fn, void *ctx) {
+    TepuiQuestions *questions = NULL;
+    if (count > 0) {
+        questions = (TepuiQuestions *)g_malloc0(sizeof(TepuiQuestions) + sizeof(double) * 4 * (gsize)count);
+        questions->fn = fn; questions->ctx = ctx; questions->count = count;
+        for (int i = 0; i < count; i++) {
+            double *q = &questions->sizes[4 * i];
+            q[0] = asked[2 * i]; q[1] = asked[2 * i + 1]; q[2] = q[3] = -1;
+        }
+    }
+    g_object_set_data_full(G_OBJECT(slot), "tepui-questions", questions, g_free);
+    if (questions) gtk_widget_queue_draw(slot);
+}
+
+static inline void tepui_slot_answer(GtkWidget *slot) {
+    TepuiQuestions *questions = (TepuiQuestions *)g_object_get_data(G_OBJECT(slot), "tepui-questions");
+    if (!questions) return;
+    // Other questions may be asked because of an answer.
+    int count = questions->count;
+    double *news = g_new(double, 4 * (gsize)count);
+    int found = 0;
+    for (int i = 0; i < count; i++) {
+        double *q = &questions->sizes[4 * i], width = 0, height = 0;
+        tepui_slot_size(slot, q[0], q[1], &width, &height);
+        if (ABS(q[2] - width) < 0.5 && ABS(q[3] - height) < 0.5) continue;
+        q[2] = width; q[3] = height;
+        memcpy(&news[4 * found++], q, 4 * sizeof(double));
+    }
+    tepui_answer_fn fn = questions->fn;
+    void *ctx = questions->ctx;
+    for (int i = 0; i < found; i++) fn(ctx, news[4 * i], news[4 * i + 1], news[4 * i + 2], news[4 * i + 3]);
+    g_free(news);
+}
+
+/// What an observer tells of a widget besides its width: 1 for the height its view would have by itself, for a slot,
+/// which may have got another one, 2 for the height it is offered, 0 for its own.
+static inline void tepui_widget_set_told_height(GtkWidget *w, int kind) {
+    g_object_set_data(G_OBJECT(w), "tepui-told-height", GINT_TO_POINTER(kind));
+}
+
+static inline void tepui_widget_set_exact_height(GtkWidget *w, gboolean is_exact) {
+    if ((g_object_get_data(G_OBJECT(w), "tepui-exact-height") != NULL) != is_exact) {
+        g_object_set_data(G_OBJECT(w), "tepui-exact-height", GINT_TO_POINTER(is_exact));
+    }
+}
+
 static inline void tepui_on_frame_drawn(GdkFrameClock *clock, gpointer user_data) {
     (void)clock;
     tepui_frame_observer *o = (tepui_frame_observer *)user_data;
@@ -10051,11 +10186,25 @@ static inline void tepui_on_frame_drawn(GdkFrameClock *clock, gpointer user_data
     } else {
         now = GRAPHENE_POINT_INIT(gtk_widget_get_width(w), gtk_widget_get_height(w));
         if (now.x <= 0 && now.y <= 0) return;
+        int told = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "tepui-told-height"));
+        double width = 0, height = 0;
+        if (told == 1) {
+            tepui_slot_size(w, now.x, -1, &width, &height);
+            now.y = (float)height;
+        } else if (told == 2) {
+            now.y = (float)MAX(tepui_offered_height(w), 0);
+        }
     }
-    if (o->reported && graphene_point_near(&now, &o->last, 0.25f)) return;
-    o->reported = TRUE;
-    o->last = now;
-    o->fn(o->ctx, now.x, now.y); // may remove the observer
+    gboolean answers = !o->is_position && g_object_get_data(G_OBJECT(w), "tepui-questions");
+    if (answers) g_object_ref(w);
+    if (!o->reported || !graphene_point_near(&now, &o->last, 0.25f)) {
+        o->reported = TRUE;
+        o->last = now;
+        o->fn(o->ctx, now.x, now.y); // may remove the observer, as may an answer
+    }
+    if (!answers) return;
+    tepui_slot_answer(w);
+    g_object_unref(w);
 }
 
 static inline void tepui_on_observed_unmap(GtkWidget *w, gpointer user_data) {

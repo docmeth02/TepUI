@@ -3,7 +3,7 @@ import Foundation
 import Testing
 
 /// A row at the bottom, and a view that has the height that leaves.
-private struct FillOverRow: Layout {
+struct FillOverRow: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
         let row = subviews[1].sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)).height
         return CGSize(width: proposal.width ?? 100, height: proposal.height ?? row + 40)
@@ -33,11 +33,12 @@ private struct Column: Layout {
     }
 }
 
-/// As high as its view, but no higher than it is offered.
-private struct AtMost: Layout {
+/// As high as its view, but no higher than a share of what it is offered.
+struct AtMost: Layout {
+    var share = 1.0
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
         let ideal = subviews[0].sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)).height
-        return CGSize(width: proposal.width ?? 100, height: min(ideal, proposal.height ?? ideal))
+        return CGSize(width: proposal.width ?? 100, height: min(ideal, proposal.height.map { $0 * share } ?? ideal))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
@@ -47,7 +48,7 @@ private struct AtMost: Layout {
 
 /// A view with a square in it, as large as the row under it leaves room for. What is around the square it learns from the view's
 /// height when it is offered none.
-private struct SquareOverRow: Layout {
+struct SquareOverRow: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
         proposal.replacingUnspecifiedDimensions()
     }

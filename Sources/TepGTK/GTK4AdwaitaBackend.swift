@@ -1215,6 +1215,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var dropHandlers: [WidgetHandle: @MainActor ([String]) -> Bool] = [:]
     private var hoverHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
     private var geometryHandlers: [WidgetHandle: @MainActor (CGSize) -> Void] = [:]
+    private var answerHandlers: [WidgetHandle: @MainActor (AskedSize, CGSize) -> Void] = [:]
+    private var appliedQuestions: [WidgetHandle: [AskedSize]] = [:]
     private var positionHandlers: [WidgetHandle: @MainActor (CGPoint) -> Void] = [:]
     private var rowsNeededHandlers: [WidgetHandle: @MainActor (Range<Int>) -> Void] = [:]
 
@@ -1499,6 +1501,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
         dropHandlers.removeValue(forKey: handle)
         hoverHandlers.removeValue(forKey: handle)
         geometryHandlers.removeValue(forKey: handle)
+        answerHandlers.removeValue(forKey: handle)
+        appliedQuestions.removeValue(forKey: handle)
         positionHandlers.removeValue(forKey: handle)
         rowsNeededHandlers.removeValue(forKey: handle)
         tableFocusedRow.removeValue(forKey: handle)
@@ -3538,6 +3542,30 @@ public final class GTK4AdwaitaBackend: TepBackend {
     public func dispatchHoverChange(_ isHovering: Bool, on handle: WidgetHandle) {
         hoverHandlers[handle]?(isHovering)
     }
+
+    public var offersHeightsToLayouts: Bool { reportsLaidOutSizes }
+
+    public func setSizeAnswered(_ handler: (@MainActor (AskedSize, CGSize) -> Void)?, for handle: WidgetHandle) {
+        answerHandlers[handle] = handler
+    }
+
+    #if os(Linux) && canImport(CGTK4Adwaita)
+    /// The slot of a view in a custom `Layout` has the height that the layout gave it, and answers its questions.
+    private func syncLayoutSlot(_ props: WidgetProperties, handle: WidgetHandle, ptr: UnsafeMutablePointer<GtkWidget>) {
+        tepui_widget_set_told_height(ptr, 1)
+        guard props.askedSizes != appliedQuestions[handle], let ctx = callbackContexts[handle] else { return }
+        appliedQuestions[handle] = props.askedSizes
+        let asked: [Double] = (props.askedSizes ?? []).flatMap { [$0.width ?? -1, $0.height] }
+        tepui_slot_set_questions(ptr, asked, Int32(asked.count / 2), { raw, askedWidth, askedHeight, width, height in
+            guard let raw else { return }
+            let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+            MainActor.assumeIsolated {
+                let question = AskedSize(width: askedWidth < 0 ? nil : askedWidth, height: askedHeight)
+                box.backend?.answerHandlers[box.handle]?(question, CGSize(width: width, height: height))
+            }
+        }, Unmanaged.passUnretained(ctx).toOpaque())
+    }
+    #endif
 
     /// Without a display, nothing is laid out.
     public var reportsLaidOutSizes: Bool {
@@ -8151,8 +8179,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
             )
         }
         if let frame = props.frame {
+            // A layout that asks for the height it is offered has the one it answered, and gives way down to its least one.
+            let heights = props.layoutHeights
+            let answer = heights.map { $0.offered == nil ? ($0.ideal.isFinite ? $0.ideal : $0.least) : $0.answer }
             var finiteW = (frame.width ?? frame.minWidth).flatMap { $0.isFinite ? Int32($0.rounded()) : nil } ?? -1
-            var finiteH = (frame.height ?? frame.minHeight).flatMap { $0.isFinite ? Int32($0.rounded()) : nil } ?? -1
+            var finiteH = (props.placedHeight ?? heights?.least ?? frame.height ?? frame.minHeight).flatMap { $0.isFinite ? Int32($0.rounded()) : nil } ?? -1
             if let ratio = props.aspectRatio, ratio > 0 {
                 if finiteW > 0 && finiteH <= 0 {
                     finiteH = max(1, Int32((Double(finiteW) / ratio).rounded()))
@@ -8171,8 +8202,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 if width > 0 { gtk_widget_set_hexpand(ptr, 0) }
                 if height > 0 { gtk_widget_set_vexpand(ptr, 0) }
             }
-            let maxWidth = limit(of: handle, .horizontal), maxHeight = limit(of: handle, .vertical)
+            let maxWidth = limit(of: handle, .horizontal)
+            let maxHeight = (props.placedHeight ?? answer).map { Int32(max(1, min($0.rounded(), 100_000))) } ?? limit(of: handle, .vertical)
             tepui_widget_set_limits(ptr, maxWidth, maxHeight)
+            tepui_widget_set_exact_height(ptr, frame.height?.isFinite == true ? 1 : 0)
+            if props.measuresIdealHeight == true { syncLayoutSlot(props, handle: handle, ptr: ptr) }
+            if descriptor.kind == .zStack, props.gestureKind == "geometry" { tepui_widget_set_told_height(ptr, heights == nil ? 0 : 2) }
             let expandH = frame.maxWidth == .infinity && props.fixedSizeHorizontal != true
             let expandV = frame.maxHeight == .infinity && props.fixedSizeVertical != true
             let isGeometryClamp = descriptor.kind == .group && props.gestureKind == "geometry"
