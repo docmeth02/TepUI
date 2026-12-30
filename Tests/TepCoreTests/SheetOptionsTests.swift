@@ -79,6 +79,20 @@ struct LineRoomTests {
         #expect(WinUIWidgetPayload(descriptor: text.descriptor).sheetHeight == height)
     }
 
+    @Test("On Windows a sheet is told its size, and what of it is the content's")
+    func sizes() throws {
+        func size(_ view: some TepCore.View) throws -> String? {
+            let backend = MockBackend(), reconciler = Reconciler(backend: backend)
+            reconciler.mount(view)
+            return WinUIWidgetPayload(descriptor: try #require(backend.findFirst(kind: .text)).descriptor).sheetSize
+        }
+        let text = TepCore.Text(verbatim: "a")
+        #expect(try size(text.presentationSizing(.page)) == "840.0,760.0")
+        #expect(try size(text.presentationSizing(.form.fitted(horizontal: false, vertical: true))) == "520.0,")
+        #expect(try size(text.presentationSizing(.fitted)) == ",")
+        #expect(try size(text) == nil)
+    }
+
     @Test("Return submits in a field with several lines only if there is an action")
     func returnInFields() {
         let backend = MockBackend()

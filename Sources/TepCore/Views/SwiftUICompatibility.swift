@@ -3039,12 +3039,17 @@ public extension View {
         _RareOptions(content: self, hidesHandle: visibility == .hidden)
     }
 
-    /// Of sheets on Linux. On Android a sheet is as wide as the screen, or as Material allows.
+    /// Of sheets on Linux and Windows. On Android a sheet is as wide as the screen, or as Material allows.
     nonisolated func presentationSizing(_ sizing: some PresentationSizing) -> ModifierView<Self> {
-        #if !os(Linux)
+        #if !os(Linux) && !os(Windows)
         _hasNoEffectYet()
         #endif
-        let size = sizing.resolved
+        #if os(Windows)
+        // A sheet there fits its content, within limits, unless it is told a size.
+        let size = sizing is AutomaticPresentationSizing ? nil : sizing.resolved
+        #else
+        let size: PresentationSize? = sizing.resolved
+        #endif
         return ModifierView(content: self) { $0.presentationSizing = size }
     }
 

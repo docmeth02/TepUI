@@ -268,21 +268,27 @@ public sealed partial class TepWinUIRenderer
         // .presentationDetents([.height(240)]), which is the height of the whole sheet.
         var whole = roots.Select(r => FirstInPresentation(r, n => n.SheetHeight?.ToString(System.Globalization.CultureInfo.InvariantCulture), 0))
             .FirstOrDefault(s => s is not null) is { } asked ? double.Parse(asked, System.Globalization.CultureInfo.InvariantCulture) : (double?)null;
+        // .presentationSizing: also of the whole sheet. What it leaves open is as large as the content.
+        var sizing = roots.Select(r => FirstInPresentation(r, n => n.SheetSize, 0)).FirstOrDefault(s => s is not null)?.Split(',')
+            .Select(s => double.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, out var points) ? points : (double?)null).ToArray();
+        var wholeWidth = sizing?[0];
+        whole ??= sizing?[1];
 
-        sheet.Body.MaxWidth = width is null ? Math.Min(maxWidth, Math.Max(SheetNaturalMaxWidth, minWidth ?? 0)) : maxWidth;
-        sheet.Body.MinWidth = width is null ? Math.Min(maxWidth, SheetNaturalMinWidth) : 0;
+        var isNatural = sizing is null && width is null;
+        sheet.Body.MaxWidth = isNatural ? Math.Min(maxWidth, Math.Max(SheetNaturalMaxWidth, minWidth ?? 0)) : maxWidth;
+        sheet.Body.MinWidth = isNatural ? Math.Min(maxWidth, SheetNaturalMinWidth) : 0;
         sheet.Body.MaxHeight = maxHeight;
         // Not a list's height: it would make every row, however many.
         sheet.Content.FitsContent = height is null && whole is null && !roots.Any(r => HoldsList(r, 0));
         // A scroller already at the height it was given doesn't say that its content grew.
         if (sheet.Content.FitsContent) sheet.Content.InvalidateMeasure();
-        sheet.Body.Width = width is double w ? Math.Min(w, maxWidth) : double.NaN;
+        sheet.Body.Width = (wholeWidth ?? width) is double w ? Math.Min(w, maxWidth) : double.NaN;
         // The height asked for is the content's: its footer comes on top.
         var footer = FooterHeight(sheet, maxWidth);
         sheet.Body.Height = (whole ?? height + footer) is double h ? Math.Clamp(h, 0, maxHeight) : double.NaN;
-        // In a height that isn't its own, it is in the middle unless it takes all of it.
-        if (whole is not null && roots.Count == 1) CenterInWindow(roots[0]);
-        if (roots.Count == 1) LimitSheetMinimum(roots[0], maxWidth, Math.Min(whole ?? maxHeight, maxHeight) - footer);
+        // In a size that isn't its own, it is in the middle unless it takes all of it.
+        if ((whole ?? wholeWidth) is not null && roots.Count == 1) CenterInWindow(roots[0]);
+        if (roots.Count == 1) LimitSheetMinimum(roots[0], Math.Min(wholeWidth ?? maxWidth, maxWidth), Math.Min(whole ?? maxHeight, maxHeight) - footer);
     }
 
     /// <summary>

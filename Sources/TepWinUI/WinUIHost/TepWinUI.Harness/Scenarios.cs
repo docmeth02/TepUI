@@ -1318,6 +1318,30 @@ public static class Scenarios
         ctx.Expect(half is > 60 and < 200, $"present.sheet.height: with parts of a screen only, a sheet fits its content ({half})");
         await ctx.InvokePopupButtonAsync("Close half");
         await Task.Delay(400);
+
+        // .presentationSizing. The dialog's border adds up to 4 points.
+        async Task<(double Width, double Height)> SizeAsync()
+        {
+            var height = await HeightAsync("In the sized sheet");
+            return (VisualTreeDump.Walk(ctx.OpenDialog()!).OfType<FrameworkElement>().First(e => e.Name == "BackgroundElement").ActualWidth, height);
+        }
+        var window = ctx.Root.XamlRoot.Size;
+        await ctx.InvokeButtonAsync("Show sized");
+        var form = await SizeAsync();
+        ctx.Expect(Math.Abs(form.Width - 520) < 5 && Math.Abs(form.Height - Math.Min(560, window.Height - 64)) < 5, $"present.sheet.sizing: a sheet sized as a form should be 520 by 560 ({form})");
+        await ctx.CaptureAsync("form");
+        await ctx.InvokePopupButtonAsync("As a page");
+        var page = await SizeAsync();
+        ctx.Expect(Math.Abs(page.Width - Math.Min(840, window.Width - 64)) < 5 && page.Height is > 100 and < 350, $"present.sheet.sizing: one as wide as a page should be 840 wide, and fit its content's height ({page})");
+        await ctx.InvokePopupButtonAsync("As its content");
+        var fitted = await SizeAsync();
+        ctx.Expect(fitted.Width is > 60 and < 400 && Math.Abs(fitted.Height - page.Height) < 2, $"present.sheet.sizing: a fitted sheet should be as large as its content ({fitted})");
+        await ctx.CaptureAsync("fitted");
+        await ctx.InvokePopupButtonAsync("As usual");
+        var usual = await SizeAsync();
+        ctx.Expect(usual.Width is > 435 and < 645, $"present.sheet.sizing: and without a size as usual ({usual})");
+        await ctx.InvokePopupButtonAsync("Close sized");
+        await Task.Delay(400);
     }
 
     /// <summary>AssetCatalogDemoView: the pictures of Harness.xcassets for each appearance, in points, and a color.</summary>
