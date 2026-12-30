@@ -1039,3 +1039,71 @@ public func tepui_demo_create_winui_pagelooks_session() -> UInt64 {
         TepWinUISessionRegistry.shared.createSession { PageLooksDemoView() }
     } ?? 0
 }
+
+/// What a page says about its bar's text and the tabs above it, radio buttons in a row, and a month in place.
+struct BarLooksDemoView: View {
+    private enum Look: String, CaseIterable { case light, own, bare, plain }
+    @State private var look = Look.light
+    @State private var tab = 0
+    @State private var size = 0
+    @State private var isInRow = true
+    @State private var date = demoDate(14, 9, 30)
+
+    private var day: String {
+        let c = Calendar.current.dateComponents([.month, .day, .hour, .minute], from: date)
+        return "\(c.month!)/\(c.day!) \(c.hour!):\(c.minute!)"
+    }
+
+    @ViewBuilder private func bar(_ page: some View) -> some View {
+        let blue = Color(red: 0.2, green: 0.3, blue: 0.8), green = Color(red: 0, green: 1, blue: 0)
+        switch look {
+        case .light: page.toolbarBackground(blue, for: .navigationBar).toolbarColorScheme(.dark, for: .navigationBar)
+        case .own: page.toolbarBackground(blue, for: .navigationBar).toolbarForegroundStyle(green, for: .navigationBar)
+        case .bare: page.toolbarColorScheme(.dark, for: .navigationBar).toolbarColorScheme(.light, for: .navigationBar)
+        case .plain: page
+        }
+    }
+
+    @ViewBuilder private var sizes: some View {
+        let picker = Picker("Size", selection: $size) { Text("Small").tag(0); Text("Medium").tag(1); Text("Large").tag(2) }.pickerStyle(.inline)
+        if isInRow { picker.horizontalRadioGroupLayout() } else { picker }
+    }
+
+    var body: some View {
+        TabView(selection: $tab) {
+            NavigationStack {
+                bar(VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        ForEach(Look.allCases, id: \.self) { one in Button("Look \(one.rawValue)") { look = one } }
+                        NavigationLink("Without tabs") {
+                            bar(Text("No tabs above").navigationTitle("Alone").toolbar(.hidden, for: .tabBar))
+                        }
+                    }
+                    HStack(alignment: .top, spacing: 24) {
+                        VStack(alignment: .leading) {
+                            sizes
+                            Button("Turn") { isInRow.toggle() }
+                            Text(verbatim: "Size \(size), on \(day)")
+                            Button("Next month") { date = Calendar.current.date(byAdding: .month, value: 1, to: date)! }
+                        }
+                        DatePicker("Meeting", selection: $date).datePickerStyle(.graphical)
+                    }
+                    Spacer()
+                }
+                .padding(16)
+                .navigationTitle("Bar")
+                .navigationSubtitle("Below"))
+            }
+            .tabItem { Text("First") }.tag(0)
+            Text("The second tab").tabItem { Text("Second") }.tag(1)
+        }
+        .tabViewStyle(.tabBarOnly)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_barlooks_session")
+public func tepui_demo_create_winui_barlooks_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { BarLooksDemoView() }
+    } ?? 0
+}

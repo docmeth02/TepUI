@@ -10,6 +10,7 @@ public sealed partial class TepWinUIRenderer
     private sealed record NavigationHeader(Grid Row, Button Back, TepTitleRow Title)
     {
         public string? Bar { get; set; }
+        public string? Text { get; set; }
     }
 
     // ---- NavigationSplitView columns -------------------------------------------------------
@@ -571,6 +572,7 @@ public sealed partial class TepWinUIRenderer
         }
 
         SyncColumnBacks();
+        SyncTabBars();
         var liveSplits = new HashSet<NavigationView>();
         foreach (var node in _store.Nodes.Values)
         {
@@ -589,6 +591,7 @@ public sealed partial class TepWinUIRenderer
                         header.Bar = stackParts.Bar;
                         SetHeaderRoom(header, 0);
                     }
+                    SetHeaderText(header, stackParts);
                     var goesBack = (node.CanGoBack || _columnBacks.ContainsKey(node.Handle)) && !stackParts.HidesBack;
                     header.Back.Visibility = goesBack ? Visibility.Visible : Visibility.Collapsed;
                     header.Row.Visibility = title is not null || goesBack ? Visibility.Visible : Visibility.Collapsed;

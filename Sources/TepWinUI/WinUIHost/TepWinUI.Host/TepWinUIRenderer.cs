@@ -115,6 +115,7 @@ public sealed partial class TepWinUIRenderer
         if (_elements.TryGetValue(handle, out var destroyed) && destroyed is NavigationView nav)
         {
             _adaptiveTabViews.Remove(nav);
+            _hiddenTabBars.Remove(nav);
             _tabPanes.Remove(nav);
             _splitSidebars.Remove(nav);
             _nativeSidebars.Remove(nav);
@@ -433,6 +434,7 @@ public sealed partial class TepWinUIRenderer
         nav.IsPaneToggleButtonVisible = mode == NavigationViewPaneDisplayMode.Left;
         if (nav.PaneDisplayMode == mode) return;
         nav.PaneDisplayMode = mode;
+        ShowTabBar(nav);
         if (node is not null) SyncTabPane(nav, node);
     }
 
@@ -2316,6 +2318,7 @@ public sealed partial class TepWinUIRenderer
                     {
                         _adaptiveTabViews.Remove(navView);
                         navView.PaneDisplayMode = NavigationViewPaneDisplayMode.Top;
+                        ShowTabBar(navView);
                         navView.IsPaneToggleButtonVisible = false;
                     }
                     else
@@ -2367,7 +2370,8 @@ public sealed partial class TepWinUIRenderer
                 {
                     var parts = node.Options ?? [];
                     picker.Configure(VisibleLabel(node), node.AutomationName ?? node.Title, node.DoubleValue, node.LeastDate, node.LatestDate,
-                        hasDay: !parts.Contains("hourAndMinute") || parts.Contains("date"), hasTime: parts.Contains("hourAndMinute"));
+                        hasDay: !parts.Contains("hourAndMinute") || parts.Contains("date"), hasTime: parts.Contains("hourAndMinute"),
+                        showsCalendar: node.ShowsCalendar);
                     break;
                 }
 

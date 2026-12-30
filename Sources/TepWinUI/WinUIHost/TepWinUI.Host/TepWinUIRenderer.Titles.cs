@@ -10,7 +10,7 @@ namespace TepWinUI.Host;
 /// </summary>
 public sealed partial class TepWinUIRenderer
 {
-    private sealed record TitleParts(ulong? Menu, bool IsCentered, string? Subtitle = null, string? Bar = null, bool HidesBack = false);
+    private sealed record TitleParts(ulong? Menu, bool IsCentered, string? Subtitle = null, string? Bar = null, bool HidesBack = false, string? BarScheme = null, string? BarText = null);
 
     private static readonly TitleParts PlainTitle = new(null, false);
 
@@ -30,7 +30,7 @@ public sealed partial class TepWinUIRenderer
         _titleParts.Clear();
         var menus = new Dictionary<ulong, ulong>();
         if (_store.Nodes.Values.Any(n => n.TitleAlignment is not null || n.ToolbarPlacement == "titleMenu" ||
-            n.NavigationSubtitle is not null || n.BarBackgroundHex is not null || n.HidesBackButton is not null))
+            n.NavigationSubtitle is not null || n.BarBackgroundHex is not null || n.BarForegroundHex is not null || n.HidesBackButton is not null))
         {
             foreach (var node in _store.Nodes.Values)
             {
@@ -57,7 +57,9 @@ public sealed partial class TepWinUIRenderer
                 _titleParts[node.Handle] = new TitleParts(menu?.Menu, alignment == "center",
                     FirstInPage(root, n => string.IsNullOrEmpty(n.NavigationSubtitle) ? null : n.NavigationSubtitle),
                     FirstInPage(root, n => n.BarBackgroundHex),
-                    FirstInPage(root, n => n.HidesBackButton?.ToString()) == bool.TrueString);
+                    FirstInPage(root, n => n.HidesBackButton?.ToString()) == bool.TrueString,
+                    FirstInPage(root, n => n.BarColorScheme),
+                    FirstInPage(root, n => n.BarForegroundHex));
             }
         }
 
@@ -119,6 +121,54 @@ public sealed partial class TepWinUIRenderer
         header.Row.Background = bar;
         header.Row.Margin = bar is null ? new Thickness(16, top, 16, 8) : new Thickness(0, 0, 0, 8);
         header.Row.Padding = bar is null ? new Thickness(0) : new Thickness(16, Math.Max(top, 8), 16, 8);
+    }
+
+    private static readonly string[] BackForegroundKeys = { "ButtonForeground", "ButtonForegroundPointerOver", "ButtonForegroundPressed" };
+
+    /// <summary>
+    /// <c>.toolbarColorScheme</c> is the theme of a title's row, but only of one with a color: on the window's own, light text
+    /// could be on a light bar. <c>.toolbarForegroundStyle</c> is a color for its texts and the way back.
+    /// </summary>
+    private static void SetHeaderText(NavigationHeader header, TitleParts parts)
+    {
+        var theme = parts is { Bar: not null, BarScheme: { } scheme } ? scheme == "dark" ? ElementTheme.Dark : ElementTheme.Light : ElementTheme.Default;
+        if (header.Row.RequestedTheme != theme) header.Row.RequestedTheme = theme;
+        if (header.Text == parts.BarText) return;
+        header.Text = parts.BarText;
+        header.Title.Color = BrushFrom(parts.BarText);
+        foreach (var key in BackForegroundKeys)
+        {
+            if (BrushFrom(parts.BarText) is { } color) header.Back.Resources[key] = color;
+            else header.Back.Resources.Remove(key);
+        }
+        SetOptional(header.Back, Control.ForegroundProperty, BrushFrom(parts.BarText));
+    }
+
+    // Tab views whose bar the shown page hides.
+    private readonly HashSet<NavigationView> _hiddenTabBars = new();
+
+    /// <summary><c>.toolbar(.hidden, for: .tabBar)</c> on the shown page hides the tabs above it. A sidebar of tabs stays.</summary>
+    private void SyncTabBars()
+    {
+        if (_hiddenTabBars.Count == 0 && !_store.Nodes.Values.Any(n => n.HidesTabBar)) return;
+        _hiddenTabBars.Clear();
+        foreach (var node in _store.Nodes.Values)
+        {
+            if (node.Kind != "tabView" || !TryGetContentElement(node.Handle, out var element) || element is not NavigationView nav) continue;
+            if (node.SafeChildren.Count > 0 && HidesTabBar(node.SafeChildren[0], 0)) _hiddenTabBars.Add(nav);
+            ShowTabBar(nav);
+        }
+    }
+
+    private void ShowTabBar(NavigationView nav) =>
+        nav.IsPaneVisible = nav.PaneDisplayMode != NavigationViewPaneDisplayMode.Top || !_hiddenTabBars.Contains(nav);
+
+    private bool HidesTabBar(ulong handle, int depth)
+    {
+        if (depth > 64 || !_store.Nodes.TryGetValue(handle, out var node) || node.Opacity <= 0) return false;
+        if (node.HidesTabBar) return true;
+        if (node.Kind is "tabView" or "menu") return false;
+        return (IsPresentationKind(node.Kind) ? node.SafeChildren.Take(1) : node.SafeChildren).Any(c => HidesTabBar(c, depth + 1));
     }
 
     /// <summary>The title of the page that the window shows changed; null if the page has none.</summary>

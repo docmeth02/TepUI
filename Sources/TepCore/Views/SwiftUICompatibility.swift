@@ -3457,12 +3457,9 @@ public extension View {
     nonisolated internal func _toolbarVisibility(_ visibility: Visibility, for bars: [ToolbarPlacement]) -> ModifierView<Self> {
         let isNavigationBar = bars.isEmpty || bars.contains(.automatic) || bars.contains(.navigationBar)
         let hidesWindowToolbar = visibility == .hidden && bars.contains(.windowToolbar)
-        var hidesTabBar = visibility == .hidden && bars.contains(.tabBar)
-        #if os(Windows)
-        hidesTabBar = false
-        #endif
+        let hidesTabBar = visibility == .hidden && bars.contains(.tabBar)
         if visibility == .hidden, !isNavigationBar, !hidesWindowToolbar, !hidesTabBar { _hasNoEffectYet("toolbarVisibility") }
-        return ModifierView(content: self) { [hidesTabBar] in
+        return ModifierView(content: self) {
             if hidesTabBar { $0.hidesTabBar = true }
             if hidesWindowToolbar { $0.hidesWindowToolbar = true }
             if isNavigationBar, visibility != .automatic { $0.navigationBarHidden = visibility == .hidden }
@@ -3798,10 +3795,7 @@ public extension View {
         _ colorScheme: ColorScheme?,
         for bars: ToolbarPlacement...
     ) -> ModifierView<Self> {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return ModifierView(content: self) { $0.barColorScheme = colorScheme.map { $0 == .dark ? "dark" : "light" } }
+        ModifierView(content: self) { $0.barColorScheme = colorScheme.map { $0 == .dark ? "dark" : "light" } }
     }
 
     nonisolated func disableAutocorrection(_ disable: Bool?) -> ModifierView<Self> {

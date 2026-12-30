@@ -255,6 +255,12 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let navigationSubtitle: String?
     public let hidesBackButton: Bool?
     public let barBackgroundHex: String?
+    /// "dark" or "light": what a bar with a color of its own is.
+    public let barColorScheme: String?
+    public let barForegroundHex: String?
+    public let hidesTabBar: Bool?
+    public let hasRadiosInRow: Bool?
+    public let showsCalendar: Bool?
     /// Only a text editor has a background of its own; lists and forms show what is behind them.
     public let hidesScrollBackground: Bool?
     public let sheetBackgroundHex: String?
@@ -690,6 +696,11 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.navigationSubtitle = p.navigationSubtitle
         self.hidesBackButton = p.hidesBackButton
         self.hidesScrollBackground = p.hidesScrollBackground == true ? true : nil
+        self.barColorScheme = p.barColorScheme
+        self.barForegroundHex = p.barForeground.map { WinUI3StyleRenderer.fluentColorSpec($0) }
+        self.hidesTabBar = p.hidesTabBar
+        self.hasRadiosInRow = p.hasRadiosInRow
+        self.showsCalendar = p.showsCalendar
         self.barBackgroundHex = p.barBackground.map { WinUI3StyleRenderer.fluentColorSpec($0) }
         self.sheetBackgroundHex = p.sheetBackground.map { WinUI3StyleRenderer.fluentColorSpec($0) }
         self.sheetCornerRadius = p.sheetCornerRadius

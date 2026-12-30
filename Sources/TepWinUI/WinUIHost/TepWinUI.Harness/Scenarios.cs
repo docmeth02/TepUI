@@ -315,6 +315,8 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_gridcells_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_pagelooks_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_barlooks_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_pointer_styles_session();
@@ -448,6 +450,7 @@ public static class Scenarios
         ["rowlooks"] = new Scenario("rowlooks", tepui_demo_create_winui_rowlooks_session, CheckRowLooksAsync),
         ["gridcells"] = new Scenario("gridcells", tepui_demo_create_winui_gridcells_session, CheckGridCellsAsync),
         ["pagelooks"] = new Scenario("pagelooks", tepui_demo_create_winui_pagelooks_session, CheckPageLooksAsync),
+        ["barlooks"] = new Scenario("barlooks", tepui_demo_create_winui_barlooks_session, CheckBarLooksAsync),
         ["keptwindows"] = new Scenario("keptwindows", tepui_demo_create_winui_kept_windows_session, CheckKeptWindowsAsync),
         ["narrowsplit"] = new Scenario("narrowsplit", tepui_demo_create_winui_narrow_split_session, CheckNarrowSplitAsync),
         ["nativecontrols"] = new Scenario("nativecontrols", tepui_demo_create_winui_native_controls_session, CheckNativeControlsAsync),
@@ -8732,6 +8735,87 @@ public static class Scenarios
         await Task.Delay(400);
         ctx.Expect(ctx.TextBlockWith("Second") is not null && Back() is null, "navigation.looks: the way back should be hidden");
         ctx.Expect(ctx.TextBlockWith("Three of nine") is null or { ActualHeight: 0 } or { Visibility: Visibility.Collapsed }, "navigation.looks: the next page has no subtitle");
+    }
+
+    /// <summary>BarLooksDemoView: styles.bar-text, styles.hidden-tab-bar, styles.radio-row, controls.date-picker.</summary>
+    private static async Task CheckBarLooksAsync(HarnessContext ctx)
+    {
+        await ctx.CaptureAsync("light");
+        Windows.UI.Color? Text(string title) => (ctx.TextBlockWith(title)?.Foreground as SolidColorBrush)?.Color;
+        static bool IsLight(Windows.UI.Color? c) => c is { R: > 200, G: > 200, B: > 200 };
+        var green = Windows.UI.Color.FromArgb(255, 0, 255, 0);
+        Button? Back() => ctx.All().OfType<Button>().FirstOrDefault(b => AutomationProperties.GetName(b) == "Back" && b.Visibility == Visibility.Visible && b.ActualWidth > 0);
+        Windows.UI.Color? Arrow() => Back() is { } back ? (VisualTreeDump.Walk(back).OfType<ContentPresenter>().FirstOrDefault()?.Foreground as SolidColorBrush)?.Color : null;
+        ctx.Expect(IsLight(Text("Bar")) && IsLight(Text("Below")), $"styles.bar-text: .dark should make title and subtitle light ({Text("Bar")}, {Text("Below")})");
+
+        // styles.hidden-tab-bar
+        var tabs = ctx.Find<NavigationView>(_ => true)!;
+        double Top(string text) => ctx.TextBlockWith(text) is { } view ? ctx.BoundsOf(view).Y : -1;
+        var titleTop = Top("Bar");
+        ctx.Expect(tabs.IsPaneVisible && titleTop > 40, $"styles.hidden-tab-bar: the tabs should be above the page (title at {titleTop})");
+        await ctx.InvokeButtonAsync("Without tabs");
+        await Task.Delay(500);
+        await ctx.CaptureAsync("without-tabs");
+        ctx.Expect(!tabs.IsPaneVisible && Top("Alone") is >= 0 and < 40, $"styles.hidden-tab-bar: a page that hides them should have their room (title at {Top("Alone")})");
+        ctx.Expect(IsLight(Text("Alone")) && IsLight(Arrow()), $"styles.bar-text: and a light way back ({Arrow()})");
+        await ctx.InvokeButtonAsync("Back");
+        await Task.Delay(500);
+        ctx.Expect(tabs.IsPaneVisible && Math.Abs(Top("Bar") - titleTop) < 1.5, $"styles.hidden-tab-bar: the page before should have them again (title at {Top("Bar")}, was {titleTop})");
+
+        // styles.bar-text
+        await ctx.InvokeButtonAsync("Look own");
+        await Task.Delay(300);
+        ctx.Expect(Text("Bar") == green && Text("Below") == green, $"styles.bar-text: title and subtitle should be green ({Text("Bar")}, {Text("Below")})");
+        await ctx.InvokeButtonAsync("Without tabs");
+        await Task.Delay(500);
+        ctx.Expect(Arrow() == green, $"styles.bar-text: so should the way back ({Arrow()})");
+        if (Back() is { } arrow)
+        {
+            VisualStateManager.GoToState(arrow, "PointerOver", false);
+            ctx.Expect(Arrow() == green, $"styles.bar-text: also under the pointer ({Arrow()})");
+        }
+        await ctx.InvokeButtonAsync("Back");
+        await Task.Delay(500);
+        await ctx.InvokeButtonAsync("Look plain");
+        await Task.Delay(300);
+        var plain = Text("Bar");
+        ctx.Expect(plain != green && IsLight(plain) == (((FrameworkElement)ctx.Root).ActualTheme == ElementTheme.Dark), $"styles.bar-text: a page that says nothing should have the theme's color ({plain})");
+        await ctx.InvokeButtonAsync("Look bare");
+        await Task.Delay(300);
+        ctx.Expect(Text("Bar") == plain, $"styles.bar-text: without a color of the bar's own a scheme should change nothing ({Text("Bar")})");
+
+        // styles.radio-row
+        var radios = ctx.Find<RadioButtons>(_ => true)!;
+        List<Windows.Foundation.Rect> Choices() => VisualTreeDump.Walk(radios).OfType<RadioButton>().Where(r => r.ActualHeight > 0).Select(ctx.BoundsOf).ToList();
+        var row = Choices();
+        ctx.Expect(row.Count == 3 && row.All(r => Math.Abs(r.Y - row[0].Y) < 1) && row[1].X >= row[0].Right - 1 && row[2].X >= row[1].Right - 1, $"styles.radio-row: the choices should be side by side ({string.Join("; ", row)})");
+        await ctx.InvokeButtonAsync("Turn");
+        await Task.Delay(300);
+        radios = ctx.Find<RadioButtons>(r => r.ActualHeight > 0)!;
+        row = Choices();
+        ctx.Expect(row.Count == 3 && row.All(r => Math.Abs(r.X - row[0].X) < 1) && row[1].Y >= row[0].Bottom - 1, $"styles.radio-row: and else one below the other ({string.Join("; ", row)})");
+
+        // controls.date-picker: .graphical
+        var month = ctx.Find<CalendarView>(m => AutomationProperties.GetName(m) == "Meeting");
+        var time = ctx.Find<TimePicker>(t => t.Visibility == Visibility.Visible && t.ActualHeight > 0);
+        ctx.Expect(month is { ActualHeight: > 200 } && ctx.Find<CalendarDatePicker>(d => d.Visibility == Visibility.Visible) is null, "controls.date-picker: .graphical should show the month in place of the box");
+        ctx.Expect(month is not null && time is not null && ctx.BoundsOf(time).Y >= ctx.BoundsOf(month).Bottom - 1, "controls.date-picker: the time should be below it");
+        if (month is null) return;
+        DateTime? Chosen() => month.SelectedDates.Count == 1 ? month.SelectedDates[0].LocalDateTime.Date : null;
+        ctx.Expect(Chosen() == new DateTime(2026, 3, 14), $"controls.date-picker: the month should show the app's day ({Chosen()})");
+        Microsoft.UI.Xaml.Automation.Provider.ISelectionItemProvider? DayOf(int number) =>
+            VisualTreeDump.Walk(month).OfType<CalendarViewDayItem>().FirstOrDefault(d => d.Date.LocalDateTime.Date == new DateTime(2026, 3, number)) is { } item
+                ? FrameworkElementAutomationPeer.CreatePeerForElement(item).GetPattern(PatternInterface.SelectionItem) as Microsoft.UI.Xaml.Automation.Provider.ISelectionItemProvider : null;
+        ctx.Expect(DayOf(20) is not null, "controls.date-picker: no day 20");
+        DayOf(20)?.Select();
+        await ctx.ExpectSoonAsync("Size 0, on 3/20 9:30", "controls.date-picker: a day chosen in the month should keep the time");
+        DayOf(20)?.RemoveFromSelection(); // a second click
+        await Task.Delay(200);
+        ctx.Expect(Chosen() == new DateTime(2026, 3, 20), $"controls.date-picker: in the month too a date should always be chosen ({Chosen()})");
+        await ctx.InvokeButtonAsync("Next month");
+        await ctx.ExpectSoonAsync("Size 0, on 4/20 9:30", "controls.date-picker: the app should move the date");
+        ctx.Expect(Chosen() == new DateTime(2026, 4, 20), $"controls.date-picker: the month should follow the app ({Chosen()})");
+        await ctx.CaptureAsync("month");
     }
 
     /// <summary>GridCellsDemoView: grid.cells.</summary>

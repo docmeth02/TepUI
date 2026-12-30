@@ -60,6 +60,8 @@ public sealed partial class TepWinUIRenderer
         {
             radios.ItemsSource = options.ToList();
         }
+        // .horizontalRadioGroupLayout: fewer beside each other where there isn't the room.
+        radios.MaxColumns = node.HasRadiosInRow ? Math.Max(1, options.Count) : 1;
         radios.Tag = node.SelectedIndex;
         if (node.SelectedIndex >= 0 && node.SelectedIndex < options.Count) radios.SelectedIndex = node.SelectedIndex;
     }
