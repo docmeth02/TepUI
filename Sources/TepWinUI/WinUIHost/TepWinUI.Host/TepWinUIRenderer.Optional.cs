@@ -139,7 +139,7 @@ public sealed partial class TepWinUIRenderer
             _events.SendClick(handle);
             if (button is null) return;
             e.Handled = true;
-            PressButton(button);
+            if (button.IsEnabled) PressButton(button); // the action can have disabled it
         };
     }
 

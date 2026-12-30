@@ -133,6 +133,7 @@ extension EnvironmentValues {
     mutating func leaveBar() {
         if _barLabels == .iconsHere { _barLabels = .icons }
         if isGroupedFormRow { isGroupedFormRow = false }
+        if inheritedStyles.isInToolbar { inheritedStyles.isInToolbar = false }
     }
 
     /// The style of a label with this title and symbol. One without an icon here keeps its words.
