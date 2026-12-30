@@ -4398,6 +4398,33 @@ struct GTK4LiveBackendTests {
         try check("", skips: false, "stage 2")
     }
 
+    @Test("GTK4: what is narrower than a horizontal scroll view starts at its leading edge", arguments: 0..<4)
+    func narrowScrollContent(kind: Int) async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(ScrollView(.horizontal) {
+            switch kind {
+            case 0: HStack { Text("a"); Text("b") }
+            case 1: HStack { Text("a"); Text("b") }.padding(.horizontal, 12)
+            case 2: Text("a")
+            default: HStack { Text("a"); Text("b") }.frame(height: 40)
+            }
+        })
+        await backend.withLiveTestWindow(width: 500, height: 400) {
+            for _ in 0..<10 {
+                reconciler.flushIfNeeded()
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+            let first = backend.liveWidgets.first { $0.value.properties.text == "a" }?.key
+            let place = first.map { backend.livePlace(of: $0) }
+            // A label that fills the view has its text at the leading edge as well.
+            #expect(place.map { $0.minX < 40 } == true, "\(String(describing: place))")
+        }
+    }
+
     @Test("GTK4 vertical ScrollView top-aligns short full-width content")
     func verticalScrollViewTopAlignsShortChild() {
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
