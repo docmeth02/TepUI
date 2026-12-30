@@ -10124,7 +10124,11 @@ static inline void tepui_widget_get_fg_rgba(GtkWidget *w, double *r, double *g, 
 static inline PangoContext *tepui_canvas_text_context(void) {
     static GtkWidget *label = NULL;
     if (!label) label = g_object_ref_sink(gtk_label_new(""));
-    return gtk_widget_get_pango_context(label);
+    PangoContext *context = gtk_widget_get_pango_context(label);
+    // GTK makes a new one when the fonts change, and tells only the widgets in windows.
+    PangoFontMap *fonts = pango_cairo_font_map_get_default();
+    if (pango_context_get_font_map(context) != fonts) pango_context_set_font_map(context, fonts);
+    return context;
 }
 
 static inline double tepui_canvas_text_resolution(void) {
