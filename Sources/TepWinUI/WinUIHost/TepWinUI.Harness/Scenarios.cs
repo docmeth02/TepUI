@@ -8839,6 +8839,19 @@ public static class Scenarios
     /// <summary>ZoomPagesDemoView: nav.zoom.</summary>
     private static async Task CheckZoomPagesAsync(HarnessContext ctx)
     {
+        // Windows Server has animations off, and then a page is there at once. This lasts until the computer restarts at most.
+        const uint setClientAreaAnimation = 0x1043;
+        var wasOn = new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
+        if (!wasOn) ctx.Expect(SystemParametersInfoW(setClientAreaAnimation, 0, 1, 0), "nav.zoom: animations can't be turned on");
+        try { await CheckZoomPagesMovingAsync(ctx); }
+        finally { if (!wasOn) SystemParametersInfoW(setClientAreaAnimation, 0, 0, 0); }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SystemParametersInfoW(uint action, uint number, nint value, uint flags);
+
+    private static async Task CheckZoomPagesMovingAsync(HarnessContext ctx)
+    {
         FrameworkElement? Named(string id) => ctx.Find<FrameworkElement>(e => Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(e) == id);
         // The places a view goes through until it stays.
         async Task<List<Windows.Foundation.Rect>> WayOf(string id)
