@@ -588,7 +588,6 @@ public sealed partial class TepWinUIRenderer
     private bool ContentIsGreedy(TepWinUIWidgetNode node, bool horizontal, int depth)
     {
         if (node.Kind is "progress" or "gauge") return horizontal && IsBar(node); // or a spinner
-        if (node.Kind == "toggle" && node.LabelsHidden) return false; // the switch alone
         // With its panel, a view with an inspector takes all the room; without it, what the view takes.
         if (node.Kind == "inspector" && node.SafeChildren.Count > 0) return node.SafeChildren.Count > 1 || IsGreedy(node.SafeChildren[0], horizontal, depth + 1);
         if (node.Kind == "divider") return horizontal != _uprightDividers.Contains(node.Handle);
