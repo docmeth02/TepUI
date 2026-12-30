@@ -1191,6 +1191,45 @@ extension GTK4LiveBackendTests {
         }
     }
 
+    @Test("A text beside another view has all its lines in a scroll view and a list", arguments: [false, true])
+    @MainActor
+    func textBesideView(isInList: Bool) throws {
+        let words = "A text that is so long that it needs several lines in a window that isn't wider than this one, whatever is beside it"
+        let session = GTK4HarnessSession(title: "TextProbe", width: 300, height: 500)
+        defer { session.close() }
+        let backend = session.backend
+        guard backend.isLiveDisplayActive else { return }
+        @ViewBuilder var rows: some View {
+            HStack(alignment: .top, spacing: 12) {
+                Color.red.frame(width: 32, height: 10)
+                VStack(alignment: .leading) { Text(words) }
+            }
+            Text("below")
+        }
+        if isInList { session.mountAndPresent(List { rows }) } else { session.mountAndPresent(ScrollView { VStack(alignment: .leading, spacing: 0) { rows } }) }
+        session.pump(ticks: 20)
+        func handle(_ text: String) throws -> WidgetHandle { try #require(backend.liveWidgets.first { $0.value.properties.text == text }?.key) }
+        let line = try backend.liveSize(of: handle("below")), text = try backend.liveSize(of: handle(words))
+        // At a width of 260 or less, it needs at least three lines.
+        #expect(text.width < 262 && text.height > 2.6 * line.height, "\(text), a line is \(line)")
+    }
+
+    @Test("A plain text editor over a view is no higher than that")
+    @MainActor
+    func lowEditor() throws {
+        let session = GTK4HarnessSession(title: "EditorProbe", width: 300, height: 200)
+        defer { session.close() }
+        let backend = session.backend
+        guard backend.isLiveDisplayActive else { return }
+        session.mountAndPresent(VStack {
+            Color.red.frame(width: 200, height: 24).accessibilityIdentifier("below")
+                .overlay { TextEditor(text: .constant("words")).textEditorStyle(.plain) }
+        })
+        session.pump(ticks: 10)
+        let editor = try #require(backend.liveWidgets.first { $0.value.kind == .textEditor }?.key)
+        #expect(backend.liveSize(of: editor).height == 24)
+    }
+
     @Test("A stepper shows views as its label, until it is hidden")
     @MainActor
     func stepperLabels() throws {

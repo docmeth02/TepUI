@@ -9496,8 +9496,34 @@ static inline void tepui_text_editor_set_frame(GtkWidget *w, int has_frame) {
     gtk_text_view_set_right_margin(GTK_TEXT_VIEW(view), has_frame ? 10 : 5);
 }
 
+/// While a text view moves to its insertion point it doesn't take a new height, and would stay scrolled in the old one.
+static inline void tepui_text_view_scrolled(GtkAdjustment *offset, gpointer view) {
+    if ((int)gtk_adjustment_get_page_size(offset) != gtk_widget_get_height(GTK_WIDGET(view))) gtk_widget_queue_allocate(GTK_WIDGET(view));
+}
+
+/// Without a frame it can be lower than its scroll bar, which GTK takes for the least height: a line of text is.
+static inline void tepui_text_editor_measure(
+    GtkWidget *sw, GtkOrientation orientation, int for_size, int *minimum, int *natural, int *minimum_baseline, int *natural_baseline
+) {
+    GTK_WIDGET_CLASS(g_type_class_peek(GTK_TYPE_SCROLLED_WINDOW))->measure(sw, orientation, for_size, minimum, natural, minimum_baseline, natural_baseline);
+    if (orientation == GTK_ORIENTATION_VERTICAL && !gtk_scrolled_window_get_has_frame(GTK_SCROLLED_WINDOW(sw))) *minimum = 0;
+}
+
+static inline void tepui_text_editor_class_init(gpointer klass, gpointer data) {
+    (void)data;
+    GTK_WIDGET_CLASS(klass)->measure = tepui_text_editor_measure;
+}
+
 static inline GtkWidget *tepui_text_editor_new(void) {
-    GtkWidget *sw = gtk_scrolled_window_new();
+    GType type = g_type_from_name("TepuiTextEditor");
+    if (!type) {
+        GTypeQuery query;
+        g_type_query(GTK_TYPE_SCROLLED_WINDOW, &query);
+        type = g_type_register_static_simple(
+            GTK_TYPE_SCROLLED_WINDOW, "TepuiTextEditor", query.class_size, tepui_text_editor_class_init, query.instance_size, NULL, (GTypeFlags)0
+        );
+    }
+    GtkWidget *sw = GTK_WIDGET(g_object_new(type, NULL));
     gtk_scrolled_window_set_has_frame(GTK_SCROLLED_WINDOW(sw), TRUE);
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(sw), 96);
@@ -9515,6 +9541,7 @@ static inline GtkWidget *tepui_text_editor_new(void) {
     gtk_widget_set_vexpand(tv, TRUE);
 
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), tv);
+    g_signal_connect_object(gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(sw)), "value-changed", G_CALLBACK(tepui_text_view_scrolled), tv, (GConnectFlags)0);
     g_object_set_data(G_OBJECT(sw), "tepui-text-view", tv);
     return sw;
 }
@@ -11118,9 +11145,60 @@ static inline GType tepui_stack_type(GType base, const char *name) {
     return g_type_register_static_simple(base, name, query.class_size, tepui_stack_class_init, query.instance_size, NULL, (GTypeFlags)0);
 }
 
+static inline GQuark tepui_row_quark(void) { return g_quark_from_static_string("tepui-row"); }
+
+/// GTK's box finds its least height by asking how wide its views must be at a height, which our texts don't tell. So it is
+/// that of the views at the widths they get: a ScrollView and a List give a row no more than its least height.
+static inline void tepui_row_measure(
+    GtkLayoutManager *layout, GtkWidget *w, GtkOrientation orientation, int for_size, int *minimum, int *natural, int *low, int *high
+) {
+    ((tepui_layout_measure)g_type_get_qdata(GTK_TYPE_BOX_LAYOUT, tepui_row_quark()))(layout, w, orientation, for_size, minimum, natural, low, high);
+    if (orientation != GTK_ORIENTATION_VERTICAL || for_size < 0 || *minimum >= *natural || strcmp(G_OBJECT_TYPE_NAME(w), "TepuiStackBox") != 0
+        || gtk_orientable_get_orientation(GTK_ORIENTABLE(layout)) != GTK_ORIENTATION_HORIZONTAL) return;
+    int n = 0, i = 0, filling = 0, spare = for_size;
+    for (GtkWidget *c = gtk_widget_get_first_child(w); c; c = gtk_widget_get_next_sibling(c)) if (gtk_widget_should_layout(c)) n++;
+    GtkRequestedSize *sizes = g_new0(GtkRequestedSize, n + 1);
+    for (GtkWidget *c = gtk_widget_get_first_child(w); c; c = gtk_widget_get_next_sibling(c)) {
+        if (!gtk_widget_should_layout(c)) continue;
+        gtk_widget_measure(c, GTK_ORIENTATION_HORIZONTAL, -1, &sizes[i].minimum_size, &sizes[i].natural_size, NULL, NULL);
+        sizes[i].data = c;
+        spare -= sizes[i++].minimum_size;
+        if (gtk_widget_compute_expand(c, GTK_ORIENTATION_HORIZONTAL)) filling++;
+    }
+    spare = MAX(spare - MAX(n - 1, 0) * (int)gtk_box_layout_get_spacing(GTK_BOX_LAYOUT(layout)), 0);
+    spare = gtk_distribute_natural_allocation(spare, (guint)n, sizes);
+    int needed = 0;
+    for (i = 0; i < n; i++) {
+        GtkWidget *c = GTK_WIDGET(sizes[i].data);
+        if (filling > 0 && gtk_widget_compute_expand(c, GTK_ORIENTATION_HORIZONTAL)) {
+            int share = spare / filling--;
+            sizes[i].minimum_size += share;
+            spare -= share;
+        }
+        int least = 0;
+        gtk_widget_measure(c, GTK_ORIENTATION_VERTICAL, sizes[i].minimum_size, &least, NULL, NULL, NULL);
+        needed = MAX(needed, least);
+    }
+    g_free(sizes);
+    if (needed <= *minimum) return;
+    *minimum = MIN(needed, *natural);
+    if (low && high) *low = *high;
+}
+
+/// Its type is final in GTK, so what measures it is changed. The limits of `tepui_widget_set_limits` stay around that.
+static inline void tepui_row_measures_texts(void) {
+    if (g_type_get_qdata(GTK_TYPE_BOX_LAYOUT, tepui_row_quark())) return;
+    GtkLayoutManagerClass *type = (GtkLayoutManagerClass *)g_type_class_ref(GTK_TYPE_BOX_LAYOUT);
+    gpointer limited = g_type_get_qdata(GTK_TYPE_BOX_LAYOUT, tepui_unlimited_measure_quark());
+    g_type_set_qdata(GTK_TYPE_BOX_LAYOUT, tepui_row_quark(), limited ? limited : (gpointer)type->measure);
+    if (limited) g_type_set_qdata(GTK_TYPE_BOX_LAYOUT, tepui_unlimited_measure_quark(), (gpointer)tepui_row_measure);
+    else type->measure = tepui_row_measure;
+}
+
 /// A box, and an overlay, whose empty room lets clicks through.
 static inline GtkWidget *tepui_stack_box_new(GtkOrientation orientation, int spacing) {
     GtkWidget *box = GTK_WIDGET(g_object_new(tepui_stack_type(GTK_TYPE_BOX, "TepuiStackBox"), "orientation", orientation, NULL));
+    tepui_row_measures_texts();
     tepui_box_set_spacing(box, spacing);
     return box;
 }
