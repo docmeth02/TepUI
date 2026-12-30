@@ -134,7 +134,8 @@ private let controls: [Control] = [
         Text("Words").onLongPressGesture { heard.entries.append("long") }
     },
     Control("pointer over a view", "mousemove 5 390 sleep 0.1 mousemove @text sleep 0.2 mousemove 5 390", hears: ["over true", "over false"]) { heard in
-        Text("Words").onHover { heard.entries.append("over \($0)") }
+        // Alone it would be as large as the window, which the mouse doesn't leave.
+        VStack { Text("Words").onHover { heard.entries.append("over \($0)") } }
     },
     Control("popover, closed with Escape", "mousemove @button \(click) sleep 0.3 key Escape", hears: ["is true", "is false"]) { heard in
         With(false, heard) { shows in Button("Open") { shows.wrappedValue = true }.popover(isPresented: shows) { Text("Inside") } }

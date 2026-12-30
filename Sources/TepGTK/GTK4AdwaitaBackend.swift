@@ -1232,6 +1232,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var gestureHandlers: [WidgetHandle: @MainActor (GestureEvent) -> Void] = [:]
     private var dropHandlers: [WidgetHandle: @MainActor ([String]) -> Bool] = [:]
     private var hoverHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
+    /// What to tell the views once the focus or the pointer has arrived.
+    private var crossings: [@MainActor (GTK4AdwaitaBackend) -> Void] = []
+    /// Updates that wait until all views know about the focus or the pointer.
+    private var heldFlushes: [@MainActor () -> Void]?
     private var geometryHandlers: [WidgetHandle: @MainActor (CGSize) -> Void] = [:]
     private var answerHandlers: [WidgetHandle: @MainActor (AskedSize, CGSize) -> Void] = [:]
     private var appliedQuestions: [WidgetHandle: [AskedSize]] = [:]
