@@ -32,12 +32,24 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `MenuBarExtra` | Linux | no icon in the system's bar, where there is one (strata-3bze) |
 | `@FocusedValue` | all | until a view has had the focus, the value of the last one built is there; Apple's is nil |
 | `@FocusedBinding` | all | until a view has had the focus, the value of the last one built is there; Apple's is nil |
-| `Table` | Windows | .tableStyle and .alternatingRowBackgrounds change nothing (strata-roi.9) |
+| `Grid` | Windows | .gridCellColumns, .gridCellAnchor, .gridColumnAlignment and .gridCellUnsizedAxes have no effect (strata-roi.9) |
+| `List` | Windows | .listRowSeparatorTint and .scrollContentBackground have no effect: rows have no line between them |
+| `NavigationStack` | Windows | .navigationBarBackButtonHidden has no effect (strata-roi.9) |
+| `.navigationTitle` | Windows | .navigationSubtitle has no effect (strata-roi.9) |
+| `.toolbar` | Windows | .toolbarBackground has no effect (strata-roi.9) |
+| `.sheet` | Windows | .interactiveDismissDisabled has no effect (strata-b4zx) |
+| `.sheet` | Windows | .presentationBackground and .presentationCornerRadius have no effect (strata-roi.9) |
+| `.alert` | Windows | .dialogIcon and .dialogSeverity have no effect (strata-roi.9) |
+| `.fileImporter / .fileExporter` | Windows | .fileDialogMessage, .fileDialogConfirmationLabel and .fileDialogCustomizationID have no effect (strata-9r6d.30) |
+| `Image` | Windows | .renderingMode, .imageScale and the cap insets of .resizable have no effect (strata-roi.9) |
+| `.font / Font` | Windows | .fontWidth has no effect (strata-9r6d.62) |
+| `.buttonStyle / ButtonStyle` | Windows | .buttonBorderShape has no effect (strata-roi.9) |
 | `.blur / .blendMode / .mask` | Linux | .blendMode mixes with the views below in the same ZStack only, and .plusLighter is like .screen |
 | `.blur / .blendMode / .mask` | Windows | .destinationOut and the other blend modes that erase what is below only work within a Canvas |
 | `.accessibilityLabel / Hint / Value / Hidden` | Linux | .accessibilitySortPriority has no effect: Orca reads widgets in their order |
 | `.accessibilityLabel / Hint / Value / Hidden` | all | .accessibilityRotor has no effect: TalkBack, Narrator and Orca have nothing like it |
 | `.accessibilityLabel / Hint / Value / Hidden` | Linux | .accessibilityFocused has no effect: GTK can't move the screen reader's focus |
+| `DragGesture / MagnificationGesture` | Windows | .highPriorityGesture has no effect (strata-j4yi) |
 
 ### Accepted, but ignored
 
@@ -47,7 +59,7 @@ So that code compiles. An app that uses one says so once in the console of a deb
 - **Linux and Windows**: `.badgeProminence`, `.presentationBackgroundInteraction`
 - **Windows and Android**: `.dismissalConfirmationDialog`, `.fileDialogDefaultDirectory`, `.presentationSizing`
 - **Linux**: `.accessibilityFocused`, `.indexViewStyle`, `.scrollGestureAxisLock`
-- **Windows**: `.alternatingRowBackgrounds`, `.buttonBorderShape`, `.defaultMinListRowHeight`, `.dialogIcon`, `.dialogSeverity`, `.fileDialogConfirmationLabel`, `.fileDialogCustomizationID`, `.fileDialogMessage`, `.fontWidth`, `.gridCell`, `.highPriorityGesture`, `.imageScale`, `.interactiveDismissDisabled`, `.listRowBackground`, `.listRowSeparatorTint`, `.listRowSpacing`, `.listSectionSpacing`, `.minimumScaleFactor`, `.navigationBarBackButtonHidden`, `.navigationSubtitle`, `.presentationBackground`, `.presentationCornerRadius`, `.renderingMode`, `.resizable`, `.rotation3DEffect`, `.scrollContentBackground`, `.scrollDisabled`, `.tableColumnHeaders`, `.tableStyle`, `.windowFullScreenBehavior`
+- **Windows**: `.buttonBorderShape`, `.dialogIcon`, `.dialogSeverity`, `.fileDialogConfirmationLabel`, `.fileDialogCustomizationID`, `.fileDialogMessage`, `.fontWidth`, `.gridCell`, `.highPriorityGesture`, `.imageScale`, `.interactiveDismissDisabled`, `.listRowSeparatorTint`, `.navigationBarBackButtonHidden`, `.navigationSubtitle`, `.presentationBackground`, `.presentationCornerRadius`, `.renderingMode`, `.resizable`, `.rotation3DEffect`, `.scrollContentBackground`, `.windowFullScreenBehavior`
 - **Android**: `.focusEffectDisabled`, `.toolbarMinimizationBehavior`
 
 ## Do existing apps compile?
@@ -155,7 +167,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `ZStack` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Spacer` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Divider` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `Grid` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `Grid` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `GridRow` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `LazyVGrid` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `LazyHGrid` | ✅ works | ✅ works | ✅ works | ✅ works |
@@ -180,7 +192,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 
 | | Shared logic | Linux | Windows | Android |
 | --- | --- | --- | --- | --- |
-| `List` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `List` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `ForEach` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `ScrollView` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `ScrollViewReader` | ✅ works | ✅ works | ✅ works | ✅ works |
@@ -190,7 +202,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `GroupBox` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `DisclosureGroup` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `OutlineGroup` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `Table` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
+| `Table` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `ContentUnavailableView` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `HSplitView / VSplitView` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `EditButton / .onDelete / .onMove` | ✅ works | ✅ works | ✅ works | ✅ works |
@@ -199,16 +211,16 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 
 | | Shared logic | Linux | Windows | Android |
 | --- | --- | --- | --- | --- |
-| `NavigationStack` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `NavigationStack` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `NavigationSplitView` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `NavigationView` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `NavigationLink` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `NavigationPath` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.navigationDestination` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.navigationTitle` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.navigationTitle` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `TabView` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Tab / TabSection` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.toolbar` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.toolbar` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `ToolbarItem` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.searchable` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.inspector` | ✅ works | ✅ works | ✅ works | ✅ works |
@@ -220,14 +232,14 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 
 | | Shared logic | Linux | Windows | Android |
 | --- | --- | --- | --- | --- |
-| `.sheet` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.sheet` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `.fullScreenCover` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.popover` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.alert` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.alert` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `.confirmationDialog` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.contextMenu` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Menu` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.fileImporter / .fileExporter` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.fileImporter / .fileExporter` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `ShareLink` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `@Environment(\.dismiss)` | ✅ works | ✅ works | ✅ works | ✅ works |
 
@@ -258,7 +270,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 
 | | Shared logic | Linux | Windows | Android |
 | --- | --- | --- | --- | --- |
-| `Image` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `Image` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `AsyncImage` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Color` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Shape (Rect/Circle/Capsule/RoundedRect)` | ✅ works | ✅ works | ✅ works | ✅ works |
@@ -279,14 +291,14 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 
 | | Shared logic | Linux | Windows | Android |
 | --- | --- | --- | --- | --- |
-| `.font / Font` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.font / Font` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `.foregroundStyle / .foregroundColor` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.tint` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.opacity` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.clipShape / .cornerRadius` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.border` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.shadow` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.buttonStyle / ButtonStyle` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.buttonStyle / ButtonStyle` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `.pickerStyle` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.textFieldStyle` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.listStyle` | ✅ works | ✅ works | ✅ works | ✅ works |
@@ -306,7 +318,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `.accessibilityLabel / Hint / Value / Hidden` | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) |
 | `.onTapGesture` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.onLongPressGesture` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `DragGesture / MagnificationGesture` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `DragGesture / MagnificationGesture` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `.onHover` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.onKeyPress / KeyPress` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.keyboardShortcut` | ✅ works | ✅ works | ✅ works | ✅ works |

@@ -78,6 +78,21 @@ internal sealed class TepListRow : Grid
     /// </summary>
     public Func<bool, bool, bool, bool>? WentOn { get; set; }
 
+    /// <summary>
+    /// A row that can't be chosen by itself, such as a text, but has a surface as the others do. A screen reader goes
+    /// straight to what is in it.
+    /// </summary>
+    public bool IsPlain { get; set; }
+
+    private Brush? _own, _rest;
+
+    /// <summary>The row's own background, which also stays when the row is selected, and the one it has while nothing is done with it.</summary>
+    public void SetBackgrounds(Brush? own, Brush? rest)
+    {
+        (_own, _rest) = (own, rest);
+        Paint();
+    }
+
     /// <summary>The list that the row is in.</summary>
     public ulong List { get; set; }
 
@@ -128,16 +143,18 @@ internal sealed class TepListRow : Grid
     {
         _indicator.Visibility = _isSelected ? Visibility.Visible : Visibility.Collapsed;
         _indicator.Background = TepWinUIRenderer.ThemeBrush("AccentFillColorDefaultBrush", ActualTheme);
-        Background = !IsEnabled || !(_isSelected || _isHovered || _isPressed)
-            ? new SolidColorBrush(Microsoft.UI.Colors.Transparent) // which can still be clicked
-            : TepWinUIRenderer.ThemeBrush(_isPressed ? "SubtleFillColorTertiaryBrush" : "SubtleFillColorSecondaryBrush", ActualTheme);
+        Background = _own ?? (!IsEnabled || !(_isSelected || _isHovered || _isPressed)
+            ? _rest ?? new SolidColorBrush(Microsoft.UI.Colors.Transparent) // which can still be clicked
+            : TepWinUIRenderer.ThemeBrush(_isPressed ? "SubtleFillColorTertiaryBrush" : "SubtleFillColorSecondaryBrush", ActualTheme));
     }
 
     protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
 
     private sealed class Peer(TepListRow owner) : FrameworkElementAutomationPeer(owner), ISelectionItemProvider
     {
-        protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.ListItem;
+        protected override AutomationControlType GetAutomationControlTypeCore() => owner.IsPlain ? AutomationControlType.Group : AutomationControlType.ListItem;
+        protected override bool IsControlElementCore() => !owner.IsPlain && base.IsControlElementCore();
+        protected override bool IsContentElementCore() => !owner.IsPlain && base.IsContentElementCore();
         protected override string GetClassNameCore() => nameof(TepListRow);
         protected override bool IsEnabledCore() => owner.IsEnabled;
 
@@ -154,7 +171,7 @@ internal sealed class TepListRow : Grid
         }
 
         protected override object? GetPatternCore(PatternInterface pattern) =>
-            pattern == PatternInterface.SelectionItem ? this : base.GetPatternCore(pattern);
+            pattern == PatternInterface.SelectionItem && !owner.IsPlain ? this : base.GetPatternCore(pattern);
 
         public bool IsSelected => owner._isSelected;
         public IRawElementProviderSimple? SelectionContainer => null;

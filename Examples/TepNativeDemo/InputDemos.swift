@@ -447,3 +447,65 @@ public func tepui_demo_create_winui_readingorder_session() -> UInt64 {
         TepWinUISessionRegistry.shared.createSession { ReadingOrderDemoView() }
     } ?? 0
 }
+
+/// Lists and tables whose rows have other backgrounds, heights and distances than usual.
+struct RowLooksDemoView: View {
+    struct Fruit: Identifiable { let id: Int, name: String, color: String }
+
+    @State private var selection: Set<Int> = [1]
+    @State private var isOn = true
+    @State private var alternates = true
+    private let fruits = ["Apple", "Lime", "Plum", "Fig"].enumerated().map { Fruit(id: $0.offset, name: $0.element, color: "color \($0.offset)") }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button("Alternate") { alternates.toggle() }
+            HStack(alignment: .top, spacing: 12) {
+                List {
+                    Section("One") {
+                        Text("Plain 1")
+                        Text("Plain 2")
+                        Toggle("Plain 3", isOn: $isOn)
+                        Button("Plain 4") {}
+                    }
+                    Section("Two") {
+                        Text("Plain 5")
+                        Text("Plain 6").listRowBackground(Color.red)
+                    }
+                }
+                .alternatingRowBackgrounds(alternates ? .enabled : .disabled)
+                .environment(\.defaultMinListRowHeight, 48)
+                .listSectionSpacing(30)
+                .frame(width: 200, height: 400)
+
+                List(selection: $selection) {
+                    ForEach(0..<4, id: \.self) { row in
+                        Text("Chosen \(row)").tag(row)
+                            .listRowBackground(row == 2 ? Color.green : row == 3 ? Color.clear : nil)
+                    }
+                }
+                .listRowSpacing(10)
+                .frame(width: 200, height: 250)
+
+                VStack {
+                    Table(fruits) {
+                        TableColumn("Fruit", value: \.name)
+                        TableColumn("Color", value: \.color)
+                    }
+                    .tableStyle(.bordered(alternatesRowBackgrounds: true))
+                    .tableColumnHeaders(.hidden)
+                    .frame(width: 300, height: 180)
+                    Table(fruits) { TableColumn("Usual", value: \.name) }.frame(width: 300, height: 180)
+                }
+            }
+        }
+        .padding(12)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_rowlooks_session")
+public func tepui_demo_create_winui_rowlooks_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { RowLooksDemoView() }
+    } ?? 0
+}

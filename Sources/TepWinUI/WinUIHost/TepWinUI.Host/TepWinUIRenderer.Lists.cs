@@ -39,6 +39,49 @@ public sealed partial class TepWinUIRenderer
     // The rows of selectable lists that are not buttons: what the list has as its child for them.
     private readonly Dictionary<ulong, TepListRow> _listRows = new();
 
+    /// <summary>The rows that can't be selected and aren't buttons, and still need a surface or a height of their own.</summary>
+    private readonly HashSet<ulong> _plainRows = new();
+
+    /// <summary>How the rows of a list look, and how many of them came before the next one, built or not.</summary>
+    private sealed class RowLook(bool alternates, double? minHeight)
+    {
+        public readonly bool Alternates = alternates;
+        public readonly double? MinHeight = minHeight;
+        /// <summary>The whole room between two rows, if the app says so.</summary>
+        public double? Spacing;
+        /// <summary>What a row leaves below, so that there is that room with what the list and the rows leave themselves.</summary>
+        public double Below => Spacing is { } room ? room - 2 - Around : 0;
+        /// <summary>What the list or section leaves between the views in it. A view that isn't in the window yet doesn't know its parent.</summary>
+        public double Around;
+        public static double SpacingOf(UIElement view, double otherwise) =>
+            view switch { ScrollViewer list => ListRowsOf(list).Spacing, StackPanel stack => stack.Spacing, TepStackLayoutPanel stack => stack.Spacing, _ => otherwise };
+        public double? SectionSpacing;
+        public string? Background;
+        public int Sections, Rows;
+        public bool NeedsSurface => Alternates || MinHeight is not null || HasOwn(Background);
+        public static bool HasOwn(string? background) => background is not null && BrushFrom(background) is not SolidColorBrush { Color.A: 0 };
+    }
+
+    /// <summary>Every other row's, as in tables: a twentieth of the text's color.</summary>
+    private static Brush? AlternateBrush(ElementTheme theme) =>
+        ThemeBrush("TextFillColorPrimaryBrush", theme) is SolidColorBrush text ? new SolidColorBrush(text.Color) { Opacity = 0.05 } : null;
+
+    private static void SetMinHeight(FrameworkElement row, double? height)
+    {
+        if (height is { } least) row.MinHeight = Math.Max(0, least - 2); // without its margin
+        else if (row.MinHeight != 0) row.ClearValue(FrameworkElement.MinHeightProperty);
+    }
+
+    /// <summary>The room above a section's header, or above its rows when it has none.</summary>
+    private static void SpaceSection(FrameworkElement element, double? spacing, double around, bool isFirst)
+    {
+        if (element is not StackPanel { Children: [Grid header, ..] } section) return;
+        double? above = isFirst || spacing is null ? null : Math.Max(0, spacing.Value - around);
+        var hasHeader = header.Visibility == Visibility.Visible;
+        header.Padding = new Thickness(16, hasHeader ? above ?? 12 : 12, 16, 4);
+        section.Padding = new Thickness(0, hasHeader ? 0 : above ?? 0, 0, 0);
+    }
+
     /// <summary>A button or link in a selectable list does by itself what a click on it does.</summary>
     private bool WantsListRow(TepWinUIWidgetNode node, TepWinUIWidgetNode parent)
     {
@@ -182,7 +225,7 @@ public sealed partial class TepWinUIRenderer
 
     private UIElement AsListRow(ulong handle, UIElement element, TepWinUIWidgetNode parent)
     {
-        var wants = _store.Nodes.TryGetValue(handle, out var node) && WantsListRow(node, parent);
+        var wants = _store.Nodes.TryGetValue(handle, out var node) && (WantsListRow(node, parent) || _plainRows.Contains(handle));
         if (!_listRows.TryGetValue(handle, out var row))
         {
             if (!wants) return element;
@@ -362,12 +405,12 @@ public sealed partial class TepWinUIRenderer
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<FrameworkElement, RowInset> _rowInsets = new();
 
     /// <summary>Insets a row that is not a button from the list's edges, on top of its own .padding (its Margin).</summary>
-    private void InsetRow(FrameworkElement row, TepWinUIInsets? rowInsets)
+    private void InsetRow(FrameworkElement row, TepWinUIInsets? rowInsets, double spacing = 0)
     {
         var insets = rowInsets ?? DefaultRowInsets;
         // An update sets the row's own margin again, or leaves what was applied here before.
         var own = _rowInsets.TryGetValue(row, out var last) && row.Margin == last.Applied ? last.Own : row.Margin;
-        var applied = new Thickness(own.Left + insets.Left, own.Top + insets.Top, own.Right + insets.Right, own.Bottom + insets.Bottom);
+        var applied = new Thickness(own.Left + insets.Left, own.Top + insets.Top, own.Right + insets.Right, own.Bottom + insets.Bottom + spacing);
         row.Margin = applied;
         _rowInsets.AddOrUpdate(row, new RowInset(own, applied));
     }
@@ -396,14 +439,22 @@ public sealed partial class TepWinUIRenderer
         {
             if (node.Kind is not ("list" or "form") || !_changed.Within(node.Handle, _store.Nodes)) continue;
             RowPasses = (RowPasses.Lists + 1, RowPasses.Sidebars);
-            if (node.Kind == "form") StyleFormRows(node, depth: 0);
+            if (node.Kind == "form")
+            {
+                StyleFormRows(node, depth: 0);
+                var sections = 0;
+                var around = TryGetContentElement(node.Handle, out var form) ? RowLook.SpacingOf(form, 0) : 0;
+                foreach (var child in node.SafeChildren)
+                    if (_store.Nodes.TryGetValue(child, out var part) && part.Kind == "section" && _elements.TryGetValue(child, out var section))
+                        SpaceSection((FrameworkElement)ContentElementOf(child, section), node.ListSectionSpacing, around, isFirst: sections++ == 0);
+            }
             if (node.Kind != "list") continue;
             if (TryGetContentElement(node.Handle, out var list) && list is ScrollViewer scroller)
             {
                 ApplyListStyle(node, ListRowsOf(scroller));
                 HoldScroll(scroller, null, node.ScrollAnchorY, null, node.ScrollSizeAnchorY);
             }
-            StyleListRows(node, node.Handle, depth: 0);
+            StyleListRows(node, node.Handle, depth: 0, new(node.AlternatesRows, node.MinListRowHeight) { Spacing = node.ListRowSpacing, Around = _elements.TryGetValue(node.Handle, out var shown) ? RowLook.SpacingOf(ContentElementOf(node.Handle, shown), 0) : 0, SectionSpacing = node.ListSectionSpacing });
         }
     }
 
@@ -456,11 +507,21 @@ public sealed partial class TepWinUIRenderer
         }
     }
 
-    private void StyleListRows(TepWinUIWidgetNode container, ulong list, int depth)
+    /// <summary>Whether the view is a row that needs a surface which it doesn't have by itself.</summary>
+    private bool WantsPlainRow(TepWinUIWidgetNode row, TepWinUIWidgetNode container, RowLook look) =>
+        (look.NeedsSurface || RowLook.HasOwn(row.ListRowBackgroundHex)) && !WantsListRow(row, container) && !WrapsRows(row) && row.LazyRows is null &&
+        !(row.Kind is "navigationLink" or "button" && row.FluentButtonStyle is not ("DefaultButtonStyle" or "AccentButtonStyle"));
+
+    private void StyleListRows(TepWinUIWidgetNode container, ulong list, int depth, RowLook look)
     {
         if (depth > 8) return;
         // What a row is made of, or whether it can be selected, may be known only after it came.
-        if (container.SafeChildren.Any(h => _store.Nodes.TryGetValue(h, out var n) && WantsListRow(n, container) != _listRows.ContainsKey(h)))
+        foreach (var view in container is { Kind: "section", SectionHasHeaderView: true } ? container.SafeChildren.Skip(1) : container.SafeChildren)
+        {
+            if (_store.Nodes.TryGetValue(view, out var n) && WantsPlainRow(n, container, look)) _plainRows.Add(view);
+            else _plainRows.Remove(view);
+        }
+        if (container.SafeChildren.Any(h => _store.Nodes.TryGetValue(h, out var n) && (WantsListRow(n, container) || _plainRows.Contains(h)) != _listRows.ContainsKey(h)))
         {
             OnChildrenChanged(container.Handle, []);
             OnChildrenChanged(container.Handle, container.SafeChildren);
@@ -473,6 +534,11 @@ public sealed partial class TepWinUIRenderer
             if (!_store.Nodes.TryGetValue(childHandle, out var child) ||
                 !_elements.TryGetValue(childHandle, out var element)) continue;
             var isSelectable = _listRows.TryGetValue(childHandle, out var selectable);
+            var own = RowLook.HasOwn(child.ListRowBackgroundHex ?? look.Background) ? BrushFrom(child.ListRowBackgroundHex ?? look.Background) : null;
+            var isRow = isSelectable || !WrapsRows(child) && child.LazyRows is null;
+            if (isRow) look.Rows++;
+            else if (child.LazyRows is { } unbuilt) look.Rows += unbuilt.Count;
+            var rest = isRow && look.Alternates && look.Rows % 2 == 0 ? AlternateBrush(OwnThemeOf(childHandle)) : null;
             if (child.ListRowIndex is not null && element is FrameworkElement dragged) SyncDragAndDrop(child, selectable ?? dragged);
             if (isSelectable)
             {
@@ -482,23 +548,41 @@ public sealed partial class TepWinUIRenderer
                     OnChildrenChanged(childHandle, []);
                     OnChildrenChanged(childHandle, child.SafeChildren);
                 }
-                selectable!.List = list;
+                var isPlain = _plainRows.Contains(childHandle);
+                selectable!.IsPlain = isPlain;
+                selectable.SetBackgrounds(own, rest);
+                selectable.Margin = new Thickness(4, 1, 4, 1 + look.Below);
+                SetMinHeight(selectable, look.MinHeight);
+                selectable.List = list;
                 selectable.Chosen = (toggles, extends) => ChooseListRow(childHandle, list, toggles, extends);
                 selectable.AllChosen = () => ChooseAllListRows(list);
                 selectable.WentOn = (down, focusOnly, extends) => GoToNextListRow(childHandle, list, down, focusOnly, extends);
-                selectable.Show(child.ListRowIsSelected, !child.IsDisabled);
-                var insets = child.ListRowInsets ?? DefaultRowInsets;
+                selectable.Show(child.ListRowIsSelected, !child.IsDisabled && !isPlain);
+                var insets = child.ListRowInsets ?? (isPlain && child is { Kind: "toggle", ToggleStyle: not ("checkbox" or "button") } ? SwitchRowInsets : DefaultRowInsets);
                 var margin = selectable.Margin;
                 selectable.Padding = new Thickness(Math.Max(0, insets.Left - margin.Left), Math.Max(0, insets.Top - margin.Top),
-                    Math.Max(0, insets.Right - margin.Right), Math.Max(0, insets.Bottom - margin.Bottom));
-                if (element is FrameworkElement view) view.HorizontalAlignment = HorizontalAlignment.Stretch;
+                    Math.Max(0, insets.Right - margin.Right), Math.Max(0, insets.Bottom - 1));
+                if (element is FrameworkElement view)
+                {
+                    view.HorizontalAlignment = child.Kind is "button" or "navigationLink" or "menu" && !child.FillMaxWidth ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+                    if (look.MinHeight is not null) view.VerticalAlignment = VerticalAlignment.Center;
+                }
                 if (ContentElementOf(childHandle, element) is FrameworkElement content && !ReferenceEquals(content, element) && !child.FillMaxWidth)
                     content.HorizontalAlignment = HorizontalAlignment.Left;
                 continue;
             }
             if (WrapsRows(child))
             {
-                StyleListRows(child, list, depth + 1);
+                var (background, spacing, around) = (look.Background, look.Spacing, look.Around);
+                look.Background = child.ListRowBackgroundHex ?? background;
+                if (child.Kind == "section")
+                {
+                    look.Spacing = child.ListRowSpacing ?? spacing;
+                    SpaceSection((FrameworkElement)ContentElementOf(childHandle, element), look.SectionSpacing, look.Around, isFirst: look.Sections++ == 0);
+                }
+                look.Around = RowLook.SpacingOf(ContentElementOf(childHandle, element), around);
+                StyleListRows(child, list, depth + 1, look);
+                (look.Background, look.Spacing, look.Around) = (background, spacing, around);
                 continue;
             }
             if (element is not FrameworkElement row) continue;
@@ -506,7 +590,7 @@ public sealed partial class TepWinUIRenderer
             if (child.Kind is "button" or "navigationLink" && child.FluentButtonStyle is "DefaultButtonStyle" or "AccentButtonStyle")
             {
                 row.HorizontalAlignment = child.FillMaxWidth ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
-                InsetRow(row, child.ListRowInsets);
+                InsetRow(row, child.ListRowInsets, look.Below);
                 continue;
             }
             row.HorizontalAlignment = HorizontalAlignment.Stretch;
@@ -514,17 +598,18 @@ public sealed partial class TepWinUIRenderer
             if (ContentElementOf(childHandle, row) is FrameworkElement inner && !ReferenceEquals(inner, row) && !child.FillMaxWidth)
                 inner.HorizontalAlignment = HorizontalAlignment.Left;
             // A switch is 40 high with the room its template keeps around it, which is inset enough.
-            if (row is not Button) InsetRow(row, child.ListRowInsets ?? (child is { Kind: "toggle", ToggleStyle: not ("checkbox" or "button") } ? SwitchRowInsets : null));
+            if (row is not Button) InsetRow(row, child.ListRowInsets ?? (child is { Kind: "toggle", ToggleStyle: not ("checkbox" or "button") } ? SwitchRowInsets : null), look.Below);
             if (row is Button button && child.Kind is "navigationLink" or "button")
             {
                 button.HorizontalContentAlignment = HorizontalAlignment.Left;
                 button.Padding = new Thickness(12, 8, 12, 8);
-                button.Margin = new Thickness(4, 1, 4, 1); // Fluent list items inset their fill from the edges
+                button.Margin = new Thickness(4, 1, 4, 1 + look.Below); // Fluent list items inset their fill from the edges
+                SetMinHeight(button, look.MinHeight);
                 button.BorderThickness = new Thickness(0);
                 button.CornerRadius = new CornerRadius(4);
-                button.Background = child.IsSelected
+                button.Background = own ?? (child.IsSelected
                     ? ThemeBrush("SubtleFillColorSecondaryBrush", OwnThemeOf(childHandle))
-                    : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+                    : rest ?? new SolidColorBrush(Microsoft.UI.Colors.Transparent));
                 button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
                 var chrome = RowChrome(button);
                 chrome.Children[0].Visibility = child.IsSelected ? Visibility.Visible : Visibility.Collapsed;

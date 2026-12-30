@@ -229,16 +229,10 @@ public extension View {
     }
 
     nonisolated func tableColumnHeaders(_ visibility: Visibility) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
         return transformEnvironment(\.hidesColumnHeaders) { $0 = visibility == .hidden }
     }
 
     nonisolated func tableStyle<S: TableStyle>(_ style: S) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
         return transformEnvironment(\.rowStyle) {
             $0.isBordered = style._isBordered
             if let alternates = style._alternatesRows { $0.alternates = alternates }
@@ -247,9 +241,6 @@ public extension View {
 
     /// In lists and tables.
     nonisolated func alternatingRowBackgrounds(_ behavior: AlternatingRowBackgroundBehavior = .enabled) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
         return transformEnvironment(\.rowStyle) { $0.alternates = behavior.alternates }
     }
 

@@ -136,6 +136,7 @@ public sealed partial class TepWinUIRenderer
         _layoutsWithHeights.Remove(handle);
         _sentAnswers.Remove(handle);
         _listRows.Remove(handle);
+        _plainRows.Remove(handle);
         _tables.Remove(handle);
         CloseNativeView(handle);
     }
