@@ -366,7 +366,9 @@ public struct _ConditionalTransferRepresentation<Base: TransferRepresentation>: 
 }
 
 extension _ConditionalTransferRepresentation: _WritingRepresentation {
-    func parts(of item: Any) async throws -> [(type: UTType, data: Data)] {
+    var exports: (type: UTType, isNamed: Bool)? { (base as? any _WritingRepresentation)?.exports }
+
+    func parts(of item: Any) async throws -> [_ExportedPart] {
         guard let item = item as? Item, condition(item) else { return [] }
         return try await (base as? any _WritingRepresentation)?.parts(of: item) ?? []
     }
