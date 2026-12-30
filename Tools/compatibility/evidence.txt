@@ -600,6 +600,7 @@ android works device: a toggle changes its binding
 shared works They reach the text beside the greatest one
 shared works lineLimit accepts closed, partial-from, and partial-through ranges
 gtk works test: A text has room for its smallest number of lines
+winui works growingfields: styles.line-room: a short text should have the height of two lines
 android works device: a text has room for its smallest number of lines
 [.presentationDetents]
 shared works Truncation is inherited, and detents stay on the content
@@ -611,6 +612,7 @@ gtk works test: A field with several lines grows with its text
 shared works Bindings to a model drive a sheet and a text field
 gtk works test: GTK4: a text field keeps the focus
 winui works presentation: Characters: 3
+winui works growingfields: controls.growing-field: Return should submit
 android works device: every letter typed arrives
 [SecureField]
 gtk works test: The app hears what a real mouse and keyboard do

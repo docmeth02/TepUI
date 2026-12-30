@@ -11,10 +11,7 @@ enum LineLimit {
     static let most = 0xFFFF_FFFF
 
     static func both(least: Int, greatest: Int?) -> Int {
-        #if os(Windows)
-        if least > 1 { _hasNoEffectYet("lineLimit(_:reservesSpace:)") }
-        #endif
-        return max(0, least) << 32 | min(max(0, greatest ?? 0), most)
+        max(0, least) << 32 | min(max(0, greatest ?? 0), most)
     }
     static func greatest(_ limit: Int) -> Int? { limit & most == 0 ? nil : limit & most }
     static func least(_ limit: Int) -> Int? { limit >> 32 == 0 ? nil : limit >> 32 }

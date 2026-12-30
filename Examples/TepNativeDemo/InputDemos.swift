@@ -64,6 +64,51 @@ public func tepui_demo_create_winui_inputs_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { InputsDemoView() } } ?? 0
 }
 
+/// Fields with several lines, and texts that keep room for some.
+private struct GrowingFieldsDemoView: View {
+    @State private var note = ""
+    @State private var draft = ""
+    @State private var sent = "nothing"
+
+    /// A text, and one right under the room it has.
+    private func room(_ name: String, @ViewBuilder _ text: (Text) -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            text(Text(verbatim: name))
+            Text(verbatim: "under \(name)")
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(verbatim: "Note \(note.split(separator: "\n", omittingEmptySubsequences: false).count)")
+            TextField("Note", text: $note, axis: .vertical).lineLimit(2...4).accessibilityIdentifier("note")
+            HStack {
+                ForEach([2, 3, 4, 6], id: \.self) { count in
+                    Button("Write \(count)") { note = (1...count).map { "Line \($0)" }.joined(separator: "\n") }
+                }
+            }
+            Text(verbatim: "Draft \(draft.replacingOccurrences(of: "\n", with: "|")), sent \(sent)")
+            TextField("Draft", text: $draft, axis: .vertical)
+                .onSubmit { sent = draft.replacingOccurrences(of: "\n", with: "|") }
+                .accessibilityIdentifier("draft")
+            HStack(alignment: .top, spacing: 20) {
+                room("One") { $0 }
+                room("Short") { $0.lineLimit(2, reservesSpace: true) }
+                room("Two\nlines") { $0.lineLimit(2, reservesSpace: true) }
+                room("Large") { $0.font(.title).lineLimit(2...) }
+                room("Large\ntwo") { $0.font(.title).lineLimit(2...) }
+                room("Framed") { $0.lineLimit(2, reservesSpace: true).frame(minHeight: 100) }
+            }
+        }
+        .padding(16)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_growing_fields_session")
+public func tepui_demo_create_winui_growing_fields_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { GrowingFieldsDemoView() } } ?? 0
+}
+
 private struct FocusedPartDemoView: View {
     let topic: String
     @State private var count = 0
