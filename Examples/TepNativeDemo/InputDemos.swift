@@ -391,3 +391,59 @@ private struct SettingsDemoApp: App {
 public func tepui_demo_create_winui_settings_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createAppSession(SettingsDemoApp()) } ?? 0
 }
+
+/// Views that a screen reader reads in another order than they are shown, and buttons that move its focus.
+struct ReadingOrderDemoView: View {
+    enum Field: Hashable { case note, row, name }
+
+    @State private var name = ""
+    @State private var isLate = false
+    @AccessibilityFocusState private var focus: Field?
+    @AccessibilityFocusState private var isOnLate: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Third")
+                Text("First").accessibilitySortPriority(2).padding(4).background(Color.teal.opacity(0.3))
+                HStack {
+                    Text("Inner last")
+                    Text("Inner first").accessibilitySortPriority(9)
+                }
+                Text("Second").accessibilitySortPriority(1)
+                Text("Last").accessibilitySortPriority(-1)
+            }
+            ZStack(alignment: .leading) {
+                Text("Below").frame(width: 300, alignment: .trailing)
+                Text("Above").accessibilitySortPriority(1)
+            }
+            Text("Focus: \(focus.map { "\($0)" } ?? "none") \(isOnLate)")
+            HStack {
+                Button("To note") { focus = .note }
+                Button("To row") { focus = .row }
+                Button("To name") { focus = .name }
+                Button("Nowhere") { focus = nil }
+                Button("Add late") {
+                    isLate = true
+                    isOnLate = true
+                }
+            }
+            Text("A note").accessibilityFocused($focus, equals: .note)
+            HStack {
+                Color.teal.frame(width: 20, height: 20)
+                Text("In the row")
+            }
+            .accessibilityFocused($focus, equals: .row)
+            TextField("Name", text: $name).frame(width: 200).accessibilityFocused($focus, equals: .name)
+            if isLate { Text("Late").accessibilityFocused($isOnLate) }
+        }
+        .padding(16)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_readingorder_session")
+public func tepui_demo_create_winui_readingorder_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { ReadingOrderDemoView() }
+    } ?? 0
+}

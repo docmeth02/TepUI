@@ -1781,7 +1781,7 @@ public extension View {
     nonisolated internal func _accessibilityAction(
         _ kind: AccessibilityActionEntry.Kind, name: String, _ handler: @escaping @MainActor (Bool) -> Void
     ) -> ModifierView<Self> {
-        #if !os(Android)
+        #if os(Linux)
         if kind == .focus { _hasNoEffectYet("accessibilityFocused") }
         #endif
         return ModifierView(content: self) {

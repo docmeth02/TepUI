@@ -321,7 +321,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let accessibilityIdentifier: String?
     public let accessibilityValue: String?
     public let accessibilityHidden: Bool?
-    /// "default", "adjustable", "named:Delete" …, in the order of `accessibilityActions`.
+    public let accessibilitySortPriority: Double?
+    /// "default", "adjustable", "named:Delete", "focus:true" …, in the order of `accessibilityActions`.
     public let accessibilityActions: [String]?
     public let allowsHitTesting: Bool?
     public let columnTitles: [String]?
@@ -549,7 +550,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.accessibilityIdentifier = p.accessibilityIdentifier
         self.accessibilityValue = p.accessibilityValue
         self.accessibilityHidden = p.accessibilityHidden
-        self.accessibilityActions = p.accessibilityActions?.map { $0.kind == .named ? "named:\($0.name)" : $0.kind.rawValue }
+        self.accessibilityActions = p.accessibilityActions?.map { $0.kind == .named || $0.kind == .focus ? "\($0.kind.rawValue):\($0.name)" : $0.kind.rawValue }
+        self.accessibilitySortPriority = p.accessibilitySortPriority
         self.allowsHitTesting = p.allowsHitTesting
         self.columnTitles = p.columnTitles
         self.gridColumnSpecs = p.gridColumnSpecs
