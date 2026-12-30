@@ -641,9 +641,10 @@ def screens_of_the_first_half():
     expect("several tagged rows can be selected", r"picks \[1, 2, 3\]")
     tap("One")
     expect("a second tap takes a row out", r"picks \[2, 3\]")
-    left, top, right, bottom = bounds(find("One"))
-    shell(f"input mouse tap {(left + right) // 2} {(top + bottom) // 2}")
-    expect("a click with a mouse selects only its row", r"picks \[1\]")
+    if SDK > 28:  # Android 9 sends what `input mouse` does as a finger.
+        left, top, right, bottom = bounds(find("One"))
+        shell(f"input mouse tap {(left + right) // 2} {(top + bottom) // 2}")
+        expect("a click with a mouse selects only its row", r"picks \[1\]")
 
     show("chat", "Say more")
     expect("a list starts at its anchor", "message 99")
