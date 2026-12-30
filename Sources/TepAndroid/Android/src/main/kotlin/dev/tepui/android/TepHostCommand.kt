@@ -106,7 +106,10 @@ internal fun TepHostCommand.run(context: Context) {
         is TepHostCommand.Finish -> context.findActivity()?.finishAndRemoveTask()
         is TepHostCommand.Present -> context.findActivity()?.let { activity ->
             activity.getSystemService(ActivityManager::class.java)?.appTasks
-                ?.firstOrNull { it.taskInfo.id == activity.taskId }?.moveToFront()
+                ?.firstOrNull {
+                    @Suppress("DEPRECATION")
+                    it.taskInfo?.id == activity.taskId
+                }?.moveToFront()
         }
         is TepHostCommand.SetFullscreen -> {
             context.findActivity()?.let { TepFullscreenController.setFullscreen(it, enabled) }

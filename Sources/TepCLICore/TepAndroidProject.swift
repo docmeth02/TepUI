@@ -8,9 +8,9 @@ public struct TepAndroidProject: Equatable, Sendable {
     public let product: String?
 
     /// The Gradle version for projects with a wrapper of ours: one the Android plugin works with.
-    static let gradleVersion = "8.14.9"
-    /// The first Android Gradle plugin releases that know Android 16, which Google Play requires, need it.
-    static let androidPluginVersion = "8.13.2"
+    static let gradleVersion = "9.9.3"
+    /// AGP 9.5.3 supports compileSdk 37.1 and Android 16+ Jetpack AppFunctions.
+    static let androidPluginVersion = "9.5.3"
 
     public init(directory: String) {
         self.directory = directory
@@ -206,14 +206,22 @@ public struct TepAndroidProject: Equatable, Sendable {
         includeBuild(tepui)
         """
         let build = """
+        import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
         plugins {
             id("com.android.application") version "\(androidPluginVersion)"
-            id("org.jetbrains.kotlin.android") version "2.1.21"
+        }
+
+        kotlin {
+            compilerOptions {
+                jvmTarget = JvmTarget.JVM_17
+            }
         }
 
         android {
             namespace = "\(id)"
-            compileSdk = 36
+            compileSdk = 37
+            compileSdkMinor = 1
 
             defaultConfig {
                 applicationId = "\(id)"
@@ -255,10 +263,6 @@ public struct TepAndroidProject: Equatable, Sendable {
             compileOptions {
                 sourceCompatibility = JavaVersion.VERSION_17
                 targetCompatibility = JavaVersion.VERSION_17
-            }
-
-            kotlinOptions {
-                jvmTarget = "17"
             }
         }
 
