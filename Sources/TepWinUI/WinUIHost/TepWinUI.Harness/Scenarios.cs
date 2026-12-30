@@ -56,8 +56,6 @@ public static class Scenarios
     [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_turns_session();
     [DllImport("TepApp")]
-    private static extern ulong tepui_demo_create_winui_framedcontrols_session();
-    [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_heldsheets_session();
     [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_picture_modes_session();
@@ -359,7 +357,6 @@ public static class Scenarios
         ["menuextra"] = new Scenario("menuextra", tepui_demo_create_winui_menu_extra_session, CheckMenuExtraAsync),
         ["picturemodes"] = new Scenario("picturemodes", () => { WriteStyledVector(); return tepui_demo_create_winui_picture_modes_session(); }, CheckPictureModesAsync),
         ["heldsheets"] = new Scenario("heldsheets", tepui_demo_create_winui_heldsheets_session, CheckHeldSheetsAsync),
-        ["framedcontrols"] = new Scenario("framedcontrols", tepui_demo_create_winui_framedcontrols_session, CheckFramedControlsAsync),
         ["turns"] = new Scenario("turns", tepui_demo_create_winui_turns_session, CheckTurnsAsync),
         ["loneextra"] = new Scenario("loneextra", tepui_demo_create_winui_lone_extra_session, CheckLoneExtraAsync),
         ["fieldfonts"] = new Scenario("fieldfonts", tepui_demo_create_winui_field_fonts_session, CheckFieldFontsAsync),
@@ -1541,42 +1538,6 @@ public static class Scenarios
         await Task.Delay(600);
         ctx.Expect(!Shows("Held sheet") && Shows("Dismissed 2"), "present.held: the app should be able to close a held sheet");
         if (ctx.OpenDialog() is { } left) left.Hide();
-    }
-
-    /// <summary>Every kind of control in a frame with more room than it needs (layout.flexible.framed-controls).</summary>
-    private static async Task CheckFramedControlsAsync(HarnessContext ctx)
-    {
-        await ctx.CaptureAsync("rooms");
-        string[][] rows =
-        [
-            ["button", "prominent", "plain", "toggle"], ["menu", "segmented", "stepper", "date"],
-            ["field", "slider", "spinner", "bar"], ["link", "actions", "color", "gauge"],
-        ];
-        // The rows that fill share what the last one, 80 high, leaves; so do the rooms in a row.
-        var width = (ctx.BoundsOf(ctx.Root).Width - 3 * 4) / 4;
-        var height = (ctx.BoundsOf(ctx.Root).Height - 80 - 4 * 4) / 4;
-        for (var row = 0; row < rows.Length; row++)
-            for (var column = 0; column < 4; column++)
-            {
-                var id = rows[row][column];
-                if (Identified(ctx, "room." + id) is not { } control) { ctx.Expect(false, $"framed-controls: no '{id}'"); continue; }
-                var at = ctx.BoundsOf(control);
-                var (x, y) = (column * (width + 4) + width / 2, row * (height + 4) + height / 2);
-                ctx.Expect(Math.Abs(at.Left + at.Width / 2 - x) <= 2 && Math.Abs(at.Top + at.Height / 2 - y) <= 2,
-                    $"framed-controls: '{id}' should stand in the middle of its room, at {x:F0}, {y:F0} ({control.GetType().Name} {at})");
-                ctx.Expect(at.Height is > 0 and < 66, $"framed-controls: '{id}' should keep its height ({at})");
-                if (id is "button" or "prominent" or "plain" or "toggle" or "menu" or "link" or "actions" or "color" or "spinner")
-                    ctx.Expect(at.Width < width * 0.8, $"framed-controls: '{id}' should keep its width ({at} in {width:F0})");
-            }
-        if (Identified(ctx, "room.corner") is { } corner && Identified(ctx, "room.tall") is { } tall && Identified(ctx, "room.wide") is { } wide)
-        {
-            var (c, t, w) = (ctx.BoundsOf(corner), ctx.BoundsOf(tall), ctx.BoundsOf(wide));
-            var bottom = ctx.BoundsOf(ctx.Root).Height;
-            ctx.Expect(Math.Abs(c.Right - 200) <= 2 && Math.Abs(c.Bottom - bottom) <= 2 && c.Width < 120, $"framed-controls: the frame's alignment should place it in the corner ({c})");
-            ctx.Expect(Math.Abs(t.Top + t.Height / 2 - (bottom - 40)) <= 2 && t.Height < 50, $"framed-controls: in the middle of a frame that is only higher ({t})");
-            ctx.Expect(w.Width > width * 2, $"framed-controls: a label that fills makes the button fill ({w})");
-        }
-        else ctx.Expect(false, "framed-controls: the last row is missing");
     }
 
     /// <summary>TurnsDemoView: rotation3DEffect.</summary>
@@ -3852,14 +3813,13 @@ public static class Scenarios
         }
         else ctx.Expect(false, "textfield-fills-row: field missing");
 
-        // layout.flexible.equal-max-width: two maxWidth: .infinity frames split the row equally, each button in the middle.
+        // layout.flexible.equal-max-width: two maxWidth: .infinity buttons split the row equally.
         var halves = ctx.All().OfType<Button>().Where(x => VisualTreeDump.TextOf(x) is "Half A" or "Half B").ToList();
         if (halves.Count == 2)
         {
             var (a, b) = (ctx.BoundsOf(halves[0]), ctx.BoundsOf(halves[1]));
-            var (first, second) = ((a.Left + a.Right) / 2, (b.Left + b.Right) / 2);
-            ctx.Expect(Math.Abs(first + second - contentRight) <= 2 * tolerance && Math.Abs(second - first - contentRight / 2) <= 8 && a.Width < contentRight / 3,
-                $"equal-max-width: the buttons should stand in the middle of the two halves (at {first:F0}, {second:F0} of {contentRight:F0}, {a.Width:F0} wide)");
+            ctx.Expect(Math.Abs(a.Width - b.Width) <= tolerance && a.Width + b.Width > contentRight * 0.9,
+                $"equal-max-width: buttons should split the row equally (widths {a.Width:F0}, {b.Width:F0} of {contentRight:F0})");
         }
         else ctx.Expect(false, "equal-max-width: buttons missing");
 

@@ -460,7 +460,6 @@ public final class WinUI3Backend: TepBackend {
 
     public var fillsWhenOpened: Bool { true }
     public var showsProgressTitles: Bool { false }
-    public var boxesFramedControls: Bool { true }
     public var showsTransitionFrames: Bool { true }
 
     public func descriptor(for handle: WidgetHandle) -> WidgetDescriptor? {
