@@ -17,7 +17,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | --- | ---: | ---: | ---: |
 | Shared logic | 165 | 0 | 0 |
 | Linux | 164 | 0 | 0 |
-| Windows | 160 | 1 | 3 |
+| Windows | 161 | 1 | 2 |
 | Android | 163 | 0 | 0 |
 
 On Android most checks use the real Compose toolkit with a stand-in for the Swift side; those marked `device` in `evidence.txt` run a release app with the real Swift library on emulators.
@@ -36,11 +36,8 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `.blur / .blendMode / .mask` | Linux | .blendMode mixes with the views below in the same ZStack only, and .plusLighter is like .screen |
 | `.blur / .blendMode / .mask` | Windows | .destinationOut and the other blend modes that erase what is below only work within a Canvas |
 | `.accessibilityLabel / Hint / Value / Hidden` | Linux | .accessibilitySortPriority has no effect: Orca reads widgets in their order |
-| `.accessibilityLabel / Hint / Value / Hidden` | Windows | .accessibilitySortPriority has no effect (strata-akh.15) |
 | `.accessibilityLabel / Hint / Value / Hidden` | all | .accessibilityRotor has no effect: TalkBack, Narrator and Orca have nothing like it |
 | `.accessibilityLabel / Hint / Value / Hidden` | Linux | .accessibilityFocused has no effect: GTK can't move the screen reader's focus |
-| `.accessibilityLabel / Hint / Value / Hidden` | Windows | .accessibilityFocused has no effect (strata-akh.15) |
-| `@Environment(\.layoutDirection)` | Windows | .environment(\.layoutDirection, …) on part of an app has no effect (strata-akh.20) |
 
 Modifiers that TepUI accepts but ignores say so once in the console of a debug build.
 
@@ -310,7 +307,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `.onSubmit` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `@Environment(\.openURL)` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `@Environment(\.colorScheme)` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `@Environment(\.layoutDirection)` | ✅ works | ✅ works | untested (gap) | ✅ works |
+| `@Environment(\.layoutDirection)` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Asset Catalog (.xcassets)` | ✅ works | ✅ works | untested | ✅ works |
 | `NativeRepresentable Escape Hatch` | ✅ works | ✅ works | ✅ works | ✅ works |
 
