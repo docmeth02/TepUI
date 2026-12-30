@@ -3081,6 +3081,14 @@ static inline guint tepui_schedule_idle(tepui_void_fn fn, void *ctx) {
     return g_idle_add(tepui_idle_trampoline, c);
 }
 
+/// Before the next event of the user.
+static inline guint tepui_schedule_before_events(tepui_void_fn fn, void *ctx) {
+    guint id = tepui_schedule_idle(fn, ctx);
+    GSource *source = id ? g_main_context_find_source_by_id(NULL, id) : NULL;
+    if (source) g_source_set_priority(source, G_PRIORITY_HIGH);
+    return id;
+}
+
 static inline void tepui_glib_iterate_pending(void) {
     while (g_main_context_iteration(NULL, FALSE)) {
         // Drain all queued idle/event sources without blocking.
@@ -6478,21 +6486,26 @@ static inline const char *tepui_get_shortcut_accel(GtkWidget *w) {
     return s ? s->accel : "";
 }
 
-static inline void tepui_on_motion_at(GtkEventControllerMotion *ctrl, double x, double y, gpointer user_data) {
+/// `state` is 1 when the pointer enters and 2 when it moves inside.
+static inline void tepui_tell_motion(GtkEventControllerMotion *ctrl, double x, double y, gpointer user_data, int state) {
     GtkWidget *w = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(ctrl));
     if (w) tepui_widget_set_event_point(w, x, y);
     tepui_bool_closure *c = (tepui_bool_closure *)user_data;
     if (c && c->fn) {
         g_object_ref(ctrl);
-        c->fn(c->ctx, TRUE);
+        c->fn(c->ctx, state);
         g_object_unref(ctrl);
     }
+}
+
+static inline void tepui_on_motion_at(GtkEventControllerMotion *ctrl, double x, double y, gpointer user_data) {
+    tepui_tell_motion(ctrl, x, y, user_data, 1);
 }
 
 /// Only for a view that wants to know where the pointer is.
 static inline void tepui_on_motion_moved(GtkEventControllerMotion *ctrl, double x, double y, gpointer user_data) {
     GtkWidget *w = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(ctrl));
-    if (w && g_object_get_data(G_OBJECT(w), "tepui-tracks-pointer")) tepui_on_motion_at(ctrl, x, y, user_data);
+    if (w && g_object_get_data(G_OBJECT(w), "tepui-tracks-pointer")) tepui_tell_motion(ctrl, x, y, user_data, 2);
 }
 
 static inline void tepui_widget_set_tracks_pointer(GtkWidget *w, gboolean tracks) {

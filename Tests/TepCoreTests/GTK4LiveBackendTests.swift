@@ -3704,6 +3704,106 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("GTK4: the focus goes from one field to the other without a time between")
+    func focusMovesAtOnce() async throws {
+        final class Seen { var fields: [String?] = [] }
+        struct Fields: View {
+            let seen: Seen
+            @State private var text = ""
+            @FocusState private var field: String?
+            var body: some View {
+                VStack {
+                    TextField("a", text: $text).focused($field, equals: "a")
+                    TextField("b", text: $text).focused($field, equals: "b")
+                }
+                .onChange(of: field) { seen.fields.append(field) }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let seen = Seen()
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(Fields(seen: seen))
+        func fields(in node: ViewNode?) -> [WidgetHandle] {
+            guard let node else { return [] }
+            if node.lastDescriptor?.kind == .textField { return node.widgetHandle.map { [$0] } ?? [] }
+            return node.children.flatMap { fields(in: $0) }
+        }
+        let both = fields(in: reconciler.rootNode)
+        try #require(both.count == 2)
+        await backend.withLiveTestWindow(width: 500, height: 400) {
+            @MainActor func settle() async {
+                for _ in 0..<10 {
+                    reconciler.flushIfNeeded()
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    try? await Task.sleep(for: .milliseconds(10))
+                }
+            }
+            await settle()
+            for index in [0, 1, 0] {
+                backend.focusLiveText(both[index], at: 0)
+                await settle()
+                #expect(backend.liveFocusedPosition(in: both[index]) != nil)
+            }
+            #expect(seen.fields == ["a", "b", "a"])
+        }
+    }
+
+    @Test("GTK4: a form may be replaced because one of its fields loses the focus")
+    func focusLeavesReplacedForm() async throws {
+        final class Model: ObservableObject { @Published var id = 0; @Published var text = "abc" }
+        struct Fields: View {
+            @ObservedObject var model: Model
+            @FocusState private var isFocused: Bool
+            var body: some View {
+                // The window of the test keeps the outer view.
+                VStack {
+                    VStack {
+                        TextField("Name", text: $model.text)
+                            .focused($isFocused)
+                            .onHover { _ in }
+                            .onKeyPress { _ in .ignored }
+                            .onTapGesture {}
+                            .onChange(of: isFocused) { if !isFocused { model.id += 1 } }
+                        TextField("Other", text: $model.text)
+                    }
+                    .id(model.id)
+                }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let model = Model()
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(Fields(model: model))
+        func fields(in node: ViewNode?) -> [WidgetHandle] {
+            guard let node else { return [] }
+            if node.lastDescriptor?.kind == .textField { return node.widgetHandle.map { [$0] } ?? [] }
+            return node.children.flatMap { fields(in: $0) }
+        }
+        await backend.withLiveTestWindow(width: 500, height: 400) {
+            @MainActor func settle() async {
+                for _ in 0..<5 {
+                    reconciler.flushIfNeeded()
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    try? await Task.sleep(for: .milliseconds(10))
+                }
+            }
+            await settle()
+            for round in 1...20 {
+                let current = fields(in: reconciler.rootNode)
+                guard current.count == 2 else { Issue.record("no fields in round \(round)"); return }
+                backend.focusLiveText(current[0], at: 1)
+                await settle()
+                backend.focusLiveText(current[1], at: 1)
+                await settle()
+                #expect(model.id == round)
+            }
+        }
+    }
+
     @Test("GTK4: focus set by the app, and a window that rests while its geometry is watched")
     func focusStateAndIdleFrames() async throws {
         final class Model: ObservableObject { @Published var text = "abc"; @Published var size = CGSize.zero }
