@@ -553,7 +553,7 @@ winui works files: files.save: the file should hold the text
 android works device: fileExporter saves through the system's dialog
 android works device: fileImporter reads what the person chose
 android works test: filesAreOpenedSavedAndWrittenBack
-gap winui .fileDialogMessage, .fileDialogConfirmationLabel and .fileDialogCustomizationID have no effect (strata-9r6d.30)
+winui works filefolders: files.directory: it should start in
 [ShareLink]
 shared works Without a share sheet, a ShareLink offers to copy and to send an email
 android works device: ShareLink opens the share sheet

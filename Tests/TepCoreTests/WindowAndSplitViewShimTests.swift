@@ -795,8 +795,11 @@ struct WindowAndSplitViewShimTests {
         var first: Result<[URL], any Error>?, second: Result<[URL], any Error>?
         var request = FileDialogRequest(mode: .open, allowedContentTypes: [.image], allowsMultipleSelection: true)
         request.message = "Pick some"
+        request.directory = FileManager.default.temporaryDirectory
+        request.customizationID = "photos"
         let photos = try ask(0, request) { first = $0 }
         #expect(photos.kind == .open && photos.mimeTypes == ["image/*"] && photos.allowsMultiple && photos.message == "Pick some")
+        #expect(photos.directory == FileManager.default.temporaryDirectory.path && photos.customizationID == "photos")
         let folder = try ask(1, FileDialogRequest(mode: .open, allowedContentTypes: [.folder])) { second = $0 }
         #expect(folder.kind == .folder && folder.suffixes.isEmpty)
         registry.answerFiles(json: #"{"id":\#(folder.id),"paths":[],"error":null}"#)

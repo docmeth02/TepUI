@@ -364,20 +364,17 @@ public struct FileDialogBrowserOptions: OptionSet, Sendable {
 }
 
 extension View {
-    /// The folder that a dialog opens in. On Linux.
+    /// The folder that a dialog opens in, unless `fileDialogCustomizationID` remembers another. On Linux and Windows.
     public func fileDialogDefaultDirectory(_ defaultDirectory: URL?) -> some View {
-        #if !os(Linux)
+        #if !os(Linux) && !os(Windows)
         _hasNoEffectYet()
         #endif
         return transformEnvironment(\.fileDialogLabels) { $0.directory = defaultDirectory }
     }
 
-    /// Dialogs with the same name open where the last one of them was left. On Linux; Android does that by itself.
+    /// Dialogs with the same name open where the last one of them was left. On Linux and Windows; Android does that by itself.
     public func fileDialogCustomizationID(_ id: String) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return transformEnvironment(\.fileDialogLabels) { $0.customizationID = id }
+        transformEnvironment(\.fileDialogLabels) { $0.customizationID = id }
     }
 
     /// Dialogs show extensions, and look into folders whatever their name; hidden files are up to the person.

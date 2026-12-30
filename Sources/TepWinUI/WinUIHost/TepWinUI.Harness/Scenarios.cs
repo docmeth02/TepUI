@@ -440,6 +440,7 @@ public static class Scenarios
         ["spacerpriority"] = new Scenario("spacerpriority", tepui_demo_create_winui_spacerpriority_session, CheckSpacerPriorityAsync),
         ["clipboard"] = new Scenario("clipboard", tepui_demo_create_winui_clipboard_session, CheckClipboardAsync),
         ["files"] = new Scenario("files", tepui_demo_create_winui_files_session, CheckFilesAsync),
+        ["filefolders"] = new Scenario("filefolders", tepui_demo_create_winui_files_session, CheckFileFoldersAsync),
     };
 
     public static Scenario Get(string name) =>
@@ -9058,6 +9059,24 @@ public static class Scenarios
             var content = Clipboard.GetContent();
             return content.Contains(StandardDataFormats.Text) ? await content.GetTextAsync() : null;
         }
+    }
+
+    private static Task CheckFileFoldersAsync(HarnessContext ctx)
+    {
+        // files.directory: none of these dialogs is shown.
+        var folder = Directory.CreateTempSubdirectory("tepui-start-").FullName;
+        try
+        {
+            var start = TepFileDialogs.StartOf(new TepWinUIFileRequest(1, "open", Directory: folder.Replace('\\', '/')));
+            ctx.Expect(string.Equals(start, folder, StringComparison.OrdinalIgnoreCase), $"files.directory: it should start in {folder}, not {start ?? "none"}");
+            start = TepFileDialogs.StartOf(new TepWinUIFileRequest(2, "open", Directory: Path.Combine(folder, "missing")));
+            ctx.Expect(start is null || !start.StartsWith(folder, StringComparison.OrdinalIgnoreCase), $"files.directory: a folder that isn't there should be left out ({start})");
+        }
+        finally
+        {
+            Directory.Delete(folder);
+        }
+        return Task.CompletedTask;
     }
 
     private static async Task CheckFilesAsync(HarnessContext ctx)
