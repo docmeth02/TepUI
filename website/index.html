@@ -6,6 +6,7 @@
 <meta name="description" content="Write SwiftUI once and get native apps on Apple platforms, Android phones and desktops, Windows and Linux. Open source.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="img/icon.png">
+<meta name="author" content="Vindhya Data Science">
 <meta property="og:title" content="TepUI: SwiftUI on Android, Windows and Linux">
 <meta property="og:description" content="Write SwiftUI once and get native apps on Apple platforms, Android phones and desktops, Windows and Linux.">
 <meta property="og:image" content="https://tepuiui.com/img/og-banner.png">
@@ -44,6 +45,9 @@ header .say>*{max-width:560px}header .lead{font-size:20px;line-height:1.45;max-w
 .go a{display:inline-flex;align-items:center;min-height:50px;padding:0 24px;border-radius:12px;font-weight:600;text-decoration:none}
 .go .main{background:var(--mist);color:var(--deep)}.go .main:hover{background:var(--apricot)}
 .go .more{background:#111b24cc;color:var(--mist);box-shadow:inset 0 0 0 1px #ffffff26}.go .more:hover{background:var(--deep)}
+.by{display:inline-flex;align-items:center;gap:18px;margin-top:28px;padding:12px 20px;border-radius:12px;background:#111b24cc;box-shadow:inset 0 0 0 1px #ffffff26;font-size:16px;font-weight:600;text-decoration:none;color:var(--mist)}.by:hover span{text-decoration:underline}.by img{height:58px;width:auto}
+.maker .in{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:clamp(32px,6vw,96px);align-items:center}.maker img{width:100%;max-width:340px}
+.maker .go .more{box-shadow:inset 0 0 0 1px #ffffff40}
 .one{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(28px,4vw,64px);align-items:center;margin-top:48px}
 .code{background:var(--deep);color:#dbe4ea;border-radius:16px;padding:24px 26px;box-shadow:inset 0 0 0 1px #ffffff14}
 .code b{font-weight:400;color:#eb9b7d}.code i{font-style:normal;color:#efc784}.code s{text-decoration:none;color:#8cc8dc}
@@ -70,8 +74,8 @@ th{font-size:15px;color:var(--page-soft);font-weight:600}td code{font-size:14.5p
 .state p+p{margin-top:16px}.state a{font-weight:600;color:var(--state-link)}
 footer{background:var(--deep);color:#bccad2;padding:56px max(5vw,20px) 44px;font-size:15px;border-top:1px solid #ffffff12}
 footer .in{display:grid;grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr));gap:36px}
-footer a{display:block;padding:6px 0;text-decoration:none}footer a:hover{text-decoration:underline}footer p+p{margin-top:12px}
-@media(max-width:900px){.one,.state .in,.steps{grid-template-columns:minmax(0,1fr)}.shots{grid-template-columns:repeat(2,minmax(0,1fr))}.pair{grid-column:1/-1}}
+footer a{display:block;padding:6px 0;text-decoration:none}footer a:hover{text-decoration:underline}footer p+p{margin-top:12px}footer a.in-text{display:inline;padding:0;text-decoration:underline}
+@media(max-width:900px){.maker .in,.one,.state .in,.steps{grid-template-columns:minmax(0,1fr)}.shots{grid-template-columns:repeat(2,minmax(0,1fr))}.pair{grid-column:1/-1}}
 @media(max-width:640px){nav .far{display:none}nav{gap:18px}footer .in{grid-template-columns:1fr 1fr}footer .in>:first-child{grid-column:1/-1}
 thead{display:none}tr{display:grid;padding:14px 0;border-bottom:1px solid var(--rule)}td{border:0;padding:3px 0;display:grid;grid-template-columns:84px minmax(0,1fr)}td::before{content:attr(data-l);color:var(--page-soft);font-size:15px}td:first-child{display:block}td:first-child::before{content:none}
 header .say{padding-top:104px;padding-bottom:330px}.birds{display:none}pre{font-size:13px}}
@@ -131,6 +135,7 @@ header .say{padding-top:104px;padding-bottom:330px}.birds{display:none}pre{font-
 <h1>Write SwiftUI once. Ship native everywhere.</h1>
 <p class="lead">Your Swift code runs on iPhone, iPad and Mac, on Android phones and desktops, on Windows and on Linux. Each shows it with its own controls.</p>
 <div class="go"><a class="main" href="#start">Start an app</a><a class="more" href="https://github.com/vindhyadatascience/TepUI">See it on GitHub</a></div>
+<a class="by" href="https://vindhyadatascience.com/"><span>Developed by</span><img src="img/vindhya.svg" width="346" height="174" alt="Vindhya Data Science"></a>
 </div>
 </header>
 
@@ -221,10 +226,17 @@ swift run tepui adopt ../MyApp</pre>
 <div><p>New apps are the best fit today. Existing apps usually need changes first, mostly around frameworks that only Apple has. The API can still change, and there is no tagged release yet.</p>
 <p>A table goes through 165 parts of SwiftUI on each platform. Every claim in it names a check, and it says what is missing or untested. <a href="docs/documentation/tepui/compatibility_matrix">See what works where</a></p></div>
 </div></section>
+
+<section class="band dark maker" id="maker"><div class="in">
+<a href="https://vindhyadatascience.com/"><img src="img/vindhya.svg" width="346" height="174" alt="Vindhya Data Science"></a>
+<div><h2>Made by Vindhya Data Science</h2>
+<p class="lead">Vindhya is a data science company with headquarters in North Carolina. It works in bioinformatics, genomics, epidemiology and artificial intelligence, builds software for that, and develops TepUI in the open.</p>
+<div class="go"><a class="main" href="https://vindhyadatascience.com/">Visit Vindhya</a><a class="more" href="https://github.com/vindhyadatascience/TepUI/blob/main/CONTRIBUTING.md">Contribute to TepUI</a></div></div>
+</div></section>
 </main>
 
 <footer><div class="in">
-<div><p>TepUI is named after the Tepui Swift, <em>Streptoprocne phelpsi</em>, which lives on the table mountains of Venezuela, Guyana and Brazil.</p><p>Open source under the Apache License 2.0. An independent project, not affiliated with Apple, Google, Microsoft or GNOME. SwiftUI is a trademark of Apple Inc.</p></div>
+<div><p>TepUI is named after the Tepui Swift, <em>Streptoprocne phelpsi</em>, which lives on the table mountains of Venezuela, Guyana and Brazil.</p><p>© 2026 <a class="in-text" href="https://vindhyadatascience.com/">Vindhya Data Science Inc.</a> and TepUI contributors. Open source under the Apache License 2.0. Not affiliated with Apple, Google, Microsoft or GNOME. SwiftUI is a trademark of Apple Inc.</p></div>
 <div><a href="docs/documentation/tepui/gettingstarted">Getting started</a><a href="docs/documentation/tepui/compatibility_matrix">What works where</a><a href="docs/documentation/tepui/packaging">Packaging</a></div>
 <div><a href="https://github.com/vindhyadatascience/TepUI">GitHub</a><a href="https://github.com/vindhyadatascience/TepUI/issues">Issues</a><a href="https://github.com/vindhyadatascience/TepUI/blob/main/NOTICE">Acknowledgments</a></div>
 </div></footer>
