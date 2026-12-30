@@ -136,12 +136,32 @@ private struct SheetHeightsDemoView: View {
     @State private var isLow = false
     @State private var isHalf = false
     @State private var isTall = false
+    @State private var isSized = false
+    @State private var sizing = "form"
+
+    @ViewBuilder private var sized: some View {
+        let content = VStack {
+            Text(verbatim: "In the sized sheet")
+            Button("As a page") { sizing = "page" }
+            Button("As its content") { sizing = "fitted" }
+            Button("As usual") { sizing = "automatic" }
+            Button("Close sized") { isSized = false }
+        }
+        switch sizing {
+        case "form": content.presentationSizing(.form)
+        case "page": content.presentationSizing(.page.fitted(horizontal: false, vertical: true))
+        case "fitted": content.presentationSizing(.fitted)
+        default: content.presentationSizing(.automatic)
+        }
+    }
 
     var body: some View {
         VStack(spacing: 10) {
             Button("Show low") { isLow = true }
             Button("Show half") { isHalf = true }
+            Button("Show sized") { isSized = true }
         }
+        .sheet(isPresented: $isSized) { sized }
         .sheet(isPresented: $isLow) {
             VStack {
                 Text(verbatim: "In the low sheet")
