@@ -181,10 +181,7 @@ public extension View {
 
     /// Whether a list, form or text editor has a background of its own.
     nonisolated func scrollContentBackground(_ visibility: Visibility) -> ModifierView<Self> {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return ModifierView(content: self) { $0.hidesScrollBackground = visibility == .hidden }
+        ModifierView(content: self) { $0.hidesScrollBackground = visibility == .hidden }
     }
 
     /// Colors the navigation bar. Of other styles than colors, only their main color shows.

@@ -103,7 +103,7 @@ public sealed partial class TepWinUIRenderer
 
     private void ApplyRichEditor(TepRichEditor editor, TepWinUIWidgetNode node)
     {
-        ApplyTextFieldStyle(editor, node.TextFieldStyle);
+        ApplyTextFieldStyle(editor, node.TextFieldStyle, node.BackgroundHex, hidesBackground: node.HidesScrollBackground);
         editor.PlaceholderText = node.Placeholder ?? string.Empty;
         // What an input method is at is told when it is done, and the answer brings the looks.
         if (editor.IsComposing) return;

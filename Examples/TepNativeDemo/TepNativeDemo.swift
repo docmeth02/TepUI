@@ -5336,6 +5336,7 @@ public struct TepPagesDemoView: View {
     @State private var bare = 1
     @State private var note = "A plain note"
     @State private var framed = "A framed note"
+    @State private var bared = "A bare note"
 
     public init() {}
 
@@ -5365,6 +5366,7 @@ public struct TepPagesDemoView: View {
             HStack {
                 TextEditor(text: $note).textEditorStyle(.plain)
                 TextEditor(text: $framed)
+                TextEditor(text: $bared).scrollContentBackground(page == 2 ? .visible : .hidden).background(Color.yellow.opacity(0.3))
             }
             .frame(height: 70)
         }

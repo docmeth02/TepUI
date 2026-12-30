@@ -34,7 +34,7 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `@FocusedValue` | all | until a view has had the focus, the value of the last one built is there; Apple's is nil |
 | `@FocusedBinding` | all | until a view has had the focus, the value of the last one built is there; Apple's is nil |
 | `Grid` | Windows | .gridCellUnsizedAxes: a text still widens its column |
-| `List` | Windows | .listRowSeparatorTint and .scrollContentBackground have no effect: rows have no line between them |
+| `List` | Windows | .listRowSeparatorTint has no effect: rows have no line between them |
 | `.toolbar` | Windows | .toolbarBackground colors only the title row of a NavigationStack, not its toolbar or a split view |
 | `.sheet` | Windows | .presentationBackground and .presentationCornerRadius have no effect on popovers |
 | `.presentationDetents` | Windows | .medium, .large and .fraction have no effect: a sheet can't be pulled to another height |
@@ -62,7 +62,6 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.datePickerStyle` | `.wheel`, `.field` and `.stepperField`; on Windows `.graphical` too | all | They look like `.compact` |
 | `.defersSystemGestures` |  | all | Android can keep its gestures from an edge; desktops have none |
 | `.dialogIcon` | a picture that isn't a symbol | Windows | Symbols work |
-| `.dismissalConfirmationDialog(_:shouldPresent:actions:message:)` |  | Windows | The window could ask before it closes, as on Linux |
 | `.dropDestination(for:action:)` | on a `Tab` | all | On views it works |
 | `.fileDialogDefaultDirectory` |  | Android | Android's file chooser can start in a folder it knows |
 | `.focusEffectDisabled` |  | Android | Compose can draw a control without its focus ring |
@@ -82,7 +81,6 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.presentedWindowStyle` |  | all | Goes with `.windowStyle` |
 | `.scrollClipDisabled` |  | Windows | A scroll view always cuts off its content |
 | `.scrollClipDisabled` | along the way it scrolls | Android | Shadows at the sides show as they are |
-| `.scrollContentBackground` |  | Windows | The background can't be taken away yet |
 | `.scrollGestureAxisLock` | `.directional` | Linux | GTK scrolls both ways at once |
 | `.textVariant` |  | all | A shorter form for a narrow place isn't chosen |
 | `.toolbarBackground(_:for:)` | materials and other styles without a color | all | Colors work, and gradients by their main color |

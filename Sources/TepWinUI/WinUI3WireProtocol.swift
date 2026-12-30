@@ -255,6 +255,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let navigationSubtitle: String?
     public let hidesBackButton: Bool?
     public let barBackgroundHex: String?
+    /// Only a text editor has a background of its own; lists and forms show what is behind them.
+    public let hidesScrollBackground: Bool?
     public let sheetBackgroundHex: String?
     public let sheetCornerRadius: Double?
     /// The largest height that `.presentationDetents` names in points. Parts of the screen are for sheets that are pulled up.
@@ -687,6 +689,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.imageScale = p.imageScale
         self.navigationSubtitle = p.navigationSubtitle
         self.hidesBackButton = p.hidesBackButton
+        self.hidesScrollBackground = p.hidesScrollBackground == true ? true : nil
         self.barBackgroundHex = p.barBackground.map { WinUI3StyleRenderer.fluentColorSpec($0) }
         self.sheetBackgroundHex = p.sheetBackground.map { WinUI3StyleRenderer.fluentColorSpec($0) }
         self.sheetCornerRadius = p.sheetCornerRadius

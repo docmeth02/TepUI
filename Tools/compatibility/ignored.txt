@@ -26,8 +26,7 @@
 .defersSystemGestures | todo | | Android can keep its gestures from an edge; desktops have none
 .dialogIcon | todo | a picture that isn't a symbol | Symbols work
 .directTouchSystemGesturesDisabled | none | | Apps can't turn off a screen reader's gestures there
-.dismissalConfirmationDialog(_:shouldPresent:actions:message:) @ Windows | todo | | The window could ask before it closes, as on Linux
-.dismissalConfirmationDialog(_:shouldPresent:actions:message:) @ Android | none | | Android closes windows without asking the app
+.dismissalConfirmationDialog(_:shouldPresent:actions:message:) | none | | Android closes windows without asking the app
 .distortionEffect | none | | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform
 .documentBrowserContextMenu | none | | The system's file dialogs take no menus from apps
 .dragPreviewsFormation | none | | The system draws one picture for a drag there
@@ -64,7 +63,6 @@
 .presentedWindowToolbarStyle | none | | Title bars there have one look
 .scrollClipDisabled @ Windows | todo | | A scroll view always cuts off its content
 .scrollClipDisabled @ Android | todo | along the way it scrolls | Shadows at the sides show as they are
-.scrollContentBackground | todo | | The background can't be taken away yet
 .scrollGestureAxisLock | todo | `.directional` | GTK scrolls both ways at once
 .sectionActions(content:) | none | on other views than a `Section` | On a `Section` it works
 .symbolColorRenderingMode | none | | Symbols there come from fonts, which have no gradients
