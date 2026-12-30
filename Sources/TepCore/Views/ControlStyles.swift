@@ -437,11 +437,7 @@ extension View {
     /// A style of the app draws the picker. Of the named ones `.graphical` shows the calendar in place.
     nonisolated public func datePickerStyle<S: DatePickerStyle>(_ style: S) -> some View {
         let name = (style as? any _NamedStyle)?.styleName
-        #if os(Windows)
-        let known = ["automatic", "compact"]
-        #else
         let known = ["automatic", "compact", "graphical"]
-        #endif
         if let name, !known.contains(name) { _hasNoEffectYet() }
         return controlStyle(style) { $0.makeBody(configuration: $1) }
             .transformEnvironment(\.inheritedStyles.showsCalendar) { $0 = name == "graphical" ? true : nil }

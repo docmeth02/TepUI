@@ -22,7 +22,7 @@
 .bounds | todo | a space named by the app | Hosts don't send the size of such a space yet
 .colorEffect(_:isEnabled:) | none | | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform
 .contentMargins(for:edges:alignment:) | todo | an `alignment` | The margins work
-.datePickerStyle | todo | `.wheel`, `.field` and `.stepperField`; on Windows `.graphical` too | They look like `.compact`
+.datePickerStyle | todo | `.wheel`, `.field` and `.stepperField` | They look like `.compact`
 .defersSystemGestures | todo | | Android can keep its gestures from an edge; desktops have none
 .dialogIcon | todo | a picture that isn't a symbol | Symbols work
 .directTouchSystemGesturesDisabled | none | | Apps can't turn off a screen reader's gestures there
@@ -40,7 +40,6 @@
 .focusSection | todo | | Compose has groups for moving the focus; GTK and WinUI move it by place already
 .fontWidth | todo | other widths than `.standard` | Needs a font with widths, such as Bahnschrift
 .highPriorityGesture | todo | | A control inside still gets the press first
-.horizontalRadioGroupLayout | todo | | WinUI's radio buttons can have columns
 .importsItemProviders | none | | It is for the Mac's Services and Continuity Camera
 .indexViewStyle | none | | Pages have tabs on Linux, not dots
 .keyboardShortcut | todo | on a scene without a name | On scenes with a name and on controls it works
@@ -70,10 +69,8 @@
 .symbolVariableValueMode | none | | Symbols there come from fonts, and have one layer
 .textVariant | todo | | A shorter form for a narrow place isn't chosen
 .toolbarBackground(_:for:) | todo | materials and other styles without a color | Colors work, and gradients by their main color
-.toolbarColorScheme | todo | | The title and buttons keep their color
-.toolbarForegroundStyle | todo | | The title and buttons keep their color
 .toolbarMinimizationBehavior | todo | other bars than the navigation bar | For the tab bar there is `.tabBarMinimizeBehavior`
-.toolbarVisibility | todo | `.bottomBar` and a sidebar's; on Windows `.tabBar` too | The navigation bar, the window's, and on Linux and Android the tab bar can be hidden
+.toolbarVisibility | todo | `.bottomBar` and a sidebar's | The navigation bar, the window's and the tab bar can be hidden
 .typeSelectEquivalent(_:) | none | | Lists there don't select a row by typing
 .windowFullScreenBehavior | todo | | The window can always fill the screen
 .windowIdealPlacement | none | | The system decides where a zoomed window goes: it fills the screen

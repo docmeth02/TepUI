@@ -59,7 +59,7 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.blendMode` | on a style | all | On a view it works |
 | `.bounds` | a space named by the app | all | Hosts don't send the size of such a space yet |
 | `.contentMargins(for:edges:alignment:)` | an `alignment` | all | The margins work |
-| `.datePickerStyle` | `.wheel`, `.field` and `.stepperField`; on Windows `.graphical` too | all | They look like `.compact` |
+| `.datePickerStyle` | `.wheel`, `.field` and `.stepperField` | all | They look like `.compact` |
 | `.defersSystemGestures` |  | all | Android can keep its gestures from an edge; desktops have none |
 | `.dialogIcon` | a picture that isn't a symbol | Windows | Symbols work |
 | `.dropDestination(for:action:)` | on a `Tab` | all | On views it works |
@@ -68,7 +68,6 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.focusSection` |  | all | Compose has groups for moving the focus; GTK and WinUI move it by place already |
 | `.fontWidth` | other widths than `.standard` | Windows | Needs a font with widths, such as Bahnschrift |
 | `.highPriorityGesture` |  | Windows | A control inside still gets the press first |
-| `.horizontalRadioGroupLayout` |  | Windows | WinUI's radio buttons can have columns |
 | `.keyboardShortcut` | on a scene without a name | all | On scenes with a name and on controls it works |
 | `.matchedTransitionSource` |  | all | Goes with `.navigationTransition(.zoom)` |
 | `.menuActionDismissBehavior` | `.disabled` | Linux, Windows | GTK and WinUI close their menus after a choice; the app would have to draw the menu itself |
@@ -84,10 +83,8 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.scrollGestureAxisLock` | `.directional` | Linux | GTK scrolls both ways at once |
 | `.textVariant` |  | all | A shorter form for a narrow place isn't chosen |
 | `.toolbarBackground(_:for:)` | materials and other styles without a color | all | Colors work, and gradients by their main color |
-| `.toolbarColorScheme` |  | Windows | The title and buttons keep their color |
-| `.toolbarForegroundStyle` |  | Windows | The title and buttons keep their color |
 | `.toolbarMinimizationBehavior` | other bars than the navigation bar | Android | For the tab bar there is `.tabBarMinimizeBehavior` |
-| `.toolbarVisibility` | `.bottomBar` and a sidebar's; on Windows `.tabBar` too | all | The navigation bar, the window's, and on Linux and Android the tab bar can be hidden |
+| `.toolbarVisibility` | `.bottomBar` and a sidebar's | all | The navigation bar, the window's and the tab bar can be hidden |
 | `.windowFullScreenBehavior` |  | Windows | The window can always fill the screen |
 | `.windowStyle` | `.hiddenTitleBar` and `.plain` | Windows | The title bar could be hidden, as on Linux |
 | `DocumentGroupLaunchScene` |  | all | Android could show it before a document is open |

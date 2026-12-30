@@ -29,6 +29,22 @@ public sealed class TepTitleRow : Panel
     /// <summary>The smaller line below the title; null until a page has one.</summary>
     public TextBlock? Subtitle { get; private set; }
 
+    private Microsoft.UI.Xaml.Media.Brush? _color;
+
+    /// <summary>Of both lines; null for the theme's.</summary>
+    public Microsoft.UI.Xaml.Media.Brush? Color
+    {
+        set
+        {
+            _color = value;
+            foreach (var line in new[] { Title, Subtitle })
+            {
+                if (value is null) line?.ClearValue(TextBlock.ForegroundProperty);
+                else if (line is not null) line.Foreground = value;
+            }
+        }
+    }
+
     public void SetSubtitle(string? text)
     {
         if (Subtitle is null)
@@ -41,6 +57,7 @@ public sealed class TepTitleRow : Panel
                 Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
                 Opacity = 0.75, // of the title's color, in either theme
             };
+            if (_color is not null) Subtitle.Foreground = _color;
             Children.Add(Subtitle);
         }
         Subtitle.Text = text ?? string.Empty;
