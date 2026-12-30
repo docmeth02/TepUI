@@ -187,9 +187,11 @@ struct _ScrollPositionView<Content: View, Position: Equatable>: _BuiltinView {
         let targets = node.stateBackings[104] as? _ScrollTargets ?? _ScrollTargets()
         node.stateBackings[104] = targets
         targets.anchor = anchor
-        targets.onScroll = { [weak targets, position, scrolled] id in
+        targets.onScroll = { [weak targets, weak node, position, scrolled] id in
             let old = position.wrappedValue, new = scrolled(old, id)
             guard new != old else { return }
+            // The app has just said where to scroll, which hasn't happened yet.
+            guard let node, !node.hasObservedValue || node.previousObservedValue as? Position == old || targets?.reported as? Position == old else { return }
             targets?.reported = new
             position.wrappedValue = new
         }
