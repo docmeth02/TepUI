@@ -87,14 +87,24 @@ struct LazyRowsGeometry {
     /// The rows to build for a viewport, or nil while the built ones reach half a page beyond it
     /// either way. A page and a half is built each way, so a list asks again only after scrolling
     /// about a page. Rows built for an estimate that was far too low, as after a long jump, go again.
-    func neededRows(in viewport: Range<Double>, _ span: LazyRowsSpan) -> Range<Int>? {
+    /// While `isFilling`, only some of them are there yet, and the built ones have to reach all the way.
+    func neededRows(in viewport: Range<Double>, _ span: LazyRowsSpan, isFilling: Bool = false) -> Range<Int>? {
         guard let visible = visibleRows(in: viewport, span) else { return nil }
         let first = visible.lowerBound, end = visible.upperBound
         let page = end - first
-        let isEnough = span.builtFirst <= max(0, first - page / 2)
-            && span.builtFirst + span.builtCount >= min(span.total, end + page / 2)
-        let margin = max(page * 3 / 2, 10)
+        let margin = max(page * 3 / 2, 10), reserve = isFilling ? margin : page / 2
+        let isEnough = span.builtFirst <= max(0, first - reserve)
+            && span.builtFirst + span.builtCount >= min(span.total, end + reserve)
         guard !isEnough || span.builtCount > 2 * (page + 2 * margin) else { return nil }
         return max(0, first - margin)..<min(span.total, end + margin)
+    }
+
+    /// The rows to build next on the way to `needed`: at first those in view, and then a few more with each layout, since
+    /// building many at once would stop the scrolling for a moment.
+    func nextRows(to needed: Range<Int>, in viewport: Range<Double>, _ span: LazyRowsSpan, step: Int = 2) -> Range<Int> {
+        guard let visible = visibleRows(in: viewport, span) else { return needed }
+        let built = span.builtFirst..<(span.builtFirst + span.builtCount)
+        let start = built.overlaps(visible) ? min(built.lowerBound, visible.lowerBound)..<max(built.upperBound, visible.upperBound) : visible
+        return max(needed.lowerBound, start.lowerBound - step)..<min(needed.upperBound, start.upperBound + step)
     }
 }

@@ -3339,6 +3339,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     public func setRowsNeeded(_ handler: (@MainActor (Range<Int>) -> Void)?, for handle: WidgetHandle) {
         rowsNeededHandlers[handle] = handler
+        /// Whether only a part of the rows that it needs is built so far.
+        var isFilling = false
         #if os(Linux) && canImport(CGTK4Adwaita)
         guard handler != nil, isLiveDisplayActive, let ptr = nativePointers[handle], let ctx = callbackContexts[handle] else { return }
         tepui_lazy_watch_start(ptr, { raw in
@@ -3517,9 +3519,14 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
         }
         let geometry = LazyRowsGeometry(hiddenTop: state.top, builtTop: first.top, builtBottom: bottom, heights: heights)
-        guard let needed = geometry.neededRows(in: viewport.rows, span) else { return }
+        guard let needed = geometry.neededRows(in: viewport.rows, span, isFilling: state.isFilling) else {
+            lazyGroups[span.group]?.isFilling = false
+            return
+        }
+        let next = geometry.nextRows(to: needed, in: viewport.rows, span)
+        lazyGroups[span.group]?.isFilling = next != needed
         lazyGroups[span.group]?.isWaiting = true
-        rowsNeededHandlers[placeholder]?(needed)
+        rowsNeededHandlers[placeholder]?(next)
     }
     #endif
 

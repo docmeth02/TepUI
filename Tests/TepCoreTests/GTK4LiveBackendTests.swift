@@ -4007,6 +4007,12 @@ struct GTK4LiveBackendTests {
         #expect(geometry.neededRows(in: 6520..<7020, span) == 115..<155)
         #expect(geometry.neededRows(in: 20..<520, span) == 0..<25)
         #expect(geometry.neededRows(in: 49520..<50020, span) == 975..<1000)
+        // They come a few at a time, first those in view, until there are as many as are built ahead.
+        #expect(geometry.nextRows(to: 115..<155, in: 6520..<7020, span) == 115..<142)
+        #expect(geometry.nextRows(to: 120..<160, in: 6770..<7270, span) == 120..<147, "what is built stays, also if the view is ahead of it")
+        #expect(geometry.nextRows(to: 975..<1000, in: 49520..<50020, span) == 988..<1000)
+        #expect(geometry.neededRows(in: 5920..<6420, span) == nil)
+        #expect(geometry.neededRows(in: 5920..<6420, span, isFilling: true) == 103..<143)
         // Far too many, built when their heights were still guessed, are let go.
         for (count, expected) in [(200, 0..<25), (80, nil), (25, nil)] as [(Int, Range<Int>?)] {
             var many = span
