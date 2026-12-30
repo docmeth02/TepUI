@@ -296,6 +296,41 @@ public func tepui_demo_create_winui_turns_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TurnsDemoView() } } ?? 0
 }
 
+/// An app whose only menus come with its MenuBarExtra.
+private struct LoneExtraDemoApp: App {
+    @State private var isInserted = true
+    @State private var poured = 0
+
+    private struct Content: View {
+        let poured: Int
+        @Binding var isInserted: Bool
+        @State private var text = ""
+        @State private var count = 0
+
+        var body: some View {
+            VStack {
+                Text(verbatim: "Poured \(poured)")
+                TextField("Name", text: $text)
+                Button("Count \(count)") { count += 1 }
+                Toggle("Show the extra", isOn: $isInserted)
+                Color(red: 1, green: 0, blue: 0).accessibilityIdentifier("rest")
+            }
+        }
+    }
+
+    var body: some Scene {
+        WindowGroup("Alone") { Content(poured: poured, isInserted: $isInserted) }
+        MenuBarExtra("Kettle", systemImage: "cup.and.saucer", isInserted: $isInserted) {
+            Button("Pour") { poured += 1 }
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_lone_extra_session")
+public func tepui_demo_create_winui_lone_extra_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createAppSession(LoneExtraDemoApp()) } ?? 0
+}
+
 private struct FieldFontsDemoView: View {
     @State private var text = "abcd"
     @State private var styled = AttributedString("Plain and ") + Self.bold

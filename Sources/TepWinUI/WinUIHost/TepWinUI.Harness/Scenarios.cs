@@ -52,6 +52,8 @@ public static class Scenarios
     [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_fonts_session();
     [DllImport("TepApp")]
+    private static extern ulong tepui_demo_create_winui_lone_extra_session();
+    [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_turns_session();
     [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_picture_modes_session();
@@ -353,6 +355,7 @@ public static class Scenarios
         ["menuextra"] = new Scenario("menuextra", tepui_demo_create_winui_menu_extra_session, CheckMenuExtraAsync),
         ["picturemodes"] = new Scenario("picturemodes", () => { WriteStyledVector(); return tepui_demo_create_winui_picture_modes_session(); }, CheckPictureModesAsync),
         ["turns"] = new Scenario("turns", tepui_demo_create_winui_turns_session, CheckTurnsAsync),
+        ["loneextra"] = new Scenario("loneextra", tepui_demo_create_winui_lone_extra_session, CheckLoneExtraAsync),
         ["fieldfonts"] = new Scenario("fieldfonts", tepui_demo_create_winui_field_fonts_session, CheckFieldFontsAsync),
         ["fonts"] = new Scenario("fonts", tepui_demo_create_winui_fonts_session, CheckFontsAsync),
         ["paths"] = new Scenario("paths", tepui_demo_create_winui_paths_session, CheckPathsAsync),
@@ -1523,6 +1526,57 @@ public static class Scenarios
         ctx.Expect(widths[^1] < 3, $"drawing.turns: and end edge on ({widths[^1]:0})");
         await ctx.InvokeButtonAsync("Pressed 0");
         ctx.ExpectText("Pressed 1");
+
+        using var mouse = ctx.TakeMouse();
+        if (mouse is null) return;
+        // Beside what is seen of a turned view, though it would be there without the turn, and then on it.
+        var button = ctx.Find<Button>(b => VisualTreeDump.Walk(b).OfType<TextBlock>().Any(t => t.Text == "Pressed 1"))!;
+        var turned = ctx.BoundsOf(button);
+        ctx.Expect(turned.Width < button.ActualWidth * 0.85, $"drawing.turns: a turned button should be narrower ({turned.Width} of {button.ActualWidth})");
+        foreach (var x in new[] { turned.X - 4, turned.X + 5 })
+        {
+            await mouse.MoveAsync(new(x, turned.Y + turned.Height / 2));
+            await mouse.LeftAsync(down: true);
+            await mouse.LeftAsync(down: false);
+            await Task.Delay(200);
+            if (x < turned.X) ctx.Expect(ctx.TextBlockWith("Pressed 1") is not null, "drawing.turns: a click beside a turned button should not press it");
+        }
+        await ctx.ExpectSoonAsync("Pressed 2", "drawing.turns: a click on a turned button should press it");
+    }
+
+    /// <summary>LoneExtraDemoApp: the bar takes no room while there are no menus, and the window's content stays.</summary>
+    private static async Task CheckLoneExtraAsync(HarnessContext ctx)
+    {
+        MenuBar? Bar() => ctx.Find<MenuBar>(b => b.Visibility == Visibility.Visible && b.ActualHeight > 0);
+        double Top() => ctx.BoundsOf(ctx.All().OfType<TextBlock>().First(t => t.Text.StartsWith("Poured", StringComparison.Ordinal))).Y;
+        var field = ctx.Find<TextBox>(_ => true)!;
+        async Task SwitchAsync()
+        {
+            var toggle = ctx.All().OfType<ToggleSwitch>().First();
+            ((IToggleProvider)FrameworkElementAutomationPeer.CreatePeerForElement(toggle).GetPattern(PatternInterface.Toggle)).Toggle();
+            await Task.Delay(300);
+        }
+        void ExpectContent(string when)
+        {
+            ctx.Expect(ReferenceEquals(ctx.Find<TextBox>(_ => true), field) && field.Text == "Ada", $"commands.menu-extra: {when}, the field should keep its text ('{ctx.Find<TextBox>(_ => true)?.Text}')");
+            ctx.ExpectText("Count 1");
+        }
+        var top = Top();
+        ctx.Expect(Bar() is { } first && first.Items.Any(i => i.Title == "Kettle") && top >= first.ActualHeight, $"commands.menu-extra: the extra should be above the content ({top})");
+        field.Text = "Ada";
+        await ctx.InvokeButtonAsync("Count 0");
+        await ctx.CaptureAsync("with");
+        await SwitchAsync();
+        ctx.Expect(Bar() is null && Top() < top - 30, $"commands.menu-extra: without menus the bar should take no room ({Top()}, {top} with it)");
+        ExpectContent("without the extra");
+        await ctx.CaptureAsync("without");
+        await SwitchAsync();
+        ctx.Expect(Bar() is not null && Math.Abs(Top() - top) < 1, $"commands.menu-extra: with the extra the bar should be back ({Top()}, {top} before)");
+        ExpectContent("with the extra again");
+        var pour = Bar()?.Items.FirstOrDefault(i => i.Title == "Kettle")?.Items.OfType<MenuFlyoutItem>().FirstOrDefault(i => i.Text == "Pour");
+        if (pour is null) { ctx.Expect(false, "commands.menu-extra: the extra that is back should have its button"); return; }
+        (FrameworkElementAutomationPeer.CreatePeerForElement(pour).GetPattern(PatternInterface.Invoke) as IInvokeProvider)?.Invoke();
+        await ctx.ExpectSoonAsync("Poured 1", "commands.menu-extra: the button of an extra that is back should act");
     }
 
     /// <summary>FieldFontsDemoView: text fields and editors with a font of their own, or of a view around them.</summary>
