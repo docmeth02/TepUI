@@ -2916,6 +2916,14 @@ public static class Scenarios
         Focus("Single 1");
         await PressAsync("Many 19, one 2, opened 2", "Down should select in a list with one selection too", down);
         await PressAsync("Many 19, one 2, opened 2", "where Ctrl+A does nothing", Windows.System.VirtualKey.A, control: true);
+        await PressAsync("Many 19, one 2, opened 102", "Enter should run the primary action of the list for the selected row", enter);
+
+        using var mouse = ctx.TakeMouse();
+        if (mouse is null) { ctx.Expect(false, "lists.keys: the harness window is not in the foreground, so the mouse was not used"); return; }
+        var single = ctx.BoundsOfText("Single 3")!.Value;
+        await mouse.MoveAsync(new(single.Left + 6, single.Top + single.Height / 2));
+        await mouse.DoubleClickAsync();
+        await ctx.ExpectSoonAsync("Many 19, one 3, opened 103", "lists.keys: a double click should run it too");
     }
 
     /// <summary>TepMovingRowsDemoView, with the mouse: a click still chooses a row, and a drag moves it.</summary>

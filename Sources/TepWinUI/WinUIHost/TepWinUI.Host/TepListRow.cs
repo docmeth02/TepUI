@@ -41,13 +41,23 @@ internal sealed class TepListRow : Grid
             Focus(FocusState.Pointer);
             Choose(IsDown(VirtualKey.Control), IsDown(VirtualKey.Shift));
         };
+        // The second of two quick clicks comes only as this.
+        DoubleTapped += (_, e) =>
+        {
+            if (!IsEnabled || Opened is null || IsInControl(e.OriginalSource)) return;
+            Opened();
+            e.Handled = true;
+        };
         KeyDown += (_, e) =>
         {
             if (!ReferenceEquals(e.OriginalSource, this)) return;
             switch (e.Key)
             {
-                // Enter on a selected row is for the views around the list, which may open it.
+                // Enter on a selected row opens it, or is for the views around the list, which may do so.
                 case VirtualKey.Enter when _isSelected:
+                    if (!IsEnabled || Opened is null) break;
+                    Opened();
+                    e.Handled = true;
                     break;
                 case VirtualKey.Space or VirtualKey.Enter:
                     Choose(IsDown(VirtualKey.Control), IsDown(VirtualKey.Shift));
@@ -68,6 +78,9 @@ internal sealed class TepListRow : Grid
     /// says whether the row is selected.
     /// </summary>
     public Action<bool, bool>? Chosen { get; set; }
+
+    /// <summary>The primary action of the list's <c>.contextMenu(forSelectionType:)</c>, if it has one.</summary>
+    public Action? Opened { get; set; }
 
     /// <summary>Selects every row, and says whether the list can have several selected.</summary>
     public Func<bool>? AllChosen { get; set; }
