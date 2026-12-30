@@ -6687,6 +6687,31 @@ static gboolean tepui_focus_view(GtkWidget *w, GtkDirectionType direction) {
     return tepui_take_focus(w);
 }
 
+/// A press on the view itself, or on something in it that doesn't take the focus.
+static void tepui_focus_view_pressed(GtkGestureClick *click, int presses, double x, double y, gpointer data) {
+    (void)presses;
+    (void)data;
+    GtkWidget *w = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(click));
+    GtkWidget *hit = gtk_widget_pick(w, x, y, GTK_PICK_DEFAULT);
+    while (hit && hit != w && !(gtk_widget_get_focusable(hit) && gtk_widget_get_focus_on_click(hit))) hit = gtk_widget_get_parent(hit);
+    if (!hit || hit == w) tepui_take_focus(w);
+}
+
+/// Whether a click gives a focusable view the focus, and not only the keyboard.
+static inline void tepui_widget_set_focus_by_click(GtkWidget *w, gboolean takes) {
+    GtkEventController *known = w ? (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-focus-click") : NULL;
+    if (!w || takes == (known != NULL)) return;
+    if (known) {
+        g_object_set_data(G_OBJECT(w), "tepui-focus-click", NULL);
+        gtk_widget_remove_controller(w, known);
+        return;
+    }
+    GtkGesture *click = gtk_gesture_click_new();
+    g_signal_connect(click, "pressed", G_CALLBACK(tepui_focus_view_pressed), NULL);
+    gtk_widget_add_controller(w, GTK_EVENT_CONTROLLER(click));
+    g_object_set_data(G_OBJECT(w), "tepui-focus-click", click);
+}
+
 static inline void tepui_widget_set_focusable_view(GtkWidget *w, gboolean focusable) {
     if (!w || focusable == tepui_is_focusable_view(w)) return;
     GType type = G_OBJECT_TYPE(w);

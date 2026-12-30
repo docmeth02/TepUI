@@ -13,6 +13,16 @@ private final class Heard {
     }
 }
 
+/// Says whether a text has the focus.
+private struct Focusable: View {
+    let heard: Heard, interactions: FocusInteractions
+    @FocusState private var isFocused: Bool
+    var body: some View {
+        Text("Words").padding(20).focusable(interactions: interactions).focused($isFocused)
+            .onChange(of: isFocused) { _, now in heard.entries.append("focus \(now)") }
+    }
+}
+
 private struct Row: Identifiable { let id: String }
 
 /// One control that a person uses, and what the app hears of it.
@@ -62,6 +72,15 @@ private let controls: [Control] = [
     },
     Control("notes", "mousemove @textEditor \(click) key a key Return key b", hears: ["is a", "is a\n", "is a\nb"]) { heard in
         With("", heard) { TextField("Notes", text: $0, axis: .vertical) }
+    },
+    Control("focusable view", "mousemove @text \(click)", hears: ["focus true"]) { heard in
+        VStack { Button("First") {}; Focusable(heard: heard, interactions: .automatic) }
+    },
+    Control("view that is only activated", "mousemove @text \(click) key Tab sleep 0.1", hears: ["focus true"]) { heard in
+        VStack { Button("First") {}; Focusable(heard: heard, interactions: .activate) }
+    },
+    Control("button in a focusable view", "mousemove @button \(click)", hears: ["pressed"]) { heard in
+        VStack { HStack { Text("Words"); Button("Press") { heard.entries.append("pressed") } }.focusable() }
     },
     Control("menu", "mousemove @menu \(click) key Down key Return", hears: ["two"]) { heard in
         Menu("Menu") {

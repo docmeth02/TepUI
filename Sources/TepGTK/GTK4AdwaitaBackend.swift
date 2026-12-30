@@ -8302,7 +8302,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
         // Only when the app changes it: until then the user may move the focus.
         switch descriptor.kind {
         case .text, .image, .vStack, .hStack, .zStack, .shape, .color, .group, .grid:
-            tepui_widget_set_focusable_view(ptr, props.isFocused != nil && props.isDisabled != true ? 1 : 0)
+            let isFocusable = props.isFocused != nil && props.isDisabled != true
+            tepui_widget_set_focusable_view(ptr, isFocusable ? 1 : 0)
+            tepui_widget_set_focus_by_click(ptr, isFocusable && props.takesFocusOnClick == true ? 1 : 0)
         default: break
         }
         if props.isFocused != appliedFocus[handle] {
