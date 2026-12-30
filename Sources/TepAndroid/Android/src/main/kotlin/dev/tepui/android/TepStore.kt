@@ -1127,6 +1127,8 @@ data class TepBars(
     /** A swipe from the side that starts in this view is not the system's Back. */
     val keepsSideGestures: Boolean = false,
     val isFocusSection: Boolean = false,
+    /** Of the controls in a view, too. */
+    val hidesFocusEffect: Boolean = false,
 ) {
     constructor(obj: JSONObject, foreground: TepColor?) : this(
         obj.optStringOrNull("pageDots"), obj.strings("tabSections"), obj.strings("tabParts"), obj.optBoolean("prefersTabSidebar"),
@@ -1134,6 +1136,7 @@ data class TepBars(
         obj.optBoolean("isSearchMinimized"), foreground, obj.optStringOrNull("barColorScheme"),
         obj.optBoolean("hasRadiosInRow"), obj.optBoolean("hidesTabBar"), obj.optBoolean("keepsMenuOpen"), obj.optBoolean("showsCalendar"),
         obj.optStringOrNull("zoomID"), obj.optBoolean("keepsSideGestures"), obj.optBoolean("isFocusSection"),
+        obj.optBoolean("hidesFocusEffect"),
     )
 
     private companion object {

@@ -281,6 +281,18 @@ struct LinksAndWireTests {
         #expect(opened.count == 1)
         #expect(try opened[0].get().map(\.path) == [copy.path])
 
+        // A dialog opens where a chosen file is from, or in one of the folders of every device.
+        let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        for (directory, start) in [
+            (folder, "content://a/1"), (downloads, "content://com.android.externalstorage.documents/document/primary%3ADownload"),
+            (folder.appendingPathComponent("ours"), nil), (nil, nil),
+        ] {
+            var request = FileDialogRequest(mode: .open, allowedContentTypes: [.plainText])
+            request.directory = directory
+            dialogs.present(request) { _ in }
+            #expect(try asked().uri == start)
+        }
+
         var written: [Result<Void, any Error>] = []
         dialogs.write(Data("new".utf8), to: copy) { written.append($0) }
         let write = try asked()

@@ -1049,6 +1049,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
     .tepui-no-focus-effect:focus-within, .tepui-no-focus-effect *:focus-within { outline-color: transparent; }
     .tepui-own-scheme:not(.suggested-action):not(.destructive-action) { color: @window_fg_color; }
     .tepui-tab-badge { border-radius: 9999px; padding: 1px 7px; background-color: alpha(@window_fg_color, 0.14); }
+    .tepui-loud-badge { border-radius: 9999px; padding: 1px 7px; background-color: @accent_bg_color; color: @accent_fg_color; }
+    .tepui-quiet-badge { opacity: 0.35; }
     scrolledwindow.tepui-no-bars > scrollbar { opacity: 0; }
     .tepui-alternating row.tepui-list-row:nth-child(even):not(:selected) { background-color: alpha(@window_fg_color, 0.05); }
     .tepui-table-row { padding: 6px 12px; border-radius: 6px; }
@@ -3183,6 +3185,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     /// The badge of the list row that a view is.
     public func liveRowBadge(of handle: WidgetHandle) -> String { String(cString: tepui_row_get_badge(nativePointers[handle])) }
+    func liveRowBadge(of handle: WidgetHandle, hasClass name: String) -> Bool { tepui_row_badge_has_class(nativePointers[handle], name) != 0 }
 
     /// Where a view is in the root.
     func livePlace(of handle: WidgetHandle) -> CGRect {
@@ -5381,7 +5384,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
             guard let look = liveWidgets[row]?.properties else { continue }
             // A link's own, or its label's.
             let label = liveWidgets[row]?.kind == .navigationLink ? childMap[row]?.first : nil
-            tepui_row_set_badge(nativePointers[row], (look.badgeText ?? label.flatMap { liveWidgets[$0]?.properties.badgeText }).flatMap { $0.isEmpty ? nil : $0 }, Int32((look.padding?.trailing ?? 0).rounded()))
+            let badged = look.badgeText != nil ? look : label.flatMap { liveWidgets[$0]?.properties } ?? look
+            tepui_row_set_badge(
+                nativePointers[row], badged.badgeText.flatMap { $0.isEmpty ? nil : $0 }, Int32((look.padding?.trailing ?? 0).rounded()),
+                badged.badgeProminence == "increased" ? 1 : badged.badgeProminence == "decreased" ? -1 : 0
+            )
             tepui_row_sync_movable(nativePointers[row], look.movableRow == nil ? 0 : 1, look.rowDrop == nil ? 0 : 1)
             let name = GTK4StyleRenderer.cssClass(for: row, inWindow: windowNumber)
             if look.listRowBackground != nil || look.listRowInsets != nil || look.separatorTintBelow != nil {

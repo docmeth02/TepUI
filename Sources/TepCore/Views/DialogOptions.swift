@@ -364,12 +364,10 @@ public struct FileDialogBrowserOptions: OptionSet, Sendable {
 }
 
 extension View {
-    /// The folder that a dialog opens in, unless `fileDialogCustomizationID` remembers another. On Linux and Windows.
+    /// The folder that a dialog opens in, unless `fileDialogCustomizationID` remembers another. On Android it can be one
+    /// that the person chose before, one that a chosen file is from, or Downloads, Documents, Pictures, Movies or Music.
     public nonisolated func fileDialogDefaultDirectory(_ defaultDirectory: URL?) -> some View {
-        #if !os(Linux) && !os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return transformEnvironment(\.fileDialogLabels) { $0.directory = defaultDirectory }
+        transformEnvironment(\.fileDialogLabels) { $0.directory = defaultDirectory }
     }
 
     /// Dialogs with the same name open where the last one of them was left. On Linux and Windows; Android does that by itself.

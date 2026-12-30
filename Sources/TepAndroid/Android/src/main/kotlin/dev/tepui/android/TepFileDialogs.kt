@@ -35,7 +35,15 @@ class TepFileRequest(json: JSONObject) {
 
     private fun JSONArray?.strings() = if (this == null) emptyList() else List(length()) { getString(it) }
 
-    internal fun intent(context: Context): Intent {
+    internal fun intent(context: Context): Intent = chooser(context).also { chooser ->
+        val start = uri?.let(Uri::parse) ?: return@also
+        val document = if (!DocumentsContract.isTreeUri(start)) start else {
+            DocumentsContract.buildDocumentUriUsingTree(start, DocumentsContract.getTreeDocumentId(start))
+        }
+        if (kind != "photos") chooser.putExtra(DocumentsContract.EXTRA_INITIAL_URI, document)
+    }
+
+    private fun chooser(context: Context): Intent {
         if (kind == "folder") return Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
         if (kind == "photos") {
             val images = mimeTypes.any { it.startsWith("image/") }

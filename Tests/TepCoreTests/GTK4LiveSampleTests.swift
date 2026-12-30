@@ -47,7 +47,8 @@ struct GTK4LiveSampleTests {
         var body: some View {
             List {
                 Label("a", systemImage: "star").badge(count).accessibilityIdentifier("label")
-                Text("b").badge(count).accessibilityIdentifier("text")
+                Text("b").badge(count).badgeProminence(count == 7 ? .increased : .decreased).accessibilityIdentifier("text")
+                Button("Less") { count = 5 }.accessibilityIdentifier("less")
                 Button("Clear", systemImage: "plus") { count = 0 }.accessibilityIdentifier("clear")
             }
         }
@@ -74,6 +75,13 @@ struct GTK4LiveSampleTests {
             guard let label = handle("label"), let text = handle("text"), let clear = handle("clear") else { Issue.record("no rows"); return }
             #expect(backend.liveRowBadge(of: label) == "7" && backend.liveRowBadge(of: text) == "7" && backend.liveRowBadge(of: clear) == "")
             #expect(backend.liveSize(of: clear).width > 0)
+            @MainActor func looks(_ row: WidgetHandle) -> [Bool] {
+                ["dim-label", "tepui-loud-badge", "tepui-quiet-badge"].map { backend.liveRowBadge(of: row, hasClass: $0) }
+            }
+            #expect(looks(label) == [true, false, false] && looks(text) == [false, true, false], "badgeProminence")
+            if let less = handle("less") { backend.emitNativeClick(for: less) }
+            await settle()
+            #expect(backend.liveRowBadge(of: text) == "5" && looks(label) == [true, false, false] && looks(text) == [false, false, true])
             backend.emitNativeClick(for: clear)
             await settle()
             #expect(backend.liveRowBadge(of: label) == "" && backend.liveRowBadge(of: text) == "")

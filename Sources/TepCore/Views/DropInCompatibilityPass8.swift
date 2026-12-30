@@ -313,9 +313,9 @@ public extension View {
         return ModifierView(content: self) { $0.isFocusSection = true }
     }
 
-    /// How much the badges of rows stand out. Linux shows them as text after the row's own.
+    /// How much the badges of rows stand out.
     nonisolated func badgeProminence(_ prominence: BadgeProminence) -> some View {
-        #if os(Windows) || os(Linux)
+        #if os(Windows)
         _hasNoEffectYet()
         #endif
         return transformEnvironment(\.badgeProminence) { $0 = prominence }

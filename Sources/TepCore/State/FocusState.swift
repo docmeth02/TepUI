@@ -225,12 +225,9 @@ public extension View {
         )
     }
 
-    /// On Windows of `focusable` views, and not of the controls in them.
+    /// On Windows of `focusable` views, and not of the controls in them. On Android a text field keeps its border.
     nonisolated func focusEffectDisabled(_ disabled: Bool = true) -> some View {
-        #if !os(Linux) && !os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return ModifierView(content: self) { $0.hidesFocusEffect = $0.hidesFocusEffect ?? disabled }
+        ModifierView(content: self) { $0.hidesFocusEffect = $0.hidesFocusEffect ?? disabled }
             .transformEnvironment(\.inheritedStyles.hidesFocusEffect) { $0 = $0 == true || disabled }
     }
 

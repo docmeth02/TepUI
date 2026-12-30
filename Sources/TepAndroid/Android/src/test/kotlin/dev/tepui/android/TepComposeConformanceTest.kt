@@ -1011,6 +1011,29 @@ class TepComposeConformanceTest {
         assertEquals("$kept", listOf(160 to 400), kept.map { it.width() to it.height() })
     }
 
+    /** Material's controls take the shade of their focus from what is around them. */
+    @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+    @Test
+    fun aViewWithoutTheEffectOfItsFocusShadesNoControlInIt() {
+        val shades = mutableMapOf<String, Float?>()
+        for (name in listOf("inside", "outside")) TepNativeControls.register(name) { control ->
+            val ripple = androidx.compose.material3.LocalRippleConfiguration.current
+            shades[name] = (ripple?.rippleAlpha ?: androidx.compose.material3.RippleDefaults.RippleAlpha).focusedAlpha
+            control()
+        }
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "hStack", "hidesFocusEffect": true } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "button", "title": "In", "nativeControl": "inside" } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "button", "title": "Out", "nativeControl": "outside" } }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3] }""", """{ "op": "setChildren", "handle": 1, "children": [2, 4] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        composeRule.onNodeWithText("In").assertIsDisplayed()
+        assertEquals(0f, shades["inside"])
+        assertTrue("$shades", shades["outside"]!! > 0f)
+    }
+
     @Test
     @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
     fun aZoomingPageGrowsOutOfItsSourceAndShrinksBackIntoIt() {
@@ -3786,8 +3809,10 @@ class TepComposeConformanceTest {
 
         val ours = java.io.File(activity.cacheDir, "ours/file").apply { parentFile!!.mkdirs(); writeText("saved") }
         ask("""{ "id": 5, "kind": "save", "mimeTypes": ["text/plain"], "suffixes": ["txt"], "allowsMultiple": false,
-            "name": "Notes.txt", "path": "${ours.path}" }""")
+            "name": "Notes.txt", "path": "${ours.path}", "uri": "content://a/tree/primary%3ANotes" }""")
         val save = shadow.nextStartedActivityForResult.intent
+        assertEquals("the folder of `.fileDialogDefaultDirectory`", "content://a/tree/primary%3ANotes/document/primary%3ANotes",
+            save.getParcelableExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, android.net.Uri::class.java).toString())
         assertEquals(android.content.Intent.ACTION_CREATE_DOCUMENT, save.action)
         assertEquals("text/plain" to "Notes.txt", save.type to save.getStringExtra(android.content.Intent.EXTRA_TITLE))
         val place = java.io.File(folder, "place.txt").apply { writeText("") }

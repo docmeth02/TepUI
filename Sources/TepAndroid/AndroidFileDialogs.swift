@@ -23,6 +23,7 @@ public struct WireFileRequest: Codable, Equatable, Sendable {
     public var allowsMultiple = false
     public var name: String?
     public var path: String?
+    /// Where to write, or the document or folder where the dialog should open.
     public var uri: String?
 }
 
@@ -53,7 +54,7 @@ final class AndroidFileDialogs: FileDialogHandler {
     func present(_ request: FileDialogRequest, completion: @escaping @MainActor (Result<[URL], any Error>) -> Void) {
         guard request.mode == .open else { return completion(.failure(CocoaError(.fileWriteUnknown))) }
         // The system has one dialog for folders and another for files.
-        if request.asksForFolders { return ask(completion) { WireFileRequest(id: $0, kind: .folder) } }
+        if request.asksForFolders { return ask(completion) { WireFileRequest(id: $0, kind: .folder, uri: start(request)) } }
         let filter = request.forFiles.typeFilter
         if request.picksPhotos {
             return ask(completion) {
@@ -62,8 +63,25 @@ final class AndroidFileDialogs: FileDialogHandler {
         }
         ask(completion) {
             WireFileRequest(id: $0, kind: .open, mimeTypes: filter.mimeTypes, suffixes: filter.suffixesWithoutMIMEType,
-                            allowsMultiple: request.allowsMultipleSelection)
+                            allowsMultiple: request.allowsMultipleSelection, uri: start(request))
         }
+    }
+
+    /// Android's name of the folder that a dialog should open in: one that the person chose, or that a file of theirs is
+    /// from, or one of the folders that every device has. Other folders are the app's own, which the dialog doesn't show.
+    private func start(_ request: FileDialogRequest) -> String? {
+        guard let folder = request.directory?.standardizedFileURL else { return nil }
+        if let origin = origins[folder.path] ?? origins.first(where: { URL(fileURLWithPath: $0.key).deletingLastPathComponent().path == folder.path })?.value {
+            return origin
+        }
+        let shared: [(FileManager.SearchPathDirectory, String)] = [
+            (.downloadsDirectory, "Download"), (.documentDirectory, "Documents"), (.picturesDirectory, "Pictures"),
+            (.moviesDirectory, "Movies"), (.musicDirectory, "Music"),
+        ]
+        guard let name = shared.first(where: { directory, _ in
+            FileManager.default.urls(for: directory, in: .userDomainMask).first?.standardizedFileURL.path == folder.path
+        })?.1 else { return nil }
+        return "content://com.android.externalstorage.documents/document/primary%3A\(name)"
     }
 
     func save(_ data: Data, _ request: FileDialogRequest, completion: @escaping @MainActor (Result<URL, any Error>) -> Void) {
@@ -76,7 +94,7 @@ final class AndroidFileDialogs: FileDialogHandler {
             ask({ completion($0.flatMap { urls in urls.first.map { .success($0) } ?? .failure(FileDialogError.cancelled) }) }) {
                 WireFileRequest(id: $0, kind: .save, mimeTypes: (type?.preferredMIMEType).map { [$0] } ?? [],
                                 suffixes: (type?.preferredFilenameExtension).map { [$0] } ?? [],
-                                name: request.defaultFilename ?? "Untitled", path: file.path)
+                                name: request.defaultFilename ?? "Untitled", path: file.path, uri: start(request))
             }
         } catch {
             completion(.failure(error))

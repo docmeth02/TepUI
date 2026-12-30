@@ -4003,7 +4003,8 @@ static inline void tepui_row_drop_badge(GtkWidget *row, gpointer data) {
 }
 
 /// `.badge` at the end of the list row whose content is `child`, or NULL for none. The content keeps clear of it.
-static inline void tepui_row_set_badge(GtkWidget *child, const char *text, int margin) {
+/// `prominence` is 1 for one that stands out, and -1 for one that does less than others.
+static inline void tepui_row_set_badge(GtkWidget *child, const char *text, int margin, int prominence) {
     GtkWidget *row = child ? gtk_widget_get_parent(child) : NULL;
     if (!row || !GTK_IS_LIST_BOX_ROW(row)) return;
     // A button fills its row, also under the badge.
@@ -4019,7 +4020,6 @@ static inline void tepui_row_set_badge(GtkWidget *child, const char *text, int m
     if (!badge) {
         // The row gives each of its children all of its room.
         badge = gtk_label_new(NULL);
-        gtk_widget_add_css_class(badge, "dim-label");
         gtk_widget_add_css_class(badge, "numeric");
         gtk_widget_set_halign(badge, GTK_ALIGN_END);
         gtk_widget_set_valign(badge, GTK_ALIGN_CENTER);
@@ -4029,6 +4029,11 @@ static inline void tepui_row_set_badge(GtkWidget *child, const char *text, int m
         g_signal_connect(row, "destroy", G_CALLBACK(tepui_row_drop_badge), NULL);
     }
     gtk_label_set_text(GTK_LABEL(badge), text);
+    const char *const looks[] = { "tepui-quiet-badge", "dim-label", "tepui-loud-badge" };
+    for (int i = 0; i < 3; i++) {
+        if (i == prominence + 1) gtk_widget_add_css_class(badge, looks[i]);
+        else gtk_widget_remove_css_class(badge, looks[i]);
+    }
     int width = 0;
     gtk_widget_measure(badge, GTK_ORIENTATION_HORIZONTAL, -1, NULL, &width, NULL, NULL);
     gtk_widget_set_margin_end(child, margin + width + 8);
@@ -4038,6 +4043,12 @@ static inline const char *tepui_row_get_badge(GtkWidget *child) {
     GtkWidget *row = child ? gtk_widget_get_parent(child) : NULL;
     GtkWidget *badge = row ? (GtkWidget *)g_object_get_data(G_OBJECT(row), "tepui-badge") : NULL;
     return badge ? gtk_label_get_text(GTK_LABEL(badge)) : "";
+}
+
+static inline int tepui_row_badge_has_class(GtkWidget *child, const char *name) {
+    GtkWidget *row = child ? gtk_widget_get_parent(child) : NULL;
+    GtkWidget *badge = row ? (GtkWidget *)g_object_get_data(G_OBJECT(row), "tepui-badge") : NULL;
+    return badge && gtk_widget_has_css_class(badge, name);
 }
 
 /// The space below the list row that `child` is in.

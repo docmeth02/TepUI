@@ -17,7 +17,7 @@
 .accessibilityRotor(_:entries:entryLabel:) | none | | TalkBack, Narrator and Orca have nothing like it
 .allowsWindowActivationEvents | none | `false` | The click that activates a window always reaches the view there
 .backgroundTask | todo | | Android could start it with WorkManager; Linux and Windows have no such service for apps
-.badgeProminence | todo | | Badges could be drawn weaker or stronger
+.badgeProminence @ Windows | todo | | Badges could be drawn weaker or stronger
 .blendMode | todo | on a style | On a view it works
 .bounds | todo | a space named by the app | Hosts don't send the size of such a space yet
 .colorEffect(_:isEnabled:) | none | | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform
@@ -34,9 +34,7 @@
 .dropPreviewsFormation | none | | The system draws one picture for a drag there
 .exportsItemProviders | none | | It is for the Mac's Services and Continuity Camera
 .fileDialogBrowserOptions | none | `.includeHiddenFiles` | The person chooses that in the dialog
-.fileDialogDefaultDirectory | todo | | Android's file chooser can start in a folder it knows
 .fileDialogURLEnabled | none | | File dialogs there filter only by type
-.focusEffectDisabled | todo | | Compose can draw a control without its focus ring
 .focusSection | none | | GTK and WinUI move the focus by where the views are
 .fontWidth | todo | other widths than `.standard` | Needs a font with widths, such as Bahnschrift
 .highPriorityGesture | todo | | A control inside still gets the press first

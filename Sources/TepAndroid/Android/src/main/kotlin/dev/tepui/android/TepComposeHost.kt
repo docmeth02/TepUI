@@ -128,6 +128,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
@@ -751,6 +752,10 @@ private fun TepRevealRow(listState: LazyListState, items: TepListItems, store: T
 
 
 
+/** Material shows the focus as a shade over the control. */
+@OptIn(ExperimentalMaterial3Api::class)
+private val tepRippleWithoutFocus = RippleDefaults.RippleAlpha.run { RippleAlpha(draggedAlpha, focusedAlpha = 0f, hoveredAlpha, pressedAlpha) }
+
 /** Android doesn't compile a method of more than about 10,000 instructions, and each block here is one. */
 @Composable
 private fun TepOwnMethod(content: @Composable () -> Unit) = content()
@@ -789,6 +794,12 @@ internal fun TepRenderNode(
     val hasNoWidth = if (node.widthDp != null) false else node.fixedSizeHorizontal || LocalTepHasNoWidth.current
     if (hasNoWidth != LocalTepHasNoWidth.current && node.children.isNotEmpty()) {
         CompositionLocalProvider(LocalTepHasNoWidth provides hasNoWidth) { TepRenderNode(handle, store, bridge) }
+        return
+    }
+    if (node.bars.hidesFocusEffect && LocalRippleConfiguration.current.let { it != null && it.rippleAlpha != tepRippleWithoutFocus }) {
+        CompositionLocalProvider(LocalRippleConfiguration provides RippleConfiguration(rippleAlpha = tepRippleWithoutFocus)) {
+            TepRenderNode(handle, store, bridge)
+        }
         return
     }
     val colorScheme = MaterialTheme.colorScheme
@@ -7244,7 +7255,6 @@ private fun extractMenuLabelIcon(handle: Long, store: TepStore, depth: Int = 0):
     return null
 }
 
-/** The badge of a row. Material's own is red. */
 /** Its badge doesn't grow with the text size: it would cover the icon, which doesn't grow either. */
 @Composable
 private fun TepTabIcon(iconName: String, title: String, badge: String?) {
@@ -7256,6 +7266,7 @@ private fun TepTabIcon(iconName: String, title: String, badge: String?) {
     }) { icon() }
 }
 
+/** The badge of a row. Material's own is red. */
 @Composable
 private fun TepRowBadge(text: String, prominence: String?) {
     val colorScheme = MaterialTheme.colorScheme
