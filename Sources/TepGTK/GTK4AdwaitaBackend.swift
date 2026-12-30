@@ -2256,6 +2256,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 if allowV && childDesc.properties.frame?.maxHeight != .infinity && !expandsVertically(childHandle) {
                     tepui_widget_set_align(childPtr, -1, 1)
                 }
+                // What is smaller than the view starts at its leading edge.
+                if allowH && childDesc.properties.frame?.maxWidth != .infinity { tepui_widget_set_align(childPtr, 1, -1) }
                 placeInScroll(childHandle)
                 if let alignment = descriptor.properties.scrollAlignment {
                     func code(_ place: CGFloat) -> Int32 { place < 0.25 ? 1 : place > 0.75 ? 3 : 2 }
