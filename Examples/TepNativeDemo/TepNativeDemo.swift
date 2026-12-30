@@ -4657,6 +4657,9 @@ public struct TepPaddedFramesDemoView: View {
                         .buttonStyle(.borderedProminent).padding(10).background(Color.gray)
                 }
                 .frame(width: 200)
+                // Its text alone would make it lower than the others.
+                Button { } label: { Text("Go small").font(.caption) }
+                    .buttonStyle(.borderedProminent).padding(10).background(Color.gray)
             }
         }
         .padding()

@@ -21,6 +21,31 @@ public sealed class TepFrameBox : Grid
         InvalidateArrange();
     }
 
+    /// <summary>The standard height taken from a button in a lower frame.</summary>
+    private static readonly DependencyProperty StandardHeightProperty =
+        DependencyProperty.RegisterAttached("StandardHeight", typeof(double), typeof(TepFrameBox), new PropertyMetadata(0.0));
+
+    /// <summary>A bordered button has a standard height, but not in a frame that is lower.</summary>
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        var room = double.IsNaN(Height) ? MaxHeight : Math.Min(Height, MaxHeight);
+        foreach (var button in this.ChildrenNow().OfType<Button>())
+        {
+            var standard = (double)button.GetValue(StandardHeightProperty);
+            if (button.MinHeight > room)
+            {
+                button.SetValue(StandardHeightProperty, button.MinHeight);
+                button.MinHeight = 0;
+            }
+            else if (standard > 0 && room >= standard)
+            {
+                button.ClearValue(StandardHeightProperty);
+                if (button.MinHeight == 0) button.MinHeight = standard;
+            }
+        }
+        return base.MeasureOverride(availableSize);
+    }
+
     protected override Size ArrangeOverride(Size finalSize)
     {
         var size = base.ArrangeOverride(finalSize);
