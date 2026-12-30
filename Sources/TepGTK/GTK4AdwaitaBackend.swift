@@ -1342,10 +1342,6 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var presentedDialogs: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var presentedDialogClosedSignals: [WidgetHandle: gulong] = [:]
     private var presentedAlertResponseSignals: [WidgetHandle: gulong] = [:]
-    /// What to tell the views once the focus or the pointer has arrived.
-    private var crossings: [@MainActor (GTK4AdwaitaBackend) -> Void] = []
-    /// Updates that wait until all views know about the focus or the pointer.
-    private var heldFlushes: [@MainActor () -> Void]?
     private var presentedAlertButtonMap: [WidgetHandle: [String: WidgetHandle]] = [:]
     private var presentedAlertOrderedLabels: [WidgetHandle: [(id: String, label: String)]] = [:]
     private var presentedPopovers: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
