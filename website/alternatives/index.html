@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SwiftUI on Android, Windows and Linux: the alternatives compared</title>
+<meta name="description" content="TepUI, Skip, SwiftCrossUI, SwiftOpenUI, Flutter, Compose Multiplatform and React Native: what you write, which controls people see, and which one fits.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="../img/icon.png">
+<link rel="canonical" href="https://tepuiui.com/alternatives/">
+<meta name="author" content="Vindhya Data Science">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://tepuiui.com/alternatives/">
+<meta property="og:title" content="SwiftUI on Android, Windows and Linux: the alternatives compared">
+<meta property="og:description" content="TepUI, Skip, SwiftCrossUI, SwiftOpenUI, Flutter, Compose Multiplatform and React Native: what you write, which controls people see, and which one fits.">
+<meta property="og:image" content="https://tepuiui.com/img/og-banner.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="band dark top">
+<nav aria-label="Main"><a class="home" href="../"><img src="../img/icon.png" alt="">TepUI</a><a href="../docs/documentation/tepui/gettingstarted">Docs</a><a href="https://github.com/vindhyadatascience/TepUI">GitHub</a></nav>
+<div class="in"><h1>SwiftUI on Android, Windows and Linux</h1>
+<p class="lead">Apple’s SwiftUI runs on Apple’s systems. These are the ways to bring an app to the others, and when each is the better choice. We make TepUI, so check what matters to you: every name links to the project’s own page.</p></div>
+</div>
+<main>
+<section class="band light"><div class="in text">
+<h2>What you write, and what people see</h2>
+<table><thead><tr><th></th><th>You write</th><th>Apple</th><th>Android</th><th>Windows</th><th>Linux</th></tr></thead><tbody>
+<tr><td><a href="https://github.com/vindhyadatascience/TepUI"><strong>TepUI</strong></a></td><td data-l="You write">SwiftUI, in Swift</td><td data-l="Apple">Apple’s own SwiftUI</td><td data-l="Android">Jetpack Compose</td><td data-l="Windows">WinUI 3</td><td data-l="Linux">GTK 4</td></tr>
+<tr><td><a href="https://skip.dev/"><strong>Skip</strong></a></td><td data-l="You write">SwiftUI, in Swift</td><td data-l="Apple">Apple’s own SwiftUI</td><td data-l="Android">Jetpack Compose</td><td data-l="Windows">–</td><td data-l="Linux">–</td></tr>
+<tr><td><a href="https://github.com/moreSwift/swift-cross-ui"><strong>SwiftCrossUI</strong></a></td><td data-l="You write">Its own API like SwiftUI, in Swift</td><td data-l="Apple">AppKit, UIKit</td><td data-l="Android">Its Android backend</td><td data-l="Windows">WinUI 3</td><td data-l="Linux">GTK 4</td></tr>
+<tr><td><a href="https://github.com/codelynx/SwiftOpenUI"><strong>SwiftOpenUI</strong></a></td><td data-l="You write">SwiftUI, in Swift</td><td data-l="Apple">Apple’s own SwiftUI, on the Mac</td><td data-l="Android">Jetpack Compose</td><td data-l="Windows">Win32, Direct2D</td><td data-l="Linux">GTK 4</td></tr>
+<tr><td><a href="https://docs.flutter.dev/resources/architectural-overview"><strong>Flutter</strong></a></td><td data-l="You write">Its own API, in Dart</td><td data-l="Apple">Flutter’s own controls</td><td data-l="Android">Flutter’s own controls</td><td data-l="Windows">Flutter’s own controls</td><td data-l="Linux">Flutter’s own controls</td></tr>
+<tr><td><a href="https://kotlinlang.org/docs/multiplatform/supported-platforms.html"><strong>Compose Multiplatform</strong></a></td><td data-l="You write">Compose, in Kotlin</td><td data-l="Apple">Compose</td><td data-l="Android">Compose</td><td data-l="Windows">Compose, on the JVM</td><td data-l="Linux">Compose, on the JVM</td></tr>
+<tr><td><a href="https://reactnative.dev/docs/out-of-tree-platforms"><strong>React Native</strong></a></td><td data-l="You write">React, in JavaScript</td><td data-l="Apple">Native controls</td><td data-l="Android">Native controls</td><td data-l="Windows">Native controls, by a partner project</td><td data-l="Linux">A community project with Skia</td></tr>
+</tbody></table>
+<p class="note">From the projects’ own pages, read on December 30, 2026. Something out of date? <a href="https://github.com/vindhyadatascience/TepUI/issues">Tell us</a></p>
+
+<h2>TepUI or Skip</h2>
+<p>Both keep Apple’s SwiftUI on iPhone and show Jetpack Compose on Android. Skip is for iPhone and Android, and is further along there. It is free and open source since version 1.7.</p>
+<p>Choose TepUI if the same app should also run on Windows and Linux, or in windows on Android’s desktop. TepUI is early: its API can still change, and there is no tagged release yet.</p>
+
+<h2>TepUI, SwiftCrossUI or SwiftOpenUI</h2>
+<p>SwiftCrossUI has an API of its own that is close to SwiftUI. You import SwiftCrossUI instead of SwiftUI, also on Apple’s systems, where it uses AppKit and UIKit. That suits a new app that wants one implementation everywhere.</p>
+<p>SwiftOpenUI has the same idea as TepUI, and also runs in the browser, which TepUI does not. On Windows it uses Win32 and Direct2D, where TepUI uses WinUI 3. Its table of platforms lists the Mac but not the iPhone.</p>
+<p>Choose TepUI if you have a SwiftUI app and want its files to keep <code>import SwiftUI</code>.</p>
+
+<h2>TepUI, Flutter, Compose Multiplatform or React Native</h2>
+<p>These are larger and have been used for longer, with more packages and more people who know them. They fit well if your team writes Dart, Kotlin or JavaScript, or if you start from nothing and SwiftUI isn’t a reason to choose.</p>
+<p>With an app in SwiftUI, moving to one of them means writing its screens again in another language. TepUI keeps them in Swift.</p>
+
+<h2>Before you choose</h2>
+<p>Try your own app. This shows what TepUI would make of it and what needs work, and changes nothing: <code>swift run tepui adopt ../MyApp --dry-run</code></p>
+<p>Then look up the parts of SwiftUI that you use in <a href="../docs/documentation/tepui/compatibility_matrix">what works where</a>, or begin with <a href="../docs/documentation/tepui/gettingstarted">Getting started</a>.</p>
+</div></section>
+</main>
+<footer><div class="in">
+<div><p>TepUI is named after the Tepui Swift, <em>Streptoprocne phelpsi</em>, which lives on the table mountains of Venezuela, Guyana and Brazil.</p><p>© 2026 <a class="in-text" href="https://vindhyadatascience.com/">Vindhya Data Science Inc.</a> and TepUI contributors. Open source under the Apache License 2.0. Not affiliated with Apple, Google, Microsoft or GNOME. SwiftUI is a trademark of Apple Inc.</p></div>
+<div><a href="../docs/documentation/tepui/gettingstarted">Getting started</a><a href="../docs/documentation/tepui/compatibility_matrix">What works where</a><a href="../docs/documentation/tepui/packaging">Packaging</a><a href="./">Alternatives</a></div>
+<div><a href="https://github.com/vindhyadatascience/TepUI">GitHub</a><a href="https://github.com/vindhyadatascience/TepUI/issues">Issues</a><a href="https://github.com/vindhyadatascience/TepUI/blob/main/NOTICE">Acknowledgments</a></div>
+</div></footer>
+</body>
+</html>

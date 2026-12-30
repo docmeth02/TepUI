@@ -18,6 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 GITHUB = "https://github.com/vindhyadatascience/TepUI"
+SITE = "https://tepuiui.com"
 GUIDES = [*sorted((ROOT / "docs").glob("*.md")), ROOT / "docs/conformance/COMPATIBILITY_MATRIX.md"]
 FENCE = re.compile(r"(^```.*?^```$)", re.M | re.S)
 
@@ -74,10 +75,17 @@ def main():
             [
                 *docc, "convert", str(catalog), "--output-path", str(options.output),
                 "--fallback-display-name", "TepUI", "--fallback-bundle-identifier", "dev.tepui.TepUI",
-                "--transform-for-static-hosting", "--hosting-base-path", options.base_path, "--warnings-as-errors",
+                "--transform-for-static-hosting", "--experimental-transform-for-static-hosting-with-content",  # for search
+                "--hosting-base-path", options.base_path, "--warnings-as-errors",
             ],
             check=True,
         )
+    # Every page of the site, for search engines.
+    site = options.output.parent
+    pages = sorted(page.parent.relative_to(site).as_posix() for page in site.rglob("index.html") if page.parent != options.output)
+    urls = "".join(f"<url><loc>{SITE}/{'' if page == '.' else page + '/'}</loc></url>\n" for page in pages)
+    (site / "sitemap.xml").write_text(
+        f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{urls}</urlset>\n')
 
 
 if __name__ == "__main__":
