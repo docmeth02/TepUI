@@ -38,13 +38,6 @@ char *tepui_android_dispatch_event(uint64_t session_id, const char *event_json);
 /// Must be called on the Android Main Looper thread.
 char *tepui_android_set_color_scheme(uint64_t session_id, int32_t is_dark);
 
-/// Updates the session's live `@Environment(\.horizontalSizeClass)` and
-/// `@Environment(\.verticalSizeClass)` (`!= 0` for `.regular`, `0` for `.compact`)
-/// and returns the minimal resulting diff batch JSON.
-/// Caller must free non-NULL return values with `tepui_android_string_free`.
-/// Must be called on the Android Main Looper thread.
-char *tepui_android_set_size_class(uint64_t session_id, int32_t horizontal_regular, int32_t vertical_regular);
-
 /// Updates the session's live root viewport dimensions (in dp) for `GeometryReader` and
 /// full-width `Canvas` / `MeshGradient` views, returning any resulting diff batch JSON.
 /// Caller must free non-NULL return values with `tepui_android_string_free`.
@@ -65,8 +58,12 @@ void tepui_android_load_defaults(void);
 void tepui_android_restore_scene(const char *values);
 
 /// What the next session shows: a scene and its value as JSON, or NULL for the app's first window. And whether the
-/// app can have several windows.
-void tepui_android_prepare_window(const char *scene, const char *value, int32_t opens_windows);
+/// app can have several windows. The rest is what is known of the window by then: its size in dp, the system's theme, and
+/// the numbers of `tepui_android_set_accessibility`.
+void tepui_android_prepare_window(
+    const char *scene, const char *value, int32_t opens_windows,
+    double width, double height, int32_t is_dark, int32_t accessibility
+);
 
 /// Answers what is on the system's clipboard, in memory that the caller frees with `free`, or NULL.
 /// `what`: 0 for the text; 1 for "" if there is a text, without reading it, as Android tells people when

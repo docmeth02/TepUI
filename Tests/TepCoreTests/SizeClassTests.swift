@@ -26,7 +26,7 @@ struct SizeClassTests {
         reconciler.mount(Page())
         func text() -> String? { backend.rootHandle.flatMap { backend.widgets[$0]?.descriptor.properties.text } }
         #expect(text() == "wide false true regular")
-        reconciler.setSizeClasses(horizontal: .compact, vertical: .regular)
+        reconciler.setViewportSize(CGSize(width: 390, height: 800))
         #expect(text() == "phone true true compact")
     }
 

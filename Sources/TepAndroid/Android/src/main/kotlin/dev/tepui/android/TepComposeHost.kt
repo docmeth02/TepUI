@@ -492,10 +492,6 @@ fun TepComposeHost(
     val root = store.rootHandle
     TepSizedBox(modifier = modifier.fillMaxSize()) {
         val openSheets = remember { mutableStateMapOf<Long, @Composable () -> Unit>() }
-        val (horizontalRegular, verticalRegular) = resolveWindowSizeClasses(maxWidth.value, maxHeight.value)
-        LaunchedEffect(bridge, horizontalRegular, verticalRegular) {
-            bridge.setSizeClasses(horizontalRegular, verticalRegular)
-        }
         val viewportWidthInt = maxWidth.value.toInt()
         val viewportHeightInt = maxHeight.value.toInt()
         LaunchedEffect(bridge, viewportWidthInt, viewportHeightInt) {

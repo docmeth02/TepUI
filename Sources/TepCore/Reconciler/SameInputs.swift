@@ -159,6 +159,14 @@ enum SameInputs {
         return nil
     }
 
+    static func isBuiltin(_ type: Any.Type) -> Bool { conforming(type, (any _BuiltinView.Type).self) != nil }
+
+    /// Of an app's own generic views only some can be, so a no counts for all types made from the same one only with
+    /// the views of TepUI, which are most of what is on a screen.
+    static func isAnimatable(_ type: Any.Type) -> Bool {
+        isBuiltin(type) ? conforming(type, (any Animatable.Type).self) != nil : type is any Animatable.Type
+    }
+
     /// The runtime's description of a struct or enum, which all types made from a generic one share.
     static func genericType(of type: Any.Type) -> UnsafeRawPointer? {
         let metadata = unsafeBitCast(type, to: UnsafeRawPointer.self)

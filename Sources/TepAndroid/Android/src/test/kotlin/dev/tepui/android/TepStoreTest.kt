@@ -956,11 +956,6 @@ class TepStoreTest {
         assertEquals(TepTabChromeMode.NavigationRail, resolveTabChromeMode(860f, "automatic"))
         assertEquals(TepTabChromeMode.PermanentDrawer, resolveTabChromeMode(1360f, "automatic"))
         assertEquals(TepTabChromeMode.BottomBar, resolveTabChromeMode(1440f, "tabBarOnly"))
-
-        // Window size class sync breakpoints
-        assertEquals(false to true, resolveWindowSizeClasses(360f, 800f))
-        assertEquals(true to true, resolveWindowSizeClasses(860f, 800f))
-        assertEquals(true to false, resolveWindowSizeClasses(832f, 384f))
     }
 
     @Test

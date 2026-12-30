@@ -718,8 +718,9 @@ public final class GTK4AppHost {
                     auxManners.contentChanged(stretches: auxBackend.contentStretches)
                 }
                 let auxWakeup = GTK4MainQueueBridge(reconciler: auxReconciler)
-                auxReconciler.mount(request.makeRootView())
+                // Before there are views, which would be evaluated again for it.
                 let auxTheme = GTK4ColorSchemeObserver(reconciler: auxReconciler)
+                auxReconciler.mount(request.makeRootView())
                 let events = GTK4WindowEvents.connect(to: auxWin)
                 var hasAsked = false
                 events.onClose = {
@@ -821,8 +822,9 @@ public final class GTK4AppHost {
 
             let wakeupBridge = GTK4MainQueueBridge(reconciler: reconciler)
             GTK4AdwaitaBackend.registerBundledIconSearchPaths()
-            reconciler.mount(rootView())
+            // Before there are views, which would be evaluated again for it.
             let themeObserver = GTK4ColorSchemeObserver(reconciler: reconciler)
+            reconciler.mount(rootView())
             let events = GTK4WindowEvents.connect(to: window)
             // The other windows are the app's, whose scenes this one keeps: they go with it.
             events.onClose = {

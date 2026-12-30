@@ -798,7 +798,7 @@ struct TepAndroidBridgeTests {
         #expect(widgets.contains { $0.kind == "vSplitView" })
     }
 
-    @Test("tepui_android_set_size_class syncs horizontal/vertical size classes live without losing @State and wire encodes helpText")
+    @Test("tepui_android_set_viewport_size syncs horizontal/vertical size classes live without losing @State and wire encodes helpText")
     func androidSizeClassSyncAndHelpText() throws {
         struct AdaptiveProbe: View {
             @Environment(\.horizontalSizeClass) private var hClass
@@ -846,14 +846,14 @@ struct TepAndroidBridgeTests {
         #expect(clickBatch.mutations.contains { $0.widget?.text == "Size: C/R Count:1" })
 
         // Resize to tablet/desktop (regular x regular) -> @State Count:1 must survive!
-        let regularPtr = try #require(tepui_android_set_size_class(sessionID, 1, 1))
+        let regularPtr = try #require(tepui_android_set_viewport_size(sessionID, 1000, 800))
         let regularJSON = String(cString: regularPtr)
         tepui_android_string_free(regularPtr)
         let regularBatch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(regularJSON.utf8))
         #expect(regularBatch.mutations.contains { $0.widget?.text == "Size: R/R Count:1" })
 
         // Resize to phone landscape (regular x compact)
-        let landscapePtr = try #require(tepui_android_set_size_class(sessionID, 1, 0))
+        let landscapePtr = try #require(tepui_android_set_viewport_size(sessionID, 800, 384))
         let landscapeJSON = String(cString: landscapePtr)
         tepui_android_string_free(landscapePtr)
         let landscapeBatch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(landscapeJSON.utf8))

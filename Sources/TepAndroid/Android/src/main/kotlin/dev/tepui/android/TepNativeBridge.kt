@@ -1,5 +1,8 @@
 package dev.tepui.android
 
+import androidx.window.layout.WindowMetricsCalculator
+import android.content.res.Configuration
+import android.app.Activity
 import android.view.Surface
 import android.content.ClipboardManager
 import android.content.Context
@@ -65,7 +68,6 @@ interface TepEventBridge {
     fun onSoundFinished(id: Long, isWhole: Boolean) {}
     /** Sends a message from a view of [TepNativeViewRegistry] to `nativeViewSent` of the Swift view. */
     fun sendToSwift(handle: Long, message: String) = onTextChanged(handle, message)
-    fun setSizeClasses(horizontalRegular: Boolean, verticalRegular: Boolean) {}
     fun setViewportSize(widthDp: Double, heightDp: Double) {}
 
     /** What the person has set up to use the device more easily: the numbers of Swift's `AccessibilitySettings`, added up. */
@@ -112,14 +114,25 @@ class TepJniBridge(
         private external fun nativeRestoreScene(values: String)
 
         @JvmStatic
-        private external fun nativePrepareWindow(scene: String?, value: String?, opensWindows: Boolean)
+        private external fun nativePrepareWindow(
+            scene: String?, value: String?, opensWindows: Boolean, width: Double, height: Double, isDark: Boolean, accessibility: Int,
+        )
 
         /**
          * What the session created next shows: a scene and its value, from [TepMultiWindowLauncher.scene], or the app's
-         * first window. [opensWindows]: whether the app can have several. [TepActivity] does this.
+         * first window. [opensWindows]: whether the app can have several. The size, the theme and the settings of
+         * [activity] are told along with it, so that the first screen is made once. [TepActivity] does this.
          */
-        fun prepareWindow(scene: Pair<String, String?>?, opensWindows: Boolean) =
-            nativePrepareWindow(scene?.first, scene?.second, opensWindows)
+        fun prepareWindow(scene: Pair<String, String?>?, opensWindows: Boolean, activity: Activity) {
+            val window = WindowMetricsCalculator.getOrCreate().computeCurrentWindowMetrics(activity).bounds
+            val configuration = activity.resources.configuration
+            val density = activity.resources.displayMetrics.density.toDouble()
+            nativePrepareWindow(
+                scene?.first, scene?.second, opensWindows, window.width() / density, window.height() / density,
+                configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES,
+                tepAccessibilitySettings(activity),
+            )
+        }
 
         /**
          * Gives the session created next the `@SceneStorage` values that [TepStore.sceneState] had
@@ -378,7 +391,6 @@ class TepJniBridge(
     external fun nativeDrainBatch(sessionId: Long): String?
     external fun nativeDispatchEvent(sessionId: Long, eventJson: String): String?
     external fun nativeSetColorScheme(sessionId: Long, isDark: Boolean): String?
-    external fun nativeSetSizeClass(sessionId: Long, horizontalRegular: Boolean, verticalRegular: Boolean): String?
     external fun nativeSetViewportSize(sessionId: Long, width: Double, height: Double): String?
     external fun nativeDeliverOpenUrl(sessionId: Long, url: String): String?
     external fun nativeSetAccessibility(sessionId: Long, settings: Int): String?
@@ -412,16 +424,6 @@ class TepJniBridge(
     fun setColorScheme(isDark: Boolean) {
         if (isDestroyed) return
         nativeSetColorScheme(sessionId, isDark)?.let(store::applyMutationBatchJson)
-    }
-
-    /**
-     * Syncs the host window's adaptive size classes into Swift's
-     * `@Environment(\.horizontalSizeClass)` and `@Environment(\.verticalSizeClass)`
-     * and applies any resulting widget mutations to [store].
-     */
-    override fun setSizeClasses(horizontalRegular: Boolean, verticalRegular: Boolean) {
-        if (isDestroyed) return
-        nativeSetSizeClass(sessionId, horizontalRegular, verticalRegular)?.let(store::applyMutationBatchJson)
     }
 
     override fun setViewportSize(widthDp: Double, heightDp: Double) {

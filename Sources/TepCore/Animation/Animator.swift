@@ -237,7 +237,7 @@ final class Animator {
 
     /// `view` with its `animatableData` on the way to what it should be.
     func shown<V>(_ view: V, on node: ViewNode) -> V {
-        guard let animatable = view as? any Animatable else { return view }
+        guard SameInputs.isAnimatable(V.self), let animatable = view as? any Animatable else { return view }
         return shownData(animatable, on: node) as? V ?? view
     }
 

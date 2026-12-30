@@ -112,7 +112,7 @@ class TepComposeConformanceTest {
         val drops = mutableListOf<Pair<Long, List<String>>>()
         val hoverChanges = mutableListOf<Pair<Long, Boolean>>()
         val sizeChanges = mutableListOf<Triple<Long, Double, Double>>()
-        val sizeClassUpdates = mutableListOf<Pair<Boolean, Boolean>>()
+        val windowSizes = mutableListOf<Pair<Double, Double>>()
         val pinches = mutableListOf<Triple<String, Double, Double>>()
 
         override fun onMagnification(handle: Long, phase: String, scale: Double, rotation: Double, startX: Double, startY: Double) {
@@ -205,8 +205,8 @@ class TepComposeConformanceTest {
             chosenFiles += Triple(id, files, error)
         }
 
-        override fun setSizeClasses(horizontalRegular: Boolean, verticalRegular: Boolean) {
-            sizeClassUpdates += horizontalRegular to verticalRegular
+        override fun setViewportSize(widthDp: Double, heightDp: Double) {
+            windowSizes += widthDp to heightDp
         }
     }
 
@@ -276,8 +276,8 @@ class TepComposeConformanceTest {
         composeRule.waitForIdle()
 
         // Verify live window sizeClass sync
-        assertTrue("Expected sizeClass sync on launch", bridge.sizeClassUpdates.isNotEmpty())
-        assertEquals(expectedHorizontalRegular to true, bridge.sizeClassUpdates.last())
+        assertEquals("The app is told of the window's size once", 1, bridge.windowSizes.size)
+        assertEquals(expectedHorizontalRegular, bridge.windowSizes.last().first >= 600)
 
         // layout.spacer.push-trailing
         val rowPush = composeRule.onNodeWithTag("row.pushTrailing").getUnclippedBoundsInRoot()

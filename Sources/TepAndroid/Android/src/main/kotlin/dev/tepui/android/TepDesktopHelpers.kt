@@ -94,10 +94,6 @@ internal fun resolveTabChromeMode(widthDp: Float, tabViewStyle: String?, prefers
     }
 }
 
-internal fun resolveWindowSizeClasses(widthDp: Float, heightDp: Float): Pair<Boolean, Boolean> {
-    return (widthDp >= 600f) to (heightDp >= 480f)
-}
-
 /**
  * Computes the next keyboard-focused row index for a `Table` given a navigation key action.
  */

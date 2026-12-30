@@ -125,7 +125,7 @@ abstract class TepActivity : ComponentActivity() {
                 prepareOnMain(context)
                 TepJniBridge.loadNativeLibraries(libraryName)
                 sceneState?.let(TepJniBridge::restoreScene)
-                TepJniBridge.prepareWindow(TepMultiWindowLauncher.scene(activity.intent), TepMultiWindowLauncher.opensWindows(activity))
+                TepJniBridge.prepareWindow(TepMultiWindowLauncher.scene(activity.intent), TepMultiWindowLauncher.opensWindows(activity), activity)
                 TepJniBridge(TepJniBridge.createSession(factory), store).also {
                     it.syncInitialTree()
                     bridge = it

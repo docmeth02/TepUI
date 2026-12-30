@@ -153,26 +153,6 @@ public final class Reconciler {
         }
     }
 
-    /// Dynamically updates `@Environment(\.horizontalSizeClass)` and
-    /// `@Environment(\.verticalSizeClass)` when the host window resizes or rotates,
-    /// re-reconciling the live tree in place without losing `@State`.
-    public func setSizeClasses(
-        horizontal: UserInterfaceSizeClass,
-        vertical: UserInterfaceSizeClass
-    ) {
-        guard rootEnvironment.horizontalSizeClass != horizontal
-                || rootEnvironment.verticalSizeClass != vertical else {
-            return
-        }
-        rootEnvironment.horizontalSizeClass = horizontal
-        rootEnvironment.verticalSizeClass = vertical
-        if let rootNode {
-            rootNode.environment = rootEnvironment
-            rootNode.markDirty()
-            flushIfNeeded()
-        }
-    }
-
     /// Dynamically updates `@Environment(\.viewportSize)` along with adaptive horizontal/vertical
     /// size classes and `TepPlatformWindowBridge.shared.frame` whenever the host window resizes,
     /// keeping `GeometryReader`, `.containerRelativeFrame`, and `AdaptiveShell` in sync without
@@ -180,7 +160,7 @@ public final class Reconciler {
     public func setViewportSize(_ size: CGSize) {
         guard size.width > 0, size.height > 0 else { return }
         let horizontal: UserInterfaceSizeClass = size.width < 600 ? .compact : .regular
-        let vertical: UserInterfaceSizeClass = size.height < 500 ? .compact : .regular
+        let vertical: UserInterfaceSizeClass = size.height < 480 ? .compact : .regular
         let sizeChanged = abs(rootEnvironment.viewportSize.width - size.width) > 0.5
             || abs(rootEnvironment.viewportSize.height - size.height) > 0.5
         let classChanged = rootEnvironment.horizontalSizeClass != horizontal
@@ -893,7 +873,7 @@ public final class Reconciler {
         defer { endReadingWindowSize(node, outerWasRead) }
         if environment.rowBackground != nil, showsRowBackground(target, on: node, environment: environment, modifiers: modifiers) { return }
         let view = animator.shown(target, on: node)
-        if let builtin = view as? any _BuiltinView {
+        if SameInputs.isBuiltin(V.self), let builtin = view as? any _BuiltinView {
             reconcileBuiltin(builtin, into: node, environment: environment, modifiers: modifiers)
             // Keep reevaluation closure up to date in case a modifier/parent triggers refresh.
             node.reevaluateSelf = { [weak self, weak node] in
@@ -945,7 +925,7 @@ public final class Reconciler {
         let inputs = evaluate(view, on: node, environment: environment, modifiers: modifiers)
         showBody(inputs, of: node, environment: environment, modifiers: modifiers)
         // One that is animated isn't shown as it was made.
-        node.evaluatedInputs = view is any Animatable ? nil : inputs
+        node.evaluatedInputs = SameInputs.isAnimatable(V.self) ? nil : inputs
     }
 
     /// On its own, as what this has on the stack is gone again before the views in the body come.

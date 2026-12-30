@@ -53,6 +53,13 @@ public final class TepAndroidSessionRegistry {
         public let reconciler: Reconciler
         /// Nil for a picture.
         var window: TepHostWindow?
+
+        @MainActor func setAccessibility(_ numbers: Int32) {
+            let settings = AccessibilitySettings(rawValue: numbers & 0xFF), percent = numbers >> 8
+            backend.hasScreenReader = settings.contains(.screenReader)
+            reconciler.setDynamicTypeSize(DynamicTypeSize(textScale: percent > 0 ? Double(percent) / 100 : 1))
+            reconciler.setAccessibility(settings)
+        }
     }
 
     private var nextID: UInt64 = 1
@@ -87,6 +94,7 @@ public final class TepAndroidSessionRegistry {
     let canvasTexts = HostTextMeasurer()
     private var restoredScene: String?
     private var sceneToShow: _SceneToShow?
+    private var windowTraits: WindowTraits?
     var wakeHosts: @MainActor () -> Void = { TepUIThread.wakeHosts() }
 
     private init() {}
@@ -142,8 +150,15 @@ public final class TepAndroidSessionRegistry {
         }
         backend.onWindowActive = { [weak reconciler] in reconciler?.setWindowActive($0) }
         if TepPlatformScreen.keepsOn { backend.keepScreenOn(true) }
+        let session = Session(id: id, backend: backend, reconciler: reconciler, window: window)
+        if let traits = windowTraits {
+            windowTraits = nil
+            reconciler.setViewportSize(traits.size)
+            reconciler.setColorScheme(traits.isDark ? .dark : .light)
+            session.setAccessibility(traits.accessibility)
+        }
         reconciler.mount(rootView())
-        sessions[id] = Session(id: id, backend: backend, reconciler: reconciler, window: window)
+        sessions[id] = session
         return id
     }
 
@@ -378,30 +393,9 @@ public final class TepAndroidSessionRegistry {
     public func setAccessibilityJSON(sessionID: UInt64, _ numbers: Int32) -> String? {
         guard let session = sessions[sessionID] else { return nil }
         TepUIThread.drainMainQueue()
-        let settings = AccessibilitySettings(rawValue: numbers & 0xFF), percent = numbers >> 8
-        session.backend.hasScreenReader = settings.contains(.screenReader)
-        session.reconciler.setDynamicTypeSize(DynamicTypeSize(textScale: percent > 0 ? Double(percent) / 100 : 1))
-        session.reconciler.setAccessibility(settings)
+        session.setAccessibility(numbers)
         guard let data = try? session.backend.drainEncodedBatchJSON() else { return nil }
         return String(data: data, encoding: .utf8)
-    }
-
-    public func setSizeClassesJSON(
-        sessionID: UInt64,
-        horizontalIsRegular: Bool,
-        verticalIsRegular: Bool
-    ) -> String? {
-        guard let session = sessions[sessionID] else { return nil }
-        TepUIThread.drainMainQueue()
-        session.reconciler.setSizeClasses(
-            horizontal: horizontalIsRegular ? .regular : .compact,
-            vertical: verticalIsRegular ? .regular : .compact
-        )
-        guard let data = try? session.backend.drainEncodedBatchJSON(),
-              let json = String(data: data, encoding: .utf8) else {
-            return nil
-        }
-        return json
     }
 
     public func setViewportSizeJSON(
@@ -447,12 +441,25 @@ public final class TepAndroidSessionRegistry {
 
     /// What the window that is made next shows, and whether the app can have several: not on a phone's screen, where
     /// other scenes are sheets.
-    public func prepareWindow(scene: String?, value: String?, opensWindows: Bool) {
+    public func prepareWindow(scene: String?, value: String?, opensWindows: Bool, traits: WindowTraits? = nil) {
         sceneToShow = scene.map { _SceneToShow(id: $0, value: value) }
+        windowTraits = traits
         guard opensWindows else { return TepPlatformWindowManager.shared.onOpenScene = nil }
         TepPlatformWindowManager.shared.onOpenScene = { [weak self] id, value, isNew in
             guard let self else { return false }
             return send { $0.openWindow(sceneID: id, payload: value, isNew: isNew) }
+        }
+    }
+
+    /// What is known of a window before anything is in it, so that its views aren't evaluated again for that.
+    public struct WindowTraits {
+        public var size: CGSize
+        public var isDark: Bool
+        /// As in ``setAccessibilityJSON(sessionID:_:)``.
+        public var accessibility: Int32
+
+        public init(size: CGSize, isDark: Bool, accessibility: Int32) {
+            (self.size, self.isDark, self.accessibility) = (size, isDark, accessibility)
         }
     }
 
@@ -533,22 +540,6 @@ public func tepui_android_set_color_scheme(
     return diff.map(allocateCString)
 }
 
-@_cdecl("tepui_android_set_size_class")
-public func tepui_android_set_size_class(
-    _ sessionID: UInt64,
-    _ horizontalRegular: Int32,
-    _ verticalRegular: Int32
-) -> UnsafeMutablePointer<CChar>? {
-    let diff: String? = TepUIThread.withUIThread {
-        TepAndroidSessionRegistry.shared.setSizeClassesJSON(
-            sessionID: sessionID,
-            horizontalIsRegular: horizontalRegular != 0,
-            verticalIsRegular: verticalRegular != 0
-        )
-    } ?? nil
-    return diff.map(allocateCString)
-}
-
 @_cdecl("tepui_android_set_viewport_size")
 public func tepui_android_set_viewport_size(
     _ sessionID: UInt64,
@@ -599,10 +590,14 @@ public func tepui_android_restore_scene(_ values: UnsafePointer<CChar>?) {
 
 /// Called before each window is made. `scene` is null for the app's first.
 @_cdecl("tepui_android_prepare_window")
-public func tepui_android_prepare_window(_ scene: UnsafePointer<CChar>?, _ value: UnsafePointer<CChar>?, _ opensWindows: Int32) {
+public func tepui_android_prepare_window(
+    _ scene: UnsafePointer<CChar>?, _ value: UnsafePointer<CChar>?, _ opensWindows: Int32,
+    _ width: Double, _ height: Double, _ isDark: Int32, _ accessibility: Int32
+) {
     let scene = scene.map { String(cString: $0) }, value = value.map { String(cString: $0) }
     _ = TepUIThread.withUIThread {
-        TepAndroidSessionRegistry.shared.prepareWindow(scene: scene, value: value, opensWindows: opensWindows != 0)
+        TepAndroidSessionRegistry.shared.prepareWindow(scene: scene, value: value, opensWindows: opensWindows != 0,
+            traits: .init(size: CGSize(width: width, height: height), isDark: isDark != 0, accessibility: accessibility))
     }
 }
 
