@@ -87,9 +87,10 @@ public sealed partial class TepWinUIRenderer
             IsTextScaleFactorEnabled = text.IsTextScaleFactorEnabled,
             LineHeight = text.LineHeight, LineStackingStrategy = text.LineStackingStrategy,
         },
+        // Without its font, a box has the lines of Segoe UI, but a text has lower ones.
         Control field => new TextBlock
         {
-            FontFamily = field.FontFamily, FontSize = field.FontSize, FontWeight = field.FontWeight, FontStyle = field.FontStyle,
+            FontFamily = new($"{field.FontFamily.Source}, Segoe UI"), FontSize = field.FontSize, FontWeight = field.FontWeight, FontStyle = field.FontStyle,
             IsTextScaleFactorEnabled = field.IsTextScaleFactorEnabled,
         },
         _ => new TextBlock(),
