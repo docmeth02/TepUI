@@ -1954,7 +1954,7 @@ internal fun TepRenderNode(
                         }
                     },
                 ) { innerPadding ->
-                    Box(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
+                    Box(modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).fillMaxSize()) {
                         if (parts.content.size == 1) {
                             TepRenderNode(parts.content[0], store, bridge)
                         } else if (parts.content.isNotEmpty()) {
@@ -2991,7 +2991,7 @@ internal fun TepRenderNode(
                                         } }
                                     },
                                 ) { innerPadding ->
-                                    TepPages(pages, store, bridge, Modifier.padding(innerPadding).fillMaxSize())
+                                    TepPages(pages, store, bridge, Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).fillMaxSize())
                                 }
                             }
                         }
@@ -5241,7 +5241,7 @@ private fun TepNavigationPage(
         },
     ) { innerPadding ->
         CompositionLocalProvider(LocalTepHoistedToolbarHandles provides mergedHoisted) {
-            TepPages(node.children, store, bridge, Modifier.padding(innerPadding).fillMaxSize(), alignment)
+            TepPages(node.children, store, bridge, Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).fillMaxSize(), alignment)
         }
     }
     }

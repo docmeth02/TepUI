@@ -1985,6 +1985,12 @@ def screens_of_the_second_half():
     check("a page can hide the tab bar and gets its room", not any(n.get("text") == "Two" for n in nodes_at_rest()) and size - detail[3] < 60 * density, (detail, size))
     shell("input keyevent BACK")
     expect("the tab bar comes back with the page before", "Two")
+    title, scrolling = bounds(find("Colored")), bounds(find("scrolling"))
+    tap("Two")
+    second = bounds(find("second"))
+    check("a navigation's page reaches down to the tab bar", abs(scrolling[3] - second[3]) <= 2, (scrolling, second))
+    middle = ((title[1] + title[3]) / 2 - second[1]) / density
+    check("its title is right below the system's bar", abs(middle - 32) <= 4, (title, second, middle))
 
     show("back", "page 0")
     tap("Deeper")

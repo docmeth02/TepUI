@@ -123,13 +123,14 @@ struct BarColorsScreen: View {
                         }
                         .padding()
                     }
+                    .named("scrolling")
                     .navigationTitle("Colored")
                     .toolbar { Button("Add", systemImage: "plus") {} }
                     .toolbarBackground(Color(red: 0, green: 0, blue: 0.4), for: .navigationBar)
                     .toolbarColorScheme(.dark, for: .navigationBar)
                 }
             }
-            Tab("Two", systemImage: "leaf") { Text(verbatim: "page two") }
+            Tab("Two", systemImage: "leaf") { Color.green.named("second") }
         }
     }
 }
