@@ -2414,8 +2414,8 @@ def screens_of_the_second_half():
     check("part of an app can go from right to left", bounds(find("starts"))[0] > width * 0.7 > bounds(find("ends"))[2])
     picture, points = Picture(), {}
     for name in ["chevron.forward", "chevron.right", "arrow.forward", "arrow.right"]:
-        # Just above its middle an arrow is dark near its tip.
-        dark = [step for step in range(5, 96) if sum(picture.color(name, step / 100, 0.46)) < 300]
+        # Just above its middle an arrow is dark near its tip, but the line of a long one is there as well.
+        dark = [step for step in range(5, 96) if sum(picture.color(name, step / 100, 0.46 if "chevron" in name else 0.42)) < 300]
         points[name] = "right" if dark and sum(dark) / len(dark) > 50 else "left"
     check("there only the arrows named forward turn around", list(points.values()) == ["left", "right"] * 2, points)
     left, _, right, _ = bounds(find("fixed"))
