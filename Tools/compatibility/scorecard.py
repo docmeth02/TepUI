@@ -268,19 +268,37 @@ def summary():
 
 
 def ignored():
-    """What the code itself says has no effect: name -> the platforms, from the calls of _hasNoEffectYet."""
+    """What the code itself says has no effect: (name, only for some values) -> the platforms, from the calls of _hasNoEffectYet."""
     systems, found = {"gtk": "Linux", "winui": "Windows", "android": "Android"}, collections.defaultdict(set)
+    result = collections.defaultdict(set)
 
     def holds(condition, system):
         text = re.sub(r"(os|canImport)\((\w+)\)", lambda m: str(m[1] == "os" and m[2] == system or m[2] == "CGTK4Adwaita" and system == "Linux"), condition)
         return bool(eval(re.sub(r"\b(?!True\b|False\b)\w+", "True", text).replace("&&", " and ").replace("||", " or ").replace("!", " not ")))
 
-    for path in sorted((ROOT / "Sources/TepCore").rglob("*.swift")):
-        text = path.read_text()
+    texts = [path.read_text() for path in sorted((ROOT / "Sources/TepCore").rglob("*.swift"))]
+    forms = collections.Counter(re.findall(r"\bfunc (\w+)", "\n".join(texts)))
+    noted = collections.Counter()
+
+    def signature(text, start):
+        """`.name(label:_:)` of the function at `start`."""
+        name = re.compile(r"\w+").match(text, start)[0]
+        depth, labels, at = 0, [], text.index("(", start)
+        for i in range(at, len(text)):
+            if depth == 1 and text[i - 1] in "(," and (label := re.compile(r"\s*(?:@\w+\s+)*(\w+)(?:\s+\w+)?\s*:").match(text, i)):
+                labels.append(label[1])
+            depth += (text[i] in "([{<") - (text[i] in ")]}" or text[i] == ">" and text[i - 1] != "-")
+            if depth == 0:
+                break
+        return f".{name}({''.join(label + ':' for label in labels)})"
+
+    for text in texts:
         if "_hasNoEffectYet(" not in text:
             continue
-        conditions, name, kind = [], "", ""
-        for line in map(str.strip, text.splitlines()):
+        conditions, name, kind, before, at = [], "", "", "", 0
+        for raw in text.splitlines(keepends=True):
+            line, start = raw.strip(), at
+            at += len(raw)
             if line.startswith("#if "):
                 conditions.append([line[4:]])
             elif line.startswith("#elseif "):
@@ -294,12 +312,24 @@ def ignored():
             if m := re.search(r"\b(?:struct|class|enum|extension) (\w+)", line):
                 kind = m[1]
             if m := re.search(r"\bfunc (\w+)|\binit[(<]", line):
-                name = f".{m[1]}" if m[1] else kind
+                name = signature(text, start + raw.index("func ") + 5) if m[1] else kind
             m = re.search(r"\b(_hasNoEffectYet|withoutEffect)\((?:\"(\w+))?", line)
             if m and not re.search(r"func (_hasNoEffectYet|withoutEffect)|_hasNoEffectYet\(name\)", line):
                 # In an #else of several branches each of them has to fail.
-                found[f".{m[2]}" if m[2] else name] |= {w for w, system in systems.items() if all(holds(c, system) for branch in conditions for c in branch)}
-    return found
+                where = {w for w, system in systems.items() if all(holds(c, system) for branch in conditions for c in branch)}
+                is_partial = re.search(r"\b(if|guard|case)\b.*_hasNoEffectYet|withoutEffect\(\w", line) or re.match(r"(\} else |guard |if |case |default)", before)
+                if m[2]:
+                    result[(f".{m[2]}", bool(is_partial))] |= where
+                else:
+                    found[(name, bool(is_partial))] |= where
+                    noted[name.split("(")[0]] += 1
+            if line:
+                before = line
+    for (name, is_partial), where in found.items():
+        short = name.split("(")[0]
+        # The labels only where another form of it works.
+        result[(name if forms[short[1:]] > noted[short] else short, is_partial)] |= where
+    return result
 
 
 def render():
@@ -327,11 +357,11 @@ def render():
     out += ["## Known gaps", "", "| | Where | What |", "| --- | --- | --- |"]
     out += [f"| `{symbol}` | {'all' if where == 'all' else WHERE[where]} | {text} |" for symbol, (where, text) in gaps]
     out += ["", "### Accepted, but ignored", "",
-            "So that code compiles. An app that uses one says so once in the console of a debug build. Some are only ignored in one of their "
-            "forms or for some values. This list is read from the code.", ""]
+            "So that code compiles. An app that uses one says so once in the console of a debug build. Those with a * are only ignored for some "
+            "values. This list is read from the code.", ""]
     names = collections.defaultdict(list)
-    for name, where in sorted(ignored().items(), key=lambda item: item[0].lower()):
-        names[tuple(w for w in WHERE if w in where)].append(f"`{name}`")
+    for (name, is_partial), where in sorted(ignored().items(), key=lambda item: item[0][0].lower()):
+        names[tuple(w for w in WHERE if w in where)].append(f"`{name}`" + "*" * is_partial)
     for where in sorted((w for w in names if w), key=len, reverse=True):
         out += [f"- **{'Everywhere' if len(where) == 3 else ' and '.join(WHERE[w] for w in where)}**: {', '.join(names[where])}"]
     out.append("")
