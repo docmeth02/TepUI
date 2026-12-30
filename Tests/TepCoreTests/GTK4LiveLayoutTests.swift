@@ -1265,5 +1265,42 @@ extension GTK4LiveBackendTests {
         let drawn = try #require(backend.liveColor(of: canvas, x: 0.55, y: 0.5)), empty = try #require(backend.liveColor(of: canvas, x: 0.65, y: 0.5))
         #expect(drawn & 0xFF < 0x60 && empty & 0xFF > 0xC0, "\(String(drawn, radix: 16)) \(String(empty, radix: 16))")
     }
+
+    @Test("What is in a field is in its font")
+    @MainActor
+    func fieldFonts() throws {
+        let session = GTK4HarnessSession(title: "FieldFontProbe", width: 600, height: 900)
+        defer { session.close() }
+        let backend = session.backend
+        guard backend.isLiveDisplayActive else { return }
+        func fields(_ font: Font?) -> some View {
+            VStack(alignment: .leading) {
+                TextField("field", text: .constant("abc"))
+                SecureField("secret", text: .constant("abc"))
+                TextField("tall", text: .constant("abc"), axis: .vertical)
+                TextEditor(text: .constant("abc")).frame(height: 100)
+            }
+            .font(font)
+        }
+        session.mountAndPresent(fields(nil))
+        session.pump(ticks: 20)
+        func heights() -> [String: Double] {
+            var all: [String: Double] = [:]
+            for (handle, widget) in backend.liveWidgets where [.textField, .secureField, .textEditor].contains(widget.kind) {
+                all["\(widget.kind) \(widget.properties.placeholder ?? "") \(widget.properties.title ?? "")"] = Double(backend.liveSize(of: handle).height)
+            }
+            return all
+        }
+        let usual = heights()
+        session.reconciler.update(fields(.system(size: 40)))
+        session.pump(ticks: 20)
+        let large = heights()
+        for field in usual.keys where field != "textEditor  " { // that one has a fixed height
+            #expect(large[field, default: 0] > usual[field, default: 0] + 10, "\(field): \(large)")
+        }
+        session.reconciler.update(fields(nil))
+        session.pump(ticks: 20)
+        #expect(usual.count == 4 && heights() == usual)
+    }
 }
 #endif

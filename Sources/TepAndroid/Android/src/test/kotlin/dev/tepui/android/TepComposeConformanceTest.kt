@@ -4171,6 +4171,40 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun whatIsInAFieldIsInItsFont() {
+        val font = "\"fontSize\": 40, \"fontWeight\": \"bold\", \"isMonospaced\": true"
+        fun field(handle: Int, kind: String, text: String, more: String) =
+            """{ "op": "create", "handle": $handle, "widget": { "kind": "$kind", "text": "$text", $more } }"""
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack" } }""",
+            field(2, "textField", "usual", "\"placeholder\": \"\""),
+            field(3, "textField", "bordered", font),
+            field(4, "textField", "plain", "\"textFieldStyle\": \"plain\", $font"),
+            field(5, "textField", "", "\"placeholder\": \"prompt\", $font"),
+            field(6, "textField", "", "\"placeholder\": \"plain prompt\", \"textFieldStyle\": \"plain\", $font"),
+            field(7, "secureField", "", "\"placeholder\": \"secret prompt\", $font"),
+            field(8, "textEditor", "editor", font),
+            field(9, "textEditor", "plain editor", "\"textFieldStyle\": \"plain\", $font"),
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3, 4, 5, 6, 7, 8, 9] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun style(text: String): androidx.compose.ui.text.TextStyle {
+            val found = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            val node = composeRule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
+            node.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(found)
+            return found[0].layoutInput.style
+        }
+        assertEquals(16f, style("usual").fontSize.value)
+        for (text in listOf("bordered", "plain", "prompt", "plain prompt", "secret prompt", "editor", "plain editor")) {
+            val its = style(text)
+            assertEquals(text, 40f, its.fontSize.value)
+            assertEquals(text, androidx.compose.ui.text.font.FontWeight.Bold, its.fontWeight)
+            assertEquals(text, androidx.compose.ui.text.font.FontFamily.Monospace, its.fontFamily)
+        }
+    }
+
+    @Test
     fun aMouseSelectsOnlyItsRowAndWithShiftARange() {
         val (_, bridge) = show(
             """{ "op": "create", "handle": 1, "widget": { "kind": "list" } }""",

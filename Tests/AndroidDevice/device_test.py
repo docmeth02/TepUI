@@ -2371,6 +2371,9 @@ def screens_of_the_second_half():
     check("a font that isn't there is the usual one", abs(right - left - widths["s"]) < widths["s"] * 0.05, (right - left, widths))
     picture = Picture()
     check("and in a canvas", picture.color("drawn blocks", 0.4, 0.5) != picture.color("drawn blocks", 0.9, 0.5))
+    # Five letters of 24 in a field of 200: solid up to 120. The middle of a letter in another font is mostly empty.
+    inside = {picture.color("field in blocks", 0.02 + 0.04 * step, 0.5) for step in range(14)}
+    check("and in a field", len(inside) == 1 and picture.color("field in blocks", 0.8, 0.5) not in inside, inside)
 
     show("textDetails", "selected nothing")
     tap("Select word")

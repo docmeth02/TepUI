@@ -1047,6 +1047,7 @@ internal fun TepRenderNode(
 
         "textField" -> {
             val focusMod = Modifier.tepTextInputFocus(handle, node.isFocused, bridge)
+            val style = tepControlStyle(node, MaterialTheme.typography.bodyLarge)
             val isDesktopStandalone = LocalTepWindowWidthDp.current >= 840.dp &&
                 !LocalTepInHorizontalRow.current &&
                 node.widthDp == null &&
@@ -1083,7 +1084,7 @@ internal fun TepRenderNode(
                     singleLine = singleLine,
                     maxLines = maxLines,
                     minLines = if (singleLine) 1 else minOf(store.minLines[handle] ?: 1, maxLines),
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(
+                    textStyle = style.copy(
                         color = node.foregroundColor?.resolve(colorScheme) ?: colorScheme.onSurface,
                     ),
                     cursorBrush = SolidColor(node.tintColor?.resolve(colorScheme) ?: colorScheme.primary),
@@ -1100,7 +1101,7 @@ internal fun TepRenderNode(
                             if (tfv.text.isEmpty() && !node.placeholder.isNullOrEmpty()) {
                                 Text(
                                     text = node.placeholder,
-                                    style = MaterialTheme.typography.bodyLarge,
+                                    style = style,
                                     color = colorScheme.onSurfaceVariant,
                                     maxLines = if (singleLine) 1 else Int.MAX_VALUE,
                                     overflow = TextOverflow.Ellipsis,
@@ -1113,8 +1114,9 @@ internal fun TepRenderNode(
             } else {
                 OutlinedTextField(
                     value = tfv,
+                    textStyle = style,
                     onValueChange = onTfvChange,
-                    placeholder = node.placeholder?.let { { Text(it, maxLines = if (singleLine) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis) } },
+                    placeholder = node.placeholder?.let { { Text(it, style = style, maxLines = if (singleLine) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis) } },
                     enabled = !node.isDisabled,
                     singleLine = singleLine,
                     maxLines = maxLines,
@@ -1349,6 +1351,7 @@ internal fun TepRenderNode(
 
         "secureField" -> {
             val focusMod = Modifier.tepTextInputFocus(handle, node.isFocused, bridge)
+            val style = tepControlStyle(node, MaterialTheme.typography.bodyLarge)
             var passwordVisible by remember(handle) { mutableStateOf(false) }
             val isDesktopStandalone = LocalTepWindowWidthDp.current >= 840.dp &&
                 !LocalTepInHorizontalRow.current &&
@@ -1363,8 +1366,9 @@ internal fun TepRenderNode(
             }.then(focusMod).then(autofillMod)
             OutlinedTextField(
                 value = node.text.orEmpty(),
+                textStyle = style,
                 onValueChange = { bridge.onTextChanged(handle, it) },
-                placeholder = node.placeholder?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+                placeholder = node.placeholder?.let { { Text(it, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
                 visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = {
                     IconButton(onClick = { passwordVisible = !passwordVisible }) {
@@ -1393,6 +1397,7 @@ internal fun TepRenderNode(
 
         "textEditor" -> {
             val focusMod = Modifier.tepTextInputFocus(handle, node.isFocused, bridge)
+            val style = tepControlStyle(node, MaterialTheme.typography.bodyLarge)
             val tabMod = Modifier.tepMultilineTabTraversal(enabled = true)
             var tfv by rememberSyncedTextFieldValue(handle, node.text.orEmpty(), node.textSelection)
             val onChange: (TextFieldValue) -> Unit = { next ->
@@ -1400,20 +1405,21 @@ internal fun TepRenderNode(
                 tfv = next
                 bridge.tellTextChanges(handle, node, last, next)
             }
-            val styles = rememberTextRunStyles(node, colorScheme)
+            val styles = rememberTextRunStyles(node, style, colorScheme)
             if (node.textFieldStyle == "plain") BasicTextField(
                 value = tfv,
                 visualTransformation = styles,
                 onValueChange = onChange,
                 enabled = !node.isDisabled,
                 minLines = 3,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                textStyle = style.copy(
                     color = node.foregroundColor?.resolve(colorScheme) ?: colorScheme.onSurface,
                 ),
                 cursorBrush = SolidColor(node.tintColor?.resolve(colorScheme) ?: colorScheme.primary),
                 modifier = baseModifier.fillMaxWidth().then(focusMod).then(tabMod),
             ) else OutlinedTextField(
                 value = tfv,
+                textStyle = style,
                 visualTransformation = styles,
                 onValueChange = onChange,
                 enabled = !node.isDisabled,
@@ -5296,27 +5302,30 @@ private fun TepSupporting(content: @Composable () -> Unit) = CompositionLocalPro
     content = content,
 )
 
+/** `usual` in the font that the app gave a control, if it did. */
+@Composable
+private fun tepControlStyle(node: TepWidgetNode, usual: TextStyle): TextStyle {
+    val own = when {
+        node.fontTextStyle != null -> resolveMaterialTypography(node.fontTextStyle, MaterialTheme.typography)
+        node.fontSizeSp != null -> usual.copy(fontSize = node.fontSizeSp.sp, lineHeight = TextUnit.Unspecified)
+        else -> return if (node.isItalic) usual.copy(fontStyle = FontStyle.Italic) else usual
+    }
+    return own.copy(
+        fontWeight = resolveComposeFontWeight(node.fontWeightName, node.isBold) ?: own.fontWeight,
+        fontStyle = if (node.isItalic) FontStyle.Italic else own.fontStyle,
+        fontFamily = tepFontFamily(node.isMonospaced, node.isSerif, node.fontWidth, node.fontFace) ?: own.fontFamily,
+    )
+}
+
 /** The title that a control has itself, in the control's font if the app gave it one. */
 @Composable
 private fun TepTitle(
     node: TepWidgetNode, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE, softWrap: Boolean = true, text: String = node.title.orEmpty(),
-) {
-    val usual = LocalTextStyle.current
-    val style = when {
-        node.fontTextStyle != null -> resolveMaterialTypography(node.fontTextStyle, MaterialTheme.typography)
-        node.fontSizeSp != null -> usual.copy(fontSize = node.fontSizeSp.sp, lineHeight = TextUnit.Unspecified)
-        else -> usual
-    }
-    val isOwn = style !== usual
-    Text(
-        text, modifier = modifier, maxLines = maxLines, softWrap = softWrap,
-        overflow = if (maxLines == 1) TextOverflow.Ellipsis else TextOverflow.Clip,
-        fontWeight = if (isOwn) resolveComposeFontWeight(node.fontWeightName, node.isBold) else null,
-        fontStyle = if (node.isItalic) FontStyle.Italic else null,
-        fontFamily = if (isOwn) tepFontFamily(node.isMonospaced, node.isSerif, node.fontWidth, node.fontFace) else null,
-        style = style,
-    )
-}
+) = Text(
+    text, modifier = modifier, maxLines = maxLines, softWrap = softWrap,
+    overflow = if (maxLines == 1) TextOverflow.Ellipsis else TextOverflow.Clip,
+    style = tepControlStyle(node, LocalTextStyle.current),
+)
 
 /** The title of a control, or the views it was given for a label. */
 @Composable
@@ -7552,12 +7561,12 @@ private fun tepSpanStyle(run: TepTextRun, baseSizeSp: Float, colorScheme: ColorS
 
 /** The styles of a text that is edited. What was typed just now can be ahead of them. */
 @Composable
-private fun rememberTextRunStyles(node: TepWidgetNode, colorScheme: ColorScheme): VisualTransformation {
+private fun rememberTextRunStyles(node: TepWidgetNode, usual: TextStyle, colorScheme: ColorScheme): VisualTransformation {
     val typography = MaterialTheme.typography
     val density = LocalDensity.current
-    return remember(node.textRuns, colorScheme, typography, density) {
+    return remember(node.textRuns, usual.fontSize, colorScheme, typography, density) {
         if (node.textRuns.isEmpty()) return@remember VisualTransformation.None
-        val baseSizeSp = typography.bodyLarge.fontSize.takeIf { it.isSp }?.value ?: 16f
+        val baseSizeSp = usual.fontSize.takeIf { it.isSp }?.value ?: 16f
         VisualTransformation { text ->
             val styled = buildAnnotatedString {
                 append(text.text)
