@@ -6333,10 +6333,26 @@ public struct TepScrollToDemoView: View {
                         }
                     }
                     .defaultScrollAnchor(.bottom)
+                    // A scroll view in another one.
+                    ScrollView {
+                        VStack(alignment: .leading) {
+                            ForEach(0..<20, id: \.self) { Text("Outer \($0)").id("outer-\($0)") }
+                            ScrollView {
+                                VStack(alignment: .leading) { ForEach(0..<40, id: \.self) { Text("Nested \($0)").id("nested-\($0)") } }
+                            }
+                            .frame(height: 100)
+                            ForEach(20..<60, id: \.self) { Text("Outer \($0)") }
+                        }
+                    }
                 }
             }
             .padding(12)
-            .onAppear { proxy.scrollTo("line-45", anchor: .top) }
+            .onAppear {
+                proxy.scrollTo("nested-30", anchor: .top)
+                proxy.scrollTo("outer-8", anchor: .top)
+                proxy.scrollTo("line-60", anchor: .top)
+                proxy.scrollTo("line-45", anchor: .top)
+            }
         }
     }
 }

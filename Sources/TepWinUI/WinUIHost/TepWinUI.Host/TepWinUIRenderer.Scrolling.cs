@@ -10,6 +10,9 @@ namespace TepWinUI.Host;
 public sealed partial class TepWinUIRenderer
 {
     private readonly List<(ulong Handle, double? X, double? Y)> _pendingScrolls = new();
+    private int _scrollsAskedFor;
+    /// <summary>The number of the newest scroll that each scroll view has done: an older one that had to wait doesn't undo it.</summary>
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<ScrollViewer, System.Runtime.CompilerServices.StrongBox<int>> _newestScrolls = new();
 
     /// <summary>Where a scroll view starts and stays (.defaultScrollAnchor), until someone scrolls away.</summary>
     private sealed class ScrollHold
@@ -93,6 +96,7 @@ public sealed partial class TepWinUIRenderer
         foreach (var (handle, x, y) in scrolls)
         {
             if (!_elements.TryGetValue(handle, out var target) || target is not FrameworkElement element) continue;
+            var number = ++_scrollsAskedFor;
             if (!element.IsLoaded && element.XamlRoot is null)
             {
                 // Asked for before the first layout (.onAppear).
@@ -100,20 +104,20 @@ public sealed partial class TepWinUIRenderer
                 void OnLoaded(object sender, RoutedEventArgs e)
                 {
                     element.Loaded -= OnLoaded;
-                    element.DispatcherQueue.Enqueue(() => ScrollTo(element, x, y, animated: false));
+                    element.DispatcherQueue.Enqueue(() => ScrollTo(element, number, x, y, animated: false));
                 }
                 continue;
             }
-            ScrollTo(element, x, y, animated: _store.BatchAnimationName is not null);
+            ScrollTo(element, number, x, y, animated: _store.BatchAnimationName is not null);
         }
     }
 
-    private void ScrollTo(FrameworkElement element, double? x, double? y, bool animated)
+    private void ScrollTo(FrameworkElement element, int number, double? x, double? y, bool animated)
     {
         element.UpdateLayout();
         if (LazyPanelAround(element) is not { } panel)
         {
-            ScrollIntoView(element, x, y, animated);
+            ScrollIntoView(element, number, x, y, animated);
             return;
         }
         // Measures the rows just built, so the space before them has its height before the list
@@ -122,11 +126,11 @@ public sealed partial class TepWinUIRenderer
         {
             LayOutLazyRows(panel, group.FirstOrDefault(p => p.Rows.IsLeading).Element, group.FirstOrDefault(p => !p.Rows.IsLeading).Element, group.First().Rows);
         }
-        ScrollIntoView(element, x, y, animated: false);
+        ScrollIntoView(element, number, x, y, animated: false);
         // The list then builds the rows around it, which are not all as tall as estimated.
         element.DispatcherQueue.Enqueue(DispatcherQueuePriority.Low, () =>
         {
-            if (element.XamlRoot is not null) ScrollIntoView(element, x, y, animated: false);
+            if (element.XamlRoot is not null) ScrollIntoView(element, number, x, y, animated: false);
         });
     }
 
@@ -141,8 +145,11 @@ public sealed partial class TepWinUIRenderer
         return null;
     }
 
-    /// <summary>Scrolls every scroll view around the element, from the inside out.</summary>
-    private static void ScrollIntoView(FrameworkElement element, double? x, double? y, bool animated)
+    /// <summary>
+    /// Scrolls every scroll view around the element, from the inside out, except for those that something asked for later
+    /// has scrolled already.
+    /// </summary>
+    private void ScrollIntoView(FrameworkElement element, int number, double? x, double? y, bool animated)
     {
         element.UpdateLayout();
         // Where the element is once the scrolling so far has ended.
@@ -150,6 +157,9 @@ public sealed partial class TepWinUIRenderer
         for (var at = VisualTreeHelper.GetParent(element); at is not null; at = VisualTreeHelper.GetParent(at))
         {
             if (at is not ScrollViewer { Content: UIElement content } scroller || VisualTreeHelper.GetParent(content) is not UIElement viewport) continue;
+            var newest = _newestScrolls.GetOrCreateValue(scroller);
+            if (newest.Value > number) continue;
+            newest.Value = number;
             // A view's padding is its element's margin.
             var pad = element.Margin;
             var bounds = element.TransformToVisual(viewport).TransformBounds(new Rect(
