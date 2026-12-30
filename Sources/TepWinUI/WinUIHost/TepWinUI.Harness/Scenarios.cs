@@ -58,6 +58,8 @@ public static class Scenarios
     [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_framedcontrols_session();
     [DllImport("TepApp")]
+    private static extern ulong tepui_demo_create_winui_heldsheets_session();
+    [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_picture_modes_session();
     [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_sheet_heights_session();
@@ -356,6 +358,7 @@ public static class Scenarios
         ["assetcatalog"] = new Scenario("assetcatalog", tepui_demo_create_winui_asset_catalog_session, CheckAssetCatalogAsync),
         ["menuextra"] = new Scenario("menuextra", tepui_demo_create_winui_menu_extra_session, CheckMenuExtraAsync),
         ["picturemodes"] = new Scenario("picturemodes", () => { WriteStyledVector(); return tepui_demo_create_winui_picture_modes_session(); }, CheckPictureModesAsync),
+        ["heldsheets"] = new Scenario("heldsheets", tepui_demo_create_winui_heldsheets_session, CheckHeldSheetsAsync),
         ["framedcontrols"] = new Scenario("framedcontrols", tepui_demo_create_winui_framedcontrols_session, CheckFramedControlsAsync),
         ["turns"] = new Scenario("turns", tepui_demo_create_winui_turns_session, CheckTurnsAsync),
         ["loneextra"] = new Scenario("loneextra", tepui_demo_create_winui_lone_extra_session, CheckLoneExtraAsync),
@@ -1505,6 +1508,39 @@ public static class Scenarios
         ctx.Expect(!large.IsStretched, "drawing.resized-images: and draw it once the size rests");
         popup.IsOpen = false;
         await ExpectTintAsync("plain", Windows.UI.Color.FromArgb((byte)plain.A, (byte)Math.Round(plain.R * 255.0 / plain.A), (byte)Math.Round(plain.G * 255.0 / plain.A), (byte)Math.Round(plain.B * 255.0 / plain.A)));
+    }
+
+    /// <summary>interactiveDismissDisabled: a real Escape doesn't close the sheet or popover until the app lets go.</summary>
+    private static async Task CheckHeldSheetsAsync(HarnessContext ctx)
+    {
+        bool Shows(string text) => ctx.AllIncludingPopups().OfType<TextBlock>().Any(t => t.Text == text);
+        async Task EscapeAsync()
+        {
+            await ctx.PressKeyAsync(Windows.System.VirtualKey.Escape);
+            await Task.Delay(500);
+        }
+        foreach (var kind in new[] { "sheet", "popover" })
+        {
+            await ctx.InvokeButtonAsync($"Open held {kind}");
+            await Task.Delay(500);
+            ctx.Expect(Shows($"Held {kind}"), $"present.held: the {kind} should open");
+            await EscapeAsync();
+            await EscapeAsync();
+            ctx.Expect(Shows($"Held {kind}"), $"present.held: Escape should not close a held {kind}");
+            if (!Shows($"Held {kind}")) continue;
+            await ctx.InvokePopupButtonAsync("Let go");
+            await Task.Delay(300);
+            await EscapeAsync();
+            ctx.Expect(!Shows($"Held {kind}"), $"present.held: Escape should close the {kind} once the app lets go");
+        }
+        ctx.Expect(Shows("Dismissed 1"), "present.held: onDismiss should have run once");
+        // The app itself always can.
+        await ctx.InvokeButtonAsync("Open held sheet");
+        await Task.Delay(500);
+        await ctx.InvokePopupButtonAsync("Close it");
+        await Task.Delay(600);
+        ctx.Expect(!Shows("Held sheet") && Shows("Dismissed 2"), "present.held: the app should be able to close a held sheet");
+        if (ctx.OpenDialog() is { } left) left.Hide();
     }
 
     /// <summary>Every kind of control in a frame with more room than it needs (layout.flexible.framed-controls).</summary>

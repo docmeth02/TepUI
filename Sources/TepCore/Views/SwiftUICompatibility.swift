@@ -1553,10 +1553,7 @@ public extension View {
     }
 
     nonisolated func interactiveDismissDisabled(_ isDisabled: Bool = true) -> ModifierView<Self> {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return ModifierView(content: self) { $0.interactiveDismissDisabled = isDisabled }
+        ModifierView(content: self) { $0.interactiveDismissDisabled = isDisabled }
     }
 
     nonisolated func handlesExternalEvents(preferring: Set<String>, allowing: Set<String>) -> Self {

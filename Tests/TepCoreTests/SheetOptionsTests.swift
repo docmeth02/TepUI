@@ -79,6 +79,19 @@ struct LineRoomTests {
         #expect(WinUIWidgetPayload(descriptor: text.descriptor).sheetHeight == height)
     }
 
+    @Test("On Windows a sheet is told whether only the app closes it")
+    func held() throws {
+        func isHeld(_ view: some TepCore.View) throws -> Bool? {
+            let backend = MockBackend(), reconciler = Reconciler(backend: backend)
+            reconciler.mount(view)
+            return WinUIWidgetPayload(descriptor: try #require(backend.findFirst(kind: .text)).descriptor).interactiveDismissDisabled
+        }
+        let text = TepCore.Text(verbatim: "a")
+        #expect(try isHeld(text.interactiveDismissDisabled()) == true)
+        #expect(try isHeld(text.interactiveDismissDisabled(false)) == nil)
+        #expect(try isHeld(text) == nil)
+    }
+
     @Test("On Windows a sheet is told its size, and what of it is the content's")
     func sizes() throws {
         func size(_ view: some TepCore.View) throws -> String? {

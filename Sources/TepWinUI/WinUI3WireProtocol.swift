@@ -261,6 +261,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let sheetHeight: Double?
     /// A sheet's width and height in points, as "840,760". What isn't there is as large as the content.
     public let sheetSize: String?
+    /// The presentation this is in closes only when the app closes it.
+    public let interactiveDismissDisabled: Bool?
     public let buttonBorderShape: String?
     public let listRowBackgroundHex: String?
     public let alternatesRows: Bool?
@@ -692,6 +694,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.sheetSize = p.presentationSizing.map { size in
             [size.width, size.height].map { $0.map { String($0) } ?? "" }.joined(separator: ",")
         }
+        self.interactiveDismissDisabled = p.interactiveDismissDisabled == true ? true : nil
         self.buttonBorderShape = p.buttonBorderShape
         self.listRowBackgroundHex = p.listRowBackground.map { WinUI3StyleRenderer.fluentColorSpec($0) }
         self.alternatesRows = p.alternatesRows

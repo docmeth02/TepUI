@@ -25,6 +25,7 @@ All cases live in `TepPresentationDemoView` (`Examples/TepNativeDemo/TepNativeDe
 | `present.alert.options` | `.alert(…) { TextField(…); Button(…) }.dialogSeverity(.critical).dialogSuppressionToggle("Never ask again", isSuppressed:)` | The alert shows a symbol with its title, the field and the box to tick. Typing and ticking reach the app and leave the alert open; a button closes it. |
 | `present.app-alert` | `NSAlert`, `UIAlertController`, shown by code while a sheet is open | The alert is above the sheet at once. Answering it leaves the sheet open and usable. An `.alert` of a view outside of the sheet waits until the sheet is closed. |
 | `present.cancel-added` | `.confirmationDialog(…) { The first; The last }` and `.alert(…) { Erase(role: .destructive) }`, both without a Cancel | One is added, so that the dialog can be left with the mouse too. It closes the dialog and runs nothing. |
+| `present.held` | `.sheet { … .interactiveDismissDisabled(isHeld) }`, the same in a `.popover` | Escape (and a click beside a popover) doesn't close it while it is held; the app can, and Escape can again once the app lets go. |
 | `present.sheet.words-only` | `.sheet(…) { Text("Only words here") }` | Escape closes it, though nothing in it takes the keyboard. |
 | `present.real-presses` | A tab view, a list, pickers, a switch, a stepper, dialogs, a popover and a menu, used with the real mouse and keyboard | Each click writes one value, and once. A click on the tab that is shown writes nothing. |
 | `present.close-question` | `.dismissalConfirmationDialog("Close without saving?", shouldPresent: true) { Close Anyway; Stay(role: .cancel) }` | Closing the window asks first. It stays with the cancel button, asks again the next time, and goes with the other button. |
@@ -56,6 +57,7 @@ Per-form-factor expectations, where SwiftUI itself differs:
 | `present.alert.options` | pass (`dialogs`) | not checked | not checked | not checked | not checked |
 | `present.app-alert` | pass (`appalerts`) | not checked | not checked | not checked | not checked |
 | `present.cancel-added` | pass (`realpresses`) | not checked | not checked | not checked | not checked |
+| `present.held` | pass (`heldsheets`; the click beside a popover not checked) | not checked | not checked | not checked | not checked |
 | `present.sheet.words-only` | pass (`realpresses`) | not checked | not checked | not checked | not checked |
 | `present.real-presses` | pass (`realpresses`) | not checked | not checked | not checked | not checked |
 | `present.close-question` | pass (`dialogs`) | shared core test | not asked | not asked | not asked |

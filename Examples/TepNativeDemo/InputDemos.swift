@@ -284,6 +284,44 @@ public func tepui_demo_create_winui_picture_modes_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { PictureModesDemoView() } } ?? 0
 }
 
+/// A sheet and a popover that only the app closes, until a switch in them says otherwise.
+private struct HeldSheetsDemoView: View {
+    @State private var showsSheet = false
+    @State private var showsPopover = false
+    @State private var isHeld = true
+    @State private var dismissals = 0
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text("Dismissed \(dismissals)")
+            Button("Open held sheet") { isHeld = true; showsSheet = true }
+                .sheet(isPresented: $showsSheet, onDismiss: { dismissals += 1 }) {
+                    VStack(spacing: 12) {
+                        Text("Held sheet")
+                        Button("Let go") { isHeld = false }
+                        Button("Close it") { showsSheet = false }
+                    }
+                    .padding()
+                    .interactiveDismissDisabled(isHeld)
+                }
+            Button("Open held popover") { isHeld = true; showsPopover = true }
+                .popover(isPresented: $showsPopover) {
+                    VStack(spacing: 12) {
+                        Text("Held popover").interactiveDismissDisabled(isHeld)
+                        Button("Let go") { isHeld = false }
+                    }
+                    .padding()
+                }
+        }
+        .padding()
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_heldsheets_session")
+public func tepui_demo_create_winui_heldsheets_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { HeldSheetsDemoView() } } ?? 0
+}
+
 /// Every kind of control in a frame with more room than it needs.
 private struct FramedControlsDemoView: View {
     @State private var name = "Name"
