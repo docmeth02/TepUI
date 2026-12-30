@@ -1964,6 +1964,12 @@ def screens_of_the_second_half():
     expect("what is at the sheet's bottom shows", "at the bottom")
     tap("Cancel")
 
+    show("besideTabs", "One")
+    page, floating = bounds(find("page")), bounds(find("floating"))
+    size, density = int(re.findall(r"\d+", shell("wm size"))[-1]), int(re.findall(r"\d+", shell("wm density"))[-1]) / 160
+    check("a view beside a tab view stays clear of the system's bar", floating[3] < size and page[0] == floating[0] == 0, (page, floating, size))
+    check("whose own bar is 64 points high above that", abs(floating[3] - page[3] - 64 * density) <= 3, (page, floating, density))
+
     show("back", "page 0")
     tap("Deeper")
     tap("Deeper")

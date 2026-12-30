@@ -553,23 +553,31 @@ private fun Modifier.tepBehindKeyboard(): Modifier {
     }
 }
 
-/** Whether [handle] or a chrome child inside a root wrapper already handles system bar insets. */
-private fun tepHasSystemChrome(handle: Long, store: TepStore, depth: Int = 0): Boolean {
-    if (depth > 8) return false
-    val node = store.nodes[handle] ?: return false
-    if (node.kind in setOf("navigationStack", "tabView", "navigationSplitView", "toolbar")) return true
-    if (node.kind in setOf("group", "zStack")) {
-        return node.children.any { tepHasSystemChrome(it, store, depth + 1) }
-    }
-    return false
+/**
+ * If [handle], or a view in it that is as large, makes room for the system's bars itself: the views beside that one, which
+ * don't. Otherwise null.
+ */
+private fun tepBesideChrome(handle: Long, store: TepStore, depth: Int = 0): Set<Long>? {
+    val node = store.nodes[handle] ?: return null
+    if (node.kind in setOf("navigationStack", "tabView", "navigationSplitView", "toolbar")) return emptySet()
+    if (depth > 8) return null
+    // What these show on top of their first view has a window of its own.
+    if (node.kind in setOf("sheet", "alert", "popover", "contextMenu")) return node.children.firstOrNull()?.let { tepBesideChrome(it, store, depth + 1) }
+    if (node.kind !in setOf("group", "zStack")) return null
+    val parts = node.children.map { tepBesideChrome(it, store, depth + 1) }
+    if (parts.all { it == null }) return null
+    return node.children.zip(parts).flatMap { (child, beside) -> beside ?: setOf(child) }.toSet()
 }
+
+/** The views that a window leaves to stay clear of the system's bars. */
+private val LocalTepBesideChrome = compositionLocalOf<Set<Long>> { emptySet() }
 
 /** A view that fills a window: beside the system's bars, unless it makes room for them itself. */
 @Composable
 private fun TepWindowContent(handle: Long, store: TepStore, bridge: TepEventBridge) {
     val node = store.nodes[handle]
-    val handlesSystemChrome = tepHasSystemChrome(handle, store)
-    val hasInsets = node != null && !handlesSystemChrome && node.ignoredSafeEdges != ALL_EDGES
+    val besideChrome = tepBesideChrome(handle, store)
+    val hasInsets = node != null && besideChrome == null && node.ignoredSafeEdges != ALL_EDGES
     // The surface around it clips, so what ignores the safe area has to be able to leave it in here.
     // It makes the view as large as itself, but a frame has the size it says, in the middle.
     Box(
@@ -578,7 +586,7 @@ private fun TepWindowContent(handle: Long, store: TepStore, bridge: TepEventBrid
             .then(if (node?.heightDp != null) Modifier.wrapContentHeight() else Modifier),
         propagateMinConstraints = true,
     ) {
-        TepRenderNode(handle, store, bridge)
+        CompositionLocalProvider(LocalTepBesideChrome provides besideChrome.orEmpty()) { TepRenderNode(handle, store, bridge) }
     }
 }
 
@@ -804,6 +812,7 @@ internal fun TepRenderNode(
     if (node.ignoredSafeEdges != 0 && !node.fixedSizeHorizontal && node.kind !in setOf("text", "label", "button", "image")) {
         baseModifier = Modifier.tepIgnoreSafeArea(node.ignoredSafeEdges).then(baseModifier)
     }
+    if (handle in LocalTepBesideChrome.current) baseModifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing).then(baseModifier)
     baseModifier = Modifier.tepCollapses(node.collapses).tepDrawnWith(tepBlendMode(node.blendMode)).tepColorMatrix(node.colorMatrix).then(baseModifier)
     node.matchedGeometryID?.takeIf { it.isNotEmpty() }?.let { id ->
         baseModifier = Modifier.tepMatchedGeometry(id, handle, batchAnimation, store).then(baseModifier)
@@ -2851,9 +2860,7 @@ internal fun TepRenderNode(
                         },
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
-                        }
+                        TepTabPages(node.children, store, bridge, Modifier.weight(1f).fillMaxWidth())
                         val behindDots = if (node.bars.pageDots == "background") {
                             Modifier.padding(4.dp).background(colorScheme.surfaceContainerHighest, CircleShape)
                         } else {
@@ -2931,9 +2938,7 @@ internal fun TepRenderNode(
                                                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Bottom))
                                                 .padding(top = 8.dp, end = 8.dp, bottom = 8.dp),
                                         ) {
-                                            Box(modifier = Modifier.fillMaxSize()) {
-                                                pages.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
-                                            }
+                                            TepTabPages(pages, store, bridge, Modifier.fillMaxSize())
                                         }
                                     }
                                 }
@@ -2952,9 +2957,7 @@ internal fun TepRenderNode(
                                             )
                                         }
                                     }
-                                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                                        pages.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
-                                    }
+                                    TepTabPages(pages, store, bridge, Modifier.weight(1f).fillMaxHeight())
                                 }
                             }
                             TepTabChromeMode.BottomBar -> {
@@ -2963,7 +2966,7 @@ internal fun TepRenderNode(
                                 Scaffold(
                                     modifier = Modifier.fillMaxSize().then(hiding.modifier),
                                     bottomBar = {
-                                        TepHidingBar(hiding, NavigationBarDefaults.windowInsets.only(WindowInsetsSides.Bottom)) { NavigationBar(Modifier.tepBehindKeyboard()) {
+                                        TepHidingBar(hiding, NavigationBarDefaults.windowInsets.only(WindowInsetsSides.Bottom)) { NavigationBar(Modifier.tepBehindKeyboard().tepTabBarHeight()) {
                                             node.options.forEachIndexed { idx, tabTitle ->
                                                 val iconName = node.tabIcons.getOrNull(idx).orEmpty().ifEmpty { "info" }
                                                 val tabBadge = node.tabBadges.getOrNull(idx)?.takeIf { it.isNotEmpty() }
@@ -2984,9 +2987,7 @@ internal fun TepRenderNode(
                                         } }
                                     },
                                 ) { innerPadding ->
-                                    Box(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
-                                        pages.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
-                                    }
+                                    TepTabPages(pages, store, bridge, Modifier.padding(innerPadding).fillMaxSize())
                                 }
                             }
                         }
@@ -4927,6 +4928,14 @@ private fun tepTabLabelScale(titles: List<String>): Float {
 /** For the page that `page` names: on another, the bar is there again. */
 @Composable
 private fun tepBarHiding(minimizes: String?, page: Any?): TepBarHiding = remember(minimizes, page) { TepBarHiding(minimizes) }
+
+/** That of the bar and of the system's below it, unless a view around it has made room for that already. */
+@Composable
+private fun Modifier.tepTabBarHeight(): Modifier {
+    var taken by remember { mutableStateOf(WindowInsets(0)) }
+    val below = NavigationBarDefaults.windowInsets.exclude(taken).asPaddingValues().calculateBottomPadding()
+    return onConsumedWindowInsetsChanged { taken = it }.heightIn(min = TepTabBarHeight + below)
+}
 
 /** Content stays clear of the system's bar where this bar was. */
 @Composable
@@ -7319,6 +7328,18 @@ private fun tepRoomOf(group: TepWidgetNode, child: Long, store: TepStore): Modif
     (group.widthDp != null || group.fillMaxWidth) && tepFills(child, store, horizontal = true) -> Modifier.fillMaxWidth()
     (group.heightDp != null || group.fillMaxHeight) && tepFills(child, store, horizontal = false) -> Modifier.fillMaxHeight()
     else -> null
+}
+
+/** The page of a tab: in the middle, or as large as the tab if it is a view without a size of its own. */
+@Composable
+private fun TepTabPages(pages: List<Long>, store: TepStore, bridge: TepEventBridge, modifier: Modifier) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        pages.forEachKeyed { page ->
+            val across = if (tepFills(page, store, horizontal = true)) Modifier.fillMaxWidth() else Modifier
+            val down = if (tepFills(page, store, horizontal = false)) Modifier.fillMaxHeight() else Modifier
+            Box(across.then(down), propagateMinConstraints = true) { TepRenderNode(page, store, bridge) }
+        }
+    }
 }
 
 private fun tepFillsBoth(handle: Long, store: TepStore): Boolean =

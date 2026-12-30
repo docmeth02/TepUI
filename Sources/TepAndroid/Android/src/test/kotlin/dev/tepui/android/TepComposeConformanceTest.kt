@@ -5074,6 +5074,29 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+    fun aPageHasTheRoomOfItsTab() {
+        val (store, _) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "tabView", "options": ["One", "Two"], "selectedIndex": 0 } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "color", "accessibilityIdentifier": "page" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "vStack", "accessibilityIdentifier": "page" } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "color", "width": 40, "height": 40, "accessibilityIdentifier": "inside" } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "color", "width": 40, "height": 40, "accessibilityIdentifier": "page" } }""",
+            """{ "op": "setChildren", "handle": 3, "children": [4] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun page(child: Int): androidx.compose.ui.geometry.Rect {
+            store.applyMutationBatchJson("""{ "mutations": [ { "op": "setChildren", "handle": 1, "children": [$child] } ] }""")
+            composeRule.waitForIdle()
+            return composeRule.onNodeWithTag(if (child == 3) "inside" else "page").fetchSemanticsNode().boundsInRoot
+        }
+        val color = page(2)
+        assertTrue("a color fills it: $color", color.left == 0f && color.top == 0f && color.right == 360f && color.bottom > 600f)
+        for (child in listOf(3, 5)) assertEquals("one with a size is in the middle", color.center, page(child).center)
+    }
+
+    @Test
     fun aKeyGoesToTheInnermostViewFirst() {
         fun keys(handle: Int) = """{ "op": "create", "handle": $handle, "widget": { "kind": "group", "gestureKind": "keyPress", "isOn": true } }"""
         val (store, bridge) = show(

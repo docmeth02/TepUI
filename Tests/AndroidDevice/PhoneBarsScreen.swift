@@ -79,3 +79,16 @@ struct PhoneBarsScreen: View {
         }
     }
 }
+
+/// A view beside a tab view, which has its bar behind that of the system.
+struct BesideTabsScreen: View {
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            TabView {
+                Tab("One", systemImage: "star") { Color.yellow.named("page") }
+                Tab("Two", systemImage: "leaf") { Text("page two") }
+            }
+            Color.red.frame(width: 20, height: 120).named("floating")
+        }
+    }
+}
