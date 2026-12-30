@@ -194,6 +194,20 @@ struct WinUIWindowsTests {
         #expect(batch.contains(#""layoutDirection":"rightToLeft""#) == isRightToLeft)
     }
 
+    @Test("The host hears which view should have the screen reader's focus, and in which order views are read")
+    func readingOrder() throws {
+        struct Note: View {
+            @AccessibilityFocusState private var isRead: Bool
+            var body: some View { Text("note").accessibilityFocused($isRead).accessibilitySortPriority(2) }
+        }
+        let registry = TepWinUISessionRegistry()
+        let id = registry.createSession { Note() }
+        defer { registry.destroySession(id: id) }
+        let batch = try #require(registry.drainBatchJSON(sessionID: id))
+        #expect(batch.contains(#""accessibilityActions":["focus:false"]"#))
+        #expect(batch.contains(#""accessibilitySortPriority":2"#))
+    }
+
     @Test("Each window has a file of its own for @SceneStorage, whatever is in its name")
     func sceneStorageFiles() {
         let file = { TepWinUISessionRegistry.sceneStorageFile(window: $0, application: "app.exe", environment: ["LOCALAPPDATA": "/data"]) }

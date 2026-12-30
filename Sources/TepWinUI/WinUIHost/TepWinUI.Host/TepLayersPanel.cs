@@ -24,6 +24,8 @@ internal class TepLayersPanel : Grid
         InvalidateArrange();
     }
 
+    protected override Microsoft.UI.Xaml.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => TepReadingOrder.PeerFor(this) ?? base.OnCreateAutomationPeer();
+
     protected override Size MeasureOverride(Size availableSize) => _needed = base.MeasureOverride(availableSize);
 
     protected override Size ArrangeOverride(Size finalSize)

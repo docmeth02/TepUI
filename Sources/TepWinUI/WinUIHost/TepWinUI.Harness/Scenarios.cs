@@ -285,6 +285,8 @@ public static class Scenarios
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_directions_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_readingorder_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_pointer_styles_session();
@@ -403,6 +405,7 @@ public static class Scenarios
         ["shortsections"] = new Scenario("shortsections", tepui_demo_create_winui_short_sections_session, CheckShortSectionsAsync),
         ["pointerstyles"] = new Scenario("pointerstyles", tepui_demo_create_winui_pointer_styles_session, CheckPointerStylesAsync),
         ["directions"] = new Scenario("directions", tepui_demo_create_winui_directions_session, CheckDirectionsAsync),
+        ["readingorder"] = new Scenario("readingorder", tepui_demo_create_winui_readingorder_session, CheckReadingOrderAsync),
         ["keptwindows"] = new Scenario("keptwindows", tepui_demo_create_winui_kept_windows_session, CheckKeptWindowsAsync),
         ["narrowsplit"] = new Scenario("narrowsplit", tepui_demo_create_winui_narrow_split_session, CheckNarrowSplitAsync),
         ["nativecontrols"] = new Scenario("nativecontrols", tepui_demo_create_winui_native_controls_session, CheckNativeControlsAsync),
@@ -8079,6 +8082,79 @@ public static class Scenarios
         await ExpectAsync("a view that lost its style", Middle("Changing"), "arrow");
         await ctx.InvokeButtonAsync("Change");
         await ExpectAsync("a view that has its style again", Middle("Changing"), "rows");
+    }
+
+    /// <summary>ReadingOrderDemoView: a11y.order and a11y.focus.</summary>
+    private static async Task CheckReadingOrderAsync(HarnessContext ctx)
+    {
+        // a11y.order: what a screen reader goes through, element by element.
+        List<string> Read()
+        {
+            var names = new List<string>();
+            void Walk(AutomationPeer peer)
+            {
+                if (peer.IsControlElement() && peer.GetName() is { Length: > 0 } name) names.Add(name);
+                foreach (var child in peer.GetChildren() ?? []) Walk(child);
+            }
+            // Views without an element of their own are gone through as if what is in them were in their place.
+            void Enter(DependencyObject view)
+            {
+                if (view is UIElement element && FrameworkElementAutomationPeer.CreatePeerForElement(element) is { } peer) Walk(peer);
+                else for (var i = 0; i < VisualTreeHelper.GetChildrenCount(view); i++) Enter(VisualTreeHelper.GetChild(view, i));
+            }
+            Enter(ctx.Root);
+            return names;
+        }
+        var read = Read();
+        var order = string.Join(", ", read.TakeWhile(name => !name.StartsWith("Focus:", StringComparison.Ordinal)));
+        ctx.Expect(order.EndsWith("First, Second, Third, Inner first, Inner last, Last, Above, Below", StringComparison.Ordinal), $"a11y.order: views of a higher priority should be read first ({order})");
+        ctx.Expect(read.Distinct().Count() == read.Count, $"a11y.order: each should be read once ({string.Join(", ", read)})");
+
+        // a11y.focus: without a screen reader nothing gets the focus.
+        async Task<UIElement?> After(string button)
+        {
+            await ctx.InvokeButtonAsync(button);
+            await Task.Delay(400);
+            return Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(ctx.Root.XamlRoot) as UIElement;
+        }
+        void Set(TepAccessibilitySettings settings)
+        {
+            TepWinUIApplication.ReadAccessibility = () => settings;
+            TepWinUIApplication.SyncAccessibility();
+        }
+        try
+        {
+            Set(TepAccessibilitySettings.None);
+            var before = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(ctx.Root.XamlRoot);
+            ctx.Expect(ReferenceEquals(await After("To note"), before), "a11y.focus: without a screen reader the focus should stay");
+            ctx.ExpectText("Focus: none false");
+
+            Set(TepAccessibilitySettings.ScreenReader);
+            var note = await After("To note");
+            ctx.Expect(note is TextBlock { Text: "A note" }, $"a11y.focus: the text should have the focus ({note?.GetType().Name ?? "nothing"})");
+            ctx.ExpectText("Focus: note false");
+            var row = await After("To row");
+            ctx.Expect(row is TextBlock { Text: "In the row" }, $"a11y.focus: the first text of a row should have the focus ({row?.GetType().Name ?? "nothing"})");
+            ctx.Expect(note is { IsTabStop: false }, "a11y.focus: a text that had the focus should be no stop for Tab");
+            ctx.ExpectText("Focus: row false");
+            var field = await After("To name");
+            ctx.Expect(field is TextBox, $"a11y.focus: the text field should have the focus ({field?.GetType().Name ?? "nothing"})");
+            ctx.ExpectText("Focus: name false");
+            ctx.Expect(await After("Nowhere") is not TextBox, "a11y.focus: the text field should give up the focus");
+            ctx.ExpectText("Focus: none false");
+            var late = await After("Add late");
+            ctx.Expect(late is TextBlock { Text: "Late" }, $"a11y.focus: a text that has just come should have the focus ({late?.GetType().Name ?? "nothing"})");
+            ctx.ExpectText("Focus: none true");
+            // The person moves on, and the app hears of it.
+            ctx.Find<TextBox>(_ => true)?.Focus(FocusState.Keyboard);
+            await Task.Delay(400);
+            ctx.ExpectText("Focus: name false");
+        }
+        finally
+        {
+            TepWinUIApplication.ReadAccessibility = TepWinUIApplication.ReadSystemAccessibility;
+            TepWinUIApplication.SyncAccessibility();
+        }
     }
 
     /// <summary>DirectionsDemoView: layout.direction.</summary>

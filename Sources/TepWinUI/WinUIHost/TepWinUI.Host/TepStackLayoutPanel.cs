@@ -35,6 +35,8 @@ namespace TepWinUI.Host;
 /// </summary>
 public sealed partial class TepStackLayoutPanel : Panel
 {
+    protected override Microsoft.UI.Xaml.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => TepReadingOrder.PeerFor(this) ?? base.OnCreateAutomationPeer();
+
     public static readonly DependencyProperty FlexibleProperty = DependencyProperty.RegisterAttached(
         "Flexible", typeof(bool), typeof(TepStackLayoutPanel),
         new PropertyMetadata(false, OnChildLayoutPropertyChanged));

@@ -18,7 +18,7 @@ public sealed partial class TepWinUIRenderer
     /// </summary>
     private static bool WantsActionHost(TepWinUIWidgetNode node, UIElement content) =>
         node.AccessibilityActions is { } actions && content is not (Control or TepTapGestureHost) &&
-        (actions.Contains("default") || content is not Panel && actions.Any(a => a is not ("focus" or "magicTap")));
+        (actions.Contains("default") || content is not Panel && actions.Any(a => a != "magicTap" && !a.StartsWith("focus:", StringComparison.Ordinal)));
 
     /// <summary>
     /// UI Automation has no place for actions with names. Windows lists what else can be done with
@@ -32,6 +32,7 @@ public sealed partial class TepWinUIRenderer
         Action? run = press < 0 ? null : () => _events.SendAccessibilityAction(node.Handle, press, false);
         if (host is not null) host.Press = run;
         if (content is TepTapGestureHost tap) tap.SpokenAction = run;
+        SyncScreenReaderFocus(node, host ?? content);
 
         var listed = new List<(string, int, bool)>();
         for (var i = 0; i < actions.Count; i++)
