@@ -321,6 +321,7 @@ jobs:
           distribution: temurin
           java-version: "21"
       - run: mkdir -p ~/.gradle/init.d && cp .github/gradle/maven-mirror.gradle ~/.gradle/init.d/
+      - run: bash .github/android-ndk.sh
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "9.9.3"
@@ -386,6 +387,7 @@ jobs:
           echo "PASS: Verified ARM64 Android libTepApp.so exports all tepui_android_* C-ABI symbols."
       # Keeps the packages Gradle downloads: Maven Central refuses runners that ask too often.
       - run: mkdir -p ~/.gradle/init.d && cp .github/gradle/maven-mirror.gradle ~/.gradle/init.d/
+      - run: bash .github/android-ndk.sh
       - uses: gradle/actions/setup-gradle@v4
       - name: A new `tepui init` app packages into an APK
         run: |
@@ -464,6 +466,7 @@ jobs:
           distribution: temurin
           java-version: "21"
       - run: mkdir -p ~/.gradle/init.d && cp .github/gradle/maven-mirror.gradle ~/.gradle/init.d/
+      - run: bash .github/android-ndk.sh
       - uses: gradle/actions/setup-gradle@v4
       - name: Build it as for release
         run: ${{ matrix.build }}
