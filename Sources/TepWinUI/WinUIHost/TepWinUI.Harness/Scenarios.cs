@@ -4803,6 +4803,31 @@ public static class Scenarios
         await ctx.InvokeButtonAsync("New message");
         await Task.Delay(500);
         ctx.Expect(chat is ScrollViewer { VerticalOffset: > 98 and < 102 }, $"scroll.anchor: scrolled away, it should stay ({(chat as ScrollViewer)?.VerticalOffset})");
+        // scroll.twice: a line asked for right after another, before the view shows that one.
+        await ctx.InvokeButtonAsync("End, then line 10");
+        await Task.Delay(500);
+        ExpectPlace("scroll.twice", "Line 10", p => Math.Abs(p.Top) < 6);
+        // scroll.right-to-left: a column in view does not move, one that isn't comes into view.
+        (double Left, double Right, double Width)? ColumnOf(string label)
+        {
+            if (ctx.TextBlockWith(label) is not { } text) return null;
+            DependencyObject? at = text;
+            while (at is not null and not ScrollViewer) at = VisualTreeHelper.GetParent(at);
+            if (at is not ScrollViewer scroller) return null;
+            var (view, bounds) = (ctx.BoundsOf(scroller), ctx.BoundsOf(text));
+            return (bounds.Left - view.Left, bounds.Right - view.Left, view.Width);
+        }
+        var first = ColumnOf("Right 1");
+        await ctx.InvokeButtonAsync("Show column 1");
+        await Task.Delay(400);
+        ctx.Expect(first is { } was1 && ColumnOf("Right 1") is { } is1 && Math.Abs(is1.Left - was1.Left) < 1, $"scroll.right-to-left: a visible column should not move ({first} to {ColumnOf("Right 1")})");
+        ctx.Expect(ColumnOf("Inner 1") is { } inner1 && inner1.Left >= -1 && inner1.Right <= inner1.Width + 1, $"scroll.right-to-left: 'Inner 1' should be in view ({ColumnOf("Inner 1")})");
+        await ctx.InvokeButtonAsync("Show column 20");
+        await Task.Delay(400);
+        foreach (var name in new[] { "Right 20", "Inner 20" })
+        {
+            ctx.Expect(ColumnOf(name) is { } c && c.Left >= -1 && c.Right <= c.Width + 1, $"scroll.right-to-left: '{name}' should be in view ({ColumnOf(name)})");
+        }
         await ctx.CaptureAsync("after");
     }
 
