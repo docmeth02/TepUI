@@ -20,6 +20,7 @@ All cases live in `TepPresentationDemoView` (`Examples/TepNativeDemo/TepNativeDe
 | `present.group` | `Group { Section; Section; if saved { Section } }.confirmationDialog(…).alert(…)` inside a `Form` | Every section shows, in order, also one added later. The dialogs are attached to the first. |
 | `present.sheet.dismiss` | `.sheet(isPresented:, onDismiss:) { … Button("Done") { dismiss() } }` | The sheet shows its content modally. Both `dismiss()` and a native dismissal (Escape, or swiping down on phone) close it and run `onDismiss` once each ("Sheet dismissals: 1", then 2). |
 | `present.sheet.fit` | `.sheet` with a titled `ScrollView` that asks for no size | On desktop the sheet is as tall as its content; with more than fits, it stops short of the window and scrolls. A sheet holding a `List` or `Table` fills the height. |
+| `present.sheet.height` | `.sheet { … .presentationDetents([.medium, .height(320)]) }` | On desktop a sheet can't be pulled up, so it is as high as the largest height in points, all of it, but not higher than the window. Its content is in the middle unless it fills the sheet. Parts of the screen (`.medium`, `.large`, `.fraction`) don't count: with only those, the sheet fits its content. |
 | `present.alert.options` | `.alert(…) { TextField(…); Button(…) }.dialogSeverity(.critical).dialogSuppressionToggle("Never ask again", isSuppressed:)` | The alert shows a symbol with its title, the field and the box to tick. Typing and ticking reach the app and leave the alert open; a button closes it. |
 | `present.app-alert` | `NSAlert`, `UIAlertController`, shown by code while a sheet is open | The alert is above the sheet at once. Answering it leaves the sheet open and usable. An `.alert` of a view outside of the sheet waits until the sheet is closed. |
 | `present.cancel-added` | `.confirmationDialog(…) { The first; The last }` and `.alert(…) { Erase(role: .destructive) }`, both without a Cancel | One is added, so that the dialog can be left with the mouse too. It closes the dialog and runs nothing. |
@@ -49,6 +50,7 @@ Per-form-factor expectations, where SwiftUI itself differs:
 | `present.group` | pass | shared core test | shared core test | shared core test | shared core test |
 | `present.sheet.dismiss` | pass | pass (`AdwDialog`, `Done` + close → `2`) | pass (device + Robolectric `w360dp`; bottom sheet + Esc) | pass (verified at 832dp + Robolectric `w860dp`; centered dialog + Esc) | pass (Robolectric `w1280dp`; centered dialog <= 560dp + Esc) |
 | `present.sheet.fit` | pass | not checked | not checked | not checked | not checked |
+| `present.sheet.height` | pass (`sheetheights`) | pass (`GTK4LiveBackendTests`) | opens at the height the app chose (device) | not checked | not checked |
 | `present.alert.options` | pass (`dialogs`) | not checked | not checked | not checked | not checked |
 | `present.app-alert` | pass (`appalerts`) | not checked | not checked | not checked | not checked |
 | `present.cancel-added` | pass (`realpresses`) | not checked | not checked | not checked | not checked |

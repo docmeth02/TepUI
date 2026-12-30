@@ -49,6 +49,8 @@ gtk works test: A menu bar extra is a menu in the main menu
 gap gtk no icon in the system's bar, where there is one (strata-3bze)
 android none there is no menu bar
 shared works A menu bar extra is a menu of the app
+winui works menuextra: commands.menu-extra: its button should act
+gap winui no icon in the notification area
 [Commands]
 shared works CommandGroup placements go to their standard menus
 gtk works commands.invoke
@@ -607,6 +609,8 @@ shared works Truncation is inherited, and detents stay on the content
 gtk works test: GTK4: truncation modes, and a sheet as tall as its detent
 android works device: a sheet opens at the height that the app chose
 android works device: the app hears of the height it is pulled to
+winui works sheetheights: present.sheet.height: a sheet should be as high as .height says
+gap winui .medium, .large and .fraction have no effect: a sheet can't be pulled to another height
 [TextField]
 gtk works test: A field with several lines grows with its text
 shared works Bindings to a model drive a sheet and a text field
@@ -1038,6 +1042,7 @@ shared works A catalog's symbols: namespaces
 shared works The sharpest file is used
 gtk works test: An asset has its size in points
 android works device: an asset has another file in the dark
+winui works assetcatalog: should have its size in points
 [NativeRepresentable Escape Hatch]
 shared works PasteButton, TepClipboard, Gauge
 gtk shown scenes.descriptors-and-media

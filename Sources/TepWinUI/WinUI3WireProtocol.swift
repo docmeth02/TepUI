@@ -250,6 +250,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let barBackgroundHex: String?
     public let sheetBackgroundHex: String?
     public let sheetCornerRadius: Double?
+    /// The largest height that `.presentationDetents` names in points. Parts of the screen are for sheets that are pulled up.
+    public let sheetHeight: Double?
     public let buttonBorderShape: String?
     public let listRowBackgroundHex: String?
     public let alternatesRows: Bool?
@@ -672,6 +674,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.barBackgroundHex = p.barBackground.map { WinUI3StyleRenderer.fluentColorSpec($0) }
         self.sheetBackgroundHex = p.sheetBackground.map { WinUI3StyleRenderer.fluentColorSpec($0) }
         self.sheetCornerRadius = p.sheetCornerRadius
+        self.sheetHeight = p.presentationDetents?.compactMap(\.fixedHeight).max()
         self.buttonBorderShape = p.buttonBorderShape
         self.listRowBackgroundHex = p.listRowBackground.map { WinUI3StyleRenderer.fluentColorSpec($0) }
         self.alternatesRows = p.alternatesRows

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import TepCore
+import TepWinUI
 
 @Suite("What a sheet's content says about the sheet")
 @MainActor
@@ -66,6 +67,16 @@ struct LineRoomTests {
         #expect(texts.map(\.text) == ["a", "b", "c", "d", "limit 4"])
         #expect(texts.map(\.lineLimit) == [3, 3, nil, 4, 4])
         #expect(texts.map(\.minLines) == [3, nil, 2, 2, 2])
+    }
+
+    @Test("On Windows a sheet is told the largest of its heights in points", arguments: [
+        ([.medium, .height(120), .height(300)], 300), ([.medium, .large, .fraction(0.3)], nil),
+    ] as [(Set<TepCore.PresentationDetent>, Double?)])
+    func largestHeight(_ detents: Set<TepCore.PresentationDetent>, _ height: Double?) throws {
+        let backend = MockBackend(), reconciler = Reconciler(backend: backend)
+        reconciler.mount(TepCore.Text(verbatim: "a").presentationDetents(detents))
+        let text = try #require(backend.findFirst(kind: .text))
+        #expect(WinUIWidgetPayload(descriptor: text.descriptor).sheetHeight == height)
     }
 
     @Test("Return submits in a field with several lines only if there is an action")

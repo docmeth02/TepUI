@@ -41,6 +41,15 @@ private struct ExtraApp: App {
     }
 }
 
+private struct ChangingExtraApp: App {
+    @State private var isInserted = true
+
+    var body: some Scene {
+        WindowGroup { Button("Switch") { isInserted.toggle() } }
+        MenuBarExtra("Extra", systemImage: "star", isInserted: $isInserted) { Button("C") {} }
+    }
+}
+
 private struct Person: Identifiable {
     let id: Int
     let name: String
@@ -80,6 +89,21 @@ struct SceneFormsTests {
         #expect(menu.descriptor.properties.isCommandMenu == true)
         backend.tap(try #require(backend.findWidgets { $0.descriptor.properties.title == "C" }.first).handle)
         #expect(sceneLog == ["C"])
+    }
+
+    @Test("A menu bar extra goes and comes back as the app says")
+    func changingMenuBarExtra() throws {
+        let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
+        reconciler.mount(AppSceneView(ChangingExtraApp()))
+        defer { reconciler.unmount() }
+        func menus() -> [String?] { backend.findWidgets { $0.descriptor.properties.isCommandMenu == true }.map(\.descriptor.properties.title) }
+        func press() throws { backend.tap(try #require(backend.findWidgets { $0.descriptor.properties.title == "Switch" }.first).handle) }
+        let before = menus()
+        #expect(before.contains("Extra"))
+        try press()
+        #expect(!menus().contains("Extra"))
+        try press()
+        #expect(menus() == before)
     }
 
     @Test("Commands are left out or replaced")
