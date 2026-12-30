@@ -789,6 +789,10 @@ def screens_of_the_first_half():
     changed = sum(before.data[at:at + 3] != during.data[at:at + 3] for at in above)
     check("help shows as a tooltip", changed > 60, f"{changed} of {len(above)} places above the button changed")
     held.join()
+    time.sleep(3)
+    after = Picture(before.places)
+    left_over = sum(before.data[at:at + 3] != after.data[at:at + 3] for at in above)
+    check("and goes when the finger is lifted", left_over < 10, f"{left_over} of {len(above)} places are still covered")
     tap("Send it")
     check("ShareLink opens the share sheet", share_sheet_opens())
     # The share sheet stays open: the next link has to reach the app below it.
