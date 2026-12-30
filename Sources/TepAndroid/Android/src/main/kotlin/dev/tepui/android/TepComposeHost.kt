@@ -195,6 +195,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
@@ -282,6 +283,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -3288,11 +3290,25 @@ internal fun TepRenderNode(
 
     val tooltipText = node.helpText?.takeIf { it.isNotEmpty() }
     if (tooltipText != null) {
+        // Or it would go after 1.5 seconds, also while the mouse still rests on the view.
+        val tooltip = rememberTooltipState(isPersistent = true)
+        val scope = rememberCoroutineScope()
         TooltipBox(
+            // That is how long it stays once a finger is lifted.
+            modifier = Modifier.pointerInput(tooltip) {
+                var goes: Job? = null
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.changes.none { it.type == PointerType.Touch }) continue
+                        goes?.cancel()
+                        if (event.changes.none { it.pressed }) goes = scope.launch { delay(1500); tooltip.dismiss() }
+                    }
+                }
+            },
             positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
             tooltip = { PlainTooltip { Text(tooltipText) } },
-            // Or it would go after 1.5 seconds, also while the mouse still rests on the view.
-            state = rememberTooltipState(isPersistent = true),
+            state = tooltip,
             // Or it would take the focus from the field that someone types in, when it opens under a resting mouse.
             focusable = false,
         ) {
