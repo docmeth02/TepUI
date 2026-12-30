@@ -1298,6 +1298,14 @@ public static class Scenarios
         ctx.Expect(three > empty + 12 && Math.Abs(four - three - (three - empty)) < 2, $"controls.growing-field: it should grow by a line each ({empty}, {three}, {four})");
         ctx.Expect(Scrolls(note) < 1, $"controls.growing-field: four lines should fit ({Scrolls(note)})");
         await ctx.CaptureAsync("four");
+        // Also in a font that the PC doesn't have, where a box and a text would have lines of their own.
+        var font = note.FontFamily;
+        note.FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("No Such Font");
+        await ctx.InvokeButtonAsync("Write 3");
+        await ctx.InvokeButtonAsync("Write 4");
+        await Task.Delay(150);
+        ctx.Expect(Math.Abs(Height("note") - four) < 1.5 && Scrolls(note) < 1, $"controls.growing-field: four lines should fit without the font ({four}, {Height("note")}, {Scrolls(note)})");
+        note.FontFamily = font;
         await ctx.InvokeButtonAsync("Write 6");
         await Task.Delay(150);
         ctx.Expect(Math.Abs(Height("note") - four) < 1.5 && Scrolls(note) > 12, $"controls.growing-field: six lines should scroll ({Height("note")}, {Scrolls(note)})");
