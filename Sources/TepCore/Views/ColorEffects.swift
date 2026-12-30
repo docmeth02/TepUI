@@ -152,9 +152,6 @@ public extension View {
     // MARK: Grid cells
 
     nonisolated private func gridCell(_ change: @escaping @MainActor (inout ModifierContext) -> Void) -> ModifierView<Self> {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
         return ModifierView(content: self, transform: change)
     }
 

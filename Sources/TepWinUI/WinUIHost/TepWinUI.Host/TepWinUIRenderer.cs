@@ -2123,6 +2123,12 @@ public sealed partial class TepWinUIRenderer
                     SetOptional(btn, FrameworkElement.StyleProperty, buttonStyle as Style);
                     ApplyPlainButtonStyle(btn, node.FluentButtonStyle == PlainButtonStyleKey);
                     if (node.FluentButtonStyle != PlainButtonStyleKey && ButtonPadding(node.ControlSize) is { } sizePadding) btn.Padding = sizePadding;
+                    if (IsCircle(node))
+                    {
+                        // As much beside an icon as above it, and at least as wide as high.
+                        btn.Padding = new Thickness(ButtonPadding(node.ControlSize)?.Top ?? 5);
+                        btn.MinWidth = Math.Max(node.MinWidth ?? 0, StandardButtonHeight(node, btn) ?? 0);
+                    }
                     ApplyKeyboardAccelerator(btn, node.AcceleratorKey, node.AcceleratorModifiers);
                     break;
 

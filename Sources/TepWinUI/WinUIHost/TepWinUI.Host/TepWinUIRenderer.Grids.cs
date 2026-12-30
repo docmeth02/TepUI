@@ -51,9 +51,32 @@ public sealed partial class TepWinUIRenderer
             else
                 rows.Add((new[] { child }, true, null));
         }
-        var columns = Math.Max(1, rows.Where(r => !r.spans).Select(r => r.cells.Count).DefaultIfEmpty(1).Max());
+        TepWinUIWidgetNode? NodeOf(ulong cell) => _store.Nodes.GetValueOrDefault(cell);
+        int ColumnsOf(ulong cell) => NodeOf(cell)?.GridCellColumns ?? 1;
+        var columns = Math.Max(1, rows.Where(r => !r.spans).Select(r => r.cells.Sum(ColumnsOf)).DefaultIfEmpty(1).Max());
+        // Where each cell of a row begins, and how the columns are aligned that say so.
+        var starts = new Dictionary<ulong, int>();
+        var aligned = new Dictionary<int, string>();
+        foreach (var (cells, spans, _) in rows)
+        {
+            var next = 0;
+            foreach (var cell in cells)
+            {
+                starts[cell] = next;
+                if (!spans && NodeOf(cell)?.GridColumnAlignment is { } alignment) aligned[next] = alignment;
+                next += ColumnsOf(cell);
+            }
+        }
+        // A cell that takes all the width it gets makes its column flexible, or all of its columns if none of them is.
+        var isFlexible = new bool[columns];
+        foreach (var cell in rows.Where(r => !r.spans).SelectMany(r => r.cells).OrderBy(ColumnsOf))
+        {
+            if (NodeOf(cell)?.GridCellUnsizedHorizontally == true || !IsGreedy(cell, horizontal: true)) continue;
+            var covered = Enumerable.Range(starts[cell], ColumnsOf(cell));
+            if (!covered.Any(c => isFlexible[c])) foreach (var c in covered) isFlexible[c] = true;
+        }
 
-        var signature = string.Join(";", rows.Select(r => (r.spans ? "s" : "r") + string.Join(",", r.cells)));
+        var signature = string.Join(";", rows.Select(r => (r.spans ? "s" : "r") + string.Join(",", r.cells.Select(c => $"{c}x{ColumnsOf(c)}")))) + string.Join("", isFlexible);
         var placed = rows.SelectMany(r => r.cells).All(h =>
             TryGetContentElement(h, out var e) && e is FrameworkElement { Parent: var p } && p == grid);
         if (!placed || !_gridSignatures.TryGetValue(node.Handle, out var last) || last != signature)
@@ -76,17 +99,16 @@ public sealed partial class TepWinUIRenderer
                     if (!_elements.TryGetValue(rows[r].cells[i], out var cell)) continue;
                     Detach(cell);
                     Grid.SetRow((FrameworkElement)cell, r);
-                    Grid.SetColumn((FrameworkElement)cell, rows[r].spans ? 0 : i);
-                    Grid.SetColumnSpan((FrameworkElement)cell, rows[r].spans ? columns : 1);
+                    Grid.SetColumn((FrameworkElement)cell, rows[r].spans ? 0 : starts[rows[r].cells[i]]);
+                    Grid.SetColumnSpan((FrameworkElement)cell, rows[r].spans ? columns : ColumnsOf(rows[r].cells[i]));
                     grid.Children.Add(cell);
                 }
             }
             for (var c = 0; c < columns; c++)
             {
-                var flexible = rows.Any(r => !r.spans && c < r.cells.Count && IsGreedy(r.cells[c], horizontal: true));
                 grid.ColumnDefinitions.Add(new ColumnDefinition
                 {
-                    Width = flexible ? new GridLength(1, GridUnitType.Star) : GridLength.Auto,
+                    Width = isFlexible[c] ? new GridLength(1, GridUnitType.Star) : GridLength.Auto,
                 });
             }
             _gridSignatures[node.Handle] = signature;
@@ -101,9 +123,11 @@ public sealed partial class TepWinUIRenderer
                 if (!_elements.TryGetValue(h, out var e) || e is not FrameworkElement fe) continue;
                 fe.HorizontalAlignment = IsGreedy(h, horizontal: true)
                     ? FillHorizontal(_store.Nodes.GetValueOrDefault(h), fe)
-                    : ToHorizontal(node.HorizontalAlignment);
+                    : NodeOf(h)?.GridCellAnchorX is { } x ? x < 0.25 ? HorizontalAlignment.Left : x > 0.75 ? HorizontalAlignment.Right : HorizontalAlignment.Center
+                    : ToHorizontal(!spans && aligned.TryGetValue(starts[h], out var own) ? own : node.HorizontalAlignment);
                 fe.VerticalAlignment = IsGreedy(h, horizontal: false)
                     ? FillVertical(_store.Nodes.GetValueOrDefault(h), fe)
+                    : NodeOf(h)?.GridCellAnchorY is { } y ? y < 0.25 ? VerticalAlignment.Top : y > 0.75 ? VerticalAlignment.Bottom : VerticalAlignment.Center
                     : ToVertical(row?.VerticalAlignment ?? node.VerticalAlignment);
             }
         }

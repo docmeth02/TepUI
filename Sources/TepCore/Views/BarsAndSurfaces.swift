@@ -176,9 +176,6 @@ public extension View {
     }
 
     func buttonBorderShape(_ shape: ButtonBorderShape) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
         return transformEnvironment(\.inheritedStyles.buttonBorderShape) { $0 = shape == .automatic ? nil : shape.name }
     }
 
@@ -192,11 +189,7 @@ public extension View {
 
     /// Colors the navigation bar. Of other styles than colors, only their main color shows.
     func toolbarBackground<S: ShapeStyle>(_ style: S, for bars: ToolbarPlacement...) -> ModifierView<Self> {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #else
         if style.resolvedColorValue == nil { _hasNoEffectYet() }
-        #endif
         return ModifierView(content: self) { $0.barBackground = style.resolvedColorValue }
     }
 
@@ -206,9 +199,6 @@ public extension View {
     }
 
     nonisolated func navigationSubtitle<S: StringProtocol>(_ subtitle: S) -> ModifierView<Self> {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
         let text = String(subtitle)
         return ModifierView(content: self) { $0.navigationSubtitle = text }
     }
@@ -217,16 +207,10 @@ public extension View {
 
     /// Colors the sheet this view is in.
     nonisolated func presentationBackground<S: ShapeStyle>(_ style: S) -> ModifierView<Self> {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
         return ModifierView(content: self) { $0.sheetBackground = style.resolvedColorValue }
     }
 
     nonisolated func presentationCornerRadius(_ radius: CGFloat?) -> ModifierView<Self> {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
         return ModifierView(content: self) { $0.sheetCornerRadius = radius.map(Double.init) }
     }
 

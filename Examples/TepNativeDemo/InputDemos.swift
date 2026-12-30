@@ -509,3 +509,103 @@ public func tepui_demo_create_winui_rowlooks_session() -> UInt64 {
         TepWinUISessionRegistry.shared.createSession { RowLooksDemoView() }
     } ?? 0
 }
+
+/// Cells of a grid that take several columns, sit elsewhere than the others, or ask for no room.
+struct GridCellsDemoView: View {
+    private func box(_ name: String, _ width: CGFloat, _ height: CGFloat = 20) -> some View {
+        Color.teal.frame(width: width, height: height).accessibilityIdentifier(name)
+    }
+
+    @State private var span = 2
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            Grid(alignment: .topLeading, horizontalSpacing: 10, verticalSpacing: 10) {
+                GridRow {
+                    box("a1", 100, 60)
+                    box("b1", 80).gridColumnAlignment(.trailing)
+                    box("c1", 60).gridCellAnchor(.bottomTrailing)
+                }
+                GridRow {
+                    box("a2", 40).gridCellAnchor(.center)
+                    box("b2", 30)
+                    box("c2", 120)
+                }
+                GridRow {
+                    box("a3", 50).gridCellColumns(span).gridCellAnchor(.trailing)
+                    box("c3", 20)
+                }
+                GridRow {
+                    Color.red.frame(height: 5).accessibilityIdentifier("line").gridCellColumns(3).gridCellUnsizedAxes(.horizontal)
+                }
+            }
+            .accessibilityIdentifier("grid")
+            Grid(horizontalSpacing: 10) {
+                GridRow {
+                    box("f1", 50)
+                    Color.red.frame(height: 20).accessibilityIdentifier("wide").gridCellColumns(2)
+                }
+                GridRow {
+                    box("f2", 50)
+                    box("g2", 50)
+                    box("h2", 50)
+                }
+            }
+            .frame(width: 320)
+            Button("One column") { span = 1 }
+        }
+        .padding(12)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_gridcells_session")
+public func tepui_demo_create_winui_gridcells_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { GridCellsDemoView() }
+    } ?? 0
+}
+
+/// What a page says about its title row and its sheet, and the shapes of buttons.
+struct PageLooksDemoView: View {
+    @State private var isShown = false
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 12) {
+                    Button("Rounded") {}.buttonBorderShape(.roundedRectangle(radius: 10))
+                    Button("Capsule") {}.buttonBorderShape(.capsule)
+                    Button {} label: { Image(systemName: "plus") }.accessibilityLabel("Circle").buttonBorderShape(.circle)
+                    Button("Usual") {}
+                }
+                .buttonStyle(.bordered)
+                NavigationLink("Without a way back") {
+                    Text("Second page").navigationTitle("Second").navigationBarBackButtonHidden()
+                }
+                NavigationLink("With a way back") { Text("Third page").navigationTitle("Third") }
+                Button("Show the sheet") { isShown = true }
+                    .sheet(isPresented: $isShown) {
+                        VStack {
+                            Text("In a green sheet")
+                            Button("Close the sheet") { isShown = false }
+                        }
+                        .frame(width: 300, height: 200)
+                        .presentationBackground(Color(red: 0, green: 0.5, blue: 0))
+                        .presentationCornerRadius(24)
+                    }
+                Spacer()
+            }
+            .padding(16)
+            .navigationTitle("Page")
+            .navigationSubtitle("Three of nine")
+            .toolbarBackground(Color(red: 0.2, green: 0.3, blue: 0.8), for: .navigationBar)
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_pagelooks_session")
+public func tepui_demo_create_winui_pagelooks_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { PageLooksDemoView() }
+    } ?? 0
+}

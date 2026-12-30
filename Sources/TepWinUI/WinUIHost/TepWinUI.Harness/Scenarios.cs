@@ -289,6 +289,10 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_readingorder_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_rowlooks_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_gridcells_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_pagelooks_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_pointer_styles_session();
@@ -409,6 +413,8 @@ public static class Scenarios
         ["directions"] = new Scenario("directions", tepui_demo_create_winui_directions_session, CheckDirectionsAsync),
         ["readingorder"] = new Scenario("readingorder", tepui_demo_create_winui_readingorder_session, CheckReadingOrderAsync),
         ["rowlooks"] = new Scenario("rowlooks", tepui_demo_create_winui_rowlooks_session, CheckRowLooksAsync),
+        ["gridcells"] = new Scenario("gridcells", tepui_demo_create_winui_gridcells_session, CheckGridCellsAsync),
+        ["pagelooks"] = new Scenario("pagelooks", tepui_demo_create_winui_pagelooks_session, CheckPageLooksAsync),
         ["keptwindows"] = new Scenario("keptwindows", tepui_demo_create_winui_kept_windows_session, CheckKeptWindowsAsync),
         ["narrowsplit"] = new Scenario("narrowsplit", tepui_demo_create_winui_narrow_split_session, CheckNarrowSplitAsync),
         ["nativecontrols"] = new Scenario("nativecontrols", tepui_demo_create_winui_native_controls_session, CheckNativeControlsAsync),
@@ -8085,6 +8091,90 @@ public static class Scenarios
         await ExpectAsync("a view that lost its style", Middle("Changing"), "arrow");
         await ctx.InvokeButtonAsync("Change");
         await ExpectAsync("a view that has its style again", Middle("Changing"), "rows");
+    }
+
+    /// <summary>PageLooksDemoView: navigation.looks, styles.button-shapes and present.sheet.looks.</summary>
+    private static async Task CheckPageLooksAsync(HarnessContext ctx)
+    {
+        await ctx.CaptureAsync("page");
+        Button? Back() => ctx.All().OfType<Button>().FirstOrDefault(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == "Back" && b.Visibility == Visibility.Visible && b.ActualWidth > 0);
+        Grid? BarOf(string title)
+        {
+            DependencyObject? at = ctx.TextBlockWith(title);
+            while (at is not null and not Grid { Background: SolidColorBrush { Color: { R: 51, B: 204 } } }) at = VisualTreeHelper.GetParent(at);
+            return at as Grid;
+        }
+        var (over, under) = (ctx.TextBlockWith("Page"), ctx.TextBlockWith("Three of nine"));
+        ctx.Expect(over is not null && under is not null && ctx.BoundsOf(under).Y >= ctx.BoundsOf(over).Bottom - 1 && Math.Abs(ctx.BoundsOf(under).X - ctx.BoundsOf(over).X) <= 1 && under.FontSize < over.FontSize,
+            "navigation.looks: the subtitle should be below the title, and smaller");
+        var bar = BarOf("Three of nine");
+        ctx.Expect(bar is { Background: SolidColorBrush { Color: { R: 51, B: 204 } } } && ctx.BoundsOf(bar).X < 1 && Math.Abs(bar.ActualWidth - bar.XamlRoot.Size.Width) < 2,
+            $"navigation.looks: the title's row should have its color from edge to edge ({(bar is null ? "no row" : ctx.BoundsOf(bar))})");
+
+        double Corner(string name) => ctx.All().OfType<Button>().First(b => (b.Content as string ?? (b.Content as TextBlock)?.Text ?? Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b)) == name).CornerRadius.TopLeft;
+        var circle = ctx.All().OfType<Button>().First(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == "Circle");
+        ctx.Expect(Corner("Rounded") == 10 && Corner("Usual") == 4, $"styles.button-shapes: corners of 10, and 4 of its own ({Corner("Rounded")}, {Corner("Usual")})");
+        ctx.Expect(Math.Abs(Corner("Capsule") - 16) < 1, $"styles.button-shapes: a capsule's corners should be half its height ({Corner("Capsule")})");
+        ctx.Expect(Math.Abs(circle.ActualWidth - circle.ActualHeight) < 1.5 && Math.Abs(circle.CornerRadius.TopLeft - circle.ActualHeight / 2) < 1,
+            $"styles.button-shapes: a circle should be as wide as high ({circle.ActualWidth} x {circle.ActualHeight}, corners {circle.CornerRadius.TopLeft})");
+
+        await ctx.InvokeButtonAsync("Show the sheet");
+        await Task.Delay(500);
+        if (ctx.OpenDialog() is { } sheet)
+        {
+            await ctx.CaptureAsync("sheet");
+            ctx.Expect(sheet.CornerRadius.TopLeft == 24, $"present.sheet.looks: its corners should be 24, not {sheet.CornerRadius.TopLeft}");
+            var content = (FrameworkElement)sheet.Content;
+            var at = content;
+            for (DependencyObject? up = content; up is not null; up = VisualTreeHelper.GetParent(up)) if (up is Border { Name: "BackgroundElement" } back) at = back;
+            var picture = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+            await picture.RenderAsync(at);
+            var pixels = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(await picture.GetPixelsAsync());
+            var spot = (picture.PixelHeight / 2 * picture.PixelWidth + 12) * 4;
+            ctx.Expect(pixels[spot] < 8 && Math.Abs(pixels[spot + 1] - 128) < 4 && pixels[spot + 2] < 8,
+                $"present.sheet.looks: it should be green (BGR {pixels[spot]},{pixels[spot + 1]},{pixels[spot + 2]})");
+            ctx.Expect(pixels[3] == 0, "present.sheet.looks: nothing should be drawn outside of its corners");
+            await ctx.InvokePopupButtonAsync("Close the sheet");
+            await Task.Delay(500);
+        }
+        else ctx.Expect(false, "present.sheet.looks: the sheet should open");
+
+        await ctx.InvokeButtonAsync("With a way back");
+        await Task.Delay(400);
+        ctx.Expect(Back() is not null && BarOf("Third") is null, "navigation.looks: a page that says nothing should have a way back, and no color");
+        await ctx.InvokeButtonAsync("Back");
+        await Task.Delay(400);
+        ctx.Expect(BarOf("Three of nine") is not null, "navigation.looks: the first page should have its color again");
+        await ctx.InvokeButtonAsync("Without a way back");
+        await Task.Delay(400);
+        ctx.Expect(ctx.TextBlockWith("Second") is not null && Back() is null, "navigation.looks: the way back should be hidden");
+        ctx.Expect(ctx.TextBlockWith("Three of nine") is null or { ActualHeight: 0 } or { Visibility: Visibility.Collapsed }, "navigation.looks: the next page has no subtitle");
+    }
+
+    /// <summary>GridCellsDemoView: grid.cells.</summary>
+    private static async Task CheckGridCellsAsync(HarnessContext ctx)
+    {
+        await ctx.CaptureAsync("gridcells");
+        Windows.Foundation.Rect Of(string id) => Identified(ctx, id) is { } view ? ctx.BoundsOf(view) : default;
+        // From the left and top of the grid. Its columns are 100, 80 and 120 wide, 10 apart.
+        void At(string id, double x, double y, double width, string what)
+        {
+            var (from, at) = (Of("a1"), Of(id));
+            ctx.Expect(Math.Abs(at.X - from.X - x) <= 1 && Math.Abs(at.Y - from.Y - y) <= 1 && Math.Abs(at.Width - width) <= 1,
+                $"grid.cells: {what} should be {width} wide at {x},{y}, not {at.Width:0.#} at {at.X - from.X:0.#},{at.Y - from.Y:0.#}");
+        }
+        At("b1", 110, 0, 80, "the widest of its column");
+        At("c1", 260, 40, 60, "a cell with an anchor of its own");
+        At("a2", 30, 70, 40, "one with its anchor in the middle");
+        At("b2", 160, 70, 30, "a cell of a column that is aligned at its end");
+        At("a3", 140, 100, 50, "a cell over two columns, at their end,");
+        At("c3", 200, 100, 20, "the cell after it");
+        At("line", 0, 130, 320, "a line that asks for no width");
+        ctx.Expect(Math.Abs(Of("wide").Width - 260) <= 1 && Math.Abs(Of("wide").X - Of("f1").X - 60) <= 1, $"grid.cells: a cell that takes what it gets should have two columns ({Of("wide")})");
+        await ctx.InvokeButtonAsync("One column");
+        await Task.Delay(300);
+        At("a3", 50, 100, 50, "the cell, once it has one column,");
+        At("c3", 170, 100, 20, "and the one after it");
     }
 
     /// <summary>RowLooksDemoView: lists.row-looks and table.looks.</summary>
