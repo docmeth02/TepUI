@@ -1232,5 +1232,38 @@ extension GTK4LiveBackendTests {
         session.pump(ticks: 10)
         #expect(try width(9) == bare, "a hidden label leaves no gap")
     }
+
+    @Test("The app's own font is used by its name")
+    @MainActor
+    func ownFont() throws {
+        let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("AndroidDevice/TepBlocks.ttf").path
+        let bytes = try #require(FileManager.default.contents(atPath: path))
+        AppFonts.files.append(try #require(AppFonts.read([UInt8](bytes), path: path)))
+        let session = GTK4HarnessSession(title: "FontProbe", width: 500, height: 400)
+        defer { session.close() }
+        let backend = session.backend
+        guard backend.isLiveDisplayActive else { return }
+        // Each letter is a block as wide as it is high.
+        let font = Font.custom("Tep Blocks", fixedSize: 30)
+        session.mountAndPresent(VStack(alignment: .leading) {
+            Text("text").font(font)
+            Text("\(Text("part").font(font))")
+            Button("abcd") {}.font(.custom("TepBlocks-Regular", fixedSize: 30)).buttonStyle(.plain)
+            Text("iiii").font(.custom("No Such Font", fixedSize: 30))
+            Canvas { context, _ in context.draw(Text("ab").font(font), at: .zero, anchor: .topLeading) }
+                .frame(width: 100, height: 30).accessibilityIdentifier("canvas")
+        })
+        session.pump(ticks: 20)
+        func handle(_ matches: (WidgetProperties) -> Bool) throws -> WidgetHandle { try #require(backend.liveWidgets.first { matches($0.value.properties) }?.key) }
+        for text in ["text", "part"] {
+            let size = try backend.liveSize(of: handle { $0.text == text })
+            #expect(abs(size.width - 120) <= 1 && abs(size.height - 30) <= 1, "\(text): \(size)")
+        }
+        #expect(try abs(backend.liveSize(of: handle { $0.title == "abcd" }).width - 120) <= 2)
+        #expect(try backend.liveSize(of: handle { $0.text == "iiii" }).width < 60)
+        let canvas = try handle { $0.accessibilityIdentifier == "canvas" }
+        let drawn = try #require(backend.liveColor(of: canvas, x: 0.55, y: 0.5)), empty = try #require(backend.liveColor(of: canvas, x: 0.65, y: 0.5))
+        #expect(drawn & 0xFF < 0x60 && empty & 0xFF > 0xC0, "\(String(drawn, radix: 16)) \(String(empty, radix: 16))")
+    }
 }
 #endif

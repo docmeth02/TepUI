@@ -912,7 +912,7 @@ internal fun TepRenderNode(
                     softWrap = !node.fixedSizeHorizontal,
                     fontWeight = resolvedWeight,
                     fontStyle = if (node.isItalic) FontStyle.Italic else null,
-                    fontFamily = tepFontFamily(node.isMonospaced, node.isSerif, node.fontWidth),
+                    fontFamily = tepFontFamily(node.isMonospaced, node.isSerif, node.fontWidth, node.fontFace),
                     style = composedStyle,
                     textAlign = when (node.textAlignment) {
                         "center" -> TextAlign.Center
@@ -5313,7 +5313,7 @@ private fun TepTitle(
         overflow = if (maxLines == 1) TextOverflow.Ellipsis else TextOverflow.Clip,
         fontWeight = if (isOwn) resolveComposeFontWeight(node.fontWeightName, node.isBold) else null,
         fontStyle = if (node.isItalic) FontStyle.Italic else null,
-        fontFamily = if (isOwn) tepFontFamily(node.isMonospaced, node.isSerif, node.fontWidth) else null,
+        fontFamily = if (isOwn) tepFontFamily(node.isMonospaced, node.isSerif, node.fontWidth, node.fontFace) else null,
         style = style,
     )
 }
@@ -7541,7 +7541,7 @@ private fun tepSpanStyle(run: TepTextRun, baseSizeSp: Float, colorScheme: ColorS
         fontSize = sizeSp?.let { density.tepShare(it, run.isFixedSize, baseSizeSp) } ?: TextUnit.Unspecified,
         fontWeight = resolveComposeFontWeight(run.fontWeight, false) ?: textStyle?.fontWeight,
         fontStyle = run.isItalic?.let { if (it) FontStyle.Italic else FontStyle.Normal },
-        fontFamily = tepFontFamily(run.isMonospaced, run.isSerif, run.fontWidth),
+        fontFamily = tepFontFamily(run.isMonospaced, run.isSerif, run.fontWidth, run.face),
         textGeometricTransform = tepFontTransform(run.isMonospaced, run.isSerif, run.fontWidth),
         letterSpacing = run.trackingSp?.sp ?: TextUnit.Unspecified,
         baselineShift = run.baselineOffsetSp?.let { BaselineShift(it / (sizeSp ?: baseSizeSp)) },

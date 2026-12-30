@@ -5254,6 +5254,15 @@ static inline void tepui_split_view_set_sidebar_width(GtkWidget *splitView, doub
     adw_navigation_split_view_set_max_sidebar_width(ADW_NAVIGATION_SPLIT_VIEW(splitView), maxW);
 }
 
+// MARK: - Fonts of the app
+
+/// Lets texts use the font in a file. GTK brings fontconfig and Pango's side of it along, without their headers.
+static inline void tepui_add_font_file(const char *path) {
+    int (*add)(void *, const unsigned char *) = (int (*)(void *, const unsigned char *))dlsym(RTLD_DEFAULT, "FcConfigAppFontAddFile");
+    void (*changed)(void *) = (void (*)(void *))dlsym(RTLD_DEFAULT, "pango_fc_font_map_config_changed");
+    if (add && add(NULL, (const unsigned char *)path) && changed) changed(pango_cairo_font_map_get_default());
+}
+
 // MARK: - Accessibility (GtkAccessible + Testable Shadow Properties)
 
 // Has a screen reader say it. GTK before 4.14 can't.

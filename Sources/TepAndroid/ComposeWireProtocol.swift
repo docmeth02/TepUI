@@ -46,6 +46,7 @@ public struct WireTextRun: Codable, Equatable, Sendable {
     public let isSerif: Bool?
     /// Below 0 for narrow letters, as in `Font.Width`.
     public let fontWidth: Double?
+    public let fontFace: FontFace?
     public let foreground: WireRGBA?
     public let background: WireRGBA?
     public let isUnderlined: Bool?
@@ -70,6 +71,7 @@ public struct WireTextRun: Codable, Equatable, Sendable {
         isMonospaced = run.isMonospaced
         isSerif = run.isSerif
         fontWidth = run.fontWidth.map { Double($0.value) }
+        fontFace = run.face
         foreground = run.foregroundColor.map(WireRGBA.init)
         background = run.backgroundColor.map(WireRGBA.init)
         isUnderlined = run.isUnderlined
@@ -210,6 +212,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let isSerif: Bool?
     /// Below 0 for narrow letters, as in `Font.Width`.
     public let fontWidth: Double?
+    public let fontFace: FontFace?
     public let isMonospacedDigit: Bool?
     public let isBold: Bool?
     public let isItalic: Bool?
@@ -524,6 +527,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.isMonospaced = p.font.map { $0.design == .monospaced }
         self.isSerif = p.font?.design == .serif ? true : nil
         self.fontWidth = p.font?.fontWidth.map { Double($0.value) }
+        self.fontFace = p.font?.face
         self.isMonospacedDigit = p.isMonospacedDigit
         self.isBold = p.isBold
         self.isItalic = (p.isItalic == true || p.font?.isItalic == true) ? true : nil

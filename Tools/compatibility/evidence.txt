@@ -831,6 +831,9 @@ gtk shown test: GTK4StyleRenderer emits scoped CSS
 winui works navigation: ctx.TextBlockWith("Inbox")!.FontSize
 android works test: harmonyWave3TypographyHoistedToolbarPillSearchAndDesktopBounds
 gtk works test: A font of 40 units
+shared works A font is found by its family, its full name or its name in PostScript, and the file fits the weight
+gtk works test: The app's own font is used by its name
+android works device: the app's own font is used by its name, in a text, a button and a part of a text
 [.foregroundStyle / .foregroundColor]
 shared works A text has the shadow of its style, unless it has one of its own
 gtk shown test: GTK4StyleRenderer maps theme-dependent semantic colors

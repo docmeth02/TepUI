@@ -408,6 +408,8 @@ public struct Font: Equatable, Hashable, Sendable {
     public var design: Design
     public var isItalic: Bool
     package var fontWidth: Width?
+    /// What `custom` was called with.
+    package var name: String?
     /// Whether it stays as large when the person sets up larger text: of `system(size:)` and `custom(_:fixedSize:)`.
     package var isFixedSize = false
     /// Digits of equal width. Views show it as their own `isMonospacedDigit`.
@@ -468,15 +470,19 @@ public struct Font: Equatable, Hashable, Sendable {
         )
     }
 
+    /// A font of the app's own, or of the system. Files among the app's resources (`.ttf`, `.otf`) are found by the
+    /// names in them; the default font is shown for a name that there isn't.
     public static func custom(_ name: String, size: CGFloat) -> Font {
-        _ = name
-        return Font(style: nil, pointSize: Double(size), weight: .regular, design: .default)
+        #if os(Windows)
+        _hasNoEffectYet("Font.custom")
+        #endif
+        var font = Font(style: nil, pointSize: Double(size))
+        font.name = name
+        return font
     }
 
-    public static func custom(_ name: String, size: CGFloat, relativeTo textStyle: TextStyle) -> Font {
-        _ = name
-        return Font(style: textStyle, pointSize: Double(size), weight: .regular, design: .default)
-    }
+    /// All sizes in points follow the person's text size in the same way here, whatever the style.
+    public static func custom(_ name: String, size: CGFloat, relativeTo textStyle: TextStyle) -> Font { custom(name, size: size) }
 
     public func weight(_ weight: Weight) -> Font {
         var copy = self

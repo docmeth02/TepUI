@@ -64,7 +64,8 @@ internal object TepCanvasText {
                         fontSize = size.sp,
                         fontWeight = FontWeight(run.optInt("weight", 400).coerceIn(1, 1000)),
                         fontStyle = if (run.optBoolean("isItalic")) FontStyle.Italic else FontStyle.Normal,
-                        fontFamily = tepFontFamily(run.optBoolean("isMonospaced"), run.optBoolean("isSerif"), run.optDouble("fontWidth", 0.0).toFloat()),
+                        fontFamily = tepFontFamily(run.optBoolean("isMonospaced"), run.optBoolean("isSerif"), run.optDouble("fontWidth", 0.0).toFloat(),
+                            TepFontFace(run.optJSONObject("face"))),
                         textGeometricTransform = tepFontTransform(
                             run.optBoolean("isMonospaced"), run.optBoolean("isSerif"), run.optDouble("fontWidth", 0.0).toFloat(),
                         ),

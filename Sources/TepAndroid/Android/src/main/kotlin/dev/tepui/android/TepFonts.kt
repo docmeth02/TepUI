@@ -6,6 +6,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextGeometricTransform
+import java.io.File
 
 /** The narrow letters that every Android has. */
 private val condensed = FontFamily(
@@ -15,7 +16,8 @@ private val condensed = FontFamily(
 )
 
 /** Null for the font of the theme. */
-internal fun tepFontFamily(isMonospaced: Boolean, isSerif: Boolean, width: Float): FontFamily? = when {
+internal fun tepFontFamily(isMonospaced: Boolean, isSerif: Boolean, width: Float, face: TepFontFace? = null): FontFamily? = when {
+    face != null -> face.family
     isMonospaced -> FontFamily.Monospace
     isSerif -> FontFamily.Serif
     width < -0.0625f -> condensed
@@ -32,4 +34,27 @@ internal fun tepFontTransform(isMonospaced: Boolean, isSerif: Boolean, width: Fl
         else -> 1.2f
     }
     return if (scale == 1f) null else TextGeometricTransform(scaleX = scale)
+}
+
+/** A font that the app names: one of its own files, or a family that the system may have. */
+data class TepFontFace(val name: String, val file: String?, val weight: Int, val isItalic: Boolean) {
+    val family: FontFamily get() = families.getOrPut(this) {
+        val own = file?.let(::File)?.takeIf { it.canRead() }
+        if (this == serif) {
+            FontFamily.Serif
+        } else if (own != null) {
+            FontFamily(Font(own, FontWeight(weight.coerceIn(1, 1000)), if (isItalic) FontStyle.Italic else FontStyle.Normal))
+        } else {
+            FontFamily(listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.Bold).map { Font(DeviceFontFamilyName(name), it) })
+        }
+    }
+
+    companion object {
+        val serif = TepFontFace("serif", null, 400, false)
+        private val families = java.util.concurrent.ConcurrentHashMap<TepFontFace, FontFamily>()
+
+        operator fun invoke(json: org.json.JSONObject?): TepFontFace? = json?.let {
+            TepFontFace(it.optString("family"), if (it.has("file")) it.getString("file") else null, it.optInt("weight", 400), it.optBoolean("isItalic"))
+        }
+    }
 }

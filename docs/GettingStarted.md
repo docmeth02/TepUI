@@ -162,6 +162,12 @@ older one, build there with Xcode. On Linux, SwiftPM warns that it has "no rule 
 them, which is what TepUI needs. For another build system, run `tepui symbols <folder> --out Symbols.swift` and compile
 the result. Not generated: the `UIColor`, `NSColor`, `UIImage` and `NSImage` variants.
 
+#### `.font(.custom("Lora", size: 20))`
+
+List the font files (`.ttf` or `.otf`) as resources of a target: `resources: [.process("Fonts")]`. TepUI finds them by
+the names in them, of the family (`Lora`) or of one font (`Lora-Bold`), and picks the file for a weight or for italics.
+The app needs no `UIAppFonts` for that, but Apple platforms still do. Windows shows its default font for now.
+
 ---
 
 ### Option B (Zero Target Manifest Changes): Swift `-module-alias SwiftUI=TepUI`

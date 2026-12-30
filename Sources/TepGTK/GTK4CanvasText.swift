@@ -16,6 +16,10 @@ enum GTK4CanvasText {
             if run.isItalic == true { attributes.append("style='italic'") }
             if run.isMonospaced == true { attributes.append("face='monospace'") }
             if run.isSerif == true { attributes.append("face='serif'") }
+            if let face = run.face {
+                if run.weight == 400, let weight = face.weight { attributes[1] = "weight='\(weight)'" }
+                attributes += GTK4Fonts.attributes(of: face, hasWeight: true)
+            }
             if let width = run.fontWidth { attributes.append("stretch='\(pangoStretch(Font.Width(width)))'") }
             if run.isUnderlined == true { attributes.append("underline='single'") }
             if run.isStruckThrough == true { attributes.append("strikethrough='true'") }

@@ -584,6 +584,7 @@ public extension Font {
             design: uiFont.design,
             isItalic: uiFont.isItalic
         )
+        if !uiFont.fontName.hasPrefix(".") { name = uiFont.fontName }
     }
 }
 

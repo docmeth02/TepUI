@@ -166,7 +166,11 @@ public enum GTK4StyleRenderer {
                 declarations.append("font-weight: \(cssFontWeight(font.fontWeight));")
             }
             if let width = font.fontWidth { declarations.append("font-stretch: \(stretch(width));") }
-            if font.design == .serif {
+            if let face = font.face {
+                declarations.append("font-family: \"\(GTK4Fonts.family(of: face).filter { !"\"\\\n;{}".contains($0) })\";")
+                if font.fontWeight == .regular, let weight = face.weight { declarations.append("font-weight: \(weight);") }
+                if face.isItalic == true { declarations.append("font-style: italic;") }
+            } else if font.design == .serif {
                 declarations.append("font-family: serif;")
             } else if font.design == .monospaced && font.style == nil {
                 declarations.append("font-family: monospace;")
@@ -7346,6 +7350,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             if let isItalic = run.isItalic { attributes.append("style='\(isItalic ? "italic" : "normal")'") }
             if run.isMonospaced == true { attributes.append("face='monospace'") }
             if run.isSerif == true { attributes.append("face='serif'") }
+            if let face = run.face { attributes += GTK4Fonts.attributes(of: face, hasWeight: run.weight != nil) }
             if let width = run.fontWidth { attributes.append("stretch='\(pangoStretch(width))'") }
             if run.isUnderlined == true { attributes.append("underline='single'") }
             if run.isStruckThrough == true { attributes.append("strikethrough='true'") }

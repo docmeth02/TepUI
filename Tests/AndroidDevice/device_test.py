@@ -2360,6 +2360,16 @@ def screens_of_the_second_half():
     check("condensed, compressed and expanded letters differ in width", widths["p"] < widths["c"] < widths["s"] < widths["e"], widths)
     check("a serif font is another one", widths["f"] != widths["s"], widths)
     check("a part of a text can be condensed", abs(widths["r"] - widths["c"]) < widths["s"] * 0.05, widths)
+    blocks = {}
+    for word in ["blocks", "button", "part"]:
+        left, _, right, _ = bounds(find(word))
+        blocks[word] = (right - left) / len(word)
+    check("the app's own font is used by its name, in a text, a button and a part of a text",
+          max(blocks.values()) - min(blocks.values()) < 2 and blocks["part"] > widths["s"] / 10, blocks)
+    left, _, right, _ = bounds(find("Hamburgefonts n"))
+    check("a font that isn't there is the usual one", abs(right - left - widths["s"]) < widths["s"] * 0.05, (right - left, widths))
+    picture = Picture()
+    check("and in a canvas", picture.color("drawn blocks", 0.4, 0.5) != picture.color("drawn blocks", 0.9, 0.5))
 
     show("textDetails", "selected nothing")
     tap("Select word")

@@ -528,6 +528,7 @@ public extension Font {
             weight: nsFont.fontWeight.tepWeight,
             design: nsFont.design
         )
+        if !nsFont.fontName.hasPrefix(".") { name = nsFont.fontName }
     }
 }
 

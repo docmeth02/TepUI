@@ -51,7 +51,7 @@ So that code compiles. An app that uses one says so once in the console of a deb
 - **Linux and Windows**: `.badgeProminence`, `.presentationBackgroundInteraction`, `.presentationDetents(_:selection:)`
 - **Windows and Android**: `.dismissalConfirmationDialog(_:shouldPresent:actions:message:)`, `.presentationSizing`, `.scrollClipDisabled`*
 - **Linux**: `.accessibilityFocused`*, `.indexViewStyle`, `.scrollGestureAxisLock`*
-- **Windows**: `.dialogIcon`*, `.fontWidth`*, `.highPriorityGesture`*, `.interactiveDismissDisabled`, `.listRowSeparatorTint`, `.renderingMode`, `.resizable`*, `.rotation3DEffect(_:axis:anchor:anchorZ:perspective:)`, `.scrollContentBackground`, `.windowFullScreenBehavior`
+- **Windows**: `.dialogIcon`*, `.fontWidth`*, `.highPriorityGesture`*, `.interactiveDismissDisabled`, `.listRowSeparatorTint`, `.renderingMode`, `.resizable`*, `.rotation3DEffect(_:axis:anchor:anchorZ:perspective:)`, `.scrollContentBackground`, `.windowFullScreenBehavior`, `Font`
 - **Android**: `.fileDialogDefaultDirectory`, `.focusEffectDisabled`, `.toolbarMinimizationBehavior`*
 
 ## Do existing apps compile?

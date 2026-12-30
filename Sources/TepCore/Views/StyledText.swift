@@ -140,6 +140,7 @@ public struct TextRun: Equatable, Hashable, Sendable {
     public var isMonospaced: Bool?
     public var isSerif: Bool?
     public var fontWidth: Font.Width?
+    public var face: FontFace?
     public var foregroundColor: ColorValue?
     public var backgroundColor: ColorValue?
     public var isUnderlined: Bool?
@@ -165,6 +166,11 @@ public struct TextRun: Equatable, Hashable, Sendable {
         isMonospaced = design == .monospaced ? true : nil
         isSerif = design == .serif ? true : nil
         fontWidth = style.width ?? style.font?.fontWidth
+        if var font = style.font, font.name != nil {
+            font.fontWeight = weight ?? font.fontWeight
+            font.isItalic = isItalic ?? font.isItalic
+            face = font.face
+        }
         foregroundColor = style.color
         backgroundColor = style.backgroundColor
         isUnderlined = style.isUnderlined

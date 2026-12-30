@@ -28,6 +28,7 @@ data class TepTextRun(
     val isItalic: Boolean? = null,
     val isMonospaced: Boolean = false,
     val isSerif: Boolean = false,
+    val face: TepFontFace? = null,
     /** Below 0 for narrow letters: -0.5, -0.25, 0 and 0.25 have names in Swift. */
     val fontWidth: Float = 0f,
     val foreground: TepColor? = null,
@@ -204,7 +205,7 @@ data class TepWidgetNode(
     val isBold: Boolean = false,
     val isItalic: Boolean = false,
     val isMonospaced: Boolean = false,
-    val isSerif: Boolean = false,
+    val fontFace: TepFontFace? = null,
     /** Below 0 for narrow letters: -0.5, -0.25, 0 and 0.25 have names in Swift. */
     val fontWidth: Float = 0f,
     val isMonospacedDigit: Boolean = false,
@@ -369,7 +370,9 @@ data class TepWidgetNode(
     val matchedGeometryID: String? = null,
     val children: List<Long> = emptyList(),
     val scrollRequest: TepScrollRequest? = null,
-)
+) {
+    val isSerif: Boolean get() = fontFace == TepFontFace.serif
+}
 
 /** Asks for a widget to be scrolled into view; without an anchor, as little as it takes. */
 data class TepScrollRequest(val id: Long, val anchorX: Float?, val anchorY: Float?)
@@ -855,7 +858,7 @@ class TepStore {
             isBold = obj.optBoolean("isBold", false) || obj.optString("fontWeight") in listOf("bold", "semibold", "heavy", "black"),
             isItalic = obj.optBoolean("isItalic", false),
             isMonospaced = obj.optBoolean("isMonospaced", false),
-            isSerif = obj.optBoolean("isSerif", false),
+            fontFace = TepFontFace(obj.optJSONObject("fontFace")) ?: if (obj.optBoolean("isSerif", false)) TepFontFace.serif else null,
             fontWidth = obj.optDouble("fontWidth", 0.0).toFloat(),
             isMonospacedDigit = obj.optBoolean("isMonospacedDigit", false),
             textRuns = parseTextRuns(obj.optJSONArray("textRuns")),
@@ -1035,6 +1038,7 @@ class TepStore {
                 isItalic = if (run.has("isItalic")) run.getBoolean("isItalic") else null,
                 isMonospaced = run.optBoolean("isMonospaced", false),
                 isSerif = run.optBoolean("isSerif", false),
+                face = TepFontFace(run.optJSONObject("fontFace")),
                 fontWidth = run.optDouble("fontWidth", 0.0).toFloat(),
                 foreground = parseColor(run.optJSONObject("foreground")),
                 background = parseColor(run.optJSONObject("background")),
