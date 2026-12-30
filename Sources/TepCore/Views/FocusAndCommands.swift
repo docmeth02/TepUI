@@ -361,7 +361,7 @@ extension EnvironmentValues {
 
 extension View {
     /// Names the scope in which `prefersDefaultFocus` and `resetFocus` choose.
-    public func focusScope(_ namespace: Namespace.ID) -> some View { self }
+    public nonisolated func focusScope(_ namespace: Namespace.ID) -> some View { self }
 
     /// Gives this view the focus when its scope appears, and again with `resetFocus`.
     public func prefersDefaultFocus(_ prefersDefaultFocus: Bool = true, in namespace: Namespace.ID) -> some View {
@@ -385,7 +385,7 @@ extension View {
     }
 
     /// Keeps what is submitted in this view from an `onSubmit` outside it.
-    public func submitScope(_ isBlocking: Bool = true) -> some View {
+    public nonisolated func submitScope(_ isBlocking: Bool = true) -> some View {
         transformEnvironment(\.inheritedStyles.submitActions) { if isBlocking { $0 = nil } }
     }
 }
@@ -418,15 +418,15 @@ extension FocusedValues {
 
 extension View {
     /// Offers `object` to `@FocusedObject`, as `focusedValue` offers a value.
-    public func focusedObject<T: TepCombine.ObservableObject>(_ object: T?) -> some View {
+    public nonisolated func focusedObject<T: TepCombine.ObservableObject>(_ object: T?) -> some View {
         focusedValue(\FocusedValues[object: _FocusedObjectKey<T>()], object)
     }
 
-    public func focusedObject<T: TepCombine.ObservableObject>(_ object: T) -> some View { focusedObject(Optional(object)) }
+    public nonisolated func focusedObject<T: TepCombine.ObservableObject>(_ object: T) -> some View { focusedObject(Optional(object)) }
 
-    public func focusedSceneObject<T: TepCombine.ObservableObject>(_ object: T?) -> some View { focusedObject(object) }
+    public nonisolated func focusedSceneObject<T: TepCombine.ObservableObject>(_ object: T?) -> some View { focusedObject(object) }
 
-    public func focusedSceneObject<T: TepCombine.ObservableObject>(_ object: T) -> some View { focusedObject(Optional(object)) }
+    public nonisolated func focusedSceneObject<T: TepCombine.ObservableObject>(_ object: T) -> some View { focusedObject(Optional(object)) }
 }
 
 /// The object that the view with the focus offers. The view is updated when the object changes.

@@ -31,19 +31,19 @@ private extension EnvironmentValues {
 
 extension View {
     /// In place of the title that a `DocumentLaunchView` was given.
-    public func documentLaunchTitle(_ title: Text) -> some View {
+    public nonisolated func documentLaunchTitle(_ title: Text) -> some View {
         transformEnvironment(\.documentLaunchTitles) { $0.title = title }
     }
-    public func documentLaunchTitle(_ titleKey: LocalizedStringKey) -> some View { documentLaunchTitle(Text(titleKey)) }
+    public nonisolated func documentLaunchTitle(_ titleKey: LocalizedStringKey) -> some View { documentLaunchTitle(Text(titleKey)) }
     @_disfavoredOverload
-    public func documentLaunchTitle<S: StringProtocol>(_ title: S) -> some View { documentLaunchTitle(Text(title)) }
+    public nonisolated func documentLaunchTitle<S: StringProtocol>(_ title: S) -> some View { documentLaunchTitle(Text(title)) }
 
-    public func documentLaunchSubtitle(_ subtitle: Text) -> some View {
+    public nonisolated func documentLaunchSubtitle(_ subtitle: Text) -> some View {
         transformEnvironment(\.documentLaunchTitles) { $0.subtitle = subtitle }
     }
-    public func documentLaunchSubtitle(_ subtitleKey: LocalizedStringKey) -> some View { documentLaunchSubtitle(Text(subtitleKey)) }
+    public nonisolated func documentLaunchSubtitle(_ subtitleKey: LocalizedStringKey) -> some View { documentLaunchSubtitle(Text(subtitleKey)) }
     @_disfavoredOverload
-    public func documentLaunchSubtitle<S: StringProtocol>(_ subtitle: S) -> some View { documentLaunchSubtitle(Text(subtitle)) }
+    public nonisolated func documentLaunchSubtitle<S: StringProtocol>(_ subtitle: S) -> some View { documentLaunchSubtitle(Text(subtitle)) }
 
     /// The system's file dialogs take no menus of an app's.
     public func documentBrowserContextMenu(@ViewBuilder _ menu: @escaping ([URL]?) -> some View) -> some View {

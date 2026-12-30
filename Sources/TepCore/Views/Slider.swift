@@ -280,7 +280,7 @@ extension EnvironmentValues {
 }
 
 extension View {
-    public func sliderThumbVisibility(_ visibility: Visibility) -> some View { environment(\.sliderThumbVisibility, visibility) }
+    public nonisolated func sliderThumbVisibility(_ visibility: Visibility) -> some View { environment(\.sliderThumbVisibility, visibility) }
 }
 
 // MARK: Ticks

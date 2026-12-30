@@ -109,7 +109,7 @@ public extension View {
     }
 
     /// Only for the source to compile: elsewhere the system decides which edges stay in place.
-    func windowResizeAnchor(_ anchor: UnitPoint?) -> some View {
+    nonisolated func windowResizeAnchor(_ anchor: UnitPoint?) -> some View {
         _ = anchor
         _hasNoEffectYet()
         return self
@@ -117,13 +117,13 @@ public extension View {
 
     /// Off Apple platforms a click that brings a window forward always does what it does in one that
     /// is in front, as with `true`.
-    func allowsWindowActivationEvents(_ value: Bool? = true) -> some View {
+    nonisolated func allowsWindowActivationEvents(_ value: Bool? = true) -> some View {
         if value == false { _hasNoEffectYet() }
         return self
     }
 
     /// Off Apple platforms the bar stays visible.
-    func windowToolbarFullScreenVisibility(_ visibility: WindowToolbarFullScreenVisibility) -> some View {
+    nonisolated func windowToolbarFullScreenVisibility(_ visibility: WindowToolbarFullScreenVisibility) -> some View {
         if visibility == .onHover { _hasNoEffectYet() }
         return self
     }

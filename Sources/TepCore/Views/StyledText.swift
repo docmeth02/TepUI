@@ -294,16 +294,16 @@ public extension Text {
 
 public extension View {
     /// Underlines the texts in this view.
-    func underline(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) -> ModifierView<Self> {
+    nonisolated func underline(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) -> ModifierView<Self> {
         ModifierView(content: self) { $0.isUnderlined = isActive }
     }
 
     /// Strikes the texts in this view through.
-    func strikethrough(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) -> ModifierView<Self> {
+    nonisolated func strikethrough(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) -> ModifierView<Self> {
         ModifierView(content: self) { $0.isStruckThrough = isActive }
     }
 
-    func monospaced(_ isActive: Bool = true) -> some View { fontDesign(isActive ? .monospaced : nil) }
+    nonisolated func monospaced(_ isActive: Bool = true) -> some View { fontDesign(isActive ? .monospaced : nil) }
 }
 
 // MARK: - AttributedString

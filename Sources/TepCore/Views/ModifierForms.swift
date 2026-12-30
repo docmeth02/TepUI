@@ -73,11 +73,11 @@ extension _StyledBackground: _DrawnTextProvider {
 }
 
 extension View {
-    public func background(ignoresSafeAreaEdges edges: Edge.Set = .all) -> some View {
+    public nonisolated func background(ignoresSafeAreaEdges edges: Edge.Set = .all) -> some View {
         background(BackgroundStyle(), ignoresSafeAreaEdges: edges)
     }
 
-    public func background<S: Shape>(in shape: S, fillStyle: FillStyle = FillStyle()) -> some View {
+    public nonisolated func background<S: Shape>(in shape: S, fillStyle: FillStyle = FillStyle()) -> some View {
         background(BackgroundStyle(), in: shape, fillStyle: fillStyle)
     }
 
@@ -90,23 +90,23 @@ extension View {
     }
 
     /// The styles for `.secondary` and `.tertiary` have no effect yet.
-    public func foregroundStyle<S1: ShapeStyle, S2: ShapeStyle, S3: ShapeStyle>(
+    public nonisolated func foregroundStyle<S1: ShapeStyle, S2: ShapeStyle, S3: ShapeStyle>(
         _ primary: S1, _ secondary: S2, _ tertiary: S3
     ) -> some View {
         foregroundStyle(levels: primary, [secondary.resolvedColorValue, tertiary.resolvedColorValue])
     }
 
     /// The colors of the view, each part times that of `color`.
-    public func colorMultiply(_ color: Color) -> some View {
+    public nonisolated func colorMultiply(_ color: Color) -> some View {
         let color = color.resolve(in: EnvironmentValues())
         let factors = [color.red, color.green, color.blue, color.opacity].map(Double.init)
         return colorLayer(_ColorEffect(kind: .multiply, factors: factors))
     }
 
     /// Black becomes clear, and white opaque.
-    public func luminanceToAlpha() -> some View { colorLayer(_ColorEffect(kind: .luminanceToAlpha)) }
+    public nonisolated func luminanceToAlpha() -> some View { colorLayer(_ColorEffect(kind: .luminanceToAlpha)) }
 
-    private func colorLayer(_ effect: _ColorEffect) -> some View {
+    private nonisolated func colorLayer(_ effect: _ColorEffect) -> some View {
         #if os(Linux)
         // GTK can do this to what is in a widget, not to its background.
         return ModifierView(content: ZStack { self }) { $0.colorEffects = [effect] }
@@ -167,17 +167,17 @@ extension View {
 
 extension View {
     /// The name is for UIKit's gesture recognizers.
-    public func gesture<T: Gesture>(_ gesture: T, name: String, isEnabled: Bool = true) -> some View {
+    public nonisolated func gesture<T: Gesture>(_ gesture: T, name: String, isEnabled: Bool = true) -> some View {
         self.gesture(gesture, isEnabled: isEnabled)
     }
 
     /// The name is for UIKit's gesture recognizers.
-    public func simultaneousGesture<T: Gesture>(_ gesture: T, name: String, isEnabled: Bool = true) -> some View {
+    public nonisolated func simultaneousGesture<T: Gesture>(_ gesture: T, name: String, isEnabled: Bool = true) -> some View {
         simultaneousGesture(gesture, isEnabled: isEnabled)
     }
 
     /// The name is for UIKit's gesture recognizers.
-    public func highPriorityGesture<T: Gesture>(_ gesture: T, name: String, isEnabled: Bool = true) -> some View {
+    public nonisolated func highPriorityGesture<T: Gesture>(_ gesture: T, name: String, isEnabled: Bool = true) -> some View {
         highPriorityGesture(gesture, isEnabled: isEnabled)
     }
 
@@ -212,18 +212,18 @@ extension View {
     }
 
     /// Without `includeOptional`, SwiftUI's own lists don't look for the tag in a selection of optionals. Here they do.
-    public func tag<V: Hashable>(_ tag: V, includeOptional: Bool) -> TaggedView<Self, V> { self.tag(tag) }
+    public nonisolated func tag<V: Hashable>(_ tag: V, includeOptional: Bool) -> TaggedView<Self, V> { self.tag(tag) }
 
     /// The person can't arrange the toolbar.
     public func toolbar<Content: View>(id: String, @ViewBuilder content: () -> Content) -> some View { toolbar(content: content) }
 
     /// Offers an observable object to `@FocusedValue(Model.self)`.
-    public func focusedValue<T: AnyObject & Observable>(_ object: T?) -> some View {
+    public nonisolated func focusedValue<T: AnyObject & Observable>(_ object: T?) -> some View {
         focusedValue(\FocusedValues[object: _FocusedObjectKey<T>()], object)
     }
 
     /// Shortcuts are the same in every language.
-    public func keyboardShortcut(
+    public nonisolated func keyboardShortcut(
         _ key: KeyEquivalent, modifiers: EventModifiers = .command, localization: KeyboardShortcut.Localization
     ) -> some View {
         keyboardShortcut(key, modifiers: modifiers)
@@ -283,26 +283,26 @@ extension View {
         accessibilityAction(named: (label() as? any _LabelDescriptorProvider)?._extractLabel().title ?? "", action)
     }
 
-    public func accessibilityInputLabels(_ inputLabels: [Text], isEnabled: Bool = true) -> some View {
+    public nonisolated func accessibilityInputLabels(_ inputLabels: [Text], isEnabled: Bool = true) -> some View {
         accessibilityInputLabels(isEnabled ? inputLabels.map(\.content) : [])
     }
 
-    public func accessibilityInputLabels(_ inputLabelKeys: [LocalizedStringKey], isEnabled: Bool = true) -> some View {
+    public nonisolated func accessibilityInputLabels(_ inputLabelKeys: [LocalizedStringKey], isEnabled: Bool = true) -> some View {
         accessibilityInputLabels(isEnabled ? inputLabelKeys.map(\.stringValue) : [])
     }
 
     @_disfavoredOverload
-    public func accessibilityInputLabels<S: StringProtocol>(_ inputLabels: [S], isEnabled: Bool) -> some View {
+    public nonisolated func accessibilityInputLabels<S: StringProtocol>(_ inputLabels: [S], isEnabled: Bool) -> some View {
         accessibilityInputLabels(isEnabled ? inputLabels.map { String($0) } : [])
     }
 
     // The first names of these.
-    public func accessibility(addTraits traits: AccessibilityTraits) -> some View { accessibilityAddTraits(traits) }
-    public func accessibility(removeTraits traits: AccessibilityTraits) -> some View { accessibilityRemoveTraits(traits) }
-    public func accessibility(sortPriority: Double) -> some View { accessibilitySortPriority(sortPriority) }
-    public func accessibility(inputLabels: [Text]) -> some View { accessibilityInputLabels(inputLabels) }
-    public func accessibility(activationPoint: CGPoint) -> some View { accessibilityActivationPoint(activationPoint) }
-    public func accessibility(activationPoint: UnitPoint) -> some View { accessibilityActivationPoint(activationPoint) }
+    public nonisolated func accessibility(addTraits traits: AccessibilityTraits) -> some View { accessibilityAddTraits(traits) }
+    public nonisolated func accessibility(removeTraits traits: AccessibilityTraits) -> some View { accessibilityRemoveTraits(traits) }
+    public nonisolated func accessibility(sortPriority: Double) -> some View { accessibilitySortPriority(sortPriority) }
+    public nonisolated func accessibility(inputLabels: [Text]) -> some View { accessibilityInputLabels(inputLabels) }
+    public nonisolated func accessibility(activationPoint: CGPoint) -> some View { accessibilityActivationPoint(activationPoint) }
+    public nonisolated func accessibility(activationPoint: UnitPoint) -> some View { accessibilityActivationPoint(activationPoint) }
 }
 
 // MARK: - Alerts and dialogs
@@ -422,7 +422,7 @@ extension View {
         alert(error.wrappedValue.map(_title) ?? "", isPresented: error.isPresent(), presenting: error.wrappedValue, actions: actions, message: message)
     }
 
-    private func _title(_ error: any Error) -> String {
+    private nonisolated func _title(_ error: any Error) -> String {
         (error as? any LocalizedError)?.errorDescription ?? error.localizedDescription
     }
 }
@@ -512,7 +512,7 @@ private struct _SearchTokens<C: RandomAccessCollection & RangeReplaceableCollect
 }
 
 extension View {
-    private func _searchable(_ text: Binding<String>, _ prompt: String?, isPresented: Binding<Bool>? = nil) -> SearchableModifierView<Self> {
+    private nonisolated func _searchable(_ text: Binding<String>, _ prompt: String?, isPresented: Binding<Bool>? = nil) -> SearchableModifierView<Self> {
         SearchableModifierView(content: self, text: text, prompt: prompt ?? "Search", isPresented: isPresented)
     }
 
@@ -546,7 +546,7 @@ extension View {
         }
     }
 
-    public func searchable(
+    public nonisolated func searchable(
         text: Binding<String>, placement: SearchFieldPlacement = .automatic, prompt: LocalizedStringKey
     ) -> SearchableModifierView<Self> {
         _searchable(text, prompt.stringValue)
@@ -573,7 +573,7 @@ extension View {
         _searchable(text, prompt.stringValue, tokens: editableTokens, token: _editable(editableTokens, token))
     }
 
-    public func searchable(
+    public nonisolated func searchable(
         text: Binding<String>, isPresented: Binding<Bool>, placement: SearchFieldPlacement = .automatic, prompt: LocalizedStringKey
     ) -> SearchableModifierView<Self> {
         _searchable(text, prompt.stringValue, isPresented: isPresented)
@@ -606,7 +606,7 @@ extension View {
         _searchable(text, prompt.stringValue).searchSuggestions(suggestions)
     }
 
-    public func searchable(
+    public nonisolated func searchable(
         text: Binding<String>, placement: SearchFieldPlacement = .automatic, prompt: Text? = nil
     ) -> SearchableModifierView<Self> {
         _searchable(text, prompt?.content)
@@ -633,7 +633,7 @@ extension View {
         _searchable(text, prompt?.content, tokens: editableTokens, token: _editable(editableTokens, token))
     }
 
-    public func searchable(
+    public nonisolated func searchable(
         text: Binding<String>, isPresented: Binding<Bool>, placement: SearchFieldPlacement = .automatic, prompt: Text? = nil
     ) -> SearchableModifierView<Self> {
         _searchable(text, prompt?.content, isPresented: isPresented)
@@ -667,7 +667,7 @@ extension View {
     }
 
     @_disfavoredOverload
-    public func searchable<S: StringProtocol>(
+    public nonisolated func searchable<S: StringProtocol>(
         text: Binding<String>, placement: SearchFieldPlacement = .automatic, prompt: S
     ) -> SearchableModifierView<Self> {
         _searchable(text, String(prompt))
@@ -698,7 +698,7 @@ extension View {
     }
 
     @_disfavoredOverload
-    public func searchable<S: StringProtocol>(
+    public nonisolated func searchable<S: StringProtocol>(
         text: Binding<String>, isPresented: Binding<Bool>, placement: SearchFieldPlacement = .automatic, prompt: S
     ) -> SearchableModifierView<Self> {
         _searchable(text, String(prompt), isPresented: isPresented)

@@ -346,7 +346,7 @@ extension ProgressViewStyle where Self == ProgressViewStyleDescriptor {
 }
 
 extension View {
-    public func progressViewStyle<S: ProgressViewStyle>(_ style: S) -> some View {
+    public nonisolated func progressViewStyle<S: ProgressViewStyle>(_ style: S) -> some View {
         let name = (style as? any _NamedStyle)?.styleName
         return ModifierView(content: self) { $0.progressViewStyleName = name }.controlStyle(style) { $0.makeBody(configuration: $1) }
     }
@@ -492,7 +492,7 @@ extension MenuStyle where Self == MenuStyleDescriptor {
 
 extension View {
     /// Menus also follow `buttonStyle`, unless this says that they have no border.
-    public func menuStyle<S: MenuStyle>(_ style: S) -> some View {
+    public nonisolated func menuStyle<S: MenuStyle>(_ style: S) -> some View {
         let name = (style as? any _NamedStyle)?.styleName
         return ModifierView(content: self) { $0.menuStyleName = name }.controlStyle(style) { $0.makeBody(configuration: $1) }
     }
@@ -606,7 +606,7 @@ extension TextFieldStyle where Self == TextFieldStyleDescriptor {
 
 extension View {
     /// What a style of the app gets is a field without a border.
-    public func textFieldStyle<S: TextFieldStyle>(_ style: S) -> some View {
+    public nonisolated func textFieldStyle<S: TextFieldStyle>(_ style: S) -> some View {
         let name = (style as? any _NamedStyle)?.styleName ?? "plain"
         return ModifierView(content: self) { $0.textFieldStyleName = name }.controlStyle(style) { $0._body(configuration: $1) }
     }

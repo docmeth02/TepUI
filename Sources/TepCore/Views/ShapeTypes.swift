@@ -444,11 +444,11 @@ public struct PaletteSelectionEffect: Equatable, Sendable {
 
 extension View {
     /// A larger header for a section of a list.
-    public func headerProminence(_ prominence: Prominence) -> some View {
+    public nonisolated func headerProminence(_ prominence: Prominence) -> some View {
         environment(\.headerProminence, prominence)
     }
 
-    public func paletteSelectionEffect(_ effect: PaletteSelectionEffect) -> some View {
+    public nonisolated func paletteSelectionEffect(_ effect: PaletteSelectionEffect) -> some View {
         if effect != .automatic { _hasNoEffectYet() }
         return self
     }
@@ -505,17 +505,17 @@ public struct Shader: Equatable, Sendable {
 }
 
 extension View {
-    public func colorEffect(_ shader: Shader, isEnabled: Bool = true) -> some View {
+    public nonisolated func colorEffect(_ shader: Shader, isEnabled: Bool = true) -> some View {
         if isEnabled { _hasNoEffectYet() }
         return self
     }
 
-    public func distortionEffect(_ shader: Shader, maxSampleOffset: CGSize, isEnabled: Bool = true) -> some View {
+    public nonisolated func distortionEffect(_ shader: Shader, maxSampleOffset: CGSize, isEnabled: Bool = true) -> some View {
         if isEnabled { _hasNoEffectYet() }
         return self
     }
 
-    public func layerEffect(_ shader: Shader, maxSampleOffset: CGSize, isEnabled: Bool = true) -> some View {
+    public nonisolated func layerEffect(_ shader: Shader, maxSampleOffset: CGSize, isEnabled: Bool = true) -> some View {
         if isEnabled { _hasNoEffectYet() }
         return self
     }

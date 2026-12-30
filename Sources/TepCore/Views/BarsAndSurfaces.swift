@@ -160,7 +160,7 @@ public extension View {
     }
 
     /// Moves the focus to `value` when the view appears, unless something in it has the focus.
-    nonisolated func defaultFocus<Value: Hashable>(
+    func defaultFocus<Value: Hashable>(
         _ binding: FocusState<Value>.Binding, _ value: Value, priority: DefaultFocusEvaluationPriority = .automatic
     ) -> some View {
         nonisolated(unsafe) let content = self, binding = binding, value = value
@@ -175,7 +175,7 @@ public extension View {
         }
     }
 
-    func buttonBorderShape(_ shape: ButtonBorderShape) -> some View {
+    nonisolated func buttonBorderShape(_ shape: ButtonBorderShape) -> some View {
         return transformEnvironment(\.inheritedStyles.buttonBorderShape) { $0 = shape == .automatic ? nil : shape.name }
     }
 
@@ -188,13 +188,13 @@ public extension View {
     }
 
     /// Colors the navigation bar. Of other styles than colors, only their main color shows.
-    func toolbarBackground<S: ShapeStyle>(_ style: S, for bars: ToolbarPlacement...) -> ModifierView<Self> {
+    nonisolated func toolbarBackground<S: ShapeStyle>(_ style: S, for bars: ToolbarPlacement...) -> ModifierView<Self> {
         if style.resolvedColorValue == nil { _hasNoEffectYet() }
         return ModifierView(content: self) { $0.barBackground = style.resolvedColorValue }
     }
 
     /// Bars have a background only if a color is set, so only hiding that has an effect.
-    func toolbarBackground(_ visibility: Visibility, for bars: ToolbarPlacement...) -> ModifierView<Self> {
+    nonisolated func toolbarBackground(_ visibility: Visibility, for bars: ToolbarPlacement...) -> ModifierView<Self> {
         ModifierView(content: self) { if visibility == .hidden { $0.barBackground = nil } }
     }
 

@@ -209,12 +209,12 @@ extension View {
     /// Choosing this suggestion puts `completion` in the text field.
     public func textInputCompletion(_ completion: String) -> some View { searchCompletion(completion) }
 
-    public func textSelection<S: TextSelectability>(_ selectability: S) -> ModifierView<Self> {
+    public nonisolated func textSelection<S: TextSelectability>(_ selectability: S) -> ModifierView<Self> {
         ModifierView(content: self) { $0.isTextSelectable = S.allowsSelection }
     }
 
     /// Which end of a line the cursor is drawn at. The hosts choose.
-    public func textSelectionAffinity(_ affinity: TextSelectionAffinity) -> some View { environment(\.textSelectionAffinity, affinity) }
+    public nonisolated func textSelectionAffinity(_ affinity: TextSelectionAffinity) -> some View { environment(\.textSelectionAffinity, affinity) }
 }
 
 // MARK: What belongs to Apple's text system
@@ -258,15 +258,15 @@ public struct TextInputFormattingControlPlacement: Sendable {
 
 extension View {
     /// The hosts have no Writing Tools.
-    public func writingToolsBehavior(_ behavior: WritingToolsBehavior) -> some View { environment(\.writingToolsBehavior, behavior) }
+    public nonisolated func writingToolsBehavior(_ behavior: WritingToolsBehavior) -> some View { environment(\.writingToolsBehavior, behavior) }
 
-    public func writingToolsAffordanceVisibility(_ visibility: Visibility) -> some View { self }
+    public nonisolated func writingToolsAffordanceVisibility(_ visibility: Visibility) -> some View { self }
 
     /// The system's keyboard decides about dictation.
-    public func searchDictationBehavior(_ dictationBehavior: TextInputDictationBehavior) -> some View { self }
+    public nonisolated func searchDictationBehavior(_ dictationBehavior: TextInputDictationBehavior) -> some View { self }
 
     /// Text is edited without formatting, so there are no controls to hide.
-    public func textInputFormattingControlVisibility(
+    public nonisolated func textInputFormattingControlVisibility(
         _ visibility: Visibility, for placement: TextInputFormattingControlPlacement.Set
     ) -> some View { self }
 }
@@ -301,12 +301,12 @@ extension TextInputBorderShape: InsettableShape {
 
 extension View {
     /// For the text fields in this view that have a border.
-    public func textInputBorderShape(_ shape: TextInputBorderShape) -> some View {
+    public nonisolated func textInputBorderShape(_ shape: TextInputBorderShape) -> some View {
         transformEnvironment(\.inheritedStyles.hasCapsuleFields) { $0 = shape.isCapsule }
     }
 
     /// The hosts align lines by the layout's direction.
-    public func multilineTextAlignment(strategy: Text.AlignmentStrategy) -> some View {
+    public nonisolated func multilineTextAlignment(strategy: Text.AlignmentStrategy) -> some View {
         if strategy == .writingDirectionBased { _hasNoEffectYet() }
         return self
     }

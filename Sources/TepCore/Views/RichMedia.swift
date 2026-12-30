@@ -892,7 +892,7 @@ extension EnvironmentValues {
 
 extension View {
     /// The session, and with it the cache, that `AsyncImage`s in this view load with.
-    public func asyncImageURLSession(_ urlSession: URLSession) -> some View { environment(\.asyncImageURLSession, urlSession) }
+    public nonisolated func asyncImageURLSession(_ urlSession: URLSession) -> some View { environment(\.asyncImageURLSession, urlSession) }
 }
 
 private struct ImageLoaderKey: EnvironmentKey {

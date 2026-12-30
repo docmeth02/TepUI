@@ -203,8 +203,8 @@ extension ViewNode {
 }
 
 public extension View {
-    func transition(_ t: AnyTransition) -> _TransitionView<Self> { _TransitionView(content: self, transition: t) }
-    func transition<T: Transition>(_ transition: T) -> _TransitionView<Self> { self.transition(AnyTransition(transition)) }
+    nonisolated func transition(_ t: AnyTransition) -> _TransitionView<Self> { _TransitionView(content: self, transition: t) }
+    nonisolated func transition<T: Transition>(_ transition: T) -> _TransitionView<Self> { self.transition(AnyTransition(transition)) }
 }
 
 // MARK: - Geometry effects
@@ -329,7 +329,7 @@ extension GeometryEffect {
 }
 
 public extension View {
-    internal func _projected(_ transform: ProjectionTransform) -> ModifierView<Self> {
+    internal nonisolated func _projected(_ transform: ProjectionTransform) -> ModifierView<Self> {
         ModifierView(content: self) {
             $0.projection = transform
             $0.transformAnchor = .topLeading
@@ -337,7 +337,7 @@ public extension View {
     }
 
     /// Draws the view through this matrix.
-    func projectionEffect(_ transform: ProjectionTransform) -> ModifierView<Self> {
+    nonisolated func projectionEffect(_ transform: ProjectionTransform) -> ModifierView<Self> {
         if !transform.isAffine, transform.parts.allSatisfy(\.isFinite) { return _projected(transform) }
         let affine = transform.affine
         let isFinite = [affine.a, affine.b, affine.c, affine.d, affine.tx, affine.ty].allSatisfy(\.isFinite)

@@ -568,7 +568,7 @@ public extension View {
         environment(\.rename, RenameAction(action))
     }
 
-    func renameAction(_ isFocused: FocusState<Bool>.Binding) -> EnvironmentModifierView<Self> {
+    nonisolated func renameAction(_ isFocused: FocusState<Bool>.Binding) -> EnvironmentModifierView<Self> {
         environment(\.rename, RenameAction {
             isFocused.wrappedValue = true
         })

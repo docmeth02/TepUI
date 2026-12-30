@@ -557,7 +557,7 @@ public extension View {
 
     /// Whether a drag in a scroll view that scrolls both ways keeps to the direction it starts in. It doesn't unless
     /// `lock` is `.directional`, as on an iPhone. On Linux nothing locks.
-    func scrollGestureAxisLock(_ lock: ScrollGestureAxisLock) -> some View {
+    nonisolated func scrollGestureAxisLock(_ lock: ScrollGestureAxisLock) -> some View {
         #if os(Linux)
         if lock == .directional { _hasNoEffectYet() }
         #endif

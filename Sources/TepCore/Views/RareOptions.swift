@@ -5,11 +5,19 @@ struct _RareOptions<Content: View>: _BuiltinView {
     typealias Body = Never
     var body: Never { fatalError() }
 
-    let content: Content
+    nonisolated(unsafe) let content: Content
     var hidesHandle = false
     var hiddenBars: HiddenBars = []
     var detents: Set<PresentationDetent>?
     var selection: Binding<PresentationDetent>?
+
+    nonisolated init(
+        content: Content, hidesHandle: Bool = false, hiddenBars: HiddenBars = [], detents: Set<PresentationDetent>? = nil,
+        selection: Binding<PresentationDetent>? = nil
+    ) {
+        self.content = content
+        (self.hidesHandle, self.hiddenBars, self.detents, self.selection) = (hidesHandle, hiddenBars, detents, selection)
+    }
 
     func _reconcile(into node: ViewNode, reconciler: Reconciler, environment: EnvironmentValues, modifiers: ModifierContext) {
         var props = WidgetProperties()
@@ -47,11 +55,11 @@ struct HiddenBars: OptionSet {
 }
 
 public extension View {
-    func statusBarHidden(_ hidden: Bool = true) -> some View { hidingBars(.status, hidden) }
+    nonisolated func statusBarHidden(_ hidden: Bool = true) -> some View { hidingBars(.status, hidden) }
 
-    func persistentSystemOverlays(_ visibility: Visibility) -> some View { hidingBars(.navigation, visibility == .hidden) }
+    nonisolated func persistentSystemOverlays(_ visibility: Visibility) -> some View { hidingBars(.navigation, visibility == .hidden) }
 
-    private func hidingBars(_ bars: HiddenBars, _ isHidden: Bool) -> some View {
+    private nonisolated func hidingBars(_ bars: HiddenBars, _ isHidden: Bool) -> some View {
         #if os(Linux) || os(Windows)
         self
         #else

@@ -321,7 +321,7 @@ public struct TabItemView<Content: View, LabelContent: View>: _BuiltinView, _Sel
 }
 
 public extension View {
-    func tag<V: Hashable>(_ tag: V) -> TaggedView<Self, V> {
+    nonisolated func tag<V: Hashable>(_ tag: V) -> TaggedView<Self, V> {
         TaggedView(content: self, tagValue: tag)
     }
 

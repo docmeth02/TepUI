@@ -221,7 +221,7 @@ private struct TextRendererView<Content: View, Renderer: TextRenderer>: View, An
 }
 
 public extension View {
-    func textRenderer<T: TextRenderer>(_ renderer: T) -> some View { TextRendererView(content: self, renderer: renderer) }
+    nonisolated func textRenderer<T: TextRenderer>(_ renderer: T) -> some View { TextRendererView(content: self, renderer: renderer) }
 }
 
 extension Text {

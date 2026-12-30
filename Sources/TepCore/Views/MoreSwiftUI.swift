@@ -80,7 +80,7 @@ extension View {
     }
 
     /// The older name of `tint(_:)`.
-    public func accentColor(_ color: Color?) -> some View { tint(color) }
+    public nonisolated func accentColor(_ color: Color?) -> some View { tint(color) }
 
     /// Content is always inside the safe area here, and so is its background.
     /// Shows the alert that `content` makes for `item` while there is one.
@@ -92,7 +92,7 @@ extension View {
     }
 
     /// Keeps the person from scrolling what is in this view. The app can still scroll it.
-    public func scrollDisabled(_ disabled: Bool) -> ModifierView<Self> {
+    public nonisolated func scrollDisabled(_ disabled: Bool) -> ModifierView<Self> {
         return ModifierView(content: self) { $0.scrollDisabled = disabled }
     }
 

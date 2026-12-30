@@ -863,9 +863,15 @@ public struct SwipeActionsModifierView<Content: View, Actions: View>: _BuiltinVi
 }
 
 public struct BackgroundModifierView<Content: View, BackgroundContent: View>: View {
-    let content: Content
+    nonisolated(unsafe) let content: Content
     let alignment: Alignment
-    let backgroundContent: BackgroundContent
+    nonisolated(unsafe) let backgroundContent: BackgroundContent
+
+    nonisolated init(content: Content, alignment: Alignment, backgroundContent: BackgroundContent) {
+        self.content = content
+        self.alignment = alignment
+        self.backgroundContent = backgroundContent
+    }
 
     public var body: some View {
         if alignment.isCustom {

@@ -188,7 +188,12 @@ public struct ExplicitIDView<Content: View, ID: Hashable>: _BuiltinView {
     public var body: Never { fatalError() }
 
     nonisolated(unsafe) let content: Content
-    let explicitID: ID
+    nonisolated(unsafe) let explicitID: ID
+
+    nonisolated init(content: Content, explicitID: ID) {
+        self.content = content
+        self.explicitID = explicitID
+    }
 
     func _reconcile(
         into node: ViewNode,
@@ -385,7 +390,7 @@ extension FrameConstraints {
 // MARK: - View Extension Modifiers
 
 public extension View {
-    func padding(_ insets: EdgeInsets) -> ModifierView<Self> {
+    nonisolated func padding(_ insets: EdgeInsets) -> ModifierView<Self> {
         ModifierView(content: self) {
             // Modifiers apply outermost first: a background or border already set wraps this padding.
             let insideBackground = $0.backgroundColor != nil || $0.borderColor != nil
@@ -410,15 +415,15 @@ public extension View {
         }
     }
 
-    func padding(_ edges: Edge.Set = .all, _ length: CGFloat? = nil) -> ModifierView<Self> {
+    nonisolated func padding(_ edges: Edge.Set = .all, _ length: CGFloat? = nil) -> ModifierView<Self> {
         padding(EdgeInsets(edges: edges, length: length ?? 16))
     }
 
-    func padding(_ length: CGFloat) -> ModifierView<Self> {
+    nonisolated func padding(_ length: CGFloat) -> ModifierView<Self> {
         padding(.all, length)
     }
 
-    func frame(
+    nonisolated func frame(
         width: CGFloat? = nil,
         height: CGFloat? = nil,
         alignment: Alignment = .center
@@ -432,7 +437,7 @@ public extension View {
         }
     }
 
-    func frame(
+    nonisolated func frame(
         minWidth: CGFloat? = nil,
         idealWidth: CGFloat? = nil,
         maxWidth: CGFloat? = nil,
@@ -454,7 +459,7 @@ public extension View {
         }
     }
 
-    func font(_ font: Font?) -> ModifierView<Self> {
+    nonisolated func font(_ font: Font?) -> ModifierView<Self> {
         ModifierView(content: self) { ctx in
             if var resolved = font {
                 if resolved.design == .default, let inheritedDesign = ctx.font?.design, inheritedDesign != .default {
@@ -467,15 +472,15 @@ public extension View {
         }
     }
 
-    func foregroundColor(_ color: Color?) -> ModifierView<Self> {
+    nonisolated func foregroundColor(_ color: Color?) -> ModifierView<Self> {
         ModifierView(content: self) { $0.foregroundColor = color?.value }
     }
 
-    func opacity(_ opacity: Double) -> ModifierView<Self> {
+    nonisolated func opacity(_ opacity: Double) -> ModifierView<Self> {
         ModifierView(content: self) { $0.opacity = opacity }
     }
 
-    func disabled(_ disabled: Bool) -> EnvironmentModifierView<Self> {
+    nonisolated func disabled(_ disabled: Bool) -> EnvironmentModifierView<Self> {
         EnvironmentModifierView(content: self) { env in
             if disabled {
                 env.isEnabled = false
@@ -483,8 +488,9 @@ public extension View {
         }
     }
 
-    func environment<V>(_ keyPath: WritableKeyPath<EnvironmentValues, V>, _ value: V) -> EnvironmentModifierView<Self> {
-        EnvironmentModifierView(content: self) { env in
+    nonisolated func environment<V>(_ keyPath: WritableKeyPath<EnvironmentValues, V>, _ value: V) -> EnvironmentModifierView<Self> {
+        nonisolated(unsafe) let keyPath = keyPath, value = value
+        return EnvironmentModifierView(content: self) { env in
             // Writing through a key path reads the old value first, which here is the window's.
             if keyPath == \EnvironmentValues.viewportSize, let size = value as? CGSize {
                 env.viewportSize = size
@@ -494,8 +500,9 @@ public extension View {
         }
     }
 
-    func environment<T: AnyObject>(_ object: T?) -> EnvironmentModifierView<Self> {
-        EnvironmentModifierView(content: self) { env in
+    nonisolated func environment<T: AnyObject>(_ object: T?) -> EnvironmentModifierView<Self> {
+        nonisolated(unsafe) let object = object
+        return EnvironmentModifierView(content: self) { env in
             env[T.self] = object
         }
     }
@@ -545,18 +552,18 @@ public extension View {
         }
     }
 
-    func keyboardShortcut(_ key: KeyEquivalent, modifiers: EventModifiers = .command) -> ModifierView<Self> {
+    nonisolated func keyboardShortcut(_ key: KeyEquivalent, modifiers: EventModifiers = .command) -> ModifierView<Self> {
         ModifierView(content: self) {
             $0.keyboardShortcut = KeyboardShortcutDescriptor(key: String(key.character), modifiers: modifiers)
         }
     }
 
     @_disfavoredOverload
-    func accessibilityLabel(_ label: String) -> ModifierView<Self> {
+    nonisolated func accessibilityLabel(_ label: String) -> ModifierView<Self> {
         ModifierView(content: self) { $0.accessibilityLabel = label }
     }
 
-    func accessibilityLabel(_ labelKey: LocalizedStringKey) -> ModifierView<Self> {
+    nonisolated func accessibilityLabel(_ labelKey: LocalizedStringKey) -> ModifierView<Self> {
         accessibilityLabel(labelKey.stringValue)
     }
 
@@ -565,7 +572,7 @@ public extension View {
         ModifierView(content: self) { $0.helpText = text }
     }
 
-    func id<ID: Hashable>(_ id: ID) -> ExplicitIDView<Self, ID> {
+    nonisolated func id<ID: Hashable>(_ id: ID) -> ExplicitIDView<Self, ID> {
         ExplicitIDView(content: self, explicitID: id)
     }
 
@@ -577,7 +584,7 @@ public extension View {
         OnDisappearView(content: self, action: action)
     }
 
-    func preferredColorScheme(_ colorScheme: ColorScheme?) -> EnvironmentModifierView<Self> {
+    nonisolated func preferredColorScheme(_ colorScheme: ColorScheme?) -> EnvironmentModifierView<Self> {
         EnvironmentModifierView(content: self, transform: { env in
             if let colorScheme { env.follow(colorScheme) }
         }, preferredScheme: .some(colorScheme))
