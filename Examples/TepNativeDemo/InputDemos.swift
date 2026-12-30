@@ -140,6 +140,100 @@ public func tepui_demo_create_winui_paths_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { PathsDemoView() } } ?? 0
 }
 
+/// The same views left to right and right to left, side by side.
+private struct DirectionsDemoView: View {
+    private struct Wedge: Shape {
+        func path(in rect: CGRect) -> Path {
+            Path { $0.move(to: .zero); $0.addLine(to: CGPoint(x: 0, y: rect.maxY)); $0.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY)); $0.closeSubpath() }
+        }
+    }
+
+    private struct Half: View {
+        let name: String
+        @State private var tap = "none"
+        @State private var isOn = true
+        @State private var amount = 0.25
+        @State private var shift = 0.0
+        @State private var from = 0
+        private static let picture = Data(
+            base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAABAAAAAICAIAAAB/FOjAAAAAFklEQVR42mP4z8CAFeEQ/s8wqoEWGgClN3+BkZs1VQAAAABJRU5ErkJggg=="
+        ).flatMap { UIImage(data: $0) } ?? UIImage()
+        @State private var isShown = false
+        @Environment(\.layoutDirection) private var direction
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("\(name) \(direction == .rightToLeft ? "right to left" : "left to right")")
+                HStack { Text("\(name) first"); Text("\(name) second") }
+                Text("\(name) end").frame(maxWidth: .infinity, alignment: .trailing)
+                Text("\(name) padded").padding(.leading, 40)
+                Text("\(name) offset").offset(x: 30)
+                Color.gray.frame(width: 200, height: 40).overlay(alignment: .topLeading) { Text("\(name) over") }
+                ZStack { Color.gray; Text("\(name) placed").position(x: 60, y: 20) }.frame(width: 200, height: 40)
+                HStack {
+                    Wedge().fill(.blue).frame(width: 40, height: 30)
+                    Canvas { context, size in
+                        context.fill(Path(CGRect(x: 0, y: 0, width: size.width / 4, height: size.height)), with: .color(.red))
+                    }
+                    .frame(width: 40, height: 30).background(Color.green)
+                    Canvas { context, size in
+                        context.draw(Text("\(name)F"), at: CGPoint(x: size.width / 4, y: size.height / 2))
+                    }
+                    .frame(width: 60, height: 30).background(Color.yellow)
+                    LinearGradient(colors: [.red, .blue], startPoint: .leading, endPoint: .trailing).frame(width: 40, height: 30)
+                    Image(systemName: "arrow.right")
+                    Image(systemName: "chevron.forward")
+                }
+                HStack(spacing: 0) {
+                    Text("\(name) picture")
+                    Image(uiImage: Self.picture).resizable().frame(width: 40, height: 20)
+                }
+                HStack(spacing: 0) {
+                    Text("\(name) way")
+                    Image(systemName: "chevron.forward").frame(width: 40, height: 20)
+                    Image(systemName: "chevron.right").frame(width: 40, height: 20)
+                }
+                Text("\(name) tap \(tap)")
+                Color.orange.frame(width: 200, height: 30).accessibilityLabel("\(name) touch").onTapGesture { tap = "\(Int($0.x))" }
+                Color.purple.frame(width: 40, height: 30).accessibilityLabel("\(name) drag").offset(x: shift)
+                    .gesture(DragGesture().onChanged {
+                        shift = $0.translation.width
+                        from = Int($0.startLocation.x)
+                    })
+                Text("\(name) from \(from)")
+                Text("\(name) turned").overlay(alignment: .trailing) { Color.pink.frame(width: 40, height: 6).rotationEffect(.degrees(30)).offset(x: 60) }
+                Button("\(name) opens") { isShown = true }
+                    .sheet(isPresented: $isShown) {
+                        VStack(alignment: .leading) {
+                            HStack { Text("\(name) one"); Text("\(name) two") }
+                            Button("\(name) closes") { isShown = false }
+                        }
+                        .frame(width: 300)
+                    }
+                Toggle("\(name) switch", isOn: $isOn)
+                Slider(value: $amount).frame(width: 200)
+                ProgressView(value: 0.25).frame(width: 200)
+                Grid { GridRow { Text("\(name) a"); Text("\(name) b") } }
+                LazyVGrid(columns: [GridItem(.fixed(90)), GridItem(.fixed(90))]) { Text("\(name) c"); Text("\(name) d") }.frame(width: 200)
+            }
+            .frame(width: 340)
+        }
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 40) {
+            Half(name: "L").environment(\.layoutDirection, .leftToRight)
+            Half(name: "R").environment(\.layoutDirection, .rightToLeft)
+        }
+        .padding()
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_directions_session")
+public func tepui_demo_create_winui_directions_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { DirectionsDemoView() } } ?? 0
+}
+
 /// The mouse's pointer over views, by `.pointerStyle`, `.pointerVisibility` and `NSCursor`.
 private struct PointerStylesDemoView: View {
     @State private var hasStyle = true

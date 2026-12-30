@@ -85,11 +85,14 @@ public sealed partial class TepWinUIRenderer
             (isDragging, pressed) = (true, null);
             start = e.Position;
         };
-        host.ManipulationDelta += (_, e) => Report("changed", e.Cumulative.Translation);
+        // WinUI counts it to the right also from right to left, unlike a place in the view.
+        Point Moved(Microsoft.UI.Input.ManipulationDelta sum) =>
+            new(host.FlowDirection == FlowDirection.RightToLeft ? -sum.Translation.X : sum.Translation.X, sum.Translation.Y);
+        host.ManipulationDelta += (_, e) => Report("changed", Moved(e.Cumulative));
         host.ManipulationCompleted += (_, e) =>
         {
             isDragging = false;
-            Report("ended", e.Cumulative.Translation);
+            Report("ended", Moved(e.Cumulative));
         };
         return host;
     }

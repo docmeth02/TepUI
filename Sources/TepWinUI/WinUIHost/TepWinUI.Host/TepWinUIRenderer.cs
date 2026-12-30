@@ -1425,7 +1425,7 @@ public sealed partial class TepWinUIRenderer
                 // A point size without data: a raster still being encoded, whose data comes in an update.
                 if (node.ImagePointWidth is not null || !string.IsNullOrEmpty(node.ImageDataBase64) || !string.IsNullOrEmpty(node.ImageName) || !string.IsNullOrEmpty(node.UrlString))
                 {
-                    return new Microsoft.UI.Xaml.Controls.Image { Stretch = Stretch.Uniform };
+                    return new Microsoft.UI.Xaml.Controls.Image { Stretch = Stretch.Uniform, FlowDirection = FlowDirection.LeftToRight };
                 }
                 return new FontIcon { FontFamily = SegoeIcons };
 
@@ -1965,7 +1965,8 @@ public sealed partial class TepWinUIRenderer
                 SetOptional(whole, UIElement.RenderTransformOriginProperty, transformed ? new Point(node.AnchorX ?? 0.5, node.AnchorY ?? 0.5) : null);
                 SetOptional(whole, UIElement.RenderTransformProperty, !transformed ? null : new CompositeTransform
                 {
-                    Rotation = node.RotationDegrees ?? 0,
+                    // With the clock in both directions, though WinUI mirrors all else from right to left.
+                    Rotation = (node.RotationDegrees ?? 0) * (node.LayoutDirection == "rightToLeft" ? -1 : 1),
                     ScaleX = node.ScaleX ?? 1,
                     ScaleY = node.ScaleY ?? 1,
                     TranslateX = node.OffsetX ?? 0,
@@ -1991,7 +1992,8 @@ public sealed partial class TepWinUIRenderer
                 SetOptional(fe, AutomationProperties.HeadingLevelProperty, !node.IsHeading ? null
                     : node.HeadingLevel is >= 1 and <= 6 ? (Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel)node.HeadingLevel.Value
                     : Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
-                SetOptional(fe, FrameworkElement.FlowDirectionProperty, node.LayoutDirection is null ? null
+                // From right to left WinUI would show a picture as in a mirror.
+                if (fe is not Microsoft.UI.Xaml.Controls.Image) SetOptional(fe, FrameworkElement.FlowDirectionProperty, node.LayoutDirection is null ? null
                     : node.LayoutDirection == "rightToLeft" ? FlowDirection.RightToLeft : FlowDirection.LeftToRight);
             }
 
