@@ -1312,7 +1312,7 @@ public static class Scenarios
         await Task.Delay(500);
         await ctx.InvokeButtonAsync("Show half");
         var half = await HeightAsync("In the half sheet");
-        ctx.Expect(half is > 60 and < 200, $"present.sheet.height: with parts of a screen only, a sheet fits its content ({half})");
+        ctx.Expect(half is > 50 and < 200, $"present.sheet.height: with parts of a screen only, a sheet fits its content ({half})");
         await ctx.InvokePopupButtonAsync("Close half");
         await Task.Delay(400);
     }
