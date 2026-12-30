@@ -561,3 +561,48 @@ public func tepui_demo_create_winui_gridcells_session() -> UInt64 {
         TepWinUISessionRegistry.shared.createSession { GridCellsDemoView() }
     } ?? 0
 }
+
+/// What a page says about its title row and its sheet, and the shapes of buttons.
+struct PageLooksDemoView: View {
+    @State private var isShown = false
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 12) {
+                    Button("Rounded") {}.buttonBorderShape(.roundedRectangle(radius: 10))
+                    Button("Capsule") {}.buttonBorderShape(.capsule)
+                    Button {} label: { Image(systemName: "plus") }.accessibilityLabel("Circle").buttonBorderShape(.circle)
+                    Button("Usual") {}
+                }
+                .buttonStyle(.bordered)
+                NavigationLink("Without a way back") {
+                    Text("Second page").navigationTitle("Second").navigationBarBackButtonHidden()
+                }
+                NavigationLink("With a way back") { Text("Third page").navigationTitle("Third") }
+                Button("Show the sheet") { isShown = true }
+                    .sheet(isPresented: $isShown) {
+                        VStack {
+                            Text("In a green sheet")
+                            Button("Close the sheet") { isShown = false }
+                        }
+                        .frame(width: 300, height: 200)
+                        .presentationBackground(Color(red: 0, green: 0.5, blue: 0))
+                        .presentationCornerRadius(24)
+                    }
+                Spacer()
+            }
+            .padding(16)
+            .navigationTitle("Page")
+            .navigationSubtitle("Three of nine")
+            .toolbarBackground(Color(red: 0.2, green: 0.3, blue: 0.8), for: .navigationBar)
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_pagelooks_session")
+public func tepui_demo_create_winui_pagelooks_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { PageLooksDemoView() }
+    } ?? 0
+}

@@ -210,9 +210,6 @@ public extension View {
 
     /// The page has no Back button. The system's Back on Android, and Escape on Linux, still go back.
     nonisolated func navigationBarBackButtonHidden(_ hidesBackButton: Bool = true) -> ModifierView<Self> {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
         return ModifierView(content: self) { $0.hidesBackButton = hidesBackButton }
     }
 

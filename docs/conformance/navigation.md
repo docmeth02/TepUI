@@ -7,6 +7,7 @@ titled "Message".
 
 | Case | Expectation (SwiftUI) | WinUI 3 | GTK4 (Linux) | Android |
 | --- | --- | --- | --- | --- |
+| `navigation.looks` | `.navigationSubtitle` is a smaller line below the title. `.toolbarBackground` colors the title's row from edge to edge, on that page only. `.navigationBarBackButtonHidden` hides the way back of the page that says it. | harness `pagelooks` | not checked | not checked |
 | `nav.title` | The shown screen's title heads the stack, larger than body text. | harness `navigation` | harness `navigation` (`AdwHeaderBar` `.title-3`) | verified on device (`TopAppBar`) |
 | `nav.back` | No back button at the root; one appears after a push and pops back to the root. | harness `navigation` | harness `navigation` | verified on device |
 | `nav.push` | Pushing shows "Message: Hello" and the title changes to "Message". | harness `navigation` | harness `navigation` | verified on device |

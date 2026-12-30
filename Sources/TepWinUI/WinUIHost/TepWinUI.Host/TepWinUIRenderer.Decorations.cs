@@ -147,7 +147,7 @@ public sealed partial class TepWinUIRenderer
             SyncShadow(node, decoration, attached);
             SyncEffects(node, decoration, attached);
         }
-        else if (WantsDecoration(node) || node.CornerRadius is not null)
+        else if (WantsDecoration(node) || node.CornerRadius is not null || ButtonCorner(node) is not null)
         {
             ApplyNativeDecoration(node, content);
             _nativelyDecorated.AddOrUpdate(content, content);
@@ -337,7 +337,7 @@ public sealed partial class TepWinUIRenderer
     private static void ApplyNativeDecoration(TepWinUIWidgetNode node, UIElement element)
     {
         var background = BrushFrom(node.BackgroundHex);
-        var radius = node.CornerRadius ?? 0;
+        var radius = node.CornerRadius ?? ButtonCorner(node) ?? 0;
         var insidePadding = node.PaddingInsideBackground && node.Padding is not null;
         switch (element)
         {

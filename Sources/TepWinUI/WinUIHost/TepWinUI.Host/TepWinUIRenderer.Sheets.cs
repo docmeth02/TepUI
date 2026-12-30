@@ -92,6 +92,35 @@ public sealed partial class TepWinUIRenderer
         dialog.Resources["ContentDialogPadding"] = new Thickness(0);
     }
 
+    /// <summary><c>.presentationBackground</c> and <c>.presentationCornerRadius</c>. What covers the window keeps its corners.</summary>
+    private void StyleSheet(TepWinUIWidgetNode node, SheetParts sheet, ContentDialog dialog)
+    {
+        var roots = node.SafeChildren.Skip(1).ToList();
+        string? First(Func<TepWinUIWidgetNode, string?> says) => roots.Select(r => FirstInPresentation(r, says, 0)).FirstOrDefault(s => s is not null);
+        var background = BrushFrom(First(n => n.SheetBackgroundHex));
+        // The dialog's own layer over its background. Read when the dialog first shows, so a color that comes later is in Body.
+        if (background is not null && dialog.Content is null) dialog.Resources["ContentDialogTopOverlay"] = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        else if (!dialog.Resources.ContainsKey("ContentDialogTopOverlay")) sheet.Body.Background = background;
+        SetOptional(dialog, Control.BackgroundProperty, background);
+        if (node.CoversWindow) return;
+        var radius = First(n => n.SheetCornerRadius?.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        SetOptional(dialog, Control.CornerRadiusProperty,
+            radius is null ? null : new CornerRadius(Math.Max(0, double.Parse(radius, System.Globalization.CultureInfo.InvariantCulture))));
+    }
+
+    /// <summary>Like <see cref="FirstInPage"/>, but also from the pages of a stack in the sheet.</summary>
+    private string? FirstInPresentation(ulong handle, Func<TepWinUIWidgetNode, string?> says, int depth)
+    {
+        if (depth > 64 || !_store.Nodes.TryGetValue(handle, out var node)) return null;
+        if (says(node) is { } said) return said;
+        if (node.Kind is "list" or "table" or "menu") return null;
+        foreach (var child in IsPresentationKind(node.Kind) ? node.SafeChildren.Take(1) : node.SafeChildren)
+        {
+            if (FirstInPresentation(child, says, depth + 1) is { } found) return found;
+        }
+        return null;
+    }
+
     /// <summary>
     /// Runs after every batch while the sheet is open, so it changes only what differs: a view
     /// taken out and put back would lose the keyboard focus in the middle of a word.
@@ -108,6 +137,7 @@ public sealed partial class TepWinUIRenderer
             };
         }
         SyncPanelChildren(sheet.Content, state.Content);
+        StyleSheet(node, sheet, dialog);
 
         var roots = node.SafeChildren.Skip(1).ToList();
         var actions = new List<(TepWinUIWidgetNode Item, UIElement Element)>();
@@ -183,7 +213,7 @@ public sealed partial class TepWinUIRenderer
         {
             if (node.Kind == "navigationStack" && _navigationHeaders.TryGetValue(handle, out var header))
             {
-                header.Row.Margin = new Thickness(16, 16, 16, 8);
+                SetHeaderRoom(header, 16);
                 if (header.Row.Visibility == Visibility.Visible) atTop = false;
             }
             else if (node.Kind == "toolbar" && ToolbarHostOf(handle) is { } toolbar)

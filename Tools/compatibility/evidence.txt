@@ -409,7 +409,7 @@ gtk works test: GTK4: a page is still scrolled when coming back to it
 winui works navigation: nav.push: the title should change
 android works device: Back leaves the list
 android works test: aPageIsStillScrolledWhenComingBackToIt
-gap winui .navigationBarBackButtonHidden has no effect (strata-roi.9)
+winui works pagelooks: navigation.looks: the way back should be hidden
 [NavigationSplitView]
 shared works 3-column NavigationSplitView mounts
 gtk works split.select
@@ -444,7 +444,7 @@ winui works navigation: nav.title: 'Inbox' should sit above
 android works test: navigationBarCanBeHidden
 android works device: a large title is under the bar
 android works test: aPageCanHaveALargeTitle
-gap winui .navigationSubtitle has no effect (strata-roi.9)
+winui works pagelooks: navigation.looks: the subtitle should be below the title
 [TabView]
 shared works A tab keeps its state while another is shown
 gtk works test: Live GTK4 TabView honors .tabViewStyle
@@ -464,7 +464,7 @@ shared works Toolbars have menus for the title and for what is used less
 gtk works toolbar.content
 winui works toolbar: Message 3
 android works test: harmonyWave3TypographyHoistedToolbarPillSearchAndDesktopBounds
-gap winui .toolbarBackground has no effect (strata-roi.9)
+gap winui .toolbarBackground colors only the title row of a NavigationStack, not its toolbar or a split view
 [ToolbarItem]
 shared works Toolbars have menus for the title and for what is used less
 gtk works toolbar.placement
@@ -506,7 +506,8 @@ winui works presentation: Sheet dismissals: 2
 android works device: Back closes the sheet
 android works test: aSwipeClosesASheet
 gap winui .interactiveDismissDisabled has no effect (strata-b4zx)
-gap winui .presentationBackground and .presentationCornerRadius have no effect (strata-roi.9)
+winui works pagelooks: present.sheet.looks: it should be green
+gap winui .presentationBackground and .presentationCornerRadius have no effect on popovers
 [.fullScreenCover]
 shared works Only a full-screen cover asks for the whole window
 gtk works containers.full-screen-cover
@@ -861,7 +862,7 @@ android works device: an app's ButtonStyle draws the button
 android works device: a button with a style of the app acts
 gtk works test: A style of the app shows a pressed button
 winui works pointer: is down
-gap winui .buttonBorderShape has no effect (strata-roi.9)
+winui works pagelooks: styles.button-shapes: a circle should be as wide as high
 [.pickerStyle]
 shared works Styles without a body of their own reach the control by name
 gtk works styles.picker-inline

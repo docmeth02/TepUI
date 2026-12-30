@@ -109,6 +109,18 @@ public sealed partial class TepWinUIRenderer
         "ButtonBorderBrush", "ButtonBorderBrushPointerOver", "ButtonBorderBrushPressed", "ButtonBorderBrushDisabled",
     };
 
+    /// <summary><c>.buttonBorderShape</c>: the corners of a button that has a background.</summary>
+    private static double? ButtonCorner(TepWinUIWidgetNode node)
+    {
+        if (node.ButtonBorderShape is not { } shape || node.FluentButtonStyle == PlainButtonStyleKey) return null;
+        if (shape is "capsule" or "circle") return double.PositiveInfinity;
+        // "roundedRectangle(12.0)", or without a radius Fluent's own.
+        return shape.IndexOf('(') is > 0 and var at &&
+            double.TryParse(shape[(at + 1)..].TrimEnd(')'), System.Globalization.CultureInfo.InvariantCulture, out var radius) ? radius : null;
+    }
+
+    private static bool IsCircle(TepWinUIWidgetNode node) => node.ButtonBorderShape == "circle" && node.FluentButtonStyle != PlainButtonStyleKey;
+
     /// The room around a button's label for `.controlSize`; null leaves Fluent's own (11, 5, 11, 6).
     private static Thickness? ButtonPadding(string? controlSize) => controlSize switch
     {

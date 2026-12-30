@@ -7,7 +7,10 @@ namespace TepWinUI.Host;
 
 public sealed partial class TepWinUIRenderer
 {
-    private sealed record NavigationHeader(Grid Row, Button Back, TepTitleRow Title);
+    private sealed record NavigationHeader(Grid Row, Button Back, TepTitleRow Title)
+    {
+        public string? Bar { get; set; }
+    }
 
     // ---- NavigationSplitView columns -------------------------------------------------------
 
@@ -579,8 +582,14 @@ public sealed partial class TepWinUIRenderer
                 {
                     var title = node.SafeChildren.Select(c => FindNavigationTitle(c, 0)).FirstOrDefault(t => t is not null);
                     header.Title.Title.Text = title ?? string.Empty;
-                    ApplyTitleParts(header.Title, _titleParts.GetValueOrDefault(node.Handle, PlainTitle));
-                    var goesBack = node.CanGoBack || _columnBacks.ContainsKey(node.Handle);
+                    var stackParts = _titleParts.GetValueOrDefault(node.Handle, PlainTitle);
+                    ApplyTitleParts(header.Title, stackParts);
+                    if (header.Bar is not null || stackParts.Bar is not null)
+                    {
+                        header.Bar = stackParts.Bar;
+                        SetHeaderRoom(header, 0);
+                    }
+                    var goesBack = (node.CanGoBack || _columnBacks.ContainsKey(node.Handle)) && !stackParts.HidesBack;
                     header.Back.Visibility = goesBack ? Visibility.Visible : Visibility.Collapsed;
                     header.Row.Visibility = title is not null || goesBack ? Visibility.Visible : Visibility.Collapsed;
                     break;
@@ -605,7 +614,7 @@ public sealed partial class TepWinUIRenderer
                         // One column: its title is beside the way back.
                         alone.Title.Title.Text = detailTitle ?? string.Empty;
                         ApplyTitleParts(alone.Title, parts);
-                        var goesBack = _columnBacks.ContainsKey(node.Handle);
+                        var goesBack = _columnBacks.ContainsKey(node.Handle) && !parts.HidesBack;
                         alone.Back.Visibility = goesBack ? Visibility.Visible : Visibility.Collapsed;
                         alone.Row.Visibility = goesBack || detailTitle is not null ? Visibility.Visible : Visibility.Collapsed;
                         detailTitle = null;

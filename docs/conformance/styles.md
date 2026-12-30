@@ -6,6 +6,7 @@ harness generates that image: 160×80, red left half, blue right half.
 
 | Case | SwiftUI source | Expectation | WinUI 3 | GTK4 (Linux) | Android |
 | --- | --- | --- | --- | --- | --- |
+| `styles.button-shapes` | `.buttonBorderShape` with `.roundedRectangle(radius:)`, `.capsule` and `.circle` (`PageLooksDemoView`) | The button has these corners. A capsule's are half its height, and a circle with an icon is as wide as high. A plain button has no shape. | harness `pagelooks` | not checked | not checked |
 | `styles.background.moves` | `Text(…).background(…)` with `.offset`, `.scaleEffect`, `.opacity`, or placed by a custom `Layout` | The background moves, grows and fades with its text. | harness `moved` | not checked | not checked |
 | `styles.picker-segmented` | `Picker(…).pickerStyle(.segmented)` | One row of mutually exclusive segments; choosing one updates the binding. | harness `styles` (`SelectorBar`) | harness `styles` (`GtkBox.linked` `GtkToggleButton`s) | verified on device (`FilterChip` row) |
 | `styles.picker-segmented-picture` | `Picker(…) { Image(systemName: "tablecells").tag(true).accessibilityLabel("Table") … }.pickerStyle(.segmented)` | An option that is only a symbol shows it, and is called by its accessibility label, or by its tag without one. Other picker styles show that name as text. | harness `styles` (with a tooltip; the name where the symbol is unknown; the symbol and the name under "More") | test `pickerOfPictures` | test `segmentsShowPicturesCalledByTheirText` |

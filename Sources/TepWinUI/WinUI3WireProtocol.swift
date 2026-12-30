@@ -240,6 +240,12 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let gridCellAnchorY: Double?
     public let gridCellUnsizedHorizontally: Bool?
     public let gridCellUnsizedVertically: Bool?
+    public let navigationSubtitle: String?
+    public let hidesBackButton: Bool?
+    public let barBackgroundHex: String?
+    public let sheetBackgroundHex: String?
+    public let sheetCornerRadius: Double?
+    public let buttonBorderShape: String?
     public let listRowBackgroundHex: String?
     public let alternatesRows: Bool?
     public let minListRowHeight: Double?
@@ -644,6 +650,12 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.gridCellAnchorY = p.gridCellAnchor?.y
         self.gridCellUnsizedHorizontally = p.gridCellUnsizedAxes?.contains(.horizontal) == true ? true : nil
         self.gridCellUnsizedVertically = p.gridCellUnsizedAxes?.contains(.vertical) == true ? true : nil
+        self.navigationSubtitle = p.navigationSubtitle
+        self.hidesBackButton = p.hidesBackButton
+        self.barBackgroundHex = p.barBackground.map { WinUI3StyleRenderer.fluentColorSpec($0) }
+        self.sheetBackgroundHex = p.sheetBackground.map { WinUI3StyleRenderer.fluentColorSpec($0) }
+        self.sheetCornerRadius = p.sheetCornerRadius
+        self.buttonBorderShape = p.buttonBorderShape
         self.listRowBackgroundHex = p.listRowBackground.map { WinUI3StyleRenderer.fluentColorSpec($0) }
         self.alternatesRows = p.alternatesRows
         self.minListRowHeight = p.minListRowHeight
