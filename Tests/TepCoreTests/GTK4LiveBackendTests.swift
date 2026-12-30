@@ -7308,6 +7308,29 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("Views that look the same share a style, and one that changes has its own")
+    func sharedStyles() throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        func styles(_ colors: [Color]) throws -> [String] {
+            reconciler.mount(VStack {
+                ForEach(colors.indices, id: \.self) { Text("Row \($0)").padding(4).background(colors[$0]) }
+            })
+            return try (0..<colors.count).map { row in
+                var view = try #require(backend.liveWidgets.first { $0.value.properties.text == "Row \(row)" }).key
+                while backend.liveWidgets[view]?.properties.backgroundColor == nil { view = try #require(backend.parentMap[view]) }
+                let names = try #require(gtk_widget_get_css_classes(backend.nativePointers[view]))
+                defer { g_strfreev(names) }
+                return try #require(sequence(first: 0) { $0 + 1 }.lazy.map { names[$0].map { String(cString: $0) } }.first { $0?.hasPrefix("tepui-s") ?? true } ?? nil)
+            }
+        }
+        let red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
+        let before = try styles([red, red, blue])
+        #expect(before[0] == before[1] && before[0] != before[2])
+        #expect(try styles([red, blue, blue, red]) == [before[0], before[2], before[2], before[0]], "GTK gets a style again that it has already")
+    }
+
     @Test("Cells of a lazy grid are where their GridItem says, and a section is as wide as the grid")
     func gridCellPlaces() async throws {
         struct Cells: View {
