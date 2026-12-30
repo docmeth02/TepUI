@@ -41,6 +41,24 @@ private struct ExtraApp: App {
     }
 }
 
+private struct Counter: View {
+    @State private var count = 0
+    var body: some View { Button("Count \(count)") { count += 1 } }
+}
+
+/// Its only other scene comes and goes.
+struct ChangingExtraApp: App {
+    @State private var isInserted: Bool
+
+    init() { self.init(isInserted: true) }
+    init(isInserted: Bool) { _isInserted = State(initialValue: isInserted) }
+
+    var body: some Scene {
+        WindowGroup { NavigationStack { VStack { Button("Switch") { isInserted.toggle() }; Counter() }.navigationTitle("Main") } }
+        MenuBarExtra("Extra", systemImage: "star", isInserted: $isInserted) { Button("C") {} }
+    }
+}
+
 private struct Person: Identifiable {
     let id: Int
     let name: String
@@ -80,6 +98,22 @@ struct SceneFormsTests {
         #expect(menu.descriptor.properties.isCommandMenu == true)
         backend.tap(try #require(backend.findWidgets { $0.descriptor.properties.title == "C" }.first).handle)
         #expect(sceneLog == ["C"])
+    }
+
+    @Test("What is in a window stays when the last menu goes or the first comes", arguments: [true, false])
+    func lastMenu(isInserted: Bool) throws {
+        let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
+        reconciler.mount(AppSceneView(ChangingExtraApp(isInserted: isInserted)))
+        defer { reconciler.unmount() }
+        func button(_ title: String) throws -> WidgetHandle { try #require(backend.findWidgets { $0.descriptor.properties.title == title }.first).handle }
+        func hasMenu() -> Bool { !backend.findWidgets { $0.descriptor.properties.isCommandMenu == true }.isEmpty }
+        backend.tap(try button("Count 0"))
+        for now in [!isInserted, isInserted] {
+            backend.tap(try button("Switch"))
+            reconciler.flushIfNeeded()
+            #expect(hasMenu() == now)
+            _ = try button("Count 1")
+        }
     }
 
     @Test("Commands are left out or replaced")

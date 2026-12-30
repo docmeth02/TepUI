@@ -700,6 +700,8 @@ static void tepui_main_menu_find_bar(GtkWidget *w, GtkWidget **sidebar, GtkWidge
     for (GtkWidget *child = gtk_widget_get_first_child(w); child; child = gtk_widget_get_next_sibling(child)) tepui_main_menu_find_bar(child, sidebar, end);
 }
 
+static inline GtkWidget *tepui_menu_button_get_box(GtkWidget *btn);
+
 static gboolean tepui_main_menu_place(gpointer root) {
     g_object_set_data(G_OBJECT(root), "tepui-main-menu-waits", NULL);
     GtkWidget *host = (GtkWidget *)g_object_get_data(G_OBJECT(root), "tepui-main-menu-host");
@@ -708,10 +710,11 @@ static gboolean tepui_main_menu_place(gpointer root) {
     GtkWidget *sidebar = NULL, *end = NULL;
     tepui_main_menu_find_bar(GTK_WIDGET(root), &sidebar, &end);
     GtkWidget *bar = sidebar ? sidebar : end;
+    gboolean has_menus = gtk_widget_get_first_child(tepui_menu_button_get_box(button)) != NULL;
+    gtk_widget_set_visible(button, bar && has_menus);
     if (bar && gtk_widget_is_ancestor(button, bar)) return G_SOURCE_REMOVE;
     g_object_ref(button);
     tepui_detach_from_parent(button);
-    gtk_widget_set_visible(button, bar != NULL);
     if (bar) {
         adw_header_bar_pack_end(ADW_HEADER_BAR(bar), button);
         // After what the bar already has, next to the window's buttons.

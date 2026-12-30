@@ -882,6 +882,8 @@ struct _CollectedScenes {
     var primaryHeight: Double?
     var auxiliaryByID: [String: _AuxiliarySceneRegistration] = [:]
     var settingsScene: _AuxiliarySceneRegistration?
+    /// Whether there is a scene that comes and goes, `MenuBarExtra(isInserted:)`.
+    var canChange = false
 
     /// Takes the scene as the one that the app starts with, if it ranks higher: a window group or
     /// documents 2, a window or a group that needs a value 1, others less.
@@ -1228,6 +1230,7 @@ extension _EnvironmentScene: _SceneContentProvider, _SceneTitleProvider {
             ) { apply(to: view) }
         }
         collected.alerts += inner.alerts
+        collected.canChange = collected.canChange || inner.canChange
         collected.auxiliaryByID.merge(inner.auxiliaryByID.mapValues(wrap)) { _, new in new }
         if let settings = inner.settingsScene { collected.settingsScene = wrap(settings) }
     }
@@ -1305,6 +1308,9 @@ private final class _AppSceneWindowState {
     var primary: (id: String?, isSingle: Bool) = (nil, false)
     /// What the app's own windows have as well: the menus, a size, and the actions that open windows.
     var menus: [CommandMenuDescriptor] = []
+    /// Whether the content is in a host for menus, and in one for other scenes. It stays there without any, as it would lose
+    /// its state in another place.
+    var hosts = (menus: false, scenes: false)
     /// Adds the commands that undo, and that open settings and windows, to a scene's own.
     var addStandardMenus: ([CommandMenuDescriptor]) -> [CommandMenuDescriptor] = { $0 }
     /// Updates what each open window shows, by the window.
@@ -1397,16 +1403,18 @@ private final class _AppSceneWindowState {
         )
     }
 
-    private static func content(of reg: _AuxiliarySceneRegistration, value: AnyHashable?, menus: [CommandMenuDescriptor]) -> AnyView {
+    private static func content(
+        of reg: _AuxiliarySceneRegistration, value: AnyHashable?, menus: [CommandMenuDescriptor], hasHost: Bool = false
+    ) -> AnyView {
         let view = value.flatMap { reg.makeViewForValue?($0) } ?? reg.makeView()
-        return menus.isEmpty ? view : AnyView(_CommandMenuHost(menus: menus, content: view))
+        return menus.isEmpty && !hasHost ? view : AnyView(_CommandMenuHost(menus: menus, content: view))
     }
 
     /// What a window of its own shows, as the app is now. A window of the main one's group has the same menus.
     private func currentContent(of opened: _AuxiliarySceneRegistration, value: AnyHashable?) -> AnyView {
         let reg = registrations[opened.id] ?? opened
         let menus = reg.id == primary.id ? menus : reg.menus.isEmpty ? [] : addStandardMenus(reg.menus)
-        return Self.content(of: reg, value: value, menus: menus)
+        return Self.content(of: reg, value: value, menus: menus, hasHost: reg.id == primary.id && hosts.menus)
     }
 
     private func windowID(of reg: _AuxiliarySceneRegistration, value: AnyHashable?) -> String {
@@ -1793,6 +1801,8 @@ public struct AppSceneView<A: App>: _BuiltinView {
         let menus = windowState.addStandardMenus(collected.primaryCommandMenus)
 
         windowState.menus = menus
+        windowState.hosts.menus = windowState.hosts.menus || collected.canChange || !menus.isEmpty
+        windowState.hosts.scenes = windowState.hosts.scenes || collected.canChange || !collected.auxiliaryByID.isEmpty
         if !menus.isEmpty {
             FocusedValuesStore.shared.addReader(node)
         }
@@ -1810,12 +1820,12 @@ public struct AppSceneView<A: App>: _BuiltinView {
         let basePrimary = collected.alerts.reduce(collected.primaryView ?? AnyView(EmptyView())) { $1($0) }
         let primaryHost: AnyView = isShut
             ? AnyView(EmptyView())
-            : menus.isEmpty
+            : !windowState.hosts.menus
             ? basePrimary
             : AnyView(_CommandMenuHost(menus: menus, content: basePrimary))
 
         let rootView: AnyView
-        if collected.auxiliaryByID.isEmpty {
+        if !windowState.hosts.scenes {
             rootView = primaryHost
         } else {
             let activeReg = windowState.openSheetSceneIDs.last.flatMap { windowState.registration(ofWindow: $0) }

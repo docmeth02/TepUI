@@ -309,6 +309,7 @@ extension MenuBarExtra: _SceneContentProvider, _SceneTitleProvider {
     }
 
     func _collectScenes(into collected: inout _CollectedScenes) {
+        if isInserted != nil { collected.canChange = true }
         guard isInserted?.wrappedValue != false else { return }
         let menuTitle = title.isEmpty ? "MenuBarExtra" : title
         let menuView = AnyView(content)

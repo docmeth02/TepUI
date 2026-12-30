@@ -491,6 +491,34 @@ extension GTK4LiveBackendTests {
 }
 
 extension GTK4LiveBackendTests {
+    @Test("The main menu's button hides while the app has no menus")
+    func mainMenuHides() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        backend.managesWindowChrome = true
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(AppSceneView(ChangingExtraApp()))
+        defer { reconciler.unmount() }
+        let host = try #require(backend.liveWidgets.first { $0.value.properties.hostsCommandMenus == true }?.key)
+        let button = try #require(backend.liveWidgets.first { $0.value.properties.title == "Switch" }?.key)
+        await backend.withLiveTestWindow(width: 600, height: 300) {
+            @MainActor func pump() async {
+                for _ in 0..<20 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(5))
+                }
+            }
+            await pump()
+            #expect(backend.liveMainMenuIsShown(for: host) == true)
+            for isShown in [false, true] {
+                backend.emitNativeClick(for: button)
+                await pump()
+                #expect(backend.liveMainMenuIsShown(for: host) == isShown)
+                #expect((backend.liveMainMenuCount(for: host) != 0) == isShown)
+            }
+        }
+    }
+
     @Test("What appears in a reader appears once GTK has laid it out, with that width")
     func liveReaderAppears() async throws {
         final class Log { var widths: [Int] = [] }

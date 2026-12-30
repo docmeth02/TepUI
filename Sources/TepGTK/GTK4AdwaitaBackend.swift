@@ -1699,6 +1699,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             menuPtrs.withUnsafeBufferPointer { buf in
                 tepui_box_clear_and_append(tepui_menu_button_get_box(button), buf.baseAddress, Int32(buf.count))
             }
+            tepui_main_menu_schedule(parentPtr, nil) // without menus the button hides
             contentPtrs.withUnsafeBufferPointer { buf in
                 tepui_box_clear_and_append(contentBox, buf.baseAddress, Int32(buf.count))
             }
@@ -3941,6 +3942,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
     /// How many menus are in the main menu of a window with `.commands`, or nil if the widget isn't their host.
     public func liveMainMenuCount(for handle: WidgetHandle) -> Int? {
         mainMenuButtons[handle].map { Int(tepui_box_child_count(tepui_menu_button_get_box($0))) }
+    }
+
+    /// Whether the main menu's button shows.
+    public func liveMainMenuIsShown(for handle: WidgetHandle) -> Bool? {
+        mainMenuButtons[handle].map { gtk_widget_get_mapped($0) != 0 }
     }
 
     /// Whether the main menu is open.

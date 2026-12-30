@@ -88,6 +88,7 @@ public sealed partial class TepWinUIRenderer
                 host.Children.Add(element);
             }
         }
+        bar.Visibility = bar.Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>
