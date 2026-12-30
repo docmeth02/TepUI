@@ -8107,7 +8107,7 @@ public static class Scenarios
         again.Activate();
         await Task.Delay(900);
         ctx.Expect(IsNear(FrameOf(again), main), $"scenes.kept-frame: the first window should open at {Text(main)}, was {Text(FrameOf(again))}");
-        again.ResizeClient(500, 320);
+        again.ResizeClient(400, 320); // CI's display is 1024 wide, and the first window half of that
         await Task.Delay(200);
         ctx.Expect(FrameOf(again).Width < main.Width, "scenes.kept-frame: once it is open, the program can give it a size");
         again.Close();
