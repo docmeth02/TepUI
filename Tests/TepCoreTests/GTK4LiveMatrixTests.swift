@@ -199,6 +199,37 @@ extension GTK4LiveBackendTests {
         }
     }
 
+    @Test("Matrix: a page with a zoom grows out of its source")
+    func matrixZoom() async throws {
+        struct Pages: View {
+            @Namespace private var space
+            @State private var path: [Int] = []
+            var body: some View {
+                NavigationStack(path: $path) {
+                    VStack(spacing: 0) {
+                        Button("Open") { withAnimation(.linear(duration: 0.6)) { path = [1] } }
+                        Color.white.frame(width: 40, height: 40).matchedTransitionSource(id: "it", in: space)
+                    }
+                    .navigationDestination(for: Int.self) { _ in
+                        Color(red: 1, green: 0, blue: 0).accessibilityIdentifier("page").navigationTransition(.zoom(sourceID: "it", in: space))
+                    }
+                }
+                .frame(width: 200, height: 300).accessibilityIdentifier("stack")
+            }
+        }
+        try await showing(VStack { Pages() }) { shown in
+            guard let button = shown.backend.liveWidgets.first(where: { $0.value.kind == .button })?.key else { return }
+            // How much of the stack is red, over its height.
+            @MainActor func share() -> Int { (0..<30).filter { shown.color("stack", 0.5, (Double($0) + 0.5) / 30) == [255, 0, 0] }.count }
+            shown.backend.emitNativeClick(for: button)
+            var seen: [Int] = []
+            for _ in 0..<100 { await shown.rest(1); seen.append(share()) }
+            let whole = seen.last ?? 0
+            #expect(whole >= 22, "\(seen)")
+            #expect(seen.contains { $0 > 2 && $0 < whole / 2 } && seen.contains { $0 > whole / 2 && $0 < whole - 1 }, "\(seen)")
+        }
+    }
+
     @Test("Matrix: a long LazyHStack builds more of its views as it is scrolled, and has room for all")
     func matrixLazyRow() async throws {
         final class Log { var built: Set<Int> = [] }

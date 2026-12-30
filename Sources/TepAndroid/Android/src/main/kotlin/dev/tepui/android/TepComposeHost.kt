@@ -817,6 +817,7 @@ internal fun TepRenderNode(
     node.matchedGeometryID?.takeIf { it.isNotEmpty() }?.let { id ->
         baseModifier = Modifier.tepMatchedGeometry(id, handle, batchAnimation, store).then(baseModifier)
     }
+    node.bars.zoomID?.let { baseModifier = Modifier.tepMatchedGeometry(it, handle, batchAnimation ?: "easeInOut", store).then(baseModifier) }
     if (node.tracksFocus && !node.isDisabled && node.kind in setOf("text", "label", "image", "vStack", "hStack", "zStack", "shape", "color", "group", "scrollView")) {
         baseModifier = baseModifier.tepFocus(handle, node.isFocused, handle in store.tapFocusTakers, bridge)
     }

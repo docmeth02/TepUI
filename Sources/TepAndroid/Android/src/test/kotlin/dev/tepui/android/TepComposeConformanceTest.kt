@@ -980,6 +980,42 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+    fun aZoomingPageGrowsOutOfItsSourceAndShrinksBackIntoIt() {
+        val (store, _) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "navigationStack" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "vStack" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Photo", "zoomID": "zoom:it" } }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun width(text: String) = composeRule.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.width
+        val source = width("Photo")
+        composeRule.mainClock.autoAdvance = false
+        fun turnTo(page: Long, mutations: String) {
+            store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ $mutations { "op": "setChildren", "handle": 1, "children": [$page] } ] }""")
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            repeat(3) { composeRule.mainClock.advanceTimeByFrame() }
+        }
+
+        turnTo(4, """{ "op": "create", "handle": 4, "widget": { "kind": "text", "text": "Page", "zoomID": "zoom:it",
+            "width": 300.0, "height": 400.0 } },""")
+        val first = width("Page")
+        composeRule.mainClock.advanceTimeBy(1000)
+        val whole = width("Page")
+        // The page is 300 wide, its source as wide as its text.
+        assertTrue("The page should start about as wide as its source ($first of $whole)", first < whole / 10)
+
+        turnTo(2, "")
+        val back = width("Photo")
+        composeRule.mainClock.advanceTimeBy(1000)
+        assertTrue("The source should start about as wide as the page ($back of $source)", back > source * 10)
+        assertEquals(source, width("Photo"), 0.5f)
+        composeRule.mainClock.autoAdvance = true
+    }
+
+    @Test
     @Config(sdk = [34], qualifiers = "w1280dp-h800dp-mdpi")
     fun stateFlowAndInputConformanceLiveInteraction() {
         val store = TepStore()

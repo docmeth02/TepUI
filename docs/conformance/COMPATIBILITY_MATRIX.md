@@ -69,11 +69,12 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.fontWidth` | other widths than `.standard` | Windows | Needs a font with widths, such as Bahnschrift |
 | `.highPriorityGesture` |  | Windows | A control inside still gets the press first |
 | `.keyboardShortcut` | on a scene without a name | all | On scenes with a name and on controls it works |
-| `.matchedTransitionSource` |  | all | Goes with `.navigationTransition(.zoom)` |
+| `.matchedTransitionSource(id:in:)` |  | Windows | Goes with `.navigationTransition(.zoom)` |
 | `.menuActionDismissBehavior` | `.disabled` | Linux, Windows | GTK and WinUI close their menus after a choice; the app would have to draw the menu itself |
 | `.multilineTextAlignment(strategy:)` | `.writingDirectionBased` | all | Lines are aligned by the layout's direction |
 | `.navigationSplitViewStyle` | `.prominentDetail` | all | The sidebar is beside the detail, not above it |
-| `.navigationTransition` | `.zoom` | all | Pages come in with the usual transition |
+| `.navigationTransition` | `.crossFade` | Linux, Android | Pages change at once |
+| `.navigationTransition` | `.zoom`, `.crossFade` | Windows | Pages come in with the usual transition |
 | `.presentationBackgroundInteraction` |  | Linux, Windows | What is behind a sheet can't be used while it shows |
 | `.presentationContentInteraction` | `.resizes` | all | Sheets scroll their content first |
 | `.presentationSizing` |  | Android | A sheet is as wide as the screen, or as Material allows |

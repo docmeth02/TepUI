@@ -600,18 +600,23 @@ public struct ToolbarVerticalCompressionBehavior: Hashable, Sendable {
 
 // MARK: Navigation transitions
 
-/// How a page comes. Hosts use the platform's own way.
+nonisolated func _zoomKey(_ id: some Hashable, _ namespace: Namespace.ID) -> String {
+    "zoom:\(namespace.rawID.uuidString):\(String(describing: id))"
+}
+
+/// How a page comes. `.zoom` lets it grow out of the view with the `.matchedTransitionSource`; the others are the platform's own way.
 public protocol NavigationTransition: Sendable {}
 
 public struct AutomaticNavigationTransition: NavigationTransition { nonisolated public init() {} }
 public struct CrossFadeNavigationTransition: NavigationTransition { nonisolated public init() {} }
 
 public struct ZoomNavigationTransition: NavigationTransition {
-    nonisolated init() {}
+    let key: String
 }
 
 public struct AnyNavigationTransition: NavigationTransition {
-    nonisolated public init(_ transition: some NavigationTransition) {}
+    let transition: any NavigationTransition
+    nonisolated public init(_ transition: some NavigationTransition) { self.transition = transition }
 }
 
 extension NavigationTransition where Self == AutomaticNavigationTransition {
@@ -623,5 +628,7 @@ extension NavigationTransition where Self == CrossFadeNavigationTransition {
 }
 
 extension NavigationTransition where Self == ZoomNavigationTransition {
-    nonisolated public static func zoom(sourceID: some Hashable, in namespace: Namespace.ID) -> Self { Self() }
+    nonisolated public static func zoom(sourceID: some Hashable, in namespace: Namespace.ID) -> Self {
+        Self(key: _zoomKey(sourceID, namespace))
+    }
 }

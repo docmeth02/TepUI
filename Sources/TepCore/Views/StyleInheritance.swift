@@ -331,6 +331,8 @@ extension ModifierContext {
         move(\.transitionName)
         move(\.transitionTiming)
         move(\.matchedGeometryID)
+        move(\.zoomSourceID)
+        move(\.zoomPageID)
         move(\.sidebarWidth)
         move(\.helpText)
         move(\.pointerStyle)

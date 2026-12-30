@@ -536,6 +536,9 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var windowSceneID: String?
         /// Shared geometry transition group identifier from `.matchedGeometryEffect(id:in:)`.
         public var matchedGeometryID: String?
+        /// What a page with `.navigationTransition(.zoom)` grows out of: the source has the first, the page the second.
+        public var zoomSourceID: String?
+        public var zoomPageID: String?
 
         public init() {}
     }
