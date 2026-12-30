@@ -2071,13 +2071,14 @@ def screens_of_the_second_half():
     density = int(re.findall(r"\d+", shell("wm density"))[-1]) / 160
     one, three = (bounds(find(text)) for text in ("one line", "three lines"))
     check("a text has room for its smallest number of lines", 2.6 < (three[3] - three[1]) / (one[3] - one[1]) < 3.4, (one, three))
-    def status_bar_shows():
-        return bool(re.search(r"type=statusBars [^\n]*visible=true", shell("dumpsys window displays")))
-    check("the status bar shows", status_bar_shows())
-    tap("Bar")
-    wait_until("a view hides it", lambda: not status_bar_shows())
-    tap("Bar")
-    wait_until("and shows it again", status_bar_shows)
+    if SDK >= 30:  # Before that the system doesn't tell it in a way that can be read.
+        def status_bar_shows():
+            return bool(re.search(r"type=statusBars [^\n]*visible=true", shell("dumpsys window displays")))
+        check("the status bar shows", status_bar_shows())
+        tap("Bar")
+        wait_until("a view hides it", lambda: not status_bar_shows())
+        tap("Bar")
+        wait_until("and shows it again", status_bar_shows)
     tap("Sheet")
     expect("a sheet opens at the height that the app chose", "low")
     low = bounds(find("low"))
