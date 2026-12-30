@@ -809,11 +809,13 @@ private struct ServicesScreen: View {
     @State private var note = "draft"
     @State private var keys = ""
     @State private var aloneKeys = ""
+    @State private var around = ""
     @FocusState private var hasKeys: Bool
 
     var body: some View {
         VStack {
             Text(verbatim: "keys\(keys)")
+            Text(verbatim: "around\(around)")
             FocusReader()
             Text(verbatim: "note \(note)")
             TextField("Note", text: $note).textFieldStyle(.plain)
@@ -825,6 +827,7 @@ private struct ServicesScreen: View {
             ShareLink("Send it", item: "words to share")
             Button("Explained") {}.help("what it is for")
         }
+        .onKeyPress(keys: [.downArrow, "k"]) { around += $0.key == "k" ? " k" : " down"; return .ignored }
     }
 }
 

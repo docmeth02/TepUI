@@ -777,6 +777,8 @@ def screens_of_the_first_half():
     expect("onKeyPress gets a key", "keys down")
     shell("input keyevent DPAD_DOWN")
     expect("a key that was handled doesn't move the focus", "keys down down")
+    shell("input keyevent K")
+    expect("the view around gets only the keys that weren't handled inside", "around k")
     shell("input keyevent TAB")
     shell("input keyevent DPAD_DOWN")
     expect("Tab goes to a view that is only focusable", "focusable alone down")

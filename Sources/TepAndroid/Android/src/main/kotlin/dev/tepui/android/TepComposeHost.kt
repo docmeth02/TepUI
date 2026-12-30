@@ -335,7 +335,7 @@ private class TepListKeys {
     }
 }
 
-private fun KeyEvent.movesRows() = !isCtrlPressed && (key == Key.DirectionDown || key == Key.DirectionUp)
+internal fun KeyEvent.movesRows() = !isCtrlPressed && (key == Key.DirectionDown || key == Key.DirectionUp)
 
 private val LocalTepListKeys = compositionLocalOf<TepListKeys?> { null }
 
@@ -4583,6 +4583,8 @@ private fun TepGroupNode(
         if (node.gestureKind == "proposal") {
             LaunchedEffect(handle, offered.value) { offered.value?.let { (width, height) -> bridge.onSizeChanged(handle, width, height) } }
         }
+        // A text field inside copies and pastes its own text first.
+        val keyView = if (node.gestureKind == "keyPress" && node.subtitle != "editCommand" && !node.isDisabled) rememberTepKeyView(handle) else null
         val gestureMod = when {
             // ViewThatFits: what the parent offers, not what the view takes. Not a BoxWithConstraints,
             // as menus and grids ask for intrinsic sizes, which that has none of.
@@ -4639,32 +4641,7 @@ private fun TepGroupNode(
                 if (node.subtitle == "exitCommand" && LocalOnBackPressedDispatcherOwner.current != null) {
                     BackHandler(enabled = node.isOn) { bridge.onKeyPress(handle, "escape", 0, 1, null) }
                 }
-                val window = LocalView.current
-                val onKey = { keyEvent: KeyEvent ->
-                    var handled = false
-                    val native = keyEvent.nativeKeyEvent
-                    val phase = when {
-                        keyEvent.type == KeyEventType.KeyUp -> 4
-                        keyEvent.type != KeyEventType.KeyDown -> 0
-                        native.repeatCount > 0 -> 2
-                        else -> 1
-                    }
-                    // What it types without Ctrl and the like.
-                    val typed = native.getUnicodeChar(native.metaState and (android.view.KeyEvent.META_SHIFT_MASK or android.view.KeyEvent.META_CAPS_LOCK_ON))
-                        .takeIf { it > 0x20 }?.let { String(Character.toChars(it)) }
-                    val wireKey = mapComposeKeyToWireName(keyEvent.key) ?: typed
-                    // A list with the focus hears its keys before the views around it.
-                    if (phase != 0 && wireKey != null && !(store.focusedRow != null && keyEvent.movesRows())) {
-                        store.keyWasHandled = false
-                        bridge.onKeyPress(handle, wireKey, tepModifierKeys(native), if (window.onCheckIsTextEditor()) phase or 8 else phase, typed)
-                        handled = store.keyWasHandled
-                    }
-                    handled
-                }
-                modifier
-                    .then(if (node.tracksFocus) Modifier else Modifier.focusable())
-                    // A text field inside copies and pastes its own text first.
-                    .then(if (node.subtitle == "editCommand") Modifier.onKeyEvent(onKey) else Modifier.onPreviewKeyEvent(onKey))
+                modifier.tepKeyPresses(handle, node, keyView, LocalView.current, store, bridge)
             }
             else -> modifier
         }
@@ -4685,7 +4662,7 @@ private fun TepGroupNode(
                 TepRoom(node.children, resolveFrameAlignment(node.frameHorizontalAlignment, node.frameVerticalAlignment))
             else -> outerRoom?.let { TepRoom(node.children, it.alignment) }
         }
-        CompositionLocalProvider(LocalTepOuterTap provides outerTap, LocalTepRoom provides room) {
+        CompositionLocalProvider(LocalTepOuterTap provides outerTap, LocalTepRoom provides room, LocalTepKeyView provides (keyView ?: LocalTepKeyView.current)) {
             if (node.children.size <= 1) {
                 Box(
                     modifier = gestureMod,

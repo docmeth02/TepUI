@@ -5074,6 +5074,39 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun aKeyGoesToTheInnermostViewFirst() {
+        fun keys(handle: Int) = """{ "op": "create", "handle": $handle, "widget": { "kind": "group", "gestureKind": "keyPress", "isOn": true } }"""
+        val (store, bridge) = show(
+            keys(2), keys(3), keys(4),
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack" } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "button", "title": "Inside" } }""",
+            """{ "op": "create", "handle": 6, "widget": { "kind": "button", "title": "Beside" } }""",
+            """{ "op": "create", "handle": 7, "widget": { "kind": "textField", "text": "", "accessibilityIdentifier": "field" } }""",
+            """{ "op": "setChildren", "handle": 4, "children": [5] }""",
+            """{ "op": "setChildren", "handle": 3, "children": [4] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [3, 6, 7] }""",
+            """{ "op": "setChildren", "handle": 2, "children": [1] }""",
+            """{ "op": "setRoot", "handle": 2 }""",
+        )
+        fun heard(press: () -> Unit): List<Long> {
+            bridge.keyPresses.clear()
+            press()
+            return bridge.keyPresses.map { it.first }.also { assertEquals("down and up", 0, it.size % 2) }.let { it.take(it.size / 2) }
+        }
+        fun pressIn(title: String, key: Key) = composeRule.onNodeWithText(title).run { requestFocus(); performKeyInput { pressKey(key) } }
+        assertEquals(listOf(4L, 3L, 2L), heard { pressIn("Inside", Key.A) })
+        assertEquals(listOf(2L), heard { pressIn("Beside", Key.A) })
+        assertEquals("a button hears Enter last", listOf(4L, 3L, 2L), heard { pressIn("Inside", Key.Enter) })
+        assertEquals(listOf(5L), bridge.clicks)
+        composeRule.onNodeWithTag("field").performClick()
+        assertEquals(listOf(2L), heard { composeRule.onNodeWithTag("field").performKeyInput { pressKey(Key.A) } })
+        // The one in the middle goes away.
+        store.applyMutationBatchJson("""{ "mutations": [ { "op": "setChildren", "handle": 1, "children": [4, 6, 7] } ] }""")
+        composeRule.waitForIdle()
+        assertEquals(listOf(4L, 2L), heard { pressIn("Inside", Key.A) })
+    }
+
+    @Test
     @Config(sdk = [34], qualifiers = "w411dp-h800dp-mdpi-keysexposed-qwerty")
     fun aListHearsItsKeysBeforeTheViewsAroundIt() {
         val (_, bridge) = show(
