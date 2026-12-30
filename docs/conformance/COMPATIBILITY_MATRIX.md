@@ -70,9 +70,7 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.fontWidth` | other widths than `.standard` | Windows | Needs a font with widths, such as Bahnschrift |
 | `.highPriorityGesture` |  | Windows | A control inside still gets the press first |
 | `.horizontalRadioGroupLayout` |  | Windows | WinUI's radio buttons can have columns |
-| `.interactiveDismissDisabled` |  | Windows | Escape still closes the sheet |
 | `.keyboardShortcut` | on a scene without a name | all | On scenes with a name and on controls it works |
-| `.listRowSeparatorTint` |  | Windows | The lines keep the system's color |
 | `.matchedTransitionSource` |  | all | Goes with `.navigationTransition(.zoom)` |
 | `.menuActionDismissBehavior` | `.disabled` | Linux, Windows | GTK and WinUI close their menus after a choice; the app would have to draw the menu itself |
 | `.multilineTextAlignment(strategy:)` | `.writingDirectionBased` | all | Lines are aligned by the layout's direction |
@@ -124,6 +122,7 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.importsItemProviders` |  | all | It is for the Mac's Services and Continuity Camera |
 | `.indexViewStyle` |  | Linux | Pages have tabs on Linux, not dots |
 | `.layerEffect` |  | all | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform |
+| `.listRowSeparatorTint` |  | Windows | Lists on Windows have no lines between their rows |
 | `.listSectionSeparator` | `.visible` | all | Lists there have no lines around sections |
 | `.onContinueUserActivity` |  | all | It is for Handoff, Spotlight and Siri. Links reach `.onOpenURL` |
 | `.paletteSelectionEffect` | other than `.automatic` | all | Palettes are shown as segments, which mark a choice their own way |

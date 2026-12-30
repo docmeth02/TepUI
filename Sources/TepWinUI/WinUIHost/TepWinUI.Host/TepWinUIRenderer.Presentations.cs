@@ -146,6 +146,11 @@ public sealed partial class TepWinUIRenderer
         }
     }
 
+    /// <summary>Whether something in a sheet or popover has .interactiveDismissDisabled(), so that only the app closes it.</summary>
+    private bool StaysOpen(ulong handle) =>
+        _store.Nodes.TryGetValue(handle, out var node) &&
+        node.SafeChildren.Skip(1).Any(child => FirstInPresentation(child, n => n.InteractiveDismissDisabled ? "held" : null, 0) is not null);
+
     private void PresentPopover(TepWinUIWidgetNode node, PresentationState state, FrameworkElement host)
     {
         // Runs after every batch while it is open: a view taken out and put back would lose the
@@ -167,6 +172,7 @@ public sealed partial class TepWinUIRenderer
             return;
         }
         var flyout = new Flyout { Content = state.Body };
+        flyout.Closing += (_, args) => args.Cancel = !state.ClosingFromSwift && StaysOpen(handle);
         flyout.Closed += (_, _) =>
         {
             state.Flyout = null;
@@ -209,6 +215,10 @@ public sealed partial class TepWinUIRenderer
             dialog.BorderThickness = new Thickness(0);
             // Only the app closes a cover. Its Cancel button and .onExitCommand get Escape before the dialog does.
             dialog.Closing += (_, args) => args.Cancel = !state.ClosingFromSwift;
+        }
+        else if (node.Kind == "sheet")
+        {
+            dialog.Closing += (_, args) => args.Cancel = !state.ClosingFromSwift && !state.ClosedByButton && StaysOpen(handle);
         }
         FillDialog(node, state, dialog);
         // An open sheet, and the layer of a nested dialog, follow the window's size.

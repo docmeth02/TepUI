@@ -44,10 +44,9 @@
 .horizontalRadioGroupLayout | todo | | WinUI's radio buttons can have columns
 .importsItemProviders | none | | It is for the Mac's Services and Continuity Camera
 .indexViewStyle | none | | Pages have tabs on Linux, not dots
-.interactiveDismissDisabled | todo | | Escape still closes the sheet
 .keyboardShortcut | todo | on a scene without a name | On scenes with a name and on controls it works
 .layerEffect | none | | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform
-.listRowSeparatorTint | todo | | The lines keep the system's color
+.listRowSeparatorTint | none | | Lists on Windows have no lines between their rows
 .listSectionSeparator | none | `.visible` | Lists there have no lines around sections
 .matchedTransitionSource | todo | | Goes with `.navigationTransition(.zoom)`
 .menuActionDismissBehavior | todo | `.disabled` | GTK and WinUI close their menus after a choice; the app would have to draw the menu itself
