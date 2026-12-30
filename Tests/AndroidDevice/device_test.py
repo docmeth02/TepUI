@@ -1970,6 +1970,7 @@ def screens_of_the_second_half():
     check("a view beside a tab view stays clear of the system's bar", floating[3] < size and page[0] == floating[0] == 0, (page, floating, size))
     check("whose own bar is 64 points high above that", abs(floating[3] - page[3] - 64 * density) <= 3, (page, floating, density))
 
+    shell("settings put global animator_duration_scale 1")
     show("zoom", "Open it slowly")
     photo = bounds(find("photo"))
     width = int(re.findall(r"\d+", shell("wm size"))[-2])
@@ -1991,6 +1992,7 @@ def screens_of_the_second_half():
     time.sleep(1)
     after = bounds(find("photo"))
     check("the source is back in its place", all(abs(a - b) <= 2 for a, b in zip(photo, after)), (photo, after))
+    shell("settings put global animator_duration_scale 0")
 
     show("barColors", "Open the page")
     small, large = bounds(find("Small")), bounds(find("Large"))
