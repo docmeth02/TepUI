@@ -242,6 +242,7 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.ui.text.Placeholder
@@ -945,7 +946,7 @@ internal fun TepRenderNode(
                     fontWeight = resolvedWeight,
                     fontStyle = if (node.isItalic) FontStyle.Italic else null,
                     fontFamily = tepFontFamily(node.isMonospaced, node.isSerif, node.fontWidth, node.fontFace),
-                    style = composedStyle,
+                    style = if (node.bars.alignsByWriting) composedStyle.copy(textDirection = TextDirection.Content) else composedStyle,
                     textAlign = when (node.textAlignment) {
                         "center" -> TextAlign.Center
                         "trailing" -> TextAlign.End
@@ -3201,7 +3202,7 @@ internal fun TepRenderNode(
             val cancelActions = actionChildren.filter { store.nodes[it]?.buttonRole == "cancel" }
             val primaryActions = actionChildren.filter { store.nodes[it]?.let { child -> child.kind == "button" && child.buttonRole != "cancel" } == true }
             // Fields and toggles go below the message, not between the buttons.
-            val controls = actionChildren.filter { store.nodes[it]?.kind != "button" }
+            val controls = actionChildren.filter { store.nodes[it]?.kind != "button" && store.nodes[it]?.kind != "image" }
             Box(modifier = baseModifier, propagateMinConstraints = true) {
                 if (baseChild != null) {
                     TepRenderNode(baseChild, store, bridge)
@@ -3212,7 +3213,7 @@ internal fun TepRenderNode(
                         // From Android 15 on the system leaves it to the app to make room for the keyboard.
                         modifier = Modifier.imePadding().tepImmediateEsc(handle, bridge),
                         title = { Text(node.alertTitle.orEmpty()) },
-                        icon = node.materialIcon?.let { symbol -> { Icon(resolveMaterialIcon(symbol), contentDescription = null) } },
+                        icon = tepDialogIcon(node, store, bridge),
                         text = if (node.alertMessage != null || controls.isNotEmpty()) {
                             {
                                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -3247,7 +3248,7 @@ internal fun TepRenderNode(
             val baseChild = node.children.getOrNull(0)
             val actionChildren = filterAlertActionChildren(node, store)
             val cancelActions = actionChildren.filter { store.nodes[it]?.buttonRole == "cancel" }
-            val choiceActions = actionChildren.filter { store.nodes[it]?.buttonRole != "cancel" }
+            val choiceActions = actionChildren.filter { store.nodes[it]?.buttonRole != "cancel" && store.nodes[it]?.kind != "image" }
             val isWideWindow = LocalTepWindowWidthDp.current >= 600.dp
             Box(modifier = baseModifier, propagateMinConstraints = true) {
                 if (baseChild != null) {
@@ -3263,6 +3264,7 @@ internal fun TepRenderNode(
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
+                            tepDialogIcon(node, store, bridge)?.invoke()
                             node.alertTitle?.takeIf { it.isNotEmpty() }?.let { title ->
                                 Text(
                                     text = title,
@@ -6575,6 +6577,13 @@ private fun TepSwipeActionsNode(
             if (rest != 0) Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { openSide = 0 } })
         }
     }
+}
+
+/** The symbol of a dialog, or the picture among its children. */
+private fun tepDialogIcon(node: TepWidgetNode, store: TepStore, bridge: TepEventBridge): (@Composable () -> Unit)? {
+    val picture = node.children.drop(1).firstOrNull { store.nodes[it]?.kind == "image" }
+    if (picture != null) return { TepRenderNode(picture, store, bridge) }
+    return node.materialIcon?.let { symbol -> { Icon(resolveMaterialIcon(symbol), contentDescription = null) } }
 }
 
 internal fun filterAlertActionChildren(node: TepWidgetNode, store: TepStore): List<Long> {

@@ -1012,6 +1012,45 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun aParagraphCanStartWhereItsOwnWritingDoes() {
+        val arabic = "\u0627\u0628\u062C\u062F \u0647\u0648\u0632"
+        fun text(more: String) = """"handle": 1, "widget": { "kind": "text", "text": "$arabic long\n\u0628", "width": 300.0 $more }"""
+        val (store, _) = show("""{ "op": "create", ${text("")} }""", """{ "op": "setRoot", "handle": 1 }""")
+        fun startsAtTheRight(): Boolean {
+            composeRule.waitForIdle()
+            val results = mutableListOf<TextLayoutResult>()
+            composeRule.onNodeWithText("long", substring = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(results)
+            return results[0].getLineLeft(1) > 0f
+        }
+        assertFalse(startsAtTheRight())
+        store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ { "op": "update", ${text(""", "alignsByWriting": true""")} } ] }""")
+        assertTrue(startsAtTheRight())
+    }
+
+    @Test
+    fun aDialogShowsItsPictureAboveTheTitle() {
+        val dot = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+        fun dialog(kind: String, isPresented: Boolean) =
+            """{ "op": "update", "handle": 1, "widget": { "kind": "$kind", "alertTitle": "Delete?", "isPresented": $isPresented } }"""
+        val (store, _) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "alert", "alertTitle": "Delete?" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Page" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "button", "title": "Yes" } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "image", "imageData": "$dot", "width": 48.0, "height": 48.0, "accessibilityLabel": "Bin" } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3, 4] }""", """{ "op": "setRoot", "handle": 1 }""",
+        )
+        for (kind in listOf("alert", "confirmationDialog")) {
+            store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ ${dialog(kind, true)} ] }""")
+            composeRule.waitForIdle()
+            val picture = composeRule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Bin")).fetchSemanticsNodes().maxBy { it.boundsInRoot.height }.boundsInRoot
+            val title = composeRule.onNodeWithText("Delete?").fetchSemanticsNode().boundsInRoot
+            assertTrue("$kind: $picture $title", picture.height > 40 && picture.bottom <= title.top)
+            store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ ${dialog(kind, false)} ] }""")
+            composeRule.waitForIdle()
+        }
+    }
+
+    @Test
     fun aPageCanHideItsBottomBar() {
         fun toolbar(more: String) = """"handle": 2, "widget": { "kind": "toolbar" $more }"""
         fun content(more: String) = """"handle": 4, "widget": { "kind": "text", "text": "Page" $more }"""

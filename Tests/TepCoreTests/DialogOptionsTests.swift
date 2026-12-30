@@ -34,6 +34,24 @@ struct DialogOptionsTests {
         withExtendedLifetime(second) { #expect(other.findFirst(kind: .alert)?.descriptor.properties.systemImage == "trash") }
     }
 
+    #if !os(Linux) && !os(Windows)
+    @Test("A picture is a dialog's icon where symbols are, and stands beside what else it has")
+    func picture() throws {
+        for isAlert in [true, false] {
+            let page = Text("x"), icon = TepCore.Image(uiImage: UIImage(data: FocusAndCommandsTests.png)!)
+            let (backend, reconciler) = isAlert
+                ? mounted(page.alert("A", isPresented: .constant(true)) { Button("B") {} }.dialogIcon(icon))
+                : mounted(page.confirmationDialog("A", isPresented: .constant(true)) { Button("B") {} }.dialogIcon(icon))
+            try withExtendedLifetime(reconciler) {
+                let dialog = try #require(backend.findFirst(kind: isAlert ? .alert : .confirmationDialog))
+                let picture = try #require(backend.findFirst(kind: .image))
+                #expect(dialog.children.contains(picture.handle) && dialog.descriptor.properties.systemImage == nil)
+                #expect(backend.findFirst(kind: .toggle) == nil)
+            }
+        }
+    }
+    #endif
+
     private struct Tall: CustomPresentationDetent {
         static func height(in context: Context) -> CGFloat? { context.maxDetentValue / 4 }
     }

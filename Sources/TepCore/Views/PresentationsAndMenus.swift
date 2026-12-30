@@ -370,12 +370,12 @@ public struct AlertPresentationView<Content: View, Actions: View, Message: View>
                 )
                 children.append(messageNode)
             }
-            if options.suppression != nil {
+            if options.hasExtras {
                 let toggleID = node.identity.appending(.slot(3))
                 var toggleEnv = alertEnv
                 toggleEnv.autoDismissOnButtonAction = nil
                 children.append(reconciler.reconcile(
-                    view: options.suppressionToggle,
+                    view: options.extras,
                     existing: node.childrenByIdentity[toggleID],
                     identity: toggleID,
                     environment: toggleEnv,
@@ -474,12 +474,12 @@ public struct ConfirmationDialogPresentationView<Content: View, Actions: View, M
                 )
                 children.append(messageNode)
             }
-            if options.suppression != nil {
+            if options.hasExtras {
                 let toggleID = node.identity.appending(.slot(3))
                 var toggleEnv = dialogEnv
                 toggleEnv.autoDismissOnButtonAction = nil
                 children.append(reconciler.reconcile(
-                    view: options.suppressionToggle,
+                    view: options.extras,
                     existing: node.childrenByIdentity[toggleID],
                     identity: toggleID,
                     environment: toggleEnv,

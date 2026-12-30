@@ -408,6 +408,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let zoomID: String?
     public let keepsSideGestures: Bool?
     public let isFocusSection: Bool?
+    public let alignsByWriting: Bool?
     public let hidesFocusEffect: Bool?
 
     /// Android has fewer kinds of vibration than SwiftUI has names.
@@ -741,6 +742,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.zoomID = p.zoomPageID ?? p.zoomSourceID
         self.keepsSideGestures = p.keepsSideGestures
         self.isFocusSection = p.isFocusSection
+        self.alignsByWriting = p.alignsByWriting
         self.hidesFocusEffect = p.hidesFocusEffect
     }
 

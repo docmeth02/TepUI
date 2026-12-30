@@ -43,6 +43,7 @@ struct _InheritedStyles {
     var textCase: Text.Case??
     var labelsHidden: Bool?
     var textAlignment: TextAlignment?
+    var alignsByWriting: Bool?
     var labelStyle: _LabelStyleBox?
     var allowsHitTesting: Bool?
     var autocorrectionDisabled: Bool?
@@ -119,6 +120,7 @@ struct _InheritedStyles {
             if let lineSpacing, descriptor.properties.lineSpacing == nil { descriptor.properties.lineSpacing = lineSpacing }
             if let tracking, descriptor.properties.tracking == nil { descriptor.properties.tracking = tracking }
             if let textAlignment, descriptor.properties.textAlignment == nil { descriptor.properties.textAlignment = textAlignment }
+            if let alignsByWriting { descriptor.properties.alignsByWriting = alignsByWriting }
         default:
             break
         }

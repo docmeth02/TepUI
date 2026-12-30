@@ -24,7 +24,19 @@ struct _DialogOptions {
         return icon == nil && severity == .critical ? "exclamationmark.triangle.fill" : nil
     }
 
-    @MainActor @ViewBuilder var suppressionToggle: some View {
+    /// For hosts whose dialogs show pictures: GNOME's have no icon, and those of Windows only symbols yet.
+    var picture: Image? {
+        #if os(Linux) || os(Windows)
+        return nil
+        #else
+        return symbolName == nil ? icon : nil
+        #endif
+    }
+
+    var hasExtras: Bool { suppression != nil || picture != nil }
+
+    @MainActor @ViewBuilder var extras: some View {
+        picture?.resizable().scaledToFit().frame(width: 48, height: 48).accessibilityHidden(true)
         if let suppression {
             Toggle(suppression.title.content, isOn: suppression.isSuppressed).toggleStyle(.checkbox)
         }
@@ -41,7 +53,7 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Outside of the dialog that it is for. Android and Windows show symbols; GNOME's dialogs have no icon.
+    /// Outside of the dialog that it is for. Android shows symbols and pictures, Windows symbols; GNOME's dialogs have no icon.
     public nonisolated func dialogIcon(_ icon: Image?) -> some View {
         #if os(Windows)
         if let icon {

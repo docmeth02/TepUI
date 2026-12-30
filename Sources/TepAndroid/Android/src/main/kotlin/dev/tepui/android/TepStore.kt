@@ -1131,6 +1131,8 @@ data class TepBars(
     val hidesFocusEffect: Boolean = false,
     /** The page of this view shows no items with the placement `bottomBar`. */
     val hidesBottomBar: Boolean = false,
+    /** Of a text: each paragraph starts at the side where its own writing does. */
+    val alignsByWriting: Boolean = false,
 ) {
     constructor(obj: JSONObject, foreground: TepColor?) : this(
         obj.optStringOrNull("pageDots"), obj.strings("tabSections"), obj.strings("tabParts"), obj.optBoolean("prefersTabSidebar"),
@@ -1139,6 +1141,7 @@ data class TepBars(
         obj.optBoolean("hasRadiosInRow"), obj.optBoolean("hidesTabBar"), obj.optBoolean("keepsMenuOpen"), obj.optBoolean("showsCalendar"),
         obj.optStringOrNull("zoomID"), obj.optBoolean("keepsSideGestures"), obj.optBoolean("isFocusSection"),
         obj.optBoolean("hidesFocusEffect"), obj.optBoolean("hidesBottomBar"),
+        obj.optBoolean("alignsByWriting"),
     )
 
     private companion object {

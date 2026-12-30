@@ -24,7 +24,7 @@
 .contentMargins(for:edges:alignment:) | todo | an `alignment` | The margins work
 .datePickerStyle | todo | `.wheel`, `.field` and `.stepperField` | They look like `.compact`
 .defersSystemGestures | none | | Desktops have no gestures that begin at the edges of the screen
-.dialogIcon | todo | a picture that isn't a symbol | Symbols work
+.dialogIcon @ Windows | todo | a picture that isn't a symbol | Symbols work
 .directTouchSystemGesturesDisabled | none | | Apps can't turn off a screen reader's gestures there
 .dismissalConfirmationDialog(_:shouldPresent:actions:message:) | none | | Android closes windows without asking the app
 .distortionEffect | none | | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform
@@ -45,7 +45,7 @@
 .listRowSeparatorTint | none | | Lists on Windows have no lines between their rows
 .listSectionSeparator | none | `.visible` | Lists there have no lines around sections
 .menuActionDismissBehavior | todo | `.disabled` | GTK and WinUI close their menus after a choice; the app would have to draw the menu itself
-.multilineTextAlignment(strategy:) | todo | `.writingDirectionBased` | Lines are aligned by the layout's direction
+.multilineTextAlignment(strategy:) @ Windows | todo | `.writingDirectionBased` | Lines are aligned by the layout's direction
 .navigationSplitViewStyle | todo | `.prominentDetail` | The sidebar is beside the detail, not above it
 .onContinueUserActivity | none | | It is for Handoff, Spotlight and Siri. Links reach `.onOpenURL`
 .paletteSelectionEffect | none | other than `.automatic` | Palettes are shown as segments, which mark a choice their own way

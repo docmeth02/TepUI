@@ -383,6 +383,10 @@ export TEPUI_KEYSTORE_PASSWORD=...   # and TEPUI_KEY_PASSWORD, if the key has it
 tepui package --target android --format aab --keystore upload.jks --key-alias upload
 ```
 
+On a desktop, "New Window" opens another window of the app's first `WindowGroup`. The manifest says that the app can do
+that, in `android.window.PROPERTY_SUPPORTS_MULTI_INSTANCE_SYSTEM_UI`; leave it out if the app starts with a `Window`, which is
+the only one of its kind.
+
 To try the app with windows, a mouse and a keyboard, use an emulator with one of the `android-desktop` system images of the
 Android SDK. [`Tests/AndroidDevice/emulator.sh`](../Tests/AndroidDevice/emulator.sh) starts one for a single command:
 

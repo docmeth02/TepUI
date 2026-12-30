@@ -305,10 +305,13 @@ extension View {
         transformEnvironment(\.inheritedStyles.hasCapsuleFields) { $0 = shape.isCapsule }
     }
 
-    /// The hosts align lines by the layout's direction.
+    /// With `.writingDirectionBased` each paragraph starts where its own writing does, such as at the right for Arabic.
+    /// Linux always does that; Android otherwise goes by the layout's direction.
     public nonisolated func multilineTextAlignment(strategy: Text.AlignmentStrategy) -> some View {
+        #if os(Windows)
         if strategy == .writingDirectionBased { _hasNoEffectYet() }
-        return self
+        #endif
+        return transformEnvironment(\.inheritedStyles.alignsByWriting) { $0 = strategy == .writingDirectionBased ? true : nil }
     }
 }
 

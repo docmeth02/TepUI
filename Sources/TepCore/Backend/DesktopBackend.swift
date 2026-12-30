@@ -544,6 +544,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var keepsSideGestures: Bool?
         /// The focus goes to the views in this one before those outside.
         public var isFocusSection: Bool?
+        /// Of a text: each paragraph starts at the side where its own writing does.
+        public var alignsByWriting: Bool?
 
         public init() {}
     }

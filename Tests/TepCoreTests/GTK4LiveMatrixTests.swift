@@ -230,6 +230,30 @@ extension GTK4LiveBackendTests {
         }
     }
 
+    @Test("Matrix: a paragraph starts at the side where its own writing does")
+    func matrixWritingDirection() async throws {
+        @MainActor func lines(_ id: String, _ long: String, _ short: String) -> some View {
+            Text(verbatim: long + "\n" + short).font(.system(size: 20)).foregroundStyle(.black).multilineTextAlignment(strategy: .writingDirectionBased)
+                .background(Color.white).accessibilityIdentifier(id)
+        }
+        try await showing(VStack(spacing: 10) {
+            lines("arabic", "\u{627}\u{628}\u{62C}\u{62F} \u{647}\u{648}\u{632} \u{62D}\u{637}\u{64A} \u{643}\u{644}\u{645}\u{646}", "\u{628}\u{628}")
+            lines("latin", "A longer line of text", "mm")
+        }) { shown in
+            await shown.rest(10)
+            // The ink of the second line in the left and in the right third.
+            @MainActor func ink(_ id: String) -> [Bool] {
+                [0.0, 0.67].map { side in
+                    (0..<40).contains { x in (0..<16).contains { y in
+                        shown.color(id, side + Double(x) / 122, 0.52 + Double(y) / 34).first.map { $0 < 128 } == true
+                    } }
+                }
+            }
+            #expect(ink("arabic") == [false, true], "\(ink("arabic"))")
+            #expect(ink("latin") == [true, false], "\(ink("latin"))")
+        }
+    }
+
     @Test("Matrix: a long LazyHStack builds more of its views as it is scrolled, and has room for all")
     func matrixLazyRow() async throws {
         final class Log { var built: Set<Int> = [] }
