@@ -2174,7 +2174,7 @@ public sealed partial class TepWinUIRenderer
 
                 case TextBox textBox:
                     if (node.Kind == "textField") SetGrows(textBox, node.IsMultiline);
-                    ApplyTextFieldStyle(textBox, node.TextFieldStyle, isField: node.Kind == "textField");
+                    ApplyTextFieldStyle(textBox, node.TextFieldStyle, node.BackgroundHex, isField: node.Kind == "textField", hidesBackground: node.Kind == "textEditor" && node.HidesScrollBackground);
                     var newText = TextToShow(textBox, WithNewlines(textBox.Text), node.Text);
                     if (newText is not null)
                     {

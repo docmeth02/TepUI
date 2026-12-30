@@ -3285,6 +3285,18 @@ public static class Scenarios
     /// <summary>TepPagesDemoView: the native dots under pages, and a text editor without its box.</summary>
     private static async Task CheckPagesAsync(HarnessContext ctx)
     {
+        TextBox? Editor(string text) => ctx.Find<TextBox>(b => b.Text == text);
+        // What the template paints behind the text, 0 for nothing.
+        byte Painted(string text) =>
+            ctx.Find<Border>(b => b.Name == "BorderElement" && ReferenceEquals(VisualTreeHelper.GetParent(VisualTreeHelper.GetParent(b)), Editor(text)))?.Background is SolidColorBrush brush ? brush.Color.A : (byte)0;
+        ctx.Expect(Painted("A framed note") > 0, "styles.text-editor: an editor should have a background");
+        ctx.Expect(Editor("A bare note") is { BorderThickness: { Left: 0, Bottom: 0 } } && Painted("A bare note") == 77, "styles.text-editor: .scrollContentBackground(.hidden) should leave no box, and only the app's background");
+        ctx.Expect(Painted("A plain note") == 0, "styles.text-editor: a plain editor should have no background");
+        foreach (var state in new[] { "PointerOver", "Focused", "Normal" })
+        {
+            VisualStateManager.GoToState(Editor("A bare note"), state, false);
+            ctx.Expect(Painted("A bare note") == 77, $"styles.text-editor: the app's background should stay in the state {state} (was {Painted("A bare note")})");
+        }
         await ctx.CaptureAsync("start");
         PipsPager? Dots(string page)
         {
@@ -3312,8 +3324,8 @@ public static class Scenarios
         await ctx.InvokeButtonAsync("Other bare page");
         await ctx.ExpectSoonAsync("Bare one", "styles.page-dots: a page without dots should change too");
 
-        TextBox? Editor(string text) => ctx.Find<TextBox>(b => b.Text == text);
         ctx.Expect(Editor("A plain note") is { AcceptsReturn: true, BorderThickness: { Left: 0, Bottom: 0 } }, "styles.text-editor: a plain editor should have no border");
+        ctx.Expect(Editor("A bare note") is { BorderThickness: { Left: > 0 } }, "styles.text-editor: .visible should bring the box back");
         ctx.Expect(Editor("A framed note") is { AcceptsReturn: true, BorderThickness: { Left: > 0 } }, "styles.text-editor: any other editor keeps its box");
         await ctx.CaptureAsync("end");
     }

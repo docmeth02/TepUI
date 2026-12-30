@@ -189,7 +189,7 @@ extension View {
     public func dismissalConfirmationDialog<A: View, M: View>(
         _ title: Text, shouldPresent: Bool, @ViewBuilder actions: () -> A, @ViewBuilder message: () -> M
     ) -> some View {
-        #if !os(Linux)
+        #if os(Android)
         _hasNoEffectYet()
         #endif
         return _DismissalQuestion(content: self, title: title, shouldPresent: shouldPresent, actions: actions(), message: message())

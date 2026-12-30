@@ -34,7 +34,7 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `@FocusedValue` | all | until a view has had the focus, the value of the last one built is there; Apple's is nil |
 | `@FocusedBinding` | all | until a view has had the focus, the value of the last one built is there; Apple's is nil |
 | `Grid` | Windows | .gridCellUnsizedAxes: a text still widens its column |
-| `List` | Windows | .listRowSeparatorTint and .scrollContentBackground have no effect: rows have no line between them |
+| `List` | Windows | .listRowSeparatorTint has no effect: rows have no line between them |
 | `.toolbar` | Windows | .toolbarBackground colors only the title row of a NavigationStack, not its toolbar or a split view |
 | `.sheet` | Windows | .presentationBackground and .presentationCornerRadius have no effect on popovers |
 | `.presentationDetents` | Windows | .medium, .large and .fraction have no effect: a sheet can't be pulled to another height |
@@ -51,10 +51,10 @@ So that code compiles. An app that uses one says so once in the console of a deb
 
 - **Everywhere**: `.accessibilityActivationPoint`*, `.accessibilityChartDescriptor`, `.accessibilityDirectTouch`*, `.accessibilityDragPoint`*, `.accessibilityDropPoint`*, `.accessibilityInputLabels(_:)`, `.accessibilityRespondsToUserInteraction`*, `.accessibilityRotor`, `.accessibilityRotor(_:entries:entryID:entryLabel:)`, `.accessibilityRotor(_:entries:entryLabel:)`, `.allowsWindowActivationEvents`*, `.backgroundTask`, `.blendMode`*, `.bounds`*, `.colorEffect(_:isEnabled:)`*, `.contentMargins(for:edges:alignment:)`*, `.datePickerStyle`*, `.defersSystemGestures`, `.directTouchSystemGesturesDisabled`*, `.distortionEffect`*, `.documentBrowserContextMenu`, `.dragPreviewsFormation`, `.dropDestination(for:action:)`, `.dropPreviewsFormation`, `.exportsItemProviders`, `.fileDialogBrowserOptions`*, `.fileDialogURLEnabled`, `.focusSection`, `.horizontalRadioGroupLayout`, `.importsItemProviders`, `.keyboardShortcut`*, `.layerEffect`*, `.listSectionSeparator`*, `.matchedTransitionSource`, `.menuActionDismissBehavior`, `.multilineTextAlignment(strategy:)`*, `.navigationSplitViewStyle`*, `.navigationTransition`*, `.onContinueUserActivity`, `.paletteSelectionEffect`*, `.presentationContentInteraction`*, `.presentationPlacement`*, `.presentedWindowStyle`, `.presentedWindowToolbarStyle`, `.sectionActions(content:)`, `.sourceRect`*, `.symbolColorRenderingMode`, `.symbolRenderingMode`, `.symbolVariableValueMode`, `.textVariant`*, `.toolbarBackground(_:for:)`*, `.toolbarColorScheme`, `.toolbarForegroundStyle`, `.toolbarVisibility`*, `.typeSelectEquivalent(_:)`*, `.windowIdealPlacement`, `.windowIdealSize`*, `.windowLevel`*, `.windowResizability(_:)`, `.windowResizeAnchor`, `.windowStyle`, `.windowToolbarFullScreenVisibility`*, `.windowToolbarLabelStyle`, `DocumentGroupLaunchScene`, `HelpLink`
 - **Linux and Windows**: `.badgeProminence`, `.presentationBackgroundInteraction`, `.presentationDetents(_:selection:)`
-- **Windows and Android**: `.dismissalConfirmationDialog(_:shouldPresent:actions:message:)`, `.scrollClipDisabled`*
+- **Windows and Android**: `.scrollClipDisabled`*
 - **Linux**: `.accessibilityFocused`*, `.indexViewStyle`, `.scrollGestureAxisLock`*
-- **Windows**: `.dialogIcon`*, `.fontWidth`*, `.highPriorityGesture`*, `.listRowSeparatorTint`, `.scrollContentBackground`, `.windowFullScreenBehavior`
-- **Android**: `.fileDialogDefaultDirectory`, `.focusEffectDisabled`, `.presentationSizing`, `.toolbarMinimizationBehavior`*
+- **Windows**: `.dialogIcon`*, `.fontWidth`*, `.highPriorityGesture`*, `.listRowSeparatorTint`, `.windowFullScreenBehavior`
+- **Android**: `.dismissalConfirmationDialog(_:shouldPresent:actions:message:)`, `.fileDialogDefaultDirectory`, `.focusEffectDisabled`, `.presentationSizing`, `.toolbarMinimizationBehavior`*
 
 ## Do existing apps compile?
 

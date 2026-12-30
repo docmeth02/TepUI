@@ -76,12 +76,13 @@ public sealed partial class TepWinUIRenderer
     /// .textFieldStyle(.plain): no box, no border, no focus underline (lightweight styling
     /// resources, set before the template applies). .roundedBorder / automatic: the Fluent box.
     /// </summary>
-    private static void ApplyTextFieldStyle(Control box, string? style, bool isField = false)
+    private static void ApplyTextFieldStyle(Control box, string? style, string? background, bool isField = false, bool hidesBackground = false)
     {
-        var plain = style == "plain";
+        var plain = style == "plain" || hidesBackground; // .scrollContentBackground(.hidden)
         foreach (var key in PlainTextBoxKeys)
         {
-            if (plain) box.Resources[key] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            // The app's own background stays under the pointer, and with the keyboard in it.
+            if (plain) box.Resources[key] = (key.Contains("Background") ? BrushFrom(background) : null) ?? new SolidColorBrush(Microsoft.UI.Colors.Transparent);
             else box.Resources.Remove(key);
         }
         if (plain)

@@ -327,7 +327,7 @@ winui works longlists: longlists.steady
 android works test: listComposesAndShowsFarRows
 android works device: a link opens a list
 winui works rowlooks: lists.row-looks: every other row should have a tint, and the last its own color
-gap winui .listRowSeparatorTint and .scrollContentBackground have no effect: rows have no line between them
+gap winui .listRowSeparatorTint has no effect: rows have no line between them
 [ForEach]
 shared works ForEach preserves widget handles and @State
 gtk works test: GTK4: rows that are added, removed and moved
