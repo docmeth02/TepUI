@@ -212,6 +212,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let fixedSizeHorizontal: Bool?
     public let fixedSizeVertical: Bool?
     public let rotationDegrees: Double?
+    public let rotationX: Double?
+    public let rotationY: Double?
     public let scaleX: Double?
     public let scaleY: Double?
     public let anchorX: Double?
@@ -641,6 +643,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.fixedSizeHorizontal = p.fixedSizeHorizontal
         self.fixedSizeVertical = p.fixedSizeVertical
         self.rotationDegrees = p.rotationDegrees
+        self.rotationX = p.rotationX
+        self.rotationY = p.rotationY
         self.scaleX = p.scaleX
         self.scaleY = p.scaleY
         self.anchorX = p.transformAnchor.map { Double($0.x) }

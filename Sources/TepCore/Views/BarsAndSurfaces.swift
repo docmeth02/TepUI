@@ -222,9 +222,6 @@ public extension View {
         anchorZ: CGFloat = 0,
         perspective: CGFloat = 1
     ) -> ModifierView<Self> {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
         let length = (axis.x * axis.x + axis.y * axis.y + axis.z * axis.z).squareRoot()
         let degrees = length == 0 ? 0 : angle.degrees / Double(length)
         let x = degrees * Double(axis.x), y = degrees * Double(axis.y), z = degrees * Double(axis.z)

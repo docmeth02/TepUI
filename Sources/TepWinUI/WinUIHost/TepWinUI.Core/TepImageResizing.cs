@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Text.Json;
 
 namespace TepWinUI.Core;
@@ -46,38 +47,56 @@ public sealed record TepImageResizing(
         var columns = Along(image.Width, ownDensity, X, Width, Leading, Trailing, width, density, isSharp);
         var rows = Along(image.Height, ownDensity, Y, Height, Top, Bottom, height, density, isSharp);
         var drawn = new byte[width * height * 4];
-        // Rows that show the same of the image are drawn across once.
-        var across = new Dictionary<int, float[]>();
-        float[] Across(int row)
+        // In a window's size this takes a while, so all processors do a part.
+        var bands = width * height < 65536 ? 1 : Math.Min(Environment.ProcessorCount, 16);
+        if (bands == 1) DrawRows(0, height);
+        else Parallel.For(0, bands, band => DrawRows(height * band / bands, height * (band + 1) / bands));
+        return new(drawn, width, height);
+
+        void DrawRows(int from, int to)
         {
-            if (across.TryGetValue(row, out var known)) return known;
-            var line = new float[width * 4];
-            var start = row * image.Width * 4;
-            for (var x = 0; x < width; x++)
+            // Rows that show the same of the image are drawn across once.
+            var across = new Dictionary<int, float[]>();
+            float[] Across(int row)
             {
-                var (first, weights) = columns[x];
+                if (across.TryGetValue(row, out var known)) return known;
+                var line = new float[width * 4];
+                var start = row * image.Width * 4;
+                for (var x = 0; x < width; x++)
+                {
+                    var (first, weights) = columns[x];
+                    for (var i = 0; i < weights.Length; i++)
+                    {
+                        var at = start + (first + i) * 4;
+                        for (var c = 0; c < 4; c++) line[x * 4 + c] += image.Bgra[at + c] * weights[i];
+                    }
+                }
+                if (across.Count > 64) across.Clear();
+                return across[row] = line;
+            }
+            var sum = new float[width * 4];
+            for (var y = from; y < to; y++)
+            {
+                var (first, weights) = rows[y];
+                var target = drawn.AsSpan(y * width * 4, width * 4);
+                if (y > from && rows[y - 1].First == first && rows[y - 1].Weights.AsSpan().SequenceEqual(weights))
+                {
+                    drawn.AsSpan((y - 1) * width * 4, width * 4).CopyTo(target);
+                    continue;
+                }
+                Array.Clear(sum);
                 for (var i = 0; i < weights.Length; i++)
                 {
-                    var at = start + (first + i) * 4;
-                    for (var c = 0; c < 4; c++) line[x * 4 + c] += image.Bgra[at + c] * weights[i];
+                    var line = Across(first + i);
+                    var weight = new Vector<float>(weights[i]);
+                    var x = 0;
+                    for (; x <= sum.Length - Vector<float>.Count; x += Vector<float>.Count)
+                        (new Vector<float>(sum, x) + new Vector<float>(line, x) * weight).CopyTo(sum, x);
+                    for (; x < sum.Length; x++) sum[x] += line[x] * weights[i];
                 }
+                for (var x = 0; x < sum.Length; x++) target[x] = (byte)Math.Min(sum[x] + 0.5f, 255);
             }
-            if (across.Count > 256) across.Clear();
-            return across[row] = line;
         }
-        var sum = new float[width * 4];
-        for (var y = 0; y < height; y++)
-        {
-            Array.Clear(sum);
-            var (first, weights) = rows[y];
-            for (var i = 0; i < weights.Length; i++)
-            {
-                var line = Across(first + i);
-                for (var x = 0; x < sum.Length; x++) sum[x] += line[x] * weights[i];
-            }
-            for (var x = 0; x < sum.Length; x++) drawn[y * width * 4 + x] = (byte)Math.Clamp(MathF.Round(sum[x]), 0, 255);
-        }
-        return new(drawn, width, height);
     }
 
     /// <summary>For each pixel along a side, which of the image's it shows and how much of each. None is empty.</summary>

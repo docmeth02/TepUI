@@ -938,6 +938,7 @@ shared works Offsets and opacities add up
 winui shown drawing: Transformed
 android shown test: drawingAndEffectsConformanceLiveRendering
 winui works moved: styles.background.moves: .offset should move
+winui works turns: drawing.turns: turned by 60 degrees, a view should look half as wide
 [.blur / .blendMode / .mask]
 android works device: views are mixed as their blend mode says
 shared works What a view or modifier says reaches the host
