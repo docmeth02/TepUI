@@ -7842,6 +7842,24 @@ struct GTK4LiveBackendTests {
         #expect((image.encodingCache.cachedPNG == nil) == (alpha == .last))
     }
 
+    @Test("A text that wraps is as wide as GTK's own", arguments: ["Hello, how are you today?", "W", "", "One 🫖 two", "Größenänderung\nmit zwei Zeilen", "مرحبا بالعالم"])
+    func widthsOfText(text: String) throws {
+        guard GTK4AdwaitaBackend().isLiveDisplayActive else { return }
+        func widths(_ label: UnsafeMutablePointer<GtkWidget>?) throws -> (minimum: Int32, natural: Int32) {
+            let label = try #require(label)
+            tepui_ref_sink_widget(label)
+            defer { tepui_unref_widget(label) }
+            tepui_label_set_line_limit(label, 0)
+            var minimum: Int32 = 0, natural: Int32 = 0
+            gtk_widget_measure(label, GTK_ORIENTATION_HORIZONTAL, -1, &minimum, &natural, nil, nil)
+            return (minimum, natural)
+        }
+        let own = try widths(tepui_text_new(text)), theirs = try widths(gtk_label_new(text))
+        #expect(own.natural == theirs.natural)
+        // A hyphen may be counted beside a character that has none.
+        #expect(own.minimum >= theirs.minimum && own.minimum - theirs.minimum <= 8, "\(own) \(theirs)")
+    }
+
     @Test("Views that look the same share a style, and one that changes has its own")
     func sharedStyles() throws {
         let backend = GTK4AdwaitaBackend()

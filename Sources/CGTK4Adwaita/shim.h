@@ -11258,10 +11258,60 @@ static inline GtkWidget *tepui_stack_box_new(GtkOrientation orientation, int spa
 
 static inline GQuark tepui_text_quark(void) { return g_quark_from_static_string("tepui-text"); }
 
+/// Whether each letter is as wide alone as within a word. In Arabic, for example, letters are joined, and another form is used at a break.
+static inline gboolean tepui_text_has_separate_letters(const char *text) {
+    for (; *text; text = g_utf8_next_char(text)) {
+        switch (g_unichar_get_script(g_utf8_get_char(text))) {
+        case G_UNICODE_SCRIPT_COMMON: case G_UNICODE_SCRIPT_INHERITED: case G_UNICODE_SCRIPT_LATIN: case G_UNICODE_SCRIPT_GREEK:
+        case G_UNICODE_SCRIPT_CYRILLIC: case G_UNICODE_SCRIPT_HEBREW: case G_UNICODE_SCRIPT_HAN: case G_UNICODE_SCRIPT_HIRAGANA:
+        case G_UNICODE_SCRIPT_KATAKANA: case G_UNICODE_SCRIPT_HANGUL: continue;
+        default: return FALSE;
+        }
+    }
+    return TRUE;
+}
+
+/// The widths of a text that wraps: on one line, and that of its widest character. For the second one, GtkLabel makes a layout
+/// with a line for each character, which takes hundreds of times as long. False for a text that this isn't enough for.
+static inline gboolean tepui_text_measure_width(GtkLabel *label, int *minimum, int *natural) {
+    if (!gtk_label_get_wrap(label) || gtk_label_get_wrap_mode(label) != PANGO_WRAP_WORD_CHAR || gtk_label_get_ellipsize(label) != PANGO_ELLIPSIZE_NONE
+        || gtk_label_get_width_chars(label) >= 0 || gtk_label_get_max_width_chars(label) >= 0
+        || !tepui_text_has_separate_letters(gtk_label_get_text(label))) return FALSE;
+    PangoLayout *layout = pango_layout_copy(gtk_label_get_layout(label));
+    pango_layout_set_width(layout, -1);
+    pango_layout_set_height(layout, -1);
+    pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_NONE);
+    int width = 0, widest = 0, count = 0, hyphen = 0;
+    pango_layout_get_size(layout, &width, NULL);
+    PangoLayoutIter *iter = pango_layout_get_iter(layout);
+    do {
+        PangoRectangle character;
+        pango_layout_iter_get_cluster_extents(iter, NULL, &character);
+        widest = MAX(widest, character.width);
+    } while (pango_layout_iter_next_cluster(iter));
+    pango_layout_iter_free(iter);
+    const PangoLogAttr *breaks = pango_layout_get_log_attrs_readonly(layout, &count);
+    for (int i = 0; i < count && !hyphen; i++) {
+        if (!breaks[i].break_inserts_hyphen) continue;
+        PangoLayout *mark = pango_layout_new(pango_layout_get_context(layout));
+        pango_layout_set_font_description(mark, pango_layout_get_font_description(layout));
+        pango_layout_set_text(mark, "\u2010", -1);
+        pango_layout_get_size(mark, &hyphen, NULL);
+        g_object_unref(mark);
+    }
+    g_object_unref(layout);
+    *natural = PANGO_PIXELS_CEIL(width);
+    *minimum = MIN(PANGO_PIXELS_CEIL(widest + hyphen), *natural);
+    return TRUE;
+}
+
 static inline void tepui_text_measure(GtkWidget *w, GtkOrientation orientation, int for_size, int *minimum, int *natural, int *minimum_baseline, int *natural_baseline) {
     typedef void (*Measure)(GtkWidget *, GtkOrientation, int, int *, int *, int *, int *);
     Measure plain = (Measure)g_type_get_qdata(GTK_TYPE_LABEL, tepui_text_quark());
-    if (orientation == GTK_ORIENTATION_HORIZONTAL && g_object_get_qdata(G_OBJECT(w), tepui_text_quark())) for_size = -1;
+    if (orientation == GTK_ORIENTATION_HORIZONTAL && g_object_get_qdata(G_OBJECT(w), tepui_text_quark())) {
+        if (tepui_text_measure_width(GTK_LABEL(w), minimum, natural)) return;
+        for_size = -1;
+    }
     plain(w, orientation, for_size, minimum, natural, minimum_baseline, natural_baseline);
 }
 
