@@ -53,23 +53,18 @@ So that code compiles. An app that uses one says so once in the console of a deb
 
 | | Only | Where | What is missing |
 | --- | --- | --- | --- |
-| `.accessibilityRespondsToUserInteraction` | `false` | all | Views that do nothing could be left out of moving from control to control |
-| `.backgroundTask` |  | all | Android could start it with WorkManager; Linux and Windows have no such service for apps |
 | `.badgeProminence` |  | Windows | Badges could be drawn weaker or stronger |
 | `.blendMode` | on a style | all | On a view it works |
 | `.bounds` | a space named by the app | all | Hosts don't send the size of such a space yet |
-| `.contentMargins(for:edges:alignment:)` | an `alignment` | all | The margins work |
 | `.datePickerStyle` | `.wheel`, `.field` and `.stepperField` | all | They look like `.compact` |
 | `.dialogIcon` | a picture that isn't a symbol | Windows | Symbols work |
 | `.dropDestination(for:action:)` | on a `Tab` | all | On views it works |
 | `.fontWidth` | other widths than `.standard` | Windows | Needs a font with widths, such as Bahnschrift |
 | `.highPriorityGesture` |  | Windows | A control inside still gets the press first |
-| `.menuActionDismissBehavior` | `.disabled` | Linux, Windows | GTK and WinUI close their menus after a choice; the app would have to draw the menu itself |
+| `.menuActionDismissBehavior` | `.disabled` | Windows | A flyout can be kept from closing |
 | `.multilineTextAlignment(strategy:)` | `.writingDirectionBased` | Windows | Lines are aligned by the layout's direction |
 | `.navigationSplitViewStyle` | `.prominentDetail` | all | The sidebar is beside the detail, not above it |
 | `.presentationBackgroundInteraction` |  | Linux, Windows | What is behind a sheet can't be used while it shows |
-| `.presentationContentInteraction` | `.resizes` | all | Sheets scroll their content first |
-| `.presentationSizing` |  | Android | A sheet is as wide as the screen, or as Material allows |
 | `.scrollClipDisabled` |  | Windows | A scroll view always cuts off its content |
 | `.scrollClipDisabled` | along the way it scrolls | Android | Shadows at the sides show as they are |
 | `.textVariant` |  | all | A shorter form for a narrow place isn't chosen |
@@ -90,11 +85,14 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.accessibilityDropPoint` |  | all | Screen readers there have no drag and drop; `.accessibilityAction` does the same job |
 | `.accessibilityFocused` |  | Linux | GTK can't move the screen reader's focus |
 | `.accessibilityInputLabels(_:)` |  | all | Voice control there goes by a view's one label |
+| `.accessibilityRespondsToUserInteraction` | `false` | all | What a view does decides whether switches and keys stop at it |
 | `.accessibilityRotor` |  | all | TalkBack, Narrator and Orca have nothing like it |
 | `.accessibilityRotor(_:entries:entryID:entryLabel:)` |  | all | TalkBack, Narrator and Orca have nothing like it |
 | `.accessibilityRotor(_:entries:entryLabel:)` |  | all | TalkBack, Narrator and Orca have nothing like it |
 | `.allowsWindowActivationEvents` | `false` | all | The click that activates a window always reaches the view there |
+| `.backgroundTask` |  | all | It runs what Apple's BGTaskScheduler or a URLSession in the background started. Those exist only there |
 | `.colorEffect(_:isEnabled:)` |  | all | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform |
+| `.contentMargins(for:edges:alignment:)` | an `alignment` | all | A view gets the room for its margins, so there is nothing to align |
 | `.defersSystemGestures` |  | Linux, Windows | Desktops have no gestures that begin at the edges of the screen |
 | `.directTouchSystemGesturesDisabled` |  | all | Apps can't turn off a screen reader's gestures there |
 | `.dismissalConfirmationDialog(_:shouldPresent:actions:message:)` |  | Android | Android closes windows without asking the app |
@@ -112,8 +110,10 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.layerEffect` |  | all | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform |
 | `.listRowSeparatorTint` |  | Windows | Lists on Windows have no lines between their rows |
 | `.listSectionSeparator` | `.visible` | all | Lists there have no lines around sections |
+| `.menuActionDismissBehavior` | `.disabled` | Linux | GNOME's menus close after a choice |
 | `.onContinueUserActivity` |  | all | It is for Handoff, Spotlight and Siri. Links reach `.onOpenURL` |
 | `.paletteSelectionEffect` | other than `.automatic` | all | Palettes are shown as segments, which mark a choice their own way |
+| `.presentationContentInteraction` | `.scrolls` | Android | Material's sheets grow before their content scrolls |
 | `.presentationDetents(_:selection:)` |  | Linux, Windows | Dialogs there have one height, not steps |
 | `.presentationPlacement` | other than `.center` | all | The system places sheets there |
 | `.presentedWindowStyle` | `.hiddenTitleBar` and `.plain` | Android | The system draws the bar of a window |

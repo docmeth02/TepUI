@@ -409,6 +409,9 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let keepsSideGestures: Bool?
     public let isFocusSection: Bool?
     public let alignsByWriting: Bool?
+    /// Of a sheet in a wide window; 0 is the size of the content.
+    public let sheetWidth: Double?
+    public let sheetHeight: Double?
     public let hidesFocusEffect: Bool?
 
     /// Android has fewer kinds of vibration than SwiftUI has names.
@@ -743,6 +746,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.keepsSideGestures = p.keepsSideGestures
         self.isFocusSection = p.isFocusSection
         self.alignsByWriting = p.alignsByWriting
+        self.sheetWidth = p.presentationSizing.map { $0.width ?? 0 }
+        self.sheetHeight = p.presentationSizing.map { $0.height ?? 0 }
         self.hidesFocusEffect = p.hidesFocusEffect
     }
 

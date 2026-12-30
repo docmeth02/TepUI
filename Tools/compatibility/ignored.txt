@@ -11,17 +11,17 @@
 .accessibilityDropPoint | none | | Screen readers there have no drag and drop; `.accessibilityAction` does the same job
 .accessibilityFocused | none | | GTK can't move the screen reader's focus
 .accessibilityInputLabels(_:) | none | | Voice control there goes by a view's one label
-.accessibilityRespondsToUserInteraction | todo | `false` | Views that do nothing could be left out of moving from control to control
+.accessibilityRespondsToUserInteraction | none | `false` | What a view does decides whether switches and keys stop at it
 .accessibilityRotor | none | | TalkBack, Narrator and Orca have nothing like it
 .accessibilityRotor(_:entries:entryID:entryLabel:) | none | | TalkBack, Narrator and Orca have nothing like it
 .accessibilityRotor(_:entries:entryLabel:) | none | | TalkBack, Narrator and Orca have nothing like it
 .allowsWindowActivationEvents | none | `false` | The click that activates a window always reaches the view there
-.backgroundTask | todo | | Android could start it with WorkManager; Linux and Windows have no such service for apps
+.contentMargins(for:edges:alignment:) | none | an `alignment` | A view gets the room for its margins, so there is nothing to align
+.backgroundTask | none | | It runs what Apple's BGTaskScheduler or a URLSession in the background started. Those exist only there
 .badgeProminence @ Windows | todo | | Badges could be drawn weaker or stronger
 .blendMode | todo | on a style | On a view it works
 .bounds | todo | a space named by the app | Hosts don't send the size of such a space yet
 .colorEffect(_:isEnabled:) | none | | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform
-.contentMargins(for:edges:alignment:) | todo | an `alignment` | The margins work
 .datePickerStyle | todo | `.wheel`, `.field` and `.stepperField` | They look like `.compact`
 .defersSystemGestures | none | | Desktops have no gestures that begin at the edges of the screen
 .dialogIcon @ Windows | todo | a picture that isn't a symbol | Symbols work
@@ -44,16 +44,16 @@
 .layerEffect | none | | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform
 .listRowSeparatorTint | none | | Lists on Windows have no lines between their rows
 .listSectionSeparator | none | `.visible` | Lists there have no lines around sections
-.menuActionDismissBehavior | todo | `.disabled` | GTK and WinUI close their menus after a choice; the app would have to draw the menu itself
+.menuActionDismissBehavior @ Linux | none | `.disabled` | GNOME's menus close after a choice
+.menuActionDismissBehavior @ Windows | todo | `.disabled` | A flyout can be kept from closing
 .multilineTextAlignment(strategy:) @ Windows | todo | `.writingDirectionBased` | Lines are aligned by the layout's direction
 .navigationSplitViewStyle | todo | `.prominentDetail` | The sidebar is beside the detail, not above it
 .onContinueUserActivity | none | | It is for Handoff, Spotlight and Siri. Links reach `.onOpenURL`
 .paletteSelectionEffect | none | other than `.automatic` | Palettes are shown as segments, which mark a choice their own way
 .presentationBackgroundInteraction | todo | | What is behind a sheet can't be used while it shows
-.presentationContentInteraction | todo | `.resizes` | Sheets scroll their content first
+.presentationContentInteraction | none | `.scrolls` | Material's sheets grow before their content scrolls
 .presentationDetents(_:selection:) | none | | Dialogs there have one height, not steps
 .presentationPlacement | none | other than `.center` | The system places sheets there
-.presentationSizing | todo | | A sheet is as wide as the screen, or as Material allows
 .presentedWindowStyle @ Android | none | `.hiddenTitleBar` and `.plain` | The system draws the bar of a window
 .presentedWindowToolbarStyle | none | | Title bars there have one look
 .scrollClipDisabled @ Windows | todo | | A scroll view always cuts off its content

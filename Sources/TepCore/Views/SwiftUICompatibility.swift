@@ -3038,14 +3038,11 @@ public extension View {
 
     /// Of sheets on Linux and Windows. On Android a sheet is as wide as the screen, or as Material allows.
     nonisolated func presentationSizing(_ sizing: some PresentationSizing) -> ModifierView<Self> {
-        #if !os(Linux) && !os(Windows)
-        _hasNoEffectYet()
-        #endif
-        #if os(Windows)
+        #if os(Linux)
+        let size: PresentationSize? = sizing.resolved
+        #else
         // A sheet there fits its content, within limits, unless it is told a size.
         let size = sizing is AutomaticPresentationSizing ? nil : sizing.resolved
-        #else
-        let size: PresentationSize? = sizing.resolved
         #endif
         return ModifierView(content: self) { $0.presentationSizing = size }
     }

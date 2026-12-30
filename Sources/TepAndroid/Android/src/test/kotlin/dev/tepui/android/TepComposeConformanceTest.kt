@@ -2691,6 +2691,56 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+    fun aSheetGrowsBeforeItsContentScrolls() {
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "sheet", "isPresented": true } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Base" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "scrollView", "detentFractions": [0.5, 1], "sheetDetent": 0.5 } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "text", "text": "Long", "height": 3000.0 } }""",
+            """{ "op": "setChildren", "handle": 3, "children": [4] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun sheet() = composeRule.onNodeWithTag("tepui.sheet").getUnclippedBoundsInRoot().top.value
+        fun scrolled() = sheet() - composeRule.onNodeWithText("Long").getUnclippedBoundsInRoot().top.value
+        val (low, start) = sheet() to scrolled()
+        fun drag() {
+            composeRule.onNodeWithTag("tepui.sheet").performTouchInput { swipe(Offset(180f, 300f), Offset(180f, 20f), durationMillis = 2000) }
+            composeRule.waitForIdle()
+        }
+        drag()
+        assertTrue("${sheet()} was $low", sheet() < low - 250)
+        assertEquals(start, scrolled(), 30f)
+        drag()
+        assertTrue("${scrolled()}", scrolled() > start + 200)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1000dp-h900dp-mdpi")
+    fun aSheetInAWideWindowHasTheSizeThatTheAppAsksFor() {
+        fun content(more: String) = """"handle": 3, "widget": { "kind": "text", "text": "Form" $more }"""
+        val (store, _) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "sheet", "isPresented": true } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Base" } }""",
+            """{ "op": "create", ${content("")} }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun size(): Pair<Float, Float> {
+            composeRule.waitForIdle()
+            // The content is 16 dp inside the sheet.
+            return composeRule.onNodeWithTag("tepui.sheet").getUnclippedBoundsInRoot().let { (it.right - it.left).value to (it.bottom - it.top).value }
+        }
+        assertEquals(360f, size().first, 34f)
+        store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ { "op": "update", ${content(""", "sheetWidth": 840, "sheetHeight": 760""")} } ] }""")
+        assertEquals(840f, size().first, 34f)
+        assertEquals(760f, size().second, 34f)
+        store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ { "op": "update", ${content(""", "sheetWidth": 0, "sheetHeight": 0""")} } ] }""")
+        assertTrue("${size()}", size().first < 200)
+    }
+
+    @Test
     fun submitLabelSetsTheKeyboardActionAndStillSubmits() {
         val (_, bridge) = show(
             """{ "op": "create", "handle": 1, "widget": { "kind": "textField", "text": "abc", "submitLabel": "search", "textContentType": "emailAddress" } }""",

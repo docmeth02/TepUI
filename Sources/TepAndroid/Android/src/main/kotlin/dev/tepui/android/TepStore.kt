@@ -1133,6 +1133,9 @@ data class TepBars(
     val hidesBottomBar: Boolean = false,
     /** Of a text: each paragraph starts at the side where its own writing does. */
     val alignsByWriting: Boolean = false,
+    /** Of a sheet in a wide window, in dp; 0 is the size of the content. */
+    val sheetWidth: Float? = null,
+    val sheetHeight: Float? = null,
 ) {
     constructor(obj: JSONObject, foreground: TepColor?) : this(
         obj.optStringOrNull("pageDots"), obj.strings("tabSections"), obj.strings("tabParts"), obj.optBoolean("prefersTabSidebar"),
@@ -1142,6 +1145,8 @@ data class TepBars(
         obj.optStringOrNull("zoomID"), obj.optBoolean("keepsSideGestures"), obj.optBoolean("isFocusSection"),
         obj.optBoolean("hidesFocusEffect"), obj.optBoolean("hidesBottomBar"),
         obj.optBoolean("alignsByWriting"),
+        if (obj.has("sheetWidth")) obj.optDouble("sheetWidth").toFloat() else null,
+        if (obj.has("sheetHeight")) obj.optDouble("sheetHeight").toFloat() else null,
     )
 
     private companion object {

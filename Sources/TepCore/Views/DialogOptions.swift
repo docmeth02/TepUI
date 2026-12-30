@@ -353,9 +353,11 @@ public struct PresentationPlacement: Hashable, Sendable {
 }
 
 extension View {
-    /// Android's sheets scroll their content first; elsewhere sheets aren't resized by dragging.
+    /// Android's sheets grow before their content scrolls, as `.resizes` says; elsewhere sheets aren't resized by dragging.
     public nonisolated func presentationContentInteraction(_ behavior: PresentationContentInteraction) -> some View {
-        if behavior == .resizes { _hasNoEffectYet() }
+        #if os(Android)
+        if behavior == .scrolls { _hasNoEffectYet() }
+        #endif
         return self
     }
 

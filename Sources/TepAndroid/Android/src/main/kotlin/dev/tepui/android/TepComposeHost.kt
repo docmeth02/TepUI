@@ -3079,15 +3079,21 @@ internal fun TepRenderNode(
                             ),
                         ) {
                             val escMod = if (isLocked) Modifier else Modifier.tepImmediateEsc(handle, bridge)
+                            val size = tepFind(sheetChild, store) { it.bars.sheetWidth != null }?.bars
+                            val sizing = if (size == null) {
+                                Modifier.widthIn(min = 360.dp, max = 560.dp).heightIn(max = 680.dp)
+                            } else {
+                                Modifier.then(size.sheetWidth?.takeIf { it > 0 }?.let { Modifier.width(it.dp) } ?: Modifier)
+                                    .then(size.sheetHeight?.takeIf { it > 0 }?.let { Modifier.height(it.dp) } ?: Modifier)
+                            }
                             Surface(
                                 shape = RoundedCornerShape((sheetRadius ?: 24f).dp),
                                 color = sheetColor ?: colorScheme.surface,
                                 tonalElevation = 6.dp,
                                 modifier = escMod
                                     .padding(24.dp)
-                                    .widthIn(min = 360.dp, max = 560.dp)
-                                    .heightIn(max = 680.dp)
-                                    .then(detents?.detentHeights?.maxOrNull()?.let { Modifier.height(it.dp) } ?: Modifier),
+                                    .then(detents?.detentHeights?.maxOrNull()?.let { Modifier.height(it.dp) } ?: Modifier)
+                                    .then(sizing),
                             ) {
                                 Box(modifier = Modifier.testTag("tepui.sheet").padding(16.dp)) {
                                     CompositionLocalProvider(LocalTepInModal provides true, LocalTepSheetClose provides null, LocalTepOpenSheets provides null) {
