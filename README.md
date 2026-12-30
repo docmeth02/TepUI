@@ -109,6 +109,16 @@ swift run GTK4Demo
 - **[Guide for coding agents](docs/AgentAdoptionGuide.md)**, and the [`tepui-adopt` skill](.agents/skills/tepui-adopt/SKILL.md)
 - **Inside TepUI**: [architecture](docs/RFC-0001-Architecture.md), [Android](Sources/TepAndroid/README.md) ([design](docs/RFC-0002-Android-Compose.md)), [Windows](Sources/TepWinUI/README.md), [Linux](Sources/TepGTK/README.md), and the [conformance cases](docs/conformance/README.md)
 
+## Show that your app uses TepUI
+
+[![Built with TepUI](Assets/built-with-tepui.svg)](https://github.com/vindhyadatascience/TepUI)
+
+If you like, put this badge in your app's README:
+
+```markdown
+[![Built with TepUI](https://raw.githubusercontent.com/vindhyadatascience/TepUI/main/Assets/built-with-tepui.svg)](https://github.com/vindhyadatascience/TepUI)
+```
+
 ## Contributing
 
 Reports of what breaks help most right now. [CONTRIBUTING.md](CONTRIBUTING.md) says how to send one, how to build and test each platform, and what a change should keep to. Please report security problems [privately](SECURITY.md).
