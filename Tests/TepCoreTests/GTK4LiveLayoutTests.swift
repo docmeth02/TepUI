@@ -1121,5 +1121,74 @@ extension GTK4LiveBackendTests {
             #expect(cut.isEmpty)
         }
     }
+
+    @Test("A text has room for its smallest number of lines, in its own font, and stands at the top of it")
+    @MainActor
+    func reservedLines() throws {
+        let session = GTK4HarnessSession(title: "LinesProbe", width: 400, height: 500)
+        defer { session.close() }
+        guard session.backend.isLiveDisplayActive else { return }
+        session.mountAndPresent(VStack {
+            Text(verbatim: "one").font(.title).lineLimit(1)
+            Text(verbatim: "three").font(.title).lineLimit(3, reservesSpace: true)
+            Text(verbatim: "two").font(.title).lineLimit(2...)
+            VStack { Text(verbatim: "in") }.font(.title).lineLimit(2...4)
+        })
+        session.pump(ticks: 10)
+        func height(_ text: String) throws -> Double {
+            let handle = try #require(session.backend.liveWidgets.first { $0.value.properties.text == text }?.key)
+            return try #require(session.backend.liveSize(of: handle)).height
+        }
+        let line = try height("one")
+        #expect(try abs(height("three") - 3 * line) <= 2 && abs(height("two") - 2 * line) <= 2 && abs(height("in") - 2 * line) <= 2, "\(line)")
+    }
+
+    @Test("A field with several lines grows with its text between its limits, and wraps")
+    @MainActor
+    func growingField() throws {
+        let session = GTK4HarnessSession(title: "GrowProbe", width: 300, height: 700)
+        defer { session.close() }
+        guard session.backend.isLiveDisplayActive else { return }
+        let long = String(repeating: "many words ", count: 12)
+        session.mountAndPresent(VStack {
+            TextField("0", text: .constant("one"))
+            TextField("1", text: .constant(""), axis: .vertical)
+            TextField("2", text: .constant("a\nb\nc"), axis: .vertical)
+            TextField("3", text: .constant("a\nb\nc\nd\ne"), axis: .vertical).lineLimit(2...4)
+            TextField("4", text: .constant("a"), axis: .vertical).lineLimit(2...4)
+            TextField("5", text: .constant(long), axis: .vertical)
+            TextField("6", text: .constant("a\nb"), axis: .vertical).font(.largeTitle)
+            ScrollView { TextField("7", text: .constant("a\nb\nc"), axis: .vertical).frame(maxWidth: 200) }
+        })
+        session.pump(ticks: 20)
+        let heights = try (0...7).map { index in
+            let handle = try #require(session.backend.liveWidgets.first { $0.value.properties.placeholder == "\(index)" }?.key)
+            return try #require(session.backend.liveSize(of: handle)).height
+        }
+        let one = heights[1], line = (heights[2] - one) / 2
+        #expect(abs(heights[0] - one) <= 3 && line > 12 && line < 30, "\(heights)")
+        #expect(abs(heights[3] - one - 3 * line) <= 2 && abs(heights[4] - one - line) <= 2, "\(heights)")
+        #expect(heights[5] > one + 2 * line && heights[6] > one + 2 * line && heights[7] == heights[2], "\(heights)")
+    }
+
+    @Test("What reaches beyond a scroll view shows with .scrollClipDisabled(), and only then")
+    @MainActor
+    func scrollClip() throws {
+        for shows in [false, true] {
+            let session = GTK4HarnessSession(title: "ClipProbe", width: 300, height: 200)
+            defer { session.close() }
+            guard session.backend.isLiveDisplayActive else { return }
+            session.mountAndPresent(ZStack {
+                Color.white
+                ScrollView(.horizontal) { Color.red.frame(width: 60, height: 40).offset(y: 40) }
+                    .scrollClipDisabled(shows)
+                    .frame(width: 60, height: 40)
+            }.accessibilityIdentifier("page"))
+            session.pump(ticks: 10)
+            let page = try #require(session.backend.currentRoot)
+            let color = try #require(session.backend.liveColor(of: page, x: 0.5, y: 0.7))
+            #expect((color & 0xFF00 < 0x8000) == shows, "\(shows): \(String(color, radix: 16))")
+        }
+    }
 }
 #endif

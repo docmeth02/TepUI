@@ -1163,7 +1163,10 @@ public final class Reconciler {
             descriptor.properties.offsetY = (descriptor.properties.offsetY ?? 0) + Double(place.y)
         }
         if let cursor = node.cursor { descriptor.properties.pointerStyle = cursor.rawValue }
-        if descriptor.properties.lineLimit == 0 { descriptor.properties.lineLimit = nil }
+        if let limit = descriptor.properties.lineLimit, limit == 0 || limit > LineLimit.most {
+            descriptor.properties.lineLimit = LineLimit.greatest(limit)
+            descriptor.properties.minLines = LineLimit.least(limit)
+        }
         if let direction = node.environment.ownLayoutDirection { descriptor.properties.layoutDirection = direction }
         if descriptor.kind != .sheet, let scheme = node.environment.ownColorScheme, node.widgetAround?.environment.ownColorScheme != scheme {
             descriptor.properties.preferredColorScheme = scheme.rawValue
@@ -1608,7 +1611,7 @@ public struct ModifierContext {
         public var isUnderlined: Bool?
         public var isStruckThrough: Bool?
         public var baselineOffset: Double?
-        /// 0 is without a limit, whatever a container says.
+        /// 0 is without a limit, whatever a container says. Can also hold a smallest number: see `LineLimit`.
         public var lineLimit: Int?
         public var truncationMode: Text.TruncationMode?
         public var minimumScaleFactor: Double?

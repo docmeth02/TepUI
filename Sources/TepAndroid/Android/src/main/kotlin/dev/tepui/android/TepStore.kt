@@ -426,6 +426,16 @@ class TepStore {
     /** `dark` or `light` for the sheets whose content asks for it, and for parts of the window with their own. */
     internal val sheetSchemes = mutableStateMapOf<Long, String>()
 
+    /** What `presentationDetents(_:selection:)` says a sheet's height is now: a part of the screen if at most 1, or dp. */
+    internal val sheetDetents = mutableStateMapOf<Long, Float>()
+    /** How many lines of room a text has at least. */
+    internal val minLines = mutableStateMapOf<Long, Int>()
+    /** The system's bars that a view hides: 1 the status bar, 2 the navigation bar. */
+    internal val hiddenBars = mutableStateMapOf<Long, Int>()
+    internal val sheetHandleHiders = mutableStateMapOf<Long, Unit>()
+    /** The sheets drawn in the window that cover what is behind them, which a screen reader then leaves out. */
+    internal val coveringSheets = mutableStateMapOf<Long, Unit>()
+
     /** The views whose `fontSizeSp` stays when the person sets up larger text. */
     internal val fixedFonts = mutableStateMapOf<Long, Unit>()
     /** `.focusable()` views. */
@@ -445,9 +455,13 @@ class TepStore {
         tepSlotHeights(payload.optDouble("placedHeight"), payload.optJSONArray("askedSizes")).let {
             if (it != null) slotHeights[handle] = it else slotHeights.remove(handle)
         }
+        payload.optDouble("sheetDetent").let { if (it.isNaN()) sheetDetents.remove(handle) else sheetDetents[handle] = it.toFloat() }
+        payload.optInt("hiddenSystemBars").let { if (it > 0) hiddenBars[handle] = it else hiddenBars.remove(handle) }
+        payload.optInt("minLines").let { if (it > 1) minLines[handle] = it else minLines.remove(handle) }
         val flags = listOf(
             "hidesWindowToolbar" to menuBarHiders, "removesSidebarToggle" to sidebarToggleRemovers, "coversWindow" to windowCovers,
             "fontSizeIsFixed" to fixedFonts, "takesFocusOnClick" to tapFocusTakers,
+            "hidesSheetHandle" to sheetHandleHiders,
         )
         for ((name, views) in flags) {
             if (payload.optBoolean(name)) views[handle] = Unit else views.remove(handle)
@@ -594,6 +608,10 @@ class TepStore {
                     layoutHeights.remove(handle)
                     slotHeights.remove(handle)
                     sheetSchemes.remove(handle)
+                    sheetDetents.remove(handle)
+                    minLines.remove(handle)
+                    hiddenBars.remove(handle)
+                    sheetHandleHiders.remove(handle)
                     keptStates.remove(handle)
                     createdWith.remove(handle)
                 }

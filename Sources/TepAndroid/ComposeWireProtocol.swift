@@ -214,6 +214,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let isBold: Bool?
     public let isItalic: Bool?
     public let lineLimit: Int?
+    public let minLines: Int?
     public let lineSpacing: Double?
     public let tracking: Double?
     public let foreground: WireRGBA?
@@ -345,6 +346,9 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let sheetCornerRadius: Double?
     /// Up to which height the page behind the sheet can be used: a part of the screen if at most 1, or dp.
     public let sheetOpenThrough: Double?
+    public let sheetDetent: Double?
+    public let hidesSheetHandle: Bool?
+    public let hiddenSystemBars: Int?
     public let hidesScrollBackground: Bool?
     public let rotationX: Double?
     /// A matrix of three by three, row by row.
@@ -524,6 +528,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.isBold = p.isBold
         self.isItalic = (p.isItalic == true || p.font?.isItalic == true) ? true : nil
         self.lineLimit = p.lineLimit
+        self.minLines = p.minLines
         self.lineSpacing = p.lineSpacing
         self.tracking = p.tracking
         self.foreground = p.foregroundColor.flatMap {
@@ -664,6 +669,9 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.sheetBackground = p.sheetBackground.map(WireRGBA.init)
         self.sheetCornerRadius = p.sheetCornerRadius
         self.sheetOpenThrough = p.sheetOpenThrough
+        self.sheetDetent = p.sheetDetent
+        self.hidesSheetHandle = p.hidesSheetHandle
+        self.hiddenSystemBars = p.hiddenSystemBars
         self.hidesScrollBackground = p.hidesScrollBackground
         self.rotationX = p.rotationX
         self.projection = p.projection?.parts

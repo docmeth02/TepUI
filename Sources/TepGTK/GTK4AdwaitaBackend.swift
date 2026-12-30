@@ -1049,6 +1049,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
     .tepui-bordered { border: 1px solid alpha(@window_fg_color, 0.15); border-radius: 6px; }
     .tepui-table-row.accent { background-color: alpha(@accent_bg_color, 0.14); }
     .tepui-text-editor { border-radius: 8px; }
+    .tepui-growing-field { background-color: alpha(currentColor, 0.1); border-radius: 9px; }
+    .tepui-growing-field.flat { background: none; }
+    .tepui-growing-field.tepui-capsule-field { border-radius: 17px; }
+    .tepui-growing-field:focus-within { outline: 2px solid alpha(@accent_color, 0.5); outline-offset: -2px; }
+    .tepui-growing-field textview, .tepui-growing-field textview text { background: none; }
     button.tepui-size-mini { padding: 0 6px; min-height: 20px; font-size: 85%; }
     button.tepui-size-small { padding: 2px 8px; min-height: 22px; }
     button.tepui-size-large { padding: 8px 20px; min-height: 28px; }
@@ -1399,7 +1404,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     #endif
 
     public func createWidget(_ descriptor: WidgetDescriptor) -> WidgetHandle {
-        let descriptor = descriptor.hidingLabel
+        let descriptor = descriptor.hidingLabel.asTextView
         let handle = WidgetHandle(rawValue: nextID)
         nextID += 1
         liveWidgets[handle] = descriptor
@@ -1417,7 +1422,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     public func updateWidget(_ handle: WidgetHandle, descriptor: WidgetDescriptor) {
-        let descriptor = descriptor.hidingLabel
+        let descriptor = descriptor.hidingLabel.asTextView
         let oldNavTitle = liveWidgets[handle]?.properties.navigationTitle
         let hidBackButton = liveWidgets[handle]?.properties.hidesBackButton
         let oldAlignment = liveWidgets[handle]?.properties.titleAlignment
@@ -2478,6 +2483,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     }
                 }, rawCtx)
                 clickSignalIDs[handle] = signalID
+            } else if kind == .textEditor {
+                tepui_growing_field_set_submit(ptr, { raw in
+                    guard let raw else { return }
+                    let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                    MainActor.assumeIsolated { box.backend?.handleNativeClick(box.handle) }
+                }, rawCtx)
             } else if kind == .group && liveWidgets[handle]?.properties.gestureKind == "refresh" {
                 syncKeyboardShortcut(for: handle, ptr: ptr, shortcut: nil)
             } else if liveWidgets[handle]?.properties.windowTabs != nil {
@@ -2493,6 +2504,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     }
                 }, rawCtx)
             }
+        } else if kind == .textEditor {
+            tepui_growing_field_set_submit(ptr, nil, nil)
         } else if kind == .group && liveWidgets[handle]?.properties.gestureKind == "refresh" {
             tepui_detach_shortcut_controller(ptr)
         } else if kind == .group || kind == .tableRow || kind == .contextMenu {
@@ -5180,7 +5193,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
             return (childMap[handle] ?? []).contains { expandsVertically($0, depth: depth + 1) }
         case .lazyHGrid:
             return true
-        case .list, .table, .textEditor, .navigationSplitView, .navigationStack, .tabView, .contentUnavailable, .form, .hSplitView, .vSplitView, .canvas:
+        case .textEditor:
+            return desc.properties.isMultiline != true
+        case .list, .table, .navigationSplitView, .navigationStack, .tabView, .contentUnavailable, .form, .hSplitView, .vSplitView, .canvas:
             return true
         case .color, .shape, .linearGradient, .radialGradient:
             return desc.properties.frame?.maxHeight == nil
@@ -6909,7 +6924,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 guard let childPtr = nativePointers[child] else { continue }
                 let widest = resolvedTextWidthLimit(for: child, props: childDesc.properties)
                 let minScale = childDesc.properties.lineLimit == 1 ? (childDesc.properties.minimumScaleFactor ?? 1) : 1
-                tepui_label_set_fit(childPtr, minScale, Int32(widest.rounded(.down)), givesLines(child) ? 1 : 0)
+                tepui_label_set_fit(childPtr, minScale, Int32(widest.rounded(.down)), givesLines(child) ? 1 : 0, Int32(childDesc.properties.minLines ?? 0))
             case .vStack, .hStack, .zStack, .button, .navigationLink, .link, .group, .groupBox:
                 refreshConstrainedTextFit(in: child)
             default:
@@ -7386,7 +7401,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             return entry
         case .textEditor:
-            return tepui_text_editor_new()
+            return descriptor.properties.isMultiline == true ? tepui_growing_field_new() : tepui_text_editor_new()
         case .slider:
             let lo = descriptor.properties.rangeLower ?? 0
             let hi = descriptor.properties.rangeUpper ?? 1
@@ -7595,7 +7610,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
             }
             let widest = resolvedTextWidthLimit(for: handle, props: props)
-            tepui_label_set_fit(ptr, props.lineLimit == 1 ? props.minimumScaleFactor ?? 1 : 1, Int32(widest.rounded(.down)), givesLines(handle) ? 1 : 0)
+            tepui_label_set_fit(ptr, props.lineLimit == 1 ? props.minimumScaleFactor ?? 1 : 1, Int32(widest.rounded(.down)), givesLines(handle) ? 1 : 0, Int32(props.minLines ?? 0))
             if props.fixedSizeHorizontal == true || props.fixedSizeVertical == true {
                 tepui_label_set_fixed_size(
                     ptr,
@@ -7693,7 +7708,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
         case .textEditor:
             let tv = textEditorViews[handle] ?? tepui_text_editor_get_view(ptr) ?? ptr
             textEditorViews[handle] = tv
-            tepui_text_editor_set_frame(ptr, props.textFieldStyleName == "plain" ? 0 : 1)
+            if props.isMultiline == true {
+                styleField(ptr, props.textFieldStyleName)
+                tepui_growing_field_configure(ptr, props.placeholder, Int32(props.minLines ?? 1), Int32(props.lineLimit ?? 0))
+            } else {
+                tepui_text_editor_set_frame(ptr, props.textFieldStyleName == "plain" ? 0 : 1)
+            }
             let desired = props.text ?? ""
             let current: String = {
                 guard let dup = tepui_text_view_dup_text(tv) else { return "" }
@@ -8000,6 +8020,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_scrolled_window_set_axes(ptr, 0, 1)
             }
             tepui_scrolled_window_hide_bars(ptr, props.scrollIndicatorsHidden == true ? 1 : 0)
+            tepui_scrolled_window_set_cuts(ptr, props.scrollShowsOverflow == true ? 0 : 1)
             tepui_scrolled_window_snap(ptr, props.scrollSnap == "paging" ? 1 : props.scrollSnap == "aligned" ? 2 : 0,
                 Double(props.scrollSnapAnchor?.x ?? 0), Double(props.scrollSnapAnchor?.y ?? 0), props.scrollSnapsByOne == true ? 1 : 0)
             holdScroll(of: ptr, props)
@@ -8276,7 +8297,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 case .trailing, .listRowSeparatorTrailing: 3
                 }
             }
-            let vCode: Int32 = if expandV || inheritV || (finiteH <= 0 && maxHeight <= 0 && (descriptor.kind == .scrollView || descriptor.kind == .list || descriptor.kind == .table || descriptor.kind == .textEditor || fillsItsRoom(descriptor.kind))) {
+            let vCode: Int32 = if expandV || inheritV || (finiteH <= 0 && maxHeight <= 0 && (descriptor.kind == .scrollView || descriptor.kind == .list || descriptor.kind == .table || (descriptor.kind == .textEditor && props.isMultiline != true) || fillsItsRoom(descriptor.kind))) {
                 0
             } else if let place, place.vertical >= 0 {
                 place.vertical
@@ -8937,4 +8958,14 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
     }
     #endif
+}
+
+private extension WidgetDescriptor {
+    /// A field with several lines is a text view, since an entry has only one.
+    var asTextView: WidgetDescriptor {
+        guard kind == .textField, properties.isMultiline == true else { return self }
+        var copy = self
+        copy.kind = .textEditor
+        return copy
+    }
 }

@@ -93,6 +93,7 @@ struct Screens: View {
         case "quickTyping": QuickTypingScreen()
         case "returnKey": ReturnKeyScreen()
         case "openSheet": OpenSheetScreen()
+        case "chosenDetent": ChosenDetentScreen()
         case "severalWindows": SeveralWindowsScreen()
         case "manyRows": ManyRowsScreen(isStack: false)
         case "manyRowsInStack": ManyRowsScreen(isStack: true)

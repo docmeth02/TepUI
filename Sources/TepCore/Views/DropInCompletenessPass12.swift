@@ -542,16 +542,6 @@ public extension WindowToolbarStyle where Self == ExpandedWindowToolbarStyle {
 }
 
 public extension View {
-    func statusBarHidden(_ hidden: Bool = true) -> Self {
-        _ = hidden
-        return self
-    }
-
-    func persistentSystemOverlays(_ visibility: Visibility) -> Self {
-        _ = visibility
-        return self
-    }
-
     func hoverEffect(_ effect: HoverEffect = .automatic, isEnabled: Bool = true) -> Self {
         _ = (effect, isEnabled)
         return self

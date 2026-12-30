@@ -362,6 +362,10 @@
       "domain": "Presentations & Menus"
     },
     {
+      "symbol": ".presentationDetents",
+      "domain": "Presentations & Menus"
+    },
+    {
       "symbol": ".fullScreenCover",
       "domain": "Presentations & Menus"
     },
@@ -535,6 +539,10 @@
     },
     {
       "symbol": ".font / Font",
+      "domain": "Styling & Modifiers"
+    },
+    {
+      "symbol": ".lineLimit",
       "domain": "Styling & Modifiers"
     },
     {

@@ -6,6 +6,20 @@ private struct AllowsTighteningKey: EnvironmentKey {
     static var defaultValue: Bool { false }
 }
 
+/// The most and the least lines of a text in one number, since the modifiers of all views have room for it.
+enum LineLimit {
+    static let most = 0xFFFF_FFFF
+
+    static func both(least: Int, greatest: Int?) -> Int {
+        #if os(Windows)
+        if least > 1 { _hasNoEffectYet("lineLimit(_:reservesSpace:)") }
+        #endif
+        return max(0, least) << 32 | min(max(0, greatest ?? 0), most)
+    }
+    static func greatest(_ limit: Int) -> Int? { limit & most == 0 ? nil : limit & most }
+    static func least(_ limit: Int) -> Int? { limit >> 32 == 0 ? nil : limit >> 32 }
+}
+
 public extension EnvironmentValues {
     var allowsTightening: Bool {
         get { self[AllowsTighteningKey.self] }
@@ -13,7 +27,7 @@ public extension EnvironmentValues {
     }
 
     var lineLimit: Int? {
-        get { inheritedStyles.lineLimit == 0 ? nil : inheritedStyles.lineLimit }
+        get { inheritedStyles.lineLimit.flatMap(LineLimit.greatest) }
         set { inheritedStyles.lineLimit = newValue }
     }
 

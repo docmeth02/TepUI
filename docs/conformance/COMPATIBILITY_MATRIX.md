@@ -2,7 +2,7 @@
 
 <!-- Written by Tools/compatibility/scorecard.py from Tools/compatibility/evidence.txt and the code. Edit those, not this one. -->
 
-This looks at 165 parts of SwiftUI. Each claim below names a check, and CI fails if that check didn't run or didn't pass.
+This looks at 167 parts of SwiftUI. Each claim below names a check, and CI fails if that check didn't run or didn't pass.
 
 - **✅ works**: a check uses it and sees the effect, such as a result, a measured place or a changed native control.
 - **🟡 shown**: a check only sees that it appears. It may not behave as in SwiftUI.
@@ -15,10 +15,10 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 
 | | ✅ works | 🟡 shown | untested |
 | --- | ---: | ---: | ---: |
-| Shared logic | 165 | 0 | 0 |
-| Linux | 164 | 0 | 0 |
-| Windows | 161 | 1 | 2 |
-| Android | 163 | 0 | 0 |
+| Shared logic | 167 | 0 | 0 |
+| Linux | 166 | 0 | 0 |
+| Windows | 161 | 1 | 4 |
+| Android | 165 | 0 | 0 |
 
 On Android most checks use the real Compose toolkit with a stand-in for the Swift side; those marked `device` in `evidence.txt` run a release app with the real Swift library on emulators.
 
@@ -47,11 +47,11 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 
 So that code compiles. An app that uses one says so once in the console of a debug build. Those with a * are only ignored for some values. This list is read from the code.
 
-- **Everywhere**: `.accessibilityActivationPoint`*, `.accessibilityChartDescriptor`, `.accessibilityDirectTouch`*, `.accessibilityDragPoint`*, `.accessibilityDropPoint`*, `.accessibilityInputLabels(_:)`, `.accessibilityRespondsToUserInteraction`*, `.accessibilityRotor`, `.accessibilityRotor(_:entries:entryID:entryLabel:)`, `.accessibilityRotor(_:entries:entryLabel:)`, `.allowsWindowActivationEvents`*, `.backgroundTask`, `.blendMode`*, `.bounds`*, `.colorEffect(_:isEnabled:)`*, `.contentMargins(for:edges:alignment:)`*, `.datePickerStyle`*, `.defersSystemGestures`, `.directTouchSystemGesturesDisabled`*, `.distortionEffect`*, `.documentBrowserContextMenu`, `.dragPreviewsFormation`, `.dropDestination(for:action:)`, `.dropPreviewsFormation`, `.exportsItemProviders`, `.fileDialogBrowserOptions`*, `.fileDialogURLEnabled`, `.focusSection`, `.horizontalRadioGroupLayout`, `.importsItemProviders`, `.keyboardShortcut`*, `.layerEffect`*, `.listSectionSeparator`*, `.matchedTransitionSource`, `.menuActionDismissBehavior`, `.multilineTextAlignment(strategy:)`*, `.navigationSplitViewStyle`*, `.navigationTransition`*, `.onContinueUserActivity`, `.paletteSelectionEffect`*, `.presentationContentInteraction`*, `.presentationPlacement`*, `.presentedWindowStyle`, `.presentedWindowToolbarStyle`, `.scrollClipDisabled`, `.sectionActions(content:)`, `.sourceRect`*, `.symbolColorRenderingMode`, `.symbolRenderingMode`, `.symbolVariableValueMode`, `.textVariant`*, `.toolbarBackground(_:for:)`*, `.toolbarColorScheme`, `.toolbarForegroundStyle`, `.toolbarVisibility`*, `.typeSelectEquivalent(_:)`*, `.windowIdealPlacement`, `.windowIdealSize`*, `.windowLevel`*, `.windowResizability(_:)`, `.windowResizeAnchor`, `.windowStyle`, `.windowToolbarFullScreenVisibility`*, `.windowToolbarLabelStyle`, `DocumentGroupLaunchScene`, `HelpLink`
-- **Linux and Windows**: `.badgeProminence`, `.presentationBackgroundInteraction`
-- **Windows and Android**: `.dismissalConfirmationDialog(_:shouldPresent:actions:message:)`, `.presentationSizing`
+- **Everywhere**: `.accessibilityActivationPoint`*, `.accessibilityChartDescriptor`, `.accessibilityDirectTouch`*, `.accessibilityDragPoint`*, `.accessibilityDropPoint`*, `.accessibilityInputLabels(_:)`, `.accessibilityRespondsToUserInteraction`*, `.accessibilityRotor`, `.accessibilityRotor(_:entries:entryID:entryLabel:)`, `.accessibilityRotor(_:entries:entryLabel:)`, `.allowsWindowActivationEvents`*, `.backgroundTask`, `.blendMode`*, `.bounds`*, `.colorEffect(_:isEnabled:)`*, `.contentMargins(for:edges:alignment:)`*, `.datePickerStyle`*, `.defersSystemGestures`, `.directTouchSystemGesturesDisabled`*, `.distortionEffect`*, `.documentBrowserContextMenu`, `.dragPreviewsFormation`, `.dropDestination(for:action:)`, `.dropPreviewsFormation`, `.exportsItemProviders`, `.fileDialogBrowserOptions`*, `.fileDialogURLEnabled`, `.focusSection`, `.horizontalRadioGroupLayout`, `.importsItemProviders`, `.keyboardShortcut`*, `.layerEffect`*, `.listSectionSeparator`*, `.matchedTransitionSource`, `.menuActionDismissBehavior`, `.multilineTextAlignment(strategy:)`*, `.navigationSplitViewStyle`*, `.navigationTransition`*, `.onContinueUserActivity`, `.paletteSelectionEffect`*, `.presentationContentInteraction`*, `.presentationPlacement`*, `.presentedWindowStyle`, `.presentedWindowToolbarStyle`, `.sectionActions(content:)`, `.sourceRect`*, `.symbolColorRenderingMode`, `.symbolRenderingMode`, `.symbolVariableValueMode`, `.textVariant`*, `.toolbarBackground(_:for:)`*, `.toolbarColorScheme`, `.toolbarForegroundStyle`, `.toolbarVisibility`*, `.typeSelectEquivalent(_:)`*, `.windowIdealPlacement`, `.windowIdealSize`*, `.windowLevel`*, `.windowResizability(_:)`, `.windowResizeAnchor`, `.windowStyle`, `.windowToolbarFullScreenVisibility`*, `.windowToolbarLabelStyle`, `DocumentGroupLaunchScene`, `HelpLink`
+- **Linux and Windows**: `.badgeProminence`, `.presentationBackgroundInteraction`, `.presentationDetents(_:selection:)`
+- **Windows and Android**: `.dismissalConfirmationDialog(_:shouldPresent:actions:message:)`, `.presentationSizing`, `.scrollClipDisabled`*
 - **Linux**: `.accessibilityFocused`*, `.indexViewStyle`, `.scrollGestureAxisLock`*
-- **Windows**: `.dialogIcon`*, `.fontWidth`*, `.highPriorityGesture`*, `.interactiveDismissDisabled`, `.listRowSeparatorTint`, `.renderingMode`, `.resizable`*, `.rotation3DEffect(_:axis:anchor:anchorZ:perspective:)`, `.scrollContentBackground`, `.windowFullScreenBehavior`
+- **Windows**: `.dialogIcon`*, `.fontWidth`*, `.highPriorityGesture`*, `.interactiveDismissDisabled`, `.lineLimit`*, `.listRowSeparatorTint`, `.renderingMode`, `.resizable`*, `.rotation3DEffect(_:axis:anchor:anchorZ:perspective:)`, `.scrollContentBackground`, `.windowFullScreenBehavior`, `TextField`
 - **Android**: `.fileDialogDefaultDirectory`, `.focusEffectDisabled`, `.toolbarMinimizationBehavior`*
 
 ## Do existing apps compile?
@@ -225,6 +225,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | | Shared logic | Linux | Windows | Android |
 | --- | --- | --- | --- | --- |
 | `.sheet` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
+| `.presentationDetents` | ✅ works | ✅ works | untested | ✅ works |
 | `.fullScreenCover` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.popover` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.alert` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
@@ -284,6 +285,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | | Shared logic | Linux | Windows | Android |
 | --- | --- | --- | --- | --- |
 | `.font / Font` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.lineLimit` | ✅ works | ✅ works | untested | ✅ works |
 | `.foregroundStyle / .foregroundColor` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.tint` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.opacity` | ✅ works | ✅ works | ✅ works | ✅ works |

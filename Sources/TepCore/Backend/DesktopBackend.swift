@@ -257,6 +257,11 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var sheetCornerRadius: Double?
         /// How high a sheet can be for the page behind it to be used: a part of the screen if at most 1, or points.
         public var sheetOpenThrough: Double?
+        /// The height the sheet has now, in the same way.
+        public var sheetDetent: Double?
+        public var hidesSheetHandle: Bool?
+        /// `HiddenBars`, for as long as the widget shows.
+        public var hiddenSystemBars: Int?
         /// For a list, form or text editor: it shows what is behind it.
         public var hidesScrollBackground: Bool?
         /// A `ButtonBorderShape`'s name.
@@ -308,6 +313,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var isItalic: Bool?
         public var isMonospacedDigit: Bool?
         public var lineLimit: Int?
+        /// A text is at least as high as this many lines.
+        public var minLines: Int?
         public var truncationMode: Text.TruncationMode?
         public var minimumScaleFactor: Double?
         /// On a sheet's content: the heights the sheet can have.
@@ -355,6 +362,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var scrollIndicatorsHidden: Bool?
         /// The person can't scroll it, but the app still can.
         public var scrollDisabled: Bool?
+        /// What reaches beyond a scroll view isn't cut.
+        public var scrollShowsOverflow: Bool?
         /// `.defaultScrollAnchor(_:)`: where a scroll view starts, and stays as its content or its own
         /// size changes, until someone scrolls away from there.
         public var scrollAnchor: UnitPoint?

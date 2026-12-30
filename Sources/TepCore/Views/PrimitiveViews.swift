@@ -703,6 +703,9 @@ public struct TextField<Label: View>: _ControlView {
         props.text = text.wrappedValue
         if isMultiline {
             props.isMultiline = true
+            #if os(Windows)
+            _hasNoEffectYet("TextField(axis: .vertical)")
+            #endif
         }
         props.textSelection = _selectionLink(selection, text: text)
         modifiers.applying(to: &props, environment: environment)

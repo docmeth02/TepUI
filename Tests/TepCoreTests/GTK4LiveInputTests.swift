@@ -54,6 +54,15 @@ private let controls: [Control] = [
     Control("checkbox", "mousemove @toggle \(click)", hears: ["is true"]) { heard in
         With(false, heard) { Toggle("Choice", isOn: $0).toggleStyle(.checkbox) }
     },
+    Control(
+        "field with several lines", "mousemove @textEditor \(click) key a key shift+Return key b key Return sleep 0.1",
+        hears: ["is a", "is a\n", "is a\nb", "submitted"]
+    ) { heard in
+        With("", heard) { TextField("Message", text: $0, axis: .vertical).onSubmit { heard.entries.append("submitted") } }
+    },
+    Control("notes", "mousemove @textEditor \(click) key a key Return key b", hears: ["is a", "is a\n", "is a\nb"]) { heard in
+        With("", heard) { TextField("Notes", text: $0, axis: .vertical) }
+    },
     Control("menu", "mousemove @menu \(click) key Down key Return", hears: ["two"]) { heard in
         Menu("Menu") {
             Button("One") { heard.entries.append("one") }

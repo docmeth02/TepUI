@@ -2513,6 +2513,33 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+    fun aSheetHasTheHeightThatTheAppChoosesAndTellsTheOneItIsDraggedTo() {
+        fun content(detent: Double) = """{ "kind": "group", "detentHeights": [120], "detentFractions": [0.5, 1], "sheetDetent": $detent, "hidesSheetHandle": true }"""
+        val (store, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "sheet", "isPresented": true } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Base" } }""",
+            """{ "op": "create", "handle": 3, "widget": ${content(0.5)} }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "text", "text": "Form" } }""",
+            """{ "op": "setChildren", "handle": 3, "children": [4] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun height() = composeRule.onNodeWithTag("tepui.sheet").getUnclippedBoundsInRoot().let { 800f - it.top.value }
+        assertEquals(400f, height(), 1f)
+        // A screen reader finds only what is in the sheet.
+        composeRule.onNodeWithText("Base").assertDoesNotExist()
+        store.applyMutationBatchJson("""{"abiVersion":1,"mutations":[{"op":"update","handle":3,"widget":${content(120.0)}}]}""")
+        composeRule.waitForIdle()
+        assertEquals(120f, height(), 1f)
+        composeRule.onNodeWithTag("tepui.sheet").performTouchInput { swipe(center, center - androidx.compose.ui.geometry.Offset(0f, 290f), durationMillis = 2000) }
+        composeRule.waitForIdle()
+        assertEquals(400f, height(), 1f)
+        assertEquals(3L to 0.5, bridge.doubleChanges.last())
+        assertTrue(bridge.clicks.isEmpty())
+    }
+
+    @Test
     fun submitLabelSetsTheKeyboardActionAndStillSubmits() {
         val (_, bridge) = show(
             """{ "op": "create", "handle": 1, "widget": { "kind": "textField", "text": "abc", "submitLabel": "search", "textContentType": "emailAddress" } }""",

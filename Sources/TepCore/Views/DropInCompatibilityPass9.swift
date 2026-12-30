@@ -1884,10 +1884,12 @@ public extension View {
         }
     }
 
-    nonisolated func scrollClipDisabled(_ disabled: Bool = true) -> Self {
-        _ = disabled
-        _hasNoEffectYet()
-        return self
+    /// On Android a scroll view cuts only along the way it scrolls: a shadow at its sides shows as it is.
+    nonisolated func scrollClipDisabled(_ disabled: Bool = true) -> some View {
+        #if !os(Linux)
+        if disabled { _hasNoEffectYet() }
+        #endif
+        return transformEnvironment(\.scrollShowsOverflow) { $0 = disabled }
     }
 }
 
@@ -3263,5 +3265,16 @@ public extension View {
 
     nonisolated func fontDesign(_ design: Font.Design?) -> some View {
         EnvironmentModifierView(content: self) { $0.inheritedStyles.fontDesign = design }
+    }
+}
+
+private struct ScrollShowsOverflowKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var scrollShowsOverflow: Bool {
+        get { self[ScrollShowsOverflowKey.self] }
+        set { self[ScrollShowsOverflowKey.self] = newValue }
     }
 }

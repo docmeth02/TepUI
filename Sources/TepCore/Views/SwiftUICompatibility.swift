@@ -3024,18 +3024,19 @@ public extension View {
         ModifierView(content: self) { $0.presentationDetents = detents }
     }
 
-    func presentationDetents(
-        _ detents: Set<PresentationDetent>,
-        selection: Binding<PresentationDetent>
-    ) -> ModifierView<Self> {
-        // Hosts do not report or set which one is showing.
-        _ = selection
+    /// The same, with the height that the sheet has now. On Android; dialogs elsewhere have one height.
+    func presentationDetents(_ detents: Set<PresentationDetent>, selection: Binding<PresentationDetent>) -> some View {
+        #if os(Linux) || os(Windows)
+        _hasNoEffectYet()
         return presentationDetents(detents)
+        #else
+        return _RareOptions(content: self, detents: detents, selection: selection)
+        #endif
     }
 
-    func presentationDragIndicator(_ visibility: Visibility) -> Self {
-        _ = visibility
-        return self
+    /// Sheets on Android have one unless it is `.hidden`; dialogs elsewhere never do.
+    func presentationDragIndicator(_ visibility: Visibility) -> some View {
+        _RareOptions(content: self, hidesHandle: visibility == .hidden)
     }
 
     /// Of sheets on Linux. On Android a sheet is as wide as the screen, or as Material allows.

@@ -24,6 +24,7 @@ import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -47,6 +48,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.dismiss
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -57,9 +60,10 @@ import kotlinx.coroutines.launch
 internal val LocalTepOpenSheets = staticCompositionLocalOf<SnapshotStateMap<Long, @Composable () -> Unit>?> { null }
 
 /**
- * A sheet for `presentationBackgroundInteraction`: the page behind it can be used while the sheet is no higher than
- * [openThrough]. Material's own sheets always cover the page, or have to be around it. [heights] are the detents in dp,
- * the lowest first.
+ * A sheet with detents of any height, of which Material's own sheets only know half and full. For
+ * `presentationBackgroundInteraction` the page behind it can be used while the sheet is no higher than [openThrough].
+ * [heights] are the detents in dp, the lowest first. [detent] is the one that the app wants, and [onDetent] tells the one
+ * it has come to.
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -67,8 +71,12 @@ internal fun TepOpenSheet(
     heights: List<Float>,
     openThrough: Float,
     isLocked: Boolean,
+    hasHandle: Boolean,
     shape: Shape,
     color: Color,
+    detent: Int?,
+    onDetent: (Int) -> Unit,
+    onCovers: (Boolean) -> Unit,
     onDismiss: () -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -78,9 +86,9 @@ internal fun TepOpenSheet(
     val state = remember { AnchoredDraggableState(0) }
     var room by remember { mutableIntStateOf(0) }
     var isUp by remember { mutableStateOf(false) }
-    val dismiss by rememberUpdatedState(onDismiss)
+    val close by rememberUpdatedState(onDismiss)
     // As for other sheets, a detent is the height of the content.
-    val more = 48.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val more = (if (hasHandle) 48.dp else 0.dp) + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     fun pixels(detent: Int) = with(density) { (heights[(detent - 1).coerceIn(heights.indices)].dp + more).toPx() }
 
     LaunchedEffect(room, heights, isLocked, isUp, more) {
@@ -92,12 +100,19 @@ internal fun TepOpenSheet(
             },
         )
         if (!isUp) {
-            state.animateTo(1)
+            state.animateTo(detent?.plus(1) ?: 1)
             isUp = true
         }
     }
+    LaunchedEffect(detent, isUp) {
+        if (isUp && detent != null && state.currentValue > 0) state.animateTo(detent + 1)
+    }
+    val tellDetent by rememberUpdatedState(onDetent)
     LaunchedEffect(state) {
-        snapshotFlow { isUp && state.settledValue == 0 }.collect { if (it) dismiss() }
+        snapshotFlow { if (isUp) state.settledValue else 0 }.collect { if (it > 0) tellDetent(it - 1) }
+    }
+    LaunchedEffect(state) {
+        snapshotFlow { isUp && state.settledValue == 0 }.collect { if (it) close() }
     }
     BackHandler { if (!isLocked) scope.launch { state.animateTo(0) } }
 
@@ -122,7 +137,13 @@ internal fun TepOpenSheet(
 
     Box(Modifier.fillMaxSize().onSizeChanged { room = it.height }, contentAlignment = Alignment.TopCenter) {
         val target = state.targetValue
-        if (target > 0 && heights[(target - 1).coerceIn(heights.indices)] > openThrough + 1) {
+        val covers = target > 0 && heights[(target - 1).coerceIn(heights.indices)] > openThrough + 1
+        val tellCovers by rememberUpdatedState(onCovers)
+        DisposableEffect(covers) {
+            tellCovers(covers)
+            onDispose { tellCovers(false) }
+        }
+        if (covers) {
             Box(
                 Modifier.fillMaxSize().background(BottomSheetDefaults.ScrimColor).pointerInput(isLocked, heights, openThrough) {
                     detectTapGestures {
@@ -140,13 +161,14 @@ internal fun TepOpenSheet(
                 .height(with(density) { pixels(maxOf(state.currentValue, target, 1)).toDp() })
                 .nestedScroll(scrolling)
                 .anchoredDraggable(state, Orientation.Vertical)
+                .semantics { if (!isLocked) dismiss { scope.launch { state.animateTo(0) }; true } }
                 .testTag("tepui.sheet"),
             shape = shape,
             color = color,
             shadowElevation = 6.dp,
         ) {
             Column(Modifier.navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-                BottomSheetDefaults.DragHandle()
+                if (hasHandle) BottomSheetDefaults.DragHandle()
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) { content() }
             }
         }

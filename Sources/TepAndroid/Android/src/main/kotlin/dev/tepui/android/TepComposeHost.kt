@@ -506,7 +506,8 @@ fun TepComposeHost(
                     .onPreviewKeyEvent(onKey)
                     .tepDragEnds(store, bridge),
             ) {
-                if (root != null) TepWindowContent(root, store, bridge)
+                val behind = if (store.coveringSheets.isEmpty()) Modifier else Modifier.clearAndSetSemantics {}
+                Box(behind, propagateMinConstraints = true) { if (root != null) TepWindowContent(root, store, bridge) }
                 openSheets.keys.sorted().forEach { sheet -> key(sheet) { openSheets[sheet]?.invoke() } }
             }
         }
@@ -913,6 +914,7 @@ internal fun TepRenderNode(
                         else -> null
                     },
                     maxLines = node.lineLimit ?: Int.MAX_VALUE,
+                    minLines = minOf(store.minLines[handle] ?: 1, node.lineLimit ?: Int.MAX_VALUE),
                     overflow = TextOverflow.Ellipsis,
                     onTextLayout = { result ->
                         textScale = measurer?.let { tepTextScale(result, textScale, node.minimumScaleFactor, it) } ?: 1f
@@ -1073,6 +1075,7 @@ internal fun TepRenderNode(
                     enabled = !node.isDisabled,
                     singleLine = singleLine,
                     maxLines = maxLines,
+                    minLines = if (singleLine) 1 else minOf(store.minLines[handle] ?: 1, maxLines),
                     textStyle = MaterialTheme.typography.bodyLarge.copy(
                         color = node.foregroundColor?.resolve(colorScheme) ?: colorScheme.onSurface,
                     ),
@@ -1108,6 +1111,7 @@ internal fun TepRenderNode(
                     enabled = !node.isDisabled,
                     singleLine = singleLine,
                     maxLines = maxLines,
+                    minLines = if (singleLine) 1 else minOf(store.minLines[handle] ?: 1, maxLines),
                     keyboardOptions = kbOptions,
                     keyboardActions = submit,
                     shape = tepFieldShape(node),
@@ -2997,18 +3001,28 @@ internal fun TepRenderNode(
                     // A full sheet, with the 48 dp its drag handle takes, stays below the status bar.
                     val bars = WindowInsets.systemBars.asPaddingValues()
                     val tallest = screenHeight - bars.calculateTopPadding().value - bars.calculateBottomPadding().value - 56.0
-                    val heights = detents?.let { d -> d.detentHeights + d.detentFractions.map { it * screenHeight } }.orEmpty()
-                        .map { it.coerceIn(1.0, maxOf(1.0, tallest)) }
+                    // The heights in dp, the lowest first, each with what Swift calls it.
+                    val named = detents?.let { d -> d.detentHeights.map { it to it } + d.detentFractions.map { it * screenHeight to it } }.orEmpty()
+                        .map { (height, name) -> height.coerceIn(1.0, maxOf(1.0, tallest)) to name }.sortedBy { it.first }
+                    val heights = named.map { it.first }
+                    val chooser = tepFind(sheetChild, store) { it.handle in store.sheetDetents }?.handle
+                    val hasHandle = tepFind(sheetChild, store) { it.handle in store.sheetHandleHiders } == null
                     val openThrough = tepFind(sheetChild, store) { it.sheetOpenThrough != null }?.sheetOpenThrough
                     val openSheets = LocalTepOpenSheets.current
-                    if (openThrough != null && openSheets != null && heights.isNotEmpty()) {
-                        val limit = if (openThrough <= 1f) openThrough * screenHeight else openThrough
-                        DisposableEffect(handle, sheetChild, heights, limit, isLocked, sheetColor, sheetRadius, colorScheme) {
+                    val wantsDetents = openThrough != null || !isWideWindow && (chooser != null || heights.size > 2)
+                    if (wantsDetents && openSheets != null && heights.isNotEmpty()) {
+                        val limit = if ((openThrough ?: 0f) <= 1f) (openThrough ?: 0f) * screenHeight else openThrough!!
+                        val chosen = chooser?.let { store.sheetDetents[it] }
+                        DisposableEffect(handle, sheetChild, named, limit, isLocked, sheetColor, sheetRadius, colorScheme, chosen, hasHandle) {
                             openSheets[handle] = { MaterialTheme(colorScheme) {
                                 TepOpenSheet(
-                                    heights = heights.sorted().map { it.toFloat() },
+                                    heights = heights.map { it.toFloat() },
                                     openThrough = limit,
                                     isLocked = isLocked,
+                                    hasHandle = hasHandle,
+                                    detent = chosen?.let { at -> named.indexOfFirst { abs(it.second - at) < 0.001 }.takeIf { it >= 0 } },
+                                    onDetent = { at -> if (chooser != null) named.getOrNull(at)?.let { bridge.onDoubleChanged(chooser, it.second) } },
+                                    onCovers = { if (it) store.coveringSheets[handle] = Unit else store.coveringSheets.remove(handle) },
                                     shape = sheetRadius?.let { RoundedCornerShape(topStart = it.dp, topEnd = it.dp) } ?: BottomSheetDefaults.ExpandedShape,
                                     color = sheetColor ?: BottomSheetDefaults.ContainerColor,
                                     onDismiss = { bridge.onClick(handle) },
@@ -3068,6 +3082,7 @@ internal fun TepRenderNode(
                             sheetState = sheetState,
                             shape = sheetRadius?.let { RoundedCornerShape(topStart = it.dp, topEnd = it.dp) } ?: BottomSheetDefaults.ExpandedShape,
                             containerColor = sheetColor ?: BottomSheetDefaults.ContainerColor,
+                            dragHandle = if (hasHandle) { { BottomSheetDefaults.DragHandle() } } else null,
                             // The sheet's own way back would go before that of a page in it.
                             properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
                         ) {
@@ -4514,6 +4529,7 @@ private fun TepGroupNode(
     bridge: TepEventBridge,
     modifier: Modifier,
 ) {
+    store.hiddenBars[handle]?.let { TepHidesSystemBars(it) }
     if (node.unbuiltRows != null) {
         TepRowsToCome(handle, node.unbuiltRows, bridge)
         return

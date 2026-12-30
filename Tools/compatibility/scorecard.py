@@ -319,7 +319,7 @@ def ignored():
                 where = {w for w, system in systems.items() if all(holds(c, system) for branch in conditions for c in branch)}
                 is_partial = re.search(r"\b(if|guard|case)\b.*_hasNoEffectYet|withoutEffect\(\w", line) or re.match(r"(\} else |guard |if |case |default)", before)
                 if m[2]:
-                    result[(f".{m[2]}", bool(is_partial))] |= where
+                    result[("." * m[2][0].islower() + m[2], bool(is_partial))] |= where
                 else:
                     found[(name, bool(is_partial))] |= where
                     noted[name.split("(")[0]] += 1

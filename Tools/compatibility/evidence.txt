@@ -596,7 +596,18 @@ shared works A custom ToggleStyle draws the toggle
 gtk works test: Live GTK4 + libadwaita widgets mount, emit GObject signals
 winui works commands: commands.toggle: unchecking it
 android works device: a toggle changes its binding
+[.lineLimit]
+shared works They reach the text beside the greatest one
+shared works lineLimit accepts closed, partial-from, and partial-through ranges
+gtk works test: A text has room for its smallest number of lines
+android works device: a text has room for its smallest number of lines
+[.presentationDetents]
+shared works The chosen detent goes to the host
+gtk works test: GTK4: truncation modes, and a sheet as tall as its detent
+android works device: a sheet opens at the height that the app chose
+android works device: the app hears of the height it is pulled to
 [TextField]
+gtk works test: A field with several lines grows with its text
 shared works Bindings to a model drive a sheet and a text field
 gtk works test: GTK4: a text field keeps the focus
 winui works presentation: Characters: 3

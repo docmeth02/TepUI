@@ -334,17 +334,15 @@ public extension View {
     }
 
     func lineLimit(_ number: Int, reservesSpace: Bool) -> ModifierView<Self> {
-        _ = reservesSpace
-        return ModifierView(content: self) { $0.lineLimit = number }
+        ModifierView(content: self) { $0.lineLimit = reservesSpace ? LineLimit.both(least: number, greatest: number) : number }
     }
 
     func lineLimit(_ limit: ClosedRange<Int>) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.lineLimit = limit.upperBound }
+        ModifierView(content: self) { $0.lineLimit = LineLimit.both(least: limit.lowerBound, greatest: limit.upperBound) }
     }
 
     func lineLimit(_ limit: PartialRangeFrom<Int>) -> ModifierView<Self> {
-        _ = limit
-        return ModifierView(content: self) { $0.lineLimit = nil }
+        ModifierView(content: self) { $0.lineLimit = LineLimit.both(least: limit.lowerBound, greatest: nil) }
     }
 
     func lineLimit(_ limit: PartialRangeThrough<Int>) -> ModifierView<Self> {
