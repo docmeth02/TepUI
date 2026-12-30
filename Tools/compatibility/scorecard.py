@@ -267,13 +267,48 @@ def summary():
     return {where: collections.Counter(level(data.get(e["symbol"], empty), where) for e in entries) for where in WHERE}
 
 
+def ignored():
+    """What the code itself says has no effect: name -> the platforms, from the calls of _hasNoEffectYet."""
+    systems, found = {"gtk": "Linux", "winui": "Windows", "android": "Android"}, collections.defaultdict(set)
+
+    def holds(condition, system):
+        text = re.sub(r"(os|canImport)\((\w+)\)", lambda m: str(m[1] == "os" and m[2] == system or m[2] == "CGTK4Adwaita" and system == "Linux"), condition)
+        return bool(eval(re.sub(r"\b(?!True\b|False\b)\w+", "True", text).replace("&&", " and ").replace("||", " or ").replace("!", " not ")))
+
+    for path in sorted((ROOT / "Sources/TepCore").rglob("*.swift")):
+        text = path.read_text()
+        if "_hasNoEffectYet(" not in text:
+            continue
+        conditions, name, kind = [], "", ""
+        for line in map(str.strip, text.splitlines()):
+            if line.startswith("#if "):
+                conditions.append([line[4:]])
+            elif line.startswith("#elseif "):
+                conditions[-1] = [f"!({c})" for c in conditions[-1][:-1]] + [f"!({conditions[-1][-1]})", line[8:]]
+            elif line == "#else":
+                conditions[-1] = [f"!({c})" for c in conditions[-1]]
+            elif line == "#endif":
+                conditions.pop()
+            if line.startswith("//"):
+                continue
+            if m := re.search(r"\b(?:struct|class|enum|extension) (\w+)", line):
+                kind = m[1]
+            if m := re.search(r"\bfunc (\w+)|\binit[(<]", line):
+                name = f".{m[1]}" if m[1] else kind
+            m = re.search(r"\b(_hasNoEffectYet|withoutEffect)\((?:\"(\w+))?", line)
+            if m and not re.search(r"func (_hasNoEffectYet|withoutEffect)|_hasNoEffectYet\(name\)", line):
+                # In an #else of several branches each of them has to fail.
+                found[f".{m[2]}" if m[2] else name] |= {w for w, system in systems.items() if all(holds(c, system) for branch in conditions for c in branch)}
+    return found
+
+
 def render():
     data, all_symbols = evidence(), surface()
     entries, counts = all_symbols["entries"], summary()
     empty = {"checks": [], "gaps": [], "none": set()}
     out = [
         "# What works where", "",
-        "<!-- Written by Tools/compatibility/scorecard.py from Tools/compatibility/evidence.txt. Edit that file, not this one. -->", "",
+        "<!-- Written by Tools/compatibility/scorecard.py from Tools/compatibility/evidence.txt and the code. Edit those, not this one. -->", "",
         f"This looks at {len(entries)} parts of SwiftUI. Each claim below names a check, and CI fails if that check didn't run or didn't pass.", "",
         "- **✅ works**: a check uses it and sees the effect, such as a result, a measured place or a changed native control.",
         "- **🟡 shown**: a check only sees that it appears. It may not behave as in SwiftUI.",
@@ -291,7 +326,15 @@ def render():
     gaps = [(e["symbol"], g) for e in entries for g in data.get(e["symbol"], empty)["gaps"]]
     out += ["## Known gaps", "", "| | Where | What |", "| --- | --- | --- |"]
     out += [f"| `{symbol}` | {'all' if where == 'all' else WHERE[where]} | {text} |" for symbol, (where, text) in gaps]
-    out += ["", "Modifiers that TepUI accepts but ignores say so once in the console of a debug build.", ""]
+    out += ["", "### Accepted, but ignored", "",
+            "So that code compiles. An app that uses one says so once in the console of a debug build. Some are only ignored in one of their "
+            "forms or for some values. This list is read from the code.", ""]
+    names = collections.defaultdict(list)
+    for name, where in sorted(ignored().items(), key=lambda item: item[0].lower()):
+        names[tuple(w for w in WHERE if w in where)].append(f"`{name}`")
+    for where in sorted((w for w in names if w), key=len, reverse=True):
+        out += [f"- **{'Everywhere' if len(where) == 3 else ' and '.join(WHERE[w] for w in where)}**: {', '.join(names[where])}"]
+    out.append("")
     path = HERE / "corpus-results.json"
     if path.exists():
         results = json.loads(path.read_text())

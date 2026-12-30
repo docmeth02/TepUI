@@ -1,6 +1,6 @@
 # What works where
 
-<!-- Written by Tools/compatibility/scorecard.py from Tools/compatibility/evidence.txt. Edit that file, not this one. -->
+<!-- Written by Tools/compatibility/scorecard.py from Tools/compatibility/evidence.txt and the code. Edit those, not this one. -->
 
 This looks at 165 parts of SwiftUI. Each claim below names a check, and CI fails if that check didn't run or didn't pass.
 
@@ -39,7 +39,16 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `.accessibilityLabel / Hint / Value / Hidden` | all | .accessibilityRotor has no effect: TalkBack, Narrator and Orca have nothing like it |
 | `.accessibilityLabel / Hint / Value / Hidden` | Linux | .accessibilityFocused has no effect: GTK can't move the screen reader's focus |
 
-Modifiers that TepUI accepts but ignores say so once in the console of a debug build.
+### Accepted, but ignored
+
+So that code compiles. An app that uses one says so once in the console of a debug build. Some are only ignored in one of their forms or for some values. This list is read from the code.
+
+- **Everywhere**: `.accessibilityActivationPoint`, `.accessibilityChartDescriptor`, `.accessibilityDirectTouch`, `.accessibilityDragPoint`, `.accessibilityDropPoint`, `.accessibilityInputLabels`, `.accessibilityRespondsToUserInteraction`, `.accessibilityRotor`, `.allowsWindowActivationEvents`, `.backgroundTask`, `.blendMode`, `.bounds`, `.colorEffect`, `.contentMargins`, `.datePickerStyle`, `.defersSystemGestures`, `.directTouchSystemGesturesDisabled`, `.distortionEffect`, `.documentBrowserContextMenu`, `.dragPreviewsFormation`, `.dropDestination`, `.dropPreviewsFormation`, `.exportsItemProviders`, `.fileDialogBrowserOptions`, `.fileDialogURLEnabled`, `.focusSection`, `.horizontalRadioGroupLayout`, `.importsItemProviders`, `.keyboardShortcut`, `.layerEffect`, `.listSectionSeparator`, `.matchedTransitionSource`, `.menuActionDismissBehavior`, `.multilineTextAlignment`, `.navigationSplitViewStyle`, `.navigationTransition`, `.onContinueUserActivity`, `.paletteSelectionEffect`, `.presentationContentInteraction`, `.presentationPlacement`, `.presentedWindowStyle`, `.presentedWindowToolbarStyle`, `.scrollClipDisabled`, `.sectionActions`, `.sourceRect`, `.symbolColorRenderingMode`, `.symbolRenderingMode`, `.symbolVariableValueMode`, `.textVariant`, `.toolbarBackground`, `.toolbarColorScheme`, `.toolbarForegroundStyle`, `.toolbarVisibility`, `.typeSelectEquivalent`, `.windowIdealPlacement`, `.windowIdealSize`, `.windowLevel`, `.windowResizability`, `.windowResizeAnchor`, `.windowStyle`, `.windowToolbarFullScreenVisibility`, `.windowToolbarLabelStyle`, `DocumentGroupLaunchScene`, `HelpLink`
+- **Linux and Windows**: `.badgeProminence`, `.presentationBackgroundInteraction`
+- **Windows and Android**: `.dismissalConfirmationDialog`, `.fileDialogDefaultDirectory`, `.presentationSizing`
+- **Linux**: `.accessibilityFocused`, `.indexViewStyle`, `.scrollGestureAxisLock`
+- **Windows**: `.alternatingRowBackgrounds`, `.buttonBorderShape`, `.defaultMinListRowHeight`, `.dialogIcon`, `.dialogSeverity`, `.fileDialogConfirmationLabel`, `.fileDialogCustomizationID`, `.fileDialogMessage`, `.fontWidth`, `.gridCell`, `.highPriorityGesture`, `.imageScale`, `.interactiveDismissDisabled`, `.listRowBackground`, `.listRowSeparatorTint`, `.listRowSpacing`, `.listSectionSpacing`, `.minimumScaleFactor`, `.navigationBarBackButtonHidden`, `.navigationSubtitle`, `.presentationBackground`, `.presentationCornerRadius`, `.renderingMode`, `.resizable`, `.rotation3DEffect`, `.scrollContentBackground`, `.scrollDisabled`, `.tableColumnHeaders`, `.tableStyle`, `.windowFullScreenBehavior`
+- **Android**: `.focusEffectDisabled`, `.toolbarMinimizationBehavior`
 
 ## Do existing apps compile?
 
