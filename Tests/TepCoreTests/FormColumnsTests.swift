@@ -86,4 +86,73 @@ struct FormColumnsTests {
         _LabeledFields.width = nil
         #expect(widths(Form { Fields() }) == ["alone": nil, "secret": nil, "own": 60, "inside": nil, "no label": nil])
     }
+
+    @Test("A field with a prompt keeps its title: for assistive technologies, and before it as a row of a grouped form")
+    func titlesOfFieldsWithPrompts() throws {
+        struct Fields: View {
+            @State private var hidden = false
+            var body: some View {
+                Section("Names") {
+                    TextField("First", text: .constant("Ada"), prompt: Text("your first name")).disabled(true)
+                        .listRowBackground(Color.red).listRowInsets(EdgeInsets(top: 1, leading: 2, bottom: 3, trailing: 4))
+                    SecureField("Code", text: .constant(""), prompt: Text("six letters"))
+                }
+                TextField("Mail", text: .constant(""), prompt: Text("you@example.com")).accessibilityLabel("Your mail")
+                HStack { TextField("Inside", text: .constant(""), prompt: Text("in a row")) }
+                TextField("City", text: .constant(""), prompt: Text("where")).labelsHidden()
+                TextField("Plain", text: .constant(""))
+                TextField("", text: .constant(""), prompt: Text("untitled"))
+                TextField("Later", text: .constant(""), prompt: Text("when")).labelsVisibility(hidden ? .hidden : .visible)
+                LabeledContent("Year") { TextField("Number", text: .constant(""), prompt: Text("2000")) }
+                Button("Hide") { hidden.toggle() }
+            }
+        }
+        func shown(_ backend: MockBackend) -> (texts: Set<String>, names: [String: String?]) {
+            let widgets = backend.widgets.values.map(\.descriptor)
+            let fields = widgets.filter { $0.kind == .textField || $0.kind == .secureField }.map(\.properties)
+            return (Set(widgets.filter { $0.kind == .text }.compactMap(\.properties.text)),
+                    Dictionary(uniqueKeysWithValues: fields.map { ($0.placeholder ?? "", $0.accessibilityLabel) }))
+        }
+        let names = [
+            "your first name": "First", "six letters": "Code", "you@example.com": "Your mail", "in a row": "Inside",
+            "where": "City", "Plain": nil, "untitled": nil, "when": "Later", "2000": "Number",
+        ]
+        let usual = _LabeledFields.width
+        defer { _LabeledFields.width = usual }
+        for width in [nil, 200.0] {
+            _LabeledFields.width = width
+            let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
+            reconciler.mount(Form { Fields() })
+            #expect(shown(backend).names == names)
+            #expect(shown(backend).texts == (width == nil ? ["Year"] : ["First", "Code", "Mail", "Later", "Year"]))
+            let first = try #require(backend.widgets.values.first { $0.descriptor.properties.placeholder == "your first name" })
+            #expect(first.descriptor.properties.isDisabled == true && first.descriptor.properties.text == "Ada")
+            #expect(first.descriptor.properties.frame?.maxWidth == width)
+            // What is about the row is on the row.
+            let section = try #require(backend.widgets.values.first { $0.descriptor.kind == .section })
+            let row = try #require(section.children.first.flatMap { backend.widgets[$0] }).descriptor
+            #expect(row.kind == (width == nil ? .textField : .hStack))
+            #expect(row.properties.listRowBackground != nil && row.properties.listRowInsets?.trailing == 4)
+            #expect(width == nil || (first.descriptor.properties.listRowBackground == nil && first.descriptor.properties.listRowInsets == nil))
+            let hide = try #require(backend.widgets.first { $0.value.descriptor.kind == .button }?.key)
+            backend.tap(hide)
+            #expect(shown(backend).names == names && !shown(backend).texts.contains("Later"))
+            backend.tap(hide)
+            #expect(shown(backend).names == names && shown(backend).texts.contains("Later") == (width != nil))
+            // A field without a title is as it was, and so are all in a form that hides labels.
+            let untitled = try #require(backend.widgets.values.first { $0.descriptor.properties.placeholder == "untitled" })
+            #expect(untitled.descriptor.properties.frame?.maxWidth == nil)
+            reconciler.unmount()
+            let other = MockBackend(autoFlush: true), hiding = Reconciler(backend: other)
+            hiding.mount(Form { Fields() }.labelsHidden())
+            #expect(shown(other).names == names && shown(other).texts == (width == nil ? ["Year"] : ["Later", "Year"]))
+            hiding.unmount()
+        }
+        _LabeledFields.width = 200
+        let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
+        reconciler.mount(VStack { Fields() })
+        #expect(shown(backend).names == names)
+        #expect(shown(backend).texts == ["Names", "Year"]) // the section's heading is a text there
+        reconciler.unmount()
+    }
 }

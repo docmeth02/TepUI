@@ -40,6 +40,9 @@ public struct SecureField: _ControlView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        var untitled = self
+        untitled.promptTitle = nil
+        if _LabeledFields.showsTitle(promptTitle, before: untitled, on: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
         let split = _FieldModifiers(modifiers)
         if reconciler.showsStyled(
             on: node, environment: environment, modifiers: split.rest,
@@ -49,6 +52,7 @@ public struct SecureField: _ControlView {
         props.placeholder = placeholder
         props.text = text.wrappedValue
         modifiers.applying(to: &props, environment: environment)
+        if props.accessibilityLabel == nil { props.accessibilityLabel = promptTitle.flatMap { $0.isEmpty ? nil : $0 } }
         _LabeledFields.limit(&props, of: node, in: environment)
         if let promptTitle, !promptTitle.isEmpty, props.accessibilityLabel == nil { props.accessibilityLabel = promptTitle }
         let binding = text

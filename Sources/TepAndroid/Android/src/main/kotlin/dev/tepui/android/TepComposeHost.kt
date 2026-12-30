@@ -5648,9 +5648,11 @@ private fun Modifier.applyTepWidgetModifiers(
         }
         return decorated
     }
+    // Of a field with text TalkBack reads that alone and its state, so nothing would say which field it is.
+    val fieldName = (accessibilityLabel ?: placeholder)?.takeIf { (kind == "textField" || kind == "textEditor") && !text.isNullOrEmpty() }
     fun applySemantics(m: Modifier): Modifier = when {
         accessibilityHidden -> m.clearAndSetSemantics {}
-        accessibilityLabel != null || accessibilityHint != null || accessibilityValue != null || accessibilityIdentifier != null ||
+        fieldName != null || accessibilityLabel != null || accessibilityHint != null || accessibilityValue != null || accessibilityIdentifier != null ||
             accessibilitySortPriority != null || accessibilityTraits.isNotEmpty() || accessibilityChildren == "combine" || accessibilityActions.isNotEmpty() -> {
             val describe: SemanticsPropertyReceiver.() -> Unit = {
                 accessibilityLabel?.let { contentDescription = it }
@@ -5682,7 +5684,7 @@ private fun Modifier.applyTepWidgetModifiers(
                     verticalScrollAxisRange = ScrollAxisRange({ 0.5f }, { 1f })
                     scrollBy { _, y -> onAccessibilityAction(scroll, y > 0f); true }
                 }
-                accessibilityValue?.let { stateDescription = it }
+                (accessibilityValue ?: fieldName)?.let { stateDescription = it }
                 accessibilityIdentifier?.let { testTag = it }
                 accessibilitySortPriority?.let { traversalIndex = -it }
                 if ("header" in accessibilityTraits) heading()

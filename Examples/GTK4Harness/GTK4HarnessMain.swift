@@ -22,7 +22,7 @@ struct GTK4HarnessMain {
         "demo", "layout", "showcase", "spacer", "presentation", "grid", "search",
         "split", "navigation", "theme", "unavailable", "decor", "symbols",
         "toolbar", "a11y", "commands", "styles", "motion", "table",
-        "controls", "drawing", "gestures", "stateflow", "containers", "scenes",
+        "controls", "drawing", "gestures", "stateflow", "containers", "form", "scenes",
         "relaunch", "documents", "quitting", "window-tabs", "windows", "phase", "app-menus",
         "timers",
     ]
@@ -128,6 +128,7 @@ struct GTK4HarnessMain {
         case "gestures": runGestures(runner)
         case "stateflow": runStateFlow(runner)
         case "containers": runContainers(runner)
+        case "form": runForm(runner)
         case "scenes": runScenes(runner)
         case "relaunch": runRelaunch(runner)
         case "documents": runDocuments(runner)
@@ -1176,6 +1177,27 @@ struct GTK4HarnessMain {
         r.check("containers.full-screen-cover",
                 r.findText(s, "Full Screen Cover Body") != nil,
                 ".fullScreenCover did not present cover content")
+    }
+
+    /// The rows of a grouped form: `containers.form.field-titles`.
+    private static func runForm(_ r: ScenarioRunner) {
+        let s = GTK4HarnessSession(title: "form", width: 480, height: 720)
+        defer { s.close() }
+        r.mountAndCapture(s, TepFormDemoView())
+        func field(_ prompt: String) -> LayoutRect? { r.find(s) { $0.properties.placeholder == prompt }.flatMap(s.bounds) }
+        func title(_ text: String) -> LayoutRect? { r.findText(s, text).flatMap(s.bounds) }
+        let city = field("The city")
+        for (name, prompt) in [("City", "The city"), ("Country of residence", "The country"), ("Nickname", "Short name"), ("Door code", "Six digits")] {
+            guard let city, let field = field(prompt), let title = title(name) else {
+                r.check("containers.form.field-titles", false, "'\(name)' or its field isn't shown")
+                continue
+            }
+            let isBefore = title.origin.x + title.size.width <= field.origin.x
+            let middle: Double = field.origin.y + field.size.height / 2, titleMiddle: Double = title.origin.y + title.size.height / 2
+            let isUnderCity = abs(field.origin.x - city.origin.x) <= 1 && abs(field.size.width - city.size.width) <= 1
+            r.check("containers.form.field-titles", isBefore && abs(middle - titleMiddle) <= 2 && isUnderCity,
+                    "'\(name)' should be before its field, and the fields under one another: \(title) \(field) \(city)")
+        }
     }
 
     // MARK: - 25. scenes (`scenes.*`)

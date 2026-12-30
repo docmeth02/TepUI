@@ -4967,6 +4967,28 @@ class TepComposeConformanceTest {
         assertEquals(listOf(widths[0], widths[0] / 2), widths)
     }
 
+    /** TalkBack reads a field's text and state, and its description only while it is empty. */
+    @Test
+    fun aFieldWithTextSaysWhichOneItIs() {
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "textField", "text": "Ada", "accessibilityLabel": "First", "accessibilityIdentifier": "full" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "textField", "text": "", "placeholder": "last", "accessibilityLabel": "Last", "accessibilityIdentifier": "empty" } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "textField", "text": "Oslo", "placeholder": "City" } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3, 4] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun field(id: String) = composeRule.onNodeWithTag(id).fetchSemanticsNode().config
+        val state = androidx.compose.ui.semantics.SemanticsProperties.StateDescription
+        val name = androidx.compose.ui.semantics.SemanticsProperties.ContentDescription
+        val typed = androidx.compose.ui.semantics.SemanticsProperties.EditableText
+        assertEquals("Ada" to "First", field("full")[typed].text to field("full").getOrElse(state) { "" })
+        assertEquals("" to "", field("empty")[typed].text to field("empty").getOrElse(state) { "" })
+        assertEquals(listOf("Last"), field("empty")[name])
+        // One without a prompt has its title as the placeholder, which is gone by now.
+        assertEquals("City", composeRule.onNodeWithText("Oslo").fetchSemanticsNode().config.getOrElse(state) { "" })
+    }
+
     @Test
     fun aSpacerGetsAllTheWidthThatItsRowHasLeft() {
         show(

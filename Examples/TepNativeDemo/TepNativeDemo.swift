@@ -4178,6 +4178,8 @@ public struct TepFormDemoView: View {
                 Button("Clear name") { name = "" }
                 LabeledContent("City") { TextField("The city", text: .constant("")) }
                 LabeledContent("Country of residence") { TextField("The country", text: .constant("")) }
+                TextField("Nickname", text: .constant("Bee"), prompt: Text("Short name"))
+                SecureField("Door code", text: .constant(""), prompt: Text("Six digits"))
             } header: {
                 Text("Details")
             } footer: {

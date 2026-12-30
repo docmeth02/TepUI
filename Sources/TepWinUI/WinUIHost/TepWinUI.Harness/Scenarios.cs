@@ -4919,6 +4919,16 @@ public static class Scenarios
         var (city, country) = (Field("The city"), Field("The country"));
         ctx.Expect(Math.Abs(city.Width - 240) <= 1 && Math.Abs(country.Width - 240) <= 1 && Math.Abs(edges.Right - city.Right - 16) <= 1 && Math.Abs(edges.Right - country.Right - 16) <= 1,
             $"containers.form.labeled-fields: both should be 240 wide and end 16 from the edge (from {city.Left:F0} and {country.Left:F0} to {city.Right:F0} and {country.Right:F0} in {edges.Right:F0})");
+        // containers.form.field-titles: a field with a prompt has its title before it, also with text in it, and is named by it.
+        foreach (var (title, titled) in new (string, FrameworkElement?)[] { ("Nickname", ctx.Find<TextBox>(b => b.PlaceholderText == "Short name")), ("Door code", ctx.Find<PasswordBox>(b => b.PlaceholderText == "Six digits")) })
+        {
+            var place = titled is null ? default : ctx.BoundsOf(titled);
+            ctx.Expect(titled is not null && ctx.BoundsOfText(title) is { } before && Math.Abs(before.Left - edges.Left - 16) <= 1 && before.Right <= place.Left &&
+                Math.Abs((before.Top + before.Bottom) - (place.Top + place.Bottom)) <= 4 && Math.Abs(place.Left - city.Left) <= 1 && Math.Abs(place.Right - city.Right) <= 1,
+                $"containers.form.field-titles: '{title}' should be at the row's start, level with its field, and the field under the others ({place.Left:F0} to {place.Right:F0})");
+            var name = titled is null ? null : Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(titled)?.GetName();
+            ctx.Expect(name == title, $"containers.form.field-titles: the field should be called {title}, not {name}");
+        }
         var labelWidth = ctx.BoundsOfText("Country of residence")?.Width;
         var size = ctx.Window!.AppWindow.Size;
         ctx.Window.AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(320 * scroller.XamlRoot.RasterizationScale), size.Height));

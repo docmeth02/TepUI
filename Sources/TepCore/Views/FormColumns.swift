@@ -48,7 +48,7 @@ extension EnvironmentValues {
 @MainActor
 enum _LabeledFields {
     static var width: Double? = {
-        #if os(Windows)
+        #if os(Windows) || os(Linux)
         240
         #else
         nil
@@ -75,10 +75,13 @@ enum _LabeledFields {
         typealias Body = Never
         var body: Never { fatalError() }
         let content: AnyView
+        /// Those of the content, if the row was made from it.
+        var own: ModifierContext?
 
         func _reconcile(
             into node: ViewNode, reconciler: Reconciler, environment: EnvironmentValues, modifiers: ModifierContext
         ) {
+            let modifiers = own ?? modifiers
             var environment = environment
             environment.labeledControl = node.identity
             let id = node.identity.appending(.slot(0))
@@ -88,6 +91,64 @@ enum _LabeledFields {
             )
             reconciler.replaceChildren(of: node, with: [child])
         }
+    }
+}
+
+extension _LabeledFields {
+    /// A field with a prompt that is a whole row of a grouped form: its title goes before it, as in a
+    /// `LabeledContent`. The prompt is gone once there is text, and then nothing would say what it is.
+    static func showsTitle(
+        _ title: String?, before field: some View, on node: ViewNode, reconciler: Reconciler,
+        environment: EnvironmentValues, modifiers: ModifierContext
+    ) -> Bool {
+        let id = node.identity.appending(.slot(91))
+        guard width != nil, environment.isInGroupedForm, environment.labeledControl == nil, let title, !title.isEmpty,
+              (modifiers.labelsHidden ?? environment.inheritedStyles.labelsHidden) != true, isRow(node)
+        else {
+            if node.childrenByIdentity[id] != nil { reconciler.replaceChildren(of: node, with: []) } // it had one before
+            return false
+        }
+        var own = modifiers
+        let ofRow = own.takeRowModifiers()
+        if own.accessibilityLabel == nil { own.accessibilityLabel = title }
+        let row = HStack(spacing: 8) {
+            Text(verbatim: title).accessibilityHidden(true)
+            Spacer().layoutPriority(-1)
+            Control(content: AnyView(field), own: own)
+        }
+        reconciler.releaseWidget(of: node)
+        let child = reconciler.reconcile(
+            view: row, existing: node.childrenByIdentity[id], identity: id,
+            environment: environment, modifiers: ofRow, parent: node)
+        reconciler.replaceChildren(of: node, with: [child])
+        return true
+    }
+
+    private static func isRow(_ node: ViewNode) -> Bool {
+        let around = node.parent?.nearestWidgetNode?.lastDescriptor?.kind
+        return around == .form || around == .section
+    }
+}
+
+private extension ModifierContext {
+    /// Takes out what is about the row that a view is, and not about the view.
+    mutating func takeRowModifiers() -> ModifierContext {
+        var row = ModifierContext()
+        func take<Value>(_ part: WritableKeyPath<ModifierContext, Value>) {
+            row[keyPath: part] = self[keyPath: part]
+            self[keyPath: part] = ModifierContext()[keyPath: part]
+        }
+        take(\.listRowBackground)
+        take(\.listRowInsets)
+        take(\.listRowInsetEdges)
+        take(\.hidesSeparatorAbove)
+        take(\.hidesSeparatorBelow)
+        take(\.separatorTintAbove)
+        take(\.separatorTintBelow)
+        take(\.badgeText)
+        take(\.movableRow)
+        take(\.rowDrop)
+        return row
     }
 }
 
