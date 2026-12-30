@@ -1020,7 +1020,6 @@ public final class GTK4AdwaitaBackend: TepBackend {
     scrolledwindow > viewport > list.tepui-list.boxed-list { margin: 12px; }
     row.tepui-list-row > button.tepui-link.accent { color: inherit; background-color: alpha(@window_fg_color, 0.1); }
     list.navigation-sidebar > row.tepui-list-row > button.tepui-link { border-radius: 6px; }
-    list.boxed-list > row.tepui-list-row:selected { background-color: alpha(@window_fg_color, 0.1); }
     list.boxed-list > row.tepui-list-row > button.tepui-leads-on { background-image: -gtk-icontheme("go-next-symbolic"); background-repeat: no-repeat; background-size: 16px; background-position: calc(100% - 12px) center; padding-right: 36px; }
     list.boxed-list > row.tepui-list-row > button.tepui-leads-on:dir(rtl) { background-image: -gtk-icontheme("go-next-symbolic-rtl"); background-position: 12px center; padding-right: 12px; padding-left: 36px; }
     list.boxed-list > row.tepui-list-row > button.tepui-leads-on + label { margin-right: 24px; }
@@ -4820,15 +4819,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         guard selectionHandlers[list] != nil else { return }
         let selected = liveWidgets[list]?.properties.selectedIndex
-        // Rows without a tag have the values of their `ForEach`, and only they know whether they are selected.
-        let selectedRow = children.first { liveWidgets[$0]?.properties.listRowIsSelected == true }
         let wasApplying = isApplyingProperties
         isApplyingProperties = true
         defer { isApplyingProperties = wasApplying }
         var first = 0
         for (index, child) in children.enumerated() {
             let span = liveWidgets[child]?.properties.lazyRows
-            if child == selectedRow || first == selected && span == nil {
+            if first == selected, span == nil {
                 tepui_list_box_select_index(nativePointers[list], Int32(index))
                 return
             }
@@ -4881,10 +4878,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         #if os(Linux) && canImport(CGTK4Adwaita)
         let location = eventLocation
-        afterCrossing(of: handle) {
-            $0.eventLocation = location
-            defer { $0.eventLocation = nil }
-            $0.hoverHandlers[handle]?(isHovering)
+        afterCrossing(of: handle) { backend in
+            backend.eventLocation = location
+            defer { backend.eventLocation = nil }
+            backend.hoverHandlers[handle]?(isHovering)
         }
         #else
         hoverHandlers[handle]?(isHovering)
