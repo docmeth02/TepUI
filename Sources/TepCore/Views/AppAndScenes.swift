@@ -959,24 +959,24 @@ extension WindowGroup: _SceneContentProvider {
     func _collectScenes(into collected: inout _CollectedScenes) {
         // Without a value there is nothing to show, so an app with a window before the group starts with that.
         let needsValue = Content.self is any _ValueWindowContent.Type && (content() as? any _ValueWindowContent)?.firstValue == nil
+        // One without a name can have several windows too, though not by `openWindow`.
+        let id = id.flatMap { $0.isEmpty ? nil : $0 } ?? "WindowGroup \(Content.self)"
         collected.offer(
             rank: needsValue ? 1 : 2, id: id, title: title, menus: commandMenus, width: defaultWindowWidth, height: defaultWindowHeight
         ) { AnyView(content()) }
-        if let id, !id.isEmpty {
-            let contentBuilder = content
-            collected.auxiliaryByID[id] = _AuxiliarySceneRegistration(
-                id: id,
-                title: title ?? id,
-                kind: "windowGroup",
-                defaultWidth: defaultWindowWidth,
-                defaultHeight: defaultWindowHeight,
-                makeView: { AnyView(contentBuilder()) },
-                menus: commandMenus,
-                valueType: (Content.self as? any _ValueWindowContent.Type)?.valueType,
-                makeViewForValue: { (contentBuilder() as? any _ValueWindowContent)?.showing($0) },
-                firstValue: { (contentBuilder() as? any _ValueWindowContent)?.firstValue }
-            )
-        }
+        let contentBuilder = content
+        collected.auxiliaryByID[id] = _AuxiliarySceneRegistration(
+            id: id,
+            title: title ?? self.id ?? "",
+            kind: "windowGroup",
+            defaultWidth: defaultWindowWidth,
+            defaultHeight: defaultWindowHeight,
+            makeView: { AnyView(contentBuilder()) },
+            menus: commandMenus,
+            valueType: (Content.self as? any _ValueWindowContent.Type)?.valueType,
+            makeViewForValue: { (contentBuilder() as? any _ValueWindowContent)?.showing($0) },
+            firstValue: { (contentBuilder() as? any _ValueWindowContent)?.firstValue }
+        )
     }
 }
 
@@ -1221,7 +1221,7 @@ extension _EnvironmentScene: _SceneContentProvider, _SceneTitleProvider {
         var inner = _CollectedScenes()
         content._collectAllScenes(into: &inner)
         if removesMenus { inner.primaryCommandMenus = [] }
-        // A window group without a name can't be opened again, and documents have their own command.
+        // Documents have their own commands.
         if case .some(.some) = shortcut, inner.auxiliaryByID.isEmpty { _hasNoEffectYet("keyboardShortcut") }
         if let view = inner.primaryView {
             let boost = launch == .presented ? 10 : launch == .suppressed ? -10 : 0
@@ -1692,7 +1692,7 @@ public struct AppSceneView<A: App>: _BuiltinView {
             let id = scene.id, isGroup = scene.kind == "windowGroup", shortcut = scene.shortcut ?? nil
             guard shortcut != nil || (listsAll && id != collected.primaryID && scene.valueType == nil) else { return nil }
             let isUtility = scene.kind == _AuxiliarySceneRegistration.utilityKind
-            let title = isGroup ? "New \(scene.title) Window" : isUtility ? "Show \(scene.title)" : scene.title
+            let title = isGroup ? scene.title.isEmpty ? "New Window" : "New \(scene.title) Window" : isUtility ? "Show \(scene.title)" : scene.title
             let placement: CommandGroupPlacement = isGroup ? .newItem : isUtility ? .sidebar : .singleWindowList
             let button = isUtility ? AnyView(WindowVisibilityToggle(windowID: id)) : AnyView(Button(title) { [weak state] in state?.open(id: id) })
             return CommandMenuDescriptor(

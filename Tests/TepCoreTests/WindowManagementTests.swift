@@ -424,7 +424,7 @@ struct WindowManagementTests {
 
     private struct ShortcutsApp: App {
         var body: some Scene {
-            WindowGroup { Text("main") }
+            WindowGroup { Text("main") }.keyboardShortcut("n")
             WindowGroup("Note", id: "note") { Text("note") }.keyboardShortcut("n", modifiers: [.command, .shift])
             Window("Log", id: "log") { Text("log") }.keyboardShortcut("0").defaultSize(width: 300, height: 200)
             Window("Plain", id: "plain") { Text("plain") }
@@ -448,6 +448,13 @@ struct WindowManagementTests {
         for title in ["Log", "New Note Window", "New Note Window", "Plain", "Show Tools"] { try tap(title, in: host.backend) }
         #expect(host.requests.map(\.id) == ["log", "note", "note (2)", "plain", "tools"])
         #expect(host.requests.first?.defaultWidth == 300)
+        // A group needs no name for that, nor for the host's own way to ask.
+        #expect(try shortcut("New Window") == KeyboardShortcutDescriptor(key: "n", modifiers: .command))
+        try tap("New Window", in: host.backend)
+        host.window.openAnother?()
+        let another = host.requests.suffix(2)
+        #expect(Set(another.map(\.id)).count == 2 && another.allSatisfy { $0.kind == "windowGroup" })
+        #expect(texts(host.content(5)).contains("main"), "\(texts(host.content(5)))")
     }
 
     @Test("Links open settings and windows, and say whether a window is open")

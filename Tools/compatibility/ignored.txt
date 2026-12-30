@@ -40,7 +40,7 @@
 .highPriorityGesture | todo | | A control inside still gets the press first
 .importsItemProviders | none | | It is for the Mac's Services and Continuity Camera
 .indexViewStyle | none | | Pages have tabs on Linux, not dots
-.keyboardShortcut | todo | on a scene without a name | On scenes with a name and on controls it works
+.keyboardShortcut | none | on a `DocumentGroup` | Its commands have the shortcuts of the platform
 .layerEffect | none | | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform
 .listRowSeparatorTint | none | | Lists on Windows have no lines between their rows
 .listSectionSeparator | none | `.visible` | Lists there have no lines around sections
