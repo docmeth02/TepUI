@@ -37,6 +37,7 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `.toolbar` | Windows | .toolbarBackground colors only the title row of a NavigationStack, not its toolbar or a split view |
 | `.sheet` | Windows | .presentationBackground and .presentationCornerRadius have no effect on popovers |
 | `.alert` | Windows | .dialogIcon only shows symbols |
+| `.font / Font` | Windows | Font.custom shows the default font |
 | `.blur / .blendMode / .mask` | Linux | .blendMode mixes with the views below in the same ZStack only, and .plusLighter is like .screen |
 | `.blur / .blendMode / .mask` | Windows | .destinationOut and the other blend modes that erase what is below only work within a Canvas |
 | `.accessibilityLabel / Hint / Value / Hidden` | Linux | .accessibilitySortPriority has no effect: Orca reads widgets in their order |
@@ -284,7 +285,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 
 | | Shared logic | Linux | Windows | Android |
 | --- | --- | --- | --- | --- |
-| `.font / Font` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.font / Font` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `.lineLimit` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.foregroundStyle / .foregroundColor` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.tint` | ✅ works | ✅ works | ✅ works | ✅ works |
