@@ -23,7 +23,7 @@
 .colorEffect(_:isEnabled:) | none | | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform
 .contentMargins(for:edges:alignment:) | todo | an `alignment` | The margins work
 .datePickerStyle | todo | `.wheel`, `.field` and `.stepperField` | They look like `.compact`
-.defersSystemGestures | todo | | Android can keep its gestures from an edge; desktops have none
+.defersSystemGestures | none | | Desktops have no gestures that begin at the edges of the screen
 .dialogIcon | todo | a picture that isn't a symbol | Symbols work
 .directTouchSystemGesturesDisabled | none | | Apps can't turn off a screen reader's gestures there
 .dismissalConfirmationDialog(_:shouldPresent:actions:message:) | none | | Android closes windows without asking the app
@@ -37,7 +37,7 @@
 .fileDialogDefaultDirectory | todo | | Android's file chooser can start in a folder it knows
 .fileDialogURLEnabled | none | | File dialogs there filter only by type
 .focusEffectDisabled | todo | | Compose can draw a control without its focus ring
-.focusSection | todo | | Compose has groups for moving the focus; GTK and WinUI move it by place already
+.focusSection | none | | GTK and WinUI move the focus by where the views are
 .fontWidth | todo | other widths than `.standard` | Needs a font with widths, such as Bahnschrift
 .highPriorityGesture | todo | | A control inside still gets the press first
 .importsItemProviders | none | | It is for the Mac's Services and Continuity Camera

@@ -333,6 +333,8 @@ extension ModifierContext {
         move(\.matchedGeometryID)
         move(\.zoomSourceID)
         move(\.zoomPageID)
+        move(\.keepsSideGestures)
+        move(\.isFocusSection)
         move(\.sidebarWidth)
         move(\.helpText)
         move(\.pointerStyle)

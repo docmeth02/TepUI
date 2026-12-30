@@ -405,6 +405,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let matchedGeometryID: String?
     /// Of a page that zooms and of what it zooms out of.
     public let zoomID: String?
+    public let keepsSideGestures: Bool?
+    public let isFocusSection: Bool?
 
     /// Android has fewer kinds of vibration than SwiftUI has names.
     private static func feedbackName(_ kind: SensoryFeedback) -> String {
@@ -734,6 +736,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.windowSceneID = p.windowSceneID
         self.matchedGeometryID = p.matchedGeometryID
         self.zoomID = p.zoomPageID ?? p.zoomSourceID
+        self.keepsSideGestures = p.keepsSideGestures
+        self.isFocusSection = p.isFocusSection
     }
 
     static func androidAcceleratorModifiers(from modifiers: EventModifiers) -> [String] {

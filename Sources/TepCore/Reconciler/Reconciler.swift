@@ -1739,6 +1739,8 @@ public struct ModifierContext {
         public var matchedGeometryID: String?
         var zoomSourceID: String?
         var zoomPageID: String?
+        var keepsSideGestures: Bool?
+        var isFocusSection: Bool?
 
         public init() {}
 
@@ -1937,6 +1939,8 @@ public struct ModifierContext {
             if let matchedGeometryID { properties.matchedGeometryID = matchedGeometryID }
             if let zoomSourceID { properties.zoomSourceID = zoomSourceID }
             if let zoomPageID { properties.zoomPageID = zoomPageID }
+            if let keepsSideGestures { properties.keepsSideGestures = keepsSideGestures }
+            if let isFocusSection { properties.isFocusSection = isFocusSection }
         }
     }
 

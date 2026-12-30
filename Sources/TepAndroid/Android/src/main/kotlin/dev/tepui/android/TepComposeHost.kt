@@ -100,6 +100,8 @@ import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -817,6 +819,8 @@ internal fun TepRenderNode(
     node.matchedGeometryID?.takeIf { it.isNotEmpty() }?.let { id ->
         baseModifier = Modifier.tepMatchedGeometry(id, handle, batchAnimation, store).then(baseModifier)
     }
+    if (node.bars.isFocusSection) baseModifier = Modifier.focusGroup().then(baseModifier)
+    if (node.bars.keepsSideGestures) baseModifier = Modifier.systemGestureExclusion().then(baseModifier)
     node.bars.zoomID?.let { baseModifier = Modifier.tepMatchedGeometry(it, handle, batchAnimation ?: "easeInOut", store).then(baseModifier) }
     if (node.tracksFocus && !node.isDisabled && node.kind in setOf("text", "label", "image", "vStack", "hStack", "zStack", "shape", "color", "group", "scrollView")) {
         baseModifier = baseModifier.tepFocus(handle, node.isFocused, handle in store.tapFocusTakers, bridge)

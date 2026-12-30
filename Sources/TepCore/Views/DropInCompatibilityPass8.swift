@@ -306,9 +306,11 @@ public extension View {
         return self
     }
 
-    nonisolated func focusSection() -> Self {
+    nonisolated func focusSection() -> ModifierView<Self> {
+        #if !os(Android)
         _hasNoEffectYet()
-        return self
+        #endif
+        return ModifierView(content: self) { $0.isFocusSection = true }
     }
 
     /// How much the badges of rows stand out. Linux shows them as text after the row's own.

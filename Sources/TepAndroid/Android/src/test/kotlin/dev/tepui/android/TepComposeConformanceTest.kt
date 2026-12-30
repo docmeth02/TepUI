@@ -980,6 +980,38 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    @Config(sdk = [34], qualifiers = "w800dp-h600dp-mdpi")
+    fun theFocusGoesIntoAFocusSectionBesideItAndASwipeAtTheSideCanBeTheViews() {
+        fun column(handle: Int, alignment: String, more: String = "") =
+            """"handle": $handle, "widget": { "kind": "group", "width": 160.0, "height": 400.0, "frameVerticalAlignment": "$alignment" $more } }"""
+        val (store, _) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "hStack", "spacing": 0 } }""",
+            """{ "op": "create", ${column(2, "bottom")}""", """{ "op": "create", ${column(3, "top")}""", """{ "op": "create", ${column(4, "bottom")}""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "button", "title": "Start" } }""",
+            """{ "op": "create", "handle": 6, "widget": { "kind": "button", "title": "In it" } }""",
+            """{ "op": "create", "handle": 7, "widget": { "kind": "button", "title": "Beside" } }""",
+            """{ "op": "setChildren", "handle": 2, "children": [5] }""", """{ "op": "setChildren", "handle": 3, "children": [6] }""",
+            """{ "op": "setChildren", "handle": 4, "children": [7] }""", """{ "op": "setChildren", "handle": 1, "children": [2, 3, 4] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun goRight() {
+            composeRule.onNodeWithText("Start").requestFocus()
+            composeRule.onNodeWithText("Start").performKeyInput { pressKey(Key.DirectionRight) }
+        }
+        goRight()
+        composeRule.onNodeWithText("Beside").assertIsFocused()
+        val host = (composeRule.onRoot().fetchSemanticsNode().root as androidx.compose.ui.platform.ViewRootForTest).view
+        assertTrue(host.systemGestureExclusionRects.isEmpty())
+
+        store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ { "op": "update", ${column(3, "top", """, "isFocusSection": true, "keepsSideGestures": true""")} ] }""")
+        composeRule.waitForIdle()
+        goRight()
+        composeRule.onNodeWithText("In it").assertIsFocused()
+        val kept = host.systemGestureExclusionRects
+        assertEquals("$kept", listOf(160 to 400), kept.map { it.width() to it.height() })
+    }
+
+    @Test
     @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
     fun aZoomingPageGrowsOutOfItsSourceAndShrinksBackIntoIt() {
         val (store, _) = show(

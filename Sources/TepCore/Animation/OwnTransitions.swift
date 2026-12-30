@@ -538,9 +538,14 @@ public struct GestureInputKinds: OptionSet, Sendable {
 }
 
 public extension View {
-    nonisolated func defersSystemGestures(on edges: Edge.Set) -> Self {
+    /// On Android, where a swipe from the leading or trailing edge goes back: one that starts in this view is the view's.
+    /// The system allows that for 200 points of each edge, and never at the bottom. Desktops have no such gestures.
+    nonisolated func defersSystemGestures(on edges: Edge.Set) -> ModifierView<Self> {
+        #if !os(Android)
         _hasNoEffectYet()
-        return self
+        #endif
+        let isAtSides = !edges.isDisjoint(with: .horizontal)
+        return ModifierView(content: self) { if isAtSides { $0.keepsSideGestures = true } }
     }
 
     nonisolated func symbolColorRenderingMode(_ mode: SymbolColorRenderingMode?) -> Self {
