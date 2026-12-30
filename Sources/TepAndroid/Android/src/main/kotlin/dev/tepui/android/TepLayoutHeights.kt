@@ -1,9 +1,6 @@
 package dev.tepui.android
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.IntrinsicMeasurable
@@ -51,12 +48,31 @@ internal fun tepSlotHeights(placed: Double, asked: JSONArray?): TepSlotHeights? 
 private fun Density.dp(pixels: Int): Double = round(pixels / density).toDouble()
 private fun Density.pixels(length: Double): Int = min(length, 100_000.0).dp.roundToPx()
 
-private data class TepOfferedHeight(val heights: TepLayoutHeights, val offered: MutableState<Pair<Double, Double>?>) : LayoutModifier {
+/** What was told last. Each size is told at once: one that waits could be taken for that at the next width. */
+private class TepToldSizes(val handle: Long, val bridge: TepEventBridge) {
+    var own: Pair<Double, Double>? = null
+        private set
+    private var answers: List<TepSlotAnswer> = emptyList()
+
+    fun tell(size: Pair<Double, Double>) {
+        if (size == own) return
+        own = size
+        bridge.onSizeChanged(handle, size.first, size.second)
+    }
+
+    fun answer(all: List<TepSlotAnswer>) {
+        if (all == answers) return
+        answers = all
+        all.forEach { bridge.onSizeAnswered(handle, it.width, it.height, it.size.first, it.size.second) }
+    }
+}
+
+private data class TepOfferedHeight(val heights: TepLayoutHeights, val told: TepToldSizes) : LayoutModifier {
     override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
         val offer = if (constraints.hasBoundedHeight) dp(constraints.maxHeight) else null
         val height = constraints.constrainHeight(pixels(heights.at(offer)))
         val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
-        offered.value = dp(placeable.width) to (offer ?: 0.0)
+        told.tell(dp(placeable.width) to (offer ?: 0.0))
         return layout(placeable.width, placeable.height) { placeable.place(0, 0) }
     }
 
@@ -67,9 +83,8 @@ private data class TepOfferedHeight(val heights: TepLayoutHeights, val offered: 
 /** The container of the views of a layout: tells the height it is offered, 0 if that is unlimited, in place of its own. */
 @Composable
 internal fun Modifier.tepOfferedHeight(handle: Long, heights: TepLayoutHeights, bridge: TepEventBridge): Modifier {
-    val offered = remember(handle) { mutableStateOf<Pair<Double, Double>?>(null) }
-    LaunchedEffect(handle, offered.value) { offered.value?.let { (width, height) -> bridge.onSizeChanged(handle, width, height) } }
-    return then(TepOfferedHeight(heights, offered))
+    val told = remember(handle, bridge) { TepToldSizes(handle, bridge) }
+    return then(TepOfferedHeight(heights, told))
 }
 
 private data class TepSlotAnswer(val width: Double?, val height: Double, val size: Pair<Double, Double>)
@@ -80,10 +95,7 @@ private data class TepSlotAnswer(val width: Double?, val height: Double, val siz
  */
 @Composable
 internal fun Modifier.tepSlot(handle: Long, slot: TepSlotHeights?, fillsWidth: Boolean, fillsHeight: Boolean, bridge: TepEventBridge): Modifier {
-    val own = remember(handle) { mutableStateOf<Pair<Double, Double>?>(null) }
-    val answers = remember(handle) { mutableStateOf<List<TepSlotAnswer>>(emptyList()) }
-    LaunchedEffect(handle, own.value) { own.value?.let { (width, height) -> bridge.onSizeChanged(handle, width, height) } }
-    LaunchedEffect(handle, answers.value) { answers.value.forEach { bridge.onSizeAnswered(handle, it.width, it.height, it.size.first, it.size.second) } }
+    val told = remember(handle, bridge) { TepToldSizes(handle, bridge) }
     return layout { measurable, constraints ->
         // Some views, such as lazy ones, can't tell theirs. Lines of text and controls aren't cut: they reach past the height.
         fun ideal(width: Int): Int? = runCatching { measurable.maxIntrinsicHeight(width) }.getOrNull()
@@ -95,7 +107,7 @@ internal fun Modifier.tepSlot(handle: Long, slot: TepSlotHeights?, fillsWidth: B
             constraints.copy(minHeight = if (fillsHeight) height else 0, maxHeight = height)
         } ?: constraints
         val natural = if (slot?.placed == null) null else ideal(across)
-        answers.value = slot?.asked.orEmpty().map { (askedWidth, askedHeight) ->
+        val answers = slot?.asked.orEmpty().map { (askedWidth, askedHeight) ->
             val room = askedWidth?.let { pixels(it) } ?: wide
             val high = pixels(askedHeight)
             val low = least(room)
@@ -106,8 +118,9 @@ internal fun Modifier.tepSlot(handle: Long, slot: TepSlotHeights?, fillsWidth: B
         }
         // The last: a view that is asked for a size after this is measured again, and that would have no end.
         val placeable = measurable.measure(limits)
-        val height = if (slot?.placed == null) dp(placeable.height) else natural?.let { dp(it) } ?: own.value?.second ?: dp(placeable.height)
-        own.value = dp(placeable.width) to height
+        val height = if (slot?.placed == null) dp(placeable.height) else natural?.let { dp(it) } ?: told.own?.second ?: dp(placeable.height)
+        told.tell(dp(placeable.width) to height)
+        told.answer(answers)
         layout(placeable.width, placeable.height) { placeable.place(0, 0) }
     }
 }
