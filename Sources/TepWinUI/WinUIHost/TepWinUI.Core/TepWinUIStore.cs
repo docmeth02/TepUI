@@ -387,6 +387,20 @@ public sealed class TepWinUIStore
 
     public void ApplyMutationBatchJson(string json)
     {
+        try
+        {
+            ApplyBatch(json);
+        }
+        catch (Exception e)
+        {
+            // In queued work nobody else tells of it, and what comes after it in the batch never gets into the window.
+            Console.Error.WriteLine($"[TepWinUI] Changes of the window were lost: {e}");
+            throw;
+        }
+    }
+
+    private void ApplyBatch(string json)
+    {
         if (string.IsNullOrWhiteSpace(json))
         {
             return;
