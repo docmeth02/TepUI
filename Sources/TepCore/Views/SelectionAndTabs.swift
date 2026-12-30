@@ -95,6 +95,8 @@ struct _SelectionEntry {
     var position = 0
     /// As a row of a list, it can't be selected.
     var isDisabled = false
+    /// It is a `Text("")`, and not a view whose name isn't known.
+    var isEmptyText = false
     /// What the entry does, if it is a button that can be used.
     var accessibilityActions: [AccessibilityActionEntry] = []
     /// What is in a `Section`, which is one entry here: its rows, one after another.
@@ -151,6 +153,7 @@ func _extractEntries<V: View>(from view: V) -> [_SelectionEntry] {
         buildView: { AnyView(view) }
     )
     entry.hasNoText = label.title.isEmpty
+    entry.isEmptyText = entry.hasNoText && view is Text
     if let action = (view as? any _AccessibilityActionProvider)?._accessibilityEntry { entry.accessibilityActions = [action] }
     var inside: any View = view
     while let wrapper = inside as? any _SectionWrapper { inside = wrapper.wrapped }
@@ -183,7 +186,7 @@ public struct TaggedView<Content: View, TagValue: Hashable>: _BuiltinView, _Sele
             if entries[index].tag == nil {
                 entries[index].tag = boxed
             }
-            if entries[index].title.isEmpty {
+            if entries[index].title.isEmpty, !entries[index].isEmptyText {
                 entries[index].title = String(describing: tagValue)
             }
         }
@@ -745,7 +748,7 @@ public struct Picker<SelectionValue: Hashable, Content: View>: _ControlView {
             let entries = _extractEntries(from: content).flatMap { $0.options }
             resolvedOptions = entries.compactMap { entry in
                 if let typed = entry.tag?.base as? SelectionValue {
-                    let label = entry.title.isEmpty ? String(describing: typed) : entry.title
+                    let label = entry.title.isEmpty && !entry.isEmptyText ? String(describing: typed) : entry.title
                     // A symbol without an icon would only show a placeholder.
                     let picture = entry.hasNoText ? entry.systemImage.flatMap { SemanticSymbol.isKnown($0) ? $0 : nil } : nil
                     return (label, picture, typed)
