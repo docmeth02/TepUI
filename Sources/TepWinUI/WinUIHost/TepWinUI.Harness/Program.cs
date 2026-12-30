@@ -752,6 +752,23 @@ public sealed class HarnessMouse : IDisposable
         return SendAsync(down ? 0x0002u : 0x0004u, 0);
     }
 
+    /// <summary>The pointer that Windows shows now: one of its own by name, "none" if nothing is drawn, or "other".</summary>
+    public static string PointerNow()
+    {
+        var info = new NativeInput.CURSORINFO { Size = System.Runtime.InteropServices.Marshal.SizeOf<NativeInput.CURSORINFO>() };
+        if (!NativeInput.GetCursorInfo(ref info)) return "unknown";
+        foreach (var (name, id) in new[] { ("arrow", 32512), ("text", 32513), ("cross", 32515), ("columns", 32644), ("rows", 32645), ("move", 32646), ("hand", 32649) })
+            if (NativeInput.LoadCursorW(0, id) == info.Cursor) return name;
+        if (!NativeInput.GetIconInfo(info.Cursor, out var icon)) return "other";
+        // Black and white: what is kept of the screen, and below it what is drawn over that.
+        var bits = new byte[256];
+        var count = NativeInput.GetBitmapBits(icon.Mask, bits.Length, bits);
+        var isEmpty = icon.Color == 0 && count == 256 && bits.Take(128).All(b => b == 0xFF) && bits.Skip(128).All(b => b == 0);
+        NativeInput.DeleteObject(icon.Mask);
+        if (icon.Color != 0) NativeInput.DeleteObject(icon.Color);
+        return isEmpty ? "none" : "other";
+    }
+
     /// <summary>The color on the screen at a point of the window, with all shadows and effects.</summary>
     public async Task<Windows.UI.Color> ColorAtAsync(Windows.Foundation.Point at)
     {
@@ -826,6 +843,27 @@ public sealed class HarnessMouse : IDisposable
 
 internal static class NativeInput
 {
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    public struct CURSORINFO { public int Size, Flags; public nint Cursor; public POINT At; }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    public struct ICONINFO { public int IsIcon, HotX, HotY; public nint Mask, Color; }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    public static extern bool GetCursorInfo(ref CURSORINFO info);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    public static extern nint LoadCursorW(nint instance, nint name);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    public static extern bool GetIconInfo(nint icon, out ICONINFO info);
+
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+    public static extern int GetBitmapBits(nint bitmap, int length, [System.Runtime.InteropServices.Out] byte[] bits);
+
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+    public static extern bool DeleteObject(nint handle);
+
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
     public struct POINT
     {

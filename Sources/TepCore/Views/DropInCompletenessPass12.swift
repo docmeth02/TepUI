@@ -585,10 +585,7 @@ public extension View {
     }
 
     func pointerStyle(_ style: PointerStyle?) -> ModifierView<Self> {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return ModifierView(content: self) { $0.pointerStyle = $0.pointerStyle ?? style?.rawValue }
+        ModifierView(content: self) { $0.pointerStyle = $0.pointerStyle ?? style?.rawValue }
     }
 
     /// Behind the whole page, window or sheet that this view is the content of, up to its title bar.
