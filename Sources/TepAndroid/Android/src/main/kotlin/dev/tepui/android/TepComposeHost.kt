@@ -553,11 +553,22 @@ private fun Modifier.tepBehindKeyboard(): Modifier {
     }
 }
 
+/** Whether [handle] or a chrome child inside a root wrapper already handles system bar insets. */
+private fun tepHasSystemChrome(handle: Long, store: TepStore, depth: Int = 0): Boolean {
+    if (depth > 8) return false
+    val node = store.nodes[handle] ?: return false
+    if (node.kind in setOf("navigationStack", "tabView", "navigationSplitView", "toolbar")) return true
+    if (node.kind in setOf("group", "zStack")) {
+        return node.children.any { tepHasSystemChrome(it, store, depth + 1) }
+    }
+    return false
+}
+
 /** A view that fills a window: beside the system's bars, unless it makes room for them itself. */
 @Composable
 private fun TepWindowContent(handle: Long, store: TepStore, bridge: TepEventBridge) {
     val node = store.nodes[handle]
-    val handlesSystemChrome = node?.kind in setOf("navigationStack", "tabView", "navigationSplitView", "toolbar")
+    val handlesSystemChrome = tepHasSystemChrome(handle, store)
     val hasInsets = node != null && !handlesSystemChrome && node.ignoredSafeEdges != ALL_EDGES
     // The surface around it clips, so what ignores the safe area has to be able to leave it in here.
     // It makes the view as large as itself, but a frame has the size it says, in the middle.
@@ -2952,7 +2963,7 @@ internal fun TepRenderNode(
                                 Scaffold(
                                     modifier = Modifier.fillMaxSize().then(hiding.modifier),
                                     bottomBar = {
-                                        TepHidingBar(hiding, NavigationBarDefaults.windowInsets.only(WindowInsetsSides.Bottom)) { NavigationBar(Modifier.tepBehindKeyboard().heightIn(min = TepTabBarHeight + NavigationBarDefaults.windowInsets.asPaddingValues().calculateBottomPadding())) {
+                                        TepHidingBar(hiding, NavigationBarDefaults.windowInsets.only(WindowInsetsSides.Bottom)) { NavigationBar(Modifier.tepBehindKeyboard()) {
                                             node.options.forEachIndexed { idx, tabTitle ->
                                                 val iconName = node.tabIcons.getOrNull(idx).orEmpty().ifEmpty { "info" }
                                                 val tabBadge = node.tabBadges.getOrNull(idx)?.takeIf { it.isNotEmpty() }
