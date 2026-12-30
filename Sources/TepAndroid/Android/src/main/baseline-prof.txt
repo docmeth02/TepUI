@@ -1,0 +1,3 @@
+# Android compiles these when an app is installed, as it does with Compose's own.
+Ldev/tepui/android/**;
+HSPLdev/tepui/android/**;->**(**)**
