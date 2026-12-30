@@ -12,6 +12,11 @@ public enum WinUI3StyleRenderer {
         }
     }
 
+    /// The family of a font that the app names. For a file of the app's it is `path#family`, which the host completes.
+    public static func fluentFontFamily(for face: FontFace) -> String {
+        face.file.map { "\($0)#\(face.family)" } ?? face.family
+    }
+
     /// The size a SwiftUI text style takes on Windows: the Fluent desktop type ramp (Body 14,
     /// BodyStrong 14 semibold for a headline, Caption 12, Subtitle 20, Title 28), which sits near
     /// macOS's sizes rather than the larger phone sizes `Font` carries. An explicit size is kept.
@@ -43,6 +48,20 @@ public enum WinUI3StyleRenderer {
         case .bold: return "Bold"
         case .heavy: return "ExtraBold"
         case .black: return "Black"
+        }
+    }
+
+    /// The same for a font file's own weight, as in CSS.
+    public static func fluentFontWeight(css weight: Int) -> String {
+        switch weight {
+        case ..<250: return "Thin"
+        case ..<350: return "Light"
+        case ..<450: return "Normal"
+        case ..<550: return "Medium"
+        case ..<650: return "SemiBold"
+        case ..<750: return "Bold"
+        case ..<850: return "ExtraBold"
+        default: return "Black"
         }
     }
 

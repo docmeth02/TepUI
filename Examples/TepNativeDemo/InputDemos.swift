@@ -109,6 +109,63 @@ public func tepui_demo_create_winui_growing_fields_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { GrowingFieldsDemoView() } } ?? 0
 }
 
+/// Fonts by their names: "Tep Blocks" is a file of the app's, in which each letter is a block as wide as it is high.
+private struct FontsDemoView: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(verbatim: "text").font(.custom("Tep Blocks", size: 30))
+            Text(verbatim: "bold").font(.custom("tepblocks-regular", size: 30))
+            Text("\(Text(verbatim: "part").font(.custom("Tep Blocks", fixedSize: 30)))s")
+            Button("press") {}.font(.custom("Tep Blocks", size: 30)).buttonStyle(.plain)
+            Text(verbatim: "Hamburg").font(.custom("Georgia", size: 30))
+            Text(verbatim: "Hamburg s").font(.custom("No Such Font", size: 30))
+            Canvas { context, _ in context.draw(Text(verbatim: "ab").font(.custom("Tep Blocks", fixedSize: 30)), at: .zero, anchor: .topLeading) }
+                .frame(width: 100, height: 30).accessibilityIdentifier("drawn")
+        }
+        .padding(16)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_fonts_session")
+public func tepui_demo_create_winui_fonts_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { FontsDemoView() } } ?? 0
+}
+
+private struct FieldFontsDemoView: View {
+    @State private var text = "abcd"
+    @State private var styled = AttributedString("Plain and ") + Self.bold
+    @State private var hasFonts = true
+
+    private static var bold: AttributedString {
+        var part = AttributedString("bold")
+        part.inlinePresentationIntent = .stronglyEmphasized
+        return part
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            TextField("Title", text: $text).font(hasFonts ? .title : nil).accessibilityIdentifier("title")
+            TextField("Code", text: $text).font(hasFonts ? .body.monospaced() : nil).accessibilityIdentifier("code")
+            SecureField("Secret", text: $text).font(hasFonts ? .title : nil).accessibilityIdentifier("secret")
+            VStack {
+                TextField("Inside", text: $text).accessibilityIdentifier("inside")
+                TextEditor(text: $text).frame(height: 60).accessibilityIdentifier("editor")
+                TextEditor(text: $styled).frame(height: 60).accessibilityIdentifier("styled")
+            }
+            .font(hasFonts ? .system(size: 20, weight: .semibold).italic() : nil)
+            TextField("Blocks", text: $text).font(hasFonts ? .custom("Tep Blocks", size: 20) : nil).accessibilityIdentifier("blocks")
+            TextField("Usual", text: $text).accessibilityIdentifier("usual")
+            Button("Switch fonts") { hasFonts.toggle() }
+        }
+        .padding(16)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_field_fonts_session")
+public func tepui_demo_create_winui_field_fonts_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { FieldFontsDemoView() } } ?? 0
+}
+
 private struct FocusedPartDemoView: View {
     let topic: String
     @State private var count = 0

@@ -166,7 +166,8 @@ the result. Not generated: the `UIColor`, `NSColor`, `UIImage` and `NSImage` var
 
 List the font files (`.ttf` or `.otf`) as resources of a target: `resources: [.process("Fonts")]`. TepUI finds them by
 the names in them, of the family (`Lora`) or of one font (`Lora-Bold`), and picks the file for a weight or for italics.
-The app needs no `UIAppFonts` for that, but Apple platforms still do. Windows shows its default font for now.
+The app needs no `UIAppFonts` for that, but Apple platforms still do. On Windows the files have to be in the app's
+folder, as resources are.
 
 ---
 

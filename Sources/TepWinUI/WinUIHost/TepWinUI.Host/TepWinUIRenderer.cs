@@ -1865,13 +1865,13 @@ public sealed partial class TepWinUIRenderer
         return panel;
     }
 
-    /// <summary>The font of a title that a control shows itself, as a <c>Text</c> in its label would have it.</summary>
+    /// <summary>The font of a title that a control shows itself, as a <c>Text</c> in its label would have it, or of what is in a field.</summary>
     private static void SyncTitleFont(FrameworkElement titled, TepWinUIWidgetNode node, DependencyProperty size, DependencyProperty weight,
         DependencyProperty family, DependencyProperty style, DependencyProperty isScaled)
     {
         SetOptional(titled, size, node.FontSize);
         SetOptional(titled, weight, node.FluentFontWeight is string name ? ParseFontWeight(name) : null);
-        SetOptional(titled, family, node.FluentFontFamily is string its ? new FontFamily(its) : null);
+        SetOptional(titled, family, node.FluentFontFamily is string its ? TepFonts.Family(its) : null);
         SetOptional(titled, style, node.IsItalic ? FontStyle.Italic : null);
         SetOptional(titled, isScaled, node.IsFontSizeFixed ? false : null);
     }
@@ -2022,8 +2022,9 @@ public sealed partial class TepWinUIRenderer
             }
 
             // A label view has fonts of its own. Buttons of a command bar have the size that WinUI gives them.
-            if (element is ButtonBase titled and not ICommandBarElement
-                && (node.SafeChildren.Count == 0 || node.Kind == "menu" && !string.IsNullOrEmpty(node.Title)))
+            if ((element is ButtonBase and not ICommandBarElement
+                    && (node.SafeChildren.Count == 0 || node.Kind == "menu" && !string.IsNullOrEmpty(node.Title))
+                || element is TextBox or PasswordBox or RichEditBox) && element is Control titled)
                 SyncTitleFont(titled, node, Control.FontSizeProperty, Control.FontWeightProperty, Control.FontFamilyProperty, Control.FontStyleProperty, Control.IsTextScaleFactorEnabledProperty);
 
             switch (element)
@@ -2033,7 +2034,7 @@ public sealed partial class TepWinUIRenderer
                     if (node.IsTextSelectable) TepTripleClick.Follow(tb);
                     SetOptional(tb, TextBlock.FontSizeProperty, node.FontSize);
                     SetOptional(tb, TextBlock.IsTextScaleFactorEnabledProperty, node.IsFontSizeFixed ? false : null);
-                    SetOptional(tb, TextBlock.FontFamilyProperty, node.FluentFontFamily is string fam ? new FontFamily(fam) : null);
+                    SetOptional(tb, TextBlock.FontFamilyProperty, node.FluentFontFamily is string fam ? TepFonts.Family(fam) : null);
                     // The 1 of Segoe UI Variable is narrower than its other digits.
                     SetOptional(tb, Microsoft.UI.Xaml.Documents.Typography.NumeralAlignmentProperty, node.IsMonospacedDigit ? FontNumeralAlignment.Tabular : null);
                     SetOptional(tb, TextBlock.FontWeightProperty, node.FluentFontWeight is string fw ? ParseFontWeight(fw) : null);

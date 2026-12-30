@@ -44,4 +44,9 @@
   <ItemGroup>
     <ProjectReference Include="..\TepWinUI.Host\TepWinUI.Host.csproj" />
   </ItemGroup>
+
+  <!-- A font of the app's own, for the scenario `fonts`. Each letter is a block as wide as it is high. -->
+  <ItemGroup>
+    <Content Include="..\..\..\..\Tests\AndroidDevice\TepBlocks.ttf" Link="App fonts\TepBlocks.ttf" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
