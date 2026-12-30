@@ -35,9 +35,11 @@ harness generates that image: 160×80, red left half, blue right half.
 | `styles.page-dots` | `TabView { … }.tabViewStyle(.page(indexDisplayMode: .never))` | The pages have no dots, and can still be swiped; a `TabView` of pages needs neither a selection nor tab items. `.indexViewStyle(.page(backgroundDisplayMode: .always))` puts a background behind the dots. | harness `pages`; swiping was not checked | tabs instead, which stay: there is no swipe | device: pages without dots |
 | `styles.arrangement` | `ArrangementView { … } secondary: { … }.arrangementViewStyle(.split / .overlay)` | The views share the longer side in halves, or as `splitArrangementLayoutRatio`, `…LayoutSize` and `…FixedLayoutSize` say; the secondary view's wish goes first. In two compact size classes, or if the style's axes don't allow the split, there is only the primary view. In an overlay the primary view is in front. A fold of an Android display that is partly open comes between the two in both styles. `layoutPriority` doesn't choose whose wish goes first yet. | not checked | `liveArrangements` | device: an arrangement puts its views next to each other |
 | `styles.asset-catalog` | `Image("Harness Logo")`, `Color("Brand/Warm")` from `Harness.xcassets` next to the app | A picture has the size in points that its scale gives it, and its dark version in the dark. A folder with a namespace is part of the name. | harness `assetcatalog` | size in points (test) | dark version verified on device |
+| `styles.bar-text` | `.toolbarBackground(blue, for: .navigationBar)` with `.toolbarColorScheme(.dark, for: .navigationBar)` or `.toolbarForegroundStyle(green, for: .navigationBar)` | The bar's title and buttons are light, or green. Without a color of the bar's own the scheme changes nothing, as in SwiftUI. | not yet | `GTK4LiveBarsTests` | unit test, from the picture |
+| `styles.radio-row` | `Picker(…).pickerStyle(.radioGroup).horizontalRadioGroupLayout()` | The choices are side by side. | not yet | `GTK4LiveBarsTests` | unit test |
 
 Accepted without effect outside Apple's platforms: `.presentedWindowStyle`, `.presentedWindowToolbarStyle`,
-`.toolbarForegroundStyle`, `.windowToolbarLabelStyle`, `.horizontalRadioGroupLayout` and
+`.windowToolbarLabelStyle` and
 `.navigationSplitViewStyle(.prominentDetail)`. Styles of tables, text editors and split views can only be
 chosen, and not written: Apple gives them nothing to draw either.
 

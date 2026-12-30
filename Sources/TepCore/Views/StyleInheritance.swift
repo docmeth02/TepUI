@@ -23,6 +23,7 @@ struct _InheritedStyles {
     var textFieldStyleName: String?
     var hasCapsuleFields = false
     var pickerStyleName: String?
+    var hasRadiosInRow: Bool?
     /// They change the fonts that are set inside too.
     var fontWidth: Font.Width?
     var fontDesign: Font.Design?
@@ -100,6 +101,7 @@ struct _InheritedStyles {
             if let scrollDisabled, descriptor.properties.scrollDisabled == nil { descriptor.properties.scrollDisabled = scrollDisabled }
         case .picker:
             if let pickerStyleName, descriptor.properties.pickerStyleName == nil { descriptor.properties.pickerStyleName = pickerStyleName }
+            if let hasRadiosInRow { descriptor.properties.hasRadiosInRow = hasRadiosInRow }
             if let labelsHidden, descriptor.properties.labelsHidden == nil { descriptor.properties.labelsHidden = labelsHidden }
         case .text:
             if let isBold, descriptor.properties.isBold == nil { descriptor.properties.isBold = isBold }

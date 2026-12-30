@@ -95,7 +95,7 @@ public final class Reconciler {
     /// Where a widget can have a color that is another one with another tint or theme.
     private static let colorProperties: [WritableKeyPath<WidgetProperties.Values, ColorValue?>] = [
         \.color, \.strokeColor, \.foregroundColor, \.backgroundColor, \.borderColor, \.tintColor, \.shadowColor,
-        \.barBackground, \.sheetBackground, \.listRowBackground, \.separatorTintAbove, \.separatorTintBelow,
+        \.barBackground, \.barForeground, \.sheetBackground, \.listRowBackground, \.separatorTintAbove, \.separatorTintBelow,
     ]
 
     /// Dynamically updates the active OS `ColorScheme` (light/dark) and re-reconciles the live tree
@@ -1637,6 +1637,8 @@ public struct ModifierContext {
         public var listRowBackground: ColorValue?
         public var navigationSubtitle: String?
         public var barBackground: ColorValue?
+        var barForeground: ColorValue?
+        var barColorScheme: String?
         public var sheetBackground: ColorValue?
         public var sheetCornerRadius: Double?
         var sheetOpenThrough: Double?
@@ -1816,6 +1818,8 @@ public struct ModifierContext {
             if let isScrollTargetLayout { properties.isScrollTargetLayout = isScrollTargetLayout }
             if let navigationSubtitle { properties.navigationSubtitle = navigationSubtitle }
             if let barBackground { properties.barBackground = barBackground }
+            if let barForeground { properties.barForeground = barForeground }
+            if let barColorScheme { properties.barColorScheme = barColorScheme }
             if let sheetBackground { properties.sheetBackground = sheetBackground }
             if let sheetCornerRadius { properties.sheetCornerRadius = sheetCornerRadius }
             if let sheetOpenThrough { properties.sheetOpenThrough = sheetOpenThrough }

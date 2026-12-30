@@ -824,7 +824,7 @@ class TepStore {
             textFieldStyle = obj.optStringOrNull("textFieldStyle"),
             listStyle = obj.optStringOrNull("listStyle"),
             tabViewStyle = obj.optStringOrNull("tabViewStyle"),
-            bars = TepBars(obj),
+            bars = TepBars(obj, parseColor(obj.optJSONObject("barForeground"))),
             gestureKind = obj.optStringOrNull("gestureKind"),
             fillsWhenOpened = obj.optBoolean("fillsWhenOpened", false),
             gestureGoesFirst = obj.optBoolean("gestureGoesFirst", false),
@@ -1111,11 +1111,17 @@ data class TepBars(
     val barMinimizes: String? = null,
     val titleAlignment: String? = null,
     val isSearchMinimized: Boolean = false,
+    /** The color of a bar's title and buttons, and otherwise the scheme they are for. */
+    val foreground: TepColor? = null,
+    val colorScheme: String? = null,
+    /** Of a picker: its radio buttons are side by side. */
+    val hasRadiosInRow: Boolean = false,
 ) {
-    constructor(obj: JSONObject) : this(
+    constructor(obj: JSONObject, foreground: TepColor?) : this(
         obj.optStringOrNull("pageDots"), obj.strings("tabSections"), obj.strings("tabParts"), obj.optBoolean("prefersTabSidebar"),
         obj.optStringOrNull("tabBarMinimizes"), obj.optStringOrNull("barMinimizes"), obj.optStringOrNull("titleAlignment"),
-        obj.optBoolean("isSearchMinimized"),
+        obj.optBoolean("isSearchMinimized"), foreground, obj.optStringOrNull("barColorScheme"),
+        obj.optBoolean("hasRadiosInRow"),
     )
 
     private companion object {

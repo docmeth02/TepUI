@@ -8154,6 +8154,12 @@ static inline gboolean tepui_widget_is_mapped_live(GtkWidget *w) {
     return (w && gtk_widget_get_mapped(w)) ? TRUE : FALSE;
 }
 
+static inline void tepui_box_set_direction(GtkWidget *box, GtkOrientation direction, int spacing) {
+    if (!GTK_IS_BOX(box)) return;
+    gtk_orientable_set_orientation(GTK_ORIENTABLE(box), direction);
+    gtk_box_set_spacing(GTK_BOX(box), spacing);
+}
+
 static inline void tepui_picker_box_set_active_index(GtkWidget *box, int selected_index) {
     if (!box || !GTK_IS_BOX(box)) return;
     int idx = 0;

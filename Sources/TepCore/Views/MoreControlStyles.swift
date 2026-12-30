@@ -489,10 +489,21 @@ extension View {
     /// For the windows that this view opens. Hosts draw them as they draw the app's others.
     nonisolated public func presentedWindowStyle<S: WindowStyle>(_ style: S) -> some View { withoutEffect() }
     nonisolated public func presentedWindowToolbarStyle<S: WindowToolbarStyle>(_ style: S) -> some View { withoutEffect() }
-    /// Use `.tint` for what is in the bar.
-    nonisolated public func toolbarForegroundStyle<S: ShapeStyle>(_ style: S, for bars: ToolbarPlacement...) -> some View { withoutEffect() }
-    /// The choices are one below the other.
-    nonisolated public func horizontalRadioGroupLayout() -> some View { withoutEffect() }
+    /// The color of the navigation bar's title and buttons. Of other styles than colors, their main color.
+    nonisolated public func toolbarForegroundStyle<S: ShapeStyle>(_ style: S, for bars: ToolbarPlacement...) -> some View {
+        #if os(Windows)
+        _hasNoEffectYet()
+        #endif
+        return ModifierView(content: self) { $0.barForeground = style.resolvedColorValue }
+    }
+
+    /// The choices of a `.radioGroup` or `.inline` picker are side by side.
+    nonisolated public func horizontalRadioGroupLayout() -> some View {
+        #if os(Windows)
+        _hasNoEffectYet()
+        #endif
+        return transformEnvironment(\.inheritedStyles.hasRadiosInRow) { $0 = true }
+    }
 
     nonisolated private func withoutEffect(_ name: StaticString = #function) -> Self {
         _hasNoEffectYet(name)

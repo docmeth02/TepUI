@@ -253,6 +253,9 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var navigationSubtitle: String?
         /// The color of the navigation bar above this view, and of the sheet it is in.
         public var barBackground: ColorValue?
+        /// The color of that bar's title and buttons, and otherwise the scheme they are for, "dark" or "light".
+        public var barForeground: ColorValue?
+        public var barColorScheme: String?
         public var sheetBackground: ColorValue?
         public var sheetCornerRadius: Double?
         /// How high a sheet can be for the page behind it to be used: a part of the screen if at most 1, or points.
@@ -385,6 +388,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var toggleStyleName: String?
         public var textFieldStyleName: String?
         public var pickerStyleName: String?
+        /// Radio buttons side by side.
+        public var hasRadiosInRow: Bool?
         public var listStyleName: String?
         public var tabViewStyleName: String?
         /// Whether a dot for each page shows, where `tabViewStyleName` is "page": "never", "always" or

@@ -158,6 +158,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let minimumScaleFactor: Double?
     public let toggleStyle: String?
     public let pickerStyle: String?
+    public let hasRadiosInRow: Bool?
     public let textFieldStyle: String?
     public let listStyle: String?
     public let tabViewStyle: String?
@@ -345,6 +346,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let isScrollTargetLayout: Bool?
     public let navigationSubtitle: String?
     public let barBackground: WireRGBA?
+    public let barForeground: WireRGBA?
+    public let barColorScheme: String?
     public let sheetBackground: WireRGBA?
     public let sheetCornerRadius: Double?
     /// Up to which height the page behind the sheet can be used: a part of the screen if at most 1, or dp.
@@ -466,6 +469,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.controlSize = p.controlSize?.rawValue
         self.toggleStyle = p.toggleStyleName
         self.pickerStyle = p.pickerStyleName
+        self.hasRadiosInRow = p.hasRadiosInRow
         self.textFieldStyle = p.textFieldStyleName
         self.listStyle = p.listStyleName
         self.tabViewStyle = p.tabViewStyleName
@@ -670,6 +674,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.isScrollTargetLayout = p.isScrollTargetLayout
         self.navigationSubtitle = p.navigationSubtitle
         self.barBackground = p.barBackground.map(WireRGBA.init)
+        self.barForeground = p.barForeground.map(WireRGBA.init)
+        self.barColorScheme = p.barColorScheme
         self.sheetBackground = p.sheetBackground.map(WireRGBA.init)
         self.sheetCornerRadius = p.sheetCornerRadius
         self.sheetOpenThrough = p.sheetOpenThrough

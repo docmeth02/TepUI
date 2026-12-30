@@ -3790,13 +3790,15 @@ public extension View {
         LegacyAlertModifierView(content: self, isPresented: isPresented, alertBuilder: content)
     }
 
+    /// What the navigation bar's title and buttons are colored for, if the bar has a color of its own.
     nonisolated func toolbarColorScheme(
         _ colorScheme: ColorScheme?,
         for bars: ToolbarPlacement...
-    ) -> Self {
-        _ = (colorScheme, bars)
+    ) -> ModifierView<Self> {
+        #if os(Windows)
         _hasNoEffectYet()
-        return self
+        #endif
+        return ModifierView(content: self) { $0.barColorScheme = colorScheme.map { $0 == .dark ? "dark" : "light" } }
     }
 
     nonisolated func disableAutocorrection(_ disable: Bool?) -> ModifierView<Self> {

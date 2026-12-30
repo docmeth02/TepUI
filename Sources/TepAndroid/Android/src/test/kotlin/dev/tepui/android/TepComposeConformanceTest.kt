@@ -5097,6 +5097,43 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aBarsTextIsForTheBarsColor() {
+        show()
+        val activity = TepPictures.activity!!.get()!!
+        /** The red, green and blue of the pixels of a bar with a wide title. */
+        fun bar(looks: String): List<Triple<Int, Int, Int>> {
+            val store = TepStore()
+            store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "navigationStack" } },
+                { "op": "create", "handle": 2, "widget": { "kind": "color", "navigationTitle": "MMMMMMMM"$looks } },
+                { "op": "setChildren", "handle": 1, "children": [2] }, { "op": "setRoot", "handle": 1 } ] }""")
+            val picture = composeRule.runOnIdle { TepPictures.draw(activity, store, RecordingBridge(), 360.0, 400.0, 1.0) }!!
+            return (16 until 200).flatMap { x -> (0 until 64).map { picture.getPixel(x, it) } }
+                .map { Triple(android.graphics.Color.red(it), android.graphics.Color.green(it), android.graphics.Color.blue(it)) }
+        }
+        val blue = """, "barBackground": { "r": 0.0, "g": 0.0, "b": 0.4, "a": 1.0 }"""
+        val scheme = """, "barColorScheme": "dark""""
+        fun hasLight(pixels: List<Triple<Int, Int, Int>>) = pixels.any { it.first > 200 && it.second > 200 }
+        assertFalse("dark text without a scheme", hasLight(bar(blue)))
+        assertTrue("light text for a dark bar", hasLight(bar(blue + scheme)))
+        val own = bar(blue + """, "barForeground": { "r": 0.0, "g": 1.0, "b": 0.0, "a": 1.0 }""")
+        assertTrue("the app's color", own.any { it.first < 30 && it.second > 230 })
+        assertEquals("a bar without a color stays as it is", bar(""), bar(scheme))
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+    fun radioButtonsCanBeSideBySide() {
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "picker", "pickerStyle": "inline", "options": ["One", "Two"], "selectedIndex": 0, "hasRadiosInRow": true } }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        val (one, two) = listOf("One", "Two").map { composeRule.onNodeWithText(it).fetchSemanticsNode().boundsInRoot }
+        assertTrue("$one $two", one.top == two.top && two.left > one.right)
+    }
+
+    @Test
     fun aKeyGoesToTheInnermostViewFirst() {
         fun keys(handle: Int) = """{ "op": "create", "handle": $handle, "widget": { "kind": "group", "gestureKind": "keyPress", "isOn": true } }"""
         val (store, bridge) = show(

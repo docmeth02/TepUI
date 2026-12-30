@@ -338,6 +338,11 @@ public enum GTK4StyleRenderer {
         }
         // The bar above, the sheet around and the row of a view get a class of the view's own.
         if let color = properties.barBackground { blocks.append("headerbar.\(cls)-bar { background: \(cssColor(color, role: .background)); }") }
+        // A scheme is for bars with a color: on the window's own, light text could be on a light bar.
+        let scheme = properties.barBackground == nil ? nil : properties.barColorScheme
+        if let color = properties.barForeground.map({ cssColor($0, role: .foreground) }) ?? scheme.map({ $0 == "dark" ? "white" : "rgba(0, 0, 0, 0.8)" }) {
+            blocks.append("headerbar.\(cls)-bar { color: \(color); }")
+        }
         if properties.sheetBackground != nil || properties.sheetCornerRadius != nil {
             let color = properties.sheetBackground.map { "background-color: \(cssColor($0, role: .background)); " } ?? ""
             let radius = properties.sheetCornerRadius.map { "border-radius: \(Int($0.rounded()))px; " } ?? ""
@@ -1438,7 +1443,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
         let oldNavTitle = liveWidgets[handle]?.properties.navigationTitle
         let hidBackButton = liveWidgets[handle]?.properties.hidesBackButton
         let oldAlignment = liveWidgets[handle]?.properties.titleAlignment
-        let oldSubtitle = liveWidgets[handle]?.properties.navigationSubtitle, oldBar = liveWidgets[handle]?.properties.barBackground
+        let oldSubtitle = liveWidgets[handle]?.properties.navigationSubtitle, oldBar = liveWidgets[handle]?.properties.barBackground,
+            oldBarText = liveWidgets[handle]?.properties.barForeground
         let oldOpacityHidden = (liveWidgets[handle]?.properties.opacity ?? 1.0) <= 0.001
         let wasSelectedRow = liveWidgets[handle]?.properties.listRowIsSelected
         let hadSelectedIndices = liveWidgets[handle]?.properties.selectedIndices
@@ -1466,7 +1472,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             let nowOpacityHidden = (descriptor.properties.opacity ?? 1.0) <= 0.001
             if descriptor.properties.navigationTitle != oldNavTitle || descriptor.properties.navigationSubtitle != oldSubtitle
-                || descriptor.properties.barBackground != oldBar || descriptor.properties.titleAlignment != oldAlignment || descriptor.properties.hidesBackButton != hidBackButton
+                || descriptor.properties.barBackground != oldBar || descriptor.properties.barForeground != oldBarText || descriptor.properties.titleAlignment != oldAlignment || descriptor.properties.hidesBackButton != hidBackButton
                 || oldOpacityHidden != nowOpacityHidden {
                 refreshAncestorNavigationChrome(from: handle)
             }
@@ -6650,7 +6656,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         let subtitle = below { $0.navigationSubtitle?.isEmpty == false }.flatMap { liveWidgets[$0]?.properties.navigationSubtitle }
         tepui_window_title_set_subtitle(windowTitle, subtitle ?? "")
-        setSurfaceClass(below { $0.barBackground != nil }, "bar", on: headerBar, of: handle)
+        setSurfaceClass(below { $0.barBackground != nil || $0.barForeground != nil }, "bar", on: headerBar, of: handle)
         let alignment = below { $0.titleAlignment != nil }.flatMap { liveWidgets[$0]?.properties.titleAlignment }
         tepui_title_box_set_leading(navStackTitleBoxes[handle], alignment == "leading" ? 1 : 0)
         tepui_widget_set_visible(backBtn, canGoBack ? 1 : 0)
@@ -7906,6 +7912,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     tepui_toggle_group_set_active(ctrl, Int32(selected))
                 }
             } else if style == "inline" {
+                tepui_box_set_direction(ctrl, props.hasRadiosInRow == true ? GTK_ORIENTATION_HORIZONTAL : GTK_ORIENTATION_VERTICAL, props.hasRadiosInRow == true ? 12 : 4)
                 if lastDropdownOptions[handle] != options {
                     lastDropdownOptions[handle] = options
                     let rawCtx = callbackContexts[handle].map { Unmanaged.passUnretained($0).toOpaque() }

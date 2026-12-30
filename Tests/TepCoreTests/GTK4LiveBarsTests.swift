@@ -192,5 +192,42 @@ extension GTK4LiveBackendTests {
             #expect(shown.selection == TextSelection(range: start..<shown.query.index(start, offsetBy: 2)))
         }
     }
+
+    @Test("A bar's text is for the bar's color, and radio buttons can be side by side")
+    func barTextAndRadios() async throws {
+        let blue = Color(red: 0, green: 0, blue: 0.4), green = Color(red: 0, green: 1, blue: 0)
+        let picker = Picker("", selection: .constant(0)) {
+            Text("One").tag(0)
+            Text("Two").tag(1)
+        }
+        .pickerStyle(.radioGroup).horizontalRadioGroupLayout().navigationTitle("MMMMMMMM")
+        @MainActor func shown(_ page: some View) async -> (bar: Set<Int>, radios: CGSize?)? {
+            let backend = GTK4AdwaitaBackend()
+            guard backend.isLiveDisplayActive else { return nil }
+            let reconciler = Reconciler(backend: backend)
+            reconciler.mount(NavigationStack { page })
+            var found: Set<Int> = [], size: CGSize?
+            await backend.withLiveTestWindow(width: 400, height: 300) {
+                for _ in 0..<12 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+                let stack = backend.liveWidgets.first { $0.value.kind == .navigationStack }!.key
+                for x in 0..<80 { for y in 0..<20 { if let color = backend.liveColor(of: stack, x: 0.3 + Double(x) / 200, y: Double(y) / 130) { found.insert(color) } } }
+                size = backend.liveSize(of: backend.liveWidgets.first { $0.value.kind == .picker }!.key)
+            }
+            reconciler.unmount()
+            return (found, size)
+        }
+        guard let light = await shown(picker.toolbarBackground(blue, for: .navigationBar).toolbarColorScheme(.dark, for: .navigationBar)) else { return }
+        #expect(light.bar.contains(0xFFFFFF) && light.bar.contains(0x000066), "white on blue: \(light.bar.count) colors")
+        if let size = light.radios { #expect(size.width > size.height * 2, "one row: \(size)") }
+        let own = await shown(picker.toolbarBackground(blue, for: .navigationBar).toolbarForegroundStyle(green, for: .navigationBar))
+        #expect(own?.bar.contains(0x00FF00) == true, "the title is green")
+        // Without a color of the bar's own, the text stays readable on the window's.
+        let plain = await shown(picker.toolbarColorScheme(.dark, for: .navigationBar))
+        #expect(plain?.bar.contains { $0 >> 16 < 0x60 } == true, "the title stays dark")
+    }
 }
 #endif

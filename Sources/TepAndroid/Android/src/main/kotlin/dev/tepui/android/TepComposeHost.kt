@@ -1281,17 +1281,7 @@ internal fun TepRenderNode(
                     }
                 }
                 "inline" -> {
-                    Column(
-                        modifier = baseModifier,
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        node.title?.takeIf { it.isNotEmpty() }?.let { label ->
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colorScheme.onSurfaceVariant,
-                            )
-                        }
+                    val radios: @Composable () -> Unit = {
                         node.options.forEachIndexed { idx, opt ->
                             val isSelected = idx == node.selectedIndex
                             Row(
@@ -1317,6 +1307,19 @@ internal fun TepRenderNode(
                                 Text(opt)
                             }
                         }
+                    }
+                    Column(
+                        modifier = baseModifier,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        node.title?.takeIf { it.isNotEmpty() }?.let { label ->
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (node.bars.hasRadiosInRow) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) { radios() } else radios()
                     }
                 }
                 else -> {
@@ -5014,6 +5017,12 @@ private fun TepNavigationPage(
         ?.navigationSubtitle
     val barColor = node.children.firstNotNullOfOrNull { child -> tepFind(child, store, stopAt = "navigationStack") { it.barBackground != null } }
         ?.barBackground?.resolve(colorScheme) ?: Color.Transparent
+    val barText = node.children.firstNotNullOfOrNull { child -> tepFind(child, store, stopAt = "navigationStack") { it.bars.foreground != null } }
+        ?.bars?.foreground
+    // A scheme is for bars with a color: on the window's own, light text could be on a light bar.
+    val barScheme = if (barColor == Color.Transparent) null else node.children.firstNotNullOfOrNull { child ->
+        tepFind(child, store, stopAt = "navigationStack") { it.bars.colorScheme != null }
+    }?.bars?.colorScheme
     val titleAlignment = node.children.firstNotNullOfOrNull { child -> tepFind(child, store, stopAt = "navigationStack") { it.bars.titleAlignment != null } }
         ?.bars?.titleAlignment
     val minimizes = node.children.firstNotNullOfOrNull { child -> tepFind(child, store, stopAt = "navigationStack") { it.bars.barMinimizes != null } }
@@ -5035,7 +5044,7 @@ private fun TepNavigationPage(
                         .fillMaxSize()
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Bottom)),
                 ) {
-                    if (hasTopBar) {
+                    if (hasTopBar) TepBarColors(barText, barScheme) {
                         Row(
                             modifier = Modifier
                                 .background(barColor)
@@ -5071,7 +5080,7 @@ private fun TepNavigationPage(
                                         Text(
                                             text = subtitle,
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = colorScheme.onSurfaceVariant,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -5128,7 +5137,7 @@ private fun TepNavigationPage(
         modifier = (titleScrolling?.let { baseModifier.nestedScroll(it.nestedScrollConnection) } ?: baseModifier).then(hiding.modifier),
         containerColor = Color.Transparent,
         topBar = {
-            if (hasTopBar) {
+            if (hasTopBar) TepBarColors(barText, barScheme) {
                 val barTitle: @Composable () -> Unit = {
                     if (hoistedParts != null && hoistedParts.principal.isNotEmpty()) {
                         CompositionLocalProvider(LocalTepInToolbar provides true) {
@@ -5152,7 +5161,7 @@ private fun TepNavigationPage(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = colorScheme.onSurfaceVariant,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
@@ -5238,6 +5247,16 @@ private fun TepNavigationPage(
             }
         }
     }
+    }
+}
+
+/** A bar whose title and buttons are in `foreground`, or otherwise in the colors of `scheme`. */
+@Composable
+private fun TepBarColors(foreground: TepColor?, scheme: String?, bar: @Composable () -> Unit) {
+    val colors = tepPreferredColors(scheme)
+    val own = foreground?.resolve(MaterialTheme.colorScheme)
+    MaterialTheme(colorScheme = if (own == null) colors else colors.copy(onSurface = own, onSurfaceVariant = own, primary = own)) {
+        CompositionLocalProvider(LocalContentColor provides if (own != null || scheme != null) MaterialTheme.colorScheme.onSurface else LocalContentColor.current, bar)
     }
 }
 
