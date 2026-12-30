@@ -1235,7 +1235,6 @@ public extension View {
         let style = (style as? AnyNavigationTransition)?.transition ?? style
         let key = (style as? ZoomNavigationTransition)?.key
         let fades = style is CrossFadeNavigationTransition
-        if key == nil, !fades, !(style is AutomaticNavigationTransition) { _hasNoEffectYet() }
         return ModifierView(content: self) {
             $0.zoomPageID = key
             if fades {

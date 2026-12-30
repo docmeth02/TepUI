@@ -55,33 +55,27 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | --- | --- | --- | --- |
 | `.accessibilityRespondsToUserInteraction` | `false` | all | Views that do nothing could be left out of moving from control to control |
 | `.backgroundTask` |  | all | Android could start it with WorkManager; Linux and Windows have no such service for apps |
-| `.badgeProminence` |  | Linux, Windows | Badges could be drawn weaker or stronger |
+| `.badgeProminence` |  | Windows | Badges could be drawn weaker or stronger |
 | `.blendMode` | on a style | all | On a view it works |
 | `.bounds` | a space named by the app | all | Hosts don't send the size of such a space yet |
 | `.contentMargins(for:edges:alignment:)` | an `alignment` | all | The margins work |
 | `.datePickerStyle` | `.wheel`, `.field` and `.stepperField` | all | They look like `.compact` |
 | `.dialogIcon` | a picture that isn't a symbol | Windows | Symbols work |
 | `.dropDestination(for:action:)` | on a `Tab` | all | On views it works |
-| `.fileDialogDefaultDirectory` |  | Android | Android's file chooser can start in a folder it knows |
-| `.focusEffectDisabled` |  | Android | Compose can draw a control without its focus ring |
 | `.fontWidth` | other widths than `.standard` | Windows | Needs a font with widths, such as Bahnschrift |
 | `.highPriorityGesture` |  | Windows | A control inside still gets the press first |
-| `.keyboardShortcut` | on a scene without a name | all | On scenes with a name and on controls it works |
 | `.menuActionDismissBehavior` | `.disabled` | Linux, Windows | GTK and WinUI close their menus after a choice; the app would have to draw the menu itself |
-| `.multilineTextAlignment(strategy:)` | `.writingDirectionBased` | all | Lines are aligned by the layout's direction |
+| `.multilineTextAlignment(strategy:)` | `.writingDirectionBased` | Windows | Lines are aligned by the layout's direction |
 | `.navigationSplitViewStyle` | `.prominentDetail` | all | The sidebar is beside the detail, not above it |
-| `.navigationTransition` | `.crossFade` | all | Pages change at once |
 | `.presentationBackgroundInteraction` |  | Linux, Windows | What is behind a sheet can't be used while it shows |
 | `.presentationContentInteraction` | `.resizes` | all | Sheets scroll their content first |
 | `.presentationSizing` |  | Android | A sheet is as wide as the screen, or as Material allows |
-| `.presentedWindowStyle` |  | all | Goes with `.windowStyle` |
 | `.scrollClipDisabled` |  | Windows | A scroll view always cuts off its content |
 | `.scrollClipDisabled` | along the way it scrolls | Android | Shadows at the sides show as they are |
-| `.scrollGestureAxisLock` | `.directional` | Linux | GTK scrolls both ways at once |
 | `.textVariant` |  | all | A shorter form for a narrow place isn't chosen |
 | `.toolbarBackground(_:for:)` | materials and other styles without a color | all | Colors work, and gradients by their main color |
 | `.toolbarMinimizationBehavior` | other bars than the navigation bar | Android | For the tab bar there is `.tabBarMinimizeBehavior` |
-| `.toolbarVisibility` | `.bottomBar` and a sidebar's | all | The navigation bar, the window's and the tab bar can be hidden |
+| `.toolbarVisibility` | `.bottomBar` | Windows | The navigation bar, the window's and the tab bar can be hidden |
 | `.windowFullScreenBehavior` |  | Windows | The window can always fill the screen |
 | `DocumentGroupLaunchScene` |  | all | Android could show it before a document is open |
 
@@ -114,6 +108,7 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.focusSection` |  | Linux, Windows | GTK and WinUI move the focus by where the views are |
 | `.importsItemProviders` |  | all | It is for the Mac's Services and Continuity Camera |
 | `.indexViewStyle` |  | Linux | Pages have tabs on Linux, not dots |
+| `.keyboardShortcut` | on a `DocumentGroup` | all | Its commands have the shortcuts of the platform |
 | `.layerEffect` |  | all | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform |
 | `.listRowSeparatorTint` |  | Windows | Lists on Windows have no lines between their rows |
 | `.listSectionSeparator` | `.visible` | all | Lists there have no lines around sections |
@@ -121,6 +116,7 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.paletteSelectionEffect` | other than `.automatic` | all | Palettes are shown as segments, which mark a choice their own way |
 | `.presentationDetents(_:selection:)` |  | Linux, Windows | Dialogs there have one height, not steps |
 | `.presentationPlacement` | other than `.center` | all | The system places sheets there |
+| `.presentedWindowStyle` | `.hiddenTitleBar` and `.plain` | Android | The system draws the bar of a window |
 | `.presentedWindowToolbarStyle` |  | all | Title bars there have one look |
 | `.sectionActions(content:)` | on other views than a `Section` | all | On a `Section` it works |
 | `.symbolColorRenderingMode` |  | all | Symbols there come from fonts, which have no gradients |
