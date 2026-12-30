@@ -1421,6 +1421,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
             nativePointers[handle] = tepui_ref_sink_widget(ptr)
             callbackContexts[handle] = GTKCallbackContext(handle: handle, backend: self)
             applyNativeProperties(descriptor, handle: handle, to: ptr)
+            // Return in it presses the default button, also if the field never gets an action of its own.
+            if descriptor.kind == .textField || descriptor.kind == .secureField { setAction(nil, for: handle) }
         }
         #endif
 
@@ -2460,7 +2462,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if let oldID = clickSignalIDs.removeValue(forKey: handle) {
             tepui_disconnect_handler(ptr, oldID)
         }
-        if action != nil {
+        // Return in a text field also presses the default button, without an action of its own.
+        if action != nil || kind == .textField || kind == .secureField {
             let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()
             if kind == .button || kind == .navigationLink {
                 let signalID = tepui_connect_clicked(ptr, { raw in
@@ -2488,7 +2491,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     guard let raw else { return }
                     let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
                     MainActor.assumeIsolated {
-                        box.backend?.handleNativeClick(box.handle)
+                        box.backend?.submitField(box.handle)
                     }
                 }, rawCtx)
                 clickSignalIDs[handle] = signalID
@@ -4522,6 +4525,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
         tepui_simulate_window_key(ptr, keyval, keyval & 0xFF, isDown ? 1 : 0)
     }
 
+    /// Presses Return in a text field.
+    func emitSubmit(for handle: WidgetHandle) { tepui_entry_emit_activate(nativePointers[handle]) }
+
     /// Presses Return in a search field.
     func emitSearchSubmit(for handle: WidgetHandle) { tepui_entry_emit_activate(searchBarEntries[handle]) }
 
@@ -4534,6 +4540,27 @@ public final class GTK4AdwaitaBackend: TepBackend {
     #endif
 
     // MARK: - Signal Handlers
+
+    #if os(Linux) && canImport(CGTK4Adwaita)
+    /// Return in a field of one line submits it and presses the default button, as on a Mac. The field keeps the key, so the
+    /// button's own shortcut doesn't get it.
+    private func submitField(_ handle: WidgetHandle) {
+        guard !isApplyingProperties else { return }
+        // Before the action, which can take the field away.
+        let button = nativePointers[handle].flatMap(defaultButton)
+        handleNativeClick(handle)
+        // The action can also have disabled the button.
+        if let button, let ptr = nativePointers[button], tepui_button_is_pressable(ptr) != 0 { handleNativeClick(button) }
+    }
+
+    private func defaultButton(for field: UnsafeMutablePointer<GtkWidget>) -> WidgetHandle? {
+        liveWidgets.filter { handle, widget in
+            guard widget.kind == .button, let shortcut = widget.properties.keyboardShortcut, let ptr = nativePointers[handle] else { return false }
+            return shortcut.modifiers.isEmpty && GTK4StyleRenderer.keyName(shortcut.key) == "Return"
+                && tepui_button_is_pressable(ptr) != 0 && tepui_widgets_share_surface(ptr, field) != 0
+        }.keys.min { $0.rawValue < $1.rawValue }
+    }
+    #endif
 
     private func handleNativeClick(_ handle: WidgetHandle) {
         guard !isApplyingProperties else { return }

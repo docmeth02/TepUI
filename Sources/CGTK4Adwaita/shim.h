@@ -7189,6 +7189,16 @@ static inline gboolean tepui_on_key_pressed(
     return FALSE;
 }
 
+static inline gboolean tepui_button_is_pressable(GtkWidget *button) {
+    return gtk_widget_get_mapped(button) && gtk_widget_is_sensitive(button);
+}
+
+/// Whether two widgets are in the same window, popover or dialog.
+static inline gboolean tepui_widgets_share_surface(GtkWidget *a, GtkWidget *b) {
+    return gtk_widget_get_native(a) == gtk_widget_get_native(b)
+        && gtk_widget_get_ancestor(a, ADW_TYPE_DIALOG) == gtk_widget_get_ancestor(b, ADW_TYPE_DIALOG);
+}
+
 /// For tests: presses Return in an entry.
 static inline void tepui_entry_emit_activate(GtkWidget *entry) {
     if (entry) g_signal_emit_by_name(G_OBJECT(entry), "activate");

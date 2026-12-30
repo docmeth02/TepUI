@@ -87,6 +87,12 @@ private let controls: [Control] = [
     Control("disclosure group", "mousemove 12 12 \(click)", hears: ["is true"]) { heard in
         With(false, heard) { DisclosureGroup("More", isExpanded: $0) { Text("Inside") } }
     },
+    Control("default button, pressed from a field", "mousemove @textField \(click) key Return", hears: ["submitted", "pressed"]) { heard in
+        VStack {
+            With("", heard) { TextField("Name", text: $0).onSubmit { heard.entries.append("submitted") } }
+            Button("Go") { heard.entries.append("pressed") }.keyboardShortcut(.defaultAction)
+        }
+    },
     Control("text field", "mousemove @textField \(click) type --delay 40 ab", hears: ["is a", "is ab"]) { heard in
         With("", heard) { TextField("Name", text: $0) }
     },
