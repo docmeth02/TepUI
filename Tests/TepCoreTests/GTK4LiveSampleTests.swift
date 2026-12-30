@@ -88,6 +88,53 @@ struct GTK4LiveSampleTests {
         }
     }
 
+    /// The item is above or below the view that hides its bar.
+    private struct BottomBars: View {
+        @State var hides = [false, false]
+        var body: some View {
+            HStack {
+                NavigationStack {
+                    Button("First") { hides[0].toggle() }.accessibilityIdentifier("first")
+                        .toolbar { ToolbarItem(placement: .bottomBar) { Text("a") } }
+                        .toolbar(hides[0] ? .hidden : .automatic, for: .bottomBar)
+                }
+                NavigationStack {
+                    Button("Second") { hides[1].toggle() }.accessibilityIdentifier("second")
+                        .toolbar(hides[1] ? .hidden : .automatic, for: .bottomBar)
+                        .navigationTitle("Two")
+                        .toolbar { ToolbarItem(placement: .bottomBar) { Text("b") } }
+                }
+            }
+        }
+    }
+
+    @Test("toolbar(.hidden, for: .bottomBar) takes away the bar of its page, and no other's")
+    func liveHiddenBottomBars() async throws {
+        let backend = GTK4AdwaitaBackend()
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(BottomBars())
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 600, height: 300) {
+            @MainActor func press(_ name: String?) async -> [Int?] {
+                if let button = backend.liveWidgets.first(where: { name != nil && $0.value.properties.accessibilityIdentifier == name })?.key {
+                    backend.emitNativeClick(for: button)
+                }
+                for _ in 0..<8 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+                let bars = backend.liveWidgets.filter { $0.value.kind == .toolbar }.keys.sorted { $0.rawValue < $1.rawValue }
+                return bars.map { backend.liveToolbarBottomCount(for: $0) }
+            }
+            #expect(await press(nil) == [1, 1])
+            #expect(await press("first") == [0, 1])
+            #expect(await press("second") == [0, 0])
+            #expect(await press("first") == [1, 0])
+            #expect(await press("second") == [1, 1])
+        }
+    }
+
     private struct Settings: View {
         @State var isOn = false
         @State var name = ""

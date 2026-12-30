@@ -322,9 +322,12 @@ struct OwnTransitionTests {
                         Text("photo").matchedTransitionSource(id: 1, in: space)
                         Button("Open") { path = ["zooms"] }
                         Button("Plain") { path = ["plain"] }
+                        Button("Fade") { path = ["fades"] }
                     }
                     .navigationDestination(for: String.self) { name in
-                        if name == "zooms" { Text(name).navigationTransition(.zoom(sourceID: 1, in: space)) } else { Text(name) }
+                        if name == "zooms" { Text(name).navigationTransition(.zoom(sourceID: 1, in: space)) }
+                        else if name == "fades" { Text(name).navigationTransition(.crossFade) }
+                        else { Text(name) }
                     }
                 }
             }
@@ -343,6 +346,13 @@ struct OwnTransitionTests {
         let other = Stage(Pages())
         other.tap("Plain")
         #expect(other.text("plain") != nil && other.text("plain")?.opacity == nil)
+        let fading = Stage(Pages())
+        fading.tap("Fade")
+        #expect(fading.text("fades")?.opacity == 0)
+        fading.wait(0.15)
+        #expect((0.05...0.95).contains(fading.text("fades")?.opacity ?? 1))
+        fading.wait(1)
+        #expect(fading.text("fades")?.opacity == nil)
     }
 
     @Test("Shear and perspective reach the host as a matrix, and are animated")

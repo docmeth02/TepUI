@@ -1011,6 +1011,26 @@ class TepComposeConformanceTest {
         assertEquals("$kept", listOf(160 to 400), kept.map { it.width() to it.height() })
     }
 
+    @Test
+    fun aPageCanHideItsBottomBar() {
+        fun toolbar(more: String) = """"handle": 2, "widget": { "kind": "toolbar" $more }"""
+        fun content(more: String) = """"handle": 4, "widget": { "kind": "text", "text": "Page" $more }"""
+        val (store, _) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "navigationStack" } }""", """{ "op": "create", ${toolbar("")} }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "button", "title": "Archive", "toolbarPlacement": "bottomBar" } }""",
+            """{ "op": "create", ${content("")} }""",
+            """{ "op": "setChildren", "handle": 2, "children": [4, 3] }""", """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        val hides = """, "hidesBottomBar": true"""
+        for ((change, isShown) in listOf(toolbar(hides) to false, toolbar("") to true, content(hides) to false, content("") to true)) {
+            store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ { "op": "update", $change } ] }""")
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Page").assertIsDisplayed()
+            if (isShown) composeRule.onNodeWithText("Archive").assertIsDisplayed() else composeRule.onNodeWithText("Archive").assertDoesNotExist()
+        }
+    }
+
     /** Material's controls take the shade of their focus from what is around them. */
     @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
     @Test

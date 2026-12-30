@@ -1234,8 +1234,15 @@ public extension View {
     nonisolated func navigationTransition(_ style: some NavigationTransition) -> ModifierView<Self> {
         let style = (style as? AnyNavigationTransition)?.transition ?? style
         let key = (style as? ZoomNavigationTransition)?.key
-        if key == nil, !(style is AutomaticNavigationTransition) { _hasNoEffectYet() }
-        return ModifierView(content: self) { $0.zoomPageID = key }
+        let fades = style is CrossFadeNavigationTransition
+        if key == nil, !fades, !(style is AutomaticNavigationTransition) { _hasNoEffectYet() }
+        return ModifierView(content: self) {
+            $0.zoomPageID = key
+            if fades {
+                $0.transitionName = AnyTransition.opacity.name
+                $0.transitionTiming = _TransitionTiming(insertion: .easeInOut)
+            }
+        }
     }
 
     /// Scoped animation modifier (SwiftUI iOS 17+): applies `body` to a placeholder representing `self`.

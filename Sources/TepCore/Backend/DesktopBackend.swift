@@ -415,6 +415,7 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var titleAlignment: String?
         /// The tab bar goes away while this view shows.
         public var hidesTabBar: Bool?
+        public var hidesBottomBar: Bool?
         /// A search field that is a button until it is used.
         public var isSearchMinimized: Bool?
         public var searchText: String?

@@ -47,7 +47,6 @@
 .menuActionDismissBehavior | todo | `.disabled` | GTK and WinUI close their menus after a choice; the app would have to draw the menu itself
 .multilineTextAlignment(strategy:) | todo | `.writingDirectionBased` | Lines are aligned by the layout's direction
 .navigationSplitViewStyle | todo | `.prominentDetail` | The sidebar is beside the detail, not above it
-.navigationTransition | todo | `.crossFade` | Pages change at once
 .onContinueUserActivity | none | | It is for Handoff, Spotlight and Siri. Links reach `.onOpenURL`
 .paletteSelectionEffect | none | other than `.automatic` | Palettes are shown as segments, which mark a choice their own way
 .presentationBackgroundInteraction | todo | | What is behind a sheet can't be used while it shows
@@ -67,7 +66,7 @@
 .textVariant | todo | | A shorter form for a narrow place isn't chosen
 .toolbarBackground(_:for:) | todo | materials and other styles without a color | Colors work, and gradients by their main color
 .toolbarMinimizationBehavior | todo | other bars than the navigation bar | For the tab bar there is `.tabBarMinimizeBehavior`
-.toolbarVisibility | todo | `.bottomBar` and a sidebar's | The navigation bar, the window's and the tab bar can be hidden
+.toolbarVisibility @ Windows | todo | `.bottomBar` | The navigation bar, the window's and the tab bar can be hidden
 .typeSelectEquivalent(_:) | none | | Lists there don't select a row by typing
 .windowFullScreenBehavior | todo | | The window can always fill the screen
 .windowIdealPlacement | none | | The system decides where a zoomed window goes: it fills the screen

@@ -1898,7 +1898,7 @@ internal fun TepRenderNode(
         }
 
         "toolbar" -> {
-            val parts = partitionToolbarChildren(node.children, store)
+            val parts = partitionToolbarChildren(node.children, store).withoutHiddenBar(listOf(handle), store)
             if (handle in LocalTepHoistedToolbarHandles.current) {
                 Box(modifier = baseModifier.fillMaxSize()) {
                     if (parts.content.size == 1) {
@@ -5005,7 +5005,7 @@ private fun TepNavigationPage(
                 titleMenu.addAll(p.titleMenu)
             }
         }
-        ToolbarPartitions(leading, principal, trailing, bottom, content, titleMenu)
+        ToolbarPartitions(leading, principal, trailing, bottom, content, titleMenu).withoutHiddenBar(node.children, store)
     } else {
         null
     }
@@ -6592,7 +6592,12 @@ internal data class ToolbarPartitions(
     val bottom: List<Long>,
     val content: List<Long>,
     val titleMenu: List<Long> = emptyList(),
-)
+) {
+    fun withoutHiddenBar(page: List<Long>, store: TepStore): ToolbarPartitions {
+        if (bottom.isEmpty() || page.none { view -> tepFind(view, store, stopAt = "navigationStack") { it.bars.hidesBottomBar } != null }) return this
+        return copy(bottom = emptyList())
+    }
+}
 
 internal fun partitionToolbarChildren(children: List<Long>, store: TepStore): ToolbarPartitions {
     val leading = mutableListOf<Long>()

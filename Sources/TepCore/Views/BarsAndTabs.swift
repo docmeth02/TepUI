@@ -604,7 +604,8 @@ nonisolated func _zoomKey(_ id: some Hashable, _ namespace: Namespace.ID) -> Str
     "zoom:\(namespace.rawID.uuidString):\(String(describing: id))"
 }
 
-/// How a page comes. `.zoom` lets it grow out of the view with the `.matchedTransitionSource`; the others are the platform's own way.
+/// How a page comes. `.zoom` lets it grow out of the view with the `.matchedTransitionSource`, and with `.crossFade` it
+/// fades in; going back, the page below is there at once. `.automatic` is the platform's own way.
 public protocol NavigationTransition: Sendable {}
 
 public struct AutomaticNavigationTransition: NavigationTransition { nonisolated public init() {} }

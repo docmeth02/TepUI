@@ -1304,6 +1304,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var toolbarTrailingBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var toolbarContentBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var toolbarBottomBars: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    /// Views with `.toolbar(.hidden, for: .bottomBar)`.
+    private var bottomBarHiders: Set<WidgetHandle> = []
     /// When a `.toolbar` is hoisted into an ancestor `NavigationStack` or `NavigationSplitView` pane headerbar.
     private var hoistedToolbarHost: [WidgetHandle: WidgetHandle] = [:]
     private var navStackHeaderBars: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
@@ -1432,6 +1434,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             nativePointers[handle] = tepui_ref_sink_widget(ptr)
             callbackContexts[handle] = GTKCallbackContext(handle: handle, backend: self)
             applyNativeProperties(descriptor, handle: handle, to: ptr)
+            if descriptor.properties.hidesBottomBar == true { bottomBarHiders.insert(handle) }
             // Return in it presses the default button, also if the field never gets an action of its own.
             if descriptor.kind == .textField || descriptor.kind == .secureField { setAction(nil, for: handle) }
         }
@@ -1456,6 +1459,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
         #if os(Linux) && canImport(CGTK4Adwaita)
         if isLiveDisplayActive, let ptr = nativePointers[handle] {
             applyNativeProperties(descriptor, handle: handle, to: ptr)
+            if bottomBarHiders.contains(handle) != (descriptor.properties.hidesBottomBar == true) {
+                if bottomBarHiders.remove(handle) == nil { bottomBarHiders.insert(handle) }
+                showBottomBars()
+            }
             if descriptor.properties.frame != oldFrame { placeInScroll(around: handle) }
             if descriptor.kind == .button {
                 for (alert, buttons) in presentedAlertButtonMap where buttons["btn-\(handle.rawValue)"] != nil {
@@ -1615,6 +1622,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if let b = toolbarMoreButtons.removeValue(forKey: handle) { tepui_unref_widget(b) }
         toolbarContentBoxes.removeValue(forKey: handle)
         toolbarBottomBars.removeValue(forKey: handle)
+        if bottomBarHiders.remove(handle) != nil { showBottomBars() }
         appliedAdwaitaClasses.removeValue(forKey: handle)
         if widgetCSSRules.removeValue(forKey: handle) != nil {
             markSharedCSSDirty()
@@ -6411,6 +6419,22 @@ public final class GTK4AdwaitaBackend: TepBackend {
         return false
     }
 
+    private func hidesBottomBar(of toolbar: WidgetHandle) -> Bool {
+        guard !bottomBarHiders.isEmpty else { return false }
+        func page(of view: WidgetHandle) -> WidgetHandle {
+            var page = view
+            while let around = parentMap[page], ![.navigationStack, .navigationSplitView, .tabView].contains(liveWidgets[around]?.kind) { page = around }
+            return page
+        }
+        return bottomBarHiders.contains { page(of: $0) == page(of: toolbar) }
+    }
+
+    private func showBottomBars() {
+        for (toolbar, bar) in toolbarBottomBars {
+            tepui_widget_set_visible(bar, tepui_box_child_count(bar) > 0 && !hidesBottomBar(of: toolbar) ? 1 : 0)
+        }
+    }
+
     private func syncToolbarPlacement(for handle: WidgetHandle) {
         guard let topBar = toolbarTopBars[handle],
               let leadingBox = toolbarLeadingBoxes[handle],
@@ -6433,7 +6457,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         let hasLeading = tepui_box_child_count(leadingBox) > 0
         let hasTrailing = tepui_box_child_count(trailingBox) > 0
         let hasTop = hasLeading || hasPrincipal || hasTrailing
-        let hasBottom = tepui_box_child_count(bottomBar) > 0
+        let hasBottom = tepui_box_child_count(bottomBar) > 0 && !hidesBottomBar(of: handle)
 
         tepui_widget_set_visible(leadingBox, hasLeading ? 1 : 0)
         tepui_widget_set_visible(principalBox, hasPrincipal ? 1 : 0)
@@ -6831,6 +6855,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     private func refreshAncestorNavigationChrome(from handle: WidgetHandle) {
+        if !bottomBarHiders.isEmpty { showBottomBars() }
         var current: WidgetHandle? = handle
         var hops = 0
         while let ancestor = current, hops < 64 {

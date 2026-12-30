@@ -1655,6 +1655,7 @@ public struct ModifierContext {
         var barMinimizes: String?
         var titleAlignment: String?
         var hidesTabBar: Bool?
+        var hidesBottomBar: Bool?
         public var searchText: String?
         public var searchPrompt: String?
         public var badgeText: String?
@@ -1834,6 +1835,7 @@ public struct ModifierContext {
             if let barMinimizes { properties.barMinimizes = barMinimizes }
             if let titleAlignment { properties.titleAlignment = titleAlignment }
             if let hidesTabBar { properties.hidesTabBar = hidesTabBar }
+            if let hidesBottomBar { properties.hidesBottomBar = hidesBottomBar }
             if let tabViewStyleName { properties.tabViewStyleName = tabViewStyleName }
             if let searchText { properties.searchText = searchText }
             if let searchPrompt { properties.searchPrompt = searchPrompt }

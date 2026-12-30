@@ -1129,6 +1129,8 @@ data class TepBars(
     val isFocusSection: Boolean = false,
     /** Of the controls in a view, too. */
     val hidesFocusEffect: Boolean = false,
+    /** The page of this view shows no items with the placement `bottomBar`. */
+    val hidesBottomBar: Boolean = false,
 ) {
     constructor(obj: JSONObject, foreground: TepColor?) : this(
         obj.optStringOrNull("pageDots"), obj.strings("tabSections"), obj.strings("tabParts"), obj.optBoolean("prefersTabSidebar"),
@@ -1136,7 +1138,7 @@ data class TepBars(
         obj.optBoolean("isSearchMinimized"), foreground, obj.optStringOrNull("barColorScheme"),
         obj.optBoolean("hasRadiosInRow"), obj.optBoolean("hidesTabBar"), obj.optBoolean("keepsMenuOpen"), obj.optBoolean("showsCalendar"),
         obj.optStringOrNull("zoomID"), obj.optBoolean("keepsSideGestures"), obj.optBoolean("isFocusSection"),
-        obj.optBoolean("hidesFocusEffect"),
+        obj.optBoolean("hidesFocusEffect"), obj.optBoolean("hidesBottomBar"),
     )
 
     private companion object {
