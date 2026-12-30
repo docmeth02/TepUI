@@ -34,9 +34,6 @@ public final class NSCursor {
     public static var current: NSCursor { pushed.last?.cursor ?? arrow }
 
     public func set() {
-        #if os(Windows)
-        TepDiagnostics.report("NSCursor has no effect on Windows yet")
-        #endif
         Reconciler.pointedNode?.show(style)
     }
 

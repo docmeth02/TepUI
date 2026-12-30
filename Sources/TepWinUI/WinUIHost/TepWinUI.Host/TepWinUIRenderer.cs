@@ -1971,6 +1971,7 @@ public sealed partial class TepWinUIRenderer
                     TranslateX = node.OffsetX ?? 0,
                     TranslateY = node.OffsetY ?? 0,
                 });
+                SyncPointerStyle(whole, node);
                 SyncShift(whole, node);
                 SyncProjection(whole, node);
                 SetOptional(fe, ToolTipService.ToolTipProperty, NonEmpty(node.TooltipText) ?? TepToolbarRow.CompactTip(fe));

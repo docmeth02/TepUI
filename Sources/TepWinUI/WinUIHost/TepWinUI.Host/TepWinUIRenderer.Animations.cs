@@ -169,12 +169,7 @@ public sealed partial class TepWinUIRenderer
         else if (_dropTargets.Remove(element) || element.ReadLocalValue(UIElement.AllowDropProperty) != DependencyProperty.UnsetValue)
             element.ClearValue(UIElement.AllowDropProperty);
         if (!node.AcceptsDrop) return;
-        // Hit testing needs a background; a transparent one changes nothing visible. An update can have taken it away.
-        switch (element)
-        {
-            case Panel { Background: null } panel: panel.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent); break;
-            case Border { Background: null } border: border.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent); break;
-        }
+        TakePointerEverywhere(element);
         if (!_dropTargets.Add(element)) return;
         // The mouse pointer says that a row of a list is moved, and everything else copied.
         DataPackageOperation Accept(DragEventArgs args) => args.AcceptedOperation =

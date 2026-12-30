@@ -282,6 +282,9 @@ public static class Scenarios
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_kept_windows_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_pointer_styles_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_menus_when_opened_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -395,6 +398,7 @@ public static class Scenarios
         ["lostfocus"] = new Scenario("lostfocus", tepui_demo_create_winui_lost_focus_session, CheckLostFocusAsync),
         ["filledmenus"] = new Scenario("filledmenus", tepui_demo_create_winui_menus_when_opened_session, CheckFilledMenusAsync),
         ["shortsections"] = new Scenario("shortsections", tepui_demo_create_winui_short_sections_session, CheckShortSectionsAsync),
+        ["pointerstyles"] = new Scenario("pointerstyles", tepui_demo_create_winui_pointer_styles_session, CheckPointerStylesAsync),
         ["keptwindows"] = new Scenario("keptwindows", tepui_demo_create_winui_kept_windows_session, CheckKeptWindowsAsync),
         ["narrowsplit"] = new Scenario("narrowsplit", tepui_demo_create_winui_narrow_split_session, CheckNarrowSplitAsync),
         ["nativecontrols"] = new Scenario("nativecontrols", tepui_demo_create_winui_native_controls_session, CheckNativeControlsAsync),
@@ -8036,6 +8040,41 @@ public static class Scenarios
         await Ask("Slides");
         ctx.Expect(Open().SelectMany(p => VisualTreeDump.Walk(p.Child)).OfType<Slider>().Any(), "menu.context.filled: a menu of views should show them");
         await CloseAll();
+    }
+
+    /// <summary>PointerStylesDemoView: gestures.pointer-style.</summary>
+    private static async Task CheckPointerStylesAsync(HarnessContext ctx)
+    {
+        await ctx.CaptureAsync("initial");
+        using var mouse = ctx.TakeMouse();
+        if (mouse is null) { ctx.Expect(false, "gestures.pointer-style: the harness window is not in the foreground, so the mouse was not used"); return; }
+        async Task ExpectAsync(string where, Windows.Foundation.Point at, string expected)
+        {
+            await mouse.MoveAsync(at);
+            var shown = "";
+            for (var i = 0; i < 20 && (shown = HarnessMouse.PointerNow()) != expected; i++) await Task.Delay(50);
+            ctx.Expect(shown == expected, $"gestures.pointer-style: over {where} the pointer should be '{expected}', not '{shown}'");
+        }
+        Windows.Foundation.Point Middle(string text)
+        {
+            var bounds = ctx.BoundsOfText(text)!.Value;
+            return new((bounds.Left + bounds.Right) / 2, (bounds.Top + bounds.Bottom) / 2);
+        }
+        var (left, right) = (Middle("Left"), Middle("Right"));
+        await ExpectAsync("a plain view", Middle("Plain"), "arrow");
+        await ExpectAsync("a link", Middle("Link"), "hand");
+        await ExpectAsync("a view in a stack with a style", left, "columns");
+        await ExpectAsync("the space between its views", new((left.X + right.X) / 2, left.Y), "columns");
+        await ExpectAsync("a view with a style of its own in it", right, "cross");
+        await ExpectAsync("a view that hides it", Middle("Hidden"), "none");
+        await ExpectAsync("a view that pushes a cursor", Middle("Hovered"), "text");
+        await ExpectAsync("a plain view after that", Middle("Plain"), "arrow");
+        await ExpectAsync("a view that will lose its style", Middle("Changing"), "rows");
+        await ctx.InvokeButtonAsync("Change");
+        await ExpectAsync("a plain view in between", Middle("Plain"), "arrow");
+        await ExpectAsync("a view that lost its style", Middle("Changing"), "arrow");
+        await ctx.InvokeButtonAsync("Change");
+        await ExpectAsync("a view that has its style again", Middle("Changing"), "rows");
     }
 
     /// <summary>KeptWindowsDemoApp: scenes.kept-frame.</summary>

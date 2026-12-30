@@ -137,6 +137,32 @@ public func tepui_demo_create_winui_paths_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { PathsDemoView() } } ?? 0
 }
 
+/// The mouse's pointer over views, by `.pointerStyle`, `.pointerVisibility` and `NSCursor`.
+private struct PointerStylesDemoView: View {
+    @State private var hasStyle = true
+
+    var body: some View {
+        VStack(spacing: 24) {
+            Text("Plain")
+            Text("Link").pointerStyle(.link)
+            HStack(spacing: 80) {
+                Text("Left")
+                Text("Right").pointerStyle(.rectSelection)
+            }
+            .pointerStyle(.columnResize)
+            Text("Hidden").pointerVisibility(.hidden)
+            Text("Hovered").onHover { $0 ? NSCursor.iBeam.push() : NSCursor.pop() }
+            Text("Changing").pointerStyle(hasStyle ? .rowResize : nil)
+            Button("Change") { hasStyle.toggle() }
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_pointer_styles_session")
+public func tepui_demo_create_winui_pointer_styles_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { PointerStylesDemoView() } } ?? 0
+}
+
 /// Windows that open again as the person left them, but for one.
 private struct KeptWindowsDemoApp: App {
     private struct Main: View {
