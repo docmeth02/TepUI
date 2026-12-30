@@ -2176,9 +2176,8 @@ def screens_of_the_second_half():
         tap("Clear 1 from 2")
         time.sleep(2)
         check("a window closes another", find("plot 1 has 1 seeds, raked 1", seconds=1) is None)
-        if SDK >= 29:  # Android 9 shows the home screen then.
-            tap("Leave 2")
-            expect("the last one leaves the first window", "real windows")
+        tap("Leave 2")
+        expect("the last one leaves the first window", "real windows")
     finally:
         shell(f"am force-stop {PACKAGE}; wm size reset; wm density reset")
         time.sleep(3)

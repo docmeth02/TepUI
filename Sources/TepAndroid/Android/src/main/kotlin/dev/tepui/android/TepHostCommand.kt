@@ -103,16 +103,21 @@ internal fun TepHostCommand.run(context: Context) {
         // Android would rather have regions that say what changes in them, but an app that posts a text has none.
         is TepHostCommand.Announce -> @Suppress("DEPRECATION") context.findActivity()?.window?.decorView?.announceForAccessibility(text)
         is TepHostCommand.Vibrate -> context.findActivity()?.window?.decorView?.tepVibrate(kind)
-        is TepHostCommand.Finish -> context.findActivity()?.finishAndRemoveTask()
+        is TepHostCommand.Finish -> context.findActivity()?.let { activity ->
+            // Android 9 would show the home screen, though the app has another window.
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && activity.hasWindowFocus()) activity.appTask { it != activity.taskId }?.moveToFront()
+            activity.finishAndRemoveTask()
+        }
         is TepHostCommand.Present -> context.findActivity()?.let { activity ->
-            activity.getSystemService(ActivityManager::class.java)?.appTasks
-                ?.firstOrNull {
-                    @Suppress("DEPRECATION")
-                    it.taskInfo?.id == activity.taskId
-                }?.moveToFront()
+            activity.appTask { it == activity.taskId }?.moveToFront()
         }
         is TepHostCommand.SetFullscreen -> {
             context.findActivity()?.let { TepFullscreenController.setFullscreen(it, enabled) }
         }
     }
 }
+
+/** One of the app's windows. */
+@Suppress("DEPRECATION")
+private fun Activity.appTask(matches: (Int) -> Boolean) =
+    getSystemService(ActivityManager::class.java)?.appTasks?.firstOrNull { task -> task.taskInfo?.let { matches(it.id) } == true }

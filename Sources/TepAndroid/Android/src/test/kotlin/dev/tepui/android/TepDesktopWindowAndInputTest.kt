@@ -70,6 +70,29 @@ class TepDesktopWindowAndInputTest {
         assertEquals(TepFoldSnapshot.FLAT, flat)
     }
 
+    /** Android 9 would show the home screen. Later ones go to the app's other window by themselves. */
+    @Test
+    @Config(sdk = [28])
+    fun aWindowThatClosesLeavesTheAppsOther() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = controller.get()
+        val tasks = listOf(activity.taskId, activity.taskId + 1).map { id ->
+            org.robolectric.shadows.ShadowAppTask.newInstance().also { task ->
+                org.robolectric.Shadows.shadowOf(task).setTaskInfo(android.app.ActivityManager.RecentTaskInfo().also { it.id = id })
+            }
+        }
+        val manager = activity.getSystemService(android.app.ActivityManager::class.java)
+        org.robolectric.Shadows.shadowOf(manager).setAppTasks(tasks)
+        fun cameForward() = tasks.map { org.robolectric.Shadows.shadowOf(it).hasMovedToFront() }
+        controller.windowFocusChanged(false)
+        TepHostCommand.Finish.run(activity)
+        assertEquals("one that another window closes", listOf(false, false), cameForward())
+        controller.windowFocusChanged(true)
+        TepHostCommand.Finish.run(activity)
+        assertEquals(listOf(false, true), cameForward())
+        assertTrue(activity.isFinishing)
+    }
+
     @Test
     fun aWindowIsNamedByItsPage() {
         val store = TepStore()
