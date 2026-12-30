@@ -576,6 +576,10 @@ struct PageLooksDemoView: View {
                     Button("Usual") {}
                 }
                 .buttonStyle(.bordered)
+                HStack {
+                    Image(systemName: "star").accessibilityIdentifier("usual symbol")
+                    Image(systemName: "star").imageScale(.large).accessibilityIdentifier("large symbol")
+                }
                 NavigationLink("Without a way back") {
                     Text("Second page").navigationTitle("Second").navigationBarBackButtonHidden()
                 }

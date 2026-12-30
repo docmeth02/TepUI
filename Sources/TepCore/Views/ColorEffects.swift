@@ -117,10 +117,7 @@ public extension View {
     }
 
     nonisolated func imageScale(_ scale: Image.Scale) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return transformEnvironment(\.imageScale) { $0 = scale }
+        transformEnvironment(\.imageScale) { $0 = scale }
     }
 
     // MARK: Margins

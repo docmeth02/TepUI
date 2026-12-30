@@ -523,7 +523,7 @@ shared works Interactive .sheet(item:), .alert actions
 gtk works present.alert.actions
 winui works presentation: alert: should close after its action
 android works test: presentationConformancePhone360dp
-gap winui .dialogIcon and .dialogSeverity have no effect (strata-roi.9)
+gap winui .dialogIcon only shows symbols
 [.confirmationDialog]
 shared works Interactive .sheet(item:), .alert actions
 gtk works present.confirmation.many-choices
@@ -696,7 +696,8 @@ gtk works test: GTK4: an image has its own size unless
 gtk works test: GTK4: an image that is larger than its place
 winui works styles: styles.image-mode: each image should take
 android works test: aLargeImageIsDecodedOffTheMainThreadAndKeepsItsPlace
-gap winui .renderingMode, .imageScale and the cap insets of .resizable have no effect (strata-roi.9)
+winui works pagelooks: styles.symbol-scale: a large symbol
+gap winui .renderingMode and the cap insets of .resizable have no effect (strata-roi.9)
 [AsyncImage]
 android works device: a picture is loaded from its address
 gtk works test: Matrix: a picture from an address

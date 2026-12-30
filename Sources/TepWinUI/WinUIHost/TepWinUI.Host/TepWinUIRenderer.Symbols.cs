@@ -47,7 +47,7 @@ public sealed partial class TepWinUIRenderer
     /// <summary>A symbol is as large as the text beside it, also for a person with larger text, which WinUI doesn't do for symbols.</summary>
     private static void SizeSymbol(FontIcon icon, TepWinUIWidgetNode node)
     {
-        var size = node.FontSize ?? 16;
+        var size = (node.FontSize ?? 16) * (node.ImageScale ?? 1);
         icon.FontSize = node.IsFontSizeFixed ? size : TepWinUIApplication.ShownTextSize(size);
         icon.IsTextScaleFactorEnabled = false;
     }

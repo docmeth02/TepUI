@@ -41,20 +41,19 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Outside of the dialog that it is for. Android shows symbols; GNOME's dialogs have no icon.
+    /// Outside of the dialog that it is for. Android and Windows show symbols; GNOME's dialogs have no icon.
     public func dialogIcon(_ icon: Image?) -> some View {
         #if os(Windows)
-        _hasNoEffectYet()
+        if let icon {
+            if case .systemSymbol = icon.source {} else { _hasNoEffectYet("dialogIcon with a picture") }
+        }
         #endif
         return transformEnvironment(\.dialogOptions) { $0.icon = icon }
     }
 
     /// Outside of the dialog that it is for. A critical one has a warning sign, where dialogs have icons.
     public func dialogSeverity(_ severity: DialogSeverity) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return transformEnvironment(\.dialogOptions) { $0.severity = severity }
+        transformEnvironment(\.dialogOptions) { $0.severity = severity }
     }
 
     /// A box to tick in the dialog that this is outside of. The app decides what it means.
