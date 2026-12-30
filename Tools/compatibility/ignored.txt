@@ -23,7 +23,7 @@
 .colorEffect(_:isEnabled:) | none | | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform
 .contentMargins(for:edges:alignment:) | todo | an `alignment` | The margins work
 .datePickerStyle | todo | `.wheel`, `.field` and `.stepperField` | They look like `.compact`
-.defersSystemGestures | todo | | Android can keep its gestures from an edge; desktops have none
+.defersSystemGestures | none | | Desktops have no gestures that begin at the edges of the screen
 .dialogIcon | todo | a picture that isn't a symbol | Symbols work
 .directTouchSystemGesturesDisabled | none | | Apps can't turn off a screen reader's gestures there
 .dismissalConfirmationDialog(_:shouldPresent:actions:message:) | none | | Android closes windows without asking the app
@@ -37,7 +37,7 @@
 .fileDialogDefaultDirectory | todo | | Android's file chooser can start in a folder it knows
 .fileDialogURLEnabled | none | | File dialogs there filter only by type
 .focusEffectDisabled | todo | | Compose can draw a control without its focus ring
-.focusSection | todo | | Compose has groups for moving the focus; GTK and WinUI move it by place already
+.focusSection | none | | GTK and WinUI move the focus by where the views are
 .fontWidth | todo | other widths than `.standard` | Needs a font with widths, such as Bahnschrift
 .highPriorityGesture | todo | | A control inside still gets the press first
 .importsItemProviders | none | | It is for the Mac's Services and Continuity Camera
@@ -46,11 +46,12 @@
 .layerEffect | none | | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform
 .listRowSeparatorTint | none | | Lists on Windows have no lines between their rows
 .listSectionSeparator | none | `.visible` | Lists there have no lines around sections
-.matchedTransitionSource | todo | | Goes with `.navigationTransition(.zoom)`
+.matchedTransitionSource(id:in:) @ Windows | todo | | Goes with `.navigationTransition(.zoom)`
 .menuActionDismissBehavior | todo | `.disabled` | GTK and WinUI close their menus after a choice; the app would have to draw the menu itself
 .multilineTextAlignment(strategy:) | todo | `.writingDirectionBased` | Lines are aligned by the layout's direction
 .navigationSplitViewStyle | todo | `.prominentDetail` | The sidebar is beside the detail, not above it
-.navigationTransition | todo | `.zoom` | Pages come in with the usual transition
+.navigationTransition | todo | `.crossFade` | Pages change at once
+.navigationTransition @ Windows | todo | `.zoom`, `.crossFade` | Pages come in with the usual transition
 .onContinueUserActivity | none | | It is for Handoff, Spotlight and Siri. Links reach `.onOpenURL`
 .paletteSelectionEffect | none | other than `.automatic` | Palettes are shown as segments, which mark a choice their own way
 .presentationBackgroundInteraction | todo | | What is behind a sheet can't be used while it shows
@@ -78,7 +79,6 @@
 .windowLevel | none | `.desktop` | Apps can't put windows behind all others there
 .windowResizability(_:) | none | on a view | On a scene, where SwiftUI has it, it works on Linux and Windows
 .windowResizeAnchor | none | | The system decides which edges stay in place
-.windowStyle @ Windows | todo | `.hiddenTitleBar` and `.plain` | The title bar could be hidden, as on Linux
 .windowStyle @ Android | none | `.hiddenTitleBar` and `.plain` | The system draws the bar of a window
 .windowToolbarFullScreenVisibility | none | `.onHover` | Bars stay in windows that fill the screen there
 .windowToolbarLabelStyle | none | | Only a Mac's toolbar lets people choose between icons and words

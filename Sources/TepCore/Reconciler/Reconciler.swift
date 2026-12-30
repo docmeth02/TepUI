@@ -1279,7 +1279,7 @@ public final class Reconciler {
             node.widgetHandle = handle
             node.handlers = 0
             node.lastDescriptor = descriptor
-            if let id = descriptor.properties.matchedGeometryID { matchedViews.add(id, handle) }
+            matchedViews.add(descriptor.properties, handle)
             if descriptor.changesPageTitle(from: nil) { mayChangePageTitle = true }
         }
 
@@ -1538,7 +1538,7 @@ public final class Reconciler {
         }
         if let handle = node.widgetHandle {
             if node.lastDescriptor?.changesPageTitle(from: nil) == true { mayChangePageTitle = true }
-            if let id = node.lastDescriptor?.properties.matchedGeometryID { matchedViews.remove(id, handle, at: animator.time, in: backend) }
+            if let last = node.lastDescriptor { matchedViews.remove(last.properties, handle, at: animator.time, in: backend) }
             backend.destroyWidget(handle)
             node.widgetHandle = nil
             node.lastDescriptor = nil
@@ -1737,6 +1737,10 @@ public struct ModifierContext {
         public var accessibilityChildren: AccessibilityChildBehavior?
         public var accessibilityActions: [AccessibilityActionEntry]?
         public var matchedGeometryID: String?
+        var zoomSourceID: String?
+        var zoomPageID: String?
+        var keepsSideGestures: Bool?
+        var isFocusSection: Bool?
 
         public init() {}
 
@@ -1933,6 +1937,10 @@ public struct ModifierContext {
             }
             if let accessibilityChildren { properties.accessibilityChildren = accessibilityChildren }
             if let matchedGeometryID { properties.matchedGeometryID = matchedGeometryID }
+            if let zoomSourceID { properties.zoomSourceID = zoomSourceID }
+            if let zoomPageID { properties.zoomPageID = zoomPageID }
+            if let keepsSideGestures { properties.keepsSideGestures = keepsSideGestures }
+            if let isFocusSection { properties.isFocusSection = isFocusSection }
         }
     }
 

@@ -306,9 +306,11 @@ public extension View {
         return self
     }
 
-    nonisolated func focusSection() -> Self {
+    nonisolated func focusSection() -> ModifierView<Self> {
+        #if !os(Android)
         _hasNoEffectYet()
-        return self
+        #endif
+        return ModifierView(content: self) { $0.isFocusSection = true }
     }
 
     /// How much the badges of rows stand out. Linux shows them as text after the row's own.
@@ -333,10 +335,10 @@ public extension EnvironmentValues {
 
 public extension Scene {
     /// `.hiddenTitleBar` lets the content use the title bar's room, below the window's buttons; `.plain` leaves
-    /// out both. On Linux, for windows without a navigation, whose bar stays.
+    /// out both. A navigation's own bar stays, which on Linux has the window's buttons in it.
     func windowStyle<S: WindowStyle>(_ style: S) -> some Scene {
         let titleBar: TepWindowTraits.TitleBar = style is PlainWindowStyle ? .absent : style is HiddenTitleBarWindowStyle ? .hidden : .shown
-        #if !os(Linux)
+        #if os(Android)
         if titleBar != .shown { _hasNoEffectYet() }
         #endif
         return _EnvironmentScene(content: self) { $0.hostWindow?.sceneStyle.titleBar = titleBar }

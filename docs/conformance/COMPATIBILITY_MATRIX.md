@@ -60,20 +60,19 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.bounds` | a space named by the app | all | Hosts don't send the size of such a space yet |
 | `.contentMargins(for:edges:alignment:)` | an `alignment` | all | The margins work |
 | `.datePickerStyle` | `.wheel`, `.field` and `.stepperField` | all | They look like `.compact` |
-| `.defersSystemGestures` |  | all | Android can keep its gestures from an edge; desktops have none |
 | `.dialogIcon` | a picture that isn't a symbol | Windows | Symbols work |
 | `.dropDestination(for:action:)` | on a `Tab` | all | On views it works |
 | `.fileDialogDefaultDirectory` |  | Android | Android's file chooser can start in a folder it knows |
 | `.focusEffectDisabled` |  | Android | Compose can draw a control without its focus ring |
-| `.focusSection` |  | all | Compose has groups for moving the focus; GTK and WinUI move it by place already |
 | `.fontWidth` | other widths than `.standard` | Windows | Needs a font with widths, such as Bahnschrift |
 | `.highPriorityGesture` |  | Windows | A control inside still gets the press first |
 | `.keyboardShortcut` | on a scene without a name | all | On scenes with a name and on controls it works |
-| `.matchedTransitionSource` |  | all | Goes with `.navigationTransition(.zoom)` |
+| `.matchedTransitionSource(id:in:)` |  | Windows | Goes with `.navigationTransition(.zoom)` |
 | `.menuActionDismissBehavior` | `.disabled` | Linux, Windows | GTK and WinUI close their menus after a choice; the app would have to draw the menu itself |
 | `.multilineTextAlignment(strategy:)` | `.writingDirectionBased` | all | Lines are aligned by the layout's direction |
 | `.navigationSplitViewStyle` | `.prominentDetail` | all | The sidebar is beside the detail, not above it |
-| `.navigationTransition` | `.zoom` | all | Pages come in with the usual transition |
+| `.navigationTransition` | `.crossFade` | Linux, Android | Pages change at once |
+| `.navigationTransition` | `.zoom`, `.crossFade` | Windows | Pages come in with the usual transition |
 | `.presentationBackgroundInteraction` |  | Linux, Windows | What is behind a sheet can't be used while it shows |
 | `.presentationContentInteraction` | `.resizes` | all | Sheets scroll their content first |
 | `.presentationSizing` |  | Android | A sheet is as wide as the screen, or as Material allows |
@@ -86,7 +85,6 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.toolbarMinimizationBehavior` | other bars than the navigation bar | Android | For the tab bar there is `.tabBarMinimizeBehavior` |
 | `.toolbarVisibility` | `.bottomBar` and a sidebar's | all | The navigation bar, the window's and the tab bar can be hidden |
 | `.windowFullScreenBehavior` |  | Windows | The window can always fill the screen |
-| `.windowStyle` | `.hiddenTitleBar` and `.plain` | Windows | The title bar could be hidden, as on Linux |
 | `DocumentGroupLaunchScene` |  | all | Android could show it before a document is open |
 
 **No equivalent**
@@ -105,6 +103,7 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.accessibilityRotor(_:entries:entryLabel:)` |  | all | TalkBack, Narrator and Orca have nothing like it |
 | `.allowsWindowActivationEvents` | `false` | all | The click that activates a window always reaches the view there |
 | `.colorEffect(_:isEnabled:)` |  | all | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform |
+| `.defersSystemGestures` |  | Linux, Windows | Desktops have no gestures that begin at the edges of the screen |
 | `.directTouchSystemGesturesDisabled` |  | all | Apps can't turn off a screen reader's gestures there |
 | `.dismissalConfirmationDialog(_:shouldPresent:actions:message:)` |  | Android | Android closes windows without asking the app |
 | `.distortionEffect` |  | all | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform |
@@ -114,6 +113,7 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.exportsItemProviders` |  | all | It is for the Mac's Services and Continuity Camera |
 | `.fileDialogBrowserOptions` | `.includeHiddenFiles` | all | The person chooses that in the dialog |
 | `.fileDialogURLEnabled` |  | all | File dialogs there filter only by type |
+| `.focusSection` |  | Linux, Windows | GTK and WinUI move the focus by where the views are |
 | `.importsItemProviders` |  | all | It is for the Mac's Services and Continuity Camera |
 | `.indexViewStyle` |  | Linux | Pages have tabs on Linux, not dots |
 | `.layerEffect` |  | all | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform |

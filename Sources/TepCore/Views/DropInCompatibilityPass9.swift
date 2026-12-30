@@ -1141,7 +1141,7 @@ public struct EmptyMatchedTransitionSourceConfiguration: MatchedTransitionSource
     nonisolated public init() {}
 }
 
-/// `matchedTransitionSource` has no effect yet, and neither has what is set here.
+/// What is set here has no effect: the page grows out of the source as it is.
 public extension MatchedTransitionSourceConfiguration {
     nonisolated func shadow(
         color: Color = Color(.sRGBLinear, white: 0, opacity: 0.33), radius: CGFloat, x: CGFloat = 0, y: CGFloat = 0
@@ -1218,25 +1218,30 @@ public extension View {
     nonisolated func matchedTransitionSource(
         id: some Hashable,
         in namespace: Namespace.ID
-    ) -> Self {
-        _ = (id, namespace)
+    ) -> ModifierView<Self> {
+        #if os(Windows)
         _hasNoEffectYet()
-        return self
+        #endif
+        let key = _zoomKey(id, namespace)
+        return ModifierView(content: self) { $0.zoomSourceID = key }
     }
 
     nonisolated func matchedTransitionSource(
         id: some Hashable,
         in namespace: Namespace.ID,
         configuration: (EmptyMatchedTransitionSourceConfiguration) -> some MatchedTransitionSourceConfiguration
-    ) -> Self {
-        _ = (id, namespace, configuration)
-        _hasNoEffectYet()
-        return self
+    ) -> ModifierView<Self> {
+        matchedTransitionSource(id: id, in: namespace)
     }
 
-    nonisolated func navigationTransition(_ style: some NavigationTransition) -> Self {
-        if !(style is AutomaticNavigationTransition) { _hasNoEffectYet() }
-        return self
+    nonisolated func navigationTransition(_ style: some NavigationTransition) -> ModifierView<Self> {
+        let style = (style as? AnyNavigationTransition)?.transition ?? style
+        var key = (style as? ZoomNavigationTransition)?.key
+        #if os(Windows)
+        key = nil
+        #endif
+        if key == nil, !(style is AutomaticNavigationTransition) { _hasNoEffectYet() }
+        return ModifierView(content: self) { [key] in $0.zoomPageID = key }
     }
 
     /// Scoped animation modifier (SwiftUI iOS 17+): applies `body` to a placeholder representing `self`.

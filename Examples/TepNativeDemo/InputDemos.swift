@@ -1107,3 +1107,37 @@ public func tepui_demo_create_winui_barlooks_session() -> UInt64 {
         TepWinUISessionRegistry.shared.createSession { BarLooksDemoView() }
     } ?? 0
 }
+
+/// A window whose content has the title bar's room, one with neither bar nor buttons, and a usual one.
+private struct WindowStylesDemoApp: App {
+    private struct Main: View {
+        @State private var presses = 0
+        @Environment(\.openWindow) private var openWindow
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 12) {
+                Button("At the top") { presses += 1 }.padding(.top, 2)
+                Text(verbatim: "Pressed \(presses)")
+                Button("Open plain") { openWindow(id: "plain") }
+                Button("Open usual") { openWindow(id: "usual") }
+                Spacer()
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+
+    private func page(_ name: String) -> some View {
+        Text(name).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    var body: some Scene {
+        WindowGroup("Styled", id: "main") { Main() }.windowStyle(.hiddenTitleBar)
+        Window("Plain Window", id: "plain") { page("Plain") }.windowStyle(.plain).defaultSize(width: 420, height: 300)
+        Window("Usual Window", id: "usual") { page("Usual") }.defaultSize(width: 420, height: 300)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_windowstyles_session")
+public func tepui_demo_create_winui_windowstyles_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createAppSession(WindowStylesDemoApp()) } ?? 0
+}

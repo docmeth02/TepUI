@@ -8,6 +8,9 @@ public sealed partial class TepWinUIRenderer
     /// <summary>Raised when <c>.toolbar(.hidden, for: .windowToolbar)</c> comes into or leaves the window.</summary>
     public event Action<bool>? WindowToolbarHiddenChanged;
 
+    /// <summary>Whether the window's content is as high as the window, so that nothing has to reach further up.</summary>
+    internal bool IsUnderTitleBar { get; set; }
+
     private bool _windowToolbarHidden;
     private readonly Dictionary<ulong, FrameworkElement> _behindTitleBar = new();
 
@@ -21,7 +24,7 @@ public sealed partial class TepWinUIRenderer
         if (hidden || _windowToolbarHidden)
         {
             var reaching = new Dictionary<ulong, FrameworkElement>();
-            if (hidden && _store.RootHandle is ulong root) CollectTopEdgeViews(root, reaching);
+            if (hidden && !IsUnderTitleBar && _store.RootHandle is ulong root) CollectTopEdgeViews(root, reaching);
             foreach (var (handle, element) in _behindTitleBar)
             {
                 if (!reaching.TryGetValue(handle, out var now) || !ReferenceEquals(now, element)) SetTopMargin(element, 0);

@@ -1122,12 +1122,18 @@ data class TepBars(
     val keepsMenuOpen: Boolean = false,
     /** Of a date picker: its calendar is in place. */
     val showsCalendar: Boolean = false,
+    /** Of a page that grows out of a view, and of that view, which it shrinks back to. */
+    val zoomID: String? = null,
+    /** A swipe from the side that starts in this view is not the system's Back. */
+    val keepsSideGestures: Boolean = false,
+    val isFocusSection: Boolean = false,
 ) {
     constructor(obj: JSONObject, foreground: TepColor?) : this(
         obj.optStringOrNull("pageDots"), obj.strings("tabSections"), obj.strings("tabParts"), obj.optBoolean("prefersTabSidebar"),
         obj.optStringOrNull("tabBarMinimizes"), obj.optStringOrNull("barMinimizes"), obj.optStringOrNull("titleAlignment"),
         obj.optBoolean("isSearchMinimized"), foreground, obj.optStringOrNull("barColorScheme"),
         obj.optBoolean("hasRadiosInRow"), obj.optBoolean("hidesTabBar"), obj.optBoolean("keepsMenuOpen"), obj.optBoolean("showsCalendar"),
+        obj.optStringOrNull("zoomID"), obj.optBoolean("keepsSideGestures"), obj.optBoolean("isFocusSection"),
     )
 
     private companion object {

@@ -121,7 +121,7 @@ final class MatchedPlace: Equatable, @unchecked Sendable {
     }
 }
 
-/// The views of an update with a `.matchedGeometryEffect`, by its id.
+/// The views with a `.matchedGeometryEffect`, by its id, and those that pages zoom out of.
 @MainActor
 struct MatchedViews {
     private var shown: [String: WidgetHandle] = [:]
@@ -132,9 +132,17 @@ struct MatchedViews {
         shown[id].flatMap(backend.place(of:)) ?? removed[id].flatMap { $0.time == time ? $0.place : nil }
     }
 
-    mutating func add(_ id: String, _ handle: WidgetHandle) { shown[id] = handle }
+    mutating func add(_ properties: WidgetProperties, _ handle: WidgetHandle) {
+        if let id = properties.matchedGeometryID { shown[id] = handle }
+        if let id = properties.zoomSourceID { shown[id] = handle }
+    }
 
-    mutating func remove(_ id: String, _ handle: WidgetHandle, at time: Double, in backend: any DesktopBackend) {
+    mutating func remove(_ properties: WidgetProperties, _ handle: WidgetHandle, at time: Double, in backend: any DesktopBackend) {
+        if let id = properties.matchedGeometryID { remove(id, handle, at: time, in: backend) }
+        if let id = properties.zoomSourceID, shown[id] == handle { shown[id] = nil }
+    }
+
+    private mutating func remove(_ id: String, _ handle: WidgetHandle, at time: Double, in backend: any DesktopBackend) {
         guard shown[id] == handle else { return }
         shown[id] = nil
         removed = removed.filter { $0.value.time == time }
@@ -275,6 +283,11 @@ extension Reconciler {
     /// The transition a new widget comes in with.
     func entrance(of node: ViewNode, _ descriptor: WidgetDescriptor) -> Passage? {
         let values = descriptor.properties.values
+        if let id = values.zoomPageID, !transaction.disablesAnimations, let place = matchedViews.place(id, at: animator.time, in: backend) {
+            var effect = TransitionEffect()
+            effect.matched = MatchedPlace(start: place)
+            return Passage(effect: effect, animation: transaction.animation ?? .easeInOut, start: animator.time, from: 1)
+        }
         let matched = values.matchedGeometryID.flatMap { matchedViews.place($0, at: animator.time, in: backend) }
         guard matched != nil || values.transitionName != nil, let animation = entranceAnimation(of: node, values.transitionTiming) else { return nil }
         var effect = values.transitionName.map { TransitionEffect(name: $0, isRemoval: false) } ?? TransitionEffect()
