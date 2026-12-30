@@ -409,6 +409,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var barMinimizes: String?
         /// Where the title of the page is in its bar: "leading" or "center".
         public var titleAlignment: String?
+        /// The tab bar goes away while this view shows.
+        public var hidesTabBar: Bool?
         /// A search field that is a button until it is used.
         public var isSearchMinimized: Bool?
         public var searchText: String?

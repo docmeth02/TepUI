@@ -47,14 +47,103 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 
 ### Accepted, but ignored
 
-So that code compiles. An app that uses one says so once in the console of a debug build. Those with a * are only ignored for some values. This list is read from the code.
+So that code compiles. An app that uses one says so once in the console of a debug build. The names are read from the code, the reasons from `ignored.txt`.
 
-- **Everywhere**: `.accessibilityActivationPoint`*, `.accessibilityChartDescriptor`, `.accessibilityDirectTouch`*, `.accessibilityDragPoint`*, `.accessibilityDropPoint`*, `.accessibilityInputLabels(_:)`, `.accessibilityRespondsToUserInteraction`*, `.accessibilityRotor`, `.accessibilityRotor(_:entries:entryID:entryLabel:)`, `.accessibilityRotor(_:entries:entryLabel:)`, `.allowsWindowActivationEvents`*, `.backgroundTask`, `.blendMode`*, `.bounds`*, `.colorEffect(_:isEnabled:)`*, `.contentMargins(for:edges:alignment:)`*, `.datePickerStyle`*, `.defersSystemGestures`, `.directTouchSystemGesturesDisabled`*, `.distortionEffect`*, `.documentBrowserContextMenu`, `.dragPreviewsFormation`, `.dropDestination(for:action:)`, `.dropPreviewsFormation`, `.exportsItemProviders`, `.fileDialogBrowserOptions`*, `.fileDialogURLEnabled`, `.focusSection`, `.importsItemProviders`, `.keyboardShortcut`*, `.layerEffect`*, `.listSectionSeparator`*, `.matchedTransitionSource`, `.menuActionDismissBehavior`, `.multilineTextAlignment(strategy:)`*, `.navigationSplitViewStyle`*, `.navigationTransition`*, `.onContinueUserActivity`, `.paletteSelectionEffect`*, `.presentationContentInteraction`*, `.presentationPlacement`*, `.presentedWindowStyle`, `.presentedWindowToolbarStyle`, `.sectionActions(content:)`, `.sourceRect`*, `.symbolColorRenderingMode`, `.symbolRenderingMode`, `.symbolVariableValueMode`, `.textVariant`*, `.toolbarBackground(_:for:)`*, `.toolbarVisibility`*, `.typeSelectEquivalent(_:)`*, `.windowIdealPlacement`, `.windowIdealSize`*, `.windowLevel`*, `.windowResizability(_:)`, `.windowResizeAnchor`, `.windowStyle`, `.windowToolbarFullScreenVisibility`*, `.windowToolbarLabelStyle`, `DocumentGroupLaunchScene`, `HelpLink`
-- **Linux and Windows**: `.badgeProminence`, `.presentationBackgroundInteraction`, `.presentationDetents(_:selection:)`
-- **Windows and Android**: `.dismissalConfirmationDialog(_:shouldPresent:actions:message:)`, `.scrollClipDisabled`*
-- **Linux**: `.accessibilityFocused`*, `.indexViewStyle`, `.scrollGestureAxisLock`*
-- **Windows**: `.dialogIcon`*, `.fontWidth`*, `.highPriorityGesture`*, `.horizontalRadioGroupLayout`, `.interactiveDismissDisabled`, `.listRowSeparatorTint`, `.scrollContentBackground`, `.toolbarColorScheme`, `.toolbarForegroundStyle`, `.windowFullScreenBehavior`
-- **Android**: `.fileDialogDefaultDirectory`, `.focusEffectDisabled`, `.presentationSizing`, `.toolbarMinimizationBehavior`*
+**Possible, and not done yet**
+
+| | Only | Where | What is missing |
+| --- | --- | --- | --- |
+| `.accessibilityRespondsToUserInteraction` | `false` | all | Views that do nothing could be left out of moving from control to control |
+| `.backgroundTask` |  | all | Android could start it with WorkManager; Linux and Windows have no such service for apps |
+| `.badgeProminence` |  | Linux, Windows | Badges could be drawn weaker or stronger |
+| `.blendMode` | on a style | all | On a view it works |
+| `.bounds` | a space named by the app | all | Hosts don't send the size of such a space yet |
+| `.contentMargins(for:edges:alignment:)` | an `alignment` | all | The margins work |
+| `.datePickerStyle` | `.graphical`, `.wheel`, `.field` and others that aren't `.compact` | all | Each platform has a calendar that could be shown in place |
+| `.defersSystemGestures` |  | all | Android can keep its gestures from an edge; desktops have none |
+| `.dialogIcon` | a picture that isn't a symbol | Windows | Symbols work |
+| `.dismissalConfirmationDialog(_:shouldPresent:actions:message:)` |  | Windows | The window could ask before it closes, as on Linux |
+| `.dropDestination(for:action:)` | on a `Tab` | all | On views it works |
+| `.fileDialogDefaultDirectory` |  | Android | Android's file chooser can start in a folder it knows |
+| `.focusEffectDisabled` |  | Android | Compose can draw a control without its focus ring |
+| `.focusSection` |  | all | Compose has groups for moving the focus; GTK and WinUI move it by place already |
+| `.fontWidth` | other widths than `.standard` | Windows | Needs a font with widths, such as Bahnschrift |
+| `.highPriorityGesture` |  | Windows | A control inside still gets the press first |
+| `.horizontalRadioGroupLayout` |  | Windows | WinUI's radio buttons can have columns |
+| `.interactiveDismissDisabled` |  | Windows | Escape still closes the sheet |
+| `.keyboardShortcut` | on a scene without a name | all | On scenes with a name and on controls it works |
+| `.listRowSeparatorTint` |  | Windows | The lines keep the system's color |
+| `.matchedTransitionSource` |  | all | Goes with `.navigationTransition(.zoom)` |
+| `.menuActionDismissBehavior` |  | all | A menu could stay open after a choice |
+| `.multilineTextAlignment(strategy:)` | `.writingDirectionBased` | all | Lines are aligned by the layout's direction |
+| `.navigationSplitViewStyle` | `.prominentDetail` | all | The sidebar is beside the detail, not above it |
+| `.navigationTransition` | `.zoom` | all | Pages come in with the usual transition |
+| `.presentationBackgroundInteraction` |  | Linux, Windows | What is behind a sheet can't be used while it shows |
+| `.presentationContentInteraction` | `.resizes` | all | Sheets scroll their content first |
+| `.presentationSizing` |  | Android | A sheet is as wide as the screen, or as Material allows |
+| `.presentedWindowStyle` |  | all | Goes with `.windowStyle` |
+| `.scrollClipDisabled` |  | Windows | A scroll view always cuts off its content |
+| `.scrollClipDisabled` | along the way it scrolls | Android | Shadows at the sides show as they are |
+| `.scrollContentBackground` |  | Windows | The background can't be taken away yet |
+| `.scrollGestureAxisLock` | `.directional` | Linux | GTK scrolls both ways at once |
+| `.sourceRect` | of `tiledImage` | all | All of the image is repeated |
+| `.textVariant` |  | all | A shorter form for a narrow place isn't chosen |
+| `.toolbarBackground(_:for:)` | materials and other styles without a color | all | Colors work, and gradients by their main color |
+| `.toolbarColorScheme` |  | Windows | The title and buttons keep their color |
+| `.toolbarForegroundStyle` |  | Windows | The title and buttons keep their color |
+| `.toolbarMinimizationBehavior` | other bars than the navigation bar | Android | For the tab bar there is `.tabBarMinimizeBehavior` |
+| `.toolbarVisibility` | `.bottomBar` and a sidebar's; on Windows `.tabBar` too | all | The navigation bar, the window's, and on Linux and Android the tab bar can be hidden |
+| `.windowFullScreenBehavior` |  | Windows | The window can always fill the screen |
+| `.windowStyle` |  | all | Linux and Windows could hide the title bar |
+| `DocumentGroupLaunchScene` |  | all | Android could show it before a document is open |
+
+**No equivalent**
+
+| | Only | Where | Why |
+| --- | --- | --- | --- |
+| `.accessibilityActivationPoint` |  | all | Screen readers there press the view itself, not a point in it |
+| `.accessibilityChartDescriptor` |  | all | No screen reader there plays or explores charts; the marks' labels are read |
+| `.accessibilityDirectTouch` |  | all | Only the person can let touches through a screen reader there |
+| `.accessibilityDragPoint` |  | all | Screen readers there have no drag and drop; `.accessibilityAction` does the same job |
+| `.accessibilityDropPoint` |  | all | Screen readers there have no drag and drop; `.accessibilityAction` does the same job |
+| `.accessibilityFocused` |  | Linux | GTK can't move the screen reader's focus |
+| `.accessibilityInputLabels(_:)` |  | all | Voice control there goes by a view's one label |
+| `.accessibilityRotor` |  | all | TalkBack, Narrator and Orca have nothing like it |
+| `.accessibilityRotor(_:entries:entryID:entryLabel:)` |  | all | TalkBack, Narrator and Orca have nothing like it |
+| `.accessibilityRotor(_:entries:entryLabel:)` |  | all | TalkBack, Narrator and Orca have nothing like it |
+| `.allowsWindowActivationEvents` | `false` | all | The click that activates a window always reaches the view there |
+| `.colorEffect(_:isEnabled:)` |  | all | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform |
+| `.directTouchSystemGesturesDisabled` |  | all | Apps can't turn off a screen reader's gestures there |
+| `.dismissalConfirmationDialog(_:shouldPresent:actions:message:)` |  | Android | Android closes windows without asking the app |
+| `.distortionEffect` |  | all | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform |
+| `.documentBrowserContextMenu` |  | all | The system's file dialogs take no menus from apps |
+| `.dragPreviewsFormation` |  | all | The system draws one picture for a drag there |
+| `.dropPreviewsFormation` |  | all | The system draws one picture for a drag there |
+| `.exportsItemProviders` |  | all | It is for the Mac's Services and Continuity Camera |
+| `.fileDialogBrowserOptions` | `.includeHiddenFiles` | all | The person chooses that in the dialog |
+| `.fileDialogURLEnabled` |  | all | File dialogs there filter only by type |
+| `.importsItemProviders` |  | all | It is for the Mac's Services and Continuity Camera |
+| `.indexViewStyle` |  | Linux | Pages have tabs on Linux, not dots |
+| `.layerEffect` |  | all | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform |
+| `.listSectionSeparator` | `.visible` | all | Lists there have no lines around sections |
+| `.onContinueUserActivity` |  | all | It is for Handoff, Spotlight and Siri. Links reach `.onOpenURL` |
+| `.paletteSelectionEffect` | other than `.automatic` | all | Palettes are shown as segments, which mark a choice their own way |
+| `.presentationDetents(_:selection:)` |  | Linux, Windows | Dialogs there have one height, not steps |
+| `.presentationPlacement` | other than `.center` | all | The system places sheets there |
+| `.presentedWindowToolbarStyle` |  | all | Title bars there have one look |
+| `.sectionActions(content:)` | on other views than a `Section` | all | On a `Section` it works |
+| `.symbolColorRenderingMode` |  | all | Symbols there come from fonts, which have no gradients |
+| `.symbolRenderingMode` |  | all | Symbols there come from fonts, and have one layer with one color |
+| `.symbolVariableValueMode` |  | all | Symbols there come from fonts, and have one layer |
+| `.typeSelectEquivalent(_:)` |  | all | Lists there don't select a row by typing |
+| `.windowIdealPlacement` |  | all | The system decides where a zoomed window goes: it fills the screen |
+| `.windowIdealSize` | `.fitToContent` | all | A zoomed window fills the screen |
+| `.windowLevel` | `.desktop` | all | Apps can't put windows behind all others there |
+| `.windowResizability(_:)` | on a view | all | On a scene, where SwiftUI has it, it works on Linux and Windows |
+| `.windowResizeAnchor` |  | all | The system decides which edges stay in place |
+| `.windowToolbarFullScreenVisibility` | `.onHover` | all | Bars stay in windows that fill the screen there |
+| `.windowToolbarLabelStyle` |  | all | Only a Mac's toolbar lets people choose between icons and words |
+| `HelpLink` | with an `anchor` of a help book | all | Only a Mac has help books. One with a link or an action works |
 
 ## Do existing apps compile?
 

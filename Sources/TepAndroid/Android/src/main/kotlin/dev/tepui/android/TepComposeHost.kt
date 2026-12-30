@@ -2863,7 +2863,7 @@ internal fun TepRenderNode(
                         },
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        TepTabPages(node.children, store, bridge, Modifier.weight(1f).fillMaxWidth())
+                        TepPages(node.children, store, bridge, Modifier.weight(1f).fillMaxWidth())
                         val behindDots = if (node.bars.pageDots == "background") {
                             Modifier.padding(4.dp).background(colorScheme.surfaceContainerHighest, CircleShape)
                         } else {
@@ -2888,6 +2888,7 @@ internal fun TepRenderNode(
                     TepSizedBox(modifier = baseModifier.fillMaxSize()) {
                         val parts = node.bars.tabParts.zip(node.children.drop(1)).toMap()
                         val pages = if (parts.isEmpty()) node.children else node.children.take(1)
+                        val hidesBar = pages.any { page -> tepFind(page, store, stopAt = "tabView") { it.bars.hidesTabBar } != null }
                         when (resolveTabChromeMode(maxWidth.value, style, node.bars.prefersTabSidebar)) {
                             TepTabChromeMode.PermanentDrawer -> {
                                 Surface(
@@ -2941,14 +2942,14 @@ internal fun TepRenderNode(
                                                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Bottom))
                                                 .padding(top = 8.dp, end = 8.dp, bottom = 8.dp),
                                         ) {
-                                            TepTabPages(pages, store, bridge, Modifier.fillMaxSize())
+                                            TepPages(pages, store, bridge, Modifier.fillMaxSize())
                                         }
                                     }
                                 }
                             }
                             TepTabChromeMode.NavigationRail -> {
                                 Row(modifier = Modifier.fillMaxSize()) {
-                                    NavigationRail {
+                                    if (!hidesBar) NavigationRail {
                                         node.options.forEachIndexed { idx, tabTitle ->
                                             val iconName = node.tabIcons.getOrNull(idx).orEmpty().ifEmpty { "info" }
                                             val tabBadge = node.tabBadges.getOrNull(idx)?.takeIf { it.isNotEmpty() }
@@ -2960,7 +2961,7 @@ internal fun TepRenderNode(
                                             )
                                         }
                                     }
-                                    TepTabPages(pages, store, bridge, Modifier.weight(1f).fillMaxHeight())
+                                    TepPages(pages, store, bridge, Modifier.weight(1f).fillMaxHeight())
                                 }
                             }
                             TepTabChromeMode.BottomBar -> {
@@ -2969,7 +2970,7 @@ internal fun TepRenderNode(
                                 Scaffold(
                                     modifier = Modifier.fillMaxSize().then(hiding.modifier),
                                     bottomBar = {
-                                        TepHidingBar(hiding, NavigationBarDefaults.windowInsets.only(WindowInsetsSides.Bottom)) { NavigationBar(Modifier.tepBehindKeyboard().tepTabBarHeight()) {
+                                        if (!hidesBar) TepHidingBar(hiding, NavigationBarDefaults.windowInsets.only(WindowInsetsSides.Bottom)) { NavigationBar(Modifier.tepBehindKeyboard().tepTabBarHeight()) {
                                             node.options.forEachIndexed { idx, tabTitle ->
                                                 val iconName = node.tabIcons.getOrNull(idx).orEmpty().ifEmpty { "info" }
                                                 val tabBadge = node.tabBadges.getOrNull(idx)?.takeIf { it.isNotEmpty() }
@@ -2990,7 +2991,7 @@ internal fun TepRenderNode(
                                         } }
                                     },
                                 ) { innerPadding ->
-                                    TepTabPages(pages, store, bridge, Modifier.padding(innerPadding).fillMaxSize())
+                                    TepPages(pages, store, bridge, Modifier.padding(innerPadding).fillMaxSize())
                                 }
                             }
                         }
@@ -5111,9 +5112,7 @@ private fun TepNavigationPage(
                             .fillMaxWidth()
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                     ) {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = alignment) {
-                            node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
-                        }
+                        TepPages(node.children, store, bridge, Modifier.fillMaxSize(), alignment)
                     }
                     if (hoistedParts != null && hoistedParts.bottom.isNotEmpty()) {
                         Row(
@@ -5242,9 +5241,7 @@ private fun TepNavigationPage(
         },
     ) { innerPadding ->
         CompositionLocalProvider(LocalTepHoistedToolbarHandles provides mergedHoisted) {
-            Box(modifier = Modifier.padding(innerPadding).fillMaxSize(), contentAlignment = alignment) {
-                node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
-            }
+            TepPages(node.children, store, bridge, Modifier.padding(innerPadding).fillMaxSize(), alignment)
         }
     }
     }
@@ -7349,10 +7346,10 @@ private fun tepRoomOf(group: TepWidgetNode, child: Long, store: TepStore): Modif
     else -> null
 }
 
-/** The page of a tab: in the middle, or as large as the tab if it is a view without a size of its own. */
+/** The page of a tab or a navigation stack: at its place, or as large as there is room if it is a view without a size of its own. */
 @Composable
-private fun TepTabPages(pages: List<Long>, store: TepStore, bridge: TepEventBridge, modifier: Modifier) {
-    Box(modifier, contentAlignment = Alignment.Center) {
+private fun TepPages(pages: List<Long>, store: TepStore, bridge: TepEventBridge, modifier: Modifier, alignment: Alignment = Alignment.Center) {
+    Box(modifier, contentAlignment = alignment) {
         pages.forEachKeyed { page ->
             val across = if (tepFills(page, store, horizontal = true)) Modifier.fillMaxWidth() else Modifier
             val down = if (tepFills(page, store, horizontal = false)) Modifier.fillMaxHeight() else Modifier

@@ -169,6 +169,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let tabBarMinimizes: String?
     public let barMinimizes: String?
     public let titleAlignment: String?
+    public let hidesTabBar: Bool?
     public let isSearchMinimized: Bool?
     public let gestureKind: String?
     /// Of a menu or swipe actions: tell of opening it (`boolChanged`), and its content comes.
@@ -480,6 +481,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.tabBarMinimizes = p.tabBarMinimizes
         self.barMinimizes = p.barMinimizes
         self.titleAlignment = p.titleAlignment
+        self.hidesTabBar = p.hidesTabBar
         self.isSearchMinimized = p.isSearchMinimized
         self.gestureKind = p.gestureKind
         self.fillsWhenOpened = p.fillsWhenOpened

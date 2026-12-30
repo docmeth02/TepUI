@@ -229,5 +229,57 @@ extension GTK4LiveBackendTests {
         let plain = await shown(picker.toolbarColorScheme(.dark, for: .navigationBar))
         #expect(plain?.bar.contains { $0 >> 16 < 0x60 } == true, "the title stays dark")
     }
+
+    @Test("A page can hide the bar of tabs above it, and a sidebar of tabs stays")
+    func hiddenTabBar() async throws {
+        struct Page: View {
+            let shown: Shown
+            var body: some View {
+                @Bindable var shown = shown
+                TabView(selection: $shown.tab) {
+                    Tab("Home", systemImage: "house", value: 0) {
+                        NavigationStack {
+                            NavigationLink("Open") { Text("Detail").toolbar(.hidden, for: .tabBar) }.navigationTitle("Home")
+                        }
+                    }
+                    Tab("Film", systemImage: "film", value: 1) { Text("Film").toolbar(.hidden, for: .tabBar) }
+                }
+            }
+        }
+        for isSidebar in [false, true] {
+            let backend = GTK4AdwaitaBackend(), shown = Shown()
+            guard backend.isLiveDisplayActive else { return }
+            let reconciler = Reconciler(backend: backend)
+            reconciler.mount(isSidebar ? AnyView(Page(shown: shown).tabViewStyle(.sidebarAdaptable)) : AnyView(Page(shown: shown).tabViewStyle(.tabBarOnly)))
+            await backend.withLiveTestWindow(width: 500, height: 300) {
+                @MainActor func settle() async {
+                    for _ in 0..<10 {
+                        GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                        reconciler.flushIfNeeded()
+                        try? await Task.sleep(for: .milliseconds(17))
+                    }
+                }
+                @MainActor func hasBar() -> Bool { backend.tabSwitcherBoxes.values.contains { gtk_widget_get_mapped($0) != 0 } }
+                await settle()
+                #expect(hasBar())
+                let link = backend.liveWidgets.first { $0.value.kind == .navigationLink || $0.value.properties.title == "Open" }!.key
+                backend.emitNativeClick(for: link)
+                await settle()
+                #expect(backend.liveWidgets.values.contains { $0.properties.text == "Detail" })
+                #expect(hasBar() == isSidebar, "on the page that was opened")
+                let stack = backend.liveWidgets.first { $0.value.kind == .navigationStack }!.key
+                backend.emitNativeNavStackBack(for: stack)
+                await settle()
+                #expect(hasBar(), "back on the first page")
+                shown.tab = 1
+                await settle()
+                #expect(hasBar() == isSidebar, "on the other tab")
+                shown.tab = 0
+                await settle()
+                #expect(hasBar())
+            }
+            reconciler.unmount()
+        }
+    }
 }
 #endif

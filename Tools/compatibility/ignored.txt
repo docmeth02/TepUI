@@ -1,0 +1,92 @@
+# Why something is accepted but ignored: name | none or todo | for which values | why, or what is planned
+#   none  the platform has nothing like it, so there is nothing to do
+#   todo  it can be done there, and isn't yet
+# The names are those that scorecard.py finds in the code. It fails if one has no line here, or a line has no name.
+# "name @ Platform" is for one platform, if the reason differs.
+
+.accessibilityActivationPoint | none | | Screen readers there press the view itself, not a point in it
+.accessibilityChartDescriptor | none | | No screen reader there plays or explores charts; the marks' labels are read
+.accessibilityDirectTouch | none | | Only the person can let touches through a screen reader there
+.accessibilityDragPoint | none | | Screen readers there have no drag and drop; `.accessibilityAction` does the same job
+.accessibilityDropPoint | none | | Screen readers there have no drag and drop; `.accessibilityAction` does the same job
+.accessibilityFocused | none | | GTK can't move the screen reader's focus
+.accessibilityInputLabels(_:) | none | | Voice control there goes by a view's one label
+.accessibilityRespondsToUserInteraction | todo | `false` | Views that do nothing could be left out of moving from control to control
+.accessibilityRotor | none | | TalkBack, Narrator and Orca have nothing like it
+.accessibilityRotor(_:entries:entryID:entryLabel:) | none | | TalkBack, Narrator and Orca have nothing like it
+.accessibilityRotor(_:entries:entryLabel:) | none | | TalkBack, Narrator and Orca have nothing like it
+.allowsWindowActivationEvents | none | `false` | The click that activates a window always reaches the view there
+.backgroundTask | todo | | Android could start it with WorkManager; Linux and Windows have no such service for apps
+.badgeProminence | todo | | Badges could be drawn weaker or stronger
+.blendMode | todo | on a style | On a view it works
+.bounds | todo | a space named by the app | Hosts don't send the size of such a space yet
+.colorEffect(_:isEnabled:) | none | | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform
+.contentMargins(for:edges:alignment:) | todo | an `alignment` | The margins work
+.datePickerStyle | todo | `.graphical`, `.wheel`, `.field` and others that aren't `.compact` | Each platform has a calendar that could be shown in place
+.defersSystemGestures | todo | | Android can keep its gestures from an edge; desktops have none
+.dialogIcon | todo | a picture that isn't a symbol | Symbols work
+.directTouchSystemGesturesDisabled | none | | Apps can't turn off a screen reader's gestures there
+.dismissalConfirmationDialog(_:shouldPresent:actions:message:) @ Windows | todo | | The window could ask before it closes, as on Linux
+.dismissalConfirmationDialog(_:shouldPresent:actions:message:) @ Android | none | | Android closes windows without asking the app
+.distortionEffect | none | | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform
+.documentBrowserContextMenu | none | | The system's file dialogs take no menus from apps
+.dragPreviewsFormation | none | | The system draws one picture for a drag there
+.dropDestination(for:action:) | todo | on a `Tab` | On views it works
+.dropPreviewsFormation | none | | The system draws one picture for a drag there
+.exportsItemProviders | none | | It is for the Mac's Services and Continuity Camera
+.fileDialogBrowserOptions | none | `.includeHiddenFiles` | The person chooses that in the dialog
+.fileDialogDefaultDirectory | todo | | Android's file chooser can start in a folder it knows
+.fileDialogURLEnabled | none | | File dialogs there filter only by type
+.focusEffectDisabled | todo | | Compose can draw a control without its focus ring
+.focusSection | todo | | Compose has groups for moving the focus; GTK and WinUI move it by place already
+.fontWidth | todo | other widths than `.standard` | Needs a font with widths, such as Bahnschrift
+.highPriorityGesture | todo | | A control inside still gets the press first
+.horizontalRadioGroupLayout | todo | | WinUI's radio buttons can have columns
+.importsItemProviders | none | | It is for the Mac's Services and Continuity Camera
+.indexViewStyle | none | | Pages have tabs on Linux, not dots
+.interactiveDismissDisabled | todo | | Escape still closes the sheet
+.keyboardShortcut | todo | on a scene without a name | On scenes with a name and on controls it works
+.layerEffect | none | | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform
+.listRowSeparatorTint | todo | | The lines keep the system's color
+.listSectionSeparator | none | `.visible` | Lists there have no lines around sections
+.matchedTransitionSource | todo | | Goes with `.navigationTransition(.zoom)`
+.menuActionDismissBehavior | todo | | A menu could stay open after a choice
+.multilineTextAlignment(strategy:) | todo | `.writingDirectionBased` | Lines are aligned by the layout's direction
+.navigationSplitViewStyle | todo | `.prominentDetail` | The sidebar is beside the detail, not above it
+.navigationTransition | todo | `.zoom` | Pages come in with the usual transition
+.onContinueUserActivity | none | | It is for Handoff, Spotlight and Siri. Links reach `.onOpenURL`
+.paletteSelectionEffect | none | other than `.automatic` | Palettes are shown as segments, which mark a choice their own way
+.presentationBackgroundInteraction | todo | | What is behind a sheet can't be used while it shows
+.presentationContentInteraction | todo | `.resizes` | Sheets scroll their content first
+.presentationDetents(_:selection:) | none | | Dialogs there have one height, not steps
+.presentationPlacement | none | other than `.center` | The system places sheets there
+.presentationSizing | todo | | A sheet is as wide as the screen, or as Material allows
+.presentedWindowStyle | todo | | Goes with `.windowStyle`
+.presentedWindowToolbarStyle | none | | Title bars there have one look
+.scrollClipDisabled @ Windows | todo | | A scroll view always cuts off its content
+.scrollClipDisabled @ Android | todo | along the way it scrolls | Shadows at the sides show as they are
+.scrollContentBackground | todo | | The background can't be taken away yet
+.scrollGestureAxisLock | todo | `.directional` | GTK scrolls both ways at once
+.sectionActions(content:) | none | on other views than a `Section` | On a `Section` it works
+.sourceRect | todo | of `tiledImage` | All of the image is repeated
+.symbolColorRenderingMode | none | | Symbols there come from fonts, which have no gradients
+.symbolRenderingMode | none | | Symbols there come from fonts, and have one layer with one color
+.symbolVariableValueMode | none | | Symbols there come from fonts, and have one layer
+.textVariant | todo | | A shorter form for a narrow place isn't chosen
+.toolbarBackground(_:for:) | todo | materials and other styles without a color | Colors work, and gradients by their main color
+.toolbarColorScheme | todo | | The title and buttons keep their color
+.toolbarForegroundStyle | todo | | The title and buttons keep their color
+.toolbarMinimizationBehavior | todo | other bars than the navigation bar | For the tab bar there is `.tabBarMinimizeBehavior`
+.toolbarVisibility | todo | `.bottomBar` and a sidebar's; on Windows `.tabBar` too | The navigation bar, the window's, and on Linux and Android the tab bar can be hidden
+.typeSelectEquivalent(_:) | none | | Lists there don't select a row by typing
+.windowFullScreenBehavior | todo | | The window can always fill the screen
+.windowIdealPlacement | none | | The system decides where a zoomed window goes: it fills the screen
+.windowIdealSize | none | `.fitToContent` | A zoomed window fills the screen
+.windowLevel | none | `.desktop` | Apps can't put windows behind all others there
+.windowResizability(_:) | none | on a view | On a scene, where SwiftUI has it, it works on Linux and Windows
+.windowResizeAnchor | none | | The system decides which edges stay in place
+.windowStyle | todo | | Linux and Windows could hide the title bar
+.windowToolbarFullScreenVisibility | none | `.onHover` | Bars stay in windows that fill the screen there
+.windowToolbarLabelStyle | none | | Only a Mac's toolbar lets people choose between icons and words
+DocumentGroupLaunchScene | todo | | Android could show it before a document is open
+HelpLink | none | with an `anchor` of a help book | Only a Mac has help books. One with a link or an action works

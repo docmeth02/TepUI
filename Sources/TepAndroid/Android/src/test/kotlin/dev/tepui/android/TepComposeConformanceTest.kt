@@ -5124,6 +5124,30 @@ class TepComposeConformanceTest {
 
     @Test
     @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+    fun aPageCanHideTheTabBar() {
+        val (store, _) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "tabView", "options": ["One", "Two"], "selectedIndex": 0 } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "navigationStack" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "color", "navigationTitle": "First" } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "color", "navigationTitle": "Detail", "hidesTabBar": true, "accessibilityIdentifier": "detail" } }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun open(page: Int) {
+            store.applyMutationBatchJson("""{ "mutations": [ { "op": "setChildren", "handle": 2, "children": [$page] } ] }""")
+            composeRule.waitForIdle()
+        }
+        composeRule.onNodeWithText("Two").assertIsDisplayed()
+        open(4)
+        composeRule.onNodeWithText("Two").assertDoesNotExist()
+        assertEquals("the page has the bar's room", 800f, composeRule.onNodeWithTag("detail").fetchSemanticsNode().boundsInRoot.bottom)
+        open(3)
+        composeRule.onNodeWithText("Two").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
     fun radioButtonsCanBeSideBySide() {
         show(
             """{ "op": "create", "handle": 1, "widget": { "kind": "picker", "pickerStyle": "inline", "options": ["One", "Two"], "selectedIndex": 0, "hasRadiosInRow": true } }""",

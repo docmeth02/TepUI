@@ -1282,7 +1282,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var colorPickerLabels: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var colorPickerButtons: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var syncingColorPickerHandles: Set<WidgetHandle> = []
-    private var tabSwitcherBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    private(set) var tabSwitcherBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var tabContentBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var mainMenuButtons: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var commandMenuContentBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
@@ -1441,7 +1441,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     public func updateWidget(_ handle: WidgetHandle, descriptor: WidgetDescriptor) {
         let descriptor = descriptor.hidingLabel.asTextView
         let oldNavTitle = liveWidgets[handle]?.properties.navigationTitle
-        let hidBackButton = liveWidgets[handle]?.properties.hidesBackButton
+        let hidBackButton = liveWidgets[handle]?.properties.hidesBackButton, hidTabBar = liveWidgets[handle]?.properties.hidesTabBar
         let oldAlignment = liveWidgets[handle]?.properties.titleAlignment
         let oldSubtitle = liveWidgets[handle]?.properties.navigationSubtitle, oldBar = liveWidgets[handle]?.properties.barBackground,
             oldBarText = liveWidgets[handle]?.properties.barForeground
@@ -1472,7 +1472,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             let nowOpacityHidden = (descriptor.properties.opacity ?? 1.0) <= 0.001
             if descriptor.properties.navigationTitle != oldNavTitle || descriptor.properties.navigationSubtitle != oldSubtitle
-                || descriptor.properties.barBackground != oldBar || descriptor.properties.barForeground != oldBarText || descriptor.properties.titleAlignment != oldAlignment || descriptor.properties.hidesBackButton != hidBackButton
+                || descriptor.properties.barBackground != oldBar || descriptor.properties.barForeground != oldBarText || descriptor.properties.titleAlignment != oldAlignment || descriptor.properties.hidesBackButton != hidBackButton || descriptor.properties.hidesTabBar != hidTabBar
                 || oldOpacityHidden != nowOpacityHidden {
                 refreshAncestorNavigationChrome(from: handle)
             }
@@ -6678,6 +6678,17 @@ public final class GTK4AdwaitaBackend: TepBackend {
         let isWindowChrome = managesWindowChrome && rootHandle.flatMap { topLevelNavigationChrome($0, depth: 0) } == handle
         let showHeader = !hidesNavBar && (canGoBack || !title.isEmpty || hasHoistedTopItems || isWindowChrome)
         tepui_widget_set_visible(headerBar, showHeader ? 1 : 0)
+        updateTabBar(above: handle)
+    }
+
+    /// Shows the bar of tabs above the pages, unless the page that shows doesn't want it. A sidebar of tabs stays.
+    private func updateTabBar(above handle: WidgetHandle) {
+        var view: WidgetHandle? = handle
+        while let at = view, liveWidgets[at]?.kind != .tabView { view = parentMap[at] }
+        guard let view, let bar = tabSwitcherBoxes[view], let style = liveWidgets[view]?.properties.tabViewStyleName else { return }
+        let hides = (style == "tabBarOnly" || style == "page")
+            && (childMap[view] ?? []).contains { self.handle(inside: $0, where: { $0.hidesTabBar == true }) != nil }
+        tepui_widget_set_visible(bar, hides ? 0 : 1)
     }
 
     private func paneHidesNavigationBar(under handle: WidgetHandle, depth: Int = 0) -> Bool {
@@ -6820,6 +6831,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
             guard let kind = liveWidgets[ancestor]?.kind else { break }
             if kind == .navigationStack {
                 updateNavigationStackHeader(for: ancestor)
+            } else if kind == .tabView {
+                updateTabBar(above: ancestor)
             } else if kind == .navigationSplitView,
                       let splitPtr = nativePointers[ancestor] {
                 let titles = splitViewTitles(ancestor)
@@ -8272,6 +8285,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
             }
             placeTabParts(of: handle, children: childMap[handle] ?? [])
+            updateTabBar(above: handle)
         default:
             break
         }

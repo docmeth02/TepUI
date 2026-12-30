@@ -1116,12 +1116,14 @@ data class TepBars(
     val colorScheme: String? = null,
     /** Of a picker: its radio buttons are side by side. */
     val hasRadiosInRow: Boolean = false,
+    /** The tab bar goes away while this view shows. */
+    val hidesTabBar: Boolean = false,
 ) {
     constructor(obj: JSONObject, foreground: TepColor?) : this(
         obj.optStringOrNull("pageDots"), obj.strings("tabSections"), obj.strings("tabParts"), obj.optBoolean("prefersTabSidebar"),
         obj.optStringOrNull("tabBarMinimizes"), obj.optStringOrNull("barMinimizes"), obj.optStringOrNull("titleAlignment"),
         obj.optBoolean("isSearchMinimized"), foreground, obj.optStringOrNull("barColorScheme"),
-        obj.optBoolean("hasRadiosInRow"),
+        obj.optBoolean("hasRadiosInRow"), obj.optBoolean("hidesTabBar"),
     )
 
     private companion object {
