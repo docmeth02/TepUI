@@ -2163,7 +2163,7 @@ static inline void tepui_section_style_rows(GtkWidget *section, int style, gbool
     }
 }
 
-/// The views that are the label of a switch, check box or toggle button: beside each other, or texts below the first.
+/// The views that are the label of a switch, check box, toggle button or stepper: beside each other, or texts below the first.
 static inline void tepui_control_set_label_views(GtkWidget *control, GtkWidget *const *views, int count, gboolean in_lines) {
     GtkWidget *box = (GtkWidget *)g_object_get_data(G_OBJECT(control), "tepui-label-box");
     if (!box) {
@@ -2181,6 +2181,7 @@ static inline void tepui_control_set_label_views(GtkWidget *control, GtkWidget *
     gtk_orientable_set_orientation(GTK_ORIENTABLE(box), in_lines ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL);
     gtk_box_set_spacing(GTK_BOX(box), in_lines ? 2 : 6);
     tepui_box_clear_and_append(box, views, count);
+    gtk_widget_set_visible(box, count > 0);
     for (int i = 0; i < count; i++) {
         if (!views[i]) continue;
         if (in_lines) gtk_widget_set_halign(views[i], GTK_ALIGN_START);
@@ -5265,6 +5266,8 @@ static inline void tepui_announce(GtkWidget *w, const char *text) {
 static inline void tepui_accessible_set_label(GtkWidget *w, const char *label) {
     if (!w) return;
     const char *val = label ? label : "";
+    const char *old = (const char *)g_object_get_data(G_OBJECT(w), "tepui-a11y-label");
+    if (strcmp(old ? old : "", val) == 0) return;
     gtk_accessible_update_property(GTK_ACCESSIBLE(w), GTK_ACCESSIBLE_PROPERTY_LABEL, val, -1);
     g_object_set_data_full(G_OBJECT(w), "tepui-a11y-label", g_strdup(val), g_free);
 }
@@ -5343,6 +5346,11 @@ static inline void tepui_accessible_set_role(GtkWidget *w, gboolean header, gboo
     if (!w || gtk_widget_get_root(w)) return;
     GtkAccessibleRole role = header ? GTK_ACCESSIBLE_ROLE_HEADING : button ? GTK_ACCESSIBLE_ROLE_BUTTON : GTK_ACCESSIBLE_ROLE_IMG;
     if (header || button || image) g_object_set(w, "accessible-role", role, NULL);
+}
+
+/// A box of buttons that belong together: a plain one can't have a name.
+static inline void tepui_accessible_set_group(GtkWidget *w) {
+    if (GTK_IS_BOX(w) && !gtk_widget_get_root(w)) g_object_set(w, "accessible-role", GTK_ACCESSIBLE_ROLE_GROUP, NULL);
 }
 
 static inline void tepui_accessible_set_level(GtkWidget *w, int level) {
@@ -9909,6 +9917,10 @@ static inline GtkWidget *tepui_date_picker_new(void) {
     g_object_set_data(G_OBJECT(root), "tepui-dp-show-date", GINT_TO_POINTER(1));
     g_object_set_data(G_OBJECT(root), "tepui-dp-show-time", GINT_TO_POINTER(0));
     return root;
+}
+
+static inline GtkWidget *tepui_date_picker_button(GtkWidget *root) {
+    return (GtkWidget *)g_object_get_data(G_OBJECT(root), "tepui-dp-button");
 }
 
 static inline void tepui_date_picker_configure(

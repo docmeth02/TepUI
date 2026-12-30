@@ -4150,6 +4150,27 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theTitleOfAControlHasItsFont() {
+        val large = "\"fontTextStyle\": \"title\", \"fontWeight\": \"regular\""
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Large", $large } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "button", "title": "Largf", $large } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "toggle", "title": "Largg", $large } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "button", "title": "Usual" } }""",
+            """{ "op": "create", "handle": 6, "widget": { "kind": "button", "title": "Sized", "fontSize": 40 } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3, 4, 5, 6] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun height(text: String) = composeRule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode().size.height
+        assertEquals(height("Large"), height("Largf"))
+        assertEquals(height("Large"), height("Largg"))
+        assertTrue(height("Usual") < height("Large"))
+        assertTrue(height("Sized") > height("Large"))
+    }
+
+    @Test
     fun aMouseSelectsOnlyItsRowAndWithShiftARange() {
         val (_, bridge) = show(
             """{ "op": "create", "handle": 1, "widget": { "kind": "list" } }""",

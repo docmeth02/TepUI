@@ -1323,7 +1323,7 @@ internal fun TepRenderNode(
                                     .pointerHoverIcon(PointerIcon.Hand)
                                     .clickable(enabled = !node.isDisabled, role = Role.DropdownList) { expanded = true },
                             ) {
-                                Text(node.title)
+                                TepTitle(node)
                                 TepSupporting { Text(currentLabel) }
                             }
                             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, content = options)
@@ -1740,12 +1740,7 @@ internal fun TepRenderNode(
                             Spacer(Modifier.width(6.dp))
                         }
                     }
-                    Text(
-                        text = node.title.orEmpty().ifEmpty { "Menu" },
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    TepTitle(node, maxLines = 1, softWrap = false, text = node.title.orEmpty().ifEmpty { "Menu" })
                 }
             }
             Box(modifier = baseModifier) {
@@ -1820,7 +1815,7 @@ internal fun TepRenderNode(
             }
         } else {
             TextButton(onClick = { bridge.onClick(handle) }, modifier = baseModifier) {
-                Text(node.title ?: node.urlString.orEmpty())
+                TepTitle(node, text = node.title ?: node.urlString.orEmpty())
             }
         }
 
@@ -3546,7 +3541,7 @@ private fun TepButtonContent(
                     node.materialIcon?.takeIf { it.isNotEmpty() }?.let { iconName ->
                         Icon(resolveMaterialIcon(iconName), contentDescription = node.title)
                     }
-                    Text(node.title.orEmpty(), modifier = Modifier.weight(1f))
+                    TepTitle(node, Modifier.weight(1f))
                 }
                 if (badge != null) {
                     TepRowBadge(badge, node.badgeProminence)
@@ -3599,7 +3594,7 @@ private fun TepButtonContent(
                         Icon(resolveMaterialIcon(iconName), contentDescription = node.title)
                     }
                     if (!node.title.isNullOrEmpty()) {
-                        Text(text = node.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        TepTitle(node, maxLines = 1)
                     }
                 }
             }
@@ -3648,11 +3643,7 @@ private fun TepButtonContent(
                 }
             }
             if (!node.title.isNullOrEmpty()) {
-                Text(
-                    text = node.title,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                TepTitle(node, maxLines = 1)
             }
         }
     }
@@ -5305,12 +5296,34 @@ private fun TepSupporting(content: @Composable () -> Unit) = CompositionLocalPro
     content = content,
 )
 
+/** The title that a control has itself, in the control's font if the app gave it one. */
+@Composable
+private fun TepTitle(
+    node: TepWidgetNode, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE, softWrap: Boolean = true, text: String = node.title.orEmpty(),
+) {
+    val usual = LocalTextStyle.current
+    val style = when {
+        node.fontTextStyle != null -> resolveMaterialTypography(node.fontTextStyle, MaterialTheme.typography)
+        node.fontSizeSp != null -> usual.copy(fontSize = node.fontSizeSp.sp, lineHeight = TextUnit.Unspecified)
+        else -> usual
+    }
+    val isOwn = style !== usual
+    Text(
+        text, modifier = modifier, maxLines = maxLines, softWrap = softWrap,
+        overflow = if (maxLines == 1) TextOverflow.Ellipsis else TextOverflow.Clip,
+        fontWeight = if (isOwn) resolveComposeFontWeight(node.fontWeightName, node.isBold) else null,
+        fontStyle = if (node.isItalic) FontStyle.Italic else null,
+        fontFamily = if (isOwn) tepFontFamily(node.isMonospaced, node.isSerif, node.fontWidth) else null,
+        style = style,
+    )
+}
+
 /** The title of a control, or the views it was given for a label. */
 @Composable
 private fun TepControlLabel(node: TepWidgetNode, store: TepStore, bridge: TepEventBridge, modifier: Modifier = Modifier) {
     val texts = node.children.drop(1)
     if (!node.title.isNullOrEmpty()) {
-        Text(node.title, modifier = modifier)
+        TepTitle(node, modifier)
     } else if (texts.isNotEmpty() && store.nodes[node.children[0]]?.kind != "image" && texts.all { store.nodes[it]?.kind == "text" }) {
         // More texts say more about the first.
         Column(modifier.padding(vertical = 4.dp)) {
@@ -6178,7 +6191,7 @@ private fun TepDatePickerNode(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        if (!node.title.isNullOrEmpty()) Text(node.title, modifier = Modifier.weight(1f, fill = false))
+        if (!node.title.isNullOrEmpty()) TepTitle(node, Modifier.weight(1f, fill = false))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (showDate) {
                 OutlinedButton(onClick = { showDateDialog = true }, enabled = !node.isDisabled) {
@@ -6271,7 +6284,7 @@ private fun TepColorPickerNode(
         Color(0xFF6366F1), Color(0xFFA855F7), Color(0xFFEC4899), Color(0xFF64748B),
     )
     ListItem(
-        headlineContent = { Text(node.title.orEmpty()) },
+        headlineContent = { TepTitle(node) },
         trailingContent = {
             Box(
                 modifier = Modifier

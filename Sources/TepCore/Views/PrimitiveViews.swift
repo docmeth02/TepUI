@@ -709,6 +709,7 @@ public struct TextField<Label: View>: _ControlView {
         props.textSelection = _selectionLink(selection, text: text)
         modifiers.applying(to: &props, environment: environment)
         _LabeledFields.limit(&props, of: node, in: environment)
+        if let promptTitle, !promptTitle.isEmpty, props.accessibilityLabel == nil { props.accessibilityLabel = promptTitle }
         let binding = text
         let suggesting = environment.textSuggesting
         suggesting?.text = text

@@ -1190,5 +1190,47 @@ extension GTK4LiveBackendTests {
             #expect((color & 0xFF00 < 0x8000) == shows, "\(shows): \(String(color, radix: 16))")
         }
     }
+
+    @Test("A stepper shows views as its label, until it is hidden")
+    @MainActor
+    func stepperLabels() throws {
+        struct Steppers: View {
+            var hides = false
+            var body: some View {
+                VStack(alignment: .leading) {
+                    Stepper(value: .constant(2), in: 1...9) { Label("Copies", systemImage: "star").accessibilityIdentifier("one") }
+                        .labelsVisibility(hides ? .hidden : .automatic)
+                    Stepper(value: .constant(2), in: 1...8) {
+                        Text("Pages")
+                        Text("On both sides")
+                    }
+                    Stepper(value: .constant(2), in: 1...7) { EmptyView() }
+                }
+            }
+        }
+        let session = GTK4HarnessSession(title: "StepperProbe", width: 400, height: 300)
+        defer { session.close() }
+        let backend = session.backend
+        guard backend.isLiveDisplayActive else { return }
+        session.mountAndPresent(Steppers())
+        session.pump(ticks: 10)
+        func handle(_ matches: (WidgetDescriptor) -> Bool) throws -> WidgetHandle { try #require(backend.liveWidgets.first { matches($0.value) }?.key) }
+        func width(_ upper: Double) throws -> Double {
+            try backend.liveSize(of: handle { $0.kind == .stepper && $0.properties.rangeUpper == upper }).width
+        }
+        for text in ["Copies", "Pages", "On both sides"] {
+            let size = try (backend.liveSize(of: handle { $0.properties.text == text }))
+            #expect(size.width > 20 && size.height > 8, "\(text): \(size)")
+        }
+        let first = try (backend.livePlace(of: handle { $0.properties.text == "Pages" }))
+        let second = try (backend.livePlace(of: handle { $0.properties.text == "On both sides" }))
+        #expect(second.minY > first.minY && second.minX == first.minX, "more texts say more about the first, below it")
+        let bare = try width(7)
+        #expect(try width(9) > bare + 30)
+
+        session.reconciler.update(Steppers(hides: true))
+        session.pump(ticks: 10)
+        #expect(try width(9) == bare, "a hidden label leaves no gap")
+    }
 }
 #endif

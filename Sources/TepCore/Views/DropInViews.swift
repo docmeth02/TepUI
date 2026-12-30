@@ -50,6 +50,7 @@ public struct SecureField: _ControlView {
         props.text = text.wrappedValue
         modifiers.applying(to: &props, environment: environment)
         _LabeledFields.limit(&props, of: node, in: environment)
+        if let promptTitle, !promptTitle.isEmpty, props.accessibilityLabel == nil { props.accessibilityLabel = promptTitle }
         let binding = text
         _ = reconciler.upsertWidget(
             on: node,

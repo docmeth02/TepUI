@@ -1234,6 +1234,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
     /// Of `.accessibilityElement(children: .combine)`, and whether what is inside is skipped, as they say it.
     private var combining: [WidgetHandle: Bool] = [:]
     private var combiningToSync: Set<WidgetHandle> = []
+    /// The controls with views as their label, whose words name them.
+    private var labelledByViews: Set<WidgetHandle> = []
     private var tableFocusedRow: [WidgetHandle: Int] = [:]
 
     #if os(Linux) && canImport(CGTK4Adwaita)
@@ -1478,6 +1480,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         let destroyedDescriptor = liveWidgets.removeValue(forKey: handle)
         directedWidgets.remove(handle)
         combining[handle] = nil
+        labelledByViews.remove(handle)
         let kind = destroyedDescriptor?.kind
         let hadNavigationTitle = !(destroyedDescriptor?.properties.navigationTitle?.isEmpty ?? true)
         let formerParent = parentMap[handle]
@@ -2270,9 +2273,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
             } else {
                 tepui_expander_set_child(parentPtr, childPtrs.first ?? nil)
             }
-        case .toggle:
+        case .toggle, .stepper:
             let isText = children.map { liveWidgets[$0]?.kind == .text }
             let inLines = children.count > 1 && liveWidgets[children[0]]?.kind != .image && !isText.dropFirst().contains(false)
+            if children.isEmpty { labelledByViews.remove(parent) } else { labelledByViews.insert(parent) }
             childPtrs.withUnsafeBufferPointer { buf in
                 tepui_control_set_label_views(parentPtr, buf.baseAddress, Int32(buf.count), inLines ? 1 : 0)
             }
@@ -4297,17 +4301,17 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     public func liveAccessibilityLabel(for handle: WidgetHandle) -> String? {
-        guard let ptr = nativePointers[handle] else { return nil }
+        guard let ptr = focusPart(of: handle) else { return nil }
         return String(cString: tepui_accessible_get_label(ptr))
     }
 
     public func liveAccessibilityDescription(for handle: WidgetHandle) -> String? {
-        guard let ptr = nativePointers[handle] else { return nil }
+        guard let ptr = focusPart(of: handle) else { return nil }
         return String(cString: tepui_accessible_get_description(ptr))
     }
 
     public func liveAccessibilityValue(for handle: WidgetHandle) -> String? {
-        guard let ptr = nativePointers[handle] else { return nil }
+        guard let ptr = focusPart(of: handle) else { return nil }
         return String(cString: tepui_accessible_get_value_text(ptr))
     }
 
@@ -5357,10 +5361,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     /// What changed in `view` may be said by one that combines what is in it.
     private func syncCombined(around view: WidgetHandle) {
-        guard !combining.isEmpty else { return }
+        guard !combining.isEmpty || !labelledByViews.isEmpty else { return }
         var next: WidgetHandle? = view
         while let handle = next {
-            if combining[handle] != nil { combiningToSync.insert(handle) }
+            if combining[handle] != nil || labelledByViews.contains(handle) { combiningToSync.insert(handle) }
             next = parentMap[handle]
         }
         if !isInFlushBatch { syncCombined() }
@@ -5370,11 +5374,35 @@ public final class GTK4AdwaitaBackend: TepBackend {
         let changed = combiningToSync
         combiningToSync = []
         for handle in changed {
+            if labelledByViews.contains(handle) { nameControl(handle) }
             guard let wasOne = combining[handle], let ptr = nativePointers[handle], let properties = liveWidgets[handle]?.properties else { continue }
             let words = properties.accessibilityChildren == .combine ? wordsToSay(in: handle) : nil
             combining[handle] = properties.accessibilityChildren == .combine ? words != nil : nil
             if properties.accessibilityLabel?.isEmpty ?? true { tepui_accessible_set_label(ptr, words?.joined(separator: ", ") ?? "") }
             if wasOne || words != nil { applyAccessibilityHiddenRecursively(handle: handle, hidden: isAccessibilityHidden(handle)) }
+        }
+    }
+
+    /// The part of a control that gets the focus, which a screen reader asks for a name. (GTK's own ones pass it on inside.)
+    private func focusPart(of handle: WidgetHandle) -> UnsafeMutablePointer<GtkWidget>? {
+        guard let ptr = nativePointers[handle] else { return nil }
+        let part = toggleSwitches[handle] ?? stepperSpins[handle] ?? textEditorViews[handle] ?? pickerControls[handle] ?? colorPickerButtons[handle]
+            ?? (liveWidgets[handle]?.kind == .datePicker ? tepui_date_picker_button(ptr) : nil)
+        return part ?? ptr
+    }
+
+    /// Tells a screen reader what a control is called: as the app says, or by its title or the views of its label.
+    private func nameControl(_ handle: WidgetHandle) {
+        guard let part = focusPart(of: handle), let view = liveWidgets[handle] else { return }
+        let props = view.properties
+        var name = [props.accessibilityLabel, props.title, props.placeholder].compactMap { $0 }.first { !$0.isEmpty }
+        if name == nil, labelledByViews.contains(handle) { name = wordsToSay(in: handle)?.joined(separator: ", ") }
+        // These are called by the value they show.
+        if view.kind == .datePicker || (view.kind == .picker && !["segmented", "inline"].contains(pickerKinds[handle])) {
+            let words = [name, props.accessibilityHint].compactMap { $0 }.filter { !$0.isEmpty }
+            tepui_accessible_set_description(part, words.joined(separator: ", "))
+        } else {
+            tepui_accessible_set_label(part, name)
         }
     }
 
@@ -8341,14 +8369,18 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
 
         // Accessibility (a11y.*): GtkAccessible properties, identifier, and recursive hidden state.
-        if let label = props.accessibilityLabel, !label.isEmpty {
-            tepui_accessible_set_label(ptr, label)
-        }
+        let spoken = focusPart(of: handle)
         if let hint = props.accessibilityHint, !hint.isEmpty {
-            tepui_accessible_set_description(ptr, hint)
+            tepui_accessible_set_description(spoken, hint)
+        }
+        switch descriptor.kind {
+        case .toggle where toggleSwitches[handle] != nil, .stepper, .picker, .datePicker, .colorPicker, .textField, .secureField, .textEditor:
+            nameControl(handle)
+        default:
+            if let label = props.accessibilityLabel, !label.isEmpty { tepui_accessible_set_label(ptr, label) }
         }
         if let value = props.accessibilityValue {
-            tepui_accessible_set_value_text(ptr, value)
+            tepui_accessible_set_value_text(spoken, value)
         }
         if let ident = props.accessibilityIdentifier, !ident.isEmpty {
             tepui_widget_set_name_str(ptr, ident)
@@ -8624,6 +8656,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 ctrl = tepui_dropdown_new()
             }
             if let ctrl {
+                if style == "segmented" || style == "inline" { tepui_accessible_set_group(ctrl) }
                 let parts: [UnsafeMutablePointer<GtkWidget>?] = [lbl, ctrl]
                 parts.withUnsafeBufferPointer { buf in
                     tepui_box_clear_and_append(root, buf.baseAddress, Int32(buf.count))
@@ -8637,6 +8670,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 return ctrl
             }
         }
+        if style == "segmented" || style == "inline" { tepui_accessible_set_group(root) }
         pickerControls[handle] = root
         return root
     }
