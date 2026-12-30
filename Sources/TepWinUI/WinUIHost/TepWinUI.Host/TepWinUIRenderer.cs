@@ -1366,11 +1366,12 @@ public sealed partial class TepWinUIRenderer
                 {
                     box.KeyDown += (_, e) =>
                     {
-                        if (!_isApplyingProperties && e.Key == VirtualKey.Enter)
+                        if (!_isApplyingProperties && e.Key == VirtualKey.Enter && !box.AcceptsReturn)
                         {
                             _events.SendClick(handle);
                         }
                     };
+                    SubmitWithReturn(handle, box);
                 }
                 return box;
             }
@@ -2169,7 +2170,8 @@ public sealed partial class TepWinUIRenderer
                     break;
 
                 case TextBox textBox:
-                    ApplyTextFieldStyle(textBox, node.TextFieldStyle);
+                    if (node.Kind == "textField") SetGrows(textBox, node.IsMultiline);
+                    ApplyTextFieldStyle(textBox, node.TextFieldStyle, isField: node.Kind == "textField");
                     var newText = TextToShow(textBox, WithNewlines(textBox.Text), node.Text);
                     if (newText is not null)
                     {
@@ -2473,6 +2475,7 @@ public sealed partial class TepWinUIRenderer
                     if (node.GridColumnSpecs is { Count: > 0 } specs) lazyGrid.Specs = specs;
                     break;
             }
+            if (element is FrameworkElement counted) SetLines(node, counted);
         }
         finally
         {

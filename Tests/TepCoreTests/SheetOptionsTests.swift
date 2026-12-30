@@ -67,4 +67,18 @@ struct LineRoomTests {
         #expect(texts.map(\.lineLimit) == [3, 3, nil, 4, 4])
         #expect(texts.map(\.minLines) == [3, nil, 2, 2, 2])
     }
+
+    @Test("Return submits in a field with several lines only if there is an action")
+    func returnInFields() {
+        let backend = MockBackend()
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(TepCore.VStack {
+            TepCore.TextField("a", text: .constant(""), axis: .vertical)
+            TepCore.TextField("b", text: .constant(""), axis: .vertical).onSubmit {}
+            TepCore.TextField("c", text: .constant("")).onSubmit {}
+        })
+        let fields = backend.findWidgets { $0.descriptor.kind == .textField }.map(\.descriptor.properties)
+        #expect(fields.map(\.isMultiline) == [true, true, nil])
+        #expect(fields.map(\.returnSubmits) == [nil, true, nil])
+    }
 }

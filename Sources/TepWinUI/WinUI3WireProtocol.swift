@@ -285,6 +285,10 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let isMonospacedDigit: Bool?
     public let isItalic: Bool?
     public let lineLimit: Int?
+    /// A text, or a field with several lines, is at least as high as this many.
+    public let minLines: Int?
+    public let isMultiline: Bool?
+    public let returnSubmits: Bool?
     public let minimumScaleFactor: Double?
     public let lineSpacing: Double?
     public let tracking: Double?
@@ -510,6 +514,9 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.isMonospacedDigit = p.isMonospacedDigit
         self.isItalic = p.isItalic ?? (p.font?.isItalic == true ? true : nil)
         self.lineLimit = p.lineLimit
+        self.minLines = p.minLines.flatMap { $0 > 1 ? $0 : nil }
+        self.isMultiline = p.isMultiline
+        self.returnSubmits = p.returnSubmits
         self.minimumScaleFactor = p.minimumScaleFactor.flatMap { $0 > 0 && $0 < 1 ? $0 : nil }
         self.lineSpacing = p.lineSpacing
         self.tracking = p.tracking

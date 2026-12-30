@@ -48,6 +48,8 @@ public static class Scenarios
     [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_inputs_session();
     [DllImport("TepApp")]
+    private static extern ulong tepui_demo_create_winui_growing_fields_session();
+    [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_paths_session();
     [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_settings_session();
@@ -331,6 +333,7 @@ public static class Scenarios
         ["windowtoolbar"] = new Scenario("windowtoolbar", tepui_demo_create_winui_windowtoolbar_session, CheckWindowToolbarAsync),
         ["split"] = new Scenario("split", tepui_demo_create_winui_split_session, CheckSplitAsync),
         ["inputs"] = new Scenario("inputs", tepui_demo_create_winui_inputs_session, CheckInputsAsync),
+        ["growingfields"] = new Scenario("growingfields", tepui_demo_create_winui_growing_fields_session, CheckGrowingFieldsAsync),
         ["paths"] = new Scenario("paths", tepui_demo_create_winui_paths_session, CheckPathsAsync),
         ["settings"] = new Scenario("settings", tepui_demo_create_winui_settings_session, CheckSettingsAsync),
         ["navigation"] = new Scenario("navigation", tepui_demo_create_winui_navigation_session, CheckNavigationAsync),
@@ -1261,6 +1264,64 @@ public static class Scenarios
         await PressDayAsync(14);
         await ctx.ExpectSoonAsync("Days 20", "controls.multi-date: a press on a chosen day should take it back");
         await ctx.CaptureAsync("inputs");
+    }
+
+    /// <summary>GrowingFieldsDemoView: fields with several lines, and texts that keep room for some.</summary>
+    private static async Task CheckGrowingFieldsAsync(HarnessContext ctx)
+    {
+        var (note, draft) = (Identified(ctx, "note") as TextBox, Identified(ctx, "draft") as TextBox);
+        ctx.Expect(note is not null && draft is not null, "controls.growing-field: no text boxes");
+        if (note is null || draft is null) return;
+        double Height(string id) => ctx.BoundsOf(Identified(ctx, id)!).Height;
+        double Scrolls(TextBox box) => VisualTreeDump.Walk(box).OfType<ScrollViewer>().First().ScrollableHeight;
+
+        // styles.line-room: as high as that many lines of its own font, whatever it says.
+        // A TextBlock doesn't tell its room, but the text under it stands below that.
+        double Room(string name) => ctx.BoundsOfText($"under {name}") is { } under && ctx.BoundsOfText(name) is { } text ? under.Top - text.Top : 0;
+        var (one, two, large) = (Room("One"), Room("Two\nlines"), Room("Large\ntwo"));
+        ctx.Expect(Math.Abs(Room("Short") - two) < 1.5 && two > one + 12, $"styles.line-room: a short text should have the height of two lines ({one}, {Room("Short")}, {two})");
+        ctx.Expect(Math.Abs(Room("Large") - large) < 1.5 && large > two + 16, $"styles.line-room: also in another font ({Room("Large")}, {large})");
+        // Its two lines are in the middle of the frame, and it is the first of them.
+        ctx.Expect(Math.Abs(Room("Framed") - (100 + two) / 2) < 2, $"styles.line-room: a frame should place the room as a whole ({Room("Framed")}, {two})");
+
+        // controls.growing-field: from two lines to four, and it scrolls from there.
+        var empty = Height("note");
+        await ctx.InvokeButtonAsync("Write 2");
+        await Task.Delay(150);
+        ctx.Expect(Math.Abs(Height("note") - empty) < 1.5, $"controls.growing-field: two lines should fit in the least height ({empty}, {Height("note")})");
+        await ctx.InvokeButtonAsync("Write 3");
+        await Task.Delay(150);
+        var three = Height("note");
+        await ctx.InvokeButtonAsync("Write 4");
+        await Task.Delay(150);
+        var four = Height("note");
+        ctx.Expect(three > empty + 12 && Math.Abs(four - three - (three - empty)) < 2, $"controls.growing-field: it should grow by a line each ({empty}, {three}, {four})");
+        ctx.Expect(Scrolls(note) < 1, $"controls.growing-field: four lines should fit ({Scrolls(note)})");
+        await ctx.CaptureAsync("four");
+        await ctx.InvokeButtonAsync("Write 6");
+        await Task.Delay(150);
+        ctx.Expect(Math.Abs(Height("note") - four) < 1.5 && Scrolls(note) > 12, $"controls.growing-field: six lines should scroll ({Height("note")}, {Scrolls(note)})");
+        ctx.Expect(Math.Abs(Height("draft") - 32) < 1.5, $"controls.growing-field: one line should be as high as other fields ({Height("draft")})");
+
+        // Return begins a line where the app has no action for it.
+        await ctx.InvokeButtonAsync("Write 2");
+        note.Focus(FocusState.Programmatic);
+        note.Select(note.Text.Length, 0);
+        await Task.Delay(150);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.Enter);
+        await ctx.ExpectSoonAsync("Note 3", "controls.growing-field: Return should begin a line");
+
+        // With one it submits, and Shift-Return begins a line.
+        draft.Focus(FocusState.Programmatic);
+        await Task.Delay(150);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.A);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.Enter, withShift: true);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.B);
+        await ctx.ExpectSoonAsync("Draft a|b, sent nothing", "controls.growing-field: Shift-Return should begin a line, and the text go on there");
+        ctx.Expect(Height("draft") > 45, $"controls.growing-field: it should grow with it ({Height("draft")})");
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.Enter);
+        await ctx.ExpectSoonAsync("Draft a|b, sent a|b", "controls.growing-field: Return should submit");
+        await ctx.CaptureAsync("typed");
     }
 
     /// <summary>PathsDemoView: a NavigationPath, the focused view's values, a list's refresh and swipe actions, a NavigationView.</summary>

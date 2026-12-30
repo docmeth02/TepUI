@@ -263,6 +263,7 @@ public sealed partial class TepWinUIRenderer
             MoveSize(fe, wrapper, FrameworkElement.MaxWidthProperty, node.MaxWidth + room.Width);
             MoveSize(fe, wrapper, FrameworkElement.MinHeightProperty, node.MinHeight + room.Height);
             MoveSize(fe, wrapper, FrameworkElement.MaxHeightProperty, node.MaxHeight + room.Height);
+            SetLines(node, fe); // its own height, not the frame's
             // A leaf centers in a frame larger than itself, as in SwiftUI; a container fills the
             // wrapper so its own alignment and greedy children keep working.
             var fills = content is Panel or Border; // shapes and colors fill their frame

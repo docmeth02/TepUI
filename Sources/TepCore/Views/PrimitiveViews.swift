@@ -701,11 +701,10 @@ public struct TextField<Label: View>: _ControlView {
         var props = WidgetProperties()
         props.placeholder = placeholder
         props.text = text.wrappedValue
+        let submit = environment.submitAction(after: onCommit)
         if isMultiline {
             props.isMultiline = true
-            #if os(Windows)
-            _hasNoEffectYet("TextField(axis: .vertical)")
-            #endif
+            if submit != nil { props.returnSubmits = true }
         }
         props.textSelection = _selectionLink(selection, text: text)
         modifiers.applying(to: &props, environment: environment)
@@ -732,7 +731,7 @@ public struct TextField<Label: View>: _ControlView {
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .textField, properties: props),
-            action: environment.submitAction(after: onCommit),
+            action: submit,
             textChanged: { newValue in
                 if newValue != binding.wrappedValue { suggesting?.shown.set(true) }
                 binding.wrappedValue = newValue

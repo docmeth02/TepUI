@@ -76,7 +76,7 @@ public sealed partial class TepWinUIRenderer
     /// .textFieldStyle(.plain): no box, no border, no focus underline (lightweight styling
     /// resources, set before the template applies). .roundedBorder / automatic: the Fluent box.
     /// </summary>
-    private static void ApplyTextFieldStyle(Control box, string? style)
+    private static void ApplyTextFieldStyle(Control box, string? style, bool isField = false)
     {
         var plain = style == "plain";
         foreach (var key in PlainTextBoxKeys)
@@ -93,7 +93,7 @@ public sealed partial class TepWinUIRenderer
         {
             box.ClearValue(Control.BorderThicknessProperty);
             // Fluent's own (10, 5, 6, 6) makes a box of text 33 high, beside buttons of 32.
-            if (box is not TextBox { AcceptsReturn: false }) box.ClearValue(Control.PaddingProperty);
+            if (!isField) box.ClearValue(Control.PaddingProperty);
             else box.Padding = new Thickness(10, 5, 6, 5);
         }
     }
