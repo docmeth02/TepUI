@@ -199,7 +199,7 @@ object TepCaptionAppearance {
             return
         }
         val manager = activity.getSystemService(ActivityManager::class.java)
-        val previous = manager?.appTasks?.firstOrNull { it.taskInfo.taskId == activity.taskId }?.taskInfo?.taskDescription
+        val previous = manager?.appTasks?.firstOrNull { it.taskInfo?.taskId == activity.taskId }?.taskInfo?.taskDescription
         activity.setTaskDescription(buildTaskDescription(previous, name, activity.applicationInfo.icon, captionColor))
     }
 

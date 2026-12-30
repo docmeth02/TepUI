@@ -174,7 +174,10 @@ abstract class TepActivity : ComponentActivity() {
      */
     private fun handsOnLink(): Boolean {
         if (intent.action != Intent.ACTION_VIEW || isTaskRoot) return false
-        val task = getSystemService(ActivityManager::class.java).appTasks.map { it.taskInfo }.find { @Suppress("DEPRECATION") it.id == taskId }
+        val task = getSystemService(ActivityManager::class.java).appTasks.mapNotNull { it.taskInfo }.find {
+            @Suppress("DEPRECATION")
+            it.id == taskId
+        }
         if (task?.baseActivity != componentName) return false
         finish()
         startActivity(Intent(intent).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
