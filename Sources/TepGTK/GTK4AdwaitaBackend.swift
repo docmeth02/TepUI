@@ -1321,6 +1321,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var presentedDialogs: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var presentedDialogClosedSignals: [WidgetHandle: gulong] = [:]
     private var presentedAlertResponseSignals: [WidgetHandle: gulong] = [:]
+    /// Alerts that are closed and may still tell which button was clicked.
+    private var closedAlerts: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var presentedAlertButtonMap: [WidgetHandle: [String: WidgetHandle]] = [:]
     private var presentedAlertOrderedLabels: [WidgetHandle: [(id: String, label: String)]] = [:]
     private var presentedPopovers: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
@@ -4162,6 +4164,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
         tepui_adw_alert_dialog_emit_response(dialog, entry.id)
     }
 
+    /// Clicks a button of an alert that is open, as the user does.
+    func clickLiveAlertButton(_ label: String, in handle: WidgetHandle) -> Bool {
+        presentedDialogs[handle].map { tepui_test_click_button($0, label) != 0 } ?? false
+    }
+
     /// Simulates pressing Escape on an active `AdwAlertDialog` (dismisses without firing action buttons).
     public func emitNativeAlertEscape(for handle: WidgetHandle) {
         guard let dialog = presentedDialogs[handle] else { return }
@@ -6080,10 +6087,25 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }, rawCtx)
             return
         }
+        if let dialog = presentedDialogs[handle], presentedAlertResponseSignals[handle] != nil, let ctx = callbackContexts[handle] {
+            // An alert closes before it tells which button was clicked.
+            closedAlerts[handle] = dialog
+            _ = tepui_schedule_idle({ raw in
+                guard let raw else { return }
+                let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeRetainedValue()
+                MainActor.assumeIsolated {
+                    guard let backend = box.backend, let closed = backend.closedAlerts[box.handle],
+                          closed == backend.presentedDialogs[box.handle] else { return }
+                    backend.finishNativePresentationClosed(box.handle)
+                }
+            }, Unmanaged.passRetained(ctx).toOpaque())
+            return
+        }
         finishNativePresentationClosed(handle)
     }
 
     private func finishNativePresentationClosed(_ handle: WidgetHandle) {
+        closedAlerts.removeValue(forKey: handle)
         if let dialog = presentedDialogs.removeValue(forKey: handle) {
             if let sig = presentedDialogClosedSignals.removeValue(forKey: handle) {
                 tepui_disconnect_handler(dialog, sig)
@@ -6105,6 +6127,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         guard !programmaticallyClosingPresentations.contains(handle) else { return }
         programmaticallyClosingPresentations.insert(handle)
         let btnHandle = presentedAlertButtonMap[handle]?[responseID]
+        closedAlerts.removeValue(forKey: handle)
         // Clear dialog tracking before invoking Swift actions so re-entrant reconcile is clean.
         if let dialog = presentedDialogs.removeValue(forKey: handle) {
             if let sig = presentedDialogClosedSignals.removeValue(forKey: handle) {
@@ -6969,6 +6992,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     private func dismissPresentedDialog(for handle: WidgetHandle, programmatic: Bool) {
+        closedAlerts.removeValue(forKey: handle)
         guard let dialog = presentedDialogs.removeValue(forKey: handle) else {
             presentedAlertButtonMap.removeValue(forKey: handle)
             presentedAlertOrderedLabels.removeValue(forKey: handle)

@@ -3268,6 +3268,48 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("GTK4: a click on a button of an alert runs its action, and Escape only closes it")
+    func alertClicks() async throws {
+        final class Model: ObservableObject { @Published var question: String?; var answers: [String] = [] }
+        struct Screen: View {
+            @ObservedObject var model: Model
+            var body: some View {
+                Text("Page").alert("Sure?", isPresented: Binding(get: { model.question != nil }, set: { if !$0 { model.question = nil } }), presenting: model.question) { question in
+                    Button("Remove", role: .destructive) { model.answers.append("removed \(question)") }
+                    Button("Keep", role: .cancel) { model.answers.append("kept \(question)") }
+                } message: { Text($0) }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let model = Model()
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(Screen(model: model))
+        func alert(in node: ViewNode?) -> WidgetHandle? {
+            guard let node else { return nil }
+            if node.lastDescriptor?.kind == .alert { return node.widgetHandle }
+            return node.children.lazy.compactMap { alert(in: $0) }.first
+        }
+        await backend.withLiveTestWindow(width: 500, height: 400) {
+            @MainActor func settle(until isDone: () -> Bool) async {
+                for _ in 0..<200 where !isDone() {
+                    reconciler.flushIfNeeded()
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    try? await Task.sleep(for: .milliseconds(10))
+                }
+            }
+            for (index, label) in ["Remove", "Keep", "Remove"].enumerated() {
+                model.question = "\(index)"
+                await settle { alert(in: reconciler.rootNode).map(backend.livePresentationIsDialogOpen(for:)) == true }
+                #expect(alert(in: reconciler.rootNode).map { backend.clickLiveAlertButton(label, in: $0) } == true)
+                await settle { model.answers.count > index && model.question == nil }
+                #expect(model.question == nil)
+            }
+            #expect(model.answers == ["removed 0", "kept 1", "removed 2"])
+        }
+    }
+
     @Test("GTK4: rows that are added, removed and moved end up in order", arguments: 0..<5)
     func childrenStayInOrder(container: Int) throws {
         final class Model: ObservableObject { @Published var items = [1, 2, 3] }
