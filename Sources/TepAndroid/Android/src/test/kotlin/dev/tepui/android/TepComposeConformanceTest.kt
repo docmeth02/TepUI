@@ -56,6 +56,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertIsFocused
@@ -184,6 +185,13 @@ class TepComposeConformanceTest {
 
         override fun onPositionChanged(handle: Long, xDp: Double, yDp: Double) {
             positions[handle] = xDp to yDp
+        }
+
+        /** The handle and the size asked for, with the answer. */
+        val answers = mutableMapOf<Triple<Long, Double?, Double>, Pair<Double, Double>>()
+
+        override fun onSizeAnswered(handle: Long, askedWidth: Double?, askedHeight: Double, width: Double, height: Double) {
+            answers[Triple(handle, askedWidth, askedHeight)] = width to height
         }
 
         override fun onSizeChanged(handle: Long, widthDp: Double, heightDp: Double) {
@@ -2394,6 +2402,38 @@ class TepComposeConformanceTest {
         composeRule.setContent { TepComposeHost(store = store, bridge = bridge) }
         composeRule.waitForIdle()
         return store to bridge
+    }
+
+    /** An endless measuring would hang it: Compose measures a view again that is asked for a size after that. */
+    @Test(timeout = 60_000)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aLayoutHearsTheHeightItIsOfferedAndAsksItsViewsForTheirs() {
+        val (store, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "group", "width": 100, "height": 200 } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "zStack", "gestureKind": "geometry", "fillMaxWidth": true, "fillMaxHeight": true, "alignment": "top_leading", "layoutHeights": [0, 40, 1000000, -1, 40] } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "group", "gestureKind": "geometry", "measuresIdealHeight": true, "width": 100, "placedHeight": 120, "askedSizes": [100, 80] } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "color", "accessibilityIdentifier": "fills" } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "group", "gestureKind": "geometry", "measuresIdealHeight": true, "width": 100, "placedHeight": 80, "askedSizes": [100, 80, 100, 0] } }""",
+            """{ "op": "create", "handle": 6, "widget": { "kind": "vStack", "spacing": 0 } }""",
+            """{ "op": "create", "handle": 7, "widget": { "kind": "color", "height": 30, "width": 20 } }""",
+            """{ "op": "create", "handle": 8, "widget": { "kind": "color", "aspectRatio": 1, "aspectRatioContentMode": "fit", "accessibilityIdentifier": "square" } }""",
+            """{ "op": "setChildren", "handle": 6, "children": [7, 8] }""",
+            """{ "op": "setChildren", "handle": 5, "children": [6] }""",
+            """{ "op": "setChildren", "handle": 3, "children": [4] }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3, 5] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        assertEquals(Triple(2L, 100.0, 200.0), bridge.sizeChanges.last { it.first == 2L })
+        assertEquals(100.0 to 80.0, bridge.answers[Triple(3L, 100.0, 80.0)])
+        composeRule.onNodeWithTag("fills").assertHeightIsEqualTo(120.dp)
+        // A square under 30 dp: 50 in a room of 80, and none of it in a room of 0.
+        assertEquals(50.0 to 80.0, bridge.answers[Triple(5L, 100.0, 80.0)])
+        assertEquals(30.0, bridge.answers[Triple(5L, 100.0, 0.0)]!!.second, 0.5)
+        composeRule.onNodeWithTag("square").assertHeightIsEqualTo(50.dp)
+        // Its own height, whatever it was given.
+        assertEquals(130.0, bridge.sizeChanges.last { it.first == 5L }.third, 0.5)
+        assertEquals(0, store.layoutHeights.keys.count { it != 2L })
     }
 
     @Test

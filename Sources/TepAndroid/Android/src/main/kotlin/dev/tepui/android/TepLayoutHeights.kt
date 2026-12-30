@@ -100,7 +100,9 @@ internal fun Modifier.tepSlot(handle: Long, slot: TepSlotHeights?, fillsWidth: B
             val high = pixels(askedHeight)
             val low = least(room)
             val size = if (fillsHeight) max(high, low) else (ideal(room) ?: high).let { min(max(high, low), max(it, low)) }
-            TepSlotAnswer(askedWidth, askedHeight, dp(if (fillsWidth) room else min(wide, room)) to dp(size))
+            // At this height: one of a fixed ratio is narrower in a lower room.
+            val own = if (fillsWidth) room else min(runCatching { measurable.maxIntrinsicWidth(size) }.getOrDefault(wide), room)
+            TepSlotAnswer(askedWidth, askedHeight, dp(own) to dp(size))
         }
         // The last: a view that is asked for a size after this is measured again, and that would have no end.
         val placeable = measurable.measure(limits)

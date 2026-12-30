@@ -713,7 +713,7 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
     ) {
         state.resolveNaturalLimits()
         let idealAxes = reconciler.idealAxes
-        let offersHeights = reconciler.backend.offersHeightsToLayouts
+        let offersHeights = reconciler.backend.reportsLaidOutSizes
         var placedOrigins: [Int: (origin: CGPoint, size: CGSize)] = [:]
         var proposedWidths: [Subview.ID: Double?] = [:]
         var placedHeights: [Subview.ID: Double] = [:]
@@ -1186,7 +1186,7 @@ struct _LayoutMeasureSlot<Content: View>: _BuiltinView {
             descriptor: WidgetDescriptor(kind: .group, properties: props),
             geometryChanged: report
         )
-        if reconciler.backend.offersHeightsToLayouts { reconciler.backend.setSizeAnswered(answered, for: handle) }
+        if reconciler.backend.reportsLaidOutSizes { reconciler.backend.setSizeAnswered(answered, for: handle) }
         // Only what reads the width of the slot is evaluated again when that changes, as in a GeometryReader.
         var childEnvironment = environment
         let evaluation = reconciler.evaluationCount

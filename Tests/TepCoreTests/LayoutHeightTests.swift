@@ -89,7 +89,6 @@ struct LayoutHeightTests {
 
     init() {
         backend.reportsLaidOutSizes = true
-        backend.offersHeightsToLayouts = true
         reconciler = Reconciler(backend: backend)
     }
 
@@ -248,9 +247,9 @@ struct LayoutHeightTests {
         #expect(container?.layoutHeights?.answer == 350)
     }
 
-    @Test("A host that doesn't offer heights gets none of this")
+    @Test("A host that reports no sizes gets none of this")
     func otherHosts() throws {
-        backend.offersHeightsToLayouts = false
+        backend.reportsLaidOutSizes = false
         reconciler.mount(FillOverRow { Text("Fill"); Text("Row") })
         try layOut(offered: 250)
         #expect(container?.layoutHeights == nil && (container?.frame?.height ?? 0) > 400)

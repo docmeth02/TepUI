@@ -126,5 +126,15 @@ private data class TepColumnPolicy(val alignment: Alignment.Horizontal, val spac
     override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
         measurables.sumOf { if ((it.parentData as? TepShare)?.fills == false) 0 else it.least(width) } + spacing.roundToPx() * max(measurables.size - 1, 0)
 
+    /** By itself Compose would have the first view take all of the height, and one of a fixed ratio tell its width for none. */
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int {
+        val (sharing, fixed) = measurables.partition { it.parentData is TepShare }
+        val share = if (height == Constraints.Infinity || sharing.isEmpty()) height else {
+            val taken = fixed.sumOf { runCatching { it.maxIntrinsicHeight(Constraints.Infinity) }.getOrDefault(0) }
+            max(height - taken - spacing.roundToPx() * (measurables.size - 1), 0) / sharing.size
+        }
+        return measurables.maxOfOrNull { it.maxIntrinsicWidth(if (it.parentData is TepShare) share else height) } ?: 0
+    }
+
     private fun IntrinsicMeasurable.least(width: Int): Int = runCatching { minIntrinsicHeight(width) }.getOrDefault(0)
 }

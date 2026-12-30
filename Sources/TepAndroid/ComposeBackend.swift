@@ -344,7 +344,6 @@ public final class ComposeBackend: TepBackend {
     public var fillsMenusWhenOpened: Bool { true }
     /// Compose measures; without this a custom layout would hold its views at estimated widths.
     public var reportsLaidOutSizes: Bool { true }
-    public var offersHeightsToLayouts: Bool { true }
     public var boxesFramedStacks: Bool { true }
     public var boxesFramedControls: Bool { true }
     public var boxesFramesOfRatios: Bool { true }

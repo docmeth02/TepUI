@@ -11,7 +11,6 @@ public final class WinUI3Backend: TepBackend {
     public let backendName = "WinUI3"
     public let largeImageData = LargeImageDataTiming.later
     public let reportsLaidOutSizes = true
-    public let offersHeightsToLayouts = true
     public let reportsPositions = true
     public let buildsRowsLazily = true
     public let buildsColumnsLazily = true

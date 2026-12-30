@@ -3542,8 +3542,6 @@ public final class GTK4AdwaitaBackend: TepBackend {
         hoverHandlers[handle]?(isHovering)
     }
 
-    public var offersHeightsToLayouts: Bool { reportsLaidOutSizes }
-
     public func setSizeAnswered(_ handler: (@MainActor (AskedSize, CGSize) -> Void)?, for handle: WidgetHandle) {
         answerHandlers[handle] = handler
     }

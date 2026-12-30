@@ -50,7 +50,6 @@ public final class MockBackend: DesktopBackend {
     var textScale = 1.0
     /// Set to `true` in tests that play a host's size reports with `layOut(_:size:)`.
     public var reportsLaidOutSizes = false
-    public var offersHeightsToLayouts = false
     public var buildsRowsLazily = false
     public var buildsColumnsLazily = false
     public var sectionRowsBuiltFirst: Int?
