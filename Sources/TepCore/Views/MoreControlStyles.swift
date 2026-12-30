@@ -486,8 +486,15 @@ extension Scene {
 }
 
 extension View {
-    /// For the windows that this view opens. Hosts draw them as they draw the app's others.
-    nonisolated public func presentedWindowStyle<S: WindowStyle>(_ style: S) -> some View { withoutEffect() }
+    /// For the windows that this view opens, unless their scene has a `.windowStyle`.
+    nonisolated public func presentedWindowStyle<S: WindowStyle>(_ style: S) -> some View {
+        #if os(Android)
+        if style.titleBar != .shown { _hasNoEffectYet() }
+        #endif
+        return transformEnvironment(\.openWindow) { $0.titleBar = style.titleBar }
+    }
+
+    /// Hosts draw the bars of these windows as they draw those of the app's others.
     nonisolated public func presentedWindowToolbarStyle<S: WindowToolbarStyle>(_ style: S) -> some View { withoutEffect() }
     /// The color of the navigation bar's title and buttons. Of other styles than colors, their main color.
     nonisolated public func toolbarForegroundStyle<S: ShapeStyle>(_ style: S, for bars: ToolbarPlacement...) -> some View {

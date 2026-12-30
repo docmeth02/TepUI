@@ -28,6 +28,10 @@ public struct DismissAction: @unchecked Sendable {
 
 public struct OpenWindowAction: @unchecked Sendable {
     private let handler: @MainActor (_ id: String?, _ value: AnyHashable?) -> Void
+    /// Of `.presentedWindowStyle`, for a scene that doesn't say.
+    var titleBar: TepWindowTraits.TitleBar?
+    /// Set while a window is opened.
+    @MainActor private(set) static var titleBar: TepWindowTraits.TitleBar?
 
     public init(_ handler: @escaping @MainActor (_ id: String?, _ value: AnyHashable?) -> Void = { _, _ in }) {
         self.handler = handler
@@ -35,17 +39,24 @@ public struct OpenWindowAction: @unchecked Sendable {
 
     @MainActor
     public func callAsFunction(id: String) {
-        handler(id, nil)
+        open(id, nil)
     }
 
     @MainActor
     public func callAsFunction<D: Hashable>(value: D) {
-        handler(nil, AnyHashable(value))
+        open(nil, AnyHashable(value))
     }
 
     @MainActor
     public func callAsFunction<D: Hashable>(id: String, value: D) {
-        handler(id, AnyHashable(value))
+        open(id, AnyHashable(value))
+    }
+
+    @MainActor
+    private func open(_ id: String?, _ value: AnyHashable?) {
+        Self.titleBar = titleBar
+        defer { Self.titleBar = nil }
+        handler(id, value)
     }
 }
 

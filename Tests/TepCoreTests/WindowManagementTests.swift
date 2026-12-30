@@ -41,9 +41,11 @@ struct WindowManagementTests {
         var mainLog: [String] { log.lines }
 
         /// What a window that was opened shows.
-        func content(_ index: Int) -> MockBackend {
+        func content(_ index: Int, in window: TepHostWindow? = nil) -> MockBackend {
             let backend = MockBackend(autoFlush: true)
-            let reconciler = Reconciler(backend: backend)
+            var environment = EnvironmentValues()
+            environment.hostWindow = window
+            let reconciler = Reconciler(backend: backend, environment: environment)
             reconciler.mount(requests[index].makeRootView())
             opened.append(reconciler)
             return backend
@@ -257,6 +259,43 @@ struct WindowManagementTests {
         try tap("Leave", in: host.backend)
         expected.canResize = true
         #expect(host.window.traits == expected)
+    }
+
+    private struct PresentingApp: App {
+        struct Main: View {
+            var body: some View {
+                VStack { Opener(number: 1).presentedWindowStyle(.plain) }
+                Opener(number: 2)
+            }
+        }
+        struct Opener: View {
+            let number: Int
+            @Environment(\.openWindow) private var openWindow
+            var body: some View {
+                Button("Note \(number)") { openWindow(id: "note", value: number) }
+                Button("Own \(number)") { openWindow(id: "own", value: number) }
+            }
+        }
+        var body: some Scene {
+            WindowGroup { Main() }
+            WindowGroup(id: "note", for: Int.self) { _ in Text("note") }
+            WindowGroup(id: "own", for: Int.self) { _ in Text("own") }.windowStyle(.hiddenTitleBar)
+        }
+    }
+
+    @Test("A view gives the windows it opens a style, unless their scene has one")
+    func presentedStyle() throws {
+        let host = Host(PresentingApp())
+        defer { host.end() }
+        for title in ["Note 1", "Note 2", "Own 1", "Own 2"] { try tap(title, in: host.backend) }
+        #expect(host.requests.count == 4)
+        let bars = host.requests.indices.map { index in
+            let window = TepHostWindow(setTitle: { _ in }, present: {})
+            defer { window.didClose() }
+            _ = host.content(index, in: window)
+            return window.traits.titleBar
+        }
+        #expect(bars == [.absent, .shown, .hidden, .hidden])
     }
 
     private struct PlacedApp: App {

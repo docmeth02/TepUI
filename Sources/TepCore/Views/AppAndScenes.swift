@@ -1459,6 +1459,7 @@ private final class _AppSceneWindowState {
         }
         let canonicalID = windowID(of: reg, value: value)
         shown[canonicalID] = (reg.id, value)
+        let titleBar = OpenWindowAction.titleBar
         defer { updateOpenWindows() }
         let request = TepWindowOpenRequest(
             id: canonicalID,
@@ -1474,6 +1475,7 @@ private final class _AppSceneWindowState {
                         addActions: { [weak self] in
                             $0.hostWindow?.sceneID = reg.id
                             $0.hostWindow?.sceneValue = value
+                            if let titleBar { $0.hostWindow?.sceneStyle.titleBar = titleBar }
                             self?.addActions(to: &$0, window: canonicalID)
                         },
                         onUpdate: { [weak self] in self?.updates[canonicalID] = $0 },

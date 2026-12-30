@@ -155,6 +155,11 @@ public extension TableStyle where Self == BorderedTableStyle {
 }
 
 public protocol WindowStyle: Sendable {}
+
+extension WindowStyle {
+    var titleBar: TepWindowTraits.TitleBar { self is PlainWindowStyle ? .absent : self is HiddenTitleBarWindowStyle ? .hidden : .shown }
+}
+
 public struct AutomaticWindowStyle: WindowStyle { nonisolated public init() {} }
 public struct HiddenTitleBarWindowStyle: WindowStyle { nonisolated public init() {} }
 public struct PlainWindowStyle: WindowStyle { nonisolated public init() {} }
@@ -337,7 +342,7 @@ public extension Scene {
     /// `.hiddenTitleBar` lets the content use the title bar's room, below the window's buttons; `.plain` leaves
     /// out both. A navigation's own bar stays, which on Linux has the window's buttons in it.
     func windowStyle<S: WindowStyle>(_ style: S) -> some Scene {
-        let titleBar: TepWindowTraits.TitleBar = style is PlainWindowStyle ? .absent : style is HiddenTitleBarWindowStyle ? .hidden : .shown
+        let titleBar = style.titleBar
         #if os(Android)
         if titleBar != .shown { _hasNoEffectYet() }
         #endif
