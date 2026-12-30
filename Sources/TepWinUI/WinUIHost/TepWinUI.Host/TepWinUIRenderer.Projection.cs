@@ -16,7 +16,14 @@ public sealed partial class TepWinUIRenderer
     {
         if (node.Projection is not { Count: 9 } m)
         {
-            SetOptional(view, UIElement.ProjectionProperty, null);
+            // .rotation3DEffect. WinUI turns the other way around, and always sees from the same distance.
+            SetOptional(view, UIElement.ProjectionProperty, node.RotationX is null or 0 && node.RotationY is null or 0 ? null : new PlaneProjection
+            {
+                RotationX = -(node.RotationX ?? 0),
+                RotationY = -(node.RotationY ?? 0),
+                CenterOfRotationX = node.AnchorX ?? 0.5,
+                CenterOfRotationY = node.AnchorY ?? 0.5,
+            });
             return;
         }
         if (m[2] != 0 || m[5] != 0 || m[8] != 1)

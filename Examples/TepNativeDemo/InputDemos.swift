@@ -264,6 +264,38 @@ public func tepui_demo_create_winui_picture_modes_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { PictureModesDemoView() } } ?? 0
 }
 
+/// Views turned in space, and one that a button turns over.
+private struct TurnsDemoView: View {
+    @State private var isOver = false
+    @State private var pressed = 0
+
+    private func plate(_ degrees: Double, _ x: CGFloat, _ y: CGFloat, anchor: UnitPoint = .center, name: String) -> some View {
+        Color(red: 1, green: 0, blue: 0).frame(width: 100, height: 100)
+            .rotation3DEffect(.degrees(degrees), axis: (x: x, y: y, z: 0), anchor: anchor)
+            .background(Color(red: 0, green: 0, blue: 1)).padding(10).background(Color(red: 1, green: 1, blue: 1))
+            .accessibilityElement(children: .contain).accessibilityIdentifier(name)
+    }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 12) {
+                plate(60, 0, 1, name: "sideways")
+                plate(60, 1, 0, name: "back")
+                plate(60, 0, 1, anchor: .leading, name: "door")
+                plate(0, 0, 1, name: "flat")
+            }
+            plate(isOver ? 90 : 0, 0, 1, name: "turning")
+            Button("Turn") { withAnimation(.linear(duration: 0.6)) { isOver.toggle() } }
+            Button("Pressed \(pressed)") { pressed += 1 }.rotation3DEffect(.degrees(40), axis: (x: 0, y: 1, z: 0))
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_turns_session")
+public func tepui_demo_create_winui_turns_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TurnsDemoView() } } ?? 0
+}
+
 private struct FieldFontsDemoView: View {
     @State private var text = "abcd"
     @State private var styled = AttributedString("Plain and ") + Self.bold

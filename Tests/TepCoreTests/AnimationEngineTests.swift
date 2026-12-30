@@ -206,6 +206,7 @@ struct AnimationEngineTests {
             @State private var on = false
             var body: some View {
                 Text("a").opacity(on ? 0 : 1).offset(x: on ? 100 : 0).rotationEffect(.degrees(on ? 90 : 0))
+                    .rotation3DEffect(.degrees(on ? 180 : 0), axis: (x: 1, y: 0, z: 0))
                 Text("b").foregroundColor(on ? .red : .blue).frame(width: on ? 200 : 100, height: 20)
                 Text("c").scaleEffect(on ? 3 : 1).padding(on ? 20 : 10)
                 Button("animated") { withAnimation(.linear(duration: 1)) { on.toggle() } }
@@ -217,7 +218,7 @@ struct AnimationEngineTests {
         #expect(stage.text("a").opacity == 1 && stage.text("b").frame?.width == 100, "it starts from what was shown")
         stage.wait(0.5)
         let a = stage.text("a"), b = stage.text("b"), c = stage.text("c")
-        #expect(near(a.opacity, 0.5) && near(a.offsetX, 50) && near(a.rotationDegrees, 45))
+        #expect(near(a.opacity, 0.5) && near(a.offsetX, 50) && near(a.rotationDegrees, 45) && near(a.rotationX, 90))
         #expect(near(b.frame?.width, 150) && near(b.foregroundColor?.red, (ColorValue.red.red + ColorValue.blue.red) / 2))
         #expect(near(c.scaleX, 2) && near((c.padding?.top).map(Double.init), 15))
         stage.wait(0.6)

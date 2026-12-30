@@ -52,6 +52,8 @@ public static class Scenarios
     [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_fonts_session();
     [DllImport("TepApp")]
+    private static extern ulong tepui_demo_create_winui_turns_session();
+    [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_picture_modes_session();
     [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_sheet_heights_session();
@@ -350,6 +352,7 @@ public static class Scenarios
         ["assetcatalog"] = new Scenario("assetcatalog", tepui_demo_create_winui_asset_catalog_session, CheckAssetCatalogAsync),
         ["menuextra"] = new Scenario("menuextra", tepui_demo_create_winui_menu_extra_session, CheckMenuExtraAsync),
         ["picturemodes"] = new Scenario("picturemodes", () => { WriteStyledVector(); return tepui_demo_create_winui_picture_modes_session(); }, CheckPictureModesAsync),
+        ["turns"] = new Scenario("turns", tepui_demo_create_winui_turns_session, CheckTurnsAsync),
         ["fieldfonts"] = new Scenario("fieldfonts", tepui_demo_create_winui_field_fonts_session, CheckFieldFontsAsync),
         ["fonts"] = new Scenario("fonts", tepui_demo_create_winui_fonts_session, CheckFontsAsync),
         ["paths"] = new Scenario("paths", tepui_demo_create_winui_paths_session, CheckPathsAsync),
@@ -1451,7 +1454,75 @@ public static class Scenarios
         await ctx.InvokeButtonAsync("Change");
         await Task.Delay(500);
         await ExpectPartsAsync("changing", 30, 20, bothAcross, bothDown);
+        // One as large as a window takes too long to draw for each size of a drag.
+        var large = new TepDrawnPicture { Width = 3000, Height = 2000, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+        var numbered = new TepPixels(Enumerable.Range(0, 1024 * 1024).SelectMany(i => new byte[] { 0, (byte)(i % 1024 / 5), 0, 255 }).ToArray(), 1024, 1024);
+        large.Set(new(IsTiled: true));
+        large.Show(numbered);
+        var popup = new Popup { Child = large, XamlRoot = ctx.Root.XamlRoot, IsOpen = true };
+        await Task.Delay(100);
+        large.UpdateLayout();
+        var isStretched = 0;
+        for (var width = 2990; width > 2900; width -= 10)
+        {
+            large.Width = width;
+            large.UpdateLayout();
+            if (large.IsStretched) isStretched++;
+            await Task.Delay(10);
+        }
+        ctx.Expect(isStretched > 0, "drawing.resized-images: a drag should stretch a large picture that is slow to draw");
+        for (var wait = 0; wait < 20 && large.IsStretched; wait++) await Task.Delay(50);
+        ctx.Expect(!large.IsStretched, "drawing.resized-images: and draw it once the size rests");
+        popup.IsOpen = false;
         await ExpectTintAsync("plain", Windows.UI.Color.FromArgb((byte)plain.A, (byte)Math.Round(plain.R * 255.0 / plain.A), (byte)Math.Round(plain.G * 255.0 / plain.A), (byte)Math.Round(plain.B * 255.0 / plain.A)));
+    }
+
+    /// <summary>TurnsDemoView: rotation3DEffect.</summary>
+    private static async Task CheckTurnsAsync(HarnessContext ctx)
+    {
+        // How much of each line is red: across the middle, and down close to the left and right end of that.
+        async Task<(double Left, double Right, double Top, double Bottom, double AtLeft, double AtRight, double AtTop, double AtBottom)> SeenAsync(string id)
+        {
+            var view = Identified(ctx, id)!;
+            var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+            await bitmap.RenderAsync(view);
+            var pixels = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(await bitmap.GetPixelsAsync());
+            var (width, height, scale) = (bitmap.PixelWidth, bitmap.PixelHeight, view.XamlRoot.RasterizationScale);
+            bool IsRed(int x, int y) => pixels[(y * width + x) * 4 + 2] > 200 && pixels[(y * width + x) * 4 + 1] < 60 && pixels[(y * width + x) * 4] < 60;
+            var across = Enumerable.Range(0, width).Where(x => IsRed(x, height / 2)).ToList();
+            var down = Enumerable.Range(0, height).Where(y => IsRed(width / 2, y)).ToList();
+            if (across.Count == 0) return default;
+            double Down(int x) => Enumerable.Range(0, height).Count(y => IsRed(x, y)) / scale;
+            double Across(int y) => Enumerable.Range(0, width).Count(x => IsRed(x, y)) / scale;
+            var inset = across.Count / 10;
+            var (top, bottom) = down.Count == 0 ? (0, 0) : (down[0], down[^1]);
+            return (across[0] / scale, across[^1] / scale, top / scale, bottom / scale, Down(across[0] + inset), Down(across[^1] - inset),
+                Across(top + down.Count / 10), Across(bottom - down.Count / 10));
+        }
+        await Task.Delay(300);
+        var flat = await SeenAsync("flat");
+        ctx.Expect(flat.Left < 1.5 && Math.Abs(flat.Right - 100) < 1.5 && Math.Abs(flat.AtLeft - 100) < 1.5, $"drawing.turns: without an angle nothing changes ({flat})");
+        var sideways = await SeenAsync("sideways");
+        ctx.Expect(sideways.Right - sideways.Left is > 42 and < 58, $"drawing.turns: turned by 60 degrees, a view should look half as wide ({sideways})");
+        ctx.Expect(sideways.AtLeft > sideways.AtRight + 2, $"drawing.turns: around y its right side should go back ({sideways})");
+        var back = await SeenAsync("back");
+        ctx.Expect(back.Bottom - back.Top is > 42 and < 58, $"drawing.turns: and half as high around x ({back})");
+        ctx.Expect(back.AtBottom > back.AtTop + 2, $"drawing.turns: around x its top should go back ({back})");
+        var door = await SeenAsync("door");
+        ctx.Expect(door.Left < 2 && door.Right is > 42 and < 58, $"drawing.turns: with an anchor that side should stay ({door})");
+        await ctx.CaptureAsync("turns");
+
+        await ctx.InvokeButtonAsync("Turn");
+        var widths = new List<double>();
+        for (var clock = Stopwatch.StartNew(); clock.ElapsedMilliseconds < 900; await Task.Delay(40))
+        {
+            var seen = await SeenAsync("turning");
+            widths.Add(seen.Right - seen.Left);
+        }
+        ctx.Expect(widths.Any(w => w is > 15 and < 90), $"drawing.turns: an animation should pass through the angles between ({string.Join(" ", widths.Select(w => w.ToString("0")))})");
+        ctx.Expect(widths[^1] < 3, $"drawing.turns: and end edge on ({widths[^1]:0})");
+        await ctx.InvokeButtonAsync("Pressed 0");
+        ctx.ExpectText("Pressed 1");
     }
 
     /// <summary>FieldFontsDemoView: text fields and editors with a font of their own, or of a view around them.</summary>

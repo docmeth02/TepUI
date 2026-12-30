@@ -222,6 +222,12 @@ internal sealed class TepDrawnPicture : Panel
     private bool _isSharp, _isTemplate;
     /// <summary>The size and scale it is drawn for. Null when it has to be drawn anew.</summary>
     private (int, int, double)? _drawn;
+    /// <summary>While its size changes, one that takes longer than this to draw is stretched until the size rests.</summary>
+    private static readonly TimeSpan Quick = TimeSpan.FromMilliseconds(8);
+    private TimeSpan _took;
+    private DispatcherQueueTimer? _rest;
+    /// <summary>Whether it shows a drawing for another size.</summary>
+    internal bool IsStretched { get; private set; }
 
     public TepDrawnPicture()
     {
@@ -229,27 +235,36 @@ internal sealed class TepDrawnPicture : Panel
         _foreground = new(this, () => { if (_isTemplate) DrawAgain(); });
         AutomationProperties.SetAccessibilityView(_image, AccessibilityView.Raw);
         Children.Add(_image);
+        Unloaded += (_, _) => _rest?.Stop();
+        Loaded += (_, _) => { if (IsStretched) DrawAgain(); };
     }
 
     public void Show(TepPictureSource source, TepWinUIWidgetNode node, string? contentMode, Brush? foreground)
     {
         _foreground.Set(foreground);
         (double, double)? size = node.ImagePointWidth is double w && node.ImagePointHeight is double h ? (w, h) : null;
-        var look = (node.ImageResizing ?? new(), size, contentMode, node.ImageIsSharp, node.IsTemplateImage);
-        if (look != (_resizing, _pointSize, _contentMode, _isSharp, _isTemplate))
-        {
-            (_resizing, _pointSize, _contentMode, _isSharp, _isTemplate) = look;
-            DrawAgain();
-        }
+        Set(node.ImageResizing ?? new(), size, contentMode, node.ImageIsSharp, node.IsTemplateImage);
         if (source == _source) return;
         _source = source;
         if (source is (null, null)) return;
         source.Read(pixels =>
         {
-            if (_source != source) return;
-            _pixels = pixels;
-            DrawAgain();
+            if (_source == source) Show(pixels);
         });
+    }
+
+    internal void Set(TepImageResizing resizing, (double, double)? pointSize = null, string? contentMode = null, bool isSharp = false, bool isTemplate = false)
+    {
+        var look = (resizing, pointSize, contentMode, isSharp, isTemplate);
+        if (look == (_resizing, _pointSize, _contentMode, _isSharp, _isTemplate)) return;
+        (_resizing, _pointSize, _contentMode, _isSharp, _isTemplate) = look;
+        DrawAgain();
+    }
+
+    internal void Show(TepPixels pixels)
+    {
+        _pixels = pixels;
+        DrawAgain();
     }
 
     private void DrawAgain()
@@ -298,11 +313,32 @@ internal sealed class TepDrawnPicture : Panel
         if (_pixels is not { } pixels || size.Width <= 0 || size.Height <= 0) return;
         var density = Math.Min(XamlRoot?.RasterizationScale ?? 1, MostPixels / Math.Max(size.Width, size.Height));
         var (width, height) = (Math.Max(1, (int)Math.Round(size.Width * density)), Math.Max(1, (int)Math.Round(size.Height * density)));
-        if (_drawn == (width, height, density)) return;
+        if (_drawn == (width, height, density))
+        {
+            _rest?.Stop();
+            IsStretched = false;
+            return;
+        }
+        if (_drawn is not null && _took > Quick)
+        {
+            if (_rest is null)
+            {
+                _rest = DispatcherQueue.CreateTimer();
+                (_rest.Interval, _rest.IsRepeating) = (TimeSpan.FromMilliseconds(120), false);
+                _rest.Tick += (_, _) => DrawAgain();
+            }
+            _rest.Start(); // from the beginning
+            IsStretched = true;
+            return;
+        }
+        _rest?.Stop();
+        IsStretched = false;
         _drawn = (width, height, density);
+        var clock = Stopwatch.StartNew();
         var drawn = _resizing.Draw(pixels, OwnDensity, width, height, density, _isSharp);
         if (_isTemplate) drawn = drawn.Tinted(_foreground.Color.R, _foreground.Color.G, _foreground.Color.B, _foreground.Color.A / 255.0);
         _image.Source = TepPictureSource.Bitmap(drawn);
+        _took = clock.Elapsed;
     }
 
     protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
