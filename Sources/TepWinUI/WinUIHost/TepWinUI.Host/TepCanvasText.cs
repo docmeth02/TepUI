@@ -90,15 +90,30 @@ internal static class TepCanvasText
             block.MaxLines = Math.Max((int)limit, 1);
             block.TextTrimming = TextTrimming.CharacterEllipsis;
         }
+        Arrange(block);
+        return block;
+    }
+
+    private static void Arrange(TextBlock block)
+    {
         block.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         block.Arrange(new Rect(new Point(), block.DesiredSize));
-        return block;
     }
 
     private static string Layout(string json)
     {
         using var text = JsonDocument.Parse(json);
-        var layout = LayoutOf(Block(text.RootElement));
+        var block = Block(text.RootElement);
+        var layout = LayoutOf(block);
+        // While the window has yet to be laid out, at times as an app starts or its theme changes, a block has its size
+        // but its characters are nowhere. It takes both that layout and another measure.
+        if (layout.Lines.Count == 0)
+        {
+            block.UpdateLayout();
+            block.InvalidateMeasure();
+            Arrange(block);
+            layout = LayoutOf(block);
+        }
         using var stream = new MemoryStream();
         using (var writer = new Utf8JsonWriter(stream)) JsonSerializer.Serialize(writer, layout, Options);
         return Encoding.UTF8.GetString(stream.ToArray());
