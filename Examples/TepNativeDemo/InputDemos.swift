@@ -506,3 +506,58 @@ public func tepui_demo_create_winui_rowlooks_session() -> UInt64 {
         TepWinUISessionRegistry.shared.createSession { RowLooksDemoView() }
     } ?? 0
 }
+
+/// Cells of a grid that take several columns, sit elsewhere than the others, or ask for no room.
+struct GridCellsDemoView: View {
+    private func box(_ name: String, _ width: CGFloat, _ height: CGFloat = 20) -> some View {
+        Color.teal.frame(width: width, height: height).accessibilityIdentifier(name)
+    }
+
+    @State private var span = 2
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            Grid(alignment: .topLeading, horizontalSpacing: 10, verticalSpacing: 10) {
+                GridRow {
+                    box("a1", 100, 60)
+                    box("b1", 80).gridColumnAlignment(.trailing)
+                    box("c1", 60).gridCellAnchor(.bottomTrailing)
+                }
+                GridRow {
+                    box("a2", 40).gridCellAnchor(.center)
+                    box("b2", 30)
+                    box("c2", 120)
+                }
+                GridRow {
+                    box("a3", 50).gridCellColumns(span).gridCellAnchor(.trailing)
+                    box("c3", 20)
+                }
+                GridRow {
+                    Color.red.frame(height: 5).accessibilityIdentifier("line").gridCellColumns(3).gridCellUnsizedAxes(.horizontal)
+                }
+            }
+            .accessibilityIdentifier("grid")
+            Grid(horizontalSpacing: 10) {
+                GridRow {
+                    box("f1", 50)
+                    Color.red.frame(height: 20).accessibilityIdentifier("wide").gridCellColumns(2)
+                }
+                GridRow {
+                    box("f2", 50)
+                    box("g2", 50)
+                    box("h2", 50)
+                }
+            }
+            .frame(width: 320)
+            Button("One column") { span = 1 }
+        }
+        .padding(12)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_gridcells_session")
+public func tepui_demo_create_winui_gridcells_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { GridCellsDemoView() }
+    } ?? 0
+}

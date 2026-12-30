@@ -234,6 +234,12 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let removesSidebarToggle: Bool?
     public let sidebarWidth: Double?
     public let listRowInsets: WinUIInsetsPayload?
+    public let gridCellColumns: Int?
+    public let gridColumnAlignment: String?
+    public let gridCellAnchorX: Double?
+    public let gridCellAnchorY: Double?
+    public let gridCellUnsizedHorizontally: Bool?
+    public let gridCellUnsizedVertically: Bool?
     public let listRowBackgroundHex: String?
     public let alternatesRows: Bool?
     public let minListRowHeight: Double?
@@ -632,6 +638,12 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.removesSidebarToggle = p.removesSidebarToggle
         self.sidebarWidth = p.sidebarWidth
         self.listRowInsets = p.listRowInsets.map(WinUIInsetsPayload.init)
+        self.gridCellColumns = p.gridCellColumns
+        self.gridColumnAlignment = p.gridColumnAlignment.map(Self.wireAlignment)
+        self.gridCellAnchorX = p.gridCellAnchor?.x
+        self.gridCellAnchorY = p.gridCellAnchor?.y
+        self.gridCellUnsizedHorizontally = p.gridCellUnsizedAxes?.contains(.horizontal) == true ? true : nil
+        self.gridCellUnsizedVertically = p.gridCellUnsizedAxes?.contains(.vertical) == true ? true : nil
         self.listRowBackgroundHex = p.listRowBackground.map { WinUI3StyleRenderer.fluentColorSpec($0) }
         self.alternatesRows = p.alternatesRows
         self.minListRowHeight = p.minListRowHeight

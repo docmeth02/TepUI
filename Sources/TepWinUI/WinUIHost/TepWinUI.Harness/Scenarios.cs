@@ -289,6 +289,8 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_readingorder_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_rowlooks_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_gridcells_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_pointer_styles_session();
@@ -409,6 +411,7 @@ public static class Scenarios
         ["directions"] = new Scenario("directions", tepui_demo_create_winui_directions_session, CheckDirectionsAsync),
         ["readingorder"] = new Scenario("readingorder", tepui_demo_create_winui_readingorder_session, CheckReadingOrderAsync),
         ["rowlooks"] = new Scenario("rowlooks", tepui_demo_create_winui_rowlooks_session, CheckRowLooksAsync),
+        ["gridcells"] = new Scenario("gridcells", tepui_demo_create_winui_gridcells_session, CheckGridCellsAsync),
         ["keptwindows"] = new Scenario("keptwindows", tepui_demo_create_winui_kept_windows_session, CheckKeptWindowsAsync),
         ["narrowsplit"] = new Scenario("narrowsplit", tepui_demo_create_winui_narrow_split_session, CheckNarrowSplitAsync),
         ["nativecontrols"] = new Scenario("nativecontrols", tepui_demo_create_winui_native_controls_session, CheckNativeControlsAsync),
@@ -8085,6 +8088,32 @@ public static class Scenarios
         await ExpectAsync("a view that lost its style", Middle("Changing"), "arrow");
         await ctx.InvokeButtonAsync("Change");
         await ExpectAsync("a view that has its style again", Middle("Changing"), "rows");
+    }
+
+    /// <summary>GridCellsDemoView: grid.cells.</summary>
+    private static async Task CheckGridCellsAsync(HarnessContext ctx)
+    {
+        await ctx.CaptureAsync("gridcells");
+        Windows.Foundation.Rect Of(string id) => Identified(ctx, id) is { } view ? ctx.BoundsOf(view) : default;
+        // From the left and top of the grid. Its columns are 100, 80 and 120 wide, 10 apart.
+        void At(string id, double x, double y, double width, string what)
+        {
+            var (from, at) = (Of("a1"), Of(id));
+            ctx.Expect(Math.Abs(at.X - from.X - x) <= 1 && Math.Abs(at.Y - from.Y - y) <= 1 && Math.Abs(at.Width - width) <= 1,
+                $"grid.cells: {what} should be {width} wide at {x},{y}, not {at.Width:0.#} at {at.X - from.X:0.#},{at.Y - from.Y:0.#}");
+        }
+        At("b1", 110, 0, 80, "the widest of its column");
+        At("c1", 260, 40, 60, "a cell with an anchor of its own");
+        At("a2", 30, 70, 40, "one with its anchor in the middle");
+        At("b2", 160, 70, 30, "a cell of a column that is aligned at its end");
+        At("a3", 140, 100, 50, "a cell over two columns, at their end,");
+        At("c3", 200, 100, 20, "the cell after it");
+        At("line", 0, 130, 320, "a line that asks for no width");
+        ctx.Expect(Math.Abs(Of("wide").Width - 260) <= 1 && Math.Abs(Of("wide").X - Of("f1").X - 60) <= 1, $"grid.cells: a cell that takes what it gets should have two columns ({Of("wide")})");
+        await ctx.InvokeButtonAsync("One column");
+        await Task.Delay(300);
+        At("a3", 50, 100, 50, "the cell, once it has one column,");
+        At("c3", 170, 100, 20, "and the one after it");
     }
 
     /// <summary>RowLooksDemoView: lists.row-looks and table.looks.</summary>

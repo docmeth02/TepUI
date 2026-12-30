@@ -211,7 +211,8 @@ shared works contentMargins are inside the scroll view, and grid cells keep
 gtk works grid.columns-align
 winui works grid: columns-align: column 1 should be leading-aligned
 android works test: gridAndTableConformancePhone360dp
-gap winui .gridCellColumns, .gridCellAnchor, .gridColumnAlignment and .gridCellUnsizedAxes have no effect (strata-roi.9)
+winui works gridcells: a cell of a column that is aligned at its end
+gap winui .gridCellUnsizedAxes: a text still widens its column
 [GridRow]
 shared works contentMargins are inside the scroll view, and grid cells keep
 gtk works grid.columns-align
