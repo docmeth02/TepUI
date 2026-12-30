@@ -93,9 +93,6 @@ extension View {
 
     /// Keeps the person from scrolling what is in this view. The app can still scroll it.
     public func scrollDisabled(_ disabled: Bool) -> ModifierView<Self> {
-        #if os(Windows)
-        if disabled { _hasNoEffectYet() }
-        #endif
         return ModifierView(content: self) { $0.scrollDisabled = disabled }
     }
 

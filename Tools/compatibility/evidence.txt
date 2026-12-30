@@ -211,6 +211,7 @@ shared works contentMargins are inside the scroll view, and grid cells keep
 gtk works grid.columns-align
 winui works grid: columns-align: column 1 should be leading-aligned
 android works test: gridAndTableConformancePhone360dp
+gap winui .gridCellColumns, .gridCellAnchor, .gridColumnAlignment and .gridCellUnsizedAxes have no effect (strata-roi.9)
 [GridRow]
 shared works contentMargins are inside the scroll view, and grid cells keep
 gtk works grid.columns-align
@@ -322,6 +323,8 @@ gtk works test: GTK4: a long list builds the rows
 winui works longlists: longlists.steady
 android works test: listComposesAndShowsFarRows
 android works device: a link opens a list
+winui works rowlooks: lists.row-looks: every other row should have a tint, and the last its own color
+gap winui .listRowSeparatorTint and .scrollContentBackground have no effect: rows have no line between them
 [ForEach]
 shared works ForEach preserves widget handles and @State
 gtk works test: GTK4: rows that are added, removed and moved
@@ -377,7 +380,7 @@ winui works arrangements: layout.measured: an open branch should show its views 
 [Table]
 gtk works test: Every other row of a list and of a table has a tint
 android works device: every other row of a table has a tint
-gap winui .tableStyle and .alternatingRowBackgrounds change nothing (strata-roi.9)
+winui works rowlooks: table.looks: every other row should have a tint
 shared works window:<start> moves the materialized rows
 gtk works table.keyboard
 winui works table: table.keyboard: End should scroll
@@ -405,6 +408,7 @@ gtk works test: GTK4: a page is still scrolled when coming back to it
 winui works navigation: nav.push: the title should change
 android works device: Back leaves the list
 android works test: aPageIsStillScrolledWhenComingBackToIt
+gap winui .navigationBarBackButtonHidden has no effect (strata-roi.9)
 [NavigationSplitView]
 shared works 3-column NavigationSplitView mounts
 gtk works split.select
@@ -439,6 +443,7 @@ winui works navigation: nav.title: 'Inbox' should sit above
 android works test: navigationBarCanBeHidden
 android works device: a large title is under the bar
 android works test: aPageCanHaveALargeTitle
+gap winui .navigationSubtitle has no effect (strata-roi.9)
 [TabView]
 shared works A tab keeps its state while another is shown
 gtk works test: Live GTK4 TabView honors .tabViewStyle
@@ -458,6 +463,7 @@ shared works Toolbars have menus for the title and for what is used less
 gtk works toolbar.content
 winui works toolbar: Message 3
 android works test: harmonyWave3TypographyHoistedToolbarPillSearchAndDesktopBounds
+gap winui .toolbarBackground has no effect (strata-roi.9)
 [ToolbarItem]
 shared works Toolbars have menus for the title and for what is used less
 gtk works toolbar.placement
@@ -498,6 +504,8 @@ gtk works present.sheet.dismiss
 winui works presentation: Sheet dismissals: 2
 android works device: Back closes the sheet
 android works test: aSwipeClosesASheet
+gap winui .interactiveDismissDisabled has no effect (strata-b4zx)
+gap winui .presentationBackground and .presentationCornerRadius have no effect (strata-roi.9)
 [.fullScreenCover]
 shared works Only a full-screen cover asks for the whole window
 gtk works containers.full-screen-cover
@@ -513,6 +521,7 @@ shared works Interactive .sheet(item:), .alert actions
 gtk works present.alert.actions
 winui works presentation: alert: should close after its action
 android works test: presentationConformancePhone360dp
+gap winui .dialogIcon and .dialogSeverity have no effect (strata-roi.9)
 [.confirmationDialog]
 shared works Interactive .sheet(item:), .alert actions
 gtk works present.confirmation.many-choices
@@ -542,6 +551,7 @@ winui works files: files.save: the file should hold the text
 android works device: fileExporter saves through the system's dialog
 android works device: fileImporter reads what the person chose
 android works test: filesAreOpenedSavedAndWrittenBack
+gap winui .fileDialogMessage, .fileDialogConfirmationLabel and .fileDialogCustomizationID have no effect (strata-9r6d.30)
 [ShareLink]
 shared works Without a share sheet, a ShareLink offers to copy and to send an email
 android works device: ShareLink opens the share sheet
@@ -684,6 +694,7 @@ gtk works test: GTK4: an image has its own size unless
 gtk works test: GTK4: an image that is larger than its place
 winui works styles: styles.image-mode: each image should take
 android works test: aLargeImageIsDecodedOffTheMainThreadAndKeepsItsPlace
+gap winui .renderingMode, .imageScale and the cap insets of .resizable have no effect (strata-roi.9)
 [AsyncImage]
 android works device: a picture is loaded from its address
 gtk works test: Matrix: a picture from an address
@@ -806,6 +817,7 @@ gtk shown test: GTK4StyleRenderer emits scoped CSS
 winui works navigation: ctx.TextBlockWith("Inbox")!.FontSize
 android works test: harmonyWave3TypographyHoistedToolbarPillSearchAndDesktopBounds
 gtk works test: A font of 40 units
+gap winui .fontWidth has no effect (strata-9r6d.62)
 [.foregroundStyle / .foregroundColor]
 shared works A text has the shadow of its style, unless it has one of its own
 gtk shown test: GTK4StyleRenderer maps theme-dependent semantic colors
@@ -848,6 +860,7 @@ android works device: an app's ButtonStyle draws the button
 android works device: a button with a style of the app acts
 gtk works test: A style of the app shows a pressed button
 winui works pointer: is down
+gap winui .buttonBorderShape has no effect (strata-roi.9)
 [.pickerStyle]
 shared works Styles without a body of their own reach the control by name
 gtk works styles.picker-inline
@@ -949,6 +962,7 @@ shared works Pinching and turning at once gives both values
 winui works pinch: gestures.pinch: a turn by
 android works device: a drag after a long press moves the view, not the page
 winui works pointer: gestures.secondary-drag: a drag by 40,10
+gap winui .highPriorityGesture has no effect (strata-j4yi)
 [.onHover]
 winui works movingrows: gestures.hover: .onHover
 shared works onTapGesture, onLongPressGesture, onHover

@@ -287,6 +287,8 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_directions_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_readingorder_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_rowlooks_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_pointer_styles_session();
@@ -406,6 +408,7 @@ public static class Scenarios
         ["pointerstyles"] = new Scenario("pointerstyles", tepui_demo_create_winui_pointer_styles_session, CheckPointerStylesAsync),
         ["directions"] = new Scenario("directions", tepui_demo_create_winui_directions_session, CheckDirectionsAsync),
         ["readingorder"] = new Scenario("readingorder", tepui_demo_create_winui_readingorder_session, CheckReadingOrderAsync),
+        ["rowlooks"] = new Scenario("rowlooks", tepui_demo_create_winui_rowlooks_session, CheckRowLooksAsync),
         ["keptwindows"] = new Scenario("keptwindows", tepui_demo_create_winui_kept_windows_session, CheckKeptWindowsAsync),
         ["narrowsplit"] = new Scenario("narrowsplit", tepui_demo_create_winui_narrow_split_session, CheckNarrowSplitAsync),
         ["nativecontrols"] = new Scenario("nativecontrols", tepui_demo_create_winui_native_controls_session, CheckNativeControlsAsync),
@@ -8082,6 +8085,66 @@ public static class Scenarios
         await ExpectAsync("a view that lost its style", Middle("Changing"), "arrow");
         await ctx.InvokeButtonAsync("Change");
         await ExpectAsync("a view that has its style again", Middle("Changing"), "rows");
+    }
+
+    /// <summary>RowLooksDemoView: lists.row-looks and table.looks.</summary>
+    private static async Task CheckRowLooksAsync(HarnessContext ctx)
+    {
+        await ctx.CaptureAsync("rowlooks");
+        static T? Around<T>(DependencyObject? view) where T : class
+        {
+            for (; view is not null; view = VisualTreeHelper.GetParent(view)) if (view is T found) return found;
+            return null;
+        }
+        // The surface of a row, and its color: "" is none, "tint" the one of every other row.
+        FrameworkElement? Row(string text) => (FrameworkElement?)Around<TepListRow>(ctx.TextBlockWith(text)) ?? Around<Button>(ctx.TextBlockWith(text));
+        string Color(Brush? brush) => brush is not SolidColorBrush { Color: var c, Opacity: var o } || c.A * o == 0 ? "" : c.A * o < 40 ? "tint" : $"{c.R > c.G}";
+        string ColorOf(string text) => Color(Row(text) switch { TepListRow row => row.Background, Button button => button.Background, _ => null });
+        string Colors() => string.Join(",", Enumerable.Range(1, 6).Select(i => ColorOf($"Plain {i}")));
+
+        ctx.Expect(Colors() == ",tint,,tint,,True", $"lists.row-looks: every other row should have a tint, and the last its own color ({Colors()})");
+        for (var i = 1; i <= 6; i++)
+            ctx.Expect(Row($"Plain {i}") is { } row && Math.Abs(row.ActualHeight - 46) <= 1, $"lists.row-looks: row {i} should be 48 high with its margin ({Row($"Plain {i}")?.ActualHeight})");
+        Windows.Foundation.Rect At(string text) => ctx.BoundsOf(ctx.TextBlockWith(text)!);
+        ctx.Expect(Math.Abs(At("Plain 1").X - At("Plain 2").X) <= 1 && Math.Abs(At("Plain 1").X - At("Plain 4").X) <= 1, $"lists.row-looks: the texts of rows should be level ({At("Plain 1").X}, {At("Plain 2").X}, {At("Plain 4").X})");
+        if (Row("Plain 4") is { } last)
+        {
+            var above = At("Two").Y - ctx.BoundsOf(last).Bottom;
+            ctx.Expect(Math.Abs(above - 31) <= 2, $"lists.row-looks: the second section should be 30 below the first ({above:0.#})");
+        }
+
+        ctx.Expect((ColorOf("Chosen 0"), ColorOf("Chosen 1"), ColorOf("Chosen 2")) == ("", "tint", "False"), $"lists.row-looks: the selected row and the green one should have a color ({ColorOf("Chosen 0")}, {ColorOf("Chosen 1")}, {ColorOf("Chosen 2")})");
+        var apart = ctx.BoundsOf(Row("Chosen 1")!).Y - ctx.BoundsOf(Row("Chosen 0")!).Bottom;
+        ctx.Expect(Math.Abs(apart - 10) <= 1, $"lists.row-looks: rows should be 10 apart ({apart:0.#})");
+        (FrameworkElementAutomationPeer.CreatePeerForElement(Row("Chosen 2")!).GetPattern(PatternInterface.SelectionItem) as ISelectionItemProvider)?.Select();
+        await Task.Delay(300);
+        ctx.Expect((ColorOf("Chosen 1"), ColorOf("Chosen 2")) == ("", "False"), "lists.row-looks: a row's own color should stay when it is selected");
+        ctx.Expect(FrameworkElementAutomationPeer.CreatePeerForElement(Row("Plain 1")!) is { } plain && !plain.IsControlElement() && plain.GetPattern(PatternInterface.SelectionItem) is null,
+            "lists.row-looks: a text with a surface should be no row to select");
+
+        // table.looks
+        string Cell(string text) => Color(Around<TepTapGestureHost>(ctx.TextBlockWith(text))?.Background);
+        ctx.Expect((Cell("color 0"), Cell("color 1"), Cell("color 2"), Cell("color 3")) == ("", "tint", "", "tint"), $"table.looks: every other row should have a tint ({Cell("color 0")}, {Cell("color 1")}, {Cell("color 2")}, {Cell("color 3")})");
+        ctx.Expect(ctx.Find<TextBlock>(x => x.Text == "Color") is not { ActualHeight: > 0 } hidden || ctx.BoundsOf(hidden).Height == 0 || Around<Grid>(hidden) is null || !IsShown(hidden), "table.looks: the titles should be hidden");
+        ctx.Expect(IsShown(ctx.TextBlockWith("Usual")), "table.looks: the other table should have its title");
+        ctx.Expect(Bordered("color 0") && !Bordered("Usual"), "table.looks: only the first table should have a border");
+
+        await ctx.InvokeButtonAsync("Alternate");
+        await Task.Delay(300);
+        ctx.Expect(Colors() == ",,,,,True", $"lists.row-looks: without alternation only the last should have a color ({Colors()})");
+
+        static bool IsShown(DependencyObject? view)
+        {
+            if (view is null) return false;
+            for (; view is not null; view = VisualTreeHelper.GetParent(view)) if (view is UIElement { Visibility: Visibility.Collapsed }) return false;
+            return true;
+        }
+        bool Bordered(string text)
+        {
+            for (DependencyObject? view = ctx.TextBlockWith(text); view is not null and not ScrollViewer { Content: not StackPanel }; view = VisualTreeHelper.GetParent(view))
+                if (view is Grid { BorderThickness.Top: 1, CornerRadius.TopLeft: 4 }) return true;
+            return false;
+        }
     }
 
     /// <summary>ReadingOrderDemoView: a11y.order and a11y.focus.</summary>

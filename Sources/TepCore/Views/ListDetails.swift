@@ -56,9 +56,6 @@ extension EnvironmentValues {
 public extension View {
     /// The space between the rows of the lists in this view.
     nonisolated func listRowSpacing(_ spacing: CGFloat?) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
         return transformEnvironment(\.listRowSpacing) { $0 = spacing }
     }
 

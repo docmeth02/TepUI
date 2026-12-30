@@ -309,9 +309,6 @@ public extension EnvironmentValues {
             #endif
         }
         set {
-            #if os(Windows)
-            _hasNoEffectYet("defaultMinListRowHeight")
-            #endif
             minListRowHeight = max(0, Double(newValue))
         }
     }
@@ -347,9 +344,6 @@ public extension View {
     }
 
     private func sectionSpacing(_ spacing: Double?) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet("listSectionSpacing")
-        #endif
         return transformEnvironment(\.listSectionSpacing) { $0 = spacing }
     }
 }

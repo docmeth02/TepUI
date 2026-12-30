@@ -234,6 +234,13 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let removesSidebarToggle: Bool?
     public let sidebarWidth: Double?
     public let listRowInsets: WinUIInsetsPayload?
+    public let listRowBackgroundHex: String?
+    public let alternatesRows: Bool?
+    public let minListRowHeight: Double?
+    public let listRowSpacing: Double?
+    public let listSectionSpacing: Double?
+    public let hidesColumnHeaders: Bool?
+    public let isBordered: Bool?
     public let splitColumns: String?
     public let contentColumnWidth: Double?
     public let stackSizedBy: String?
@@ -625,6 +632,13 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.removesSidebarToggle = p.removesSidebarToggle
         self.sidebarWidth = p.sidebarWidth
         self.listRowInsets = p.listRowInsets.map(WinUIInsetsPayload.init)
+        self.listRowBackgroundHex = p.listRowBackground.map { WinUI3StyleRenderer.fluentColorSpec($0) }
+        self.alternatesRows = p.alternatesRows
+        self.minListRowHeight = p.minListRowHeight
+        self.listRowSpacing = p.listRowSpacing
+        self.listSectionSpacing = p.listSectionSpacing
+        self.hidesColumnHeaders = p.hidesColumnHeaders
+        self.isBordered = p.isBordered
         self.splitColumns = p.splitColumns
         self.contentColumnWidth = p.contentColumnWidth
         self.stackSizedBy = p.stackSizedBy

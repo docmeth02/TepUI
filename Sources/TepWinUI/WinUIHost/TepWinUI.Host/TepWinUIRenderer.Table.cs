@@ -110,6 +110,11 @@ public sealed partial class TepWinUIRenderer
             parts.Header.ContextFlyout = ColumnMenu(node);
         }
 
+        parts.Header.Visibility = node.HidesColumnHeaders ? Visibility.Collapsed : Visibility.Visible;
+        parts.Root.BorderThickness = new Thickness(node.IsBordered ? 1 : 0);
+        parts.Root.CornerRadius = new CornerRadius(node.IsBordered ? 4 : 0);
+        parts.Root.BorderBrush = node.IsBordered ? ThemeBrush("CardStrokeColorDefaultSolidBrush", OwnThemeOf(node.Handle)) : null;
+
         // Spacers stand in for the rows outside the window, so the scroll range is the whole table.
         parts.Total = node.TotalRowCount ?? node.SafeChildren.Count;
         parts.WindowStart = node.VisibleRowStart ?? 0;
@@ -132,6 +137,7 @@ public sealed partial class TepWinUIRenderer
             SetTableColumns(rowGrid, widths, minWidths, titles.Count);
             rowGrid.Background = row.IsSelected
                 ? ThemeBrush("SubtleFillColorSecondaryBrush", OwnThemeOf(node.Handle))
+                : node.AlternatesRows && (parts.WindowStart + r) % 2 == 1 && AlternateBrush(OwnThemeOf(node.Handle)) is { } tint ? tint
                 : new SolidColorBrush(Microsoft.UI.Colors.Transparent); // still hit-testable
             rowGrid.BorderBrush = separator;
             rowGrid.Tag = parts.WindowStart + r; // its row in the whole table
