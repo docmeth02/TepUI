@@ -144,10 +144,20 @@ public final class CGDataProvider: Equatable, Hashable, Sendable {
 
 /// Holds a `CGImage`'s encoded form (for example its PNG) once it has been made.
 public final class CGImageEncodingCache: @unchecked Sendable {
+    nonisolated(unsafe) private static var lastNumber: UInt64 = 0
+    private static let numberLock = NSLock()
+
     private let lock = NSLock()
+    /// No other image of the process has it.
+    public let number: UInt64
     private var png: Data?
 
-    nonisolated public init() {}
+    nonisolated public init() {
+        Self.numberLock.lock()
+        defer { Self.numberLock.unlock() }
+        Self.lastNumber += 1
+        number = Self.lastNumber
+    }
 
     /// The PNG made earlier, if any.
     nonisolated public var cachedPNG: Data? {
@@ -246,6 +256,9 @@ public final class CGImage: Equatable, Hashable, Sendable {
         alphaInfo: CGImageAlphaInfo,
         byteOrderInfo: CGImageByteOrderInfo
     ) -> Data {
+        if bitsPerPixel == 32, bytesPerRow == width * 4, byteOrderInfo != .order32Little, alphaInfo == .last || alphaInfo == .premultipliedLast {
+            return raw.startIndex == 0 && raw.count == width * height * 4 ? raw : Data(raw.prefix(width * height * 4))
+        }
         var out = [UInt8](repeating: 255, count: width * height * 4)
         let bppBytes = max(1, bitsPerPixel / 8)
         let isLittle32 = byteOrderInfo == .order32Little

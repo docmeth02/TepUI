@@ -627,6 +627,7 @@ private final class GTKCallbackContext {
 @MainActor
 public final class GTK4AdwaitaBackend: TepBackend {
     public let backendName = "GTK4+libadwaita"
+    public let largeImageData = LargeImageDataTiming.asPixels
     public var clipsToCircles: Bool { false }
     public var showsTransitionFrames: Bool { true }
 
@@ -6935,13 +6936,31 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         let caps = [resizing.top, resizing.leading, resizing.bottom, resizing.trailing]
         let part = [resizing.x, resizing.y, resizing.width, resizing.height]
-        return (props.imageData ?? Data()).withUnsafeBytes { data in
+        return (props.encodedImageData ?? Data()).withUnsafeBytes { data in
             tepui_picture_set_resized(
                 picture, path, data.bindMemory(to: UInt8.self).baseAddress, gsize(data.count), props.imagePointWidth ?? 0,
                 caps, part, resizing.scale, resizing.isTiled ? 1 : 0, props.imageInterpolation == "none" ? 0 : 1,
                 props.isTemplateImage == true ? 1 : 0
             ) != 0
         }
+    }
+
+    /// Shows the pixels or the file that the app has given, no larger than this. False if it has given neither.
+    private func showData(of props: WidgetProperties, in picture: UnsafeMutablePointer<GtkWidget>, width: Int32, height: Int32) -> Bool {
+        // Whoever made the image can have given fewer pixels than it says.
+        if let image = props.imagePixels, !image.isPremultipliedAlpha,
+           case let pixels = image.rgbaData, pixels.count >= image.width * image.height * 4 {
+            return pixels.withUnsafeBytes { pixels in
+                tepui_picture_set_from_pixels_scaled(
+                    picture, pixels.bindMemory(to: UInt8.self).baseAddress, Int32(image.width), Int32(image.height), width, height
+                ) != 0
+            }
+        }
+        guard let data = props.encodedImageData, !data.isEmpty else { return false }
+        data.withUnsafeBytes { bytes in
+            _ = tepui_picture_set_from_bytes_scaled(picture, bytes.bindMemory(to: UInt8.self).baseAddress, gsize(bytes.count), width, height)
+        }
+        return true
     }
 
     private func refreshScaledPicturesRecursively(under handle: WidgetHandle, depth: Int = 0) {
@@ -6951,12 +6970,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
             if typeName == "GtkPicture", !drawsResized(desc.properties) {
                 let (tw, th) = resolvePictureTargetSize(for: handle, props: desc.properties)
                 if tw > 0 || th > 0 {
-                    if let rawData = desc.properties.imageData, !rawData.isEmpty {
-                        rawData.withUnsafeBytes { rawBuf in
-                            if let base = rawBuf.bindMemory(to: UInt8.self).baseAddress {
-                                _ = tepui_picture_set_from_bytes_scaled(ptr, base, gsize(rawBuf.count), tw, th)
-                            }
-                        }
+                    if showData(of: desc.properties, in: ptr, width: tw, height: th) {
+                        // An image of the app.
                     } else if case .filePath(let path) = desc.properties.imageSource {
                         _ = tepui_picture_set_from_file_scaled(ptr, path, tw, th)
                     } else if case .named(let name) = desc.properties.imageSource {
@@ -7604,7 +7619,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         case .image:
             let props = descriptor.properties
             let usePicture: Bool
-            if props.imageData != nil || props.imageContentMode != nil {
+            if props.imageData != nil || props.imagePixels != nil || props.imageContentMode != nil {
                 usePicture = true
             } else if case .filePath = props.imageSource {
                 usePicture = true
@@ -8173,12 +8188,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     func own(_ length: Double?) -> Int32 { length.flatMap { $0 > 0 ? Int32($0.rounded()) : nil } ?? 0 }
                     let hasFrame = frameW > 0 || frameH > 0
                     let targetW = hasFrame ? frameW : own(props.imagePointWidth), targetH = hasFrame ? frameH : own(props.imagePointHeight)
-                    if let rawData = props.imageData, !rawData.isEmpty {
-                        rawData.withUnsafeBytes { rawBuf in
-                            if let base = rawBuf.bindMemory(to: UInt8.self).baseAddress {
-                                _ = tepui_picture_set_from_bytes_scaled(ptr, base, gsize(rawBuf.count), targetW, targetH)
-                            }
-                        }
+                    if showData(of: props, in: ptr, width: targetW, height: targetH) {
+                        // An image of the app.
                     } else if case .filePath(let path) = props.imageSource {
                         _ = tepui_picture_set_from_file_scaled(ptr, path, targetW, targetH)
                     } else if case .named(let name) = props.imageSource {
@@ -8186,7 +8197,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     }
                 }
                 tepui_picture_keep_size(ptr)
-            } else if let rawData = props.imageData, !rawData.isEmpty {
+            } else if let rawData = props.encodedImageData, !rawData.isEmpty {
                 rawData.withUnsafeBytes { rawBuf in
                     if let base = rawBuf.bindMemory(to: UInt8.self).baseAddress {
                         _ = tepui_image_set_from_bytes(ptr, base, gsize(rawBuf.count))

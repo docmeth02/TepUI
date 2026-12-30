@@ -7812,6 +7812,30 @@ struct GTK4LiveBackendTests {
         if let failure { throw failure }
     }
 
+    @Test("An image of the app shows its pixels without being encoded, at its size and at another", arguments: [CGImageAlphaInfo.last, .premultipliedLast])
+    func showsPixels(alpha: CGImageAlphaInfo) throws {
+        guard GTK4AdwaitaBackend().isLiveDisplayActive else { return }
+        // The left half is red, the right one is half transparent green.
+        let rgba = (0..<200).flatMap { $0 % 20 < 10 ? [255, 0, 0, 255] : [0, alpha == .last ? 255 : 128, 0, 128] as [UInt8] }
+        let provider = try #require(CGDataProvider(data: Data(rgba) as CFData))
+        let image = try #require(CGImage(
+            width: 20, height: 10, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 80, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(rawValue: alpha.rawValue), provider: provider
+        ))
+        func isRight(_ content: some View, width: Int, height: Int) throws {
+            let drawn = try #require(ImageRenderer(content: content).cgImage)
+            #expect(drawn.width == width && drawn.height == height)
+            func pixel(_ x: Int, _ y: Int) -> [UInt8] { Array(drawn.rgbaData[((y * width + x) * 4)..<((y * width + x) * 4 + 4)]) }
+            #expect(pixel(width / 4, height / 2) == [255, 0, 0, 255])
+            let green = pixel(width * 3 / 4, height / 2)
+            #expect(green[0] == 0 && green[1] >= 253 && abs(Int(green[3]) - 128) <= 2, "\(green)")
+        }
+        try isRight(Image(decorative: image, scale: 1), width: 20, height: 10)
+        try isRight(Image(decorative: image, scale: 1).resizable().frame(width: 60, height: 30), width: 60, height: 30)
+        // GTK gets those with multiplied colors as a file.
+        #expect((image.encodingCache.cachedPNG == nil) == (alpha == .last))
+    }
+
     @Test("ImageRenderer draws the view, at its size and scale")
     func drawsOffScreen() async throws {
         let backend = GTK4AdwaitaBackend()

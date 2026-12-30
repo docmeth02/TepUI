@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Runtime.InteropServices.WindowsRuntime;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -320,6 +322,30 @@ public sealed partial class TepWinUIRenderer
         {
             img.Source = ImageSourceFor(uri);
             img.Tag = location;
+        }
+    }
+
+    /// <summary>An animation shows many images of one size after the other, which all go into the same bitmap.</summary>
+    private void ShowPixels(Microsoft.UI.Xaml.Controls.Image img, ulong handle, TepImagePixels pixels)
+    {
+        if (img.Tag is TepImagePixels shown && shown == pixels) return;
+        if ((long)pixels.Width * pixels.Height * 4 > Array.MaxLength) return;
+        var count = pixels.Width * pixels.Height * 4;
+        var buffer = ArrayPool<byte>.Shared.Rent(count);
+        try
+        {
+            if (!_events.CopyPixels(handle, pixels.Number, buffer, count)) return;
+            var bitmap = img.Tag is TepImagePixels old && (old.Width, old.Height) == (pixels.Width, pixels.Height)
+                ? img.Source as WriteableBitmap : null;
+            bitmap ??= new WriteableBitmap(pixels.Width, pixels.Height);
+            buffer.CopyTo(0, bitmap.PixelBuffer, 0, count);
+            bitmap.Invalidate();
+            if (!ReferenceEquals(img.Source, bitmap)) img.Source = bitmap;
+            img.Tag = pixels;
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
         }
     }
 

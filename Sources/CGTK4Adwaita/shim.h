@@ -5506,11 +5506,8 @@ static inline int tepui_display_scale(void) {
     return scale;
 }
 
-/// Shows pixels made for a display of this scale, at the size they have on one of scale 1.
-static inline gboolean tepui_picture_set_pixbuf(GtkWidget *pic, GdkPixbuf *pixbuf, int scale) {
-    G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-    GdkTexture *tex = gdk_texture_new_for_pixbuf(pixbuf);
-    G_GNUC_END_IGNORE_DEPRECATIONS
+/// Shows pixels made for a display of this scale, at the size they have on one of scale 1. Takes the texture.
+static inline gboolean tepui_picture_take_texture(GtkWidget *pic, GdkTexture *tex, int scale) {
     if (!tex) return FALSE;
     GdkPaintable *shown = NULL;
     if (scale > 1) {
@@ -5525,6 +5522,34 @@ static inline gboolean tepui_picture_set_pixbuf(GtkWidget *pic, GdkPixbuf *pixbu
     if (shown) g_object_unref(shown);
     g_object_unref(tex);
     return TRUE;
+}
+
+static inline gboolean tepui_picture_set_pixbuf(GtkWidget *pic, GdkPixbuf *pixbuf, int scale) {
+    G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+    GdkTexture *tex = gdk_texture_new_for_pixbuf(pixbuf);
+    G_GNUC_END_IGNORE_DEPRECATIONS
+    return tepui_picture_take_texture(pic, tex, scale);
+}
+
+/// In the format that GTK draws, so that it doesn't have to convert each image of an animation.
+static inline GdkTexture *tepui_texture_from_rgba(const guint8 *rgba, int width, int height, int stride) {
+    gsize count = (gsize)width * height * 4;
+    guint8 *out = g_malloc(count);
+    for (int y = 0; y < height; y++) {
+        const guint8 *from = rgba + (gsize)y * stride;
+        guint32 *to = (guint32 *)(out + (gsize)y * width * 4);
+        for (int x = 0; x < width; x++) {
+            guint32 r = from[x * 4], g = from[x * 4 + 1], b = from[x * 4 + 2], a = from[x * 4 + 3];
+            r = (r * a + 127) / 255;
+            g = (g * a + 127) / 255;
+            b = (b * a + 127) / 255;
+            to[x] = a << 24 | r << 16 | g << 8 | b; // GDK_MEMORY_DEFAULT
+        }
+    }
+    GBytes *bytes = g_bytes_new_take(out, count);
+    GdkTexture *tex = gdk_memory_texture_new(width, height, GDK_MEMORY_DEFAULT, bytes, (gsize)width * 4);
+    g_bytes_unref(bytes);
+    return tex;
 }
 
 static inline gboolean tepui_picture_set_from_bytes_scaled(
@@ -5561,6 +5586,34 @@ static inline gboolean tepui_picture_set_from_bytes_scaled(
     gboolean is_set = tepui_picture_set_pixbuf(pic, pixbuf, scale);
     g_object_unref(pixbuf);
     return is_set;
+}
+
+/// The same with pixels: lines of red, green, blue and alpha, which the colors are not multiplied by.
+static inline gboolean tepui_picture_set_from_pixels_scaled(
+    GtkWidget *pic, const unsigned char *rgba, int width, int height, int max_width, int max_height
+) {
+    if (!pic || !GTK_IS_PICTURE(pic) || !rgba || width <= 0 || height <= 0) return FALSE;
+    int scale = 1, shown_width = width, shown_height = height;
+    if (max_width > 0 || max_height > 0) {
+        scale = tepui_display_scale();
+        double across = max_width > 0 ? (double)max_width * scale / width : G_MAXDOUBLE;
+        double down = max_height > 0 ? (double)max_height * scale / height : G_MAXDOUBLE;
+        double factor = MIN(across, down);
+        shown_width = MAX(1, (int)(width * factor + 0.5));
+        shown_height = MAX(1, (int)(height * factor + 0.5));
+    }
+    if (shown_width == width && shown_height == height) {
+        return tepui_picture_take_texture(pic, tepui_texture_from_rgba(rgba, width, height, width * 4), scale);
+    }
+    GdkPixbuf *whole = gdk_pixbuf_new_from_data(rgba, GDK_COLORSPACE_RGB, TRUE, 8, width, height, width * 4, NULL, NULL);
+    GdkPixbuf *scaled = whole ? gdk_pixbuf_scale_simple(whole, shown_width, shown_height, GDK_INTERP_BILINEAR) : NULL;
+    if (whole) g_object_unref(whole);
+    if (!scaled) return FALSE;
+    GdkTexture *tex = tepui_texture_from_rgba(
+        gdk_pixbuf_read_pixels(scaled), shown_width, shown_height, gdk_pixbuf_get_rowstride(scaled)
+    );
+    g_object_unref(scaled);
+    return tepui_picture_take_texture(pic, tex, scale);
 }
 
 static inline gboolean tepui_picture_set_from_file(GtkWidget *pic, const char *path) {
