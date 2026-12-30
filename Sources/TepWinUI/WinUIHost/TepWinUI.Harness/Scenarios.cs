@@ -440,6 +440,7 @@ public static class Scenarios
         ["spacerpriority"] = new Scenario("spacerpriority", tepui_demo_create_winui_spacerpriority_session, CheckSpacerPriorityAsync),
         ["clipboard"] = new Scenario("clipboard", tepui_demo_create_winui_clipboard_session, CheckClipboardAsync),
         ["files"] = new Scenario("files", tepui_demo_create_winui_files_session, CheckFilesAsync),
+        ["filefolders"] = new Scenario("filefolders", tepui_demo_create_winui_files_session, CheckFileFoldersAsync),
     };
 
     public static Scenario Get(string name) =>
@@ -8118,6 +8119,9 @@ public static class Scenarios
         ctx.Expect(Math.Abs(circle.ActualWidth - circle.ActualHeight) < 1.5 && Math.Abs(circle.CornerRadius.TopLeft - circle.ActualHeight / 2) < 1,
             $"styles.button-shapes: a circle should be as wide as high ({circle.ActualWidth} x {circle.ActualHeight}, corners {circle.CornerRadius.TopLeft})");
 
+        double Symbol(string id) => ctx.All().OfType<FontIcon>().FirstOrDefault(i => Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(i) == id)?.FontSize ?? 0;
+        ctx.Expect(Symbol("usual symbol") > 0 && Math.Abs(Symbol("large symbol") / Symbol("usual symbol") - 1.28) < 0.01, $"styles.symbol-scale: a large symbol should be 1.28 times as large ({Symbol("usual symbol")}, {Symbol("large symbol")})");
+
         await ctx.InvokeButtonAsync("Show the sheet");
         await Task.Delay(500);
         if (ctx.OpenDialog() is { } sheet)
@@ -9055,6 +9059,24 @@ public static class Scenarios
             var content = Clipboard.GetContent();
             return content.Contains(StandardDataFormats.Text) ? await content.GetTextAsync() : null;
         }
+    }
+
+    private static Task CheckFileFoldersAsync(HarnessContext ctx)
+    {
+        // files.directory: none of these dialogs is shown.
+        var folder = Directory.CreateTempSubdirectory("tepui-start-").FullName;
+        try
+        {
+            var start = TepFileDialogs.StartOf(new TepWinUIFileRequest(1, "open", Directory: folder.Replace('\\', '/')));
+            ctx.Expect(string.Equals(start, folder, StringComparison.OrdinalIgnoreCase), $"files.directory: it should start in {folder}, not {start ?? "none"}");
+            start = TepFileDialogs.StartOf(new TepWinUIFileRequest(2, "open", Directory: Path.Combine(folder, "missing")));
+            ctx.Expect(start is null || !start.StartsWith(folder, StringComparison.OrdinalIgnoreCase), $"files.directory: a folder that isn't there should be left out ({start})");
+        }
+        finally
+        {
+            Directory.Delete(folder);
+        }
+        return Task.CompletedTask;
     }
 
     private static async Task CheckFilesAsync(HarnessContext ctx)

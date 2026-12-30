@@ -12,7 +12,9 @@ public sealed record TepWinUIFileRequest(
     [property: JsonPropertyName("picksPhotos")] bool PicksPhotos = false,
     [property: JsonPropertyName("name")] string? Name = null,
     [property: JsonPropertyName("confirmationLabel")] string? ConfirmationLabel = null,
-    [property: JsonPropertyName("message")] string? Message = null
+    [property: JsonPropertyName("message")] string? Message = null,
+    [property: JsonPropertyName("directory")] string? Directory = null,
+    [property: JsonPropertyName("customizationID")] string? CustomizationId = null
 )
 {
     /// <summary>
@@ -36,6 +38,14 @@ public sealed record TepWinUIFileRequest(
     private static bool Matches(string mimeType, string wanted) => wanted.EndsWith("/*", StringComparison.Ordinal)
         ? mimeType.StartsWith(wanted[..^1], StringComparison.OrdinalIgnoreCase)
         : mimeType.Equals(wanted, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Under which Windows remembers, for each app, where a dialog was left: always the same for one name.
+    /// Null for all dialogs that have no name, which share a place.
+    /// </summary>
+    public Guid? DialogId => string.IsNullOrEmpty(CustomizationId)
+        ? null
+        : new Guid(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("tepui.fileDialog." + CustomizationId)).AsSpan(0, 16));
 
     /// <summary>The suggested name, without the characters that Windows refuses in one.</summary>
     public string? SafeName => string.IsNullOrWhiteSpace(Name)

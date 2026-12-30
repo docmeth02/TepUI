@@ -240,6 +240,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let gridCellAnchorY: Double?
     public let gridCellUnsizedHorizontally: Bool?
     public let gridCellUnsizedVertically: Bool?
+    public let imageScale: Double?
     public let navigationSubtitle: String?
     public let hidesBackButton: Bool?
     public let barBackgroundHex: String?
@@ -650,6 +651,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.gridCellAnchorY = p.gridCellAnchor?.y
         self.gridCellUnsizedHorizontally = p.gridCellUnsizedAxes?.contains(.horizontal) == true ? true : nil
         self.gridCellUnsizedVertically = p.gridCellUnsizedAxes?.contains(.vertical) == true ? true : nil
+        self.imageScale = p.imageScale
         self.navigationSubtitle = p.navigationSubtitle
         self.hidesBackButton = p.hidesBackButton
         self.barBackgroundHex = p.barBackground.map { WinUI3StyleRenderer.fluentColorSpec($0) }

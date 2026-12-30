@@ -29,6 +29,16 @@ public class FileRequestsTests
         Assert.Equal(expected, new TepWinUIFileRequest(1, "save", Name: name).SafeName);
 
     [Fact]
+    public void DialogsWithTheSameNameShareAPlace()
+    {
+        static Guid? Of(string? name) => new TepWinUIFileRequest(1, "open", CustomizationId: name).DialogId;
+        Assert.Equal(Of("reports"), Of("reports"));
+        Assert.NotEqual(Of("reports"), Of("pictures"));
+        Assert.Null(Of(null));
+        Assert.Null(Of(""));
+    }
+
+    [Fact]
     public void ARequestAndItsAnswerCrossTheBridge()
     {
         const string command = """{"action":"chooseFiles","id":"","sessionID":7,"files":{"id":3,"kind":"open","mimeTypes":["text/plain"],"suffixes":["txt"],"allowsMultiple":true,"picksPhotos":false,"message":"Pick one"}}""";

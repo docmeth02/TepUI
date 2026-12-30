@@ -41,20 +41,19 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Outside of the dialog that it is for. Android shows symbols; GNOME's dialogs have no icon.
+    /// Outside of the dialog that it is for. Android and Windows show symbols; GNOME's dialogs have no icon.
     public func dialogIcon(_ icon: Image?) -> some View {
         #if os(Windows)
-        _hasNoEffectYet()
+        if let icon {
+            if case .systemSymbol = icon.source {} else { _hasNoEffectYet("dialogIcon with a picture") }
+        }
         #endif
         return transformEnvironment(\.dialogOptions) { $0.icon = icon }
     }
 
     /// Outside of the dialog that it is for. A critical one has a warning sign, where dialogs have icons.
     public func dialogSeverity(_ severity: DialogSeverity) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return transformEnvironment(\.dialogOptions) { $0.severity = severity }
+        transformEnvironment(\.dialogOptions) { $0.severity = severity }
     }
 
     /// A box to tick in the dialog that this is outside of. The app decides what it means.
@@ -365,20 +364,17 @@ public struct FileDialogBrowserOptions: OptionSet, Sendable {
 }
 
 extension View {
-    /// The folder that a dialog opens in. On Linux.
+    /// The folder that a dialog opens in, unless `fileDialogCustomizationID` remembers another. On Linux and Windows.
     public func fileDialogDefaultDirectory(_ defaultDirectory: URL?) -> some View {
-        #if !os(Linux)
+        #if !os(Linux) && !os(Windows)
         _hasNoEffectYet()
         #endif
         return transformEnvironment(\.fileDialogLabels) { $0.directory = defaultDirectory }
     }
 
-    /// Dialogs with the same name open where the last one of them was left. On Linux; Android does that by itself.
+    /// Dialogs with the same name open where the last one of them was left. On Linux and Windows; Android does that by itself.
     public func fileDialogCustomizationID(_ id: String) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return transformEnvironment(\.fileDialogLabels) { $0.customizationID = id }
+        transformEnvironment(\.fileDialogLabels) { $0.customizationID = id }
     }
 
     /// Dialogs show extensions, and look into folders whatever their name; hidden files are up to the person.

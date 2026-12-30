@@ -36,6 +36,7 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `List` | Windows | .listRowSeparatorTint and .scrollContentBackground have no effect: rows have no line between them |
 | `.toolbar` | Windows | .toolbarBackground colors only the title row of a NavigationStack, not its toolbar or a split view |
 | `.sheet` | Windows | .presentationBackground and .presentationCornerRadius have no effect on popovers |
+| `.alert` | Windows | .dialogIcon only shows symbols |
 | `.blur / .blendMode / .mask` | Linux | .blendMode mixes with the views below in the same ZStack only, and .plusLighter is like .screen |
 | `.blur / .blendMode / .mask` | Windows | .destinationOut and the other blend modes that erase what is below only work within a Canvas |
 | `.accessibilityLabel / Hint / Value / Hidden` | Linux | .accessibilitySortPriority has no effect: Orca reads widgets in their order |
@@ -48,10 +49,10 @@ So that code compiles. An app that uses one says so once in the console of a deb
 
 - **Everywhere**: `.accessibilityActivationPoint`*, `.accessibilityChartDescriptor`, `.accessibilityDirectTouch`*, `.accessibilityDragPoint`*, `.accessibilityDropPoint`*, `.accessibilityInputLabels(_:)`, `.accessibilityRespondsToUserInteraction`*, `.accessibilityRotor`, `.accessibilityRotor(_:entries:entryID:entryLabel:)`, `.accessibilityRotor(_:entries:entryLabel:)`, `.allowsWindowActivationEvents`*, `.backgroundTask`, `.blendMode`*, `.bounds`*, `.colorEffect(_:isEnabled:)`*, `.contentMargins(for:edges:alignment:)`*, `.datePickerStyle`*, `.defersSystemGestures`, `.directTouchSystemGesturesDisabled`*, `.distortionEffect`*, `.documentBrowserContextMenu`, `.dragPreviewsFormation`, `.dropDestination(for:action:)`, `.dropPreviewsFormation`, `.exportsItemProviders`, `.fileDialogBrowserOptions`*, `.fileDialogURLEnabled`, `.focusSection`, `.horizontalRadioGroupLayout`, `.importsItemProviders`, `.keyboardShortcut`*, `.layerEffect`*, `.listSectionSeparator`*, `.matchedTransitionSource`, `.menuActionDismissBehavior`, `.multilineTextAlignment(strategy:)`*, `.navigationSplitViewStyle`*, `.navigationTransition`*, `.onContinueUserActivity`, `.paletteSelectionEffect`*, `.presentationContentInteraction`*, `.presentationPlacement`*, `.presentedWindowStyle`, `.presentedWindowToolbarStyle`, `.scrollClipDisabled`, `.sectionActions(content:)`, `.sourceRect`*, `.symbolColorRenderingMode`, `.symbolRenderingMode`, `.symbolVariableValueMode`, `.textVariant`*, `.toolbarBackground(_:for:)`*, `.toolbarColorScheme`, `.toolbarForegroundStyle`, `.toolbarVisibility`*, `.typeSelectEquivalent(_:)`*, `.windowIdealPlacement`, `.windowIdealSize`*, `.windowLevel`*, `.windowResizability(_:)`, `.windowResizeAnchor`, `.windowStyle`, `.windowToolbarFullScreenVisibility`*, `.windowToolbarLabelStyle`, `DocumentGroupLaunchScene`, `HelpLink`
 - **Linux and Windows**: `.badgeProminence`, `.presentationBackgroundInteraction`
-- **Windows and Android**: `.dismissalConfirmationDialog(_:shouldPresent:actions:message:)`, `.fileDialogDefaultDirectory`, `.presentationSizing`
+- **Windows and Android**: `.dismissalConfirmationDialog(_:shouldPresent:actions:message:)`, `.presentationSizing`
 - **Linux**: `.accessibilityFocused`*, `.indexViewStyle`, `.scrollGestureAxisLock`*
-- **Windows**: `.dialogIcon(_:)`, `.dialogSeverity(_:)`, `.fileDialogConfirmationLabel(_:)`, `.fileDialogCustomizationID`, `.fileDialogMessage(_:)`, `.fontWidth`*, `.highPriorityGesture`*, `.imageScale`, `.interactiveDismissDisabled`, `.listRowSeparatorTint`, `.renderingMode`, `.resizable`*, `.rotation3DEffect(_:axis:anchor:anchorZ:perspective:)`, `.scrollContentBackground`, `.windowFullScreenBehavior`
-- **Android**: `.focusEffectDisabled`, `.toolbarMinimizationBehavior`*
+- **Windows**: `.dialogIcon`*, `.fontWidth`*, `.highPriorityGesture`*, `.interactiveDismissDisabled`, `.listRowSeparatorTint`, `.renderingMode`, `.resizable`*, `.rotation3DEffect(_:axis:anchor:anchorZ:perspective:)`, `.scrollContentBackground`, `.windowFullScreenBehavior`
+- **Android**: `.fileDialogDefaultDirectory`, `.focusEffectDisabled`, `.toolbarMinimizationBehavior`*
 
 ## Do existing apps compile?
 
@@ -226,7 +227,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `.sheet` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `.fullScreenCover` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.popover` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.alert` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.alert` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `.confirmationDialog` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.contextMenu` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Menu` | ✅ works | ✅ works | ✅ works | ✅ works |
