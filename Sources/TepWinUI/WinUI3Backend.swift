@@ -9,7 +9,7 @@ import TepCore
 @MainActor
 public final class WinUI3Backend: TepBackend {
     public let backendName = "WinUI3"
-    public let largeImageData = LargeImageDataTiming.later
+    public let largeImageData = LargeImageDataTiming.asPixels
     public let reportsLaidOutSizes = true
     public let reportsPositions = true
     public let buildsRowsLazily = true
@@ -312,7 +312,24 @@ public final class WinUI3Backend: TepBackend {
         return batch
     }
 
+    /// The host reads an image from its file to give it caps, tiles or sharp pixels, or the foreground color.
+    private func withFile(_ descriptor: WidgetDescriptor) -> WidgetDescriptor {
+        let properties = descriptor.properties
+        let isDrawn = properties.isOn == true && (properties.imageResizing != nil || properties.imageInterpolation == "none")
+        guard properties.imagePixels != nil, isDrawn || properties.isTemplateImage == true else { return descriptor }
+        var descriptor = descriptor
+        descriptor.properties.imageData = properties.encodedImageData
+        descriptor.properties.imagePixels = nil
+        return descriptor
+    }
+
     private func encoded(_ mutation: WinUIMutation) -> WinUIMutationOp {
+        var mutation = mutation
+        switch mutation {
+        case .create(let handle, let descriptor): mutation = .create(handle: handle, descriptor: withFile(descriptor))
+        case .update(let handle, let descriptor): mutation = .update(handle: handle, descriptor: withFile(descriptor))
+        default: break
+        }
         switch mutation {
         case .create(let handle, let descriptor):
             sentImageData[handle] = descriptor.properties.imageData
@@ -485,6 +502,33 @@ public final class WinUI3Backend: TepBackend {
     public var showsProgressTitles: Bool { false }
     public var boxesFramedControls: Bool { true }
     public var showsTransitionFrames: Bool { true }
+
+    /// Writes the pixels of the image that a widget shows as the host draws them: blue, green, red and alpha, which the
+    /// colors are multiplied by. False if it doesn't show this image any more.
+    func copyPixels(of handle: WidgetHandle, number: UInt64, to target: UnsafeMutableBufferPointer<UInt8>) -> Bool {
+        #if (os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)) && canImport(CoreGraphics)
+        return false
+        #else
+        guard let image = liveWidgets[handle]?.properties.imagePixels, image.encodingCache.number == number,
+              image.rgbaData.count == target.count else { return false }
+        let isMultiplied = image.isPremultipliedAlpha
+        image.rgbaData.withUnsafeBytes { source in
+            var at = 0
+            while at + 3 < target.count {
+                let alpha = UInt32(source[at + 3])
+                func color(_ value: UInt8) -> UInt8 {
+                    isMultiplied || alpha == 255 ? value : UInt8((UInt32(value) * alpha + 127) / 255)
+                }
+                target[at] = color(source[at + 2])
+                target[at + 1] = color(source[at + 1])
+                target[at + 2] = color(source[at])
+                target[at + 3] = UInt8(alpha)
+                at += 4
+            }
+        }
+        return true
+        #endif
+    }
 
     public func descriptor(for handle: WidgetHandle) -> WidgetDescriptor? {
         liveWidgets[handle]

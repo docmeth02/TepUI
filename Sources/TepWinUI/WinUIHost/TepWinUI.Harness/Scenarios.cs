@@ -1484,8 +1484,14 @@ public static class Scenarios
         ctx.Expect(vector is { R: > 250, G: < 5, B: < 5 }, $"styles.template-image: an SVG file too ({vector})");
         await ctx.CaptureAsync("first");
 
+        // drawing.image-frames: the next image of an animation goes into the bitmap of the last one, without being decoded.
+        var frame = Identified(ctx, "frame") as Microsoft.UI.Xaml.Controls.Image;
+        var bitmapOfFrame = frame?.Source;
+        ctx.Expect(bitmapOfFrame is not null && (await PixelsAsync("frame"))(10, 10) == (255, 0, 0, 255), "drawing.image-frames: the first image should be red");
         await ctx.InvokeButtonAsync("Change");
         await Task.Delay(500);
+        var next = (await PixelsAsync("frame"))(10, 10);
+        ctx.Expect(next == (0, 0, 255, 255) && ReferenceEquals(frame?.Source, bitmapOfFrame), $"drawing.image-frames: the next one should be blue, in the same bitmap ({next}, {frame?.Source?.GetType().Name})");
         await ExpectTintAsync("colored", green);
         var original = (await PixelsAsync("plain"))(5, 10);
         ctx.Expect(original == (0, 0, 255, 255), $"styles.template-image: and in its own colors with .original, not {original}");

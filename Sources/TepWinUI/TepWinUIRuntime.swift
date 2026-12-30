@@ -622,6 +622,10 @@ public final class TepWinUISessionRegistry {
         return drainBatchJSON(sessionID: sessionID)
     }
 
+    func copyPixels(sessionID: UInt64, handle: UInt64, number: UInt64, to target: UnsafeMutableBufferPointer<UInt8>) -> Bool {
+        sessions[sessionID]?.backend.copyPixels(of: WidgetHandle(rawValue: handle), number: number, to: target) ?? false
+    }
+
     func draggedText(sessionID: UInt64) -> String? { sessions[sessionID]?.backend.draggedText }
 
     public func dispatchEventJSON(sessionID: UInt64, eventJSON: String) -> String? {
@@ -1017,6 +1021,17 @@ public func tepui_winui_kept_frame(_ sessionID: UInt64, _ values: UnsafeMutableP
 public func tepui_winui_keep_frame(_ sessionID: UInt64, _ x: Double, _ y: Double, _ width: Double, _ height: Double, _ isMaximized: Int32) {
     let frame = TepWinUISessionRegistry.WindowFrame(x: x, y: y, width: width, height: height, isMaximized: isMaximized != 0)
     _ = TepUIThread.withUIThread { TepWinUISessionRegistry.shared.keep(frame, sessionID: sessionID) }
+}
+
+/// Fills `target` with the pixels of an image that a widget shows: blue, green, red and alpha, which the colors are
+/// multiplied by. 0 if the widget doesn't show it any more, or it has another size.
+@_cdecl("tepui_winui_copy_pixels")
+public func tepui_winui_copy_pixels(_ sessionID: UInt64, _ handle: UInt64, _ number: UInt64, _ target: UnsafeMutablePointer<UInt8>, _ count: Int32) -> Int32 {
+    nonisolated(unsafe) let target = UnsafeMutableBufferPointer(start: target, count: Int(max(count, 0)))
+    let isCopied: Bool? = TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.copyPixels(sessionID: sessionID, handle: handle, number: number, to: target)
+    }
+    return isCopied == true ? 1 : 0
 }
 
 /// After a `dragBegan` event: the text to drag, or null not to.

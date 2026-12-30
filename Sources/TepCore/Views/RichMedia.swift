@@ -233,13 +233,16 @@ public struct Image: Sendable {
     /// image does that off the main thread where the host allows (`_reconcile`).
     nonisolated public var rawData: Data? {
         if let storedData { return storedData }
-        return largeCGImage.flatMap { _tepEncodeCGImageToPNG($0) }
+        return cgImage.flatMap { _tepEncodeCGImageToPNG($0) }
     }
     nonisolated private let storedData: Data?
-    /// The `CGImage` shown, when it is too large to encode while a body builds the view.
-    nonisolated private var largeCGImage: CGImage? = nil
-    /// The most pixels encoded in place: a few milliseconds' work.
+    /// The `CGImage` shown. It is encoded for hosts that don't take its pixels.
+    nonisolated private var cgImage: CGImage? = nil
+    /// The most pixels encoded on the main thread: a few milliseconds' work.
     nonisolated static let inPlaceEncodingPixelLimit = 256 * 256
+    nonisolated private var smallCGImage: CGImage? {
+        cgImage.flatMap { $0.width * $0.height > Self.inPlaceEncodingPixelLimit ? nil : $0 }
+    }
     nonisolated public private(set) var isResizable: Bool
     nonisolated public internal(set) var contentMode: ContentMode?
     /// Which parts of it stretch or repeat, if not all of it stretches.
@@ -413,14 +416,10 @@ public struct Image: Sendable {
     }
 
     nonisolated private init(encoding cgImage: CGImage, scale: CGFloat, label: Text?) {
-        guard cgImage.width * cgImage.height > Self.inPlaceEncodingPixelLimit else {
-            self.init(data: _tepEncodeCGImageToPNG(cgImage) ?? Data(), scale: scale, label: label)
-            return
-        }
         self.init(
             source: .data(byteCount: cgImage.rgbaData.count, checksum: Self.dataChecksum(cgImage.rgbaData)),
             storedData: nil,
-            largeCGImage: cgImage,
+            cgImage: cgImage,
             isResizable: false,
             contentMode: nil,
             accessibilityLabelText: label?.content,
@@ -441,7 +440,7 @@ public struct Image: Sendable {
     nonisolated private init(
         source: ImageSource,
         storedData: Data?,
-        largeCGImage: CGImage?,
+        cgImage: CGImage?,
         isResizable: Bool,
         contentMode: ContentMode?,
         accessibilityLabelText: String?,
@@ -452,7 +451,7 @@ public struct Image: Sendable {
     ) {
         self.source = source
         self.storedData = storedData
-        self.largeCGImage = largeCGImage
+        self.cgImage = cgImage
         self.isResizable = isResizable
         self.contentMode = contentMode
         self.accessibilityLabelText = accessibilityLabelText
@@ -464,7 +463,7 @@ public struct Image: Sendable {
 
     nonisolated init(drawing: Drawing, label: Text?) {
         self.init(
-            source: .named(""), storedData: nil, largeCGImage: nil, isResizable: false, contentMode: nil,
+            source: .named(""), storedData: nil, cgImage: nil, isResizable: false, contentMode: nil,
             accessibilityLabelText: label?.content, isDecorative: label == nil
         )
         self.drawing = drawing
@@ -602,16 +601,19 @@ extension Image: _BuiltinView, _LabelDescriptorProvider {
         if case .systemSymbol = source {} else if templateMode.map({ $0 == .template }) ?? (asset?.isTemplate == true) {
             props.isTemplateImage = true
         }
-        if let largeCGImage {
+        let timing = reconciler.backend.largeImageData
+        let storedData = storedData ?? ([.asPixels, .never].contains(timing) ? nil : smallCGImage.flatMap { _tepEncodeCGImageToPNG($0) })
+        if let cgImage, storedData == nil {
             // Its size is known now, so nothing moves when the encoded image arrives.
-            switch reconciler.backend.largeImageData {
+            switch timing {
             case .immediately: props.imageData = rawData
-            case .later: props.imageData = Self.encodedData(of: largeCGImage, for: node)
+            case .later: props.imageData = Self.encodedData(of: cgImage, for: node)
             case .never: break
+            case .asPixels: props.imagePixels = cgImage
             }
             if dataScale > 0 {
-                props.imagePointWidth = Double(largeCGImage.width) / dataScale
-                props.imagePointHeight = Double(largeCGImage.height) / dataScale
+                props.imagePointWidth = Double(cgImage.width) / dataScale
+                props.imagePointHeight = Double(cgImage.height) / dataScale
             }
             node.reevaluateSelf = { [weak reconciler, weak node] in
                 guard let reconciler, let node else { return }

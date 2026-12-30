@@ -228,7 +228,7 @@ public func tepui_demo_create_winui_menu_extra_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createAppSession(MenuExtraDemoApp()) } ?? 0
 }
 
-/// Pictures with caps and tiles, sharp ones, and templates. In the first ones green says the column and red the row of the image.
+/// Pictures with caps and tiles, sharp ones, templates, and one that changes like an animation. In the first ones green says the column and red the row of the image.
 private struct PictureModesDemoView: View {
     @State private var isTiled = true
     @State private var isRed = true
@@ -242,7 +242,17 @@ private struct PictureModesDemoView: View {
 
     /// 20 x 20, blue in the left half and clear in the right one.
     private var half: Image {
-        Image(decorativeRGBA: Data((0..<400).flatMap { $0 % 20 < 10 ? [0, 0, 255, 255] as [UInt8] : [0, 0, 0, 0] }), width: 20, height: 20)
+        picture((0..<400).flatMap { $0 % 20 < 10 ? [0, 0, 255, 255] : [0, 0, 0, 0] })
+    }
+
+    /// 20 x 20, from a `CGImage`.
+    private func picture(_ rgba: [UInt8]) -> Image {
+        guard let provider = CGDataProvider(data: Data(rgba) as CFData), let image = CGImage(
+            width: 20, height: 20, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 80, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue), provider: provider,
+            decode: nil, shouldInterpolate: true, intent: .defaultIntent
+        ) else { return Image(systemName: "photo") }
+        return Image(decorative: image, scale: 1)
     }
 
     var body: some View {
@@ -273,6 +283,7 @@ private struct PictureModesDemoView: View {
                 smooth.scaledToFit().frame(width: 60, height: 36).accessibilityIdentifier("fitted")
                 smooth.scaledToFill().frame(width: 60, height: 36).clipped().accessibilityIdentifier("filled")
                 smooth.aspectRatio(2, contentMode: .fit).frame(width: 60, height: 36).accessibilityIdentifier("ratio")
+                picture((0..<400).flatMap { _ in isRed ? [255, 0, 0, 255] : [0, 0, 255, 255] }).accessibilityIdentifier("frame")
             }
             Button("Change") { isTiled.toggle(); isRed.toggle(); isTemplate.toggle() }
         }

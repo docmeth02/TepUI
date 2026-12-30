@@ -202,11 +202,11 @@ struct TepDeflateTests {
             space: space,
             bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue), provider: provider
         ))
-        #expect(image.encodingCache.cachedPNG == nil)
         let first = Image(decorative: image, scale: 1)
-        let cached = try #require(image.encodingCache.cachedPNG)
+        #expect(image.encodingCache.cachedPNG == nil)
+        let cached = try #require(first.rawData)
+        #expect(image.encodingCache.cachedPNG == cached)
         let second = Image(image, scale: 1, label: Text("Chart"))
-        #expect(first.rawData == cached)
         #expect(second.rawData == cached)
         #expect(decodePNG(Array(cached))?.rgba == rgba)
     }
