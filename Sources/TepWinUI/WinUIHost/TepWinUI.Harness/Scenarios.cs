@@ -50,6 +50,8 @@ public static class Scenarios
     [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_growing_fields_session();
     [DllImport("TepApp")]
+    private static extern ulong tepui_demo_create_winui_fonts_session();
+    [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_paths_session();
     [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_settings_session();
@@ -334,6 +336,7 @@ public static class Scenarios
         ["split"] = new Scenario("split", tepui_demo_create_winui_split_session, CheckSplitAsync),
         ["inputs"] = new Scenario("inputs", tepui_demo_create_winui_inputs_session, CheckInputsAsync),
         ["growingfields"] = new Scenario("growingfields", tepui_demo_create_winui_growing_fields_session, CheckGrowingFieldsAsync),
+        ["fonts"] = new Scenario("fonts", tepui_demo_create_winui_fonts_session, CheckFontsAsync),
         ["paths"] = new Scenario("paths", tepui_demo_create_winui_paths_session, CheckPathsAsync),
         ["settings"] = new Scenario("settings", tepui_demo_create_winui_settings_session, CheckSettingsAsync),
         ["navigation"] = new Scenario("navigation", tepui_demo_create_winui_navigation_session, CheckNavigationAsync),
@@ -1264,6 +1267,44 @@ public static class Scenarios
         await PressDayAsync(14);
         await ctx.ExpectSoonAsync("Days 20", "controls.multi-date: a press on a chosen day should take it back");
         await ctx.CaptureAsync("inputs");
+    }
+
+    /// <summary>FontsDemoView: a font file of the app's, one of the PC, and one that there isn't.</summary>
+    private static async Task CheckFontsAsync(HarnessContext ctx)
+    {
+        // theme.custom-font: each of its letters is as wide as the font is high.
+        double Width(string text) => ctx.BoundsOfText(text)?.Width ?? 0;
+        foreach (var text in new[] { "text", "bold", "press" })
+            ctx.Expect(Math.Abs(Width(text) - 30 * text.Length) < 2, $"theme.custom-font: '{text}' should be in the app's own font ({Width(text)})");
+        ctx.Expect(Width("parts") is > 122 and < 135, $"theme.custom-font: a part of a text should be in it, and the rest not ({Width("parts")})");
+        ctx.Expect(ctx.TextBlockWith("Hamburg")?.FontFamily.Source.StartsWith("Georgia") == true && Math.Abs(Width("Hamburg") - MeasuredWidth("Hamburg", "Georgia")) < 1.5,
+            $"theme.custom-font: a font of the PC by its name ({Width("Hamburg")})");
+        ctx.Expect(Math.Abs(Width("Hamburg s") - MeasuredWidth("Hamburg s", "Segoe UI Variable, Segoe UI")) < 1.5, $"theme.custom-font: the usual one for a name that there isn't ({Width("Hamburg s")})");
+
+        // Two letters are a block of 60 by 30. A picture of a canvas is as large as what is drawn in it.
+        var canvas = Identified(ctx, "drawn");
+        ctx.Expect(canvas is not null, "theme.custom-font: no canvas");
+        if (canvas is not null)
+        {
+            var target = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+            await target.RenderAsync(canvas);
+            var pixels = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(await target.GetPixelsAsync());
+            var ink = Enumerable.Range(0, pixels.Length / 4).Count(i => pixels[i * 4 + 3] > 200) / Math.Pow(ctx.Window.Content.XamlRoot.RasterizationScale, 2);
+            ctx.Expect(Math.Abs(ink - 60 * 30) < 150, $"theme.custom-font: in a canvas ({ink})");
+        }
+
+        // WinUI finds files in the app's folder only.
+        var inside = System.IO.Path.Combine(AppContext.BaseDirectory, "My fonts", "50% #1.ttf");
+        ctx.Expect(TepFonts.SourceOf($"{inside.Replace('\\', '/')}#Lora").StartsWith("ms-appx:///My%20fonts/50%25%20%231.ttf#Lora, "), $"theme.custom-font: the path of a file ({TepFonts.SourceOf($"{inside}#Lora")})");
+        ctx.Expect(!TepFonts.SourceOf(@"C:\Elsewhere\Lora.ttf#Lora").Contains("Lora"), "theme.custom-font: a file elsewhere");
+        await ctx.CaptureAsync("fonts");
+
+        static double MeasuredWidth(string text, string font)
+        {
+            var block = new TextBlock { Text = text, FontSize = 30, FontFamily = new Microsoft.UI.Xaml.Media.FontFamily(font) };
+            block.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
+            return block.DesiredSize.Width;
+        }
     }
 
     /// <summary>GrowingFieldsDemoView: fields with several lines, and texts that keep room for some.</summary>

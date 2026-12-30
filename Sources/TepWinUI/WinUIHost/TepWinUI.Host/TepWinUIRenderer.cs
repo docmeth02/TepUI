@@ -1871,7 +1871,7 @@ public sealed partial class TepWinUIRenderer
     {
         SetOptional(titled, size, node.FontSize);
         SetOptional(titled, weight, node.FluentFontWeight is string name ? ParseFontWeight(name) : null);
-        SetOptional(titled, family, node.FluentFontFamily is string its ? new FontFamily(its) : null);
+        SetOptional(titled, family, node.FluentFontFamily is string its ? TepFonts.Family(its) : null);
         SetOptional(titled, style, node.IsItalic ? FontStyle.Italic : null);
         SetOptional(titled, isScaled, node.IsFontSizeFixed ? false : null);
     }
@@ -2033,7 +2033,7 @@ public sealed partial class TepWinUIRenderer
                     if (node.IsTextSelectable) TepTripleClick.Follow(tb);
                     SetOptional(tb, TextBlock.FontSizeProperty, node.FontSize);
                     SetOptional(tb, TextBlock.IsTextScaleFactorEnabledProperty, node.IsFontSizeFixed ? false : null);
-                    SetOptional(tb, TextBlock.FontFamilyProperty, node.FluentFontFamily is string fam ? new FontFamily(fam) : null);
+                    SetOptional(tb, TextBlock.FontFamilyProperty, node.FluentFontFamily is string fam ? TepFonts.Family(fam) : null);
                     // The 1 of Segoe UI Variable is narrower than its other digits.
                     SetOptional(tb, Microsoft.UI.Xaml.Documents.Typography.NumeralAlignmentProperty, node.IsMonospacedDigit ? FontNumeralAlignment.Tabular : null);
                     SetOptional(tb, TextBlock.FontWeightProperty, node.FluentFontWeight is string fw ? ParseFontWeight(fw) : null);

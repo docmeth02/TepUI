@@ -30,7 +30,8 @@ public sealed record TepWinUITextRun(
     string? ImageName = null,
     double? ImageWidth = null,
     double? ImageHeight = null,
-    bool IsFontSizeFixed = false)
+    bool IsFontSizeFixed = false,
+    string? FluentFontFamily = null)
 {
     /// <summary>Whether a symbol is shown in place of <see cref="Text"/>.</summary>
     public bool IsSymbol => !string.IsNullOrEmpty(FluentIcon) || !string.IsNullOrEmpty(FluentGlyph);
@@ -531,7 +532,8 @@ public sealed class TepWinUIStore
                 GetString(run, "imageName"),
                 GetDouble(run, "imageWidth"),
                 GetDouble(run, "imageHeight"),
-                GetBool(run, "fontSizeIsFixed") ?? false)).ToList();
+                GetBool(run, "fontSizeIsFixed") ?? false,
+                GetString(run, "fluentFontFamily"))).ToList();
         }
 
         string? canvasCommandsJson = null;

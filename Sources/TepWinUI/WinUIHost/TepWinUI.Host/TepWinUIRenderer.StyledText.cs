@@ -44,7 +44,7 @@ public sealed partial class TepWinUIRenderer
         if (node.IsTextSelectable) TepTripleClick.Follow(block);
         SetOptional(block, RichTextBlock.FontSizeProperty, node.FontSize);
         SetOptional(block, RichTextBlock.IsTextScaleFactorEnabledProperty, node.IsFontSizeFixed ? false : null);
-        SetOptional(block, RichTextBlock.FontFamilyProperty, node.FluentFontFamily is string family ? new FontFamily(family) : null);
+        SetOptional(block, RichTextBlock.FontFamilyProperty, node.FluentFontFamily is string family ? TepFonts.Family(family) : null);
         SetOptional(block, Typography.NumeralAlignmentProperty, node.IsMonospacedDigit ? FontNumeralAlignment.Tabular : null);
         SetOptional(block, RichTextBlock.FontWeightProperty, node.FluentFontWeight is string weight ? ParseFontWeight(weight) : null);
         block.FontStyle = node.IsItalic ? FontStyle.Italic : FontStyle.Normal;
@@ -156,6 +156,7 @@ public sealed partial class TepWinUIRenderer
         if (run.FluentFontWeight is { } weight) part.FontWeight = ParseFontWeight(weight);
         if (run.IsItalic is bool italic) part.FontStyle = italic ? FontStyle.Italic : FontStyle.Normal;
         if (run.IsMonospaced) part.FontFamily = new FontFamily("Cascadia Mono");
+        if (run.FluentFontFamily is { } family) part.FontFamily = TepFonts.Family(family);
         if (run.IsSymbol)
         {
             // An inline element isn't possible in a TextBlock, but a symbol is a character of an icon font.

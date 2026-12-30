@@ -58,6 +58,13 @@ internal static class TepCanvasText
             run.FontWeight = new FontWeight((ushort)Math.Clamp(Number(each, "weight") ?? 400, 1, 999));
             if (Is(each, "isItalic")) run.FontStyle = FontStyle.Italic;
             if (Is(each, "isMonospaced")) run.FontFamily = new FontFamily("Cascadia Mono");
+            if (each.TryGetProperty("face", out var face) && face.ValueKind == JsonValueKind.Object)
+            {
+                var family = face.GetProperty("family").GetString() ?? string.Empty;
+                run.FontFamily = TepFonts.Family(face.TryGetProperty("file", out var file) && file.GetString() is { } path ? $"{path}#{family}" : family);
+                if (run.FontWeight.Weight == 400 && Number(face, "weight") is { } weight) run.FontWeight = new FontWeight((ushort)Math.Clamp(weight, 1, 999));
+                if (Is(face, "isItalic")) run.FontStyle = FontStyle.Italic;
+            }
             var decorations = TextDecorations.None;
             if (Is(each, "isUnderlined")) decorations |= TextDecorations.Underline;
             if (Is(each, "isStruckThrough")) decorations |= TextDecorations.Strikethrough;

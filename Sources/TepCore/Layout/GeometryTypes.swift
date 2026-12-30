@@ -473,9 +473,6 @@ public struct Font: Equatable, Hashable, Sendable {
     /// A font of the app's own, or of the system. Files among the app's resources (`.ttf`, `.otf`) are found by the
     /// names in them; the default font is shown for a name that there isn't.
     public static func custom(_ name: String, size: CGFloat) -> Font {
-        #if os(Windows)
-        _hasNoEffectYet("Font.custom")
-        #endif
         var font = Font(style: nil, pointSize: Double(size))
         font.name = name
         return font

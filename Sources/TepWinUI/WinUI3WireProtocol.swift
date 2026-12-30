@@ -37,6 +37,8 @@ public struct WinUITextRunPayload: Codable, Equatable, Sendable {
     public let fluentFontWeight: String?
     public let isItalic: Bool?
     public let isMonospaced: Bool?
+    /// Of a font that the app names, as `fluentFontFamily` of a widget.
+    public let fluentFontFamily: String?
     public let foregroundHex: String?
     public let backgroundHex: String?
     public let isUnderlined: Bool?
@@ -59,8 +61,10 @@ public struct WinUITextRunPayload: Codable, Equatable, Sendable {
             WinUI3StyleRenderer.fluentFontSize(for: Font(style: run.textStyle, pointSize: $0))
         }
         fluentFontWeight = run.weight.map { WinUI3StyleRenderer.fluentFontWeight(for: $0) }
-        isItalic = run.isItalic
+            ?? run.face?.weight.map { WinUI3StyleRenderer.fluentFontWeight(css: $0) }
+        isItalic = run.isItalic ?? (run.face?.isItalic == true ? true : nil)
         isMonospaced = run.isMonospaced
+        fluentFontFamily = run.face.map { WinUI3StyleRenderer.fluentFontFamily(for: $0) }
         foregroundHex = run.foregroundColor.map { WinUI3StyleRenderer.fluentColorSpec($0) }
         backgroundHex = run.backgroundColor.map { WinUI3StyleRenderer.fluentColorSpec($0) }
         isUnderlined = run.isUnderlined
@@ -505,14 +509,18 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         }
         self.fontSizeIsFixed = p.font?.isFixedSize == true ? true : nil
         self.fontSize = p.font.map { WinUI3StyleRenderer.fluentFontSize(for: $0) }
+        let face = p.font?.face
         if p.isBold == true {
             self.fluentFontWeight = "Bold"
+        } else if p.font?.fontWeight == .regular, let weight = face?.weight {
+            self.fluentFontWeight = WinUI3StyleRenderer.fluentFontWeight(css: weight) // `Lora-Bold` is bold by itself
         } else {
             self.fluentFontWeight = p.font.map { WinUI3StyleRenderer.fluentFontWeight(for: $0.fontWeight) }
         }
-        self.fluentFontFamily = p.font.map { WinUI3StyleRenderer.fluentFontFamily(for: $0.design) }
+        self.fluentFontFamily = face.map { WinUI3StyleRenderer.fluentFontFamily(for: $0) }
+            ?? p.font.map { WinUI3StyleRenderer.fluentFontFamily(for: $0.design) }
         self.isMonospacedDigit = p.isMonospacedDigit
-        self.isItalic = p.isItalic ?? (p.font?.isItalic == true ? true : nil)
+        self.isItalic = p.isItalic ?? (p.font?.isItalic == true || face?.isItalic == true ? true : nil)
         self.lineLimit = p.lineLimit
         self.minLines = p.minLines.flatMap { $0 > 1 ? $0 : nil }
         self.isMultiline = p.isMultiline

@@ -109,6 +109,28 @@ public func tepui_demo_create_winui_growing_fields_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { GrowingFieldsDemoView() } } ?? 0
 }
 
+/// Fonts by their names: "Tep Blocks" is a file of the app's, in which each letter is a block as wide as it is high.
+private struct FontsDemoView: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(verbatim: "text").font(.custom("Tep Blocks", size: 30))
+            Text(verbatim: "bold").font(.custom("tepblocks-regular", size: 30))
+            Text("\(Text(verbatim: "part").font(.custom("Tep Blocks", fixedSize: 30)))s")
+            Button("press") {}.font(.custom("Tep Blocks", size: 30)).buttonStyle(.plain)
+            Text(verbatim: "Hamburg").font(.custom("Georgia", size: 30))
+            Text(verbatim: "Hamburg s").font(.custom("No Such Font", size: 30))
+            Canvas { context, _ in context.draw(Text(verbatim: "ab").font(.custom("Tep Blocks", fixedSize: 30)), at: .zero, anchor: .topLeading) }
+                .frame(width: 100, height: 30).accessibilityIdentifier("drawn")
+        }
+        .padding(16)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_fonts_session")
+public func tepui_demo_create_winui_fonts_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { FontsDemoView() } } ?? 0
+}
+
 private struct FocusedPartDemoView: View {
     let topic: String
     @State private var count = 0
