@@ -107,6 +107,7 @@ public sealed partial class TepWinUIWindow : Window
         Grid.SetRow(RootHost, 1);
         frame.Children.Add(_titleBar);
         frame.Children.Add(RootHost);
+        frame.Children.Add(_noDragRegion);
         Content = frame;
         Store.PreferredColorSchemeChanged += PreferColorScheme;
         if (Store.PreferredColorScheme is { } scheme) PreferColorScheme(scheme);
@@ -217,10 +218,39 @@ public sealed partial class TepWinUIWindow : Window
     /// </summary>
     private void SetTitleBarHidden(bool hidden)
     {
+        _isToolbarHidden = hidden;
+        SyncTitleBar();
+    }
+
+    private bool _isToolbarHidden;
+    // Not of no size: Windows would take the whole top edge for the title bar then.
+    private readonly Border _noDragRegion = new() { Width = 1, Height = 1, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+
+    /// <summary><c>.windowStyle(.hiddenTitleBar)</c> or <c>.plain</c>: the content has the title bar's room. Tabs need the bar.</summary>
+    private bool IsContentUnderTitleBar => _state.TitleBar is not null && _tabs is null;
+
+    /// <summary>What the window has above its content.</summary>
+    private double RoomForTitleBar => IsContentUnderTitleBar ? 0 : TitleBarHeight;
+
+    private void SyncTitleBar()
+    {
+        var isUnder = IsContentUnderTitleBar;
+        Renderer.IsUnderTitleBar = isUnder;
+        Grid.SetRow(RootHost, isUnder ? 0 : 1);
+        Grid.SetRowSpan(RootHost, isUnder ? 2 : 1);
+        // Windows would keep every press on a region that drags, and the content's controls would get none.
+        if (isUnder) SetTitleBar(_noDragRegion);
+        else if (_tabs is null) SetTitleBar(_titleBar);
+        ShowTitleBar(!_isToolbarHidden && !isUnder, hasButtons: !_isToolbarHidden && !(isUnder && _state.TitleBar == "absent"));
+    }
+
+    private void ShowTitleBar(bool shows, bool hasButtons)
+    {
+        var hidden = !shows;
         _titleBar.OpacityTransition = hidden ? null : new ScalarTransition { Duration = TimeSpan.FromMilliseconds(350) };
         _titleBar.Opacity = hidden ? 0 : 1;
         _titleBar.IsHitTestVisible = !hidden; // no tabs to click unseen
-        AppWindow.TitleBar.PreferredHeightOption = hidden
+        AppWindow.TitleBar.PreferredHeightOption = !hasButtons
             ? Microsoft.UI.Windowing.TitleBarHeightOption.Collapsed : Microsoft.UI.Windowing.TitleBarHeightOption.Standard;
     }
 
@@ -296,7 +326,7 @@ public sealed partial class TepWinUIWindow : Window
         var (outer, client) = (AppWindow.Size, AppWindow.ClientSize);
         AppWindow.Resize(new Windows.Graphics.SizeInt32(
             (int)Math.Round(width * scale) + outer.Width - client.Width,
-            (int)Math.Round((height + TitleBarHeight) * scale) + outer.Height - client.Height));
+            (int)Math.Round((height + RoomForTitleBar) * scale) + outer.Height - client.Height));
         // Windows places a new window before it has this size, which can put its end off the display.
         var work = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest).WorkArea;
         var frame = (AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);

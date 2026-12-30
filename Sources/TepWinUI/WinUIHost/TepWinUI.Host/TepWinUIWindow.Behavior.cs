@@ -111,6 +111,7 @@ public sealed partial class TepWinUIWindow
             _ = EnableMenuItem(GetSystemMenu(Handle, false), SC_CLOSE, state.CanClose ? 0u : MF_GRAYED);
         }
         if (old.StaysAboveMainWindow != state.StaysAboveMainWindow) StayAbove(state.StaysAboveMainWindow && main != this ? main : null);
+        if (old.TitleBar != state.TitleBar) ChangeTitleBar(old);
         if (old.MovesByBackground != state.MovesByBackground)
         {
             if (state.MovesByBackground) RootHost.PointerPressed += MoveByBackground;
@@ -153,6 +154,44 @@ public sealed partial class TepWinUIWindow
         _owner?._owned.Remove(this);
         _owner = null;
     }
+
+    // MARK: Without a title bar
+
+    private void ChangeTitleBar(TepWinUIWindowState old)
+    {
+        if (old.TitleBar == "hidden") RootHost.PointerPressed -= UseTopEdge;
+        if (_state.TitleBar == "hidden") RootHost.PointerPressed += UseTopEdge;
+        SyncTitleBar();
+        // A size that the app gave the window before is that of its content. One that the person gave it stays.
+        if (_wasShown || _hasKeptFrame || (old.TitleBar is null) == (_state.TitleBar is null)) return;
+        var room = (int)Math.Round(TitleBarHeight * Math.Max(1, GetDpiForWindow(Handle) / 96.0));
+        AppWindow.Resize(new(AppWindow.Size.Width, AppWindow.Size.Height + (_state.TitleBar is null ? room : -room)));
+    }
+
+    private (ulong Time, Point At) _topEdgePress;
+
+    /// <summary>
+    /// Where the title bar would be, what no control takes moves the window, and with a second press maximizes it, as the bar
+    /// does. WinUI tells of no double tap here, as the press is used.
+    /// </summary>
+    private void UseTopEdge(object sender, PointerRoutedEventArgs e)
+    {
+        var point = e.GetCurrentPoint(RootHost);
+        if (e.Handled || !IsContentUnderTitleBar || point.Position.Y >= TitleBarHeight || !point.Properties.IsLeftButtonPressed) return;
+        var (time, at) = _topEdgePress;
+        var isSecond = point.Timestamp - time < GetDoubleClickTime() * 1000UL && Math.Abs(point.Position.X - at.X) < 4 && Math.Abs(point.Position.Y - at.Y) < 4;
+        _topEdgePress = isSecond ? default : (point.Timestamp, point.Position);
+        if (!isSecond) MoveByBackground(sender, e);
+        else if (AppWindow.Presenter is OverlappedPresenter { IsMaximizable: true } presenter)
+        {
+            e.Handled = true;
+            if (presenter.State == OverlappedPresenterState.Maximized) presenter.Restore();
+            else presenter.Maximize();
+        }
+    }
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDoubleClickTime();
 
     // MARK: Moving and resizing
 
@@ -313,9 +352,9 @@ public sealed partial class TepWinUIWindow
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest);
         var (outer, size, display, work) = (AppWindow.Size, AppWindow.ClientSize, area.OuterBounds, area.WorkArea);
         var placed = _nativeBridge.Place(
-            (size.Width / scale, size.Height / scale - TitleBarHeight), (display.Width / scale, display.Height / scale),
+            (size.Width / scale, size.Height / scale - RoomForTitleBar), (display.Width / scale, display.Height / scale),
             ((work.X - display.X) / scale, (work.Y - display.Y) / scale, work.Width / scale, work.Height / scale),
-            ((outer.Width - size.Width) / scale, (outer.Height - size.Height) / scale + TitleBarHeight), Measure);
+            ((outer.Width - size.Width) / scale, (outer.Height - size.Height) / scale + RoomForTitleBar), Measure);
         if (takesSize && placed is { Width: > 0, Height: > 0 }) ResizeClient(Math.Min(placed.Width.Value, 10_000), Math.Min(placed.Height.Value, 10_000));
         if (placed is { X: null, Y: null }) return;
         int Pixels(double? points, int start, int now) => points is { } p ? start + (int)Math.Round(Math.Clamp(p, -100_000, 100_000) * scale) : now;

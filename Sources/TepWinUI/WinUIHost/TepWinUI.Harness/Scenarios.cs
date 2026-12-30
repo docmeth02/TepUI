@@ -315,6 +315,8 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_pagelooks_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_barlooks_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_windowstyles_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_pointer_styles_session();
@@ -448,6 +450,7 @@ public static class Scenarios
         ["gridcells"] = new Scenario("gridcells", tepui_demo_create_winui_gridcells_session, CheckGridCellsAsync),
         ["pagelooks"] = new Scenario("pagelooks", tepui_demo_create_winui_pagelooks_session, CheckPageLooksAsync),
         ["barlooks"] = new Scenario("barlooks", tepui_demo_create_winui_barlooks_session, CheckBarLooksAsync),
+        ["windowstyles"] = new Scenario("windowstyles", tepui_demo_create_winui_windowstyles_session, CheckWindowStylesAsync),
         ["keptwindows"] = new Scenario("keptwindows", tepui_demo_create_winui_kept_windows_session, CheckKeptWindowsAsync),
         ["narrowsplit"] = new Scenario("narrowsplit", tepui_demo_create_winui_narrow_split_session, CheckNarrowSplitAsync),
         ["nativecontrols"] = new Scenario("nativecontrols", tepui_demo_create_winui_native_controls_session, CheckNativeControlsAsync),
@@ -8776,6 +8779,80 @@ public static class Scenarios
         await ctx.ExpectSoonAsync("Size 0, on 4/20 9:30", "controls.date-picker: the app should move the date");
         ctx.Expect(Chosen() == new DateTime(2026, 4, 20), $"controls.date-picker: the month should follow the app ({Chosen()})");
         await ctx.CaptureAsync("month");
+    }
+
+    /// <summary>WindowStylesDemoApp: scenes.title-bar.</summary>
+    private static async Task CheckWindowStylesAsync(HarnessContext ctx)
+    {
+        await Task.Delay(300);
+        await ctx.CaptureAsync("hidden");
+        var main = (TepWinUIWindow)ctx.Window;
+        static double Above(TepWinUIWindow window) => window.RootHost.TransformToVisual(null).TransformPoint(new(0, 0)).Y;
+        static double Scale(TepWinUIWindow window) => window.RootHost.XamlRoot.RasterizationScale;
+        ctx.Expect(Above(main) == 0 && Math.Abs(main.RootHost.ActualHeight - main.AppWindow.ClientSize.Height / Scale(main)) < 1.5,
+            $"scenes.title-bar: the content should be as high as the window (from {Above(main)}, {main.RootHost.ActualHeight} of {main.AppWindow.ClientSize.Height / Scale(main)})");
+        ctx.Expect(main.AppWindow.TitleBar.RightInset > 0, "scenes.title-bar: the window's buttons should stay");
+        // Windows would keep the presses on what it takes for a title bar, and move the window with them.
+        static nint At(TepWinUIWindow window, double x, double y)
+        {
+            var at = new NativeInput.POINT { X = (int)(x * Scale(window)), Y = (int)(y * Scale(window)) };
+            var handle = WinRT.Interop.WindowNative.GetWindowHandle(window);
+            NativeInput.ClientToScreen(handle, ref at);
+            return NativeInput.SendMessageW(handle, 0x0084, 0, (at.Y << 16) | (at.X & 0xFFFF)); // WM_NCHITTEST
+        }
+        const nint HTCLIENT = 1, HTCAPTION = 2;
+        ctx.Expect(At(main, 300, 12) == HTCLIENT, $"scenes.title-bar: the top edge should be the content's ({At(main, 300, 12)})");
+
+        async Task<TepWinUIWindow?> OpenAsync(string button, string title)
+        {
+            await ctx.InvokeButtonAsync(button);
+            TepWinUIWindow? Named() => TepWinUIApplication.OpenWindows.FirstOrDefault(w => w.Title == title);
+            for (var i = 0; i < 40 && Named() is not { RootHost.ActualHeight: > 0 }; i++) await Task.Delay(100);
+            await Task.Delay(500);
+            ctx.Expect(Named() is not null, $"scenes.title-bar: '{button}' should open '{title}'");
+            return Named();
+        }
+        foreach (var (button, title, room) in new[] { ("Open plain", "Plain Window", 0.0), ("Open usual", "Usual Window", TepWinUIWindow.TitleBarHeight) })
+        {
+            if (await OpenAsync(button, title) is not { } window) continue;
+            ctx.Expect(Math.Abs(Above(window) - room) < 0.5, $"scenes.title-bar: '{title}' should have {room} above its content, not {Above(window)}");
+            ctx.Expect((window.AppWindow.TitleBar.RightInset > 0) == (room > 0), $"scenes.title-bar: the buttons of '{title}' ({window.AppWindow.TitleBar.RightInset})");
+            ctx.Expect(Math.Abs(window.RootHost.ActualWidth - 420) < 1.5 && Math.Abs(window.RootHost.ActualHeight - 300) < 1.5,
+                $"scenes.title-bar: the content of '{title}' should have the size that the app gives it ({window.RootHost.ActualWidth} x {window.RootHost.ActualHeight})");
+            ctx.Expect(At(window, 200, 12) == (room > 0 ? HTCAPTION : HTCLIENT), $"scenes.title-bar: the top of '{title}' ({At(window, 200, 12)})");
+            window.Close();
+            await Task.Delay(300);
+        }
+
+        // A control where the bar would be takes its clicks, and what is beside it moves the window.
+        main.Activate();
+        await Task.Delay(300);
+        using var mouse = ctx.TakeMouse();
+        if (mouse is null) return;
+        var top = ctx.All().OfType<Button>().First(b => b.Content as string == "At the top" || (b.Content as TextBlock)?.Text == "At the top");
+        var place = ctx.BoundsOf(top);
+        ctx.Expect(place.Top < 20, $"scenes.title-bar: the button should be at the top ({place})");
+        await mouse.MoveAsync(new(place.Left + 10, place.Top + 8));
+        await mouse.LeftAsync(down: true);
+        await mouse.LeftAsync(down: false);
+        await ctx.ExpectSoonAsync("Pressed 1", "scenes.title-bar: a button at the top should take a click");
+        var was = main.AppWindow.Position;
+        var start = new Windows.Foundation.Point(place.Right + 150, 12);
+        await mouse.MoveAsync(start);
+        await mouse.LeftAsync(down: true);
+        for (var i = 1; i <= 4; i++)
+            await mouse.MoveAsync(new(start.X + 8 * i - (main.AppWindow.Position.X - was.X) / Scale(main), start.Y + 8 * i - (main.AppWindow.Position.Y - was.Y) / Scale(main)));
+        await mouse.LeftAsync(down: false);
+        ctx.Expect(main.AppWindow.Position.X > was.X && main.AppWindow.Position.Y > was.Y, $"scenes.title-bar: the top edge should move the window ({main.MoveReport})");
+        main.AppWindow.Move(was);
+        await Task.Delay(700); // the next press is no double click with this one
+        await mouse.MoveAsync(start);
+        for (var i = 0; i < 2; i++) { await mouse.LeftAsync(down: true); await mouse.LeftAsync(down: false); }
+        await Task.Delay(600);
+        var presenter = (Microsoft.UI.Windowing.OverlappedPresenter)main.AppWindow.Presenter;
+        ctx.Expect(presenter.State == Microsoft.UI.Windowing.OverlappedPresenterState.Maximized, $"scenes.title-bar: a double click there should maximize it ({presenter.State})");
+        presenter.Restore();
+        await Task.Delay(300);
     }
 
     /// <summary>GridCellsDemoView: grid.cells.</summary>

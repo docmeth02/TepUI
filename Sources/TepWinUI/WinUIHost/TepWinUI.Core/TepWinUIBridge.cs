@@ -30,6 +30,7 @@ public sealed record TepWinUIWindowState(
     [property: JsonPropertyName("canResize")] bool CanResize = true,
     [property: JsonPropertyName("staysAboveMainWindow")] bool StaysAboveMainWindow = false,
     [property: JsonPropertyName("movesByBackground")] bool MovesByBackground = false,
+    [property: JsonPropertyName("titleBar")] string? TitleBar = null,
     [property: JsonPropertyName("fitsContent")] bool FitsContent = false
 );
 

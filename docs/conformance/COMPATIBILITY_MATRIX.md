@@ -86,7 +86,6 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.toolbarMinimizationBehavior` | other bars than the navigation bar | Android | For the tab bar there is `.tabBarMinimizeBehavior` |
 | `.toolbarVisibility` | `.bottomBar` and a sidebar's | all | The navigation bar, the window's and the tab bar can be hidden |
 | `.windowFullScreenBehavior` |  | Windows | The window can always fill the screen |
-| `.windowStyle` | `.hiddenTitleBar` and `.plain` | Windows | The title bar could be hidden, as on Linux |
 | `DocumentGroupLaunchScene` |  | all | Android could show it before a document is open |
 
 **No equivalent**

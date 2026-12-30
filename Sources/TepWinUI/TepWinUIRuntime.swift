@@ -119,6 +119,8 @@ public final class TepWinUISessionRegistry {
         var canResize = true
         var staysAboveMainWindow = false
         var movesByBackground = false
+        /// "hidden" or "absent", as `TepWindowTraits.TitleBar` has them; nil for the usual one.
+        var titleBar: String?
         /// Whether it has the size of its content, if that has only one.
         var fitsContent = false
     }
@@ -448,6 +450,7 @@ public final class TepWinUISessionRegistry {
                 $0.canResize = traits.canResize
                 $0.staysAboveMainWindow = traits.staysAboveMainWindow
                 $0.movesByBackground = traits.movesByBackground
+                $0.titleBar = switch traits.titleBar { case .shown: nil; case .hidden: "hidden"; case .absent: "absent" }
             }
         }
         env.hostWindow = hostWindow
