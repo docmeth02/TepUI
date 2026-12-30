@@ -1783,6 +1783,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     tepui_widget_set_align(childPtr, 0, 0)
                 }
                 stackPlaces[childHandle] = (defaultH, defaultV)
+                if let childPtr = nativePointers[childHandle] { tepui_widget_set_centered(childPtr, zAlign == .center && !isCustomLayoutZStack ? 1 : 0) }
                 hCodes.append((childFrame?.maxWidth == .infinity || fillContainerH || childExpandsH) ? 0 : defaultH)
                 vCodes.append((childFrame?.maxHeight == .infinity || fillContainerV || childExpandsV) ? 0 : defaultV)
             }
@@ -3529,9 +3530,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     public func handleNativeGeometryChanged(_ handle: WidgetHandle, width: Double, height: Double) {
         guard width >= 0, height >= 0, (width > 0 || height > 0) else { return }
-        // The height here is the view's own, and `ViewThatFits` asks for what it is offered.
-        let isProposal = liveWidgets[handle]?.properties.gestureKind == "proposal"
-        geometryHandlers[handle]?(CGSize(width: width, height: isProposal ? 0 : height))
+        geometryHandlers[handle]?(CGSize(width: width, height: height))
     }
 
     @discardableResult
@@ -7933,7 +7932,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 syncingColorPickerHandles.remove(handle)
             }
         case .group where props.gestureKind == "proposal":
-            tepui_proposal_set_gives_way(ptr, props.doubleValue == 1 ? 1 : 0)
+            tepui_proposal_set_gives_way(ptr, Int32(props.doubleValue ?? 0))
+            tepui_widget_set_told_height(ptr, 2)
         case .navigationSplitView:
             guard isNarrow else { break }
             showColumns(ofSplitView: handle)

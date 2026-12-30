@@ -10052,10 +10052,13 @@ static inline double tepui_offered_height(GtkWidget *w) {
         if (scroller) gtk_scrolled_window_get_policy(GTK_SCROLLED_WINDOW(scroller), NULL, &down);
         if (down != GTK_POLICY_NEVER) return -1;
     }
-    // A frame of a set height offers that.
-    gboolean is_set = g_object_get_data(G_OBJECT(parent), "tepui-exact-height") != NULL;
+    // A frame of a set height offers that, and a view offers its own to what is over and behind it.
+    gboolean is_set = g_object_get_data(G_OBJECT(parent), "tepui-exact-height")
+        || (GTK_IS_OVERLAY(parent) && gtk_overlay_get_child(GTK_OVERLAY(parent)) != w && !gtk_overlay_get_measure_overlay(GTK_OVERLAY(parent), w));
     double room = is_set ? gtk_widget_get_height(parent) : tepui_offered_height(parent);
     if (room < 0) return -1;
+    int limit = tepui_widget_limit(parent, GTK_ORIENTATION_VERTICAL);
+    if (limit > 0) room = MIN(room, limit);
     if (!is_set) {
         GtkBorder padding = { 0, 0, 0, 0 };
         G_GNUC_BEGIN_IGNORE_DEPRECATIONS
@@ -10752,17 +10755,29 @@ static inline double tepui_shift_start(GtkAlign align, int room, int length) {
     return align == GTK_ALIGN_END ? room - length : align == GTK_ALIGN_CENTER ? (room - length) / 2.0 : 0;
 }
 
+/// A view that fills the overlay, and is centered on it if it is larger. GTK has it start at the edge.
+static inline void tepui_widget_set_centered(GtkWidget *w, gboolean is_centered) {
+    if ((g_object_get_data(G_OBJECT(w), "tepui-centered") != NULL) != is_centered) {
+        g_object_set_data(G_OBJECT(w), "tepui-centered", GINT_TO_POINTER(is_centered));
+    }
+}
+
 /// Places a moved view with the size that it has in this same layout.
 static inline gboolean tepui_overlay_place_shifted(GtkOverlay *overlay, GtkWidget *child, GdkRectangle *place, gpointer data) {
     (void)data;
     TepuiShift *shift = (TepuiShift *)g_object_get_data(G_OBJECT(child), "tepui-shift");
-    if (!shift) return FALSE;
+    gboolean is_centered = g_object_get_data(G_OBJECT(child), "tepui-centered") != NULL;
+    if (!shift && !is_centered) return FALSE;
+    TepuiShift none = { 0, 0, 0, 0 };
+    if (!shift) shift = &none;
     int width = gtk_widget_get_width(GTK_WIDGET(overlay)), height = gtk_widget_get_height(GTK_WIDGET(overlay)), least, wish;
     GtkAlign across = gtk_widget_get_halign(child), down = gtk_widget_get_valign(child);
     gtk_widget_measure(child, GTK_ORIENTATION_HORIZONTAL, -1, &least, &wish, NULL, NULL);
     place->width = MAX(least, across == GTK_ALIGN_FILL ? width : MIN(wish, width));
     gtk_widget_measure(child, GTK_ORIENTATION_VERTICAL, place->width, &least, &wish, NULL, NULL);
     place->height = MAX(least, down == GTK_ALIGN_FILL ? height : MIN(wish, height));
+    if (is_centered && across == GTK_ALIGN_FILL) across = GTK_ALIGN_CENTER;
+    if (is_centered && down == GTK_ALIGN_FILL) down = GTK_ALIGN_CENTER;
     place->x = (int)round(tepui_shift_start(across, width, place->width) + shift->x + shift->share_x * place->width);
     if (gtk_widget_get_direction(GTK_WIDGET(overlay)) == GTK_TEXT_DIR_RTL) place->x = width - place->x - place->width;
     place->y = (int)round(tepui_shift_start(down, height, place->height) + shift->y + shift->share_y * place->height);
@@ -11146,17 +11161,19 @@ static void tepui_proposal_measure(GtkWidget *w, GtkOrientation orientation, int
     int width = 0;
     if (orientation == GTK_ORIENTATION_VERTICAL && for_size >= 0) gtk_widget_measure(box, GTK_ORIENTATION_HORIZONTAL, -1, &width, NULL, NULL, NULL);
     gtk_widget_measure(box, orientation, for_size < 0 ? -1 : MAX(for_size, width), minimum, natural, minimum_baseline, natural_baseline);
-    if (orientation == GTK_ORIENTATION_HORIZONTAL && g_object_get_data(G_OBJECT(w), "tepui-gives-way")) *minimum = 0;
+    int sides = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "tepui-gives-way"));
+    if (sides & (orientation == GTK_ORIENTATION_HORIZONTAL ? 1 : 2)) *minimum = 0;
 }
 
 static void tepui_proposal_allocate(GtkWidget *w, int width, int height, int baseline) {
     GtkWidget *box = adw_bin_get_child(ADW_BIN(w));
-    int least = 0;
+    int least = 0, least_height = 0;
     gtk_widget_measure(box, GTK_ORIENTATION_HORIZONTAL, -1, &least, NULL, NULL, NULL);
-    gtk_widget_allocate(box, MAX(width, least), height, baseline, NULL);
+    gtk_widget_measure(box, GTK_ORIENTATION_VERTICAL, MAX(width, least), &least_height, NULL, NULL, NULL);
+    gtk_widget_allocate(box, MAX(width, least), MAX(height, least_height), baseline, NULL);
 }
 
-/// Around the view that a ViewThatFits chose: it can be made narrower than that, which then has another one chosen.
+/// Around the view that a ViewThatFits chose: it can be made smaller than that, which then has another one chosen.
 static inline GtkWidget *tepui_proposal_new(void) {
     GtkWidget *bin = GTK_WIDGET(g_object_new(tepui_stack_type(ADW_TYPE_BIN, "TepuiProposal"), NULL));
     adw_bin_set_child(ADW_BIN(bin), tepui_stack_box_new(GTK_ORIENTATION_VERTICAL, 0));
@@ -11164,9 +11181,9 @@ static inline GtkWidget *tepui_proposal_new(void) {
     return bin;
 }
 
-static inline void tepui_proposal_set_gives_way(GtkWidget *w, gboolean gives_way) {
-    if ((g_object_get_data(G_OBJECT(w), "tepui-gives-way") != NULL) == gives_way) return;
-    g_object_set_data(G_OBJECT(w), "tepui-gives-way", GINT_TO_POINTER(gives_way));
+static inline void tepui_proposal_set_gives_way(GtkWidget *w, int sides) {
+    if (GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "tepui-gives-way")) == sides) return;
+    g_object_set_data(G_OBJECT(w), "tepui-gives-way", GINT_TO_POINTER(sides));
     gtk_widget_queue_resize(w);
 }
 

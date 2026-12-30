@@ -1880,8 +1880,8 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
         // A transparent wrapper whose host reports the size it is offered, not its own.
         var props = WidgetProperties()
         props.gestureKind = "proposal"
-        // It can get narrower than the view in it, as another one then takes its place.
-        if axes.contains(.horizontal), chosenIndex < candidates.count - 1 { props.doubleValue = 1 }
+        // It can get narrower (1) and lower (2) than the view in it, as another one then takes its place.
+        if chosenIndex < candidates.count - 1 { props.doubleValue = (axes.contains(.horizontal) ? 1 : 0) + (axes.contains(.vertical) ? 2 : 0) }
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .group, properties: props),

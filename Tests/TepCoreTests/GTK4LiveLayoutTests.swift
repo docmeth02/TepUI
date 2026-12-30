@@ -92,6 +92,27 @@ private extension View {
     func named(_ name: String) -> some View { VStack(spacing: 0) { self }.accessibilityIdentifier(name) }
 }
 
+/// The page `fitsheight` of the demo (`layout.fits-height`), and a stack and a page that scrolls.
+private struct FitsCases: View {
+    var isLow: Bool
+
+    private func fits(_ name: String) -> some View {
+        ViewThatFits(in: .vertical) {
+            Text(verbatim: "\(name) tall").frame(width: 100, height: 300)
+            Text(verbatim: "\(name) low").frame(width: 100, height: 100).accessibilityIdentifier("\(name) low")
+        }
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Color.gray.frame(width: 120, height: isLow ? 200 : 400).overlay { fits("over") }
+            Color.gray.frame(width: 120, height: 60).overlay { fits("small") }.named("small box")
+            VStack(spacing: 0) { Text(verbatim: "row"); fits("stack") }.frame(width: 120, height: isLow ? 305 : 330)
+            ScrollView { fits("page") }.frame(width: 120, height: 150)
+        }
+    }
+}
+
 extension GTK4LiveBackendTests {
     @Test("Segments that are only a picture show it, and are called by its accessibility label")
     func livePictureSegments() throws {
@@ -208,6 +229,33 @@ extension GTK4LiveBackendTests {
             let evaluations = reconciler.evaluationCount
             await settle()
             #expect(reconciler.evaluationCount == evaluations)
+        }
+    }
+
+    @Test("ViewThatFits compares heights with the room it has")
+    func fitsHeight() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(FitsCases(isLow: false))
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 640, height: 700) {
+            for isLow in [false, true, false] {
+                reconciler.update(FitsCases(isLow: isLow))
+                for _ in 0..<30 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+                let shown = backend.liveWidgets.values.compactMap { $0.properties.text }.sorted()
+                #expect(shown == (isLow ? ["over low", "page tall", "row", "small low", "stack low"] : ["over tall", "page tall", "row", "small low", "stack tall"]))
+                @MainActor func place(_ name: String) -> CGRect {
+                    backend.liveWidgets.first { $0.value.properties.accessibilityIdentifier == name }.map { backend.livePlace(of: $0.key) } ?? .null
+                }
+                // One that fits nowhere reaches past its box evenly.
+                let (box, view) = (place("small box"), place("small low"))
+                #expect(abs(view.height - 100) < 1 && abs(view.midY - box.midY) < 1, "\(box) \(view)")
+            }
         }
     }
 
