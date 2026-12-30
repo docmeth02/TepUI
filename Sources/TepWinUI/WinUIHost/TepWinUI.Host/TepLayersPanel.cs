@@ -8,7 +8,7 @@ namespace TepWinUI.Host;
 /// The layers of a ZStack. In a frame larger than they need, they keep their places to each other, and the frame's
 /// alignment places them as one block, as in SwiftUI; a plain Grid would align each of them with the frame.
 /// </summary>
-internal sealed class TepLayersPanel : Grid
+internal class TepLayersPanel : Grid
 {
     private double? _blockX, _blockY;
     private Size _needed;
@@ -23,6 +23,8 @@ internal sealed class TepLayersPanel : Grid
         (_blockX, _blockY) = (x, y);
         InvalidateArrange();
     }
+
+    protected override Microsoft.UI.Xaml.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => TepReadingOrder.PeerFor(this) ?? base.OnCreateAutomationPeer();
 
     protected override Size MeasureOverride(Size availableSize) => _needed = base.MeasureOverride(availableSize);
 

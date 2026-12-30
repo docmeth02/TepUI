@@ -38,9 +38,17 @@ public final class ViewNode {
     /// Last `WidgetDescriptor` sent to the backend (used for minimal diff patching).
     var lastDescriptor: WidgetDescriptor?
 
+    /// What an `NSCursor` was set to while the pointer was over it.
+    var cursor: PointerStyle?
+
+    /// Which kinds of event handlers the backend has for the widget, as bits: see `upsertWidget`.
+    var handlers: UInt16 = 0
+
     /// Whether a `ForEach` directly in this node's container (a `List`, a `LazyVStack`) builds
     /// only the rows near the viewport.
     var laysOutRowsLazily = false
+    /// Of a `LazyHStack`.
+    var laysOutColumnsLazily = false
     /// For a stack or grid: which parts of the sections in it stay in view.
     var pinnedViews: PinnedScrollableViews = []
     var sectionGrid: SectionGrid?
@@ -130,7 +138,7 @@ public final class ViewNode {
     /// out while it stays the same.
     var evaluatedInputs: AnyObject?
     /// The `ForEach` that this node's rows are those of, a `_KeptRows`, if they can stay while it is the same.
-    var keptRows: AnyObject?
+    var keptRows: _AnyKeptRows?
     /// The modifiers that this node's view was last shown with.
     var shownModifiers: ModifierContext?
     /// Where a custom layout around this node's widget has placed it, which its own offset is added to.
@@ -140,6 +148,9 @@ public final class ViewNode {
 
     /// Whether this node is currently marked dirty for the next flush.
     var isDirty: Bool = false
+    /// For a custom layout: places its views again without evaluating them, and whether that is all it is dirty for.
+    var layOutAgain: (@MainActor () -> Void)?
+    var needsOnlyLayout = false
     /// The reconciler's count of evaluated views when this was last one of them.
     var lastEvaluation: UInt64 = 0
     /// The same count when this was last marked dirty.
@@ -164,6 +175,13 @@ public final class ViewNode {
         if let passesOnDirt { return passesOnDirt() }
         isDirty = true
         reconciler?.scheduleDirtyNode(self)
+    }
+
+    /// Has the views in a custom layout placed again.
+    func markForLayout() {
+        guard layOutAgain != nil, !isDirty || needsOnlyLayout else { return markDirty() }
+        isDirty = true
+        reconciler?.scheduleDirtyNode(self, onlyForLayout: true)
     }
 
     /// Collects the immediate native `WidgetHandle`s rendered by this node or its transparent descendants

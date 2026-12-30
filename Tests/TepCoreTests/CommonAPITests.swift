@@ -145,6 +145,34 @@ struct CommonAPITests {
         #expect(list.findWidgets { $0.descriptor.kind == .text }.map { $0.descriptor.properties.listRowIndex != nil } == [true, false, true])
     }
 
+    @Test("All rows of sections that a ForEach makes can be selected, also with edits and a task around them")
+    func selectsAllRowsInSections() throws {
+        struct Entry: Identifiable { let id: String }
+        struct Page: View {
+            let told: (Set<String>) -> Void
+            var body: some View {
+                List(selection: Binding { Set<String>() } set: { told($0) }) {
+                    ForEach(["A", "B"], id: \.self) { group in
+                        Section {
+                            HStack { Text(verbatim: group) }.selectionDisabled()
+                            ForEach((0..<100).map { Entry(id: "\(group)\($0)") }) { entry in
+                                Text(verbatim: entry.id).tag(entry.id).onTapGesture(count: 2) {}
+                            }.onMove { _, _ in }
+                        }.task(id: 1) {}
+                    }.onDelete { _ in }
+                }
+            }
+        }
+        for isLazy in [false, true] {
+            let backend = MockBackend(autoFlush: true)
+            if isLazy { (backend.buildsRowsLazily, backend.sectionRowsBuiltFirst) = (true, 40) }
+            var all: Set<String> = []
+            Reconciler(backend: backend).mount(Page { all = $0 })
+            backend.selectOption(try #require(backend.findFirst(kind: .list)).handle, index: -2)
+            #expect(all.count == 200 && !all.contains("A") && !all.contains("B"), "lazy: \(isLazy), \(all.count)")
+        }
+    }
+
     @Test("A host can select all rows, also those that aren't built, but not those that can't be selected")
     func selectsAllRows() throws {
         final class Chosen { var several: Set<Int> = [-5]; var one: Int? = 7 }
@@ -168,6 +196,15 @@ struct CommonAPITests {
         #expect(backend.findWidgets { $0.descriptor.properties.text == "299" }.isEmpty, "the last ones aren't built")
         backend.selectOption(list.handle, index: -2)
         #expect(chosen.several == Set(0..<300).subtracting([1, 250]).union([500, 900]))
+
+        // A mouse: a click selects its row alone, and one with Shift up to a row, which is told as -3 less its index.
+        func index(_ text: String) throws -> Int {
+            try #require(backend.findWidgets { $0.descriptor.properties.text == text }.first?.descriptor.properties.listRowIndex)
+        }
+        for index in try [-1, index("4"), -3 - index("0")] { backend.selectOption(list.handle, index: index) }
+        #expect(chosen.several == [0, 2, 3, 4], "not the row that can't be selected")
+        for index in try [-1, index("30"), -3 - index("tagged")] { backend.selectOption(list.handle, index: index) }
+        #expect(chosen.several == Set(30..<300).subtracting([250]).union([500]), "also rows that aren't built")
 
         let (single, _) = mounted(List(0..<3, id: \.self, selection: Binding(get: { chosen.one }, set: { chosen.one = $0 })) { Text(verbatim: "\($0)") })
         single.selectOption(try #require(single.widgets.values.first { $0.descriptor.kind == .list }).handle, index: -2)
@@ -328,6 +365,16 @@ struct CommonAPITests {
         let (backend, _) = mounted(VStack { Text("stars").accessibilityRepresentation { Slider(value: .constant(0.5)) } })
         #expect(backend.findWidgets { $0.descriptor.properties.text == "stars" }.first?.descriptor.properties.accessibilityHidden == true)
         #expect(backend.findFirst(kind: .slider)?.descriptor.properties.accessibilityHidden != true)
+    }
+
+    @Test("A background after a blur or blend mode is outside of it", arguments: [AnyView(Text("A").blur(radius: 3)), AnyView(Text("A").blendMode(.multiply))])
+    func effectsInsideBackground(_ view: AnyView) throws {
+        let backend = MockBackend()
+        Reconciler(backend: backend).mount(view.background(Color.red))
+        let text = try #require(backend.findFirst(kind: .text)?.descriptor.properties)
+        #expect(text.blurRadius != nil || text.blendMode != nil)
+        #expect(text.backgroundColor == nil)
+        #expect(backend.widgets.values.contains { $0.descriptor.properties.backgroundColor != nil && $0.descriptor.properties.blurRadius == nil && $0.descriptor.properties.blendMode == nil })
     }
 
     @Test("Color effects add up, from the inside out")

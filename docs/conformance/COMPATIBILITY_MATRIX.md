@@ -1,12 +1,13 @@
 # What works where
 
-<!-- Written by Tools/compatibility/scorecard.py from Tools/compatibility/evidence.txt. Edit that file, not this one. -->
+<!-- Written by Tools/compatibility/scorecard.py from Tools/compatibility/evidence.txt and the code. Edit those, not this one. -->
 
-This looks at 165 parts of SwiftUI. Each claim below names a check, and CI fails if that check didn't run or didn't pass.
+This looks at 167 parts of SwiftUI. Each claim below names a check, and CI fails if that check didn't run or didn't pass.
 
 - **✅ works**: a check uses it and sees the effect, such as a result, a measured place or a changed native control.
 - **🟡 shown**: a check only sees that it appears. It may not behave as in SwiftUI.
 - **untested**: no check covers it. Most of these are implemented; nothing here says that they work.
+- **–**: the platform has nothing to show for it.
 
 A ✅ means that the main use is checked, not every option. **Shared logic** is the Swift code that every platform uses, tested without a native toolkit. Apple platforms aren't listed, since apps use Apple's own SwiftUI there.
 
@@ -14,10 +15,10 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 
 | | ✅ works | 🟡 shown | untested |
 | --- | ---: | ---: | ---: |
-| Shared logic | 129 | 4 | 32 |
-| Linux | 119 | 29 | 17 |
-| Windows | 117 | 24 | 24 |
-| Android | 152 | 7 | 6 |
+| Shared logic | 167 | 0 | 0 |
+| Linux | 166 | 0 | 0 |
+| Windows | 162 | 1 | 3 |
+| Android | 165 | 0 | 0 |
 
 On Android most checks use the real Compose toolkit with a stand-in for the Swift side; those marked `device` in `evidence.txt` run a release app with the real Swift library on emulators.
 
@@ -28,33 +29,35 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `DocumentGroup` | Windows | shows one document at a time (strata-ogi) |
 | `DocumentGroup` | Android | shows one document at a time (strata-ogi) |
 | `DocumentGroup` | Windows | closing the window doesn't ask to save (strata-ogi) |
-| `@SceneStorage` | Windows | lost when the app quits (strata-0dt) |
+| `MenuBarExtra` | Linux | no icon in the system's bar, where there is one (strata-3bze) |
 | `@FocusedValue` | all | until a view has had the focus, the value of the last one built is there; Apple's is nil |
 | `@FocusedBinding` | all | until a view has had the focus, the value of the last one built is there; Apple's is nil |
-| `LazyVStack` | Windows | pinned headers and footers scroll away (strata-9r6d.35) |
-| `ScrollView` | all | .defaultScrollAnchor doesn't move content that is shorter than the view (strata-7vc) |
-| `Table` | Windows | .tableStyle and .alternatingRowBackgrounds change nothing (strata-roi.9) |
-| `NavigationSplitView` | Windows | a narrow window still shows all columns (strata-6b4) |
-| `MeshGradient` | Windows | the colors are cells of one color (strata-b55r) |
-| `Canvas / GraphicsContext / Path` | Windows | a text drawn in a canvas ignores .baselineOffset |
-| `Canvas / GraphicsContext / Path` | Windows | the symbols of a canvas are nil (strata-q94) |
-| `.transition / AnyTransition` | Windows | moves and offsets only fade (strata-8st) |
-| `ImageRenderer` | Windows | the image is nil (strata-q94) |
-| `.clipShape / .cornerRadius` | Windows | an app's own shape doesn't clip (strata-b55r) |
-| `.clipShape / .cornerRadius` | Windows | Circle() clips to a pill unless the view is square (strata-b55r) |
-| `.buttonStyle / ButtonStyle` | Windows | configuration.isPressed is always false (strata-akh.16) |
-| `.accessibilityLabel / Hint / Value / Hidden` | Linux | .accessibilityElement(children: .combine) and .accessibilitySortPriority have no effect (strata-akh.15) |
-| `.accessibilityLabel / Hint / Value / Hidden` | Windows | .accessibilityElement(children: .combine) and .accessibilitySortPriority have no effect (strata-akh.15) |
+| `Grid` | Windows | .gridCellUnsizedAxes: a text still widens its column |
+| `List` | Windows | .listRowSeparatorTint and .scrollContentBackground have no effect: rows have no line between them |
+| `.toolbar` | Windows | .toolbarBackground colors only the title row of a NavigationStack, not its toolbar or a split view |
+| `.sheet` | Windows | .presentationBackground and .presentationCornerRadius have no effect on popovers |
+| `.alert` | Windows | .dialogIcon only shows symbols |
+| `.font / Font` | Windows | Font.custom shows the default font |
+| `.blur / .blendMode / .mask` | Linux | .blendMode mixes with the views below in the same ZStack only, and .plusLighter is like .screen |
+| `.blur / .blendMode / .mask` | Windows | .destinationOut and the other blend modes that erase what is below only work within a Canvas |
+| `.accessibilityLabel / Hint / Value / Hidden` | Linux | .accessibilitySortPriority has no effect: Orca reads widgets in their order |
 | `.accessibilityLabel / Hint / Value / Hidden` | all | .accessibilityRotor has no effect: TalkBack, Narrator and Orca have nothing like it |
 | `.accessibilityLabel / Hint / Value / Hidden` | Linux | .accessibilityFocused has no effect: GTK can't move the screen reader's focus |
-| `.accessibilityLabel / Hint / Value / Hidden` | Windows | .accessibilityFocused has no effect (strata-akh.15) |
-| `@Environment(\.layoutDirection)` | Windows | .environment(\.layoutDirection, …) on part of an app has no effect (strata-akh.20) |
 
-Modifiers that TepUI accepts but ignores say so once in the console of a debug build.
+### Accepted, but ignored
+
+So that code compiles. An app that uses one says so once in the console of a debug build. Those with a * are only ignored for some values. This list is read from the code.
+
+- **Everywhere**: `.accessibilityActivationPoint`*, `.accessibilityChartDescriptor`, `.accessibilityDirectTouch`*, `.accessibilityDragPoint`*, `.accessibilityDropPoint`*, `.accessibilityInputLabels(_:)`, `.accessibilityRespondsToUserInteraction`*, `.accessibilityRotor`, `.accessibilityRotor(_:entries:entryID:entryLabel:)`, `.accessibilityRotor(_:entries:entryLabel:)`, `.allowsWindowActivationEvents`*, `.backgroundTask`, `.blendMode`*, `.bounds`*, `.colorEffect(_:isEnabled:)`*, `.contentMargins(for:edges:alignment:)`*, `.datePickerStyle`*, `.defersSystemGestures`, `.directTouchSystemGesturesDisabled`*, `.distortionEffect`*, `.documentBrowserContextMenu`, `.dragPreviewsFormation`, `.dropDestination(for:action:)`, `.dropPreviewsFormation`, `.exportsItemProviders`, `.fileDialogBrowserOptions`*, `.fileDialogURLEnabled`, `.focusSection`, `.horizontalRadioGroupLayout`, `.importsItemProviders`, `.keyboardShortcut`*, `.layerEffect`*, `.listSectionSeparator`*, `.matchedTransitionSource`, `.menuActionDismissBehavior`, `.multilineTextAlignment(strategy:)`*, `.navigationSplitViewStyle`*, `.navigationTransition`*, `.onContinueUserActivity`, `.paletteSelectionEffect`*, `.presentationContentInteraction`*, `.presentationPlacement`*, `.presentedWindowStyle`, `.presentedWindowToolbarStyle`, `.sectionActions(content:)`, `.sourceRect`*, `.symbolColorRenderingMode`, `.symbolRenderingMode`, `.symbolVariableValueMode`, `.textVariant`*, `.toolbarBackground(_:for:)`*, `.toolbarColorScheme`, `.toolbarForegroundStyle`, `.toolbarVisibility`*, `.typeSelectEquivalent(_:)`*, `.windowIdealPlacement`, `.windowIdealSize`*, `.windowLevel`*, `.windowResizability(_:)`, `.windowResizeAnchor`, `.windowStyle`, `.windowToolbarFullScreenVisibility`*, `.windowToolbarLabelStyle`, `DocumentGroupLaunchScene`, `HelpLink`
+- **Linux and Windows**: `.badgeProminence`, `.presentationBackgroundInteraction`, `.presentationDetents(_:selection:)`
+- **Windows and Android**: `.dismissalConfirmationDialog(_:shouldPresent:actions:message:)`, `.presentationSizing`, `.scrollClipDisabled`*
+- **Linux**: `.accessibilityFocused`*, `.indexViewStyle`, `.scrollGestureAxisLock`*
+- **Windows**: `.dialogIcon`*, `.fontWidth`*, `.highPriorityGesture`*, `.interactiveDismissDisabled`, `.listRowSeparatorTint`, `.renderingMode`, `.resizable`*, `.rotation3DEffect(_:axis:anchor:anchorZ:perspective:)`, `.scrollContentBackground`, `.windowFullScreenBehavior`, `Font`
+- **Android**: `.fileDialogDefaultDirectory`, `.focusEffectDisabled`, `.toolbarMinimizationBehavior`*
 
 ## Do existing apps compile?
 
-Unchanged source of 26 sample and open-source apps, compiled on Linux on 2026-12-28 (commit a9a1097). Compiling says nothing about how an app looks or behaves. Files that import something TepUI has no replacement for, such as another package, are left out, and count as not compiling.
+Unchanged source of 26 sample and open-source apps, compiled on Linux on 2026-12-29 (commit b7cd9da). Compiling says nothing about how an app looks or behaves. Files that import something TepUI has no replacement for, such as another package, are left out, and count as not compiling. Other files use names from those; where that is all that is wrong with a file, it says nothing about TepUI, and the table counts it separately.
 
 **For an app of your own, expect something like the last group.** The first has guided the work on TepUI, so it does better.
 
@@ -62,48 +65,48 @@ Unchanged source of 26 sample and open-source apps, compiled on Linux on 2026-12
 
 Gaps found in these were fixed. 6 of 14 compile completely. 373 of 448 files have no errors, which is 83%, or 88% of the 420 that could be tried.
 
-| App | Files without errors | Tried | Left out, for importing |
-| --- | ---: | ---: | --- |
-| ComposingCustomLayouts (Apple) | 12 of 12 | 12 |  |
-| FocusCookbook (Apple) | 20 of 20 | 20 |  |
-| NavigationCookbook (Apple) | 19 of 21 | 21 |  |
-| BuildingAGreatMacApp / GardenApp (Apple) | 22 of 22 | 22 |  |
-| ManagingModelData (Apple) | 8 of 8 | 8 |  |
-| FoodTruckKit (Apple) | 25 of 30 | 29 | `AuthenticationServices` |
-| DestinationVideo (Apple) | 24 of 45 | 38 | `RealityKit`, `GroupActivities`, `AVFoundation`, `Studio` |
-| Landmarks Liquid Glass (Apple) | 35 of 37 | 37 |  |
-| TodoListMVVM (SwiftfulThinking) | 7 of 7 | 7 |  |
-| HackerNews (matteom) | 5 of 5 | 5 |  |
-| NavMultiplatform (tunds) | 29 of 32 | 30 | `UserNotifications`, `FirebaseMessaging`, `FirebaseCore` |
-| GithubUsers (meetAhmed) | 18 of 19 | 19 |  |
-| Basic-Car-Maintenance (mikaelacaron) | 13 of 47 | 31 | `FirebaseFirestore`, `FirebaseAuth`, `PDFKit`, `AuthenticationServices`, `FirebaseAnalytics`, `FirebaseCore`, `WidgetKit`, `CryptoKit` … |
-| NativeAppTemplate-Free-iOS | 136 of 143 | 141 | `Security`, `Network` |
+| App | Files without errors | Tried | Only miss a file left out | Left out, for importing |
+| --- | ---: | ---: | ---: | --- |
+| ComposingCustomLayouts (Apple) | 12 of 12 | 12 | 0 |  |
+| FocusCookbook (Apple) | 20 of 20 | 20 | 0 |  |
+| NavigationCookbook (Apple) | 19 of 21 | 21 | 0 |  |
+| BuildingAGreatMacApp / GardenApp (Apple) | 22 of 22 | 22 | 0 |  |
+| ManagingModelData (Apple) | 8 of 8 | 8 | 0 |  |
+| FoodTruckKit (Apple) | 25 of 30 | 29 | 0 | `AuthenticationServices` |
+| DestinationVideo (Apple) | 24 of 45 | 38 | 3 | `RealityKit`, `GroupActivities`, `AVFoundation`, `Studio` |
+| Landmarks Liquid Glass (Apple) | 35 of 37 | 37 | 0 |  |
+| TodoListMVVM (SwiftfulThinking) | 7 of 7 | 7 | 0 |  |
+| HackerNews (matteom) | 5 of 5 | 5 | 0 |  |
+| NavMultiplatform (tunds) | 29 of 32 | 30 | 0 | `UserNotifications`, `FirebaseCore`, `FirebaseMessaging` |
+| GithubUsers (meetAhmed) | 18 of 19 | 19 | 0 |  |
+| Basic-Car-Maintenance (mikaelacaron) | 13 of 47 | 31 | 6 | `FirebaseFirestore`, `FirebaseAuth`, `PDFKit`, `AuthenticationServices`, `FirebaseAnalytics`, `FirebaseCore`, `WidgetKit`, `CryptoKit` … |
+| NativeAppTemplate-Free-iOS | 136 of 143 | 141 | 3 | `Security`, `Network` |
 
 ### New apps used to find gaps
 
-Chosen by a rule in `corpus-manifest.json`, before any was compiled. When they were first compiled, 524 files had no errors. 0 of 6 compile completely. 570 of 1426 files have no errors, which is 39%, or 56% of the 1013 that could be tried.
+Chosen by a rule in `corpus-manifest.json`, before any was compiled. When they were first compiled, 524 files had no errors. 0 of 6 compile completely. 576 of 1426 files have no errors, which is 40%, or 56% of the 1013 that could be tried.
 
-| App | Files without errors | Tried | Left out, for importing |
-| --- | ---: | ---: | --- |
-| CodeEdit | 299 of 630 | 513 | `LanguageServerProtocol`, `CodeEditSourceEditor`, `CodeEditTextView`, `CodeEditSymbols`, `SwiftTerm`, `WelcomeWindow`, `CodeEditLanguages`, `CodeEditKit` … |
-| Queryable (mazzzystar) | 4 of 31 | 12 | `Photos`, `CoreML`, `Accelerate`, `CoreImage`, `MetalPerformanceShadersGraph`, `MetalPerformanceShaders`, `Metal`, `AVFoundation` … |
-| swift-paperless (paulgessinger) | 2 of 78 | 2 | `AppShared`, `AppViews`, `DataModel`, `Networking`, `Persistence`, `Common`, `Nuke`, `MarkdownUI` … |
-| Harbour (rrroyal) | 34 of 183 | 65 | `PortainerKit`, `CommonHaptics`, `CommonFoundation`, `CommonOSLog`, `CoreSpotlight`, `IndicatorsKit`, `AppIntents`, `UserNotifications` … |
-| legado-ios (Aminark) | 1 of 77 | 37 | `LegadoCore`, `AVFoundation`, `ImageIO`, `WebKit`, `CryptoKit`, `MediaPlayer`, `Photos`, `ReadiumStreamer` … |
-| Grocy-SwiftUI (supergeorg) | 230 of 427 | 384 | `AppIntents`, `Vision`, `WebKit`, `AVFoundation`, `FoundationModels`, `ImageIO`, `Translation`, `WidgetKit` … |
+| App | Files without errors | Tried | Only miss a file left out | Left out, for importing |
+| --- | ---: | ---: | ---: | --- |
+| CodeEdit | 305 of 630 | 513 | 68 | `LanguageServerProtocol`, `CodeEditSourceEditor`, `CodeEditTextView`, `CodeEditSymbols`, `SwiftTerm`, `WelcomeWindow`, `CodeEditLanguages`, `CodeEditKit` … |
+| Queryable (mazzzystar) | 4 of 31 | 12 | 5 | `Photos`, `CoreML`, `Accelerate`, `CoreImage`, `MetalPerformanceShadersGraph`, `Metal`, `MetalPerformanceShaders`, `AVFoundation` … |
+| swift-paperless (paulgessinger) | 2 of 78 | 2 | 0 | `AppShared`, `AppViews`, `DataModel`, `Networking`, `Persistence`, `Common`, `Nuke`, `MarkdownUI` … |
+| Harbour (rrroyal) | 34 of 183 | 65 | 16 | `PortainerKit`, `CommonHaptics`, `CommonFoundation`, `CommonOSLog`, `CoreSpotlight`, `IndicatorsKit`, `AppIntents`, `UserNotifications` … |
+| legado-ios (Aminark) | 1 of 77 | 37 | 0 | `LegadoCore`, `AVFoundation`, `ImageIO`, `WebKit`, `CryptoKit`, `MediaPlayer`, `Photos`, `ReadiumStreamer` … |
+| Grocy-SwiftUI (supergeorg) | 230 of 427 | 384 | 16 | `AppIntents`, `Vision`, `WebKit`, `AVFoundation`, `FoundationModels`, `ImageIO`, `Translation`, `WidgetKit` … |
 
 ### New apps that are only measured
 
 Chosen by the same rule. Their errors aren't looked at, so this is the fairest number. When they were first compiled, 114 files had no errors. 0 of 6 compile completely. 119 of 416 files have no errors, which is 28%, or 47% of the 248 that could be tried.
 
-| App | Files without errors | Tried | Left out, for importing |
-| --- | ---: | ---: | --- |
-| CountriesSwiftUI (nalexn) | 24 of 36 | 32 | `EnvironmentOverrides`, `UserNotifications` |
-| Edhita (tnantoka) | 9 of 20 | 15 | `AppTrackingTransparency`, `GoogleMobileAds`, `UserMessagingPlatform`, `Introspect`, `WebKit`, `Ink`, `SafariServices` |
-| macai (Renset) | 14 of 86 | 40 | `CoreData`, `AttributedText`, `Highlightr`, `PDFKit`, `Sparkle`, `CloudKit`, `UserNotifications`, `SQLite3` … |
-| V2exOS (isaced) | 4 of 20 | 8 | `V2exAPI`, `Kingfisher`, `MarkdownUI`, `KeychainAccess`, `SwiftUIIntrospect`, `RichText` |
-| Hacker News (IronsideXXVI) | 7 of 21 | 16 | `Sparkle`, `WebKit`, `Security` |
-| Cronica (eggerco) | 61 of 233 | 137 | `CronicaCore`, `NukeUI`, `CoreData`, `AppIntents`, `WidgetKit`, `CoreSpotlight`, `ActivityKit`, `EventKit` … |
+| App | Files without errors | Tried | Only miss a file left out | Left out, for importing |
+| --- | ---: | ---: | ---: | --- |
+| CountriesSwiftUI (nalexn) | 24 of 36 | 32 | 2 | `EnvironmentOverrides`, `UserNotifications` |
+| Edhita (tnantoka) | 9 of 20 | 15 | 1 | `AppTrackingTransparency`, `GoogleMobileAds`, `UserMessagingPlatform`, `Introspect`, `WebKit`, `Ink`, `SafariServices` |
+| macai (Renset) | 14 of 86 | 40 | 9 | `CoreData`, `AttributedText`, `Highlightr`, `PDFKit`, `Sparkle`, `CloudKit`, `UserNotifications`, `SQLite3` … |
+| V2exOS (isaced) | 4 of 20 | 8 | 0 | `V2exAPI`, `Kingfisher`, `MarkdownUI`, `KeychainAccess`, `SwiftUIIntrospect`, `RichText` |
+| Hacker News (IronsideXXVI) | 7 of 21 | 16 | 2 | `Sparkle`, `WebKit`, `Security` |
+| Cronica (eggerco) | 61 of 233 | 137 | 13 | `CronicaCore`, `NukeUI`, `CoreData`, `AppIntents`, `WidgetKit`, `CoreSpotlight`, `ActivityKit`, `EventKit` … |
 
 ## Everything
 
@@ -111,18 +114,18 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 
 | | Shared logic | Linux | Windows | Android |
 | --- | --- | --- | --- | --- |
-| `App` | ✅ works | ✅ works | untested | ✅ works |
+| `App` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `WindowGroup` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `Settings` | ✅ works | ✅ works | untested | ✅ works |
-| `DocumentGroup` | ✅ works | ✅ works | 🟡 shown (gap) | untested (gap) |
-| `Window` | ✅ works | 🟡 shown | ✅ works | ✅ works |
-| `MenuBarExtra` | 🟡 shown | untested | untested | untested |
+| `Settings` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `DocumentGroup` | ✅ works | ✅ works | 🟡 shown (gap) | ✅ works (gap) |
+| `Window` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `MenuBarExtra` | ✅ works | ✅ works (gap) | untested | – |
 | `Commands` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `CommandMenu` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `CommandGroup` | ✅ works | 🟡 shown | ✅ works | ✅ works |
-| `SidebarCommands` | ✅ works | ✅ works | untested | untested |
-| `ScenePhase` | ✅ works | 🟡 shown | ✅ works | ✅ works |
-| `#Preview` | ✅ works | untested | untested | untested |
+| `CommandGroup` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `SidebarCommands` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `ScenePhase` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `#Preview` | ✅ works | – | – | – |
 
 ### State & Data Flow
 
@@ -135,13 +138,13 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `@StateObject` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `@ObservedObject` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `@EnvironmentObject` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `@AppStorage` | ✅ works | untested | 🟡 shown | ✅ works |
-| `@SceneStorage` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
+| `@AppStorage` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `@SceneStorage` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `@FocusState` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `@FocusedValue` | ✅ works (gap) | 🟡 shown (gap) | 🟡 shown (gap) | ✅ works (gap) |
-| `@FocusedBinding` | ✅ works (gap) | 🟡 shown (gap) | 🟡 shown (gap) | ✅ works (gap) |
-| `@Namespace` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
-| `PreferenceKey` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
+| `@FocusedValue` | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) |
+| `@FocusedBinding` | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) |
+| `@Namespace` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `PreferenceKey` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.task` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.onAppear` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.onDisappear` | ✅ works | ✅ works | ✅ works | ✅ works |
@@ -156,81 +159,82 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `HStack` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `ZStack` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Spacer` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `Divider` | untested | 🟡 shown | ✅ works | ✅ works |
-| `Grid` | untested | ✅ works | ✅ works | ✅ works |
-| `GridRow` | untested | ✅ works | ✅ works | ✅ works |
+| `Divider` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `Grid` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
+| `GridRow` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `LazyVGrid` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `LazyHGrid` | untested | untested | untested | ✅ works |
-| `LazyVStack` | ✅ works | untested | ✅ works (gap) | ✅ works |
-| `LazyHStack` | untested | 🟡 shown | 🟡 shown | ✅ works |
-| `GeometryReader` | ✅ works | ✅ works | 🟡 shown | ✅ works |
+| `LazyHGrid` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `LazyVStack` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `LazyHStack` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `GeometryReader` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Layout` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `AnyLayout` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
+| `AnyLayout` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `ViewThatFits` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `CGAffineTransform` | untested | ✅ works | 🟡 shown | ✅ works |
+| `CGAffineTransform` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.frame` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.padding` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.overlay` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.background` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.aspectRatio` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.fixedSize` | untested | ✅ works | ✅ works | ✅ works |
-| `.layoutPriority` | 🟡 shown | 🟡 shown | 🟡 shown | ✅ works |
-| `.ignoresSafeArea` | 🟡 shown | untested | untested | ✅ works |
-| `.containerRelativeFrame` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
+| `.fixedSize` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.layoutPriority` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.ignoresSafeArea` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.containerRelativeFrame` | ✅ works | ✅ works | ✅ works | ✅ works |
 
 ### Structural Containers
 
 | | Shared logic | Linux | Windows | Android |
 | --- | --- | --- | --- | --- |
-| `List` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `List` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `ForEach` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `ScrollView` | untested (gap) | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) |
+| `ScrollView` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `ScrollViewReader` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `Form` | untested | ✅ works | ✅ works | ✅ works |
+| `Form` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Section` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `Group` | ✅ works | untested | untested | ✅ works |
-| `GroupBox` | untested | 🟡 shown | ✅ works | 🟡 shown |
+| `Group` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `GroupBox` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `DisclosureGroup` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `OutlineGroup` | ✅ works | untested | untested | ✅ works |
-| `Table` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
-| `ContentUnavailableView` | untested | ✅ works | ✅ works | 🟡 shown |
-| `HSplitView / VSplitView` | untested | 🟡 shown | 🟡 shown | 🟡 shown |
-| `EditButton / .onDelete / .onMove` | untested | ✅ works | ✅ works | ✅ works |
+| `OutlineGroup` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `Table` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `ContentUnavailableView` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `HSplitView / VSplitView` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `EditButton / .onDelete / .onMove` | ✅ works | ✅ works | ✅ works | ✅ works |
 
 ### Navigation & Chrome
 
 | | Shared logic | Linux | Windows | Android |
 | --- | --- | --- | --- | --- |
 | `NavigationStack` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `NavigationSplitView` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
-| `NavigationView` | ✅ works | ✅ works | untested | ✅ works |
+| `NavigationSplitView` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `NavigationView` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `NavigationLink` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `NavigationPath` | ✅ works | untested | untested | ✅ works |
-| `.navigationDestination` | ✅ works | untested | ✅ works | ✅ works |
-| `.navigationTitle` | untested | ✅ works | ✅ works | ✅ works |
+| `NavigationPath` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.navigationDestination` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.navigationTitle` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `TabView` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Tab / TabSection` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.toolbar` | untested | ✅ works | ✅ works | ✅ works |
-| `ToolbarItem` | untested | ✅ works | ✅ works | ✅ works |
+| `.toolbar` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
+| `ToolbarItem` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.searchable` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.inspector` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.refreshable` | ✅ works | untested | untested | ✅ works |
-| `.swipeActions` | ✅ works | ✅ works | untested | ✅ works |
+| `.refreshable` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.swipeActions` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.badge` | ✅ works | ✅ works | ✅ works | ✅ works |
 
 ### Presentations & Menus
 
 | | Shared logic | Linux | Windows | Android |
 | --- | --- | --- | --- | --- |
-| `.sheet` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.fullScreenCover` | untested | ✅ works | ✅ works | ✅ works |
+| `.sheet` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
+| `.presentationDetents` | ✅ works | ✅ works | untested | ✅ works |
+| `.fullScreenCover` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.popover` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.alert` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.alert` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `.confirmationDialog` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.contextMenu` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `Menu` | ✅ works | 🟡 shown | ✅ works | ✅ works |
+| `Menu` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.fileImporter / .fileExporter` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `ShareLink` | ✅ works | untested | ✅ works | ✅ works |
+| `ShareLink` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `@Environment(\.dismiss)` | ✅ works | ✅ works | ✅ works | ✅ works |
 
 ### Controls & Inputs
@@ -238,22 +242,22 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | | Shared logic | Linux | Windows | Android |
 | --- | --- | --- | --- | --- |
 | `Text` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `Label` | ✅ works | untested | ✅ works | ✅ works |
+| `Label` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Button` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `Toggle` | untested | ✅ works | ✅ works | ✅ works |
-| `TextField` | untested | ✅ works | ✅ works | ✅ works |
-| `SecureField` | ✅ works | untested | untested | ✅ works |
+| `Toggle` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `TextField` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `SecureField` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `TextEditor` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Picker` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `DatePicker` | ✅ works | 🟡 shown | untested | ✅ works |
-| `ColorPicker` | ✅ works | ✅ works | untested | ✅ works |
+| `DatePicker` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `ColorPicker` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Slider` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Stepper` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `ProgressView` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `Gauge` | ✅ works | ✅ works | 🟡 shown | ✅ works |
+| `Gauge` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Link` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `MultiDatePicker` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
-| `PasteButton` | ✅ works | ✅ works | untested | ✅ works |
+| `MultiDatePicker` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `PasteButton` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `RenameButton` | ✅ works | ✅ works | ✅ works | ✅ works |
 
 ### Drawing, Media & Animation
@@ -261,45 +265,46 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | | Shared logic | Linux | Windows | Android |
 | --- | --- | --- | --- | --- |
 | `Image` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `AsyncImage` | ✅ works | 🟡 shown | 🟡 shown | 🟡 shown |
-| `Color` | untested | ✅ works | ✅ works | ✅ works |
+| `AsyncImage` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `Color` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Shape (Rect/Circle/Capsule/RoundedRect)` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `LinearGradient` | untested | ✅ works | ✅ works | ✅ works |
-| `RadialGradient` | untested | 🟡 shown | ✅ works | ✅ works |
-| `AngularGradient` | ✅ works | ✅ works | 🟡 shown | ✅ works |
-| `MeshGradient` | ✅ works | ✅ works | 🟡 shown (gap) | ✅ works |
-| `Canvas / GraphicsContext / Path` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
-| `TimelineView` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
+| `LinearGradient` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `RadialGradient` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `AngularGradient` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `MeshGradient` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `Canvas / GraphicsContext / Path` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `TimelineView` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `withAnimation / .animation` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.transition / AnyTransition` | ✅ works | ✅ works | 🟡 shown (gap) | ✅ works |
-| `PhaseAnimator / KeyframeAnimator` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
-| `.matchedGeometryEffect` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
+| `.transition / AnyTransition` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `PhaseAnimator / KeyframeAnimator` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.matchedGeometryEffect` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.visualEffect / .scrollTransition` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `ImageRenderer` | ✅ works | ✅ works | untested (gap) | ✅ works |
+| `ImageRenderer` | ✅ works | ✅ works | ✅ works | ✅ works |
 
 ### Styling & Modifiers
 
 | | Shared logic | Linux | Windows | Android |
 | --- | --- | --- | --- | --- |
-| `.font / Font` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.font / Font` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
+| `.lineLimit` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.foregroundStyle / .foregroundColor` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.tint` | ✅ works | 🟡 shown | ✅ works | ✅ works |
-| `.opacity` | ✅ works | 🟡 shown | ✅ works | ✅ works |
-| `.clipShape / .cornerRadius` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
-| `.border` | 🟡 shown | untested | untested | ✅ works |
-| `.shadow` | untested | 🟡 shown | ✅ works | ✅ works |
-| `.buttonStyle / ButtonStyle` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
-| `.pickerStyle` | untested | ✅ works | ✅ works | ✅ works |
-| `.textFieldStyle` | untested | ✅ works | ✅ works | untested |
-| `.listStyle` | untested | ✅ works | ✅ works | untested |
+| `.tint` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.opacity` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.clipShape / .cornerRadius` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.border` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.shadow` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.buttonStyle / ButtonStyle` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.pickerStyle` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.textFieldStyle` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.listStyle` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.toggleStyle / ToggleStyle` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.progressViewStyle / ProgressViewStyle` | untested | ✅ works | ✅ works | ✅ works |
+| `.progressViewStyle / ProgressViewStyle` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.tabViewStyle` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `ViewModifier` | ✅ works | untested | untested | ✅ works |
-| `Material (.ultraThinMaterial, etc.)` | untested | 🟡 shown | ✅ works | 🟡 shown |
-| `.scaleEffect / .rotationEffect / .offset` | ✅ works | 🟡 shown | ✅ works | ✅ works |
-| `.blur / .blendMode / .mask` | untested | 🟡 shown | 🟡 shown | 🟡 shown |
-| `.glassEffect (Liquid Glass)` | untested | 🟡 shown | 🟡 shown | 🟡 shown |
+| `ViewModifier` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `Material (.ultraThinMaterial, etc.)` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.scaleEffect / .rotationEffect / .offset` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.blur / .blendMode / .mask` | ✅ works | ✅ works (gap) | ✅ works (gap) | ✅ works |
+| `.glassEffect (Liquid Glass)` | ✅ works | ✅ works | ✅ works | ✅ works |
 
 ### Accessibility, Input & Services
 
@@ -311,14 +316,14 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `DragGesture / MagnificationGesture` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.onHover` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.onKeyPress / KeyPress` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.keyboardShortcut` | untested | ✅ works | ✅ works | ✅ works |
+| `.keyboardShortcut` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.draggable / .dropDestination` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.help (Tooltip)` | untested | ✅ works | untested | ✅ works |
+| `.help (Tooltip)` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.disabled` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.onSubmit` | ✅ works | untested | untested | ✅ works |
+| `.onSubmit` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `@Environment(\.openURL)` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `@Environment(\.colorScheme)` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `@Environment(\.layoutDirection)` | ✅ works | ✅ works | untested (gap) | ✅ works |
+| `@Environment(\.layoutDirection)` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Asset Catalog (.xcassets)` | ✅ works | ✅ works | untested | ✅ works |
 | `NativeRepresentable Escape Hatch` | ✅ works | ✅ works | ✅ works | ✅ works |
 

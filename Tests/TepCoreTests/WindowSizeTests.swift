@@ -106,7 +106,7 @@ struct WindowSizeTests {
     @Test("In a grid, only a view that reads its size is evaluated when the columns get another width")
     func grid() {
         let counts = Counts()
-        let (backend, reconciler) = mounted(LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+        let (backend, reconciler) = mounted(LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())]) {
             Plain(name: "plain", counts: counts) { VStack { ForEach(0..<20) { _ in HStack { Text("still") } } } }
             Reader(counts: counts)
         })
@@ -129,7 +129,7 @@ struct WindowSizeTests {
     func sectionInGrid() {
         let counts = Counts(), header = Counts()
         let (backend, reconciler) = mounted(VStack {
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())]) {
                 Section { Reader(counts: counts) } header: { Reader(counts: header) }
             }
         })
@@ -226,6 +226,23 @@ struct WindowSizeTests {
         reconciler.setViewportSize(CGSize(width: 700, height: 700))
         #expect(half() == 350)
         #expect(texts(backend).contains("narrow"))
+    }
+
+    @Test("Frames relative to a scroll view follow its size, less the margins of its content")
+    func inScrollView() throws {
+        let (backend, reconciler) = mounted(ScrollView(.horizontal) {
+            Text("half").containerRelativeFrame(.horizontal, count: 2, spacing: 10)
+        }.contentMargins(.horizontal, 20))
+        func half() -> Double? { backend.widgets.values.compactMap { $0.descriptor.properties.frame?.width }.first }
+        // The window's, until the host has laid the scroll view out.
+        #expect(half() == 425)
+        let scroll = try #require(backend.widgets.values.first { $0.descriptor.kind == .scrollView }).handle
+        backend.layOut(scroll, size: CGSize(width: 250, height: 40))
+        reconciler.flushIfNeeded()
+        #expect(half() == 100)
+        backend.layOut(scroll, size: CGSize(width: 350, height: 40))
+        reconciler.flushIfNeeded()
+        #expect(half() == 150)
     }
 
     @Test("What a candidate reads while it is measured counts for the view that measures it")

@@ -606,18 +606,18 @@ extension View {
         _DragContextView(content: self, value: configuration) { $0.dropConfiguration = $1 }
     }
 
-    public func dragPreviewsFormation(_ formation: DragDropPreviewsFormation) -> some View {
+    public nonisolated func dragPreviewsFormation(_ formation: DragDropPreviewsFormation) -> some View {
         _hasNoEffectYet()
         return self
     }
 
-    public func dropPreviewsFormation(_ formation: DragDropPreviewsFormation) -> some View {
+    public nonisolated func dropPreviewsFormation(_ formation: DragDropPreviewsFormation) -> some View {
         _hasNoEffectYet()
         return self
     }
 
     /// `.enabled`: a button is pressed when something that is dragged is held over it.
-    public func springLoadingBehavior(_ behavior: SpringLoadingBehavior) -> some View {
+    public nonisolated func springLoadingBehavior(_ behavior: SpringLoadingBehavior) -> some View {
         environment(\.springLoadingBehavior, behavior)
     }
 }

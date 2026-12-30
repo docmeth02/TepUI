@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Windows.Foundation;
 
 namespace TepWinUI.Host;
@@ -34,6 +35,8 @@ namespace TepWinUI.Host;
 /// </summary>
 public sealed partial class TepStackLayoutPanel : Panel
 {
+    protected override Microsoft.UI.Xaml.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => TepReadingOrder.PeerFor(this) ?? base.OnCreateAutomationPeer();
+
     public static readonly DependencyProperty FlexibleProperty = DependencyProperty.RegisterAttached(
         "Flexible", typeof(bool), typeof(TepStackLayoutPanel),
         new PropertyMetadata(false, OnChildLayoutPropertyChanged));
@@ -82,6 +85,22 @@ public sealed partial class TepStackLayoutPanel : Panel
     /// <summary>Whether the child is as long as it wants to be even where the stack is too short (<c>.fixedSize()</c>).</summary>
     public static bool GetKeepsLength(UIElement element) => (bool)element.GetValue(KeepsLengthProperty);
     public static void SetKeepsLength(UIElement element, bool value) { if (GetKeepsLength(element) != value) element.SetValue(KeepsLengthProperty, value); }
+
+    public static readonly DependencyProperty PriorityProperty = DependencyProperty.RegisterAttached(
+        "Priority", typeof(double), typeof(TepStackLayoutPanel),
+        new PropertyMetadata(0.0, OnChildLayoutPropertyChanged));
+
+    /// <summary><c>.layoutPriority</c>: views of a higher one get the length they want before the others.</summary>
+    public static double GetPriority(UIElement element) => (double)element.GetValue(PriorityProperty);
+    public static void SetPriority(UIElement element, double value) { if (GetPriority(element) != value) element.SetValue(PriorityProperty, value); }
+
+    public static readonly DependencyProperty IsLeavingProperty = DependencyProperty.RegisterAttached(
+        "IsLeaving", typeof(bool), typeof(TepStackLayoutPanel),
+        new PropertyMetadata(false, OnChildLayoutPropertyChanged));
+
+    /// <summary>Whether the child has been removed and only shows until its transition is over. It stays in its place, without taking room.</summary>
+    public static bool GetIsLeaving(UIElement element) => (bool)element.GetValue(IsLeavingProperty);
+    public static void SetIsLeaving(UIElement element, bool value) { if (GetIsLeaving(element) != value) element.SetValue(IsLeavingProperty, value); }
 
     private static void OnChildLayoutPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -145,8 +164,26 @@ public sealed partial class TepStackLayoutPanel : Panel
     private double Cross(Size s) => IsVertical ? s.Width : s.Height;
     private Size MakeSize(double main, double cross) => IsVertical ? new Size(cross, main) : new Size(main, cross);
 
-    private List<UIElement> VisibleChildren() =>
-        this.ChildrenNow().Where(c => c.Visibility == Visibility.Visible).ToList();
+    /// <summary>The children that take room. Leaving ones are noted in <see cref="_leaving"/>.</summary>
+    private List<UIElement> VisibleChildren()
+    {
+        _leaving.Clear();
+        var staying = new List<UIElement>();
+        foreach (var child in this.ChildrenNow())
+        {
+            if (child.Visibility == Visibility.Visible) (GetIsLeaving(child) ? _leaving : staying).Add(child);
+        }
+        return staying;
+    }
+
+    private readonly List<UIElement> _leaving = new();
+
+    /// <summary>As large as it was arranged last, before or since it began to leave.</summary>
+    private static Size LeavingSize(UIElement child)
+    {
+        var slot = child is FrameworkElement element ? LayoutInformation.GetLayoutSlot(element) : default;
+        return slot.Width > 0 && slot.Height > 0 ? new(slot.Width, slot.Height) : child.DesiredSize;
+    }
 
     protected override Size MeasureOverride(Size availableSize)
     {
@@ -190,11 +227,12 @@ public sealed partial class TepStackLayoutPanel : Panel
             // Before anything is measured again: the least heights come from the natural ones.
             var least = _fixedLengths.Keys.ToDictionary(c => c, c => IsVertical ? LeastHeight(c) : 0);
             var pending = _fixedLengths.Where(kv => !GetKeepsLength(kv.Key))
-                .OrderBy(kv => kv.Value - least[kv.Key]).ThenBy(kv => kv.Value).Select(kv => kv.Key).ToList();
+                .OrderByDescending(kv => GetPriority(kv.Key)).ThenBy(kv => kv.Value - least[kv.Key]).ThenBy(kv => kv.Value).Select(kv => kv.Key).ToList();
             for (var i = 0; i < pending.Count; i++)
             {
                 var child = pending[i];
-                var offer = Math.Max(remaining / (pending.Count - i), least[child]);
+                var after = pending.Skip(i).ToLookup(c => GetPriority(c) == GetPriority(child));
+                var offer = Math.Max((remaining - after[false].Sum(c => least[c])) / after[true].Count(), least[child]);
                 if (_fixedLengths[child] > offer)
                 {
                     child.Measure(MakeSize(offer, crossAvailable));
@@ -236,6 +274,8 @@ public sealed partial class TepStackLayoutPanel : Panel
             cross = Math.Max(cross, Cross(child.DesiredSize));
         }
 
+        foreach (var child in _leaving) child.Measure(LeavingSize(child));
+
         var contentMain = fixedMain + flexibleMain + spacingTotal;
         var desiredMain = bounded && flexible.Count > 0 ? Math.Max(mainAvailable, contentMain) : contentMain;
         // Lines and controls reach past a stack too low for them. If it asked for more than it was offered,
@@ -251,14 +291,14 @@ public sealed partial class TepStackLayoutPanel : Panel
     {
         var lengths = new Dictionary<UIElement, double>();
         var spacers = flexible.Where(GetIsSpacer).ToList();
-        var filling = flexible.Where(c => !GetIsSpacer(c)).OrderBy(GetMaxLength).ToList();
+        var filling = flexible.Where(c => !GetIsSpacer(c)).OrderByDescending(GetPriority).ThenBy(GetMaxLength).ToList();
         space = Math.Max(0, space - (filling.Count > 0 ? spacers.Sum(GetMinLength) : 0));
         // If something takes the rest, the others need no more than their maximums.
         var isRestTaken = spacers.Count > 0 || filling.Count > 0 && double.IsInfinity(GetMaxLength(filling[^1]));
         for (var i = 0; i < filling.Count; i++)
         {
             var child = filling[i];
-            var offer = space / (filling.Count - i);
+            var offer = space / filling.Skip(i).Count(c => GetPriority(c) == GetPriority(child));
             measure?.Invoke(child, offer);
             // What is in the child beside the view with a maximum can still be longer than that.
             var length = !isRestTaken || double.IsInfinity(GetMaxLength(child)) && spacers.Count == 0 ? offer : Math.Min(offer, Math.Max(GetMaxLength(child), Main(child.DesiredSize)));
@@ -298,15 +338,19 @@ public sealed partial class TepStackLayoutPanel : Panel
         if (_crossFramePosition is not null && children.Count > 0)
             box = Math.Min(finalCross, children.Max(c => FillsCross(c) ? MaxCross(c) : Cross(c.DesiredSize)));
         var boxStart = (finalCross - box) * (_crossFramePosition ?? 0);
-        foreach (var child in children)
+        // A leaving view is where it would be if it were still there: after the one before it.
+        var all = _leaving.Count == 0 ? children : this.ChildrenNow().Where(c => c.Visibility == Visibility.Visible).ToList();
+        foreach (var child in all)
         {
-            var length = shares.TryGetValue(child, out var share) ? share : FixedLength(child);
-            var cross = Math.Min(box, MaxCross(child));
+            var isLeaving = _leaving.Contains(child);
+            var (length, cross) = isLeaving
+                ? (Main(LeavingSize(child)), Cross(LeavingSize(child)))
+                : (shares.TryGetValue(child, out var share) ? share : FixedLength(child), Math.Min(box, MaxCross(child)));
             var crossStart = boxStart + (box - cross) * CrossPosition;
             child.Arrange(IsVertical
                 ? new Rect(crossStart, position, cross, length)
                 : new Rect(position, crossStart, length, cross));
-            position += length + _spacing;
+            if (!isLeaving) position += length + _spacing;
         }
         return finalSize;
     }

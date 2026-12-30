@@ -13,6 +13,7 @@ Platform-neutral cases for `Grid`/`GridRow`, `LazyVGrid`/`LazyHGrid` with `GridI
 | Case | SwiftUI source | Expected (all form factors) |
 | --- | --- | --- |
 | `grid.columns-align` | `Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) { GridRow { Text("Key"); Text("Value") }; Divider(); GridRow { Text("A much longer key"); Text("1") } }` | Columns line up across rows. Column 1 is as wide as "A much longer key", and column 2 starts 12pt after it, in every row. The Divider is visible and spans the grid's width without widening it. |
+| `grid.cells` | `.gridCellColumns`, `.gridCellAnchor`, `.gridColumnAlignment`, `.gridCellUnsizedAxes` (`GridCellsDemoView`) | A cell over several columns has their width and the space between them, and the next one comes after it. One alignment holds for the whole column, and an anchor for its cell. A line that is unsized takes the width of the grid without widening it. On WinUI an anchor is at the start, the middle or the end, whichever is nearest, and only views that take all the room they get can be unsized. |
 | `grid.lazy.flexible-3` | `LazyVGrid(columns: [3 × GridItem(.flexible())], spacing: 8) { 7 × Text("Cell n") }.frame(width: 300)` | 3 equal columns ((300 − 2·8)/3 ≈ 94.7pt), so cells sit about 102.7pt apart. Cells flow row by row (1-3, 4-6, 7), centered in their columns. |
 | `grid.lazy.adaptive` | `LazyVGrid(columns: [GridItem(.adaptive(minimum: 80))], spacing: 8) { 5 × Text("Tile n") }.frame(width: 300)` | As many columns of at least 80pt as fit: 3. Tiles 1-3 are on the first row, and tile 4 wraps. |
 | `grid.table.columns` | `Table(files) { TableColumn("Name", value: \.name); TableColumn("Kind", value: \.kind) }` | A header row with "Name" and "Kind". Each cell is leading-aligned under its column's header. |
@@ -33,6 +34,7 @@ Per-form-factor notes:
 | Case | WinUI 3 | GTK4 (Linux) | Android phone | Android tablet | Android desktop |
 | --- | --- | --- | --- | --- | --- |
 | `grid.columns-align` | pass | pass (`GTK4Harness --scenario grid`, `GtkGrid`) | pass | pass (verified at 832dp + Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
+| `grid.cells` | pass (`TepWinUI.Harness --scenario gridcells`) | pass (`GTK4LiveBackendTests`) | pass (device test) | not checked | not checked |
 | `grid.lazy.flexible-3` | pass | pass (`GTK4Harness --scenario grid`, `GtkGrid`) | pass | pass (verified at 832dp + Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
 | `grid.lazy.adaptive` | pass | pass (`GTK4Harness --scenario grid`, `GtkGrid`) | pass | pass (verified at 832dp + Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
 | `grid.table.columns` | pass | pass (`GTK4Harness --scenario grid`) | pass (compact collapsed rows) | pass (verified at 832dp + Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |

@@ -232,25 +232,32 @@ open class UIViewController: UIResponder {
     open func present(
         _ viewControllerToPresent: UIViewController,
         animated flag: Bool,
-        completion: (@MainActor () -> Void)? = nil
+        completion: (() -> Void)? = nil
     ) {
         _ = flag
         presentedViewController = viewControllerToPresent
         viewControllerToPresent.presentingViewController = self
+        viewControllerToPresent.wasPresented()
         completion?()
     }
 
-    open func dismiss(animated flag: Bool, completion: (@MainActor () -> Void)? = nil) {
+    open func dismiss(animated flag: Bool, completion: (() -> Void)? = nil) {
         _ = flag
         if let presented = presentedViewController {
             presented.presentingViewController = nil
             presentedViewController = nil
+            presented.wasDismissed()
         } else if let presenter = presentingViewController {
             presenter.presentedViewController = nil
             presentingViewController = nil
+            wasDismissed()
         }
         completion?()
     }
+
+    /// For those that show something by themselves, without their `view`.
+    func wasPresented() {}
+    func wasDismissed() {}
 }
 
 // MARK: - UIScene, UIWindowScene & UIWindow

@@ -139,9 +139,8 @@ public struct TextRun: Equatable, Hashable, Sendable {
     public var isItalic: Bool?
     public var isMonospaced: Bool?
     public var isSerif: Bool?
-    /// A font by its name. Where there is none, the text has the usual one, or that of `isMonospaced` and `isSerif`.
-    public var fontFamily: String?
     public var fontWidth: Font.Width?
+    public var face: FontFace?
     public var foregroundColor: ColorValue?
     public var backgroundColor: ColorValue?
     public var isUnderlined: Bool?
@@ -166,8 +165,12 @@ public struct TextRun: Equatable, Hashable, Sendable {
         let design = style.design ?? style.font?.design
         isMonospaced = design == .monospaced ? true : nil
         isSerif = design == .serif ? true : nil
-        fontFamily = style.font?.family
         fontWidth = style.width ?? style.font?.fontWidth
+        if var font = style.font, font.name != nil {
+            font.fontWeight = weight ?? font.fontWeight
+            font.isItalic = isItalic ?? font.isItalic
+            face = font.face
+        }
         foregroundColor = style.color
         backgroundColor = style.backgroundColor
         isUnderlined = style.isUnderlined
@@ -297,16 +300,16 @@ public extension Text {
 
 public extension View {
     /// Underlines the texts in this view.
-    func underline(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) -> ModifierView<Self> {
+    nonisolated func underline(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) -> ModifierView<Self> {
         ModifierView(content: self) { $0.isUnderlined = isActive }
     }
 
     /// Strikes the texts in this view through.
-    func strikethrough(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) -> ModifierView<Self> {
+    nonisolated func strikethrough(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) -> ModifierView<Self> {
         ModifierView(content: self) { $0.isStruckThrough = isActive }
     }
 
-    func monospaced(_ isActive: Bool = true) -> some View { fontDesign(isActive ? .monospaced : nil) }
+    nonisolated func monospaced(_ isActive: Bool = true) -> some View { fontDesign(isActive ? .monospaced : nil) }
 }
 
 // MARK: - AttributedString

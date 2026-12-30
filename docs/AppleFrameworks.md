@@ -242,8 +242,13 @@ Linux. On Android an app in the background can't clear the clipboard: the text g
 
 | UIKit or AppKit | Instead |
 | --- | --- |
-| `UIDocumentPickerViewController`, `NSOpenPanel`, `NSSavePanel` | `.fileImporter`, `.fileExporter` |
-| `UIActivityViewController`, `NSSharingServicePicker` | `ShareLink` |
+| `NSOpenPanel`, `NSSavePanel` | keep them, with `begin { … }` or `await panel.begin()` in place of `runModal()`, which can't wait on other platforms. On Android a save panel answers `.cancel`, as an app gets no file there that it could write to by itself: use `.fileExporter` |
+| `UIDocumentPickerViewController` | `.fileImporter`, `.fileExporter` |
+| `NSAlert`, `UIAlertController` | keep them: the app's main window shows them, one after the other. Code that needs the answer of an `NSAlert` gets it from `beginSheetModal(for:)`, with a completion handler or `await`: `runModal()` can't wait on other platforms and returns nothing. `addTextField` is missing: use `.alert` with a `TextField` |
+| `NSCursor` | keep `push()`, `pop()` and `set()` in `.onHover`, `.onContinuousHover` and gestures, or use `.pointerStyle`. Windows shows its pointer for moving in place of the hands, and its arrow for zooming |
+| `UIActivityViewController` | keep it for texts and URLs, presented or in a representable. Its completion handler hears that the system got the items, not what became of them |
+| `NSSharingServicePicker` | `ShareLink` |
+| `beginBackgroundTask`, `endBackgroundTask` | keep them. They do nothing: desktop programs go on running in the background. On Android, work that has to be finished belongs in a `WorkManager` job |
 | `UIImagePickerController` | `PhotosPicker` |
 | `SFSafariViewController` | `Link` or `@Environment(\.openURL)` |
 | `MFMailComposeViewController` | a `mailto:` link |
@@ -289,6 +294,36 @@ time, without volume, repeats or an end that the delegate hears of (`strata-0vmi
 
 **Pictures of views.** `ImageRenderer` draws on Linux and Android; on Windows its images are nil. On Android it needs a
 window of the app, and what loads later, such as `AsyncImage`, isn't in the picture. `render` draws pixels.
+
+**One property that SwiftUI has no word for.** `.nativeControl("name")` hands the control behind a standard view to code of
+yours. Register that code under the name, once, before the first window opens. On Linux it gets the `GtkWidget`:
+
+```swift
+TepGTKNativeControls.register("hinted") { widget in
+    gtk_widget_set_tooltip_text(widget.assumingMemoryBound(to: GtkWidget.self), "…")
+}
+```
+
+On Windows it gets the `FrameworkElement`. Register it in the C# program that hosts the app, in `OnTepLaunched`:
+
+```csharp
+TepWinUINativeControls.Register("short", control =>
+{
+    if (control is TextBox box) box.MaxLength = 7;
+});
+```
+
+Compose has no control to hand out, but what it draws and does follows from the composition locals around it. So on Android
+your code gets the control as a function, and calls it once:
+
+```kotlin
+TepNativeControls.register("quiet") { control ->
+    CompositionLocalProvider(LocalRippleConfiguration provides null) { control() }
+}
+```
+
+It runs again each time that TepUI sets up the view. Which control a view has can change with a version of TepUI, so check
+its type.
 
 `TepNativeViewRepresentable` shows a control of your own. On Linux, `makeNativeView` returns an object that conforms to
 `TepGTKWidget` and holds a `GtkWidget`, which `updateNativeView` keeps up to date. Give it a `frame`.

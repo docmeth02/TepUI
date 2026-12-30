@@ -3,7 +3,16 @@ import Foundation
 
 public struct ProposedViewSize: Equatable, Hashable, Sendable {
     public var width: CGFloat?
-    public var height: CGFloat?
+    public var height: CGFloat? {
+        get {
+            heightReads?.happened = true
+            return ownHeight
+        }
+        set { (ownHeight, heightReads) = (newValue, nil) }
+    }
+    private var ownHeight: CGFloat?
+    /// Set in what a custom layout is offered: most work with widths only, and needn't hear of heights then.
+    var heightReads: _HeightReads?
 
     public static let zero = ProposedViewSize(width: 0, height: 0)
     public static let unspecified = ProposedViewSize(width: nil, height: nil)
@@ -11,17 +20,22 @@ public struct ProposedViewSize: Equatable, Hashable, Sendable {
 
     public init(width: CGFloat? = nil, height: CGFloat? = nil) {
         self.width = width
-        self.height = height
+        self.ownHeight = height
     }
 
     public init(_ size: CGSize) {
-        self.width = size.width
-        self.height = size.height
+        self.init(width: size.width, height: size.height)
     }
 
     public init(_ size: LayoutSize) {
-        self.width = CGFloat(size.width)
-        self.height = CGFloat(size.height)
+        self.init(width: CGFloat(size.width), height: CGFloat(size.height))
+    }
+
+    public static func == (a: Self, b: Self) -> Bool { a.width == b.width && a.height == b.height }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(width)
+        hasher.combine(height)
     }
 
     public func replacingUnspecifiedDimensions(by defaultSize: CGSize = CGSize(width: 10, height: 10)) -> CGSize {
@@ -36,6 +50,37 @@ public struct ProposedViewSize: Equatable, Hashable, Sendable {
             width: width.map(Double.init) ?? defaultSize.width,
             height: height.map(Double.init) ?? defaultSize.height
         )
+    }
+}
+
+/// Whether the height of an offered size was read. Used on the main actor only, where layouts run.
+final class _HeightReads: @unchecked Sendable {
+    var happened = false
+}
+
+/// A size with a height that a custom `Layout` asked one of its views about, in whole points.
+public struct AskedSize: Hashable, Sendable {
+    /// Nil for no width.
+    public var width: Double?
+    public var height: Double
+
+    public init(width: Double?, height: Double) {
+        (self.width, self.height) = (width?.rounded(), height.rounded())
+    }
+}
+
+/// How high a custom `Layout` is that asked for the height it is offered.
+public struct LayoutHeights: Equatable, Hashable, Sendable {
+    /// Its answers to a height of 0, to none, and to an infinite one.
+    public var least: Double
+    public var ideal: Double
+    public var most: Double
+    /// The height it was last offered, nil if that was unlimited, and its answer.
+    public var offered: Double?
+    public var answer: Double
+
+    public init(least: Double, ideal: Double, most: Double, offered: Double?, answer: Double) {
+        (self.least, self.ideal, self.most, self.offered, self.answer) = (least, ideal, most, offered, answer)
     }
 }
 
@@ -363,8 +408,8 @@ public struct Font: Equatable, Hashable, Sendable {
     public var design: Design
     public var isItalic: Bool
     package var fontWidth: Width?
-    /// The name given to `custom`. Where there is no such font, `design` decides.
-    package var family: String?
+    /// What `custom` was called with.
+    package var name: String?
     /// Whether it stays as large when the person sets up larger text: of `system(size:)` and `custom(_:fixedSize:)`.
     package var isFixedSize = false
     /// Digits of equal width. Views show it as their own `isMonospacedDigit`.
@@ -425,17 +470,16 @@ public struct Font: Equatable, Hashable, Sendable {
         )
     }
 
+    /// A font of the app's own, or of the system. Files among the app's resources (`.ttf`, `.otf`) are found by the
+    /// names in them; the default font is shown for a name that there isn't.
     public static func custom(_ name: String, size: CGFloat) -> Font {
-        var font = Font(style: nil, pointSize: Double(size), weight: .regular, design: .default)
-        font.family = name.isEmpty ? nil : name
+        var font = Font(style: nil, pointSize: Double(size))
+        font.name = name.isEmpty ? nil : name
         return font
     }
 
-    public static func custom(_ name: String, size: CGFloat, relativeTo textStyle: TextStyle) -> Font {
-        var font = Font(style: textStyle, pointSize: Double(size), weight: .regular, design: .default)
-        font.family = name.isEmpty ? nil : name
-        return font
-    }
+    /// All sizes in points follow the person's text size in the same way here, whatever the style.
+    public static func custom(_ name: String, size: CGFloat, relativeTo textStyle: TextStyle) -> Font { custom(name, size: size) }
 
     public func weight(_ weight: Weight) -> Font {
         var copy = self

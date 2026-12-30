@@ -37,11 +37,24 @@ public struct SemanticSymbol: Equatable, Hashable, Sendable {
     /// `f:<glyph>` (filled font); nil when the symbol has no icon there (use `fluentGlyph`).
     public var fluentIconSpec: String? {
         func spec(_ prefix: String, _ codepoint: UInt32?) -> String? {
-            codepoint.flatMap(Unicode.Scalar.init).map { prefix + String(Character($0)) }
+            codepoint.flatMap(Unicode.Scalar.init).map { (pointsAlongText ? prefix.uppercased() : prefix) + String(Character($0)) }
         }
         if prefersFilled, let filled = spec("f:", fluentIconFilled) { return filled }
         return spec("r:", fluentIconRegular) ?? spec("f:", fluentIconFilled)
     }
+
+    /// Whether the symbol points the other way where text goes from right to left: `chevron.forward`, not `chevron.right`.
+    public var pointsAlongText: Bool {
+        sfSymbol.split(separator: ".").dropFirst().contains { $0 == "forward" || $0 == "backward" }
+    }
+
+    /// Whether the symbol points to the left or right in every language, like `chevron.right`.
+    public var pointsToASide: Bool {
+        !pointsAlongText && sfSymbol.split(separator: ".").contains { $0 == "left" || $0 == "right" }
+    }
+
+    /// For Android: the Material icon, with a `~` if it points the other way where text goes from right to left.
+    public var materialIconSpec: String { pointsAlongText ? "~" + materialIconName : materialIconName }
 
     /// Looks up a symbol by SF Symbol name. Variants without an entry of their own resolve to
     /// their base symbol: `.fill` is ignored and trailing qualifiers are dropped one at a time
@@ -128,6 +141,8 @@ public struct SemanticSymbol: Equatable, Hashable, Sendable {
         entry("chevron.down",                       "\u{E70D}", "go-down-symbolic", "expand_more", fluent: 0x0F2A3, filled: 0x0F2A3),
         entry("arrow.left",                         "\u{E72B}", "go-previous-symbolic", "arrow_back", fluent: 0x0F15B, filled: 0x0F15B),
         entry("arrow.right",                        "\u{E72A}", "go-next-symbolic", "arrow_forward", fluent: 0x0F181, filled: 0x0F181),
+        entry("arrow.backward",                     "\u{E72B}", "go-previous-symbolic", "arrow_back", fluent: 0x0F15B, filled: 0x0F15B),
+        entry("arrow.forward",                      "\u{E72A}", "go-next-symbolic", "arrow_forward", fluent: 0x0F181, filled: 0x0F181),
         entry("arrow.up",                           "\u{E74A}", "go-up-symbolic", "arrow_upward", fluent: 0x0F19B, filled: 0x0F19B),
         entry("arrow.down",                         "\u{E74B}", "go-down-symbolic", "arrow_downward", fluent: 0x0F148, filled: 0x0F148),
         entry("arrow.clockwise",                    "\u{E72C}", "view-refresh-symbolic", "refresh", fluent: 0x0F13D, filled: 0x0F13D),

@@ -221,7 +221,7 @@ private struct TextRendererView<Content: View, Renderer: TextRenderer>: View, An
 }
 
 public extension View {
-    func textRenderer<T: TextRenderer>(_ renderer: T) -> some View { TextRendererView(content: self, renderer: renderer) }
+    nonisolated func textRenderer<T: TextRenderer>(_ renderer: T) -> some View { TextRendererView(content: self, renderer: renderer) }
 }
 
 extension Text {
@@ -246,7 +246,7 @@ extension Text {
         let backend = reconciler.backend
         var text = CanvasText(pieces, in: outer, size: { backend.shownSize(of: $0) })
         let unit = backend.shownSize(of: .custom("", size: 1))
-        let marks = pieces.map(\.style.marks), alignment = props.textAlignment ?? .leading, limit = props.lineLimit == 0 ? nil : props.lineLimit
+        let marks = pieces.map(\.style.marks), alignment = props.textAlignment ?? .leading, limit = props.lineLimit.flatMap(LineLimit.greatest)
         text.lineLimit = limit
         // Said in full, so that the host measures it as the canvas does.
         let unseen = Text(text.runs.map { run in

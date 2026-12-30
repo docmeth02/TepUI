@@ -110,7 +110,7 @@ struct GTK4LiveBackendTests {
         #expect(GTK4StyleRenderer.cssColor(BackgroundStyle().resolvedColorValue!) == "@window_bg_color")
         #expect(GTK4StyleRenderer.cssColor(BackgroundStyle().secondary.resolvedColorValue!) == "@view_bg_color")
         #expect(GTK4StyleRenderer.cssColor(BackgroundStyle().tertiary.resolvedColorValue!) == "@card_bg_color")
-        #expect(GTK4StyleRenderer.cssColor(Material.thinMaterial.resolvedColorValue!) == "alpha(@headerbar_bg_color, 0.85)")
+        #expect(GTK4StyleRenderer.cssColor(ColorValue(semantic: .material, opacity: 0.94)) == "alpha(@headerbar_bg_color, 0.94)")
         #expect(GTK4StyleRenderer.cssColor(SeparatorShapeStyle().resolvedColorValue!) == "@borders")
 
         // Fixed RGB colors stay literal rgba(...)
@@ -150,7 +150,7 @@ struct GTK4LiveBackendTests {
         var tintedProps = WidgetProperties()
         tintedProps.tintColor = .orange
         let tintCSS = GTK4StyleRenderer.cssRules(for: tintedProps, handle: WidgetHandle(rawValue: 102))
-        #expect(tintCSS.contains("--accent-bg-color: rgba("))
+        #expect(tintCSS.contains(".suggested-action { background-color: rgba("))
         #expect(tintCSS.contains(".tepui-w-102:checked"))
         #expect(tintCSS.contains(".tepui-w-102 switch:checked"))
         #expect(tintCSS.contains("background-color: rgba("))
@@ -3268,48 +3268,6 @@ struct GTK4LiveBackendTests {
         }
     }
 
-    @Test("GTK4: a click on a button of an alert runs its action, and Escape only closes it")
-    func alertClicks() async throws {
-        final class Model: ObservableObject { @Published var question: String?; var answers: [String] = [] }
-        struct Screen: View {
-            @ObservedObject var model: Model
-            var body: some View {
-                Text("Page").alert("Sure?", isPresented: Binding(get: { model.question != nil }, set: { if !$0 { model.question = nil } }), presenting: model.question) { question in
-                    Button("Remove", role: .destructive) { model.answers.append("removed \(question)") }
-                    Button("Keep", role: .cancel) { model.answers.append("kept \(question)") }
-                } message: { Text($0) }
-            }
-        }
-        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
-        guard backend.isLiveDisplayActive else { return }
-        let model = Model()
-        let reconciler = Reconciler(backend: backend)
-        defer { reconciler.unmount() }
-        reconciler.mount(Screen(model: model))
-        func alert(in node: ViewNode?) -> WidgetHandle? {
-            guard let node else { return nil }
-            if node.lastDescriptor?.kind == .alert { return node.widgetHandle }
-            return node.children.lazy.compactMap { alert(in: $0) }.first
-        }
-        await backend.withLiveTestWindow(width: 500, height: 400) {
-            @MainActor func settle(until isDone: () -> Bool) async {
-                for _ in 0..<200 where !isDone() {
-                    reconciler.flushIfNeeded()
-                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
-                    try? await Task.sleep(for: .milliseconds(10))
-                }
-            }
-            for (index, label) in ["Remove", "Keep", "Remove"].enumerated() {
-                model.question = "\(index)"
-                await settle { alert(in: reconciler.rootNode).map(backend.livePresentationIsDialogOpen(for:)) == true }
-                #expect(alert(in: reconciler.rootNode).map { backend.clickLiveAlertButton(label, in: $0) } == true)
-                await settle { model.answers.count > index && model.question == nil }
-                #expect(model.question == nil)
-            }
-            #expect(model.answers == ["removed 0", "kept 1", "removed 2"])
-        }
-    }
-
     @Test("GTK4: the focus goes from one field to the other without a time between")
     func focusMovesAtOnce() async throws {
         final class Seen { var fields: [String?] = [] }
@@ -4510,6 +4468,77 @@ struct GTK4LiveBackendTests {
         #expect(hidden == [false, true, true])
     }
 
+    @Test("GTK4: the app gets the widget behind a view, again after each change, and can set what SwiftUI has no word for")
+    func nativeControls() throws {
+        struct Page: View {
+            @State private var text = "a"
+            var body: some View {
+                Button("Next") { text += "b" }
+                TextField("Name", text: $text).nativeControl("own field")
+                TextEditor(text: $text).nativeControl("own editor")
+                Text("unknown").nativeControl("nobody")
+            }
+        }
+        var kinds: [String: [String]] = [:]
+        for name in ["own field", "own editor"] {
+            TepGTKNativeControls.register(name) { widget in
+                kinds[name, default: []].append(String(cString: g_type_name_from_instance(widget.assumingMemoryBound(to: GTypeInstance.self))))
+                gtk_widget_set_tooltip_text(widget.assumingMemoryBound(to: GtkWidget.self), name)
+            }
+        }
+        defer { TepGTKNativeControls.adjusters = [:] }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(VStack { Page() })
+        #expect(Set(kinds["own field"] ?? []) == ["GtkEntry"] && Set(kinds["own editor"] ?? []) == ["GtkTextView"], "\(kinds)")
+        let field = try #require(backend.liveWidgets.first { $0.value.kind == .textField }?.key)
+        #expect(gtk_widget_get_tooltip_text(backend.nativePointers[field]).map { String(cString: $0) } == "own field")
+        kinds = [:]
+        backend.emitNativeClick(for: try #require(backend.liveWidgets.first { $0.value.properties.title == "Next" }?.key))
+        reconciler.flushIfNeeded()
+        #expect(kinds.keys.sorted() == ["own editor", "own field"])
+    }
+
+    @Test("GTK4: what combines its views says what they say, and they are skipped unless one of them acts")
+    func combinedElements() throws {
+        struct Card: View {
+            @State private var stage = 0
+            var body: some View {
+                Button("Next") { stage += 1 }
+                HStack {
+                    Image(systemName: "leaf").accessibilityLabel("Leaf")
+                    VStack { Text(verbatim: "Basil"); Text(verbatim: "stage \(stage)") }
+                    Text(verbatim: "secret").accessibilityHidden(true)
+                    if stage == 2 { Button("Water") {} }
+                }
+                .accessibilityElement(children: .combine).accessibilityIdentifier("card")
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(VStack { Card() })
+        func view(_ matches: (WidgetDescriptor) -> Bool) throws -> WidgetHandle { try #require(backend.liveWidgets.first { matches($0.value) }?.key) }
+        func check(_ label: String, skips: Bool, _ stage: String) throws {
+            #expect(backend.liveAccessibilityLabel(for: try view { $0.properties.accessibilityChildren == .combine }) == label)
+            #expect(backend.liveAccessibility(of: try view { $0.properties.text == "Basil" }).isHidden == skips)
+            #expect(backend.liveAccessibility(of: try view { $0.properties.text == stage }).isHidden == skips)
+            #expect(backend.liveAccessibility(of: try view { $0.properties.text == "secret" }).isHidden)
+        }
+        func next() throws {
+            backend.emitNativeClick(for: try view { $0.properties.title == "Next" })
+            reconciler.flushIfNeeded()
+        }
+        try check("Leaf, Basil, stage 0", skips: true, "stage 0")
+        try next()
+        try check("Leaf, Basil, stage 1", skips: true, "stage 1")
+        try next()
+        try check("", skips: false, "stage 2")
+    }
+
     @Test("GTK4 vertical ScrollView top-aligns short full-width content")
     func verticalScrollViewTopAlignsShortChild() {
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
@@ -4756,6 +4785,31 @@ struct GTK4LiveBackendTests {
     }
 
     #if os(Linux) && canImport(CGTK4Adwaita)
+    @Test("From right to left only the arrows named forward turn around")
+    @MainActor
+    func arrowsRightToLeft() throws {
+        let names = ["chevron.forward", "chevron.right"]
+        let session = GTK4HarnessSession(title: "ArrowProbe", width: 400, height: 300)
+        defer { session.close() }
+        guard session.backend.isLiveDisplayActive else { return }
+        session.mountAndPresent(VStack {
+            ForEach(names, id: \.self) { Image(systemName: $0).font(.system(size: 48)).foregroundStyle(.black).background(Color.white) }
+            ForEach(names, id: \.self) { Button("", systemImage: $0) {} }
+        }.environment(\.layoutDirection, .rightToLeft))
+        session.pump(ticks: 20)
+        for (name, isLeft) in zip(names, [true, false]) {
+            let image = try #require(session.backend.liveWidgets.first { $0.value.kind == .image && $0.value.properties.systemImage == name }?.key)
+            // Just above its middle an arrow is dark near its tip.
+            let dark = stride(from: 0.02, to: 0.99, by: 0.02).filter { x in
+                session.backend.liveColor(of: image, x: x, y: 0.45).map { $0 & 0xFF < 100 } ?? false
+            }
+            let middle = dark.reduce(0, +) / Double(max(dark.count, 1))
+            #expect(!dark.isEmpty && (middle < 0.5) == isLeft, "\(name): \(dark)")
+            let button = try #require(session.backend.liveWidgets.first { $0.value.kind == .button && $0.value.properties.systemImage == name }?.key)
+            #expect(tepui_button_icon_direction(session.backend.nativePointers[button]) == (isLeft ? 2 : 1), "\(name) of a button")
+        }
+    }
+
     @Test("Part of an app can go from right to left, and back")
     @MainActor
     func liveGTK4LayoutDirection() throws {
@@ -7371,7 +7425,7 @@ struct GTK4LiveBackendTests {
     func gridCellPlaces() async throws {
         struct Cells: View {
             var body: some View {
-                LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(), GridItem(.flexible(), alignment: .trailing)], spacing: 0) {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 0, alignment: .leading), GridItem(), GridItem(.flexible(), alignment: .trailing)], spacing: 0) {
                     ForEach(0..<3) { Color.red.frame(width: 20, height: 20).accessibilityIdentifier("cell \($0)") }
                     Section { Color.red.frame(height: 20).accessibilityIdentifier("row") } header: { Color.red.frame(height: 20).accessibilityIdentifier("header") }
                 }

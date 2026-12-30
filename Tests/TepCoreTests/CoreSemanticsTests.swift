@@ -291,6 +291,7 @@ final class CoreSemanticsTests {
         #expect(texts.map(\.font) == [.title, .caption])
         #expect(texts.map(\.foregroundColor) == [TepCore.Color.red.value, TepCore.Color.green.value])
         #expect(texts.map(\.lineLimit) == [2, 2])
+        #expect(texts.map(\.minLines) == [nil, nil])
         #expect(backend.findFirst(kind: .button)?.descriptor.properties.buttonStyleName == "bordered")
     }
 

@@ -7,7 +7,10 @@ namespace TepWinUI.Host;
 
 public sealed partial class TepWinUIRenderer
 {
-    private sealed record NavigationHeader(Grid Row, Button Back, TepTitleRow Title);
+    private sealed record NavigationHeader(Grid Row, Button Back, TepTitleRow Title)
+    {
+        public string? Bar { get; set; }
+    }
 
     // ---- NavigationSplitView columns -------------------------------------------------------
 
@@ -346,7 +349,8 @@ public sealed partial class TepWinUIRenderer
     /// </summary>
     private void ApplySplitPaneMode(NavigationView nav)
     {
-        if (!_ownPaneWidths.Contains(nav)) nav.OpenPaneLength = PaneWidth(240, nav);
+        if (ApplyNarrowPane(nav)) return;
+        nav.OpenPaneLength = _ownPaneWidths.TryGetValue(nav, out var own) ? own : PaneWidth(240, nav);
         var detailOnly = _splitDetailOnly.GetValueOrDefault(nav);
         var native = _nativeSidebars.Contains(nav);
         var mode = detailOnly
@@ -385,7 +389,7 @@ public sealed partial class TepWinUIRenderer
     private readonly Dictionary<NavigationView, bool> _foldedPanes = new();
 
     /// <summary>The sidebars whose width the app gave.</summary>
-    private readonly HashSet<NavigationView> _ownPaneWidths = new();
+    private readonly Dictionary<NavigationView, double> _ownPaneWidths = new();
 
     /// <summary>A pane's width with room for its titles in the person's size of text, but at most a third of a window where it grows.</summary>
     private static double PaneWidth(double usual, NavigationView nav)
@@ -442,6 +446,14 @@ public sealed partial class TepWinUIRenderer
         }
         _splitDetailOnly[nav] = sidebar is null;
         ApplySplitPaneMode(nav);
+
+        if (_narrowSplits.TryGetValue(nav, out var alone))
+        {
+            ShowAlone(nav, node.Handle, alone == "content" ? content : detail);
+            return;
+        }
+        // Out of the window it no longer says that it is the parent of what is in it.
+        if (_narrowHosts.TryGetValue(nav, out var narrow)) narrow.Children.Clear();
 
         if (content is null)
         {
@@ -509,7 +521,8 @@ public sealed partial class TepWinUIRenderer
             VerticalAlignment = VerticalAlignment.Center,
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(back, "Back");
-        back.Click += (_, _) => _events.SendClick(stackHandle);
+        back.Click += (_, _) => _events.SendClick(
+            _columnBacks.TryGetValue(stackHandle, out var split) && !(_store.Nodes.TryGetValue(stackHandle, out var stack) && stack.CanGoBack) ? split : stackHandle);
         var title = new TepTitleRow("SubtitleTextBlockStyle");
         back.Margin = new Thickness(0, 0, 8, 0); // collapses with the button, unlike ColumnSpacing
         var row = new Grid { Margin = new Thickness(16, 0, 16, 8) };
@@ -531,7 +544,7 @@ public sealed partial class TepWinUIRenderer
     /// Shows a three-column split's detail title: on the detail toolbar's row when that toolbar
     /// has items but nothing leading (the title then leads, its actions trail), else on its own row.
     /// </summary>
-    private void PlaceSplitDetailTitle(NavigationView nav, Grid host, TepTitleRow rowTitle, string? title, string? subtitle, TitleParts parts)
+    private void PlaceSplitDetailTitle(NavigationView nav, Grid host, TepTitleRow rowTitle, string? title, TitleParts parts)
     {
         var (barTitle, shownIn) = _splitBarTitles.GetValueOrDefault(nav);
         if (barTitle is null)
@@ -558,7 +571,6 @@ public sealed partial class TepWinUIRenderer
             SetBarTitled(shared, true);
         }
         rowTitle.Title.Text = title ?? string.Empty;
-        (rowTitle.Subtitle, barTitle.Subtitle) = (subtitle, subtitle);
         rowTitle.Visibility = title is null || shared is not null ? Visibility.Collapsed : Visibility.Visible;
         ApplyTitleParts(shared is null ? rowTitle : barTitle, parts);
     }
@@ -575,6 +587,7 @@ public sealed partial class TepWinUIRenderer
             _navigationHeaders.Remove(stale);
         }
 
+        SyncColumnBacks();
         var liveSplits = new HashSet<NavigationView>();
         foreach (var node in _store.Nodes.Values)
         {
@@ -586,10 +599,16 @@ public sealed partial class TepWinUIRenderer
                 {
                     var title = node.SafeChildren.Select(c => FindNavigationTitle(c, 0)).FirstOrDefault(t => t is not null);
                     header.Title.Title.Text = title ?? string.Empty;
-                    header.Title.Subtitle = title is null ? null : node.SafeChildren.Select(c => FindNavigationText(c, 0, n => n.NavigationSubtitle)).FirstOrDefault(t => t is not null);
-                    ApplyTitleParts(header.Title, _titleParts.GetValueOrDefault(node.Handle, PlainTitle));
-                    header.Back.Visibility = node.CanGoBack ? Visibility.Visible : Visibility.Collapsed;
-                    header.Row.Visibility = title is not null || node.CanGoBack ? Visibility.Visible : Visibility.Collapsed;
+                    var stackParts = _titleParts.GetValueOrDefault(node.Handle, PlainTitle);
+                    ApplyTitleParts(header.Title, stackParts);
+                    if (header.Bar is not null || stackParts.Bar is not null)
+                    {
+                        header.Bar = stackParts.Bar;
+                        SetHeaderRoom(header, 0);
+                    }
+                    var goesBack = (node.CanGoBack || _columnBacks.ContainsKey(node.Handle)) && !stackParts.HidesBack;
+                    header.Back.Visibility = goesBack ? Visibility.Visible : Visibility.Collapsed;
+                    header.Row.Visibility = title is not null || goesBack ? Visibility.Visible : Visibility.Collapsed;
                     break;
                 }
                 case "navigationSplitView" when TryGetContentElement(node.Handle, out var el) && el is NavigationView nav:
@@ -604,21 +623,32 @@ public sealed partial class TepWinUIRenderer
                         Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"],
                         Margin = new Thickness(12, 8, 12, 8),
                     };
-                    var detailTitle = DetailColumnOf(node) is { } detailColumn ? FindNavigationTitle(detailColumn, 1) : null;
-                    var subtitle = detailTitle is not null && DetailColumnOf(node) is { } titled ? FindNavigationText(titled, 1, n => n.NavigationSubtitle) : null;
+                    var isContentAlone = _narrowSplits.GetValueOrDefault(nav) == "content";
+                    var detailTitle = (isContentAlone ? SplitColumn(node, "content", -1) : DetailColumnOf(node)) is { } detailColumn ? FindNavigationTitle(detailColumn, 1) : null;
                     var parts = _titleParts.GetValueOrDefault(node.Handle, PlainTitle);
+                    if (_narrowSplits.ContainsKey(nav) && _navigationHeaders.TryGetValue(node.Handle, out var alone))
+                    {
+                        // One column: its title is beside the way back.
+                        alone.Title.Title.Text = detailTitle ?? string.Empty;
+                        ApplyTitleParts(alone.Title, parts);
+                        var goesBack = _columnBacks.ContainsKey(node.Handle) && !parts.HidesBack;
+                        alone.Back.Visibility = goesBack ? Visibility.Visible : Visibility.Collapsed;
+                        alone.Row.Visibility = goesBack || detailTitle is not null ? Visibility.Visible : Visibility.Collapsed;
+                        detailTitle = null;
+                        parts = PlainTitle;
+                    }
                     if (ReferenceEquals(nav.Content, _splitContentHosts.GetValueOrDefault(nav)) &&
                         _splitDetailTitles.TryGetValue(nav, out var detailTitleRow))
                     {
                         // Three columns: the title heads the detail, not the content column too.
-                        PlaceSplitDetailTitle(nav, _splitContentHosts[nav], detailTitleRow, detailTitle, subtitle, parts);
+                        PlaceSplitDetailTitle(nav, _splitContentHosts[nav], detailTitleRow, detailTitle, parts);
                         detailTitle = null;
                     }
                     else if (_splitBarTitles.Remove(nav, out var shown))
                     {
                         RemoveBarTitle(shown.Bar, shown.Title); // not three columns now: the title is the header
                     }
-                    nav.Header = SplitHeader(nav, detailTitle, subtitle, parts);
+                    nav.Header = SplitHeader(nav, detailTitle, parts);
                     nav.AlwaysShowHeader = detailTitle is not null;
                     break;
                 }
@@ -635,19 +665,17 @@ public sealed partial class TepWinUIRenderer
         foreach (var gone in _splitTitleRows.Keys.Where(n => !liveSplits.Contains(n)).ToList()) _splitTitleRows.Remove(gone);
     }
 
-    private string? FindNavigationTitle(ulong handle, int depth) => FindNavigationText(handle, depth, n => n.NavigationTitle);
-
-    private string? FindNavigationText(ulong handle, int depth, Func<TepWinUIWidgetNode, string?> text)
+    private string? FindNavigationTitle(ulong handle, int depth)
     {
         if (depth > 32 || !_store.Nodes.TryGetValue(handle, out var node)) return null;
         // A view kept alive but invisible (a ZStack of screens at opacity 0) shows no title.
         if (node.Opacity <= 0) return null;
-        if (text(node) is { Length: > 0 } own) return own;
+        if (!string.IsNullOrEmpty(node.NavigationTitle)) return node.NavigationTitle;
         // A nested stack or split view shows its own title; presentations show theirs in the dialog.
         if (depth > 0 && node.Kind is "navigationStack" or "navigationSplitView" or "tabView") return null;
         foreach (var child in node.SafeChildren)
         {
-            if (FindNavigationText(child, depth + 1, text) is { } found) return found;
+            if (FindNavigationTitle(child, depth + 1) is { } title) return title;
         }
         return null;
     }

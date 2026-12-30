@@ -21,7 +21,8 @@ sealed interface TepHostCommand {
     data class OpenUrl(val url: String) : TepHostCommand
     data class CopyText(val text: String, val imageFile: String? = null, val isLocal: Boolean = false) : TepHostCommand
     data class ExpireClipboard(val milliseconds: Long) : TepHostCommand
-    data class ShareText(val text: String) : TepHostCommand
+    /** The paths of files go with the text. */
+    data class Share(val text: String, val files: List<String> = emptyList()) : TepHostCommand
     data class RequestFiles(val request: TepFileRequest) : TepHostCommand
     data class OpenWindow(val sceneId: String, val payload: String? = null, val isNew: Boolean = false) : TepHostCommand
     data class SetFullscreen(val enabled: Boolean) : TepHostCommand
@@ -90,10 +91,10 @@ internal fun TepHostCommand.run(context: Context) {
             context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
         }
         is TepHostCommand.ExpireClipboard -> TepClipboardExpiry.start(context, milliseconds)
-        is TepHostCommand.ShareText -> {
-            val chooser = Intent.createChooser(
-                Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null,
-            )
+        is TepHostCommand.Share -> {
+            val intent = (if (files.isEmpty()) Intent(Intent.ACTION_SEND).setType("text/plain") else TepClipboardProvider.sending(context, files)) ?: return
+            if (text.isNotEmpty()) intent.putExtra(Intent.EXTRA_TEXT, text)
+            val chooser = Intent.createChooser(intent, null)
             if (context !is Activity) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(chooser)
         }

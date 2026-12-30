@@ -191,9 +191,9 @@ public sealed partial class TepWinUIRenderer
             FillDialog(node, state, open);
             return;
         }
-        // From inside the topmost dialog it shows above it; from elsewhere, when that one closes.
+        // From inside the topmost dialog, or from the app's code, it shows above it; from elsewhere, when that one closes.
         var nested = _openDialogs.Count > 0;
-        if (nested && !IsInside(host, _openDialogs[^1])) return;
+        if (nested && !node.IsAboveSheets && !IsInside(host, _openDialogs[^1])) return;
 
         var handle = node.Handle;
         var dialog = new ContentDialog
@@ -221,6 +221,20 @@ public sealed partial class TepWinUIRenderer
         }
         root.Changed += OnWindowChanged;
 
+        // With nothing in it that takes the keyboard, that stays behind the dialog, and Escape does nothing. WinUI only
+        // closes a dialog with it if something inside has the focus, not the dialog itself.
+        dialog.Opened += (_, _) =>
+        {
+            if (FocusManager.FindFirstFocusableElement(dialog) is not null) return;
+            (dialog.IsTabStop, dialog.UseSystemFocusVisuals) = (true, false);
+            dialog.Focus(FocusState.Programmatic);
+        };
+        dialog.KeyDown += (_, args) =>
+        {
+            if (args.Handled || args.Key != Windows.System.VirtualKey.Escape || !ReferenceEquals(args.OriginalSource, dialog)) return;
+            args.Handled = true;
+            dialog.Hide();
+        };
         dialog.PrimaryButtonClick += (_, _) => ClickDialogButton(state, state.PrimaryButton);
         dialog.SecondaryButtonClick += (_, _) => ClickDialogButton(state, state.SecondaryButton);
         dialog.CloseButtonClick += (_, _) => ClickDialogButton(state, state.CloseButton);
@@ -332,13 +346,17 @@ public sealed partial class TepWinUIRenderer
 
         var cancel = buttons.FirstOrDefault(b => b.ButtonRole == "cancel");
         var actions = buttons.Where(b => b != cancel).ToList();
-        if (actions.Count <= 2 && FitDialogButtons(cancel is null ? actions : actions.Append(cancel), dialog.XamlRoot))
+        // One is added to what has none, as SwiftUI does: people have to be able to leave it with the mouse.
+        if (cancel is not null) close = ButtonTitle(cancel);
+        else if (node.Kind == "confirmationDialog" || actions.Any(b => b.ButtonRole == "destructive")) close = "Cancel";
+        state.CloseButton = cancel?.Handle;
+        var titles = actions.Select(ButtonTitle);
+        if (actions.Count <= 2 && FitDialogButtons(close.Length > 0 ? titles.Append(close) : titles, dialog.XamlRoot))
         {
             // Native dialog buttons, as a SwiftUI alert shows them.
             if (actions.Count > 0) { primary = ButtonTitle(actions[0]); state.PrimaryButton = actions[0].Handle; }
             if (actions.Count > 1) { secondary = ButtonTitle(actions[1]); state.SecondaryButton = actions[1].Handle; }
-            if (cancel is not null) { close = ButtonTitle(cancel); state.CloseButton = cancel.Handle; }
-            else if (actions.Count == 0) close = "OK"; // SwiftUI's default alert action
+            if (actions.Count == 0 && close.Length == 0) close = "OK"; // SwiftUI's default alert action
             dialog.DefaultButton = actions.Count > 0 && actions[0].ButtonRole != "destructive"
                 ? ContentDialogButton.Primary
                 : ContentDialogButton.None;
@@ -353,8 +371,7 @@ public sealed partial class TepWinUIRenderer
                 fe.HorizontalAlignment = HorizontalAlignment.Stretch;
                 body.Add(fe);
             }
-            close = cancel is not null ? ButtonTitle(cancel) : "Cancel";
-            state.CloseButton = cancel?.Handle;
+            if (close.Length == 0) close = "Cancel";
         }
         dialog.PrimaryButtonText = primary;
         dialog.SecondaryButtonText = secondary;
@@ -392,10 +409,10 @@ public sealed partial class TepWinUIRenderer
     }
 
     /// <summary>Whether every title fits: a dialog's own buttons share its width equally and never wrap.</summary>
-    private static bool FitDialogButtons(IEnumerable<TepWinUIWidgetNode> buttons, XamlRoot? root)
+    private static bool FitDialogButtons(IEnumerable<string> buttons, XamlRoot? root)
     {
         const double widest = 548, edges = 48, gap = 8, padding = 26; // ContentDialog's and Button's own
-        var titles = buttons.Select(ButtonTitle).ToList();
+        var titles = buttons.ToList();
         if (titles.Count == 0) return true;
         var width = Math.Min(widest, root?.Size.Width ?? widest) - edges;
         var room = (width - gap * (titles.Count - 1)) / titles.Count - padding;

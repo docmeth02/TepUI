@@ -67,10 +67,7 @@ public struct _ColorEffect: Equatable, Hashable, Sendable {
 
 public extension View {
     nonisolated private func colorEffect(_ kind: _ColorEffect.Kind, _ amount: Double) -> ModifierView<Self> {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return ModifierView(content: self) { $0.colorEffects = [_ColorEffect(kind: kind, amount: amount)] }
+        ModifierView(content: self) { $0.colorEffects = [_ColorEffect(kind: kind, amount: amount)] }
     }
 
     nonisolated func grayscale(_ amount: Double) -> ModifierView<Self> { colorEffect(.saturation, 1 - min(max(amount, 0), 1)) }
@@ -120,10 +117,7 @@ public extension View {
     }
 
     nonisolated func imageScale(_ scale: Image.Scale) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return transformEnvironment(\.imageScale) { $0 = scale }
+        transformEnvironment(\.imageScale) { $0 = scale }
     }
 
     // MARK: Margins
@@ -155,9 +149,6 @@ public extension View {
     // MARK: Grid cells
 
     nonisolated private func gridCell(_ change: @escaping @MainActor (inout ModifierContext) -> Void) -> ModifierView<Self> {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
         return ModifierView(content: self, transform: change)
     }
 

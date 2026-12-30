@@ -761,6 +761,17 @@ public enum HorizontalEdge: String, Equatable, Hashable, Sendable {
     case trailing
 }
 
+/// The newest action behind one that stays the same, so that a new closure doesn't update every view that can refresh.
+@MainActor
+private final class KeptAction {
+    var action: @MainActor () async -> Void = {}
+    private(set) lazy var refresh: RefreshAction = {
+        var refresh = RefreshAction { [weak self] in await self?.action() }
+        refresh.origin = ObjectIdentifier(self)
+        return refresh
+    }()
+}
+
 public struct RefreshableModifierView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
@@ -779,23 +790,27 @@ public struct RefreshableModifierView<Content: View>: _BuiltinView {
         props.gestureKind = "refresh"
         modifiers.applying(to: &props, environment: environment)
 
-        let refreshAction = action
+        let kept = node.stateBackings[119] as? KeptAction ?? KeptAction()
+        node.stateBackings[119] = kept
+        kept.action = action
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .group, properties: props),
             action: {
                 Task { @MainActor in
-                    await refreshAction()
+                    await kept.action()
                 }
             }
         )
 
+        var childEnvironment = environment
+        childEnvironment.refresh = kept.refresh
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
             view: content,
             existing: node.childrenByIdentity[childID],
             identity: childID,
-            environment: environment,
+            environment: childEnvironment,
             modifiers: ModifierContext(),
             parent: node
         )
@@ -848,24 +863,36 @@ public struct SwipeActionsModifierView<Content: View, Actions: View>: _BuiltinVi
 }
 
 public struct BackgroundModifierView<Content: View, BackgroundContent: View>: View {
-    let content: Content
+    nonisolated(unsafe) let content: Content
     let alignment: Alignment
-    let backgroundContent: BackgroundContent
-    @Environment(\.isGroupedFormRow) private var isGroupedFormRow
+    nonisolated(unsafe) let backgroundContent: BackgroundContent
 
-    init(content: Content, alignment: Alignment, backgroundContent: BackgroundContent) {
-        (self.content, self.alignment, self.backgroundContent) = (content, alignment, backgroundContent)
+    nonisolated init(content: Content, alignment: Alignment, backgroundContent: BackgroundContent) {
+        self.content = content
+        self.alignment = alignment
+        self.backgroundContent = backgroundContent
     }
 
     public var body: some View {
         if alignment.isCustom {
             _GuidedLayer(base: content, layer: backgroundContent, alignment: alignment, isBehind: true)
         } else {
-            ZStack(alignment: alignment, sizedBy: "last") {
-                backgroundContent
-                // It is still the row, with its title before it.
-                content.environment(\.isGroupedFormRow, isGroupedFormRow)
-            }
+            _BackgroundLayers(content: content, alignment: alignment, backgroundContent: backgroundContent)
+        }
+    }
+}
+
+private struct _BackgroundLayers<Content: View, BackgroundContent: View>: View {
+    let content: Content
+    let alignment: Alignment
+    let backgroundContent: BackgroundContent
+    @Environment(\.isGroupedFormRow) private var isGroupedFormRow
+
+    var body: some View {
+        ZStack(alignment: alignment, sizedBy: "last") {
+            backgroundContent
+            // It is still the row, with its title before it.
+            content.environment(\.isGroupedFormRow, isGroupedFormRow)
         }
     }
 }

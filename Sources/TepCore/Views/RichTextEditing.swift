@@ -320,15 +320,15 @@ extension EnvironmentValues {
 
 public extension View {
     /// What the text in the editors inside can look like. Attributes outside of the definition's scope stay as they are.
-    func attributedTextFormattingDefinition<D: AttributedTextFormattingDefinition>(_ definition: D) -> some View {
+    nonisolated func attributedTextFormattingDefinition<D: AttributedTextFormattingDefinition>(_ definition: D) -> some View {
         environment(\.textFormatting, definition)
     }
 
-    func attributedTextFormattingDefinition<S: AttributeScope>(_ scope: S.Type) -> some View {
+    nonisolated func attributedTextFormattingDefinition<S: AttributeScope>(_ scope: S.Type) -> some View {
         environment(\.textFormatting, AttributedTextFormatting.EmptyDefinition<S>())
     }
 
-    func attributedTextFormattingDefinition<S: AttributeScope>(_ path: KeyPath<AttributeScopes, S.Type>) -> some View {
+    nonisolated func attributedTextFormattingDefinition<S: AttributeScope>(_ path: KeyPath<AttributeScopes, S.Type>) -> some View {
         environment(\.textFormatting, AttributedTextFormatting.EmptyDefinition<S>())
     }
 }

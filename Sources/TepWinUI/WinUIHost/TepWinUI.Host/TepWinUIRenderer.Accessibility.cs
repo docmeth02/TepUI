@@ -76,6 +76,7 @@ public sealed partial class TepWinUIRenderer
     {
         foreach (var node in _store.Nodes.Values)
         {
+            if (node.CombinesChildren) NameCombined(node);
             var isTap = node.Kind == "group" && node.GestureKind == "tap";
             var isToggle = node.Kind == "toggle" && string.IsNullOrEmpty(node.Title);
             var isDisclosure = node.Kind == "disclosureGroup";
@@ -86,6 +87,7 @@ public sealed partial class TepWinUIRenderer
             if (!TryGetContentElement(node.Handle, out var element)) continue;
             if (element is Grid { Children: [TextBlock, ToggleSwitch toggleSwitch, ..] }) element = toggleSwitch;
             if (element is not (ToggleSwitch or Microsoft.UI.Xaml.Controls.Primitives.ToggleButton or Button or DropDownButton or HyperlinkButton or Expander or NumberBox or TepTapGestureHost)) continue;
+            if (isTap && element is TepTapGestureHost host) host.IsLeftToItsView = HasFocusableView(node, depth: 0);
             var current = AutomationProperties.GetName(element);
             var isOurs = _spokenNames.TryGetValue(element, out var given) && given == current;
             // The name of a hidden label (NameHiddenLabel) makes way for the label.
@@ -107,6 +109,34 @@ public sealed partial class TepWinUIRenderer
         }
     }
 
+    /// <summary>
+    /// .accessibilityElement(children: .combine): one element named by the texts and values in it, which CollectHidden
+    /// takes out on their own. The controls in it stay, as UI Automation has no place for their actions elsewhere.
+    /// </summary>
+    private void NameCombined(TepWinUIWidgetNode node)
+    {
+        if (!string.IsNullOrEmpty(node.AutomationName) || !TryGetContentElement(node.Handle, out var element)) return;
+        var words = new List<string>();
+        foreach (var child in node.SafeChildren) CollectSpokenText(child, words, depth: 0, inCombined: true);
+        var name = string.Join(", ", words);
+        if (name != AutomationProperties.GetName(element)) AutomationProperties.SetName(element, name);
+    }
+
+    /// <summary>What a person can act on, and so what stays an element of its own in a combined view.</summary>
+    private static bool IsActedOn(TepWinUIWidgetNode node, UIElement? element) =>
+        node.IsFocusable || element is Control and not ScrollViewer and not UserControl or TepTapGestureHost or TepActionHost;
+
+    private bool HasFocusableView(TepWinUIWidgetNode view, int depth)
+    {
+        if (depth > 64) return false;
+        foreach (var child in view.SafeChildren)
+        {
+            if (!_store.Nodes.TryGetValue(child, out var node) || node.AccessibilityHidden || node.Opacity <= 0) continue;
+            if (node.IsFocusable || HasFocusableView(node, depth + 1)) return true;
+        }
+        return false;
+    }
+
     /// <summary>The first .accessibilityLabel inside a view.</summary>
     private string? FirstSpokenLabel(TepWinUIWidgetNode view, int depth)
     {
@@ -120,28 +150,36 @@ public sealed partial class TepWinUIRenderer
         return null;
     }
 
-    private void CollectSpokenText(ulong handle, List<string> words, int depth)
+    private void CollectSpokenText(ulong handle, List<string> words, int depth, bool inCombined = false)
     {
         if (depth > 64 || !_store.Nodes.TryGetValue(handle, out var node) || node.AccessibilityHidden || node.Opacity <= 0) return;
-        if (!string.IsNullOrEmpty(node.AutomationName))
-        {
-            words.Add(node.AutomationName); // an .accessibilityLabel stands for the view and what is in it
-            return;
-        }
-        if (node.Kind == "text" && !string.IsNullOrWhiteSpace(node.SpokenText)) words.Add(node.SpokenText);
-        foreach (var child in node.SafeChildren) CollectSpokenText(child, words, depth + 1);
+        if (inCombined && IsActedOn(node, ContentOrNull(handle))) return;
+        var isLabeled = !string.IsNullOrEmpty(node.AutomationName);
+        if (isLabeled) words.Add(node.AutomationName!); // an .accessibilityLabel stands for the view and what is in it
+        else if (node.Kind == "text" && !string.IsNullOrWhiteSpace(node.SpokenText)) words.Add(node.SpokenText);
+        if (inCombined && !string.IsNullOrEmpty(node.AccessibilityValue)) words.Add(node.AccessibilityValue);
+        if (isLabeled) return;
+        foreach (var child in node.SafeChildren) CollectSpokenText(child, words, depth + 1, inCombined);
     }
 
-    private void CollectHidden(ulong handle, bool inherited, HashSet<UIElement> hidden, int depth)
+    private UIElement? ContentOrNull(ulong handle) => TryGetContentElement(handle, out var element) ? element : null;
+
+    private void CollectHidden(ulong handle, bool inherited, HashSet<UIElement> hidden, int depth, bool isCombined = false)
     {
         if (depth > 256 || !_store.Nodes.TryGetValue(handle, out var node)) return;
         var isHidden = inherited || node.AccessibilityHidden || node.Opacity <= 0;
-        if (isHidden && _elements.TryGetValue(handle, out var element))
+        if ((isHidden || isCombined) && _elements.TryGetValue(handle, out var element))
         {
             hidden.Add(element);
             var content = ContentElementOf(handle, element);
             if (!ReferenceEquals(content, element)) hidden.Add(content);
         }
-        foreach (var child in node.SafeChildren) CollectHidden(child, isHidden || node.ReadsOnlyItsLabel, hidden, depth + 1);
+        // What combines the views in it says what they say. Those to act on keep their own element, and what is in them.
+        var combines = node.CombinesChildren || isCombined;
+        foreach (var child in node.SafeChildren)
+        {
+            var isInside = combines && _store.Nodes.TryGetValue(child, out var view) && !IsActedOn(view, ContentOrNull(child));
+            CollectHidden(child, isHidden || node.ReadsOnlyItsLabel, hidden, depth + 1, isInside);
+        }
     }
 }

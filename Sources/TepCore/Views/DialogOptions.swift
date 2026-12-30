@@ -41,43 +41,42 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Outside of the dialog that it is for. Android shows symbols; GNOME's dialogs have no icon.
-    public func dialogIcon(_ icon: Image?) -> some View {
+    /// Outside of the dialog that it is for. Android and Windows show symbols; GNOME's dialogs have no icon.
+    public nonisolated func dialogIcon(_ icon: Image?) -> some View {
         #if os(Windows)
-        _hasNoEffectYet()
+        if let icon {
+            if case .systemSymbol = icon.source {} else { _hasNoEffectYet("dialogIcon with a picture") }
+        }
         #endif
         return transformEnvironment(\.dialogOptions) { $0.icon = icon }
     }
 
     /// Outside of the dialog that it is for. A critical one has a warning sign, where dialogs have icons.
-    public func dialogSeverity(_ severity: DialogSeverity) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return transformEnvironment(\.dialogOptions) { $0.severity = severity }
+    public nonisolated func dialogSeverity(_ severity: DialogSeverity) -> some View {
+        transformEnvironment(\.dialogOptions) { $0.severity = severity }
     }
 
     /// A box to tick in the dialog that this is outside of. The app decides what it means.
-    public func dialogSuppressionToggle(_ label: Text, isSuppressed: Binding<Bool>) -> some View {
+    public nonisolated func dialogSuppressionToggle(_ label: Text, isSuppressed: Binding<Bool>) -> some View {
         transformEnvironment(\.dialogOptions) { $0.suppression = (label, isSuppressed) }
     }
 
-    public func dialogSuppressionToggle(_ titleKey: LocalizedStringKey, isSuppressed: Binding<Bool>) -> some View {
+    public nonisolated func dialogSuppressionToggle(_ titleKey: LocalizedStringKey, isSuppressed: Binding<Bool>) -> some View {
         dialogSuppressionToggle(Text(titleKey), isSuppressed: isSuppressed)
     }
 
     @_disfavoredOverload
-    public func dialogSuppressionToggle<S: StringProtocol>(_ title: S, isSuppressed: Binding<Bool>) -> some View {
+    public nonisolated func dialogSuppressionToggle<S: StringProtocol>(_ title: S, isSuppressed: Binding<Bool>) -> some View {
         dialogSuppressionToggle(Text(verbatim: String(title)), isSuppressed: isSuppressed)
     }
 
-    public func dialogSuppressionToggle(isSuppressed: Binding<Bool>) -> some View {
+    public nonisolated func dialogSuppressionToggle(isSuppressed: Binding<Bool>) -> some View {
         dialogSuppressionToggle(Text(verbatim: "Don't ask again"), isSuppressed: isSuppressed)
     }
 
     /// Only a Mac waits for dialogs before it quits an app.
-    public func dialogPreventsAppTermination(_ prevents: Bool?) -> some View { self }
-    public func presentationPreventsAppTermination(_ prevents: Bool?) -> some View { self }
+    public nonisolated func dialogPreventsAppTermination(_ prevents: Bool?) -> some View { self }
+    public nonisolated func presentationPreventsAppTermination(_ prevents: Bool?) -> some View { self }
 }
 
 extension Scene {
@@ -343,12 +342,12 @@ public struct PresentationPlacement: Hashable, Sendable {
 
 extension View {
     /// Android's sheets scroll their content first; elsewhere sheets aren't resized by dragging.
-    public func presentationContentInteraction(_ behavior: PresentationContentInteraction) -> some View {
+    public nonisolated func presentationContentInteraction(_ behavior: PresentationContentInteraction) -> some View {
         if behavior == .resizes { _hasNoEffectYet() }
         return self
     }
 
-    public func presentationPlacement(_ placement: PresentationPlacement) -> some View {
+    public nonisolated func presentationPlacement(_ placement: PresentationPlacement) -> some View {
         if placement != .automatic, placement != .center { _hasNoEffectYet() }
         return self
     }
@@ -365,42 +364,39 @@ public struct FileDialogBrowserOptions: OptionSet, Sendable {
 }
 
 extension View {
-    /// The folder that a dialog opens in. On Linux.
-    public func fileDialogDefaultDirectory(_ defaultDirectory: URL?) -> some View {
-        #if !os(Linux)
+    /// The folder that a dialog opens in, unless `fileDialogCustomizationID` remembers another. On Linux and Windows.
+    public nonisolated func fileDialogDefaultDirectory(_ defaultDirectory: URL?) -> some View {
+        #if !os(Linux) && !os(Windows)
         _hasNoEffectYet()
         #endif
         return transformEnvironment(\.fileDialogLabels) { $0.directory = defaultDirectory }
     }
 
-    /// Dialogs with the same name open where the last one of them was left. On Linux; Android does that by itself.
-    public func fileDialogCustomizationID(_ id: String) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return transformEnvironment(\.fileDialogLabels) { $0.customizationID = id }
+    /// Dialogs with the same name open where the last one of them was left. On Linux and Windows; Android does that by itself.
+    public nonisolated func fileDialogCustomizationID(_ id: String) -> some View {
+        transformEnvironment(\.fileDialogLabels) { $0.customizationID = id }
     }
 
     /// Dialogs show extensions, and look into folders whatever their name; hidden files are up to the person.
-    public func fileDialogBrowserOptions(_ options: FileDialogBrowserOptions) -> some View {
+    public nonisolated func fileDialogBrowserOptions(_ options: FileDialogBrowserOptions) -> some View {
         if options.contains(.includeHiddenFiles) { _hasNoEffectYet() }
         return self
     }
 
     /// Only a Mac has aliases. Other links are always followed.
-    public func fileDialogImportsUnresolvedAliases(_ imports: Bool) -> some View { self }
+    public nonisolated func fileDialogImportsUnresolvedAliases(_ imports: Bool) -> some View { self }
 
     /// The dialogs of other systems only filter by type.
-    public func fileDialogURLEnabled(_ predicate: Predicate<URL>) -> some View {
+    public nonisolated func fileDialogURLEnabled(_ predicate: Predicate<URL>) -> some View {
         _hasNoEffectYet()
         return self
     }
 
     /// The hosts have words of their own beside the name.
-    public func fileExporterFilenameLabel(_ label: Text?) -> some View { self }
-    public func fileExporterFilenameLabel(_ labelKey: LocalizedStringKey) -> some View { self }
+    public nonisolated func fileExporterFilenameLabel(_ label: Text?) -> some View { self }
+    public nonisolated func fileExporterFilenameLabel(_ labelKey: LocalizedStringKey) -> some View { self }
     @_disfavoredOverload
-    public func fileExporterFilenameLabel<S: StringProtocol>(_ label: S) -> some View { self }
+    public nonisolated func fileExporterFilenameLabel<S: StringProtocol>(_ label: S) -> some View { self }
 
     /// Asks for a folder and moves the file there. On Android, asks for the new place of the file itself.
     public func fileMover(

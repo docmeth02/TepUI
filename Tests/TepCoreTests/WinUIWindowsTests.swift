@@ -22,8 +22,9 @@ struct WinUIWindowsTests {
         let registry = TepWinUISessionRegistry()
         private(set) var main: UInt64 = 0
 
-        init<A: App>(_ app: A) {
+        init<A: App>(_ app: A, sceneStorage: @escaping @MainActor (String) -> any PreferencesStore = { _ in InMemoryPreferencesStore() }) {
             registry.wakeHosts = {}
+            registry.sceneStorage = sceneStorage
             registry.installMultiWindowHooks()
             main = registry.createAppSession(app)
         }
@@ -119,6 +120,102 @@ struct WinUIWindowsTests {
         openURL(URL(string: "https://a.example")!) { wasOpened = $0 }
         #expect(wasOpened == true)
         #expect(host.registry.popWindowCommandJSON()?.contains("a.example") == true)
+    }
+
+    private struct LaunchesApp: App {
+        static var seen: [String] = []
+        struct Launches: View {
+            let window: String
+            @SceneStorage("launches") private var launches = 0
+            @Environment(\.openWindow) private var openWindow
+            var body: some View {
+                Text("Launches \(launches)").onAppear {
+                    LaunchesApp.seen.append("\(window) \(launches)")
+                    launches += 1
+                    if window == "main" { openWindow(id: "other") }
+                }
+            }
+        }
+        var body: some Scene {
+            WindowGroup { Launches(window: "main") }
+            Window("Other", id: "other") { Launches(window: "other") }
+        }
+    }
+
+    @Test("@SceneStorage of each window is there again after the app quits")
+    func sceneStorage() {
+        LaunchesApp.seen = []
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tepui-scenes-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for _ in 0..<2 {
+            Host(LaunchesApp()) { window in
+                FilePreferencesStore(fileURL: TepWinUISessionRegistry.sceneStorageFile(
+                    window: window, application: "app.exe", environment: ["LOCALAPPDATA": folder.path]
+                ))
+            }.end()
+        }
+        #expect(LaunchesApp.seen == ["main 0", "other 0", "main 1", "other 1"])
+    }
+
+    @Test("A window keeps how the person left it for the next launch, but not with .restorationBehavior(.disabled)")
+    func keptFrames() throws {
+        struct FramesApp: App {
+            var body: some Scene {
+                WindowGroup { Main() }
+                Window("Fresh", id: "fresh") { Text("Fresh") }.restorationBehavior(.disabled)
+            }
+        }
+        var stores: [String: InMemoryPreferencesStore] = [:]
+        let left = TepWinUISessionRegistry.WindowFrame(x: -1200, y: 40.5, width: 800, height: 600, isMaximized: true)
+        for launch in 0..<2 {
+            let host = Host(FramesApp()) { window in
+                if stores[window] == nil { stores[window] = InMemoryPreferencesStore() }
+                return stores[window]!
+            }
+            defer { host.end() }
+            _ = try host.commands()
+            Shared.open?(id: "fresh")
+            let fresh = try #require(try host.commands().first { $0.action == "open" && $0.id == "fresh" }?.sessionID)
+            #expect(host.registry.keptFrame(sessionID: host.main) == (launch == 0 ? nil : left))
+            #expect(host.registry.keptFrame(sessionID: fresh) == nil)
+            host.registry.keep(left, sessionID: host.main)
+            host.registry.keep(left, sessionID: fresh)
+        }
+        #expect(TepWinUISessionRegistry.WindowFrame("1 2 0 4 0") == nil && TepWinUISessionRegistry.WindowFrame("1 2 3") == nil)
+    }
+
+    @Test("In an app whose language is written from right to left, every view of the window is told so", arguments: [true, false])
+    func language(isRightToLeft: Bool) throws {
+        let registry = TepWinUISessionRegistry()
+        registry.isRightToLeft = { isRightToLeft }
+        let id = registry.createSession { HStack { Text("first") } }
+        defer { registry.destroySession(id: id) }
+        let batch = try #require(registry.drainBatchJSON(sessionID: id))
+        #expect(batch.contains(#""layoutDirection":"rightToLeft""#) == isRightToLeft)
+    }
+
+    @Test("The host hears which view should have the screen reader's focus, and in which order views are read")
+    func readingOrder() throws {
+        struct Note: View {
+            @AccessibilityFocusState private var isRead: Bool
+            var body: some View { Text("note").accessibilityFocused($isRead).accessibilitySortPriority(2) }
+        }
+        let registry = TepWinUISessionRegistry()
+        let id = registry.createSession { Note() }
+        defer { registry.destroySession(id: id) }
+        let batch = try #require(registry.drainBatchJSON(sessionID: id))
+        #expect(batch.contains(#""accessibilityActions":["focus:false"]"#))
+        #expect(batch.contains(#""accessibilitySortPriority":2"#))
+    }
+
+    @Test("Each window has a file of its own for @SceneStorage, whatever is in its name")
+    func sceneStorageFiles() {
+        let file = { TepWinUISessionRegistry.sceneStorageFile(window: $0, application: "app.exe", environment: ["LOCALAPPDATA": "/data"]) }
+        #expect(file("main").path.hasSuffix("/data/app.exe.scenes/main.json"))
+        let long = #"window note "/a folder/"# + String(repeating: "\u{e9}", count: 300)
+        let names = ["main", "window main", #"window note "a/b:c""#, long, long + "2"].map { file($0).lastPathComponent }
+        #expect(Set(names).count == 5)
+        #expect(names.allSatisfy { $0.count <= 255 && !$0.contains(":") })
     }
 
     @Test("What a window lets people do is said after the window is opened")
@@ -322,3 +419,62 @@ struct WinUIWindowsTests {
         #expect(asked == [ProposedViewSize(width: 200, height: nil)])
     }
 }
+
+#if os(Windows)
+import WinSDK
+
+@Suite("Images on the Windows clipboard")
+struct WindowsClipboardTests {
+    /// A bitmap as programs put it on the clipboard: a header, then `rest`.
+    private func bitmap(_ width: Int32, _ height: Int32, bits: UInt16, compression: Int32 = 0, _ rest: [UInt8]) -> [UInt8] {
+        var header = BITMAPINFOHEADER()
+        header.biSize = DWORD(MemoryLayout<BITMAPINFOHEADER>.size)
+        (header.biWidth, header.biHeight, header.biPlanes, header.biBitCount) = (width, height, 1, bits)
+        header.biCompression = DWORD(compression)
+        return withUnsafeBytes(of: header) { [UInt8]($0) } + rest
+    }
+
+    /// What `pixels`, in red, green, blue and alpha, are as a PNG file.
+    private func png(_ width: Int, _ pixels: [UInt8]) -> Data? {
+        TepRasterImageEncoder.encodePNG(rgba: Data(pixels), width: width, height: pixels.count / 4 / width)
+    }
+
+    @Test("A bitmap that another program copied is read whatever its kind")
+    func bitmaps() {
+        func read(_ bytes: [UInt8]) -> Data? { bytes.withUnsafeBytes { WindowsClipboard.pngFile(ofBitmap: $0) } }
+        let redOverBlue = png(1, [255, 0, 0, 255, 0, 0, 255, 255])
+        // The rows of most start at the bottom, and each takes a multiple of four bytes.
+        #expect(read(bitmap(1, 2, bits: 24, [255, 0, 0, 9, 0, 0, 255, 9])) == redOverBlue)
+        #expect(read(bitmap(1, -2, bits: 32, [0, 0, 255, 0, 255, 0, 0, 0])) == redOverBlue)
+        // With masks that swap red and blue.
+        let masks: [UInt8] = [0xFF, 0, 0, 0, 0, 0xFF, 0, 0, 0, 0, 0xFF, 0]
+        #expect(read(bitmap(1, -2, bits: 32, compression: 3, masks + [255, 0, 0, 0, 0, 0, 255, 0])) == redOverBlue)
+        // With a palette of two colors.
+        #expect(read(bitmap(2, 1, bits: 1, [0, 0, 255, 0, 255, 0, 0, 0] + [0b0100_0000, 0, 0, 0])) == png(2, [255, 0, 0, 255, 0, 0, 255, 255]))
+    }
+
+    @Test("What says that it is a bitmap and isn't is left alone")
+    func brokenBitmaps() {
+        func read(_ bytes: [UInt8]) -> Data? { bytes.withUnsafeBytes { WindowsClipboard.pngFile(ofBitmap: $0) } }
+        let good = bitmap(1, 2, bits: 24, [255, 0, 0, 9, 0, 0, 255, 9])
+        #expect(read(good) != nil)
+        #expect(read([]) == nil && read(Array(good.dropLast())) == nil && read(Array(good.prefix(20))) == nil)
+        #expect(read(bitmap(1, Int32.min, bits: 24, [])) == nil)
+        #expect(read(bitmap(Int32.max, Int32.max, bits: 32, [])) == nil)
+        #expect(read(bitmap(-1, 1, bits: 32, [0, 0, 0, 0])) == nil)
+        #expect(read(bitmap(1, 1, bits: 8, compression: 1, [UInt8](repeating: 0, count: 2000))) == nil)
+        var manyColors = good
+        manyColors.replaceSubrange(32..<36, with: [255, 255, 255, 255])
+        #expect(read(manyColors) == nil)
+    }
+
+    @Test("A PNG file is read up to its end")
+    func files() throws {
+        let file = try #require(png(1, [255, 0, 0, 255]))
+        func read(_ bytes: [UInt8]) -> Data? { bytes.withUnsafeBytes { WindowsClipboard.pngFile(at: $0) } }
+        #expect(read([UInt8](file)) == file)
+        #expect(read([UInt8](file) + [0, 0, 0, 0, 0, 0, 0]) == file)
+        #expect(read([UInt8](file.dropLast())) == nil && read(Array("no".utf8)) == nil)
+    }
+}
+#endif

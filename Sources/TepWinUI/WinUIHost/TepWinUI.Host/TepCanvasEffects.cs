@@ -10,13 +10,17 @@ namespace TepWinUI.Host;
 internal sealed class D2DEffect(Guid id, object[] properties, params IGraphicsEffectSource[] sources) : IGraphicsEffect, IGraphicsEffectSource
 {
     public string Name { get; set; } = string.Empty;
+    /// <summary>What the first property is called, for one that moves.</summary>
+    public string? FirstProperty { get; init; }
     public Guid Id => id;
     public object[] Properties => properties;
     public IGraphicsEffectSource[] Sources => sources;
 
+    public static readonly Guid BlurId = new("1FEB6D69-2FE6-4AC9-8C58-1D7F93E7A6A5");
+
     /// <summary>The radius is the standard deviation.</summary>
     public static IGraphicsEffectSource Blur(double radius, IGraphicsEffectSource source) =>
-        radius < 0.01 ? source : new D2DEffect(new("1FEB6D69-2FE6-4AC9-8C58-1D7F93E7A6A5"), [(float)Math.Min(radius, 250), 1u, 0u], source);
+        radius < 0.01 ? source : new D2DEffect(BlurId, [(float)Math.Min(radius, 250), 1u, 0u], source);
 
     /// <summary>
     /// Four rows for red, green, blue and opacity: the parts of the old ones, then what is added. The colors
@@ -79,7 +83,12 @@ internal sealed unsafe class D2DEffectInterfaces : IWinRTExposedTypeDetails
 
     /// <summary>Only an effect with properties that move needs names for them.</summary>
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
-    private static int GetNamedPropertyMapping(nint self, char* name, uint* index, uint* mapping) => InvalidArgument;
+    private static int GetNamedPropertyMapping(nint self, char* name, uint* index, uint* mapping)
+    {
+        if (Effect(self).FirstProperty is not { } first || first != new string(name)) return InvalidArgument;
+        (*index, *mapping) = (0, 1); // the property itself
+        return 0;
+    }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     private static int GetPropertyCount(nint self, uint* count) { *count = (uint)Effect(self).Properties.Length; return 0; }

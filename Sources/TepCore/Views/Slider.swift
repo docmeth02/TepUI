@@ -25,7 +25,7 @@ public struct SliderDetails: Equatable, Hashable, Sendable, Codable {
     public init() {}
 }
 
-public struct Slider: _BuiltinView {
+public struct Slider: _ControlView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -280,7 +280,7 @@ extension EnvironmentValues {
 }
 
 extension View {
-    public func sliderThumbVisibility(_ visibility: Visibility) -> some View { environment(\.sliderThumbVisibility, visibility) }
+    public nonisolated func sliderThumbVisibility(_ visibility: Visibility) -> some View { environment(\.sliderThumbVisibility, visibility) }
 }
 
 // MARK: Ticks

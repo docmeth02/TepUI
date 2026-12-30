@@ -46,6 +46,12 @@ public sealed partial class TepWinUIRenderer
 
     private void SetPlaceholderHeight(TepLazyRows rows, FrameworkElement element)
     {
+        if (_lazyColumns.TryGetValue(rows.Group, out var each))
+        {
+            element.Height = double.NaN;
+            element.Width = Math.Max(0, (each > 0 ? each : UnmeasuredRowPitch) * rows.Count - SpacingOf(element.Parent));
+            return;
+        }
         var rowsHeight = _lazyRowHeights.TryGetValue(rows.Group, out var known) && known.Total == rows.Total
             ? known.Sum(rows.First, rows.Count)
             : rows.Count * UnmeasuredRowPitch;
@@ -65,6 +71,7 @@ public sealed partial class TepWinUIRenderer
     {
         if (_lazyPlaceholders.Count == 0)
         {
+            _lazyColumns.Clear();
             _lazyRowHeights.Clear();
             return;
         }
@@ -100,6 +107,7 @@ public sealed partial class TepWinUIRenderer
                 Trailing: g.Select(p => p.Value).FirstOrDefault(p => !p.Rows.IsLeading).Element, g.First().Value.Rows))
             .ToList();
         foreach (var gone in _lazyRowHeights.Keys.Except(lists.Select(l => l.Rows.Group)).ToList()) _lazyRowHeights.Remove(gone);
+        foreach (var gone in _lazyColumns.Keys.Except(lists.Select(l => l.Rows.Group)).ToList()) _lazyColumns.Remove(gone);
 
         var needed = new List<(ulong Handle, int First, int End)>();
         foreach (var (handle, leading, trailing, rows) in lists)
@@ -107,6 +115,11 @@ public sealed partial class TepWinUIRenderer
             if ((leading ?? trailing)?.Parent is not Panel panel || !_lazyViewports.TryGetValue(panel, out var viewport) || viewport.Rect.IsEmpty) continue;
             // Rows that just came are at 0 until they are laid out, which would put the viewport past the last one.
             panel.UpdateLayout();
+            if (_lazyColumns.ContainsKey(rows.Group))
+            {
+                if (trailing is not null && ColumnsNeeded(panel, trailing, rows, viewport.Rect) is { } columns) needed.Add((handle, 0, columns));
+                continue;
+            }
             if (LayOutLazyRows(panel, leading, trailing, rows) is not { } geometry) continue;
             if (rows.Total <= ShortSection)
             {
@@ -124,6 +137,11 @@ public sealed partial class TepWinUIRenderer
         foreach (var (handle, first, end) in needed)
         {
             if (!_lazyPlaceholders.TryGetValue(handle, out var placeholder) || placeholder.Element.Parent is not Panel panel) continue;
+            if (_lazyColumns.ContainsKey(placeholder.Rows.Group))
+            {
+                _events.SendRowsNeeded(handle, first, end);
+                continue;
+            }
             var viewportTop = _lazyViewports.TryGetValue(panel, out var viewport) ? viewport.Rect.Top : 0;
             // The topmost row in view stays where it is.
             var anchor = panel.Children.OfType<FrameworkElement>()
@@ -142,6 +160,29 @@ public sealed partial class TepWinUIRenderer
                 KeepInPlace(anchor, anchorTop, panel, placeholder.Rows.Group);
         }
         if (grownIn is not null && Math.Abs(grown) >= 0.5) grownIn.ChangeView(null, grownIn.VerticalOffset + grown, null, disableAnimation: true);
+    }
+
+    /// <summary>The mean width, spacing included, of the first views of each long LazyHStack; 0 until they are laid out.</summary>
+    private readonly Dictionary<ulong, double> _lazyColumns = new();
+
+    /// <summary>
+    /// How many views of a long LazyHStack to build, or null if there are enough. What is built stays, so they only
+    /// come at the end: until a page and a half from the start of what shows.
+    /// </summary>
+    private int? ColumnsNeeded(Panel panel, FrameworkElement trailing, TepLazyRows rows, Rect viewport)
+    {
+        var index = panel.Children.IndexOf(trailing) - rows.BuiltWidgets;
+        if (rows.BuiltCount == 0 || index < 0 || panel.Children[index] is not FrameworkElement first) return null;
+        var mean = (trailing.ActualOffset.X - first.ActualOffset.X) / rows.BuiltCount;
+        if (mean <= 0) return null;
+        if (_lazyColumns[rows.Group] == 0)
+        {
+            // Not again later: the length of the whole would change while it is scrolled.
+            _lazyColumns[rows.Group] = mean;
+            SetPlaceholderHeight(rows, trailing);
+        }
+        var missing = viewport.Left + viewport.Width * 1.5 - trailing.ActualOffset.X;
+        return missing > 0 ? Math.Min(rows.Total, rows.BuiltEnd + Math.Max(20, (int)Math.Ceiling(missing / mean))) : null;
     }
 
     /// <summary>

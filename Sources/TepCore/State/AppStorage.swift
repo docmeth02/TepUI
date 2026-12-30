@@ -168,10 +168,10 @@ public enum TepDefaultsPersistence {
         #endif
     }
     /// Called when a window is no longer in front, for what was set without `@AppStorage`.
-    public static var saveAll: () -> Void = { save(.standard) } {
-        didSet { hasOwnSaveAll = true }
-    }
-    private static var hasOwnSaveAll = false
+    public static var saveAll: () -> Void = { save(.standard) }
+    /// The same, called a little after each event on some other thread: a task on the main one would wake the window,
+    /// which would save again, for as long as it is open.
+    public static var saveAllInBackground: @Sendable () -> Void = { UserDefaults.standard.synchronize() }
 
     /// Whether a save is to come, which any thread may ask or say.
     private final class Waiting: @unchecked Sendable {
@@ -189,22 +189,16 @@ public enum TepDefaultsPersistence {
     private nonisolated static let saving = Waiting()
     static var isSavingSoon: Bool { saving.value }
     static var delay = Duration.milliseconds(500)
-    /// When the host's own `saveAll` last ran for `saveSoon`.
-    private static var ownSave: ContinuousClock.Instant?
-    static var wakeTime = Duration.milliseconds(20)
 
     /// Called after each event and change, as Foundation doesn't tell when an app sets a value itself.
     static func saveSoon() {
         #if !canImport(Darwin)
-        // That save was a task on the main thread, which woke the window: this isn't an event.
-        if let ownSave, ownSave.duration(to: .now) < wakeTime { return }
         guard !saving.set(true) else { return }
-        // Not on the main thread: a task there wakes the window, which would save again, for as long as it is open.
-        Task.detached { [delay, hasOwnSaveAll] in
+        Task.detached { [delay, saveAllInBackground] in
             try? await Task.sleep(for: delay)
             // From here on, a new value is saved by the next one.
             _ = saving.set(false)
-            if hasOwnSaveAll { await MainActor.run { saveAll(); ownSave = .now } } else { UserDefaults.standard.synchronize() }
+            saveAllInBackground()
         }
         #endif
     }
@@ -214,7 +208,7 @@ public enum TepDefaultsPersistence {
 /// (usable on Linux, Windows, macOS, and Android without Foundation `UserDefaults` quirks).
 @MainActor
 public final class FilePreferencesStore: PreferencesStore {
-    private struct Snapshot: Codable {
+    fileprivate struct Snapshot: Codable, Sendable {
         var bools: [String: Bool] = [:]
         var ints: [String: Int] = [:]
         var doubles: [String: Double] = [:]
@@ -223,9 +217,15 @@ public final class FilePreferencesStore: PreferencesStore {
 
     public let fileURL: URL
     private var snapshot: Snapshot
+    private let file: File
+    private static var files: [() -> File?] = []
 
     public init(fileURL: URL) {
+        Self.saveAll() // This can be the file of another store.
         self.fileURL = fileURL
+        let file = File(url: fileURL)
+        self.file = file
+        Self.files = Self.files.filter { $0() != nil } + [{ [weak file] in file }]
         if let data = try? Data(contentsOf: fileURL),
            let decoded = try? JSONDecoder().decode(Snapshot.self, from: data) {
             self.snapshot = decoded
@@ -240,23 +240,27 @@ public final class FilePreferencesStore: PreferencesStore {
     public func string(forKey key: String) -> String? { snapshot.strings[key] }
 
     public func set(_ value: Bool, forKey key: String) {
+        guard snapshot.bools[key] != value else { return }
         snapshot.bools[key] = value
-        persist()
+        file.saveSoon(snapshot)
     }
 
     public func set(_ value: Int, forKey key: String) {
+        guard snapshot.ints[key] != value else { return }
         snapshot.ints[key] = value
-        persist()
+        file.saveSoon(snapshot)
     }
 
     public func set(_ value: Double, forKey key: String) {
+        guard snapshot.doubles[key] != value else { return }
         snapshot.doubles[key] = value
-        persist()
+        file.saveSoon(snapshot)
     }
 
     public func set(_ value: String, forKey key: String) {
+        guard snapshot.strings[key] != value else { return }
         snapshot.strings[key] = value
-        persist()
+        file.saveSoon(snapshot)
     }
 
     public func removeValue(forKey key: String) {
@@ -264,14 +268,46 @@ public final class FilePreferencesStore: PreferencesStore {
         snapshot.ints.removeValue(forKey: key)
         snapshot.doubles.removeValue(forKey: key)
         snapshot.strings.removeValue(forKey: key)
-        persist()
+        file.saveSoon(snapshot)
     }
 
-    private func persist() {
-        let dir = fileURL.deletingLastPathComponent()
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        if let data = try? JSONEncoder().encode(snapshot) {
-            try? data.write(to: fileURL, options: .atomic)
+    /// Writes what isn't in the files yet, as when a window closes.
+    static func saveAll() {
+        for file in files { file()?.save() }
+    }
+
+    /// Writes changes together a moment after the first one, not on the main thread: a value can change at every key or frame.
+    private final class File: @unchecked Sendable {
+        private let url: URL
+        private let lock = NSLock()
+        /// Held while the file is written, which `lock` isn't, so that the main thread doesn't wait for it.
+        private let writing = NSLock()
+        private var next: Snapshot?
+
+        init(url: URL) { self.url = url }
+
+        func saveSoon(_ snapshot: Snapshot) {
+            let isWaiting = lock.withLock {
+                defer { next = snapshot }
+                return next != nil
+            }
+            if isWaiting { return }
+            Task.detached {
+                try? await Task.sleep(for: .milliseconds(500))
+                self.save()
+            }
+        }
+
+        func save() {
+            writing.withLock {
+                let snapshot = lock.withLock {
+                    defer { next = nil }
+                    return next
+                }
+                guard let snapshot, let data = try? JSONEncoder().encode(snapshot) else { return }
+                try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? data.write(to: url, options: .atomic)
+            }
         }
     }
 }

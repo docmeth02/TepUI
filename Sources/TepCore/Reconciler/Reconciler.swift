@@ -28,6 +28,7 @@ public final class Reconciler {
     /// The one of what is being updated now.
     private(set) var transaction = Transaction()
     private(set) lazy var animator = Animator(reconciler: self)
+    var matchedViews = MatchedViews()
     private var runs = _UpdateRuns()
     /// What this update makes an app do, until its views are up to date.
     private var lifecycleActions = _LifecycleActions()
@@ -92,7 +93,7 @@ public final class Reconciler {
     }
 
     /// Where a widget can have a color that is another one with another tint or theme.
-    private static let colorProperties: [WritableKeyPath<WidgetProperties, ColorValue?>] = [
+    private static let colorProperties: [WritableKeyPath<WidgetProperties.Values, ColorValue?>] = [
         \.color, \.strokeColor, \.foregroundColor, \.backgroundColor, \.borderColor, \.tintColor, \.shadowColor,
         \.barBackground, \.sheetBackground, \.listRowBackground, \.separatorTintAbove, \.separatorTintBelow,
     ]
@@ -118,7 +119,12 @@ public final class Reconciler {
     public func setScenePhase(_ phase: ScenePhase) {
         TepAppLifecycle.shared.windowChanged(ObjectIdentifier(self), to: phase)
         // With what the views do about it.
-        defer { if phase != .active { TepDefaultsPersistence.saveAll() } }
+        defer {
+            if phase != .active {
+                TepDefaultsPersistence.saveAll()
+                FilePreferencesStore.saveAll()
+            }
+        }
         guard windowActivity.phase != phase else { return }
         windowActivity.set(phase)
         animator.isPaused = phase == .background
@@ -293,6 +299,7 @@ public final class Reconciler {
         nodesByID.removeAll()
         animator.leaveDisplay()
         TepAppLifecycle.shared.windowClosed(ObjectIdentifier(self))
+        FilePreferencesStore.saveAll()
     }
 
     /// Flushes any dirty nodes invalidated by `@State` mutations or `@Observable` property changes.
@@ -413,7 +420,8 @@ public final class Reconciler {
             windowSizeReaders.remove(node.nodeID)
             isViewShownAgain = true
             defer { isViewShownAgain = false }
-            updating(with: transaction) { node.reevaluateSelf?() }
+            let update = node.needsOnlyLayout ? node.layOutAgain : node.reevaluateSelf
+            updating(with: transaction) { update?() }
             endReadingWindowSize(node, outerWasRead)
             var ancestor = node.parent
             while let current = ancestor {
@@ -491,13 +499,14 @@ public final class Reconciler {
     // MARK: - Internal Scheduling
 
     /// Every way for a node to become dirty ends here.
-    private func addDirty(_ node: ViewNode) {
+    private func addDirty(_ node: ViewNode, onlyForLayout: Bool = false) {
         node.dirtySince = evaluationCount
+        node.needsOnlyLayout = onlyForLayout
         dirtyNodes[node.nodeID] = node
     }
 
-    func scheduleDirtyNode(_ node: ViewNode) {
-        addDirty(node)
+    func scheduleDirtyNode(_ node: ViewNode, onlyForLayout: Bool = false) {
+        addDirty(node, onlyForLayout: onlyForLayout)
         if let transaction = TepAnimationContext.shared.currentTransaction { dirtyTransactions[node.nodeID] = transaction }
         if !isFlushing {
             runs.note(node)
@@ -544,6 +553,19 @@ public final class Reconciler {
         return { [weak self] (input: Input) -> Output in
             guard let self else { return handler(input) }
             return self.batched { handler(input) }
+        }
+    }
+
+    /// The view whose handler of the pointer runs, for `NSCursor`.
+    static weak var pointedNode: ViewNode?
+
+    private func batching<Input>(_ handler: (@MainActor (Input) -> Void)?, pointingAt node: ViewNode) -> (@MainActor (Input) -> Void)? {
+        guard let handler else { return nil }
+        return batching { [weak node] (input: Input) in
+            let outer = Self.pointedNode
+            Self.pointedNode = node
+            defer { Self.pointedNode = outer }
+            handler(input)
         }
     }
 
@@ -645,29 +667,37 @@ public final class Reconciler {
         Self.bindingReader = node
         if !isMeasurementProbe { Self.reader = node }
         defer { (Self.bindingReader, Self.reader) = (outer, outerReader) }
-        if asksOnlyForSize || environment.isFormRow || environment.isGroupedFormRow,
-           reconcileSpecially(view, into: node, environment: environment, modifiers: modifiers) { return }
+        if asksOnlyForSize, let frame = modifiers.frame, let width = frame.width, let height = frame.height, width.isFinite, height.isFinite {
+            return showFrameOnly(on: node, environment: environment, modifiers: modifiers)
+        }
+        if environment.isFormRow, showsFormRow(view, on: node, environment: environment, modifiers: modifiers) { return }
+        if environment.isGroupedFormRow, !environment.isFormRow,
+           showsGroupedFormRow(view, on: node, environment: environment, modifiers: modifiers) { return }
+        if boxesFrame(ofControl: view, on: node, environment: environment, modifiers: modifiers) { return }
         view._reconcile(into: node, reconciler: self, environment: environment, modifiers: modifiers)
     }
 
-    /// A frame of which only the size matters, or a row of a form. Apart from `reconcileBuiltin`, whose stack would hold all
-    /// this at each level.
+    // What is on the stack in `reconcile`, `render` and `reconcileBuiltin` is there for every level of the tree, whether it is
+    // used or not. So what is rare is in functions of its own.
+
     @inline(never)
-    private func reconcileSpecially(
-        _ view: any _BuiltinView, into node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext
-    ) -> Bool {
-        if asksOnlyForSize, let frame = modifiers.frame, let width = frame.width, let height = frame.height, width.isFinite, height.isFinite {
-            var props = WidgetProperties()
-            modifiers.applying(to: &props, environment: environment)
-            _ = upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .group, properties: props))
-            return true
-        }
-        guard environment.isFormRow || environment.isGroupedFormRow, let row = view as? any (_FormRow & View) else { return false }
-        if environment.isFormRow {
-            row.formRow(modifiers)._reconcile(into: node, reconciler: self, environment: environment, modifiers: modifiers)
-        } else {
-            reconcileGroupedFormRow(row, into: node, environment: environment, modifiers: modifiers)
-        }
+    private func showFrameOnly(on node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext) {
+        var props = WidgetProperties()
+        modifiers.applying(to: &props, environment: environment)
+        _ = upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .group, properties: props))
+    }
+
+    @inline(never)
+    private func showsFormRow(_ view: any _BuiltinView, on node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext) -> Bool {
+        guard let row = view as? any (_FormRow & View) else { return false }
+        row.formRow(modifiers)._reconcile(into: node, reconciler: self, environment: environment, modifiers: modifiers)
+        return true
+    }
+
+    @inline(never)
+    private func showsGroupedFormRow(_ view: any _BuiltinView, on node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext) -> Bool {
+        guard let row = view as? any (_FormRow & View) else { return false }
+        reconcileGroupedFormRow(row, into: node, environment: environment, modifiers: modifiers)
         return true
     }
 
@@ -754,8 +784,10 @@ public final class Reconciler {
     /// Whether all that is around a view is as it was, so that the same view can be left alone. What it
     /// read that changes by itself marks it as dirty.
     @inline(never)
-    private func isUnchanged(_ node: ViewNode, in environment: EnvironmentValues, with modifiers: ModifierContext) -> Bool {
-        guard !evaluatesAll, !isMeasurementProbe, !node.isDirty, let last = node.shownModifiers, modifiers.isSame(as: last) else { return false }
+    func isUnchanged(
+        _ node: ViewNode, in environment: EnvironmentValues, with modifiers: ModifierContext, evenIfDirty: Bool = false
+    ) -> Bool {
+        guard !evaluatesAll, !isMeasurementProbe, evenIfDirty || !node.isDirty, let last = node.shownModifiers, modifiers.isSame(as: last) else { return false }
         return environment.isUnchanged(from: node.environment) || SameInputs.areSame(environment, node.environment)
     }
 
@@ -767,10 +799,18 @@ public final class Reconciler {
         return last
     }
 
+    /// Whether `node` shows the same as `view` would, where all that is around it is as it was.
+    func isShowing<V: View>(_ view: V, on node: ViewNode) -> Bool {
+        node.viewTypeID == ObjectIdentifier(V.self) && unchangedInputs(of: node, view: view, isShownAgain: false) != nil
+    }
+
     @inline(never)
     private func showsSameRows<V: View>(_ view: V, on node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext) -> Bool {
-        guard let last = node.keptRows as? _KeptRows<V>, isUnchanged(node, in: environment, with: modifiers) else { return false }
-        return SameInputs.areSame(view, last.view)
+        guard let last = node.keptRows as? _KeptRows<V>,
+              isUnchanged(node, in: environment, with: modifiers, evenIfDirty: last.isSelectionNew) else { return false }
+        if !last.isSelectionNew, SameInputs.areSame(view, last.view) { return true }
+        last.isAroundSame = true
+        return false
     }
 
     private enum Reuse { case all, body, nothing }
@@ -802,11 +842,12 @@ public final class Reconciler {
 
     /// Evaluates what is in `container` and read its size, after that has changed.
     func containerSizeChanged(in container: ViewNode, since evaluation: UInt64) {
+        guard let size = container.containerSize else { return }
         for id in windowSizeReaders {
             guard let node = nodesByID[id], node !== container, node.lastEvaluation <= evaluation, dirtyNodes[id] == nil else { continue }
-            var ancestor = node.parent
-            while let current = ancestor, current !== container { ancestor = current.parent }
-            guard ancestor != nil else { continue }
+            var around = node.environment.container
+            while let current = around, current !== size { around = current.around }
+            guard around != nil else { continue }
             node.isDirty = true
             addDirty(node)
         }
@@ -828,7 +869,7 @@ public final class Reconciler {
         WindowSize.wasRead = outer || (wasRead && isMeasurementProbe)
     }
 
-    /// What is in a row isn't one. Apart from `render`, whose stack would hold the other environment at each level.
+    /// What is in a row isn't one.
     @inline(never)
     private func reconcileListRow(_ view: any _BuiltinView, into node: ViewNode, modifiers: ModifierContext) {
         var environment = node.environment
@@ -836,28 +877,37 @@ public final class Reconciler {
         reconcileBuiltin(view, into: node, environment: environment, modifiers: modifiers)
     }
 
+    @inline(never)
+    private func showsRowBackground<V: View>(
+        _ target: V, on node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext
+    ) -> Bool {
+        guard let background = environment.rowBackground, (target as? any _RowsWrapper)?._holdsRows != true else { return false }
+        let row = _RowWithBackground(
+            content: AnyView(target), background: background,
+            ownModifiers: (target as? any _RowsWrapper)?._rowModifiers() ?? ModifierContext())
+        reconcileBuiltin(row, into: node, environment: environment, modifiers: modifiers)
+        node.reevaluateSelf = { [weak self, weak node] in
+            guard let self, let node else { return }
+            self.render(target, on: node, environment: node.environment, modifiers: modifiers)
+            self.propagateChildAttachmentUpward(from: node)
+        }
+        return true
+    }
+
     private func render<V: View>(_ target: V, on node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext) {
         evaluationCount += 1
         node.lastEvaluation = evaluationCount
         node.evaluatedInputs = nil
-        node.keptRows = nil
         node.shownModifiers = modifiers
-        // It may have a size of its own by now, and is added again if it still reads this one.
-        windowSizeReaders.remove(node.nodeID)
+        // Rows that are left alone go on reading what they read.
+        if node.keptRows?.isAroundSame != true {
+            node.keptRows = nil
+            // It may have a size of its own by now, and is added again if it still reads this one.
+            windowSizeReaders.remove(node.nodeID)
+        }
         let outerWasRead = beginReadingWindowSize()
         defer { endReadingWindowSize(node, outerWasRead) }
-        if let background = environment.rowBackground, (target as? any _RowsWrapper)?._holdsRows != true {
-            let row = _RowWithBackground(
-                content: AnyView(target), background: background,
-                ownModifiers: (target as? any _RowsWrapper)?._rowModifiers() ?? ModifierContext())
-            reconcileBuiltin(row, into: node, environment: environment, modifiers: modifiers)
-            node.reevaluateSelf = { [weak self, weak node] in
-                guard let self, let node else { return }
-                self.render(target, on: node, environment: node.environment, modifiers: modifiers)
-                self.propagateChildAttachmentUpward(from: node)
-            }
-            return
-        }
+        if environment.rowBackground != nil, showsRowBackground(target, on: node, environment: environment, modifiers: modifiers) { return }
         let view = animator.shown(target, on: node)
         if let builtin = view as? any _BuiltinView {
             if environment.isAmongListRows {
@@ -938,6 +988,7 @@ public final class Reconciler {
         let body: V.Body = _SubviewOwner.during(node) { tracked(node) { view.body } }
         let reads = EnvironmentLocation.reads ?? []
         EnvironmentLocation.reads = outerReads
+        if ChangeReport.isWanted { ChangeReport.tell(view, on: node) }
         keepReevaluating(view, on: node, modifiers: modifiers)
         return _EvaluatedInputs(view: view, body: body, modifiers: modifiers, properties: properties, reads: reads)
     }
@@ -1137,7 +1188,11 @@ public final class Reconciler {
             descriptor.properties.offsetX = (descriptor.properties.offsetX ?? 0) + Double(place.x)
             descriptor.properties.offsetY = (descriptor.properties.offsetY ?? 0) + Double(place.y)
         }
-        if descriptor.properties.lineLimit == 0 { descriptor.properties.lineLimit = nil }
+        if let cursor = node.cursor { descriptor.properties.pointerStyle = cursor.rawValue }
+        if let limit = descriptor.properties.lineLimit, limit == 0 || limit > LineLimit.most {
+            descriptor.properties.lineLimit = LineLimit.greatest(limit)
+            descriptor.properties.minLines = LineLimit.least(limit)
+        }
         if let direction = node.environment.ownLayoutDirection { descriptor.properties.layoutDirection = direction }
         if descriptor.kind != .sheet, let scheme = node.environment.ownColorScheme, node.widgetAround?.environment.ownColorScheme != scheme {
             descriptor.properties.preferredColorScheme = scheme.rawValue
@@ -1187,8 +1242,8 @@ public final class Reconciler {
         let scheme = node.environment.colorScheme
         let levels = node.environment.foregroundLevels
         for property in Self.colorProperties {
-            if let color = descriptor.properties[keyPath: property], color.needsPlace {
-                descriptor.properties[keyPath: property] = color.resolved(tint: tint, scheme, levels: levels)
+            if let color = descriptor.properties[dynamicMember: property], color.needsPlace {
+                descriptor.properties[dynamicMember: property] = color.resolved(tint: tint, scheme, levels: levels)
             }
         }
         if let runs = descriptor.properties.textRuns, runs.contains(where: { $0.foregroundColor?.needsPlace == true || $0.backgroundColor?.needsPlace == true }) {
@@ -1247,14 +1302,22 @@ public final class Reconciler {
             }
             handle = backend.createWidget(animator.passing(node, descriptor))
             node.widgetHandle = handle
+            node.handlers = 0
             node.lastDescriptor = descriptor
+            if let id = descriptor.properties.matchedGeometryID { matchedViews.add(id, handle) }
             if descriptor.changesPageTitle(from: nil) { mayChangePageTitle = true }
         }
 
-        backend.setAction(batching(action), for: handle)
-        backend.setBoolChanged(batching(boolChanged), for: handle)
-        backend.setTextChanged(batching(textChanged), for: handle)
-        backend.setDoubleChanged(batching(doubleChanged), for: handle)
+        // Most widgets have no handler of a kind, and had none: the backend needn't hear that each time.
+        func tell<Handler>(_ kind: UInt16, _ handler: Handler?, _ set: (Handler?, WidgetHandle) -> Void) {
+            guard handler != nil || node.handlers & (1 << kind) != 0 else { return }
+            if handler == nil { node.handlers &= ~(1 << kind) } else { node.handlers |= 1 << kind }
+            set(handler, handle)
+        }
+        tell(0, batching(action)) { backend.setAction($0, for: $1) }
+        tell(1, batching(boolChanged)) { backend.setBoolChanged($0, for: $1) }
+        tell(2, batching(textChanged)) { backend.setTextChanged($0, for: $1) }
+        tell(3, batching(doubleChanged)) { backend.setDoubleChanged($0, for: $1) }
         var focusChanged = focusChanged
         if focusChanged == nil, descriptor.properties.isFocused != nil {
             // Any view can be `.focused`, not only a text field.
@@ -1270,11 +1333,11 @@ public final class Reconciler {
                 if !offering.isEmpty { FocusedValuesStore.shared.gainedFocus(in: offering) }
             }
         }
-        backend.setFocusChanged(batching(focusChanged), for: handle)
-        backend.setSelectionChanged(batching(selectionChanged), for: handle)
-        backend.setHoverChanged(batching(hoverChanged), for: handle)
-        backend.setLongPress(batching(longPress), for: handle)
-        backend.setKeyPress(batching(keyPress), for: handle)
+        tell(4, batching(focusChanged)) { backend.setFocusChanged($0, for: $1) }
+        tell(5, batching(selectionChanged)) { backend.setSelectionChanged($0, for: $1) }
+        tell(6, batching(hoverChanged, pointingAt: node)) { backend.setHoverChanged($0, for: $1) }
+        tell(7, batching(longPress)) { backend.setLongPress($0, for: $1) }
+        tell(8, batching(keyPress)) { backend.setKeyPress($0, for: $1) }
         var dropReceived = dropReceived, geometryChanged = geometryChanged
         if let row = descriptor.properties.movableRow {
             let own = dropReceived, ownGeometry = geometryChanged
@@ -1299,9 +1362,9 @@ public final class Reconciler {
                 ownGeometry?($0)
             }
         }
-        backend.setDropReceived(batching(dropReceived), for: handle)
-        backend.setGestureEvent(batching(gestureEvent), for: handle)
-        backend.setGeometryChanged(geometryChanged, for: handle)
+        tell(9, batching(dropReceived)) { backend.setDropReceived($0, for: $1) }
+        tell(10, batching(gestureEvent, pointingAt: node)) { backend.setGestureEvent($0, for: $1) }
+        tell(11, geometryChanged) { backend.setGeometryChanged($0, for: $1) }
         if let actions = descriptor.properties.accessibilityActions {
             backend.setAccessibilityAction({ [weak self] index, increments in
                 guard actions.indices.contains(index) else { return }
@@ -1328,7 +1391,7 @@ public final class Reconciler {
         } else if hadTextSelection {
             backend.setTextSelectionChanged(nil, for: handle)
         }
-        backend.setRowsNeeded(rowsNeeded, for: handle)
+        tell(12, rowsNeeded) { backend.setRowsNeeded($0, for: $1) }
         return handle
     }
 
@@ -1371,7 +1434,7 @@ public final class Reconciler {
     /// apart by their places.
     private func childrenWithSeveralWidgets(in container: ViewNode) -> Int {
         switch container.lastDescriptor?.kind {
-        case .navigationStack, .navigationSplitView, .inspector, .searchBar: 0
+        case .navigationStack, .navigationSplitView, .inspector, .searchBar, .scrollView: 0
         case .tabView: container.presentedChildren == nil ? .max : 0 // without tabs, each view is a page
         case .sheet, .popover: 1
         default: .max
@@ -1428,6 +1491,17 @@ public final class Reconciler {
             map[child.identity] = child
         }
         node.childrenByIdentity = map
+    }
+
+    /// The same where only the children in `part` were made anew.
+    func replaceChildren(of node: ViewNode, in part: Range<Int>, with newChildren: [ViewNode]) {
+        let staying = Set(newChildren.map(\.identity))
+        for oldChild in node.children[part] where !staying.contains(oldChild.identity) {
+            if !letLeave(oldChild, from: node) { unmountNode(oldChild) }
+            node.childrenByIdentity[oldChild.identity] = nil
+        }
+        node.children.replaceSubrange(part, with: newChildren)
+        for child in newChildren { node.childrenByIdentity[child.identity] = child }
     }
 
     func allocateNode(identity: ViewIdentity, viewTypeID: ObjectIdentifier, parent: ViewNode?) -> ViewNode {
@@ -1489,6 +1563,7 @@ public final class Reconciler {
         }
         if let handle = node.widgetHandle {
             if node.lastDescriptor?.changesPageTitle(from: nil) == true { mayChangePageTitle = true }
+            if let id = node.lastDescriptor?.properties.matchedGeometryID { matchedViews.remove(id, handle, at: animator.time, in: backend) }
             backend.destroyWidget(handle)
             node.widgetHandle = nil
             node.lastDescriptor = nil
@@ -1503,6 +1578,7 @@ public final class Reconciler {
         }
         node.stateBackings.removeAll()
         node.reevaluateSelf = nil
+        node.layOutAgain = nil
         animator.forget(node)
         dirtyNodes.removeValue(forKey: node.nodeID)
         dirtyTransactions.removeValue(forKey: node.nodeID)
@@ -1561,7 +1637,7 @@ public struct ModifierContext {
         public var isUnderlined: Bool?
         public var isStruckThrough: Bool?
         public var baselineOffset: Double?
-        /// 0 is without a limit, whatever a container says.
+        /// 0 is without a limit, whatever a container says. Can also hold a smallest number: see `LineLimit`.
         public var lineLimit: Int?
         public var truncationMode: Text.TruncationMode?
         public var minimumScaleFactor: Double?
@@ -1679,6 +1755,7 @@ public struct ModifierContext {
         var removedAccessibilityTraits: AccessibilityTraits = []
         var headingLevel: Int?
         var accessibilitySortPriority: Double?
+        var nativeControl: String?
         public var accessibilityChildren: AccessibilityChildBehavior?
         public var accessibilityActions: [AccessibilityActionEntry]?
         public var matchedGeometryID: String?
@@ -1858,6 +1935,7 @@ public struct ModifierContext {
             if let sectionIndexLabel { properties.sectionIndexLabel = sectionIndexLabel }
             if let accessibilityTraits { properties.accessibilityTraits = accessibilityTraits }
             if let headingLevel { properties.headingLevel = headingLevel }
+            if let nativeControl { properties.nativeControl = nativeControl }
             if let accessibilitySortPriority { properties.accessibilitySortPriority = accessibilitySortPriority }
             if let accessibilityActions { properties.accessibilityActions = accessibilityActions }
             for (text, isImportant) in accessibilityContent ?? [] {
@@ -1910,5 +1988,24 @@ public struct ModifierContext {
         } else {
             Self.empty.applying(to: &properties, environment: environment)
         }
+    }
+
+    /// Takes out what a screen reader says of the view, for the view inside a group that isn't one to a person.
+    mutating func takeSpeech() -> ModifierContext {
+        var speech = ModifierContext()
+        guard let values = storage?.values else { return speech }
+        func move<Value>(_ path: WritableKeyPath<Values, Value?>) {
+            guard let value = values[keyPath: path] else { return }
+            speech[dynamicMember: path] = value
+            self[dynamicMember: path] = nil
+        }
+        move(\.accessibilityLabel)
+        move(\.accessibilityHint)
+        move(\.accessibilityValue)
+        move(\.accessibilityContent)
+        move(\.accessibilityTraits)
+        move(\.accessibilityChildren)
+        move(\.accessibilityActions)
+        return speech
     }
 }

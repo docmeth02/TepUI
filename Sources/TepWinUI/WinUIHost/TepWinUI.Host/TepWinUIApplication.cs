@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.XamlTypeInfo;
 using TepWinUI.Core;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Graphics;
+using Windows.Storage.Streams;
 using Windows.System;
 
 namespace TepWinUI.Host;
@@ -101,6 +102,7 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
         ConnectLinks();
         SyncAccessibility();
         TepCanvasText.AnswerSwift();
+        TepViewPictures.AnswerSwift();
         OnTepLaunched(args);
     }
 
@@ -232,11 +234,16 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
         SessionWindows[sessionId] = window;
         var handle = WinRT.Interop.WindowNative.GetWindowHandle(window);
         // Raised for the person's ways to close a window, not for Window.Close().
-        window.AppWindow.Closing += (_, args) => args.Cancel = !window.LetsPersonClose || !bridge.CanClose();
+        window.AppWindow.Closing += (_, args) =>
+        {
+            window.KeepFrame(); // while it still has one
+            args.Cancel = !window.LetsPersonClose || !bridge.CanClose();
+        };
         window.Closed += (_, _) =>
         {
             if (SessionWindows.Count == 1) StopTakingStarts(); // before the session goes, which can take a while
             window.LetGoOfOwned();
+            window.KeepFrame();
             bridge.Dispose();
             SessionWindows.Remove(sessionId);
             TepSharing.Forget(handle);
@@ -246,11 +253,39 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
         };
         beforeInitialSync?.Invoke(window);
         bridge.SyncInitialTree(); // after the window: the renderer subscribes to store events
+        window.TakeKeptFrame();
         FollowPhase(window.DispatcherQueue);
         return window;
     }
 
     internal static IReadOnlyCollection<TepWinUIWindow> OpenWindows => SessionWindows.Values;
+
+    /// <summary>
+    /// Copies the contents of an image file: as a bitmap, which every program takes, and a PNG file also as itself, as
+    /// a bitmap has no transparency.
+    /// </summary>
+    private static void CopyImage(byte[] file, string? text)
+    {
+        var stream = new InMemoryRandomAccessStream();
+        using (var writer = new DataWriter(stream.GetOutputStreamAt(0)))
+        {
+            writer.WriteBytes(file);
+            writer.StoreAsync().AsTask().Wait(); // in memory
+        }
+        var package = new DataPackage();
+        package.SetBitmap(RandomAccessStreamReference.CreateFromStream(stream));
+        if (file.AsSpan().StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47])) package.SetData("PNG", stream.CloneStream());
+        if (!string.IsNullOrEmpty(text)) package.SetText(text);
+        CopyForGood(package);
+    }
+
+    /// <summary>Copies what other programs can still paste when this one has quit.</summary>
+    private static void CopyForGood(DataPackage package)
+    {
+        Clipboard.SetContent(package);
+        try { Clipboard.Flush(); }
+        catch (COMException) { } // another program looks at the clipboard: then it stays only while the app runs
+    }
 
     private static void HandleHostCommand(TepWinUIHostCommand cmd)
     {
@@ -317,6 +352,9 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
                 }
                 break;
             }
+            case "copyClipboard" when cmd.ClipboardImage is not null:
+                CopyImage(cmd.ClipboardImage, cmd.ClipboardText);
+                break;
             case "copyClipboard" when cmd.ClipboardText is "":
                 Clipboard.Clear();
                 break;
@@ -326,7 +364,7 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
                 pkg.SetText(cmd.ClipboardText);
                 // A local text also goes when the app quits.
                 if (cmd.ClipboardIsLocal) Clipboard.SetContentWithOptions(pkg, new ClipboardContentOptions { IsAllowedInHistory = false, IsRoamable = false });
-                else Clipboard.SetContent(pkg);
+                else CopyForGood(pkg);
                 break;
             }
             case "announce" when !string.IsNullOrEmpty(cmd.Announcement):

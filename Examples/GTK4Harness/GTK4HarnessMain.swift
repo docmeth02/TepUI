@@ -1,4 +1,5 @@
 #if os(Linux)
+import CGTK4Adwaita
 import Foundation
 import TepApp
 import TepCore
@@ -22,7 +23,7 @@ struct GTK4HarnessMain {
         "split", "navigation", "theme", "unavailable", "decor", "symbols",
         "toolbar", "a11y", "commands", "styles", "motion", "table",
         "controls", "drawing", "gestures", "stateflow", "containers", "scenes",
-        "relaunch", "documents", "quitting", "window-tabs", "windows", "app-menus",
+        "relaunch", "documents", "quitting", "window-tabs", "windows", "phase", "app-menus",
         "timers",
     ]
 
@@ -44,6 +45,7 @@ struct GTK4HarnessMain {
             }
         }
 
+        if scenarioArg == "speed" { return runSpeed() } // not one of "all": it checks nothing
         try? FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true)
         prepareSampleAsset(in: outDir)
 
@@ -132,6 +134,7 @@ struct GTK4HarnessMain {
         case "quitting": runQuitting(runner)
         case "window-tabs": runWindowTabs(runner)
         case "windows": runWindows(runner)
+        case "phase": runPhase(runner)
         case "app-menus": runAppMenus(runner)
         case "timers": runTimers(runner)
         default:
@@ -275,9 +278,11 @@ struct GTK4HarnessMain {
         if let a = r.find(s, matching: { $0.kind == .button && $0.properties.title == "Half A" }),
            let b = r.find(s, matching: { $0.kind == .button && $0.properties.title == "Half B" }),
            let ba = s.bounds(of: a), let bb = s.bounds(of: b) {
+            let (middleA, middleB) = (ba.origin.x + ba.size.width / 2, bb.origin.x + bb.size.width / 2)
             r.check("layout.flexible.equal-max-width",
-                    abs(ba.size.width - bb.size.width) <= 8.0 && ba.size.width >= 200,
-                    "Half A w=\(ba.size.width), Half B w=\(bb.size.width)")
+                    // The frames share the room, and the buttons keep their size in the middle of them.
+                    middleB - middleA >= 200 && ba.size.width < 150,
+                    "Half A at \(middleA) w=\(ba.size.width), Half B at \(middleB)")
         } else {
             r.check("layout.flexible.equal-max-width", false, "Missing Half A/B")
         }
@@ -1185,7 +1190,10 @@ struct GTK4HarnessMain {
                 Text("Launches \(launches)").onAppear {
                     Self.seen.append("\(window) \(launches)")
                     launches += 1
-                    if window == "main" { openWindow(id: "other") }
+                    if window == "main" {
+                        openWindow(id: "other")
+                        openWindow(id: "plain")
+                    }
                 }
             }
         }
@@ -1193,19 +1201,40 @@ struct GTK4HarnessMain {
             var body: some Scene {
                 WindowGroup { Probe(window: "main") }
                 Window("Other", id: "other") { Probe(window: "other") }
+                Window("Plain", id: "plain") { Text("Plain") }.defaultSize(width: 420, height: 320).restorationBehavior(.disabled)
             }
         }
         let state = FileManager.default.temporaryDirectory.appendingPathComponent("tepui-relaunch-\(ProcessInfo.processInfo.processIdentifier)")
         setenv("XDG_STATE_HOME", state.path, 1)
-        setenv("TEPUI_AUTO_EXIT_MS", "500", 1)
+        setenv("TEPUI_AUTO_EXIT_MS", "1500", 1)
         defer {
             unsetenv("XDG_STATE_HOME")
             unsetenv("TEPUI_AUTO_EXIT_MS")
             try? FileManager.default.removeItem(at: state)
         }
+        var sizes: [String] = []
         for _ in 0..<2 {
-            GTK4AppHost(applicationID: "dev.tepui.harness.relaunch", title: "Relaunch").run(app: RelaunchApp())
+            let host = GTK4AppHost(applicationID: "dev.tepui.harness.relaunch", title: "Relaunch")
+            let person = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(600))
+                let windows = host.backends.compactMap { backend in
+                    backend.currentRoot.flatMap { gtk_widget_get_ancestor(backend.liveNativePointer(for: $0), gtk_window_get_type()) }
+                }
+                sizes.append(windows.map { window in
+                    var width: Int32 = 0, height: Int32 = 0, isMaximized: Int32 = 0
+                    _ = tepui_window_get_frame(window, &width, &height, &isMaximized)
+                    return "\(width)x\(height)"
+                }.joined(separator: " "))
+                for (index, window) in windows.enumerated() {
+                    // As a window manager does it, and not the app.
+                    let window = UnsafeMutableRawPointer(window).assumingMemoryBound(to: GtkWindow.self)
+                    gtk_window_set_default_size(window, Int32(700 + index * 10), Int32(500 + index * 10))
+                }
+            }
+            host.run(app: RelaunchApp())
+            person.cancel()
         }
+        r.check("relaunch.window-size", sizes.count == 2 && sizes[0].hasSuffix(" 420x320") && sizes[1] == "700x500 710x510 420x320", "\(sizes)")
         r.check("relaunch.scene-storage", Probe.seen == ["main 0", "other 0", "main 1", "other 1"], "\(Probe.seen)")
     }
 
@@ -1268,6 +1297,41 @@ struct GTK4HarnessMain {
         host.run(app: DocumentApp())
         driver.cancel()
         r.check("documents.windows", steps == ["2 windows", "Cancel 0", "Don't Save 0", "Don't Save 1"], "\(steps)")
+    }
+
+    /// The keyboard goes from an app's window to one that isn't the app's, and back.
+    private static func runPhase(_ r: ScenarioRunner) {
+        final class Seen { var phases: [ScenePhase] = [] }
+        struct Watcher: View {
+            let seen: Seen
+            @Environment(\.scenePhase) private var phase
+            var body: some View { Text("Phase").onChange(of: phase) { seen.phases.append(phase) } }
+        }
+        struct PhaseApp: App {
+            static let seen = Seen()
+            var body: some Scene { WindowGroup { Watcher(seen: Self.seen) } }
+        }
+        let host = GTK4AppHost(applicationID: "dev.tepui.harness.phase", title: "Phase of an app")
+        func focus(_ title: String) async {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/xdotool")
+            process.arguments = ["search", "--name", "^\(title)$", "windowfocus"]
+            do { try process.run() } catch { return print("xdotool: \(error)") }
+            try? await Task.sleep(for: .milliseconds(400))
+        }
+        let driver = Task { @MainActor in
+            guard let other = gtk_window_new() else { return }
+            tepui_window_set_title(other, "Elsewhere")
+            tepui_window_present(other)
+            try? await Task.sleep(for: .milliseconds(400))
+            for title in ["Phase of an app", "Elsewhere", "Phase of an app"] { await focus(title) }
+            tepui_window_press_close(other)
+        }
+        setenv("TEPUI_AUTO_EXIT_MS", "2200", 1)
+        defer { unsetenv("TEPUI_AUTO_EXIT_MS") }
+        host.run(app: PhaseApp())
+        driver.cancel()
+        r.check("phase.follows-the-focus", PhaseApp.seen.phases.prefix(2) == [.inactive, .active], "\(PhaseApp.seen.phases)")
     }
 
     /// The documents of a window as tabs, in an app.

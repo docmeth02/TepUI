@@ -109,6 +109,14 @@ public sealed class HarnessApp : TepWinUIApplication
     {
         Log("launched: Fluent resources merged, TepApp.dll preloaded on the UI thread");
         var scenario = Scenarios.Get(_options.Scenario);
+        // What windows keep between launches is empty in each run, and nowhere near that of real apps.
+        var kept = Directory.CreateTempSubdirectory("tepui-harness-");
+        Environment.SetEnvironmentVariable("LOCALAPPDATA", kept.FullName);
+        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        {
+            try { kept.Delete(recursive: true); }
+            catch (IOException) { }
+        };
         var sessionId = scenario.CreateSession();
         Log($"Swift session {sessionId} created");
         if (sessionId == 0)
@@ -120,6 +128,7 @@ public sealed class HarnessApp : TepWinUIApplication
         }
 
         CustomerPage.Register();
+        Scenarios.RegisterNativeControls();
         _window = OpenSessionWindow($"Tep harness: {scenario.Name}", sessionId, window =>
         {
             window.Renderer.NativeViewFactories["ConformanceHost"] = _ => new Border
@@ -134,6 +143,9 @@ public sealed class HarnessApp : TepWinUIApplication
         // The same size in points on every display, and so the same size class and layouts.
         var scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(_window)) / 96.0;
         _window.AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(900 * scale), (int)(700 * scale)));
+        // Windows puts each new window lower than the last, and its lower edge under the taskbar.
+        var (room, place) = (Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(_window.AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest).WorkArea, _window.AppWindow.Position);
+        _window.AppWindow.Move(new Windows.Graphics.PointInt32(place.X, Math.Max(room.Y, Math.Min(place.Y, room.Y + room.Height - _window.AppWindow.Size.Height))));
         _window.Activate();
         Log("window activated");
         // scenes.first-frame: a window isn't on the screen before its content is drawn.
@@ -444,6 +456,53 @@ public sealed class HarnessContext(FrameworkElement root, List<string> failures,
         return IsInFront ? new HarnessMouse(Root, WinRT.Interop.WindowNative.GetWindowHandle(Window), failures) : null;
     }
 
+    /// <summary>
+    /// Two fingers of a touch screen that isn't there, which turn (in degrees, clockwise) and spread around a point
+    /// of the Tep root. False if nothing was sent.
+    /// </summary>
+    public async Task<bool> PinchAsync(Windows.Foundation.Point around, double radius, double turn, double spread)
+    {
+        var window = WinRT.Interop.WindowNative.GetWindowHandle(Window);
+        var inWindow = Root.TransformToVisual(null).TransformPoint(around);
+        var scale = Root.XamlRoot.RasterizationScale;
+        if (!IsInFront || !NativeInput.InitializeTouchInjection(2, 3)) return false;
+        NativeInput.POINTER_TOUCH_INFO[] Fingers(double part, uint flags) => [.. new[] { 0, 1 }.Select(finger =>
+        {
+            var angle = turn * part * Math.PI / 180 + finger * Math.PI;
+            var away = radius * (1 + (spread - 1) * part);
+            var at = new NativeInput.POINT
+            {
+                X = (int)Math.Round((inWindow.X + Math.Cos(angle) * away) * scale),
+                Y = (int)Math.Round((inWindow.Y + Math.Sin(angle) * away) * scale),
+            };
+            NativeInput.ClientToScreen(window, ref at);
+            return new NativeInput.POINTER_TOUCH_INFO { Type = 2, Id = (uint)finger, Flags = flags, Location = at };
+        })];
+        const int Steps = 40;
+        var down = Fingers(0, 0x10000 | 0x2 | 0x4);
+        foreach (var finger in down)
+        {
+            NativeInput.GetWindowThreadProcessId(NativeInput.WindowFromPoint(finger.Location), out var process);
+            if (process != (uint)Environment.ProcessId) return false;
+        }
+        var frames = new[] { down }
+            .Concat(Enumerable.Range(1, Steps).Select(step => Fingers((double)step / Steps, 0x20000 | 0x2 | 0x4)))
+            .Append(Fingers(1, 0x40000)).ToArray();
+        // Not on the app's thread: Windows lifts fingers that it hears nothing of for a moment.
+        var wasSent = await Task.Run(() =>
+        {
+            var all = true;
+            foreach (var frame in frames)
+            {
+                all &= NativeInput.InjectTouchInput(2, frame);
+                Thread.Sleep(15);
+            }
+            return all;
+        });
+        await Task.Delay(300);
+        return wasSent;
+    }
+
     /// <summary>Invokes any element that exposes the UI Automation Invoke pattern.</summary>
     public async Task InvokeAsync(UIElement element, string description)
     {
@@ -693,13 +752,37 @@ public sealed class HarnessMouse : IDisposable
         return SendAsync(down ? 0x0002u : 0x0004u, 0);
     }
 
+    /// <summary>The pointer that Windows shows now: one of its own by name, "none" if nothing is drawn, or "other".</summary>
+    public static string PointerNow()
+    {
+        var info = new NativeInput.CURSORINFO { Size = System.Runtime.InteropServices.Marshal.SizeOf<NativeInput.CURSORINFO>() };
+        if (!NativeInput.GetCursorInfo(ref info)) return "unknown";
+        foreach (var (name, id) in new[] { ("arrow", 32512), ("text", 32513), ("cross", 32515), ("columns", 32644), ("rows", 32645), ("move", 32646), ("hand", 32649) })
+            if (NativeInput.LoadCursorW(0, id) == info.Cursor) return name;
+        if (!NativeInput.GetIconInfo(info.Cursor, out var icon)) return "other";
+        // Black and white: what is kept of the screen, and below it what is drawn over that.
+        var bits = new byte[256];
+        var count = NativeInput.GetBitmapBits(icon.Mask, bits.Length, bits);
+        var isEmpty = icon.Color == 0 && count == 256 && bits.Take(128).All(b => b == 0xFF) && bits.Skip(128).All(b => b == 0);
+        NativeInput.DeleteObject(icon.Mask);
+        if (icon.Color != 0) NativeInput.DeleteObject(icon.Color);
+        return isEmpty ? "none" : "other";
+    }
+
     /// <summary>The color on the screen at a point of the window, with all shadows and effects.</summary>
     public async Task<Windows.UI.Color> ColorAtAsync(Windows.Foundation.Point at)
     {
         await Task.Delay(100);
+        return ColorNow(at);
+    }
+
+    public Windows.UI.Color ColorNow(Windows.Foundation.Point at)
+    {
         var inWindow = _root.TransformToVisual(null).TransformPoint(at);
         var scale = _root.XamlRoot.RasterizationScale;
-        var point = new NativeInput.POINT { X = (int)Math.Round(inWindow.X * scale), Y = (int)Math.Round(inWindow.Y * scale) };
+        // The pixel that the point is in. Rounded, the middle of a pixel would be the next one, or the one after that.
+        int Pixel(double place) => (int)Math.Floor(place * scale + 0.001);
+        var point = new NativeInput.POINT { X = Pixel(inWindow.X), Y = Pixel(inWindow.Y) };
         NativeInput.ClientToScreen(_window, ref point);
         var screen = NativeInput.GetDC(0);
         var color = NativeInput.GetPixel(screen, point.X, point.Y);
@@ -720,6 +803,16 @@ public sealed class HarnessMouse : IDisposable
             }
         });
     }
+
+    /// <summary>Moves the mouse to and fro by a pixel until it is stopped, whatever the app does meanwhile.</summary>
+    public Task ShakeAsync(CancellationToken stop) => Task.Run(() =>
+    {
+        for (var by = 1; !stop.IsCancellationRequested; by = -by)
+        {
+            NativeInput.SendInput(1, [NativeInput.Mouse(0x0001, 0, by, 0)], System.Runtime.InteropServices.Marshal.SizeOf<NativeInput.INPUT>());
+            Thread.Sleep(8);
+        }
+    });
 
     /// <param name="notches">Positive turns the wheel away from the user, which scrolls up.</param>
     public Task WheelAsync(int notches) => IsOverOwnWindow() ? SendAsync(0x0800, notches * 120) : Task.CompletedTask;
@@ -751,11 +844,48 @@ public sealed class HarnessMouse : IDisposable
 internal static class NativeInput
 {
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    public struct CURSORINFO { public int Size, Flags; public nint Cursor; public POINT At; }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    public struct ICONINFO { public int IsIcon, HotX, HotY; public nint Mask, Color; }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    public static extern bool GetCursorInfo(ref CURSORINFO info);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    public static extern nint LoadCursorW(nint instance, nint name);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    public static extern bool GetIconInfo(nint icon, out ICONINFO info);
+
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+    public static extern int GetBitmapBits(nint bitmap, int length, [System.Runtime.InteropServices.Out] byte[] bits);
+
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+    public static extern bool DeleteObject(nint handle);
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
     public struct POINT
     {
         public int X;
         public int Y;
     }
+
+    /// <summary>POINTER_TOUCH_INFO, with only the parts that are filled in named.</summary>
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 144)]
+    public struct POINTER_TOUCH_INFO
+    {
+        [System.Runtime.InteropServices.FieldOffset(0)] public uint Type;
+        [System.Runtime.InteropServices.FieldOffset(4)] public uint Id;
+        [System.Runtime.InteropServices.FieldOffset(12)] public uint Flags;
+        [System.Runtime.InteropServices.FieldOffset(32)] public POINT Location;
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    public static extern bool InitializeTouchInjection(uint fingers, uint feedback);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    public static extern bool InjectTouchInput(uint count, [System.Runtime.InteropServices.In] POINTER_TOUCH_INFO[] fingers);
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     public static extern bool GetCursorPos(out POINT point);

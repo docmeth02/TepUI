@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CornerSize
@@ -16,8 +17,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
@@ -27,16 +30,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import org.json.JSONArray
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+import org.json.JSONArray
 
 // A long `ForEach` builds only the rows near those that show; placeholders stand for the others (LazyRows.swift).
 // The host leaves room for these and asks for them as they come near.
@@ -47,8 +54,8 @@ data class TepUnbuiltRows(
 ) {
     val builtEnd get() = builtFirst + builtCount
 
-    /** Up to so many rows all are built as soon as the host asks for any (`_LazyRows.threshold`). */
-    val isShort get() = total <= 60
+    /** Up to so many rows all are built as soon as the host asks for any (`_LazyRows.threshold` of `ComposeBackend.rowsBuiltFirst`). */
+    val isShort get() = total <= 30
 
     /**
      * The rows to build while those from `first` to before `end` show, or null while the built ones reach half a page
@@ -95,6 +102,25 @@ private fun TepLazyRun.isScrolledTo(siblings: List<Long>, store: TepStore): Bool
 internal fun TepRowsToCome(handle: Long, rows: TepUnbuiltRows, bridge: TepEventBridge) {
     LaunchedEffect(rows) { bridge.onRowsNeeded(handle, 0, rows.total) }
     Spacer(Modifier.height(48.dp * minOf(rows.count, 60)))
+}
+
+/** The views at the end of a long LazyHStack that aren't built yet, with room for them as the others need it. */
+@Composable
+internal fun TepColumnsToCome(handle: Long, rows: TepUnbuiltRows, spacing: Dp, bridge: TepEventBridge) {
+    var each by remember(rows.group) { mutableFloatStateOf(0f) }
+    val isFromRight = LocalLayoutDirection.current == LayoutDirection.Rtl
+    // Compose doesn't lay out what is wider than 16 million pixels.
+    val width = with(LocalDensity.current) { (each * rows.count - spacing.toPx()).coerceIn(0f, 10_000_000f).toDp() }
+    Spacer(Modifier.width(width).onGloballyPositioned { own ->
+        fun start(x: Float, room: Int) = if (isFromRight) room - x - own.size.width else x
+        val row = own.parentLayoutCoordinates ?: return@onGloballyPositioned
+        val page = own.findRootCoordinates().size.width
+        val mean = start(own.positionInParent().x, row.size.width) / rows.builtCount
+        if (mean <= 0f || page == 0) return@onGloballyPositioned
+        if (each == 0f) each = mean
+        val missing = page * 1.5f - start(own.positionInRoot().x, page)
+        if (missing > 0) bridge.onRowsNeeded(handle, 0, minOf(rows.total, rows.builtEnd + maxOf(20, ceil(missing / mean).toInt())))
+    })
 }
 
 // MARK: In a list

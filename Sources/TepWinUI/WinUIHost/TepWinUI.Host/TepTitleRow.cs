@@ -4,15 +4,12 @@ using Windows.Foundation;
 
 namespace TepWinUI.Host;
 
-/// <summary>
-/// The title of a page, with its menu right after it and perhaps a subtitle below. A long title is trimmed, so the menu stays.
-/// </summary>
+/// <summary>The title of a page, with its menu right after it. A long title is trimmed, so the menu stays.</summary>
 public sealed class TepTitleRow : Panel
 {
     private const double Gap = 4;
 
     public TextBlock Title { get; }
-    private readonly TextBlock _subtitle = new() { TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap, Visibility = Visibility.Collapsed };
 
     public TepTitleRow(string? style)
     {
@@ -23,33 +20,39 @@ public sealed class TepTitleRow : Panel
         };
         if (style is not null) Title.Style = (Style)Application.Current.Resources[style];
         Children.Add(Title);
-        _subtitle.Style = (Style)Application.Current.Resources["BodyTextBlockStyle"];
-        _subtitle.TextWrapping = TextWrapping.NoWrap;
-        _subtitle.Opacity = 0.7;
-        Children.Add(_subtitle);
         VerticalAlignment = VerticalAlignment.Center;
         HorizontalAlignment = HorizontalAlignment.Left;
     }
 
-    public string? Subtitle
-    {
-        set
-        {
-            value ??= string.Empty;
-            if (_subtitle.Text == value) return;
-            _subtitle.Text = value;
-            _subtitle.Visibility = value.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            ToolTipService.SetToolTip(_subtitle, value.Length > 0 ? value : null); // it may be trimmed
-        }
-    }
+    public UIElement? Menu { get; private set; }
 
-    public UIElement? Menu => Children.Count > 2 ? Children[2] : null;
+    /// <summary>The smaller line below the title; null until a page has one.</summary>
+    public TextBlock? Subtitle { get; private set; }
+
+    public void SetSubtitle(string? text)
+    {
+        if (Subtitle is null)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            Subtitle = new TextBlock
+            {
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                TextWrapping = TextWrapping.NoWrap,
+                Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+                Opacity = 0.75, // of the title's color, in either theme
+            };
+            Children.Add(Subtitle);
+        }
+        Subtitle.Text = text ?? string.Empty;
+        Subtitle.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
+    }
 
     /// <summary>Only one row can have a menu at a time: take it from the other first.</summary>
     public void SetMenu(UIElement? menu)
     {
         if (ReferenceEquals(Menu, menu)) return;
-        if (Children.Count > 2) Children.RemoveAt(2);
+        if (Menu is not null) Children.Remove(Menu);
+        Menu = menu;
         if (menu is not null) Children.Add(menu);
     }
 
@@ -63,22 +66,28 @@ public sealed class TepTitleRow : Panel
             height = menu.DesiredSize.Height;
         }
         Title.Measure(new Size(Math.Max(0, availableSize.Width - after), availableSize.Height));
-        _subtitle.Measure(availableSize);
-        return new Size(Math.Max(Title.DesiredSize.Width + after, _subtitle.DesiredSize.Width),
-            Math.Max(height, Title.DesiredSize.Height) + _subtitle.DesiredSize.Height);
+        var (width, texts) = (Title.DesiredSize.Width + after, Title.DesiredSize.Height);
+        if (Subtitle is { } subtitle)
+        {
+            subtitle.Measure(availableSize);
+            width = Math.Max(width, subtitle.DesiredSize.Width);
+            texts += subtitle.DesiredSize.Height;
+        }
+        return new Size(width, Math.Max(height, texts));
     }
 
     protected override Size ArrangeOverride(Size finalSize)
     {
         var after = Menu is { } menu ? Gap + menu.DesiredSize.Width : 0;
         var width = Math.Max(0, Math.Min(Title.DesiredSize.Width, finalSize.Width - after));
-        var line = Math.Max(0, finalSize.Height - _subtitle.DesiredSize.Height);
-        Title.Arrange(new Rect(0, (line - Title.DesiredSize.Height) / 2, width, Title.DesiredSize.Height));
-        _subtitle.Arrange(new Rect(0, line, Math.Min(_subtitle.DesiredSize.Width, finalSize.Width), _subtitle.DesiredSize.Height));
+        var below = Subtitle?.DesiredSize.Height ?? 0;
+        var top = (finalSize.Height - Title.DesiredSize.Height - below) / 2;
+        Title.Arrange(new Rect(0, top, width, Title.DesiredSize.Height));
+        Subtitle?.Arrange(new Rect(0, top + Title.DesiredSize.Height, finalSize.Width, below));
         if (after > 0)
         {
             var size = Menu!.DesiredSize;
-            Menu.Arrange(new Rect(width + Gap, (line - size.Height) / 2, size.Width, size.Height));
+            Menu.Arrange(new Rect(width + Gap, (finalSize.Height - size.Height) / 2, size.Width, size.Height));
         }
         return finalSize;
     }

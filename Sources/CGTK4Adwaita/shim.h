@@ -495,7 +495,8 @@ static inline void tepui_scrolled_window_set_axes(GtkWidget *w, gboolean allow_h
         allow_h ? GTK_POLICY_AUTOMATIC : (allow_v ? GTK_POLICY_EXTERNAL : GTK_POLICY_NEVER),
         allow_v ? GTK_POLICY_AUTOMATIC : GTK_POLICY_NEVER
     );
-    gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(w), !allow_v);
+    gboolean tells_height = !allow_v || g_object_get_data(G_OBJECT(w), "tepui-tells-height");
+    gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(w), tells_height);
     gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(w), FALSE);
     gtk_widget_set_vexpand(w, allow_v ? TRUE : FALSE);
     tepui_scrolled_window_sync_hscroll_policy(w);
@@ -1490,6 +1491,41 @@ static inline int tepui_stack_part(GtkWidget *child, GtkOrientation axis) {
     return gtk_widget_compute_expand(child, axis) ? 2 : 0;
 }
 
+static inline int tepui_priority_of(GtkWidget *child) {
+    return GPOINTER_TO_INT(g_object_get_data(G_OBJECT(child), "tepui-priority"));
+}
+
+/// Gives `spare` to the views of the greatest priority first: up to what they want, or all of it if they fill their
+/// room. The others keep their least length until it is their turn.
+static inline void tepui_stack_share_by_priority(GtkRequestedSize *sizes, int n, int spare, GtkOrientation axis) {
+    GtkRequestedSize *turn = g_new0(GtkRequestedSize, n + 1);
+    int above = G_MAXINT;
+    while (n > 0) {
+        int now = G_MININT, filling = 0;
+        for (int i = 0; i < n; i++) {
+            int its = tepui_priority_of(GTK_WIDGET(sizes[i].data));
+            if (its < above) now = MAX(now, its);
+        }
+        if (now == G_MININT) break;
+        for (int i = 0; i < n; i++) {
+            turn[i] = sizes[i];
+            if (tepui_priority_of(GTK_WIDGET(sizes[i].data)) != now) turn[i].natural_size = turn[i].minimum_size;
+            else if (gtk_widget_compute_expand(GTK_WIDGET(sizes[i].data), axis)) filling++;
+        }
+        spare = gtk_distribute_natural_allocation(spare, (guint)n, turn);
+        for (int i = 0; i < n; i++) {
+            sizes[i].minimum_size = turn[i].minimum_size;
+            GtkWidget *child = GTK_WIDGET(sizes[i].data);
+            if (tepui_priority_of(child) != now || !gtk_widget_compute_expand(child, axis)) continue;
+            int share = spare / filling--;
+            sizes[i].minimum_size += share;
+            spare -= share;
+        }
+        above = now;
+    }
+    g_free(turn);
+}
+
 /// The lengths of the visible children in `room`, or the ones they want if it is negative. To be freed.
 static inline GtkRequestedSize *tepui_stack_lengths(GtkWidget *w, int across, int room, int *count, int *least, int *wanted) {
     GtkOrientation axis = tepui_stack_axis(w);
@@ -1511,7 +1547,9 @@ static inline GtkRequestedSize *tepui_stack_lengths(GtkWidget *w, int across, in
         i++;
     }
     int spare = room < 0 ? *wanted - *least : MAX(room - *least, 0);
-    if (shares && room >= 0) {
+    if (room >= 0 && g_object_get_data(G_OBJECT(w), "tepui-stack-priorities")) {
+        tepui_stack_share_by_priority(sizes, n, spare, axis);
+    } else if (shares && room >= 0) {
         // First what keeps its size, then from the least flexible on: each is offered an equal part of what is left.
         GtkRequestedSize *kept = g_new0(GtkRequestedSize, n + 1);
         int left = 0, parts[4] = { 0, 0, 0, 0 };
@@ -1668,7 +1706,8 @@ static inline void tepui_stack_allocate(GtkWidget *w, int width, int height, int
 /// Gives the box the layout that its spacing and children need.
 static inline void tepui_stack_update_layout(GtkWidget *box) {
     int spacing = tepui_stack_spacing(box);
-    gboolean own = spacing < 0 || g_object_get_data(G_OBJECT(box), "tepui-stack-shares") || g_object_get_data(G_OBJECT(box), "tepui-section");
+    gboolean own = spacing < 0 || g_object_get_data(G_OBJECT(box), "tepui-stack-shares") || g_object_get_data(G_OBJECT(box), "tepui-section")
+        || g_object_get_data(G_OBJECT(box), "tepui-stack-priorities");
     gboolean had = tepui_stack_has_own_layout(box);
     if (own && !had) {
         g_object_set_data(G_OBJECT(box), "tepui-stack-axis", GINT_TO_POINTER(gtk_orientable_get_orientation(GTK_ORIENTABLE(box))));
@@ -1705,6 +1744,17 @@ static inline void tepui_stack_set_shares(GtkWidget *box, gboolean shares) {
     if (!shares && !g_object_get_data(G_OBJECT(box), "tepui-stack-shares")) return;
     g_object_set_data(G_OBJECT(box), "tepui-stack-shares", GINT_TO_POINTER(shares ? 1 : 0));
     tepui_stack_update_layout(box);
+}
+
+/// Whether views in the box have a `.layoutPriority`.
+static inline void tepui_stack_set_priorities(GtkWidget *box, gboolean has_some) {
+    if (!has_some && !g_object_get_data(G_OBJECT(box), "tepui-stack-priorities")) return;
+    g_object_set_data(G_OBJECT(box), "tepui-stack-priorities", GINT_TO_POINTER(has_some));
+    tepui_stack_update_layout(box);
+}
+
+static inline void tepui_widget_set_priority(GtkWidget *w, double priority) {
+    g_object_set_data(G_OBJECT(w), "tepui-priority", GINT_TO_POINTER((int)CLAMP(priority * 1000, -1e9, 1e9)));
 }
 
 static inline void tepui_widget_mark_spacer(GtkWidget *w) {
@@ -2122,7 +2172,7 @@ static inline void tepui_section_style_rows(GtkWidget *section, int style, gbool
     }
 }
 
-/// The views that are the label of a switch, check box or toggle button: beside each other, or texts below the first.
+/// The views that are the label of a switch, check box, toggle button or stepper: beside each other, or texts below the first.
 static inline void tepui_control_set_label_views(GtkWidget *control, GtkWidget *const *views, int count, gboolean in_lines) {
     GtkWidget *box = (GtkWidget *)g_object_get_data(G_OBJECT(control), "tepui-label-box");
     if (!box) {
@@ -2140,6 +2190,7 @@ static inline void tepui_control_set_label_views(GtkWidget *control, GtkWidget *
     gtk_orientable_set_orientation(GTK_ORIENTABLE(box), in_lines ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL);
     gtk_box_set_spacing(GTK_BOX(box), in_lines ? 2 : 6);
     tepui_box_clear_and_append(box, views, count);
+    gtk_widget_set_visible(box, count > 0);
     for (int i = 0; i < count; i++) {
         if (!views[i]) continue;
         if (in_lines) gtk_widget_set_halign(views[i], GTK_ALIGN_START);
@@ -3645,6 +3696,14 @@ static inline void tepui_window_set_default_size(GtkWidget *win, int width, int 
     }
 }
 
+/// The size the window has when it isn't maximized, also while it is, and whether it is. False in full screen.
+static inline gboolean tepui_window_get_frame(GtkWidget *win, int *width, int *height, int *is_maximized) {
+    if (!GTK_IS_WINDOW(win) || gtk_window_is_fullscreen(GTK_WINDOW(win))) return FALSE;
+    gtk_window_get_default_size(GTK_WINDOW(win), width, height);
+    *is_maximized = gtk_window_is_maximized(GTK_WINDOW(win)) ? 1 : 0;
+    return *width > 0 && *height > 0;
+}
+
 static inline int tepui_window_is_full_screen(GtkWidget *win) {
     return win && gtk_window_is_fullscreen(GTK_WINDOW(win)) ? 1 : 0;
 }
@@ -4230,8 +4289,26 @@ static void tepui_adw_dialog_on_parent_map(GtkWidget *parent, gpointer data) {
     gtk_widget_add_tick_callback(parent, tepui_adw_dialog_present_waiting, g_new0(int, 1), g_free);
 }
 
+static gboolean tepui_adw_dialog_take_focus(GtkWidget *dialog, GdkFrameClock *clock, gpointer data) {
+    (void)clock;
+    (void)data;
+    GtkRoot *root = gtk_widget_get_root(dialog);
+    GtkWidget *focus = root ? gtk_root_get_focus(root) : NULL;
+    GtkWidget *child = adw_dialog_get_child(ADW_DIALOG(dialog));
+    // Not with grab_focus, which such a widget passes on to what is in it.
+    if (root && child && !(focus && gtk_widget_is_ancestor(focus, dialog))) gtk_root_set_focus(root, child);
+    return G_SOURCE_REMOVE;
+}
+
+/// Escape and other keys go to a sheet only while the focus is in it. With texts alone it has nothing that takes it.
+static void tepui_adw_dialog_on_map(GtkWidget *dialog, gpointer data) {
+    (void)data;
+    gtk_widget_add_tick_callback(dialog, tepui_adw_dialog_take_focus, NULL, NULL);
+}
+
 static inline void tepui_adw_dialog_present(GtkWidget *dialog, GtkWidget *parent) {
     if (!dialog) return;
+    if (!ADW_IS_ALERT_DIALOG(dialog)) g_signal_connect(dialog, "map", G_CALLBACK(tepui_adw_dialog_on_map), NULL);
     if (parent && !gtk_widget_get_root(parent)) {
         // What is presented from the start waits for its window.
         g_object_set_data_full(G_OBJECT(parent), "tepui-waiting-dialog", g_object_ref_sink(dialog), g_object_unref);
@@ -4377,6 +4454,12 @@ static inline void tepui_adw_alert_dialog_set_default_response(GtkWidget *dialog
     if (dialog) adw_alert_dialog_set_default_response(ADW_ALERT_DIALOG(dialog), id);
 }
 
+/// Its text would get the focus, and Return do nothing there.
+static inline void tepui_adw_alert_dialog_focus_default(GtkWidget *dialog) {
+    GtkWidget *button = dialog ? adw_dialog_get_default_widget(ADW_DIALOG(dialog)) : NULL;
+    if (button) adw_dialog_set_focus(ADW_DIALOG(dialog), button);
+}
+
 /// Puts controls between the text and the buttons.
 static inline void tepui_adw_alert_dialog_set_controls(GtkWidget *dialog, GtkWidget *const *controls, int count) {
     if (!dialog) return;
@@ -4434,18 +4517,6 @@ static inline gulong tepui_adw_alert_dialog_connect_response(GtkWidget *dialog, 
         tepui_free_closure,
         (GConnectFlags)0
     );
-}
-
-/// For tests: clicks the button with this label in `w`.
-static inline gboolean tepui_test_click_button(GtkWidget *w, const char *label) {
-    if (GTK_IS_BUTTON(w) && g_strcmp0(gtk_button_get_label(GTK_BUTTON(w)), label) == 0) {
-        g_signal_emit_by_name(w, "clicked");
-        return TRUE;
-    }
-    for (GtkWidget *child = gtk_widget_get_first_child(w); child; child = gtk_widget_get_next_sibling(child)) {
-        if (tepui_test_click_button(child, label)) return TRUE;
-    }
-    return FALSE;
 }
 
 static inline void tepui_adw_alert_dialog_emit_response(GtkWidget *dialog, const char *id) {
@@ -4872,6 +4943,7 @@ typedef struct {
     double minimum;
     int widest;
     gboolean gives_lines;
+    int min_lines;
     double scale;
     PangoAttrList *original;
     PangoAttrList *scaled;
@@ -4931,6 +5003,14 @@ static inline void tepui_label_scaling_measure(
         }
         tepui_label_cut_to(w, cut_to);
     }
+    if (s && s->min_lines > 0 && orientation == GTK_ORIENTATION_VERTICAL) {
+        PangoRectangle line;
+        PangoLayout *text = gtk_label_get_layout(GTK_LABEL(w));
+        pango_layout_line_get_pixel_extents(pango_layout_get_line_readonly(text, 0), NULL, &line);
+        int room = line.height * s->min_lines + pango_layout_get_spacing(text) / PANGO_SCALE * (s->min_lines - 1);
+        *natural = MAX(*natural, room);
+        if (!s->gives_lines) *minimum = MAX(*minimum, room);
+    }
     if (is_scaled) pango_layout_set_attributes(gtk_label_get_layout(GTK_LABEL(w)), s->scaled);
 }
 
@@ -4982,8 +5062,8 @@ static inline void tepui_label_scaling_allocate(GtkWidget *w, int width, int hei
     s->scale = scaled ? scale : 1;
 }
 
-/// `minimum` 1 does not scale, `widest` 0 does not limit the width.
-static inline void tepui_label_set_fit(GtkWidget *w, double minimum, int widest, gboolean gives_lines) {
+/// `minimum` 1 does not scale, `widest` 0 does not limit the width, and there is room for at least `min_lines`.
+static inline void tepui_label_set_fit(GtkWidget *w, double minimum, int widest, gboolean gives_lines, int min_lines) {
     if (!w || !GTK_IS_LABEL(w)) return;
     tepui_label_scaling *s = tepui_label_get_scaling(w);
     if (minimum <= 0 || minimum > 1) minimum = 1;
@@ -4992,7 +5072,8 @@ static inline void tepui_label_set_fit(GtkWidget *w, double minimum, int widest,
         tepui_label_scaling_clear(s);
     }
     if (s && s->gives_lines && !gives_lines) tepui_label_cut_to(w, -1);
-    if (minimum == 1 && widest <= 0 && !gives_lines) {
+    if (min_lines > 0) gtk_label_set_yalign(GTK_LABEL(w), 0);
+    if (minimum == 1 && widest <= 0 && !gives_lines && min_lines <= 0) {
         if (!s) return;
         gtk_widget_set_layout_manager(w, NULL);
         g_object_set_data(G_OBJECT(w), "tepui-label-scaling", NULL);
@@ -5001,13 +5082,15 @@ static inline void tepui_label_set_fit(GtkWidget *w, double minimum, int widest,
         s->minimum = minimum;
         s->widest = widest;
         s->gives_lines = gives_lines;
+        s->min_lines = min_lines;
         s->scale = 1;
         g_object_set_data_full(G_OBJECT(w), "tepui-label-scaling", s, tepui_label_scaling_free);
         gtk_widget_set_layout_manager(w, gtk_custom_layout_new(tepui_label_scaling_mode, tepui_label_scaling_measure, tepui_label_scaling_allocate));
-    } else if (s->minimum != minimum || s->widest != widest || s->gives_lines != gives_lines) {
+    } else if (s->minimum != minimum || s->widest != widest || s->gives_lines != gives_lines || s->min_lines != min_lines) {
         s->minimum = minimum;
         s->widest = widest;
         s->gives_lines = gives_lines;
+        s->min_lines = min_lines;
         gtk_widget_queue_resize(w);
     }
 }
@@ -5217,6 +5300,15 @@ static inline void tepui_split_view_set_sidebar_width(GtkWidget *splitView, doub
     adw_navigation_split_view_set_max_sidebar_width(ADW_NAVIGATION_SPLIT_VIEW(splitView), maxW);
 }
 
+// MARK: - Fonts of the app
+
+/// Lets texts use the font in a file. GTK brings fontconfig and Pango's side of it along, without their headers.
+static inline void tepui_add_font_file(const char *path) {
+    int (*add)(void *, const unsigned char *) = (int (*)(void *, const unsigned char *))dlsym(RTLD_DEFAULT, "FcConfigAppFontAddFile");
+    void (*changed)(void *) = (void (*)(void *))dlsym(RTLD_DEFAULT, "pango_fc_font_map_config_changed");
+    if (add && add(NULL, (const unsigned char *)path) && changed) changed(pango_cairo_font_map_get_default());
+}
+
 // MARK: - Accessibility (GtkAccessible + Testable Shadow Properties)
 
 // Has a screen reader say it. GTK before 4.14 can't.
@@ -5229,6 +5321,8 @@ static inline void tepui_announce(GtkWidget *w, const char *text) {
 static inline void tepui_accessible_set_label(GtkWidget *w, const char *label) {
     if (!w) return;
     const char *val = label ? label : "";
+    const char *old = (const char *)g_object_get_data(G_OBJECT(w), "tepui-a11y-label");
+    if (strcmp(old ? old : "", val) == 0) return;
     gtk_accessible_update_property(GTK_ACCESSIBLE(w), GTK_ACCESSIBLE_PROPERTY_LABEL, val, -1);
     g_object_set_data_full(G_OBJECT(w), "tepui-a11y-label", g_strdup(val), g_free);
 }
@@ -5309,6 +5403,11 @@ static inline void tepui_accessible_set_role(GtkWidget *w, gboolean header, gboo
     if (header || button || image) g_object_set(w, "accessible-role", role, NULL);
 }
 
+/// A box of buttons that belong together: a plain one can't have a name.
+static inline void tepui_accessible_set_group(GtkWidget *w) {
+    if (GTK_IS_BOX(w) && !gtk_widget_get_root(w)) g_object_set(w, "accessible-role", GTK_ACCESSIBLE_ROLE_GROUP, NULL);
+}
+
 static inline void tepui_accessible_set_level(GtkWidget *w, int level) {
     if (!w) return;
     if (level > 0) gtk_accessible_update_property(GTK_ACCESSIBLE(w), GTK_ACCESSIBLE_PROPERTY_LEVEL, level, -1);
@@ -5318,6 +5417,23 @@ static inline void tepui_accessible_set_level(GtkWidget *w, int level) {
 /// 0 is the app's direction.
 static inline void tepui_widget_set_direction(GtkWidget *w, int direction) {
     if (w) gtk_widget_set_direction(w, direction == 0 ? GTK_TEXT_DIR_NONE : direction == 1 ? GTK_TEXT_DIR_LTR : GTK_TEXT_DIR_RTL);
+}
+
+/// The same for the icon of a button, which doesn't go by the button's own.
+static inline void tepui_button_set_icon_direction(GtkWidget *w, int direction) {
+    for (GtkWidget *child = w ? gtk_widget_get_first_child(w) : NULL; child; child = gtk_widget_get_next_sibling(child)) {
+        if (GTK_IS_IMAGE(child)) tepui_widget_set_direction(child, direction);
+        else tepui_button_set_icon_direction(child, direction);
+    }
+}
+
+/// 1 from left to right, 2 from right to left, 0 without an icon.
+static inline int tepui_button_icon_direction(GtkWidget *w) {
+    int found = 0;
+    for (GtkWidget *child = w ? gtk_widget_get_first_child(w) : NULL; child && !found; child = gtk_widget_get_next_sibling(child)) {
+        found = GTK_IS_IMAGE(child) ? (gtk_widget_get_direction(child) == GTK_TEXT_DIR_RTL ? 2 : 1) : tepui_button_icon_direction(child);
+    }
+    return found;
 }
 
 static inline int tepui_accessible_is_heading(GtkWidget *w) {
@@ -8775,6 +8891,13 @@ typedef struct {
     void *ctx;
 } tepui_tab_select_closure;
 
+/// GTK tells of a tab more than once, and of the one that is shown already when the focus comes to the tabs.
+static inline void tepui_tell_tab(GObject *tabs, tepui_tab_select_closure *c, int index) {
+    if (index < 0 || index == GPOINTER_TO_INT(g_object_get_data(tabs, "tepui-shown-tab"))) return;
+    g_object_set_data(tabs, "tepui-shown-tab", GINT_TO_POINTER(index));
+    c->fn(c->ctx, index);
+}
+
 static inline void tepui_on_view_stack_visible_changed(GObject *obj, GParamSpec *pspec, gpointer user_data) {
     (void)pspec;
     tepui_tab_select_closure *c = (tepui_tab_select_closure *)user_data;
@@ -8782,18 +8905,14 @@ static inline void tepui_on_view_stack_visible_changed(GObject *obj, GParamSpec 
     if (GPOINTER_TO_INT(g_object_get_data(obj, "tepui-syncing-tabs")) != 0) return;
     const char *name = adw_view_stack_get_visible_child_name(ADW_VIEW_STACK(obj));
     if (!name || strncmp(name, "tab-", 4) != 0) return;
-    int idx = atoi(name + 4);
-    c->fn(c->ctx, idx);
+    tepui_tell_tab(obj, c, atoi(name + 4));
 }
 
 static inline void tepui_on_sidebar_tab_row_selected(GtkListBox *box, GtkListBoxRow *row, gpointer user_data) {
     tepui_tab_select_closure *c = (tepui_tab_select_closure *)user_data;
     if (!c || !c->fn || !row) return;
     if (GPOINTER_TO_INT(g_object_get_data(G_OBJECT(box), "tepui-syncing-tabs")) != 0) return;
-    int idx = gtk_list_box_row_get_index(row);
-    if (idx >= 0) {
-        c->fn(c->ctx, idx);
-    }
+    tepui_tell_tab(G_OBJECT(box), c, gtk_list_box_row_get_index(row));
 }
 
 static inline void tepui_tab_bar_configure_top(
@@ -8855,6 +8974,7 @@ static inline void tepui_tab_bar_configure_top(
     }
 
     g_object_set_data(G_OBJECT(stack), "tepui-syncing-tabs", GINT_TO_POINTER(1));
+    g_object_set_data(G_OBJECT(stack), "tepui-shown-tab", GINT_TO_POINTER(selected_index));
     // Clear existing placeholder pages from the backing AdwViewStack.
     GtkWidget *page_child = gtk_widget_get_first_child(GTK_WIDGET(stack));
     while (page_child) {
@@ -8938,6 +9058,7 @@ static inline void tepui_tab_bar_configure_sidebar(
     }
 
     g_object_set_data(G_OBJECT(list), "tepui-syncing-tabs", GINT_TO_POINTER(1));
+    g_object_set_data(G_OBJECT(list), "tepui-shown-tab", GINT_TO_POINTER(selected_index));
     // The titles of sections are children of the list too.
     GtkListBoxRow *row;
     while ((row = gtk_list_box_get_row_at_index(GTK_LIST_BOX(list), 0))) gtk_list_box_remove(GTK_LIST_BOX(list), GTK_WIDGET(row));
@@ -9405,97 +9526,168 @@ static inline void tepui_text_view_set_read_only(GtkWidget *tv, int read_only) {
     gtk_text_view_set_cursor_visible(GTK_TEXT_VIEW(tv), !read_only);
 }
 
-static void tepui_field_show_prompt(GtkWidget *tv) {
-    GtkTextIter start, end;
-    gtk_text_buffer_get_bounds(gtk_text_view_get_buffer(GTK_TEXT_VIEW(tv)), &start, &end);
-    gtk_widget_set_visible((GtkWidget *)g_object_get_data(G_OBJECT(tv), "tepui-prompt"),
-        gtk_text_iter_equal(&start, &end) && !g_object_get_data(G_OBJECT(tv), "tepui-composed"));
-}
+/// A field that wraps, as high as its text from `least` to `most` lines (0: without a limit). It scrolls beyond them.
+typedef struct {
+    int least;
+    int most;
+    char *placeholder;
+    gboolean composes;
+    tepui_void_fn submit;
+    void *context;
+} tepui_growing_field;
 
-static void tepui_field_changed(GtkTextBuffer *buffer, gpointer tv) {
-    (void)buffer;
-    tepui_field_show_prompt(GTK_WIDGET(tv));
-}
-
-static void tepui_text_composed(GtkTextView *tv, const char *preedit, gpointer data) {
-    (void)data;
-    g_object_set_data(G_OBJECT(tv), "tepui-composed", preedit && preedit[0] ? tv : NULL);
-    if (g_object_get_data(G_OBJECT(tv), "tepui-prompt")) tepui_field_show_prompt(GTK_WIDGET(tv));
-}
-
-/// Whether an input method still composes the text at the cursor.
+/// Whether an input method still composes the text at the cursor of a field with several lines.
 static inline gboolean tepui_text_is_composed(GtkWidget *w) {
     GtkRoot *root = w ? gtk_widget_get_root(w) : NULL;
     GtkWidget *focus = root ? gtk_root_get_focus(root) : NULL;
-    return focus && g_object_get_data(G_OBJECT(focus), "tepui-composed") != NULL;
+    GtkWidget *around = focus ? gtk_widget_get_parent(focus) : NULL;
+    tepui_growing_field *field = around ? (tepui_growing_field *)g_object_get_data(G_OBJECT(around), "tepui-growing-field") : NULL;
+    return field && field->composes;
 }
 
-static gboolean tepui_field_key(GtkEventControllerKey *keys, guint keyval, guint keycode, GdkModifierType state, gpointer data) {
-    (void)keycode; (void)data;
+/// As high as its text is at this width, which a text view only knows once it has that width.
+static inline void tepui_growing_field_measure(
+    GtkWidget *sw, GtkOrientation orientation, int for_size, int *minimum, int *natural, int *minimum_baseline, int *natural_baseline
+) {
+    GTK_WIDGET_CLASS(g_type_class_peek(GTK_TYPE_SCROLLED_WINDOW))->measure(sw, orientation, for_size, minimum, natural, minimum_baseline, natural_baseline);
+    tepui_growing_field *field = (tepui_growing_field *)g_object_get_data(G_OBJECT(sw), "tepui-growing-field");
+    if (!field || orientation != GTK_ORIENTATION_VERTICAL) return;
+    GtkTextView *view = GTK_TEXT_VIEW(g_object_get_data(G_OBJECT(sw), "tepui-text-view"));
+    GtkTextBuffer *buffer = gtk_text_view_get_buffer(view);
+    GtkTextIter start, end;
+    gtk_text_buffer_get_bounds(buffer, &start, &end);
+    char *text = gtk_text_buffer_get_text(buffer, &start, &end, FALSE);
+    PangoLayout *layout = gtk_widget_create_pango_layout(GTK_WIDGET(view), text);
+    g_free(text);
+    int margins = gtk_text_view_get_top_margin(view) + gtk_text_view_get_bottom_margin(view), height = 0;
+    int width = for_size - gtk_text_view_get_left_margin(view) - gtk_text_view_get_right_margin(view);
+    pango_layout_set_wrap(layout, PANGO_WRAP_WORD_CHAR);
+    if (for_size >= 0) pango_layout_set_width(layout, MAX(0, width) * PANGO_SCALE);
+    pango_layout_get_pixel_size(layout, NULL, &height);
+    pango_layout_set_text(layout, "X", -1);
+    int line = 0;
+    pango_layout_get_pixel_size(layout, NULL, &line);
+    g_object_unref(layout);
+    if (field->most > 0) height = MIN(height, field->most * line);
+    *minimum = MAX(1, field->least) * line + margins;
+    *natural = MAX(*minimum, height + margins);
+}
+
+static inline GtkSizeRequestMode tepui_growing_field_mode(GtkWidget *sw) {
+    (void)sw;
+    return GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH;
+}
+
+static inline void tepui_growing_field_class_init(gpointer klass, gpointer data) {
+    (void)data;
+    GTK_WIDGET_CLASS(klass)->measure = tepui_growing_field_measure;
+    GTK_WIDGET_CLASS(klass)->get_request_mode = tepui_growing_field_mode;
+}
+
+static inline void tepui_growing_text_snapshot(GtkWidget *tv, GtkSnapshot *snapshot) {
+    GTK_WIDGET_CLASS(g_type_class_peek(GTK_TYPE_TEXT_VIEW))->snapshot(tv, snapshot);
+    tepui_growing_field *field = (tepui_growing_field *)g_object_get_data(G_OBJECT(gtk_widget_get_parent(tv)), "tepui-growing-field");
+    GtkTextView *view = GTK_TEXT_VIEW(tv);
+    if (!field || !field->placeholder || field->composes || gtk_text_buffer_get_char_count(gtk_text_view_get_buffer(view)) > 0) return;
+    int left = gtk_text_view_get_left_margin(view), room = gtk_widget_get_width(tv) - left - gtk_text_view_get_right_margin(view);
+    PangoLayout *text = gtk_widget_create_pango_layout(tv, field->placeholder);
+    pango_layout_set_width(text, MAX(0, room) * PANGO_SCALE);
+    pango_layout_set_height(text, -1);
+    pango_layout_set_ellipsize(text, PANGO_ELLIPSIZE_END);
+    GdkRGBA color;
+    gtk_widget_get_color(tv, &color);
+    color.alpha *= 0.55f;
+    gtk_snapshot_save(snapshot);
+    graphene_point_t place = GRAPHENE_POINT_INIT((float)left, (float)gtk_text_view_get_top_margin(view));
+    gtk_snapshot_translate(snapshot, &place);
+    gtk_snapshot_append_layout(snapshot, text, &color);
+    gtk_snapshot_restore(snapshot);
+    g_object_unref(text);
+}
+
+static inline void tepui_growing_text_class_init(gpointer klass, gpointer data) {
+    (void)data;
+    GTK_WIDGET_CLASS(klass)->snapshot = tepui_growing_text_snapshot;
+}
+
+static inline void tepui_growing_field_composes(GtkTextView *view, const char *preedit, gpointer data) {
+    ((tepui_growing_field *)data)->composes = preedit && preedit[0];
+    gtk_widget_queue_draw(GTK_WIDGET(view));
+}
+
+static inline void tepui_growing_field_free(gpointer data) {
+    g_free(((tepui_growing_field *)data)->placeholder);
+    g_free(data);
+}
+
+static inline gboolean tepui_growing_field_key(GtkEventControllerKey *keys, guint key, guint code, GdkModifierType state, gpointer data) {
+    (void)code;
+    tepui_growing_field *field = (tepui_growing_field *)data;
+    if ((key != GDK_KEY_Return && key != GDK_KEY_KP_Enter && key != GDK_KEY_ISO_Enter) || (state & GDK_SHIFT_MASK) || !field->submit) return FALSE;
     GtkWidget *tv = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(keys));
-    tepui_void_closure *submit = (tepui_void_closure *)g_object_get_data(G_OBJECT(tv), "tepui-submit");
-    if (keyval != GDK_KEY_Return && keyval != GDK_KEY_KP_Enter && keyval != GDK_KEY_ISO_Enter) return FALSE;
-    if ((state & (GDK_SHIFT_MASK | GDK_CONTROL_MASK | GDK_ALT_MASK)) || g_object_get_data(G_OBJECT(tv), "tepui-composed")) return FALSE;
-    if (submit) submit->fn(submit->ctx);
+    // It can end a word of an input method.
+    if (gtk_text_view_im_context_filter_keypress(GTK_TEXT_VIEW(tv), gtk_event_controller_get_current_event(GTK_EVENT_CONTROLLER(keys)))) return TRUE;
+    field->submit(field->context);
     return TRUE;
 }
 
-/// A text field that grows with its lines. Return submits it, and with Shift it begins a new line.
-static inline GtkWidget *tepui_text_field_with_lines_new(void) {
-    GtkWidget *sw = tepui_text_editor_new();
-    GtkWidget *tv = (GtkWidget *)g_object_get_data(G_OBJECT(sw), "tepui-text-view");
-    gtk_widget_remove_css_class(sw, "tepui-text-editor");
-    gtk_widget_add_css_class(sw, "tepui-field-with-lines");
-    gtk_scrolled_window_set_has_frame(GTK_SCROLLED_WINDOW(sw), FALSE);
-    gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(sw), -1);
-    gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(sw), TRUE);
-    gtk_widget_set_vexpand(sw, FALSE);
-    gtk_widget_set_vexpand(tv, FALSE);
-    gtk_text_view_set_accepts_tab(GTK_TEXT_VIEW(tv), FALSE);
+static inline GtkWidget *tepui_growing_field_new(void) {
+    GType type = g_type_from_name("TepuiGrowingText");
+    if (!type) {
+        type = g_type_register_static_simple(
+            GTK_TYPE_TEXT_VIEW, "TepuiGrowingText", sizeof(GtkTextViewClass), tepui_growing_text_class_init, sizeof(GtkTextView), NULL, (GTypeFlags)0
+        );
+    }
+    GType scrolled = g_type_from_name("TepuiGrowingField");
+    if (!scrolled) {
+        GTypeQuery query;
+        g_type_query(GTK_TYPE_SCROLLED_WINDOW, &query);
+        scrolled = g_type_register_static_simple(
+            GTK_TYPE_SCROLLED_WINDOW, "TepuiGrowingField", query.class_size, tepui_growing_field_class_init, query.instance_size, NULL, (GTypeFlags)0
+        );
+    }
+    GtkWidget *sw = GTK_WIDGET(g_object_new(scrolled, NULL));
+    // It scrolls without a bar, which would be higher than one line.
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_EXTERNAL);
+    gtk_widget_set_hexpand(sw, TRUE);
+    gtk_widget_add_css_class(sw, "tepui-growing-field");
 
-    GtkWidget *prompt = gtk_label_new("");
-    gtk_widget_add_css_class(prompt, "dim-label");
-    gtk_widget_set_can_target(prompt, FALSE);
-    g_object_set_data(G_OBJECT(tv), "tepui-prompt", prompt);
-    // The view adds its top margin itself, but not the one at the side.
-    gtk_text_view_add_overlay(GTK_TEXT_VIEW(tv), prompt, gtk_text_view_get_left_margin(GTK_TEXT_VIEW(tv)), 0);
-    g_signal_connect_object(gtk_text_view_get_buffer(GTK_TEXT_VIEW(tv)), "changed", G_CALLBACK(tepui_field_changed), tv, (GConnectFlags)0);
-    g_signal_connect(tv, "preedit-changed", G_CALLBACK(tepui_text_composed), NULL);
+    GtkWidget *tv = GTK_WIDGET(g_object_new(type, "wrap-mode", GTK_WRAP_WORD_CHAR, "accepts-tab", FALSE, NULL));
+    gtk_text_view_set_top_margin(GTK_TEXT_VIEW(tv), 8);
+    gtk_text_view_set_bottom_margin(GTK_TEXT_VIEW(tv), 8);
+    gtk_text_view_set_left_margin(GTK_TEXT_VIEW(tv), 9);
+    gtk_text_view_set_right_margin(GTK_TEXT_VIEW(tv), 9);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), tv);
+    g_object_set_data(G_OBJECT(sw), "tepui-text-view", tv);
 
+    tepui_growing_field *field = g_new0(tepui_growing_field, 1);
+    g_object_set_data_full(G_OBJECT(sw), "tepui-growing-field", field, tepui_growing_field_free);
+    g_signal_connect(tv, "preedit-changed", G_CALLBACK(tepui_growing_field_composes), field);
+    g_signal_connect_object(gtk_text_view_get_buffer(GTK_TEXT_VIEW(tv)), "changed", G_CALLBACK(gtk_widget_queue_resize), sw, G_CONNECT_SWAPPED);
     GtkEventController *keys = gtk_event_controller_key_new();
-    gtk_event_controller_set_propagation_phase(keys, GTK_PHASE_CAPTURE);
-    g_signal_connect(keys, "key-pressed", G_CALLBACK(tepui_field_key), NULL);
+    g_signal_connect(keys, "key-pressed", G_CALLBACK(tepui_growing_field_key), field);
     gtk_widget_add_controller(tv, keys);
     return sw;
 }
 
-/// Without a limit it grows as long as there is room.
-static inline void tepui_text_field_with_lines_configure(GtkWidget *sw, const char *prompt, int lines, gboolean is_plain) {
+static inline void tepui_growing_field_configure(GtkWidget *sw, const char *placeholder, int least, int most) {
+    tepui_growing_field *field = sw ? (tepui_growing_field *)g_object_get_data(G_OBJECT(sw), "tepui-growing-field") : NULL;
+    if (!field) return;
     GtkWidget *tv = (GtkWidget *)g_object_get_data(G_OBJECT(sw), "tepui-text-view");
-    gtk_label_set_text(GTK_LABEL(g_object_get_data(G_OBJECT(tv), "tepui-prompt")), prompt);
-    gtk_accessible_update_property(GTK_ACCESSIBLE(tv), GTK_ACCESSIBLE_PROPERTY_PLACEHOLDER, prompt, -1);
-    if (is_plain) gtk_widget_add_css_class(sw, "flat");
-    else gtk_widget_remove_css_class(sw, "flat");
-    PangoLayout *layout = gtk_widget_create_pango_layout(tv, "X");
-    int height = 0;
-    pango_layout_get_pixel_size(layout, NULL, &height);
-    g_object_unref(layout);
-    int margins = gtk_text_view_get_top_margin(GTK_TEXT_VIEW(tv)) + gtk_text_view_get_bottom_margin(GTK_TEXT_VIEW(tv));
-    int most = lines > 0 ? lines * height + margins : -1;
-    // Without text the view asks for less than a line.
-    if (gtk_scrolled_window_get_min_content_height(GTK_SCROLLED_WINDOW(sw)) != height + margins) {
-        gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(sw), -1);
-        gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(sw), height + margins);
-    }
-    if (gtk_scrolled_window_get_max_content_height(GTK_SCROLLED_WINDOW(sw)) != most) gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(sw), most);
+    if (g_set_str(&field->placeholder, placeholder)) gtk_widget_queue_draw(tv);
+    gtk_accessible_update_property(GTK_ACCESSIBLE(tv), GTK_ACCESSIBLE_PROPERTY_PLACEHOLDER, placeholder ? placeholder : "", -1);
+    if (field->least == least && field->most == most) return;
+    field->least = least;
+    field->most = most;
+    gtk_widget_queue_resize(sw);
 }
 
-static inline void tepui_text_field_with_lines_on_submit(GtkWidget *sw, tepui_void_fn fn, void *ctx) {
-    tepui_void_closure *submit = (tepui_void_closure *)malloc(sizeof(tepui_void_closure));
-    if (!submit) return;
-    submit->fn = fn;
-    submit->ctx = ctx;
-    g_object_set_data_full(G_OBJECT(g_object_get_data(G_OBJECT(sw), "tepui-text-view")), "tepui-submit", submit, free);
+/// Return submits, and with Shift begins a new line. Without `submit` it always begins one.
+static inline void tepui_growing_field_set_submit(GtkWidget *sw, tepui_void_fn submit, void *context) {
+    tepui_growing_field *field = sw ? (tepui_growing_field *)g_object_get_data(G_OBJECT(sw), "tepui-growing-field") : NULL;
+    if (!field) return;
+    field->submit = submit;
+    field->context = context;
 }
 
 static inline GtkWidget *tepui_text_editor_get_view(GtkWidget *editor) {
@@ -9765,27 +9957,15 @@ static inline void tepui_date_picker_refresh_button_label(GtkWidget *root_box) {
     if (!root_box) return;
     GtkWidget *menu_btn = (GtkWidget *)g_object_get_data(G_OBJECT(root_box), "tepui-dp-button");
     GtkWidget *cal = (GtkWidget *)g_object_get_data(G_OBJECT(root_box), "tepui-dp-calendar");
-    GtkWidget *hour_spin = (GtkWidget *)g_object_get_data(G_OBJECT(root_box), "tepui-dp-hour");
-    GtkWidget *min_spin = (GtkWidget *)g_object_get_data(G_OBJECT(root_box), "tepui-dp-minute");
     gboolean show_date = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(root_box), "tepui-dp-show-date")) != 0;
     gboolean show_time = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(root_box), "tepui-dp-show-time")) != 0;
     if (!menu_btn || !cal) return;
-    GDateTime *cal_dt = gtk_calendar_get_date(GTK_CALENDAR(cal));
-    int year = g_date_time_get_year(cal_dt);
-    int month = g_date_time_get_month(cal_dt);
-    int day = g_date_time_get_day_of_month(cal_dt);
-    g_date_time_unref(cal_dt);
-    int hour = hour_spin ? gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(hour_spin)) : 0;
-    int minute = min_spin ? gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(min_spin)) : 0;
-    char buf[64];
-    if (show_date && show_time) {
-        snprintf(buf, sizeof(buf), "%04d-%02d-%02d %02d:%02d", year, month, day, hour, minute);
-    } else if (show_time) {
-        snprintf(buf, sizeof(buf), "%02d:%02d", hour, minute);
-    } else {
-        snprintf(buf, sizeof(buf), "%04d-%02d-%02d", year, month, day);
-    }
-    gtk_menu_button_set_label(GTK_MENU_BUTTON(menu_btn), buf);
+    // As the person's language and country write it.
+    GDateTime *shown = g_date_time_new_from_unix_local((gint64)tepui_date_picker_compute_unix(root_box));
+    char *label = shown ? g_date_time_format(shown, show_date && show_time ? "%x %H:%M" : show_time ? "%H:%M" : "%x") : NULL;
+    if (label) gtk_menu_button_set_label(GTK_MENU_BUTTON(menu_btn), label);
+    g_free(label);
+    if (shown) g_date_time_unref(shown);
 }
 
 static inline void tepui_on_date_picker_changed(GtkWidget *widget, gpointer user_data) {
@@ -9841,6 +10021,10 @@ static inline GtkWidget *tepui_date_picker_new(void) {
     g_object_set_data(G_OBJECT(root), "tepui-dp-show-date", GINT_TO_POINTER(1));
     g_object_set_data(G_OBJECT(root), "tepui-dp-show-time", GINT_TO_POINTER(0));
     return root;
+}
+
+static inline GtkWidget *tepui_date_picker_button(GtkWidget *root) {
+    return (GtkWidget *)g_object_get_data(G_OBJECT(root), "tepui-dp-button");
 }
 
 static inline void tepui_date_picker_configure(
@@ -10035,7 +10219,11 @@ static inline void tepui_widget_get_fg_rgba(GtkWidget *w, double *r, double *g, 
 static inline PangoContext *tepui_canvas_text_context(void) {
     static GtkWidget *label = NULL;
     if (!label) label = g_object_ref_sink(gtk_label_new(""));
-    return gtk_widget_get_pango_context(label);
+    PangoContext *context = gtk_widget_get_pango_context(label);
+    // GTK makes a new one when the fonts change, and tells only the widgets in windows.
+    PangoFontMap *fonts = pango_cairo_font_map_get_default();
+    if (pango_context_get_font_map(context) != fonts) pango_context_set_font_map(context, fonts);
+    return context;
 }
 
 static inline double tepui_canvas_text_resolution(void) {
@@ -10154,8 +10342,146 @@ typedef struct {
     GdkFrameClock *clock;
     gboolean is_position;
     gboolean reported;
+    int told;
     graphene_point_t last;
 } tepui_frame_observer;
+
+/// The height a widget is given to choose from, or -1 if that is unlimited, as in a ScrollView. GTK only tells the one a
+/// widget got, so this goes up to where the height is known and takes away what is beside the widget.
+static inline double tepui_offered_height(GtkWidget *w) {
+    GtkWidget *parent = gtk_widget_get_parent(w);
+    if (!parent || GTK_IS_NATIVE(w)) return gtk_widget_get_height(w);
+    if (GTK_IS_VIEWPORT(parent) || GTK_IS_SCROLLED_WINDOW(parent)) {
+        GtkWidget *scroller = gtk_widget_get_ancestor(parent, GTK_TYPE_SCROLLED_WINDOW);
+        GtkPolicyType down = GTK_POLICY_NEVER;
+        if (scroller) gtk_scrolled_window_get_policy(GTK_SCROLLED_WINDOW(scroller), NULL, &down);
+        if (down != GTK_POLICY_NEVER) return -1;
+    }
+    // A frame of a set height offers that, and a view offers its own to what is over and behind it.
+    gboolean is_set = g_object_get_data(G_OBJECT(parent), "tepui-exact-height")
+        || (GTK_IS_OVERLAY(parent) && gtk_overlay_get_child(GTK_OVERLAY(parent)) != w && !gtk_overlay_get_measure_overlay(GTK_OVERLAY(parent), w));
+    double room = is_set ? gtk_widget_get_height(parent) : tepui_offered_height(parent);
+    if (room < 0) return -1;
+    int limit = tepui_widget_limit(parent, GTK_ORIENTATION_VERTICAL);
+    if (limit > 0) room = MIN(room, limit);
+    if (!is_set) {
+        GtkBorder padding = { 0, 0, 0, 0 };
+        G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+        gtk_style_context_get_padding(gtk_widget_get_style_context(parent), &padding);
+        G_GNUC_END_IGNORE_DEPRECATIONS
+        room -= padding.top + padding.bottom;
+    }
+    double own = gtk_widget_get_margin_top(w) + gtk_widget_get_margin_bottom(w);
+    // (A box with a layout of ours can't tell its orientation, nor its spacing.)
+    gboolean has_own = tepui_stack_has_own_layout(parent), is_column = has_own && tepui_stack_axis(parent) == GTK_ORIENTATION_VERTICAL;
+    if (!has_own && GTK_IS_BOX(parent) && GTK_IS_BOX_LAYOUT(gtk_widget_get_layout_manager(parent))) {
+        is_column = gtk_orientable_get_orientation(GTK_ORIENTABLE(parent)) == GTK_ORIENTATION_VERTICAL;
+    }
+    if (is_column) {
+        int filling = 0, count = 0;
+        for (GtkWidget *other = gtk_widget_get_first_child(parent); other; other = gtk_widget_get_next_sibling(other)) {
+            if (!gtk_widget_should_layout(other)) continue;
+            count++;
+            if (other == w) continue;
+            int least = 0;
+            if (gtk_widget_compute_expand(other, GTK_ORIENTATION_VERTICAL)) {
+                gtk_widget_measure(other, GTK_ORIENTATION_VERTICAL, -1, &least, NULL, NULL, NULL);
+                room -= least;
+                // Views that fill the height share it. A Spacer gets what they leave.
+                if (!g_object_get_data(G_OBJECT(other), "tepui-spacer")) filling++;
+            } else {
+                room -= gtk_widget_get_height(other) + gtk_widget_get_margin_top(other) + gtk_widget_get_margin_bottom(other);
+            }
+        }
+        room -= MAX(count - 1, 0) * (has_own ? tepui_stack_spacing(parent) : gtk_box_get_spacing(GTK_BOX(parent)));
+        return MAX((room - own) / (filling + 1), 0);
+    }
+    if (GTK_IS_BOX(parent) || GTK_IS_OVERLAY(parent) || ADW_IS_BIN(parent)) return MAX(room - own, 0);
+    return MAX(gtk_widget_get_height(w) + room - gtk_widget_get_height(parent), 0);
+}
+
+typedef void (*tepui_answer_fn)(void *ctx, double asked_width, double asked_height, double width, double height);
+
+/// What the layout around a slot asked about the view in it: four numbers for each question, the asked width (-1 for
+/// none) and height and the last answer.
+typedef struct {
+    tepui_answer_fn fn;
+    void *ctx;
+    int count;
+    double sizes[];
+} TepuiQuestions;
+
+/// By itself, a ScrollView is as high as what is in it, if a slot holds only that.
+static inline void tepui_slot_measure_scrolled(GtkWidget *w) {
+    for (; w && !GTK_IS_SCROLLED_WINDOW(w); w = gtk_widget_get_first_child(w)) {
+        GtkWidget *first = gtk_widget_get_first_child(w);
+        if (!first || gtk_widget_get_next_sibling(first)) return;
+    }
+    if (w && !gtk_scrolled_window_get_propagate_natural_height(GTK_SCROLLED_WINDOW(w))) {
+        g_object_set_data(G_OBJECT(w), "tepui-tells-height", GINT_TO_POINTER(1));
+        gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(w), TRUE);
+    }
+}
+
+/// How large the view in a slot is at a width, or its own one for -1, and with a height it is offered, or its own one for -1.
+static inline void tepui_slot_size(GtkWidget *slot, double offered_width, double offered_height, double *width, double *height) {
+    GtkWidget *box = adw_bin_get_child(ADW_BIN(slot));
+    int least_width = 0, own_width = 0, least = 0, own = 0;
+    tepui_slot_measure_scrolled(box);
+    gtk_widget_measure(box, GTK_ORIENTATION_HORIZONTAL, -1, &least_width, &own_width, NULL, NULL);
+    double across = MAX(offered_width < 0 ? own_width : offered_width, least_width);
+    gtk_widget_measure(box, GTK_ORIENTATION_VERTICAL, (int)across, &least, &own, NULL, NULL);
+    *width = offered_width >= 0 && gtk_widget_compute_expand(box, GTK_ORIENTATION_HORIZONTAL) ? across : MIN(own_width, across);
+    // Lines of text and controls aren't cut: they reach past the height.
+    *height = offered_height < 0 ? own
+        : gtk_widget_compute_expand(box, GTK_ORIENTATION_VERTICAL) ? MAX(offered_height, least) : CLAMP(offered_height, least, own);
+}
+
+static inline void tepui_slot_set_questions(GtkWidget *slot, const double *asked, int count, tepui_answer_fn fn, void *ctx) {
+    TepuiQuestions *questions = NULL;
+    if (count > 0) {
+        questions = (TepuiQuestions *)g_malloc0(sizeof(TepuiQuestions) + sizeof(double) * 4 * (gsize)count);
+        questions->fn = fn; questions->ctx = ctx; questions->count = count;
+        for (int i = 0; i < count; i++) {
+            double *q = &questions->sizes[4 * i];
+            q[0] = asked[2 * i]; q[1] = asked[2 * i + 1]; q[2] = q[3] = -1;
+        }
+    }
+    g_object_set_data_full(G_OBJECT(slot), "tepui-questions", questions, g_free);
+    if (questions) gtk_widget_queue_draw(slot);
+}
+
+static inline void tepui_slot_answer(GtkWidget *slot) {
+    TepuiQuestions *questions = (TepuiQuestions *)g_object_get_data(G_OBJECT(slot), "tepui-questions");
+    if (!questions) return;
+    // Other questions may be asked because of an answer.
+    int count = questions->count;
+    double *news = g_new(double, 4 * (gsize)count);
+    int found = 0;
+    for (int i = 0; i < count; i++) {
+        double *q = &questions->sizes[4 * i], width = 0, height = 0;
+        tepui_slot_size(slot, q[0], q[1], &width, &height);
+        if (ABS(q[2] - width) < 0.5 && ABS(q[3] - height) < 0.5) continue;
+        q[2] = width; q[3] = height;
+        memcpy(&news[4 * found++], q, 4 * sizeof(double));
+    }
+    tepui_answer_fn fn = questions->fn;
+    void *ctx = questions->ctx;
+    for (int i = 0; i < found; i++) fn(ctx, news[4 * i], news[4 * i + 1], news[4 * i + 2], news[4 * i + 3]);
+    g_free(news);
+}
+
+/// What an observer tells of a widget besides its width: 1 for the height its view would have by itself, for a slot,
+/// which may have got another one, 2 for the height it is offered, 0 for its own.
+static inline void tepui_widget_set_told_height(GtkWidget *w, int kind) {
+    g_object_set_data(G_OBJECT(w), "tepui-told-height", GINT_TO_POINTER(kind));
+}
+
+static inline void tepui_widget_set_exact_height(GtkWidget *w, gboolean is_exact) {
+    if ((g_object_get_data(G_OBJECT(w), "tepui-exact-height") != NULL) != is_exact) {
+        g_object_set_data(G_OBJECT(w), "tepui-exact-height", GINT_TO_POINTER(is_exact));
+    }
+}
 
 static inline void tepui_on_frame_drawn(GdkFrameClock *clock, gpointer user_data) {
     (void)clock;
@@ -10168,11 +10494,27 @@ static inline void tepui_on_frame_drawn(GdkFrameClock *clock, gpointer user_data
     } else {
         now = GRAPHENE_POINT_INIT(gtk_widget_get_width(w), gtk_widget_get_height(w));
         if (now.x <= 0 && now.y <= 0) return;
+        int told = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "tepui-told-height"));
+        if (told != o->told) o->reported = FALSE;
+        o->told = told;
+        double width = 0, height = 0;
+        if (told == 1) {
+            tepui_slot_size(w, now.x, -1, &width, &height);
+            now.y = (float)height;
+        } else if (told == 2) {
+            now.y = (float)MAX(tepui_offered_height(w), 0);
+        }
     }
-    if (o->reported && graphene_point_near(&now, &o->last, 0.25f)) return;
-    o->reported = TRUE;
-    o->last = now;
-    o->fn(o->ctx, now.x, now.y); // may remove the observer
+    gboolean answers = !o->is_position && g_object_get_data(G_OBJECT(w), "tepui-questions");
+    if (answers) g_object_ref(w);
+    if (!o->reported || !graphene_point_near(&now, &o->last, 0.25f)) {
+        o->reported = TRUE;
+        o->last = now;
+        o->fn(o->ctx, now.x, now.y); // may remove the observer, as may an answer
+    }
+    if (!answers) return;
+    tepui_slot_answer(w);
+    g_object_unref(w);
 }
 
 static inline void tepui_on_observed_unmap(GtkWidget *w, gpointer user_data) {
@@ -10692,6 +11034,21 @@ static inline GtkWidget *tepui_find_scrolled_window(GtkWidget *w) {
     return NULL;
 }
 
+static inline void tepui_scrolled_window_cut(GtkScrolledWindow *scroller) {
+    GtkWidget *port = gtk_scrolled_window_get_child(scroller);
+    gboolean shows = g_object_get_data(G_OBJECT(scroller), "tepui-shows-overflow") != NULL;
+    if (port && GTK_IS_VIEWPORT(port)) gtk_widget_set_overflow(port, shows ? GTK_OVERFLOW_VISIBLE : GTK_OVERFLOW_HIDDEN);
+}
+
+/// Whether what reaches beyond a scroll view is cut, which its viewport does. That comes with the content.
+static inline void tepui_scrolled_window_set_cuts(GtkWidget *scroller, gboolean cuts) {
+    if (!GTK_IS_SCROLLED_WINDOW(scroller) || (g_object_get_data(G_OBJECT(scroller), "tepui-shows-overflow") == NULL) == cuts) return;
+    g_object_set_data(G_OBJECT(scroller), "tepui-shows-overflow", GINT_TO_POINTER(!cuts));
+    g_signal_handlers_disconnect_by_func(scroller, G_CALLBACK(tepui_scrolled_window_cut), NULL);
+    if (!cuts) g_signal_connect(scroller, "notify::child", G_CALLBACK(tepui_scrolled_window_cut), NULL);
+    tepui_scrolled_window_cut(GTK_SCROLLED_WINDOW(scroller));
+}
+
 /// Stops or allows the person's scrolling with the wheel, touch and the scrollbars. The app's still works.
 static inline void tepui_set_scroll_disabled(GtkWidget *w, gboolean disabled) {
     GtkWidget *scroller = tepui_find_scrolled_window(w);
@@ -10745,8 +11102,11 @@ static inline gboolean tepui_stack_contains(GtkWidget *w, double x, double y) {
     return listens;
 }
 
+static inline void tepui_stack_overlay_snapshot(GtkWidget *w, GtkSnapshot *snapshot);
+
 static inline void tepui_stack_class_init(gpointer klass, gpointer data) {
     (void)data;
+    if (G_TYPE_CHECK_CLASS_TYPE(klass, GTK_TYPE_OVERLAY)) GTK_WIDGET_CLASS(klass)->snapshot = tepui_stack_overlay_snapshot;
     GTK_WIDGET_CLASS(klass)->contains = tepui_stack_contains;
 }
 
@@ -10765,6 +11125,29 @@ static inline GtkWidget *tepui_stack_box_new(GtkOrientation orientation, int spa
     return box;
 }
 
+static inline GQuark tepui_text_quark(void) { return g_quark_from_static_string("tepui-text"); }
+
+static inline void tepui_text_measure(GtkWidget *w, GtkOrientation orientation, int for_size, int *minimum, int *natural, int *minimum_baseline, int *natural_baseline) {
+    typedef void (*Measure)(GtkWidget *, GtkOrientation, int, int *, int *, int *, int *);
+    Measure plain = (Measure)g_type_get_qdata(GTK_TYPE_LABEL, tepui_text_quark());
+    if (orientation == GTK_ORIENTATION_HORIZONTAL && g_object_get_qdata(G_OBJECT(w), tepui_text_quark())) for_size = -1;
+    plain(w, orientation, for_size, minimum, natural, minimum_baseline, natural_baseline);
+}
+
+/// A label that is as wide as it likes at any height, as in SwiftUI. GtkLabel tries many widths to find the least that
+/// makes it so high, and GTK asks for that below each widget that doesn't fill its room: most of the time of a layout.
+/// It can't be a type of ours, as newer versions of GTK make it final. Other labels in the app stay as they are.
+static inline GtkWidget *tepui_text_new(const char *text) {
+    GtkWidget *label = gtk_label_new(text);
+    GtkWidgetClass *type = GTK_WIDGET_GET_CLASS(label);
+    if (!g_type_get_qdata(GTK_TYPE_LABEL, tepui_text_quark())) {
+        g_type_set_qdata(GTK_TYPE_LABEL, tepui_text_quark(), (gpointer)type->measure);
+        type->measure = tepui_text_measure;
+    }
+    g_object_set_qdata(G_OBJECT(label), tepui_text_quark(), label);
+    return label;
+}
+
 /// How far a view in an overlay is moved: by a distance, and by a share of its own size.
 typedef struct { double x, y, share_x, share_y; } TepuiShift;
 
@@ -10772,21 +11155,63 @@ static inline double tepui_shift_start(GtkAlign align, int room, int length) {
     return align == GTK_ALIGN_END ? room - length : align == GTK_ALIGN_CENTER ? (room - length) / 2.0 : 0;
 }
 
+/// A view that fills the overlay, and is centered on it if it is larger. GTK has it start at the edge.
+static inline void tepui_widget_set_centered(GtkWidget *w, gboolean is_centered) {
+    if ((g_object_get_data(G_OBJECT(w), "tepui-centered") != NULL) != is_centered) {
+        g_object_set_data(G_OBJECT(w), "tepui-centered", GINT_TO_POINTER(is_centered));
+    }
+}
+
 /// Places a moved view with the size that it has in this same layout.
 static inline gboolean tepui_overlay_place_shifted(GtkOverlay *overlay, GtkWidget *child, GdkRectangle *place, gpointer data) {
     (void)data;
     TepuiShift *shift = (TepuiShift *)g_object_get_data(G_OBJECT(child), "tepui-shift");
-    if (!shift) return FALSE;
+    gboolean is_centered = g_object_get_data(G_OBJECT(child), "tepui-centered") != NULL;
+    if (!shift && !is_centered) return FALSE;
+    TepuiShift none = { 0, 0, 0, 0 };
+    if (!shift) shift = &none;
     int width = gtk_widget_get_width(GTK_WIDGET(overlay)), height = gtk_widget_get_height(GTK_WIDGET(overlay)), least, wish;
     GtkAlign across = gtk_widget_get_halign(child), down = gtk_widget_get_valign(child);
     gtk_widget_measure(child, GTK_ORIENTATION_HORIZONTAL, -1, &least, &wish, NULL, NULL);
     place->width = MAX(least, across == GTK_ALIGN_FILL ? width : MIN(wish, width));
     gtk_widget_measure(child, GTK_ORIENTATION_VERTICAL, place->width, &least, &wish, NULL, NULL);
     place->height = MAX(least, down == GTK_ALIGN_FILL ? height : MIN(wish, height));
+    if (is_centered && across == GTK_ALIGN_FILL) across = GTK_ALIGN_CENTER;
+    if (is_centered && down == GTK_ALIGN_FILL) down = GTK_ALIGN_CENTER;
     place->x = (int)round(tepui_shift_start(across, width, place->width) + shift->x + shift->share_x * place->width);
     if (gtk_widget_get_direction(GTK_WIDGET(overlay)) == GTK_TEXT_DIR_RTL) place->x = width - place->x - place->width;
     place->y = (int)round(tepui_shift_start(down, height, place->height) + shift->y + shift->share_y * place->height);
     return TRUE;
+}
+
+/// Draws the views up to `last`. One with a blend mode is mixed with those below it.
+static inline void tepui_stack_overlay_draw(GtkWidget *w, GtkWidget *last, GtkSnapshot *snapshot) {
+    GtkWidget *mixed = last;
+    while (mixed && !g_object_get_data(G_OBJECT(mixed), "tepui-blend")) mixed = gtk_widget_get_prev_sibling(mixed);
+    if (mixed) {
+        gtk_snapshot_push_blend(snapshot, (GskBlendMode)GPOINTER_TO_INT(g_object_get_data(G_OBJECT(mixed), "tepui-blend")));
+        tepui_stack_overlay_draw(w, gtk_widget_get_prev_sibling(mixed), snapshot);
+        gtk_snapshot_pop(snapshot);
+        gtk_widget_snapshot_child(w, mixed, snapshot);
+        gtk_snapshot_pop(snapshot);
+    }
+    if (mixed == last) return;
+    for (GtkWidget *child = mixed ? gtk_widget_get_next_sibling(mixed) : gtk_widget_get_first_child(w); child; child = gtk_widget_get_next_sibling(child)) {
+        gtk_widget_snapshot_child(w, child, snapshot);
+        if (child == last) return;
+    }
+}
+
+static inline void tepui_stack_overlay_snapshot(GtkWidget *w, GtkSnapshot *snapshot) {
+    tepui_stack_overlay_draw(w, gtk_widget_get_last_child(w), snapshot);
+}
+
+/// 0 is to be drawn as it is.
+static inline void tepui_widget_set_blend(GtkWidget *w, int mode) {
+    if (GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "tepui-blend")) == mode) return;
+    g_object_set_data(G_OBJECT(w), "tepui-blend", GINT_TO_POINTER(mode));
+    GtkWidget *parent = gtk_widget_get_parent(w);
+    if (parent) gtk_widget_queue_draw(parent);
 }
 
 static inline GtkWidget *tepui_stack_overlay_new(void) {
@@ -11136,17 +11561,19 @@ static void tepui_proposal_measure(GtkWidget *w, GtkOrientation orientation, int
     int width = 0;
     if (orientation == GTK_ORIENTATION_VERTICAL && for_size >= 0) gtk_widget_measure(box, GTK_ORIENTATION_HORIZONTAL, -1, &width, NULL, NULL, NULL);
     gtk_widget_measure(box, orientation, for_size < 0 ? -1 : MAX(for_size, width), minimum, natural, minimum_baseline, natural_baseline);
-    if (orientation == GTK_ORIENTATION_HORIZONTAL && g_object_get_data(G_OBJECT(w), "tepui-gives-way")) *minimum = 0;
+    int sides = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "tepui-gives-way"));
+    if (sides & (orientation == GTK_ORIENTATION_HORIZONTAL ? 1 : 2)) *minimum = 0;
 }
 
 static void tepui_proposal_allocate(GtkWidget *w, int width, int height, int baseline) {
     GtkWidget *box = adw_bin_get_child(ADW_BIN(w));
-    int least = 0;
+    int least = 0, least_height = 0;
     gtk_widget_measure(box, GTK_ORIENTATION_HORIZONTAL, -1, &least, NULL, NULL, NULL);
-    gtk_widget_allocate(box, MAX(width, least), height, baseline, NULL);
+    gtk_widget_measure(box, GTK_ORIENTATION_VERTICAL, MAX(width, least), &least_height, NULL, NULL, NULL);
+    gtk_widget_allocate(box, MAX(width, least), MAX(height, least_height), baseline, NULL);
 }
 
-/// Around the view that a ViewThatFits chose: it can be made narrower than that, which then has another one chosen.
+/// Around the view that a ViewThatFits chose: it can be made smaller than that, which then has another one chosen.
 static inline GtkWidget *tepui_proposal_new(void) {
     GtkWidget *bin = GTK_WIDGET(g_object_new(tepui_stack_type(ADW_TYPE_BIN, "TepuiProposal"), NULL));
     adw_bin_set_child(ADW_BIN(bin), tepui_stack_box_new(GTK_ORIENTATION_VERTICAL, 0));
@@ -11154,9 +11581,9 @@ static inline GtkWidget *tepui_proposal_new(void) {
     return bin;
 }
 
-static inline void tepui_proposal_set_gives_way(GtkWidget *w, gboolean gives_way) {
-    if ((g_object_get_data(G_OBJECT(w), "tepui-gives-way") != NULL) == gives_way) return;
-    g_object_set_data(G_OBJECT(w), "tepui-gives-way", GINT_TO_POINTER(gives_way));
+static inline void tepui_proposal_set_gives_way(GtkWidget *w, int sides) {
+    if (GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "tepui-gives-way")) == sides) return;
+    g_object_set_data(G_OBJECT(w), "tepui-gives-way", GINT_TO_POINTER(sides));
     gtk_widget_queue_resize(w);
 }
 
@@ -11339,6 +11766,20 @@ static inline gboolean tepui_is_near_view(GtkWidget *w) {
     return TRUE;
 }
 
+/// Where `w` starts in `row`, how far that is from the start of what shows of it, and how much shows.
+static inline gboolean tepui_columns_place(GtkWidget *w, GtkWidget *row, double *along, double *ahead, double *page) {
+    if (!w || !row || !gtk_widget_get_mapped(w)) return FALSE;
+    GtkWidget *view = gtk_widget_get_ancestor(row, GTK_TYPE_SCROLLED_WINDOW);
+    if (!view) view = GTK_WIDGET(gtk_widget_get_root(row));
+    graphene_rect_t in_row, in_view;
+    if (!view || !gtk_widget_compute_bounds(w, row, &in_row) || !gtk_widget_compute_bounds(w, view, &in_view)) return FALSE;
+    gboolean from_right = gtk_widget_get_direction(row) == GTK_TEXT_DIR_RTL;
+    *page = gtk_widget_get_width(view);
+    *along = from_right ? gtk_widget_get_width(row) - in_row.origin.x - in_row.size.width : in_row.origin.x;
+    *ahead = from_right ? *page - in_view.origin.x - in_view.size.width : in_view.origin.x;
+    return *page > 0;
+}
+
 /// Scrolls the content that `w` is in, as if by hand.
 static inline void tepui_scroll_content_by(GtkWidget *w, double distance) {
     GtkWidget *scroller = gtk_widget_get_ancestor(w, GTK_TYPE_SCROLLED_WINDOW);
@@ -11432,6 +11873,10 @@ static inline void tepui_on_lazy_map(GtkWidget *w, gpointer user_data) {
     for (GtkWidget *a = gtk_widget_get_parent(w); a; a = gtk_widget_get_parent(a)) {
         if (!GTK_IS_SCROLLED_WINDOW(a)) continue;
         GtkAdjustment *adj = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(a));
+        g_signal_connect_swapped(adj, "value-changed", G_CALLBACK(tepui_lazy_queue), w);
+        g_signal_connect_swapped(adj, "changed", G_CALLBACK(tepui_lazy_queue), w);
+        g_ptr_array_add(watch->adjustments, g_object_ref(adj));
+        adj = gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(a));
         g_signal_connect_swapped(adj, "value-changed", G_CALLBACK(tepui_lazy_queue), w);
         g_signal_connect_swapped(adj, "changed", G_CALLBACK(tepui_lazy_queue), w);
         g_ptr_array_add(watch->adjustments, g_object_ref(adj));

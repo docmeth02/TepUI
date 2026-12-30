@@ -32,6 +32,16 @@ protocol _BuiltinView: View {
     )
 }
 
+/// A control, which has a height of its own whatever it is offered.
+protocol _ControlView: _BuiltinView {
+    /// Whether it is also only as wide as its label.
+    static var hugsLabel: Bool { get }
+}
+
+extension _ControlView {
+    static var hugsLabel: Bool { false }
+}
+
 extension Never: View {
     public var body: Never {
         fatalError("Never.body should never be evaluated")
@@ -269,9 +279,18 @@ public struct _IndexedBindingElement<Index, ID: Hashable> {
 }
 
 /// What a `ForEach` was last evaluated with.
-final class _KeptRows<Rows> {
+final class _KeptRows<Rows>: _AnyKeptRows {
     let view: Rows
-    init(_ view: Rows) { self.view = view }
+    /// An `[ID]`, unless some rows have the same.
+    let ids: Any?
+    init(_ view: Rows, ids: Any?) { (self.view, self.ids) = (view, ids) }
+}
+
+class _AnyKeptRows {
+    /// Whether only the `ForEach` itself is another one now, so that rows whose element is the same can stay.
+    var isAroundSame = false
+    /// Whether some of the rows are selected now that weren't, or the other way round.
+    var isSelectionNew = false
 }
 
 public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>: _BuiltinView, _ComparedInput {
@@ -288,6 +307,30 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
 
     func isSameInput(as other: Self) -> Bool {
         idPath == other.idPath && SameInputs.areSame(content, other.content) && SameInputs.areIdentical(data, other.data)
+    }
+
+    private typealias Row = (id: ID, content: Content)
+
+    /// Leaves out the first and the last of `rows` that `node` shows already, by moving the bounds of the `old` and `new` part.
+    /// False if a row has an id that another one has as well, which is for the slow way to sort out.
+    private func trim(
+        _ rows: inout ArraySlice<Row>, old: inout Range<Int>, new: inout Range<Int>, ids: [ID], on node: ViewNode,
+        isShowing: (Row, ViewNode) -> Bool
+    ) -> Bool {
+        while let row = rows.first, let place = old.first, ids[place] == row.id, isShowing(row, node.children[place]) {
+            rows.removeFirst()
+            (old, new) = (old.dropFirst(), new.dropFirst())
+        }
+        while let row = rows.last, let place = old.last, ids[place] == row.id, isShowing(row, node.children[place]) {
+            rows.removeLast()
+            (old, new) = (old.dropLast(), new.dropLast())
+        }
+        if ids[old].elementsEqual(rows.lazy.map(\.id)) { return true }
+        let replaced = Set(ids[old])
+        guard Set(rows.map(\.id)).count == rows.count else { return false }
+        return rows.allSatisfy {
+            replaced.contains($0.id) || node.childrenByIdentity[node.identity.appending(.explicit(AnyHashableSendable($0.id)))] == nil
+        }
     }
 
     nonisolated public init(
@@ -367,6 +410,8 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        let last = node.keptRows?.isAroundSame == true ? node.keptRows as? _KeptRows<Self> : nil
+        node.keptRows = nil
         let onDelete = environment.listOnDelete
         let onMove = environment.listOnMove
         let hasEditActions = onDelete != nil || onMove != nil
@@ -408,18 +453,47 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
             _LazyRows.reveal(data.distance(from: data.startIndex, to: row), in: node)
             return true
         }
-        node.revealAllRows = built.count == total || total > _LazyRows.threshold ? nil : { [weak node] in
+        node.revealAllRows = built.count == total || total > _LazyRows.threshold(reconciler.backend.rowsBuiltFirst) ? nil : { [weak node] in
             if let node { _LazyRows.reveal(0, in: node) }
         }
-        var newChildren: [ViewNode] = []
-        newChildren.reserveCapacity(built.count)
-        let rows = reconciler.tracked(node) {
-            data.dropFirst(built.lowerBound).prefix(built.count).map { ($0, idProvider($0), content($0)) }
+        // Rows that can be edited, moved or dropped on, or that aren't all there, depend on more than this.
+        let isPlain = !hasEditActions && movable == nil && drops == nil && built.count == total
+        // In a list, a row also shows whether it is selected.
+        let list = environment.listOfRows
+        let showsElements = list == nil || (list === environment.listSelection && environment.rowMenu == nil)
+        let reselected = list?.changedRows(in: node) ?? []
+        // Of the rows there were, and of those there are, the part to do again. If nothing around them has changed, and no row
+        // shows more than its element, that is from the first to the last one that differs.
+        var old = 0..<node.children.count, new = built
+        var lastIDs = isPlain && showsElements && !_LazyRows.isWindowed(node) ? last?.ids as? [ID] : nil
+        if lastIDs?.count != old.count { lastIDs = nil }
+        if lastIDs != nil, let last, !last.isSelectionNew, idPath == last.view.idPath, SameInputs.areSame(content, last.view.content),
+           let before = last.view.data as? [Data.Element], let now = data as? [Data.Element],
+           let changed = SameInputs.changedPart(from: before, to: now) { (old, new) = changed }
+        func make() -> ArraySlice<Row> {
+            reconciler.tracked(node) { data.dropFirst(new.lowerBound).prefix(new.count).map { (idProvider($0), content($0)) } }[...]
         }
+        func isShowing(_ row: Row, on child: ViewNode) -> Bool {
+            (reselected.isEmpty || !reselected.contains(AnyHashable(row.id))) && reconciler.isShowing(row.content, on: child)
+        }
+        var rows = make()
+        if let ids = lastIDs, !trim(&rows, old: &old, new: &new, ids: ids, on: node, isShowing: isShowing) {
+            (lastIDs, new) = (nil, built)
+            rows = make()
+        }
+        // As when another row is selected.
+        let sameIDs = old == new ? lastIDs : nil
+        let isMoving = _LazyRows.isMoving(node)
+        if let list, sameIDs == nil, !isMoving { list.forget(lastIDs.map { $0[old].map(AnyHashable.init) }, in: node) }
+        var newChildren: [ViewNode] = []
+        newChildren.reserveCapacity(new.count)
         var timesSeen: [ID: Int] = [:]
         timesSeen.reserveCapacity(rows.count)
-        for (offset, (_, id, rowContent)) in rows.enumerated() {
-            let idx = built.lowerBound + offset
+        for (idx, (id, rowContent)) in zip(new, rows) {
+            if let sameIDs, sameIDs[idx] == id, isShowing((id, rowContent), on: node.children[idx]) {
+                newChildren.append(node.children[idx])
+                continue
+            }
             var childIdentity = node.identity.appending(.explicit(AnyHashableSendable(id)))
             // Rows with the same id are an app bug, but each still needs a node of its own.
             if let repeats = timesSeen[id] {
@@ -429,6 +503,10 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
                 timesSeen[id] = 1
             }
             let existing = node.childrenByIdentity[childIdentity]
+            if isMoving, let existing {
+                newChildren.append(existing)
+                continue
+            }
             let childNode: ViewNode
             var modifiers = modifiers
             var childEnv = childEnv
@@ -508,18 +586,21 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
             }
             newChildren.append(childNode)
         }
+        if var ids = lastIDs {
+            ids.replaceSubrange(old, with: rows.map(\.id))
+            node.keptRows = _KeptRows(self, ids: ids)
+            return reconciler.replaceChildren(of: node, in: old, with: newChildren)
+        }
+        node.keptRows = isPlain ? _KeptRows(self, ids: timesSeen.count == rows.count ? rows.map(\.id) : nil) : nil
         _LazyRows.unmountRows(
             notIn: newChildren,
             of: node,
             ids: { Set(data.map { AnyHashableSendable(idProvider($0)) }) },
             reconciler: reconciler
         )
-        movable?.keep(Set(rows.map { AnyHashable($0.1) }))
+        movable?.keep(Set(rows.map { AnyHashable($0.id) }))
         newChildren = _LazyRows.addingPlaceholders(to: newChildren, built: built, total: total, in: node, reconciler: reconciler)
         reconciler.replaceChildren(of: node, with: newChildren)
-        // Rows that can be edited, moved or dropped on, or that aren't all there, depend on more than this.
-        let isPlain = !hasEditActions && movable == nil && drops == nil && built.count == total
-        node.keptRows = isPlain ? _KeptRows(self) : nil
     }
 }
 

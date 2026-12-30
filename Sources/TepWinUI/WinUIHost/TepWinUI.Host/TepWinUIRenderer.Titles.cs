@@ -4,10 +4,13 @@ using TepWinUI.Core;
 
 namespace TepWinUI.Host;
 
-/// <summary><c>.toolbarTitleMenu</c> and <c>.toolbarTitleAlignment</c>: what goes with the title of a page.</summary>
+/// <summary>
+/// What goes with the title of a page: <c>.toolbarTitleMenu</c>, <c>.toolbarTitleAlignment</c>, <c>.navigationSubtitle</c>,
+/// <c>.toolbarBackground</c> and <c>.navigationBarBackButtonHidden</c>.
+/// </summary>
 public sealed partial class TepWinUIRenderer
 {
-    private sealed record TitleParts(ulong? Menu, bool IsCentered);
+    private sealed record TitleParts(ulong? Menu, bool IsCentered, string? Subtitle = null, string? Bar = null, bool HidesBack = false);
 
     private static readonly TitleParts PlainTitle = new(null, false);
 
@@ -26,7 +29,8 @@ public sealed partial class TepWinUIRenderer
     {
         _titleParts.Clear();
         var menus = new Dictionary<ulong, ulong>();
-        if (_store.Nodes.Values.Any(n => n.TitleAlignment is not null || n.ToolbarPlacement == "titleMenu"))
+        if (_store.Nodes.Values.Any(n => n.TitleAlignment is not null || n.ToolbarPlacement == "titleMenu" ||
+            n.NavigationSubtitle is not null || n.BarBackgroundHex is not null || n.HidesBackButton is not null))
         {
             foreach (var node in _store.Nodes.Values)
             {
@@ -36,12 +40,24 @@ public sealed partial class TepWinUIRenderer
                     "navigationSplitView" => DetailColumnOf(node) is { } detail && FindNavigationTitle(detail, 1) is not null ? detail : null,
                     _ => null,
                 };
+                // A page without a title can still color its bar, or hide the way back.
+                var hasTitle = page is not null;
+                page ??= node.Kind switch
+                {
+                    "navigationStack" => node.SafeChildren.Cast<ulong?>().FirstOrDefault(),
+                    "navigationSplitView" => DetailColumnOf(node),
+                    _ => null,
+                };
                 if (page is not { } root) continue;
                 string? alignment = null;
                 (ulong Menu, ulong Toolbar)? menu = null;
                 FindTitleParts(root, node.Kind == "navigationStack" ? 0 : 1, ref alignment, ref menu);
+                if (!hasTitle) menu = null;
                 if (menu is { } found) menus[found.Menu] = found.Toolbar;
-                _titleParts[node.Handle] = new TitleParts(menu?.Menu, alignment == "center");
+                _titleParts[node.Handle] = new TitleParts(menu?.Menu, alignment == "center",
+                    FirstInPage(root, n => string.IsNullOrEmpty(n.NavigationSubtitle) ? null : n.NavigationSubtitle),
+                    FirstInPage(root, n => n.BarBackgroundHex),
+                    FirstInPage(root, n => n.HidesBackButton?.ToString()) == bool.TrueString);
             }
         }
 
@@ -79,6 +95,30 @@ public sealed partial class TepWinUIRenderer
             }
             FindTitleParts(child, depth + 1, ref alignment, ref menu);
         }
+    }
+
+    /// <summary>What the outermost view of a page says that says it: not one in a page or presentation of its own.</summary>
+    private string? FirstInPage(ulong handle, Func<TepWinUIWidgetNode, string?> says, int depth = 0)
+    {
+        if (depth > 32 || !_store.Nodes.TryGetValue(handle, out var node) || node.Opacity <= 0) return null;
+        if (says(node) is { } said) return said;
+        if (node.Kind is "navigationSplitView" or "navigationStack" or "tabView" or "list" or "table" or "menu") return null;
+        foreach (var child in IsPresentationKind(node.Kind) ? node.SafeChildren.Take(1) : node.SafeChildren)
+        {
+            if (FirstInPage(child, says, depth + 1) is { } found) return found;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// The room around a page's title, and its color: a colored row goes from edge to edge, so the room is inside it.
+    /// </summary>
+    private static void SetHeaderRoom(NavigationHeader header, double top)
+    {
+        var bar = BrushFrom(header.Bar);
+        header.Row.Background = bar;
+        header.Row.Margin = bar is null ? new Thickness(16, top, 16, 8) : new Thickness(0, 0, 0, 8);
+        header.Row.Padding = bar is null ? new Thickness(0) : new Thickness(16, Math.Max(top, 8), 16, 8);
     }
 
     /// <summary>The title of the page that the window shows changed; null if the page has none.</summary>
@@ -140,6 +180,7 @@ public sealed partial class TepWinUIRenderer
             foreach (var other in TitleRows()) if (ReferenceEquals(other.Menu, menu)) other.SetMenu(null);
         }
         row.SetMenu(menu);
+        row.SetSubtitle(parts.Subtitle);
         if (menu is not null) SetPlainMenu(parts.Menu!.Value, true);
         row.HorizontalAlignment = parts.IsCentered ? HorizontalAlignment.Center : HorizontalAlignment.Left;
     }
@@ -163,16 +204,15 @@ public sealed partial class TepWinUIRenderer
     }
 
     /// <summary>What a split view shows as its header: a text, unless something goes with it.</summary>
-    private object? SplitHeader(NavigationView nav, string? title, string? subtitle, TitleParts parts)
+    private object? SplitHeader(NavigationView nav, string? title, TitleParts parts)
     {
-        if (title is null || parts == PlainTitle && subtitle is null)
+        if (title is null || parts is { Menu: null, IsCentered: false, Subtitle: null })
         {
             if (_splitTitleRows.Remove(nav, out var old)) old.SetMenu(null);
             return title;
         }
         if (!_splitTitleRows.TryGetValue(nav, out var row)) _splitTitleRows[nav] = row = new TepTitleRow(null);
         row.Title.Text = title;
-        row.Subtitle = subtitle;
         ApplyTitleParts(row, parts);
         return row;
     }

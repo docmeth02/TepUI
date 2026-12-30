@@ -1282,7 +1282,7 @@ public struct _CustomShapeView<S: Shape>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         if shape.reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
-        if shape.isDrawn(in: modifiers.frame) {
+        if shape.isDrawn(in: modifiers.frame, roundsCircles: reconciler.backend.clipsToCircles) {
             _ShapeDrawing(path: shape.outline(following: environment), fill: modifiers.foregroundColor ?? environment.foregroundColor ?? .primary)
                 .reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
             return
@@ -1356,7 +1356,7 @@ public struct LocalizedStringResource: ExpressibleByStringLiteral, ExpressibleBy
     public let key: String
     public let defaultValue: String.LocalizationValue
     public let table: String?
-    public let locale: Locale
+    public var locale: Locale
     public let bundle: BundleDescription
 
     public enum BundleDescription: Equatable, Hashable, Sendable {
@@ -1516,11 +1516,18 @@ public struct _ContainerRelativeFrameView<Content: View>: _BuiltinView {
     ) {
         var nextModifiers = modifiers
         var frame = nextModifiers.frame ?? FrameConstraints(alignment: alignment)
+        // The nearest scroll view, less the margins of its content, or the window's part around this.
+        let scrolled = environment.scrollContainer?.size(for: node)
+        let margins = environment.scrollContainer?.margins ?? EdgeInsets()
         if axes.contains(.horizontal) {
-            frame.width = Double(max(0, reconciler.tracked(node) { sizer(environment.viewportWidth, .horizontal) }))
+            frame.width = Double(max(0, reconciler.tracked(node) {
+                sizer(max(0, (scrolled?.width ?? environment.viewportWidth) - margins.leading - margins.trailing), .horizontal)
+            }))
         }
         if axes.contains(.vertical) {
-            frame.height = Double(max(0, reconciler.tracked(node) { sizer(environment.viewportHeight, .vertical) }))
+            frame.height = Double(max(0, reconciler.tracked(node) {
+                sizer(max(0, (scrolled?.height ?? environment.viewportHeight) - margins.top - margins.bottom), .vertical)
+            }))
         }
         frame.alignment = alignment
         nextModifiers.frame = frame
@@ -1839,13 +1846,7 @@ public struct _VisualEffectModifierView<Content: View>: _BuiltinView {
 public extension View {
     /// Shows this view where `mask` is opaque.
     nonisolated func mask<Mask: View>(alignment: Alignment = .center, @ViewBuilder _ mask: () -> Mask) -> some View {
-        #if os(Windows)
-        _ = mask
-        _hasNoEffectYet()
-        return self
-        #else
-        return _MaskView(content: self, alignment: alignment, mask: mask())
-        #endif
+        _MaskView(content: self, alignment: alignment, mask: mask())
     }
 
     @_disfavoredOverload
@@ -1883,10 +1884,12 @@ public extension View {
         }
     }
 
-    nonisolated func scrollClipDisabled(_ disabled: Bool = true) -> Self {
-        _ = disabled
-        _hasNoEffectYet()
-        return self
+    /// On Android a scroll view cuts only along the way it scrolls: a shadow at its sides shows as it is.
+    nonisolated func scrollClipDisabled(_ disabled: Bool = true) -> some View {
+        #if !os(Linux)
+        if disabled { _hasNoEffectYet() }
+        #endif
+        return transformEnvironment(\.scrollShowsOverflow) { $0 = disabled }
     }
 }
 
@@ -3066,8 +3069,12 @@ public struct DismissWindowAction: Sendable {
     }
 }
 
-public struct RefreshAction: Sendable {
+public struct RefreshAction: Sendable, _ComparedInput {
     private let handler: @Sendable () async -> Void
+    /// The `.refreshable` that it is of.
+    var origin: ObjectIdentifier?
+
+    func isSameInput(as other: Self) -> Bool { origin != nil && origin == other.origin }
 
     nonisolated public init(_ handler: @escaping @Sendable () async -> Void = {}) {
         self.handler = handler
@@ -3131,10 +3138,10 @@ public enum ColorRenderingMode: String, Equatable, Hashable, Sendable {
 }
 
 public extension View {
-    /// Mixes the view's colors with what is behind it. On Android; version 9 only knows multiply, screen,
-    /// overlay, darken, lighten and plusLighter.
+    /// Mixes the view's colors with what is behind it. On Android, where version 9 only knows multiply, screen,
+    /// overlay, darken, lighten and plusLighter; and on Linux, with what is behind it in the same `ZStack`.
     nonisolated func blendMode(_ blendMode: BlendMode) -> ModifierView<Self> {
-        #if !os(Android)
+        #if !os(Android) && !os(Linux) && !os(Windows)
         _hasNoEffectYet()
         #endif
         return ModifierView(content: self) { $0.blendMode = blendMode == .normal ? nil : blendMode.rawValue }
@@ -3258,5 +3265,16 @@ public extension View {
 
     nonisolated func fontDesign(_ design: Font.Design?) -> some View {
         EnvironmentModifierView(content: self) { $0.inheritedStyles.fontDesign = design }
+    }
+}
+
+private struct ScrollShowsOverflowKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var scrollShowsOverflow: Bool {
+        get { self[ScrollShowsOverflowKey.self] }
+        set { self[ScrollShowsOverflowKey.self] = newValue }
     }
 }

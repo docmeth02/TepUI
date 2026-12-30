@@ -5,7 +5,7 @@ import Foundation
 
 // MARK: - SecureField & TextEditor
 
-public struct SecureField: _BuiltinView {
+public struct SecureField: _ControlView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -50,6 +50,7 @@ public struct SecureField: _BuiltinView {
         props.text = text.wrappedValue
         modifiers.applying(to: &props, environment: environment)
         _LabeledFields.limit(&props, of: node, in: environment)
+        if let promptTitle, !promptTitle.isEmpty, props.accessibilityLabel == nil { props.accessibilityLabel = promptTitle }
         let binding = text
         _ = reconciler.upsertWidget(
             on: node,
@@ -137,7 +138,7 @@ public struct TextEditor: _BuiltinView {
 
 // MARK: - Stepper
 
-public struct Stepper<LabelView: View>: _BuiltinView {
+public struct Stepper<LabelView: View>: _ControlView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -303,7 +304,8 @@ public struct Stepper<LabelView: View>: _BuiltinView {
 
 // MARK: - Link & Menu
 
-public struct Link<LabelView: View>: _BuiltinView {
+public struct Link<LabelView: View>: _ControlView {
+    static var hugsLabel: Bool { true }
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -365,7 +367,8 @@ public struct Link<LabelView: View>: _BuiltinView {
     }
 }
 
-public struct Menu<LabelView: View, Content: View>: _BuiltinView {
+public struct Menu<LabelView: View, Content: View>: _ControlView {
+    static var hugsLabel: Bool { true }
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -429,22 +432,16 @@ public struct Menu<LabelView: View, Content: View>: _BuiltinView {
             props.systemImage = systemImage
         }
         modifiers.applying(to: &props, environment: environment)
+        let items = _FilledWhenOpened(content, on: node, reconciler, isWanted: reconciler.backend.fillsMenusWhenOpened)
+        if items.isWaiting { props.fillsWhenOpened = true }
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .menu, properties: props)
         )
+        items.listen()
         var contentEnvironment = environment
         contentEnvironment.leaveBar()
-        let childID = node.identity.appending(.slot(0))
-        let childNode = reconciler.reconcile(
-            view: content,
-            existing: node.childrenByIdentity[childID],
-            identity: childID,
-            environment: contentEnvironment,
-            modifiers: ModifierContext(),
-            parent: node
-        )
-        var attached = [childNode]
+        var attached = items.nodes(of: content, at: node.identity.appending(.slot(0)), contentEnvironment)
         if let customLabel {
             let labelID = node.identity.appending(.slot(1))
             let labelNode = reconciler.reconcile(
@@ -818,6 +815,7 @@ public struct LazyHStack<Content: View>: View {
 
     public var body: some View {
         var stack = HStack(alignment: alignment, spacing: spacing.map { CGFloat($0) }) { content }
+        stack.isLazy = true
         stack.pinnedViews = pinnedViews
         return stack
     }
@@ -997,12 +995,28 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
         return stroke(content, style: style)
     }
 
+    /// The background is a rectangle, which one widget can't draw behind the shape too.
+    @inline(never)
+    private func showBeforeBackground(on node: ViewNode, reconciler: Reconciler, environment: EnvironmentValues, modifiers: ModifierContext) {
+        let (box, rest) = modifiers.splitForBox()
+        var props = WidgetProperties()
+        box.applying(to: &props, environment: environment)
+        _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .group, properties: props))
+        let id = node.identity.appending(.slot(0))
+        reconciler.attachChildren([reconciler.reconcile(
+            view: self, existing: node.childrenByIdentity[id], identity: id, environment: environment, modifiers: rest, parent: node
+        )], to: node)
+    }
+
     func _reconcile(
         into node: ViewNode,
         reconciler: Reconciler,
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if modifiers.backgroundColor != nil, shape.shapeKind != "rectangle" {
+            return showBeforeBackground(on: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
+        }
         var modifiers = modifiers
         if viewStyle == nil, paint == nil, gradientStops == nil, fillColor.opacity == 0 { modifiers.letTouchesThrough() }
         if let painting = viewStyle?.painting {
@@ -1046,7 +1060,7 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
             return
         }
         let followsContainer = shape is ContainerRelativeShape && environment.containerShape != nil
-        if shape.isDrawn(in: modifiers.frame) || followsContainer || isRadialGradient || paint != nil || strokePaint != nil || eoFill || !dash.isEmpty {
+        if shape.isDrawn(in: modifiers.frame, roundsCircles: reconciler.backend.clipsToCircles) || followsContainer || isRadialGradient || paint != nil || strokePaint != nil || eoFill || !dash.isEmpty {
             let start = gradientStart ?? (isRadialGradient ? .center : .top)
             let stops = gradientStops.map {
                 isRadialGradient ? _ShapePaint(kind: .radial, stops: $0, start: start, to: 100)
@@ -1220,7 +1234,7 @@ public struct Circle: Shape, _BuiltinView, Equatable, Sendable {
         modifiers: ModifierContext
     ) {
         if reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
-        if isDrawn(in: modifiers.frame) {
+        if isDrawn(in: modifiers.frame, roundsCircles: reconciler.backend.clipsToCircles) {
             _CustomShapeView(shape: self)._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
             return
         }
@@ -1347,7 +1361,7 @@ public struct ContainerRelativeShape: Shape, _BuiltinView, Equatable, Sendable {
         modifiers: ModifierContext
     ) {
         if reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
-        if isDrawn(in: modifiers.frame) || environment.containerShape != nil {
+        if isDrawn(in: modifiers.frame, roundsCircles: reconciler.backend.clipsToCircles) || environment.containerShape != nil {
             _ShapeDrawing(path: outline(following: environment), fill: modifiers.foregroundColor ?? environment.foregroundColor ?? .primary)
                 .reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
             return
@@ -1809,9 +1823,15 @@ func _estimateIdealTreeSize(
     }
 
     if let w = props.frame?.width, w.isFinite { natural.width = w }
-    else if let minW = props.frame?.minWidth, minW.isFinite { natural.width = max(natural.width, minW) }
+    else {
+        if let ideal = props.frame?.idealWidth, ideal.isFinite { natural.width = ideal }
+        if let minW = props.frame?.minWidth, minW.isFinite { natural.width = max(natural.width, minW) }
+    }
     if let h = props.frame?.height, h.isFinite { natural.height = h }
-    else if let minH = props.frame?.minHeight, minH.isFinite { natural.height = max(natural.height, minH) }
+    else {
+        if let ideal = props.frame?.idealHeight, ideal.isFinite { natural.height = ideal }
+        if let minH = props.frame?.minHeight, minH.isFinite { natural.height = max(natural.height, minH) }
+    }
 
     return LayoutSize(width: natural.width + paddingH, height: natural.height + paddingV)
 }
@@ -1911,8 +1931,8 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
         // A transparent wrapper whose host reports the size it is offered, not its own.
         var props = WidgetProperties()
         props.gestureKind = "proposal"
-        // It can get narrower than the view in it, as another one then takes its place.
-        if axes.contains(.horizontal), chosenIndex < candidates.count - 1 { props.doubleValue = 1 }
+        // It can get narrower (1) and lower (2) than the view in it, as another one then takes its place.
+        if chosenIndex < candidates.count - 1 { props.doubleValue = (axes.contains(.horizontal) ? 1 : 0) + (axes.contains(.vertical) ? 2 : 0) }
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .group, properties: props),

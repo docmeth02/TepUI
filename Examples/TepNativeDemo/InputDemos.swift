@@ -1,0 +1,660 @@
+#if canImport(AppKit)
+import AppKit
+#endif
+import Foundation
+import TepCore
+import TepWinUI
+
+// Pages whose texts say what came of an input, for the checks "inputs", "paths" and "settings".
+
+private struct DemoTopicKey: FocusedValueKey { typealias Value = String }
+private struct DemoCountKey: FocusedValueKey { typealias Value = Binding<Int> }
+
+extension FocusedValues {
+    fileprivate var demoTopic: String? {
+        get { self[DemoTopicKey.self] }
+        set { self[DemoTopicKey.self] = newValue }
+    }
+    fileprivate var demoCount: Binding<Int>? {
+        get { self[DemoCountKey.self] }
+        set { self[DemoCountKey.self] = newValue }
+    }
+}
+
+private func demoDate(_ day: Int, _ hour: Int = 0, _ minute: Int = 0) -> Date {
+    Calendar.current.date(from: DateComponents(year: 2026, month: 3, day: day, hour: hour, minute: minute))!
+}
+
+private struct InputsDemoView: View {
+    @State private var secret = ""
+    @State private var sent = "nothing"
+    @State private var date = demoDate(14, 9, 30)
+    @State private var free = demoDate(14, 9, 30)
+    @State private var color = Color(red: 1, green: 0, blue: 0)
+    @State private var days: Set<DateComponents> = [DateComponents(year: 2026, month: 3, day: 14)]
+
+    private func text(_ date: Date) -> String {
+        let c = Calendar.current.dateComponents([.month, .day, .hour, .minute], from: date)
+        return "\(c.month!)/\(c.day!) \(c.hour!):\(c.minute!)"
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(verbatim: "Secret \(secret), sent \(sent)")
+                SecureField("Password", text: $secret).onSubmit { sent = secret }
+                Text(verbatim: "Meeting \(text(date)), any \(text(free))")
+                DatePicker("Meeting", selection: $date, in: demoDate(5, 8)...demoDate(25, 18))
+                DatePicker("Any day", selection: $free, displayedComponents: .date)
+                DatePicker("Any time", selection: $free, displayedComponents: .hourAndMinute)
+                Button("Next day") { date += 86_400 }
+                Text(verbatim: "Color \(color.value == Color(red: 0, green: 0, blue: 1).value ? "blue" : color.value == Color(red: 1, green: 0, blue: 0).value ? "red" : "other")")
+                ColorPicker("Ink", selection: $color, supportsOpacity: false)
+                Button("Red again") { color = Color(red: 1, green: 0, blue: 0) }
+                Text(verbatim: "Days \(days.compactMap(\.day).sorted().map(String.init).joined(separator: " "))")
+                MultiDatePicker("Days off", selection: $days).frame(width: 320)
+            }
+            .padding(16)
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_inputs_session")
+public func tepui_demo_create_winui_inputs_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { InputsDemoView() } } ?? 0
+}
+
+/// Fields with several lines, and texts that keep room for some.
+private struct GrowingFieldsDemoView: View {
+    @State private var note = ""
+    @State private var draft = ""
+    @State private var sent = "nothing"
+
+    /// A text, and one right under the room it has.
+    private func room(_ name: String, @ViewBuilder _ text: (Text) -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            text(Text(verbatim: name))
+            Text(verbatim: "under \(name)")
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(verbatim: "Note \(note.split(separator: "\n", omittingEmptySubsequences: false).count)")
+            TextField("Note", text: $note, axis: .vertical).lineLimit(2...4).accessibilityIdentifier("note")
+            HStack {
+                ForEach([2, 3, 4, 6], id: \.self) { count in
+                    Button("Write \(count)") { note = (1...count).map { "Line \($0)" }.joined(separator: "\n") }
+                }
+            }
+            Text(verbatim: "Draft \(draft.replacingOccurrences(of: "\n", with: "|")), sent \(sent)")
+            TextField("Draft", text: $draft, axis: .vertical)
+                .onSubmit { sent = draft.replacingOccurrences(of: "\n", with: "|") }
+                .accessibilityIdentifier("draft")
+            HStack(alignment: .top, spacing: 20) {
+                room("One") { $0 }
+                room("Short") { $0.lineLimit(2, reservesSpace: true) }
+                room("Two\nlines") { $0.lineLimit(2, reservesSpace: true) }
+                room("Large") { $0.font(.title).lineLimit(2...) }
+                room("Large\ntwo") { $0.font(.title).lineLimit(2...) }
+                room("Framed") { $0.lineLimit(2, reservesSpace: true).frame(minHeight: 100) }
+            }
+        }
+        .padding(16)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_growing_fields_session")
+public func tepui_demo_create_winui_growing_fields_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { GrowingFieldsDemoView() } } ?? 0
+}
+
+private struct FocusedPartDemoView: View {
+    let topic: String
+    @State private var count = 0
+    @State private var text = ""
+
+    var body: some View {
+        HStack {
+            TextField(topic, text: $text)
+            Text(verbatim: "\(topic) \(count)")
+        }
+        .focusedValue(\.demoTopic, topic)
+        .focusedValue(\.demoCount, $count)
+    }
+}
+
+private struct FocusedReaderDemoView: View {
+    @FocusedValue(\.demoTopic) private var topic
+    @FocusedBinding(\.demoCount) private var count
+
+    var body: some View {
+        HStack {
+            Text(verbatim: "At \(topic ?? "nothing"), count \(count ?? -1)")
+            Button("Count here") { count? += 1 }.focusable(false)
+        }
+    }
+}
+
+private struct PathsDemoView: View {
+    @State private var path = NavigationPath()
+    @State private var names = ["Ada", "Ben", "Cleo"]
+    @State private var refreshed = 0
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 16) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(verbatim: "Depth \(path.count)")
+                Button("Push two") { path.append(1); path.append("word") }
+                Button("To the root") { path = NavigationPath() }
+                NavigationStack(path: $path) {
+                    NavigationLink("Number seven", value: 7)
+                        .navigationDestination(for: Int.self) { Text(verbatim: "Number \($0)") }
+                        .navigationDestination(for: String.self) { Text(verbatim: "String \($0)") }
+                }
+                .frame(height: 160)
+                FocusedReaderDemoView()
+                FocusedPartDemoView(topic: "Upper")
+                FocusedPartDemoView(topic: "Lower")
+            }
+            .frame(width: 300)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(verbatim: "Refreshed \(refreshed), names \(names.joined(separator: " "))")
+                List {
+                    ForEach(names, id: \.self) { name in
+                        Text(name).swipeActions {
+                            Button("Remove", role: .destructive) { names.removeAll { $0 == name } }
+                        }
+                    }
+                }
+                .refreshable { refreshed += 1 }
+                .frame(height: 200)
+                NavigationView {
+                    List { NavigationLink("Open tea") { Text("About tea") } }
+                    Text("Choose a drink")
+                }
+                .frame(height: 240)
+            }
+        }
+        .padding(16)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_paths_session")
+public func tepui_demo_create_winui_paths_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { PathsDemoView() } } ?? 0
+}
+
+/// The same views left to right and right to left, side by side.
+private struct DirectionsDemoView: View {
+    private struct Wedge: Shape {
+        func path(in rect: CGRect) -> Path {
+            Path { $0.move(to: .zero); $0.addLine(to: CGPoint(x: 0, y: rect.maxY)); $0.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY)); $0.closeSubpath() }
+        }
+    }
+
+    private struct Half: View {
+        let name: String
+        @State private var tap = "none"
+        @State private var isOn = true
+        @State private var amount = 0.25
+        @State private var shift = 0.0
+        @State private var from = 0
+        private static let picture = Data(
+            base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAABAAAAAICAIAAAB/FOjAAAAAFklEQVR42mP4z8CAFeEQ/s8wqoEWGgClN3+BkZs1VQAAAABJRU5ErkJggg=="
+        ).flatMap { UIImage(data: $0) } ?? UIImage()
+        @State private var isShown = false
+        @Environment(\.layoutDirection) private var direction
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("\(name) \(direction == .rightToLeft ? "right to left" : "left to right")")
+                HStack { Text("\(name) first"); Text("\(name) second") }
+                Text("\(name) end").frame(maxWidth: .infinity, alignment: .trailing)
+                Text("\(name) padded").padding(.leading, 40)
+                Text("\(name) offset").offset(x: 30)
+                Color.gray.frame(width: 200, height: 40).overlay(alignment: .topLeading) { Text("\(name) over") }
+                ZStack { Color.gray; Text("\(name) placed").position(x: 60, y: 20) }.frame(width: 200, height: 40)
+                HStack {
+                    Wedge().fill(.blue).frame(width: 40, height: 30)
+                    Canvas { context, size in
+                        context.fill(Path(CGRect(x: 0, y: 0, width: size.width / 4, height: size.height)), with: .color(.red))
+                    }
+                    .frame(width: 40, height: 30).background(Color.green)
+                    Canvas { context, size in
+                        context.draw(Text("\(name)F"), at: CGPoint(x: size.width / 4, y: size.height / 2))
+                    }
+                    .frame(width: 60, height: 30).background(Color.yellow)
+                    LinearGradient(colors: [.red, .blue], startPoint: .leading, endPoint: .trailing).frame(width: 40, height: 30)
+                    Image(systemName: "arrow.right")
+                    Image(systemName: "chevron.forward")
+                }
+                HStack(spacing: 0) {
+                    Text("\(name) picture")
+                    Image(uiImage: Self.picture).resizable().frame(width: 40, height: 20)
+                }
+                HStack(spacing: 0) {
+                    Text("\(name) way")
+                    Image(systemName: "chevron.forward").frame(width: 40, height: 20)
+                    Image(systemName: "chevron.right").frame(width: 40, height: 20)
+                }
+                Text("\(name) tap \(tap)")
+                Color.orange.frame(width: 200, height: 30).accessibilityLabel("\(name) touch").onTapGesture { tap = "\(Int($0.x))" }
+                Color.purple.frame(width: 40, height: 30).accessibilityLabel("\(name) drag").offset(x: shift)
+                    .gesture(DragGesture().onChanged {
+                        shift = $0.translation.width
+                        from = Int($0.startLocation.x)
+                    })
+                Text("\(name) from \(from)")
+                Text("\(name) turned").overlay(alignment: .trailing) { Color.pink.frame(width: 40, height: 6).rotationEffect(.degrees(30)).offset(x: 60) }
+                Button("\(name) opens") { isShown = true }
+                    .sheet(isPresented: $isShown) {
+                        VStack(alignment: .leading) {
+                            HStack { Text("\(name) one"); Text("\(name) two") }
+                            Button("\(name) closes") { isShown = false }
+                        }
+                        .frame(width: 300)
+                    }
+                Toggle("\(name) switch", isOn: $isOn)
+                Slider(value: $amount).frame(width: 200)
+                ProgressView(value: 0.25).frame(width: 200)
+                Grid { GridRow { Text("\(name) a"); Text("\(name) b") } }
+                LazyVGrid(columns: [GridItem(.fixed(90)), GridItem(.fixed(90))]) { Text("\(name) c"); Text("\(name) d") }.frame(width: 200)
+            }
+            .frame(width: 340)
+        }
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 40) {
+            Half(name: "L").environment(\.layoutDirection, .leftToRight)
+            Half(name: "R").environment(\.layoutDirection, .rightToLeft)
+        }
+        .padding()
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_directions_session")
+public func tepui_demo_create_winui_directions_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { DirectionsDemoView() } } ?? 0
+}
+
+/// The mouse's pointer over views, by `.pointerStyle`, `.pointerVisibility` and `NSCursor`.
+private struct PointerStylesDemoView: View {
+    @State private var hasStyle = true
+
+    var body: some View {
+        VStack(spacing: 24) {
+            Text("Plain")
+            Text("Link").pointerStyle(.link)
+            HStack(spacing: 80) {
+                Text("Left")
+                Text("Right").pointerStyle(.rectSelection)
+            }
+            .pointerStyle(.columnResize)
+            Text("Hidden").pointerVisibility(.hidden)
+            Text("Hovered").onHover { $0 ? NSCursor.iBeam.push() : NSCursor.pop() }
+            Text("Changing").pointerStyle(hasStyle ? .rowResize : nil)
+            Button("Change") { hasStyle.toggle() }
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_pointer_styles_session")
+public func tepui_demo_create_winui_pointer_styles_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { PointerStylesDemoView() } } ?? 0
+}
+
+/// Windows that open again as the person left them, but for one.
+private struct KeptWindowsDemoApp: App {
+    private struct Main: View {
+        @Environment(\.openWindow) private var openWindow
+        var body: some View {
+            VStack {
+                Button("Open Kept") { openWindow(id: "kept") }
+                Button("Open Fresh") { openWindow(id: "fresh") }
+            }
+        }
+    }
+
+    var body: some Scene {
+        WindowGroup("Kept windows", id: "main") { Main() }
+        Window("Kept Window", id: "kept") { Text("Kept").frame(maxWidth: .infinity, maxHeight: .infinity) }
+            .defaultSize(width: 420, height: 300).defaultPosition(.topLeading)
+        Window("Fresh Window", id: "fresh") { Text("Fresh").frame(maxWidth: .infinity, maxHeight: .infinity) }
+            .defaultSize(width: 420, height: 300).defaultPosition(.topLeading).restorationBehavior(.disabled)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_kept_windows_session")
+public func tepui_demo_create_winui_kept_windows_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createAppSession(KeptWindowsDemoApp()) } ?? 0
+}
+
+/// Three columns, of which a narrow window shows one.
+private struct NarrowSplitDemoView: View {
+    @State private var folder: String?
+    @State private var note: String?
+    @State private var stars = 0
+
+    var body: some View {
+        NavigationSplitView {
+            List(["Work", "Home"], id: \.self, selection: $folder) { Text($0) }
+                .navigationTitle("Folders")
+        } content: {
+            if let folder {
+                List(["\(folder) one", "\(folder) two"], id: \.self, selection: $note) { Text($0) }
+                    .navigationTitle("Notes")
+            } else {
+                Text("No folder")
+            }
+        } detail: {
+            NavigationStack {
+                VStack {
+                    Text(verbatim: "Shows \(note ?? "nothing"), \(stars) stars")
+                    Button("Star") { stars += 1 }
+                    NavigationLink("Read on") { Text("Further").navigationTitle("More of it") }
+                }
+                .navigationTitle("Note")
+            }
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_narrow_split_session")
+public func tepui_demo_create_winui_narrow_split_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { NarrowSplitDemoView() } } ?? 0
+}
+
+/// Views whose controls the program that hosts them gets, to set what SwiftUI has no word for.
+private struct NativeControlsDemoView: View {
+    @State private var text = "a"
+    @State private var isOn = false
+    @State private var beside = 0
+
+    var body: some View {
+        VStack {
+            Button("Next") { text += "b" }
+            Button("Beside") { beside += 1 }
+            TextField("Name", text: $text).nativeControl("own field")
+            TextEditor(text: $text).nativeControl("own editor").frame(height: 60)
+            Toggle("Switch", isOn: $isOn).nativeControl("own switch")
+            Text("framed").nativeControl("own text").frame(width: 200, height: 30).background(.yellow)
+            Text("unknown").nativeControl("nobody")
+            Text(verbatim: "Beside \(beside), \(isOn ? "on" : "off")")
+            List {
+                Button("In a list") {}.nativeControl("own row")
+                Text(verbatim: "Row \(beside)")
+            }
+            .frame(height: 120)
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_native_controls_session")
+public func tepui_demo_create_winui_native_controls_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { NativeControlsDemoView() } } ?? 0
+}
+
+/// Its settings are open for as long as the person likes, and both windows show the same stored value.
+private struct SettingsDemoApp: App {
+    private struct Page: View {
+        @AppStorage("tepui.demo.units") private var units = "metric"
+        @Environment(\.openSettings) private var openSettings
+
+        var body: some View {
+            NavigationSplitView {
+                List { Text("Side row") }
+            } detail: {
+                VStack {
+                    Text(verbatim: "Units \(units), stored \(UserDefaults.standard.string(forKey: "tepui.demo.units") ?? "nothing")")
+                    Button("Open the settings") { openSettings() }
+                }
+            }
+        }
+    }
+
+    private struct SettingsPage: View {
+        @AppStorage("tepui.demo.units") private var units = "metric"
+        var body: some View {
+            VStack {
+                Text(verbatim: "Settings say \(units)")
+                Button("Use imperial") { units = "imperial" }
+                Button("Use metric") { units = "metric" }
+            }
+            .padding(24)
+        }
+    }
+
+    var body: some Scene {
+        WindowGroup("Units") { Page() }.commands { SidebarCommands() }
+        Settings { SettingsPage() }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_settings_session")
+public func tepui_demo_create_winui_settings_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createAppSession(SettingsDemoApp()) } ?? 0
+}
+
+/// Views that a screen reader reads in another order than they are shown, and buttons that move its focus.
+struct ReadingOrderDemoView: View {
+    enum Field: Hashable { case note, row, name }
+
+    @State private var name = ""
+    @State private var isLate = false
+    @AccessibilityFocusState private var focus: Field?
+    @AccessibilityFocusState private var isOnLate: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Third")
+                Text("First").accessibilitySortPriority(2).padding(4).background(Color.teal.opacity(0.3))
+                HStack {
+                    Text("Inner last")
+                    Text("Inner first").accessibilitySortPriority(9)
+                }
+                Text("Second").accessibilitySortPriority(1)
+                Text("Last").accessibilitySortPriority(-1)
+            }
+            ZStack(alignment: .leading) {
+                Text("Below").frame(width: 300, alignment: .trailing)
+                Text("Above").accessibilitySortPriority(1)
+            }
+            Text("Focus: \(focus.map { "\($0)" } ?? "none") \(isOnLate)")
+            HStack {
+                Button("To note") { focus = .note }
+                Button("To row") { focus = .row }
+                Button("To name") { focus = .name }
+                Button("Nowhere") { focus = nil }
+                Button("Add late") {
+                    isLate = true
+                    isOnLate = true
+                }
+            }
+            Text("A note").accessibilityFocused($focus, equals: .note)
+            HStack {
+                Color.teal.frame(width: 20, height: 20)
+                Text("In the row")
+            }
+            .accessibilityFocused($focus, equals: .row)
+            TextField("Name", text: $name).frame(width: 200).accessibilityFocused($focus, equals: .name)
+            if isLate { Text("Late").accessibilityFocused($isOnLate) }
+        }
+        .padding(16)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_readingorder_session")
+public func tepui_demo_create_winui_readingorder_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { ReadingOrderDemoView() }
+    } ?? 0
+}
+
+/// Lists and tables whose rows have other backgrounds, heights and distances than usual.
+struct RowLooksDemoView: View {
+    struct Fruit: Identifiable { let id: Int, name: String, color: String }
+
+    @State private var selection: Set<Int> = [1]
+    @State private var isOn = true
+    @State private var alternates = true
+    private let fruits = ["Apple", "Lime", "Plum", "Fig"].enumerated().map { Fruit(id: $0.offset, name: $0.element, color: "color \($0.offset)") }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button("Alternate") { alternates.toggle() }
+            HStack(alignment: .top, spacing: 12) {
+                List {
+                    Section("One") {
+                        Text("Plain 1")
+                        Text("Plain 2")
+                        Toggle("Plain 3", isOn: $isOn)
+                        Button("Plain 4") {}
+                    }
+                    Section("Two") {
+                        Text("Plain 5")
+                        Text("Plain 6").listRowBackground(Color.red)
+                    }
+                }
+                .alternatingRowBackgrounds(alternates ? .enabled : .disabled)
+                .environment(\.defaultMinListRowHeight, 48)
+                .listSectionSpacing(30)
+                .frame(width: 200, height: 400)
+
+                List(selection: $selection) {
+                    ForEach(0..<4, id: \.self) { row in
+                        Text("Chosen \(row)").tag(row)
+                            .listRowBackground(row == 2 ? Color.green : row == 3 ? Color.clear : nil)
+                    }
+                }
+                .listRowSpacing(10)
+                .frame(width: 200, height: 250)
+
+                VStack {
+                    Table(fruits) {
+                        TableColumn("Fruit", value: \.name)
+                        TableColumn("Color", value: \.color)
+                    }
+                    .tableStyle(.bordered(alternatesRowBackgrounds: true))
+                    .tableColumnHeaders(.hidden)
+                    .frame(width: 300, height: 180)
+                    Table(fruits) { TableColumn("Usual", value: \.name) }.frame(width: 300, height: 180)
+                }
+            }
+        }
+        .padding(12)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_rowlooks_session")
+public func tepui_demo_create_winui_rowlooks_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { RowLooksDemoView() }
+    } ?? 0
+}
+
+/// Cells of a grid that take several columns, sit elsewhere than the others, or ask for no room.
+struct GridCellsDemoView: View {
+    private func box(_ name: String, _ width: CGFloat, _ height: CGFloat = 20) -> some View {
+        Color.teal.frame(width: width, height: height).accessibilityIdentifier(name)
+    }
+
+    @State private var span = 2
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            Grid(alignment: .topLeading, horizontalSpacing: 10, verticalSpacing: 10) {
+                GridRow {
+                    box("a1", 100, 60)
+                    box("b1", 80).gridColumnAlignment(.trailing)
+                    box("c1", 60).gridCellAnchor(.bottomTrailing)
+                }
+                GridRow {
+                    box("a2", 40).gridCellAnchor(.center)
+                    box("b2", 30)
+                    box("c2", 120)
+                }
+                GridRow {
+                    box("a3", 50).gridCellColumns(span).gridCellAnchor(.trailing)
+                    box("c3", 20)
+                }
+                GridRow {
+                    Color.red.frame(height: 5).accessibilityIdentifier("line").gridCellColumns(3).gridCellUnsizedAxes(.horizontal)
+                }
+            }
+            .accessibilityIdentifier("grid")
+            Grid(horizontalSpacing: 10) {
+                GridRow {
+                    box("f1", 50)
+                    Color.red.frame(height: 20).accessibilityIdentifier("wide").gridCellColumns(2)
+                }
+                GridRow {
+                    box("f2", 50)
+                    box("g2", 50)
+                    box("h2", 50)
+                }
+            }
+            .frame(width: 320)
+            Button("One column") { span = 1 }
+        }
+        .padding(12)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_gridcells_session")
+public func tepui_demo_create_winui_gridcells_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { GridCellsDemoView() }
+    } ?? 0
+}
+
+/// What a page says about its title row and its sheet, and the shapes of buttons.
+struct PageLooksDemoView: View {
+    @State private var isShown = false
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 12) {
+                    Button("Rounded") {}.buttonBorderShape(.roundedRectangle(radius: 10))
+                    Button("Capsule") {}.buttonBorderShape(.capsule)
+                    Button {} label: { Image(systemName: "plus") }.accessibilityLabel("Circle").buttonBorderShape(.circle)
+                    Button("Usual") {}
+                }
+                .buttonStyle(.bordered)
+                HStack {
+                    Image(systemName: "star").accessibilityIdentifier("usual symbol")
+                    Image(systemName: "star").imageScale(.large).accessibilityIdentifier("large symbol")
+                }
+                NavigationLink("Without a way back") {
+                    Text("Second page").navigationTitle("Second").navigationBarBackButtonHidden()
+                }
+                NavigationLink("With a way back") { Text("Third page").navigationTitle("Third") }
+                Button("Show the sheet") { isShown = true }
+                    .sheet(isPresented: $isShown) {
+                        VStack {
+                            Text("In a green sheet")
+                            Button("Close the sheet") { isShown = false }
+                        }
+                        .frame(width: 300, height: 200)
+                        .presentationBackground(Color(red: 0, green: 0.5, blue: 0))
+                        .presentationCornerRadius(24)
+                    }
+                Spacer()
+            }
+            .padding(16)
+            .navigationTitle("Page")
+            .navigationSubtitle("Three of nine")
+            .toolbarBackground(Color(red: 0.2, green: 0.3, blue: 0.8), for: .navigationBar)
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_pagelooks_session")
+public func tepui_demo_create_winui_pagelooks_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { PageLooksDemoView() }
+    } ?? 0
+}

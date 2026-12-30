@@ -15,6 +15,7 @@ public sealed record TepWinUIHostCommand(
     [property: JsonPropertyName("url")] string? Url = null,
     [property: JsonPropertyName("clipboardText")] string? ClipboardText = null,
     [property: JsonPropertyName("clipboardIsLocal")] bool ClipboardIsLocal = false,
+    [property: JsonPropertyName("clipboardImage")] byte[]? ClipboardImage = null,
     [property: JsonPropertyName("announcement")] string? Announcement = null,
     [property: JsonPropertyName("files")] TepWinUIFileRequest? Files = null,
     [property: JsonPropertyName("window")] TepWinUIWindowState? Window = null,
@@ -74,7 +75,7 @@ public interface ITepWinUIEventSink
     void SendDrag(ulong handle, string phase, double startX, double startY, double x, double y) { }
     void SendDrag(ulong handle, string phase, double startX, double startY, double x, double y, string button, string pointerKind) { }
     void SendScrollWheel(ulong handle, double deltaX, double deltaY, double x, double y) { }
-    void SendMagnification(ulong handle, string phase, double scale) { }
+    void SendMagnification(ulong handle, string phase, double startX, double startY, double scale, double rotation) { }
     void SendSizeChanged(ulong handle, double width, double height) { }
     void SendRowsNeeded(ulong handle, int first, int end) { }
 
@@ -82,7 +83,9 @@ public interface ITepWinUIEventSink
     void SendTextSelectionChanged(ulong handle, int start, int end) { }
 
     /// <summary>What a layout pass settled on, sizes and places in the window, applied before the app renders again.</summary>
-    void SendLayoutChanged(IReadOnlyList<(ulong Handle, double Width, double Height)> sizes, IReadOnlyList<(ulong Handle, double X, double Y)> positions)
+    void SendLayoutChanged(
+        IReadOnlyList<(ulong Handle, double Width, double Height)> sizes, IReadOnlyList<(ulong Handle, double X, double Y)> positions,
+        IReadOnlyList<TepSizeAnswer> answers)
     {
         foreach (var (handle, width, height) in sizes) SendSizeChanged(handle, width, height);
     }
@@ -121,6 +124,7 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
         _pinnedWakeupDelegate = callback;
     });
     private bool _disposed;
+    private static readonly TepPictureTurns Turns = new();
 
     private static nint _preloadedHandle;
     private static bool _resolverInstalled;
@@ -241,6 +245,7 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     /// </summary>
     public static void DeliverOpenUrl(string url)
     {
+        if (Turns.Holds(0, () => DeliverOpenUrl(url))) return;
         try
         {
             tepui_winui_deliver_open_url(url);
@@ -270,7 +275,7 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     public bool CanClose()
     {
         VerifyThread();
-        return _disposed || tepui_winui_can_close(_sessionId) != 0;
+        return _disposed || !Turns.IsClosedTo(_sessionId) && tepui_winui_can_close(_sessionId) != 0;
     }
 
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
@@ -282,11 +287,18 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
     private static extern void tepui_winui_place(ulong sessionId, [In, Out] double[] values, MeasureDelegate measure);
 
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int tepui_winui_kept_frame(ulong sessionId, [Out] double[] values);
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void tepui_winui_keep_frame(ulong sessionId, double x, double y, double width, double height, int isMaximized);
+
     /// <summary>The person starts or stops resizing the window.</summary>
     public void SetResizing(bool isResizing)
     {
         if (_disposed) return;
         VerifyThread();
+        if (Turns.Holds(_sessionId, () => SetResizing(isResizing))) return;
         tepui_winui_set_resizing(_sessionId, isResizing ? 1 : 0);
     }
 
@@ -310,8 +322,29 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
         return (Said(0), Said(1), Said(2), Said(3));
     }
 
+    /// <summary>How the person left the window: its place in pixels and its size, with its frame, in points.</summary>
+    public (double X, double Y, double Width, double Height, bool IsMaximized)? KeptFrame
+    {
+        get
+        {
+            if (_disposed) return null;
+            VerifyThread();
+            var values = new double[5];
+            return tepui_winui_kept_frame(_sessionId, values) == 0 ? null : (values[0], values[1], values[2], values[3], values[4] != 0);
+        }
+        set
+        {
+            if (_disposed || value is not { } frame) return;
+            VerifyThread();
+            tepui_winui_keep_frame(_sessionId, frame.X, frame.Y, frame.Width, frame.Height, frame.IsMaximized ? 1 : 0);
+        }
+    }
+
     /// <summary>Tells the app what the person chose for a <c>chooseFiles</c> command. Call it on the UI thread.</summary>
-    public static void AnswerFiles(TepWinUIFileAnswer answer) => tepui_winui_answer_files(JsonSerializer.Serialize(answer));
+    public static void AnswerFiles(TepWinUIFileAnswer answer)
+    {
+        if (!Turns.Holds(0, () => AnswerFiles(answer))) tepui_winui_answer_files(JsonSerializer.Serialize(answer));
+    }
 
     /// <summary>
     /// The app's accent (its AccentColor color set) as #AARRGGBB for the light and dark themes,
@@ -389,6 +422,7 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     {
         if (_disposed) return;
         VerifyThread();
+        if (Turns.Holds(_sessionId, () => Drain(what, batch))) return;
         var started = TimingTrace.Begin(what);
         var json = ConsumeOwnedUtf8(batch(_sessionId));
         var drained = TimingTrace.Start();
@@ -433,6 +467,7 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     /// <param name="textScale">How large the person wants text, 1 for the usual size.</param>
     public static void SetAccessibility(TepAccessibilitySettings settings, double textScale)
     {
+        if (Turns.Holds(0, () => SetAccessibility(settings, textScale))) return;
         try
         {
             var percent = (int)Math.Round(textScale * 100);
@@ -444,6 +479,52 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
         }
     }
 
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate void PictureDrawerDelegate(ulong session, double width, double height, double scale);
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void tepui_winui_set_picture_drawer(PictureDrawerDelegate? drawer);
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void tepui_winui_answer_picture(byte[] rgba, int width, int height);
+
+    private static PictureDrawerDelegate? _pinnedPictureDrawer;
+
+    /// <summary>
+    /// Sets who draws pictures of views: of a session that is in no window, at the size offered in points (null for its
+    /// own) and with that many pixels per point. It answers with red, green, blue and alpha (not premultiplied), or null, and may let
+    /// the UI thread go on meanwhile. What other windows tell the app then waits, and <paramref name="later"/> runs it soon after.
+    /// </summary>
+    public static void SetPictureDrawer(Func<ulong, double?, double?, double, (byte[] Rgba, int Width, int Height)?> draw, Action<Action> later)
+    {
+        PictureDrawerDelegate drawer = (session, width, height, scale) =>
+        {
+            try
+            {
+                Turns.Draw(session, () =>
+                {
+                    if (draw(session, width < 0 ? null : width, height < 0 ? null : height, scale) is { } picture)
+                        tepui_winui_answer_picture(picture.Rgba, picture.Width, picture.Height);
+                });
+            }
+            catch (Exception error)
+            {
+                // Nothing may be thrown into Swift, which goes on without the picture.
+                Console.Error.WriteLine($"[TepWinUI] A view could not be drawn: {error.Message}");
+            }
+            if (Turns.HasHeld) later(Turns.Release);
+        };
+        try
+        {
+            tepui_winui_set_picture_drawer(drawer);
+            _pinnedPictureDrawer = drawer;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            // An older app library has no pictures.
+        }
+    }
+
     /// <summary>
     /// Syncs the host system/window theme into Swift's `@Environment(\.colorScheme)`
     /// and applies any resulting widget mutations to the WinUI store.
@@ -452,6 +533,7 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     {
         if (_disposed) return;
         VerifyThread();
+        if (Turns.Holds(_sessionId, () => SetColorScheme(isDark))) return;
         var diffJson = ConsumeOwnedUtf8(tepui_winui_set_color_scheme(_sessionId, isDark ? 1 : 0));
         if (diffJson is not null)
         {
@@ -468,6 +550,7 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     {
         if (_disposed || double.IsNaN(width) || double.IsNaN(height) || width <= 0 || height <= 0) return;
         VerifyThread();
+        if (Turns.Holds(_sessionId, () => SetViewportSize(width, height))) return;
         try
         {
             var diffJson = ConsumeOwnedUtf8(tepui_winui_set_viewport_size(_sessionId, width, height));
@@ -491,6 +574,7 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     {
         if (_disposed) return;
         VerifyThread();
+        if (Turns.Holds(_sessionId, () => SetScenePhase(phase))) return;
         if (ConsumeOwnedUtf8(tepui_winui_set_scene_phase(_sessionId, (int)phase)) is { } diffJson) _store.ApplyMutationBatchJson(diffJson);
         DrainHostCommands();
     }
@@ -500,6 +584,7 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     {
         if (_disposed) return;
         VerifyThread();
+        if (Turns.Holds(_sessionId, () => SetWindowActive(isActive))) return;
         if (ConsumeOwnedUtf8(tepui_winui_set_window_active(_sessionId, isActive ? 1 : 0)) is { } diffJson) _store.ApplyMutationBatchJson(diffJson);
         DrainHostCommands();
     }
@@ -536,6 +621,7 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     {
         if (_disposed) return;
         VerifyThread();
+        if (Turns.Holds(_sessionId, DrainHostCommands)) return;
         SyncFramesWanted();
         if (HostCommandReceived is null) return;
         try
@@ -655,9 +741,9 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     public void SendScrollWheel(ulong handle, double deltaX, double deltaY, double x, double y) =>
         Dispatch(new { type = "scrollWheel", handle, deltaX, deltaY, x, y });
 
-    /// <summary>Pinch/scale magnification gesture update/end fired on a MagnificationGesture host.</summary>
-    public void SendMagnification(ulong handle, string phase, double scale) =>
-        Dispatch(new { type = "magnification", handle, textValue = phase, scale });
+    /// <summary>Two fingers pinch or turn on the host of such a gesture. The rotation is in degrees, clockwise.</summary>
+    public void SendMagnification(ulong handle, string phase, double startX, double startY, double scale, double rotation) =>
+        Dispatch(new { type = "magnification", handle, textValue = phase, startX, startY, scale, rotation });
 
     /// <summary>A .onGeometryChange host was laid out at a new size.</summary>
     public void SendSizeChanged(ulong handle, double width, double height) =>
@@ -671,25 +757,33 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
         Dispatch(new { type = "rowsNeeded", handle, intValue = first, endValue = end });
 
     /// <summary>
-    /// The sizes and places one layout pass settled on, as one event array: the app applies them all
+    /// The sizes and places one layout pass settled on, and the sizes that layouts asked about, as one event array: the app applies them all
     /// and renders once, rather than once (and at an intermediate size) per view.
     /// </summary>
-    public void SendLayoutChanged(IReadOnlyList<(ulong Handle, double Width, double Height)> sizes, IReadOnlyList<(ulong Handle, double X, double Y)> positions)
+    public void SendLayoutChanged(
+        IReadOnlyList<(ulong Handle, double Width, double Height)> sizes, IReadOnlyList<(ulong Handle, double X, double Y)> positions,
+        IReadOnlyList<TepSizeAnswer> answers)
     {
-        if (sizes.Count + positions.Count == 0) return;
-        if (sizes.Count == 1 && positions.Count == 0)
+        if (sizes.Count + positions.Count + answers.Count == 0) return;
+        if (sizes.Count == 1 && positions.Count + answers.Count == 0)
         {
             SendSizeChanged(sizes[0].Handle, sizes[0].Width, sizes[0].Height);
             return;
         }
         Dispatch(sizes.Select(s => (object)new { type = "sizeChanged", handle = s.Handle, doubleValue = s.Width, heightValue = s.Height })
-            .Concat(positions.Select(p => new { type = "positionChanged", handle = p.Handle, x = p.X, y = p.Y })).ToArray());
+            .Concat(positions.Select(p => new { type = "positionChanged", handle = p.Handle, x = p.X, y = p.Y }))
+            .Concat(answers.Select(a => new
+            {
+                type = "sizeAnswered", handle = a.Handle, x = double.IsInfinity(a.AskedWidth) ? (double?)null : a.AskedWidth, y = a.AskedHeight,
+                doubleValue = a.Width, heightValue = a.Height,
+            })).ToArray());
     }
 
     private void Dispatch(object payload)
     {
         if (_disposed) return;
         VerifyThread();
+        if (Turns.Holds(_sessionId, () => Dispatch(payload))) return;
         var eventJson = JsonSerializer.Serialize(payload);
         var started = TimingTrace.Begin(eventJson);
         var diffJson = ConsumeOwnedUtf8(tepui_winui_dispatch_event(_sessionId, eventJson));
@@ -731,6 +825,7 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     {
         if (_disposed) return;
         VerifyThread();
+        if (Turns.Holds(_sessionId, Dispose)) return;
         _disposed = true;
         if (_wakeup is not null)
         {

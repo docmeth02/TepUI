@@ -17,6 +17,39 @@ public final class TepWinUISessionRegistry {
         public let reconciler: Reconciler
         var fileDialogs: WinUIFileDialogs?
         let hostWindow: TepHostWindow
+        /// Where the window's `@SceneStorage` is kept, if the window has one of its own.
+        let store: (any PreferencesStore)?
+    }
+
+    /// A window's place on the desktop, in pixels as displays are placed, and its size with its frame, in points.
+    public struct WindowFrame: Equatable, Sendable {
+        public var x, y, width, height: Double
+        public var isMaximized: Bool
+
+        public init(x: Double, y: Double, width: Double, height: Double, isMaximized: Bool) {
+            (self.x, self.y, self.width, self.height, self.isMaximized) = (x, y, width, height, isMaximized)
+        }
+
+        init?(_ text: String) {
+            let parts = text.split(separator: " ").compactMap { Double($0) }
+            guard parts.count == 5, parts.allSatisfy({ $0.isFinite && abs($0) < 1_000_000 }), parts[2] > 0, parts[3] > 0 else { return nil }
+            self.init(x: parts[0], y: parts[1], width: parts[2], height: parts[3], isMaximized: parts[4] == 1)
+        }
+
+        var text: String { "\(x) \(y) \(width) \(height) \(isMaximized ? 1 : 0)" }
+    }
+
+    private static let frameKey = "tepui.window.frame"
+
+    /// How the person left this window, in this launch of the app or an earlier one.
+    public func keptFrame(sessionID: UInt64) -> WindowFrame? {
+        guard let session = sessions[sessionID], session.hostWindow.keepsFrame else { return nil }
+        return session.store?.string(forKey: Self.frameKey).flatMap { WindowFrame($0) }
+    }
+
+    public func keep(_ frame: WindowFrame, sessionID: UInt64) {
+        guard let session = sessions[sessionID], session.hostWindow.keepsFrame else { return }
+        session.store?.set(frame.text, forKey: Self.frameKey)
     }
 
     public struct AuxiliaryWindowCommand: Encodable, Sendable {
@@ -31,6 +64,8 @@ public final class TepWinUISessionRegistry {
         public let clipboardText: String?
         /// Whether the text stays on this PC and out of the clipboard's history.
         public let clipboardIsLocal: Bool?
+        /// The contents of an image file that is copied, with or without a text.
+        public let clipboardImage: Data?
         /// What a screen reader says.
         public let announcement: String?
         public let files: WireWindowsFileRequest?
@@ -56,6 +91,7 @@ public final class TepWinUISessionRegistry {
             url: String? = nil,
             clipboardText: String? = nil,
             clipboardIsLocal: Bool? = nil,
+            clipboardImage: Data? = nil,
             announcement: String? = nil,
             files: WireWindowsFileRequest? = nil,
             window: WireWindowState? = nil,
@@ -75,6 +111,7 @@ public final class TepWinUISessionRegistry {
             self.url = url
             self.clipboardText = clipboardText
             self.clipboardIsLocal = clipboardIsLocal
+            self.clipboardImage = clipboardImage
             self.announcement = announcement
             self.files = files
             self.window = window
@@ -118,6 +155,15 @@ public final class TepWinUISessionRegistry {
         func getString() -> String? {
             registry.map(\.clipboardText) ?? InMemoryClipboard.shared.getString()
         }
+
+        func setImage(_ data: Data, text: String?) {
+            InMemoryClipboard.shared.setImage(data, text: text)
+            registry?.enqueueClipboardCopy(image: data, text: text)
+        }
+
+        func getImage() -> Data? {
+            registry.map(\.clipboardImage) ?? InMemoryClipboard.shared.getImage()
+        }
     }
 
     private var nextID: UInt64 = 1
@@ -128,6 +174,30 @@ public final class TepWinUISessionRegistry {
         WindowsClipboard.text()
         #else
         InMemoryClipboard.shared.getString()
+        #endif
+    }
+    /// Where a window keeps its `@SceneStorage` between launches.
+    var sceneStorage: @MainActor (_ window: String) -> any PreferencesStore = { window in
+        #if os(Windows)
+        FilePreferencesStore(fileURL: TepWinUISessionRegistry.sceneStorageFile(window: window))
+        #else
+        InMemoryPreferencesStore()
+        #endif
+    }
+    /// Whether the app is shown in a language that is written from right to left.
+    var isRightToLeft: @MainActor () -> Bool = { EnvironmentValues().layoutDirection == .rightToLeft }
+    var systemClipboardImage: @MainActor () -> Data? = {
+        #if os(Windows)
+        WindowsClipboard.image()
+        #else
+        InMemoryClipboard.shared.getImage()
+        #endif
+    }
+    var systemClipboardHasImage: @MainActor () -> Bool = {
+        #if os(Windows)
+        WindowsClipboard.hasImage
+        #else
+        InMemoryClipboard.shared.getImage() != nil
         #endif
     }
     private var isApplication = false
@@ -156,6 +226,33 @@ public final class TepWinUISessionRegistry {
             }
         }
     }
+    fileprivate var pictureAnswer: _ViewPicture?
+    /// The host works on while it draws a picture, but the app is in the middle of something then.
+    private var picturesInWork = 0
+
+    /// `drawer` draws a session off screen, and answers with `tepui_winui_answer_picture` before it returns.
+    func setPictureDrawer(_ drawer: (@convention(c) (UInt64, Double, Double, Double) -> Void)?) {
+        _ViewPictures.draw = drawer.map { drawer in
+            { [unowned self] view, size, scale in
+                let id = createSession { view }
+                previews.insert(id)
+                picturesInWork += 1
+                pictureAnswer = nil
+                defer {
+                    pictureAnswer = nil
+                    picturesInWork -= 1
+                    if previews.contains(id) { destroySession(id: id) }
+                }
+                drawer(id, Double(size.width ?? -1), Double(size.height ?? -1), scale)
+                return pictureAnswer
+            }
+        }
+    }
+
+    private func runTasks() {
+        if picturesInWork == 0 { TepUIThread.drainMainQueue() }
+    }
+
     /// Whether the app has been told that it quits.
     private var isTerminating = false
     private var pendingWindowCommands: [AuxiliaryWindowCommand] = []
@@ -193,6 +290,12 @@ public final class TepWinUISessionRegistry {
         }
         UIPasteboard.general.onWriteLocalString = { [weak self] in self?.enqueueClipboardCopy($0, isLocal: true) }
         UIPasteboard.general.onReadString = { [weak self] in self?.clipboardText }
+        UIPasteboard.general.onWriteImage = { [weak self] in self?.enqueueClipboardCopy(image: $0, text: $1) }
+        UIPasteboard.general.onReadImage = { [weak self] in self?.clipboardImage }
+        UIPasteboard.general.onCheckImage = { [weak self] in
+            guard let self, hostCommandsEnabled else { return InMemoryClipboard.shared.getImage() != nil }
+            return pendingCopy.map { $0.clipboardImage != nil } ?? systemClipboardHasImage()
+        }
         UIAccessibility.onPost = { [weak self] notification, argument in
             if notification == .announcement, let text = argument as? String { self?.enqueueAnnouncement(text) }
         }
@@ -223,7 +326,10 @@ public final class TepWinUISessionRegistry {
                 ))
                 return true
             }
-            let sessionID = self.createSession {
+            var environment = EnvironmentValues()
+            // Documents have no window of their own that would be the same one next time.
+            if request.kind != TepWindowOpenRequest.documentKind { environment.sceneStorageStore = self.sceneStorage("window " + request.id) }
+            let sessionID = self.createSession(environment: environment) {
                 request.makeRootView()
             }
             self.auxiliarySessionByWindowID[request.id] = sessionID
@@ -259,6 +365,22 @@ public final class TepWinUISessionRegistry {
         }
     }
 
+    /// In a folder next to the file with the app's settings.
+    static func sceneStorageFile(
+        window: String,
+        application: String = ProcessInfo.processInfo.processName,
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> URL {
+        let data = environment["LOCALAPPDATA"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) } ?? FileManager.default.temporaryDirectory
+        var name = window.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "window"
+        // The name of a file is at most 255 characters long, and a window's may have a whole value in it.
+        if name.count > 200 {
+            let hash = window.utf8.reduce(0xcbf2_9ce4_8422_2325 as UInt64) { ($0 ^ UInt64($1)) &* 0x100_0000_01b3 }
+            name = String(name.prefix(180)) + "-" + String(hash, radix: 16)
+        }
+        return data.appendingPathComponent("\(application).scenes").appendingPathComponent("\(name).json")
+    }
+
     public func enqueueOpenURL(_ url: URL) {
         guard hostCommandsEnabled else { return }
         pendingWindowCommands.append(AuxiliaryWindowCommand(
@@ -282,16 +404,31 @@ public final class TepWinUISessionRegistry {
         wakeHosts() // Often outside of any event, such as from a task.
     }
 
+    public func enqueueClipboardCopy(image: Data, text: String?) {
+        guard hostCommandsEnabled else { return }
+        pendingWindowCommands.append(AuxiliaryWindowCommand(action: "copyClipboard", clipboardText: text, clipboardImage: image))
+    }
+
     public func enqueueAnnouncement(_ text: String) {
         guard hostCommandsEnabled, !text.isEmpty else { return }
         pendingWindowCommands.append(AuxiliaryWindowCommand(action: "announce", announcement: text))
         wakeHosts() // Often posted outside of any event, such as from a task.
     }
 
-    /// What pasting gives: a copy that the host hasn't made yet, or else what is on the system's clipboard.
+    /// A copy that the host hasn't made yet.
+    private var pendingCopy: AuxiliaryWindowCommand? { pendingWindowCommands.last { $0.action == "copyClipboard" } }
+
+    /// What pasting gives: a copy that is on its way, or else what is on the system's clipboard.
     private var clipboardText: String? {
         guard hostCommandsEnabled else { return InMemoryClipboard.shared.getString() }
-        return pendingWindowCommands.last { $0.action == "copyClipboard" }?.clipboardText ?? systemClipboardText()
+        if let pendingCopy { return pendingCopy.clipboardText }
+        return systemClipboardText()
+    }
+
+    private var clipboardImage: Data? {
+        guard hostCommandsEnabled else { return InMemoryClipboard.shared.getImage() }
+        if let pendingCopy { return pendingCopy.clipboardImage }
+        return systemClipboardImage()
     }
 
     public func popWindowCommandJSON() -> String? {
@@ -316,6 +453,8 @@ public final class TepWinUISessionRegistry {
         // `openURL` stays the default action, which gets to `enqueueOpenURL` too. One with a closure of its own never counts
         // as unchanged, so that every view below an `.environment()` would be evaluated for each size of the window.
         env.clipboard = WinUIBridgedClipboard(registry: self)
+        // WinUI goes from left to right unless it is told, whatever the app's language.
+        if isRightToLeft() { env.layoutDirection = .rightToLeft }
         // The first window's session comes before its host asks for commands.
         if env.fileDialogHandler == nil {
             fileDialogs = WinUIFileDialogs { [weak self] request in
@@ -355,7 +494,8 @@ public final class TepWinUISessionRegistry {
         reconciler.setAccessibility(accessibility)
         reconciler.setDynamicTypeSize(textSize)
         reconciler.mount(rootView())
-        sessions[id] = Session(id: id, backend: backend, reconciler: reconciler, fileDialogs: fileDialogs, hostWindow: hostWindow)
+        sessions[id] = Session(id: id, backend: backend, reconciler: reconciler, fileDialogs: fileDialogs, hostWindow: hostWindow,
+            store: environment.sceneStorageStore === InMemoryPreferencesStore.shared ? nil : environment.sceneStorageStore)
         return id
     }
 
@@ -364,6 +504,7 @@ public final class TepWinUISessionRegistry {
         private weak var registry: TepWinUISessionRegistry?
         private let sessionID: UInt64
         init(registry: TepWinUISessionRegistry, sessionID: UInt64) { (self.registry, self.sessionID) = (registry, sessionID) }
+        var takesFiles: Bool { true }
         func share(_ items: [String]) {
             guard let registry, registry.hostCommandsEnabled, !items.isEmpty else { return }
             registry.pendingWindowCommands.append(AuxiliaryWindowCommand(action: "share", sessionID: sessionID, shared: items))
@@ -419,7 +560,7 @@ public final class TepWinUISessionRegistry {
     /// The person starts or stops resizing the window.
     public func setResizing(sessionID: UInt64, _ isResizing: Bool) {
         guard let session = sessions[sessionID] else { return }
-        TepUIThread.drainMainQueue()
+        runTasks()
         session.hostWindow.isResizing(isResizing)
         wakeHosts()
     }
@@ -435,7 +576,7 @@ public final class TepWinUISessionRegistry {
     /// window, and a `close` command follows if they let it go, or a `hide` command comes in its place.
     public func canClose(sessionID: UInt64) -> Bool {
         guard let session = sessions[sessionID] else { return true }
-        TepUIThread.drainMainQueue()
+        runTasks()
         let canClose = mayClose(session) && !shut(sessionID)
         if !canClose { wakeHosts() } // to show the question, or to hide the window
         return canClose
@@ -465,7 +606,7 @@ public final class TepWinUISessionRegistry {
         _ app: A = A(),
         environment: EnvironmentValues = EnvironmentValues()
     ) -> UInt64 {
-        createSession(environment: environment) {
+        createSession(environment: keepingSceneStorage(environment)) {
             AppSceneView(app)
         }
     }
@@ -475,9 +616,17 @@ public final class TepWinUISessionRegistry {
         environment: EnvironmentValues = EnvironmentValues()
     ) -> UInt64 {
         guard let factory = TepAppLauncher.registeredAppFactory else { return 0 }
-        return createSession(environment: environment) {
+        return createSession(environment: keepingSceneStorage(environment)) {
             factory()
         }
+    }
+
+    private func keepingSceneStorage(_ environment: EnvironmentValues) -> EnvironmentValues {
+        // Unless the caller gave it a store of its own.
+        guard environment.sceneStorageStore === InMemoryPreferencesStore.shared else { return environment }
+        var environment = environment
+        environment.sceneStorageStore = sceneStorage("main")
+        return environment
     }
 
     public func session(id: UInt64) -> Session? {
@@ -486,7 +635,7 @@ public final class TepWinUISessionRegistry {
 
     public func drainBatchJSON(sessionID: UInt64) -> String? {
         guard let session = sessions[sessionID] else { return nil }
-        TepUIThread.drainMainQueue()
+        runTasks()
         session.reconciler.flushIfNeeded()
         guard let data = try? session.backend.drainEncodedBatchJSON(),
               let json = String(data: data, encoding: .utf8) else {
@@ -511,7 +660,7 @@ public final class TepWinUISessionRegistry {
             return nil
         }
         do {
-            TepUIThread.drainMainQueue()
+            runTasks()
             // For a gesture that this event is for: it moves the window it is in.
             _WindowDragging.begin = hostCommandsEnabled ? { [weak self] in self?.enqueueWindowCommand("move", sessionID: sessionID) } : nil
             defer { _WindowDragging.begin = nil }
@@ -553,7 +702,7 @@ public final class TepWinUISessionRegistry {
 
     public func setColorSchemeJSON(sessionID: UInt64, isDark: Bool) -> String? {
         guard let session = sessions[sessionID] else { return nil }
-        TepUIThread.drainMainQueue()
+        runTasks()
         session.reconciler.setColorScheme(isDark ? .dark : .light)
         guard let data = try? session.backend.drainEncodedBatchJSON(),
               let json = String(data: data, encoding: .utf8) else {
@@ -564,7 +713,7 @@ public final class TepWinUISessionRegistry {
 
     public func setViewportSizeJSON(sessionID: UInt64, width: Double, height: Double) -> String? {
         guard let session = sessions[sessionID] else { return nil }
-        TepUIThread.drainMainQueue()
+        runTasks()
         session.reconciler.setViewportSize(CGSize(width: width, height: height))
         guard let data = try? session.backend.drainEncodedBatchJSON(),
               let json = String(data: data, encoding: .utf8) else {
@@ -583,9 +732,9 @@ public final class TepWinUISessionRegistry {
 
     private func update(_ sessionID: UInt64, _ change: (Reconciler) -> Void) -> String? {
         guard let session = sessions[sessionID] else { return nil }
-        TepUIThread.drainMainQueue()
+        runTasks()
         change(session.reconciler)
-        TepUIThread.drainMainQueue()
+        runTasks()
         session.reconciler.flushIfNeeded()
         guard let data = try? session.backend.drainEncodedBatchJSON() else { return nil }
         return String(data: data, encoding: .utf8)
@@ -720,6 +869,18 @@ public func tepui_winui_answer_text(_ layout: UnsafePointer<CChar>?) {
     guard let layout else { return }
     let answer = String(cString: layout)
     _ = TepUIThread.withUIThread { TepWinUISessionRegistry.shared.textAnswer = answer }
+}
+
+@_cdecl("tepui_winui_set_picture_drawer")
+public func tepui_winui_set_picture_drawer(_ drawer: (@convention(c) (UInt64, Double, Double, Double) -> Void)?) {
+    _ = TepUIThread.withUIThread { TepWinUISessionRegistry.shared.setPictureDrawer(drawer) }
+}
+
+@_cdecl("tepui_winui_answer_picture")
+public func tepui_winui_answer_picture(_ rgba: UnsafePointer<UInt8>?, _ width: Int32, _ height: Int32) {
+    guard let rgba, width > 0, height > 0 else { return }
+    let picture = _ViewPicture(rgba: Data(bytes: rgba, count: Int(width) * Int(height) * 4), width: Int(width), height: Int(height))
+    _ = TepUIThread.withUIThread { TepWinUISessionRegistry.shared.pictureAnswer = picture }
 }
 
 @_cdecl("tepui_winui_set_color_scheme")
@@ -874,6 +1035,22 @@ public func tepui_winui_place(
             values[index] = value.map { Double($0) } ?? .nan
         }
     }
+}
+
+/// Where the person left the window: x and y in pixels, width and height in points, and 1 if it was maximized. 0 if
+/// it was never moved or resized, or doesn't keep that.
+@_cdecl("tepui_winui_kept_frame")
+public func tepui_winui_kept_frame(_ sessionID: UInt64, _ values: UnsafeMutablePointer<Double>) -> Int32 {
+    let kept: TepWinUISessionRegistry.WindowFrame? = TepUIThread.withUIThread { TepWinUISessionRegistry.shared.keptFrame(sessionID: sessionID) } ?? nil
+    guard let frame = kept else { return 0 }
+    for (index, value) in [frame.x, frame.y, frame.width, frame.height, frame.isMaximized ? 1 : 0].enumerated() { values[index] = value }
+    return 1
+}
+
+@_cdecl("tepui_winui_keep_frame")
+public func tepui_winui_keep_frame(_ sessionID: UInt64, _ x: Double, _ y: Double, _ width: Double, _ height: Double, _ isMaximized: Int32) {
+    let frame = TepWinUISessionRegistry.WindowFrame(x: x, y: y, width: width, height: height, isMaximized: isMaximized != 0)
+    _ = TepUIThread.withUIThread { TepWinUISessionRegistry.shared.keep(frame, sessionID: sessionID) }
 }
 
 /// After a `dragBegan` event: the text to drag, or null not to.

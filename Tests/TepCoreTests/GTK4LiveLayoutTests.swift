@@ -49,8 +49,68 @@ private struct LayoutCases: View {
     }
 }
 
+/// The page `layoutheights` of the demo (`layout.heights`).
+private struct HeightCases: View {
+    var isLow: Bool
+
+    private func square(_ number: Int) -> some View {
+        SquareOverRow {
+            VStack(spacing: 0) {
+                Text(verbatim: "Name").accessibilityIdentifier("name\(number)")
+                Color.purple.aspectRatio(1, contentMode: .fit).named("square\(number)")
+            }
+            Text(verbatim: "Buttons").accessibilityIdentifier("buttons\(number)")
+        }
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            VStack(spacing: 0) {
+                Text(verbatim: "Above").accessibilityIdentifier("above")
+                FillOverRow { Color.orange.named("fill"); Text(verbatim: "Row").accessibilityIdentifier("row") }
+            }
+            .frame(width: 100, height: isLow ? 200 : 300)
+            ScrollView {
+                FillOverRow { Color.orange.named("scrolled"); Text(verbatim: "Row") }
+            }
+            .frame(width: 100, height: 200)
+            VStack(spacing: 0) {
+                Text(verbatim: "Over").accessibilityIdentifier("over")
+                AtMost(share: 0.75) {
+                    ScrollView { VStack(spacing: 0) { ForEach(0..<8, id: \.self) { Text(verbatim: "Line \($0)") } } }.named("lines")
+                }
+                Text(verbatim: "Under").accessibilityIdentifier("under")
+            }
+            .frame(width: 100, height: isLow ? 120 : 300, alignment: .top)
+            square(1).frame(width: 130, height: isLow ? 120 : 300)
+            VStack(spacing: 0) { Text(verbatim: "Title"); square(2) }.frame(width: 130, height: isLow ? 120 : 300)
+        }
+    }
+}
+
 private extension View {
     func named(_ name: String) -> some View { VStack(spacing: 0) { self }.accessibilityIdentifier(name) }
+}
+
+/// The page `fitsheight` of the demo (`layout.fits-height`), and a stack and a page that scrolls.
+private struct FitsCases: View {
+    var isLow: Bool
+
+    private func fits(_ name: String) -> some View {
+        ViewThatFits(in: .vertical) {
+            Text(verbatim: "\(name) tall").frame(width: 100, height: 300)
+            Text(verbatim: "\(name) low").frame(width: 100, height: 100).accessibilityIdentifier("\(name) low")
+        }
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Color.gray.frame(width: 120, height: isLow ? 200 : 400).overlay { fits("over") }
+            Color.gray.frame(width: 120, height: 60).overlay { fits("small") }.named("small box")
+            VStack(spacing: 0) { Text(verbatim: "row"); fits("stack") }.frame(width: 120, height: isLow ? 305 : 330)
+            ScrollView { fits("page") }.frame(width: 120, height: 150)
+        }
+    }
 }
 
 extension GTK4LiveBackendTests {
@@ -126,6 +186,76 @@ extension GTK4LiveBackendTests {
             #expect(colors("meter", (0.05, 0.2), (0.05, 0.3), (0.05, 0.7), (0.05, 0.8), (0.5, 0.5)) == "blue green green blue red")
             #expect(colors("larger", (0.1, 0.5), (0.25, 0.25), (0.75, 0.75), (0.9, 0.5)) == "blue green green blue")
             #expect(size("Several words here").width <= 80 && size("Several words here").height > 25)
+        }
+    }
+
+    @Test("A layout hears the height it is offered, and its views have the heights it gives them")
+    func layoutHeights() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(HeightCases(isLow: false))
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 640, height: 500) {
+            @MainActor func place(_ name: String) -> CGRect {
+                backend.liveWidgets.first { $0.value.properties.accessibilityIdentifier == name }.map { backend.livePlace(of: $0.key) } ?? .null
+            }
+            @MainActor func settle() async {
+                for _ in 0..<40 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+            }
+            for isLow in [false, true, false] {
+                reconciler.update(HeightCases(isLow: isLow))
+                await settle()
+                let (above, fill, row) = (place("above"), place("fill"), place("row"))
+                #expect(abs(row.maxY - above.minY - (isLow ? 200 : 300)) < 2, "\(isLow) \(above) \(fill) \(row)")
+                #expect(abs(fill.minY - above.maxY) < 2 && abs(fill.maxY - row.minY) < 2, "\(isLow) \(above) \(fill) \(row)")
+                #expect(abs(place("scrolled").height - 40) < 2, "\(place("scrolled"))")
+                let (over, lines, under) = (place("over"), place("lines"), place("under"))
+                let texts = over.height + under.height
+                let high = isLow ? (120 - texts) * 0.75 : min(8 * over.height, (300 - texts) * 0.75)
+                #expect(abs(lines.height - high) < 2 && abs(under.minY - lines.maxY) < 2, "\(isLow) \(high) \(over) \(lines) \(under)")
+                for number in [1, 2] {
+                    let (name, square, buttons) = (place("name\(number)"), place("square\(number)"), place("buttons\(number)"))
+                    let side = min(130, (isLow ? 120 : 300) - name.height - buttons.height - (number == 2 ? name.height : 0))
+                    #expect(abs(square.height - side) < 2.5 && abs(square.minY - name.maxY) < 2, "\(isLow) \(number) \(side) \(name) \(square) \(buttons)")
+                    #expect(abs(buttons.minY - square.maxY) < 2.5, "\(isLow) \(number) \(name) \(square) \(buttons)")
+                }
+            }
+            // Nothing goes on moving.
+            let evaluations = reconciler.evaluationCount
+            await settle()
+            #expect(reconciler.evaluationCount == evaluations)
+        }
+    }
+
+    @Test("ViewThatFits compares heights with the room it has")
+    func fitsHeight() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(FitsCases(isLow: false))
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 640, height: 700) {
+            for isLow in [false, true, false] {
+                reconciler.update(FitsCases(isLow: isLow))
+                for _ in 0..<30 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+                let shown = backend.liveWidgets.values.compactMap { $0.properties.text }.sorted()
+                #expect(shown == (isLow ? ["over low", "page tall", "row", "small low", "stack low"] : ["over tall", "page tall", "row", "small low", "stack tall"]))
+                @MainActor func place(_ name: String) -> CGRect {
+                    backend.liveWidgets.first { $0.value.properties.accessibilityIdentifier == name }.map { backend.livePlace(of: $0.key) } ?? .null
+                }
+                // One that fits nowhere reaches past its box evenly.
+                let (box, view) = (place("small box"), place("small low"))
+                #expect(abs(view.height - 100) < 1 && abs(view.midY - box.midY) < 1, "\(box) \(view)")
+            }
         }
     }
 
@@ -909,6 +1039,231 @@ extension GTK4LiveBackendTests {
             #expect(clipboard.getImage() == png)
             #expect(clipboard.getString() == text)
         }
+    }
+
+    // Measured in SwiftUI on macOS 27.
+    @Test("A control in a larger frame keeps its size and its look, and the frame's color is around it")
+    func liveControlsInLargeFrames() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        struct Page: View {
+            @State var number = 1
+            var body: some View {
+                HStack(spacing: 0) {
+                    ForEach([false, true], id: \.self) { isFramed in
+                        VStack(spacing: 0) {
+                            if isFramed {
+                                Group { controls }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.red)
+                            } else {
+                                controls
+                            }
+                        }
+                    }
+                }
+            }
+            @ViewBuilder var controls: some View {
+                Button("Press") {}
+                Menu("Menu") { Button("One") {} }
+                Picker("Number", selection: $number) { Text("1").tag(1); Text("2").tag(2) }.labelsHidden().pickerStyle(.segmented)
+                Stepper("Step", value: $number).labelsHidden()
+                ProgressView()
+            }
+        }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Page())
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 600, height: 500) {
+            for _ in 0..<20 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+            for kind in [WidgetKind.button, .menu, .picker, .stepper, .progress] {
+                let two = backend.liveWidgets.filter { $0.value.kind == kind && $0.value.properties.title != "One" }.keys.sorted { $0.rawValue < $1.rawValue }
+                guard two.count == 2 else { Issue.record("\(kind): \(two.count)"); continue }
+                let (own, framed) = (backend.livePlace(of: two[0]), backend.livePlace(of: two[1]))
+                #expect(abs(own.height - framed.height) <= 1, "\(kind): \(own) \(framed)")
+                #expect(abs(framed.midX - 450) < 80, "\(kind): \(framed)")
+            }
+        }
+    }
+
+    @Test("A gauge is as wide as the room it has, also below its label")
+    @MainActor
+    func liveGaugeWidth() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        struct Page: View {
+            var body: some View {
+                VStack(spacing: 0) {
+                    Gauge(value: 0.4) { Text("Fuel") }
+                    Gauge(value: 0.4) { Text("In a large frame") }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    HStack { Text("Beside"); Gauge(value: 0.4) { EmptyView() } }
+                    Gauge(value: 0.4) { Text("Narrow") }.frame(width: 200)
+                }
+            }
+        }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Page())
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 600, height: 400) {
+            for _ in 0..<20 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+            let widths = backend.liveWidgets.filter { $0.value.kind == .gauge }.keys.sorted { $0.rawValue < $1.rawValue }
+                .map { backend.livePlace(of: $0).width }
+            guard widths.count == 4 else { Issue.record("\(widths)"); return }
+            #expect(widths[0] == 600 && widths[1] == 600 && widths[3] == 200, "\(widths)")
+            #expect(widths[2] > 500 && widths[2] < 600, "\(widths)")
+            let cut = backend.liveWidgets.filter { $0.value.kind == .text }.keys.filter { backend.livePlace(of: $0).width < 20 }
+            #expect(cut.isEmpty)
+        }
+    }
+
+    @Test("A text has room for its smallest number of lines, in its own font, and stands at the top of it")
+    @MainActor
+    func reservedLines() throws {
+        let session = GTK4HarnessSession(title: "LinesProbe", width: 400, height: 500)
+        defer { session.close() }
+        guard session.backend.isLiveDisplayActive else { return }
+        session.mountAndPresent(VStack {
+            Text(verbatim: "one").font(.title).lineLimit(1)
+            Text(verbatim: "three").font(.title).lineLimit(3, reservesSpace: true)
+            Text(verbatim: "two").font(.title).lineLimit(2...)
+            VStack { Text(verbatim: "in") }.font(.title).lineLimit(2...4)
+        })
+        session.pump(ticks: 10)
+        func height(_ text: String) throws -> Double {
+            let handle = try #require(session.backend.liveWidgets.first { $0.value.properties.text == text }?.key)
+            return try #require(session.backend.liveSize(of: handle)).height
+        }
+        let line = try height("one")
+        #expect(try abs(height("three") - 3 * line) <= 2 && abs(height("two") - 2 * line) <= 2 && abs(height("in") - 2 * line) <= 2, "\(line)")
+    }
+
+    @Test("A field with several lines grows with its text between its limits, and wraps")
+    @MainActor
+    func growingField() throws {
+        let session = GTK4HarnessSession(title: "GrowProbe", width: 300, height: 700)
+        defer { session.close() }
+        guard session.backend.isLiveDisplayActive else { return }
+        let long = String(repeating: "many words ", count: 12)
+        session.mountAndPresent(VStack {
+            TextField("0", text: .constant("one"))
+            TextField("1", text: .constant(""), axis: .vertical)
+            TextField("2", text: .constant("a\nb\nc"), axis: .vertical)
+            TextField("3", text: .constant("a\nb\nc\nd\ne"), axis: .vertical).lineLimit(2...4)
+            TextField("4", text: .constant("a"), axis: .vertical).lineLimit(2...4)
+            TextField("5", text: .constant(long), axis: .vertical)
+            TextField("6", text: .constant("a\nb"), axis: .vertical).font(.largeTitle)
+            ScrollView { TextField("7", text: .constant("a\nb\nc"), axis: .vertical).frame(maxWidth: 200) }
+        })
+        session.pump(ticks: 20)
+        let heights = try (0...7).map { index in
+            let handle = try #require(session.backend.liveWidgets.first { $0.value.properties.placeholder == "\(index)" }?.key)
+            return try #require(session.backend.liveSize(of: handle)).height
+        }
+        let one = heights[1], line = (heights[2] - one) / 2
+        #expect(abs(heights[0] - one) <= 3 && line > 12 && line < 30, "\(heights)")
+        #expect(abs(heights[3] - one - 3 * line) <= 2 && abs(heights[4] - one - line) <= 2, "\(heights)")
+        #expect(heights[5] > one + 2 * line && heights[6] > one + 2 * line && heights[7] == heights[2], "\(heights)")
+    }
+
+    @Test("What reaches beyond a scroll view shows with .scrollClipDisabled(), and only then")
+    @MainActor
+    func scrollClip() throws {
+        for shows in [false, true] {
+            let session = GTK4HarnessSession(title: "ClipProbe", width: 300, height: 200)
+            defer { session.close() }
+            guard session.backend.isLiveDisplayActive else { return }
+            session.mountAndPresent(ZStack {
+                Color.white
+                ScrollView(.horizontal) { Color.red.frame(width: 60, height: 40).offset(y: 40) }
+                    .scrollClipDisabled(shows)
+                    .frame(width: 60, height: 40)
+            }.accessibilityIdentifier("page"))
+            session.pump(ticks: 10)
+            let page = try #require(session.backend.currentRoot)
+            let color = try #require(session.backend.liveColor(of: page, x: 0.5, y: 0.7))
+            #expect((color & 0xFF00 < 0x8000) == shows, "\(shows): \(String(color, radix: 16))")
+        }
+    }
+
+    @Test("A stepper shows views as its label, until it is hidden")
+    @MainActor
+    func stepperLabels() throws {
+        struct Steppers: View {
+            var hides = false
+            var body: some View {
+                VStack(alignment: .leading) {
+                    Stepper(value: .constant(2), in: 1...9) { Label("Copies", systemImage: "star").accessibilityIdentifier("one") }
+                        .labelsVisibility(hides ? .hidden : .automatic)
+                    Stepper(value: .constant(2), in: 1...8) {
+                        Text("Pages")
+                        Text("On both sides")
+                    }
+                    Stepper(value: .constant(2), in: 1...7) { EmptyView() }
+                }
+            }
+        }
+        let session = GTK4HarnessSession(title: "StepperProbe", width: 400, height: 300)
+        defer { session.close() }
+        let backend = session.backend
+        guard backend.isLiveDisplayActive else { return }
+        session.mountAndPresent(Steppers())
+        session.pump(ticks: 10)
+        func handle(_ matches: (WidgetDescriptor) -> Bool) throws -> WidgetHandle { try #require(backend.liveWidgets.first { matches($0.value) }?.key) }
+        func width(_ upper: Double) throws -> Double {
+            try backend.liveSize(of: handle { $0.kind == .stepper && $0.properties.rangeUpper == upper }).width
+        }
+        for text in ["Copies", "Pages", "On both sides"] {
+            let size = try (backend.liveSize(of: handle { $0.properties.text == text }))
+            #expect(size.width > 20 && size.height > 8, "\(text): \(size)")
+        }
+        let first = try (backend.livePlace(of: handle { $0.properties.text == "Pages" }))
+        let second = try (backend.livePlace(of: handle { $0.properties.text == "On both sides" }))
+        #expect(second.minY > first.minY && second.minX == first.minX, "more texts say more about the first, below it")
+        let bare = try width(7)
+        #expect(try width(9) > bare + 30)
+
+        session.reconciler.update(Steppers(hides: true))
+        session.pump(ticks: 10)
+        #expect(try width(9) == bare, "a hidden label leaves no gap")
+    }
+
+    @Test("The app's own font is used by its name")
+    @MainActor
+    func ownFont() throws {
+        let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("AndroidDevice/TepBlocks.ttf").path
+        let bytes = try #require(FileManager.default.contents(atPath: path))
+        AppFonts.files.append(try #require(AppFonts.read([UInt8](bytes), path: path)))
+        let session = GTK4HarnessSession(title: "FontProbe", width: 500, height: 400)
+        defer { session.close() }
+        let backend = session.backend
+        guard backend.isLiveDisplayActive else { return }
+        // Each letter is a block as wide as it is high.
+        let font = Font.custom("Tep Blocks", fixedSize: 30)
+        session.mountAndPresent(VStack(alignment: .leading) {
+            Text("text").font(font)
+            Text("\(Text("part").font(font))")
+            Button("abcd") {}.font(.custom("TepBlocks-Regular", fixedSize: 30)).buttonStyle(.plain)
+            Text("iiii").font(.custom("No Such Font", fixedSize: 30))
+            Canvas { context, _ in context.draw(Text("ab").font(font), at: .zero, anchor: .topLeading) }
+                .frame(width: 100, height: 30).accessibilityIdentifier("canvas")
+        })
+        session.pump(ticks: 20)
+        func handle(_ matches: (WidgetProperties) -> Bool) throws -> WidgetHandle { try #require(backend.liveWidgets.first { matches($0.value.properties) }?.key) }
+        for text in ["text", "part"] {
+            let size = try backend.liveSize(of: handle { $0.text == text })
+            #expect(abs(size.width - 120) <= 1 && abs(size.height - 30) <= 1, "\(text): \(size)")
+        }
+        #expect(try abs(backend.liveSize(of: handle { $0.title == "abcd" }).width - 120) <= 2)
+        #expect(try backend.liveSize(of: handle { $0.text == "iiii" }).width < 60)
+        let canvas = try handle { $0.accessibilityIdentifier == "canvas" }
+        let drawn = try #require(backend.liveColor(of: canvas, x: 0.55, y: 0.5)), empty = try #require(backend.liveColor(of: canvas, x: 0.65, y: 0.5))
+        #expect(drawn & 0xFF < 0x60 && empty & 0xFF > 0xC0, "\(String(drawn, radix: 16)) \(String(empty, radix: 16))")
     }
 }
 #endif

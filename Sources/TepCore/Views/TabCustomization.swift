@@ -212,7 +212,7 @@ extension EnvironmentValues {
 
 public extension View {
     /// Shows and hides the sidebar's tabs as the customization says.
-    func tabViewCustomization(_ customization: Binding<TabViewCustomization>?) -> some View {
+    nonisolated func tabViewCustomization(_ customization: Binding<TabViewCustomization>?) -> some View {
         environment(\.tabViewCustomization, customization)
     }
 }

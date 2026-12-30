@@ -12,6 +12,21 @@ public protocol TepGTKWidget: AnyObject {
     var gtkWidget: UnsafeMutableRawPointer { get }
 }
 
+/// What the app does with the widgets of views with `.nativeControl("name")`.
+///
+///     TepGTKNativeControls.register("hinted") { widget in
+///         gtk_widget_set_tooltip_text(widget.assumingMemoryBound(to: GtkWidget.self), "…")
+///     }
+@MainActor
+public enum TepGTKNativeControls {
+    static var adjusters: [String: @MainActor (UnsafeMutableRawPointer) -> Void] = [:]
+
+    /// `adjust` gets a `GtkWidget *`, each time that TepUI has set it up. Don't keep it: it goes with its view.
+    public static func register(_ name: String, adjust: @escaping @MainActor (UnsafeMutableRawPointer) -> Void) {
+        adjusters[name] = adjust
+    }
+}
+
 /// Builds scoped GTK4 CSS rules for a widget from its `WidgetProperties`.
 /// Exposed publicly so styling output can be unit-tested on macOS, Linux, and Windows.
 public enum GTK4StyleRenderer {
@@ -151,8 +166,10 @@ public enum GTK4StyleRenderer {
                 declarations.append("font-weight: \(cssFontWeight(font.fontWeight));")
             }
             if let width = font.fontWidth { declarations.append("font-stretch: \(stretch(width));") }
-            if let family = GTK4Fonts.installed(font.family) {
-                declarations.append("font-family: \"\(family.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\""))\";")
+            if let face = font.face {
+                declarations.append("font-family: \"\(GTK4Fonts.family(of: face).filter { !"\"\\\n;{}".contains($0) })\";")
+                if font.fontWeight == .regular, let weight = face.weight { declarations.append("font-weight: \(weight);") }
+                if face.isItalic == true { declarations.append("font-style: italic;") }
             } else if font.design == .serif {
                 declarations.append("font-family: serif;")
             } else if font.design == .monospaced && font.style == nil {
@@ -183,6 +200,9 @@ public enum GTK4StyleRenderer {
 
         if let bg = properties.backgroundColor ?? (kind == .colorPicker ? nil : properties.color) {
             declarations.append("background-color: \(cssColor(bg, role: .background));")
+            if kind == .color || kind == .shape, properties.backgroundColor != nil, let color = properties.color.map({ cssColor($0, role: .background) }) {
+                declarations.append("background-image: linear-gradient(\(color), \(color));") // in front of its background
+            }
         }
 
         if (properties.paddingInsideBackground == true || properties.paddingInsideFrame == true),
@@ -195,11 +215,14 @@ public enum GTK4StyleRenderer {
         }
 
         if let stops = properties.gradientStops, stops.count >= 2 {
-            let stopCSS = stops.map { "\(cssColor($0.color)) \(Int(($0.location * 100).rounded()))%" }.joined(separator: ", ")
+            // CSS measures a radius from the center.
+            let radius = kind == .radialGradient ? max(properties.rangeUpper ?? 0, 0) : 0
+            let start = radius > 0 ? min(max((properties.rangeLower ?? 0) / radius, 0), 1) : 0
+            let stopCSS = stops.map { "\(cssColor($0.color)) \(Int(((start + $0.location * (1 - start)) * 100).rounded()))%" }.joined(separator: ", ")
             if kind == .radialGradient {
                 let cx = Int(((properties.gradientStart?.x ?? 0.5) * 100).rounded())
                 let cy = Int(((properties.gradientStart?.y ?? 0.5) * 100).rounded())
-                declarations.append("background-image: radial-gradient(circle at \(cx)% \(cy)%, \(stopCSS));")
+                declarations.append("background-image: radial-gradient(circle\(radius > 0 ? " \(Int(radius.rounded(.up)))px" : "") at \(cx)% \(cy)%, \(stopCSS));")
             } else {
                 let direction = cssGradientDirection(
                     start: properties.gradientStart,
@@ -297,12 +320,9 @@ public enum GTK4StyleRenderer {
                 declarations.append("border-radius: 12px;")
             }
         }
-        if let matchedID = properties.matchedGeometryID, !matchedID.isEmpty {
-            declarations.append("transition: all 220ms ease;")
-        }
 
         let cls = cssClass(for: handle, inWindow: window)
-        if let tint = properties.tintColor {
+        if let tint = properties.tintColor, supportsVariables {
             let tintBg = cssColor(tint, role: .background)
             let tintFg = cssColor(tint, role: .foreground)
             declarations.append("--accent-bg-color: \(tintBg);")
@@ -314,7 +334,7 @@ public enum GTK4StyleRenderer {
         }
         if let tint = properties.tintColor {
             let tintCSS = cssColor(tint, role: .background)
-            blocks.append(".\(cls):checked, .\(cls) switch:checked, .\(cls) highlight, .\(cls) progress { background-color: \(tintCSS); }")
+            blocks.append(".\(cls):checked, .\(cls) switch:checked, .\(cls) highlight, .\(cls) progress, .\(cls).suggested-action { background-color: \(tintCSS); }")
         }
         // The bar above, the sheet around and the row of a view get a class of the view's own.
         if let color = properties.barBackground { blocks.append("headerbar.\(cls)-bar { background: \(cssColor(color, role: .background)); }") }
@@ -396,6 +416,15 @@ public enum GTK4StyleRenderer {
             self.fixedTrackSizes = fixedTrackSizes
             self.isHomogeneous = isHomogeneous
         }
+    }
+
+    /// Before 4.16, GTK reports each variable in CSS as an error.
+    private static var supportsVariables: Bool {
+        #if canImport(CGTK4Adwaita)
+        gtk_get_minor_version() >= 16
+        #else
+        true
+        #endif
     }
 
     /// Computes track count and fixed widths from `gridColumnSpecs` (`fixed:`, `flexible:`, `adaptive:`).
@@ -610,6 +639,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         #endif
     }
     public var boxesFramedStacks: Bool { true }
+    public var boxesFramedControls: Bool { true }
     public var boxesFixedRatios: Bool { true }
 
     /// Whether a live GTK4 display server is initialized and backing widget handles.
@@ -1033,11 +1063,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
     .tepui-bordered { border: 1px solid alpha(@window_fg_color, 0.15); border-radius: 6px; }
     .tepui-table-row.accent { background-color: alpha(@accent_bg_color, 0.14); }
     .tepui-text-editor { border-radius: 8px; }
-    .tepui-field-with-lines { border-radius: 9px; background-color: alpha(currentColor, 0.1); outline: 0 solid transparent; outline-offset: 2px; }
-    .tepui-field-with-lines:focus-within { outline: 2px solid alpha(@accent_color, 0.5); outline-offset: -2px; }
-    .tepui-field-with-lines.flat, .tepui-field-with-lines.flat:focus-within { background: none; outline-color: transparent; }
-    .tepui-field-with-lines > scrollbar.vertical > range > trough > slider { min-height: 10px; } /* or one line is higher than its text */
-    .tepui-field-with-lines textview, .tepui-field-with-lines textview > text { background: none; }
+    .tepui-growing-field { background-color: alpha(currentColor, 0.1); border-radius: 9px; }
+    .tepui-growing-field.flat { background: none; }
+    .tepui-growing-field.tepui-capsule-field { border-radius: 17px; }
+    .tepui-growing-field:focus-within { outline: 2px solid alpha(@accent_color, 0.5); outline-offset: -2px; }
+    .tepui-growing-field textview, .tepui-growing-field textview text { background: none; }
     button.tepui-size-mini { padding: 0 6px; min-height: 20px; font-size: 85%; }
     button.tepui-size-small { padding: 2px 8px; min-height: 22px; }
     button.tepui-size-large { padding: 8px 20px; min-height: 28px; }
@@ -1204,6 +1234,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var dropHandlers: [WidgetHandle: @MainActor ([String]) -> Bool] = [:]
     private var hoverHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
     private var geometryHandlers: [WidgetHandle: @MainActor (CGSize) -> Void] = [:]
+    private var answerHandlers: [WidgetHandle: @MainActor (AskedSize, CGSize) -> Void] = [:]
+    private var appliedQuestions: [WidgetHandle: [AskedSize]] = [:]
     private var positionHandlers: [WidgetHandle: @MainActor (CGPoint) -> Void] = [:]
     private var rowsNeededHandlers: [WidgetHandle: @MainActor (Range<Int>) -> Void] = [:]
 
@@ -1213,6 +1245,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var activeBatchAnimationName: String?
     /// Those with a direction of their own.
     private var directedWidgets: Set<WidgetHandle> = []
+    /// Of `.accessibilityElement(children: .combine)`, and whether what is inside is skipped, as they say it.
+    private var combining: [WidgetHandle: Bool] = [:]
+    private var combiningToSync: Set<WidgetHandle> = []
+    /// The controls with views as their label, whose words name them.
+    private var labelledByViews: Set<WidgetHandle> = []
     private var tableFocusedRow: [WidgetHandle: Int] = [:]
 
     #if os(Linux) && canImport(CGTK4Adwaita)
@@ -1306,8 +1343,6 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var crossings: [@MainActor (GTK4AdwaitaBackend) -> Void] = []
     /// Updates that wait until all views know about the focus or the pointer.
     private var heldFlushes: [@MainActor () -> Void]?
-    /// Alerts that are closed and may still tell which button was clicked.
-    private var closedAlerts: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var presentedAlertButtonMap: [WidgetHandle: [String: WidgetHandle]] = [:]
     private var presentedAlertOrderedLabels: [WidgetHandle: [(id: String, label: String)]] = [:]
     private var presentedPopovers: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
@@ -1391,7 +1426,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     #endif
 
     public func createWidget(_ descriptor: WidgetDescriptor) -> WidgetHandle {
-        let descriptor = descriptor.hidingLabel
+        let descriptor = descriptor.hidingLabel.asTextView
         let handle = WidgetHandle(rawValue: nextID)
         nextID += 1
         liveWidgets[handle] = descriptor
@@ -1409,7 +1444,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     public func updateWidget(_ handle: WidgetHandle, descriptor: WidgetDescriptor) {
-        let descriptor = descriptor.hidingLabel
+        let descriptor = descriptor.hidingLabel.asTextView
         let oldNavTitle = liveWidgets[handle]?.properties.navigationTitle
         let hidBackButton = liveWidgets[handle]?.properties.hidesBackButton
         let oldAlignment = liveWidgets[handle]?.properties.titleAlignment
@@ -1464,6 +1499,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
         #endif
         let destroyedDescriptor = liveWidgets.removeValue(forKey: handle)
         directedWidgets.remove(handle)
+        combining[handle] = nil
+        labelledByViews.remove(handle)
         let kind = destroyedDescriptor?.kind
         let hadNavigationTitle = !(destroyedDescriptor?.properties.navigationTitle?.isEmpty ?? true)
         let formerParent = parentMap[handle]
@@ -1492,6 +1529,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
         dropHandlers.removeValue(forKey: handle)
         hoverHandlers.removeValue(forKey: handle)
         geometryHandlers.removeValue(forKey: handle)
+        answerHandlers.removeValue(forKey: handle)
+        appliedQuestions.removeValue(forKey: handle)
         positionHandlers.removeValue(forKey: handle)
         rowsNeededHandlers.removeValue(forKey: handle)
         tableFocusedRow.removeValue(forKey: handle)
@@ -1776,6 +1815,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     tepui_widget_set_align(childPtr, 0, 0)
                 }
                 stackPlaces[childHandle] = (defaultH, defaultV)
+                if let childPtr = nativePointers[childHandle] { tepui_widget_set_centered(childPtr, zAlign == .center && !isCustomLayoutZStack ? 1 : 0) }
                 let isLine = !isCustomLayoutZStack && divider(in: childHandle) != nil
                 hCodes.append((childFrame?.maxWidth == .infinity || fillContainerH || childExpandsH || isLine) ? 0 : defaultH)
                 vCodes.append((childFrame?.maxHeight == .infinity || fillContainerV || childExpandsV || isLine) ? 0 : defaultV)
@@ -1932,6 +1972,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_widget_set_align(parentPtr, -1, 0)
             }
             tepui_stack_set_shares(parentPtr, children.contains { hasFixedRatio($0) } ? 1 : 0)
+            tepui_stack_set_priorities(parentPtr, children.contains { (liveWidgets[$0]?.properties.layoutPriority ?? 0) != 0 } ? 1 : 0)
             let ordered = descriptor.properties.sectionPart == .section ? partsOfSection(children, in: parentPtr) : childPtrs
             ordered.withUnsafeBufferPointer { buf in
                 tepui_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
@@ -1982,6 +2023,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
             }
             tepui_stack_set_shares(parentPtr, children.contains { hasFixedRatio($0) } ? 1 : 0)
+            tepui_stack_set_priorities(parentPtr, children.contains { (liveWidgets[$0]?.properties.layoutPriority ?? 0) != 0 } ? 1 : 0)
             let ordered = descriptor.properties.sectionPart == .section ? partsOfSection(children, in: parentPtr) : childPtrs
             ordered.withUnsafeBufferPointer { buf in
                 tepui_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
@@ -2258,9 +2300,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
             } else {
                 tepui_expander_set_child(parentPtr, childPtrs.first ?? nil)
             }
-        case .toggle:
+        case .toggle, .stepper:
             let isText = children.map { liveWidgets[$0]?.kind == .text }
             let inLines = children.count > 1 && liveWidgets[children[0]]?.kind != .image && !isText.dropFirst().contains(false)
+            if children.isEmpty { labelledByViews.remove(parent) } else { labelledByViews.insert(parent) }
             childPtrs.withUnsafeBufferPointer { buf in
                 tepui_control_set_label_views(parentPtr, buf.baseAddress, Int32(buf.count), inLines ? 1 : 0)
             }
@@ -2352,7 +2395,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
             refreshConstrainedTextFit(in: parent)
         }
         // Children arriving under a container marked accessibilityHidden(true) inherit hidden state.
-        if isAccessibilityHidden(parent) || descriptor.properties.readsOnlyItsLabel {
+        syncCombined(around: parent)
+        if isAccessibilityHidden(parent) || descriptor.properties.readsOnlyItsLabel || combining[parent] == true {
             for child in children {
                 applyAccessibilityHiddenRecursively(handle: child, hidden: true)
             }
@@ -2440,8 +2484,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             tepui_disconnect_handler(ptr, oldID)
         }
         // Return in a text field also presses the default button, without an action of its own.
-        let isField = kind == .textField || kind == .secureField || kind == .textEditor && liveWidgets[handle]?.properties.isMultiline == true
-        if action != nil || isField {
+        if action != nil || kind == .textField || kind == .secureField {
             let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()
             if kind == .button || kind == .navigationLink {
                 let signalID = tepui_connect_clicked(ptr, { raw in
@@ -2473,24 +2516,14 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     }
                 }, rawCtx)
                 clickSignalIDs[handle] = signalID
-            } else if kind == .textEditor, liveWidgets[handle]?.properties.isMultiline == true {
-                tepui_text_field_with_lines_on_submit(ptr, { raw in
+            } else if kind == .textEditor {
+                tepui_growing_field_set_submit(ptr, { raw in
                     guard let raw else { return }
                     let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
-                    MainActor.assumeIsolated { box.backend?.submitField(box.handle) }
+                    MainActor.assumeIsolated { box.backend?.handleNativeClick(box.handle) }
                 }, rawCtx)
             } else if kind == .group && liveWidgets[handle]?.properties.gestureKind == "refresh" {
-                tepui_attach_key_controller(ptr, { raw, keyval, state in
-                    guard let raw else { return 0 }
-                    let isF5 = keyval == 0xffc2
-                    let isCtrlR = (keyval == 0x0072 || keyval == 0x0052) && ((state & (1 << 2)) != 0)
-                    guard isF5 || isCtrlR else { return 0 }
-                    let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
-                    MainActor.assumeIsolated {
-                        box.backend?.handleNativeClick(box.handle)
-                    }
-                    return 1
-                }, rawCtx)
+                syncKeyboardShortcut(for: handle, ptr: ptr, shortcut: nil)
             } else if liveWidgets[handle]?.properties.windowTabs != nil {
                 // The button in the strip. What is below it isn't one.
             } else if kind == .group || kind == .tableRow || kind == .contextMenu {
@@ -2504,8 +2537,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     }
                 }, rawCtx)
             }
+        } else if kind == .textEditor {
+            tepui_growing_field_set_submit(ptr, nil, nil)
         } else if kind == .group && liveWidgets[handle]?.properties.gestureKind == "refresh" {
-            tepui_detach_key_controller(ptr)
+            tepui_detach_shortcut_controller(ptr)
         } else if kind == .group || kind == .tableRow || kind == .contextMenu {
             tepui_disconnect_tap_gesture(ptr)
         }
@@ -2702,6 +2737,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
                     MainActor.assumeIsolated {
                         box.backend?.handleNativeDoubleChange(box.handle, value: val)
+                        // The app may have kept its date, as one out of its range.
+                        Task { @MainActor [weak box] in
+                            guard let box, let backend = box.backend, let ptr = backend.nativePointers[box.handle],
+                                  let descriptor = backend.liveWidgets[box.handle], descriptor.properties.doubleValue != val else { return }
+                            backend.applyNativeProperties(descriptor, handle: box.handle, to: ptr)
+                        }
                     }
                 }, rawCtx)
             }
@@ -3160,6 +3201,18 @@ public final class GTK4AdwaitaBackend: TepBackend {
         return CGRect(x: x, y: y, width: width, height: height)
     }
 
+    public func place(of handle: WidgetHandle) -> CGRect? {
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        var x = 0.0, y = 0.0, width = 0.0, height = 0.0
+        guard let widget = nativePointers[handle], gtk_widget_get_mapped(widget) != 0, let root = gtk_widget_get_root(widget),
+              tepui_widget_compute_bounds_in(widget, UnsafeMutableRawPointer(root).assumingMemoryBound(to: GtkWidget.self), &x, &y, &width, &height) != 0,
+              width > 0, height > 0 else { return nil }
+        return CGRect(x: x, y: y, width: width, height: height)
+        #else
+        return nil
+        #endif
+    }
+
     public func scrollLive(_ handle: WidgetHandle, to offset: Double) {
         tepui_scrolled_window_set_offset(tableBodies[handle]?.scroller ?? nativePointers[handle], offset)
     }
@@ -3275,6 +3328,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var heightsOfGrowing: [WidgetHandle: Double] = [:]
 
     public var buildsRowsLazily: Bool { isLiveDisplayActive }
+    public var buildsColumnsLazily: Bool { isLiveDisplayActive }
     public var sectionRowsBuiltFirst: Int? { isLiveDisplayActive ? 40 : nil }
     public var showsProgressTitles: Bool { false }
     /// As between the parts of an AdwActionRow.
@@ -3359,7 +3413,27 @@ public final class GTK4AdwaitaBackend: TepBackend {
         return nil
     }
 
+    /// The `LazyHStack` that this placeholder is in.
+    private func lazyRow(of placeholder: WidgetHandle) -> WidgetHandle? {
+        parentMap[placeholder].flatMap { liveWidgets[$0]?.kind == .hStack ? $0 : nil }
+    }
+
+    /// After a layout: gives the views that aren't built the room that the others need, and asks for more near the end.
+    private func requestColumns(for placeholder: WidgetHandle, in row: WidgetHandle, _ span: LazyRowsSpan) {
+        var along = 0.0, ahead = 0.0, page = 0.0
+        guard tepui_columns_place(nativePointers[placeholder], nativePointers[row], &along, &ahead, &page) != 0 else { return }
+        let each = along / Double(span.builtCount)
+        guard each > 0 else { return }
+        // Not more than GTK can add up.
+        let width = min(each * Double(span.count) - Double(liveWidgets[row]?.properties.spacing ?? 0), 10_000_000)
+        gtk_widget_set_size_request(nativePointers[placeholder], gint(max(0, width)), -1)
+        let missing = page * 1.5 - ahead
+        guard missing > 0 else { return }
+        rowsNeededHandlers[placeholder]?(0..<min(span.total, span.first + max(20, Int((missing / each).rounded(.up)))))
+    }
+
     private func updatePlaceholderHeight(_ handle: WidgetHandle, _ span: LazyRowsSpan) {
+        guard lazyRow(of: handle) == nil else { return }
         let unmeasuredRowHeight = 44.0
         lazyGroups[span.group, default: LazyGroup()].placeholders.insert(handle)
         if lazyGroups[span.group]?.heights?.total != span.total { lazyGroups[span.group]?.heights?.total = span.total }
@@ -3372,6 +3446,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
     /// Before the next layout: sizes the placeholders so that the topmost row in view, if it is
     /// still there, stays where it is.
     private func settleLazyRows(around placeholder: WidgetHandle) {
+        if lazyRow(of: placeholder) != nil {
+            gtk_widget_set_size_request(nativePointers[placeholder], -1, -1)
+            tepui_lazy_queue(nativePointers[placeholder])
+            return
+        }
         guard let parts = lazyParts(around: placeholder) else { return }
         let group = parts.span.group
         updatePlaceholderHeight(placeholder, parts.span)
@@ -3392,6 +3471,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     /// After a layout: remembers the rows' heights, and asks for others if the viewport needs them.
     private func requestRows(for placeholder: WidgetHandle) {
+        if let row = lazyRow(of: placeholder), let span = liveWidgets[placeholder]?.properties.lazyRows {
+            requestColumns(for: placeholder, in: row, span)
+            return
+        }
         if let span = liveWidgets[placeholder]?.properties.lazyRows, span.isOfShortSection {
             if tepui_is_near_view(nativePointers[placeholder]) != 0 {
                 if let section = parentMap[placeholder], let panel = tepui_slot_get_panel(nativePointers[placeholder]),
@@ -3493,9 +3576,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     public func handleNativeGeometryChanged(_ handle: WidgetHandle, width: Double, height: Double) {
         guard width >= 0, height >= 0, (width > 0 || height > 0) else { return }
-        // The height here is the view's own, and `ViewThatFits` asks for what it is offered.
-        let isProposal = liveWidgets[handle]?.properties.gestureKind == "proposal"
-        geometryHandlers[handle]?(CGSize(width: width, height: isProposal ? 0 : height))
+        geometryHandlers[handle]?(CGSize(width: width, height: height))
     }
 
     @discardableResult
@@ -3507,10 +3588,29 @@ public final class GTK4AdwaitaBackend: TepBackend {
         hoverHandlers[handle]?(isHovering)
     }
 
-    /// Without a display, nothing is laid out.
-    /// A GtkEntry has only one line.
-    public var showsFieldsWithLinesAsEditors: Bool { true }
+    public func setSizeAnswered(_ handler: (@MainActor (AskedSize, CGSize) -> Void)?, for handle: WidgetHandle) {
+        answerHandlers[handle] = handler
+    }
 
+    #if os(Linux) && canImport(CGTK4Adwaita)
+    /// The slot of a view in a custom `Layout` has the height that the layout gave it, and answers its questions.
+    private func syncLayoutSlot(_ props: WidgetProperties, handle: WidgetHandle, ptr: UnsafeMutablePointer<GtkWidget>) {
+        tepui_widget_set_told_height(ptr, 1)
+        guard props.askedSizes != appliedQuestions[handle], let ctx = callbackContexts[handle] else { return }
+        appliedQuestions[handle] = props.askedSizes
+        let asked: [Double] = (props.askedSizes ?? []).flatMap { [$0.width ?? -1, $0.height] }
+        tepui_slot_set_questions(ptr, asked, Int32(asked.count / 2), { raw, askedWidth, askedHeight, width, height in
+            guard let raw else { return }
+            let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+            MainActor.assumeIsolated {
+                let question = AskedSize(width: askedWidth < 0 ? nil : askedWidth, height: askedHeight)
+                box.backend?.answerHandlers[box.handle]?(question, CGSize(width: width, height: height))
+            }
+        }, Unmanaged.passUnretained(ctx).toOpaque())
+    }
+    #endif
+
+    /// Without a display, nothing is laid out.
     public var reportsLaidOutSizes: Bool {
         #if os(Linux) && canImport(CGTK4Adwaita)
         isLiveDisplayActive
@@ -3569,6 +3669,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 scrolledToPlace = []
                 for view in scrolled { placeInScroll(view) }
             }
+            if !isInFlushBatch { syncCombined() }
             if !isInFlushBatch && sharedCSSDirty {
                 flushSharedCSSProvider()
             }
@@ -4100,11 +4201,6 @@ public final class GTK4AdwaitaBackend: TepBackend {
         tepui_adw_alert_dialog_emit_response(dialog, entry.id)
     }
 
-    /// Clicks a button of an alert that is open, as the user does.
-    func clickLiveAlertButton(_ label: String, in handle: WidgetHandle) -> Bool {
-        presentedDialogs[handle].map { tepui_test_click_button($0, label) != 0 } ?? false
-    }
-
     /// Simulates pressing Escape on an active `AdwAlertDialog` (dismisses without firing action buttons).
     public func emitNativeAlertEscape(for handle: WidgetHandle) {
         guard let dialog = presentedDialogs[handle] else { return }
@@ -4240,17 +4336,17 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     public func liveAccessibilityLabel(for handle: WidgetHandle) -> String? {
-        guard let ptr = nativePointers[handle] else { return nil }
+        guard let ptr = focusPart(of: handle) else { return nil }
         return String(cString: tepui_accessible_get_label(ptr))
     }
 
     public func liveAccessibilityDescription(for handle: WidgetHandle) -> String? {
-        guard let ptr = nativePointers[handle] else { return nil }
+        guard let ptr = focusPart(of: handle) else { return nil }
         return String(cString: tepui_accessible_get_description(ptr))
     }
 
     public func liveAccessibilityValue(for handle: WidgetHandle) -> String? {
-        guard let ptr = nativePointers[handle] else { return nil }
+        guard let ptr = focusPart(of: handle) else { return nil }
         return String(cString: tepui_accessible_get_value_text(ptr))
     }
 
@@ -5041,7 +5137,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     /// Controls that are as wide as they can be in a row.
-    private static let takesRowWidth: Set<WidgetKind> = [.textField, .secureField, .searchBar, .textEditor, .slider, .progress]
+    private static let takesRowWidth: Set<WidgetKind> = [.textField, .secureField, .searchBar, .textEditor, .slider, .gauge, .progress]
 
     /// Whether a progress view is a bar, which takes the width there is.
     private func isBar(_ progress: WidgetProperties) -> Bool {
@@ -5132,19 +5228,6 @@ public final class GTK4AdwaitaBackend: TepBackend {
         return Int32(limit.rounded())
     }
 
-    /// Whether this, or the view that it only wraps, has a greatest width.
-    private func isLimitedInWidth(_ handle: WidgetHandle) -> Bool {
-        var next: WidgetHandle? = handle, hops = 0
-        while let current = next, hops < 96 {
-            if limit(of: current, .horizontal) > 0 { return true }
-            let view = liveWidgets[current]
-            let isWrapper = view?.kind == .group || view?.kind == .zStack && view?.properties.stackSizedBy != nil
-            let inside = isWrapper ? sizingChildren(of: current) : []
-            (next, hops) = (inside.count == 1 ? inside[0] : nil, hops + 1)
-        }
-        return false
-    }
-
     private func expandsHorizontally(_ handle: WidgetHandle, depth: Int = 0) -> Bool {
         guard depth < 96, let desc = liveWidgets[handle] else { return false }
         if desc.properties.fixedSizeHorizontal == true { return false }
@@ -5152,7 +5235,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if desc.properties.frame?.width != nil || limit(of: handle, .horizontal) > 0 { return false }
         switch desc.kind {
         case .scrollView, .list, .table, .textEditor, .navigationSplitView, .navigationStack, .tabView,
-             .textField, .secureField, .searchBar, .slider, .contentUnavailable, .form, .hSplitView, .vSplitView, .canvas:
+             .textField, .secureField, .searchBar, .slider, .gauge, .contentUnavailable, .form, .hSplitView, .vSplitView, .canvas:
             return true
         case .group where hasFixedRatio(handle) || desc.properties.windowTabs != nil:
             return true
@@ -5194,6 +5277,28 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
     }
 
+    /// GTK has no sums and no Porter-Duff operators.
+    private static func blendMode(_ name: String?) -> GskBlendMode {
+        switch name {
+        case "multiply": GSK_BLEND_MODE_MULTIPLY
+        case "screen", "plusLighter": GSK_BLEND_MODE_SCREEN
+        case "overlay": GSK_BLEND_MODE_OVERLAY
+        case "darken", "plusDarker": GSK_BLEND_MODE_DARKEN
+        case "lighten": GSK_BLEND_MODE_LIGHTEN
+        case "colorDodge": GSK_BLEND_MODE_COLOR_DODGE
+        case "colorBurn": GSK_BLEND_MODE_COLOR_BURN
+        case "hardLight": GSK_BLEND_MODE_HARD_LIGHT
+        case "softLight": GSK_BLEND_MODE_SOFT_LIGHT
+        case "difference": GSK_BLEND_MODE_DIFFERENCE
+        case "exclusion": GSK_BLEND_MODE_EXCLUSION
+        case "hue": GSK_BLEND_MODE_HUE
+        case "saturation": GSK_BLEND_MODE_SATURATION
+        case "color": GSK_BLEND_MODE_COLOR
+        case "luminosity": GSK_BLEND_MODE_LUMINOSITY
+        default: GSK_BLEND_MODE_DEFAULT
+        }
+    }
+
     /// Whether a `Spacer` in this column takes the height that is left.
     private func pushesApart(_ handle: WidgetHandle, depth: Int = 0) -> Bool {
         guard depth < 96, let desc = liveWidgets[handle], desc.properties.fixedSizeVertical != true, desc.properties.frame?.height == nil else { return false }
@@ -5223,9 +5328,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
             return (childMap[handle] ?? []).contains { expandsVertically($0, depth: depth + 1) }
         case .lazyHGrid:
             return true
-        case .textEditor where desc.properties.isMultiline == true:
-            return false
-        case .list, .table, .textEditor, .navigationSplitView, .navigationStack, .tabView, .contentUnavailable, .form, .hSplitView, .vSplitView, .canvas:
+        case .textEditor:
+            return desc.properties.isMultiline != true
+        case .list, .table, .navigationSplitView, .navigationStack, .tabView, .contentUnavailable, .form, .hSplitView, .vSplitView, .canvas:
             return true
         case .color, .shape, .linearGradient, .radialGradient:
             return desc.properties.frame?.maxHeight == nil
@@ -5367,7 +5472,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         while let h = cur, hops < 32 {
             hops += 1
             if let properties = liveWidgets[h]?.properties {
-                if properties.accessibilityHidden == true || (h != handle && properties.readsOnlyItsLabel) { return true }
+                if properties.accessibilityHidden == true || (h != handle && (properties.readsOnlyItsLabel || combining[h] == true)) { return true }
             }
             cur = parentMap[h]
         }
@@ -5380,9 +5485,75 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         for child in childMap[handle] ?? [] {
             let childOwnHidden = liveWidgets[child]?.properties.accessibilityHidden == true
-            let isIgnored = liveWidgets[handle]?.properties.readsOnlyItsLabel == true
+            let isIgnored = liveWidgets[handle]?.properties.readsOnlyItsLabel == true || combining[handle] == true
             applyAccessibilityHiddenRecursively(handle: child, hidden: hidden || childOwnHidden || isIgnored)
         }
+    }
+
+    /// What changed in `view` may be said by one that combines what is in it.
+    private func syncCombined(around view: WidgetHandle) {
+        guard !combining.isEmpty || !labelledByViews.isEmpty else { return }
+        var next: WidgetHandle? = view
+        while let handle = next {
+            if combining[handle] != nil || labelledByViews.contains(handle) { combiningToSync.insert(handle) }
+            next = parentMap[handle]
+        }
+        if !isInFlushBatch { syncCombined() }
+    }
+
+    private func syncCombined() {
+        let changed = combiningToSync
+        combiningToSync = []
+        for handle in changed {
+            if labelledByViews.contains(handle) { nameControl(handle) }
+            guard let wasOne = combining[handle], let ptr = nativePointers[handle], let properties = liveWidgets[handle]?.properties else { continue }
+            let words = properties.accessibilityChildren == .combine ? wordsToSay(in: handle) : nil
+            combining[handle] = properties.accessibilityChildren == .combine ? words != nil : nil
+            if properties.accessibilityLabel?.isEmpty ?? true { tepui_accessible_set_label(ptr, words?.joined(separator: ", ") ?? "") }
+            if wasOne || words != nil { applyAccessibilityHiddenRecursively(handle: handle, hidden: isAccessibilityHidden(handle)) }
+        }
+    }
+
+    /// The part of a control that gets the focus, which a screen reader asks for a name. (GTK's own ones pass it on inside.)
+    private func focusPart(of handle: WidgetHandle) -> UnsafeMutablePointer<GtkWidget>? {
+        guard let ptr = nativePointers[handle] else { return nil }
+        let part = toggleSwitches[handle] ?? stepperSpins[handle] ?? textEditorViews[handle] ?? pickerControls[handle] ?? colorPickerButtons[handle]
+            ?? (liveWidgets[handle]?.kind == .datePicker ? tepui_date_picker_button(ptr) : nil)
+        return part ?? ptr
+    }
+
+    /// Tells a screen reader what a control is called: as the app says, or by its title or the views of its label.
+    private func nameControl(_ handle: WidgetHandle) {
+        guard let part = focusPart(of: handle), let view = liveWidgets[handle] else { return }
+        let props = view.properties
+        var name = [props.accessibilityLabel, props.title, props.placeholder].compactMap { $0 }.first { !$0.isEmpty }
+        if name == nil, labelledByViews.contains(handle) { name = wordsToSay(in: handle)?.joined(separator: ", ") }
+        // These are called by the value they show.
+        if view.kind == .datePicker || (view.kind == .picker && !["segmented", "inline"].contains(pickerKinds[handle])) {
+            let words = [name, props.accessibilityHint].compactMap { $0 }.filter { !$0.isEmpty }
+            tepui_accessible_set_description(part, words.joined(separator: ", "))
+        } else {
+            tepui_accessible_set_label(part, name)
+        }
+    }
+
+    /// Of what is inside; nil if there is something to act on, which has to keep an element of its own.
+    private func wordsToSay(in handle: WidgetHandle) -> [String]? {
+        var words: [String] = []
+        for child in childMap[handle] ?? [] {
+            guard let view = liveWidgets[child], view.properties.accessibilityHidden != true else { continue }
+            if let kind = view.properties.gestureKind, kind != "geometry" { return nil }
+            switch view.kind {
+            case .text, .image, .divider, .spacer, .color, .shape, .linearGradient, .radialGradient, .progress, .gauge,
+                 .vStack, .hStack, .zStack, .grid, .gridRow, .group: break
+            default: return nil
+            }
+            guard let inside = wordsToSay(in: child) else { return nil }
+            if let label = view.properties.accessibilityLabel ?? view.properties.text ?? view.properties.title, !label.isEmpty { words.append(label) }
+            if let value = view.properties.accessibilityValue, !value.isEmpty { words.append(value) }
+            if !view.properties.readsOnlyItsLabel { words += inside }
+        }
+        return words
     }
 
     /// Whether a button is the one of its bar that confirms.
@@ -5397,11 +5568,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
     ) {
         // As on a Mac, and GNOME asks for it: to the search field.
         let shortcut = shortcut ?? (liveWidgets[handle]?.kind == .searchBar ? KeyboardShortcutDescriptor(key: "f") : nil)
-        guard let shortcut, let ctx = callbackContexts[handle] else {
+        let refreshes = liveWidgets[handle]?.properties.gestureKind == "refresh"
+        guard let accel = shortcut.map(GTK4StyleRenderer.gtkAccelerator) ?? (refreshes ? "F5|<Control>r" : nil), let ctx = callbackContexts[handle] else {
             tepui_detach_shortcut_controller(ptr)
             return
         }
-        let accel = GTK4StyleRenderer.gtkAccelerator(for: shortcut)
         let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()
         accel.withCString { accelPtr in
             tepui_attach_shortcut_controller(ptr, accelPtr, { raw in
@@ -5653,17 +5824,16 @@ public final class GTK4AdwaitaBackend: TepBackend {
         descriptor: WidgetDescriptor,
         children: [WidgetHandle]
     ) {
-        let spacing = descriptor.properties.spacing ?? 8
         let isVertical = descriptor.kind == .lazyVGrid
+        let down = descriptor.properties.spacing ?? 8, across = descriptor.properties.gridHorizontalSpacing ?? down
         let availSize = isVertical ? descriptor.properties.frame?.width : descriptor.properties.frame?.height
         let plan = GTK4StyleRenderer.lazyGridTrackPlan(
             specs: descriptor.properties.gridColumnSpecs,
             fallbackCount: descriptor.properties.gridColumnCount,
             availableSize: availSize,
-            spacing: spacing
+            spacing: isVertical ? across : down
         )
-        let sp = Int32(spacing.rounded())
-        tepui_grid_set_spacing(parentPtr, sp, sp, (isVertical && plan.isHomogeneous) ? 1 : 0)
+        tepui_grid_set_spacing(parentPtr, Int32(down.rounded()), Int32(across.rounded()), (isVertical && plan.isHomogeneous) ? 1 : 0)
         keepOnlyChildren(children, inGrid: parentPtr)
 
         let tracks = max(1, plan.trackCount)
@@ -5685,11 +5855,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 continue
             }
             if track < plan.fixedTrackSizes.count, let fixedSize = plan.fixedTrackSizes[track] {
+                let own = liveWidgets[childHandle]?.properties.frame
+                func request(_ length: Double?) -> Int32 { length.map { $0.isFinite ? Int32($0.rounded()) : -1 } ?? -1 }
                 if isVertical {
-                    tepui_widget_set_size_request(childPtr, Int32(fixedSize), -1)
+                    tepui_widget_set_size_request(childPtr, Int32(fixedSize), request(own?.height ?? own?.minHeight))
                     gtk_widget_set_hexpand(childPtr, 0)
                 } else {
-                    tepui_widget_set_size_request(childPtr, -1, Int32(fixedSize))
+                    tepui_widget_set_size_request(childPtr, request(own?.width ?? own?.minWidth), Int32(fixedSize))
                     gtk_widget_set_vexpand(childPtr, 0)
                 }
             } else if isVertical {
@@ -6067,25 +6239,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }, rawCtx)
             return
         }
-        if let dialog = presentedDialogs[handle], presentedAlertResponseSignals[handle] != nil, let ctx = callbackContexts[handle] {
-            // An alert closes before it tells which button was clicked.
-            closedAlerts[handle] = dialog
-            _ = tepui_schedule_idle({ raw in
-                guard let raw else { return }
-                let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeRetainedValue()
-                MainActor.assumeIsolated {
-                    guard let backend = box.backend, let closed = backend.closedAlerts[box.handle],
-                          closed == backend.presentedDialogs[box.handle] else { return }
-                    backend.finishNativePresentationClosed(box.handle)
-                }
-            }, Unmanaged.passRetained(ctx).toOpaque())
-            return
-        }
         finishNativePresentationClosed(handle)
     }
 
     private func finishNativePresentationClosed(_ handle: WidgetHandle) {
-        closedAlerts.removeValue(forKey: handle)
         if let dialog = presentedDialogs.removeValue(forKey: handle) {
             if let sig = presentedDialogClosedSignals.removeValue(forKey: handle) {
                 tepui_disconnect_handler(dialog, sig)
@@ -6107,7 +6264,6 @@ public final class GTK4AdwaitaBackend: TepBackend {
         guard !programmaticallyClosingPresentations.contains(handle) else { return }
         programmaticallyClosingPresentations.insert(handle)
         let btnHandle = presentedAlertButtonMap[handle]?[responseID]
-        closedAlerts.removeValue(forKey: handle)
         // Clear dialog tracking before invoking Swift actions so re-entrant reconcile is clean.
         if let dialog = presentedDialogs.removeValue(forKey: handle) {
             if let sig = presentedDialogClosedSignals.removeValue(forKey: handle) {
@@ -6438,6 +6594,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
             }, rawCtx)
             navStackBackSignalIDs[handle] = sigID
+            tepui_attach_shortcut_controller(backBtn, "<Alt>Left", { raw in
+                guard let raw else { return }
+                let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                MainActor.assumeIsolated { box.backend?.handleNativeClick(box.handle) }
+            }, rawCtx)
         }
 
         tepui_toolbar_view_add_top_bar(toolbarView, headerBar)
@@ -6950,7 +7111,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 guard let childPtr = nativePointers[child] else { continue }
                 let widest = resolvedTextWidthLimit(for: child, props: childDesc.properties)
                 let minScale = childDesc.properties.lineLimit == 1 ? (childDesc.properties.minimumScaleFactor ?? 1) : 1
-                tepui_label_set_fit(childPtr, minScale, Int32(widest.rounded(.down)), givesLines(child) ? 1 : 0)
+                tepui_label_set_fit(childPtr, minScale, Int32(widest.rounded(.down)), givesLines(child) ? 1 : 0, Int32(childDesc.properties.minLines ?? 0))
             case .vStack, .hStack, .zStack, .button, .navigationLink, .link, .group, .groupBox:
                 refreshConstrainedTextFit(in: child)
             default:
@@ -6995,7 +7156,6 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     private func dismissPresentedDialog(for handle: WidgetHandle, programmatic: Bool) {
-        closedAlerts.removeValue(forKey: handle)
         guard let dialog = presentedDialogs.removeValue(forKey: handle) else {
             presentedAlertButtonMap.removeValue(forKey: handle)
             presentedAlertOrderedLabels.removeValue(forKey: handle)
@@ -7114,6 +7274,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_adw_alert_dialog_add_response(dialog, okID, "OK", 0)
                 orderedEntries.append((id: okID, label: "OK"))
             } else {
+                // As SwiftUI does, where the app has none.
+                if cancelButtons.isEmpty, descriptor.kind == .confirmationDialog || !destructiveButtons.isEmpty {
+                    tepui_adw_alert_dialog_add_response(dialog, "__tepui_escape__", "Cancel", 0)
+                    orderedEntries.append((id: "__tepui_escape__", label: "Cancel"))
+                }
                 for btnHandle in orderedButtons {
                     let id = "btn-\(btnHandle.rawValue)"
                     let props = liveWidgets[btnHandle]?.properties
@@ -7141,7 +7306,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
             // Return is a click on the button that isn't for cancelling, unless there is a choice or something gets lost.
             if let button = normalButtons.last, !controls.isEmpty || (normalButtons.count == 1 && destructiveButtons.isEmpty) {
                 tepui_adw_alert_dialog_set_default_response(dialog, "btn-\(button.rawValue)")
+            } else if orderedEntries.count == 1 {
+                tepui_adw_alert_dialog_set_default_response(dialog, orderedEntries[0].id)
             }
+            if controls.isEmpty { tepui_adw_alert_dialog_focus_default(dialog) }
 
             if let ctx = callbackContexts[handle] {
                 let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()
@@ -7154,15 +7322,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     }
                 }, rawCtx)
                 presentedAlertResponseSignals[handle] = respSig
-
-                let closedSig = tepui_adw_dialog_connect_closed(dialog, { raw in
-                    guard let raw else { return }
-                    let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
-                    MainActor.assumeIsolated {
-                        box.backend?.handleNativePresentationClosed(box.handle)
-                    }
-                }, rawCtx)
-                presentedDialogClosedSignals[handle] = closedSig
+                // Its "closed" comes before the response to a click, and says less. Escape is a response as well.
             }
 
             presentedDialogs[handle] = dialog
@@ -7325,7 +7485,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             tepui_text_view_add_style(
                 view, start, end, Double(own?.0 ?? 0) / 100, own == nil ? pangoSize(of: run) : 0,
                 run.weight.map { Int32(GTK4StyleRenderer.cssFontWeight($0)) ?? 0 } ?? Int32(own?.1 ?? 0),
-                run.isItalic.map { $0 ? 1 : 0 } ?? -1, GTK4Fonts.installed(run.fontFamily) ?? (run.isMonospaced == true ? "monospace" : nil), run.isUnderlined == true || run.link != nil ? 1 : 0,
+                run.isItalic.map { $0 ? 1 : 0 } ?? -1, run.face.map(GTK4Fonts.family(of:)) ?? (run.isMonospaced == true ? "monospace" : nil), run.isUnderlined == true || run.link != nil ? 1 : 0,
                 run.isStruckThrough == true ? 1 : 0, hasColor ? color : nil, alpha, background, backgroundAlpha, run.tracking ?? 0, run.baselineOffset ?? 0)
         }
     }
@@ -7343,9 +7503,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             if let weight = run.weight { attributes.append("weight='\(GTK4StyleRenderer.cssFontWeight(weight))'") }
             if let isItalic = run.isItalic { attributes.append("style='\(isItalic ? "italic" : "normal")'") }
-            if let family = GTK4Fonts.installed(run.fontFamily) { attributes.append("face='\(Self.escapedForMarkup(family))'") }
-            else if run.isMonospaced == true { attributes.append("face='monospace'") }
-            else if run.isSerif == true { attributes.append("face='serif'") }
+            if run.isMonospaced == true { attributes.append("face='monospace'") }
+            if run.isSerif == true { attributes.append("face='serif'") }
+            if let face = run.face { attributes += GTK4Fonts.attributes(of: face, hasWeight: run.weight != nil) }
             if let width = run.fontWidth { attributes.append("stretch='\(pangoStretch(width))'") }
             if run.isUnderlined == true { attributes.append("underline='single'") }
             if run.isStruckThrough == true { attributes.append("strikethrough='true'") }
@@ -7403,7 +7563,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private func allocateNativeWidget(for descriptor: WidgetDescriptor) -> UnsafeMutablePointer<GtkWidget>? {
         switch descriptor.kind {
         case .text:
-            return gtk_label_new(descriptor.properties.text ?? "")
+            return tepui_text_new(descriptor.properties.text ?? "")
         case .button:
             return gtk_button_new_with_label(descriptor.properties.title ?? "")
         case .toggle:
@@ -7429,7 +7589,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             return entry
         case .textEditor:
-            return descriptor.properties.isMultiline == true ? tepui_text_field_with_lines_new() : tepui_text_editor_new()
+            return descriptor.properties.isMultiline == true ? tepui_growing_field_new() : tepui_text_editor_new()
         case .slider:
             let lo = descriptor.properties.rangeLower ?? 0
             let hi = descriptor.properties.rangeUpper ?? 1
@@ -7638,7 +7798,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
             }
             let widest = resolvedTextWidthLimit(for: handle, props: props)
-            tepui_label_set_fit(ptr, props.lineLimit == 1 ? props.minimumScaleFactor ?? 1 : 1, Int32(widest.rounded(.down)), givesLines(handle) ? 1 : 0)
+            tepui_label_set_fit(ptr, props.lineLimit == 1 ? props.minimumScaleFactor ?? 1 : 1, Int32(widest.rounded(.down)), givesLines(handle) ? 1 : 0, Int32(props.minLines ?? 0))
             if props.fixedSizeHorizontal == true || props.fixedSizeVertical == true {
                 tepui_label_set_fixed_size(
                     ptr,
@@ -7737,7 +7897,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
             let tv = textEditorViews[handle] ?? tepui_text_editor_get_view(ptr) ?? ptr
             textEditorViews[handle] = tv
             if props.isMultiline == true {
-                tepui_text_field_with_lines_configure(ptr, props.placeholder ?? "", Int32(props.lineLimit ?? 0), props.textFieldStyleName == "plain" ? 1 : 0)
+                styleField(ptr, props.textFieldStyleName)
+                tepui_growing_field_configure(ptr, props.placeholder, Int32(props.minLines ?? 1), Int32(props.lineLimit ?? 0))
             } else {
                 tepui_text_editor_set_frame(ptr, props.textFieldStyleName == "plain" ? 0 : 1)
             }
@@ -7978,7 +8139,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 syncingColorPickerHandles.remove(handle)
             }
         case .group where props.gestureKind == "proposal":
-            tepui_proposal_set_gives_way(ptr, props.doubleValue == 1 ? 1 : 0)
+            tepui_proposal_set_gives_way(ptr, Int32(props.doubleValue ?? 0))
+            tepui_widget_set_told_height(ptr, 2)
         case .navigationSplitView:
             guard isNarrow else { break }
             showColumns(ofSplitView: handle)
@@ -8047,6 +8209,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_scrolled_window_set_axes(ptr, 0, 1)
             }
             tepui_scrolled_window_hide_bars(ptr, props.scrollIndicatorsHidden == true ? 1 : 0)
+            tepui_scrolled_window_set_cuts(ptr, props.scrollShowsOverflow == true ? 0 : 1)
             tepui_scrolled_window_snap(ptr, props.scrollSnap == "paging" ? 1 : props.scrollSnap == "aligned" ? 2 : 0,
                 Double(props.scrollSnapAnchor?.x ?? 0), Double(props.scrollSnapAnchor?.y ?? 0), props.scrollSnapsByOne == true ? 1 : 0)
             holdScroll(of: ptr, props)
@@ -8224,8 +8387,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
             )
         }
         if let frame = props.frame {
+            // A layout that asks for the height it is offered has the one it answered, and gives way down to its least one.
+            let heights = props.layoutHeights
+            let answer = heights.map { $0.offered == nil ? ($0.ideal.isFinite ? $0.ideal : $0.least) : $0.answer }
             var finiteW = (frame.width ?? frame.minWidth).flatMap { $0.isFinite ? Int32($0.rounded()) : nil } ?? -1
-            var finiteH = (frame.height ?? frame.minHeight).flatMap { $0.isFinite ? Int32($0.rounded()) : nil } ?? -1
+            var finiteH = (props.placedHeight ?? heights?.least ?? frame.height ?? frame.minHeight).flatMap { $0.isFinite ? Int32($0.rounded()) : nil } ?? -1
             if let ratio = props.aspectRatio, ratio > 0 {
                 if finiteW > 0 && finiteH <= 0 {
                     finiteH = max(1, Int32((Double(finiteW) / ratio).rounded()))
@@ -8245,8 +8411,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 if width > 0 { gtk_widget_set_hexpand(ptr, 0) }
                 if height > 0 { gtk_widget_set_vexpand(ptr, 0) }
             }
-            let maxWidth = limit(of: handle, .horizontal), maxHeight = limit(of: handle, .vertical)
+            let maxWidth = limit(of: handle, .horizontal)
+            let maxHeight = (props.placedHeight ?? answer).map { Int32(max(1, min($0.rounded(), 100_000))) } ?? limit(of: handle, .vertical)
             tepui_widget_set_limits(ptr, maxWidth, maxHeight)
+            tepui_widget_set_exact_height(ptr, frame.height?.isFinite == true ? 1 : 0)
+            if props.measuresIdealHeight == true { syncLayoutSlot(props, handle: handle, ptr: ptr) }
+            if descriptor.kind == .zStack, props.gestureKind == "geometry" { tepui_widget_set_told_height(ptr, heights == nil ? 0 : 2) }
             let expandH = frame.maxWidth == .infinity && props.fixedSizeHorizontal != true
             let expandV = frame.maxHeight == .infinity && props.fixedSizeVertical != true
             let isGeometryClamp = descriptor.kind == .group && props.gestureKind == "geometry"
@@ -8320,7 +8490,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 case .trailing, .listRowSeparatorTrailing: 3
                 }
             }
-            let vCode: Int32 = if expandV || inheritV || growsV || (finiteH <= 0 && maxHeight <= 0 && (descriptor.kind == .scrollView || descriptor.kind == .list || descriptor.kind == .table || descriptor.kind == .textEditor && descriptor.properties.isMultiline != true || fillsItsRoom(descriptor.kind))) {
+            let vCode: Int32 = if expandV || inheritV || growsV || (finiteH <= 0 && maxHeight <= 0 && (descriptor.kind == .scrollView || descriptor.kind == .list || descriptor.kind == .table || (descriptor.kind == .textEditor && props.isMultiline != true) || fillsItsRoom(descriptor.kind))) {
                 0
             } else if let place, place.vertical >= 0 {
                 place.vertical
@@ -8352,12 +8522,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         if placedInHeight.contains(handle) { gtk_widget_set_vexpand(ptr, 1) }
         syncFixedRatio(of: handle, ptr: ptr)
-        if let priority = props.layoutPriority, priority > 0 {
-            // Up to its greatest width it comes first anyway.
-            if props.fixedSizeHorizontal != true, !isLimitedInWidth(handle) {
-                gtk_widget_set_hexpand(ptr, 1)
-            }
-        }
+        tepui_widget_set_priority(ptr, props.layoutPriority ?? 0)
+        tepui_widget_set_blend(ptr, Int32(Self.blendMode(props.blendMode).rawValue))
         if props.ignoresSafeArea == true {
             gtk_widget_set_margin_top(ptr, 0)
             gtk_widget_set_margin_bottom(ptr, 0)
@@ -8368,14 +8534,18 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
 
         // Accessibility (a11y.*): GtkAccessible properties, identifier, and recursive hidden state.
-        if let label = props.accessibilityLabel, !label.isEmpty {
-            tepui_accessible_set_label(ptr, label)
-        }
+        let spoken = focusPart(of: handle)
         if let hint = props.accessibilityHint, !hint.isEmpty {
-            tepui_accessible_set_description(ptr, hint)
+            tepui_accessible_set_description(spoken, hint)
+        }
+        switch descriptor.kind {
+        case .toggle where toggleSwitches[handle] != nil, .stepper, .picker, .datePicker, .colorPicker, .textField, .secureField, .textEditor:
+            nameControl(handle)
+        default:
+            if let label = props.accessibilityLabel, !label.isEmpty { tepui_accessible_set_label(ptr, label) }
         }
         if let value = props.accessibilityValue {
-            tepui_accessible_set_value_text(ptr, value)
+            tepui_accessible_set_value_text(spoken, value)
         }
         if let ident = props.accessibilityIdentifier, !ident.isEmpty {
             tepui_widget_set_name_str(ptr, ident)
@@ -8384,9 +8554,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
         colorRows([handle])
         if let isLayout = props.isScrollTargetLayout { tepui_widget_set_snap_layout(ptr, isLayout ? 1 : 0) }
         if props.interactiveDismissDisabled != nil || props.sheetBackground != nil || props.sheetCornerRadius != nil, let sheet = presentingSheet(of: handle) { syncSheetClosing(for: sheet) }
-        if props.layoutDirection != nil || directedWidgets.contains(handle) {
-            tepui_widget_set_direction(ptr, props.layoutDirection == nil ? 0 : props.layoutDirection == .leftToRight ? 1 : 2)
-            if props.layoutDirection == nil { directedWidgets.remove(handle) } else { directedWidgets.insert(handle) }
+        // The theme has both arrows for a text direction, also for `chevron.right`, which points to the right in every one.
+        let keepsSide = props.systemImage.map { SemanticSymbol.lookup($0).pointsToASide } ?? false
+        if props.layoutDirection != nil || keepsSide || directedWidgets.contains(handle) {
+            let own: Int32 = props.layoutDirection == nil ? 0 : props.layoutDirection == .leftToRight ? 1 : 2
+            tepui_widget_set_direction(ptr, keepsSide && descriptor.kind == .image ? 1 : own)
+            if descriptor.kind == .button { tepui_button_set_icon_direction(ptr, keepsSide ? 1 : own) }
+            if own == 0 && !keepsSide { directedWidgets.remove(handle) } else { directedWidgets.insert(handle) }
         }
         if descriptor.kind != .sheet { tepui_widget_set_own_scheme(ptr, props.preferredColorScheme.map { $0 == "dark" ? 2 : 1 } ?? 0) }
         if let traits = props.accessibilityTraits {
@@ -8403,6 +8577,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if hidden || props.accessibilityHidden != nil || props.readsOnlyItsLabel {
             applyAccessibilityHiddenRecursively(handle: handle, hidden: hidden)
         }
+
+        if props.accessibilityChildren == .combine, combining[handle] == nil { combining[handle] = false }
+        syncCombined(around: handle)
 
         // Keyboard shortcuts (.keyboardShortcut) & Drag-and-Drop (.draggable / .dropDestination).
         syncKeyboardShortcut(for: handle, ptr: ptr, shortcut: props.keyboardShortcut)
@@ -8505,6 +8682,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
         gtk_widget_set_can_target(ptr, props.allowsHitTesting == false ? 0 : 1)
         tepui_stack_set_solid(ptr, props.backgroundColor != nil ? 1 : 0)
         if [.scrollView, .list, .form, .table].contains(descriptor.kind) { tepui_set_scroll_disabled(ptr, props.scrollDisabled == true ? 1 : 0) }
+        if let adjust = props.nativeControl.flatMap({ TepGTKNativeControls.adjusters[$0] }) {
+            adjust(textEditorViews[handle] ?? searchBarEntries[handle] ?? toggleSwitches[handle] ?? stepperSpins[handle] ?? pickerControls[handle] ?? ptr)
+        }
     }
 
     private func updateWidgetSharedCSS(
@@ -8641,6 +8821,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 ctrl = tepui_dropdown_new()
             }
             if let ctrl {
+                if style == "segmented" || style == "inline" { tepui_accessible_set_group(ctrl) }
                 let parts: [UnsafeMutablePointer<GtkWidget>?] = [lbl, ctrl]
                 parts.withUnsafeBufferPointer { buf in
                     tepui_box_clear_and_append(root, buf.baseAddress, Int32(buf.count))
@@ -8654,6 +8835,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 return ctrl
             }
         }
+        if style == "segmented" || style == "inline" { tepui_accessible_set_group(root) }
         pickerControls[handle] = root
         return root
     }
@@ -8975,4 +9157,14 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
     }
     #endif
+}
+
+private extension WidgetDescriptor {
+    /// A field with several lines is a text view, since an entry has only one.
+    var asTextView: WidgetDescriptor {
+        guard kind == .textField, properties.isMultiline == true else { return self }
+        var copy = self
+        copy.kind = .textEditor
+        return copy
+    }
 }

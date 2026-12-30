@@ -409,6 +409,58 @@ private struct CommandsInColumns: App {
 }
 
 extension GTK4LiveBackendTests {
+    private struct Growing: App {
+        nonisolated(unsafe) static var planted = 0
+        var body: some Scene {
+            WindowGroup { NavigationSplitView { Text("beds") } detail: { Text("garden") } }.commands { CommandGroup(after: .newItem) { Button("Plant") { Self.planted += 1 } } }
+        }
+    }
+
+    private struct InBar: App {
+        nonisolated(unsafe) static var watered = 0
+        var body: some Scene {
+            WindowGroup { NavigationSplitView { Text("beds") } detail: { Text("garden") } }
+            MenuBarExtra("Garden", systemImage: "leaf") { Button("Water") { Self.watered += 1 } }
+        }
+    }
+
+    @Test("A menu bar extra is a menu in the main menu, and its buttons act")
+    func liveMenuBarExtra() async throws {
+        try await choose(["Down", "Return", "Return"], of: InBar()) { InBar.watered }
+        #expect(InBar.watered == 1)
+    }
+
+    @Test("A command that an app adds to a standard menu acts, with the keyboard alone")
+    func liveCommandGroup() async throws {
+        try await choose(["Return", "Return"], of: Growing()) { Growing.planted }
+        #expect(Growing.planted == 1)
+    }
+
+    /// Opens the main menu with F10 and presses these keys, until something was chosen.
+    private func choose(_ keys: [String], of app: some App, count: () -> Int) async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        backend.managesWindowChrome = true
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(AppSceneView(app))
+        defer { reconciler.unmount() }
+        let root = try #require(backend.liveWidgets.first { $0.value.properties.hostsCommandMenus == true }?.key)
+        await backend.withLiveTestWindow(width: 400, height: 300) {
+            @MainActor func press(_ keys: String) async {
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: "/usr/bin/xdotool")
+                process.arguments = "mousemove 200 280 sleep 0.1 key \(keys)".split(separator: " ").map(String.init)
+                try? process.run()
+                for _ in 0..<30 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+            }
+            for _ in 0..<4 where backend.liveMainMenuIsOpen(for: root) != true { await press("F10") }
+            for key in keys where count() == 0 { await press(key) }
+        }
+    }
+
     @Test("An app's commands are in a main menu in the header bar, which F10 opens")
     func liveMainMenu() async throws {
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
@@ -459,6 +511,138 @@ extension GTK4LiveBackendTests {
             }
         }
         #expect(log.widths == [400])
+    }
+
+    private struct Notes: App {
+        var body: some Scene { WindowGroup { Text("notes").frame(maxWidth: .infinity, maxHeight: .infinity) } }
+    }
+
+    @Test("NSAlert is shown in the main window, and another one right after it")
+    func liveAlerts() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(app: Notes()); defer { reconciler.unmount() }
+        let host = try #require(backend.liveWidgets.first { $0.value.kind == .alert }?.key)
+        await backend.withLiveTestWindow(width: 600, height: 400, hostsDialogs: true) {
+            @MainActor func waitFor(_ title: String?) async {
+                for _ in 0..<300 where backend.liveAlertHeading(for: host) != title {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(10))
+                }
+                #expect(backend.liveAlertHeading(for: host) == title)
+            }
+            var answers: [NSApplication.ModalResponse] = []
+            let question = NSAlert()
+            question.messageText = "Delete the notes?"
+            question.informativeText = "They can't be brought back."
+            question.addButton(withTitle: "Delete").hasDestructiveAction = true
+            question.addButton(withTitle: "Cancel")
+            question.beginSheetModal(for: NSApp.keyWindow) { answer in
+                answers.append(answer)
+                let report = NSAlert()
+                report.messageText = "Deleted"
+                report.runModal()
+            }
+            await waitFor("Delete the notes?")
+            #expect(backend.liveAlertBody(for: host) == "They can't be brought back." && Set(backend.liveAlertResponseLabels(for: host)) == ["Delete", "Cancel"])
+            backend.emitNativeAlertChoice(for: host, label: "Delete")
+            await waitFor("Deleted")
+            #expect(answers == [.alertFirstButtonReturn] && backend.liveAlertResponseLabels(for: host) == ["OK"])
+            backend.emitNativeAlertChoice(for: host, label: "OK")
+            await waitFor(nil)
+        }
+    }
+
+    private struct NotesWithSheet: App {
+        final class Presses { var count = 0 }
+        static let presses = Presses()
+        var body: some Scene {
+            WindowGroup {
+                Text("notes").frame(maxWidth: .infinity, maxHeight: .infinity).sheet(isPresented: .constant(true)) {
+                    Button("Press") { Self.presses.count += 1 }.keyboardShortcut(.defaultAction).padding(60)
+                }
+            }
+        }
+    }
+
+    @Test("A real click on an alert's button runs its action, as Return does; Escape only closes it", arguments: [
+        ("mousemove 300 229 sleep 0.1 click 1", ["closed", "fine"]), ("key Return", ["closed", "fine"]), ("key Escape", ["closed"]),
+    ])
+    func liveAlertInput(_ input: String, _ expected: [String]) async throws {
+        final class Log { var said: [String] = [] }
+        struct Page: View {
+            let log: Log
+            @State var shows = true
+            var body: some View {
+                Text("page").frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .alert("Really?", isPresented: Binding(get: { shows }, set: { shows = $0; log.said.append("closed") })) {
+                        Button("Fine") { log.said.append("fine") }
+                    }
+            }
+        }
+        try #require(FileManager.default.isExecutableFile(atPath: "/usr/bin/xdotool"), "install xdotool")
+        let log = Log(), backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Page(log: log)); defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 600, height: 400, hostsDialogs: true) {
+            @MainActor func wait(_ rounds: Int) async {
+                for _ in 0..<rounds {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(10))
+                }
+            }
+            await wait(80)
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/xdotool")
+            process.arguments = input.split(separator: " ").map(String.init)
+            try? process.run()
+            await wait(100)
+        }
+        #expect(log.said.sorted() == expected.sorted())
+    }
+
+    @Test("NSAlert is in front of a sheet that is open, which is there again afterwards")
+    func liveAlertOverSheet() async throws {
+        try #require(FileManager.default.isExecutableFile(atPath: "/usr/bin/xdotool"), "install xdotool")
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(app: NotesWithSheet()); defer { reconciler.unmount() }
+        let host = try #require(backend.liveWidgets.first { $0.value.kind == .alert }?.key)
+        await backend.withLiveTestWindow(width: 600, height: 400, hostsDialogs: true) {
+            @MainActor func wait(_ rounds: Int) async {
+                for _ in 0..<rounds {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(10))
+                }
+            }
+            @MainActor func pressReturn() async {
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: "/usr/bin/xdotool")
+                process.arguments = ["key", "Return"]
+                try? process.run()
+                while process.isRunning { await wait(1) }
+                await wait(60)
+            }
+            await wait(60)
+            await pressReturn()
+            #expect(NotesWithSheet.presses.count == 1, "The sheet has the keyboard.")
+            var answer: NSApplication.ModalResponse?
+            let question = NSAlert()
+            question.messageText = "Delete the notes?"
+            question.beginSheetModal(for: NSApp.keyWindow) { answer = $0 }
+            await wait(60)
+            #expect(backend.liveAlertHeading(for: host) == "Delete the notes?")
+            await pressReturn()
+            #expect(answer == .alertFirstButtonReturn && NotesWithSheet.presses.count == 1, "The alert has it now.")
+            await pressReturn()
+            #expect(NotesWithSheet.presses.count == 2, "The sheet has it again.")
+        }
     }
 }
 #endif

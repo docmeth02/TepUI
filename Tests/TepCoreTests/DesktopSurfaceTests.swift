@@ -84,6 +84,32 @@ struct DesktopSurfaceTests {
         #expect(label2.descriptor.properties.text == "2:dark")
     }
 
+    @Test("A file of preferences is written a moment after changes, and at once when a window closes")
+    func preferencesFileIsWrittenLater() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tepui-\(UUID().uuidString)", isDirectory: true)
+        let url = folder.appendingPathComponent("prefs.json")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = FilePreferencesStore(fileURL: url)
+        func written() -> String { (try? String(contentsOf: url, encoding: .utf8)) ?? "" }
+
+        for number in 0..<100 { store.set("draft \(number)", forKey: "text") }
+        #expect(store.string(forKey: "text") == "draft 99")
+        let end = ContinuousClock.now + .seconds(20)
+        while !written().contains("draft 99"), .now < end { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(written().contains("draft 99"))
+
+        try FileManager.default.removeItem(at: url)
+        store.set("draft 99", forKey: "text")
+        FilePreferencesStore.saveAll()
+        #expect(written().isEmpty, "The same value isn't written again.")
+
+        let reconciler = Reconciler(backend: MockBackend())
+        reconciler.mount(Text("a"))
+        store.set("last", forKey: "text")
+        reconciler.unmount()
+        #expect(written().contains("last"))
+    }
+
     @Test("@FocusState syncs programmatically and via backend focus events")
     func focusStateTwoWayBinding() {
         enum Field: Hashable {

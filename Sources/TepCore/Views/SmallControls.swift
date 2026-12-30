@@ -91,15 +91,15 @@ public struct TypesettingLanguage: Equatable, Sendable {
 
 extension View {
     /// `.visible` shows the labels again inside of a view that hides them.
-    public func labelsVisibility(_ visibility: Visibility) -> some View { environment(\.labelsVisibility, visibility) }
+    public nonisolated func labelsVisibility(_ visibility: Visibility) -> some View { environment(\.labelsVisibility, visibility) }
 
     /// The space between the icon and the title of a `Label`.
-    public func labelIconToTitleSpacing(_ value: CGFloat) -> some View { environment(\.labelIconToTitleSpacing, value) }
+    public nonisolated func labelIconToTitleSpacing(_ value: CGFloat) -> some View { environment(\.labelIconToTitleSpacing, value) }
 
     /// The width that a `Label` keeps for its icon, so that titles in a column line up.
-    public func labelReservedIconWidth(_ value: CGFloat) -> some View { environment(\.labelReservedIconWidth, value) }
+    public nonisolated func labelReservedIconWidth(_ value: CGFloat) -> some View { environment(\.labelReservedIconWidth, value) }
 
-    public func buttonSizing(_ sizing: ButtonSizing) -> some View { environment(\.buttonSizing, sizing) }
+    public nonisolated func buttonSizing(_ sizing: ButtonSizing) -> some View { environment(\.buttonSizing, sizing) }
 
     /// With `.enabled`, a button that is held keeps doing its action.
     public func buttonRepeatBehavior(_ behavior: ButtonRepeatBehavior) -> some View { environment(\.buttonRepeatBehavior, behavior) }
@@ -118,17 +118,14 @@ extension View {
     /// Whether the view is shown mirrored in one of the directions.
     public func layoutDirectionBehavior(_ behavior: LayoutDirectionBehavior) -> some View { _FlippingView(content: self, behavior: behavior) }
 
-    public func defaultWheelPickerItemHeight(_ height: CGFloat) -> some View { environment(\.defaultWheelPickerItemHeight, height) }
+    public nonisolated func defaultWheelPickerItemHeight(_ height: CGFloat) -> some View { environment(\.defaultWheelPickerItemHeight, height) }
 
     /// Only widgets have content that the system invalidates.
-    public func invalidatableContent(_ invalidatable: Bool = true) -> some View { self }
+    public nonisolated func invalidatableContent(_ invalidatable: Bool = true) -> some View { self }
 
     /// Hides the mouse's pointer while it is over the view.
-    public func pointerVisibility(_ visibility: Visibility) -> some View {
-        #if os(Windows)
-        if visibility == .hidden { _hasNoEffectYet() }
-        #endif
-        return ModifierView(content: self) { if visibility == .hidden { $0.pointerStyle = "none" } }
+    public nonisolated func pointerVisibility(_ visibility: Visibility) -> some View {
+        ModifierView(content: self) { if visibility == .hidden { $0.pointerStyle = "none" } }
     }
 
     public func contextMenu<MenuItems: View>(_ contextMenu: ContextMenu<MenuItems>?) -> some View {

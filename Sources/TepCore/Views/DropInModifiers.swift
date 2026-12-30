@@ -308,11 +308,11 @@ public struct OverlayModifierView<Content: View, OverlayContent: View>: View {
 // MARK: - View Extension Drop-In Modifiers
 
 public extension View {
-    func buttonStyle(_ style: ButtonStyleDescriptor) -> ModifierView<Self> {
+    nonisolated func buttonStyle(_ style: ButtonStyleDescriptor) -> ModifierView<Self> {
         ModifierView(content: self) { $0.buttonStyleName = style.name }
     }
 
-    func tabViewStyle<S: TabViewStyle>(_ style: S) -> ModifierView<Self> {
+    nonisolated func tabViewStyle<S: TabViewStyle>(_ style: S) -> ModifierView<Self> {
         ModifierView(content: self) {
             $0.tabViewStyleName = style.tabViewStyleName
             $0.pageDots = (style as? PageTabViewStyle)?.indexDisplayMode.rawValue
@@ -320,53 +320,51 @@ public extension View {
     }
 
     /// Sets the default `TabViewStyle` used by descendant `TabView`s whose style is `.automatic`.
-    func tepDefaultTabViewStyle<S: TabViewStyle>(_ style: S) -> EnvironmentModifierView<Self> {
+    nonisolated func tepDefaultTabViewStyle<S: TabViewStyle>(_ style: S) -> EnvironmentModifierView<Self> {
         environment(\.defaultTabViewStyle, style.tabViewStyleName)
     }
 
-    func bold(_ isActive: Bool = true) -> ModifierView<Self> {
+    nonisolated func bold(_ isActive: Bool = true) -> ModifierView<Self> {
         ModifierView(content: self) { $0.isBold = isActive }
     }
 
-    func italic(_ isActive: Bool = true) -> ModifierView<Self> {
+    nonisolated func italic(_ isActive: Bool = true) -> ModifierView<Self> {
         ModifierView(content: self) { $0.isItalic = isActive }
     }
 
-    func monospacedDigit() -> some View {
+    nonisolated func monospacedDigit() -> some View {
         ModifierView(content: self) { $0.isMonospacedDigit = true }
     }
 
-    func lineLimit(_ number: Int?) -> ModifierView<Self> {
+    nonisolated func lineLimit(_ number: Int?) -> ModifierView<Self> {
         ModifierView(content: self) { $0.lineLimit = number ?? 0 } // lifts the limit of a container
     }
 
-    func lineLimit(_ number: Int, reservesSpace: Bool) -> ModifierView<Self> {
-        _ = reservesSpace
-        return ModifierView(content: self) { $0.lineLimit = number }
+    nonisolated func lineLimit(_ number: Int, reservesSpace: Bool) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.lineLimit = reservesSpace ? LineLimit.both(least: number, greatest: number) : number }
     }
 
-    func lineLimit(_ limit: ClosedRange<Int>) -> ModifierView<Self> {
+    nonisolated func lineLimit(_ limit: ClosedRange<Int>) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.lineLimit = LineLimit.both(least: limit.lowerBound, greatest: limit.upperBound) }
+    }
+
+    nonisolated func lineLimit(_ limit: PartialRangeFrom<Int>) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.lineLimit = LineLimit.both(least: limit.lowerBound, greatest: nil) }
+    }
+
+    nonisolated func lineLimit(_ limit: PartialRangeThrough<Int>) -> ModifierView<Self> {
         ModifierView(content: self) { $0.lineLimit = limit.upperBound }
     }
 
-    func lineLimit(_ limit: PartialRangeFrom<Int>) -> ModifierView<Self> {
-        _ = limit
-        return ModifierView(content: self) { $0.lineLimit = nil }
-    }
-
-    func lineLimit(_ limit: PartialRangeThrough<Int>) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.lineLimit = limit.upperBound }
-    }
-
-    func multilineTextAlignment(_ alignment: TextAlignment) -> ModifierView<Self> {
+    nonisolated func multilineTextAlignment(_ alignment: TextAlignment) -> ModifierView<Self> {
         ModifierView(content: self) { $0.textAlignment = alignment }
     }
 
-    func cornerRadius(_ radius: CGFloat, antialiased: Bool = true) -> ModifierView<Self> {
+    nonisolated func cornerRadius(_ radius: CGFloat, antialiased: Bool = true) -> ModifierView<Self> {
         ModifierView(content: self) { $0.cornerRadius = Double(radius) }
     }
 
-    func clipShape<S: Shape>(_ shape: S, style: FillStyle = FillStyle()) -> _ClipShapeView<Self, S> {
+    nonisolated func clipShape<S: Shape>(_ shape: S, style: FillStyle = FillStyle()) -> _ClipShapeView<Self, S> {
         _ClipShapeView(content: self, shape: shape)
     }
 
@@ -406,16 +404,16 @@ public extension View {
         TaskModifierView(content: self, taskID: value, action: action)
     }
 
-    func badge(_ count: Int) -> ModifierView<Self> {
+    nonisolated func badge(_ count: Int) -> ModifierView<Self> {
         ModifierView(content: self) { $0.badgeText = count > 0 ? String(count) : nil }
     }
 
     @_disfavoredOverload
-    func badge(_ label: String?) -> ModifierView<Self> {
+    nonisolated func badge(_ label: String?) -> ModifierView<Self> {
         ModifierView(content: self) { $0.badgeText = label }
     }
 
-    func badge(_ label: Text?) -> ModifierView<Self> {
+    nonisolated func badge(_ label: Text?) -> ModifierView<Self> {
         ModifierView(content: self) { $0.badgeText = label?.content }
     }
 }

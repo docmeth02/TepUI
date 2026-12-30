@@ -1,6 +1,6 @@
 {
- "date": "2026-12-28",
- "commit": "a9a1097",
+ "date": "2026-12-29",
+ "commit": "b7cd9da",
  "apps": [
   {
    "name": "ComposingCustomLayouts (Apple)",
@@ -9,6 +9,7 @@
    "files": 12,
    "tried": 12,
    "clean": 12,
+   "blocked": 0,
    "errors": 0,
    "absent": [],
    "messages": []
@@ -20,6 +21,7 @@
    "files": 20,
    "tried": 20,
    "clean": 20,
+   "blocked": 0,
    "errors": 0,
    "absent": [],
    "messages": []
@@ -31,6 +33,7 @@
    "files": 21,
    "tried": 21,
    "clean": 19,
+   "blocked": 0,
    "errors": 6,
    "absent": [],
    "messages": [
@@ -67,6 +70,7 @@
    "files": 22,
    "tried": 22,
    "clean": 22,
+   "blocked": 0,
    "errors": 0,
    "absent": [],
    "messages": []
@@ -78,6 +82,7 @@
    "files": 8,
    "tried": 8,
    "clean": 8,
+   "blocked": 0,
    "errors": 0,
    "absent": [],
    "messages": []
@@ -89,6 +94,7 @@
    "files": 30,
    "tried": 29,
    "clean": 25,
+   "blocked": 0,
    "errors": 32,
    "absent": [
     "AuthenticationServices"
@@ -151,6 +157,7 @@
    "files": 45,
    "tried": 38,
    "clean": 24,
+   "blocked": 3,
    "errors": 49,
    "absent": [
     "RealityKit",
@@ -204,7 +211,7 @@
      1
     ],
     [
-     "generic parameter 'Value' could not be inferred",
+     "cannot convert value of type 'KeyPath<Root, Value>' to expected argument type 'Value.Type'",
      1
     ]
    ]
@@ -216,6 +223,7 @@
    "files": 37,
    "tried": 37,
    "clean": 35,
+   "blocked": 0,
    "errors": 3,
    "absent": [],
    "messages": [
@@ -240,6 +248,7 @@
    "files": 7,
    "tried": 7,
    "clean": 7,
+   "blocked": 0,
    "errors": 0,
    "absent": [],
    "messages": []
@@ -251,6 +260,7 @@
    "files": 5,
    "tried": 5,
    "clean": 5,
+   "blocked": 0,
    "errors": 0,
    "absent": [],
    "messages": []
@@ -262,11 +272,12 @@
    "files": 32,
    "tried": 30,
    "clean": 29,
+   "blocked": 0,
    "errors": 3,
    "absent": [
     "UserNotifications",
-    "FirebaseMessaging",
-    "FirebaseCore"
+    "FirebaseCore",
+    "FirebaseMessaging"
    ],
    "messages": [
     [
@@ -286,6 +297,7 @@
    "files": 19,
    "tried": 19,
    "clean": 18,
+   "blocked": 0,
    "errors": 2,
    "absent": [],
    "messages": [
@@ -306,6 +318,7 @@
    "files": 47,
    "tried": 31,
    "clean": 13,
+   "blocked": 6,
    "errors": 138,
    "absent": [
     "FirebaseFirestore",
@@ -376,6 +389,7 @@
    "files": 143,
    "tried": 141,
    "clean": 136,
+   "blocked": 3,
    "errors": 13,
    "absent": [
     "Security",
@@ -406,8 +420,9 @@
    "found": true,
    "files": 630,
    "tried": 513,
-   "clean": 299,
-   "errors": 1265,
+   "clean": 305,
+   "blocked": 68,
+   "errors": 1206,
    "absent": [
     "LanguageServerProtocol",
     "CodeEditSourceEditor",
@@ -444,11 +459,7 @@
    "messages": [
     [
      "from a file left out",
-     369
-    ],
-    [
-     "cannot find 'NSApp' in scope",
-     37
+     373
     ],
     [
      "'#selector' can only be used with the Objective-C runtime",
@@ -463,10 +474,6 @@
      24
     ],
     [
-     "cannot find 'NSAlert' in scope",
-     22
-    ],
-    [
      "Objective-C interoperability is disabled",
      22
     ],
@@ -479,16 +486,24 @@
      14
     ],
     [
-     "cannot infer key path type from context; consider explicitly specifying a root type",
-     13
-    ],
-    [
      "cannot find type 'NSTextField' in scope",
      13
     ],
     [
+     "cannot infer key path type from context; consider explicitly specifying a root type",
+     12
+    ],
+    [
      "cannot find type 'CFURL' in scope",
      11
+    ],
+    [
+     "referencing subscript 'subscript(dynamicMember:)' requires wrapper 'ObservedObjectWrapper<ThemeModel>'",
+     10
+    ],
+    [
+     "cannot find type 'NSMenuItem' in scope",
+     9
     ]
    ]
   },
@@ -499,6 +514,7 @@
    "files": 36,
    "tried": 32,
    "clean": 24,
+   "blocked": 2,
    "errors": 26,
    "absent": [
     "EnvironmentOverrides",
@@ -513,6 +529,7 @@
    "files": 31,
    "tried": 12,
    "clean": 4,
+   "blocked": 5,
    "errors": 34,
    "absent": [
     "Photos",
@@ -520,8 +537,8 @@
     "Accelerate",
     "CoreImage",
     "MetalPerformanceShadersGraph",
-    "MetalPerformanceShaders",
     "Metal",
+    "MetalPerformanceShaders",
     "AVFoundation",
     "MessageUI"
    ],
@@ -547,6 +564,7 @@
    "files": 20,
    "tried": 15,
    "clean": 9,
+   "blocked": 1,
    "errors": 19,
    "absent": [
     "AppTrackingTransparency",
@@ -566,6 +584,7 @@
    "files": 78,
    "tried": 2,
    "clean": 2,
+   "blocked": 0,
    "errors": 0,
    "absent": [
     "AppShared",
@@ -595,7 +614,8 @@
    "files": 86,
    "tried": 40,
    "clean": 14,
-   "errors": 177,
+   "blocked": 9,
+   "errors": 166,
    "absent": [
     "CoreData",
     "AttributedText",
@@ -621,6 +641,7 @@
    "files": 183,
    "tried": 65,
    "clean": 34,
+   "blocked": 16,
    "errors": 94,
    "absent": [
     "PortainerKit",
@@ -635,8 +656,8 @@
     "Navigation",
     "WidgetKit",
     "BackgroundTasks",
-    "UIKit.UIPasteboard",
     "AppKit.NSPasteboard",
+    "UIKit.UIPasteboard",
     "UIKit.UIDevice",
     "NotificationCenter",
     "CryptoKit"
@@ -699,6 +720,7 @@
    "files": 20,
    "tried": 8,
    "clean": 4,
+   "blocked": 0,
    "errors": 15,
    "absent": [
     "V2exAPI",
@@ -717,7 +739,8 @@
    "files": 77,
    "tried": 37,
    "clean": 1,
-   "errors": 1679,
+   "blocked": 0,
+   "errors": 1677,
    "absent": [
     "LegadoCore",
     "AVFoundation",
@@ -727,19 +750,19 @@
     "MediaPlayer",
     "Photos",
     "ReadiumStreamer",
-    "ReadiumShared",
     "ReadiumNavigator",
+    "ReadiumShared",
     "JavaScriptCore",
     "SherpaOnnxC",
     "FoundationModels",
     "CoreText",
     "GameController",
-    "MetalKit",
     "CoreImage.CIFilterBuiltins",
+    "MetalKit",
     "Network",
     "AVFAudio",
-    "Vision",
     "VisionKit",
+    "Vision",
     "MetricKit",
     "Security",
     "SafariServices"
@@ -802,6 +825,7 @@
    "files": 21,
    "tried": 16,
    "clean": 7,
+   "blocked": 2,
    "errors": 39,
    "absent": [
     "Sparkle",
@@ -817,6 +841,7 @@
    "files": 427,
    "tried": 384,
    "clean": 230,
+   "blocked": 16,
    "errors": 618,
    "absent": [
     "AppIntents",
@@ -865,11 +890,11 @@
      8
     ],
     [
-     "cannot call value of non-function type 'Binding<Subject>'",
+     "referencing subscript 'subscript(dynamicMember:)' requires wrapper 'Binding<CalendarItemActions>'",
      6
     ],
     [
-     "referencing subscript 'subscript(dynamicMember:)' requires wrapper 'Binding<CalendarItemActions>'",
+     "cannot call value of non-function type 'Binding<Subject>'",
      6
     ],
     [
@@ -901,6 +926,7 @@
    "files": 233,
    "tried": 137,
    "clean": 61,
+   "blocked": 13,
    "errors": 503,
    "absent": [
     "CronicaCore",

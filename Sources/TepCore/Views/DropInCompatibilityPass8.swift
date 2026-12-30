@@ -210,9 +210,6 @@ public extension View {
 
     /// The page has no Back button. The system's Back on Android, and Escape on Linux, still go back.
     nonisolated func navigationBarBackButtonHidden(_ hidesBackButton: Bool = true) -> ModifierView<Self> {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
         return ModifierView(content: self) { $0.hidesBackButton = hidesBackButton }
     }
 
@@ -229,16 +226,10 @@ public extension View {
     }
 
     nonisolated func tableColumnHeaders(_ visibility: Visibility) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
         return transformEnvironment(\.hidesColumnHeaders) { $0 = visibility == .hidden }
     }
 
     nonisolated func tableStyle<S: TableStyle>(_ style: S) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
         return transformEnvironment(\.rowStyle) {
             $0.isBordered = style._isBordered
             if let alternates = style._alternatesRows { $0.alternates = alternates }
@@ -247,9 +238,6 @@ public extension View {
 
     /// In lists and tables.
     nonisolated func alternatingRowBackgrounds(_ behavior: AlternatingRowBackgroundBehavior = .enabled) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
         return transformEnvironment(\.rowStyle) { $0.alternates = behavior.alternates }
     }
 
@@ -301,19 +289,13 @@ public extension View {
     /// Outside of the file modifiers it is for. Android's dialogs always use their own words.
     @_disfavoredOverload
     nonisolated func fileDialogConfirmationLabel(_ label: String) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return transformEnvironment(\.fileDialogLabels) { $0.confirmation = label }
+        transformEnvironment(\.fileDialogLabels) { $0.confirmation = label }
     }
 
-    /// Outside of the file modifiers it is for. The title of the dialog on Linux; Android's has none.
+    /// Outside of the file modifiers it is for. The title of the dialog on Linux and Windows; Android's has none.
     @_disfavoredOverload
     nonisolated func fileDialogMessage(_ message: String) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return transformEnvironment(\.fileDialogLabels) { $0.message = message }
+        transformEnvironment(\.fileDialogLabels) { $0.message = message }
     }
 
     nonisolated func accessibilityInputLabels(_ inputLabels: [String]) -> Self {

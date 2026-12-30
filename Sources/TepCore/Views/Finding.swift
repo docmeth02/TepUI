@@ -335,7 +335,7 @@ extension View {
     /// `isPresented`: the app has the button or menu item for it.
     public func findNavigator(isPresented: Binding<Bool>) -> some View { _FindNavigator(content: self, isPresented: isPresented) }
 
-    public func findDisabled(_ isDisabled: Bool = true) -> some View { transformEnvironment(\.isFindDisabled) { $0 = $0 || isDisabled } }
+    public nonisolated func findDisabled(_ isDisabled: Bool = true) -> some View { transformEnvironment(\.isFindDisabled) { $0 = $0 || isDisabled } }
 
-    public func replaceDisabled(_ isDisabled: Bool = true) -> some View { transformEnvironment(\.isReplaceDisabled) { $0 = $0 || isDisabled } }
+    public nonisolated func replaceDisabled(_ isDisabled: Bool = true) -> some View { transformEnvironment(\.isReplaceDisabled) { $0 = $0 || isDisabled } }
 }

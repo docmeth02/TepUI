@@ -597,6 +597,13 @@ private final class TableWindowState {
 
 /// `ViewNode.stateBackings` key for a Table's window (outside the `@State` slot range).
 private let tableWindowSlot = -0x7AB1E
+private final class ShownCells {
+    let views: [AnyView]
+    init(_ views: [AnyView]) { self.views = views }
+}
+
+/// The same for a row: the views that its cells show.
+private let tableCellsSlot = -0x7AB1F
 
 private struct _TableRowView<RowValue>: _BuiltinView {
     typealias Body = Never
@@ -630,20 +637,31 @@ private struct _TableRowView<RowValue>: _BuiltinView {
 
         var cellNodes: [ViewNode] = []
         cellNodes.reserveCapacity(columns.count)
+        let last = (node.stateBackings[tableCellsSlot] as? ShownCells)?.views ?? []
+        var cells: [AnyView] = []
+        cells.reserveCapacity(columns.count)
         for (idx, col) in columns.enumerated() {
             let cellID = node.identity.appending(.slot(idx))
+            let view = reconciler.tracked(node) {
+                var cell = col.cell(for: row)
+                if idx == 0, let outline {
+                    cell = AnyView(_TableOutlineCell(depth: outline.depth, isOpen: outline.isOpen, toggle: outline.toggle, cell: cell))
+                }
+                guard extras.menu != nil || menu != nil else { return cell }
+                // Also beside what the cell shows.
+                cell = AnyView(cell.frame(maxWidth: .infinity, alignment: .leading))
+                return extras.menu?(cell) ?? menu.map { AnyView($0.around(cell)) } ?? cell
+            }
+            cells.append(view)
+            let existing = node.childrenByIdentity[cellID]
+            if let existing, last.indices.contains(idx), view.isSameInput(as: last[idx]),
+               reconciler.isUnchanged(existing, in: environment, with: ModifierContext()) {
+                cellNodes.append(existing)
+                continue
+            }
             let cellNode = reconciler.reconcile(
-                view: reconciler.tracked(node) {
-                    var cell = col.cell(for: row)
-                    if idx == 0, let outline {
-                        cell = AnyView(_TableOutlineCell(depth: outline.depth, isOpen: outline.isOpen, toggle: outline.toggle, cell: cell))
-                    }
-                    guard extras.menu != nil || menu != nil else { return cell }
-                    // Also beside what the cell shows.
-                    cell = AnyView(cell.frame(maxWidth: .infinity, alignment: .leading))
-                    return extras.menu?(cell) ?? menu.map { AnyView($0.around(cell)) } ?? cell
-                },
-                existing: node.childrenByIdentity[cellID],
+                view: view,
+                existing: existing,
                 identity: cellID,
                 environment: environment,
                 modifiers: ModifierContext(),
@@ -651,6 +669,7 @@ private struct _TableRowView<RowValue>: _BuiltinView {
             )
             cellNodes.append(cellNode)
         }
+        node.stateBackings[tableCellsSlot] = ShownCells(cells)
         reconciler.attachChildren(cellNodes, to: node)
     }
 }

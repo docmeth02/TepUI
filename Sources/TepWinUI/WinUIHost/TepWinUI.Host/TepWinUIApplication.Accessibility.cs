@@ -29,6 +29,8 @@ public abstract partial class TepWinUIApplication
         TextScaleChanged?.Invoke();
     }
 
+    internal static bool HasScreenReader => (_toldAccessibility?.Item1 ?? ReadAccessibility()).HasFlag(TepAccessibilitySettings.ScreenReader);
+
     /// <summary>The person's size of text: 1 to 2.25.</summary>
     internal static double TextScale { get; private set; } = 1;
 

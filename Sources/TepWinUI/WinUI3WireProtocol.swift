@@ -62,7 +62,7 @@ public struct WinUITextRunPayload: Codable, Equatable, Sendable {
         fluentFontWeight = run.weight.map { WinUI3StyleRenderer.fluentFontWeight(for: $0) }
         isItalic = run.isItalic
         isMonospaced = run.isMonospaced
-        fontFamily = run.fontFamily
+        fontFamily = run.face?.family
         foregroundHex = run.foregroundColor.map { WinUI3StyleRenderer.fluentColorSpec($0) }
         backgroundHex = run.backgroundColor.map { WinUI3StyleRenderer.fluentColorSpec($0) }
         isUnderlined = run.isUnderlined
@@ -105,7 +105,6 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let textSelection: [Int]?
     public let title: String?
     public let placeholder: String?
-    public let isMultiline: Bool?
     public let isReadOnly: Bool?
     public let subtitle: String?
     public let fluentGlyph: String?
@@ -146,11 +145,18 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     /// Of a menu or swipe actions: tell of opening it (`boolChanged`), and its content comes.
     public let fillsWhenOpened: Bool?
     public let measuresIdealHeight: Bool?
+    public let placedHeight: Double?
+    /// Width and height of each asked size, -1 for no width.
+    public let askedSizes: [Double]?
+    /// `LayoutHeights` as [least, ideal, most, offered, answer], where -1 is unlimited.
+    public let layoutHeights: [Double]?
     /// Whether the host sends `positionChanged` for this widget.
     public let reportsPosition: Bool?
     /// For a `group` that stands in for unbuilt rows: `LazyRowsSpan` as
     /// [group, first, count, builtFirst, builtCount, builtWidgets, total].
     public let lazyRows: [Int]?
+    /// In a stack or grid: "section", "header", "footer", "pinnedHeader" or "pinnedFooter".
+    public let sectionPart: String?
     /// For `nativeHost`: the Swift type name of the `TepNativeViewRepresentable`.
     public let nativeViewType: String?
     /// For `nativeHost`: what its C# factory gets to show.
@@ -208,6 +214,14 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let offsetY: Double?
     public let shiftX: Double?
     public let shiftY: Double?
+    public let collapses: String?
+    /// The nine parts of a matrix, row by row.
+    public let projection: [Double]?
+    /// Four rows of five parts for red, green, blue and opacity.
+    public let colorMatrix: [Double]?
+    public let clipPath: [Path.Command]?
+    public let blendMode: String?
+    public let isMask: Bool?
     public let webHTML: String?
     public let webBaseURL: String?
     public let webJavaScriptEnabled: Bool?
@@ -223,6 +237,25 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let removesSidebarToggle: Bool?
     public let sidebarWidth: Double?
     public let listRowInsets: WinUIInsetsPayload?
+    public let gridCellColumns: Int?
+    public let gridColumnAlignment: String?
+    public let gridCellAnchorX: Double?
+    public let gridCellAnchorY: Double?
+    public let gridCellUnsizedHorizontally: Bool?
+    public let gridCellUnsizedVertically: Bool?
+    public let imageScale: Double?
+    public let hidesBackButton: Bool?
+    public let barBackgroundHex: String?
+    public let sheetBackgroundHex: String?
+    public let sheetCornerRadius: Double?
+    public let buttonBorderShape: String?
+    public let listRowBackgroundHex: String?
+    public let alternatesRows: Bool?
+    public let minListRowHeight: Double?
+    public let listRowSpacing: Double?
+    public let listSectionSpacing: Double?
+    public let hidesColumnHeaders: Bool?
+    public let isBordered: Bool?
     public let splitColumns: String?
     public let contentColumnWidth: Double?
     public let stackSizedBy: String?
@@ -254,6 +287,10 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let isMonospacedDigit: Bool?
     public let isItalic: Bool?
     public let lineLimit: Int?
+    /// A text, or a field with several lines, is at least as high as this many.
+    public let minLines: Int?
+    public let isMultiline: Bool?
+    public let returnSubmits: Bool?
     public let minimumScaleFactor: Double?
     public let lineSpacing: Double?
     public let tracking: Double?
@@ -285,7 +322,11 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let isHeading: Bool?
     public let headingLevel: Int?
     public let layoutDirection: String?
+    public let controlName: String?
+    public let pointerStyle: String?
+    public let compactColumn: Int?
     public let readsOnlyItsLabel: Bool?
+    public let combinesChildren: Bool?
     public let isFocused: Bool?
     public let isFocusable: Bool?
     public let takesFocusOnClick: Bool?
@@ -307,7 +348,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let accessibilityIdentifier: String?
     public let accessibilityValue: String?
     public let accessibilityHidden: Bool?
-    /// "default", "adjustable", "named:Delete" …, in the order of `accessibilityActions`.
+    public let accessibilitySortPriority: Double?
+    /// "default", "adjustable", "named:Delete", "focus:true" …, in the order of `accessibilityActions`.
     public let accessibilityActions: [String]?
     public let allowsHitTesting: Bool?
     public let columnTitles: [String]?
@@ -341,6 +383,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let selectedIndex: Int?
     public let isPresented: Bool?
     public let coversWindow: Bool?
+    public let isAboveSheets: Bool?
     public let preferredColorScheme: String?
     public let alertTitle: String?
     public let alertMessage: String?
@@ -362,7 +405,6 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.textSelection = p.textSelection?.offsets
         self.title = p.title
         self.placeholder = p.placeholder
-        self.isMultiline = p.isMultiline
         self.isReadOnly = p.isReadOnly
         self.subtitle = p.subtitle
         self.fluentGlyph = p.systemImage.map { SemanticSymbol.lookup($0).fluentGlyph }
@@ -399,7 +441,13 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.gestureKind = p.gestureKind
         self.fillsWhenOpened = p.fillsWhenOpened
         self.measuresIdealHeight = p.measuresIdealHeight
+        self.placedHeight = p.placedHeight
+        self.askedSizes = p.askedSizes?.flatMap { [$0.width ?? -1, $0.height] }
+        self.layoutHeights = p.layoutHeights.map {
+            [$0.least, $0.ideal, $0.most, $0.offered ?? .infinity, $0.answer].map { $0.isFinite ? $0 : -1 }
+        }
         self.reportsPosition = p.positionSources != nil ? true : nil
+        self.sectionPart = p.sectionPart?.rawValue
         self.lazyRows = p.lazyRows.map {
             [Int($0.group), $0.first, $0.count, $0.builtFirst, $0.builtCount, $0.builtWidgets, $0.total]
         }
@@ -470,6 +518,9 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.isMonospacedDigit = p.isMonospacedDigit
         self.isItalic = p.isItalic ?? (p.font?.isItalic == true ? true : nil)
         self.lineLimit = p.lineLimit
+        self.minLines = p.minLines.flatMap { $0 > 1 ? $0 : nil }
+        self.isMultiline = p.isMultiline
+        self.returnSubmits = p.returnSubmits
         self.minimumScaleFactor = p.minimumScaleFactor.flatMap { $0 > 0 && $0 < 1 ? $0 : nil }
         self.lineSpacing = p.lineSpacing
         self.tracking = p.tracking
@@ -493,7 +544,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.shapeKind = p.shapeKind
         self.strokeHex = p.strokeColor.map { WinUI3StyleRenderer.fluentColorSpec($0) }
         self.strokeWidth = p.strokeWidth
-        self.cornerRadius = p.cornerRadius
+        self.cornerRadius = p.clipPath == nil ? p.cornerRadius : nil
         self.opacity = p.opacity
         self.isDisabled = p.isDisabled
         self.isClipped = p.isClipped
@@ -502,7 +553,11 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.isHeading = p.accessibilityTraits.map { $0.contains(.isHeader) }
         self.headingLevel = p.headingLevel
         self.layoutDirection = p.layoutDirection?.rawValue
+        self.controlName = p.nativeControl
+        self.pointerStyle = p.pointerStyle
+        self.compactColumn = p.compactColumn
         self.readsOnlyItsLabel = p.readsOnlyItsLabel ? true : nil
+        self.combinesChildren = p.accessibilityChildren == .combine ? true : nil
         self.isFocused = p.isFocused
         self.isFocusable = p.isFocusable
         self.takesFocusOnClick = p.takesFocusOnClick
@@ -511,7 +566,6 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.tracksPresses = p.tracksPresses
         self.isSelected = p.isSelected
         self.navigationTitle = p.navigationTitle
-        self.navigationSubtitle = p.navigationSubtitle
         self.titleAlignment = p.titleAlignment
         self.isSearchMinimized = p.isSearchMinimized
         self.canGoBack = p.canGoBack
@@ -527,7 +581,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.accessibilityIdentifier = p.accessibilityIdentifier
         self.accessibilityValue = p.accessibilityValue
         self.accessibilityHidden = p.accessibilityHidden
-        self.accessibilityActions = p.accessibilityActions?.map { $0.kind == .named ? "named:\($0.name)" : $0.kind.rawValue }
+        self.accessibilityActions = p.accessibilityActions?.map { $0.kind == .named || $0.kind == .focus ? "\($0.kind.rawValue):\($0.name)" : $0.kind.rawValue }
+        self.accessibilitySortPriority = p.accessibilitySortPriority
         self.allowsHitTesting = p.allowsHitTesting
         self.columnTitles = p.columnTitles
         self.gridColumnSpecs = p.gridColumnSpecs
@@ -556,6 +611,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.selectedIndex = p.selectedIndex
         self.isPresented = p.isPresented
         self.coversWindow = p.coversWindow
+        self.isAboveSheets = p.isAboveSheets
         self.preferredColorScheme = p.preferredColorScheme
         self.alertTitle = p.alertTitle
         self.alertMessage = p.alertMessage
@@ -579,6 +635,12 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.offsetY = p.offsetY
         self.shiftX = p.shiftX
         self.shiftY = p.shiftY
+        self.collapses = p.collapses
+        self.projection = p.projection?.parts
+        self.colorMatrix = p.colorEffects.map(_ColorEffect.matrix(of:))
+        self.clipPath = p.clipPath
+        self.blendMode = p.blendMode
+        self.isMask = p.isMask
         self.webHTML = p.webHTML
         self.webBaseURL = p.webBaseURL
         self.webJavaScriptEnabled = p.webJavaScriptEnabled
@@ -594,6 +656,26 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.removesSidebarToggle = p.removesSidebarToggle
         self.sidebarWidth = p.sidebarWidth
         self.listRowInsets = p.listRowInsets.map(WinUIInsetsPayload.init)
+        self.gridCellColumns = p.gridCellColumns
+        self.gridColumnAlignment = p.gridColumnAlignment.map(Self.wireAlignment)
+        self.gridCellAnchorX = p.gridCellAnchor?.x
+        self.gridCellAnchorY = p.gridCellAnchor?.y
+        self.gridCellUnsizedHorizontally = p.gridCellUnsizedAxes?.contains(.horizontal) == true ? true : nil
+        self.gridCellUnsizedVertically = p.gridCellUnsizedAxes?.contains(.vertical) == true ? true : nil
+        self.imageScale = p.imageScale
+        self.navigationSubtitle = p.navigationSubtitle
+        self.hidesBackButton = p.hidesBackButton
+        self.barBackgroundHex = p.barBackground.map { WinUI3StyleRenderer.fluentColorSpec($0) }
+        self.sheetBackgroundHex = p.sheetBackground.map { WinUI3StyleRenderer.fluentColorSpec($0) }
+        self.sheetCornerRadius = p.sheetCornerRadius
+        self.buttonBorderShape = p.buttonBorderShape
+        self.listRowBackgroundHex = p.listRowBackground.map { WinUI3StyleRenderer.fluentColorSpec($0) }
+        self.alternatesRows = p.alternatesRows
+        self.minListRowHeight = p.minListRowHeight
+        self.listRowSpacing = p.listRowSpacing
+        self.listSectionSpacing = p.listSectionSpacing
+        self.hidesColumnHeaders = p.hidesColumnHeaders
+        self.isBordered = p.isBordered
         self.splitColumns = p.splitColumns
         self.contentColumnWidth = p.contentColumnWidth
         self.stackSizedBy = p.stackSizedBy
@@ -606,6 +688,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         case .fill(_, let color), .stroke(_, let color, _, _, _), .drawText(_, _, let color, _, _, _, _): [color]
         case .fillLinearGradient(_, let stops, _, _), .fillRadialGradient(_, let stops, _, _, _): stops.map(\.color)
         case .paint(_, let paint, _, _): paint.stops.map(\.color)
+        case .mesh(let mesh): mesh.colors
         case .layer(let layer): (layer.effects ?? []).compactMap(\.color)
         case .styledText(let text, _, _): text.runs.flatMap { [$0.color] + ($0.background.map { [$0] } ?? []) }
         default: []
@@ -726,12 +809,15 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         case modifierKeys
         /// Pointer/touch drag gesture event (`textValue` = "changed"/"ended", startX/startY/x/y).
         case drag
-        /// Pinch/scale magnification gesture event (`textValue` = "changed"/"ended", scale).
+        /// Two fingers that pinch or turn (`textValue` = "changed"/"ended", startX/startY, scale, rotation).
         case magnification
         /// The wheel turned over an .onScrollWheel host (deltaX/deltaY in notches, x/y).
         case scrollWheel
         /// A .onGeometryChange host was laid out (`doubleValue` = width, `heightValue` = height).
         case sizeChanged
+        /// The view in a slot with `askedSizes` has the size `doubleValue` x `heightValue` when it is offered the one asked
+        /// about (`x`, none if there was no width, and `y`).
+        case sizeAnswered
         /// A widget with `reportsPosition` moved in its window (`x`, `y`: its top left corner).
         case positionChanged
         /// Rows of a lazily built `ForEach` came near the viewport (`intValue` ..< `endValue`).
@@ -754,6 +840,8 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
     public let x: Double?
     public let y: Double?
     public let scale: Double?
+    /// Of a `magnification`, in degrees, clockwise.
+    public let rotation: Double?
     public let heightValue: Double?
     public let endValue: Int?
     /// `GestureEvent.PointerButton` and `PointerInputKind` of a `drag`.
@@ -779,6 +867,7 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         x: Double? = nil,
         y: Double? = nil,
         scale: Double? = nil,
+        rotation: Double? = nil,
         heightValue: Double? = nil,
         endValue: Int? = nil,
         button: String? = nil,
@@ -808,5 +897,6 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         self.x = x
         self.y = y
         self.scale = scale
+        self.rotation = rotation
     }
 }

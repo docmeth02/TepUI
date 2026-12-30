@@ -309,9 +309,6 @@ public extension EnvironmentValues {
             #endif
         }
         set {
-            #if os(Windows)
-            _hasNoEffectYet("defaultMinListRowHeight")
-            #endif
             minListRowHeight = max(0, Double(newValue))
         }
     }
@@ -338,18 +335,15 @@ public enum ListSectionSpacing: Equatable, Hashable, Sendable {
 }
 
 public extension View {
-    func listSectionSpacing(_ spacing: ListSectionSpacing) -> some View {
+    nonisolated func listSectionSpacing(_ spacing: ListSectionSpacing) -> some View {
         sectionSpacing(spacing.points)
     }
 
-    func listSectionSpacing(_ spacing: CGFloat) -> some View {
+    nonisolated func listSectionSpacing(_ spacing: CGFloat) -> some View {
         sectionSpacing(max(0, Double(spacing)))
     }
 
-    private func sectionSpacing(_ spacing: Double?) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet("listSectionSpacing")
-        #endif
+    private nonisolated func sectionSpacing(_ spacing: Double?) -> some View {
         return transformEnvironment(\.listSectionSpacing) { $0 = spacing }
     }
 }
@@ -548,22 +542,12 @@ public extension WindowToolbarStyle where Self == ExpandedWindowToolbarStyle {
 }
 
 public extension View {
-    func statusBarHidden(_ hidden: Bool = true) -> Self {
-        _ = hidden
-        return self
-    }
-
-    func persistentSystemOverlays(_ visibility: Visibility) -> Self {
-        _ = visibility
-        return self
-    }
-
-    func hoverEffect(_ effect: HoverEffect = .automatic, isEnabled: Bool = true) -> Self {
+    nonisolated func hoverEffect(_ effect: HoverEffect = .automatic, isEnabled: Bool = true) -> Self {
         _ = (effect, isEnabled)
         return self
     }
 
-    func hoverEffectGroup() -> Self { self }
+    nonisolated func hoverEffectGroup() -> Self { self }
 
     func importsItemProviders(
         _ contentTypes: [UTType], onImport: @escaping ([NSItemProvider]) -> Bool
@@ -580,15 +564,12 @@ public extension View {
     }
 
     /// Where scroll views and lists start, and stay while they grow: `.bottom` for a chat.
-    func defaultScrollAnchor(_ anchor: UnitPoint?) -> ModifierView<Self> {
+    nonisolated func defaultScrollAnchor(_ anchor: UnitPoint?) -> ModifierView<Self> {
         ModifierView(content: self) { $0.scrollAnchor = .some(anchor) }
     }
 
-    func pointerStyle(_ style: PointerStyle?) -> ModifierView<Self> {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return ModifierView(content: self) { $0.pointerStyle = $0.pointerStyle ?? style?.rawValue }
+    nonisolated func pointerStyle(_ style: PointerStyle?) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.pointerStyle = $0.pointerStyle ?? style?.rawValue }
     }
 
     /// Behind the whole page, window or sheet that this view is the content of, up to its title bar.
@@ -608,11 +589,11 @@ public extension View {
     }
 
     /// Only for `@Environment(\.allowsTightening)`: other toolkits don't move letters closer to fit a line.
-    func allowsTightening(_ flag: Bool) -> some View {
+    nonisolated func allowsTightening(_ flag: Bool) -> some View {
         environment(\.allowsTightening, flag)
     }
 
-    func windowToolbarStyle<S: WindowToolbarStyle>(_ style: S) -> Self {
+    nonisolated func windowToolbarStyle<S: WindowToolbarStyle>(_ style: S) -> Self {
         _ = style
         return self
     }

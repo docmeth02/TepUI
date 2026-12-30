@@ -692,6 +692,8 @@ public final class TepHostWindow {
     var defaultPosition: UnitPoint?
     /// The `.defaultSize` of the scene whose window this is, if the app itself is shown in it.
     var defaultSize: CGSize?
+    /// Whether the window opens where and as large as the person last left it: not with `.restorationBehavior(.disabled)`.
+    public internal(set) var keepsFrame = true
     var resizeActions: [UUID: (Bool) -> Void] = [:]
     private var resizeEnd: Task<Void, Never>?
     let documentCommands = TepDocumentCommandBridge()
@@ -1806,6 +1808,12 @@ public struct AppSceneView<A: App>: _BuiltinView {
             environment.hostWindow?.defaultSize = CGSize(width: width, height: height)
         }
         windowState.updates.values.forEach { $0() }
+        if environment._sceneToShow == nil {
+            _AppAlerts.shared.hasWindow = true
+            _AppAlerts.shared.fileDialogs = environment.fileDialogHandler
+            _AppAlerts.shared.shareHandler = environment.shareHandler
+            collected.alerts.append { AnyView(_AppAlertHost(content: $0)) }
+        }
         let basePrimary = collected.alerts.reduce(collected.primaryView ?? AnyView(EmptyView())) { $1($0) }
         let primaryHost: AnyView = isShut
             ? AnyView(EmptyView())

@@ -28,6 +28,7 @@ data class TepTextRun(
     val isItalic: Boolean? = null,
     val isMonospaced: Boolean = false,
     val isSerif: Boolean = false,
+    val face: TepFontFace? = null,
     /** Below 0 for narrow letters: -0.5, -0.25, 0 and 0.25 have names in Swift. */
     val fontWidth: Float = 0f,
     val foreground: TepColor? = null,
@@ -204,7 +205,7 @@ data class TepWidgetNode(
     val isBold: Boolean = false,
     val isItalic: Boolean = false,
     val isMonospaced: Boolean = false,
-    val isSerif: Boolean = false,
+    val fontFace: TepFontFace? = null,
     /** Below 0 for narrow letters: -0.5, -0.25, 0 and 0.25 have names in Swift. */
     val fontWidth: Float = 0f,
     val isMonospacedDigit: Boolean = false,
@@ -369,7 +370,9 @@ data class TepWidgetNode(
     val matchedGeometryID: String? = null,
     val children: List<Long> = emptyList(),
     val scrollRequest: TepScrollRequest? = null,
-)
+) {
+    val isSerif: Boolean get() = fontFace == TepFontFace.serif
+}
 
 /** Asks for a widget to be scrolled into view; without an anchor, as little as it takes. */
 data class TepScrollRequest(val id: Long, val anchorX: Float?, val anchorY: Float?)
@@ -426,16 +429,42 @@ class TepStore {
     /** `dark` or `light` for the sheets whose content asks for it, and for parts of the window with their own. */
     internal val sheetSchemes = mutableStateMapOf<Long, String>()
 
+    /** What `presentationDetents(_:selection:)` says a sheet's height is now: a part of the screen if at most 1, or dp. */
+    internal val sheetDetents = mutableStateMapOf<Long, Float>()
+    /** How many lines of room a text has at least. */
+    internal val minLines = mutableStateMapOf<Long, Int>()
+    /** The system's bars that a view hides: 1 the status bar, 2 the navigation bar. */
+    internal val hiddenBars = mutableStateMapOf<Long, Int>()
+    internal val sheetHandleHiders = mutableStateMapOf<Long, Unit>()
+    /** The sheets drawn in the window that cover what is behind them, which a screen reader then leaves out. */
+    internal val coveringSheets = mutableStateMapOf<Long, Unit>()
+
     /** The views whose `fontSizeSp` stays when the person sets up larger text. */
     internal val fixedFonts = mutableStateMapOf<Long, Unit>()
     /** `.focusable()` views. */
     internal val tapFocusTakers = mutableStateMapOf<Long, Unit>()
 
+    /** The names that views have by `.nativeControl`. */
+    internal val nativeControls = mutableStateMapOf<Long, String>()
+
+    /** The layouts that asked for the height they are offered, and the slots of their views that got or are asked one. */
+    internal val layoutHeights = mutableStateMapOf<Long, TepLayoutHeights>()
+    internal val slotHeights = mutableStateMapOf<Long, TepSlotHeights>()
+
     private fun noteFlags(handle: Long, payload: JSONObject) {
+        payload.optStringOrNull("nativeControl").let { if (it != null) nativeControls[handle] = it else nativeControls.remove(handle) }
         payload.optStringOrNull("preferredColorScheme").let { if (it != null) sheetSchemes[handle] = it else sheetSchemes.remove(handle) }
+        payload.optJSONArray("layoutHeights").let { if (it != null) layoutHeights[handle] = tepLayoutHeights(it) else layoutHeights.remove(handle) }
+        tepSlotHeights(payload.optDouble("placedHeight"), payload.optJSONArray("askedSizes")).let {
+            if (it != null) slotHeights[handle] = it else slotHeights.remove(handle)
+        }
+        payload.optDouble("sheetDetent").let { if (it.isNaN()) sheetDetents.remove(handle) else sheetDetents[handle] = it.toFloat() }
+        payload.optInt("hiddenSystemBars").let { if (it > 0) hiddenBars[handle] = it else hiddenBars.remove(handle) }
+        payload.optInt("minLines").let { if (it > 1) minLines[handle] = it else minLines.remove(handle) }
         val flags = listOf(
             "hidesWindowToolbar" to menuBarHiders, "removesSidebarToggle" to sidebarToggleRemovers, "coversWindow" to windowCovers,
             "fontSizeIsFixed" to fixedFonts, "takesFocusOnClick" to tapFocusTakers,
+            "hidesSheetHandle" to sheetHandleHiders,
         )
         for ((name, views) in flags) {
             if (payload.optBoolean(name)) views[handle] = Unit else views.remove(handle)
@@ -579,7 +608,13 @@ class TepStore {
                     menuBarHiders.remove(handle)
                     sidebarToggleRemovers.remove(handle)
                     windowCovers.remove(handle)
+                    layoutHeights.remove(handle)
+                    slotHeights.remove(handle)
                     sheetSchemes.remove(handle)
+                    sheetDetents.remove(handle)
+                    minLines.remove(handle)
+                    hiddenBars.remove(handle)
+                    sheetHandleHiders.remove(handle)
                     keptStates.remove(handle)
                     createdWith.remove(handle)
                 }
@@ -624,7 +659,7 @@ class TepStore {
                 "copyText" -> send(TepHostCommand.CopyText(item.getString("text"), item.optStringOrNull("payload")))
                 "copyLocalText" -> send(TepHostCommand.CopyText(item.getString("text"), isLocal = true))
                 "expireClipboard" -> send(TepHostCommand.ExpireClipboard(item.getString("text").toLong()))
-                "shareText" -> send(TepHostCommand.ShareText(item.getString("text")))
+                "share" -> send(TepHostCommand.Share(item.getString("text"), item.optJSONArray("shared")?.let { files -> List(files.length()) { files.getString(it) } }.orEmpty()))
                 "openWindow" -> send(
                     TepHostCommand.OpenWindow(
                         sceneId = item.optString("text", ""),
@@ -823,7 +858,7 @@ class TepStore {
             isBold = obj.optBoolean("isBold", false) || obj.optString("fontWeight") in listOf("bold", "semibold", "heavy", "black"),
             isItalic = obj.optBoolean("isItalic", false),
             isMonospaced = obj.optBoolean("isMonospaced", false),
-            isSerif = obj.optBoolean("isSerif", false),
+            fontFace = TepFontFace(obj.optJSONObject("fontFace")) ?: if (obj.optBoolean("isSerif", false)) TepFontFace.serif else null,
             fontWidth = obj.optDouble("fontWidth", 0.0).toFloat(),
             isMonospacedDigit = obj.optBoolean("isMonospacedDigit", false),
             textRuns = parseTextRuns(obj.optJSONArray("textRuns")),
@@ -1003,6 +1038,7 @@ class TepStore {
                 isItalic = if (run.has("isItalic")) run.getBoolean("isItalic") else null,
                 isMonospaced = run.optBoolean("isMonospaced", false),
                 isSerif = run.optBoolean("isSerif", false),
+                face = TepFontFace(run.optJSONObject("fontFace")),
                 fontWidth = run.optDouble("fontWidth", 0.0).toFloat(),
                 foreground = parseColor(run.optJSONObject("foreground")),
                 background = parseColor(run.optJSONObject("background")),

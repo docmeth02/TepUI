@@ -166,6 +166,15 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         /// A custom `Layout`'s subview slot: the host lays its content out at its ideal height
         /// (unbounded, as when a layout proposes only a width) and reports that size.
         public var measuresIdealHeight: Bool?
+        /// Of such a slot: the height that the layout placed its view with, if that isn't the ideal one. The view
+        /// is laid out in it, and the host still reports the ideal height.
+        public var placedHeight: Double?
+        /// Of such a slot: the other sizes that the layout asked its view about. The host measures the view at each and
+        /// tells the answers (`setSizeAnswered`), in any order, and again when one changes.
+        public var askedSizes: [AskedSize]?
+        /// Of the container of a custom `Layout` that asked for the height it is offered: the host reports that
+        /// height with the container's width, 0 if it is unlimited.
+        public var layoutHeights: LayoutHeights?
         /// A `GeometryReader` container: accepts parent-offered space without adopting its child's
         /// minimum size, preventing layout feedback loops on toolkits whose size requests raise
         /// ancestor minimums.
@@ -248,6 +257,11 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var sheetCornerRadius: Double?
         /// How high a sheet can be for the page behind it to be used: a part of the screen if at most 1, or points.
         public var sheetOpenThrough: Double?
+        /// The height the sheet has now, in the same way.
+        public var sheetDetent: Double?
+        public var hidesSheetHandle: Bool?
+        /// `HiddenBars`, for as long as the widget shows.
+        public var hiddenSystemBars: Int?
         /// For a list, form or text editor: it shows what is behind it.
         public var hidesScrollBackground: Bool?
         /// A `ButtonBorderShape`'s name.
@@ -299,6 +313,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var isItalic: Bool?
         public var isMonospacedDigit: Bool?
         public var lineLimit: Int?
+        /// A text is at least as high as this many lines.
+        public var minLines: Int?
         public var truncationMode: Text.TruncationMode?
         public var minimumScaleFactor: Double?
         /// On a sheet's content: the heights the sheet can have.
@@ -346,6 +362,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var scrollIndicatorsHidden: Bool?
         /// The person can't scroll it, but the app still can.
         public var scrollDisabled: Bool?
+        /// What reaches beyond a scroll view isn't cut.
+        public var scrollShowsOverflow: Bool?
         /// `.defaultScrollAnchor(_:)`: where a scroll view starts, and stays as its content or its own
         /// size changes, until someone scrolls away from there.
         public var scrollAnchor: UnitPoint?
@@ -409,6 +427,9 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var isPresented: Bool?
         /// A sheet as large as its window, which only the app closes (`.fullScreenCover`).
         public var coversWindow: Bool?
+        /// An alert that was shown by code, not by a view (`NSAlert`, `UIAlertController`): it is above an open sheet, while
+        /// an `.alert` outside of the sheet waits for it. It says nothing about how severe the alert is.
+        public var isAboveSheets: Bool?
         /// `dark` or `light`, for a sheet whose content asks for one, and for the outermost widget of a part of the window
         /// that has a scheme of its own.
         public var preferredColorScheme: String?
@@ -419,6 +440,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var isMultiline: Bool?
         /// A text that can be selected and copied, but not changed.
         public var isReadOnly: Bool?
+        /// Of a field with several lines: Return submits, and only Shift-Return begins a line.
+        public var returnSubmits: Bool?
         public var rotationDegrees: Double?
         public var scaleX: Double?
         public var scaleY: Double?
@@ -477,6 +500,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var headingLevel: Int?
         /// Higher ones are read first.
         public var accessibilitySortPriority: Double?
+        /// `.nativeControl`: under this name the app has registered what it does with the host's own control.
+        public var nativeControl: String?
         /// The direction of this widget and what is in it, if not the app's.
         public var layoutDirection: LayoutDirection?
         public var accessibilityChildren: AccessibilityChildBehavior?
@@ -510,6 +535,15 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     private final class Storage: @unchecked Sendable {
         var values: Values
         init(_ values: Values) { self.values = values }
+
+        /// Without the copy of all values that `values[keyPath:]` makes first: most of the time of an update.
+        func value<T>(_ keyPath: KeyPath<Values, T>) -> T {
+            withUnsafePointer(to: &values) { $0.pointer(to: keyPath)?.pointee ?? $0.pointee[keyPath: keyPath] }
+        }
+
+        func isEqual(to other: Storage) -> Bool {
+            withUnsafePointer(to: &values) { own in withUnsafePointer(to: &other.values) { own.pointee == $0.pointee } }
+        }
     }
 
     private static let empty = Storage(Values())
@@ -525,7 +559,7 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     }
 
     public subscript<T>(dynamicMember keyPath: WritableKeyPath<Values, T>) -> T {
-        get { storage.values[keyPath: keyPath] }
+        get { storage.value(keyPath) }
         set { mutate { $0[keyPath: keyPath] = newValue } }
     }
 
@@ -535,7 +569,7 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     }
 
     public static func == (lhs: WidgetProperties, rhs: WidgetProperties) -> Bool {
-        lhs.storage === rhs.storage || lhs.storage.values == rhs.storage.values
+        lhs.storage === rhs.storage || lhs.storage.isEqual(to: rhs.storage)
     }
 
     public func hash(into hasher: inout Hasher) { hasher.combine(storage.values) }
@@ -654,8 +688,12 @@ public struct LazyRowsSpan: Hashable, Sendable {
     public var builtCount: Int
     public var builtWidgets: Int
     public var total: Int
+    /// Whether all rows are built as soon as the host asks for any. It should as the placeholder comes near the part
+    /// that shows, not only when it is in it.
+    public var isOfShortSection: Bool
 
-    public init(group: UInt64, first: Int, count: Int, builtFirst: Int, builtCount: Int, builtWidgets: Int, total: Int) {
+    public init(group: UInt64, first: Int, count: Int, builtFirst: Int, builtCount: Int, builtWidgets: Int, total: Int, isOfShortSection: Bool = false) {
+        self.isOfShortSection = isOfShortSection
         self.group = group
         self.first = first
         self.count = count
@@ -664,10 +702,6 @@ public struct LazyRowsSpan: Hashable, Sendable {
         self.builtWidgets = builtWidgets
         self.total = total
     }
-
-    /// Whether all rows are built as soon as the host asks for any. It should as the placeholder comes near the part
-    /// that shows, not only when it is in it.
-    public var isOfShortSection: Bool { total <= _LazyRows.threshold }
 }
 
 @MainActor
@@ -675,8 +709,6 @@ public protocol DesktopBackend: AnyObject {
     var backendName: String { get }
     /// When an image widget needs the encoded data of a large image.
     var largeImageData: LargeImageDataTiming { get }
-    /// Whether a `TextField` that grows with its lines is a `.textEditor` with `isMultiline` here, for hosts whose field has one line.
-    var showsFieldsWithLinesAsEditors: Bool { get }
     /// Whether the host calls the `setGeometryChanged` handler with laid-out sizes.
     var reportsLaidOutSizes: Bool { get }
     /// Whether the host calls the `setPositionChanged` handler of widgets with `positionSources`.
@@ -686,15 +718,24 @@ public protocol DesktopBackend: AnyObject {
     /// Whether the host shows `lazyRows` placeholders and calls the `setRowsNeeded` handler. If
     /// not, a `List` or `LazyVStack` builds all its rows.
     var buildsRowsLazily: Bool { get }
+    /// How many rows it then builds before it knows which show: more than fit in most windows. Half as many again are
+    /// built at once.
+    var rowsBuiltFirst: Int { get }
+    /// Whether it also does so in an `hStack`: with one placeholder after the views that are built, which asks for
+    /// more as it comes near the part that shows. If not, a `LazyHStack` builds all its views.
+    var buildsColumnsLazily: Bool { get }
     /// For a host that also does so for short sections (`LazyRowsSpan.isOfShortSection`): how many rows of sections an
     /// update builds before the others wait. Nil if short sections are built whole.
     var sectionRowsBuiltFirst: Int? { get }
-    /// Whether the host clips to a circle in the middle of a view that isn't square. If not, it
-    /// gets the circle as a `clipPath`.
+    /// Whether the host shows a circle, and clips to one, in the middle of a view that isn't square. If
+    /// not, it gets a canvas and a `clipPath`.
     var clipsToCircles: Bool { get }
     /// Whether the core animates `.transition`, and keeps a removed view until it has left. If not,
     /// the host does what it can with `transitionName`.
     var showsTransitionFrames: Bool { get }
+    /// Where a widget is in its window as it is drawn now, if the core is to move views of the same matched geometry.
+    /// Nil if the host does, or before it was laid out.
+    func place(of handle: WidgetHandle) -> CGRect?
     /// Whether one tap on a row does the primary action of its menu, as on a phone. Elsewhere it
     /// takes two clicks, as one selects the row.
     var opensRowsOnTap: Bool { get }
@@ -702,6 +743,9 @@ public protocol DesktopBackend: AnyObject {
     /// opens. Until then such a widget has `properties.fillsWhenOpened` and no second child, and right after it the
     /// children are there. If not, the content is made at once.
     var fillsWhenOpened: Bool { get }
+    /// Whether it does the same for a `menu`, whose label is then its only child until it opens. A shortcut in it has to
+    /// work before that.
+    var fillsMenusWhenOpened: Bool { get }
     /// Whether the host writes the title of a `progress` widget beside it. If not, a text of its own does.
     var showsProgressTitles: Bool { get }
     /// How far a label's icon is from its title in a row of a `List` or `Form`, unless the app says.
@@ -709,6 +753,8 @@ public protocol DesktopBackend: AnyObject {
     /// Whether a stack in a frame needs a group around it that has the frame, as the host's stacks
     /// can't place all their children together in a larger room.
     var boxesFramedStacks: Bool { get }
+    /// The same for controls, which the host would else make as large as the frame.
+    var boxesFramedControls: Bool { get }
     /// Whether `.aspectRatio(_, contentMode: .fit)` needs a group around the view, with the
     /// `gestureKind` "ratio", because the host's views can't take less than they are offered.
     var boxesFixedRatios: Bool { get }
@@ -746,6 +792,8 @@ public protocol DesktopBackend: AnyObject {
     func setGestureEvent(_ handler: (@MainActor (GestureEvent) -> Void)?, for handle: WidgetHandle)
     /// The host reports the laid-out size of a `.onGeometryChange` host (gestureKind "geometry").
     func setGeometryChanged(_ handler: (@MainActor (CGSize) -> Void)?, for handle: WidgetHandle)
+    /// For the slot of a custom `Layout`: called with one of its `askedSizes`, and the size the view has when offered that.
+    func setSizeAnswered(_ handler: (@MainActor (AskedSize, CGSize) -> Void)?, for handle: WidgetHandle)
     /// The host reports where a widget with `positionSources` is in its window, when that changes.
     func setPositionChanged(_ handler: (@MainActor (CGPoint) -> Void)?, for handle: WidgetHandle)
     /// A screen reader ran the action at this place in `accessibilityActions`. The flag is for
@@ -774,19 +822,23 @@ public protocol DesktopBackend: AnyObject {
 public extension DesktopBackend {
     func wantsFrames(_ show: (@MainActor () -> Void)?) -> Bool { false }
     var largeImageData: LargeImageDataTiming { .immediately }
-    var showsFieldsWithLinesAsEditors: Bool { false }
     var reportsLaidOutSizes: Bool { false }
     var reportsPositions: Bool { false }
     var eventLocation: CGPoint? { nil }
     var buildsRowsLazily: Bool { false }
+    var rowsBuiltFirst: Int { 40 }
+    var buildsColumnsLazily: Bool { false }
     var sectionRowsBuiltFirst: Int? { nil }
     var clipsToCircles: Bool { true }
     var showsTransitionFrames: Bool { false }
+    func place(of handle: WidgetHandle) -> CGRect? { nil }
     var opensRowsOnTap: Bool { false }
     var fillsWhenOpened: Bool { false }
+    var fillsMenusWhenOpened: Bool { false }
     var showsProgressTitles: Bool { true }
     var rowLabelSpacing: CGFloat? { nil }
     var boxesFramedStacks: Bool { false }
+    var boxesFramedControls: Bool { false }
     var boxesFixedRatios: Bool { false }
     var boxesFramesOfRatios: Bool { false }
     func layout(_ text: CanvasText) -> CanvasTextLayout? { nil }
@@ -806,6 +858,7 @@ public extension DesktopBackend {
     func setDropReceived(_ handler: (@MainActor ([String]) -> Bool)?, for handle: WidgetHandle) {}
     func setGestureEvent(_ handler: (@MainActor (GestureEvent) -> Void)?, for handle: WidgetHandle) {}
     func setGeometryChanged(_ handler: (@MainActor (CGSize) -> Void)?, for handle: WidgetHandle) {}
+    func setSizeAnswered(_ handler: (@MainActor (AskedSize, CGSize) -> Void)?, for handle: WidgetHandle) {}
     func setPositionChanged(_ handler: (@MainActor (CGPoint) -> Void)?, for handle: WidgetHandle) {}
     func setAccessibilityAction(_ handler: (@MainActor (Int, Bool) -> Void)?, for handle: WidgetHandle) {}
     func setRowsNeeded(_ handler: (@MainActor (Range<Int>) -> Void)?, for handle: WidgetHandle) {}

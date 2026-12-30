@@ -48,6 +48,9 @@ public sealed class TepTapGestureHost : Grid
     /// <summary>A default <c>.accessibilityAction</c>, which a screen reader runs instead of the tap.</summary>
     public Action? SpokenAction { get; set; }
 
+    /// <summary>Whether what is in it has the keyboard's focus and is read by itself, so that this is no element of its own.</summary>
+    public bool IsLeftToItsView { get; set; }
+
     protected override AutomationPeer OnCreateAutomationPeer() => new TapGesturePeer(this);
 
     private sealed class TapGesturePeer(TepTapGestureHost owner)
@@ -56,6 +59,10 @@ public sealed class TepTapGestureHost : Grid
         protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Button;
 
         protected override string GetClassNameCore() => nameof(TepTapGestureHost);
+
+        protected override bool IsControlElementCore() => !owner.IsLeftToItsView && base.IsControlElementCore();
+
+        protected override bool IsContentElementCore() => !owner.IsLeftToItsView && base.IsContentElementCore();
 
         protected override object? GetPatternCore(PatternInterface patternInterface) =>
             patternInterface == PatternInterface.Invoke ? this : base.GetPatternCore(patternInterface);

@@ -31,6 +31,7 @@ public final class MockBackend: DesktopBackend {
     private var selectionHandlers: [WidgetHandle: @MainActor (Int) -> Void] = [:]
     private var hoverHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
     private var geometryHandlers: [WidgetHandle: @MainActor (CGSize) -> Void] = [:]
+    private var sizeHandlers: [WidgetHandle: @MainActor (AskedSize, CGSize) -> Void] = [:]
     private var positionHandlers: [WidgetHandle: @MainActor (CGPoint) -> Void] = [:]
     private var rowsNeededHandlers: [WidgetHandle: @MainActor (Range<Int>) -> Void] = [:]
     private var longPressHandlers: [WidgetHandle: @MainActor () -> Void] = [:]
@@ -50,6 +51,7 @@ public final class MockBackend: DesktopBackend {
     /// Set to `true` in tests that play a host's size reports with `layOut(_:size:)`.
     public var reportsLaidOutSizes = false
     public var buildsRowsLazily = false
+    public var buildsColumnsLazily = false
     public var sectionRowsBuiltFirst: Int?
     /// Every `scrollIntoView` so far.
     public private(set) var scrolls: [(handle: WidgetHandle, anchor: UnitPoint?)] = []
@@ -87,6 +89,7 @@ public final class MockBackend: DesktopBackend {
         selectionHandlers.removeValue(forKey: handle)
         hoverHandlers.removeValue(forKey: handle)
         geometryHandlers.removeValue(forKey: handle)
+        sizeHandlers.removeValue(forKey: handle)
         positionHandlers.removeValue(forKey: handle)
         rowsNeededHandlers.removeValue(forKey: handle)
         longPressHandlers.removeValue(forKey: handle)
@@ -138,17 +141,25 @@ public final class MockBackend: DesktopBackend {
         hoverHandlers[handle] = handler
     }
 
+    public func setSizeAnswered(_ handler: (@MainActor (AskedSize, CGSize) -> Void)?, for handle: WidgetHandle) {
+        sizeHandlers[handle] = handler
+    }
+
     public func setGeometryChanged(_ handler: (@MainActor (CGSize) -> Void)?, for handle: WidgetHandle) {
         geometryHandlers[handle] = handler
     }
 
     public var reportsPositions = false
     public var showsTransitionFrames = true
+    public var places: [WidgetHandle: CGRect] = [:]
+    public func place(of handle: WidgetHandle) -> CGRect? { places[handle] }
     public var boxesFramesOfRatios = false
     public var opensRowsOnTap = false
     public var fillsWhenOpened = false
+    public var fillsMenusWhenOpened = false
     public var showsProgressTitles = true
     public var boxesFramedStacks = false
+    public var boxesFramedControls = false
 
     private var accessibilityHandlers: [WidgetHandle: @MainActor (Int, Bool) -> Void] = [:]
 
@@ -272,6 +283,11 @@ public final class MockBackend: DesktopBackend {
     /// Reports a laid-out size for a `.onGeometryChange` host, as a native host would.
     public func layOut(_ handle: WidgetHandle, size: CGSize) {
         geometryHandlers[handle]?(size)
+    }
+
+    /// Tells the size of the view in a slot at one of its `askedSizes`, as a native host would.
+    public func answer(_ handle: WidgetHandle, _ asked: AskedSize, with size: CGSize) {
+        sizeHandlers[handle]?(asked, size)
     }
 
     /// Reports where a widget with `positionSources` is, as a native host would.

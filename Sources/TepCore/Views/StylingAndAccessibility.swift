@@ -188,7 +188,7 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
             _ShapePaint(kind: .linear, stops: $0, start: gradientStart ?? .top, end: gradientEnd ?? .bottom)
         }
         let followsContainer = shape is ContainerRelativeShape && environment.containerShape != nil
-        if !(shape is Path), shape.isDrawn(in: modifiers.frame) || followsContainer || paint != nil || strokePaint != nil || !dash.isEmpty {
+        if !(shape is Path), shape.isDrawn(in: modifiers.frame, roundsCircles: reconciler.backend.clipsToCircles) || followsContainer || paint != nil || strokePaint != nil || !dash.isEmpty {
             _ShapeDrawing(
                 path: shape.outline(following: environment), fill: fillColor, paint: fillPaint,
                 stroke: strokeColor, strokePaint: strokePaint, lineWidth: lineWidth, dash: dash, ends: ends
@@ -275,21 +275,21 @@ public extension Shape {
 // MARK: - Live Styling, Animation & Accessibility View Modifiers
 
 public extension View {
-    func border(_ color: Color, width: Double = 1) -> ModifierView<Self> {
+    nonisolated func border(_ color: Color, width: Double = 1) -> ModifierView<Self> {
         ModifierView(content: self) {
             $0.borderColor = color.value
             $0.borderWidth = width
         }
     }
 
-    func border<S: ShapeStyle>(_ content: S, width: Double = 1) -> ModifierView<Self> {
+    nonisolated func border<S: ShapeStyle>(_ content: S, width: Double = 1) -> ModifierView<Self> {
         ModifierView(content: self) {
             $0.borderColor = content.resolvedColorValue
             $0.borderWidth = width
         }
     }
 
-    func shadow(
+    nonisolated func shadow(
         color: Color = .black,
         radius: Double,
         x: Double = 0,
@@ -303,23 +303,23 @@ public extension View {
         }
     }
 
-    func animation<V: Equatable>(_ animation: Animation?, value: V) -> ValueAnimationModifierView<Self, V> {
+    nonisolated func animation<V: Equatable>(_ animation: Animation?, value: V) -> ValueAnimationModifierView<Self, V> {
         ValueAnimationModifierView(content: self, animation: animation, value: value)
     }
 
-    func accessibilityHint(_ hint: String) -> ModifierView<Self> {
+    nonisolated func accessibilityHint(_ hint: String) -> ModifierView<Self> {
         ModifierView(content: self) { $0.accessibilityHint = hint }
     }
 
-    func accessibilityValue(_ value: String) -> ModifierView<Self> {
+    nonisolated func accessibilityValue(_ value: String) -> ModifierView<Self> {
         ModifierView(content: self) { $0.accessibilityValue = value }
     }
 
-    func accessibilityHidden(_ hidden: Bool) -> ModifierView<Self> {
+    nonisolated func accessibilityHidden(_ hidden: Bool) -> ModifierView<Self> {
         ModifierView(content: self) { $0.accessibilityHidden = hidden }
     }
 
-    func accessibilityIdentifier(_ identifier: String) -> ModifierView<Self> {
+    nonisolated func accessibilityIdentifier(_ identifier: String) -> ModifierView<Self> {
         ModifierView(content: self) { $0.accessibilityIdentifier = identifier }
     }
 }

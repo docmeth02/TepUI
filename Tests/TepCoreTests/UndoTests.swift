@@ -135,16 +135,21 @@ extension DocumentTests {
         }
     }
 
-    @Test("The Edit menu undoes and redoes what an editor registers, in a document or any other window", arguments: [true, false])
+    @Test("The Edit menu undoes and redoes what an editor registers, in a document or any other window", .ownWindows, arguments: [true, false])
     func undoInWindow(ofDocument: Bool) async throws {
         TepPlatformIncomingURLCenter.shared.reset()
-        let backend = MockBackend(), reconciler = Reconciler(backend: backend)
+        let backend = MockBackend()
+        // Said here, as another test may be what makes the views update, and `shared` is its own window then.
+        var environment = EnvironmentValues()
+        environment.hostWindow = .shared
+        let reconciler = Reconciler(backend: backend, environment: environment)
         if ofDocument { reconciler.mount(app: DocumentApp()) } else { reconciler.mount(app: WindowApp()) }
         defer {
             reconciler.unmount()
             TepHostWindow.shared.documentCommands.reset()
             TepPlatformIncomingURLCenter.shared.reset()
         }
+        let undo = TepHostWindow.shared.documentCommands.undo
         func settle() {
             reconciler.flushIfNeeded()
             backend.drainFlushes()
@@ -158,12 +163,12 @@ extension DocumentTests {
             backend.tap(try item(prefix).handle)
             settle()
         }
-        let undo = TepHostWindow.shared.documentCommands.undo
         // The menu hears of a change a moment later where the main actor isn't on the main thread, as in tests on Linux.
         func wait(_ what: String, _ isDone: () throws -> Bool) async throws {
             for _ in 0..<1000 {
                 settle()
-                if try isDone() { return }
+                // While the event of the last change isn't over, the next one would become part of it.
+                if try isDone(), undo.manager.groupingLevel == 0 { return }
                 try await Task.sleep(for: .milliseconds(5))
             }
             Issue.record("\(what)")
@@ -175,7 +180,6 @@ extension DocumentTests {
         try await wait("there is something to undo") {
             try item("Undo").title == "Undo Typing" && !item("Undo").isDisabled && item("Redo").isDisabled
         }
-        try await wait("the event ends before the next one") { undo.manager.groupingLevel == 0 }
         try press("Write")
         #expect(shows("A!!"))
         try press("Undo")

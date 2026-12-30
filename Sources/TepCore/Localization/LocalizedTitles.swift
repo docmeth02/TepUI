@@ -418,7 +418,7 @@ public extension View {
         accessibilityRotor(titleKey.stringValue, entries: entries, entryID: entryID, entryLabel: entryLabel)
     }
 
-    func badge(
+    nonisolated func badge(
         _ titleKey: LocalizedStringKey
     ) -> ModifierView<Self> {
         badge(titleKey.stringValue)
@@ -514,13 +514,13 @@ public extension View {
         confirmationDialog(titleKey.stringValue, isPresented: isPresented, titleVisibility: titleVisibility, presenting: data, actions: actions, message: message)
     }
 
-    func navigationBarTitle(
+    nonisolated func navigationBarTitle(
         _ titleKey: LocalizedStringKey
     ) -> ModifierView<Self> {
         navigationBarTitle(titleKey.stringValue)
     }
 
-    func navigationBarTitle(
+    nonisolated func navigationBarTitle(
         _ titleKey: LocalizedStringKey,
         displayMode: NavigationBarItem.TitleDisplayMode
     ) -> ModifierView<ModifierView<Self>> {

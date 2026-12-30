@@ -41,6 +41,7 @@ public sealed partial class TepWinUIRenderer
     private void ApplyPicturedText(RichTextBlock block, TepWinUIWidgetNode node)
     {
         block.IsTextSelectionEnabled = node.IsTextSelectable;
+        if (node.IsTextSelectable) TepTripleClick.Follow(block);
         SetOptional(block, RichTextBlock.FontSizeProperty, node.FontSize);
         SetOptional(block, RichTextBlock.IsTextScaleFactorEnabledProperty, node.IsFontSizeFixed ? false : null);
         SetOptional(block, RichTextBlock.FontFamilyProperty, node.FluentFontFamily is string family ? new FontFamily(family) : null);
@@ -74,7 +75,7 @@ public sealed partial class TepWinUIRenderer
     private static InlineUIContainer? PictureIn(TepWinUITextRun run)
     {
         if (!run.IsPicture || ImageLocation(run.ImageName!) is not { } location) return null;
-        var image = new Image { Source = ImageSourceFor(new Uri(location)), Stretch = Stretch.None };
+        var image = new Image { Source = ImageSourceFor(new Uri(location)), Stretch = Stretch.None, FlowDirection = FlowDirection.LeftToRight };
         if (run is { ImageWidth: double width, ImageHeight: double height })
             (image.Width, image.Height, image.Stretch) = (width, height, Stretch.Fill);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(image, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);

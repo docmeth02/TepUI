@@ -61,7 +61,7 @@ public extension View {
         _accessibilityActions(accessibilityEntries(in: content()))
     }
 
-    internal func _accessibilityActions(_ entries: [AccessibilityActionEntry]) -> ModifierView<Self> {
+    internal nonisolated func _accessibilityActions(_ entries: [AccessibilityActionEntry]) -> ModifierView<Self> {
         ModifierView(content: self) {
             guard !entries.isEmpty else { return }
             $0.accessibilityActions = entries + ($0.accessibilityActions ?? [])
@@ -84,16 +84,16 @@ public extension View {
     }
 
     /// Read as the value of the view, such as "Page 2 of 5".
-    func accessibilityScrollStatus(_ status: Text, isEnabled: Bool = true) -> some View {
+    nonisolated func accessibilityScrollStatus(_ status: Text, isEnabled: Bool = true) -> some View {
         ModifierView(content: self) { if isEnabled { $0.accessibilityValue = $0.accessibilityValue ?? status.content } }
     }
 
-    func accessibilityScrollStatus(_ statusKey: LocalizedStringKey, isEnabled: Bool = true) -> some View {
+    nonisolated func accessibilityScrollStatus(_ statusKey: LocalizedStringKey, isEnabled: Bool = true) -> some View {
         accessibilityScrollStatus(Text(statusKey), isEnabled: isEnabled)
     }
 
     @_disfavoredOverload
-    func accessibilityScrollStatus(_ status: some StringProtocol, isEnabled: Bool = true) -> some View {
+    nonisolated func accessibilityScrollStatus(_ status: some StringProtocol, isEnabled: Bool = true) -> some View {
         accessibilityScrollStatus(Text(verbatim: String(status)), isEnabled: isEnabled)
     }
 
@@ -105,74 +105,74 @@ public extension View {
     // MARK: Accepted, for source compatibility
 
     /// Other screen readers act on a view, not on a point of it.
-    func accessibilityActivationPoint(_ activationPoint: CGPoint, isEnabled: Bool = true) -> some View { withoutEffect(isEnabled) }
-    func accessibilityActivationPoint(_ activationPoint: UnitPoint, isEnabled: Bool = true) -> some View { withoutEffect(isEnabled) }
+    nonisolated func accessibilityActivationPoint(_ activationPoint: CGPoint, isEnabled: Bool = true) -> some View { withoutEffect(isEnabled) }
+    nonisolated func accessibilityActivationPoint(_ activationPoint: UnitPoint, isEnabled: Bool = true) -> some View { withoutEffect(isEnabled) }
 
     /// Other screen readers can't drag.
-    func accessibilityDragPoint(_ point: UnitPoint, description: Text, isEnabled: Bool = true) -> some View { withoutEffect(isEnabled) }
-    func accessibilityDragPoint(_ point: UnitPoint, description: LocalizedStringKey, isEnabled: Bool = true) -> some View { withoutEffect(isEnabled) }
+    nonisolated func accessibilityDragPoint(_ point: UnitPoint, description: Text, isEnabled: Bool = true) -> some View { withoutEffect(isEnabled) }
+    nonisolated func accessibilityDragPoint(_ point: UnitPoint, description: LocalizedStringKey, isEnabled: Bool = true) -> some View { withoutEffect(isEnabled) }
     @_disfavoredOverload
-    func accessibilityDragPoint(_ point: UnitPoint, description: some StringProtocol, isEnabled: Bool = true) -> some View { withoutEffect(isEnabled) }
-    func accessibilityDropPoint(_ point: UnitPoint, description: Text, isEnabled: Bool = true) -> some View { withoutEffect(isEnabled) }
-    func accessibilityDropPoint(_ point: UnitPoint, description: LocalizedStringKey, isEnabled: Bool = true) -> some View { withoutEffect(isEnabled) }
+    nonisolated func accessibilityDragPoint(_ point: UnitPoint, description: some StringProtocol, isEnabled: Bool = true) -> some View { withoutEffect(isEnabled) }
+    nonisolated func accessibilityDropPoint(_ point: UnitPoint, description: Text, isEnabled: Bool = true) -> some View { withoutEffect(isEnabled) }
+    nonisolated func accessibilityDropPoint(_ point: UnitPoint, description: LocalizedStringKey, isEnabled: Bool = true) -> some View { withoutEffect(isEnabled) }
     @_disfavoredOverload
-    func accessibilityDropPoint(_ point: UnitPoint, description: some StringProtocol, isEnabled: Bool = true) -> some View { withoutEffect(isEnabled) }
+    nonisolated func accessibilityDropPoint(_ point: UnitPoint, description: some StringProtocol, isEnabled: Bool = true) -> some View { withoutEffect(isEnabled) }
 
     /// Only a screen reader itself can let touches through elsewhere.
-    func accessibilityDirectTouch(_ isDirectTouchArea: Bool = true, options: AccessibilityDirectTouchOptions = []) -> some View { withoutEffect(isDirectTouchArea) }
+    nonisolated func accessibilityDirectTouch(_ isDirectTouchArea: Bool = true, options: AccessibilityDirectTouchOptions = []) -> some View { withoutEffect(isDirectTouchArea) }
 
     /// Other systems keep their gestures.
-    func directTouchSystemGesturesDisabled(_ prefersDisabled: Bool = true) -> some View { withoutEffect(prefersDisabled) }
+    nonisolated func directTouchSystemGesturesDisabled(_ prefersDisabled: Bool = true) -> some View { withoutEffect(prefersDisabled) }
 
-    func accessibilityRespondsToUserInteraction(_ respondsToUserInteraction: Bool = true, isEnabled: Bool = true) -> some View {
+    nonisolated func accessibilityRespondsToUserInteraction(_ respondsToUserInteraction: Bool = true, isEnabled: Bool = true) -> some View {
         withoutEffect(isEnabled && !respondsToUserInteraction)
     }
 
-    private func withoutEffect(_ matters: Bool, _ name: StaticString = #function) -> Self {
+    private nonisolated func withoutEffect(_ matters: Bool, _ name: StaticString = #function) -> Self {
         if matters { _hasNoEffectYet(name) }
         return self
     }
 
     // MARK: Only if enabled
 
-    func accessibilityLabel(_ label: Text, isEnabled: Bool) -> some View {
+    nonisolated func accessibilityLabel(_ label: Text, isEnabled: Bool) -> some View {
         ModifierView(content: self) { if isEnabled { $0.accessibilityLabel = label.content } }
     }
 
-    func accessibilityLabel(_ labelKey: LocalizedStringKey, isEnabled: Bool) -> some View { accessibilityLabel(Text(labelKey), isEnabled: isEnabled) }
+    nonisolated func accessibilityLabel(_ labelKey: LocalizedStringKey, isEnabled: Bool) -> some View { accessibilityLabel(Text(labelKey), isEnabled: isEnabled) }
 
     @_disfavoredOverload
-    func accessibilityLabel(_ label: some StringProtocol, isEnabled: Bool) -> some View {
+    nonisolated func accessibilityLabel(_ label: some StringProtocol, isEnabled: Bool) -> some View {
         accessibilityLabel(Text(verbatim: String(label)), isEnabled: isEnabled)
     }
 
-    func accessibilityHint(_ hint: Text, isEnabled: Bool) -> some View {
+    nonisolated func accessibilityHint(_ hint: Text, isEnabled: Bool) -> some View {
         ModifierView(content: self) { if isEnabled { $0.accessibilityHint = hint.content } }
     }
 
-    func accessibilityHint(_ hintKey: LocalizedStringKey, isEnabled: Bool) -> some View { accessibilityHint(Text(hintKey), isEnabled: isEnabled) }
+    nonisolated func accessibilityHint(_ hintKey: LocalizedStringKey, isEnabled: Bool) -> some View { accessibilityHint(Text(hintKey), isEnabled: isEnabled) }
 
     @_disfavoredOverload
-    func accessibilityHint(_ hint: some StringProtocol, isEnabled: Bool) -> some View {
+    nonisolated func accessibilityHint(_ hint: some StringProtocol, isEnabled: Bool) -> some View {
         accessibilityHint(Text(verbatim: String(hint)), isEnabled: isEnabled)
     }
 
-    func accessibilityValue(_ value: Text, isEnabled: Bool) -> some View {
+    nonisolated func accessibilityValue(_ value: Text, isEnabled: Bool) -> some View {
         ModifierView(content: self) { if isEnabled { $0.accessibilityValue = value.content } }
     }
 
-    func accessibilityValue(_ valueKey: LocalizedStringKey, isEnabled: Bool) -> some View { accessibilityValue(Text(valueKey), isEnabled: isEnabled) }
+    nonisolated func accessibilityValue(_ valueKey: LocalizedStringKey, isEnabled: Bool) -> some View { accessibilityValue(Text(valueKey), isEnabled: isEnabled) }
 
     @_disfavoredOverload
-    func accessibilityValue(_ value: some StringProtocol, isEnabled: Bool) -> some View {
+    nonisolated func accessibilityValue(_ value: some StringProtocol, isEnabled: Bool) -> some View {
         accessibilityValue(Text(verbatim: String(value)), isEnabled: isEnabled)
     }
 
-    func accessibilityHidden(_ hidden: Bool, isEnabled: Bool) -> some View {
+    nonisolated func accessibilityHidden(_ hidden: Bool, isEnabled: Bool) -> some View {
         ModifierView(content: self) { if isEnabled { $0.accessibilityHidden = hidden } }
     }
 
-    func accessibilityIdentifier(_ identifier: String, isEnabled: Bool) -> some View {
+    nonisolated func accessibilityIdentifier(_ identifier: String, isEnabled: Bool) -> some View {
         ModifierView(content: self) { if isEnabled { $0.accessibilityIdentifier = identifier } }
     }
 }
@@ -231,16 +231,16 @@ public extension View {
     @_disfavoredOverload
     func accessibilityRotor<L: StringProtocol, C: AccessibilityRotorContent>(_ label: L, @AccessibilityRotorContentBuilder entries: @escaping () -> C) -> some View { withoutRotor() }
     func accessibilityRotor<C: AccessibilityRotorContent>(_ systemRotor: AccessibilitySystemRotor, @AccessibilityRotorContentBuilder entries: @escaping () -> C) -> some View { withoutRotor() }
-    func accessibilityRotor<EntryModel: Identifiable>(_ systemRotor: AccessibilitySystemRotor, entries: [EntryModel], entryLabel: KeyPath<EntryModel, String>) -> some View { withoutRotor() }
-    func accessibilityRotor<EntryModel, ID: Hashable>(_ systemRotor: AccessibilitySystemRotor, entries: [EntryModel], entryID: KeyPath<EntryModel, ID>, entryLabel: KeyPath<EntryModel, String>) -> some View { withoutRotor() }
-    func accessibilityRotor(_ label: Text, textRanges: [Range<String.Index>]) -> some View { withoutRotor() }
-    func accessibilityRotor(_ labelKey: LocalizedStringKey, textRanges: [Range<String.Index>]) -> some View { withoutRotor() }
-    func accessibilityRotor(_ systemRotor: AccessibilitySystemRotor, textRanges: [Range<String.Index>]) -> some View { withoutRotor() }
+    nonisolated func accessibilityRotor<EntryModel: Identifiable>(_ systemRotor: AccessibilitySystemRotor, entries: [EntryModel], entryLabel: KeyPath<EntryModel, String>) -> some View { withoutRotor() }
+    nonisolated func accessibilityRotor<EntryModel, ID: Hashable>(_ systemRotor: AccessibilitySystemRotor, entries: [EntryModel], entryID: KeyPath<EntryModel, ID>, entryLabel: KeyPath<EntryModel, String>) -> some View { withoutRotor() }
+    nonisolated func accessibilityRotor(_ label: Text, textRanges: [Range<String.Index>]) -> some View { withoutRotor() }
+    nonisolated func accessibilityRotor(_ labelKey: LocalizedStringKey, textRanges: [Range<String.Index>]) -> some View { withoutRotor() }
+    nonisolated func accessibilityRotor(_ systemRotor: AccessibilitySystemRotor, textRanges: [Range<String.Index>]) -> some View { withoutRotor() }
 
     /// For rotors, which other screen readers don't have.
-    func accessibilityRotorEntry<ID: Hashable>(id: ID, in namespace: Namespace.ID) -> some View { self }
+    nonisolated func accessibilityRotorEntry<ID: Hashable>(id: ID, in namespace: Namespace.ID) -> some View { self }
 
-    private func withoutRotor() -> Self {
+    private nonisolated func withoutRotor() -> Self {
         _hasNoEffectYet("accessibilityRotor")
         return self
     }

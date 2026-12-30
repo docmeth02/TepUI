@@ -19,7 +19,8 @@ public enum ComposeMutation: Equatable, Sendable {
     case copyLocalText(String)
     /// What was copied last goes after this many milliseconds.
     case expireClipboard(Int)
-    case shareText(String)
+    /// The paths of files go with the text.
+    case share(String, files: [String])
     /// The key press that was just sent goes no further.
     case keyHandled
     /// The answer to a drag that is about to begin: the text to drag, or nil not to.
@@ -145,6 +146,7 @@ public final class ComposeBackend: TepBackend {
     private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPressEvent) -> KeyPressResult] = [:]
     private var gestureHandlers: [WidgetHandle: @MainActor (GestureEvent) -> Void] = [:]
     private var geometryHandlers: [WidgetHandle: @MainActor (CGSize) -> Void] = [:]
+    var answerHandlers: [WidgetHandle: @MainActor (AskedSize, CGSize) -> Void] = [:]
     private var positionHandlers: [WidgetHandle: @MainActor (CGPoint) -> Void] = [:]
     var rowsNeededHandlers: [WidgetHandle: @MainActor (Range<Int>) -> Void] = [:]
     private var accessibilityHandlers: [WidgetHandle: @MainActor (Int, Bool) -> Void] = [:]
@@ -187,6 +189,7 @@ public final class ComposeBackend: TepBackend {
         textSelectionHandlers.removeValue(forKey: handle)
         gestureHandlers.removeValue(forKey: handle)
         geometryHandlers.removeValue(forKey: handle)
+        answerHandlers.removeValue(forKey: handle)
         positionHandlers.removeValue(forKey: handle)
         rowsNeededHandlers.removeValue(forKey: handle)
         accessibilityHandlers.removeValue(forKey: handle)
@@ -245,8 +248,8 @@ public final class ComposeBackend: TepBackend {
     }
 
     /// Has the host show the system's share sheet.
-    func shareText(_ text: String) {
-        pendingMutations.append(.shareText(text))
+    func share(_ text: String, files: [String]) {
+        pendingMutations.append(.share(text, files: files))
     }
 
     /// What `copyText` was given and the host doesn't have yet.
@@ -331,13 +334,18 @@ public final class ComposeBackend: TepBackend {
 
     public var reportsPositions: Bool { true }
     public var buildsRowsLazily: Bool { true }
-    public var sectionRowsBuiltFirst: Int? { 40 }
+    public var buildsColumnsLazily: Bool { true }
+    /// A phone shows few rows, and is slower than a computer. `TepUnbuiltRows.isShort` goes by this.
+    public var rowsBuiltFirst: Int { 20 }
+    public var sectionRowsBuiltFirst: Int? { 20 }
     public var showsTransitionFrames: Bool { true }
     public var opensRowsOnTap: Bool { true }
     public var fillsWhenOpened: Bool { true }
+    public var fillsMenusWhenOpened: Bool { true }
     /// Compose measures; without this a custom layout would hold its views at estimated widths.
     public var reportsLaidOutSizes: Bool { true }
     public var boxesFramedStacks: Bool { true }
+    public var boxesFramedControls: Bool { true }
     public var boxesFramesOfRatios: Bool { true }
     public internal(set) var eventLocation: CGPoint?
 
@@ -357,6 +365,10 @@ public final class ComposeBackend: TepBackend {
 
     public func setGeometryChanged(_ handler: (@MainActor (CGSize) -> Void)?, for handle: WidgetHandle) {
         geometryHandlers[handle] = handler
+    }
+
+    public func setSizeAnswered(_ handler: (@MainActor (AskedSize, CGSize) -> Void)?, for handle: WidgetHandle) {
+        answerHandlers[handle] = handler
     }
 
     public func measureWidget(_ handle: WidgetHandle, proposal: ProposedViewSize) -> LayoutSize {

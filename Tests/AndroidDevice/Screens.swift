@@ -12,6 +12,7 @@ struct Screens: View {
     var body: some View {
         switch name {
         case "controls": ControlsScreen()
+        case "heights": HeightsScreen()
         case "dates": DatesScreen()
         case "state": StateScreen()
         case "follow": FollowScreen()
@@ -92,16 +93,20 @@ struct Screens: View {
         case "quickTyping": QuickTypingScreen()
         case "returnKey": ReturnKeyScreen()
         case "openSheet": OpenSheetScreen()
+        case "chosenDetent": ChosenDetentScreen()
         case "severalWindows": SeveralWindowsScreen()
         case "manyRows": ManyRowsScreen(isStack: false)
         case "manyRowsInStack": ManyRowsScreen(isStack: true)
         case "lostFocus": LostFocusScreen()
         case "ownLayout": OwnLayoutScreen()
         case "limits": LimitsScreen()
+        case "looks": LooksScreen()
         case "frames": FramesScreen()
         case "positions": PositionsScreen()
         case "links": LinksScreen()
         case "smallControls": SmallControlsScreen()
+        case "framedControls": FramedControlsScreen()
+        case "sharing": SharingScreen()
         case "dialogOptions": DialogOptionsScreen()
         case "barsAndTabs": BarsAndTabsScreen()
         case "ratios": RatiosScreen()
@@ -650,7 +655,15 @@ private struct GardenApp: App {
             }
         Window("Almanac", id: "almanac") { Text("moon phases") }
         WindowGroup("Bed", for: Int.self) { number in
-            Button("bed \(number.wrappedValue ?? 0)") { number.wrappedValue = (number.wrappedValue ?? 0) + 1 }
+            VStack {
+                Button("bed \(number.wrappedValue ?? 0)") { number.wrappedValue = (number.wrappedValue ?? 0) + 1 }
+                Button("Weed it") {
+                    let alert = NSAlert()
+                    alert.messageText = "Weeds"
+                    alert.addButton(withTitle: "Pull")
+                    alert.runModal()
+                }
+            }
         }
         Settings { Text("watering times") }
     }
@@ -663,6 +676,21 @@ private struct GardenApp: App {
 }
 
 private struct GardenView: View {
+    /// As code from a Mac does it, with a second alert once the first is answered.
+    private static func ask() {
+        let question = NSAlert()
+        question.messageText = "Dig it all up?"
+        question.informativeText = "Nothing will be left."
+        question.addButton(withTitle: "Dig up").hasDestructiveAction = true
+        question.addButton(withTitle: "Cancel")
+        question.beginSheetModal(for: NSApp.keyWindow) { answer in
+            Garden.shared.log += " \(answer.rawValue)"
+            let report = UIAlertController(title: "Tired", message: nil, preferredStyle: .alert)
+            report.addAction(UIAlertAction(title: "Rest", style: .default) { _ in Garden.shared.log += " rested" })
+            UIViewController().present(report, animated: true)
+        }
+    }
+
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
     @State private var hidesMenus = false
@@ -677,6 +705,10 @@ private struct GardenView: View {
                 Button("Open bed") { openWindow(value: 4) }
                 Button("Freeze") { Garden.shared.isFreezing = true }
                 Button("Menus") { hidesMenus.toggle() }
+                Button("Dig") { Self.ask() }
+                Button("Send plan") {
+                    UIViewController().present(UIActivityViewController(activityItems: ["two rows of beans"], applicationActivities: nil), animated: true)
+                }
                 NavigationLink("Beds", destination: Text("four beds"))
             }
             Text("the second column")
@@ -1478,6 +1510,64 @@ private struct SmallControlsScreen: View {
     }
 }
 
+/// An item of the app's own is shared as the file that it exports.
+private struct SharingScreen: View {
+    private struct Report: Transferable {
+        static var transferRepresentation: some TransferRepresentation {
+            DataRepresentation(exportedContentType: .commaSeparatedText) { _ in Data("a,b\n1,2\n".utf8) }.suggestedFileName("Shared report")
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Text("sharing")
+            ShareLink("Share the report", item: Report(), preview: SharePreview("Report"))
+        }
+    }
+}
+
+/// Controls in frames that are larger than they are.
+private struct FramedControlsScreen: View {
+    @State private var number = 1
+    @State private var isOn = true
+    @State private var words = "words"
+
+    private func large(_ view: some View, _ color: Color) -> some View {
+        view.frame(maxWidth: .infinity, maxHeight: .infinity).background(color.opacity(0.25))
+    }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Text("framed controls")
+            HStack { Button("own") {}.buttonStyle(.borderedProminent); Spacer() }
+            HStack(spacing: 4) {
+                large(Button("framed") {}.buttonStyle(.borderedProminent), .red)
+                large(Button("plain") {}, .blue)
+            }
+            HStack(spacing: 4) {
+                large(Toggle("on", isOn: $isOn), .green)
+                large(Menu("menu") { Button("one") {} }, .yellow)
+            }
+            HStack(spacing: 4) {
+                large(Picker("number", selection: $number) { Text("1").tag(1); Text("2").tag(2) }, .red)
+                large(Picker("part", selection: $number) { Text("a").tag(1); Text("b").tag(2) }.labelsHidden().pickerStyle(.segmented), .blue)
+            }
+            HStack(spacing: 4) {
+                large(Stepper("step", value: $number).labelsHidden(), .green)
+                large(Slider(value: .constant(0.5)), .yellow)
+            }
+            HStack(spacing: 4) {
+                large(TextField("field", text: $words), .red)
+                large(Link("link", destination: URL(string: "https://example.com")!), .blue)
+            }
+            HStack(spacing: 4) {
+                large(ProgressView(), .green)
+                large(ProgressView(value: 0.5), .yellow)
+            }
+        }
+    }
+}
+
 /// What is selected in a field, and suggestions for one.
 private struct TextDetailsScreen: View {
     @State private var text = "first word"
@@ -1564,6 +1654,87 @@ private struct SpacersScreen: View {
     }
 }
 
+/// A row at the bottom, and a view that has the height that leaves.
+private struct FillOverRow: TepCore.Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let row = subviews[1].sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)).height
+        return CGSize(width: proposal.width ?? 100, height: proposal.height ?? row + 40)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        let row = subviews[1].sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)).height
+        subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: bounds.height - row))
+        subviews[1].place(at: CGPoint(x: 0, y: bounds.height - row), proposal: ProposedViewSize(width: bounds.width, height: row))
+    }
+}
+
+/// As high as its view, but no higher than three quarters of what it is offered.
+private struct AtMost: TepCore.Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let ideal = subviews[0].sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)).height
+        return CGSize(width: proposal.width ?? 100, height: min(ideal, proposal.height.map { $0 * 0.75 } ?? ideal))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
+/// A view with a square in it, as large as the row under it leaves room for.
+private struct SquareOverRow: TepCore.Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        let row = subviews[1].sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)).height
+        let around = subviews[0].sizeThatFits(ProposedViewSize(width: bounds.width, height: 0)).height
+        let side = min(bounds.width, bounds.height - row - around)
+        let size = subviews[0].sizeThatFits(ProposedViewSize(width: bounds.width, height: around + side))
+        subviews[0].place(at: CGPoint(x: bounds.midX, y: 0), anchor: .top, proposal: ProposedViewSize(size))
+        subviews[1].place(at: CGPoint(x: 0, y: size.height), proposal: ProposedViewSize(width: bounds.width, height: row))
+    }
+}
+
+/// Custom layouts that go by the height they are offered.
+private struct HeightsScreen: View {
+    @State private var isLow = false
+
+    private func block(_ color: Color, _ name: String) -> some View { color.accessibilityElement().accessibilityLabel(name) }
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Button("Lower") { isLow.toggle() }
+            HStack(alignment: .top, spacing: 6) {
+                VStack(spacing: 0) {
+                    Text(verbatim: "Above")
+                    FillOverRow { block(.orange, "fill"); Text(verbatim: "Row") }
+                }
+                .frame(width: 80, height: isLow ? 200 : 300)
+                ScrollView {
+                    FillOverRow { block(.green, "scrolled"); Text(verbatim: "In") }
+                }
+                .frame(width: 50, height: 200)
+                VStack(spacing: 0) {
+                    Text(verbatim: "Over")
+                    AtMost { ScrollView { VStack(spacing: 0) { ForEach(0..<8, id: \.self) { Text(verbatim: "L\($0)") } } } }
+                    Text(verbatim: "Under")
+                }
+                .frame(width: 70, height: isLow ? 120 : 300, alignment: .top)
+                VStack(spacing: 0) {
+                    Text(verbatim: "Title")
+                    SquareOverRow {
+                        VStack(spacing: 0) { Text(verbatim: "Name"); block(.purple, "square").aspectRatio(1, contentMode: .fit) }
+                        Text(verbatim: "Buttons")
+                    }
+                }
+                .frame(width: 100, height: isLow ? 120 : 300)
+            }
+            Text(verbatim: "End")
+        }
+    }
+}
+
 private struct LayoutScreen: View {
     @State private var vertical = false
 
@@ -1605,6 +1776,12 @@ private struct LayoutScreen: View {
                 Text("starts")
                 Spacer()
                 Text("ends")
+            }
+            .environment(\.layoutDirection, .rightToLeft)
+            HStack(spacing: 0) {
+                ForEach(["chevron.forward", "chevron.right", "arrow.forward", "arrow.right"], id: \.self) { name in
+                    Image(systemName: name).foregroundStyle(.black).frame(width: 40, height: 40).background(Color.white).accessibilityLabel(name)
+                }
             }
             .environment(\.layoutDirection, .rightToLeft)
         }

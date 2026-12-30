@@ -104,7 +104,22 @@ public struct Material: ShapeStyle, Equatable, Hashable, Sendable {
     public static let bar = Material(name: "bar")
 
     public var resolvedColorValue: ColorValue? {
-        ColorValue(semantic: .material, red: 0.94, green: 0.94, blue: 0.96, opacity: 0.85)
+        ColorValue(semantic: .material, red: 0.94, green: 0.94, blue: 0.96, opacity: opacity)
+    }
+
+    /// Only Windows blurs what is behind. Elsewhere little of it may show, or it makes a text hard to read.
+    private var opacity: Double {
+        #if os(Windows)
+        0.85
+        #else
+        switch name {
+        case "ultraThinMaterial": 0.92
+        case "thinMaterial": 0.94
+        case "thickMaterial": 0.98
+        case "ultraThickMaterial": 1
+        default: 0.96
+        }
+        #endif
     }
 }
 
@@ -646,7 +661,12 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
             let childID = node.identity.appending(.explicit(AnyHashableSendable(id)))
             let slotWidth = state.slotWidths[id] ?? nil
             let childNode = reconciler.reconcile(
-                view: _LayoutMeasureSlot(content: subview, width: slotWidth) { [weak node, weak state] size in
+                view: _LayoutMeasureSlot(
+                    content: subview, width: slotWidth, height: state.placedHeights[id], asked: state.asked[id],
+                    answered: { [weak node, weak state] asked, size in
+                        if state?.isNews(size, at: asked, for: id) == true { node?.markForLayout() }
+                    }
+                ) { [weak node, weak state] size in
                     guard let node, let state else { return }
                     let measured = _LayoutMeasureState.Measured(size: size, width: slotWidth, after: state.measured[id])
                     if slotWidth == nil {
@@ -671,10 +691,35 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
             }
             state.texts[id] = texts
         }
+        let layOut: @MainActor () -> Void = { [weak node, weak reconciler, weak state] in
+            guard let node, let reconciler, let state else { return }
+            layOutViews(childNodes, extracted, ids, in: node, state, reconciler: reconciler, environment: node.environment, modifiers: modifiers)
+        }
+        layOut()
+        node.layOutAgain = layOut
+        reconciler.attachChildren(childNodes, to: node)
+
+        node.reevaluateSelf = { [weak reconciler, weak node] in
+            guard let reconciler, let node else { return }
+            self._reconcile(into: node, reconciler: reconciler, environment: node.environment, modifiers: modifiers)
+            reconciler.propagateChildAttachmentUpward(from: node)
+        }
+    }
+
+    /// Asks the layout for its size and for the places of its views, which are up to date.
+    private func layOutViews(
+        _ childNodes: [ViewNode], _ extracted: SubviewsCollection, _ ids: [Subview.ID], in node: ViewNode, _ state: _LayoutMeasureState,
+        reconciler: Reconciler, environment: EnvironmentValues, modifiers: ModifierContext
+    ) {
         state.resolveNaturalLimits()
         let idealAxes = reconciler.idealAxes
+        let offersHeights = reconciler.backend.reportsLaidOutSizes
         var placedOrigins: [Int: (origin: CGPoint, size: CGSize)] = [:]
         var proposedWidths: [Subview.ID: Double?] = [:]
+        var placedHeights: [Subview.ID: Double] = [:]
+        var asked: [Subview.ID: [AskedSize]] = [:]
+        var isAsking = true
+        var waitsForAnswer = false
         let availW: Double? = {
             if let w = modifiers.widthInFrame, w.isFinite { return w }
             if idealAxes.contains(.horizontal) { return nil }
@@ -685,12 +730,15 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         let availH: Double? = {
             if let h = modifiers.heightInFrame, h.isFinite { return h }
             if idealAxes.contains(.vertical) { return nil }
+            if offersHeights, let offer = state.offer { return offer.height }
             if let mh = modifiers.maxHeightInFrame, mh.isFinite { return mh }
             return Double(environment.viewportHeight)
         }()
         let proposalW: CGFloat? = availW.map { CGFloat($0) }
         let proposalH: CGFloat? = availH.map { CGFloat($0) }
-        let proposal = ProposedViewSize(width: proposalW, height: proposalH)
+        var proposal = ProposedViewSize(width: proposalW, height: proposalH)
+        let heightReads = _HeightReads()
+        if offersHeights, modifiers.heightInFrame == nil, !idealAxes.contains(.vertical) { proposal.heightReads = heightReads }
 
         var layoutProxies: [LayoutSubview] = []
         layoutProxies.reserveCapacity(childNodes.count)
@@ -708,8 +756,18 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
                        let ideal = childNode.stretchedIdealWidth(reconciler.backend) {
                         return CGSize(width: min(CGFloat(ideal), natural.size.width), height: natural.size.height)
                     }
-                    return reported.size(for: subProposal, natural: natural)
+                    let size = reported.size(for: subProposal, natural: natural)
+                    // Offered the height that it has by itself, that is what it takes.
+                    guard offersHeights, let height = subProposal.height, height.isFinite, abs(height - size.height) >= 0.5 else { return size }
+                    let question = AskedSize(width: subProposal.width.flatMap { $0.isFinite ? Double($0) : nil }, height: max(0, Double(height)))
+                    let id = ids[idx], answer = state.answers[id]?[question]
+                    if isAsking, asked[id]?.contains(question) != true, (asked[id]?.count ?? 0) < _LayoutMeasureState.mostQuestions {
+                        asked[id, default: []].append(question)
+                        if answer == nil { waitsForAnswer = true }
+                    }
+                    return answer ?? state.guess(at: question, for: id, natural: size)
                 }
+                if offersHeights, let height = subProposal.height, height.isFinite { waitsForAnswer = true }
                 guard let first = handles.first else {
                     return subProposal.replacingUnspecifiedDimensions(by: CGSize(width: 44, height: 24))
                 }
@@ -726,8 +784,15 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
                 layoutValues: subviewValues.layoutValues,
                 measure: measure,
                 place: { point, anchor, subProposal in
-                    let measuredSize = measure(subProposal)
+                    let measuredSize = anchor == .topLeading ? .zero : measure(subProposal)
                     proposedWidths[ids[idx]] = subProposal.width.flatMap { $0.isFinite ? Double($0) : nil }
+                    // A view with the height it has by itself keeps it when it grows, until the layout knows.
+                    if let height = subProposal.height, height.isFinite,
+                       abs(height - measure(ProposedViewSize(width: subProposal.width)).height) >= 0.5 {
+                        placedHeights[ids[idx]] = max(0, Double(height))
+                    } else {
+                        placedHeights[ids[idx]] = nil
+                    }
                     let origin = CGPoint(
                         x: point.x - measuredSize.width * CGFloat(anchor.x),
                         y: point.y - measuredSize.height * CGFloat(anchor.y)
@@ -740,10 +805,29 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
 
         let subviewsCollection = LayoutSubviews(layoutProxies)
         // What the layout reads of the app's objects lays out again when it changes.
-        let fittedSize = sizeThatFitsClosure.map { fits in reconciler.tracked(node) { fits(proposal, subviewsCollection) } }
-            ?? proposal.replacingUnspecifiedDimensions(by: CGSize(width: 100, height: 40))
+        func answer(to proposal: ProposedViewSize) -> CGSize {
+            sizeThatFitsClosure.map { fits in reconciler.tracked(node) { fits(proposal, subviewsCollection) } }
+                ?? proposal.replacingUnspecifiedDimensions(by: CGSize(width: 100, height: 40))
+        }
+        let fittedSize = answer(to: proposal)
         let bounds = CGRect(origin: .zero, size: fittedSize)
         if let placeSubviewsClosure { reconciler.tracked(node) { placeSubviewsClosure(bounds, proposal, subviewsCollection) } }
+
+        isAsking = false
+        var heights: LayoutHeights?
+        defer { state.asksForHeight = heights != nil }
+        if heightReads.happened {
+            func height(at offer: CGFloat?) -> Double {
+                let height = Double(answer(to: ProposedViewSize(width: proposalW, height: offer)).height)
+                return height.isNaN ? .infinity : max(0, height)
+            }
+            let (least, ideal, most) = (height(at: 0), height(at: nil), height(at: .infinity))
+            // One that asks and has the same height all the same is like any other.
+            if max(least, ideal, most) - min(least, ideal, most) >= 0.5 || (ideal.isInfinite && least < ideal) {
+                heights = LayoutHeights(
+                    least: min(least, most), ideal: ideal, most: max(least, most), offered: availH, answer: Double(fittedSize.height))
+            }
+        }
 
         // A slot takes the width its child was proposed, so its next report is at that width. Not
         // before the child has reported its natural size: a slot held at an estimate never would.
@@ -764,8 +848,10 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         // at most.
         if !state.hasShown {
             state.passes += 1
+            // A host may tell sizes and answers one by one, each of which is a pass.
+            let mostPasses = offersHeights && waitsForAnswer ? 6 + childNodes.count * (2 + _LayoutMeasureState.mostQuestions) : 6
             state.hasShown = !reconciler.backend.reportsLaidOutSizes || childNodes.isEmpty
-                || (state.containerWidth != nil && (settles || state.passes > 6))
+                || (state.containerWidth != nil && ((settles && !waitsForAnswer) || state.passes > mostPasses))
         }
 
         // The container takes the width offered, to know it. A layout that needs less is where its stack would put it.
@@ -773,6 +859,12 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         let greatest = modifiers.frame?.width != nil ? nil : modifiers.maxWidthInFrame.flatMap { $0.isFinite ? $0 : nil }
         let room = greatest != nil ? 0 : (state.containerWidth ?? 0) - Double(fittedSize.width)
         let inset = room > 0.5 ? CGFloat((room * node.horizontalPlaceInStack(modifiers.frame)).rounded(.down)) : 0
+        // In a frame that fills the height, a lower layout is where the frame puts it.
+        var insetY: CGFloat = 0
+        if let heights, let offered = heights.offered, let frame = modifiers.frame, frame.maxHeight == .infinity, offered > heights.answer {
+            let place = frame.alignment.vertical == .top ? 0 : frame.alignment.vertical == .bottom ? 1 : 0.5
+            insetY = CGFloat(((offered - heights.answer) * place).rounded(.down))
+        }
 
         // Apply placed offsets directly onto each child's root widget descriptor.
         for (idx, childNode) in childNodes.enumerated() {
@@ -783,13 +875,26 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
                 continue
             }
             // Kept for when the view changes by itself, and added to an offset of its own.
-            let last = leafNode.placement ?? .zero, place = CGPoint(x: placement.origin.x + inset, y: placement.origin.y)
+            let last = leafNode.placement ?? .zero, place = CGPoint(x: placement.origin.x + inset, y: placement.origin.y + insetY)
             leafNode.placement = place
             desc.properties.offsetX = (desc.properties.offsetX ?? 0) + Double(place.x - last.x)
             desc.properties.offsetY = (desc.properties.offsetY ?? 0) + Double(place.y - last.y)
             if desc != leafNode.lastDescriptor {
                 leafNode.lastDescriptor = desc
                 reconciler.backend.updateWidget(handle, descriptor: desc)
+            }
+        }
+
+        if offersHeights {
+            state.placedHeights = placedHeights
+            state.ask(asked)
+            for (id, slot) in zip(ids, childNodes) {
+                guard let handle = slot.widgetHandle, var descriptor = slot.lastDescriptor,
+                      descriptor.properties.placedHeight != placedHeights[id] || descriptor.properties.askedSizes != asked[id] else { continue }
+                descriptor.properties.placedHeight = placedHeights[id]
+                descriptor.properties.askedSizes = asked[id]
+                slot.lastDescriptor = descriptor
+                reconciler.backend.updateWidget(handle, descriptor: descriptor)
             }
         }
 
@@ -805,7 +910,9 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         if let greatest, let outside = modifiers.frame?.maxWidth {
             containerFrame.width = max(Double(fittedSize.width) + outside - greatest, modifiers.frame?.minWidth ?? 0)
         }
-        if containerFrame.height == nil && fittedSize.height > 0 {
+        if let heights {
+            if heights.most == .infinity, containerFrame.maxHeight == nil { containerFrame.maxHeight = .infinity }
+        } else if containerFrame.height == nil && fittedSize.height > 0 {
             containerFrame.height = Double(fittedSize.height)
         }
         if !idealAxes.isEmpty {
@@ -817,6 +924,7 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         containerProps.frame = containerFrame
         modifiers.applying(to: &containerProps, environment: environment)
         containerProps.frame = containerFrame
+        containerProps.layoutHeights = heights
         if !state.hasShown { containerProps.opacity = 0 }
         _ = reconciler.upsertWidget(
             on: node,
@@ -824,18 +932,15 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
             geometryChanged: { [weak node, weak state] size in
                 guard let node, let state else { return }
                 let width = Double(size.width)
-                if let previous = state.containerWidth, abs(previous - width) < 0.5 { return }
+                let hasNewHeight = state.asksForHeight && state.isNewOffer(size.height > 0 ? Double(size.height) : nil)
+                if let previous = state.containerWidth, abs(previous - width) < 0.5 {
+                    if hasNewHeight { node.markForLayout() }
+                    return
+                }
                 state.containerWidth = width
                 node.markDirty()
             }
         )
-        reconciler.attachChildren(childNodes, to: node)
-
-        node.reevaluateSelf = { [weak reconciler, weak node] in
-            guard let reconciler, let node else { return }
-            self._reconcile(into: node, reconciler: reconciler, environment: node.environment, modifiers: modifiers)
-            reconciler.propagateChildAttachmentUpward(from: node)
-        }
     }
 }
 
@@ -913,6 +1018,67 @@ final class _LayoutMeasureState {
     var textSize: DynamicTypeSize?
     var slotWidths: [Subview.ID: Double?] = [:]
     var containerWidth: Double?
+    /// The heights that the layout placed its views with, where those aren't the ones they have by themselves.
+    var placedHeights: [Subview.ID: Double] = [:]
+
+    /// The sizes with a height that the layout asked its views about when it last ran, and the answers of the host.
+    private(set) var asked: [Subview.ID: [AskedSize]] = [:]
+    private(set) var answers: [Subview.ID: [AskedSize: CGSize]] = [:]
+    /// Each one is measured by the host whenever the view changes.
+    static let mostQuestions = 6
+
+    func ask(_ questions: [Subview.ID: [AskedSize]]) {
+        guard questions != asked || !answers.isEmpty else { return }
+        asked = questions
+        // The last answers stay for a guess, until those to the new questions are there.
+        for (id, known) in answers {
+            guard let current = questions[id] else { answers[id] = nil; continue }
+            if known.count > 3 * Self.mostQuestions { answers[id] = known.filter { current.contains($0.key) } }
+        }
+    }
+
+    /// Takes an answer, and tells whether it is news for the layout.
+    func isNews(_ size: CGSize, at question: AskedSize, for id: Subview.ID) -> Bool {
+        let isAsked = asked[id]?.contains(question) == true
+        if let last = answers[id]?[question], abs(last.width - size.width) < 0.5, abs(last.height - size.height) < 0.5 { return false }
+        // It is that of other content: what it said about other sizes, which nobody asks now, may be wrong too.
+        if answers[id]?[question] != nil { answers[id] = answers[id]?.filter { asked[id]?.contains($0.key) == true } }
+        answers[id, default: [:]][question] = size
+        return isAsked
+    }
+
+    /// Until the host has answered: what the view took at the most similar height, or no more than it is offered.
+    func guess(at question: AskedSize, for id: Subview.ID, natural: CGSize) -> CGSize {
+        let nearest = answers[id]?.min { abs($0.key.height - question.height) < abs($1.key.height - question.height) }
+        guard let nearest else { return CGSize(width: natural.width, height: min(natural.height, CGFloat(question.height))) }
+        return CGSize(width: natural.width, height: nearest.value.height)
+    }
+
+    /// Whether its answer depends on the height it is offered. The host reports the height it has otherwise.
+    var asksForHeight = false
+    /// The height the layout is offered, as its host reported it. Nil inside if that is unlimited.
+    struct Offer: Equatable { var height: Double? }
+    private(set) var offer: Offer?
+    /// The offer before that one, and when offers began to go back and forth between the two.
+    private var lastOffer: Offer?
+    private var swings: (count: Int, latest: ContinuousClock.Instant) = (0, .now)
+
+    /// Takes a reported height, and tells whether it is news for the layout.
+    func isNewOffer(_ height: Double?) -> Bool {
+        func isClose(_ other: Offer?) -> Bool {
+            guard let other else { return false }
+            guard let height, let known = other.height else { return height == nil && other.height == nil }
+            return abs(height - known) < 0.5
+        }
+        if isClose(offer) { return false }
+        // What is around a layout can offer another height only because of its answer to this one. After a few turns
+        // it keeps the lower one, which its views fit into, until it is offered something else.
+        let now = ContinuousClock.now
+        swings = isClose(lastOffer) && now - swings.latest < .milliseconds(250) ? (swings.count + 1, now) : (0, now)
+        if swings.count >= 4, height ?? .infinity > offer?.height ?? .infinity { return false }
+        (lastOffer, offer) = (offer, Offer(height: height))
+        return true
+    }
 
     func forget(allBut ids: Set<Subview.ID>) {
         guard texts.keys.contains(where: { !ids.contains($0) }) else { return }
@@ -921,6 +1087,9 @@ final class _LayoutMeasureState {
         texts = texts.filter { ids.contains($0.key) }
         slotWidths = slotWidths.filter { ids.contains($0.key) }
         remeasuring.formIntersection(ids)
+        placedHeights = placedHeights.filter { ids.contains($0.key) }
+        asked = asked.filter { ids.contains($0.key) }
+        answers = answers.filter { ids.contains($0.key) }
     }
 }
 
@@ -1000,6 +1169,9 @@ struct _LayoutMeasureSlot<Content: View>: _BuiltinView {
 
     nonisolated(unsafe) let content: Content
     let width: Double?
+    let height: Double?
+    let asked: [AskedSize]?
+    let answered: @MainActor (AskedSize, CGSize) -> Void
     let report: @MainActor (CGSize) -> Void
 
     func _reconcile(
@@ -1014,12 +1186,15 @@ struct _LayoutMeasureSlot<Content: View>: _BuiltinView {
         // (which the layout sized from the previous report): a view that fills its container
         // would otherwise report back whatever height it was first given.
         props.measuresIdealHeight = true
+        props.placedHeight = height
+        props.askedSizes = asked
         props.frame = FrameConstraints(width: width, alignment: .topLeading)
-        _ = reconciler.upsertWidget(
+        let handle = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .group, properties: props),
             geometryChanged: report
         )
+        if reconciler.backend.reportsLaidOutSizes { reconciler.backend.setSizeAnswered(answered, for: handle) }
         // Only what reads the width of the slot is evaluated again when that changes, as in a GeometryReader.
         var childEnvironment = environment
         let evaluation = reconciler.evaluationCount
@@ -1185,18 +1360,18 @@ public struct NavigationDestinationItemModifierView<
 }
 
 public extension View {
-    func modifier<T: ViewModifier>(_ modifier: T) -> ModifiedContent<Self, T> {
+    nonisolated func modifier<T: ViewModifier>(_ modifier: T) -> ModifiedContent<Self, T> {
         ModifiedContent(content: self, modifier: modifier)
     }
 
-    func foregroundStyle<S: ShapeStyle>(_ style: S) -> ModifierView<Self> {
+    nonisolated func foregroundStyle<S: ShapeStyle>(_ style: S) -> ModifierView<Self> {
         ModifierView(content: self) {
             $0.foregroundColor = style.resolvedColorValue
             $0.foregroundPaint = style.gradientPaint
         }
     }
 
-    internal func foregroundStyle<S: ShapeStyle>(levels primary: S, _ others: [ColorValue?]) -> ModifierView<Self> {
+    internal nonisolated func foregroundStyle<S: ShapeStyle>(levels primary: S, _ others: [ColorValue?]) -> ModifierView<Self> {
         ModifierView(content: self) {
             let first = primary.resolvedColorValue ?? .primary
             $0.foregroundColor = first
@@ -1207,29 +1382,29 @@ public extension View {
         }
     }
 
-    func foregroundStyle<S1: ShapeStyle, S2: ShapeStyle>(_ primary: S1, _ secondary: S2) -> ModifierView<Self> {
+    nonisolated func foregroundStyle<S1: ShapeStyle, S2: ShapeStyle>(_ primary: S1, _ secondary: S2) -> ModifierView<Self> {
         foregroundStyle(levels: primary, [secondary.resolvedColorValue])
     }
 
-    func tint(_ color: Color?) -> EnvironmentModifierView<ModifierView<Self>> {
+    nonisolated func tint(_ color: Color?) -> EnvironmentModifierView<ModifierView<Self>> {
         let value = color?.value
         return EnvironmentModifierView(content: ModifierView(content: self) { $0.tintColor = value }) { env in
             env.tintColor = value
         }
     }
 
-    func tint<S: ShapeStyle>(_ style: S?) -> EnvironmentModifierView<ModifierView<Self>> {
+    nonisolated func tint<S: ShapeStyle>(_ style: S?) -> EnvironmentModifierView<ModifierView<Self>> {
         let value = style?.resolvedColorValue
         return EnvironmentModifierView(content: ModifierView(content: self) { $0.tintColor = value }) { env in
             env.tintColor = value
         }
     }
 
-    func background<S: ShapeStyle>(_ style: S, ignoresSafeAreaEdges edges: Edge.Set = .all) -> _StyledBackground<Self, Rectangle, S> {
+    nonisolated func background<S: ShapeStyle>(_ style: S, ignoresSafeAreaEdges edges: Edge.Set = .all) -> _StyledBackground<Self, Rectangle, S> {
         _StyledBackground(content: self, shape: nil, style: style)
     }
 
-    func background<S: ShapeStyle, T: Shape>(
+    nonisolated func background<S: ShapeStyle, T: Shape>(
         _ style: S,
         in shape: T,
         fillStyle: FillStyle = FillStyle()
@@ -1238,7 +1413,7 @@ public extension View {
     }
 
     @_disfavoredOverload
-    func background<V: View>(
+    nonisolated func background<V: View>(
         _ background: V,
         alignment: Alignment = .center
     ) -> BackgroundModifierView<Self, V> {
@@ -1253,14 +1428,14 @@ public extension View {
         OverlayModifierView(content: self, alignment: alignment, overlayContent: overlay)
     }
 
-    func fixedSize() -> ModifierView<Self> {
+    nonisolated func fixedSize() -> ModifierView<Self> {
         ModifierView(content: self) {
             $0.fixedSizeHorizontal = true
             $0.fixedSizeVertical = true
         }
     }
 
-    func fixedSize(horizontal: Bool, vertical: Bool) -> ModifierView<Self> {
+    nonisolated func fixedSize(horizontal: Bool, vertical: Bool) -> ModifierView<Self> {
         ModifierView(content: self) {
             $0.fixedSizeHorizontal = horizontal
             $0.fixedSizeVertical = vertical
@@ -1284,28 +1459,28 @@ public extension View {
         return self
     }
 
-    func submitLabel(_ submitLabel: SubmitLabel) -> ModifierView<Self> {
+    nonisolated func submitLabel(_ submitLabel: SubmitLabel) -> ModifierView<Self> {
         ModifierView(content: self) { $0.submitLabel = submitLabel }
     }
 
     /// Whether this view and what is inside it take clicks and taps; when not, they reach what is behind.
-    func allowsHitTesting(_ enabled: Bool) -> ModifierView<Self> {
+    nonisolated func allowsHitTesting(_ enabled: Bool) -> ModifierView<Self> {
         ModifierView(content: self) { if !enabled { $0.allowsHitTesting = false } }
     }
 
     /// Hides the labels of the controls inside; assistive technologies still read them.
-    func labelsHidden() -> ModifierView<Self> {
+    nonisolated func labelsHidden() -> ModifierView<Self> {
         ModifierView(content: self) { $0.labelsHidden = true }
     }
 
-    func offset(x: CGFloat = 0, y: CGFloat = 0) -> ModifierView<Self> {
+    nonisolated func offset(x: CGFloat = 0, y: CGFloat = 0) -> ModifierView<Self> {
         ModifierView(content: self) {
             $0.offsetX = Double(x)
             $0.offsetY = Double(y)
         }
     }
 
-    func offset(_ offset: CGSize) -> ModifierView<Self> {
+    nonisolated func offset(_ offset: CGSize) -> ModifierView<Self> {
         ModifierView(content: self) {
             $0.offsetX = Double(offset.width)
             $0.offsetY = Double(offset.height)
@@ -1314,7 +1489,7 @@ public extension View {
 
     /// Hosts announce headers, buttons, images and what is selected; other traits have no
     /// counterpart there.
-    func accessibilityAddTraits(_ traits: AccessibilityTraits) -> ModifierView<Self> {
+    nonisolated func accessibilityAddTraits(_ traits: AccessibilityTraits) -> ModifierView<Self> {
         // Modifiers are applied from the outermost in, and an outer one wins.
         ModifierView(content: self) {
             $0.accessibilityTraits = ($0.accessibilityTraits ?? []).union(traits.subtracting($0.removedAccessibilityTraits))
@@ -1322,17 +1497,17 @@ public extension View {
     }
 
     /// Takes away traits that were added, not those that a control has by itself.
-    func accessibilityRemoveTraits(_ traits: AccessibilityTraits) -> ModifierView<Self> {
+    nonisolated func accessibilityRemoveTraits(_ traits: AccessibilityTraits) -> ModifierView<Self> {
         ModifierView(content: self) { $0.removedAccessibilityTraits.formUnion(traits) }
     }
 
     /// `.combine` reads the views inside as one; `.ignore` reads only the label given to this one.
-    func accessibilityElement(children: AccessibilityChildBehavior = .ignore) -> ModifierView<Self> {
+    nonisolated func accessibilityElement(children: AccessibilityChildBehavior = .ignore) -> ModifierView<Self> {
         ModifierView(content: self) { $0.accessibilityChildren = children }
     }
 
     /// Android's screen reader reads what has a higher priority first. Others go by the layout.
-    func accessibilitySortPriority(_ priority: Double) -> ModifierView<Self> {
+    nonisolated func accessibilitySortPriority(_ priority: Double) -> ModifierView<Self> {
         ModifierView(content: self) { $0.accessibilitySortPriority = priority }
     }
 
@@ -1377,27 +1552,27 @@ public extension View {
         NavigationDestinationItemModifierView(content: self, item: item, destination: destination)
     }
 
-    func scaledToFit() -> ModifierView<Self> {
+    nonisolated func scaledToFit() -> ModifierView<Self> {
         aspectRatio(contentMode: .fit)
     }
 
-    func scaledToFill() -> ModifierView<Self> {
+    nonisolated func scaledToFill() -> ModifierView<Self> {
         aspectRatio(contentMode: .fill)
     }
 
-    func interactiveDismissDisabled(_ isDisabled: Bool = true) -> ModifierView<Self> {
+    nonisolated func interactiveDismissDisabled(_ isDisabled: Bool = true) -> ModifierView<Self> {
         #if os(Windows)
         _hasNoEffectYet()
         #endif
         return ModifierView(content: self) { $0.interactiveDismissDisabled = isDisabled }
     }
 
-    func handlesExternalEvents(preferring: Set<String>, allowing: Set<String>) -> Self {
+    nonisolated func handlesExternalEvents(preferring: Set<String>, allowing: Set<String>) -> Self {
         _ = (preferring, allowing)
         return self
     }
 
-    func windowResizability(_ resizability: WindowResizability) -> Self {
+    nonisolated func windowResizability(_ resizability: WindowResizability) -> Self {
         _ = resizability
         _hasNoEffectYet()
         return self
@@ -1451,7 +1626,7 @@ public extension View {
     }
     #endif
 
-    func keyboardShortcut(_ shortcut: KeyboardShortcut?) -> ModifierView<Self> {
+    nonisolated func keyboardShortcut(_ shortcut: KeyboardShortcut?) -> ModifierView<Self> {
         ModifierView(content: self) {
             if let shortcut {
                 $0.keyboardShortcut = KeyboardShortcutDescriptor(
@@ -1465,30 +1640,27 @@ public extension View {
     }
 
     /// Shrinks text that does not fit, to no less than this part of its size. Only on Android so far.
-    func minimumScaleFactor(_ factor: CGFloat) -> ModifierView<Self> {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
+    nonisolated func minimumScaleFactor(_ factor: CGFloat) -> ModifierView<Self> {
         return ModifierView(content: self) { $0.minimumScaleFactor = Double(factor) }
     }
 
     /// Where text that does not fit is cut. Android and Windows always cut the end.
-    func truncationMode(_ mode: Text.TruncationMode) -> ModifierView<Self> {
+    nonisolated func truncationMode(_ mode: Text.TruncationMode) -> ModifierView<Self> {
         ModifierView(content: self) { $0.truncationMode = mode }
     }
 
     /// Shows the text inside in upper or lower case. `nil` shows it as written, whatever a
     /// container sets.
-    func textCase(_ textCase: Text.Case?) -> ModifierView<Self> {
+    nonisolated func textCase(_ textCase: Text.Case?) -> ModifierView<Self> {
         ModifierView(content: self) { $0.textCase = .some(textCase) }
     }
 
     /// Draws the view over its siblings in a `ZStack` with a lower value.
-    func zIndex(_ value: Double) -> ModifierView<Self> {
+    nonisolated func zIndex(_ value: Double) -> ModifierView<Self> {
         ModifierView(content: self) { $0.zIndex = value }
     }
 
-    func scaleEffect(_ s: CGFloat, anchor: UnitPoint = .center) -> ModifierView<Self> {
+    nonisolated func scaleEffect(_ s: CGFloat, anchor: UnitPoint = .center) -> ModifierView<Self> {
         ModifierView(content: self) {
             $0.scaleX = Double(s)
             $0.scaleY = Double(s)
@@ -1496,7 +1668,7 @@ public extension View {
         }
     }
 
-    func scaleEffect(x: CGFloat = 1, y: CGFloat = 1, anchor: UnitPoint = .center) -> ModifierView<Self> {
+    nonisolated func scaleEffect(x: CGFloat = 1, y: CGFloat = 1, anchor: UnitPoint = .center) -> ModifierView<Self> {
         ModifierView(content: self) {
             $0.scaleX = Double(x)
             $0.scaleY = Double(y)
@@ -1505,13 +1677,11 @@ public extension View {
     }
 
     /// Moves, turns and scales the drawn view from its top left corner. Shear is left out.
-    func transformEffect(_ transform: CGAffineTransform) -> ModifierView<Self> {
+    nonisolated func transformEffect(_ transform: CGAffineTransform) -> ModifierView<Self> {
         let (a, b, c, d) = (Double(transform.a), Double(transform.b), Double(transform.c), Double(transform.d))
         let scaleX = (a * a + b * b).squareRoot()
-        #if !os(Windows)
         // What was at a right angle no longer is: no turning and scaling does that.
         if abs(a * c + b * d) > 1e-9 { return _projected(ProjectionTransform(transform)) }
-        #endif
         return ModifierView(content: self) {
             $0.offsetX = Double(transform.tx)
             $0.offsetY = Double(transform.ty)
@@ -1522,11 +1692,11 @@ public extension View {
         }
     }
 
-    func scaleEffect(_ scale: CGSize, anchor: UnitPoint = .center) -> ModifierView<Self> {
+    nonisolated func scaleEffect(_ scale: CGSize, anchor: UnitPoint = .center) -> ModifierView<Self> {
         scaleEffect(x: scale.width, y: scale.height, anchor: anchor)
     }
 
-    func scrollDismissesKeyboard(_ mode: ScrollDismissesKeyboardMode) -> ModifierView<Self> {
+    nonisolated func scrollDismissesKeyboard(_ mode: ScrollDismissesKeyboardMode) -> ModifierView<Self> {
         ModifierView(content: self) { $0.scrollDismissesKeyboard = mode }
     }
 
@@ -1540,11 +1710,11 @@ public extension View {
         }
     }
 
-    func navigationSplitViewColumnWidth(_ width: CGFloat) -> ModifierView<Self> {
+    nonisolated func navigationSplitViewColumnWidth(_ width: CGFloat) -> ModifierView<Self> {
         ModifierView(content: self) { $0.sidebarWidth = Double(width) }
     }
 
-    func navigationSplitViewColumnWidth(
+    nonisolated func navigationSplitViewColumnWidth(
         min: CGFloat? = nil,
         ideal: CGFloat,
         max: CGFloat? = nil
@@ -1560,18 +1730,18 @@ public extension View {
         return ModifierView(content: self) { $0.sidebarWidth = clamped }
     }
 
-    func listRowSeparator(_ visibility: Visibility, edges: VerticalEdge.Set = .all) -> ModifierView<Self> {
+    nonisolated func listRowSeparator(_ visibility: Visibility, edges: VerticalEdge.Set = .all) -> ModifierView<Self> {
         ModifierView(content: self) {
             if edges.contains(.top) { $0.hidesSeparatorAbove = visibility == .hidden }
             if edges.contains(.bottom) { $0.hidesSeparatorBelow = visibility == .hidden }
         }
     }
 
-    func listRowInsets(_ insets: EdgeInsets?) -> ModifierView<Self> {
+    nonisolated func listRowInsets(_ insets: EdgeInsets?) -> ModifierView<Self> {
         ModifierView(content: self) { $0.listRowInsets = insets }
     }
 
-    func listRowInsets(_ edges: Edge.Set = .all, _ length: CGFloat?) -> ModifierView<Self> {
+    nonisolated func listRowInsets(_ edges: Edge.Set = .all, _ length: CGFloat?) -> ModifierView<Self> {
         ModifierView(content: self) {
             guard let length else { return }
             // An outer one was applied before and wins.
@@ -1586,15 +1756,12 @@ public extension View {
         }
     }
 
-    func listRowBackground(_ color: Color?) -> ModifierView<Self> {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
+    nonisolated func listRowBackground(_ color: Color?) -> ModifierView<Self> {
         return ModifierView(content: self) { $0.listRowBackground = color?.value }
     }
 
     /// Behind each of the rows that this view is.
-    func listRowBackground<V: View>(_ view: V?) -> some View {
+    nonisolated func listRowBackground<V: View>(_ view: V?) -> some View {
         // Also without one, so that the row stays the same view when it changes.
         nonisolated(unsafe) let background = view.map { AnyView($0) } ?? AnyView(EmptyView())
         return transformEnvironment(\.rowBackground) { $0 = background }
@@ -1616,7 +1783,7 @@ public extension View {
     nonisolated internal func _accessibilityAction(
         _ kind: AccessibilityActionEntry.Kind, name: String, _ handler: @escaping @MainActor (Bool) -> Void
     ) -> ModifierView<Self> {
-        #if !os(Android)
+        #if os(Linux)
         if kind == .focus { _hasNoEffectYet("accessibilityFocused") }
         #endif
         return ModifierView(content: self) {
@@ -1627,22 +1794,22 @@ public extension View {
     }
 
     /// How large the buttons inside are. Other controls keep their size.
-    func controlSize(_ controlSize: ControlSize) -> ModifierView<Self> {
+    nonisolated func controlSize(_ controlSize: ControlSize) -> ModifierView<Self> {
         ModifierView(content: self) { $0.controlSize = controlSize }
     }
 
     /// Extra space after each character of the text inside, in points.
-    func tracking(_ tracking: CGFloat) -> ModifierView<Self> {
+    nonisolated func tracking(_ tracking: CGFloat) -> ModifierView<Self> {
         ModifierView(content: self) { $0.tracking = Double(tracking) }
     }
 
-    func kerning(_ kerning: CGFloat) -> ModifierView<Self> {
+    nonisolated func kerning(_ kerning: CGFloat) -> ModifierView<Self> {
         tracking(kerning)
     }
 
     /// Puts the view's center at a point of the space offered, all of which it takes. The host moves it back by half of
     /// its own size, so it stays there whatever size it gets.
-    func position(x: CGFloat = 0, y: CGFloat = 0) -> some View {
+    nonisolated func position(x: CGFloat = 0, y: CGFloat = 0) -> some View {
         ZStack(alignment: .topLeading) {
             ModifierView(content: self) {
                 ($0.offsetX, $0.offsetY, $0.shiftX, $0.shiftY) = (Double(x), Double(y), -0.5, -0.5)
@@ -1651,7 +1818,7 @@ public extension View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    func position(_ position: CGPoint) -> some View {
+    nonisolated func position(_ position: CGPoint) -> some View {
         self.position(x: position.x, y: position.y)
     }
 
@@ -1663,7 +1830,7 @@ public extension View {
         transformEnvironment(\.inheritedStyles.submitActions) { $0 = [_SubmitAction(triggers: triggers, action: action)] + ($0 ?? []) }
     }
 
-    func preference<K: PreferenceKey>(key: K.Type = K.self, value: K.Value) -> PreferenceValueModifierView<Self, K> {
+    nonisolated func preference<K: PreferenceKey>(key: K.Type = K.self, value: K.Value) -> PreferenceValueModifierView<Self, K> {
         PreferenceValueModifierView(content: self, value: value)
     }
 
@@ -1688,27 +1855,27 @@ public extension View {
         OverlayPreferenceValueModifierView(content: self, transform: transform)
     }
 
-    func gesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> GestureModifierView<Self, T> {
+    nonisolated func gesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> GestureModifierView<Self, T> {
         GestureModifierView(content: self, gesture: gesture, mask: mask)
     }
 
-    func gesture<T: Gesture>(_ gesture: T, isEnabled: Bool) -> GestureModifierView<Self, T> {
+    nonisolated func gesture<T: Gesture>(_ gesture: T, isEnabled: Bool) -> GestureModifierView<Self, T> {
         GestureModifierView(content: self, gesture: gesture, mask: isEnabled ? .all : .subviews)
     }
 
-    func simultaneousGesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> GestureModifierView<Self, T> {
+    nonisolated func simultaneousGesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> GestureModifierView<Self, T> {
         GestureModifierView(content: self, gesture: gesture, mask: mask)
     }
 
-    func simultaneousGesture<T: Gesture>(_ gesture: T, isEnabled: Bool) -> GestureModifierView<Self, T> {
+    nonisolated func simultaneousGesture<T: Gesture>(_ gesture: T, isEnabled: Bool) -> GestureModifierView<Self, T> {
         GestureModifierView(content: self, gesture: gesture, mask: isEnabled ? .all : .subviews)
     }
 
-    func highPriorityGesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> GestureModifierView<Self, T> {
+    nonisolated func highPriorityGesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> GestureModifierView<Self, T> {
         GestureModifierView(content: self, gesture: gesture, mask: mask, goesFirst: true)
     }
 
-    func highPriorityGesture<T: Gesture>(_ gesture: T, isEnabled: Bool) -> GestureModifierView<Self, T> {
+    nonisolated func highPriorityGesture<T: Gesture>(_ gesture: T, isEnabled: Bool) -> GestureModifierView<Self, T> {
         GestureModifierView(content: self, gesture: gesture, mask: isEnabled ? .all : .subviews, goesFirst: true)
     }
 
@@ -1730,11 +1897,11 @@ public extension View {
         return GeometryChangeModifierView(content: self, transform: transform, action: action)
     }
 
-    func focusedSceneValue<T>(_ keyPath: WritableKeyPath<FocusedValues, T?>, _ value: T?) -> FocusedValueModifierView<Self, T> {
+    nonisolated func focusedSceneValue<T>(_ keyPath: WritableKeyPath<FocusedValues, T?>, _ value: T?) -> FocusedValueModifierView<Self, T> {
         FocusedValueModifierView(content: self, keyPath: keyPath, value: value)
     }
 
-    func focusedValue<T>(_ keyPath: WritableKeyPath<FocusedValues, T?>, _ value: T?) -> FocusedValueModifierView<Self, T> {
+    nonisolated func focusedValue<T>(_ keyPath: WritableKeyPath<FocusedValues, T?>, _ value: T?) -> FocusedValueModifierView<Self, T> {
         FocusedValueModifierView(content: self, keyPath: keyPath, value: value)
     }
 }
@@ -2814,7 +2981,7 @@ public extension View {
         }
     }
 
-    func fontWeight(_ weight: Font.Weight?) -> ModifierView<Self> {
+    nonisolated func fontWeight(_ weight: Font.Weight?) -> ModifierView<Self> {
         ModifierView(content: self) { ctx in
             if let weight {
                 let current = ctx.font ?? .body
@@ -2826,7 +2993,7 @@ public extension View {
         }
     }
 
-    func aspectRatio(_ aspectRatio: CGFloat? = nil, contentMode: ContentMode) -> ModifierView<Self> {
+    nonisolated func aspectRatio(_ aspectRatio: CGFloat? = nil, contentMode: ContentMode) -> ModifierView<Self> {
         ModifierView(content: self) {
             if let aspectRatio, aspectRatio > 0 {
                 $0.aspectRatio = Double(aspectRatio)
@@ -2835,7 +3002,7 @@ public extension View {
         }
     }
 
-    func aspectRatio(_ aspectRatio: CGSize, contentMode: ContentMode) -> ModifierView<Self> {
+    nonisolated func aspectRatio(_ aspectRatio: CGSize, contentMode: ContentMode) -> ModifierView<Self> {
         ModifierView(content: self) {
             if aspectRatio.width > 0 && aspectRatio.height > 0 {
                 $0.aspectRatio = Double(aspectRatio.width / aspectRatio.height)
@@ -2844,43 +3011,44 @@ public extension View {
         }
     }
 
-    func clipped(antialiased: Bool = false) -> ModifierView<Self> {
+    nonisolated func clipped(antialiased: Bool = false) -> ModifierView<Self> {
         _ = antialiased
         return ModifierView(content: self) { $0.isClipped = true }
     }
 
-    func hidden() -> ModifierView<Self> {
+    nonisolated func hidden() -> ModifierView<Self> {
         ModifierView(content: self) { $0.opacity = 0 }
     }
 
-    func textContentType(_ textContentType: TextContentType?) -> ModifierView<Self> {
+    nonisolated func textContentType(_ textContentType: TextContentType?) -> ModifierView<Self> {
         ModifierView(content: self) { $0.textContentType = textContentType?.name }
     }
 
-    func menuIndicator(_ visibility: Visibility) -> some View { environment(\.menuIndicatorVisibility, visibility) }
+    nonisolated func menuIndicator(_ visibility: Visibility) -> some View { environment(\.menuIndicatorVisibility, visibility) }
 
     /// The heights a sheet with this content can have. Android sheets with several start half
     /// open and can be dragged up to the largest. Dialogs in large windows only follow `.height`.
-    func presentationDetents(_ detents: Set<PresentationDetent>) -> ModifierView<Self> {
+    nonisolated func presentationDetents(_ detents: Set<PresentationDetent>) -> ModifierView<Self> {
         ModifierView(content: self) { $0.presentationDetents = detents }
     }
 
-    func presentationDetents(
-        _ detents: Set<PresentationDetent>,
-        selection: Binding<PresentationDetent>
-    ) -> ModifierView<Self> {
-        // Hosts do not report or set which one is showing.
-        _ = selection
+    /// The same, with the height that the sheet has now. On Android; dialogs elsewhere have one height.
+    nonisolated func presentationDetents(_ detents: Set<PresentationDetent>, selection: Binding<PresentationDetent>) -> some View {
+        #if os(Linux) || os(Windows)
+        _hasNoEffectYet()
         return presentationDetents(detents)
+        #else
+        return _RareOptions(content: self, detents: detents, selection: selection)
+        #endif
     }
 
-    func presentationDragIndicator(_ visibility: Visibility) -> Self {
-        _ = visibility
-        return self
+    /// Sheets on Android have one unless it is `.hidden`; dialogs elsewhere never do.
+    nonisolated func presentationDragIndicator(_ visibility: Visibility) -> some View {
+        _RareOptions(content: self, hidesHandle: visibility == .hidden)
     }
 
     /// Of sheets on Linux. On Android a sheet is as wide as the screen, or as Material allows.
-    func presentationSizing(_ sizing: some PresentationSizing) -> ModifierView<Self> {
+    nonisolated func presentationSizing(_ sizing: some PresentationSizing) -> ModifierView<Self> {
         #if !os(Linux)
         _hasNoEffectYet()
         #endif
@@ -2888,7 +3056,7 @@ public extension View {
         return ModifierView(content: self) { $0.presentationSizing = size }
     }
 
-    func symbolRenderingMode(_ mode: SymbolRenderingMode?) -> Self {
+    nonisolated func symbolRenderingMode(_ mode: SymbolRenderingMode?) -> Self {
         _ = mode
         _hasNoEffectYet()
         return self
@@ -2949,15 +3117,15 @@ public extension View {
         _SafeAreaInsetView(content: self, place: .horizontal(edge, alignment), spacing: spacing, inset: content())
     }
 
-    func safeAreaPadding(_ edges: Edge.Set = .all, _ length: CGFloat? = nil) -> ModifierView<Self> {
+    nonisolated func safeAreaPadding(_ edges: Edge.Set = .all, _ length: CGFloat? = nil) -> ModifierView<Self> {
         padding(edges, length)
     }
 
-    func safeAreaPadding(_ length: CGFloat) -> ModifierView<Self> {
+    nonisolated func safeAreaPadding(_ length: CGFloat) -> ModifierView<Self> {
         padding(.all, length)
     }
 
-    func safeAreaPadding(_ insets: EdgeInsets) -> ModifierView<Self> {
+    nonisolated func safeAreaPadding(_ insets: EdgeInsets) -> ModifierView<Self> {
         padding(insets)
     }
 
@@ -2984,7 +3152,7 @@ public extension View {
         }, scrolled: { old, new in new?.base as? ID ?? old })
     }
 
-    func accessibilityChartDescriptor<R: AXChartDescriptorRepresentable>(_ representable: R) -> Self {
+    nonisolated func accessibilityChartDescriptor<R: AXChartDescriptorRepresentable>(_ representable: R) -> Self {
         _ = representable
         _hasNoEffectYet()
         return self
@@ -3008,7 +3176,7 @@ public extension View {
         }
     }
 
-    func glassEffectID<ID: Hashable & Sendable>(
+    nonisolated func glassEffectID<ID: Hashable & Sendable>(
         _ id: ID?,
         in namespace: Namespace.ID
     ) -> Self {
@@ -3016,7 +3184,7 @@ public extension View {
         return self
     }
 
-    func glassEffectUnion<ID: Hashable & Sendable>(
+    nonisolated func glassEffectUnion<ID: Hashable & Sendable>(
         id: ID?,
         namespace: Namespace.ID
     ) -> Self {
@@ -3024,12 +3192,12 @@ public extension View {
         return self
     }
 
-    func glassEffectTransition(_ transition: GlassEffectTransition) -> Self {
+    nonisolated func glassEffectTransition(_ transition: GlassEffectTransition) -> Self {
         _ = transition
         return self
     }
 
-    func matchedGeometryEffect<ID: Hashable>(
+    nonisolated func matchedGeometryEffect<ID: Hashable>(
         id: ID,
         in namespace: Namespace.ID,
         properties: MatchedGeometryProperties = .frame,
@@ -3230,23 +3398,23 @@ public enum InterfaceOrientation: String, Equatable, Hashable, Sendable, CaseIte
 public extension View {
 
     @_disfavoredOverload
-    func navigationBarTitle(_ title: String) -> ModifierView<Self> {
+    nonisolated func navigationBarTitle(_ title: String) -> ModifierView<Self> {
         navigationTitle(title)
     }
 
-    func navigationBarTitle(_ title: Text) -> ModifierView<Self> {
+    nonisolated func navigationBarTitle(_ title: Text) -> ModifierView<Self> {
         navigationTitle(title.content)
     }
 
     @_disfavoredOverload
-    func navigationBarTitle(
+    nonisolated func navigationBarTitle(
         _ title: String,
         displayMode: NavigationBarItem.TitleDisplayMode
     ) -> ModifierView<ModifierView<Self>> {
         navigationTitle(title).navigationBarTitleDisplayMode(displayMode)
     }
 
-    func navigationBarTitle(
+    nonisolated func navigationBarTitle(
         _ title: Text,
         displayMode: NavigationBarItem.TitleDisplayMode
     ) -> ModifierView<ModifierView<Self>> {
@@ -3280,7 +3448,7 @@ public extension View {
         }
     }
 
-    func navigationViewStyle(_ style: NavigationViewStyleDescriptor) -> some View {
+    nonisolated func navigationViewStyle(_ style: NavigationViewStyleDescriptor) -> some View {
         environment(\.navigationViewIsStack, style == .stack)
     }
 
@@ -3301,11 +3469,11 @@ public extension View {
         }
     }
 
-    func scenePadding(_ edges: Edge.Set = .all) -> ModifierView<Self> {
+    nonisolated func scenePadding(_ edges: Edge.Set = .all) -> ModifierView<Self> {
         padding(edges, 16)
     }
 
-    func scenePadding(_ padding: ScenePadding, edges: Edge.Set = .all) -> ModifierView<Self> {
+    nonisolated func scenePadding(_ padding: ScenePadding, edges: Edge.Set = .all) -> ModifierView<Self> {
         _ = padding
         return self.padding(edges, 16)
     }
@@ -3614,7 +3782,7 @@ public struct LegacyAlertModifierView<Content: View>: _BuiltinView {
 }
 
 public extension View {
-    func navigationViewStyle<S: NavigationViewStyle>(_ style: S) -> some View {
+    nonisolated func navigationViewStyle<S: NavigationViewStyle>(_ style: S) -> some View {
         environment(\.navigationViewIsStack, style is StackNavigationViewStyle)
     }
 
@@ -3625,7 +3793,7 @@ public extension View {
         LegacyAlertModifierView(content: self, isPresented: isPresented, alertBuilder: content)
     }
 
-    func toolbarColorScheme(
+    nonisolated func toolbarColorScheme(
         _ colorScheme: ColorScheme?,
         for bars: ToolbarPlacement...
     ) -> Self {
@@ -3634,7 +3802,7 @@ public extension View {
         return self
     }
 
-    func disableAutocorrection(_ disable: Bool?) -> ModifierView<Self> {
+    nonisolated func disableAutocorrection(_ disable: Bool?) -> ModifierView<Self> {
         ModifierView(content: self) { $0.autocorrectionDisabled = disable }
     }
 }

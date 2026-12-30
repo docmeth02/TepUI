@@ -16,6 +16,10 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import androidx.activity.ComponentActivity
 import androidx.annotation.RequiresApi
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Composable
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -213,6 +217,29 @@ object TepCaptionAppearance {
         .setNavigationBarColor(previous?.navigationBarColor ?: 0)
         .setStatusBarColor(captionColor)
         .build()
+}
+
+/** What the views that show in a window hide of the system's bars. */
+private val hiddenBars = java.util.WeakHashMap<android.view.Window, MutableList<Int>>()
+
+/** For as long as it shows. A swipe from the edge shows the bars for a moment. */
+@Composable
+internal fun TepHidesSystemBars(bars: Int) {
+    val view = LocalView.current
+    val window = (view.parent as? DialogWindowProvider)?.window ?: view.context.findActivity()?.window ?: return
+    DisposableEffect(window, bars) {
+        val hidden = hiddenBars.getOrPut(window) { mutableListOf() }
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        fun types(bars: Int) = (if (bars and 1 != 0) WindowInsetsCompat.Type.statusBars() else 0) or
+            (if (bars and 2 != 0) WindowInsetsCompat.Type.navigationBars() else 0)
+        hidden += bars
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(types(bars))
+        onDispose {
+            hidden -= bars
+            controller.show(types(bars and hidden.fold(0, Int::or).inv()))
+        }
+    }
 }
 
 /** Enters or exits desktop fullscreen mode using API 35+ `Activity.requestFullscreenMode` with compat fallback. */

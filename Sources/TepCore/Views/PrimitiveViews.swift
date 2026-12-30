@@ -187,7 +187,8 @@ public enum ButtonRole: String, Equatable, Hashable, Sendable {
     case confirm
 }
 
-public struct Button<LabelView: View>: _BuiltinView {
+public struct Button<LabelView: View>: _ControlView {
+    static var hugsLabel: Bool { true }
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -461,7 +462,7 @@ public struct Button<LabelView: View>: _BuiltinView {
 
 // MARK: - Toggle
 
-public struct Toggle<LabelView: View>: _BuiltinView {
+public struct Toggle<LabelView: View>: _ControlView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -542,7 +543,7 @@ func _labelText(of label: (some View)?) -> String {
 
 // MARK: - TextField
 
-public struct TextField<Label: View>: _BuiltinView {
+public struct TextField<Label: View>: _ControlView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -700,12 +701,15 @@ public struct TextField<Label: View>: _BuiltinView {
         var props = WidgetProperties()
         props.placeholder = placeholder
         props.text = text.wrappedValue
+        let submit = environment.submitAction(after: onCommit)
         if isMultiline {
             props.isMultiline = true
+            if submit != nil { props.returnSubmits = true }
         }
         props.textSelection = _selectionLink(selection, text: text)
         modifiers.applying(to: &props, environment: environment)
         _LabeledFields.limit(&props, of: node, in: environment)
+        if let promptTitle, !promptTitle.isEmpty, props.accessibilityLabel == nil { props.accessibilityLabel = promptTitle }
         let binding = text
         let suggesting = environment.textSuggesting
         suggesting?.text = text
@@ -727,8 +731,8 @@ public struct TextField<Label: View>: _BuiltinView {
         }
         _ = reconciler.upsertWidget(
             on: node,
-            descriptor: WidgetDescriptor(kind: isMultiline && reconciler.backend.showsFieldsWithLinesAsEditors ? .textEditor : .textField, properties: props),
-            action: environment.submitAction(after: onCommit),
+            descriptor: WidgetDescriptor(kind: .textField, properties: props),
+            action: submit,
             textChanged: { newValue in
                 if newValue != binding.wrappedValue { suggesting?.shown.set(true) }
                 binding.wrappedValue = newValue
@@ -876,7 +880,7 @@ private struct LabelLayout<Title: View, Icon: View>: View {
 
 // MARK: - ProgressView, Divider, Spacer, Color
 
-public struct ProgressView: _BuiltinView {
+public struct ProgressView: _ControlView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -1070,6 +1074,8 @@ public struct ImageResource: Hashable, @unchecked Sendable {
 public struct Color: Equatable, Hashable, Sendable {
     public let value: ColorValue
 
+    /// After the ones for a platform's colors, or `Color(.red)` could mean either.
+    @_disfavoredOverload
     nonisolated public init(_ value: ColorValue) {
         self.value = value
     }
@@ -1149,26 +1155,26 @@ public struct Color: Equatable, Hashable, Sendable {
         return Color(next)
     }
 
-    public static let primary = Color(.primary)
-    public static let secondary = Color(.secondary)
-    public static let tertiary = Color(.tertiary)
-    public static let accentColor = Color(.accentColor)
-    public static let clear = Color(.clear)
-    public static let red = Color(.red)
-    public static let green = Color(.green)
-    public static let blue = Color(.blue)
-    public static let orange = Color(.orange)
-    public static let yellow = Color(.yellow)
-    public static let purple = Color(.purple)
-    public static let teal = Color(.teal)
-    public static let indigo = Color(.indigo)
-    public static let mint = Color(.mint)
-    public static let cyan = Color(.cyan)
-    public static let pink = Color(.pink)
-    public static let brown = Color(.brown)
-    public static let gray = Color(.gray)
-    public static let white = Color(.white)
-    public static let black = Color(.black)
+    public static let primary = Color(ColorValue.primary)
+    public static let secondary = Color(ColorValue.secondary)
+    public static let tertiary = Color(ColorValue.tertiary)
+    public static let accentColor = Color(ColorValue.accentColor)
+    public static let clear = Color(ColorValue.clear)
+    public static let red = Color(ColorValue.red)
+    public static let green = Color(ColorValue.green)
+    public static let blue = Color(ColorValue.blue)
+    public static let orange = Color(ColorValue.orange)
+    public static let yellow = Color(ColorValue.yellow)
+    public static let purple = Color(ColorValue.purple)
+    public static let teal = Color(ColorValue.teal)
+    public static let indigo = Color(ColorValue.indigo)
+    public static let mint = Color(ColorValue.mint)
+    public static let cyan = Color(ColorValue.cyan)
+    public static let pink = Color(ColorValue.pink)
+    public static let brown = Color(ColorValue.brown)
+    public static let gray = Color(ColorValue.gray)
+    public static let white = Color(ColorValue.white)
+    public static let black = Color(ColorValue.black)
 }
 
 extension Color: _BuiltinView {

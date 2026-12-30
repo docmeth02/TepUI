@@ -80,6 +80,35 @@ final class SeveralViewsTests {
             .sorted { $0.descriptor.properties.title! < $1.descriptor.properties.title! }
     }
 
+    @Test("Several views of a scroll view are in a stack, also as their number changes, and a single one isn't")
+    func inScrollView() throws {
+        struct Page: View {
+            @State private var count = 1
+            var body: some View {
+                Button("More") { count += 1 }
+                Button("One") { count = 1 }
+                ScrollView(.horizontal) { ForEach(0..<count, id: \.self) { Text("row \($0)") } }
+            }
+        }
+        let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
+        reconciler.mount(Page())
+        defer { reconciler.unmount() }
+        func inside() throws -> (kinds: [WidgetKind], rows: Int) {
+            let children = try #require(backend.findFirst(kind: .scrollView)).children.compactMap { backend.widgets[$0] }
+            return (children.map(\.descriptor.kind), children.first?.children.count ?? 0)
+        }
+        func tap(_ title: String) throws {
+            backend.tap(try #require(backend.findWidgets { $0.descriptor.kind == .button && $0.descriptor.properties.title == title }.first).handle)
+            reconciler.flushIfNeeded()
+        }
+        #expect(try inside() == ([.text], 0))
+        try tap("More")
+        try tap("More")
+        #expect(try inside() == ([.vStack], 3))
+        try tap("One")
+        #expect(try inside() == ([.text], 0))
+    }
+
     @Test("A layout places each of them, also after their number changed")
     func layout() throws {
         let (backend, reconciler) = mount(Row { Around(); One() })

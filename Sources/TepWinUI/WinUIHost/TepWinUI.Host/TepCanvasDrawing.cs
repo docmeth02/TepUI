@@ -137,9 +137,23 @@ public sealed partial class TepWinUIRenderer
                     KeepAnchored(layer, text, value); // it can measure differently in the window
                     break;
                 }
+                case "mesh":
+                {
+                    var mesh = value.GetProperty("_0");
+                    var given = mesh.GetProperty("colors").EnumerateArray().Select(_ => NextBrush() is SolidColorBrush solid ? solid.Color : default).ToList();
+                    if (TepCanvasMesh.Draw(mesh, given, canvas.XamlRoot?.RasterizationScale ?? 1.5) is { } image) layer.Children.Add(image);
+                    break;
+                }
                 case "styledText":
                 {
-                    var text = TepCanvasText.Block(value.GetProperty("_0"), NextBrush);
+                    var styled = value.GetProperty("_0");
+                    var brushes = new List<Brush>();
+                    var raises = TepCanvasText.Raises(styled);
+                    var text = TepCanvasText.Block(styled, () =>
+                    {
+                        brushes.Add(NextBrush());
+                        return brushes[^1];
+                    }, raises[0]);
                     var at = TepCanvasGeometry.PointIn(value, "at");
                     var anchor = TepCanvasGeometry.PointIn(value, "anchor");
                     if (anchor != new Point())
@@ -150,8 +164,16 @@ public sealed partial class TepWinUIRenderer
                         at.Y -= anchor.Y * layout.Height;
                     }
                     Canvas.SetLeft(text, at.X);
-                    Canvas.SetTop(text, at.Y);
+                    Canvas.SetTop(text, at.Y - raises[0]);
                     layer.Children.Add(text);
+                    foreach (var raise in raises.Skip(1))
+                    {
+                        var next = 0;
+                        var other = TepCanvasText.Block(styled, () => brushes[next++], raise);
+                        Canvas.SetLeft(other, at.X);
+                        Canvas.SetTop(other, at.Y - raise);
+                        layer.Children.Add(other);
+                    }
                     break;
                 }
                 case "drawImage":
@@ -269,7 +291,7 @@ public sealed partial class TepWinUIRenderer
 
         public Image Show(Size laidOut)
         {
-            var image = new Image { Source = Source, Stretch = Stretch.Fill };
+            var image = new Image { Source = Source, Stretch = Stretch.Fill, FlowDirection = FlowDirection.LeftToRight };
             if (laidOut.Width > 0 && laidOut.Height > 0) (image.Width, image.Height) = (laidOut.Width, laidOut.Height);
             _shown++;
             // One that nothing shows lets its pixels go, and wouldn't tell when it has them again.
@@ -313,6 +335,7 @@ public sealed partial class TepWinUIRenderer
             else if (_canvasPictures.Count >= AllCanvasPictures) Forget(_canvasPictures.Values.MinBy(p => p.LastUse)!);
             _canvasPictures[(path, size)] = picture;
         }
+        else if (!picture.IsOpen) TepViewPictures.Expect(picture.Source); // a window waits for it too
         picture.LastUse = ++_canvasPictureUses;
         return picture;
     }

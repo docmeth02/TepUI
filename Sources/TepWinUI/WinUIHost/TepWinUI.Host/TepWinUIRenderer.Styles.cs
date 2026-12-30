@@ -76,7 +76,7 @@ public sealed partial class TepWinUIRenderer
     /// .textFieldStyle(.plain): no box, no border, no focus underline (lightweight styling
     /// resources, set before the template applies). .roundedBorder / automatic: the Fluent box.
     /// </summary>
-    private static void ApplyTextFieldStyle(Control box, string? style)
+    private static void ApplyTextFieldStyle(Control box, string? style, bool isField = false)
     {
         var plain = style == "plain";
         foreach (var key in PlainTextBoxKeys)
@@ -93,7 +93,7 @@ public sealed partial class TepWinUIRenderer
         {
             box.ClearValue(Control.BorderThicknessProperty);
             // Fluent's own (10, 5, 6, 6) makes a box of text 33 high, beside buttons of 32.
-            if (box is not TextBox { AcceptsReturn: false }) box.ClearValue(Control.PaddingProperty);
+            if (!isField) box.ClearValue(Control.PaddingProperty);
             else box.Padding = new Thickness(10, 5, 6, 5);
         }
     }
@@ -108,6 +108,18 @@ public sealed partial class TepWinUIRenderer
         "ButtonBackground", "ButtonBackgroundPointerOver", "ButtonBackgroundPressed", "ButtonBackgroundDisabled",
         "ButtonBorderBrush", "ButtonBorderBrushPointerOver", "ButtonBorderBrushPressed", "ButtonBorderBrushDisabled",
     };
+
+    /// <summary><c>.buttonBorderShape</c>: the corners of a button that has a background.</summary>
+    private static double? ButtonCorner(TepWinUIWidgetNode node)
+    {
+        if (node.ButtonBorderShape is not { } shape || node.FluentButtonStyle == PlainButtonStyleKey) return null;
+        if (shape is "capsule" or "circle") return double.PositiveInfinity;
+        // "roundedRectangle(12.0)", or without a radius Fluent's own.
+        return shape.IndexOf('(') is > 0 and var at &&
+            double.TryParse(shape[(at + 1)..].TrimEnd(')'), System.Globalization.CultureInfo.InvariantCulture, out var radius) ? radius : null;
+    }
+
+    private static bool IsCircle(TepWinUIWidgetNode node) => node.ButtonBorderShape == "circle" && node.FluentButtonStyle != PlainButtonStyleKey;
 
     /// The room around a button's label for `.controlSize`; null leaves Fluent's own (11, 5, 11, 6).
     private static Thickness? ButtonPadding(string? controlSize) => controlSize switch
@@ -311,8 +323,12 @@ public sealed partial class TepWinUIRenderer
         }
     }
 
-    private static ImageSource ImageSourceFor(Uri uri) =>
-        uri.AbsoluteUri.EndsWith(".svg", StringComparison.OrdinalIgnoreCase) ? SvgSource(uri) : new BitmapImage(uri);
+    private static ImageSource ImageSourceFor(Uri uri)
+    {
+        ImageSource source = uri.AbsoluteUri.EndsWith(".svg", StringComparison.OrdinalIgnoreCase) ? SvgSource(uri) : new BitmapImage(uri);
+        TepViewPictures.Expect(source);
+        return source;
+    }
 
     /// <summary>An SVG file, its style sheet written onto its shapes (see <see cref="SvgStyles"/>).</summary>
     private static SvgImageSource SvgSource(Uri uri)

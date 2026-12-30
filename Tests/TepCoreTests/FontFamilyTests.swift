@@ -8,9 +8,9 @@ struct FontFamilyTests {
     @Test("A part of a text keeps the name of its font, also when it is bold or italic")
     func fontOfARun() {
         let run = TextRun(TextPiece(text: "Hello", style: TextStyle(font: .custom("Fira Sans", size: 15).weight(.semibold).italic())))
-        #expect(run.fontFamily == "Fira Sans" && run.weight == .semibold && run.isItalic == true && run.pointSize == 15)
+        #expect(run.face?.family == "Fira Sans" && run.weight == .semibold && run.isItalic == true && run.pointSize == 15)
         #expect(WinUITextRunPayload(run).fontFamily == "Fira Sans")
-        #expect(TextRun(TextPiece(text: "Hello", style: TextStyle(font: .body))).fontFamily == nil)
+        #expect(TextRun(TextPiece(text: "Hello", style: TextStyle(font: .body))).face == nil)
     }
 
     @Test("Windows looks for characters in the font of that name, and then in the usual one")

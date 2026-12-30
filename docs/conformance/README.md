@@ -89,7 +89,7 @@ viewports in CI on every push:
 gradle -p Sources/TepAndroid/Android testDebugUnitTest --stacktrace
 ```
 
-It measures real rendered layout bounds, verifies `>= 48dp` minimum touch targets, adaptive
+It measures real rendered layout bounds, verifies that controls take the room they show and are touched within `48dp`, adaptive
 navigation (`NavigationBar` / `NavigationRail` / `PermanentNavigationDrawer` / 3-column
 `NavigationSplitView`), wide-screen bounded presentations, live `sizeClass` sync, hardware keyboard
 shortcuts with text-input focus guard, immediate `Esc` popup dismissal, `Table` keyboard navigation

@@ -111,6 +111,13 @@ def seen_on_screen(name):
     return [node.get("text") for node in nodes() if node.get("text")]
 
 
+def share_sheet_opens():
+    end = time.time() + 15
+    while not (shared := re.search(r"mCurrentFocus=.*(Chooser|Resolver)", shell("dumpsys window"))) and time.time() < end:
+        time.sleep(1)
+    return shared is not None
+
+
 def expect(what, text):
     if find(text) is not None:
         print(f"ok    {what}", flush=True)
@@ -634,6 +641,10 @@ def screens_of_the_first_half():
     expect("several tagged rows can be selected", r"picks \[1, 2, 3\]")
     tap("One")
     expect("a second tap takes a row out", r"picks \[2, 3\]")
+    if SDK > 28:  # Android 9 sends what `input mouse` does as a finger.
+        left, top, right, bottom = bounds(find("One"))
+        shell(f"input mouse tap {(left + right) // 2} {(top + bottom) // 2}")
+        expect("a click with a mouse selects only its row", r"picks \[1\]")
 
     show("chat", "Say more")
     expect("a list starts at its anchor", "message 99")
@@ -684,10 +695,20 @@ def screens_of_the_first_half():
     expect("an AlertScene is shown", "Frost")
     tap("Cover")
     expect("its button acts", "garden.* covered")
+    tap("Dig")
+    expect("an NSAlert is shown with its text", "Nothing will be left.")
+    tap("Cancel")
+    expect("a UIAlertController follows it", "Tired")
+    tap("Rest")
+    expect("both have told what was chosen", "garden.* 1001 rested")
     tap("Open bed")
     expect("openWindow shows the window for a value", "bed 4")
     tap("bed 4")
     expect("which can change it", "bed 5")
+    tap("Weed it")
+    expect("an NSAlert is in front of a sheet", "Weeds")
+    tap("Pull")
+    expect("which is there again afterwards", "bed 5")
     back()
     tap("Open almanac")
     expect("openWindow shows a Window", "moon phases")
@@ -700,6 +721,10 @@ def screens_of_the_first_half():
     back()
     tap("Beds")
     expect("a link in a NavigationView pushes", "four beds")
+    back()
+    tap("Send plan")
+    check("UIActivityViewController opens the share sheet", share_sheet_opens())
+    # The sheet stays open: the next link has to reach the app below it.
 
     show("paths", "depth 0")
     tap("Go deep")
@@ -768,11 +793,12 @@ def screens_of_the_first_half():
     changed = sum(before.data[at:at + 3] != during.data[at:at + 3] for at in above)
     check("help shows as a tooltip", changed > 60, f"{changed} of {len(above)} places above the button changed")
     held.join()
+    time.sleep(3)
+    after = Picture(before.places)
+    left_over = sum(before.data[at:at + 3] != after.data[at:at + 3] for at in above)
+    check("and goes when the finger is lifted", left_over < 10, f"{left_over} of {len(above)} places are still covered")
     tap("Send it")
-    end = time.time() + 15
-    while not (shared := re.search(r"mCurrentFocus=.*(Chooser|Resolver)", shell("dumpsys window"))) and time.time() < end:
-        time.sleep(1)
-    check("ShareLink opens the share sheet", shared is not None)
+    check("ShareLink opens the share sheet", share_sheet_opens())
     # The share sheet stays open: the next link has to reach the app below it.
 
     # emulator.sh turns animations off, and then nothing moves. A real device keeps its settings.
@@ -1410,6 +1436,21 @@ def screens_of_the_second_half():
     wide, small = bounds(find("wide")), bounds(find("small"))
     check("a flexible button takes the width", wide[0] + wide[2] > small[0] + small[2] + 200, (wide, small))
 
+    show("framedControls", "framed controls")
+    own, framed = bounds(find("own"))[0], bounds(find("framed"))[0]
+    check("a button in a large frame is in the middle of it", framed > own + 100, (own, framed))
+    rows = [bounds(find(text)) for text in ("framed", "menu", "link")]
+    middles = [(top + bottom) // 2 for _, top, _, bottom in rows]
+    check("rows that fill the height share it", abs((middles[2] - middles[0]) - 4 * (middles[1] - middles[0])) < 40, middles)
+
+    show("sharing", "sharing")
+    tap("Share the report")
+    # The list of apps shows what is shared from Android 10 on.
+    check("an item of the app's own is shared as a file with its name",
+          find("Shared report.csv", seconds=20) is not None if SDK >= 29 else re.search(r"CHOOSER.*clip=\{text/comma-separated-values U:content:", adb("logcat", "-d", check=False)) is not None)
+    check("which the list of apps may read", "Permission Denial" not in adb("logcat", "-d", check=False))
+    shell("input keyevent BACK")
+
     show("dialogOptions", "Rename it")
     message, field, button = bounds(find("Give it a name")), bounds(control("EditText")), bounds(find("Do it"))
     check("an alert's field is between its message and its buttons", message[3] <= field[1] and field[3] <= button[1], (message, field, button))
@@ -1811,6 +1852,31 @@ def screens_of_the_second_half():
     for words in ("is 200 by 40", "has 200 by 40"):
         check(f"a color reports the size it was given: {words}", find(words, seconds=5) is not None)
 
+    show("looks", "looks")
+    Picture().shows("a picture is loaded from its address", "loaded", (0.05, 0.1, "blue"), (0.95, 0.9, "blue"))
+    picture = Picture()
+    picture.shows("a mask cuts a view out", "masked", (0.5, 0.5, "red"), (0.05, 0.5, "white"))
+    picture.shows("views are mixed as their blend mode says", "mixed", (0.5, 0.5, "blue"))
+    if SDK >= 31:
+        between = picture.color("blurred", 0.5, 0.5)
+        check("a view is blurred", 60 < between[0] < 200 and 60 < between[2] < 200, between)
+    left, right = picture.color("material", 0.1, 0.5), picture.color("material", 0.9, 0.5)
+    check("a material dims what is behind it", left != right and left[1] > 60 and right[1] > 60, (left, right))
+    middle, corner = picture.color("glass", 0.5, 0.5), picture.color("glass", 0.02, 0.03)
+    check("glass has a shape of its own", middle[1] > 60 and corner[0] > 200 and corner[1] < 30, (middle, corner))
+    # On a phone they are below each other.
+    picture.shows("the parts of a split fill it", "split", (0.02, 0.05, "red"), (0.98, 0.95, "blue"))
+    title, within, ground = bounds(find("Titled")), bounds(find("within")), picture.color("within", 1.5, 0.5)
+    check("a group box has a title and a ground of its own", 0 < title[3] <= within[1] and min(ground) < 253, (title, within, ground))
+    def edge(name):
+        return min(min(picture.color(name, step / 200, 0.5)) for step in range(12))
+    check("only a field with a border has one", edge("plainField") > 245 > 215 > edge("borderedField"), (edge("plainField"), edge("borderedField")))
+    check("rows of an inset list keep off its edge", picture.at("plainList", 0.02, 0.1) == "red" != picture.at("insetList", 0.02, 0.2),
+          (picture.color("plainList", 0.02, 0.1), picture.color("insetList", 0.02, 0.2)))
+    image, title, words = (bounds(find(t)) for t in ("leaf|Leaf", "No trees", "Plant one"))
+    middle = lambda box: (box[0] + box[2]) / 2
+    check("a view for no content is a title over its description, in the middle", title[3] <= words[1] and abs(middle(title) - middle(words)) < 4, (image, title, words))
+
     show("tableOutline", "chosen none")
     check("a table's rows are closed at first", not any(n.get("text") == "Roses" for n in nodes()))
     tap("Expand")
@@ -2000,6 +2066,35 @@ def screens_of_the_second_half():
     back()
     time.sleep(1)
     check("Back closes it", find("the panel", seconds=1) is None and find("strokes 2, picks 1") is not None)
+
+    show("chosenDetent", "one line")
+    width, height = map(int, re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1])
+    density = int(re.findall(r"\d+", shell("wm density"))[-1]) / 160
+    one, three = (bounds(find(text)) for text in ("one line", "three lines"))
+    check("a text has room for its smallest number of lines", 2.6 < (three[3] - three[1]) / (one[3] - one[1]) < 3.4, (one, three))
+    if SDK >= 30:  # Before that the system doesn't tell it in a way that can be read.
+        def status_bar_shows():
+            return bool(re.search(r"type=statusBars [^\n]*visible=true", shell("dumpsys window displays")))
+        check("the status bar shows", status_bar_shows())
+        tap("Bar")
+        wait_until("a view hides it", lambda: not status_bar_shows())
+        tap("Bar")
+        wait_until("and shows it again", status_bar_shows)
+    tap("Sheet")
+    expect("a sheet opens at the height that the app chose", "low")
+    low = bounds(find("low"))
+    check("which is the lowest", height * 0.6 < low[1], low)
+    check("a screen reader finds only the sheet", find("one line", seconds=1) is None)
+    tap("Half")
+    expect("the app raises it", "half of it")
+    time.sleep(1)
+    half = bounds(find("half of it"))
+    check("to half of the screen", height * 0.4 < half[1] < height * 0.6, half)
+    check("its indicator is hidden, so the text is at its top", half[1] < height // 2 + 24 * density, half)
+    shell(f"input swipe {width // 2} {half[1]} {width // 2} {height // 12} 600")
+    expect("the app hears of the height it is pulled to", "all of it")
+    back()
+    expect("Back closes it, and the page can be read again", "one line")
 
     show("manyRows", "game 0")
     many_rows("list")
@@ -2266,6 +2361,16 @@ def screens_of_the_second_half():
     check("condensed, compressed and expanded letters differ in width", widths["p"] < widths["c"] < widths["s"] < widths["e"], widths)
     check("a serif font is another one", widths["f"] != widths["s"], widths)
     check("a part of a text can be condensed", abs(widths["r"] - widths["c"]) < widths["s"] * 0.05, widths)
+    blocks = {}
+    for word in ["blocks", "button", "part"]:
+        left, _, right, _ = bounds(find(word))
+        blocks[word] = (right - left) / len(word)
+    check("the app's own font is used by its name, in a text, a button and a part of a text",
+          max(blocks.values()) - min(blocks.values()) < 2 and blocks["part"] > widths["s"] / 10, blocks)
+    left, _, right, _ = bounds(find("Hamburgefonts n"))
+    check("a font that isn't there is the usual one", abs(right - left - widths["s"]) < widths["s"] * 0.05, (right - left, widths))
+    picture = Picture()
+    check("and in a canvas", picture.color("drawn blocks", 0.4, 0.5) != picture.color("drawn blocks", 0.9, 0.5))
 
     show("textDetails", "selected nothing")
     tap("Select word")
@@ -2315,6 +2420,26 @@ def screens_of_the_second_half():
     check("padding is part of a least size around it, not of one within it", gaps == [80, 120], gaps)
     check("and so does a text field", (right - left) / unit > 160, (left, right, unit))
 
+    show("heights", "Lower")
+    for is_low in (False, True, False):
+        time.sleep(1.5)
+        at = {name: bounds(find(name)) for name in ("Above", "fill", "Row", "scrolled", "Over", "Under", "Title", "Name", "square", "Buttons")}
+        unit = (at["fill"][2] - at["fill"][0]) / 80
+        def top(name): return at[name][1] / unit
+        def bottom(name): return at[name][3] / unit
+        def high(name): return bottom(name) - top(name)
+        after = "after a change" if is_low else "at first and back"
+        room = 200 if is_low else 300
+        check(f"a layout fills the height it is offered {after}", abs(bottom("Row") - top("Above") - room) < 2
+              and abs(top("fill") - bottom("Above")) < 2 and abs(bottom("fill") - top("Row")) < 2, at)
+        check(f"and has its own in a page that scrolls {after}", abs(high("scrolled") - 40) < 2, high("scrolled"))
+        lines = min(8 * high("Over"), ((120 if is_low else 300) - high("Over") - high("Under")) * 0.75)
+        check(f"a layout takes a part of what is left {after}", abs(top("Under") - bottom("Over") - lines) < 2, (lines, at))
+        side = min(100, (120 if is_low else 300) - high("Title") - high("Name") - high("Buttons"))
+        check(f"a layout asks how high a view is at a height {after}", abs(high("square") - side) < 2.5
+              and abs(top("square") - bottom("Name")) < 2 and abs(top("Buttons") - bottom("square")) < 2.5, (side, at))
+        tap("Lower")
+
     show("layout", "first")
     (_, y1, _, _), (_, y2, _, _) = bounds(find("first")), bounds(find("second"))
     tap("Turn")
@@ -2334,6 +2459,12 @@ def screens_of_the_second_half():
     cells = [bounds(find(f"cell {i}")) for i in range(4)]
     check("a lazy grid fills its rows first", cells[0][0] == cells[1][0] < cells[2][0] and cells[0][1] == cells[2][1] < cells[1][1], cells)
     check("part of an app can go from right to left", bounds(find("starts"))[0] > width * 0.7 > bounds(find("ends"))[2])
+    picture, points = Picture(), {}
+    for name in ["chevron.forward", "chevron.right", "arrow.forward", "arrow.right"]:
+        # Just above its middle an arrow is dark near its tip, but the line of a long one is there as well.
+        dark = [step for step in range(5, 96) if sum(picture.color(name, step / 100, 0.46 if "chevron" in name else 0.42)) < 300]
+        points[name] = "right" if dark and sum(dark) / len(dark) > 50 else "left"
+    check("there only the arrows named forward turn around", list(points.values()) == ["left", "right"] * 2, points)
     left, _, right, _ = bounds(find("fixed"))
     check("fixedSize text keeps its width, in the middle", right - left > width / 2 and abs(left + right - width) < 12, (left, right))
 
@@ -2343,6 +2474,8 @@ if "mDreamingLockscreen=true" in shell("wm dismiss-keyguard; sleep 1; dumpsys wi
     sys.exit("The device is locked. Unlock it and keep it awake, then run this again.")
 rotation = shell("settings get system accelerometer_rotation; settings get system user_rotation").split()
 night = shell("cmd uimode night").split(":")[-1].strip()
+# The device can be somebody's phone: it gets back what the checks change.
+kept = {name: shell(f"settings get {name}").strip() for name in ("global animator_duration_scale", "system font_scale")}
 adb("uninstall", PACKAGE, check=False)
 # Up to minutes on a busy CI machine.
 try:
@@ -2368,6 +2501,8 @@ finally:
         print("FAIL  the app crashed:", *re.findall(r".*(?:FATAL|AndroidRuntime:|DEBUG +:).*", log)[:40], sep="\n")
     if len(rotation) == 2 and "null" not in rotation:
         shell(f"settings put system user_rotation {rotation[1]}; settings put system accelerometer_rotation {rotation[0]}")
+    for name, value in kept.items():
+        shell(f"settings delete {name}" if value == "null" else f"settings put {name} {value}")
     shell(f"cmd uimode night {night if night in ('yes', 'no', 'auto') else 'no'}", check=False)
     adb("uninstall", PACKAGE, check=False)
 print(f"{len(failures)} failed" if failures else "all passed")

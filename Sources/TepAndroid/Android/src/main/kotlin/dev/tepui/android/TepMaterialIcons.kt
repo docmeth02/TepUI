@@ -62,13 +62,31 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.VectorPath
 
 /**
  * Resolves every Material icon name emitted by Swift `TepCore`'s `SemanticSymbol` table
  * to its Jetpack Compose `Icons.Rounded` / `Icons.AutoMirrored.Rounded` vector.
  * Unknown names degrade to [Icons.AutoMirrored.Rounded.HelpOutline] (`help_outline`).
  */
-internal fun resolveMaterialIcon(name: String): ImageVector = when (name) {
+/** With a `~` before its name the icon points the other way where text goes from right to left. The arrows only do so then. */
+internal fun resolveMaterialIcon(name: String): ImageVector = when {
+    name.startsWith("~") -> directed.getOrPut(name) { materialIcon(name.drop(1)).mirrored(true) }
+    name == "arrow_back" || name == "arrow_forward" -> directed.getOrPut(name) { materialIcon(name).mirrored(false) }
+    else -> materialIcon(name)
+}
+
+private val directed = java.util.concurrent.ConcurrentHashMap<String, ImageVector>()
+
+private fun ImageVector.mirrored(mirrored: Boolean): ImageVector {
+    if (autoMirror == mirrored) return this
+    val copy = ImageVector.Builder(name, defaultWidth, defaultHeight, viewportWidth, viewportHeight, tintColor, tintBlendMode, mirrored)
+    // The icons of Material have no groups.
+    for (path in root) if (path is VectorPath) copy.addPath(path.pathData, path.pathFillType, path.name, path.fill, path.fillAlpha, path.stroke, path.strokeAlpha, path.strokeLineWidth, path.strokeLineCap, path.strokeLineJoin, path.strokeLineMiter)
+    return copy.build()
+}
+
+private fun materialIcon(name: String): ImageVector = when (name) {
     "abc" -> Icons.Rounded.Abc
     "ac_unit" -> Icons.Rounded.AcUnit
     "accessibility" -> Icons.Rounded.Accessibility

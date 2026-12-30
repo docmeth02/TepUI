@@ -66,58 +66,54 @@ struct _InheritedStyles {
 
     /// Fills in what the widget does not set itself.
     func apply(to descriptor: inout WidgetDescriptor) {
-        func fill<T>(_ value: T?, _ property: WritableKeyPath<WidgetProperties, T?>) {
-            if let value, descriptor.properties[keyPath: property] == nil {
-                descriptor.properties[keyPath: property] = value
-            }
-        }
-        fill(allowsHitTesting, \.allowsHitTesting)
+        // Written out: a function that takes a key path makes one at each call, also for what isn't set.
+        if let allowsHitTesting, descriptor.properties.allowsHitTesting == nil { descriptor.properties.allowsHitTesting = allowsHitTesting }
         applyToContent(of: &descriptor)
         switch descriptor.kind {
         case .button:
-            fill(buttonStyleName, \.buttonStyleName)
-            fill(controlSize, \.controlSize)
+            if let buttonStyleName, descriptor.properties.buttonStyleName == nil { descriptor.properties.buttonStyleName = buttonStyleName }
+            if let controlSize, descriptor.properties.controlSize == nil { descriptor.properties.controlSize = controlSize }
         case .menu:
             if menuStyleName == "borderlessButton" {
                 descriptor.properties.buttonStyleName = "borderless"
             } else {
-                fill(buttonStyleName, \.buttonStyleName)
+                if let buttonStyleName, descriptor.properties.buttonStyleName == nil { descriptor.properties.buttonStyleName = buttonStyleName }
             }
         case .toggle:
-            fill(toggleStyleName ?? (isInToolbar ? "button" : nil), \.toggleStyleName)
-            fill(labelsHidden, \.labelsHidden)
+            if let style = toggleStyleName ?? (isInToolbar ? "button" : nil), descriptor.properties.toggleStyleName == nil { descriptor.properties.toggleStyleName = style }
+            if let labelsHidden, descriptor.properties.labelsHidden == nil { descriptor.properties.labelsHidden = labelsHidden }
         case .stepper, .datePicker, .slider, .colorPicker:
-            fill(labelsHidden, \.labelsHidden)
+            if let labelsHidden, descriptor.properties.labelsHidden == nil { descriptor.properties.labelsHidden = labelsHidden }
         case .textField:
-            fill(textFieldStyleName, \.textFieldStyleName)
-            fill(autocorrectionDisabled, \.autocorrectionDisabled)
-            fill(submitLabel, \.submitLabel)
-            fill(textContentType, \.textContentType)
+            if let textFieldStyleName, descriptor.properties.textFieldStyleName == nil { descriptor.properties.textFieldStyleName = textFieldStyleName }
+            if let autocorrectionDisabled, descriptor.properties.autocorrectionDisabled == nil { descriptor.properties.autocorrectionDisabled = autocorrectionDisabled }
+            if let submitLabel, descriptor.properties.submitLabel == nil { descriptor.properties.submitLabel = submitLabel }
+            if let textContentType, descriptor.properties.textContentType == nil { descriptor.properties.textContentType = textContentType }
             shapeField(&descriptor.properties)
         case .secureField:
-            fill(textFieldStyleName, \.textFieldStyleName)
+            if let textFieldStyleName, descriptor.properties.textFieldStyleName == nil { descriptor.properties.textFieldStyleName = textFieldStyleName }
             shapeField(&descriptor.properties)
-            fill(submitLabel, \.submitLabel)
-            fill(textContentType, \.textContentType)
+            if let submitLabel, descriptor.properties.submitLabel == nil { descriptor.properties.submitLabel = submitLabel }
+            if let textContentType, descriptor.properties.textContentType == nil { descriptor.properties.textContentType = textContentType }
         case .scrollView, .list, .form:
-            fill(scrollDismissesKeyboard, \.scrollDismissesKeyboard)
-            fill(scrollDisabled, \.scrollDisabled)
+            if let scrollDismissesKeyboard, descriptor.properties.scrollDismissesKeyboard == nil { descriptor.properties.scrollDismissesKeyboard = scrollDismissesKeyboard }
+            if let scrollDisabled, descriptor.properties.scrollDisabled == nil { descriptor.properties.scrollDisabled = scrollDisabled }
         case .table:
-            fill(scrollDisabled, \.scrollDisabled)
+            if let scrollDisabled, descriptor.properties.scrollDisabled == nil { descriptor.properties.scrollDisabled = scrollDisabled }
         case .picker:
-            fill(pickerStyleName, \.pickerStyleName)
-            fill(labelsHidden ?? (isInToolbar ? true : nil), \.labelsHidden)
+            if let pickerStyleName, descriptor.properties.pickerStyleName == nil { descriptor.properties.pickerStyleName = pickerStyleName }
+            if let isHidden = labelsHidden ?? (isInToolbar ? true : nil), descriptor.properties.labelsHidden == nil { descriptor.properties.labelsHidden = isHidden }
         case .text:
-            fill(isBold, \.isBold)
-            fill(isItalic, \.isItalic)
-            fill(isMonospacedDigit, \.isMonospacedDigit)
-            fill(lineLimit, \.lineLimit)
-            fill(truncationMode, \.truncationMode)
-            fill(isTextSelectable, \.isTextSelectable)
-            fill(minimumScaleFactor, \.minimumScaleFactor)
-            fill(lineSpacing, \.lineSpacing)
-            fill(tracking, \.tracking)
-            fill(textAlignment, \.textAlignment)
+            if let isBold, descriptor.properties.isBold == nil { descriptor.properties.isBold = isBold }
+            if let isItalic, descriptor.properties.isItalic == nil { descriptor.properties.isItalic = isItalic }
+            if let isMonospacedDigit, descriptor.properties.isMonospacedDigit == nil { descriptor.properties.isMonospacedDigit = isMonospacedDigit }
+            if let lineLimit, descriptor.properties.lineLimit == nil { descriptor.properties.lineLimit = lineLimit }
+            if let truncationMode, descriptor.properties.truncationMode == nil { descriptor.properties.truncationMode = truncationMode }
+            if let isTextSelectable, descriptor.properties.isTextSelectable == nil { descriptor.properties.isTextSelectable = isTextSelectable }
+            if let minimumScaleFactor, descriptor.properties.minimumScaleFactor == nil { descriptor.properties.minimumScaleFactor = minimumScaleFactor }
+            if let lineSpacing, descriptor.properties.lineSpacing == nil { descriptor.properties.lineSpacing = lineSpacing }
+            if let tracking, descriptor.properties.tracking == nil { descriptor.properties.tracking = tracking }
+            if let textAlignment, descriptor.properties.textAlignment == nil { descriptor.properties.textAlignment = textAlignment }
         default:
             break
         }
@@ -225,15 +221,19 @@ extension ModifierContext {
         // A frame around a colored view doesn't grow the color.
         if own.backgroundColor != nil, self.backgroundColor != nil || self.frame != nil { return true }
         if own.padding != nil, self.padding != nil {
-            let insideBackground = self.backgroundColor != nil
+            let insideBackground = self.backgroundColor != nil || self.borderColor != nil
             let insideFrame = self.frame?.countsPadding == true
             if (self.paddingInsideBackground ?? false) != insideBackground || (self.paddingInsideFrame ?? false) != insideFrame {
                 return true
             }
         }
+        // The padding between a background and a border further out isn't of the background's color.
+        if own.backgroundColor != nil, self.padding != nil, self.borderColor != nil { return true }
         if own.cornerRadius != nil, self.cornerRadius != nil || self.backgroundColor != nil { return true }
         if own.borderColor != nil, self.borderColor != nil || (self.backgroundColor != nil && self.padding != nil) { return true }
-        if own.shadowColor != nil, self.shadowColor != nil { return true }
+        // What is outside of a shadow casts none, and what is outside of a clear view is as it was.
+        if own.shadowColor != nil, self.shadowColor != nil || self.backgroundColor != nil || self.frame != nil { return true }
+        if own.opacity != nil, self.backgroundColor != nil || self.borderColor != nil || self.shadowColor != nil { return true }
         // A coordinate space around padding begins at the padding.
         if own.padding != nil, self.positionSources != nil { return true }
         // What is outside of a moved, turned or scaled view stays where it is, and as it is.
@@ -251,7 +251,7 @@ extension ModifierContext {
             if self.frame != nil || self.padding != nil || self.backgroundColor != nil || self.borderColor != nil { return true }
             if self.shadowColor != nil || self.cornerRadius != nil || self.clipShapeKind != nil { return true }
         }
-        if own.colorEffects != nil, self.backgroundColor != nil || self.borderColor != nil || self.shadowColor != nil { return true }
+        if own.colorEffects != nil || own.blurRadius != nil || own.blendMode != nil, self.backgroundColor != nil || self.borderColor != nil || self.shadowColor != nil { return true }
         // What is outside the clipping keeps its room and its color.
         if own.isClipped == true, self.frame != nil || self.padding != nil || self.backgroundColor != nil { return true }
         return false

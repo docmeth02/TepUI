@@ -55,6 +55,8 @@ interface TepEventBridge {
     /** `rotation` in degrees, clockwise; the start is where the middle of the fingers was. */
     fun onMagnification(handle: Long, phase: String, scale: Double, rotation: Double, startX: Double, startY: Double) {}
     fun onSizeChanged(handle: Long, widthDp: Double, heightDp: Double) {}
+    /** How large the view in a slot is at the size that the layout around it asked about. */
+    fun onSizeAnswered(handle: Long, askedWidth: Double?, askedHeight: Double, width: Double, height: Double) {}
     fun onPositionChanged(handle: Long, xDp: Double, yDp: Double) {}
     /** The rows from `first` to before `end` come near what shows; `handle` is a placeholder of their `ForEach`. */
     fun onRowsNeeded(handle: Long, first: Int, end: Int) {}
@@ -339,6 +341,7 @@ class TepJniBridge(
     private val pendingSizeEvents = LinkedHashMap<Long, Pair<Double, Double>>()
     private val pendingPositionEvents = LinkedHashMap<Long, Pair<Double, Double>>()
     private val pendingRowEvents = LinkedHashMap<Long, Pair<Int, Int>>()
+    private val pendingAnswers = linkedMapOf<Triple<Long, Double?, Double>, Pair<Double, Double>>()
     private var sizeFlushScheduled = false
     private val pendingDrainRunnable = Runnable {
         if (!isDestroyed) {
@@ -684,6 +687,12 @@ class TepJniBridge(
         scheduleSizeFlush()
     }
 
+    override fun onSizeAnswered(handle: Long, askedWidth: Double?, askedHeight: Double, width: Double, height: Double) {
+        if (isDestroyed) return
+        pendingAnswers[Triple(handle, askedWidth, askedHeight)] = width to height
+        scheduleSizeFlush()
+    }
+
     private fun scheduleSizeFlush() {
         if (!sizeFlushScheduled) {
             sizeFlushScheduled = true
@@ -692,10 +701,11 @@ class TepJniBridge(
     }
 
     internal fun flushPendingSizeEvents() {
-        if (isDestroyed || (pendingSizeEvents.isEmpty() && pendingPositionEvents.isEmpty() && pendingRowEvents.isEmpty())) {
+        if (isDestroyed || (pendingSizeEvents.isEmpty() && pendingPositionEvents.isEmpty() && pendingRowEvents.isEmpty() && pendingAnswers.isEmpty())) {
             pendingSizeEvents.clear()
             pendingPositionEvents.clear()
             pendingRowEvents.clear()
+            pendingAnswers.clear()
             return
         }
         val batch = JSONArray()
@@ -707,6 +717,11 @@ class TepJniBridge(
                     .put("doubleValue", size.first)
                     .put("heightValue", size.second),
             )
+        }
+        for ((question, size) in pendingAnswers) {
+            val event = JSONObject().put("type", "sizeAnswered").put("handle", question.first)
+            question.second?.let { event.put("x", it) }
+            batch.put(event.put("y", question.third).put("doubleValue", size.first).put("heightValue", size.second))
         }
         for ((handle, origin) in pendingPositionEvents) {
             batch.put(
@@ -723,6 +738,7 @@ class TepJniBridge(
         pendingSizeEvents.clear()
         pendingPositionEvents.clear()
         pendingRowEvents.clear()
+        pendingAnswers.clear()
         val diffJson = nativeDispatchEvent(sessionId, batch.toString()) ?: return
         store.applyMutationBatchJson(diffJson)
     }

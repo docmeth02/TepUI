@@ -30,7 +30,7 @@ public sealed partial class TepWinUIRenderer
             if (!WantsRatioBox(node)) return;
             box = new TepAspectRatioBox();
             _elements[node.Handle] = box;
-            MoveEffects(element, box);
+            MoveEffects(node.Handle, element, box);
             if (attached) ReattachToParent(node.Handle, element);
             _ratioBoxes[node.Handle] = box;
             box.Child = element;
@@ -106,15 +106,17 @@ public sealed partial class TepWinUIRenderer
     private static bool FillsFrame(TepWinUIWidgetNode node, bool horizontal) =>
         node.GestureKind != "geometry" && (horizontal ? node.FillMaxWidth : node.FillMaxHeight);
 
+    private readonly HashSet<ulong> _layoutsWithHeights = new();
+
     /// <summary>
     /// Whether a view's length depends on the length it is offered without taking all of it: one
-    /// with an aspect ratio, or a container of such a view.
+    /// with an aspect ratio, a custom Layout that asks for its height, or a container of such a view.
     /// </summary>
     private bool Fits(ulong handle, bool horizontal, int depth = 0)
     {
-        if (_ratioBoxes.Count == 0 || depth > 64 || !_store.Nodes.TryGetValue(handle, out var node)) return false;
+        if (_ratioBoxes.Count + _layoutsWithHeights.Count == 0 || depth > 64 || !_store.Nodes.TryGetValue(handle, out var node)) return false;
         if ((horizontal ? node.Width : node.Height) is not null || IsGreedy(handle, horizontal)) return false;
-        if (TakesFittedSize(node, depth)) return true;
+        if (TakesFittedSize(node, depth) || !horizontal && node.LayoutHeights is not null) return true;
         if (LabelOf(node) is ulong label) return Fits(label, horizontal, depth + 1);
         if (!TransparentContainerKinds.Contains(node.Kind)) return false;
         if (node.Kind == "zStack" && node.StackSizedBy is { } sizedBy && node.SafeChildren.Count > 0)

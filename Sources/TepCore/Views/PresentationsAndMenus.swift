@@ -292,6 +292,8 @@ public struct AlertPresentationView<Content: View, Actions: View, Message: View>
     let isPresented: Binding<Bool>
     let actions: @MainActor () -> Actions
     let message: @MainActor () -> Message
+    /// For an alert of the app, which the views in it know nothing of.
+    var isCritical: Bool?
 
     func _reconcile(
         into node: ViewNode,
@@ -313,8 +315,9 @@ public struct AlertPresentationView<Content: View, Actions: View, Message: View>
         props.isPresented = nowPresented
         props.alertTitle = title
         props.alertMessage = resolvedMessage
-        let options = environment.dialogOptions
+        let options = isCritical.map { _DialogOptions(severity: $0 ? .critical : .automatic) } ?? environment.dialogOptions
         if nowPresented { props.systemImage = options.symbolName }
+        if isCritical != nil { props.isAboveSheets = true }
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,

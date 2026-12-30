@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.dp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -39,6 +40,29 @@ internal object TepGivesLines : LayoutModifier {
 
     override fun IntrinsicMeasureScope.minIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int): Int =
         min(measurable.minIntrinsicHeight(Constraints.Infinity), measurable.minIntrinsicHeight(width))
+}
+
+/** What scrolls, is drawn at any size or tells no height can do with none. Compose would say all that is in it. */
+private data class TepAnyHeight(val least: Dp) : LayoutModifier {
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
+        val placeable = measurable.measure(constraints)
+        return layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    }
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int): Int = least.roundToPx()
+}
+
+private val anyHeight = setOf(
+    "scrollView", "list", "table", "form", "textEditor", "lazyVGrid", "canvas", "webView", "videoPlayer", "nativeHost",
+    "navigationStack", "navigationSplitView", "tabView", "toolbar",
+)
+
+/** For [TepColumn], which gives a view at least the height that it needs. */
+internal fun Modifier.tepLeastHeight(node: TepWidgetNode): Modifier {
+    // What is in a view that reads its size has that of the last time.
+    val isAny = node.kind in anyHeight || node.kind == "image" && node.imageResizable || node.gestureKind == "geometry" || node.gestureKind == "proposal" ||
+        node.aspectRatio != null && node.aspectRatioContentMode != "fill"
+    return if (isAny && node.heightDp == null) TepAnyHeight((node.minHeightDp ?: 0f).dp).then(this) else this
 }
 
 /**
@@ -70,17 +94,18 @@ private data class TepColumnPolicy(val alignment: Alignment.Horizontal, val spac
             if (ideal.values.sum() <= left) {
                 fixed.forEach { measure(it, loose.copy(maxHeight = max(left, 0))) }
             } else {
-                val least = fixed.associateWith { runCatching { measurables[it].minIntrinsicHeight(constraints.maxWidth) }.getOrDefault(0) }
+                val least = fixed.associateWith { measurables[it].least(constraints.maxWidth) }
                 // The one that can give least comes first, and leaves the others what it doesn't need of its share.
                 fixed.sortedBy { ideal.getValue(it) - least.getValue(it) }.forEachIndexed { place, index ->
                     measure(index, loose.copy(maxHeight = max(max(left, 0) / (fixed.size - place), least.getValue(index))))
                 }
             }
             var sharing = shares.count { it != null }
-            shares.forEachIndexed { index, share ->
-                if (share == null) return@forEachIndexed
-                val height = max(left, 0) / sharing--
-                measure(index, loose.copy(minHeight = if (share.fills) height else 0, maxHeight = height))
+            // Beside what scrolls there can be rows that need their height. Those views that need most come first.
+            val least = shares.mapIndexed { index, share -> if (share?.fills == true) measurables[index].least(constraints.maxWidth) else 0 }
+            shares.indices.filter { shares[it] != null }.sortedByDescending { least[it] }.forEach { index ->
+                val height = max(max(left, 0) / sharing--, least[index])
+                measure(index, loose.copy(minHeight = if (shares[index]!!.fills) height else 0, maxHeight = height))
             }
         }
         val total = placeables.sumOf { it!!.measuredHeight } + gaps
@@ -99,5 +124,17 @@ private data class TepColumnPolicy(val alignment: Alignment.Horizontal, val spac
     }
 
     override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
-        measurables.sumOf { if (it.parentData is TepShare) 0 else it.minIntrinsicHeight(width) } + spacing.roundToPx() * max(measurables.size - 1, 0)
+        measurables.sumOf { if ((it.parentData as? TepShare)?.fills == false) 0 else it.least(width) } + spacing.roundToPx() * max(measurables.size - 1, 0)
+
+    /** By itself Compose would have the first view take all of the height, and one of a fixed ratio tell its width for none. */
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int {
+        val (sharing, fixed) = measurables.partition { it.parentData is TepShare }
+        val share = if (height == Constraints.Infinity || sharing.isEmpty()) height else {
+            val taken = fixed.sumOf { runCatching { it.maxIntrinsicHeight(Constraints.Infinity) }.getOrDefault(0) }
+            max(height - taken - spacing.roundToPx() * (measurables.size - 1), 0) / sharing.size
+        }
+        return measurables.maxOfOrNull { it.maxIntrinsicWidth(if (it.parentData is TepShare) share else height) } ?: 0
+    }
+
+    private fun IntrinsicMeasurable.least(width: Int): Int = runCatching { minIntrinsicHeight(width) }.getOrDefault(0)
 }

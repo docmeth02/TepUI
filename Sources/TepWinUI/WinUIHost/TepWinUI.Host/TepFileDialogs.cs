@@ -46,6 +46,8 @@ internal static class TepFileDialogs
         var dialog = (IFileDialog)Activator.CreateInstance(Type.GetTypeFromCLSID(saves ? SaveDialog : OpenDialog)!)!;
         try
         {
+            // Before all else: with it Windows reads what it remembers of the dialog.
+            if (request.DialogId is { } id) dialog.SetClientGuid(ref id);
             dialog.GetOptions(out var options);
             options |= Options.ForceFileSystem | Options.PathMustExist | Options.NoChangeDirectory;
             if (saves) options |= Options.OverwritePrompt | Options.NoReadOnlyReturn;
@@ -66,7 +68,7 @@ internal static class TepFileDialogs
             if (request.SafeName is { Length: > 0 } fileName) dialog.SetFileName(fileName);
             if (request.ConfirmationLabel is { Length: > 0 } label) dialog.SetOkButtonLabel(label);
             if (request.Message is { Length: > 0 } message) dialog.SetTitle(message);
-            if (request.PicksPhotos) dialog.SetDefaultFolder(Folder(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)));
+            StartIn(dialog, request);
 
             var shown = dialog.Show(owner);
             if (shown == Cancelled) return [];
@@ -85,6 +87,42 @@ internal static class TepFileDialogs
                 paths.Add(PathOf(item));
             }
             return paths;
+        }
+        finally
+        {
+            Marshal.FinalReleaseComObject(dialog);
+        }
+    }
+
+    private static void StartIn(IFileDialog dialog, TepWinUIFileRequest request)
+    {
+        if (request.Directory is { Length: > 0 } directory && Directory.Exists(directory))
+        {
+            var folder = Folder(Path.GetFullPath(directory));
+            // Where a dialog with a name was left comes first.
+            if (request.DialogId is null) dialog.SetFolder(folder);
+            else dialog.SetDefaultFolder(folder);
+        }
+        else if (request.PicksPhotos)
+        {
+            dialog.SetDefaultFolder(Folder(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)));
+        }
+    }
+
+    /// <summary>Where a dialog for this would start, without showing it. For checks, on a thread like the window's.</summary>
+    internal static string? StartOf(TepWinUIFileRequest request)
+    {
+        var dialog = (IFileDialog)Activator.CreateInstance(Type.GetTypeFromCLSID(OpenDialog)!)!;
+        try
+        {
+            if (request.DialogId is { } id) dialog.SetClientGuid(ref id);
+            StartIn(dialog, request);
+            dialog.GetFolder(out var folder);
+            return PathOf(folder);
+        }
+        catch (COMException)
+        {
+            return null; // it has none yet
         }
         finally
         {

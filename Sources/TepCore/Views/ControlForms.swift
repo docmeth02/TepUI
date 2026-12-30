@@ -634,16 +634,9 @@ extension NavigationLink where LabelView == Text {
 
 // MARK: - ShareLink
 
-/// What is shared of an item: its text or address.
-private func shared(_ item: some Transferable) -> String {
-    switch item {
-    case let url as URL: url.absoluteString
-    case let text as String: text
-    default: String(describing: item)
-    }
-}
+private func shared(_ item: some Transferable) -> _SharedItem { _SharedItem(item) }
 
-// The share handler gets texts: the message, then the items. It has no place for a subject.
+// The share handler gets the message, then the items. It has no place for a subject.
 extension ShareLink {
     nonisolated public init<I: Transferable>(
         item: I, subject: Text? = nil, message: Text? = nil, @ViewBuilder label: () -> LabelView

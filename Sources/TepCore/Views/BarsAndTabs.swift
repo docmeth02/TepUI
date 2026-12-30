@@ -103,12 +103,12 @@ extension View {
     }
 
     /// What is selected in the field of a `.searchable` inside.
-    public func searchSelection(_ selection: Binding<TextSelection?>) -> some View {
+    public nonisolated func searchSelection(_ selection: Binding<TextSelection?>) -> some View {
         environment(\.searchSelection, selection)
     }
 
     /// Whether the field of a `.searchable` inside is a button until it is used.
-    public func searchToolbarBehavior(_ behavior: SearchToolbarBehavior) -> some View {
+    public nonisolated func searchToolbarBehavior(_ behavior: SearchToolbarBehavior) -> some View {
         environment(\.searchToolbarBehavior, behavior)
     }
 }
@@ -174,25 +174,25 @@ extension View {
     }
 
     /// Whether choosing a tab with the role `.search` moves the focus to the search field in it.
-    public func tabViewSearchActivation(_ activation: TabSearchActivation) -> some View {
+    public nonisolated func tabViewSearchActivation(_ activation: TabSearchActivation) -> some View {
         transformEnvironment(\.tabDetails) { $0.searchActivation = activation }
     }
 
     /// Only the tab bar of a phone goes away, as on an iPhone.
-    public func tabBarMinimizeBehavior(_ behavior: TabBarMinimizeBehavior) -> some View {
+    public nonisolated func tabBarMinimizeBehavior(_ behavior: TabBarMinimizeBehavior) -> some View {
         transformEnvironment(\.tabDetails) { $0.minimizes = behavior.edge }
     }
 
     /// Whether a tab view that can have a sidebar starts with it. People can't change it, so it also stays so.
-    public func defaultAdaptableTabBarPlacement(_ defaultPlacement: AdaptableTabBarPlacement = .automatic) -> some View {
+    public nonisolated func defaultAdaptableTabBarPlacement(_ defaultPlacement: AdaptableTabBarPlacement = .automatic) -> some View {
         transformEnvironment(\.tabDetails) { $0.defaultPlacement = defaultPlacement }
     }
 
-    public func defaultTabBarPlacement(_ defaultPlacement: AdaptableTabBarPlacement) -> some View {
+    public nonisolated func defaultTabBarPlacement(_ defaultPlacement: AdaptableTabBarPlacement) -> some View {
         defaultAdaptableTabBarPlacement(defaultPlacement)
     }
 
-    private func _sidebarPart(_ name: String, _ part: AnyView) -> some View {
+    private nonisolated func _sidebarPart(_ name: String, _ part: AnyView) -> some View {
         transformEnvironment(\.tabDetails) { $0.parts[name] = part }
     }
 }
@@ -436,44 +436,44 @@ extension View {
         if !hidden { self }
     }
 
-    public func toolbarBackgroundVisibility(_ visibility: Visibility, for bars: ToolbarPlacement...) -> some View {
+    public nonisolated func toolbarBackgroundVisibility(_ visibility: Visibility, for bars: ToolbarPlacement...) -> some View {
         toolbarBackground(visibility)
     }
 
     /// The width of an inspector, on its content.
-    public func inspectorColumnWidth(_ width: CGFloat) -> some View {
+    public nonisolated func inspectorColumnWidth(_ width: CGFloat) -> some View {
         navigationSplitViewColumnWidth(width)
     }
 
     /// Inspectors have the ideal width, and can't be dragged to another.
-    public func inspectorColumnWidth(min: CGFloat? = nil, ideal: CGFloat, max: CGFloat? = nil) -> some View {
+    public nonisolated func inspectorColumnWidth(min: CGFloat? = nil, ideal: CGFloat, max: CGFloat? = nil) -> some View {
         inspectorColumnWidth(ideal)
     }
 
-    public func statusBar(hidden: Bool) -> some View { statusBarHidden(hidden) }
+    public nonisolated func statusBar(hidden: Bool) -> some View { statusBarHidden(hidden) }
 
     /// Where the title of this page is in its bar.
-    public func toolbarTitleAlignment(_ alignment: ToolbarTitleAlignment) -> some View {
+    public nonisolated func toolbarTitleAlignment(_ alignment: ToolbarTitleAlignment) -> some View {
         ModifierView(content: self) { $0.titleAlignment = alignment == .automatic ? nil : alignment.name }
             .environment(\.toolbarTitleAlignment, alignment)
     }
 
     /// Links in lists of other platforms have no arrow to hide.
-    public func navigationLinkIndicatorVisibility(_ visibility: Visibility) -> some View {
+    public nonisolated func navigationLinkIndicatorVisibility(_ visibility: Visibility) -> some View {
         environment(\.navigationLinkIndicatorVisibility, visibility)
     }
 
     /// Only a Mac shows the icon of a file beside the title, and only Apple's title bars share it.
-    public func navigationDocument(_ url: URL) -> some View { self }
-    public func navigationDocument<D: Transferable>(_ document: D) -> some View { self }
-    public func navigationDocument<D: Transferable, I1, I2>(_ document: D, preview: SharePreview<I1, I2>) -> some View { self }
+    public nonisolated func navigationDocument(_ url: URL) -> some View { self }
+    public nonisolated func navigationDocument<D: Transferable>(_ document: D) -> some View { self }
+    public nonisolated func navigationDocument<D: Transferable, I1, I2>(_ document: D, preview: SharePreview<I1, I2>) -> some View { self }
 
-    public func toolbarContainerBehavior(_ behavior: ToolbarContainerBehavior) -> some View { self }
-    public func toolbarVerticalBehavior(_ behavior: ToolbarVerticalBehavior) -> some View { self }
-    public func toolbarVerticalCompressionBehavior(_ behavior: ToolbarVerticalCompressionBehavior) -> some View { self }
+    public nonisolated func toolbarContainerBehavior(_ behavior: ToolbarContainerBehavior) -> some View { self }
+    public nonisolated func toolbarVerticalBehavior(_ behavior: ToolbarVerticalBehavior) -> some View { self }
+    public nonisolated func toolbarVerticalCompressionBehavior(_ behavior: ToolbarVerticalCompressionBehavior) -> some View { self }
 
     /// Only the navigation bar of a phone goes away, as on an iPhone. For its tab bar there is `tabBarMinimizeBehavior`.
-    public func toolbarMinimizationBehavior(_ behavior: ToolbarMinimizationBehavior, for bars: ToolbarPlacement...) -> some View {
+    public nonisolated func toolbarMinimizationBehavior(_ behavior: ToolbarMinimizationBehavior, for bars: ToolbarPlacement...) -> some View {
         let isForTitle = bars.isEmpty || bars.contains(.automatic) || bars.contains(.navigationBar)
         #if os(Android)
         if !isForTitle, behavior.edge != nil { _hasNoEffectYet() }
@@ -482,8 +482,8 @@ extension View {
     }
 
     /// Bars come back when content is scrolled the other way, and content gets their room.
-    public func toolbarMinimizationRestoration(_ restoration: ToolbarMinimizationRestoration, for bars: ToolbarPlacement...) -> some View { self }
-    public func toolbarMinimizationSafeAreaAdjustment(
+    public nonisolated func toolbarMinimizationRestoration(_ restoration: ToolbarMinimizationRestoration, for bars: ToolbarPlacement...) -> some View { self }
+    public nonisolated func toolbarMinimizationSafeAreaAdjustment(
         _ adjustment: ToolbarMinimizationSafeAreaAdjustment, for bars: ToolbarPlacement...
     ) -> some View { self }
 }

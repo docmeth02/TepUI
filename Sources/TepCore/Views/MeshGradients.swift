@@ -201,38 +201,9 @@ public struct MeshGradient: View, ShapeStyle, Hashable, Sendable {
             columns: width, rows: height, places: places, colors: colorValues, isSmooth: smoothsColors, in: frame.size
         ) else { return }
         context.translateBy(x: frame.minX, y: frame.minY)
-        #if os(Windows)
-        // Its canvas has no meshes yet.
-        let row = mesh.cornersInRow
-        for y in 0..<mesh.cornersInColumn - 1 {
-            for x in 0..<row - 1 {
-                let at = [y * row + x, y * row + x + 1, (y + 1) * row + x + 1, (y + 1) * row + x]
-                let cell = Path { path in
-                    path.addLines(at.map { CGPoint(x: mesh.corners[2 * $0], y: mesh.corners[2 * $0 + 1]) })
-                    path.closeSubpath()
-                }
-                context.fill(cell, with: .color(Color(mesh.color(x: x, y: y))))
-            }
-        }
-        #else
         context.draw(mesh)
-        #endif
     }
 }
-
-#if os(Windows)
-extension CanvasMesh {
-    /// Of the cell with this corner.
-    func color(x: Int, y: Int) -> ColorValue {
-        let (column, across) = mix(at: x), (row, down) = mix(at: y)
-        func mixed(_ first: ColorValue, _ second: ColorValue, _ part: Double) -> ColorValue {
-            CanvasPaint(kind: .linear, stops: [GradientStop(color: first, location: 0), GradientStop(color: second, location: 1)]).color(at: max(part, 1e-9))
-        }
-        func line(_ row: Int) -> ColorValue { mixed(colors[row * columns + column], colors[row * columns + min(column + 1, columns - 1)], across) }
-        return mixed(line(row), line(min(row + 1, rows - 1)), down)
-    }
-}
-#endif
 
 /// A style that is drawn as a view, and cut to the shape that it fills.
 protocol _ViewPaintingStyle: Sendable {

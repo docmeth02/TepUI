@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 HERE = ROOT / "Tools/compatibility"
 MATRIX = ROOT / "docs/conformance/COMPATIBILITY_MATRIX.md"
 WHERE = {"shared": "Shared logic", "gtk": "Linux", "winui": "Windows", "android": "Android"}
-MARK = {"works": "✅ works", "shown": "🟡 shown", None: "untested"}
+MARK = {"works": "✅ works", "shown": "🟡 shown", None: "untested", "none": "–"}
 
 
 def surface():
@@ -37,11 +37,13 @@ def evidence():
             name = line[1:-1]
             if name not in known or name in result:
                 sys.exit(f"evidence.txt:{number}: {'given twice' if name in result else 'not in swiftui-surface.json'}: {name}")
-            current = result[name] = {"checks": [], "gaps": []}
+            current = result[name] = {"checks": [], "gaps": [], "none": set()}
             continue
         kind, second, rest = line.split(" ", 2)
         if kind == "gap" and second in (*WHERE, "all"):
             current["gaps"].append((second, rest))
+        elif kind in WHERE and second == "none":
+            current["none"].add(kind)
         elif kind in WHERE and second in ("works", "shown"):
             current["checks"].append((kind, second, rest))
         else:
@@ -199,7 +201,7 @@ def compile_app(app, folder, binaries):
     subprocess.run([str(binaries / "tepui"), "symbols", str(root / app.get("catalogs", "")), "--out", str(symbols)], check=True, timeout=60)
     command.append(str(symbols))
     output = subprocess.run(command + [str(f) for f in used], capture_output=True, text=True, timeout=300).stderr if used else ""
-    errors, ours = set(), collections.Counter()
+    errors, ours, gaps = set(), collections.Counter(), set()  # gaps: files with an error that is not from a file left out
     for path, line, message in re.findall(r"^(/[^:\n]+):(\d+):\d+: error: (.*)$", output, re.M):
         name = re.search(r"cannot find (?:type )?'(\w+)'|has no member '(\w+)'", message)
         name = name and (name.group(1) or name.group(2))
@@ -208,7 +210,10 @@ def compile_app(app, folder, binaries):
         if (path, line, message) not in errors:
             errors.add((path, line, message))
             ours["from a file left out" if outside else message] += 1
+            if not outside:
+                gaps.add(path)
     broken = {path for path, _, _ in errors}
+    blocked = len(broken - gaps)
     if not errors and "error:" in output:
         ours[next(l for l in output.splitlines() if "error:" in l)[:200]] += 1
         broken = {str(f) for f in used}
@@ -216,7 +221,7 @@ def compile_app(app, folder, binaries):
         broken = {str(f) for f in used}  # The compiler stops there, without looking at the other files.
     return {
         "name": app["name"], "set": app["set"], "found": True, "files": len(files), "tried": len(used),
-        "clean": len([f for f in used if str(f) not in broken]), "errors": len(errors),
+        "clean": len([f for f in used if str(f) not in broken]), "blocked": blocked, "errors": len(errors),
         "absent": [m for m, _ in absent.most_common()],
         # The score of these apps stays honest only while nobody fixes TepUI for them.
         "messages": [] if app["set"] == "measured" else ours.most_common(12),
@@ -228,7 +233,7 @@ def corpus(options):
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         results = list(pool.map(lambda a: compile_app(a, Path(options.folder), Path(options.build).resolve()), apps))
     for r in results:
-        print(r["name"], "not found" if not r["found"] else f'{r["clean"]} of {r["files"]} files compile, {r["tried"]} tried, {r["errors"]} errors')
+        print(r["name"], "not found" if not r["found"] else f'{r["clean"]} of {r["files"]} files compile, {r["tried"]} tried, {r["blocked"]} only miss a file left out, {r["errors"]} errors')
         for message, count in r.get("messages", []):
             print(f"    {count} × {message}")
     if missing := [r["name"] for r in results if not r["found"]]:
@@ -250,27 +255,95 @@ SETS = {
 }
 
 def level(entry, where):
+    if where in entry["none"]:
+        return "none"
     levels = {l for w, l, _ in entry["checks"] if w == where}
     return "works" if "works" in levels else "shown" if levels else None
 
 
 def summary():
     data, entries = evidence(), surface()["entries"]
-    empty = {"checks": [], "gaps": []}
+    empty = {"checks": [], "gaps": [], "none": set()}
     return {where: collections.Counter(level(data.get(e["symbol"], empty), where) for e in entries) for where in WHERE}
+
+
+def ignored():
+    """What the code itself says has no effect: (name, only for some values) -> the platforms, from the calls of _hasNoEffectYet."""
+    systems, found = {"gtk": "Linux", "winui": "Windows", "android": "Android"}, collections.defaultdict(set)
+    result = collections.defaultdict(set)
+
+    def holds(condition, system):
+        text = re.sub(r"(os|canImport)\((\w+)\)", lambda m: str(m[1] == "os" and m[2] == system or m[2] == "CGTK4Adwaita" and system == "Linux"), condition)
+        return bool(eval(re.sub(r"\b(?!True\b|False\b)\w+", "True", text).replace("&&", " and ").replace("||", " or ").replace("!", " not ")))
+
+    texts = [path.read_text() for path in sorted((ROOT / "Sources/TepCore").rglob("*.swift"))]
+    forms = collections.Counter(re.findall(r"\bfunc (\w+)", "\n".join(texts)))
+    noted = collections.Counter()
+
+    def signature(text, start):
+        """`.name(label:_:)` of the function at `start`."""
+        name = re.compile(r"\w+").match(text, start)[0]
+        depth, labels, at = 0, [], text.index("(", start)
+        for i in range(at, len(text)):
+            if depth == 1 and text[i - 1] in "(," and (label := re.compile(r"\s*(?:@\w+\s+)*(\w+)(?:\s+\w+)?\s*:").match(text, i)):
+                labels.append(label[1])
+            depth += (text[i] in "([{<") - (text[i] in ")]}" or text[i] == ">" and text[i - 1] != "-")
+            if depth == 0:
+                break
+        return f".{name}({''.join(label + ':' for label in labels)})"
+
+    for text in texts:
+        if "_hasNoEffectYet(" not in text:
+            continue
+        conditions, name, kind, before, at = [], "", "", "", 0
+        for raw in text.splitlines(keepends=True):
+            line, start = raw.strip(), at
+            at += len(raw)
+            if line.startswith("#if "):
+                conditions.append([line[4:]])
+            elif line.startswith("#elseif "):
+                conditions[-1] = [f"!({c})" for c in conditions[-1][:-1]] + [f"!({conditions[-1][-1]})", line[8:]]
+            elif line == "#else":
+                conditions[-1] = [f"!({c})" for c in conditions[-1]]
+            elif line == "#endif":
+                conditions.pop()
+            if line.startswith("//"):
+                continue
+            if m := re.search(r"\b(?:struct|class|enum|extension) (\w+)", line):
+                kind = m[1]
+            if m := re.search(r"\bfunc (\w+)|\binit[(<]", line):
+                name = signature(text, start + raw.index("func ") + 5) if m[1] else kind
+            m = re.search(r"\b(_hasNoEffectYet|withoutEffect)\((?:\"(\w+))?", line)
+            if m and not re.search(r"func (_hasNoEffectYet|withoutEffect)|_hasNoEffectYet\(name\)", line):
+                # In an #else of several branches each of them has to fail.
+                where = {w for w, system in systems.items() if all(holds(c, system) for branch in conditions for c in branch)}
+                is_partial = re.search(r"\b(if|guard|case)\b.*_hasNoEffectYet|withoutEffect\(\w", line) or re.match(r"(\} else |guard |if |case |default)", before)
+                if m[2]:
+                    result[("." * m[2][0].islower() + m[2], bool(is_partial))] |= where
+                else:
+                    found[(name, bool(is_partial))] |= where
+                    noted[name.split("(")[0]] += 1
+            if line:
+                before = line
+    for (name, is_partial), where in found.items():
+        short = name.split("(")[0]
+        # The labels only where another form of it works.
+        result[(name if forms[short[1:]] > noted[short] else short, is_partial)] |= where
+    return result
 
 
 def render():
     data, all_symbols = evidence(), surface()
     entries, counts = all_symbols["entries"], summary()
-    empty = {"checks": [], "gaps": []}
+    empty = {"checks": [], "gaps": [], "none": set()}
     out = [
         "# What works where", "",
-        "<!-- Written by Tools/compatibility/scorecard.py from Tools/compatibility/evidence.txt. Edit that file, not this one. -->", "",
+        "<!-- Written by Tools/compatibility/scorecard.py from Tools/compatibility/evidence.txt and the code. Edit those, not this one. -->", "",
         f"This looks at {len(entries)} parts of SwiftUI. Each claim below names a check, and CI fails if that check didn't run or didn't pass.", "",
         "- **✅ works**: a check uses it and sees the effect, such as a result, a measured place or a changed native control.",
         "- **🟡 shown**: a check only sees that it appears. It may not behave as in SwiftUI.",
-        "- **untested**: no check covers it. Most of these are implemented; nothing here says that they work.", "",
+        "- **untested**: no check covers it. Most of these are implemented; nothing here says that they work.",
+        "- **–**: the platform has nothing to show for it.", "",
         "A ✅ means that the main use is checked, not every option. **Shared logic** is the Swift code that every platform "
         "uses, tested without a native toolkit. Apple platforms aren't listed, since apps use Apple's own SwiftUI there.", "",
         "## Totals", "", "| | ✅ works | 🟡 shown | untested |", "| --- | ---: | ---: | ---: |",
@@ -283,7 +356,15 @@ def render():
     gaps = [(e["symbol"], g) for e in entries for g in data.get(e["symbol"], empty)["gaps"]]
     out += ["## Known gaps", "", "| | Where | What |", "| --- | --- | --- |"]
     out += [f"| `{symbol}` | {'all' if where == 'all' else WHERE[where]} | {text} |" for symbol, (where, text) in gaps]
-    out += ["", "Modifiers that TepUI accepts but ignores say so once in the console of a debug build.", ""]
+    out += ["", "### Accepted, but ignored", "",
+            "So that code compiles. An app that uses one says so once in the console of a debug build. Those with a * are only ignored for some "
+            "values. This list is read from the code.", ""]
+    names = collections.defaultdict(list)
+    for (name, is_partial), where in sorted(ignored().items(), key=lambda item: item[0][0].lower()):
+        names[tuple(w for w in WHERE if w in where)].append(f"`{name}`" + "*" * is_partial)
+    for where in sorted((w for w in names if w), key=len, reverse=True):
+        out += [f"- **{'Everywhere' if len(where) == 3 else ' and '.join(WHERE[w] for w in where)}**: {', '.join(names[where])}"]
+    out.append("")
     path = HERE / "corpus-results.json"
     if path.exists():
         results = json.loads(path.read_text())
@@ -291,7 +372,8 @@ def render():
         out += ["## Do existing apps compile?", "",
                 f"Unchanged source of {len(found)} sample and open-source apps, compiled on Linux on {results['date']} (commit {results['commit']}). "
                 "Compiling says nothing about how an app looks or behaves. Files that import something TepUI has no replacement for, such as "
-                "another package, are left out, and count as not compiling.", "",
+                "another package, are left out, and count as not compiling. Other files use names from those; where that is all that is wrong with a file, "
+                "it says nothing about TepUI, and the table counts it separately.", "",
                 "**For an app of your own, expect something like the last group.** The first has guided the work on TepUI, so it does better.", ""]
         first = {a["name"]: a["first"] for a in json.loads((HERE / "corpus-manifest.json").read_text())["apps"] if "first" in a}
         for kind, (title, about) in SETS.items():
@@ -304,8 +386,8 @@ def render():
                 about += f" When they were first compiled, {sum(first[a['name']] for a in apps)} files had no errors."
             out += [f"### {title}", "", f"{about} {whole} of {len(apps)} compile completely. {clean} of {files} files have no errors, "
                     f"which is {clean * 100 // files}%, or {clean * 100 // max(tried, 1)}% of the {tried} that could be tried.", "",
-                    "| App | Files without errors | Tried | Left out, for importing |", "| --- | ---: | ---: | --- |"]
-            out += [f"| {a['name']} | {a['clean']} of {a['files']} | {a['tried']} | {', '.join(f'`{m}`' for m in a['absent'][:8])}{' …' if len(a['absent']) > 8 else ''} |" for a in apps]
+                    "| App | Files without errors | Tried | Only miss a file left out | Left out, for importing |", "| --- | ---: | ---: | ---: | --- |"]
+            out += [f"| {a['name']} | {a['clean']} of {a['files']} | {a['tried']} | {a['blocked']} | {', '.join(f'`{m}`' for m in a['absent'][:8])}{' …' if len(a['absent']) > 8 else ''} |" for a in apps]
             out.append("")
     out += ["## Everything", ""]
     for domain in all_symbols["domains"]:

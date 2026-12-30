@@ -222,7 +222,7 @@ struct UnchangedViewsTests {
     @Test("A grid that gets another number of columns leaves its cells alone, but for what reads their width")
     func gridColumns() throws {
         let test = mounted(Parent { value, _ in
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: value % 2 + 1), spacing: 0) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: value % 2 + 1)) {
                 ForEach(0..<20, id: \.self) { _ in Rows() }
                 RoomReader()
             }

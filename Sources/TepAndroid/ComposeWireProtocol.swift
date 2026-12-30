@@ -46,6 +46,7 @@ public struct WireTextRun: Codable, Equatable, Sendable {
     public let isSerif: Bool?
     /// Below 0 for narrow letters, as in `Font.Width`.
     public let fontWidth: Double?
+    public let fontFace: FontFace?
     public let foreground: WireRGBA?
     public let background: WireRGBA?
     public let isUnderlined: Bool?
@@ -70,6 +71,7 @@ public struct WireTextRun: Codable, Equatable, Sendable {
         isMonospaced = run.isMonospaced
         isSerif = run.isSerif
         fontWidth = run.fontWidth.map { Double($0.value) }
+        fontFace = run.face
         foreground = run.foregroundColor.map(WireRGBA.init)
         background = run.backgroundColor.map(WireRGBA.init)
         isUnderlined = run.isUnderlined
@@ -78,7 +80,7 @@ public struct WireTextRun: Codable, Equatable, Sendable {
         baselineOffset = run.baselineOffset
         link = run.link
         switch run.image {
-        case .systemSymbol(let name): (materialIcon, imageName) = (SemanticSymbol.lookup(name).materialIconName, nil)
+        case .systemSymbol(let name): (materialIcon, imageName) = (SemanticSymbol.lookup(name).materialIconSpec, nil)
         case .named(let name), .filePath(let name): (materialIcon, imageName) = (nil, name)
         case .url, .data, nil: (materialIcon, imageName) = (nil, nil)
         }
@@ -210,10 +212,12 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let isSerif: Bool?
     /// Below 0 for narrow letters, as in `Font.Width`.
     public let fontWidth: Double?
+    public let fontFace: FontFace?
     public let isMonospacedDigit: Bool?
     public let isBold: Bool?
     public let isItalic: Bool?
     public let lineLimit: Int?
+    public let minLines: Int?
     public let lineSpacing: Double?
     public let tracking: Double?
     public let foreground: WireRGBA?
@@ -319,6 +323,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let listRowSpacing: Double?
     public let accessibilityTraits: [String]?
     public let accessibilitySortPriority: Double?
+    public let nativeControl: String?
     public let layoutDirection: String?
     public let accessibilityChildren: String?
     /// The kind of each action, or its name after "named:".
@@ -344,6 +349,9 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let sheetCornerRadius: Double?
     /// Up to which height the page behind the sheet can be used: a part of the screen if at most 1, or dp.
     public let sheetOpenThrough: Double?
+    public let sheetDetent: Double?
+    public let hidesSheetHandle: Bool?
+    public let hiddenSystemBars: Int?
     public let hidesScrollBackground: Bool?
     public let rotationX: Double?
     /// A matrix of three by three, row by row.
@@ -365,6 +373,11 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let aspectRatio: Double?
     public let aspectRatioContentMode: String?
     public let measuresIdealHeight: Bool?
+    public let placedHeight: Double?
+    /// A width, or -1 for none, and a height for each question of a layout.
+    public let askedSizes: [Double]?
+    /// The least, ideal and greatest height, the one offered, or -1 if that is unlimited, and the answer to it.
+    public let layoutHeights: [Double]?
     public let fixedSizeHorizontal: Bool?
     public let fixedSizeVertical: Bool?
     public let webHTML: String?
@@ -413,7 +426,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.title = p.title
         self.placeholder = p.placeholder
         self.subtitle = p.subtitle
-        self.materialIcon = p.systemImage.map { SemanticSymbol.lookup($0).materialIconName }
+        self.materialIcon = p.systemImage.map { SemanticSymbol.lookup($0).materialIconSpec }
         self.isOn = p.isOn
         self.hasDoubleValue = p.doubleValue != nil ? true : nil
         self.doubleValue = p.doubleValue
@@ -514,10 +527,12 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.isMonospaced = p.font.map { $0.design == .monospaced }
         self.isSerif = p.font?.design == .serif ? true : nil
         self.fontWidth = p.font?.fontWidth.map { Double($0.value) }
+        self.fontFace = p.font?.face
         self.isMonospacedDigit = p.isMonospacedDigit
         self.isBold = p.isBold
         self.isItalic = (p.isItalic == true || p.font?.isItalic == true) ? true : nil
         self.lineLimit = p.lineLimit
+        self.minLines = p.minLines
         self.lineSpacing = p.lineSpacing
         self.tracking = p.tracking
         self.foreground = p.foregroundColor.flatMap {
@@ -569,7 +584,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.visibleRowStart = p.visibleRowStart
         self.visibleRowEnd = p.visibleRowEnd
         self.options = p.options
-        self.tabIcons = p.tabIcons?.map { $0.isEmpty ? "" : SemanticSymbol.lookup($0).materialIconName }
+        self.tabIcons = p.tabIcons?.map { $0.isEmpty ? "" : SemanticSymbol.lookup($0).materialIconSpec }
         self.tabBadges = p.tabBadges
         self.selectedIndex = p.selectedIndex
         self.isPresented = p.isPresented
@@ -631,6 +646,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.hidesSectionIndex = p.hidesSectionIndex
         self.listRowSpacing = p.listRowSpacing
         self.accessibilitySortPriority = p.accessibilitySortPriority
+        self.nativeControl = p.nativeControl
         self.layoutDirection = p.layoutDirection?.rawValue
         self.accessibilityTraits = p.accessibilityTraits.map { traits in
             [("header", .isHeader), ("button", .isButton), ("image", .isImage), ("selected", .isSelected)]
@@ -657,6 +673,9 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.sheetBackground = p.sheetBackground.map(WireRGBA.init)
         self.sheetCornerRadius = p.sheetCornerRadius
         self.sheetOpenThrough = p.sheetOpenThrough
+        self.sheetDetent = p.sheetDetent
+        self.hidesSheetHandle = p.hidesSheetHandle
+        self.hiddenSystemBars = p.hiddenSystemBars
         self.hidesScrollBackground = p.hidesScrollBackground
         self.rotationX = p.rotationX
         self.projection = p.projection?.parts
@@ -677,6 +696,10 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.aspectRatio = p.aspectRatio
         self.aspectRatioContentMode = p.aspectRatioContentMode
         self.measuresIdealHeight = p.measuresIdealHeight
+        self.placedHeight = p.placedHeight
+        self.askedSizes = p.askedSizes?.flatMap { [$0.width ?? -1, $0.height] }
+        // JSON has no infinity.
+        self.layoutHeights = p.layoutHeights.map { [$0.least, $0.ideal, $0.most, $0.offered ?? -1, $0.answer].map { min($0, 1e6) } }
         self.fixedSizeHorizontal = p.fixedSizeHorizontal
         self.fixedSizeVertical = p.fixedSizeVertical
         self.webHTML = p.webHTML
@@ -753,7 +776,7 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
     /// For `scrollIntoView`; absent to scroll as little as it takes.
     public var anchorX: Double?
     public var anchorY: Double?
-    /// For `openURL`, `copyText`, `shareText`, `sceneState`, and `openWindow` (scene ID).
+    /// For `openURL`, `copyText`, `share`, `sceneState`, and `openWindow` (scene ID).
     public var text: String?
     /// Optional extra payload for `openWindow`.
     public var payload: String?
@@ -761,6 +784,8 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
     public var boolValue: Bool?
     /// For `requestFiles`.
     public var files: WireFileRequest?
+    /// For `share`, the paths of the files.
+    public var shared: [String]?
     public var sound: WireSound?
     /// For `dragBegins`; absent for a picture of the view itself.
     public var dragPicture: WireDragPicture?
@@ -799,16 +824,17 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
             self.children = nil
             self.anchorX = anchor.map { Double($0.x) }
             self.anchorY = anchor.map { Double($0.y) }
-        case .openURL(let text), .shareText(let text), .sceneState(let text):
+        case .openURL(let text), .share(let text, _), .sceneState(let text):
             self.op = switch mutation {
             case .openURL: "openURL"
-            case .shareText: "shareText"
+            case .share: "share"
             default: "sceneState"
             }
             self.handle = nil
             self.widget = nil
             self.children = nil
             self.text = text
+            if case .share(_, let files) = mutation, !files.isEmpty { self.shared = files }
         case .copyText(let text, let imageFile):
             self.op = "copyText"
             self.handle = nil
@@ -942,6 +968,8 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         case magnification
         case scrollWheel
         case sizeChanged
+        /// The view in a slot of a custom layout has the size `doubleValue`, `heightValue` at the one asked, `x`, `y`.
+        case sizeAnswered
         case positionChanged
         /// The rows from `intValue` to before `x` come near what shows; `handle` is a placeholder of theirs.
         case rowsNeeded
@@ -1192,6 +1220,10 @@ public extension ComposeBackend {
         case .sizeChanged:
             if let width = event.doubleValue, let height = event.heightValue {
                 dispatchGeometryChange(handle: handle, size: CGSize(width: width, height: height))
+            }
+        case .sizeAnswered:
+            if let asked = event.y, let width = event.doubleValue, let height = event.heightValue {
+                answerHandlers[handle]?(AskedSize(width: event.x, height: asked), CGSize(width: width, height: height))
             }
         case .windowActive:
             onWindowActive?(event.boolValue ?? true)

@@ -18,6 +18,10 @@ public struct WireWindowsFileRequest: Codable, Equatable, Sendable {
     public var name: String?
     public var confirmationLabel: String?
     public var message: String?
+    /// The folder to start in.
+    public var directory: String?
+    /// Dialogs with the same one start where the last of them was left.
+    public var customizationID: String?
 }
 
 /// What the person chose, or why the dialog failed. Nothing chosen means that they closed it.
@@ -56,7 +60,8 @@ final class WinUIFileDialogs: FileDialogHandler {
             id: id, kind: kind,
             mimeTypes: kind == .folder ? [] : filter.mimeTypes, suffixes: kind == .folder ? [] : filter.suffixes,
             allowsMultiple: request.allowsMultipleSelection, picksPhotos: request.picksPhotos,
-            name: request.defaultFilename, confirmationLabel: request.confirmationLabel, message: request.message))
+            name: request.defaultFilename, confirmationLabel: request.confirmationLabel, message: request.message,
+            directory: request.directory.flatMap { $0.isFileURL ? $0.path : nil }, customizationID: request.customizationID))
         if !asked { waiting.removeValue(forKey: id)?(.failure(FileDialogError.noHandlerConfigured)) }
     }
 

@@ -26,6 +26,7 @@ public sealed partial class TepStackLayoutPanel
             FontIcon or TepShrinkHost => natural,
             // A ViewThatFits has to be offered the lower height to choose another view.
             TepProposalHost => 0,
+            TepLayoutPanel { Heights: { } heights } => heights.Least,
             ButtonBase { Content: FrameworkElement content } => Around(content, natural),
             ButtonBase or TepSelectorBar or ComboBox or ToggleSwitch or Slider or PasswordBox or TextBox { AcceptsReturn: false } => natural,
             TepStackLayoutPanel { IsVertical: true } stack => Stacked(stack),

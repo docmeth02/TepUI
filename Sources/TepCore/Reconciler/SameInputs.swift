@@ -39,6 +39,23 @@ enum SameInputs {
         return withUnsafeBytes(of: first) { first in withUnsafeBytes(of: second) { first.elementsEqual($0) } }
     }
 
+    /// The part that differs between two arrays of plain values, from the first to the last that isn't the very same.
+    static func changedPart<T>(from old: [T], to new: [T]) -> (old: Range<Int>, new: Range<Int>)? {
+        guard isPlainValue(T.self) else { return nil }
+        return old.withUnsafeBufferPointer { old in
+            new.withUnsafeBufferPointer { new in
+                func same(_ first: Int, _ second: Int) -> Bool {
+                    memcmp(old.baseAddress! + first, new.baseAddress! + second, MemoryLayout<T>.size) == 0
+                }
+                let shorter = min(old.count, new.count)
+                var start = 0, end = 0
+                while start < shorter, same(start, start) { start += 1 }
+                while end < shorter - start, same(old.count - 1 - end, new.count - 1 - end) { end += 1 }
+                return (start..<(old.count - end), start..<(new.count - end))
+            }
+        }
+    }
+
     private static var plainValues: [ObjectIdentifier: Bool] = [:]
 
     /// Whether values of a type hold no object, as far as is known.
