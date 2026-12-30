@@ -284,6 +284,72 @@ public func tepui_demo_create_winui_picture_modes_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { PictureModesDemoView() } } ?? 0
 }
 
+/// Every kind of control in a frame with more room than it needs.
+private struct FramedControlsDemoView: View {
+    @State private var name = "Name"
+    @State private var amount = 0.5
+    @State private var count = 2
+    @State private var isOn = true
+    @State private var choice = 1
+    @State private var date = Date(timeIntervalSince1970: 1_700_000_000)
+    @State private var color = Color(red: 0.2, green: 0.4, blue: 0.9)
+
+    private func room(_ id: String, _ control: some View) -> some View {
+        control.accessibilityIdentifier(id)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.gray.opacity(0.2))
+    }
+
+    private var picker: some View {
+        Picker("Choice", selection: $choice) {
+            Text("One").tag(1)
+            Text("Two").tag(2)
+        }
+        .labelsHidden()
+    }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 4) {
+                room("room.button", Button("Button") {})
+                room("room.prominent", Button("Prominent") {}.buttonStyle(.borderedProminent))
+                room("room.plain", Button("Plain") {}.buttonStyle(.plain))
+                room("room.toggle", Toggle("Toggle", isOn: $isOn).labelsHidden())
+            }
+            HStack(spacing: 4) {
+                room("room.menu", picker.pickerStyle(.menu))
+                room("room.segmented", picker.pickerStyle(.segmented))
+                room("room.stepper", Stepper("Count", value: $count, in: 0...9))
+                room("room.date", DatePicker("Date", selection: $date, displayedComponents: .date).labelsHidden())
+            }
+            HStack(spacing: 4) {
+                room("room.field", TextField("Field", text: $name))
+                room("room.slider", Slider(value: $amount))
+                room("room.spinner", ProgressView())
+                room("room.bar", ProgressView(value: 0.4))
+            }
+            HStack(spacing: 4) {
+                room("room.link", Link("Link", destination: URL(string: "https://example.com")!))
+                room("room.actions", Menu("Actions") { Button("First") {} })
+                room("room.color", ColorPicker("Color", selection: $color).labelsHidden())
+                room("room.gauge", Gauge(value: 0.4) { Text("Gauge") })
+            }
+            HStack(spacing: 4) {
+                Button("Corner") {}.accessibilityIdentifier("room.corner")
+                    .frame(width: 200, height: 80, alignment: .bottomTrailing).background(Color.gray.opacity(0.2))
+                Button("Tall") {}.accessibilityIdentifier("room.tall")
+                    .frame(height: 80).background(Color.gray.opacity(0.2))
+                Button { } label: { Text("Wide label").frame(maxWidth: .infinity) }.accessibilityIdentifier("room.wide")
+            }
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_framedcontrols_session")
+public func tepui_demo_create_winui_framedcontrols_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { FramedControlsDemoView() } } ?? 0
+}
+
 /// Views turned in space, and one that a button turns over.
 private struct TurnsDemoView: View {
     @State private var isOver = false
