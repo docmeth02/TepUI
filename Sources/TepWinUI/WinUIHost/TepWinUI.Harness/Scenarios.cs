@@ -52,6 +52,8 @@ public static class Scenarios
     [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_fonts_session();
     [DllImport("TepApp")]
+    private static extern ulong tepui_demo_create_winui_picture_modes_session();
+    [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_sheet_heights_session();
     [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_asset_catalog_session();
@@ -347,6 +349,7 @@ public static class Scenarios
         ["sheetheights"] = new Scenario("sheetheights", tepui_demo_create_winui_sheet_heights_session, CheckSheetHeightsAsync),
         ["assetcatalog"] = new Scenario("assetcatalog", tepui_demo_create_winui_asset_catalog_session, CheckAssetCatalogAsync),
         ["menuextra"] = new Scenario("menuextra", tepui_demo_create_winui_menu_extra_session, CheckMenuExtraAsync),
+        ["picturemodes"] = new Scenario("picturemodes", () => { WriteStyledVector(); return tepui_demo_create_winui_picture_modes_session(); }, CheckPictureModesAsync),
         ["fieldfonts"] = new Scenario("fieldfonts", tepui_demo_create_winui_field_fonts_session, CheckFieldFontsAsync),
         ["fonts"] = new Scenario("fonts", tepui_demo_create_winui_fonts_session, CheckFontsAsync),
         ["paths"] = new Scenario("paths", tepui_demo_create_winui_paths_session, CheckPathsAsync),
@@ -1361,6 +1364,94 @@ public static class Scenarios
         ctx.Expect(Extra() is null, "commands.menu-extra: it should go when it isn't inserted");
         await SwitchAsync();
         ctx.Expect(Extra() is not null, "commands.menu-extra: and come back");
+    }
+
+    /// <summary>PictureModesDemoView: caps, tiles, sharp pixels and templates.</summary>
+    private static async Task CheckPictureModesAsync(HarnessContext ctx)
+    {
+        async Task<Func<double, double, (int R, int G, int B, int A)>> PixelsAsync(string id)
+        {
+            var view = Identified(ctx, id)!;
+            var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+            await bitmap.RenderAsync(view);
+            var pixels = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(await bitmap.GetPixelsAsync());
+            var (width, height, scale) = (bitmap.PixelWidth, bitmap.PixelHeight, view.XamlRoot.RasterizationScale);
+            return (x, y) =>
+            {
+                var at = (Math.Min((int)(y * scale), height - 1) * width + Math.Min((int)(x * scale), width - 1)) * 4;
+                return at < 0 || at + 3 >= pixels.Length ? default : (pixels[at + 2], pixels[at + 1], pixels[at], pixels[at + 3]);
+            };
+        }
+        async Task ExpectPartsAsync(string id, int across, int down, Func<int, int> column, Func<int, int> row)
+        {
+            var at = await PixelsAsync(id);
+            var columns = Enumerable.Range(0, across).Select(x => (at(x + 0.5, down / 2 + 0.5).G + 10) / 20).ToList();
+            var rows = Enumerable.Range(0, down).Select(y => (at(across / 2 + 0.5, y + 0.5).R + 10) / 20).ToList();
+            ctx.Expect(columns.SequenceEqual(Enumerable.Range(0, across).Select(column)), $"drawing.resized-images: columns of '{id}': {string.Join(" ", columns)}");
+            ctx.Expect(rows.SequenceEqual(Enumerable.Range(0, down).Select(row)), $"drawing.resized-images: rows of '{id}': {string.Join(" ", rows)}");
+        }
+        async Task ExpectTintAsync(string id, Windows.UI.Color color, double clearAt = 15)
+        {
+            var at = await PixelsAsync(id);
+            var (full, clear) = (at(5, 10), at(clearAt, 10));
+            var part = color.A / 255.0; // what is read is premultiplied
+            ctx.Expect(Math.Abs(full.R - color.R * part) < 4 && Math.Abs(full.G - color.G * part) < 4 && Math.Abs(full.B - color.B * part) < 4 && Math.Abs(full.A - color.A) < 4,
+                $"styles.template-image: '{id}' should be {color}, not {full}");
+            ctx.Expect(clear.A == 0, $"styles.template-image: '{id}' should keep its shape ({clear})");
+        }
+        Windows.UI.Color Around(string id)
+        {
+            for (var at = VisualTreeHelper.GetParent(Identified(ctx, id)!); at is not null; at = VisualTreeHelper.GetParent(at))
+                if (at is ContentPresenter { Foreground: SolidColorBrush brush }) return brush.Color;
+            return default;
+        }
+        var (red, green) = (Windows.UI.Color.FromArgb(255, 255, 0, 0), Windows.UI.Color.FromArgb(255, 0, 255, 0));
+        Func<int, int> bothAcross = x => x < 3 ? x : x < 25 ? 3 + (x - 3) % 4 : x - 18, bothDown = y => y < 2 ? y : y < 16 ? 2 + (y - 2) % 6 : y - 8;
+
+        await Task.Delay(500); // pictures are decoded in the background
+        await ExpectPartsAsync("tile", 30, 20, x => x % 12, y => y % 12);
+        await ExpectPartsAsync("both", 30, 20, bothAcross, bothDown);
+        await ExpectPartsAsync("changing", 30, 20, x => x < 3 ? x : x < 25 ? 3 + (x - 3) % 4 : x - 18, bothDown);
+        await ExpectPartsAsync("paint", 30, 20, x => x / 2 % 12, y => y / 2);
+        await ExpectPartsAsync("sharp", 36, 36, x => x / 3, y => y / 3);
+        foreach (var (id, width, height) in new[] { ("fitted", 36, 36), ("filled", 60, 60), ("ratio", 60, 30) })
+        {
+            // From one side to the other all of the picture is there, or it is cropped evenly.
+            var at = await PixelsAsync(id);
+            var (wide, high) = (Math.Min(width, 60), Math.Min(height, 36));
+            var steps = (at(wide - 1, high / 2).G - at(1, high / 2).G, at(wide / 2, high - 1).R - at(wide / 2, 1).R);
+            var expected = (220, 220 * high / height);
+            ctx.Expect(Math.Abs(steps.Item1 - expected.Item1) < 30 && Math.Abs(steps.Item2 - expected.Item2) < 30,
+                $"styles.image-mode: '{id}' should be {width} by {height} ({steps}, not {expected})");
+        }
+        var caps = await PixelsAsync("caps");
+        ctx.Expect(Enumerable.Range(0, 30).Where(x => x is < 3 or >= 25).All(x => (caps(x + 0.5, 10).G + 10) / 20 == (x < 3 ? x : x - 18)), "drawing.resized-images: caps should keep their size");
+        await ExpectTintAsync("colored", red);
+        await ExpectTintAsync("tiledTemplate", red);
+        await ExpectTintAsync("inButton", Around("inButton"));
+        ctx.Expect(Around("inButton") != Around("plain"), "styles.template-image: a prominent button should have another color");
+        var plain = (await PixelsAsync("plain"))(5, 10);
+        var isDark = Identified(ctx, "plain")!.ActualTheme == ElementTheme.Dark;
+        ctx.Expect(plain.A > 200 && (isDark ? plain.R > 200 : plain.R < 60) && plain.R == plain.B, $"styles.template-image: without a color of its own it should be text's, not {plain}");
+        var vector = (await PixelsAsync("vector"))(20, 20);
+        ctx.Expect(vector is { R: > 250, G: < 5, B: < 5 }, $"styles.template-image: an SVG file too ({vector})");
+        await ctx.CaptureAsync("first");
+
+        await ctx.InvokeButtonAsync("Change");
+        await Task.Delay(500);
+        await ExpectTintAsync("colored", green);
+        var original = (await PixelsAsync("plain"))(5, 10);
+        ctx.Expect(original == (0, 0, 255, 255), $"styles.template-image: and in its own colors with .original, not {original}");
+        var changed = await PixelsAsync("changing");
+        ctx.Expect(Math.Abs(changed(15, 10).G - 120) < 12 && changed(1, 10).G < 10 && changed(29, 10).G > 210, $"drawing.resized-images: without tiles it should stretch ({changed(1, 10)}, {changed(15, 10)}, {changed(29, 10)})");
+        await ExpectTintAsync("inDisabled", Around("inDisabled"));
+        // White either way in the light theme.
+        ctx.Expect(!isDark || Around("inDisabled") != Around("inButton"), "styles.template-image: a button that is off should have another color");
+        await ctx.CaptureAsync("changed");
+        await ctx.InvokeButtonAsync("Change");
+        await Task.Delay(500);
+        await ExpectPartsAsync("changing", 30, 20, bothAcross, bothDown);
+        await ExpectTintAsync("plain", Windows.UI.Color.FromArgb((byte)plain.A, (byte)Math.Round(plain.R * 255.0 / plain.A), (byte)Math.Round(plain.G * 255.0 / plain.A), (byte)Math.Round(plain.B * 255.0 / plain.A)));
     }
 
     /// <summary>FieldFontsDemoView: text fields and editors with a font of their own, or of a view around them.</summary>

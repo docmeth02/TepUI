@@ -202,6 +202,11 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     /// Image.resizable() and .aspectRatio(contentMode:) ("fit" / "fill").
     public let imageResizable: Bool?
     public let imageContentMode: String?
+    /// Caps and tiles, and with `interpolation(.none)` pixels with sharp edges.
+    public let imageResizing: ImageResizing?
+    public let imageIsSharp: Bool?
+    /// A shape in the foreground color.
+    public let isTemplateImage: Bool?
     public let aspectRatio: Double?
     public let aspectRatioContentMode: String?
     public let fixedSizeHorizontal: Bool?
@@ -471,6 +476,9 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         if case .named(let name)? = p.imageSource { self.imageName = name } else { self.imageName = nil }
         self.imageResizable = p.imageSource == nil ? nil : (p.isOn ?? false)
         self.imageContentMode = p.imageContentMode
+        self.imageResizing = p.imageResizing
+        self.imageIsSharp = p.imageInterpolation == "none" ? true : nil
+        self.isTemplateImage = p.isTemplateImage
         self.animationName = p.animationName
         self.transitionName = p.transitionName
         self.dragPayload = p.dragPayload

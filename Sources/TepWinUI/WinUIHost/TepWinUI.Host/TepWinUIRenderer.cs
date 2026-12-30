@@ -92,7 +92,7 @@ public sealed partial class TepWinUIRenderer
         _changed.Add(node.Handle);
         NoteNativeControl(node);
         using var drawing = DrawFor(node.Handle);
-        if (_elements.TryGetValue(node.Handle, out var element) && IsOtherText(node, ContentElementOf(node.Handle, element)))
+        if (_elements.TryGetValue(node.Handle, out var element) && IsOfOtherKind(node, ContentElementOf(node.Handle, element)))
         {
             ReplaceElement(node);
         }
@@ -1427,6 +1427,7 @@ public sealed partial class TepWinUIRenderer
                 // A point size without data: a raster still being encoded, whose data comes in an update.
                 if (node.ImagePointWidth is not null || !string.IsNullOrEmpty(node.ImageDataBase64) || !string.IsNullOrEmpty(node.ImageName) || !string.IsNullOrEmpty(node.UrlString))
                 {
+                    if (IsDrawnPicture(node)) return new TepDrawnPicture();
                     return new Microsoft.UI.Xaml.Controls.Image { Stretch = Stretch.Uniform, FlowDirection = FlowDirection.LeftToRight };
                 }
                 return new FontIcon { FontFamily = SegoeIcons };
@@ -1996,7 +1997,7 @@ public sealed partial class TepWinUIRenderer
                     : node.HeadingLevel is >= 1 and <= 6 ? (Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel)node.HeadingLevel.Value
                     : Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
                 // From right to left WinUI would show a picture as in a mirror.
-                if (fe is not Microsoft.UI.Xaml.Controls.Image) SetOptional(fe, FrameworkElement.FlowDirectionProperty, node.LayoutDirection is null ? null
+                if (fe is not (Microsoft.UI.Xaml.Controls.Image or TepDrawnPicture)) SetOptional(fe, FrameworkElement.FlowDirectionProperty, node.LayoutDirection is null ? null
                     : node.LayoutDirection == "rightToLeft" ? FlowDirection.RightToLeft : FlowDirection.LeftToRight);
             }
 
@@ -2231,6 +2232,10 @@ public sealed partial class TepWinUIRenderer
                     else icon.ClearValue(IconElement.ForegroundProperty); // a button's or row's own
                     break;
 
+                case TepDrawnPicture drawn:
+                    drawn.Show(PictureSourceOf(node), node, PictureModeOf(node), BrushFrom(node.ForegroundHex));
+                    break;
+
                 case Microsoft.UI.Xaml.Controls.Image img:
                     ApplyImageSource(img, node);
                     if (!node.ImageResizable && node.ImagePointWidth is double pointWidth && node.ImagePointHeight is double pointHeight)
@@ -2240,7 +2245,7 @@ public sealed partial class TepWinUIRenderer
                         if (node.Width is null) img.Width = pointWidth;
                         if (node.Height is null) img.Height = pointHeight;
                     }
-                    if (!string.IsNullOrEmpty(node.ImageDataBase64) &&
+                    if (!node.IsTemplateImage && !string.IsNullOrEmpty(node.ImageDataBase64) &&
                         !string.Equals(img.Tag as string, node.ImageDataBase64, StringComparison.Ordinal))
                     {
                         try

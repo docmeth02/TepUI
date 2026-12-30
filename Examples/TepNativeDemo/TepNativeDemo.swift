@@ -6813,6 +6813,9 @@ struct TepViewPicturesDemoView: View {
         let renderer = ImageRenderer(content: red.frame(width: 20, height: 20))
         if let data = renderer.pngData, let image = UIImage(data: data) {
             check("an image", draw("an image", Image(uiImage: image).resizable().frame(width: 40, height: 40)), 40, 40, [(20, 20, isRed)])
+            let template = Image(uiImage: image).renderingMode(.template)
+            check("a template", draw("a template", template.foregroundStyle(Color(red: 0, green: 0, blue: 1))), 20, 20, [(10, 10, isBlue)])
+            check("tiles", draw("tiles", Image(uiImage: image).resizable(resizingMode: .tile).frame(width: 30, height: 30)), 30, 30, [(2, 2, isRed), (28, 28, isRed)])
         } else {
             wrong.append("no file")
         }

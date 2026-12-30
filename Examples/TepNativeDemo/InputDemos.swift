@@ -208,6 +208,62 @@ public func tepui_demo_create_winui_menu_extra_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createAppSession(MenuExtraDemoApp()) } ?? 0
 }
 
+/// Pictures with caps and tiles, sharp ones, and templates. In the first ones green says the column and red the row of the image.
+private struct PictureModesDemoView: View {
+    @State private var isTiled = true
+    @State private var isRed = true
+    @State private var isTemplate = true
+
+    private func numbered(_ scale: Int) -> Image {
+        var data = Data()
+        for y in 0..<12 * scale { for x in 0..<12 * scale { data.append(contentsOf: [UInt8(20 * (y / scale)), UInt8(20 * (x / scale)), 0, 255]) } }
+        return Image(decorativeRGBA: data, width: 12 * scale, height: 12 * scale, scale: CGFloat(scale)).interpolation(.none)
+    }
+
+    /// 20 x 20, blue in the left half and clear in the right one.
+    private var half: Image {
+        Image(decorativeRGBA: Data((0..<400).flatMap { $0 % 20 < 10 ? [0, 0, 255, 255] as [UInt8] : [0, 0, 0, 0] }), width: 20, height: 20)
+    }
+
+    var body: some View {
+        let image = numbered(1), caps = EdgeInsets(top: 2, leading: 3, bottom: 4, trailing: 5)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                image.resizable(resizingMode: .tile).frame(width: 30, height: 20).accessibilityIdentifier("tile")
+                numbered(2).resizable(capInsets: caps, resizingMode: .tile).frame(width: 30, height: 20).accessibilityIdentifier("both")
+                image.resizable(capInsets: caps).frame(width: 30, height: 20).accessibilityIdentifier("caps")
+                image.resizable().scaledToFit().frame(width: 60, height: 36).accessibilityIdentifier("sharp")
+                Rectangle().fill(ImagePaint(image: image, scale: 2)).frame(width: 30, height: 20).accessibilityIdentifier("paint")
+                image.resizable(capInsets: isTiled ? caps : EdgeInsets(), resizingMode: isTiled ? .tile : .stretch).interpolation(isTiled ? .none : .high)
+                    .frame(width: 30, height: 20).accessibilityIdentifier("changing")
+            }
+            HStack {
+                half.renderingMode(.template).foregroundStyle(isRed ? Color(red: 1, green: 0, blue: 0) : Color(red: 0, green: 1, blue: 0))
+                    .accessibilityIdentifier("colored")
+                half.renderingMode(isTemplate ? .template : .original).accessibilityIdentifier("plain")
+                half.resizable(resizingMode: .tile).renderingMode(.template).foregroundStyle(Color(red: 1, green: 0, blue: 0))
+                    .frame(width: 60, height: 20).accessibilityIdentifier("tiledTemplate")
+                Image("tepui-styled").resizable().renderingMode(.template).foregroundStyle(Color(red: 1, green: 0, blue: 0))
+                    .frame(width: 40, height: 40).accessibilityIdentifier("vector")
+                Button {} label: { half.renderingMode(.template).accessibilityIdentifier("inButton") }.buttonStyle(.borderedProminent)
+                Button {} label: { half.renderingMode(.template).accessibilityIdentifier("inDisabled") }.buttonStyle(.borderedProminent).disabled(!isRed)
+            }
+            HStack {
+                let smooth = image.interpolation(.high).resizable()
+                smooth.scaledToFit().frame(width: 60, height: 36).accessibilityIdentifier("fitted")
+                smooth.scaledToFill().frame(width: 60, height: 36).clipped().accessibilityIdentifier("filled")
+                smooth.aspectRatio(2, contentMode: .fit).frame(width: 60, height: 36).accessibilityIdentifier("ratio")
+            }
+            Button("Change") { isTiled.toggle(); isRed.toggle(); isTemplate.toggle() }
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_picture_modes_session")
+public func tepui_demo_create_winui_picture_modes_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { PictureModesDemoView() } } ?? 0
+}
+
 private struct FieldFontsDemoView: View {
     @State private var text = "abcd"
     @State private var styled = AttributedString("Plain and ") + Self.bold

@@ -713,6 +713,8 @@ gtk works test: GTK4: an image that is larger than its place
 winui works styles: styles.image-mode: each image should take
 android works test: aLargeImageIsDecodedOffTheMainThreadAndKeepsItsPlace
 winui works pagelooks: styles.symbol-scale: a large symbol
+winui works picturemodes: drawing.resized-images: caps should keep their size
+winui works picturemodes: styles.template-image: a button that is off should have another color
 [AsyncImage]
 android works device: a picture is loaded from its address
 gtk works test: Matrix: a picture from an address
