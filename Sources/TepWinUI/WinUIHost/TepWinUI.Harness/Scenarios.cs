@@ -284,6 +284,9 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_kept_windows_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_directions_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_pointer_styles_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_menus_when_opened_session();
@@ -399,6 +402,7 @@ public static class Scenarios
         ["filledmenus"] = new Scenario("filledmenus", tepui_demo_create_winui_menus_when_opened_session, CheckFilledMenusAsync),
         ["shortsections"] = new Scenario("shortsections", tepui_demo_create_winui_short_sections_session, CheckShortSectionsAsync),
         ["pointerstyles"] = new Scenario("pointerstyles", tepui_demo_create_winui_pointer_styles_session, CheckPointerStylesAsync),
+        ["directions"] = new Scenario("directions", tepui_demo_create_winui_directions_session, CheckDirectionsAsync),
         ["keptwindows"] = new Scenario("keptwindows", tepui_demo_create_winui_kept_windows_session, CheckKeptWindowsAsync),
         ["narrowsplit"] = new Scenario("narrowsplit", tepui_demo_create_winui_narrow_split_session, CheckNarrowSplitAsync),
         ["nativecontrols"] = new Scenario("nativecontrols", tepui_demo_create_winui_native_controls_session, CheckNativeControlsAsync),
@@ -8075,6 +8079,109 @@ public static class Scenarios
         await ExpectAsync("a view that lost its style", Middle("Changing"), "arrow");
         await ctx.InvokeButtonAsync("Change");
         await ExpectAsync("a view that has its style again", Middle("Changing"), "rows");
+    }
+
+    /// <summary>DirectionsDemoView: layout.direction.</summary>
+    private static async Task CheckDirectionsAsync(HarnessContext ctx)
+    {
+        await ctx.CaptureAsync("initial");
+        // The left part is 340 wide at the left, the right one ends where the second begins and goes the other way.
+        Windows.Foundation.Rect Of(string text)
+        {
+            if (ctx.BoundsOfText(text) is { } bounds) return bounds;
+            ctx.Expect(false, $"layout.direction: '{text}' should be shown");
+            return default;
+        }
+        var (start, end) = (Of("L first").Left, Of("R first").Right);
+        void ExpectMirrored(string what, double left, double right) =>
+            ctx.Expect(Math.Abs(left - start - (end - right)) <= 1.5, $"layout.direction: '{what}' is {left - start:F0} from its start, but {end - right:F0} from right to left");
+        foreach (var name in new[] { "first", "end", "padded", "offset", "over", "switch", "a" })
+        {
+            var (l, r) = (Of($"L {name}"), Of($"R {name}"));
+            if (name == "end") ExpectMirrored(name, l.Right, r.Left);
+            else ExpectMirrored(name, l.Left, r.Right);
+        }
+        foreach (var name in new[] { "placed", "c", "d" })
+        {
+            var (l, r) = (Of($"L {name}"), Of($"R {name}"));
+            ExpectMirrored(name, (l.Left + l.Right) / 2, (r.Left + r.Right) / 2);
+        }
+        ctx.Expect(Of("R second").Right < Of("R first").Left && Of("R b").Right < Of("R a").Left, "layout.direction: the first of a row should be at the right");
+
+        var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+        await bitmap.RenderAsync(ctx.Root);
+        var pixels = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(await bitmap.GetPixelsAsync());
+        var scale = bitmap.PixelWidth / ctx.Root.ActualSize.X;
+        (int B, int R, int A) At(double x, double y)
+        {
+            var at = (Math.Clamp((int)(y * scale), 0, bitmap.PixelHeight - 1) * bitmap.PixelWidth + Math.Clamp((int)(x * scale), 0, bitmap.PixelWidth - 1)) * 4;
+            return (pixels[at], pixels[at + 2], pixels[at + 3]);
+        }
+        // Pictures stay as they are.
+        foreach (var (name, x) in new[] { ("L", Of("L picture").Right), ("R", Of("R picture").Left - 40) })
+        {
+            var y = (Of($"{name} picture").Top + Of($"{name} picture").Bottom) / 2;
+            var (red, blue) = (At(x + 8, y), At(x + 32, y));
+            ctx.Expect(red.R > 200 && red.B < 60 && blue.B > 200 && blue.R < 60, $"layout.direction: the picture of '{name}' should have red at the left and blue at the right ({red}, {blue})");
+        }
+        // Where the ink of a symbol is, as its columns: '>' has more of it at the left, as its two ends are there and only the tip at the right.
+        double Lean(double x, double y)
+        {
+            double sum = 0, count = 0, least = double.MaxValue, most = 0;
+            for (var dx = 5.0; dx < 35; dx += 1 / scale) // not the edge of the text beside it
+            {
+                var ys = Enumerable.Range(0, (int)(20 * scale)).Select(i => y - 10 + i / scale).Where(v => At(x + dx, v).A > 100).ToList();
+                if (ys.Count == 0) continue;
+                // How far apart the ends are, there.
+                (sum, count) = (sum + dx * (ys[^1] - ys[0]), count + (ys[^1] - ys[0]));
+                (least, most) = (Math.Min(least, dx), Math.Max(most, dx));
+            }
+            return count == 0 ? 0 : sum / count - (least + most) / 2;
+        }
+        var (lw, rw) = (Of("L way"), Of("R way"));
+        var (ly, ry) = ((lw.Top + lw.Bottom) / 2, (rw.Top + rw.Bottom) / 2);
+        var leans = new[] { Lean(lw.Right, ly), Lean(lw.Right + 40, ly), Lean(rw.Left - 40, ry), Lean(rw.Left - 80, ry) };
+        ctx.Expect(leans[0] < -0.3 && leans[1] < -0.3 && leans[2] > 0.3 && leans[3] < -0.3,
+            $"layout.direction: only chevron.forward from right to left should point to the left ({string.Join(", ", leans.Select(l => l.ToString("F1")))})");
+
+        // Turned with the clock in both: its right end is lower.
+        foreach (var (name, x) in new[] { ("L", Of("L turned").Right + 40), ("R", Of("R turned").Left - 40) })
+        {
+            var y = (Of($"{name} turned").Top + Of($"{name} turned").Bottom) / 2;
+            var (with, against) = (At(x + 12, y + 7), At(x + 12, y - 7));
+            ctx.Expect(with.R > 200 && against.R < 60, $"layout.direction: the turned view of '{name}' should be turned with the clock ({with}, {against})");
+        }
+
+        await ctx.InvokeButtonAsync("R opens");
+        await Task.Delay(600);
+        await ctx.CaptureAsync("sheet");
+        double? InSheet(string text) => VisualTreeHelper.GetOpenPopupsForXamlRoot(ctx.Root.XamlRoot).Where(p => p.Child is not null)
+            .SelectMany(p => VisualTreeDump.Walk(p.Child)).OfType<TextBlock>().FirstOrDefault(t => t.Text == text) is { } found
+            ? found.TransformToVisual(null).TransformBounds(new(0, 0, found.ActualWidth, found.ActualHeight)).Left : null;
+        ctx.Expect(InSheet("R two") < InSheet("R one"), $"layout.direction: a sheet goes the way of the view that opens it ({InSheet("R one"):F0}, {InSheet("R two"):F0})");
+        await ctx.InvokePopupButtonAsync("R closes");
+        await Task.Delay(600);
+
+        using var mouse = ctx.TakeMouse();
+        if (mouse is null) { ctx.Expect(false, "layout.direction: the harness window is not in the foreground, so the mouse was not used"); return; }
+        var dragged = ctx.TepElements().OfType<FrameworkElement>().First(e => AutomationProperties.GetName(e) == "R drag");
+        double Middle() => ctx.BoundsOf(dragged) is var b ? (b.Left + b.Right) / 2 : 0;
+        var (from, height) = (Middle(), ctx.BoundsOf(dragged).Top + 10);
+        await mouse.MoveAsync(new(from, height));
+        await mouse.LeftAsync(down: true);
+        await mouse.MoveAsync(new(from - 10, height));
+        await mouse.MoveAsync(new(from - 60, height));
+        await mouse.LeftAsync(down: false);
+        await Task.Delay(300);
+        // WinUI leaves out the few points before it takes a movement for a drag.
+        ctx.Expect(Math.Abs(Middle() - (from - 60)) <= 5, $"layout.direction: a view that is dragged should stay under the pointer (by {Middle() - from:F0}, not -60)");
+        var touch = ctx.BoundsOf(ctx.TepElements().OfType<FrameworkElement>().First(e => AutomationProperties.GetName(e) == "R touch"));
+        await mouse.MoveAsync(new(touch.Right - 50, touch.Top + 10));
+        await mouse.LeftAsync(down: true);
+        await mouse.LeftAsync(down: false);
+        await Task.Delay(500);
+        var tapped = ctx.Find<TextBlock>(t => t.Text.StartsWith("R tap ", StringComparison.Ordinal))?.Text;
+        ctx.Expect(tapped is "R tap 49" or "R tap 50" or "R tap 51", $"layout.direction: a place in a view counts from where it starts: 50, not '{tapped}'");
     }
 
     /// <summary>KeptWindowsDemoApp: scenes.kept-frame.</summary>

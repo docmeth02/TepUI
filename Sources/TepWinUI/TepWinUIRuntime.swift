@@ -168,6 +168,8 @@ public final class TepWinUISessionRegistry {
         InMemoryPreferencesStore()
         #endif
     }
+    /// Whether the app is shown in a language that is written from right to left.
+    var isRightToLeft: @MainActor () -> Bool = { EnvironmentValues().layoutDirection == .rightToLeft }
     var systemClipboardImage: @MainActor () -> Data? = {
         #if os(Windows)
         WindowsClipboard.image()
@@ -415,6 +417,8 @@ public final class TepWinUISessionRegistry {
         // `openURL` stays the default action, which gets to `enqueueOpenURL` too. One with a closure of its own never counts
         // as unchanged, so that every view below an `.environment()` would be evaluated for each size of the window.
         env.clipboard = WinUIBridgedClipboard(registry: self)
+        // WinUI goes from left to right unless it is told, whatever the app's language.
+        if isRightToLeft() { env.layoutDirection = .rightToLeft }
         // The first window's session comes before its host asks for commands.
         if env.fileDialogHandler == nil {
             fileDialogs = WinUIFileDialogs { [weak self] request in

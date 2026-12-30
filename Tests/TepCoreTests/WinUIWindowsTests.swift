@@ -184,6 +184,16 @@ struct WinUIWindowsTests {
         #expect(TepWinUISessionRegistry.WindowFrame("1 2 0 4 0") == nil && TepWinUISessionRegistry.WindowFrame("1 2 3") == nil)
     }
 
+    @Test("In an app whose language is written from right to left, every view of the window is told so", arguments: [true, false])
+    func language(isRightToLeft: Bool) throws {
+        let registry = TepWinUISessionRegistry()
+        registry.isRightToLeft = { isRightToLeft }
+        let id = registry.createSession { HStack { Text("first") } }
+        defer { registry.destroySession(id: id) }
+        let batch = try #require(registry.drainBatchJSON(sessionID: id))
+        #expect(batch.contains(#""layoutDirection":"rightToLeft""#) == isRightToLeft)
+    }
+
     @Test("Each window has a file of its own for @SceneStorage, whatever is in its name")
     func sceneStorageFiles() {
         let file = { TepWinUISessionRegistry.sceneStorageFile(window: $0, application: "app.exe", environment: ["LOCALAPPDATA": "/data"]) }

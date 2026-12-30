@@ -1029,7 +1029,7 @@ shared works A direction set for part of an app reaches every widget in it
 gtk works test: Part of an app can go from right to left
 android works device: part of an app can go from right to left
 android works test: partOfAnAppCanHaveTheOtherDirection
-gap winui .environment(\.layoutDirection, …) on part of an app has no effect (strata-akh.20)
+winui works directions: layout.direction: the first of a row should be at the right
 [Settings]
 shared works Window & Settings scenes open as native sheets
 shared works TepPlatformWindowManager delegates openWindow, openSettings

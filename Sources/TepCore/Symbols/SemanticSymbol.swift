@@ -37,10 +37,15 @@ public struct SemanticSymbol: Equatable, Hashable, Sendable {
     /// `f:<glyph>` (filled font); nil when the symbol has no icon there (use `fluentGlyph`).
     public var fluentIconSpec: String? {
         func spec(_ prefix: String, _ codepoint: UInt32?) -> String? {
-            codepoint.flatMap(Unicode.Scalar.init).map { prefix + String(Character($0)) }
+            codepoint.flatMap(Unicode.Scalar.init).map { (pointsAlongText ? prefix.uppercased() : prefix) + String(Character($0)) }
         }
         if prefersFilled, let filled = spec("f:", fluentIconFilled) { return filled }
         return spec("r:", fluentIconRegular) ?? spec("f:", fluentIconFilled)
+    }
+
+    /// Whether the symbol points the other way where text goes from right to left: `chevron.forward`, not `chevron.right`.
+    public var pointsAlongText: Bool {
+        sfSymbol.split(separator: ".").dropFirst().contains { $0 == "forward" || $0 == "backward" }
     }
 
     /// Looks up a symbol by SF Symbol name. Variants without an entry of their own resolve to

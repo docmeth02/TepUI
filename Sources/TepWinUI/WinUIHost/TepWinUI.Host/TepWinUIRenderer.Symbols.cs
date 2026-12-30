@@ -30,17 +30,18 @@ public sealed partial class TepWinUIRenderer
     /// <summary>
     /// Shows an SF Symbol: from Fluent UI System Icons when the symbol maps there
     /// (<paramref name="fluentIcon"/> is <c>r:</c>/<c>f:</c> + glyph for the regular/filled font),
-    /// otherwise the Segoe glyph.
+    /// otherwise the Segoe glyph. With <c>R:</c>/<c>F:</c> it points the other way from right to left.
     /// </summary>
     private static void SetSymbol(FontIcon icon, string? fluentIcon, string? segoeGlyph)
     {
         (icon.FontFamily, icon.Glyph) = SymbolGlyph(fluentIcon, segoeGlyph);
+        icon.MirroredWhenRightToLeft = fluentIcon is ['R' or 'F', ':', ..];
     }
 
     /// <summary>The font and the character in it that draw a symbol.</summary>
     private static (FontFamily Font, string Glyph) SymbolGlyph(string? fluentIcon, string? segoeGlyph) =>
         HasFluentSystemIcons && fluentIcon is { Length: > 2 } && fluentIcon[1] == ':'
-            ? (fluentIcon[0] == 'f' ? FluentFilled : FluentRegular, fluentIcon[2..])
+            ? (fluentIcon[0] is 'f' or 'F' ? FluentFilled : FluentRegular, fluentIcon[2..])
             : (SegoeIcons, string.IsNullOrEmpty(segoeGlyph) ? "\uE946" : segoeGlyph);
 
     /// <summary>A symbol is as large as the text beside it, also for a person with larger text, which WinUI doesn't do for symbols.</summary>

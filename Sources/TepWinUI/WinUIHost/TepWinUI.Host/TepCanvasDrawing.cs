@@ -291,7 +291,7 @@ public sealed partial class TepWinUIRenderer
 
         public Image Show(Size laidOut)
         {
-            var image = new Image { Source = Source, Stretch = Stretch.Fill };
+            var image = new Image { Source = Source, Stretch = Stretch.Fill, FlowDirection = FlowDirection.LeftToRight };
             if (laidOut.Width > 0 && laidOut.Height > 0) (image.Width, image.Height) = (laidOut.Width, laidOut.Height);
             _shown++;
             // One that nothing shows lets its pixels go, and wouldn't tell when it has them again.
