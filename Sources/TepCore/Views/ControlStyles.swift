@@ -371,7 +371,7 @@ public protocol DatePickerStyle {
     @ViewBuilder func makeBody(configuration: Configuration) -> Body
 }
 
-/// The hosts have one form of date picker, so these look the same.
+/// The hosts have a button that opens a calendar, and for `.graphical` the calendar in place. The others look like the first.
 public struct DefaultDatePickerStyle: DatePickerStyle, _NamedStyle {
     let styleName: String
     nonisolated public init() { styleName = "automatic" }
@@ -434,10 +434,17 @@ extension DatePickerStyle where Self == StepperFieldDatePickerStyle {
 }
 
 extension View {
-    /// A style of the app draws the picker. The named ones change nothing yet.
+    /// A style of the app draws the picker. Of the named ones `.graphical` shows the calendar in place.
     nonisolated public func datePickerStyle<S: DatePickerStyle>(_ style: S) -> some View {
-        if let named = style as? any _NamedStyle, !["automatic", "compact"].contains(named.styleName) { _hasNoEffectYet() }
+        let name = (style as? any _NamedStyle)?.styleName
+        #if os(Windows)
+        let known = ["automatic", "compact"]
+        #else
+        let known = ["automatic", "compact", "graphical"]
+        #endif
+        if let name, !known.contains(name) { _hasNoEffectYet() }
         return controlStyle(style) { $0.makeBody(configuration: $1) }
+            .transformEnvironment(\.inheritedStyles.showsCalendar) { $0 = name == "graphical" ? true : nil }
     }
 }
 

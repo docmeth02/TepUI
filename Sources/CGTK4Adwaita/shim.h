@@ -10028,6 +10028,26 @@ static inline void tepui_date_picker_connect_changed(GtkWidget *root, tepui_doub
     g_object_set_data(G_OBJECT(root), "tepui-dp-connected", GINT_TO_POINTER(1));
 }
 
+/// Puts the calendar and the time below the title, or back into what the button opens.
+static inline void tepui_date_picker_set_in_place(GtkWidget *root, gboolean in_place) {
+    GtkWidget *button = tepui_date_picker_button(root);
+    GtkWidget *cal = (GtkWidget *)g_object_get_data(G_OBJECT(root), "tepui-dp-calendar");
+    GtkWidget *content = cal ? gtk_widget_get_parent(cal) : NULL;
+    if (!button || !content || in_place == (gtk_widget_get_parent(content) == root)) return;
+    GtkPopover *popover = gtk_menu_button_get_popover(GTK_MENU_BUTTON(button));
+    g_object_ref(content);
+    if (in_place) {
+        gtk_popover_set_child(popover, NULL);
+        gtk_box_append(GTK_BOX(root), content);
+    } else {
+        gtk_box_remove(GTK_BOX(root), content);
+        gtk_popover_set_child(popover, content);
+    }
+    g_object_unref(content);
+    gtk_widget_set_visible(button, !in_place);
+    gtk_orientable_set_orientation(GTK_ORIENTABLE(root), in_place ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL);
+}
+
 static inline const char *tepui_date_picker_get_button_label(GtkWidget *root) {
     if (!root) return "";
     GtkWidget *menu_btn = (GtkWidget *)g_object_get_data(G_OBJECT(root), "tepui-dp-button");

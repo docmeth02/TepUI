@@ -25,6 +25,7 @@ struct _InheritedStyles {
     var pickerStyleName: String?
     var hasRadiosInRow: Bool?
     var keepsMenuOpen: Bool?
+    var showsCalendar: Bool?
     /// They change the fonts that are set inside too.
     var fontWidth: Font.Width?
     var fontDesign: Font.Design?
@@ -85,6 +86,7 @@ struct _InheritedStyles {
             if let toggleStyleName, descriptor.properties.toggleStyleName == nil { descriptor.properties.toggleStyleName = toggleStyleName }
             if let labelsHidden, descriptor.properties.labelsHidden == nil { descriptor.properties.labelsHidden = labelsHidden }
         case .stepper, .datePicker, .slider, .colorPicker:
+            if descriptor.kind == .datePicker, let showsCalendar { descriptor.properties.showsCalendar = showsCalendar }
             if let labelsHidden, descriptor.properties.labelsHidden == nil { descriptor.properties.labelsHidden = labelsHidden }
         case .textField:
             if let textFieldStyleName, descriptor.properties.textFieldStyleName == nil { descriptor.properties.textFieldStyleName = textFieldStyleName }

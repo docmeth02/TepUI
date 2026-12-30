@@ -134,6 +134,24 @@ extension GTK4LiveBackendTests {
         }
     }
 
+    @Test("A graphical date picker has its calendar in place")
+    func calendarInPlace() async throws {
+        let picker = DatePicker("Day", selection: .constant(Date(timeIntervalSince1970: 1_735_732_800)), displayedComponents: .date)
+        var heights: [CGFloat] = []
+        for isGraphical in [false, true] {
+            try await showing(VStack { isGraphical ? AnyView(picker.datePickerStyle(.graphical)) : AnyView(picker) }) { shown in
+                guard let handle = shown.backend.liveWidgets.first(where: { $0.value.kind == .datePicker })?.key,
+                      let root = shown.backend.nativePointers[handle], let button = tepui_date_picker_button(root),
+                      let calendar = g_object_get_data(UnsafeMutableRawPointer(root).assumingMemoryBound(to: GObject.self), "tepui-dp-calendar")
+                else { Issue.record("no picker"); return }
+                #expect((gtk_widget_get_mapped(calendar.assumingMemoryBound(to: GtkWidget.self)) != 0) == isGraphical)
+                #expect((gtk_widget_get_mapped(button) != 0) == !isGraphical)
+                heights.append(shown.backend.liveSize(of: handle).height)
+            }
+        }
+        #expect(heights.isEmpty || heights[1] > heights[0] + 100, "\(heights)")
+    }
+
     @Test("Matrix: a picture from an address and a view without a safe area")
     func matrixPictures() async throws {
         let file = FileManager.default.temporaryDirectory.appending(path: "matrix-\(UUID().uuidString).png")

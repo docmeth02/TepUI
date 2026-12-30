@@ -5123,6 +5123,33 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+    fun aCalendarCanBeInPlace() {
+        val noon = java.util.Calendar.getInstance().apply { clear(); set(2025, 0, 10, 12, 30) }.timeInMillis / 1000.0
+        val february = java.util.Calendar.getInstance().apply { clear(); set(2025, 1, 3, 12, 30) }.timeInMillis / 1000.0
+        val (store, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "scrollView" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "vStack" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "datePicker", "title": "Day", "doubleValue": $noon, "options": ["date", "hourAndMinute"], "showsCalendar": true } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "divider" } }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3, 4] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        composeRule.onNodeWithText("Day").assertIsDisplayed()
+        assertTrue("nothing is sent before a choice: ${bridge.doubleChanges}", bridge.doubleChanges.isEmpty())
+        composeRule.onNodeWithText("January 15, 2025", substring = true).performClick()
+        composeRule.waitForIdle()
+        assertEquals("the day changes and the time stays", listOf(3L to noon + 5 * 86400), bridge.doubleChanges.toList())
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.onNode(androidx.compose.ui.test.hasText("January 10, 2025", substring = true) and androidx.compose.ui.test.isSelected()).assertExists("the app kept its date")
+        store.applyMutationBatchJson("""{ "mutations": [ { "op": "update", "handle": 3, "widget": { "kind": "datePicker", "title": "Day", "doubleValue": $february, "options": ["date", "hourAndMinute"], "showsCalendar": true } } ] }""")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("February 3, 2025", substring = true).assertExists()
+        assertEquals("the app's own change isn't sent back", 1, bridge.doubleChanges.size)
+    }
+
+    @Test
     fun aMenuCanStayOpenAfterAChoice() {
         show(
             """{ "op": "create", "handle": 1, "widget": { "kind": "menu", "title": "Sort" } }""",

@@ -1120,12 +1120,14 @@ data class TepBars(
     val hidesTabBar: Boolean = false,
     /** Of a button or toggle in a menu: the menu stays open. */
     val keepsMenuOpen: Boolean = false,
+    /** Of a date picker: its calendar is in place. */
+    val showsCalendar: Boolean = false,
 ) {
     constructor(obj: JSONObject, foreground: TepColor?) : this(
         obj.optStringOrNull("pageDots"), obj.strings("tabSections"), obj.strings("tabParts"), obj.optBoolean("prefersTabSidebar"),
         obj.optStringOrNull("tabBarMinimizes"), obj.optStringOrNull("barMinimizes"), obj.optStringOrNull("titleAlignment"),
         obj.optBoolean("isSearchMinimized"), foreground, obj.optStringOrNull("barColorScheme"),
-        obj.optBoolean("hasRadiosInRow"), obj.optBoolean("hidesTabBar"), obj.optBoolean("keepsMenuOpen"),
+        obj.optBoolean("hasRadiosInRow"), obj.optBoolean("hidesTabBar"), obj.optBoolean("keepsMenuOpen"), obj.optBoolean("showsCalendar"),
     )
 
     private companion object {

@@ -392,6 +392,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var hasRadiosInRow: Bool?
         /// In a menu: the menu stays open when this is chosen.
         public var keepsMenuOpen: Bool?
+        /// Of a date picker: its calendar is in place, without a button to open it.
+        public var showsCalendar: Bool?
         public var listStyleName: String?
         public var tabViewStyleName: String?
         /// Whether a dot for each page shows, where `tabViewStyleName` is "page": "never", "always" or

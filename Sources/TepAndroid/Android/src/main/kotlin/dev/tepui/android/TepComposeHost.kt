@@ -6193,6 +6193,21 @@ internal fun canvasBrush(paint: JSONObject, scale: Float, colorScheme: ColorSche
     }
 }
 
+/** The day of `millis`, and which days can be chosen. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun tepDatePickerState(node: TepWidgetNode, millis: Long): DatePickerState {
+    val first = if (node.hasRangeUpper) localMillisToUtcMidnightMillis((node.rangeLower * 1000.0).toLong()) else null
+    val last = if (node.hasRangeUpper) localMillisToUtcMidnightMillis((node.rangeUpper * 1000.0).toLong()) else null
+    return rememberDatePickerState(
+        initialSelectedDateMillis = remember(millis) { localMillisToUtcMidnightMillis(millis) },
+        selectableDates = object : SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long): Boolean =
+                (first == null || utcTimeMillis >= first) && (last == null || utcTimeMillis <= last)
+        },
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TepDatePickerNode(
@@ -6208,14 +6223,14 @@ private fun TepDatePickerNode(
     val showTime = node.options.contains("hourAndMinute")
     val formattedDate = remember(millis) { DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(millis)) }
     val formattedTime = remember(millis) { DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(millis)) }
-    TepAsLargeAsShown { Row(
-        modifier = if (node.title.isNullOrEmpty()) modifier else modifier.fillMaxWidth(),
+    val titleAndButtons: @Composable (Modifier) -> Unit = { own -> TepAsLargeAsShown { Row(
+        modifier = if (node.title.isNullOrEmpty()) own else own.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         if (!node.title.isNullOrEmpty()) TepTitle(node, Modifier.weight(1f, fill = false))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (showDate) {
+            if (showDate && !node.bars.showsCalendar) {
                 OutlinedButton(onClick = { showDateDialog = true }, enabled = !node.isDisabled) {
                     Text(formattedDate)
                 }
@@ -6226,21 +6241,30 @@ private fun TepDatePickerNode(
                 }
             }
         }
-    } }
+    } } }
+    if (!showDate || !node.bars.showsCalendar) titleAndButtons(modifier) else Column(modifier) {
+        titleAndButtons(Modifier)
+        val shown = localMillisToUtcMidnightMillis(millis)
+        val state = tepDatePickerState(node, millis)
+        LaunchedEffect(shown) {
+            if (state.selectedDateMillis != shown) {
+                state.selectedDateMillis = shown
+                state.displayedMonthMillis = shown
+            }
+        }
+        val current by rememberUpdatedState(millis)
+        LaunchedEffect(state.selectedDateMillis) {
+            val chosen = state.selectedDateMillis ?: return@LaunchedEffect
+            if (chosen == localMillisToUtcMidnightMillis(current)) return@LaunchedEffect
+            bridge.onDoubleChanged(handle, combineUtcDateWithLocalTime(chosen, current) / 1000.0)
+            // An app that keeps its date gets it back in the calendar.
+            delay(500)
+            state.selectedDateMillis = localMillisToUtcMidnightMillis(current)
+        }
+        DatePicker(state = state, title = null, headline = null, showModeToggle = false)
+    }
     if (showDateDialog) {
-        val initialUtcMillis = remember(millis) { localMillisToUtcMidnightMillis(millis) }
-        val minUtcMillis = if (node.hasRangeUpper) localMillisToUtcMidnightMillis((node.rangeLower * 1000.0).toLong()) else null
-        val maxUtcMillis = if (node.hasRangeUpper) localMillisToUtcMidnightMillis((node.rangeUpper * 1000.0).toLong()) else null
-        val datePickerState = rememberDatePickerState(
-            initialSelectedDateMillis = initialUtcMillis,
-            selectableDates = object : SelectableDates {
-                override fun isSelectableDate(utcTimeMillis: Long): Boolean {
-                    if (minUtcMillis != null && utcTimeMillis < minUtcMillis) return false
-                    if (maxUtcMillis != null && utcTimeMillis > maxUtcMillis) return false
-                    return true
-                }
-            },
-        )
+        val datePickerState = tepDatePickerState(node, millis)
         DatePickerDialog(
             onDismissRequest = { showDateDialog = false },
             confirmButton = {

@@ -7978,6 +7978,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             let showTime = components.contains("hourAndMinute")
             let ts = props.doubleValue ?? Date().timeIntervalSince1970
             tepui_date_picker_configure(ptr, props.title ?? "", ts, showDate ? 1 : 0, showTime ? 1 : 0)
+            tepui_date_picker_set_in_place(ptr, props.showsCalendar == true ? 1 : 0)
         case .tableRow:
             tepui_widget_add_css_class(ptr, "tepui-table-row")
             if props.isSelected == true {

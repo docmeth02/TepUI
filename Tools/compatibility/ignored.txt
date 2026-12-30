@@ -22,7 +22,7 @@
 .bounds | todo | a space named by the app | Hosts don't send the size of such a space yet
 .colorEffect(_:isEnabled:) | none | | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform
 .contentMargins(for:edges:alignment:) | todo | an `alignment` | The margins work
-.datePickerStyle | todo | `.graphical`, `.wheel`, `.field` and others that aren't `.compact` | Each platform has a calendar that could be shown in place
+.datePickerStyle | todo | `.wheel`, `.field` and `.stepperField`; on Windows `.graphical` too | They look like `.compact`
 .defersSystemGestures | todo | | Android can keep its gestures from an edge; desktops have none
 .dialogIcon | todo | a picture that isn't a symbol | Symbols work
 .directTouchSystemGesturesDisabled | none | | Apps can't turn off a screen reader's gestures there

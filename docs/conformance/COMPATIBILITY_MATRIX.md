@@ -59,7 +59,7 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.blendMode` | on a style | all | On a view it works |
 | `.bounds` | a space named by the app | all | Hosts don't send the size of such a space yet |
 | `.contentMargins(for:edges:alignment:)` | an `alignment` | all | The margins work |
-| `.datePickerStyle` | `.graphical`, `.wheel`, `.field` and others that aren't `.compact` | all | Each platform has a calendar that could be shown in place |
+| `.datePickerStyle` | `.wheel`, `.field` and `.stepperField`; on Windows `.graphical` too | all | They look like `.compact` |
 | `.defersSystemGestures` |  | all | Android can keep its gestures from an edge; desktops have none |
 | `.dialogIcon` | a picture that isn't a symbol | Windows | Symbols work |
 | `.dismissalConfirmationDialog(_:shouldPresent:actions:message:)` |  | Windows | The window could ask before it closes, as on Linux |
