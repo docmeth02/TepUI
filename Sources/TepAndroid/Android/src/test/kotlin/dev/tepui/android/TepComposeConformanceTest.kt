@@ -61,6 +61,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performMultiModalInput
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performKeyInput
@@ -4146,6 +4147,27 @@ class TepComposeConformanceTest {
         assertEquals(listOf(1L to 0, 1L to 1), bridge.selectionChanges)
         composeRule.onNodeWithText("Fern").assertIsSelected()
         composeRule.onNodeWithText("Rose").assertIsNotSelected()
+    }
+
+    @Test
+    fun aMouseSelectsOnlyItsRowAndWithShiftARange() {
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "list" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Rose", "listRowIndex": 0 } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Fern", "listRowIndex": 1 } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun click(text: String, key: androidx.compose.ui.input.key.Key? = null) = composeRule.onNodeWithText(text).performMultiModalInput {
+            key { if (key != null) keyDown(key) }
+            mouse { click() }
+            key { if (key != null) keyUp(key) }
+        }
+        click("Rose")
+        click("Fern", androidx.compose.ui.input.key.Key.CtrlLeft)
+        click("Fern", androidx.compose.ui.input.key.Key.ShiftLeft)
+        composeRule.onNodeWithText("Rose").performClick()
+        assertEquals(listOf(-1, 0, 1, -4, 0), bridge.selectionChanges.map { it.second })
     }
 
     @Test

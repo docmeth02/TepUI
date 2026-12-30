@@ -196,6 +196,11 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.PointerKeyboardModifiers
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isShiftPressed
+import androidx.compose.ui.input.pointer.isCtrlPressed
+import androidx.compose.ui.input.pointer.isMetaPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
@@ -321,6 +326,8 @@ private val LocalTepList = compositionLocalOf { 0L }
 /** The selection of a list follows the focus, which Compose moves from row to row, while an arrow key is down. */
 private class TepListKeys {
     var arrow: KeyEvent? = null
+    /** The keys that were held as a mouse was pressed on a row; null for a finger. */
+    var mouse: PointerKeyboardModifiers? = null
 
     fun note(event: KeyEvent): Boolean {
         arrow = event.takeIf { it.type == KeyEventType.KeyDown && it.movesRows() }
@@ -7823,6 +7830,15 @@ private fun Modifier.tepTakesFocusWhenTapped(): Modifier {
     }
 }
 
+private fun Modifier.tepNotesMouse(keys: TepListKeys?): Modifier = if (keys == null) this else pointerInput(keys) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            if (event.type == PointerEventType.Press) keys.mouse = event.keyboardModifiers.takeIf { event.changes.first().type == PointerType.Mouse }
+        }
+    }
+}
+
 @Composable
 private fun TepListRowBody(
     child: Long, handle: Long, next: Long?, place: Int, isInsetCard: Boolean, store: TepStore, bridge: TepEventBridge,
@@ -7869,7 +7885,17 @@ private fun TepListRowBody(
     } else if (rowIndex == null) {
         Modifier
     } else {
-        focuses.selectable(selected = isSelectedRow, enabled = !rowNode.isDisabled) { bridge.onSelectionChanged(list, rowIndex) }
+        focuses.tepNotesMouse(keys).selectable(selected = isSelectedRow, enabled = !rowNode.isDisabled) {
+            val mouse = keys?.mouse
+            keys?.mouse = null
+            // A finger adds rows to a selection of several, or takes them out. So does a mouse with Ctrl.
+            if (mouse?.isShiftPressed == true) {
+                bridge.onSelectionChanged(list, -3 - rowIndex)
+                return@selectable
+            }
+            if (mouse != null && !mouse.isCtrlPressed && !mouse.isMetaPressed) bridge.onSelectionChanged(list, -1)
+            bridge.onSelectionChanged(list, rowIndex)
+        }
     }
     if (childNode?.kind == "navigationLink") {
         val rowBg = if (childNode.isSelected) {

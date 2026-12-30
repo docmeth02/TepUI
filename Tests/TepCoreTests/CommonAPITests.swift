@@ -197,6 +197,15 @@ struct CommonAPITests {
         backend.selectOption(list.handle, index: -2)
         #expect(chosen.several == Set(0..<300).subtracting([1, 250]).union([500, 900]))
 
+        // A mouse: a click selects its row alone, and one with Shift up to a row, which is told as -3 less its index.
+        func index(_ text: String) throws -> Int {
+            try #require(backend.findWidgets { $0.descriptor.properties.text == text }.first?.descriptor.properties.listRowIndex)
+        }
+        for index in try [-1, index("4"), -3 - index("0")] { backend.selectOption(list.handle, index: index) }
+        #expect(chosen.several == [0, 2, 3, 4], "not the row that can't be selected")
+        for index in try [-1, index("30"), -3 - index("tagged")] { backend.selectOption(list.handle, index: index) }
+        #expect(chosen.several == Set(30..<300).subtracting([250]).union([500]), "also rows that aren't built")
+
         let (single, _) = mounted(List(0..<3, id: \.self, selection: Binding(get: { chosen.one }, set: { chosen.one = $0 })) { Text(verbatim: "\($0)") })
         single.selectOption(try #require(single.widgets.values.first { $0.descriptor.kind == .list }).handle, index: -2)
         #expect(chosen.one == 7, "a list with one selected row leaves it")

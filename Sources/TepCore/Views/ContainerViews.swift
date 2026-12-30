@@ -547,7 +547,18 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
                 Task { @MainActor in last = nil }
                 binding.wrappedValue = after
             }
+            let anchor = node.stateBackings[120] as? SelectionAnchor ?? SelectionAnchor()
+            node.stateBackings[120] = anchor
             selectionHandler = { idx in
+                if idx <= -3 {
+                    // Up to this row, from the one that was clicked last.
+                    guard let end = rows.value(at: -3 - idx, in: entries), let row = end.base as? SelectionValue else { return }
+                    let order = entries.flatMap { $0.options }.filter { !$0.isDisabled }.compactMap(\.tag)
+                    let places = [anchor.value ?? end, end].compactMap { order.firstIndex(of: $0) }.sorted()
+                    let all = places.count == 2 ? order[places[0]...places[1]].compactMap { $0.base as? SelectionValue } : [row]
+                    change { $0 = Set(all) }
+                    return
+                }
                 if idx == -1 {
                     change { $0 = [] }
                     return
@@ -558,6 +569,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
                     return
                 }
                 guard let value = rows.value(at: idx, in: entries)?.base as? SelectionValue else { return }
+                anchor.value = AnyHashable(value)
                 change { if $0.remove(value) == nil { $0.insert(value) } }
             }
         }
@@ -592,6 +604,12 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         )
         reconciler.attachChildren([childNode], to: node)
     }
+}
+
+/// The row of a list that was clicked last, from which a click with Shift selects.
+@MainActor
+private final class SelectionAnchor {
+    var value: AnyHashable?
 }
 
 /// A `List(selection:)`, for its rows. It is one object while the list is there, so a row isn't
