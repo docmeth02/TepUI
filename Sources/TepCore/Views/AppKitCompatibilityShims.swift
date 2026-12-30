@@ -229,7 +229,6 @@ public final class NSColor: Equatable, Hashable, Sendable {
     nonisolated public static let underPageBackgroundColor = NSColor(colorValue: ColorValue(semantic: .secondaryBackground, red: 0.92, green: 0.92, blue: 0.94, opacity: 1.0))
     nonisolated public static let unemphasizedSelectedContentBackgroundColor = NSColor(colorValue: ColorValue(semantic: .secondaryBackground, red: 0.86, green: 0.86, blue: 0.88, opacity: 1.0))
     nonisolated public static let selectedContentBackgroundColor = NSColor(colorValue: .accentColor)
-    nonisolated public static let alternateSelectedControlTextColor = NSColor(colorValue: .white)
     nonisolated public static let controlAccentColor = NSColor(colorValue: .accentColor)
     nonisolated public static let separatorColor = NSColor(colorValue: ColorValue(semantic: .separator, red: 0.5, green: 0.5, blue: 0.52, opacity: 0.35))
     nonisolated public static let gridColor = NSColor(colorValue: ColorValue(semantic: .separator, red: 0.82, green: 0.82, blue: 0.84, opacity: 0.6))
