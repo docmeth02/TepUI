@@ -155,9 +155,14 @@ public sealed partial class TepWinUIRenderer
             var bounds = element.TransformToVisual(viewport).TransformBounds(new Rect(
                 -pad.Left, -pad.Top,
                 Math.Max(0, element.ActualWidth + pad.Left + pad.Right), Math.Max(0, element.ActualHeight + pad.Top + pad.Bottom)));
-            var left = Offset(scroller.HorizontalOffset, bounds.X + pending.X, bounds.Width, scroller.ViewportWidth, scroller.ScrollableWidth, x);
-            var top = Offset(scroller.VerticalOffset, bounds.Y + pending.Y, bounds.Height, scroller.ViewportHeight, scroller.ScrollableHeight, y);
-            pending = new Point(pending.X + scroller.HorizontalOffset - left, pending.Y + scroller.VerticalOffset - top);
+            // A view that was just moved has its new offset at once, but its content is where it was until the next frame.
+            var place = content.TransformToVisual(viewport).TransformBounds(new Rect(0, 0, content.RenderSize.Width, content.RenderSize.Height));
+            var margin = (content as FrameworkElement)?.Margin ?? default;
+            var shownX = scroller.ScrollableWidth > 0 ? margin.Left - place.X : scroller.HorizontalOffset;
+            var shownY = scroller.ScrollableHeight > 0 ? margin.Top - place.Y : scroller.VerticalOffset;
+            var left = Offset(scroller.HorizontalOffset, bounds.X + pending.X + shownX - scroller.HorizontalOffset, bounds.Width, scroller.ViewportWidth, scroller.ScrollableWidth, x);
+            var top = Offset(scroller.VerticalOffset, bounds.Y + pending.Y + shownY - scroller.VerticalOffset, bounds.Height, scroller.ViewportHeight, scroller.ScrollableHeight, y);
+            pending = new Point(pending.X + shownX - left, pending.Y + shownY - top);
             scroller.ChangeView(left, top, null, disableAnimation: !animated);
         }
         if (!animated) element.UpdateLayout();

@@ -6283,6 +6283,27 @@ public struct TepScrollToDemoView: View {
                     Button("Center a line") { withAnimation { proxy.scrollTo("line-40", anchor: .center) } }
                     Button("Other end") { position.scrollTo(edge: .bottom) }
                     Button("New message") { messages += 1 }
+                    Button("End, then line 10") {
+                        proxy.scrollTo("line-79", anchor: .bottom)
+                        proxy.scrollTo("line-10", anchor: .top)
+                    }
+                    Button("Show column 1") {
+                        proxy.scrollTo("right-1")
+                        proxy.scrollTo("inner-1")
+                    }
+                    Button("Show column 20") {
+                        proxy.scrollTo("right-20")
+                        proxy.scrollTo("inner-20")
+                    }
+                }
+                // From right to left: the whole view, and only what is in it.
+                ScrollView(.horizontal) {
+                    HStack { ForEach(0..<40, id: \.self) { Text("Right \($0)").id("right-\($0)") } }
+                }
+                .environment(\.layoutDirection, .rightToLeft)
+                ScrollView(.horizontal) {
+                    HStack { ForEach(0..<40, id: \.self) { Text("Inner \($0)").id("inner-\($0)") } }
+                        .environment(\.layoutDirection, .rightToLeft)
                 }
                 HStack {
                     List {
