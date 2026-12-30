@@ -145,4 +145,36 @@ struct MoreControlStyleTests {
         defer { reconciler.unmount() }
         #expect(backend.findWidgets { $0.descriptor.kind == .menu }.count == 2)
     }
+
+    @Test("Only the buttons and toggles that ask for it keep a menu open")
+    func menusThatStayOpen() {
+        let (backend, reconciler) = mount(Menu("Sort") {
+            Group {
+                Button("More") {}
+                Toggle("Names", isOn: .constant(true))
+            }.menuActionDismissBehavior(.disabled)
+            Button("Done") {}
+        })
+        defer { reconciler.unmount() }
+        let kept = backend.findWidgets { $0.descriptor.properties.keepsMenuOpen == true }.map(\.descriptor.kind)
+        #expect(Set(kept) == [.button, .toggle] && kept.count == 2, "\(kept)")
+    }
+
+    @Test("A part of an image is repeated without the rest of it")
+    func tiledParts() {
+        var context = GraphicsContext()
+        let part = CGRect(x: 0.5, y: 0, width: 0.5, height: 1)
+        context.fill(Path(CGRect(x: 0, y: 0, width: 16, height: 16)), with: .tiledImage(TepCore.Image("tile"), sourceRect: part))
+        var places: [LayoutPoint] = [], cuts = 0
+        for command in context.commands {
+            if case .drawImage(_, let at, let size, _) = command {
+                places.append(at)
+                #expect(size == LayoutSize(width: 16, height: 16), "the whole image, which is cut")
+            }
+            if case .clipPath = command { cuts += 1 }
+        }
+        // Two halves of 8 points, each with the image's left half to the left of it.
+        #expect(places == [LayoutPoint(x: -8, y: 0), LayoutPoint(x: 0, y: 0)], "\(places)")
+        #expect(cuts == 3)
+    }
 }

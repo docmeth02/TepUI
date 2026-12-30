@@ -24,6 +24,7 @@ struct _InheritedStyles {
     var hasCapsuleFields = false
     var pickerStyleName: String?
     var hasRadiosInRow: Bool?
+    var keepsMenuOpen: Bool?
     /// They change the fonts that are set inside too.
     var fontWidth: Font.Width?
     var fontDesign: Font.Design?
@@ -70,6 +71,7 @@ struct _InheritedStyles {
         applyToContent(of: &descriptor)
         switch descriptor.kind {
         case .button:
+            if let keepsMenuOpen { descriptor.properties.keepsMenuOpen = keepsMenuOpen }
             if let buttonStyleName, descriptor.properties.buttonStyleName == nil { descriptor.properties.buttonStyleName = buttonStyleName }
             if let controlSize, descriptor.properties.controlSize == nil { descriptor.properties.controlSize = controlSize }
         case .menu:
@@ -79,6 +81,7 @@ struct _InheritedStyles {
                 if let buttonStyleName, descriptor.properties.buttonStyleName == nil { descriptor.properties.buttonStyleName = buttonStyleName }
             }
         case .toggle:
+            if let keepsMenuOpen { descriptor.properties.keepsMenuOpen = keepsMenuOpen }
             if let toggleStyleName, descriptor.properties.toggleStyleName == nil { descriptor.properties.toggleStyleName = toggleStyleName }
             if let labelsHidden, descriptor.properties.labelsHidden == nil { descriptor.properties.labelsHidden = labelsHidden }
         case .stepper, .datePicker, .slider, .colorPicker:

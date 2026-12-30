@@ -159,6 +159,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let toggleStyle: String?
     public let pickerStyle: String?
     public let hasRadiosInRow: Bool?
+    public let keepsMenuOpen: Bool?
     public let textFieldStyle: String?
     public let listStyle: String?
     public let tabViewStyle: String?
@@ -471,6 +472,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.toggleStyle = p.toggleStyleName
         self.pickerStyle = p.pickerStyleName
         self.hasRadiosInRow = p.hasRadiosInRow
+        self.keepsMenuOpen = p.keepsMenuOpen
         self.textFieldStyle = p.textFieldStyleName
         self.listStyle = p.listStyleName
         self.tabViewStyle = p.tabViewStyleName

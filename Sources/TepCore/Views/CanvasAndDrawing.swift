@@ -770,15 +770,16 @@ public struct GraphicsContext: Sendable {
             var size: LayoutSize
             var origin: CGPoint
             var scale: Double
+            /// What of the image is repeated, in parts of it.
+            var part: CGRect
         }
 
-        /// The image repeated. All of it: `sourceRect` can't choose a part yet.
+        /// The image repeated, or the part `sourceRect` of it: 0 to 1 is all.
         nonisolated public static func tiledImage(
             _ image: Image, origin: CGPoint = .zero, sourceRect: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1), scale: CGFloat = 1
         ) -> Shading {
-            if sourceRect != CGRect(x: 0, y: 0, width: 1, height: 1) { _hasNoEffectYet("sourceRect") }
             var shading = Shading(color: .primary)
-            shading.tile = Tile(name: GraphicsContext._imageName(image), size: image.assetSize ?? LayoutSize(width: 16, height: 16), origin: origin, scale: Double(scale))
+            shading.tile = Tile(name: GraphicsContext._imageName(image), size: image.assetSize ?? LayoutSize(width: 16, height: 16), origin: origin, scale: Double(scale), part: sourceRect)
             return shading
         }
 
@@ -1219,14 +1220,23 @@ public struct GraphicsContext: Sendable {
 
     /// The image again and again, as far as the path goes.
     private func tiles(_ tile: Shading.Tile, in path: Path, _ style: FillStyle) -> [CanvasDrawCommand] {
-        let frame = path.boundingRect, width = tile.size.width * tile.scale, height = tile.size.height * tile.scale
+        let frame = path.boundingRect, part = tile.part
+        let all = LayoutSize(width: tile.size.width * tile.scale, height: tile.size.height * tile.scale)
+        let width = all.width * Double(part.width), height = all.height * Double(part.height)
+        let isWhole = part == CGRect(x: 0, y: 0, width: 1, height: 1)
         guard width > 0, height > 0, Double(frame.width) / width * Double(frame.height) / height < 20_000 else { return [] }
         var result: [CanvasDrawCommand] = [.save, .clipPath(path: path.elements, eoFill: style.isEOFilled, isInverse: false)]
         var y = Double(tile.origin.y) + ((Double(frame.minY - tile.origin.y)) / height).rounded(.down) * height
         while y < Double(frame.maxY) {
             var x = Double(tile.origin.x) + ((Double(frame.minX - tile.origin.x)) / width).rounded(.down) * width
             while x < Double(frame.maxX) {
-                result.append(.drawImage(name: tile.name, at: LayoutPoint(x: x, y: y), size: LayoutSize(width: width, height: height)))
+                let image = CanvasDrawCommand.drawImage(
+                    name: tile.name, at: LayoutPoint(x: x - Double(part.minX) * all.width, y: y - Double(part.minY) * all.height), size: all
+                )
+                if isWhole { result.append(image) } else {
+                    let cut = Path(CGRect(x: x, y: y, width: width, height: height))
+                    result += [.save, .clipPath(path: cut.elements, eoFill: false, isInverse: false), image, .restore]
+                }
                 x += width
             }
             y += height

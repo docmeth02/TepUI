@@ -74,7 +74,7 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.keyboardShortcut` | on a scene without a name | all | On scenes with a name and on controls it works |
 | `.listRowSeparatorTint` |  | Windows | The lines keep the system's color |
 | `.matchedTransitionSource` |  | all | Goes with `.navigationTransition(.zoom)` |
-| `.menuActionDismissBehavior` |  | all | A menu could stay open after a choice |
+| `.menuActionDismissBehavior` | `.disabled` | Linux, Windows | GTK and WinUI close their menus after a choice; the app would have to draw the menu itself |
 | `.multilineTextAlignment(strategy:)` | `.writingDirectionBased` | all | Lines are aligned by the layout's direction |
 | `.navigationSplitViewStyle` | `.prominentDetail` | all | The sidebar is beside the detail, not above it |
 | `.navigationTransition` | `.zoom` | all | Pages come in with the usual transition |
@@ -86,7 +86,6 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.scrollClipDisabled` | along the way it scrolls | Android | Shadows at the sides show as they are |
 | `.scrollContentBackground` |  | Windows | The background can't be taken away yet |
 | `.scrollGestureAxisLock` | `.directional` | Linux | GTK scrolls both ways at once |
-| `.sourceRect` | of `tiledImage` | all | All of the image is repeated |
 | `.textVariant` |  | all | A shorter form for a narrow place isn't chosen |
 | `.toolbarBackground(_:for:)` | materials and other styles without a color | all | Colors work, and gradients by their main color |
 | `.toolbarColorScheme` |  | Windows | The title and buttons keep their color |

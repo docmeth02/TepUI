@@ -5123,6 +5123,22 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun aMenuCanStayOpenAfterAChoice() {
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "menu", "title": "Sort" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "button", "title": "More", "keepsMenuOpen": true } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "button", "title": "Done" } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        composeRule.onNodeWithText("Sort").performClick()
+        composeRule.onNodeWithText("More").performClick()
+        composeRule.onNodeWithText("Done").assertIsDisplayed()
+        composeRule.onNodeWithText("Done").performClick()
+        composeRule.onNodeWithText("More").assertDoesNotExist()
+    }
+
+    @Test
     @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
     fun aPageCanHideTheTabBar() {
         val (store, _) = show(

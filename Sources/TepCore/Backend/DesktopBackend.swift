@@ -390,6 +390,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var pickerStyleName: String?
         /// Radio buttons side by side.
         public var hasRadiosInRow: Bool?
+        /// In a menu: the menu stays open when this is chosen.
+        public var keepsMenuOpen: Bool?
         public var listStyleName: String?
         public var tabViewStyleName: String?
         /// Whether a dot for each page shows, where `tabViewStyleName` is "page": "never", "always" or

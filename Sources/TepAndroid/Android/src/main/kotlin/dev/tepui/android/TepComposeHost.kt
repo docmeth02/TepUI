@@ -6886,7 +6886,7 @@ internal fun ColumnScope.TepMenuItems(
                     },
                     enabled = !itemNode.isDisabled,
                     onClick = {
-                        onDismiss()
+                        if (!itemNode.bars.keepsMenuOpen) onDismiss()
                         bridge.onBoolChanged(itemHandle, !itemNode.isOn)
                     },
                 )
@@ -6986,7 +6986,7 @@ internal fun ColumnScope.TepMenuItems(
                     },
                     enabled = !itemNode.isDisabled,
                     onClick = {
-                        onDismiss()
+                        if (!itemNode.bars.keepsMenuOpen) onDismiss()
                         bridge.onClick(itemHandle)
                     },
                 )

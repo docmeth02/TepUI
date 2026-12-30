@@ -275,10 +275,12 @@ public extension View {
         _SensoryFeedbackView(content: self, trigger: trigger, feedback: feedback)
     }
 
-    nonisolated func menuActionDismissBehavior(_ behavior: MenuActionDismissBehavior) -> Self {
-        _ = behavior
-        _hasNoEffectYet()
-        return self
+    /// `.disabled`: a menu stays open when one of these buttons or toggles in it is chosen.
+    nonisolated func menuActionDismissBehavior(_ behavior: MenuActionDismissBehavior) -> some View {
+        #if os(Linux) || os(Windows)
+        if behavior == .disabled { _hasNoEffectYet() }
+        #endif
+        return transformEnvironment(\.inheritedStyles.keepsMenuOpen) { $0 = behavior == .disabled ? true : nil }
     }
 
     /// What `.background` as a style is in this view: of a gradient, its first color.

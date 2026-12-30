@@ -50,7 +50,7 @@
 .listRowSeparatorTint | todo | | The lines keep the system's color
 .listSectionSeparator | none | `.visible` | Lists there have no lines around sections
 .matchedTransitionSource | todo | | Goes with `.navigationTransition(.zoom)`
-.menuActionDismissBehavior | todo | | A menu could stay open after a choice
+.menuActionDismissBehavior | todo | `.disabled` | GTK and WinUI close their menus after a choice; the app would have to draw the menu itself
 .multilineTextAlignment(strategy:) | todo | `.writingDirectionBased` | Lines are aligned by the layout's direction
 .navigationSplitViewStyle | todo | `.prominentDetail` | The sidebar is beside the detail, not above it
 .navigationTransition | todo | `.zoom` | Pages come in with the usual transition
@@ -68,7 +68,6 @@
 .scrollContentBackground | todo | | The background can't be taken away yet
 .scrollGestureAxisLock | todo | `.directional` | GTK scrolls both ways at once
 .sectionActions(content:) | none | on other views than a `Section` | On a `Section` it works
-.sourceRect | todo | of `tiledImage` | All of the image is repeated
 .symbolColorRenderingMode | none | | Symbols there come from fonts, which have no gradients
 .symbolRenderingMode | none | | Symbols there come from fonts, and have one layer with one color
 .symbolVariableValueMode | none | | Symbols there come from fonts, and have one layer
