@@ -100,16 +100,39 @@ public sealed record LazyRowsGeometry(double HiddenTop, double BuiltTop, double 
     /// The rows to build for a viewport, or null while the built ones reach half a page beyond it
     /// either way. A page and a half is built each way, so a list asks again only after scrolling
     /// about a page. Rows built for an estimate that was far too low, as after a long jump, go again.
+    /// While <paramref name="isFilling"/>, only some of them are there yet, and the built ones have to reach all the way.
     /// </summary>
-    public (int First, int End)? Needed(double viewportTop, double viewportBottom, TepLazyRows rows)
+    public (int First, int End)? Needed(double viewportTop, double viewportBottom, TepLazyRows rows, bool isFilling = false)
+    {
+        if (Visible(viewportTop, viewportBottom, rows) is not var (first, end)) return null;
+        var page = end - first;
+        var margin = Math.Max(page * 3 / 2, 10);
+        var reserve = isFilling ? margin : page / 2;
+        var isEnough = rows.BuiltFirst <= Math.Max(0, first - reserve) && rows.BuiltEnd >= Math.Min(rows.Total, end + reserve);
+        if (isEnough && rows.BuiltCount <= 2 * (page + 2 * margin)) return null;
+        return (Math.Max(0, first - margin), Math.Min(rows.Total, end + margin));
+    }
+
+    /// <summary>
+    /// The rows to build next on the way to <paramref name="needed"/>: at first those in view, and then a few more with
+    /// each layout, since building many at once would stop the scrolling for a moment.
+    /// </summary>
+    public (int First, int End) Next((int First, int End) needed, double viewportTop, double viewportBottom, TepLazyRows rows, int step = 2)
+    {
+        if (Visible(viewportTop, viewportBottom, rows) is not var (first, end)) return needed;
+        // What is built stays, unless rows between it and the view would have to be built as well.
+        if (rows.BuiltFirst <= end + step && first - step <= rows.BuiltEnd)
+        {
+            first = Math.Min(first, rows.BuiltFirst);
+            end = Math.Max(end, rows.BuiltEnd);
+        }
+        return (Math.Max(needed.First, first - step), Math.Min(needed.End, end + step));
+    }
+
+    private (int First, int End)? Visible(double viewportTop, double viewportBottom, TepLazyRows rows)
     {
         if (viewportBottom <= viewportTop) return null;
         var first = Math.Min((int)Math.Floor(RowAt(viewportTop, rows)), rows.Total - 1);
-        var end = Math.Clamp((int)Math.Ceiling(RowAt(viewportBottom, rows)), first + 1, rows.Total);
-        var page = end - first;
-        var margin = Math.Max(page * 3 / 2, 10);
-        var isEnough = rows.BuiltFirst <= Math.Max(0, first - page / 2) && rows.BuiltEnd >= Math.Min(rows.Total, end + page / 2);
-        if (isEnough && rows.BuiltCount <= 2 * (page + 2 * margin)) return null;
-        return (Math.Max(0, first - margin), Math.Min(rows.Total, end + margin));
+        return (first, Math.Clamp((int)Math.Ceiling(RowAt(viewportBottom, rows)), first + 1, rows.Total));
     }
 }

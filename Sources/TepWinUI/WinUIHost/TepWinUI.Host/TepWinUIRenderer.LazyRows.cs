@@ -18,6 +18,8 @@ public sealed partial class TepWinUIRenderer
     private readonly Dictionary<ulong, LazyRowHeights> _lazyRowHeights = new();
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<FrameworkElement, LazyViewport> _lazyViewports = new();
     private bool _lazyRowsQueued;
+    /// <summary>The lists of which only a part of the rows that they need is built so far.</summary>
+    private readonly HashSet<ulong> _fillingLists = new();
 
     private sealed class LazyViewport
     {
@@ -73,6 +75,7 @@ public sealed partial class TepWinUIRenderer
         {
             _lazyColumns.Clear();
             _lazyRowHeights.Clear();
+            _fillingLists.Clear();
             return;
         }
         QueueLazyRows(_lazyPlaceholders.Values.First().Element);
@@ -108,6 +111,7 @@ public sealed partial class TepWinUIRenderer
             .ToList();
         foreach (var gone in _lazyRowHeights.Keys.Except(lists.Select(l => l.Rows.Group)).ToList()) _lazyRowHeights.Remove(gone);
         foreach (var gone in _lazyColumns.Keys.Except(lists.Select(l => l.Rows.Group)).ToList()) _lazyColumns.Remove(gone);
+        _fillingLists.IntersectWith(lists.Select(l => l.Rows.Group));
 
         var needed = new List<(ulong Handle, int First, int End)>();
         foreach (var (handle, leading, trailing, rows) in lists)
@@ -128,8 +132,16 @@ public sealed partial class TepWinUIRenderer
                     needed.Add((handle, 0, rows.Total));
                 continue;
             }
-            if (geometry.Needed(Math.Max(0, viewport.Rect.Top), Math.Min(panel.ActualHeight, viewport.Rect.Bottom), rows) is var (first, end))
-                needed.Add((handle, first, end));
+            var (viewTop, viewBottom) = (Math.Max(0, viewport.Rect.Top), Math.Min(panel.ActualHeight, viewport.Rect.Bottom));
+            if (geometry.Needed(viewTop, viewBottom, rows, _fillingLists.Contains(rows.Group)) is not { } all)
+            {
+                _fillingLists.Remove(rows.Group);
+                continue;
+            }
+            var next = geometry.Next(all, viewTop, viewBottom, rows);
+            if (next == all) _fillingLists.Remove(rows.Group);
+            else _fillingLists.Add(rows.Group);
+            needed.Add((handle, next.First, next.End));
         }
         double grown = 0;
         ScrollViewer? grownIn = null;
