@@ -185,11 +185,15 @@ tepui package --target android --arch universal --format aab \
 - **Size:** an app bundle gives a device only the libraries for its processor. Most of the size is Foundation, and most of that is the data for languages and regions (ICU).
 - **Crash reports:** the bundle has the names of native functions, which Google Play uses in its reports.
 
-A project made by an older TepUI needs `com.android.application` 8.13.2, `compileSdk` and `targetSdk` 36, and Gradle 8.14.9 (8.13+).
+A project made by an older TepUI needs these changes:
+
+- `gradle/wrapper/gradle-wrapper.properties`: Gradle 9.9.3 (9.6 or later).
+- `app/build.gradle.kts`, `plugins`: `id("com.android.application") version "9.5.3"` and `id("org.jetbrains.kotlin.android") version "2.4.21" apply false`.
+- `app/build.gradle.kts`, `android`: `compileSdk = 37`, `compileSdkMinor = 1`, `targetSdk = 36`, and no `kotlinOptions`. In its place, outside of `android`: `kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }`.
 
 ### In an existing Kotlin app
 
-1. Add TepUI's Android library to the app's `settings.gradle.kts`: `includeBuild("<TepUI>/Sources/TepAndroid/Android")`, and to the app module: `implementation("dev.tepui:tepui-android:0.1.0")`.
+1. Add TepUI's Android library to the app's `settings.gradle.kts`: `includeBuild("<TepUI>/Sources/TepAndroid/Android")`, and to the app module: `implementation("dev.tepui:tepui-android:0.1.0")`. The app needs the versions of the Android plugin, Gradle and Kotlin above.
 2. Build with `tepui package --target android --project <Gradle project> --product <library>`. It puts the Swift library, the Swift runtime libraries it needs and the resources into the `app` module, then runs Gradle.
 3. Start a screen that extends `TepActivity`, or show `TepComposeHost(store, bridge)` inside a screen of your own.
 

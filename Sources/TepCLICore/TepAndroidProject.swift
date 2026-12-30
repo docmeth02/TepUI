@@ -11,6 +11,8 @@ public struct TepAndroidProject: Equatable, Sendable {
     static let gradleVersion = "9.9.3"
     /// AGP 9.5.3 supports compileSdk 37.1 and Android 16+ Jetpack AppFunctions.
     static let androidPluginVersion = "9.5.3"
+    /// That of TepUI's Android library. The one in the Android plugin is older, and can't read what this one makes.
+    static let kotlinVersion = "2.4.21"
 
     public init(directory: String) {
         self.directory = directory
@@ -61,11 +63,10 @@ public struct TepAndroidProject: Equatable, Sendable {
     ) throws {
         let fm = FileManager.default
         if let build = try? String(contentsOfFile: path(directory, "app/build.gradle.kts"), encoding: .utf8),
-           build.contains("id(\"com.android.application\") version \"8.7.3\"") {
+           build.contains("id(\"com.android.application\") version \"8.") {
             log("""
-                note: \(directory) was made by an older TepUI. In app/build.gradle.kts set the version of \
-                com.android.application to \(androidPluginVersion), and compileSdk and targetSdk to 36; in \
-                gradle/wrapper/gradle-wrapper.properties set Gradle to \(gradleVersion).
+                note: \(directory) was made by an older TepUI, and needs Android plugin \(androidPluginVersion) and \
+                Gradle \(gradleVersion). docs/Packaging.md says what to change.
                 """)
         }
         guard gradleExecutable(for: directory) != "gradle", !fm.fileExists(atPath: path(directory, "gradlew")) else { return }
@@ -210,6 +211,8 @@ public struct TepAndroidProject: Equatable, Sendable {
 
         plugins {
             id("com.android.application") version "\(androidPluginVersion)"
+            // Not applied: the Android plugin compiles Kotlin itself, with this version of it.
+            id("org.jetbrains.kotlin.android") version "\(kotlinVersion)" apply false
         }
 
         kotlin {

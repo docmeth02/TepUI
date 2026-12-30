@@ -54,7 +54,7 @@ xvfb-run -a swift test
 xvfb-run -a swift run GTK4Harness --scenario all --out /tmp/gtk4-harness
 ```
 
-**Android.** With JDK 17 or later, Gradle 8 and the Android SDK:
+**Android.** With JDK 17 or later, Gradle 9.6 or later and the Android SDK:
 
 ```bash
 gradle -p Sources/TepAndroid/Android testDebugUnitTest
