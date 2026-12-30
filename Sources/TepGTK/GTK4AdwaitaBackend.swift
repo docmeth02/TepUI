@@ -1436,6 +1436,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
             nativePointers[handle] = tepui_ref_sink_widget(ptr)
             callbackContexts[handle] = GTKCallbackContext(handle: handle, backend: self)
             applyNativeProperties(descriptor, handle: handle, to: ptr)
+            // Return in it presses the default button, also if the field never gets an action of its own.
+            if descriptor.kind == .textField || descriptor.kind == .secureField { setAction(nil, for: handle) }
         }
         #endif
 
