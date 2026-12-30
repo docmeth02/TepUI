@@ -300,6 +300,10 @@ public struct TepAndroidProject: Equatable, Sendable {
                 android:label="\(label)"\(hasIcon ? "\n        android:icon=\"@mipmap/ic_launcher\"" : "")
                 android:supportsRtl="true"
                 android:theme="@android:style/Theme.Material.Light.NoActionBar">
+                <!-- Desktops offer "New Window". Not for an app whose first scene is a Window. -->
+                <property
+                    android:name="android.window.PROPERTY_SUPPORTS_MULTI_INSTANCE_SYSTEM_UI"
+                    android:value="true" />
                 <activity
                     android:name=".MainActivity"
                     android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"

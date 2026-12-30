@@ -293,6 +293,11 @@ abstract class TepActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // "New Window" on a desktop: an activity in front gets it, being `singleTop` for links to the running app.
+        if (intent.action == Intent.ACTION_MAIN && intent.flags and Intent.FLAG_ACTIVITY_MULTIPLE_TASK != 0) {
+            session.bridge?.onAnotherWindow()
+            return
+        }
         setIntent(intent)
         openLink(intent)
     }

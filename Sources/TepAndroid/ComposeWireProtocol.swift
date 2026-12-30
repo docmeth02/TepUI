@@ -1010,6 +1010,7 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         case hinge
         /// Whether the window is the one that people work in, in `boolValue`.
         case windowActive
+        case anotherWindow
     }
 
     public let type: EventType
@@ -1248,6 +1249,8 @@ public extension ComposeBackend {
             if let asked = event.y, let width = event.doubleValue, let height = event.heightValue {
                 answerHandlers[handle]?(AskedSize(width: event.x, height: asked), CGSize(width: width, height: height))
             }
+        case .anotherWindow:
+            onAnotherWindow?()
         case .windowActive:
             onWindowActive?(event.boolValue ?? true)
         case .hinge:

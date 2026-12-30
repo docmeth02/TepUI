@@ -149,6 +149,7 @@ public final class TepAndroidSessionRegistry {
             reconciler?.setFoldingFeature(feature)
         }
         backend.onWindowActive = { [weak reconciler] in reconciler?.setWindowActive($0) }
+        backend.onAnotherWindow = { [weak window] in window?.openAnother?() }
         if TepPlatformScreen.keepsOn { backend.keepScreenOn(true) }
         let session = Session(id: id, backend: backend, reconciler: reconciler, window: window)
         if let traits = windowTraits {

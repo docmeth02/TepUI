@@ -76,6 +76,8 @@ interface TepEventBridge {
     fun setScenePhase(phase: TepScenePhase) {}
     /** Whether the window is the one of the screen's that people work in. */
     fun onWindowActive(isActive: Boolean) {}
+    /** The person wants another window of the app. */
+    fun onAnotherWindow() {}
     /** The angle of the device's hinge, from 0 (closed) to 180. */
     fun onHingeAngle(degrees: Double) {}
 
@@ -582,6 +584,8 @@ class TepJniBridge(
     override fun onSoundFinished(id: Long, isWhole: Boolean) {
         sendEvent(JSONObject().put("type", "soundFinished").put("handle", id).put("boolValue", isWhole))
     }
+
+    override fun onAnotherWindow() = sendEvent(JSONObject().put("type", "anotherWindow").put("handle", 0L))
 
     override fun onWindowActive(isActive: Boolean) {
         sendEvent(JSONObject().put("type", "windowActive").put("handle", 0L).put("boolValue", isActive))

@@ -152,6 +152,7 @@ public final class ComposeBackend: TepBackend {
     private var accessibilityHandlers: [WidgetHandle: @MainActor (Int, Bool) -> Void] = [:]
     public var onFoldingFeatureChanged: (@MainActor (TepFoldingFeature) -> Void)?
     var onWindowActive: (@MainActor (Bool) -> Void)?
+    var onAnotherWindow: (@MainActor () -> Void)?
     private var isApplyingEvents = false
     private var deferredFlushes: [@MainActor () -> Void] = []
 

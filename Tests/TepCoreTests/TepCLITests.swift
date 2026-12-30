@@ -362,6 +362,7 @@ struct TepCLITests {
             let manifest = try file("AndroidManifest.xml", in: android)
             #expect(manifest.contains("android:scheme=\"myapp\"") == (scheme != nil))
             #expect(manifest.contains("BROWSABLE") == (scheme != nil))
+            #expect(manifest.contains("PROPERTY_SUPPORTS_MULTI_INSTANCE_SYSTEM_UI"))
 
             let macApp = try TepPackagePlanner.plan(options: TepPackageOptions(targetOS: .macos, urlScheme: scheme), host: mac)
             #expect(try file("Info.plist", in: macApp.generatedFiles).contains("<string>myapp</string>") == (scheme != nil))

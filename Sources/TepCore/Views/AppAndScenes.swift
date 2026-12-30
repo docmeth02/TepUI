@@ -678,6 +678,8 @@ public final class TepHostWindow {
     public private(set) var isShut = false
     /// Set by the app whose main window this is: shows the views of its scene, or none if the window is shut.
     var onShut: (@MainActor () -> Void)?
+    /// Opens another window of the app's first scene, or shows the one if it can have only one.
+    public internal(set) var openAnother: (@MainActor () -> Void)?
     public private(set) var traits = TepWindowTraits() {
         didSet { if traits != oldValue { onTraitsChange(traits) } }
     }
@@ -1754,6 +1756,10 @@ public struct AppSceneView<A: App>: _BuiltinView {
         // One that was only chosen to be shown first is not what the app is.
         environment.hostWindow?.endsApp = collected.primaryIsSingle && collected.primaryRank < 5
         environment.hostWindow?.sceneID = collected.primaryID
+        environment.hostWindow?.openAnother = { [weak windowState] in
+            guard TepPlatformWindowManager.shared.opensWindows else { return }
+            windowState?.open(id: windowState?.primary.id)
+        }
         environment.hostWindow?.onShut = { [weak windowState] in
             windowState?.updateOpenWindows()
             windowState?.node?.markDirty()

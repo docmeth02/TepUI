@@ -164,6 +164,13 @@ carry(window(plot.format(2)), (300, 250))
 check("a window's own windows open beside it", place(plot.format(1)) and place(plot.format(2)))
 drag(place("bulb 2"), place("in 1: nothing"))
 check("a view is dragged from one window into another", place("in 1: bulb 2"))
+
+show("menus", "garden")
+# As the desktop's own "New Window" does.
+shell(f"am start -W -f 0x18000000 -n {PACKAGE}/.MainActivity -a android.intent.action.MAIN -c android.intent.category.LAUNCHER")
+time.sleep(4)
+windows = re.findall(rf"\* Hist .*{PACKAGE}/\S+", shell("dumpsys activity activities"))
+check("the desktop's New Window opens another window of the app", len(set(windows)) == 2, windows)
 shell(f"am force-stop {PACKAGE}")
 print(f"{len(failures)} failed" if failures else "all passed")
 sys.exit(bool(failures))

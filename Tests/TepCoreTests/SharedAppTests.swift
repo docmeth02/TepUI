@@ -137,6 +137,8 @@ extension SharedAppTests {
         #expect(try tap("One", in: first).contains(#""op":"present""#))
         #expect(try tap("Notes", in: first).contains(#""boolValue":true"#))
         #expect(try tap("Settings", in: first).contains("The settings"))
+        let another = registry.dispatchEventJSON(sessionID: first, eventJSON: #"{"type":"anotherWindow","handle":0}"#) ?? ""
+        #expect(another.contains(#""op":"openWindow""#) && another.contains(#""text":"maps""#) && another.contains(#""boolValue":true"#))
 
         let two = start("maps", "2"), legend = start("legend")
         open += [two, legend]
@@ -165,6 +167,8 @@ extension SharedAppTests {
             registry.destroySession(id: session)
             _SharedApp.reset()
         }
+        #expect(shows(session) == "map 1 counted 0")
+        _ = registry.dispatchEventJSON(sessionID: session, eventJSON: #"{"type":"anotherWindow","handle":0}"#)
         #expect(shows(session) == "map 1 counted 0")
         let answer = try tap("Two", in: session)
         #expect(!answer.contains("openWindow") && answer.contains("map 2 counted 0"))
