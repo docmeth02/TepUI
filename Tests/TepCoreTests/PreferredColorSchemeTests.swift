@@ -73,6 +73,33 @@ struct PreferredColorSchemeTests {
         #expect(reconciler.presentedSchemes.isEmpty)
     }
 
+    @Test("The app gives all windows a scheme, unless a view asks for another")
+    func app() throws {
+        let app = _AppColorScheme.shared
+        defer { app.asked = nil }
+        let (backend, reconciler, texts) = start()
+        reconciler.setColorScheme(.dark)
+        #expect(app.shown == .dark && texts() == ["beside dark", "player dark"])
+        app.asked = .light
+        #expect(app.shown == .light && texts() == ["beside light", "player light"])
+        let other = MockBackend(autoFlush: true), second = Reconciler(backend: other)
+        second.setColorScheme(.dark)
+        second.mount(Scheme(name: "later"))
+        #expect(other.findFirst(kind: .text)?.descriptor.properties.text == "later light")
+        try tap("Window dark", backend)
+        #expect(texts() == ["beside dark", "player dark"])
+        try tap("Leave", backend)
+        app.asked = nil
+        #expect(texts() == ["beside dark"] && app.shown == .dark)
+        withExtendedLifetime(second) {}
+        #if os(Linux) || os(Windows) || os(Android)
+        NSApp.appearance = NSAppearance(named: .aqua)
+        #expect(texts() == ["beside light"] && NSApp.effectiveAppearance.name == .aqua)
+        NSApp.appearance = nil
+        #expect(texts() == ["beside dark"] && NSApp.effectiveAppearance.name == .darkAqua)
+        #endif
+    }
+
     @Test("A view that is dark from the start")
     func atStart() {
         let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)

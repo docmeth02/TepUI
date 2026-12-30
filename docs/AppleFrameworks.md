@@ -252,6 +252,7 @@ Linux. On Android an app in the background can't clear the clipboard: the text g
 | `UIImagePickerController` | `PhotosPicker` |
 | `SFSafariViewController` | `Link` or `@Environment(\.openURL)` |
 | `MFMailComposeViewController` | a `mailto:` link |
+| `NSApp.appearance`, `NSApp.effectiveAppearance` | work as they are: the look of all windows, and what is shown |
 | `UIApplicationDelegate`, `NSApplicationDelegate` | keep it with its adaptor, see below; links go to `.onOpenURL` |
 | `UIHostingController`, `NSHostingController`, `NSHostingView` | work inside a representable, which then shows their SwiftUI view. For a window of its own, use a scene and `openWindow` |
 | `UIHostingConfiguration`, `NSHostingMenu` | for cells and menus that UIKit and AppKit draw: a `List` or a `Menu` |

@@ -758,6 +758,12 @@ extension Color {
         default: self.init(.sRGB, red: 0, green: 0, blue: 0, opacity: 0)
         }
     }
+
+    /// Only of a color that is the same everywhere, not of one that depends on the theme or the tint.
+    nonisolated public var cgColor: CGColor? {
+        guard [.custom, .white, .black, .clear].contains(value.semantic), !value.isTint, value.level == 0, value.dark == nil else { return nil }
+        return CGColor(srgbRed: value.red, green: value.green, blue: value.blue, alpha: value.opacity)
+    }
 }
 
 private extension Binding<CGColor> {

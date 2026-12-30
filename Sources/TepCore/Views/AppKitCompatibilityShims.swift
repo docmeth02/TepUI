@@ -680,7 +680,12 @@ public final class NSWorkspace {
 public final class NSApplication {
     public static let shared = NSApplication()
 
-    public var effectiveAppearance: NSAppearance = NSAppearance(named: .aqua)!
+    /// The look of all windows, or nil for the system's.
+    public var appearance: NSAppearance? {
+        didSet { _AppColorScheme.shared.asked = appearance.map { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .dark : .light } }
+    }
+
+    public var effectiveAppearance: NSAppearance { NSAppearance(named: _AppColorScheme.shared.shown == .dark ? .darkAqua : .aqua)! }
     public var delegate: (any NSApplicationDelegate)?
     public var onTerminate: (@MainActor () -> Void)?
 

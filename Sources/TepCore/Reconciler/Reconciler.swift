@@ -247,6 +247,7 @@ public final class Reconciler {
         }
         syncRootWidget()
         isFlushing = prevFlushing
+        _AppColorScheme.shared.add(self)
         // A view can have asked for another scheme while there was no root to give it to.
         applyColorScheme()
         if !isFlushing {
