@@ -58,7 +58,6 @@
 .presentedWindowToolbarStyle | none | | Title bars there have one look
 .scrollClipDisabled @ Windows | todo | | A scroll view always cuts off its content
 .scrollClipDisabled @ Android | todo | along the way it scrolls | Shadows at the sides show as they are
-.scrollGestureAxisLock | todo | `.directional` | GTK scrolls both ways at once
 .sectionActions(content:) | none | on other views than a `Section` | On a `Section` it works
 .symbolColorRenderingMode | none | | Symbols there come from fonts, which have no gradients
 .symbolRenderingMode | none | | Symbols there come from fonts, and have one layer with one color

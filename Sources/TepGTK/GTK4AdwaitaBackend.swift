@@ -8181,6 +8181,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_image_set_pixel_size(ptr, symbolSize(props))
             }
         case .scrollView:
+            tepui_scrolled_window_lock_axis(ptr, props.scrollLocksAxis == true ? 1 : 0)
             if let axes = props.scrollAxes {
                 tepui_scrolled_window_set_axes(
                     ptr,

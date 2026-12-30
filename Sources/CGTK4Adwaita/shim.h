@@ -502,6 +502,75 @@ static inline void tepui_scrolled_window_set_axes(GtkWidget *w, gboolean allow_h
     tepui_scrolled_window_sync_hscroll_policy(w);
 }
 
+/// A swipe that began across (0) or down (1) moves only that way, also while it runs out.
+typedef struct {
+    int way;         // -1: not known yet
+    double held;     // where the other direction stays
+    gint64 last;     // when it last moved
+} tepui_axis_lock;
+
+static inline GtkAdjustment *tepui_scrolled_adjustment(GtkWidget *w, int way) {
+    return way == 0 ? gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(w)) : gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(w));
+}
+
+static inline void tepui_axis_lock_moved(GtkAdjustment *adj, gpointer w) {
+    tepui_axis_lock *lock = (tepui_axis_lock *)g_object_get_data(G_OBJECT(w), "tepui-axis-lock");
+    if (!lock || lock->way < 0) return;
+    gint64 now = g_get_monotonic_time();
+    if (adj == tepui_scrolled_adjustment((GtkWidget *)w, lock->way)) { lock->last = now; return; }
+    if (now - lock->last > 200000) { lock->way = -1; return; } // The app scrolls, or someone pulls the bar.
+    if (gtk_adjustment_get_value(adj) != lock->held) gtk_adjustment_set_value(adj, lock->held);
+}
+
+static inline void tepui_axis_lock_begin(GtkEventControllerScroll *ctrl, gpointer w) {
+    ((tepui_axis_lock *)g_object_get_data(G_OBJECT(w), "tepui-axis-lock"))->way = -1;
+}
+
+static inline gboolean tepui_axis_lock_scroll(GtkEventControllerScroll *ctrl, double dx, double dy, gpointer w) {
+    tepui_axis_lock *lock = (tepui_axis_lock *)g_object_get_data(G_OBJECT(w), "tepui-axis-lock");
+    gint64 now = g_get_monotonic_time();
+    if (lock->way < 0 || now - lock->last > 200000) {
+        if (dx == 0 && dy == 0) return FALSE;
+        lock->way = fabs(dx) > fabs(dy) ? 0 : 1;
+        lock->held = gtk_adjustment_get_value(tepui_scrolled_adjustment((GtkWidget *)w, 1 - lock->way));
+    }
+    lock->last = now;
+    return FALSE;
+}
+
+/// `.scrollGestureAxisLock(.directional)`
+static inline void tepui_scrolled_window_lock_axis(GtkWidget *w, gboolean locks) {
+    if (!w || !GTK_IS_SCROLLED_WINDOW(w) || locks == (g_object_get_data(G_OBJECT(w), "tepui-axis-lock") != NULL)) return;
+    GtkEventController *ctrl = (GtkEventController *)g_object_steal_data(G_OBJECT(w), "tepui-axis-lock-scroll");
+    if (ctrl) gtk_widget_remove_controller(w, ctrl);
+    for (int way = 0; way < 2; way++) {
+        g_signal_handlers_disconnect_by_func(tepui_scrolled_adjustment(w, way), (gpointer)tepui_axis_lock_moved, w);
+        if (locks) g_signal_connect_object(tepui_scrolled_adjustment(w, way), "value-changed", G_CALLBACK(tepui_axis_lock_moved), w, (GConnectFlags)0);
+    }
+    tepui_axis_lock *lock = locks ? g_new0(tepui_axis_lock, 1) : NULL;
+    if (lock) lock->way = -1;
+    g_object_set_data_full(G_OBJECT(w), "tepui-axis-lock", lock, g_free);
+    if (!locks) return;
+    ctrl = gtk_event_controller_scroll_new(GTK_EVENT_CONTROLLER_SCROLL_BOTH_AXES);
+    gtk_event_controller_set_propagation_phase(ctrl, GTK_PHASE_CAPTURE);
+    g_signal_connect(ctrl, "scroll-begin", G_CALLBACK(tepui_axis_lock_begin), w);
+    g_signal_connect(ctrl, "scroll", G_CALLBACK(tepui_axis_lock_scroll), w);
+    gtk_widget_add_controller(w, ctrl);
+    g_object_set_data(G_OBJECT(w), "tepui-axis-lock-scroll", ctrl);
+}
+
+/// For tests: what a touchpad does.
+static inline void tepui_axis_lock_test_swipe(GtkWidget *w, gboolean begins, double dx, double dy) {
+    GtkEventController *ctrl = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-axis-lock-scroll");
+    gboolean stops = FALSE;
+    if (ctrl && begins) g_signal_emit_by_name(ctrl, "scroll-begin");
+    if (ctrl) g_signal_emit_by_name(ctrl, "scroll", dx, dy, &stops);
+    for (int way = 0; way < 2; way++) {
+        GtkAdjustment *adj = tepui_scrolled_adjustment(w, way);
+        gtk_adjustment_set_value(adj, gtk_adjustment_get_value(adj) + (way == 0 ? dx : dy));
+    }
+}
+
 /// The view still scrolls; its bars don't show and can't be grabbed.
 static inline void tepui_scrolled_window_hide_bars(GtkWidget *w, gboolean hidden) {
     if (!w || !GTK_IS_SCROLLED_WINDOW(w)) return;

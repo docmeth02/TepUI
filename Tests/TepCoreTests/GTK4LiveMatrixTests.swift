@@ -254,6 +254,28 @@ extension GTK4LiveBackendTests {
         }
     }
 
+    @Test("Matrix: a swipe keeps to the direction it starts in, if the app asks for that")
+    func matrixAxisLock() async throws {
+        for locks in [true, false] {
+            try await showing(ScrollView([.horizontal, .vertical]) { red.frame(width: 3000, height: 3000) }.scrollGestureAxisLock(locks ? .directional : .disabled)) { shown in
+                await shown.rest()
+                guard let scroll = shown.backend.liveWidgets.first(where: { $0.value.kind == .scrollView })?.key,
+                      let view = shown.backend.nativePointers[scroll] else { Issue.record("no scroll view"); return }
+                @MainActor func place() -> [Double] { [0, 1].map { gtk_adjustment_get_value(tepui_scrolled_adjustment(view, $0)) } }
+                tepui_axis_lock_test_swipe(view, 1, 3, 20)
+                tepui_axis_lock_test_swipe(view, 0, 30, 10)
+                #expect(place() == (locks ? [0, 30] : [33, 30]), "down")
+                tepui_axis_lock_test_swipe(view, 1, 20, 3)
+                tepui_axis_lock_test_swipe(view, 0, 10, 30)
+                #expect(place() == (locks ? [30, 30] : [63, 63]), "across")
+                // The app itself scrolls where it likes once the swipe is over.
+                try? await Task.sleep(for: .milliseconds(250))
+                gtk_adjustment_set_value(tepui_scrolled_adjustment(view, 1), 500)
+                #expect(place()[1] == 500)
+            }
+        }
+    }
+
     @Test("Matrix: a long LazyHStack builds more of its views as it is scrolled, and has room for all")
     func matrixLazyRow() async throws {
         final class Log { var built: Set<Int> = [] }
