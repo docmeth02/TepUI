@@ -78,6 +78,7 @@ public sealed partial class TepWinUIWindow
         _tabs = tabs;
         GrowTabs();
         _titleBar.Children.Add(tabs);
+        SyncTitleBar();
         SetTitleBar(drag); // all else in the row takes clicks
         foreach (var accelerator in TabAccelerators) RootHost.KeyboardAccelerators.Add(accelerator);
     }
@@ -99,7 +100,7 @@ public sealed partial class TepWinUIWindow
         TitleIcon.Margin = new Thickness(0);
         _titleRow.Children.Insert(0, TitleIcon);
         _titleRow.Visibility = Visibility.Visible;
-        SetTitleBar(_titleBar);
+        SyncTitleBar();
         foreach (var accelerator in TabAccelerators) RootHost.KeyboardAccelerators.Remove(accelerator);
     }
 
