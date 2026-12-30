@@ -10,6 +10,9 @@ namespace TepWinUI.Host;
 public sealed partial class TepWinUIRenderer
 {
     private readonly List<(ulong Handle, double? X, double? Y)> _pendingScrolls = new();
+    private int _scrollsAskedFor;
+    /// <summary>The number of the newest scroll that each scroll view has done: an older one that had to wait doesn't undo it.</summary>
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<ScrollViewer, System.Runtime.CompilerServices.StrongBox<int>> _newestScrolls = new();
 
     /// <summary>Where a scroll view starts and stays (.defaultScrollAnchor), until someone scrolls away.</summary>
     private sealed class ScrollHold
@@ -93,6 +96,7 @@ public sealed partial class TepWinUIRenderer
         foreach (var (handle, x, y) in scrolls)
         {
             if (!_elements.TryGetValue(handle, out var target) || target is not FrameworkElement element) continue;
+            var number = ++_scrollsAskedFor;
             if (!element.IsLoaded && element.XamlRoot is null)
             {
                 // Asked for before the first layout (.onAppear).
@@ -100,16 +104,17 @@ public sealed partial class TepWinUIRenderer
                 void OnLoaded(object sender, RoutedEventArgs e)
                 {
                     element.Loaded -= OnLoaded;
-                    element.DispatcherQueue.TryEnqueue(() => ScrollTo(element, x, y, animated: false));
+                    element.DispatcherQueue.TryEnqueue(() => ScrollTo(element, number, x, y, animated: false));
                 }
                 continue;
             }
-            ScrollTo(element, x, y, animated: _store.BatchAnimationName is not null);
+            ScrollTo(element, number, x, y, animated: _store.BatchAnimationName is not null);
         }
     }
 
-    private void ScrollTo(FrameworkElement element, double? x, double? y, bool animated)
+    private void ScrollTo(FrameworkElement element, int number, double? x, double? y, bool animated)
     {
+        if (!IsNewestScroll(element, number)) return;
         element.UpdateLayout();
         if (LazyPanelAround(element) is not { } panel)
         {
@@ -126,8 +131,20 @@ public sealed partial class TepWinUIRenderer
         // The list then builds the rows around it, which are not all as tall as estimated.
         element.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
         {
-            if (element.XamlRoot is not null) ScrollIntoView(element, x, y, animated: false);
+            if (element.XamlRoot is not null && IsNewestScroll(element, number)) ScrollIntoView(element, x, y, animated: false);
         });
+    }
+
+    /// <summary>Whether nothing that was asked for later has scrolled the view around the element. Remembers this one, then.</summary>
+    private bool IsNewestScroll(FrameworkElement element, int number)
+    {
+        var around = VisualTreeHelper.GetParent(element);
+        while (around is not null and not ScrollViewer) around = VisualTreeHelper.GetParent(around);
+        if (around is not ScrollViewer scroller) return true;
+        var newest = _newestScrolls.GetOrCreateValue(scroller);
+        if (newest.Value > number) return false;
+        newest.Value = number;
+        return true;
     }
 
     /// <summary>The panel of a lazily built list that the element is in, if any.</summary>
