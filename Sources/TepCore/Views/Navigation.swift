@@ -448,19 +448,25 @@ enum _NavigationPages {
             node.activeTask = nil
         }
         if let onDisappear = node.onDisappear {
-            node.onDisappear = nil // set again when the page is next updated
+            node.onDisappear = nil // set again when the page is next updated,
+            node.hasAppeared = true // which this makes happen
             node.reconciler?.perform(.disappearance, onDisappear)
         }
     }
 
-    static func uncover(_ node: ViewNode) {
-        for child in node.children { uncover(child) }
+    /// Returns whether something in it appears again, which happens as it is evaluated. All else stays as it is.
+    @discardableResult
+    static func uncover(_ node: ViewNode) -> Bool {
+        var appears = node.hasAppeared || node.lastTaskIDEquals != nil
+        for child in node.children where uncover(child) { appears = true }
         node.hasAppeared = false
-        node.evaluatedInputs = nil // what is in it appears again
-        if node.lastTaskIDEquals != nil {
-            node.lastTaskID = nil
-            node.lastTaskIDEquals = nil
+        node.lastTaskID = nil
+        node.lastTaskIDEquals = nil
+        if appears {
+            node.evaluatedInputs = nil
+            node.keptRows = nil
         }
+        return appears
     }
 }
 
