@@ -46,12 +46,10 @@
 .layerEffect | none | | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform
 .listRowSeparatorTint | none | | Lists on Windows have no lines between their rows
 .listSectionSeparator | none | `.visible` | Lists there have no lines around sections
-.matchedTransitionSource(id:in:) @ Windows | todo | | Goes with `.navigationTransition(.zoom)`
 .menuActionDismissBehavior | todo | `.disabled` | GTK and WinUI close their menus after a choice; the app would have to draw the menu itself
 .multilineTextAlignment(strategy:) | todo | `.writingDirectionBased` | Lines are aligned by the layout's direction
 .navigationSplitViewStyle | todo | `.prominentDetail` | The sidebar is beside the detail, not above it
 .navigationTransition | todo | `.crossFade` | Pages change at once
-.navigationTransition @ Windows | todo | `.zoom`, `.crossFade` | Pages come in with the usual transition
 .onContinueUserActivity | none | | It is for Handoff, Spotlight and Siri. Links reach `.onOpenURL`
 .paletteSelectionEffect | none | other than `.automatic` | Palettes are shown as segments, which mark a choice their own way
 .presentationBackgroundInteraction | todo | | What is behind a sheet can't be used while it shows

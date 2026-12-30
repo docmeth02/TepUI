@@ -1108,6 +1108,49 @@ public func tepui_demo_create_winui_barlooks_session() -> UInt64 {
     } ?? 0
 }
 
+/// A page that grows out of what it is about, and goes back into it (nav.zoom).
+private struct ZoomPagesDemoView: View {
+    @Namespace private var space
+    @State private var path: [Int] = []
+
+    private func open(_ page: Int, _ animation: Animation?) -> some View {
+        Button(page == 1 ? (animation == nil ? "Open" : "Open slowly") : "Open plain") { withAnimation(animation) { path = [page] } }
+    }
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            VStack(alignment: .leading, spacing: 16) {
+                open(1, nil)
+                open(1, .linear(duration: 2))
+                open(2, nil)
+                Color.red.frame(width: 60, height: 60).accessibilityIdentifier("photo").matchedTransitionSource(id: 1, in: space)
+                Spacer()
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .padding()
+            .navigationTitle("Photos")
+            .navigationDestination(for: Int.self) { page in
+                VStack {
+                    Text(verbatim: "Page \(page)")
+                    Button("Back slowly") { withAnimation(.linear(duration: 2)) { path = [] } }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.red)
+                .accessibilityIdentifier("page")
+                .navigationTransition(page == 1 ? AnyNavigationTransition(.zoom(sourceID: 1, in: space)) : AnyNavigationTransition(.automatic))
+                .navigationTitle("Photo")
+            }
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_zoompages_session")
+public func tepui_demo_create_winui_zoompages_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { ZoomPagesDemoView() }
+    } ?? 0
+}
+
 /// A window whose content has the title bar's room, one with neither bar nor buttons, and a usual one.
 private struct WindowStylesDemoApp: App {
     private struct Main: View {

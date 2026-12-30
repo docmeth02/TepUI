@@ -323,7 +323,10 @@ public sealed record TepWinUIWidgetNode(
     double? ContentColumnWidth = null,
     string? StackSizedBy = null,
     string? WindowSceneID = null,
-    string? MatchedGeometryID = null
+    string? MatchedGeometryID = null,
+    // What a page with .navigationTransition(.zoom) grows out of has the first, the page the second.
+    string? ZoomSourceID = null,
+    string? ZoomPageID = null
 )
 {
     public IReadOnlyList<ulong> SafeChildren => Children ?? Array.Empty<ulong>();
@@ -831,7 +834,9 @@ public sealed class TepWinUIStore
             ContentColumnWidth: GetDouble(el, "contentColumnWidth"),
             StackSizedBy: GetString(el, "stackSizedBy"),
             WindowSceneID: GetString(el, "windowSceneID"),
-            MatchedGeometryID: GetString(el, "matchedGeometryID")
+            MatchedGeometryID: GetString(el, "matchedGeometryID"),
+            ZoomSourceID: GetString(el, "zoomSourceID"),
+            ZoomPageID: GetString(el, "zoomPageID")
         );
     }
 

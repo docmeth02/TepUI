@@ -319,6 +319,8 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_barlooks_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_windowstyles_session();
+    [DllImport("TepApp")]
+    private static extern ulong tepui_demo_create_winui_zoompages_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_pointer_styles_session();
@@ -453,6 +455,7 @@ public static class Scenarios
         ["gridcells"] = new Scenario("gridcells", tepui_demo_create_winui_gridcells_session, CheckGridCellsAsync),
         ["pagelooks"] = new Scenario("pagelooks", tepui_demo_create_winui_pagelooks_session, CheckPageLooksAsync),
         ["barlooks"] = new Scenario("barlooks", tepui_demo_create_winui_barlooks_session, CheckBarLooksAsync),
+        ["zoompages"] = new Scenario("zoompages", tepui_demo_create_winui_zoompages_session, CheckZoomPagesAsync),
         ["windowstyles"] = new Scenario("windowstyles", tepui_demo_create_winui_windowstyles_session, CheckWindowStylesAsync),
         ["keptwindows"] = new Scenario("keptwindows", tepui_demo_create_winui_kept_windows_session, CheckKeptWindowsAsync),
         ["narrowsplit"] = new Scenario("narrowsplit", tepui_demo_create_winui_narrow_split_session, CheckNarrowSplitAsync),
@@ -8821,6 +8824,64 @@ public static class Scenarios
         await ctx.ExpectSoonAsync("Size 0, on 4/20 9:30", "controls.date-picker: the app should move the date");
         ctx.Expect(Chosen() == new DateTime(2026, 4, 20), $"controls.date-picker: the month should follow the app ({Chosen()})");
         await ctx.CaptureAsync("month");
+    }
+
+    /// <summary>ZoomPagesDemoView: nav.zoom.</summary>
+    private static async Task CheckZoomPagesAsync(HarnessContext ctx)
+    {
+        FrameworkElement? Named(string id) => ctx.Find<FrameworkElement>(e => Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(e) == id);
+        // The places a view goes through until it stays.
+        async Task<List<Windows.Foundation.Rect>> WayOf(string id)
+        {
+            var way = new List<Windows.Foundation.Rect>();
+            void Look(object? sender, object e)
+            {
+                if (Named(id) is { ActualWidth: > 0 } view) way.Add(view.TransformToVisual(null).TransformBounds(new(0, 0, view.ActualWidth, view.ActualHeight)));
+            }
+            Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += Look;
+            await Task.Delay(2600);
+            Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= Look;
+            return way;
+        }
+        static string Says(Windows.Foundation.Rect r) => $"{r.X:F0},{r.Y:F0} {r.Width:F0}x{r.Height:F0}";
+        if (Named("photo") is not { } first) { ctx.Expect(false, "nav.zoom: no photo"); return; }
+        var photo = first.TransformToVisual(null).TransformBounds(new(0, 0, first.ActualWidth, first.ActualHeight));
+
+        async Task CheckOpening(string button, double least)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var looking = WayOf("page");
+            await ctx.InvokeButtonAsync(button);
+            var way = await looking;
+            ctx.Expect(way.Count > 3, $"nav.zoom: '{button}' should show the page");
+            if (way.Count <= 3) return;
+            var (start, end) = (way[0], way[^1]);
+            ctx.Expect(end.Width > 400 && end.Height > 300, $"nav.zoom: '{button}': the page should fill the window in the end ({Says(end)})");
+            ctx.Expect(start.Width < end.Width * least && start.Left <= photo.Left + 1 && Math.Abs(start.Top - photo.Top) < end.Height * least,
+                $"nav.zoom: '{button}': the page should start at the photo ({Says(start)}, not {Says(photo)})");
+            ctx.Expect(way.Zip(way.Skip(1)).All(p => p.Second.Width >= p.First.Width - 1), $"nav.zoom: '{button}': the page should only grow");
+            ctx.Expect(way.Count(r => r.Width > start.Width + 5 && r.Width < end.Width - 5) > 2, $"nav.zoom: '{button}': there should be steps between");
+        }
+        await CheckOpening("Open slowly", 0.2);
+        await ctx.CaptureAsync("page");
+
+        // Going back, the photo comes from the page's place.
+        var page = ctx.BoundsOf(Named("page")!);
+        var back = WayOf("photo");
+        await ctx.InvokeButtonAsync("Back slowly");
+        var returning = await back;
+        ctx.Expect(returning.Count > 3 && returning[0].Width > page.Width * 0.8, $"nav.zoom: the photo should come back from the page ({(returning.Count > 0 ? Says(returning[0]) : "none")})");
+        ctx.Expect(returning.Count > 3 && Math.Abs(returning[^1].Width - 60) < 1 && Math.Abs(returning[^1].Top - photo.Top) < 1, $"nav.zoom: the photo should end in its place ({(returning.Count > 0 ? Says(returning[^1]) : "none")})");
+
+        // Also without withAnimation.
+        await CheckOpening("Open", 0.6);
+        await ctx.InvokeButtonAsync("Back slowly");
+        await Task.Delay(2300);
+
+        // The usual transition has nothing to do with the photo.
+        var plain = WayOf("page");
+        await ctx.InvokeButtonAsync("Open plain");
+        ctx.Expect(await plain is { Count: > 0 } there && there.All(r => Math.Abs(r.Width - page.Width) < 1), "nav.zoom: another page should be there at once");
     }
 
     /// <summary>WindowStylesDemoApp: scenes.title-bar.</summary>
