@@ -52,6 +52,12 @@ public static class Scenarios
     [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_fonts_session();
     [DllImport("TepApp")]
+    private static extern ulong tepui_demo_create_winui_sheet_heights_session();
+    [DllImport("TepApp")]
+    private static extern ulong tepui_demo_create_winui_asset_catalog_session();
+    [DllImport("TepApp")]
+    private static extern ulong tepui_demo_create_winui_menu_extra_session();
+    [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_field_fonts_session();
     [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_paths_session();
@@ -338,6 +344,9 @@ public static class Scenarios
         ["split"] = new Scenario("split", tepui_demo_create_winui_split_session, CheckSplitAsync),
         ["inputs"] = new Scenario("inputs", tepui_demo_create_winui_inputs_session, CheckInputsAsync),
         ["growingfields"] = new Scenario("growingfields", tepui_demo_create_winui_growing_fields_session, CheckGrowingFieldsAsync),
+        ["sheetheights"] = new Scenario("sheetheights", tepui_demo_create_winui_sheet_heights_session, CheckSheetHeightsAsync),
+        ["assetcatalog"] = new Scenario("assetcatalog", tepui_demo_create_winui_asset_catalog_session, CheckAssetCatalogAsync),
+        ["menuextra"] = new Scenario("menuextra", tepui_demo_create_winui_menu_extra_session, CheckMenuExtraAsync),
         ["fieldfonts"] = new Scenario("fieldfonts", tepui_demo_create_winui_field_fonts_session, CheckFieldFontsAsync),
         ["fonts"] = new Scenario("fonts", tepui_demo_create_winui_fonts_session, CheckFontsAsync),
         ["paths"] = new Scenario("paths", tepui_demo_create_winui_paths_session, CheckPathsAsync),
@@ -1270,6 +1279,88 @@ public static class Scenarios
         await PressDayAsync(14);
         await ctx.ExpectSoonAsync("Days 20", "controls.multi-date: a press on a chosen day should take it back");
         await ctx.CaptureAsync("inputs");
+    }
+
+    /// <summary>SheetHeightsDemoView: .presentationDetents.</summary>
+    private static async Task CheckSheetHeightsAsync(HarnessContext ctx)
+    {
+        async Task<double> HeightAsync(string text)
+        {
+            await Task.Delay(500);
+            var dialog = ctx.OpenDialog();
+            var border = dialog is null ? null : VisualTreeDump.Walk(dialog).OfType<FrameworkElement>().FirstOrDefault(e => e.Name == "BackgroundElement");
+            ctx.Expect(border is not null && ctx.AllIncludingPopups().OfType<TextBlock>().Any(t => t.Text == text), $"present.sheet.height: no sheet with '{text}'");
+            return border?.ActualHeight ?? 0;
+        }
+        await ctx.InvokeButtonAsync("Show low");
+        var low = await HeightAsync("In the low sheet");
+        ctx.Expect(Math.Abs(low - 320) < 5, $"present.sheet.height: a sheet should be as high as .height says ({low})");
+        await ctx.CaptureAsync("low");
+        await ctx.InvokePopupButtonAsync("Change height");
+        var tall = await HeightAsync("In the low sheet");
+        var most = ctx.Root.XamlRoot.Size.Height;
+        ctx.Expect(tall > 320 + 50 && tall < most, $"present.sheet.height: but not higher than the window ({tall} of {most})");
+        await ctx.InvokePopupButtonAsync("Change height");
+        ctx.Expect(Math.Abs(await HeightAsync("In the low sheet") - 320) < 5, "present.sheet.height: and as before again");
+        await ctx.InvokePopupButtonAsync("Close low");
+        await Task.Delay(500);
+        await ctx.InvokeButtonAsync("Show half");
+        var half = await HeightAsync("In the half sheet");
+        ctx.Expect(half is > 60 and < 200, $"present.sheet.height: with parts of a screen only, a sheet fits its content ({half})");
+        await ctx.InvokePopupButtonAsync("Close half");
+        await Task.Delay(400);
+    }
+
+    /// <summary>AssetCatalogDemoView: the pictures of Harness.xcassets for each appearance, in points, and a color.</summary>
+    private static async Task CheckAssetCatalogAsync(HarnessContext ctx)
+    {
+        async Task<(int Red, int Green, int Blue)> ColorOfAsync(string id)
+        {
+            var view = Identified(ctx, id)!;
+            for (var attempt = 0; ; attempt++) // pictures are decoded in the background
+            {
+                var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+                await bitmap.RenderAsync(view);
+                var pixels = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(await bitmap.GetPixelsAsync());
+                var middle = (bitmap.PixelHeight / 2 * bitmap.PixelWidth + bitmap.PixelWidth / 2) * 4;
+                if (pixels.Length > middle + 3 && pixels[middle + 3] == 255) return (pixels[middle + 2], pixels[middle + 1], pixels[middle]);
+                if (attempt == 20) return default;
+                await Task.Delay(100);
+            }
+        }
+        foreach (var (id, width, height, color) in new[]
+            { ("light", 20, 20, (0x20, 0xC0, 0x40)), ("dark", 20, 20, (0x20, 0x40, 0xC0)), ("stretched", 60, 30, (0x20, 0xC0, 0x40)), ("color", 40, 40, (0xE0, 0x60, 0x20)) })
+        {
+            if (Identified(ctx, id) is null) { ctx.Expect(false, $"styles.asset-catalog: no '{id}'"); continue; }
+            var seen = await ColorOfAsync(id);
+            ctx.Expect(Math.Abs(seen.Red - color.Item1) + Math.Abs(seen.Green - color.Item2) + Math.Abs(seen.Blue - color.Item3) < 8, $"styles.asset-catalog: '{id}' should be {color}, not {seen}");
+            var size = ctx.BoundsOf(Identified(ctx, id)!);
+            ctx.Expect(Math.Abs(size.Width - width) < 1 && Math.Abs(size.Height - height) < 1, $"styles.asset-catalog: '{id}' should have its size in points, {width} by {height} ({size.Width} by {size.Height})");
+        }
+        await ctx.CaptureAsync("assets");
+    }
+
+    /// <summary>MenuExtraDemoApp: a MenuBarExtra, which is a menu of the window's menu bar here.</summary>
+    private static async Task CheckMenuExtraAsync(HarnessContext ctx)
+    {
+        MenuBarItem? Extra() => ctx.Find<MenuBar>(_ => true)?.Items.FirstOrDefault(i => i.Title == "Kettle");
+        if (Extra()?.Items.OfType<MenuFlyoutItem>().FirstOrDefault(i => i.Text == "Pour") is { } pour)
+        {
+            (FrameworkElementAutomationPeer.CreatePeerForElement(pour).GetPattern(PatternInterface.Invoke) as IInvokeProvider)?.Invoke();
+            await ctx.ExpectSoonAsync("Poured 1", "commands.menu-extra: its button should act");
+        }
+        else ctx.Expect(false, "commands.menu-extra: the extra should be a menu with its button");
+        await ctx.CaptureAsync("extra");
+        async Task SwitchAsync()
+        {
+            var toggle = ctx.All().OfType<FrameworkElement>().First(e => FrameworkElementAutomationPeer.CreatePeerForElement(e)?.GetPattern(PatternInterface.Toggle) is IToggleProvider);
+            ((IToggleProvider)FrameworkElementAutomationPeer.CreatePeerForElement(toggle).GetPattern(PatternInterface.Toggle)).Toggle();
+            await Task.Delay(300);
+        }
+        await SwitchAsync();
+        ctx.Expect(Extra() is null, "commands.menu-extra: it should go when it isn't inserted");
+        await SwitchAsync();
+        ctx.Expect(Extra() is not null, "commands.menu-extra: and come back");
     }
 
     /// <summary>FieldFontsDemoView: text fields and editors with a font of their own, or of a view around them.</summary>

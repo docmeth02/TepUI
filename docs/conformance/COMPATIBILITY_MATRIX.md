@@ -17,7 +17,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | --- | ---: | ---: | ---: |
 | Shared logic | 167 | 0 | 0 |
 | Linux | 166 | 0 | 0 |
-| Windows | 162 | 1 | 3 |
+| Windows | 165 | 1 | 0 |
 | Android | 165 | 0 | 0 |
 
 On Android most checks use the real Compose toolkit with a stand-in for the Swift side; those marked `device` in `evidence.txt` run a release app with the real Swift library on emulators.
@@ -30,12 +30,14 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `DocumentGroup` | Android | shows one document at a time (strata-ogi) |
 | `DocumentGroup` | Windows | closing the window doesn't ask to save (strata-ogi) |
 | `MenuBarExtra` | Linux | no icon in the system's bar, where there is one (strata-3bze) |
+| `MenuBarExtra` | Windows | no icon in the notification area |
 | `@FocusedValue` | all | until a view has had the focus, the value of the last one built is there; Apple's is nil |
 | `@FocusedBinding` | all | until a view has had the focus, the value of the last one built is there; Apple's is nil |
 | `Grid` | Windows | .gridCellUnsizedAxes: a text still widens its column |
 | `List` | Windows | .listRowSeparatorTint and .scrollContentBackground have no effect: rows have no line between them |
 | `.toolbar` | Windows | .toolbarBackground colors only the title row of a NavigationStack, not its toolbar or a split view |
 | `.sheet` | Windows | .presentationBackground and .presentationCornerRadius have no effect on popovers |
+| `.presentationDetents` | Windows | .medium, .large and .fraction have no effect: a sheet can't be pulled to another height |
 | `.alert` | Windows | .dialogIcon only shows symbols |
 | `.blur / .blendMode / .mask` | Linux | .blendMode mixes with the views below in the same ZStack only, and .plusLighter is like .screen |
 | `.blur / .blendMode / .mask` | Windows | .destinationOut and the other blend modes that erase what is below only work within a Canvas |
@@ -118,7 +120,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `Settings` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `DocumentGroup` | ✅ works | ✅ works | 🟡 shown (gap) | ✅ works (gap) |
 | `Window` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `MenuBarExtra` | ✅ works | ✅ works (gap) | untested | – |
+| `MenuBarExtra` | ✅ works | ✅ works (gap) | ✅ works (gap) | – |
 | `Commands` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `CommandMenu` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `CommandGroup` | ✅ works | ✅ works | ✅ works | ✅ works |
@@ -225,7 +227,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | | Shared logic | Linux | Windows | Android |
 | --- | --- | --- | --- | --- |
 | `.sheet` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
-| `.presentationDetents` | ✅ works | ✅ works | untested | ✅ works |
+| `.presentationDetents` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `.fullScreenCover` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.popover` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.alert` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
@@ -323,7 +325,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `@Environment(\.openURL)` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `@Environment(\.colorScheme)` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `@Environment(\.layoutDirection)` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `Asset Catalog (.xcassets)` | ✅ works | ✅ works | untested | ✅ works |
+| `Asset Catalog (.xcassets)` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `NativeRepresentable Escape Hatch` | ✅ works | ✅ works | ✅ works | ✅ works |
 
 ## Changing this

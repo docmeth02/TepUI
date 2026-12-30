@@ -116,6 +116,21 @@ struct SceneFormsTests {
         }
     }
 
+    @Test("A menu bar extra goes and comes back as the app says")
+    func changingMenuBarExtra() throws {
+        let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
+        reconciler.mount(AppSceneView(ChangingExtraApp()))
+        defer { reconciler.unmount() }
+        func menus() -> [String?] { backend.findWidgets { $0.descriptor.properties.isCommandMenu == true }.map(\.descriptor.properties.title) }
+        func press() throws { backend.tap(try #require(backend.findWidgets { $0.descriptor.properties.title == "Switch" }.first).handle) }
+        let before = menus()
+        #expect(before.contains("Extra"))
+        try press()
+        #expect(!menus().contains("Extra"))
+        try press()
+        #expect(menus() == before)
+    }
+
     @Test("Commands are left out or replaced")
     func commands() {
         #expect(menus(of: MenuApp()) == ["New"])

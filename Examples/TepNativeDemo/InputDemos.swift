@@ -131,6 +131,83 @@ public func tepui_demo_create_winui_fonts_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { FontsDemoView() } } ?? 0
 }
 
+/// Sheets with a height of the app's, and one with parts of the screen only.
+private struct SheetHeightsDemoView: View {
+    @State private var isLow = false
+    @State private var isHalf = false
+    @State private var isTall = false
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Button("Show low") { isLow = true }
+            Button("Show half") { isHalf = true }
+        }
+        .sheet(isPresented: $isLow) {
+            VStack {
+                Text(verbatim: "In the low sheet")
+                Button("Change height") { isTall.toggle() }
+                Button("Close low") { isLow = false }
+            }
+            .presentationDetents([.medium, .height(isTall ? 5000 : 320)])
+        }
+        .sheet(isPresented: $isHalf) {
+            VStack {
+                Text(verbatim: "In the half sheet")
+                Button("Close half") { isHalf = false }
+            }
+            .presentationDetents([.medium, .large])
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_sheet_heights_session")
+public func tepui_demo_create_winui_sheet_heights_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { SheetHeightsDemoView() } } ?? 0
+}
+
+/// Pictures and colors of an asset catalog, which the harness writes: a picture with two pixels to a point that is blue in the
+/// dark and green otherwise, and a color in a folder with a name of its own.
+private struct AssetCatalogDemoView: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Image("Harness Logo").accessibilityIdentifier("light").environment(\.colorScheme, .light)
+            Image("Harness Logo").accessibilityIdentifier("dark").environment(\.colorScheme, .dark)
+            Image("Harness Logo").resizable().frame(width: 60, height: 30).accessibilityIdentifier("stretched").environment(\.colorScheme, .light)
+            Color("Brand/Warm").frame(width: 40, height: 40).accessibilityIdentifier("color")
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_asset_catalog_session")
+public func tepui_demo_create_winui_asset_catalog_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { AssetCatalogDemoView() } } ?? 0
+}
+
+private struct MenuExtraDemoApp: App {
+    @State private var isInserted = true
+    @State private var poured = 0
+
+    var body: some Scene {
+        WindowGroup("Extra") {
+            VStack {
+                Text(verbatim: "Poured \(poured)")
+                Toggle("Show the extra", isOn: $isInserted)
+            }
+            .padding(16)
+        }
+        .commands { CommandMenu("Tools") { Button("Boil") {} } }
+        Window("Cups", id: "cups") { Text(verbatim: "Cups") }
+        MenuBarExtra("Kettle", systemImage: "cup.and.saucer", isInserted: $isInserted) {
+            Button("Pour") { poured += 1 }
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_menu_extra_session")
+public func tepui_demo_create_winui_menu_extra_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createAppSession(MenuExtraDemoApp()) } ?? 0
+}
+
 private struct FieldFontsDemoView: View {
     @State private var text = "abcd"
     @State private var styled = AttributedString("Plain and ") + Self.bold
