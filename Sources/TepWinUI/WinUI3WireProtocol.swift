@@ -284,6 +284,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let stackSizedBy: String?
     public let windowSceneID: String?
     public let matchedGeometryID: String?
+    public let zoomSourceID: String?
+    public let zoomPageID: String?
     public let width: Double?
     public let height: Double?
     public let minWidth: Double?
@@ -722,6 +724,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.stackSizedBy = p.stackSizedBy
         self.windowSceneID = p.windowSceneID
         self.matchedGeometryID = p.matchedGeometryID
+        self.zoomSourceID = p.zoomSourceID
+        self.zoomPageID = p.zoomPageID
     }
 
     private static func colors(of command: CanvasDrawCommand) -> [ColorValue] {

@@ -20,7 +20,7 @@ titled "Message".
 | `nav.title-menu` | `.toolbarTitleMenu` opens from the title, and `.toolbarTitleAlignment` places the title. | harness `titlemenu` | test `GTK4LiveBarsTests` | device screen `hidingBars` |
 | `nav.bar-minimize` | `.tabBarMinimizeBehavior` and `.toolbarMinimizationBehavior`: bars go away while a page is scrolled down, and come back when it is scrolled up. | no effect on a desktop | no effect on a desktop | device screen `hidingBars` |
 | `split.title` | A NavigationSplitView sidebar's `.navigationTitle` heads the sidebar (see split-view.md). | harness `split` | harness `split` (`Menu` page title) | verified on device |
-| `nav.zoom` | A page with `.navigationTransition(.zoom(sourceID:in:))` grows out of the view with the `.matchedTransitionSource`. Its title row is there at once. | the usual transition | `GTK4LiveMatrixTests`; going back shows the page before at once | Compose test, device test; going back, the source shrinks into its place |
+| `nav.zoom` | A page with `.navigationTransition(.zoom(sourceID:in:))` grows out of the view with the `.matchedTransitionSource`. Its title row is there at once. | harness `zoompages`; going back, the source shrinks into its place | `GTK4LiveMatrixTests`; going back shows the page before at once | Compose test, device test; going back, the source shrinks into its place |
 
 Entry points: `tepui_demo_create_winui_navigation_session`, `tepui_demo_create_android_navigation_session`.
 

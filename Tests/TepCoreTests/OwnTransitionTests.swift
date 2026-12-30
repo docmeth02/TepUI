@@ -311,7 +311,6 @@ struct OwnTransitionTests {
         #expect(two?.offsetX == nil && two?.scaleX == nil)
     }
 
-    #if !os(Windows) // where pages don't zoom yet
     @Test("A page with a zoom starts at its source, as large as it, also without an animation; others are there at once")
     func zoom() throws {
         struct Pages: View {
@@ -345,7 +344,6 @@ struct OwnTransitionTests {
         other.tap("Plain")
         #expect(other.text("plain") != nil && other.text("plain")?.opacity == nil)
     }
-    #endif
 
     @Test("Shear and perspective reach the host as a matrix, and are animated")
     func shear() {

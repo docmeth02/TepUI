@@ -1219,9 +1219,6 @@ public extension View {
         id: some Hashable,
         in namespace: Namespace.ID
     ) -> ModifierView<Self> {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
         let key = _zoomKey(id, namespace)
         return ModifierView(content: self) { $0.zoomSourceID = key }
     }
@@ -1236,12 +1233,9 @@ public extension View {
 
     nonisolated func navigationTransition(_ style: some NavigationTransition) -> ModifierView<Self> {
         let style = (style as? AnyNavigationTransition)?.transition ?? style
-        var key = (style as? ZoomNavigationTransition)?.key
-        #if os(Windows)
-        key = nil
-        #endif
+        let key = (style as? ZoomNavigationTransition)?.key
         if key == nil, !(style is AutomaticNavigationTransition) { _hasNoEffectYet() }
-        return ModifierView(content: self) { [key] in $0.zoomPageID = key }
+        return ModifierView(content: self) { $0.zoomPageID = key }
     }
 
     /// Scoped animation modifier (SwiftUI iOS 17+): applies `body` to a placeholder representing `self`.

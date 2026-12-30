@@ -1271,6 +1271,8 @@ public final class Reconciler {
         } else {
             if backend.showsTransitionFrames {
                 if let entrance = entrance(of: node, descriptor) { animator.start(entrance, of: node) }
+                // For the hosts that let it grow by themselves.
+                if transaction.disablesAnimations { descriptor.properties.zoomPageID = nil }
             } else if descriptor.properties.transitionName != nil, descriptor.properties.animationName == nil,
                       !transaction.disablesAnimations {
                 descriptor.properties.animationName = transaction.animation?.name
