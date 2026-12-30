@@ -1450,7 +1450,8 @@ def screens_of_the_second_half():
     # The list of apps shows what is shared from Android 10 on.
     check("an item of the app's own is shared as a file with its name",
           find("Shared report.csv", seconds=20) is not None if SDK >= 29 else re.search(r"CHOOSER.*clip=\{text/comma-separated-values U:content:", adb("logcat", "-d", check=False)) is not None)
-    check("which the list of apps may read", "Permission Denial" not in adb("logcat", "-d", check=False))
+    # Other apps are denied things as well.
+    check("which the list of apps may read", re.search(r"Permission Denial.*device_test", adb("logcat", "-d", check=False)) is None)
     shell("input keyevent BACK")
 
     show("dialogOptions", "Rename it")
