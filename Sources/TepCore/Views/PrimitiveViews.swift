@@ -163,6 +163,7 @@ extension Text: _BuiltinView {
                 props.textRuns?[0].image = image
                 props.textRuns?[0].imageSize = style.imageSize
             }
+            props.moveForegroundPaintToRuns()
         }
         var linkPressed: (@MainActor (String) -> Void)?
         if props.textRuns?.contains(where: { $0.link != nil }) == true {

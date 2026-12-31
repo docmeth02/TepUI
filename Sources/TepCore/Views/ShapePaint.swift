@@ -149,6 +149,12 @@ public struct ForegroundPaint: Equatable, Hashable, Sendable, Codable {
         isElliptical = style.kind == .elliptical
     }
 
+    func resolved(tint: ColorValue?, _ scheme: ColorScheme, levels: [ColorValue]) -> ForegroundPaint {
+        var copy = self
+        for index in paint.stops.indices { copy.paint.stops[index].color = paint.stops[index].color.resolved(tint: tint, scheme, levels: levels) }
+        return copy
+    }
+
     public func placed(in size: CGSize) -> CanvasPaint {
         let width = Double(size.width), height = Double(size.height)
         var placed = paint
@@ -156,6 +162,26 @@ public struct ForegroundPaint: Equatable, Hashable, Sendable, Codable {
         placed.end = LayoutPoint(x: paint.end.x * width, y: paint.end.y * height)
         if isElliptical { (placed.radius, placed.yScale) = (paint.radius * width, height / max(width, 0.001)) }
         return placed
+    }
+}
+
+extension WidgetProperties {
+    /// A gradient of the whole text is one of its parts where some of them have a color or a gradient of their own.
+    mutating func moveForegroundPaintToRuns() {
+        #if os(Windows)
+        if self.textRuns?.contains(where: { $0.paint != nil }) == true { _hasNoEffectYet("foregroundStyle") }
+        #else
+        guard let paint = self.foregroundPaint, let runs = self.textRuns,
+              runs.contains(where: { $0.foregroundColor != nil || $0.link != nil || $0.image != nil }) else { return }
+        self.foregroundPaint = nil
+        let color = self.foregroundColor
+        self.textRuns = runs.map { run in
+            guard run.foregroundColor == nil, run.link == nil, run.image == nil else { return run }
+            var run = run
+            (run.paint, run.foregroundColor) = (paint, color)
+            return run
+        }
+        #endif
     }
 }
 

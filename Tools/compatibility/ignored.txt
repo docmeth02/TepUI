@@ -37,6 +37,7 @@
 .focusSection | none | | GTK and WinUI move the focus by where the views are
 .fontDesign | none | `.rounded` | No system there has a rounded font; put one into the app and use `Font.custom`
 .fontWidth @ Windows | todo | other widths than `.standard` | Needs a font with widths, such as Bahnschrift
+.foregroundStyle @ Windows | todo | a gradient on a part of a joined `Text` | The part has the first color of the gradient; one on the whole text works
 .highPriorityGesture @ Windows | todo | | A control inside still gets the press first
 .importsItemProviders | none | | It is for the Mac's Services and Continuity Camera
 .indexViewStyle | none | | Pages have tabs on Linux, not dots

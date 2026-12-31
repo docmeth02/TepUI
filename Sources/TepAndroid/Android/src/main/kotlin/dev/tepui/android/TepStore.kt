@@ -44,6 +44,8 @@ data class TepTextRun(
     /** In points, if a pixel of the image isn't one. */
     val imageWidth: Float? = null,
     val imageHeight: Float? = null,
+    /** A gradient over all parts that have the same, as JSON (`ForegroundPaint` of Swift). */
+    val paint: String? = null,
 )
 
 data class TepWindowTab(
@@ -1051,6 +1053,7 @@ class TepStore {
                 imageName = run.optStringOrNull("imageName"),
                 imageWidth = number("imageWidth"),
                 imageHeight = number("imageHeight"),
+                paint = run.optJSONObject("paint")?.toString(),
             )
         }
     }

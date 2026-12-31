@@ -928,8 +928,9 @@ internal fun TepRenderNode(
             val baseSize = if (resolvedFontSize.isSp) resolvedFontSize.value else 16f
             val typography = MaterialTheme.typography
             val paint = tepForegroundBrush(node, colorScheme)
+            val partPaints = remember(node.textRuns, colorScheme, density) { TepPartPaints(node.textRuns, density.density, colorScheme) }
             val shownText = remember(node.text, node.textRuns, baseSize, colorScheme, typography, paint, density) {
-                val text = tepAnnotatedText(node, baseSize, colorScheme, typography, density) { link -> bridge.onTextChanged(handle, link) }
+                val text = tepAnnotatedText(node, baseSize, colorScheme, typography, density, partPaints) { link -> bridge.onTextChanged(handle, link) }
                 // Around the parts, so that their own colors stay. As a style, the text's color would hide it.
                 if (paint == null) text else buildAnnotatedString { withStyle(SpanStyle(brush = paint)) { append(text) } }
             }
@@ -957,6 +958,7 @@ internal fun TepRenderNode(
                     minLines = minOf(store.minLines[handle] ?: 1, node.lineLimit ?: Int.MAX_VALUE),
                     overflow = TextOverflow.Ellipsis,
                     onTextLayout = { result ->
+                        partPaints.place(result)
                         textScale = measurer?.let { tepTextScale(result, textScale, node.minimumScaleFactor, it) } ?: 1f
                     },
                 ) }
@@ -6135,9 +6137,23 @@ internal fun canvasStroke(stroke: JSONObject, scale: Float): Stroke {
 private fun tepForegroundBrush(node: TepWidgetNode, colorScheme: ColorScheme): ShaderBrush? {
     val json = node.foregroundPaint ?: return null
     val density = LocalDensity.current.density
-    return remember(json, colorScheme, density) {
+    return remember(json, colorScheme, density) { tepForegroundBrush(json, density, colorScheme) { null } }
+}
+
+/** Over `place`, or over all that it paints. */
+private fun tepForegroundBrush(json: String, density: Float, colorScheme: ColorScheme, place: () -> Rect?): ShaderBrush =
         object : ShaderBrush() {
             override fun createShader(size: Size): Shader {
+                val box = place() ?: return shader(size)
+                val moved = android.graphics.Matrix()
+                return shader(box.size).apply {
+                    getLocalMatrix(moved)
+                    moved.postTranslate(box.left, box.top)
+                    setLocalMatrix(moved)
+                }
+            }
+
+            private fun shader(size: Size): Shader {
                 val painted = JSONObject(json)
                 val paint = painted.getJSONObject("paint")
                 for (name in listOf("start", "end")) {
@@ -6152,6 +6168,36 @@ private fun tepForegroundBrush(node: TepWidgetNode, colorScheme: ColorScheme): S
                 return (canvasBrush(paint, density, colorScheme) as ShaderBrush).createShader(size)
             }
         }
+
+/** The gradients of parts of a text. Each goes over the box around all the parts that have it, once that is known. */
+private class TepPartPaints(private val runs: List<TepTextRun>, density: Float, colorScheme: ColorScheme) {
+    private val places = runs.mapNotNull { it.paint }.toSet().associateWith { mutableStateOf<Rect?>(null) }
+    private val brushes = places.mapValues { (json, place) -> tepForegroundBrush(json, density, colorScheme) { place.value } }
+
+    fun brush(run: TepTextRun): Brush? = run.paint?.let(brushes::get)
+
+    fun place(text: TextLayoutResult) {
+        if (places.isEmpty()) return
+        val boxes = mutableMapOf<String, Rect>()
+        var end = 0
+        for (run in runs) {
+            val start = end
+            end += if (run.materialIcon != null || run.imageName != null) 1 else run.text.length
+            val paint = run.paint ?: continue
+            if (start == end) continue
+            for (line in text.getLineForOffset(start)..text.getLineForOffset(end - 1)) {
+                val first = maxOf(start, text.getLineStart(line))
+                val last = minOf(end, text.getLineEnd(line, visibleEnd = true)) - 1
+                if (first > last) continue
+                for (letter in listOf(first, last)) {
+                    val box = text.getBoundingBox(letter)
+                    boxes[paint] = boxes[paint]?.let {
+                        Rect(minOf(it.left, box.left), minOf(it.top, box.top), maxOf(it.right, box.right), maxOf(it.bottom, box.bottom))
+                    } ?: box
+                }
+            }
+        }
+        for ((paint, place) in places) place.value = boxes[paint]
     }
 }
 
@@ -7624,7 +7670,8 @@ private fun TextUnit.scaledBy(scale: Float): TextUnit = if (this == TextUnit.Uns
 
 /** The largest scale, down to `minimum`, at which text laid out at `current` fits its room. */
 private fun tepAnnotatedText(
-    node: TepWidgetNode, baseSizeSp: Float, colorScheme: ColorScheme, typography: Typography, density: Density, onLink: (String) -> Unit,
+    node: TepWidgetNode, baseSizeSp: Float, colorScheme: ColorScheme, typography: Typography, density: Density,
+    paints: TepPartPaints, onLink: (String) -> Unit,
 ): AnnotatedString {
     if (node.textRuns.isEmpty()) return AnnotatedString(node.text.orEmpty())
     return buildAnnotatedString {
@@ -7633,7 +7680,8 @@ private fun tepAnnotatedText(
                 appendInlineContent("image$index", "\uFFFD")
                 return@forEachIndexed
             }
-            val style = tepSpanStyle(run, baseSizeSp, colorScheme, typography, density)
+            val own = tepSpanStyle(run, baseSizeSp, colorScheme, typography, density)
+            val style = paints.brush(run)?.let { own.merge(SpanStyle(brush = it)) } ?: own
             if (run.link != null) {
                 withLink(LinkAnnotation.Clickable(run.link, TextLinkStyles(style)) { onLink(run.link) }) { append(run.text) }
             } else {

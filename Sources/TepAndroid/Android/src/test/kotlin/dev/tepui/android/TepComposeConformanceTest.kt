@@ -1934,6 +1934,38 @@ class TepComposeConformanceTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aGradientGoesOverThePartsThatHaveIt() {
+        show()
+        fun color(r: Int, g: Int, b: Int) = """{ "semantic": "custom", "r": $r, "g": $g, "b": $b, "a": 1 }"""
+        val paint = """"paint": { "isElliptical": false, "paint": { "kind": "linear", "radius": 0, "yScale": 1, "angle": 0,
+            "start": { "x": 0, "y": 0.5 }, "end": { "x": 1, "y": 0.5 },
+            "stops": [ { "location": 0, "color": ${color(1, 0, 0)} }, { "location": 1, "color": ${color(0, 0, 1)} } ] } }"""
+        val store = TepStore()
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "text", "text": "HHHHHHHHH", "fontSize": 30, "textRuns": [
+                    { "text": "HHH", "foreground": ${color(0, 1, 0)} }, { "text": "HHH", $paint }, { "text": "HHH", "isItalic": false, $paint } ] } },
+                { "op": "setRoot", "handle": 1 } ] }""",
+        )
+        val picture = composeRule.runOnIdle { TepPictures.draw(TepPictures.activity!!.get()!!, store, RecordingBridge(), -1.0, -1.0, 2.0) }!!
+        /** The first color in the columns from this part of the width on. */
+        fun colorFrom(part: Double): List<Int> {
+            for (x in (picture.width * part).toInt() until picture.width) for (y in 0 until picture.height) {
+                val seen = picture.getPixel(x, y)
+                if (android.graphics.Color.alpha(seen) > 250) return listOf(android.graphics.Color.red(seen), android.graphics.Color.green(seen), android.graphics.Color.blue(seen))
+            }
+            return listOf()
+        }
+        val (_, green, _) = colorFrom(0.0)
+        val (firstRed, _, firstBlue) = colorFrom(0.35)
+        val (midRed, _, midBlue) = colorFrom(0.67)
+        val (lastRed, _, lastBlue) = colorFrom(0.93)
+        assertTrue("$green $firstRed $firstBlue $midRed $midBlue $lastRed $lastBlue",
+            green > 250 && firstRed - firstBlue > 180 && kotlin.math.abs(midRed - midBlue) < 80 && lastBlue - lastRed > 180)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun anImageKeepsItsCapsAndRepeatsItsTiles() {
         show()
         val activity = TepPictures.activity!!.get()!!

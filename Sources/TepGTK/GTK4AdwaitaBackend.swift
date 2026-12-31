@@ -8880,17 +8880,29 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     private func applyForegroundPaint(_ props: WidgetProperties, to widget: UnsafeMutablePointer<GtkWidget>) {
-        // The gradient would hide the colors that parts of a text have of their own.
-        let hasColors = props.textRuns?.contains { $0.foregroundColor != nil || $0.link != nil || $0.image != nil } == true
-        guard let painted = props.foregroundPaint, !hasColors else {
-            tepui_widget_set_foreground_paint(widget, 0, 0, 0, 0, 0, 0, 0, 0, nil, nil, nil, nil, nil, 0)
-            return
+        tepui_widget_clear_foreground_paints(widget)
+        if let painted = props.foregroundPaint { add(painted, in: [], to: widget) }
+        guard let runs = props.textRuns, runs.contains(where: { $0.paint != nil }) else { return }
+        // The bytes from and to which each gradient goes.
+        var parts: [(paint: ForegroundPaint, places: [Int32])] = [], start: Int32 = 0
+        for run in runs {
+            let end = start + Int32(run.text.utf8.count)
+            // It would hide a color behind the letters, too.
+            if let paint = run.paint, run.backgroundColor == nil, end > start {
+                if let index = parts.firstIndex(where: { $0.paint == paint }) { parts[index].places += [start, end] } else { parts.append((paint, [start, end])) }
+            }
+            start = end
         }
+        for part in parts { add(part.paint, in: part.places, to: widget) }
+    }
+
+    private func add(_ painted: ForegroundPaint, in places: [Int32], to widget: UnsafeMutablePointer<GtkWidget>) {
         let paint = painted.paint, colors = paint.stops.map { resolvedCanvasRGBA($0.color, widget: widget) }
-        tepui_widget_set_foreground_paint(
+        tepui_widget_add_foreground_paint(
             widget, paint.kind == .linear ? 1 : paint.kind == .radial ? 2 : 3,
             paint.start.x, paint.start.y, paint.end.x, paint.end.y, paint.radius, painted.isElliptical ? 1 : 0, paint.angle,
-            paint.stops.map(\.location), colors.map(\.0), colors.map(\.1), colors.map(\.2), colors.map(\.3), Int32(colors.count)
+            paint.stops.map(\.location), colors.map(\.0), colors.map(\.1), colors.map(\.2), colors.map(\.3), Int32(colors.count),
+            places, Int32(places.count / 2)
         )
     }
 

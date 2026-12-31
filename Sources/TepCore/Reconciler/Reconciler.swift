@@ -1201,11 +1201,16 @@ public final class Reconciler {
                 descriptor.properties[dynamicMember: property] = color.resolved(tint: tint, scheme, levels: levels)
             }
         }
-        if let runs = descriptor.properties.textRuns, runs.contains(where: { $0.foregroundColor?.needsPlace == true || $0.backgroundColor?.needsPlace == true }) {
+        if let runs = descriptor.properties.textRuns, runs.contains(where: { $0.foregroundColor?.needsPlace == true || $0.backgroundColor?.needsPlace == true || $0.paint != nil }) {
             descriptor.properties.textRuns = runs.map { run in
                 var run = run
                 run.foregroundColor = run.foregroundColor?.resolved(tint: tint, scheme, levels: levels)
                 run.backgroundColor = run.backgroundColor?.resolved(tint: tint, scheme, levels: levels)
+                if let paint = run.paint {
+                    run.paint = paint.resolved(tint: tint, scheme, levels: levels)
+                    // Hosts may cut the gradient out with the text.
+                    run.foregroundColor?.opacity = 1
+                }
                 return run
             }
         }
@@ -1218,10 +1223,9 @@ public final class Reconciler {
                 descriptor.properties.shadowY = shadow.y
             }
         }
-        if var painted = descriptor.properties.foregroundPaint {
+        if let painted = descriptor.properties.foregroundPaint {
             if descriptor.kind == .text || (descriptor.kind == .image && descriptor.properties.systemImage != nil) {
-                for index in painted.paint.stops.indices { painted.paint.stops[index].color = painted.paint.stops[index].color.resolved(tint: tint, scheme, levels: levels) }
-                descriptor.properties.foregroundPaint = painted
+                descriptor.properties.foregroundPaint = painted.resolved(tint: tint, scheme, levels: levels)
                 // Hosts may cut the gradient out with the text.
                 descriptor.properties.foregroundColor?.opacity = 1
             } else {

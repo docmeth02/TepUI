@@ -48,6 +48,7 @@ public struct WireTextRun: Codable, Equatable, Sendable {
     public let fontWidth: Double?
     public let fontFace: FontFace?
     public let foreground: WireRGBA?
+    public let paint: ForegroundPaint?
     public let background: WireRGBA?
     public let isUnderlined: Bool?
     public let isStruckThrough: Bool?
@@ -73,6 +74,7 @@ public struct WireTextRun: Codable, Equatable, Sendable {
         fontWidth = run.fontWidth.map { Double($0.value) }
         fontFace = run.face
         foreground = run.foregroundColor.map(WireRGBA.init)
+        paint = run.paint
         background = run.backgroundColor.map(WireRGBA.init)
         isUnderlined = run.isUnderlined
         isStruckThrough = run.isStruckThrough

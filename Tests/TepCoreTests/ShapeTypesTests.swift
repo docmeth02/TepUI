@@ -75,6 +75,25 @@ struct ShapeTypesTests {
         #expect((from.animatableData + circle) == from.animatableData)
     }
 
+    #if !os(Windows)
+    @Test("A part of a text has a gradient of its own, and the text's goes to the parts without a color")
+    func partPaints() throws {
+        func runs(_ view: some View) throws -> WidgetProperties {
+            let backend = MockBackend(autoFlush: true)
+            Reconciler(backend: backend).mount(view)
+            return try #require(backend.findFirst(kind: .text)?.descriptor.properties)
+        }
+        let gradient = LinearGradient(colors: [.red, .blue], startPoint: .leading, endPoint: .trailing)
+        let part = try #require(try runs(Text("a \(Text("b").foregroundStyle(gradient)) c")).textRuns)
+        #expect(part.map { $0.paint == nil } == [true, false, true])
+        let whole = try runs(Text("a \(Text("b").foregroundStyle(.red)) c").foregroundStyle(gradient))
+        #expect(whole.foregroundPaint == nil && whole.textRuns?.map { $0.paint == nil } == [false, true, false])
+        #expect(whole.textRuns?.first?.paint == whole.textRuns?.last?.paint)
+        let bold = try runs(Text("a \(Text("b").bold())").foregroundStyle(gradient))
+        #expect(bold.foregroundPaint != nil && bold.textRuns?.contains { $0.paint != nil } == false)
+    }
+    #endif
+
     @Test("A gradient as the foreground reaches texts, symbols and bare shapes, until another style")
     func foregroundGradients() throws {
         struct Line: Shape { func path(in rect: CGRect) -> Path { Path(CGRect(x: 0, y: 0, width: rect.width, height: 2)) } }

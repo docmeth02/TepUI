@@ -662,6 +662,38 @@ extension GTK4LiveBackendTests {
         }
     }
 
+    @Test("A gradient goes over the parts of a text that have it, and the others keep their colors")
+    func liveGradientParts() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let gradient = LinearGradient(colors: [Color(red: 1, green: 0, blue: 0), Color(red: 0, green: 0, blue: 1)], startPoint: .leading, endPoint: .trailing)
+        let green = Text("███").foregroundStyle(Color(red: 0, green: 1, blue: 0))
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(VStack(spacing: 20) {
+            Text("\(green)\(Text("██████").foregroundStyle(gradient))").accessibilityIdentifier("part")
+            Text("███\(green)███").foregroundStyle(gradient).accessibilityIdentifier("around")
+        }.font(.system(size: 20)))
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 400, height: 200) {
+            for _ in 0..<30 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            /// What is most of the color at these parts of the text's width: r, g, b, or m for red and blue alike.
+            @MainActor func colors(_ name: String, _ places: [Double]) -> String {
+                guard let text = backend.liveWidgets.first(where: { $0.value.properties.accessibilityIdentifier == name })?.key else { return "" }
+                return places.map { place in
+                    guard let color = backend.liveColor(of: text, x: place, y: 0.5) else { return "-" }
+                    let (r, g, b) = (color >> 16 & 255, color >> 8 & 255, color & 255)
+                    return g > 128 ? "g" : abs(r - b) < 60 ? "m" : r > b ? "r" : "b"
+                }.joined()
+            }
+            #expect(colors("part", [0.05, 0.28, 0.38, 0.67, 0.95]) == "ggrmb")
+            #expect(colors("around", [0.05, 0.38, 0.6, 0.95]) == "rggb")
+        }
+    }
+
     @Test("Parts of an editor's text have the width and design of their fonts")
     func liveEditorFonts() async throws {
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)

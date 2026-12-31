@@ -57,6 +57,7 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.dialogIcon` | a picture that isn't a symbol | Windows | Symbols work |
 | `.dropDestination(for:action:)` | on a `Tab` | Windows | On views it works |
 | `.fontWidth` | other widths than `.standard` | Windows | Needs a font with widths, such as Bahnschrift |
+| `.foregroundStyle` | a gradient on a part of a joined `Text` | Windows | The part has the first color of the gradient; one on the whole text works |
 | `.highPriorityGesture` |  | Windows | A control inside still gets the press first |
 | `.menuActionDismissBehavior` | `.disabled` | Windows | A flyout can be kept from closing |
 | `.multilineTextAlignment(strategy:)` | `.writingDirectionBased` | Windows | Lines are aligned by the layout's direction |

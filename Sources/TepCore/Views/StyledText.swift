@@ -10,7 +10,7 @@ struct TextStyle: Hashable, Sendable {
     var isItalic: Bool?
     var isMonospacedDigit: Bool?
     var color: ColorValue? { didSet { paint = nil } }
-    /// The gradient whose first color is `color`. Set after it. A part of a text has only the color.
+    /// The gradient whose first color is `color`. Set after it.
     var paint: _ShapePaint?
     var backgroundColor: ColorValue?
     var isUnderlined: Bool?
@@ -142,6 +142,8 @@ public struct TextRun: Equatable, Hashable, Sendable {
     public var fontWidth: Font.Width?
     public var face: FontFace?
     public var foregroundColor: ColorValue?
+    /// A gradient in place of that color, over the box around all parts that have the same.
+    public var paint: ForegroundPaint?
     public var backgroundColor: ColorValue?
     public var isUnderlined: Bool?
     public var isStruckThrough: Bool?
@@ -173,6 +175,7 @@ public struct TextRun: Equatable, Hashable, Sendable {
             face = font.face
         }
         foregroundColor = style.color
+        if style.image == nil, style.link == nil { paint = ForegroundPaint(style.paint) }
         backgroundColor = style.backgroundColor
         isUnderlined = style.isUnderlined
         isStruckThrough = style.isStruckThrough
