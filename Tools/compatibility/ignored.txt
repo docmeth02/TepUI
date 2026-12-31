@@ -35,8 +35,8 @@
 .fileDialogBrowserOptions | none | `.includeHiddenFiles` | The person chooses that in the dialog
 .fileDialogURLEnabled | none | | File dialogs there filter only by type
 .focusSection | none | | GTK and WinUI move the focus by where the views are
-.fontWidth | todo | other widths than `.standard` | Needs a font with widths, such as Bahnschrift
-.highPriorityGesture | todo | | A control inside still gets the press first
+.fontWidth @ Windows | todo | other widths than `.standard` | Needs a font with widths, such as Bahnschrift
+.highPriorityGesture @ Windows | todo | | A control inside still gets the press first
 .importsItemProviders | none | | It is for the Mac's Services and Continuity Camera
 .indexViewStyle | none | | Pages have tabs on Linux, not dots
 .keyboardShortcut | none | on a `DocumentGroup` | Its commands have the shortcuts of the platform
@@ -56,7 +56,6 @@
 .presentedWindowStyle @ Android | none | `.hiddenTitleBar` and `.plain` | The system draws the bar of a window
 .presentedWindowToolbarStyle | none | | Title bars there have one look
 .scrollClipDisabled @ Windows | todo | | A scroll view always cuts off its content
-.scrollClipDisabled @ Android | todo | along the way it scrolls | Shadows at the sides show as they are
 .sectionActions(content:) | none | on other views than a `Section` | On a `Section` it works
 .symbolColorRenderingMode | none | | Symbols there come from fonts, which have no gradients
 .symbolRenderingMode | none | | Symbols there come from fonts, and have one layer with one color

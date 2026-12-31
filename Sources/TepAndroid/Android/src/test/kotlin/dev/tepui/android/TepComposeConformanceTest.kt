@@ -3498,6 +3498,48 @@ class TepComposeConformanceTest {
         composeRule.onNodeWithText("Archive").assertIsDisplayed()
     }
 
+    /** One of 100 by 100 in the middle of 300 by 300, with 1000 of red in it. */
+    private fun smallScrollView(axes: String, shows: Boolean): Array<String> {
+        val length = if (axes == "horizontal") """"width": 1000, "height": 50""" else """"width": 50, "height": 1000"""
+        return arrayOf(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "zStack", "width": 300, "height": 300 } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "scrollView", "scrollAxes": "$axes", "scrollShowsOverflow": $shows, "width": 100, "height": 100, "accessibilityIdentifier": "area" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "color", $length, "fillColor": { "r": 1.0, "g": 0.0, "b": 0.0, "a": 1.0 }, "accessibilityIdentifier": "red" } }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3] }""", """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aScrollViewShowsWhatIsBeyondItsEdgesIfItShould() {
+        show()
+        val activity = TepPictures.activity!!.get()!!
+        for (axes in listOf("horizontal", "vertical")) for (shows in listOf(false, true)) {
+            val store = TepStore()
+            store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ ${smallScrollView(axes, shows).joinToString()} ] }""")
+            val picture = composeRule.runOnIdle { TepPictures.draw(activity, store, RecordingBridge(), 300.0, 300.0, 1.0) }!!
+            fun isRed(along: Int): Boolean {
+                val places = (100 until 200).map { if (axes == "horizontal") picture.getPixel(along, it) else picture.getPixel(it, along) }
+                return places.any { android.graphics.Color.alpha(it) > 200 && android.graphics.Color.red(it) > 200 && android.graphics.Color.blue(it) < 50 }
+            }
+            assertEquals("$axes $shows", listOf(false, true, shows), listOf(isRed(50), isRed(150), isRed(250)))
+        }
+    }
+
+    @Test
+    fun aScrollViewThatShowsMoreScrollsToItsEndAndNoFurther() {
+        show(*smallScrollView("vertical", true))
+        fun top() = composeRule.onNodeWithTag("red").getUnclippedBoundsInRoot().top.value
+        val start = top()
+        composeRule.onNodeWithTag("area").performTouchInput { swipeUp() }
+        composeRule.waitForIdle()
+        assertTrue("${top()}", top() < start - 50)
+        repeat(20) { composeRule.onNodeWithTag("area").performTouchInput { swipeUp() } }
+        composeRule.waitForIdle()
+        assertEquals(start - 900, top(), 1f)
+    }
+
     @Test
     fun ctrlFGoesToTheSearchField() = ctrlF(isMinimized = false)
 

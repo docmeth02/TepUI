@@ -1137,6 +1137,8 @@ data class TepBars(
     val sheetWidth: Float? = null,
     val sheetHeight: Float? = null,
     val bottomBarMinimizes: String? = null,
+    /** Of a scroll view: what is beyond its edges shows too. */
+    val showsOverflow: Boolean = false,
 ) {
     constructor(obj: JSONObject, foreground: TepColor?) : this(
         obj.optStringOrNull("pageDots"), obj.strings("tabSections"), obj.strings("tabParts"), obj.optBoolean("prefersTabSidebar"),
@@ -1148,7 +1150,7 @@ data class TepBars(
         obj.optBoolean("alignsByWriting"),
         if (obj.has("sheetWidth")) obj.optDouble("sheetWidth").toFloat() else null,
         if (obj.has("sheetHeight")) obj.optDouble("sheetHeight").toFloat() else null,
-        obj.optStringOrNull("bottomBarMinimizes"),
+        obj.optStringOrNull("bottomBarMinimizes"), obj.optBoolean("scrollShowsOverflow"),
     )
 
     private companion object {

@@ -1889,9 +1889,9 @@ public extension View {
         }
     }
 
-    /// On Android a scroll view cuts only along the way it scrolls: a shadow at its sides shows as it is.
+    /// On Android a list, and a scroll view that scrolls both ways, still cut along the way they scroll.
     nonisolated func scrollClipDisabled(_ disabled: Bool = true) -> some View {
-        #if !os(Linux)
+        #if os(Windows)
         if disabled { _hasNoEffectYet() }
         #endif
         return transformEnvironment(\.scrollShowsOverflow) { $0 = disabled }

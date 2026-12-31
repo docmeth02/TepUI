@@ -62,7 +62,6 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.multilineTextAlignment(strategy:)` | `.writingDirectionBased` | Windows | Lines are aligned by the layout's direction |
 | `.presentationBackgroundInteraction` |  | Linux, Windows | What is behind a sheet can't be used while it shows |
 | `.scrollClipDisabled` |  | Windows | A scroll view always cuts off its content |
-| `.scrollClipDisabled` | along the way it scrolls | Android | Shadows at the sides show as they are |
 | `.toolbarVisibility` | `.bottomBar` | Windows | The navigation bar, the window's and the tab bar can be hidden |
 | `.windowFullScreenBehavior` |  | Windows | The window can always fill the screen |
 | `DocumentGroupLaunchScene` |  | all | Android could show it before a document is open |
