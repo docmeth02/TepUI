@@ -22,7 +22,15 @@ class Driver:
     def start(self):
         self.shell(f"monkey --pct-syskeys 0 -p {PACKAGE} -c android.intent.category.LAUNCHER 1")
 
+    def widen(self):
+        self.shell("input keyevent HOME")
+        time.sleep(2)
+        self.shell(f"am force-stop {PACKAGE}; wm size 1600x2400; wm density 320")
+        time.sleep(3)
+        self.start()
+
     def close(self):
+        self.shell("wm size reset; wm density reset")
         adb("uninstall", PACKAGE, check=False)
 
     def restart(self):

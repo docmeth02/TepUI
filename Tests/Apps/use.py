@@ -2,9 +2,9 @@
 """Uses one of the apps here as a person would, with the names that a screen reader gets.
 
     use.py linux <Fieldbook|Errands|Budget> <its program> [--out DIR]
-    use.py android <Fieldbook|Errands|Budget> <its .apk> [--out DIR]
+    use.py android <Fieldbook|Errands|Budget|Letters> <its .apk> [--out DIR]
 
-The steps are the same everywhere. Each platform has a driver, which is a file here with a class Driver.
+The steps are the same everywhere, but those of Letters are for Android, where a document's commands are in its own bar. Each platform has a driver, which is a file here with a class Driver.
 """
 import argparse, importlib, os, sys, time
 
@@ -175,10 +175,33 @@ def budget(app):
     app.see("Total $19")
 
 
+def letters(app):
+    app.see("Untitled")
+    app.type("Text", "Dear you")
+    app.restart()
+    app.see("Dear you", "Untitled")
+    app.more("New")
+    app.see("Do you want to save the changes to this document?")
+    app.tap("Cancel")
+    app.see("Dear you")
+    app.more("New")
+    app.tap("Don't Save")
+    app.gone("Dear you")
+    app.type("Text", "first")
+    app.driver.widen()  # to a screen that has room for several windows
+    app.see("first")
+    app.more("New")
+    app.gone("first")
+    app.type("Text", "second letter")
+    app.see("2")
+    app.back()
+    app.see("first")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("platform")
-    parser.add_argument("app", choices=["Fieldbook", "Errands", "Budget"])
+    parser.add_argument("app", choices=["Fieldbook", "Errands", "Budget", "Letters"])
     parser.add_argument("program")
     parser.add_argument("--out", default="app-pictures")
     options = parser.parse_args()

@@ -4,7 +4,7 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 export TEPUI_KEYSTORE_PASSWORD=test-only-password
 mkdir -p "$2/apks"
-for APP in Fieldbook Errands Budget; do
+for APP in ${APPS:-Fieldbook Errands Budget Letters}; do
     "$HERE/make.sh" $APP "$2/SmallApp"
     cd "$2/SmallApp"
     [ -f test.jks ] || keytool -genkeypair -keystore test.jks -storepass "$TEPUI_KEYSTORE_PASSWORD" -alias upload \

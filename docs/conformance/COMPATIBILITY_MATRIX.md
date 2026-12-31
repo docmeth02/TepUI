@@ -26,7 +26,6 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 
 | | Where | What |
 | --- | --- | --- |
-| `DocumentGroup` | Android | shows one document at a time (strata-g9gg.13) |
 | `MenuBarExtra` | Windows | no icon in the notification area (strata-hzi7) |
 | `@FocusedValue` | all | until a view has had the focus, the value of the last one built is there; Apple's is nil |
 | `@FocusedBinding` | all | until a view has had the focus, the value of the last one built is there; Apple's is nil |
@@ -180,7 +179,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `App` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `WindowGroup` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Settings` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `DocumentGroup` | ✅ works | ✅ works | ✅ works | ✅ works (gap) |
+| `DocumentGroup` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Window` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `MenuBarExtra` | ✅ works | ✅ works | ✅ works (gap) | – |
 | `Commands` | ✅ works | ✅ works | ✅ works | ✅ works |

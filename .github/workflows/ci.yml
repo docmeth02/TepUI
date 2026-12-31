@@ -43,7 +43,7 @@ jobs:
           python3 Tools/nowarnings.py swift build --package-path "$RUNNER_TEMP/StarterApp"
       - name: The small apps, used on the other platforms, build with Apple's SwiftUI
         run: |
-          for APP in Fieldbook Errands Budget; do
+          for APP in Fieldbook Errands Budget Letters; do
             Tests/Apps/make.sh $APP "$RUNNER_TEMP/SmallApp"
             python3 Tools/nowarnings.py swift build --package-path "$RUNNER_TEMP/SmallApp"
           done

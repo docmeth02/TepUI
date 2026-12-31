@@ -15,10 +15,35 @@ public final class _DocumentDrafts {
         /// The name of the file in the draft's folder.
         var name: String
         var type: String
-        /// Where the document was opened or saved, if it was.
+        var place: Place
+    }
+
+    /// Where a document was opened or saved, if it was.
+    struct Place: Codable, Equatable {
         var path: String?
         /// What the system calls that place.
         var origin: String?
+        var url: URL? { path.map { URL(fileURLWithPath: $0) } }
+    }
+
+    /// What a window's scene storage has, so that it gets its own document back.
+    struct Window: Codable, Equatable {
+        var draft: String?
+        var place: Place
+        private static let key = "tepui.document"
+
+        init(draft: String?, place: Place) { (self.draft, self.place) = (draft, place) }
+
+        @MainActor init?(in store: any PreferencesStore) {
+            guard let value = store.string(forKey: Self.key),
+                  let window = try? JSONDecoder().decode(Self.self, from: Data(value.utf8)) else { return nil }
+            self = window
+        }
+
+        @MainActor static func keep(_ window: Self?, in store: any PreferencesStore) {
+            guard let value = window.flatMap({ try? JSONEncoder().encode($0) }) else { return store.removeValue(forKey: key) }
+            store.set(String(decoding: value, as: UTF8.self), forKey: key)
+        }
     }
 
     private let folder: URL
@@ -60,9 +85,9 @@ public final class _DocumentDrafts {
     /// How many no open window has.
     var countLeft: Int { left.count }
 
-    /// The latest one that no open window has.
-    func take() -> (id: String, draft: Draft)? {
-        guard let latest = left.max(by: { $0.2 < $1.2 }) else { return nil }
+    /// The one with this ID, or the latest one, that no open window has.
+    func take(_ id: String? = nil, orLatest: Bool = true) -> (id: String, draft: Draft)? {
+        guard let latest = left.filter({ orLatest || $0.0 == id }).max(by: { $0.2 < $1.2 }) else { return nil }
         used.insert(latest.0)
         return (latest.0, latest.1)
     }

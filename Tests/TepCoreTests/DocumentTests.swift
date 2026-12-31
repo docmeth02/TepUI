@@ -54,9 +54,11 @@ struct OwnWindowsTrait: SuiteTrait, TestTrait, TestScoping {
     var isRecursive: Bool { true }
 
     func provideScope(for test: Test, testCase: Test.Case?, performing function: @Sendable () async throws -> Void) async throws {
-        let (host, links) = await MainActor.run { (TepHostWindow(), TepPlatformIncomingURLCenter()) }
+        let (host, links, manager) = await MainActor.run { (TepHostWindow(), TepPlatformIncomingURLCenter(), TepPlatformWindowManager()) }
         try await _OwnWindows.$host.withValue(host) {
-            try await _OwnWindows.$links.withValue(links) { try await function() }
+            try await _OwnWindows.$links.withValue(links) {
+                try await _OwnWindows.$manager.withValue(manager) { try await function() }
+            }
         }
     }
 }
@@ -298,6 +300,82 @@ struct DocumentTests {
         #expect(screens.count == 3 && screens[2].title == "Untitled" && screens[1].texts.contains("Two!"))
         try screens[2].press("Edit")
         #expect(screens[0].host.canClose {} && !screens[2].host.canClose {})
+    }
+
+    @Test("Where there is one window, a document with changes doesn't give way to a file before the person was asked")
+    func oneWindow() throws {
+        let host = TepHostWindow(setTitle: { _ in }, present: {})
+        defer { host.didClose() }
+        var environment = EnvironmentValues()
+        environment.hostWindow = host
+        environment.fileDialogHandler = dialogs
+        struct Notes: App {
+            var body: some Scene {
+                DocumentGroup(newDocument: Note()) { file in
+                    Text(file.document.text)
+                    Button("Edit") { file.document.text += "!" }
+                }
+            }
+        }
+        let reconciler = Reconciler(backend: backend, environment: environment)
+        reconciler.mount(AppSceneView(Notes()))
+        backend.drainFlushes()
+        try press("Edit")
+        try press("Open...")
+        #expect(dialogs.requests.isEmpty && texts.contains("New!"))
+        try press("Don't Save")
+        answer(try file("other.txt", "Other"))
+        #expect(texts.contains("Other"))
+        reconciler.unmount()
+    }
+
+    @Test("Where menus need a keyboard, a document has a bar with its name and commands, or adds them to the editor's own")
+    func bar() throws {
+        struct Plain: View {
+            var body: some View { Text("plain") }
+        }
+        struct Stacked: View {
+            @State private var isOpen = false
+            var body: some View {
+                NavigationStack {
+                    Button("Details") { isOpen = true }.navigationTitle("Mine").sheet(isPresented: $isOpen) { NavigationStack { Text("details") } }
+                }
+            }
+        }
+        for hasOwn in [false, true] {
+            let backend = MockBackend()
+            var environment = EnvironmentValues()
+            environment._documentsHaveBar = true
+            environment.fileDialogHandler = dialogs
+            let reconciler = Reconciler(backend: backend, environment: environment)
+            reconciler.mount(DocumentGroup(newDocument: Note()) { _ in if hasOwn { Stacked() } else { Plain() } }.makeRootView())
+            backend.drainFlushes()
+            reconciler.flushIfNeeded()
+            func stack(around handle: WidgetHandle) -> WidgetHandle? {
+                sequence(first: handle) { inner in backend.widgets.first { $0.value.children.contains(inner) }?.key }
+                    .first { backend.widgets[$0]?.descriptor.kind == .navigationStack }
+            }
+            func buttons(_ title: String) -> [WidgetHandle] {
+                backend.widgets.filter { $0.value.descriptor.kind == .button && $0.value.descriptor.properties.title == title }.map(\.key)
+            }
+            let hidden = backend.widgets.values.contains { $0.descriptor.properties.navigationBarHidden == true }
+            #expect(hidden == hasOwn)
+            #expect(buttons("New").count == (hasOwn ? 2 : 1) && buttons("Save As...").count == (hasOwn ? 2 : 1))
+            if hasOwn {
+                let own = try #require(buttons("Details").first.flatMap(stack))
+                #expect(buttons("Save").filter { stack(around: $0) == own }.count == 1)
+                backend.tap(try #require(buttons("Details").first))
+                backend.drainFlushes()
+                #expect(buttons("Save").count == 2, "a sheet has none")
+            } else {
+                #expect(backend.widgets.values.contains { $0.descriptor.properties.navigationTitle == "Untitled" })
+            }
+            dialogs.requests = []
+            backend.tap(try #require(buttons("Save").first))
+            backend.drainFlushes()
+            #expect(dialogs.requests.map(\.mode) == [.save])
+            reconciler.unmount()
+        }
     }
 
     @Test("An app with a launch scene starts with its page, and has a document once one is made or opened")

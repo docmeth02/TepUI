@@ -88,6 +88,7 @@ extension ViewNode {
         }
         stateBackings[Self.wishesSlot] = wishes
         environment.colorSchemeWishes = wishes
+        if environment._documentCommands != nil { environment._documentCommands = nil }
         guard let scheme = wishes.scheme else { return environment.ownColorScheme }
         environment.follow(scheme)
         return scheme

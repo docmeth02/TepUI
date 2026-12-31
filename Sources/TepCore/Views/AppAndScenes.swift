@@ -608,7 +608,8 @@ public struct TepWindowOpenRequest {
 /// the scene as a native sheet so Android and headless environments work seamlessly.
 @MainActor
 public final class TepPlatformWindowManager {
-    public static let shared = TepPlatformWindowManager()
+    public static var shared: TepPlatformWindowManager { _OwnWindows.manager ?? app }
+    private static let app = TepPlatformWindowManager()
 
     /// Return `true` if the platform host opened (or focused) a native OS window.
     public var onOpenWindow: (@MainActor (TepWindowOpenRequest) -> Bool)?
@@ -620,7 +621,7 @@ public final class TepPlatformWindowManager {
     public var onOpenScene: (@MainActor (_ id: String, _ value: String?, _ isNew: Bool) -> Bool)?
     /// While `onDismissWindow` is called: whether the window closes without asking.
     public private(set) var dismissesWithoutAsking = false
-    private init() {}
+    init() {}
 
     @discardableResult
     public func openWindow(_ request: TepWindowOpenRequest) -> Bool {
@@ -652,6 +653,7 @@ public final class TepPlatformWindowManager {
 enum _OwnWindows {
     @TaskLocal static var host: TepHostWindow?
     @TaskLocal static var links: TepPlatformIncomingURLCenter?
+    @TaskLocal static var manager: TepPlatformWindowManager?
 }
 
 /// A window of the host, as what is in it sees it. A host makes one for each window, puts it into
@@ -859,8 +861,8 @@ public struct _AuxiliarySceneRegistration {
     /// The scene's own commands.
     var menus: [CommandMenuDescriptor] = []
     static let utilityKind = "utility"
-    /// The start of the id of a window group without one. The app can't ask for it, but the person can want another window.
-    static let unnamed = "unnamed WindowGroup "
+    /// The start of the id of a window group without one, and of documents. The app can't ask for it, but the person can want another window.
+    nonisolated static let unnamed = "unnamed WindowGroup "
     var hasName: Bool { !id.hasPrefix(Self.unnamed) }
     /// Of a window group whose windows each show a value.
     var valueType: Any.Type?
@@ -1292,15 +1294,25 @@ extension TupleScene: _SceneTitleProvider {
     }
 }
 
-/// Shows a document in a window of its own. An object, because two closures that return something
+/// Shows a document of the scene with an ID in a window of its own. An object, because two closures that return something
 /// can't be compared, and an environment with one would never be the same as another.
 @MainActor
 final class _DocumentWindowOpener {
-    private let open: @MainActor (AnyView) -> Bool
+    private let open: @MainActor (AnyView, String) -> Bool
 
-    init(_ open: @escaping @MainActor (AnyView) -> Bool) { self.open = open }
+    init(_ open: @escaping @MainActor (AnyView, String) -> Bool) { self.open = open }
 
-    func callAsFunction(_ view: AnyView) -> Bool { open(view) }
+    func callAsFunction(_ view: AnyView, of scene: String) -> Bool { open(view, scene) }
+}
+
+/// The value of a document's window where each window shows the app's scenes for itself: stands for the view that the
+/// window gets from the one that opens it. An app that was ended has none of these any more.
+struct _DocumentToShow: Codable, Hashable {
+    var id = UUID()
+    @MainActor private static var views: [UUID: AnyView] = [:]
+
+    @MainActor init(_ view: AnyView) { Self.views[id] = view }
+    @MainActor func take() -> AnyView? { Self.views.removeValue(forKey: id) }
 }
 
 /// Persistent scene-window state backing `openWindow`, `openSettings`, and `dismissWindow`
@@ -1342,7 +1354,7 @@ private final class _AppSceneWindowState {
         environment.supportsMultipleWindows = TepPlatformWindowManager.shared.opensWindows
         environment.openWindows = openWindows
         environment.openSettings = openSettings
-        if TepPlatformWindowManager.shared.onOpenScene == nil { environment.openDocumentWindow = documentOpener }
+        environment.openDocumentWindow = environment.supportsMultipleWindows ? documentOpener : nil
         environment.undoManager = (environment.hostWindow ?? .shared).documentCommands.undo.manager
     }
 
@@ -1358,7 +1370,7 @@ private final class _AppSceneWindowState {
     // window is evaluated whenever the scene is.
     private var windowActions: [String?: WindowActions] = [:]
     private lazy var openSettings = OpenSettingsAction { [weak self] in self?.open(id: TepSceneIDs.settings) }
-    private lazy var documentOpener = _DocumentWindowOpener { [weak self] in self?.openDocument($0) ?? false }
+    private lazy var documentOpener = _DocumentWindowOpener { [weak self] in self?.openDocument($0, of: $1) ?? false }
 
     private func actions(in hostWindow: TepHostWindow?, window: String?) -> WindowActions {
         if let known = windowActions[window], known.hostWindow === hostWindow { return known }
@@ -1377,7 +1389,13 @@ private final class _AppSceneWindowState {
         return made
     }
 
-    private func openDocument(_ view: AnyView) -> Bool {
+    private func openDocument(_ view: AnyView, of scene: String) -> Bool {
+        if let opener = TepPlatformWindowManager.shared.onOpenScene {
+            let document = _DocumentToShow(view)
+            if opener(scene, _SceneToShow.json(of: document), false) { return true }
+            _ = document.take()
+            return false
+        }
         documentCount += 1
         let id = "document-\(documentCount)"
         let content = menus.isEmpty ? view : AnyView(_CommandMenuHost(menus: menus, content: view))

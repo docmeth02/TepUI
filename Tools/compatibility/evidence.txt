@@ -34,7 +34,8 @@ shared works Each document has a window
 gtk works documents.windows
 winui works drafts: scenes.document-windows: New should open another window
 winui works drafts: scenes.document-drafts: closing the window should ask about the changes
-gap android shows one document at a time (strata-g9gg.13)
+shared works Each window of an app on Android has a document, and gets it back after the app was ended
+shared works Where menus need a keyboard, a document has a bar with its name and commands, or adds them to the editor's own
 shared works Android: files are asked for
 gtk shown scenes.descriptors-and-media
 winui shown scenes: conformance-aux
