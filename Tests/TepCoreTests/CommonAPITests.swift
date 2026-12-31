@@ -356,6 +356,8 @@ struct CommonAPITests {
         let list = try #require(backend.findFirst(kind: .list)).descriptor.properties
         #expect(list.hidesScrollBackground == true && list.navigationSubtitle == "sub" && list.barBackground == Color.red.value)
         #expect(backend.findWidgets { $0.descriptor.kind == .button }.map(\.descriptor.properties.buttonBorderShape) == ["capsule", "roundedRectangle(3.0)"])
+        let (plain, _) = mounted(List { Text("row") }.toolbarBackground(.thinMaterial, for: .navigationBar))
+        #expect(plain.findFirst(kind: .list)?.descriptor.properties.barBackground == nil, "a bar of a material looks as it does there")
         let text = try #require(backend.findWidgets { $0.descriptor.properties.text == "c" }.first).descriptor.properties
         #expect(text.sheetBackground == Color.blue.value && text.sheetCornerRadius == 5 && text.rotationY == 40 && text.rotationX == 0)
     }

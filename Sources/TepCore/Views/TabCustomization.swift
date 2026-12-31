@@ -91,6 +91,8 @@ public struct TabViewCustomization: Equatable, Sendable, Codable {
 }
 
 /// What the modifiers of a `Tab` or `TabSection` say about showing it.
+protocol _HasTabTraits { nonisolated var traits: _TabTraits { get set } }
+
 struct _TabTraits: Sendable {
     var customizationID: String?
     /// People can't change it in a sidebar.
@@ -98,6 +100,8 @@ struct _TabTraits: Sendable {
     var isHidden = false
     var placement = TabPlacement.automatic
     var defaults: [AdaptableTabBarPlacement: Visibility] = [:]
+    /// An unseen view that takes what is dropped on the tab's button.
+    var drop: (@Sendable @MainActor () -> AnyView)?
 
     mutating func setBehavior(_ behavior: TabCustomizationBehavior, for placements: [AdaptableTabBarPlacement]) {
         if placements.isEmpty || placements.contains(.sidebar) || placements.contains(.automatic) { isFixedInSidebar = behavior == .disabled }
@@ -126,6 +130,7 @@ struct _TabTraits: Sendable {
         result.isHidden = isHidden || tab.isHidden
         if tab.placement == .automatic { result.placement = placement }
         result.defaults = defaults.merging(tab.defaults) { $1 }
+        result.drop = tab.drop ?? drop
         return result
     }
 }

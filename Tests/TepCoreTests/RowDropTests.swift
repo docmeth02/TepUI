@@ -37,6 +37,28 @@ struct RowDropTests {
         return backend.deliverDrop(all[row], items: [text], at: CGPoint(x: 5, y: y))
     }
 
+    #if !os(Windows)
+    @Test("A tab takes what is dropped on its button, and a section that for its tabs", arguments: [AdaptableTabBarPlacement.tabBar, .sidebar])
+    func tabs(placement: AdaptableTabBarPlacement) throws {
+        let shelf = shelf
+        let reconciler = mount(TabView {
+            Tab("One", systemImage: "star") { Text("one") }
+            Tab("Two", systemImage: "star") { Text("two") }.dropDestination(for: String.self) { shelf.places.append("two \($0.joined())") }
+            TabSection("More") {
+                Tab("Three", systemImage: "star") { Text("three") }
+            }
+            .dropDestination(for: String.self) { shelf.places.append("more \($0.joined())") }
+        }
+        .defaultAdaptableTabBarPlacement(placement))
+        defer { reconciler.unmount() }
+        let tabs = try #require(backend.findFirst(kind: .tabView))
+        #expect(tabs.descriptor.properties.tabParts?.filter { $0.hasPrefix("drop") } == ["drop:1", "drop:2"])
+        #expect(targets().count == 2 && targets().allSatisfy(tabs.children.contains))
+        #expect(try drop("x", on: 0, y: 5) && drop("y", on: 1, y: 5))
+        #expect(Set(shelf.places) == ["two x", "more y"])
+    }
+    #endif
+
     @Test("What is dropped on the upper half of a row goes before it, and on the lower half after it")
     func between() throws {
         let shelf = shelf

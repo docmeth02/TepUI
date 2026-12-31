@@ -91,6 +91,43 @@ extension GTK4LiveBackendTests {
         }
     }
 
+    @Test("Things are dropped on the button of a tab, above the pages and in a sidebar", arguments: [AdaptableTabBarPlacement.tabBar, .sidebar])
+    func liveTabDrops(placement: AdaptableTabBarPlacement) async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend), yard = Yard()
+        reconciler.mount(TabView {
+            Tab("One", systemImage: "star") { Color.green.frame(maxWidth: .infinity, maxHeight: .infinity).draggable("it") }
+            Tab("Two", systemImage: "star") { Text("two") }.dropDestination(for: String.self) { yard.places.append($0.joined()) }
+        }
+        .tabViewStyle(.sidebarAdaptable).defaultAdaptableTabBarPlacement(placement))
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 700, height: 340) {
+            guard let tabs = backend.liveWidgets.first(where: { $0.value.kind == .tabView })?.key, let box = backend.tabSwitcherBoxes[tabs],
+                  let button = tepui_tab_button(box, 1), let root = gtk_widget_get_root(button) else { Issue.record("no tab"); return }
+            var x = 0.0, y = 0.0, width = 0.0, height = 0.0
+            _ = tepui_widget_compute_bounds_in(button, UnsafeMutableRawPointer(root).assumingMemoryBound(to: GtkWidget.self), &x, &y, &width, &height)
+            let (toX, toY) = (Int(x + width / 2), Int(y + height / 2))
+            for _ in 0..<4 where yard.places.isEmpty {
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: "/usr/bin/xdotool")
+                process.arguments = """
+                    mousemove 500 250 mousedown 1 sleep 0.05 mousemove 488 250 sleep 0.1 mousemove \((500 + toX) / 2) \((250 + toY) / 2) sleep 0.1 \
+                    mousemove \(toX) \(toY) sleep 0.1 mousemove \(toX + 1) \(toY) sleep 0.1 mousemove \(toX) \(toY) sleep 0.15 mouseup 1
+                    """.split(separator: " ").map(String.init)
+                try? process.run()
+                var rounds = 30
+                while rounds > 0 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                    if !process.isRunning { rounds -= 1 }
+                }
+            }
+            #expect(yard.places == ["it"], "\(placement) \(toX) \(toY)")
+        }
+    }
+
     @Test("The handle of a row that is being edited drags it, though it is a menu too")
     func liveRowHandle() async throws {
         struct Rows: View {

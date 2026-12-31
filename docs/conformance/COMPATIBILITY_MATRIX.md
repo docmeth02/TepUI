@@ -56,9 +56,8 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.badgeProminence` |  | Windows | Badges could be drawn weaker or stronger |
 | `.blendMode` | on a style | all | On a view it works |
 | `.bounds` | a space named by the app | all | Hosts don't send the size of such a space yet |
-| `.datePickerStyle` | `.wheel`, `.field` and `.stepperField` | all | They look like `.compact` |
 | `.dialogIcon` | a picture that isn't a symbol | Windows | Symbols work |
-| `.dropDestination(for:action:)` | on a `Tab` | all | On views it works |
+| `.dropDestination(for:action:)` | on a `Tab` | Windows | On views it works |
 | `.fontWidth` | other widths than `.standard` | Windows | Needs a font with widths, such as Bahnschrift |
 | `.highPriorityGesture` |  | Windows | A control inside still gets the press first |
 | `.menuActionDismissBehavior` | `.disabled` | Windows | A flyout can be kept from closing |
@@ -68,7 +67,6 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.scrollClipDisabled` |  | Windows | A scroll view always cuts off its content |
 | `.scrollClipDisabled` | along the way it scrolls | Android | Shadows at the sides show as they are |
 | `.textVariant` |  | all | A shorter form for a narrow place isn't chosen |
-| `.toolbarBackground(_:for:)` | materials and other styles without a color | all | Colors work, and gradients by their main color |
 | `.toolbarMinimizationBehavior` | other bars than the navigation bar | Android | For the tab bar there is `.tabBarMinimizeBehavior` |
 | `.toolbarVisibility` | `.bottomBar` | Windows | The navigation bar, the window's and the tab bar can be hidden |
 | `.windowFullScreenBehavior` |  | Windows | The window can always fill the screen |
@@ -93,6 +91,7 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.backgroundTask` |  | all | It runs what Apple's BGTaskScheduler or a URLSession in the background started. Those exist only there |
 | `.colorEffect(_:isEnabled:)` |  | all | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform |
 | `.contentMargins(for:edges:alignment:)` | an `alignment` | all | A view gets the room for its margins, so there is nothing to align |
+| `.datePickerStyle` | `.wheel`, `.field` and `.stepperField` | all | The platform has one control for a date in a form, and a calendar |
 | `.defersSystemGestures` |  | Linux, Windows | Desktops have no gestures that begin at the edges of the screen |
 | `.directTouchSystemGesturesDisabled` |  | all | Apps can't turn off a screen reader's gestures there |
 | `.dismissalConfirmationDialog(_:shouldPresent:actions:message:)` |  | Android | Android closes windows without asking the app |
@@ -122,6 +121,7 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.symbolColorRenderingMode` |  | all | Symbols there come from fonts, which have no gradients |
 | `.symbolRenderingMode` |  | all | Symbols there come from fonts, and have one layer with one color |
 | `.symbolVariableValueMode` |  | all | Symbols there come from fonts, and have one layer |
+| `.toolbarBackground(_:for:)` | an image as a style | all | Bars there have a color. Those of gradients and materials work |
 | `.typeSelectEquivalent(_:)` |  | all | Lists there don't select a row by typing |
 | `.windowIdealPlacement` |  | all | The system decides where a zoomed window goes: it fills the screen |
 | `.windowIdealSize` | `.fitToContent` | all | A zoomed window fills the screen |

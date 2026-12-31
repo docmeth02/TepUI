@@ -6627,6 +6627,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
         guard children.count == names.count + 1 || names.isEmpty else { return }
         var parts: [String: UnsafeMutablePointer<GtkWidget>] = [:]
         for (name, child) in zip(names, children.dropFirst()) { parts[name] = nativePointers[child] }
+        for (name, child) in zip(names, children.dropFirst()) where name.hasPrefix("drop:") {
+            if let index = Int32(name.dropFirst(5)), let button = tepui_tab_button(switcher, index) { syncDropTarget(for: child, ptr: button) }
+        }
         let sections = (0..<count).map { index in props.tabSections.flatMap { index < $0.count ? $0[index] : nil } ?? "" }
         let actions = (0..<count).map { parts["actions:\($0)"] }
         Self.withCStringArray(sections) { titles in

@@ -292,10 +292,22 @@ extension TabContent where Body: TabContent {
 }
 
 extension TabContent {
-    /// Nothing can be dropped on the buttons of a tab bar yet.
+    /// Takes what is dropped on the tab's button; for a section, on that of each tab in it.
     public func dropDestination<T: Transferable>(for payloadType: T.Type = T.self, action: @escaping ([T]) -> Void) -> Self {
+        #if os(Windows)
         _hasNoEffectYet()
         return self
+        #else
+        guard var tab = self as? any _HasTabTraits else { return self }
+        nonisolated(unsafe) let action = action
+        tab.traits.drop = {
+            AnyView(Color.clear.frame(width: 0, height: 0).dropDestination(for: T.self) { items, _ in
+                action(items)
+                return true
+            })
+        }
+        return tab as? Self ?? self
+        #endif
     }
 }
 

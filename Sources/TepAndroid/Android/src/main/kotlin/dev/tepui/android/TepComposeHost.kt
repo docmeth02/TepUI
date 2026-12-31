@@ -2901,6 +2901,10 @@ internal fun TepRenderNode(
                     TepSizedBox(modifier = baseModifier.fillMaxSize()) {
                         val parts = node.bars.tabParts.zip(node.children.drop(1)).toMap()
                         val pages = if (parts.isEmpty()) node.children else node.children.take(1)
+                        // What is dropped on a tab goes to an unseen view of its own.
+                        val takesDrops: @Composable (Int) -> Modifier = { idx ->
+                            parts["drop:$idx"]?.let { drop -> store.nodes[drop]?.let { tepDragAndDrop(it, drop, store, bridge) } } ?: Modifier
+                        }
                         val hidesBar = pages.any { page -> tepFind(page, store, stopAt = "tabView") { it.bars.hidesTabBar } != null }
                         when (resolveTabChromeMode(maxWidth.value, style, node.bars.prefersTabSidebar)) {
                             TepTabChromeMode.PermanentDrawer -> {
@@ -2934,7 +2938,8 @@ internal fun TepRenderNode(
                                                         badge = tabBadge?.let { b -> { Badge { Text(b) } } },
                                                         modifier = Modifier
                                                             .padding(horizontal = 12.dp, vertical = 2.dp)
-                                                            .pointerHoverIcon(PointerIcon.Hand),
+                                                            .pointerHoverIcon(PointerIcon.Hand)
+                                                            .then(takesDrops(idx)),
                                                     )
                                                 }
                                                 parts["footer"]?.let { part ->
@@ -2969,6 +2974,7 @@ internal fun TepRenderNode(
                                             NavigationRailItem(
                                                 selected = idx == selectedIdx,
                                                 onClick = { bridge.onSelectionChanged(handle, idx) },
+                                                modifier = takesDrops(idx),
                                                 icon = { TepTabIcon(iconName, tabTitle, tabBadge) },
                                                 label = { Text(tabTitle, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                                             )
@@ -2990,7 +2996,7 @@ internal fun TepRenderNode(
                                                 NavigationBarItem(
                                                     selected = idx == selectedIdx,
                                                     onClick = { bridge.onSelectionChanged(handle, idx) },
-                                                    modifier = Modifier.heightIn(min = TepTabBarHeight),
+                                                    modifier = Modifier.heightIn(min = TepTabBarHeight).then(takesDrops(idx)),
                                                     icon = { TepTabIcon(iconName, tabTitle, tabBadge) },
                                                     label = {
                                                         val style = LocalTextStyle.current

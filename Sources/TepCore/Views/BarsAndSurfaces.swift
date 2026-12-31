@@ -184,10 +184,12 @@ public extension View {
         ModifierView(content: self) { $0.hidesScrollBackground = visibility == .hidden }
     }
 
-    /// Colors the navigation bar. Of other styles than colors, only their main color shows.
+    /// Colors the navigation bar. Of a gradient, its main color shows. With a material the bar looks as the platform has
+    /// it, which is also what lets content through there, if anything does.
     nonisolated func toolbarBackground<S: ShapeStyle>(_ style: S, for bars: ToolbarPlacement...) -> ModifierView<Self> {
-        if style.resolvedColorValue == nil { _hasNoEffectYet() }
-        return ModifierView(content: self) { $0.barBackground = style.resolvedColorValue }
+        let color = style is Material ? nil : style.resolvedColorValue
+        if color == nil, !(style is Material) { _hasNoEffectYet() }
+        return ModifierView(content: self) { $0.barBackground = color }
     }
 
     /// Bars have a background only if a color is set, so only hiding that has an effect.

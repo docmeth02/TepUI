@@ -9212,6 +9212,16 @@ static void tepui_sidebar_section_header(GtkListBoxRow *row, GtkListBoxRow *befo
 }
 
 /// Titles above the rows of a sidebar that aren't empty here, with `actions` beside them.
+/// The button of a tab: in the switcher above the pages, or the row in the sidebar.
+static inline GtkWidget *tepui_tab_button(GtkWidget *container, int index) {
+    GtkWidget *list = (GtkWidget *)g_object_get_data(G_OBJECT(container), "tepui-sidebar-tab-list");
+    if (list) return (GtkWidget *)gtk_list_box_get_row_at_index(GTK_LIST_BOX(list), index);
+    GtkWidget *switcher = (GtkWidget *)g_object_get_data(G_OBJECT(container), "tepui-adw-view-switcher");
+    GtkWidget *button = switcher ? gtk_widget_get_first_child(switcher) : NULL;
+    for (int i = 0; button && i < index; i++) button = gtk_widget_get_next_sibling(button);
+    return button;
+}
+
 static inline void tepui_sidebar_tabs_set_sections(GtkWidget *container, const char *const *titles, GtkWidget *const *actions, int count) {
     GtkWidget *list = container ? (GtkWidget *)g_object_get_data(G_OBJECT(container), "tepui-sidebar-tab-list") : NULL;
     if (!list) return;
