@@ -11364,6 +11364,7 @@ typedef struct {
     GtkWidget *bar;
     AdwTabView *view;
     GtkWidget *add;
+    GtkWidget *sidebar_toggle;
     void *ctx;
     tepui_tabs_wish_fn wish;
     int applying;
@@ -11523,6 +11524,26 @@ static inline void tepui_tabs_free(gpointer data) {
     g_free(t);
 }
 
+static inline void tepui_tabs_on_toggle_sidebar(GtkButton *btn, gpointer data) {
+    (void)btn;
+    tepui_tabs_tell((tepui_tabs *)data, "toggleSidebar", NULL, -1);
+}
+
+static inline void tepui_tabs_set_sidebar_toggle(
+    GtkWidget *bar,
+    gboolean visible,
+    const char *icon_name,
+    const char *tooltip
+) {
+    tepui_tabs *t = tepui_tabs_of(bar);
+    if (!t || !t->sidebar_toggle) return;
+    if (icon_name && icon_name[0] != '\0') {
+        gtk_button_set_icon_name(GTK_BUTTON(t->sidebar_toggle), icon_name);
+    }
+    gtk_widget_set_tooltip_text(t->sidebar_toggle, tooltip);
+    gtk_widget_set_visible(t->sidebar_toggle, visible);
+}
+
 static inline GtkWidget *tepui_tabs_new(void *ctx, tepui_tabs_wish_fn wish) {
     tepui_tabs *t = g_new0(tepui_tabs, 1);
     t->ctx = ctx;
@@ -11534,6 +11555,11 @@ static inline GtkWidget *tepui_tabs_new(void *ctx, tepui_tabs_wish_fn wish) {
     adw_tab_bar_set_view(bar, t->view);
     // Also one tab says what the window shows.
     adw_tab_bar_set_autohide(bar, FALSE);
+    t->sidebar_toggle = gtk_button_new_from_icon_name("sidebar-show-symbolic");
+    gtk_widget_add_css_class(t->sidebar_toggle, "flat");
+    gtk_widget_set_visible(t->sidebar_toggle, FALSE);
+    adw_tab_bar_set_start_action_widget(bar, t->sidebar_toggle);
+    g_signal_connect(t->sidebar_toggle, "clicked", G_CALLBACK(tepui_tabs_on_toggle_sidebar), t);
     t->add = gtk_button_new_from_icon_name("tab-new-symbolic");
     gtk_widget_add_css_class(t->add, "flat");
     adw_tab_bar_set_end_action_widget(bar, t->add);
@@ -11630,6 +11656,7 @@ static inline void tepui_tabs_end(GtkWidget *bar, const char *selected, gboolean
         if (!g_object_get_data(G_OBJECT(old), "tepui-stays")) adw_tab_view_close_page(t->view, old);
     }
     gtk_widget_set_visible(t->add, can_add);
+    gtk_widget_set_visible(bar, adw_tab_view_get_n_pages(t->view) > 0 || can_add);
     tepui_tabs_mark_fixed(bar);
     t->applying--;
 }

@@ -2100,6 +2100,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             tepui_widget_set_align(parentPtr, 0, 0)
             let strip: [UnsafeMutablePointer<GtkWidget>?] = [windowTabStrips[parent]]
             (strip + childPtrs).withUnsafeBufferPointer { tepui_box_clear_and_append(parentPtr, $0.baseAddress, Int32($0.count)) }
+            syncWindowTabSidebarToggle(forTabsHost: parent)
         case .group:
             let boxPtr = tepui_geometry_clamp_get_box(parentPtr) ?? parentPtr
             let isGeometry = descriptor.properties.gestureKind == "geometry"
@@ -2378,6 +2379,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             if let sw = descriptor.properties.sidebarWidth, sw > 0 {
                 tepui_split_view_set_sidebar_width(parentPtr, sw)
             }
+            syncAncestorWindowTabSidebarToggle(from: parent)
             let splitOwnsWindowChrome = managesWindowChrome && rootContainsNavigationChrome()
             let showWinButtons: Int32 = splitOwnsWindowChrome ? 1 : 0
             // Each side is at both edges of a narrow window.
@@ -3857,9 +3859,63 @@ public final class GTK4AdwaitaBackend: TepBackend {
             tepui_tabs_put(strip, Int32(index), tab.key, tab.title, tab.isClosable ? 1 : 0)
         }
         tepui_tabs_end(strip, tabs.selected, tabs.canAdd ? 1 : 0, tabs.hasMenus ? 1 : 0, tabs.canTearOff ? 1 : 0)
+        syncWindowTabSidebarToggle(forTabsHost: handle)
+    }
+
+    private func hostedSplitView(under handle: WidgetHandle, depth: Int = 0) -> WidgetHandle? {
+        guard depth < 128 else { return nil }
+        for child in childMap[handle] ?? [] {
+            guard let kind = liveWidgets[child]?.kind else { continue }
+            if kind == .navigationSplitView { return child }
+            switch kind {
+            case .sheet, .popover, .alert, .confirmationDialog, .contextMenu, .swipeActions:
+                if let base = childMap[child]?.first, let found = hostedSplitView(under: base, depth: depth + 1) {
+                    return found
+                }
+            case .group, .vStack, .hStack, .zStack, .toolbar:
+                if let found = hostedSplitView(under: child, depth: depth + 1) { return found }
+            default:
+                break
+            }
+        }
+        return nil
+    }
+
+    private func syncWindowTabSidebarToggle(forTabsHost handle: WidgetHandle) {
+        guard let strip = windowTabStrips[handle] else { return }
+        guard let split = hostedSplitView(under: handle),
+              let props = liveWidgets[split]?.properties,
+              props.removesSidebarToggle != true else {
+            tepui_tabs_set_sidebar_toggle(strip, 0, nil, nil)
+            return
+        }
+        let isDetailOnly = props.columnVisibility == "detailOnly"
+        let icon = Self.freedesktopIconName(for: "sidebar.left")
+        let tooltip = isDetailOnly ? "Show Sidebar" : "Hide Sidebar"
+        tepui_tabs_set_sidebar_toggle(strip, 1, icon, tooltip)
+    }
+
+    private func syncAncestorWindowTabSidebarToggle(from handle: WidgetHandle) {
+        var current = parentMap[handle]
+        var hops = 0
+        while let node = current, hops < 128 {
+            if liveWidgets[node]?.properties.windowTabs != nil {
+                syncWindowTabSidebarToggle(forTabsHost: node)
+                return
+            }
+            current = parentMap[node]
+            hops += 1
+        }
     }
 
     private func handleWindowTabWish(_ wish: String, of handle: WidgetHandle) {
+        if wish == "toggleSidebar" {
+            if let split = hostedSplitView(under: handle) {
+                let isDetailOnly = liveWidgets[split]?.properties.columnVisibility == "detailOnly"
+                boolHandlers[split]?(isDetailOnly)
+            }
+            return
+        }
         if wish == "add" { handleNativeClick(handle) } else { textHandlers[handle]?(wish) }
         if wish.hasPrefix("menu "), let menu = childMap[handle]?.last, liveWidgets[menu]?.kind == .contextMenu {
             tepui_tabs_open_menu(windowTabStrips[handle], nativePointers[menu])
@@ -8309,6 +8365,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             tepui_proposal_set_gives_way(ptr, Int32(props.doubleValue ?? 0))
             tepui_widget_set_told_height(ptr, 2)
         case .navigationSplitView:
+            syncAncestorWindowTabSidebarToggle(from: handle)
             guard isNarrow else { break }
             showColumns(ofSplitView: handle)
             refreshAncestorNavigationChrome(from: handle)
