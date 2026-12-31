@@ -650,6 +650,7 @@ def screens_of_the_first_half():
     shell("input keyevent KEYCODE_BACK")
     expect("Back lets go of the selection first", "Forest")
     check("and stays on the page", find("tree Elm") is not None and find("Done") is not None)
+    tap("Done")
 
     show("picks", "One")
     tap("Two")
