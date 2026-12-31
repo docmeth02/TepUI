@@ -124,8 +124,6 @@ class Driver:
 
     def step_down(self, name): self.step(name, "Down")
 
-    def open_more(self): self.tap("More")
-
     def back(self):
         # Where there is room for two columns there is nothing to go back from.
         if self.find("Back", acts=True):

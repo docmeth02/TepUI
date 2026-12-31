@@ -1276,6 +1276,8 @@ internal fun TepRenderNode(
                                 .weight(1f)
                                 .focusRequester(opened)
                                 .then(tepClosesWhenLeft { isOpen = false })
+                                // As for other fields with text, whose prompt has gone.
+                                .semantics { if (query.isNotEmpty()) stateDescription = node.accessibilityLabel ?: node.placeholder ?: "Search" }
                                 .then(focusMod),
                             decorationBox = { inner ->
                                 Box(contentAlignment = Alignment.CenterStart) {

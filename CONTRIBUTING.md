@@ -66,6 +66,8 @@ gradle -p Sources/TepAndroid/Android testDebugUnitTest
 dotnet test Sources/TepWinUI/WinUIHost/TepWinUI.Core.Tests/TepWinUI.Core.Tests.csproj
 ```
 
+**Whole apps.** `Tests/Apps` has small apps, and the steps that a person would take in them. `make.sh` makes one; `use.py linux` or `use.py android` then uses it by the names that a screen reader gets.
+
 You don't need all of these. CI runs every platform for a pull request; for your first one, a maintainer has to start it.
 
 If you add a check for a part of SwiftUI, name it in `Tools/compatibility/evidence.txt` and run `python3 Tools/compatibility/scorecard.py render`, which updates the list of what works.

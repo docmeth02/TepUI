@@ -39,8 +39,10 @@ class App:
         if self.wait(f"has {name!r} to tap", lambda: self.driver.find(name, acts=True)):
             self.driver.tap(name)
 
-    def type(self, field, text):
-        """In place of what is in the field."""
+    def type(self, field, text, was=None):
+        """In place of what is in the field. Android's tool doesn't tell the name of one with text, but finds that."""
+        if was and not self.driver.find(field, acts=True):
+            field = was
         if self.wait(f"has the field {field!r}", lambda: self.driver.find(field, acts=True)):
             self.driver.type(field, text)
 
@@ -51,7 +53,7 @@ class App:
 
     def more(self, name):
         """In the menu of a bar."""
-        self.driver.open_more()
+        self.tap("More")
         self.tap(name)
 
     def menu(self, row, name):
@@ -69,7 +71,9 @@ class App:
 
 
 def fieldbook(app):
-    app.see("Tepui Swift", "Velvet-browed Brilliant")
+    app.see("Tepui Swift")
+    app.back()  # a phone starts with the page of the chosen bird
+    app.see("Velvet-browed Brilliant")
     app.tap("Tepui Goldenthroat")
     app.see("Polytmus milleri", "Seen at 7:00")
     app.is_on("On my watchlist", False)
@@ -108,7 +112,7 @@ def errands(app):
 
     app.tap("Buy bread")
     app.is_on("Urgent")
-    app.type("Title", "Buy rolls")
+    app.type("Title", "Buy rolls", was="Buy bread")
     app.tap("Finished")
     app.back()
     app.see("Buy rolls", "1 of 2 left")
@@ -117,7 +121,7 @@ def errands(app):
     app.type("Search errands", "book")
     app.gone("Buy rolls")
     app.see("Return books")
-    app.type("Search errands", "")
+    app.type("Search errands", "", was="book")
     app.see("Buy rolls")
 
     app.more("Hide Finished")
