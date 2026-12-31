@@ -612,10 +612,14 @@ public struct DisclosureGroup<LabelView: View, Content: View>: _BuiltinView {
         props.title = title
         props.isExpanded = expanded
         modifiers.applying(to: &props, environment: environment)
+        let open: (@MainActor () -> Void)? = if expanded { nil } else { { @MainActor in boolHandler?(true) } }
+        let spring = environment.springLoading(on: node, &props, open)
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .disclosureGroup, properties: props),
-            boolChanged: boolHandler
+            boolChanged: boolHandler,
+            hoverChanged: spring?.heldOver,
+            dropReceived: spring?.dropped
         )
 
         var attached: [ViewNode] = []

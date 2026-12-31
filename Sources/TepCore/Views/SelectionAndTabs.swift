@@ -607,22 +607,31 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
         if !isPages {
             for (index, entry) in entries.enumerated() { if let drop = entry.traits.drop { parts.append((name: "drop:\(index)", view: drop())) } }
         }
+        let selectionBinding = selection
+        let select: @MainActor (Int) -> Void = { newIndex in
+            guard newIndex >= 0 && newIndex < entries.count else { return }
+            if let selectionBinding {
+                if let typedTag = entries[newIndex].tag?.base as? SelectionValue {
+                    selectionBinding.wrappedValue = typedTag
+                }
+            } else {
+                internalIndexBacking.set(entries[newIndex].position)
+            }
+        }
+        #if !os(Windows) // which has no such parts yet
+        // A tab that something can be dropped on doesn't open by itself.
+        if !isPages, environment.springLoadingBehavior == .enabled {
+            for (index, entry) in entries.enumerated() where entry.traits.drop == nil {
+                parts.append((name: "drop:\(index)", view: AnyView(Button("") { select(index) })))
+            }
+        }
+        #endif
         if !parts.isEmpty { props.tabParts = parts.map(\.name) }
 
-        let selectionBinding = selection
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .tabView, properties: props),
-            selectionChanged: { newIndex in
-                guard newIndex >= 0 && newIndex < entries.count else { return }
-                if let selectionBinding {
-                    if let typedTag = entries[newIndex].tag?.base as? SelectionValue {
-                        selectionBinding.wrappedValue = typedTag
-                    }
-                } else {
-                    internalIndexBacking.set(entries[newIndex].position)
-                }
-            }
+            selectionChanged: select
         )
 
         // Tabs are built when first shown and then stay mounted, so each keeps its state (its

@@ -682,10 +682,13 @@ public struct NavigationLink<LabelView: View, Destination: View>: _BuiltinView {
             }
         }
 
+        let spring = environment.springLoading(on: node, &props, action)
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .navigationLink, properties: props),
-            action: action
+            action: action,
+            hoverChanged: spring?.heldOver,
+            dropReceived: spring?.dropped
         )
 
         if let label {

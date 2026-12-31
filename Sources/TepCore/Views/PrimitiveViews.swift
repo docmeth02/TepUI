@@ -413,25 +413,14 @@ public struct Button<LabelView: View>: _ControlView {
                 repeating.pressChanged(isPressed)
             }
         }
-        var heldOver: (@MainActor (Bool) -> Void)?, dropped: (@MainActor ([String]) -> Bool)?
-        if environment.springLoadingBehavior == .enabled, clicked != nil {
-            let spring = node.stateBackings[112] as? _SpringLoading ?? _SpringLoading()
-            node.stateBackings[112] = spring
-            spring.action = clicked
-            props.acceptsDrop = true
-            heldOver = { isOver in spring.hover(isOver) }
-            dropped = { _ in
-                _DragCenter.current?.operation = .cancel
-                return false
-            }
-        }
+        let spring = environment.springLoading(on: node, &props, clicked)
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .button, properties: props),
             action: clicked,
             boolChanged: pressChanged,
-            hoverChanged: heldOver,
-            dropReceived: dropped
+            hoverChanged: spring?.heldOver,
+            dropReceived: spring?.dropped
         )
         if let styled {
             var labelEnvironment = environment

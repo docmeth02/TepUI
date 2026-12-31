@@ -37,3 +37,32 @@ struct RowDropsScreen: View {
         .background(Color.white)
     }
 }
+
+/// Drops into a section and a column that have no rows yet, and a group that opens under what is held over it.
+struct EmptyDropsScreen: View {
+    @State private var got = "nothing"
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text(verbatim: "got \(got)")
+            Text("carry me").frame(width: 140, height: 50).background(Color.green).draggable("it")
+            DisclosureGroup("Closed group") { Text("what was inside") }.springLoadingBehavior(.enabled)
+            LazyVStack {
+                ForEach([String](), id: \.self) { Text($0) }
+                    .dropDestination(for: String.self) { items, index in got = "\(items.joined()) in the column at \(index)" }
+            }
+            .frame(height: 70).background(Color.yellow).overlay { Text("empty column").allowsHitTesting(false) }
+            List {
+                Section("Empty shelf") {
+                    ForEach([String](), id: \.self) { Text($0) }
+                        .dropDestination(for: String.self) { items, index in got = "\(items.joined()) on the shelf at \(index)" }
+                }
+                // So many that each row is an item of the list.
+                Section("Full shelf") { ForEach(0..<200, id: \.self) { Text(verbatim: "book \($0)") } }
+            }
+        }
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Color.white)
+    }
+}

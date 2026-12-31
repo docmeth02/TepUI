@@ -418,6 +418,9 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
         let movable = movableRows(on: node, environment: environment)
         let drops = environment.rowInsert == nil ? nil : node.stateBackings[110] as? _RowDrops ?? _RowDrops()
         node.stateBackings[110] = drops
+        if drops != nil || environment.reorderContainer != nil || node.stateBackings[122] != nil {
+            takeFirstDrops(on: node, movable, environment)
+        }
         let isEditing: Bool
         if hasEditActions {
             let nodeID = node.nodeID
@@ -591,6 +594,22 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
         movable?.keep(Set(rows.map { AnyHashable($0.id) }))
         newChildren = _LazyRows.addingPlaceholders(to: newChildren, built: built, total: total, in: node, reconciler: reconciler)
         reconciler.replaceChildren(of: node, with: newChildren)
+    }
+}
+
+extension ForEach {
+    @inline(never)
+    private func takeFirstDrops(on node: ViewNode, _ movable: _ReorderCollection?, _ environment: EnvironmentValues) {
+        guard data.isEmpty else { return _EmptyDrops.set(nil, for: node) }
+        if let insert = environment.rowInsert {
+            let row = _RowDrop()
+            row.insert = insert
+            _EmptyDrops.set({ row.receive($0, at: $1) }, for: node)
+        } else if environment.reorderContainer != nil, let movable {
+            _EmptyDrops.set({ movable.receiveFirst($0, at: $1) }, for: node)
+        } else {
+            _EmptyDrops.set(nil, for: node)
+        }
     }
 }
 

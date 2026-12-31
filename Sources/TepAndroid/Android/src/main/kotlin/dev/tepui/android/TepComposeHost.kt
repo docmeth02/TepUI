@@ -7841,7 +7841,7 @@ private val LocalTepMovingRow = compositionLocalOf<Long?> { null }
 /** Lets a view be dragged, and others be dropped on it. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun tepDragAndDrop(node: TepWidgetNode, handle: Long, store: TepStore, bridge: TepEventBridge): Modifier {
+internal fun tepDragAndDrop(node: TepWidgetNode, handle: Long, store: TepStore, bridge: TepEventBridge): Modifier {
     if (node.dragPayload.isNullOrEmpty() && !node.acceptsDrop) return Modifier
     val context = LocalContext.current
     var baseModifier: Modifier = Modifier

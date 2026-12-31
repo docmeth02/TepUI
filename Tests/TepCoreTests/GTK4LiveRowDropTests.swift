@@ -128,6 +128,81 @@ extension GTK4LiveBackendTests {
         }
     }
 
+    @Test("Something is dropped into a section and a column without rows, and opens a group and a tab that it is held over")
+    func liveEmptyDrops() async throws {
+        struct Places: View {
+            let yard: Yard
+            var body: some View {
+                TabView {
+                    Tab("One", systemImage: "star") {
+                        VStack(spacing: 0) {
+                            Color.green.frame(width: 400, height: 40).draggable("it")
+                            List {
+                                Section("Empty") {
+                                    ForEach([String](), id: \.self) { Text($0) }
+                                        .dropDestination(for: String.self) { yard.places.append("section \($0.joined()) \($1)") }
+                                }
+                            }
+                            .frame(width: 400, height: 100)
+                            LazyVStack {
+                                ForEach([String](), id: \.self) { Text($0) }
+                                    .dropDestination(for: String.self) { yard.places.append("column \($0.joined()) \($1)") }
+                            }
+                            .frame(width: 400, height: 60).accessibilityIdentifier("column")
+                            DisclosureGroup("More") { Text("inside").onAppear { yard.places.append("opened") } }.frame(width: 400)
+                        }
+                    }
+                    Tab("Two", systemImage: "star") { Text("second").onAppear { yard.places.append("second") } }
+                }
+                .springLoadingBehavior(.enabled)
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend), yard = Yard()
+        reconciler.mount(Places(yard: yard))
+        defer { reconciler.unmount() }
+        @MainActor func middle(_ widget: UnsafeMutablePointer<GtkWidget>?) -> (Int, Int)? {
+            guard let widget, let root = gtk_widget_get_root(widget) else { return nil }
+            var x = 0.0, y = 0.0, width = 0.0, height = 0.0
+            _ = tepui_widget_compute_bounds_in(widget, UnsafeMutableRawPointer(root).assumingMemoryBound(to: GtkWidget.self), &x, &y, &width, &height)
+            return (Int(x + width / 2), Int(y + height / 2))
+        }
+        @MainActor func pointer(_ isIt: (WidgetDescriptor) -> Bool) -> UnsafeMutablePointer<GtkWidget>? {
+            backend.liveWidgets.first { isIt($0.value) }.flatMap { backend.nativePointers[$0.key] }
+        }
+        await backend.withLiveTestWindow(width: 500, height: 420) {
+            guard let from = middle(pointer { $0.properties.dragPayload != nil }) else { Issue.record("nothing to drag"); return }
+            @MainActor func drag(to place: (Int, Int)?, holding: Double, until expected: String) async {
+                guard let (x, y) = place else { Issue.record("no place for \(expected)"); return }
+                yard.places = []
+                for _ in 0..<4 where yard.places.isEmpty {
+                    let process = Process()
+                    process.executableURL = URL(fileURLWithPath: "/usr/bin/xdotool")
+                    process.arguments = """
+                        mousemove \(from.0) \(from.1) mousedown 1 sleep 0.05 mousemove \(from.0 + 12) \(from.1) sleep 0.1 \
+                        mousemove \((from.0 + x) / 2) \((from.1 + y) / 2) sleep 0.1 mousemove \(x) \(y) sleep 0.1 mousemove \(x + 1) \(y) \
+                        sleep 0.1 mousemove \(x) \(y) sleep \(holding) mouseup 1
+                        """.split(separator: " ").map(String.init)
+                    try? process.run()
+                    var rounds = 30
+                    while rounds > 0 {
+                        GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                        reconciler.flushIfNeeded()
+                        try? await Task.sleep(for: .milliseconds(17))
+                        if !process.isRunning { rounds -= 1 }
+                    }
+                }
+                #expect(yard.places.first == expected, "at \(x) \(y)")
+            }
+            await drag(to: middle(pointer { $0.kind == .section }), holding: 0.15, until: "section it 0")
+            await drag(to: middle(pointer { $0.properties.accessibilityIdentifier == "column" }), holding: 0.15, until: "column it 0")
+            await drag(to: middle(pointer { $0.kind == .disclosureGroup }), holding: 1.2, until: "opened")
+            let box = backend.liveWidgets.first { $0.value.kind == .tabView }.flatMap { backend.tabSwitcherBoxes[$0.key] }
+            await drag(to: middle(box.flatMap { tepui_tab_button($0, 1) }), holding: 1.2, until: "second")
+        }
+    }
+
     @Test("The handle of a row that is being edited drags it, though it is a menu too")
     func liveRowHandle() async throws {
         struct Rows: View {

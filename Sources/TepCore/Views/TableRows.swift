@@ -8,6 +8,8 @@ import UniformTypeIdentifiers
 public protocol TableRowContent<TableRowValue> {
     associatedtype TableRowValue: Identifiable
     @MainActor var _tableRows: [_TableRowEntry<TableRowValue>] { get }
+    /// What takes a drop on the table while there are no rows.
+    @MainActor var _firstDrop: _FirstTableDrop? { get }
 }
 
 /// A row for one value. It is a view only so that `ForEach` and `Section` can hold it.
@@ -49,19 +51,28 @@ extension ForEach: TableRowContent where Content: TableRowContent {
 /// The rows are shown; a table has no place for the header and footer yet.
 extension Section: TableRowContent where Content: TableRowContent {
     public var _tableRows: [_TableRowEntry<Content.TableRowValue>] { content._tableRows }
+    public var _firstDrop: _FirstTableDrop? { content._firstDrop }
+}
+
+public struct _FirstTableDrop { let insert: _RowInsert }
+
+extension TableRowContent {
+    public var _firstDrop: _FirstTableDrop? { nil }
 }
 
 /// What a `TableRowBuilder` makes of several rows.
 public struct _TableRows<TableRowValue: Identifiable>: TableRowContent {
     let rows: @MainActor () -> [_TableRowEntry<TableRowValue>]
+    var firstDrop: @MainActor () -> _FirstTableDrop? = { nil }
     public var _tableRows: [_TableRowEntry<TableRowValue>] { rows() }
+    public var _firstDrop: _FirstTableDrop? { firstDrop() }
 }
 
 @resultBuilder
 public enum TableRowBuilder<Value: Identifiable> {
     public static func buildExpression<Rows: TableRowContent>(_ rows: Rows) -> _TableRows<Value> where Rows.TableRowValue == Value {
         nonisolated(unsafe) let rows = rows
-        return _TableRows { rows._tableRows }
+        return _TableRows { rows._tableRows } firstDrop: { rows._firstDrop }
     }
 
     public static func buildBlock(_ parts: _TableRows<Value>...) -> _TableRows<Value> { joined(parts) }
@@ -73,7 +84,7 @@ public enum TableRowBuilder<Value: Identifiable> {
 
     private static func joined(_ parts: [_TableRows<Value>]) -> _TableRows<Value> {
         nonisolated(unsafe) let parts = parts
-        return _TableRows { parts.flatMap { $0.rows() } }
+        return _TableRows { parts.flatMap { $0.rows() } } firstDrop: { parts.lazy.compactMap { $0.firstDrop() }.first }
     }
 }
 

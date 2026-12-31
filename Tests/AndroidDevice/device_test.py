@@ -2233,6 +2233,19 @@ def screens_of_the_second_half():
     check("the app's own picture is under the finger", most > 300, most)
     expect("a button is pressed by holding something over it", "presses 1 size 100 by 50")
 
+    show("emptyDrops", "got nothing")
+    def carry_to(item, duration=1500):
+        """From the green view to the middle of the item, without a finger that a busy emulator lifts too early."""
+        (left, top, right, bottom), (x1, y1, x2, y2) = bounds(find("carry me")), bounds(find(item))
+        drag((left + right) // 2, (top + bottom) // 2, (x1 + x2) // 2, (y1 + y2) // 2, duration)
+        latest.clear()
+    carry_to("Empty shelf")
+    expect("a section without rows takes a drop on its title", "got it on the shelf at 0")
+    carry_to("empty column")
+    expect("and a column without rows in its frame", "got it in the column at 0")
+    carry_to("Closed group", 9000)
+    expect("a group opens under what is held over it", "what was inside")
+
     show("arrangements", "Front")
     room, behind = bounds(find("room")), bounds(find("back"))
     check("an arrangement gives a view the part that it asks for", abs((behind[1] - room[1]) - (room[3] - room[1]) * 0.25) < 4 and abs(behind[3] - room[3]) < 4, f"{room} {behind}")

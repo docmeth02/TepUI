@@ -111,7 +111,7 @@ final class _ReorderCollection {
 public final class _MovableRow: Hashable, _DragProviding, @unchecked Sendable {
     let id: AnyHashable
     @MainActor private(set) var payload = ""
-    @MainActor private weak var collection: _ReorderCollection?
+    @MainActor fileprivate weak var collection: _ReorderCollection?
     @MainActor var size = CGSize.zero
 
     @MainActor
@@ -156,6 +156,19 @@ public final class _MovableRow: Hashable, _DragProviding, @unchecked Sendable {
         let next = goesAfter ? ids[(place + 1)...].first { !moving.contains($0) } : id
         drag?.operation = .move
         collection.container.move(moving, next, collection.id)
+        return true
+    }
+}
+
+extension _ReorderCollection {
+    /// What is dropped while there are no items to take the place of.
+    func receiveFirst(_ items: [String], at point: CGPoint) -> Bool {
+        let drag = _DragCenter.drag(for: items)
+        guard let dragged = (drag?.payload ?? items.first).flatMap(container.row(for:)), let from = dragged.collection else {
+            return dragContext.target?.receive(items, at: point, destination: (nil, id)) ?? false
+        }
+        drag?.operation = .move
+        container.move(drag?.ids ?? from.moving(with: dragged), nil, id)
         return true
     }
 }

@@ -276,6 +276,7 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
     /// Without those below rows that only the table itself opens.
     public var rows: [RowValue] { _TableRowEntry.shown(makeRows(), open: nil).map(\.value) }
     private let makeRows: @MainActor () -> [_TableRowEntry<RowValue>]
+    private var firstDrop: @MainActor () -> _FirstTableDrop? = { nil }
     public let columns: [TableColumn<RowValue>]
     private let selectionMode: SelectionMode
     private let sort: SortMode
@@ -327,6 +328,7 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
     ) where Rows.TableRowValue == RowValue {
         nonisolated(unsafe) let content = content
         self.makeRows = { content._tableRows }
+        self.firstDrop = { content._firstDrop }
         self.selectionMode = selection
         self.sort = sort
         self.columnCustomization = customization
@@ -517,6 +519,13 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
             }
         }
 
+        if orderedRows.isEmpty, let first = firstDrop() {
+            let row = _RowDrop()
+            row.insert = first.insert
+            _EmptyDrops.set({ row.receive($0, at: $1) }, for: node, on: node)
+        } else {
+            _EmptyDrops.set(nil, for: node)
+        }
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .table, properties: props),

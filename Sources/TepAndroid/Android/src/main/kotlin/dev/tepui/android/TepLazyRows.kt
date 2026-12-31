@@ -281,7 +281,9 @@ internal fun TepListItem(
     val afterSection = if (isLastOfList) 0.dp else spacing
     if (part.isEdge) {
         Column(
-            Modifier.fillMaxWidth().padding(bottom = if (following != null) 4.dp else afterSection),
+            // What is dropped into a section without rows.
+            Modifier.fillMaxWidth().then(if (part.index < 0) tepDragAndDrop(section, section.handle, store, bridge) else Modifier)
+                .padding(bottom = if (following != null) 4.dp else afterSection),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (part.index < 0) {

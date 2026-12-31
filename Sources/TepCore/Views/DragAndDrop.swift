@@ -616,7 +616,8 @@ extension View {
         return self
     }
 
-    /// `.enabled`: a button is pressed when something that is dragged is held over it.
+    /// `.enabled`: something that is dragged and held over a button or a link presses it, over a closed `DisclosureGroup`
+    /// opens it, and over a tab shows it.
     public nonisolated func springLoadingBehavior(_ behavior: SpringLoadingBehavior) -> some View {
         environment(\.springLoadingBehavior, behavior)
     }

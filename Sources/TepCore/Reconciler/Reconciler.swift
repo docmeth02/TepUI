@@ -1231,6 +1231,7 @@ public final class Reconciler {
         if let commands = descriptor.properties.canvasCommands, commands.contains(where: \.needsPlace) {
             descriptor.properties.canvasCommands = commands.map { $0.resolved(tint: tint, scheme, levels: levels) }
         }
+        if _EmptyDrops.on(node) != nil { descriptor.properties.acceptsDrop = true }
         let hadActions = node.lastDescriptor?.properties.accessibilityActions != nil
         let hadTextSelection = node.lastDescriptor?.properties.textSelection != nil
         let hadPosition = node.lastDescriptor?.properties.positionSources != nil
@@ -1317,6 +1318,12 @@ public final class Reconciler {
             geometryChanged = {
                 row.size = $0
                 ownGeometry?($0)
+            }
+        }
+        if _EmptyDrops.on(node) != nil {
+            let own = dropReceived
+            dropReceived = { [weak self, weak node] items in
+                own?(items) ?? false || node.flatMap(_EmptyDrops.on)?.receive(items, at: self?.backend.eventLocation ?? .zero) ?? false
             }
         }
         tell(9, batching(dropReceived)) { backend.setDropReceived($0, for: $1) }
