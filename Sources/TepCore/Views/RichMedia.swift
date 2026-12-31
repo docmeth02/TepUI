@@ -653,6 +653,10 @@ extension Image: _BuiltinView, _LabelDescriptorProvider {
             props.title = name
         }
         modifiers.applying(to: &props, environment: environment)
+        // The symbols here have one color. Of two, the second one is that of the circle, and what is inside is cut out of it.
+        if case .systemSymbol(let name) = source, name.hasSuffix(".circle.fill"), let levels = modifiers.foregroundLevels, levels.count > 1 {
+            props.foregroundColor = levels[1]
+        }
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .image, properties: props)
