@@ -92,11 +92,13 @@ extension ShapeStyle {
     nonisolated public var quaternary: OpacityShapeStyle<Self> { opacity(0.18) }
     nonisolated public var quinary: OpacityShapeStyle<Self> { opacity(0.18) }
 
-    /// How the style's color is mixed with what is behind it. Hosts can't do that for a style yet.
+    /// How the style's color is mixed with what is behind it. A shape with it, or a view with this foreground style, is
+    /// mixed as a whole; so a part of a text can't be.
     @_disfavoredOverload // a Color is a view first
     nonisolated public func blendMode(_ mode: BlendMode) -> AnyShapeStyle {
-        if mode != .normal { _hasNoEffectYet() }
-        return AnyShapeStyle(self)
+        var style = AnyShapeStyle(self)
+        style.blend = mode == .normal ? nil : mode.rawValue
+        return style
     }
 }
 

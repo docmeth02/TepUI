@@ -346,6 +346,20 @@ struct CommonAPITests {
         #expect(backend.findWidgets { $0.descriptor.kind == .textField }.map { $0.descriptor.properties.isFocused == true } == [false, true])
     }
 
+    @Test("A shape, a background and a view in a style that blends are blended")
+    func blendedStyles() throws {
+        let red: AnyShapeStyle = Color.red.blendMode(.multiply)
+        let gradient: AnyShapeStyle = LinearGradient(colors: [.red, .blue], startPoint: .top, endPoint: .bottom).blendMode(.multiply)
+        let views = [
+            AnyView(Circle().fill(red)), AnyView(Circle().stroke(gradient)), AnyView(Rectangle().fill(.blue).stroke(red)),
+            AnyView(Image(systemName: "star").foregroundStyle(red)), AnyView(Text("A").padding().background(red)),
+        ]
+        for (index, view) in views.enumerated() {
+            let (backend, _) = mounted(view)
+            #expect(backend.findWidgets { $0.descriptor.properties.blendMode == "multiply" }.count == 1, "\(index)")
+        }
+    }
+
     @Test("Bars, sheets, lists and buttons are told their looks")
     func surfaces() throws {
         let (backend, _) = mounted(VStack {
@@ -356,6 +370,8 @@ struct CommonAPITests {
         let list = try #require(backend.findFirst(kind: .list)).descriptor.properties
         #expect(list.hidesScrollBackground == true && list.navigationSubtitle == "sub" && list.barBackground == Color.red.value)
         #expect(backend.findWidgets { $0.descriptor.kind == .button }.map(\.descriptor.properties.buttonBorderShape) == ["capsule", "roundedRectangle(3.0)"])
+        let (plain, _) = mounted(List { Text("row") }.toolbarBackground(.thinMaterial, for: .navigationBar))
+        #expect(plain.findFirst(kind: .list)?.descriptor.properties.barBackground == nil, "a bar of a material looks as it does there")
         let text = try #require(backend.findWidgets { $0.descriptor.properties.text == "c" }.first).descriptor.properties
         #expect(text.sheetBackground == Color.blue.value && text.sheetCornerRadius == 5 && text.rotationY == 40 && text.rotationX == 0)
     }

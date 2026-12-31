@@ -2588,6 +2588,41 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aViewInALayoutTellsItsNewWidthWhenItsTextGrows() {
+        fun text(words: String) = """"handle": 4, "widget": { "kind": "text", "text": "$words" }"""
+        var first: Pair<TepStore, RecordingBridge>? = null
+        for (width in listOf("", """, "width": 30""")) {
+            val (store, bridge) = first ?: show(
+                    """{ "op": "create", "handle": 1, "widget": { "kind": "hStack", "spacing": 0 } }""",
+                    """{ "op": "create", "handle": 2, "widget": { "kind": "zStack", "gestureKind": "geometry", "maxWidth": 30, "alignment": "top_leading" } }""",
+                    """{ "op": "create", "handle": 3, "widget": { "kind": "group", "gestureKind": "geometry", "measuresIdealHeight": true, "askedSizes": [10000, 10000] } }""",
+                    """{ "op": "create", ${text("row")} }""",
+                    """{ "op": "create", "handle": 5, "widget": { "kind": "color", "fillMaxWidth": true, "height": 20 } }""",
+                    """{ "op": "setChildren", "handle": 3, "children": [4] }""",
+                    """{ "op": "setChildren", "handle": 2, "children": [3] }""",
+                    """{ "op": "setChildren", "handle": 1, "children": [2, 5] }""",
+                    """{ "op": "setRoot", "handle": 1 }""",
+                ).also { first = it }
+            fun update(change: String) {
+                store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ { "op": "update", $change } ] }""")
+                composeRule.waitForIdle()
+            }
+            update(""""handle": 3, "widget": { "kind": "group", "gestureKind": "geometry", "measuresIdealHeight": true, "askedSizes": [10000, 10000] $width }""")
+            update(text("row"))
+            val short = bridge.answers[Triple(3L, 10000.0, 10000.0)]!!.first
+            update(text("much longer text"))
+            val long = bridge.answers[Triple(3L, 10000.0, 10000.0)]!!.first
+            assertTrue("$width: $short $long", long > 2 * short)
+            for (widest in listOf(30, 130)) {
+                update(""""handle": 2, "widget": { "kind": "zStack", "gestureKind": "geometry", "maxWidth": $widest, "alignment": "top_leading" }""")
+                assertEquals("$width", widest.toDouble(), bridge.sizeChanges.last { it.first == 2L }.second, 0.5)
+            }
+            update(""""handle": 2, "widget": { "kind": "zStack", "gestureKind": "geometry", "maxWidth": 30, "alignment": "top_leading" }""")
+        }
+    }
+
+    @Test
     @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
     fun aFullScreenCoverFillsAPhoneAndOnlyTheAppClosesIt() = fullScreenCover(360f)
 
@@ -3437,6 +3472,72 @@ class TepComposeConformanceTest {
         composeRule.onNode(hasSetTextAction()).performTextInput("a")
         composeRule.waitForIdle()
         assertEquals("a", bridge.textChanges.last().second)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h700dp-mdpi")
+    fun aBottomBarGoesAwayOnScrollingDownAndComesBack() {
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "navigationStack" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "scrollView", "navigationTitle": "Page", "bottomBarMinimizes": "onScrollDown", "accessibilityIdentifier": "area" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "color", "height": 3000, "width": 100 } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "button", "title": "Archive", "toolbarPlacement": "bottomBar" } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "toolbar" } }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3] }""",
+            """{ "op": "setChildren", "handle": 5, "children": [2, 4] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [5] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        composeRule.onNodeWithText("Archive").assertIsDisplayed()
+        composeRule.onNodeWithTag("area").performTouchInput { swipeUp() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Archive").assertDoesNotExist()
+        composeRule.onNodeWithText("Page").assertIsDisplayed()
+        composeRule.onNodeWithTag("area").performTouchInput { swipeDown() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Archive").assertIsDisplayed()
+    }
+
+    /** One of 100 by 100 in the middle of 300 by 300, with 1000 of red in it. */
+    private fun smallScrollView(axes: String, shows: Boolean): Array<String> {
+        val length = if (axes == "horizontal") """"width": 1000, "height": 50""" else """"width": 50, "height": 1000"""
+        return arrayOf(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "zStack", "width": 300, "height": 300 } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "scrollView", "scrollAxes": "$axes", "scrollShowsOverflow": $shows, "width": 100, "height": 100, "accessibilityIdentifier": "area" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "color", $length, "fillColor": { "r": 1.0, "g": 0.0, "b": 0.0, "a": 1.0 }, "accessibilityIdentifier": "red" } }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3] }""", """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aScrollViewShowsWhatIsBeyondItsEdgesIfItShould() {
+        show()
+        val activity = TepPictures.activity!!.get()!!
+        for (axes in listOf("horizontal", "vertical")) for (shows in listOf(false, true)) {
+            val store = TepStore()
+            store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ ${smallScrollView(axes, shows).joinToString()} ] }""")
+            val picture = composeRule.runOnIdle { TepPictures.draw(activity, store, RecordingBridge(), 300.0, 300.0, 1.0) }!!
+            fun isRed(along: Int): Boolean {
+                val places = (100 until 200).map { if (axes == "horizontal") picture.getPixel(along, it) else picture.getPixel(it, along) }
+                return places.any { android.graphics.Color.alpha(it) > 200 && android.graphics.Color.red(it) > 200 && android.graphics.Color.blue(it) < 50 }
+            }
+            assertEquals("$axes $shows", listOf(false, true, shows), listOf(isRed(50), isRed(150), isRed(250)))
+        }
+    }
+
+    @Test
+    fun aScrollViewThatShowsMoreScrollsToItsEndAndNoFurther() {
+        show(*smallScrollView("vertical", true))
+        fun top() = composeRule.onNodeWithTag("red").getUnclippedBoundsInRoot().top.value
+        val start = top()
+        composeRule.onNodeWithTag("area").performTouchInput { swipeUp() }
+        composeRule.waitForIdle()
+        assertTrue("${top()}", top() < start - 50)
+        repeat(20) { composeRule.onNodeWithTag("area").performTouchInput { swipeUp() } }
+        composeRule.waitForIdle()
+        assertEquals(start - 900, top(), 1f)
     }
 
     @Test

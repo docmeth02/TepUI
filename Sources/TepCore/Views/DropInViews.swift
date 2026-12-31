@@ -891,6 +891,7 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
     var strokePaint: _ShapePaint?
     /// A style that is a view.
     var viewStyle: (any _ViewPaintingStyle)?
+    var blend: String?
     var eoFill = false
     var dash: [Double] = []
     var ends: StrokeEnds?
@@ -933,6 +934,7 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
         view.paint = paint
         view.eoFill = eoFill
         view.viewStyle = viewStyle
+        view.blend = blend ?? (content as? AnyShapeStyle)?.blend
         view.strokePaint = (content as? any _PaintingStyle)?.paint
         view.dash = style.dash
         view.ends = StrokeEnds(style)
@@ -972,6 +974,7 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
             return showBeforeBackground(on: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
         }
         var modifiers = modifiers
+        if let blend, modifiers.blendMode == nil { modifiers.blendMode = blend }
         if viewStyle == nil, paint == nil, gradientStops == nil, fillColor.opacity == 0 { modifiers.letTouchesThrough() }
         if let painting = viewStyle?.painting {
             let outline = strokeColor.map { color in
@@ -1093,9 +1096,11 @@ public extension Shape {
         if let paint = (content as? any _PaintingStyle)?.paint {
             var view = FilledShapeView(shape: self, fillColor: content.resolvedColorValue ?? .primary)
             view.paint = paint
+            view.blend = (content as? AnyShapeStyle)?.blend
             return view
         }
         var view = FilledShapeView(shape: self, fillColor: content.resolvedColorValue ?? .primary)
+        view.blend = (content as? AnyShapeStyle)?.blend
         view.viewStyle = content as? any _ViewPaintingStyle
         return view
     }
@@ -1534,15 +1539,11 @@ public struct GeometryProxy: Equatable, Sendable {
         return CGRect(origin: source?.origin(in: coordinateSpace) ?? .zero, size: size)
     }
 
-    /// The part of the scroll view around this view that is seen, from the view's own origin. Nil without one, and until
-    /// the host has laid it out. Spaces with a name of the app's have no size yet.
+    /// Where the space around this view is, from the view's own origin: for `.scrollView`, the part of it that is seen.
+    /// Nil without such a space, and until the host has laid it out.
     public func bounds(of coordinateSpace: NamedCoordinateSpace) -> CGRect? {
         guard let source, let space = source.spaces[coordinateSpace.name] else { return nil }
-        guard let sizeWanted = space.onSizeUse else {
-            _hasNoEffectYet()
-            return nil
-        }
-        MainActor.assumeIsolated { sizeWanted() }
+        MainActor.assumeIsolated { space.onSizeUse?() }
         let origin = source.origin(in: coordinateSpace.coordinateSpace)
         guard let size = space.size, source.isComplete else { return nil }
         return CGRect(origin: CGPoint(x: -origin.x, y: -origin.y), size: size)

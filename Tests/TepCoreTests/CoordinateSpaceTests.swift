@@ -101,6 +101,44 @@ struct CoordinateSpaceTests {
         withExtendedLifetime(alone) { #expect(other.findFirst(kind: .text)?.descriptor.properties.text == "without") }
     }
 
+    @Test("bounds(of:) tells the size of a space of the app's, whose views keep their state")
+    func boundsOfNamedSpace() throws {
+        struct Counter: View {
+            @State private var count = 0
+            var body: some View { Button("count \(count)") { count += 1 } }
+        }
+        struct Room: View {
+            let log: Log
+            @State private var isAsking = false
+            var body: some View {
+                VStack {
+                    Counter()
+                    Button("ask") { isAsking = true }
+                    if isAsking {
+                        Text("A").onGeometryChange(for: CGRect?.self) { $0.bounds(of: .named("room")) } action: { log.rects.append($0) }
+                    }
+                }
+                .coordinateSpace(.named("room"))
+            }
+        }
+        let log = Log(), (reconciler, backend) = mount(Room(log: log))
+        let buttons = backend.findWidgets { $0.descriptor.kind == .button }.map(\.handle)
+        buttons.forEach { backend.tap($0) }
+        reconciler.flushIfNeeded()
+        let asking = try #require(backend.findWidgets { $0.descriptor.properties.gestureKind == "geometry" }.first).handle
+        backend.layOut(asking, size: CGSize(width: 50, height: 20))
+        reconciler.flushIfNeeded()
+        let stack = try #require(widgets(reconciler, .vStack).first)
+        let box = try #require(backend.widgets.first { $0.value.children == [stack] }).key
+        #expect(reports(backend, box))
+        backend.layOut(box, size: CGSize(width: 300, height: 100))
+        backend.place(box, at: CGPoint(x: 0, y: 10))
+        backend.place(asking, at: CGPoint(x: 20, y: 40))
+        reconciler.flushIfNeeded()
+        #expect(log.rects.last == CGRect(x: -20, y: -30, width: 300, height: 100))
+        #expect(backend.findWidgets { $0.descriptor.properties.title == "count 1" }.count == 1)
+    }
+
     @Test("A space around padding begins at the padding")
     func padding() throws {
         let (reconciler, backend) = mount(Text("A").padding(10).coordinateSpace(name: "outer"))

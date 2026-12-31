@@ -52,27 +52,66 @@ extension View {
     }
 }
 
+/// A title, the app's buttons and one to open a file.
+struct _DocumentLaunchPage: View {
+    typealias Accessory = (DocumentLaunchGeometryProxy) -> AnyView
+    var title: Text
+    var actions: AnyView
+    var background = AnyView(EmptyView())
+    var back: Accessory?
+    var front: Accessory?
+    var open: @MainActor () -> Void = {}
+    @Environment(\.documentLaunchTitles) private var titles
+    @State private var titleFrame = CGRect.zero
+
+    init(title: Text, actions: AnyView, background: AnyView = AnyView(EmptyView()), back: Accessory? = nil, front: Accessory? = nil) {
+        (self.title, self.actions, self.background, self.back, self.front) = (title, actions, background, back, front)
+    }
+
+    var body: some View {
+        VStack(spacing: 24) {
+            VStack(spacing: 8) {
+                (titles.title ?? title).font(.largeTitle).bold().multilineTextAlignment(.center)
+                if let subtitle = titles.subtitle { subtitle.foregroundStyle(.secondary).multilineTextAlignment(.center) }
+            }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("launch")) } action: { titleFrame = $0 }
+            VStack(spacing: 12) {
+                actions.buttonStyle(.borderedProminent)
+                Button("Open...") { open() }
+            }
+        }
+        .padding(32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background { accessory(back) }
+        .background { background }
+        .overlay { accessory(front).allowsHitTesting(false) }
+        .coordinateSpace(name: "launch")
+    }
+
+    @ViewBuilder private func accessory(_ make: Accessory?) -> some View {
+        if let make {
+            GeometryReader { room in
+                make(DocumentLaunchGeometryProxy(frame: CGRect(origin: .zero, size: room.size), titleViewFrame: titleFrame))
+            }
+        }
+    }
+}
+
 /// A title, the app's buttons and one to open a file; then what `onDocumentOpen` makes of the file.
 public struct DocumentLaunchView<Actions: View, DocumentView: View>: View {
-    private let title: Text
+    private let page: _DocumentLaunchPage
     private let contentTypes: [UTType]
-    private let actions: Actions
     private let onDocumentOpen: (URL) -> DocumentView
-    private let background: AnyView
-    private let backAccessory: ((DocumentLaunchGeometryProxy) -> AnyView)?
-    private let frontAccessory: ((DocumentLaunchGeometryProxy) -> AnyView)?
-    @Environment(\.documentLaunchTitles) private var titles
     @State private var opened: URL?
     @State private var isChoosing = false
     @State private var failure: String?
-    @State private var titleFrame = CGRect.zero
 
     private init(
         text: Text, _ contentTypes: [UTType], _ actions: Actions, _ onDocumentOpen: @escaping (URL) -> DocumentView, _ background: AnyView,
         back: ((DocumentLaunchGeometryProxy) -> AnyView)? = nil, front: ((DocumentLaunchGeometryProxy) -> AnyView)? = nil
     ) {
-        (title, self.contentTypes, self.actions, self.onDocumentOpen, self.background) = (text, contentTypes, actions, onDocumentOpen, background)
-        (backAccessory, frontAccessory) = (back, front)
+        page = _DocumentLaunchPage(title: text, actions: AnyView(actions), background: background, back: back, front: front)
+        (self.contentTypes, self.onDocumentOpen) = (contentTypes, onDocumentOpen)
     }
 
     public init(
@@ -121,28 +160,14 @@ public struct DocumentLaunchView<Actions: View, DocumentView: View>: View {
         if let opened {
             onDocumentOpen(opened)
         } else {
-            page
+            choosing
         }
     }
 
-    private var page: some View {
-        VStack(spacing: 24) {
-            VStack(spacing: 8) {
-                (titles.title ?? title).font(.largeTitle).bold().multilineTextAlignment(.center)
-                if let subtitle = titles.subtitle { subtitle.foregroundStyle(.secondary).multilineTextAlignment(.center) }
-            }
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("launch")) } action: { titleFrame = $0 }
-            VStack(spacing: 12) {
-                actions.buttonStyle(.borderedProminent)
-                Button("Open...") { isChoosing = true }
-            }
-        }
-        .padding(32)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background { accessory(backAccessory) }
-        .background { background }
-        .overlay { accessory(frontAccessory).allowsHitTesting(false) }
-        .coordinateSpace(name: "launch")
+    private var choosing: some View {
+        var page = page
+        page.open = { isChoosing = true }
+        return page
         .fileImporter(isPresented: $isChoosing, allowedContentTypes: contentTypes) { result in
             switch result {
             case .success(let url): opened = url
@@ -155,36 +180,53 @@ public struct DocumentLaunchView<Actions: View, DocumentView: View>: View {
             Text(verbatim: failure ?? "")
         }
     }
+}
 
-    @ViewBuilder private func accessory(_ make: ((DocumentLaunchGeometryProxy) -> AnyView)?) -> some View {
-        if let make {
-            GeometryReader { room in
-                make(DocumentLaunchGeometryProxy(frame: CGRect(origin: .zero, size: room.size), titleViewFrame: titleFrame))
-            }
-        }
+private struct DocumentLaunchPageKey: EnvironmentKey { static var defaultValue: _DocumentLaunchPage? { nil } }
+
+extension EnvironmentValues {
+    /// What the window of a `DocumentGroup` shows before there is a document.
+    var documentLaunchPage: _DocumentLaunchPage? {
+        get { self[DocumentLaunchPageKey.self] }
+        set { self[DocumentLaunchPageKey.self] = newValue }
     }
 }
 
-/// Accepted, and without effect: a `DocumentGroup` starts with a new document, or with a button to open one.
+/// The page that the app's `DocumentGroup` starts with, in place of a new document.
 public struct DocumentGroupLaunchScene<Actions: View>: Scene {
-    public init(_ title: Text? = nil, @ViewBuilder _ actions: () -> Actions) { _hasNoEffectYet() }
-    public init(_ title: LocalizedStringKey, @ViewBuilder _ actions: () -> Actions) { _hasNoEffectYet() }
+    private let page: _DocumentLaunchPage
+
+    public init(_ title: Text? = nil, @ViewBuilder _ actions: () -> Actions) {
+        page = _DocumentLaunchPage(title: title ?? Text(verbatim: TepAppLauncher.appName ?? TepAppLauncher.registeredAppTitle ?? ""), actions: AnyView(actions()))
+    }
+    public init(_ title: LocalizedStringKey, @ViewBuilder _ actions: () -> Actions) {
+        page = _DocumentLaunchPage(title: Text(title), actions: AnyView(actions()))
+    }
     public init(_ title: LocalizedStringKey, @ViewBuilder _ actions: () -> Actions, @ViewBuilder background: () -> some View) {
-        _hasNoEffectYet()
+        page = _DocumentLaunchPage(title: Text(title), actions: AnyView(actions()), background: AnyView(background()))
     }
     public init(
         _ title: LocalizedStringKey, @ViewBuilder _ actions: () -> Actions, @ViewBuilder background: () -> some View,
         @ViewBuilder backgroundAccessoryView: @escaping (DocumentLaunchGeometryProxy) -> some View
-    ) { _hasNoEffectYet() }
+    ) {
+        page = _DocumentLaunchPage(title: Text(title), actions: AnyView(actions()), background: AnyView(background()),
+                                   back: { AnyView(backgroundAccessoryView($0)) })
+    }
     public init(
         _ title: LocalizedStringKey, @ViewBuilder _ actions: () -> Actions, @ViewBuilder background: () -> some View,
         @ViewBuilder overlayAccessoryView: @escaping (DocumentLaunchGeometryProxy) -> some View
-    ) { _hasNoEffectYet() }
+    ) {
+        page = _DocumentLaunchPage(title: Text(title), actions: AnyView(actions()), background: AnyView(background()),
+                                   front: { AnyView(overlayAccessoryView($0)) })
+    }
     public init(
         _ title: LocalizedStringKey, @ViewBuilder _ actions: () -> Actions, @ViewBuilder background: () -> some View,
         @ViewBuilder backgroundAccessoryView: @escaping (DocumentLaunchGeometryProxy) -> some View,
         @ViewBuilder overlayAccessoryView: @escaping (DocumentLaunchGeometryProxy) -> some View
-    ) { _hasNoEffectYet() }
+    ) {
+        page = _DocumentLaunchPage(title: Text(title), actions: AnyView(actions()), background: AnyView(background()),
+                                   back: { AnyView(backgroundAccessoryView($0)) }, front: { AnyView(overlayAccessoryView($0)) })
+    }
 
     public typealias Body = Never
     public var body: Never { fatalError("DocumentGroupLaunchScene is a primitive scene") }
@@ -192,5 +234,8 @@ public struct DocumentGroupLaunchScene<Actions: View>: Scene {
 
 extension DocumentGroupLaunchScene: _SceneContentProvider {
     func _extractPrimarySceneView() -> AnyView? { nil }
-    func _collectScenes(into collected: inout _CollectedScenes) {}
+    func _collectScenes(into collected: inout _CollectedScenes) {
+        let page = page
+        collected.alerts.append { AnyView($0.environment(\.documentLaunchPage, page)) }
+    }
 }

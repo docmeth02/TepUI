@@ -18,7 +18,7 @@ public struct _StyledBackground<Content: View, S: Shape, Style: ShapeStyle>: _Bu
     var fillStyle = FillStyle()
 
     private var isColor: Bool {
-        guard style.gradientPaint == nil else { return false }
+        guard style.gradientPaint == nil, (style as? AnyShapeStyle)?.blend == nil else { return false }
         guard let shape else { return true }
         return !fillStyle.isEOFilled && (shape.shapeCornerRadius != nil || shape.shapeKind == "rectangle")
     }

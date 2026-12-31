@@ -411,6 +411,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var tabBarMinimizes: String?
         /// When a phone's navigation bar goes away: "onScrollDown" or "onScrollUp".
         public var barMinimizes: String?
+        /// The same for the bar below a page.
+        public var bottomBarMinimizes: String?
         /// Where the title of the page is in its bar: "leading" or "center".
         public var titleAlignment: String?
         /// The tab bar goes away while this view shows.

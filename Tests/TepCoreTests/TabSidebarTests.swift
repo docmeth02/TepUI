@@ -130,6 +130,7 @@ struct TabSidebarTests {
                 Text("page").navigationTitle("Title")
                     .toolbarTitleAlignment(.leading)
                     .toolbarMinimizationBehavior(.onScrollDown, for: .navigationBar)
+                    .toolbarMinimizationBehavior(.onScrollUp, for: .bottomBar)
                     .toolbar {
                         ToolbarItem { Button("Hidden") {} }.defaultCustomization(.hidden)
                         ToolbarItem { Button("Kept") {} }.defaultCustomization(.hidden, options: .alwaysAvailable)
@@ -141,6 +142,7 @@ struct TabSidebarTests {
         let all = backend.widgets.values.map(\.descriptor.properties)
         #expect(all.contains { $0.titleAlignment == "leading" })
         #expect(all.contains { $0.barMinimizes == "onScrollDown" })
+        #expect(all.contains { $0.bottomBarMinimizes == "onScrollUp" && $0.barMinimizes == "onScrollDown" })
         #expect(all.contains { $0.toolbarPlacement == "titleMenu" })
         #expect(all.contains { $0.title == "Kept" } && all.contains { $0.title == "Grouped" })
         #expect(!all.contains { $0.title == "Hidden" })

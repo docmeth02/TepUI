@@ -1653,6 +1653,7 @@ public struct ModifierContext {
         public var tabViewStyleName: String?
         public var pageDots: String?
         var barMinimizes: String?
+        var bottomBarMinimizes: String?
         var titleAlignment: String?
         var hidesTabBar: Bool?
         var hidesBottomBar: Bool?
@@ -1833,6 +1834,7 @@ public struct ModifierContext {
             if let alternatesRows { properties.alternatesRows = alternatesRows }
             if let pageDots { properties.pageDots = pageDots }
             if let barMinimizes { properties.barMinimizes = barMinimizes }
+            if let bottomBarMinimizes { properties.bottomBarMinimizes = bottomBarMinimizes }
             if let titleAlignment { properties.titleAlignment = titleAlignment }
             if let hidesTabBar { properties.hidesTabBar = hidesTabBar }
             if let hidesBottomBar { properties.hidesBottomBar = hidesBottomBar }

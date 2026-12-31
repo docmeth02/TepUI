@@ -2413,7 +2413,16 @@ internal fun TepRenderNode(
                 } else {
                     baseModifier
                 }
-                Box(modifier = scrollBoxMod) {
+                if (node.bars.showsOverflow) TepUnclippedScroll(
+                    hScroll, false, !node.scrollDisabled, tepSnapFling(node, hScroll, false, snapTargets, store),
+                    scrollBoxMod.shiftWheelHorizontalScroll(hScroll),
+                ) {
+                    Row(Modifier.onPlaced { snapTargets.content = it }) {
+                        CompositionLocalProvider(LocalTepHasNoWidth provides true, LocalTepPins provides remember(hScroll) { TepPins(hScroll, false, snapTargets) }) {
+                            node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
+                        }
+                    }
+                } else Box(modifier = scrollBoxMod) {
                     Row(
                         modifier = Modifier
                             .align(BiasAlignment((node.scrollAnchors.alignX ?: 0.0).toFloat() * 2 - 1, -1f))
@@ -2470,7 +2479,15 @@ internal fun TepRenderNode(
             else -> {
                 val vScroll = store.kept(handle, "vertical") { ScrollState(0) }
                 TepHoldScroll(vScroll, node.scrollAnchors.startY, node.scrollAnchors.heldY, store.kept(handle, "verticalAnchor") { TepScrollHold() })
-                Box(modifier = scrollModifier) {
+                if (node.bars.showsOverflow) TepUnclippedScroll(
+                    vScroll, true, !node.scrollDisabled, tepSnapFling(node, vScroll, true, snapTargets, store), scrollModifier.fillMaxWidth(),
+                ) {
+                    CompositionLocalProvider(LocalTepInVerticalScroll provides true, LocalTepPins provides remember(vScroll) { TepPins(vScroll, true, snapTargets) }) {
+                        Column(Modifier.fillMaxWidth().onPlaced { snapTargets.content = it }, horizontalAlignment = Alignment.CenterHorizontally) {
+                            node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
+                        }
+                    }
+                } else Box(modifier = scrollModifier) {
                     CompositionLocalProvider(LocalTepInVerticalScroll provides true, LocalTepPins provides remember(vScroll) { TepPins(vScroll, true, snapTargets) }) {
                         Column(
                             modifier = Modifier.align(BiasAlignment(-1f, (node.scrollAnchors.alignY ?: 0.0).toFloat() * 2 - 1))
@@ -2901,6 +2918,10 @@ internal fun TepRenderNode(
                     TepSizedBox(modifier = baseModifier.fillMaxSize()) {
                         val parts = node.bars.tabParts.zip(node.children.drop(1)).toMap()
                         val pages = if (parts.isEmpty()) node.children else node.children.take(1)
+                        // What is dropped on a tab goes to an unseen view of its own.
+                        val takesDrops: @Composable (Int) -> Modifier = { idx ->
+                            parts["drop:$idx"]?.let { drop -> store.nodes[drop]?.let { tepDragAndDrop(it, drop, store, bridge) } } ?: Modifier
+                        }
                         val hidesBar = pages.any { page -> tepFind(page, store, stopAt = "tabView") { it.bars.hidesTabBar } != null }
                         when (resolveTabChromeMode(maxWidth.value, style, node.bars.prefersTabSidebar)) {
                             TepTabChromeMode.PermanentDrawer -> {
@@ -2934,7 +2955,8 @@ internal fun TepRenderNode(
                                                         badge = tabBadge?.let { b -> { Badge { Text(b) } } },
                                                         modifier = Modifier
                                                             .padding(horizontal = 12.dp, vertical = 2.dp)
-                                                            .pointerHoverIcon(PointerIcon.Hand),
+                                                            .pointerHoverIcon(PointerIcon.Hand)
+                                                            .then(takesDrops(idx)),
                                                     )
                                                 }
                                                 parts["footer"]?.let { part ->
@@ -2969,6 +2991,7 @@ internal fun TepRenderNode(
                                             NavigationRailItem(
                                                 selected = idx == selectedIdx,
                                                 onClick = { bridge.onSelectionChanged(handle, idx) },
+                                                modifier = takesDrops(idx),
                                                 icon = { TepTabIcon(iconName, tabTitle, tabBadge) },
                                                 label = { Text(tabTitle, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                                             )
@@ -2990,7 +3013,7 @@ internal fun TepRenderNode(
                                                 NavigationBarItem(
                                                     selected = idx == selectedIdx,
                                                     onClick = { bridge.onSelectionChanged(handle, idx) },
-                                                    modifier = Modifier.heightIn(min = TepTabBarHeight),
+                                                    modifier = Modifier.heightIn(min = TepTabBarHeight).then(takesDrops(idx)),
                                                     icon = { TepTabIcon(iconName, tabTitle, tabBadge) },
                                                     label = {
                                                         val style = LocalTextStyle.current
@@ -5048,6 +5071,8 @@ private fun TepNavigationPage(
         ?.bars?.titleAlignment
     val minimizes = node.children.firstNotNullOfOrNull { child -> tepFind(child, store, stopAt = "navigationStack") { it.bars.barMinimizes != null } }
         ?.bars?.barMinimizes
+    val bottomMinimizes = node.children.firstNotNullOfOrNull { child -> tepFind(child, store, stopAt = "navigationStack") { it.bars.bottomBarMinimizes != null } }
+        ?.bars?.bottomBarMinimizes
     val titleMenu = hoistedParts?.titleMenu.orEmpty()
     val close = LocalTepSheetClose.current.takeIf { goBack == null && hoistedParts?.leading.isNullOrEmpty() }
     val hasTopBar = !isBarHidden && (title != null || close != null || titleMenu.isNotEmpty() || backButton != null ||
@@ -5152,8 +5177,9 @@ private fun TepNavigationPage(
         }
     } else {
     val hiding = tepBarHiding(minimizes, title)
+    val bottomHiding = tepBarHiding(bottomMinimizes, title)
     Scaffold(
-        modifier = (titleScrolling?.let { baseModifier.nestedScroll(it.nestedScrollConnection) } ?: baseModifier).then(hiding.modifier),
+        modifier = (titleScrolling?.let { baseModifier.nestedScroll(it.nestedScrollConnection) } ?: baseModifier).then(hiding.modifier).then(bottomHiding.modifier),
         containerColor = Color.Transparent,
         topBar = {
             if (hasTopBar) TepBarColors(barText, barScheme) {
@@ -5244,16 +5270,18 @@ private fun TepNavigationPage(
         },
         bottomBar = {
             if (hoistedParts != null && hoistedParts.bottom.isNotEmpty()) {
-                BottomAppBar(Modifier.tepBehindKeyboard()) {
-                    CompositionLocalProvider(LocalTepInToolbar provides true) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            hoistedParts.bottom.forEachKeyed { TepRenderNode(it, store, bridge) }
+                TepHidingBar(bottomHiding, BottomAppBarDefaults.windowInsets.only(WindowInsetsSides.Bottom)) {
+                    BottomAppBar(Modifier.tepBehindKeyboard()) {
+                        CompositionLocalProvider(LocalTepInToolbar provides true) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                hoistedParts.bottom.forEachKeyed { TepRenderNode(it, store, bridge) }
+                            }
                         }
                     }
                 }
@@ -5599,7 +5627,8 @@ private fun Modifier.applyTepWidgetModifiers(
             max = maxHeightDp?.dp ?: androidx.compose.ui.unit.Dp.Unspecified,
         )
     }
-    if (kind != "image" && aspectRatio == null && gestureKind != "geometry" && gestureKind != "ratio") {
+    // The views in a layout of the app are as wide as it lets them, so it can't be as wide as they are.
+    if (kind != "image" && aspectRatio == null && (gestureKind != "geometry" || kind == "zStack") && gestureKind != "ratio") {
         val limitX = maxWidthDp.takeIf { widthDp == null && !fixedSizeHorizontal && !fillMaxWidth }
         val limitY = maxHeightDp.takeIf { heightDp == null && !fixedSizeVertical && !fillMaxHeight }
         if (limitX != null || limitY != null) mod = mod.tepTakesUpTo(limitX != null, limitY != null)
@@ -7423,7 +7452,7 @@ private fun tepFillsBoth(handle: Long, store: TepStore): Boolean =
 private fun tepIsLimited(handle: Long, store: TepStore, depth: Int = 0): Boolean {
     val node = store.nodes[handle] ?: return false
     if (depth > 96 || node.widthDp != null || node.fixedSizeHorizontal || node.fillMaxWidth) return false
-    if (node.maxWidthDp != null) return node.kind != "image" && node.aspectRatio == null && node.gestureKind != "geometry"
+    if (node.maxWidthDp != null) return node.kind != "image" && node.aspectRatio == null && (node.gestureKind != "geometry" || node.kind == "zStack")
     return node.kind in setOf("group", "zStack", "vStack", "button", "sheet", "popover", "alert", "contextMenu") && !(node.kind == "zStack" && node.gestureKind == "geometry") &&
         node.sizingChildren.any { tepIsLimited(it, store, depth + 1) }
 }

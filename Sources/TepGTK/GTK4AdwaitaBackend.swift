@@ -5192,7 +5192,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         let props = descriptor.properties, isWidth = axis == .horizontal
         guard isWidth ? frame.width == nil && props.fixedSizeHorizontal != true : frame.height == nil && props.fixedSizeVertical != true,
               let limit = isWidth ? frame.maxWidth : frame.maxHeight, limit.isFinite, limit > 0,
-              descriptor.kind != .image, props.gestureKind != "geometry", !hasFixedRatio(handle) else { return 0 }
+              descriptor.kind != .image, props.gestureKind != "geometry" || descriptor.kind == .zStack, !hasFixedRatio(handle) else { return 0 }
         var ancestor = parentMap[handle], hops = 0
         while let current = ancestor, hops < 96, let view = liveWidgets[current] {
             if view.kind == .popover || view.kind == .menu { return 0 }
@@ -6627,6 +6627,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
         guard children.count == names.count + 1 || names.isEmpty else { return }
         var parts: [String: UnsafeMutablePointer<GtkWidget>] = [:]
         for (name, child) in zip(names, children.dropFirst()) { parts[name] = nativePointers[child] }
+        for (name, child) in zip(names, children.dropFirst()) where name.hasPrefix("drop:") {
+            if let index = Int32(name.dropFirst(5)), let button = tepui_tab_button(switcher, index) { syncDropTarget(for: child, ptr: button) }
+        }
         let sections = (0..<count).map { index in props.tabSections.flatMap { index < $0.count ? $0[index] : nil } ?? "" }
         let actions = (0..<count).map { parts["actions:\($0)"] }
         Self.withCStringArray(sections) { titles in
@@ -7029,6 +7032,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
             default:
                 return 0
             }
+
+            // A layout of the app asks how wide the text would like to be, whatever room it has now.
+            if ancProps.measuresIdealHeight == true { return 0 }
 
             if let limit = ancProps.frame?.width ?? ancProps.frame?.maxWidth, limit.isFinite, limit > 0 {
                 if ancProps.paddingInsideFrame == true || ancProps.paddingInsideBackground == true,

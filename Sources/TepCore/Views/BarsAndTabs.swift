@@ -292,10 +292,22 @@ extension TabContent where Body: TabContent {
 }
 
 extension TabContent {
-    /// Nothing can be dropped on the buttons of a tab bar yet.
+    /// Takes what is dropped on the tab's button; for a section, on that of each tab in it.
     public func dropDestination<T: Transferable>(for payloadType: T.Type = T.self, action: @escaping ([T]) -> Void) -> Self {
+        #if os(Windows)
         _hasNoEffectYet()
         return self
+        #else
+        guard var tab = self as? any _HasTabTraits else { return self }
+        nonisolated(unsafe) let action = action
+        tab.traits.drop = {
+            AnyView(Color.clear.frame(width: 0, height: 0).dropDestination(for: T.self) { items, _ in
+                action(items)
+                return true
+            })
+        }
+        return tab as? Self ?? self
+        #endif
     }
 }
 
@@ -472,13 +484,14 @@ extension View {
     public nonisolated func toolbarVerticalBehavior(_ behavior: ToolbarVerticalBehavior) -> some View { self }
     public nonisolated func toolbarVerticalCompressionBehavior(_ behavior: ToolbarVerticalCompressionBehavior) -> some View { self }
 
-    /// Only the navigation bar of a phone goes away, as on an iPhone. For its tab bar there is `tabBarMinimizeBehavior`.
+    /// The bars of a phone go away, as on an iPhone. A window of a desktop has room for them.
     public nonisolated func toolbarMinimizationBehavior(_ behavior: ToolbarMinimizationBehavior, for bars: ToolbarPlacement...) -> some View {
         let isForTitle = bars.isEmpty || bars.contains(.automatic) || bars.contains(.navigationBar)
-        #if os(Android)
-        if !isForTitle, behavior.edge != nil { _hasNoEffectYet() }
-        #endif
-        return ModifierView(content: self) { if isForTitle { $0.barMinimizes = behavior.edge } }
+        return ModifierView(content: self) {
+            if isForTitle { $0.barMinimizes = behavior.edge }
+            if bars.contains(.bottomBar) { $0.bottomBarMinimizes = behavior.edge }
+        }
+        .transformEnvironment(\.tabDetails) { if bars.contains(.tabBar) { $0.minimizes = behavior.edge } }
     }
 
     /// Bars come back when content is scrolled the other way, and content gets their room.

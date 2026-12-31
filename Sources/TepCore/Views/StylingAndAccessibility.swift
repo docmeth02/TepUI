@@ -137,6 +137,7 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
     public let gradientEnd: UnitPoint?
     var paint: _ShapePaint?
     var strokePaint: _ShapePaint?
+    var blend: String?
     var dash: [Double] = []
     var ends: StrokeEnds?
 
@@ -171,6 +172,7 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
         )
         if linear == nil { view.paint = (content as? any _PaintingStyle)?.paint }
         view.strokePaint = strokePaint
+        view.blend = blend ?? (content as? AnyShapeStyle)?.blend
         view.dash = dash
         view.ends = ends
         return view
@@ -183,6 +185,7 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
         modifiers: ModifierContext
     ) {
         var modifiers = modifiers
+        if let blend, modifiers.blendMode == nil { modifiers.blendMode = blend }
         if fillColor == nil, gradientStops == nil, paint == nil { modifiers.letTouchesThrough() }
         let fillPaint = paint ?? gradientStops.map {
             _ShapePaint(kind: .linear, stops: $0, start: gradientStart ?? .top, end: gradientEnd ?? .bottom)
@@ -256,6 +259,7 @@ public extension Shape {
             shape: self, strokeColor: content.resolvedColorValue ?? .primary, lineWidth: Double(style.lineWidth)
         )
         view.strokePaint = (content as? any _PaintingStyle)?.paint
+        view.blend = (content as? AnyShapeStyle)?.blend
         view.dash = style.dash
         view.ends = StrokeEnds(style)
         return view

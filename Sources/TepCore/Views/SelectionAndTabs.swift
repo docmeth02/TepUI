@@ -601,9 +601,12 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
             props.tabBadges = extractedBadges
         }
         props.selectedIndex = activeIndex
-        let parts = isPages || isTabBar ? [] : _sidebarParts(
+        var parts = isPages || isTabBar ? [] : _sidebarParts(
             of: entries, all: all, environment.tabDetails, environment.tabViewCustomization, properties: &props
         )
+        if !isPages {
+            for (index, entry) in entries.enumerated() { if let drop = entry.traits.drop { parts.append((name: "drop:\(index)", view: drop())) } }
+        }
         if !parts.isEmpty { props.tabParts = parts.map(\.name) }
 
         let selectionBinding = selection
@@ -798,7 +801,7 @@ public struct TabRole: Equatable, Hashable, Sendable {
 /// `Tab("Home", systemImage: "house", value: AppTab.home) { ... }`, `Tab(role: .search) { ... }`).
 /// Conforms to `_SelectionEntryProvider` so `TabView` renders it directly as a native tab
 /// across Android Compose Material 3, WinUI 3, and GTK4/libadwaita.
-public struct Tab<Value: Hashable, Content: View, LabelView: View>: _BuiltinView, _SelectionEntryProvider {
+public struct Tab<Value: Hashable, Content: View, LabelView: View>: _BuiltinView, _SelectionEntryProvider, _HasTabTraits {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -1022,7 +1025,7 @@ public struct Tab<Value: Hashable, Content: View, LabelView: View>: _BuiltinView
     }
 }
 
-public struct TabSection<Header: View, Content: View, Footer: View, SelectionValue: Hashable>: _BuiltinView, _SelectionEntryProvider {
+public struct TabSection<Header: View, Content: View, Footer: View, SelectionValue: Hashable>: _BuiltinView, _SelectionEntryProvider, _HasTabTraits {
     public typealias Body = Never
     public var body: Never { fatalError() }
 

@@ -18,10 +18,9 @@
 .allowsWindowActivationEvents | none | `false` | The click that activates a window always reaches the view there
 .contentMargins(for:edges:alignment:) | none | an `alignment` | A view gets the room for its margins, so there is nothing to align
 .backgroundTask | none | | It runs what Apple's BGTaskScheduler or a URLSession in the background started. Those exist only there
-.blendMode | todo | on a style | On a view it works
-.bounds | todo | a space named by the app | Hosts don't send the size of such a space yet
+.blendMode | none | a style on a part of a text | A text is drawn as a whole. Views and shapes in such a style work
 .colorEffect(_:isEnabled:) | none | | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform
-.datePickerStyle | todo | `.wheel`, `.field` and `.stepperField` | They look like `.compact`
+.datePickerStyle | none | `.wheel`, `.field` and `.stepperField` | The platform has one control for a date in a form, and a calendar
 .defersSystemGestures | none | | Desktops have no gestures that begin at the edges of the screen
 .dialogIcon @ Windows | todo | a picture that isn't a symbol | Symbols work
 .directTouchSystemGesturesDisabled | none | | Apps can't turn off a screen reader's gestures there
@@ -29,14 +28,14 @@
 .distortionEffect | none | | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform
 .documentBrowserContextMenu | none | | The system's file dialogs take no menus from apps
 .dragPreviewsFormation | none | | The system draws one picture for a drag there
-.dropDestination(for:action:) | todo | on a `Tab` | On views it works
+.dropDestination(for:action:) @ Windows | todo | on a `Tab` | On views it works
 .dropPreviewsFormation | none | | The system draws one picture for a drag there
 .exportsItemProviders | none | | It is for the Mac's Services and Continuity Camera
 .fileDialogBrowserOptions | none | `.includeHiddenFiles` | The person chooses that in the dialog
 .fileDialogURLEnabled | none | | File dialogs there filter only by type
 .focusSection | none | | GTK and WinUI move the focus by where the views are
-.fontWidth | todo | other widths than `.standard` | Needs a font with widths, such as Bahnschrift
-.highPriorityGesture | todo | | A control inside still gets the press first
+.fontWidth @ Windows | todo | other widths than `.standard` | Needs a font with widths, such as Bahnschrift
+.highPriorityGesture @ Windows | todo | | A control inside still gets the press first
 .importsItemProviders | none | | It is for the Mac's Services and Continuity Camera
 .indexViewStyle | none | | Pages have tabs on Linux, not dots
 .keyboardShortcut | none | on a `DocumentGroup` | Its commands have the shortcuts of the platform
@@ -44,23 +43,21 @@
 .listRowSeparatorTint | none | | Lists on Windows have no lines between their rows
 .listSectionSeparator | none | `.visible` | Lists there have no lines around sections
 .menuActionDismissBehavior @ Linux | none | `.disabled` | GNOME's menus close after a choice
-.navigationSplitViewStyle | todo | `.prominentDetail` | The sidebar is beside the detail, not above it
+.navigationSplitViewStyle | none | `.prominentDetail` | As on a Mac, the sidebar is beside the detail in this style too
 .onContinueUserActivity | none | | It is for Handoff, Spotlight and Siri. Links reach `.onOpenURL`
 .paletteSelectionEffect | none | other than `.automatic` | Palettes are shown as segments, which mark a choice their own way
-.presentationBackgroundInteraction | todo | | What is behind a sheet can't be used while it shows
+.presentationBackgroundInteraction | none | | As on a Mac, a sheet belongs to its window, which waits for it. On Android the page behind can be used
 .presentationContentInteraction | none | `.scrolls` | Material's sheets grow before their content scrolls
 .presentationDetents(_:selection:) | none | | Dialogs there have one height, not steps
 .presentationPlacement | none | other than `.center` | The system places sheets there
 .presentedWindowStyle @ Android | none | `.hiddenTitleBar` and `.plain` | The system draws the bar of a window
 .presentedWindowToolbarStyle | none | | Title bars there have one look
-.scrollClipDisabled @ Android | todo | along the way it scrolls | Shadows at the sides show as they are
 .sectionActions(content:) | none | on other views than a `Section` | On a `Section` it works
 .symbolColorRenderingMode | none | | Symbols there come from fonts, which have no gradients
 .symbolRenderingMode | none | | Symbols there come from fonts, and have one layer with one color
 .symbolVariableValueMode | none | | Symbols there come from fonts, and have one layer
-.textVariant | todo | | A shorter form for a narrow place isn't chosen
-.toolbarBackground(_:for:) | todo | materials and other styles without a color | Colors work, and gradients by their main color
-.toolbarMinimizationBehavior | todo | other bars than the navigation bar | For the tab bar there is `.tabBarMinimizeBehavior`
+.textVariant | none | | Texts have one form on these platforms, so there is no shorter one to choose
+.toolbarBackground(_:for:) | none | an image as a style | Bars there have a color. Those of gradients and materials work
 .typeSelectEquivalent(_:) | none | | Lists there don't select a row by typing
 .windowFullScreenBehavior @ Windows | none | | A window there has no button for the full screen, only to maximize it, which `.windowResizeBehavior` is for
 .windowIdealPlacement | none | | The system decides where a zoomed window goes: it fills the screen
@@ -71,5 +68,4 @@
 .windowStyle @ Android | none | `.hiddenTitleBar` and `.plain` | The system draws the bar of a window
 .windowToolbarFullScreenVisibility | none | `.onHover` | Bars stay in windows that fill the screen there
 .windowToolbarLabelStyle | none | | Only a Mac's toolbar lets people choose between icons and words
-DocumentGroupLaunchScene | todo | | Android could show it before a document is open
 HelpLink | none | with an `anchor` of a help book | Only a Mac has help books. One with a link or an action works

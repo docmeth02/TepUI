@@ -276,6 +276,75 @@ extension GTK4LiveBackendTests {
         }
     }
 
+    /// As wide as its views beside each other; `.infinity` for one that takes all there is.
+    private struct Beside: Layout {
+        var isGreedy = false
+        /// Gives its views the sizes that they said they want.
+        var isExact = false
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+            let own = sizes.map(\.width).reduce(0, +)
+            return CGSize(width: isGreedy ? proposal.width ?? own : own, height: sizes.map(\.height).max() ?? 0)
+        }
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            var x = bounds.minX
+            for view in subviews {
+                view.place(at: CGPoint(x: x, y: bounds.minY), proposal: isExact ? ProposedViewSize(view.sizeThatFits(.unspecified)) : .unspecified)
+                x += view.sizeThatFits(.unspecified).width
+            }
+        }
+    }
+
+    @Test("Matrix: a layout of the app takes the width of its answer in a row")
+    func matrixLayoutInRow() async throws {
+        final class Model: TepCore.ObservableObject { @TepCore.Published var text = "one" }
+        struct Screen: View {
+            @TepCore.ObservedObject var model: Model
+            var body: some View {
+                VStack(spacing: 0) {
+                    HStack(spacing: 0) {
+                        Beside { Color.red.frame(width: 30, height: 20); Color.green.frame(width: 40, height: 20) }
+                        Color.blue.frame(height: 20).accessibilityIdentifier("rest")
+                    }
+                    HStack(spacing: 0) {
+                        Beside { Text(verbatim: model.text); Color.green.frame(width: 40, height: 20) }
+                        Color.blue.frame(height: 20).accessibilityIdentifier("after text")
+                    }
+                    HStack(spacing: 0) {
+                        Beside(isExact: true) { Text(verbatim: model.text); Color.green.frame(width: 40, height: 20) }
+                        Color.blue.frame(height: 20).accessibilityIdentifier("after exact")
+                    }
+                    HStack(spacing: 0) {
+                        Text(verbatim: model.text).fixedSize()
+                        Color.green.frame(width: 40, height: 20)
+                        Color.blue.frame(height: 20).accessibilityIdentifier("wanted")
+                    }
+                    HStack(spacing: 0) {
+                        Beside(isGreedy: true) { Color.red.frame(width: 30, height: 20) }
+                        Color.blue.frame(height: 20).accessibilityIdentifier("half")
+                    }
+                }
+            }
+        }
+        let model = Model()
+        try await showing(Screen(model: model)) { shown in
+            @MainActor func start(_ id: String) -> Double {
+                guard let view = shown.backend.liveWidgets.first(where: { $0.value.properties.accessibilityIdentifier == id }) else { return -1 }
+                return Double(shown.backend.livePlace(of: view.key).minX)
+            }
+            await shown.rest(30)
+            #expect(abs(start("rest") - 70) <= 1, "\(start("rest"))")
+            for text in ["one", "a much longer text", "short", "two words"] {
+                model.text = text
+                await shown.rest(30)
+                for id in ["after text", "after exact"] {
+                    #expect(abs(start(id) - start("wanted")) <= 1, "\(id), \(text): \(start(id)) \(start("wanted"))")
+                }
+            }
+            #expect(start("half") > 100, "\(start("half"))")
+        }
+    }
+
     @Test("Matrix: a long LazyHStack builds more of its views as it is scrolled, and has room for all")
     func matrixLazyRow() async throws {
         final class Log { var built: Set<Int> = [] }

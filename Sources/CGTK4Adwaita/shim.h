@@ -9212,6 +9212,16 @@ static void tepui_sidebar_section_header(GtkListBoxRow *row, GtkListBoxRow *befo
 }
 
 /// Titles above the rows of a sidebar that aren't empty here, with `actions` beside them.
+/// The button of a tab: in the switcher above the pages, or the row in the sidebar.
+static inline GtkWidget *tepui_tab_button(GtkWidget *container, int index) {
+    GtkWidget *list = (GtkWidget *)g_object_get_data(G_OBJECT(container), "tepui-sidebar-tab-list");
+    if (list) return (GtkWidget *)gtk_list_box_get_row_at_index(GTK_LIST_BOX(list), index);
+    GtkWidget *switcher = (GtkWidget *)g_object_get_data(G_OBJECT(container), "tepui-adw-view-switcher");
+    GtkWidget *button = switcher ? gtk_widget_get_first_child(switcher) : NULL;
+    for (int i = 0; button && i < index; i++) button = gtk_widget_get_next_sibling(button);
+    return button;
+}
+
 static inline void tepui_sidebar_tabs_set_sections(GtkWidget *container, const char *const *titles, GtkWidget *const *actions, int count) {
     GtkWidget *list = container ? (GtkWidget *)g_object_get_data(G_OBJECT(container), "tepui-sidebar-tab-list") : NULL;
     if (!list) return;
@@ -10504,6 +10514,14 @@ static inline void tepui_slot_measure_scrolled(GtkWidget *w) {
     }
 }
 
+/// Whether the view in a slot takes all the width it gets. The box around it always does.
+static inline gboolean tepui_slot_fills_width(GtkWidget *box) {
+    for (GtkWidget *view = gtk_widget_get_first_child(box); view; view = gtk_widget_get_next_sibling(view)) {
+        if (gtk_widget_compute_expand(view, GTK_ORIENTATION_HORIZONTAL)) return TRUE;
+    }
+    return FALSE;
+}
+
 /// How large the view in a slot is at a width, or its own one for -1, and with a height it is offered, or its own one for -1.
 static inline void tepui_slot_size(GtkWidget *slot, double offered_width, double offered_height, double *width, double *height) {
     GtkWidget *box = adw_bin_get_child(ADW_BIN(slot));
@@ -10512,7 +10530,7 @@ static inline void tepui_slot_size(GtkWidget *slot, double offered_width, double
     gtk_widget_measure(box, GTK_ORIENTATION_HORIZONTAL, -1, &least_width, &own_width, NULL, NULL);
     double across = MAX(offered_width < 0 ? own_width : offered_width, least_width);
     gtk_widget_measure(box, GTK_ORIENTATION_VERTICAL, (int)across, &least, &own, NULL, NULL);
-    *width = offered_width >= 0 && gtk_widget_compute_expand(box, GTK_ORIENTATION_HORIZONTAL) ? across : MIN(own_width, across);
+    *width = offered_width >= 0 && tepui_slot_fills_width(box) ? across : MIN(own_width, across);
     // Lines of text and controls aren't cut: they reach past the height.
     *height = offered_height < 0 ? own
         : gtk_widget_compute_expand(box, GTK_ORIENTATION_VERTICAL) ? MAX(offered_height, least) : CLAMP(offered_height, least, own);

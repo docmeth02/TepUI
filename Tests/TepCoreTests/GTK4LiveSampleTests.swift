@@ -5,9 +5,8 @@ import Testing
 @testable import TepCore
 @testable import TepGTK
 
-@Suite("A small app on Linux", .serialized)
-@MainActor
-struct GTK4LiveSampleTests {
+// Tests with a window are all in one suite, which runs them one by one: the screen has one mouse and one focus.
+extension GTK4LiveBackendTests {
     @Test("Columns with a spacer on top stand on the bottom of a row")
     func liveColumnsStandOnBottom() async throws {
         let backend = GTK4AdwaitaBackend()

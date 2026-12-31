@@ -122,7 +122,7 @@ public struct DocumentGroup<Document, Content: View>: Scene {
         title = String(describing: Document.self)
         isEditable = kind == "group"
         canCreate = access.make != nil
-        makeRoot = { [isEditable] in AnyView(_DocumentGroupHostView(isEditable: isEditable, access: access, editor: editor)) }
+        makeRoot = { [isEditable] in AnyView(_DocumentGroupHostView(isFirst: true, isEditable: isEditable, access: access, editor: editor)) }
     }
 
     nonisolated private static func valueEditor(
@@ -332,6 +332,9 @@ private struct _DocumentGroupHostView<Document>: View {
     @Environment(\.openDocumentWindow) private var openDocumentWindow
     @Environment(\._documentDrafts) private var drafts
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.documentLaunchPage) private var launchPage
+    /// Whether the app starts with this window. Others are opened for a document.
+    var isFirst = false
     /// The document to start with, instead of a new one.
     var opened: Placed?
     /// Where the wish for the first new document comes from.
@@ -349,6 +352,8 @@ private struct _DocumentGroupHostView<Document>: View {
                 .id(session.number)
                 .environment(\.undoManager, isEditable ? undo.manager : nil)
                 .environment(\.documentConfiguration, DocumentConfiguration(isEditable: isEditable, fileURL: session.fileURL))
+        } else if let firstPage {
+            firstPage
         } else {
             ContentUnavailableView {
                 Label("No Document", systemImage: "doc")
@@ -358,13 +363,19 @@ private struct _DocumentGroupHostView<Document>: View {
         }
     }
 
+    private var firstPage: _DocumentLaunchPage? {
+        guard isFirst, var page = launchPage else { return nil }
+        page.open = { open() }
+        return page
+    }
+
     private func prepare() {
         _ = version
         guard session.document == nil, !session.hasAsked else { return }
         if let opened {
             start(opened)
         } else if restoreDraft() {
-        } else if access.make != nil {
+        } else if access.make != nil, firstPage == nil {
             session.hasAsked = true
             var isNow = true
             make(source) {
@@ -455,7 +466,7 @@ private struct _DocumentGroupHostView<Document>: View {
         let commands = window.documentCommands
         if access.make != nil {
             commands.onNew = { create(from: nil) }
-            window.onStartOver = { make(nil) { startOver(with: $0) } }
+            window.onStartOver = { if firstPage == nil { make(nil) { startOver(with: $0) } } else { startOver(with: nil) } }
         } else {
             commands.onNew = nil
             window.onStartOver = { startOver(with: nil) }
@@ -500,7 +511,7 @@ private struct _DocumentGroupHostView<Document>: View {
     }
 
     private func create(from source: DocumentCreationSource?) {
-        if showInOwnWindow(nil, source: source) { return }
+        if session.document != nil, showInOwnWindow(nil, source: source) { return }
         afterSaving { make(source) { startOver(with: $0) } }
     }
 

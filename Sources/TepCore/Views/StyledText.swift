@@ -265,6 +265,7 @@ public extension Text {
         var color = style.resolvedColorValue
         if let level = color?.level { color?.level = -abs(level) }
         let paint = style.gradientPaint
+        if (style as? AnyShapeStyle)?.blend != nil { _hasNoEffectYet("blendMode") }
         return styled { $0.fillColor(from: color, paint) }
     }
 

@@ -455,8 +455,8 @@ Call `Tips.configure()` when the app starts, as on Apple platforms; no tip shows
 - `\.undoManager` belongs to its window, and in an editor to its document. Apps with `.commands` and document apps get
   Undo and Redo in the Edit menu of each window. An app without menus has to offer its own button. Sheets share the
   undo manager of their window
-- `DocumentGroupLaunchScene` has no effect. The app starts with a new document, or with a button to open one.
-  `DocumentLaunchView` shows its page.
+- An app with a `DocumentGroupLaunchScene` starts with its page, on every platform; without one, with a new document,
+  or with a button to open one. `DocumentLaunchView` shows such a page anywhere.
 
 ### `NSPredicate(format:)`
 
