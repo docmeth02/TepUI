@@ -282,7 +282,7 @@ public extension View {
 
     /// `.disabled`: a menu stays open when one of these buttons or toggles in it is chosen.
     nonisolated func menuActionDismissBehavior(_ behavior: MenuActionDismissBehavior) -> some View {
-        #if os(Linux) || os(Windows)
+        #if os(Linux)
         if behavior == .disabled { _hasNoEffectYet() }
         #endif
         return transformEnvironment(\.inheritedStyles.keepsMenuOpen) { $0 = behavior == .disabled ? true : nil }
@@ -318,12 +318,9 @@ public extension View {
         return ModifierView(content: self) { $0.isFocusSection = true }
     }
 
-    /// How much the badges of rows stand out.
+    /// How much the badges of rows stand out. On Windows an increased one is red, and a decreased one gray.
     nonisolated func badgeProminence(_ prominence: BadgeProminence) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return transformEnvironment(\.badgeProminence) { $0 = prominence }
+        transformEnvironment(\.badgeProminence) { $0 = prominence }
     }
 }
 

@@ -171,6 +171,29 @@ public sealed partial class TepWinUIRenderer
         return (IsPresentationKind(node.Kind) ? node.SafeChildren.Take(1) : node.SafeChildren).Any(c => HidesTabBar(c, depth + 1));
     }
 
+    private bool _hidesBottomBars;
+
+    /// <summary><c>.toolbar(.hidden, for: .bottomBar)</c> on a page hides the items below it.</summary>
+    private void SyncBottomBars()
+    {
+        var hides = _store.Nodes.Values.Any(n => n.HidesBottomBar);
+        if (!hides && !_hidesBottomBars) return;
+        _hidesBottomBars = hides;
+        foreach (var node in _store.Nodes.Values)
+        {
+            if (node.Kind != "toolbar" || ToolbarHostOf(node.Handle) is not { } host || host.Children[2] is not StackPanel bottom) continue;
+            bottom.Visibility = bottom.Children.Count > 0 && !HidesBottomBar(node.Handle, 0) ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
+
+    private bool HidesBottomBar(ulong handle, int depth)
+    {
+        if (depth > 64 || !_store.Nodes.TryGetValue(handle, out var node) || node.Opacity <= 0) return false;
+        if (node.HidesBottomBar) return true;
+        if (node.Kind is "navigationStack" or "menu") return false;
+        return (IsPresentationKind(node.Kind) ? node.SafeChildren.Take(1) : node.SafeChildren).Any(c => HidesBottomBar(c, depth + 1));
+    }
+
     /// <summary>The title of the page that the window shows changed; null if the page has none.</summary>
     public event Action<string?>? PageTitleChanged;
     private string? _pageTitle;

@@ -3450,15 +3450,12 @@ public extension View {
     /// Hides or shows the bar of the navigation stack this is in. `.hidden` for `.windowToolbar` hides
     /// the window's title bar (WinUI) or the menu bar (Android). Other desktop windows keep their title
     /// bar, which has the window's buttons. `.tabBar` is the one of a phone, or above the pages; tabs in a sidebar stay.
-    /// `.bottomBar` has the items with that placement, and can't be hidden on Windows yet.
+    /// `.bottomBar` has the items with that placement.
     nonisolated internal func _toolbarVisibility(_ visibility: Visibility, for bars: [ToolbarPlacement]) -> ModifierView<Self> {
         let isNavigationBar = bars.isEmpty || bars.contains(.automatic) || bars.contains(.navigationBar)
         let hidesWindowToolbar = visibility == .hidden && bars.contains(.windowToolbar)
         let hidesTabBar = visibility == .hidden && bars.contains(.tabBar)
         let hidesBottomBar = visibility == .hidden && bars.contains(.bottomBar)
-        #if os(Windows)
-        if hidesBottomBar { _hasNoEffectYet("toolbarVisibility") }
-        #endif
         return ModifierView(content: self) {
             if hidesBottomBar { $0.hidesBottomBar = true }
             if hidesTabBar { $0.hidesTabBar = true }

@@ -1184,3 +1184,51 @@ private struct WindowStylesDemoApp: App {
 public func tepui_demo_create_winui_windowstyles_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createAppSession(WindowStylesDemoApp()) } ?? 0
 }
+
+/// What some modifiers ask for on Windows: styles.badge-prominence, menu.stays-open, scrolling.clip, text.by-writing and toolbar.hidden-bottom.
+struct TepAskedLooksDemoView: View {
+    @State private var count = 0
+    @State private var isOn = false
+    @State private var hides = false
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 24) {
+                    ForEach([BadgeProminence.standard, .increased, .decreased], id: \.self) { prominence in
+                        Text(verbatim: prominence.rawValue).padding(.trailing, 48).badge(7).badgeProminence(prominence)
+                    }
+                    Text("dot").padding(.trailing, 48).badge("new").badgeProminence(.increased)
+                }
+                Menu("Choices") {
+                    Button("Add one") { count += 1 }.menuActionDismissBehavior(.disabled)
+                    Toggle("Marked", isOn: $isOn).menuActionDismissBehavior(.disabled)
+                    Button("Add ten") { count += 10 }
+                }
+                Text(verbatim: "Counted \(count), \(isOn ? "marked" : "plain")")
+                HStack(spacing: 40) {
+                    ForEach([true, false], id: \.self) { shows in
+                        ScrollView(.horizontal) { Color(red: 1, green: 0, blue: 0).frame(width: 60, height: 40).offset(y: 30) }
+                            .scrollClipDisabled(shows)
+                            .frame(width: 60, height: 40)
+                            .accessibilityIdentifier(shows ? "shows" : "cuts")
+                    }
+                }
+                .padding(.bottom, 40)
+                Text(verbatim: "\u{05E9}\u{05DC}\u{05D5}\u{05DD} \u{05E9}\u{05DC}\u{05D5}\u{05DD} \u{05E9}\u{05DC}\u{05D5}\u{05DD}\n\u{05E9}\u{05DC}\u{05D5}\u{05DD}").multilineTextAlignment(strategy: .writingDirectionBased)
+                    .frame(width: 300, alignment: .leading).accessibilityIdentifier("writing")
+                Text(verbatim: "\u{05E9}\u{05DC}\u{05D5}\u{05DD} \u{05E9}\u{05DC}\u{05D5}\u{05DD} \u{05E9}\u{05DC}\u{05D5}\u{05DD}\n\u{05E9}\u{05DC}\u{05D5}\u{05DD}").frame(width: 300, alignment: .leading).accessibilityIdentifier("layout")
+                Button(hides ? "Show the bar" : "Hide the bar") { hides.toggle() }
+            }
+            .padding(16)
+            .toolbar { ToolbarItem(placement: .bottomBar) { Button("Below") {} } }
+            .toolbar(hides ? .hidden : .visible, for: .bottomBar)
+            .navigationTitle("Asked for")
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_askedlooks_session")
+public func tepui_demo_create_winui_askedlooks_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepAskedLooksDemoView() } } ?? 0
+}

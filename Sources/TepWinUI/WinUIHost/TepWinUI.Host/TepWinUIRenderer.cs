@@ -353,6 +353,7 @@ public sealed partial class TepWinUIRenderer
         SyncListRows();
         SyncTitleParts();
         SyncPageToolbars();
+        SyncBottomBars();
         SyncNavigationTitles();
         SyncPageTitle();
         SyncNativeSidebars();
@@ -2066,13 +2067,7 @@ public sealed partial class TepWinUIRenderer
                     // WinUI counts letter spacing in thousandths of the font size.
                     tb.CharacterSpacing = node.Tracking is double tracking && tb.FontSize > 0
                         ? (int)Math.Round(tracking / tb.FontSize * 1000) : 0;
-                    SetOptional(tb, TextBlock.TextAlignmentProperty, node.TextAlignment switch
-                    {
-                        null => null,
-                        "center" => TextAlignment.Center,
-                        "trailing" => TextAlignment.Right,
-                        _ => TextAlignment.Left,
-                    });
+                    SetOptional(tb, TextBlock.TextAlignmentProperty, AlignmentOfLines(node));
                     SetOptional(tb, TextBlock.ForegroundProperty, BrushFrom(node.ForegroundHex));
                     ApplyText(tb, node);
                     break;
@@ -2273,6 +2268,7 @@ public sealed partial class TepWinUIRenderer
                     break;
 
                 case ScrollViewer scroller:
+                    scroller.CanContentRenderOutsideBounds = node.ScrollShowsOverflow; // .scrollClipDisabled
                     if (node.Kind == "list") ListRowsOf(scroller).Spacing = node.Spacing;
                     switch (node.ScrollAxes)
                     {
