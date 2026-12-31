@@ -69,6 +69,8 @@ interface TepEventBridge {
     /** The answer to a [TepFileRequest]; without files or an error, the person cancelled. */
     fun onFilesChosen(id: Long, files: List<TepChosenFile>, error: String? = null) {}
     fun onSoundFinished(id: Long, isWhole: Boolean) {}
+    /** There is a window now to draw the pictures in that Swift wanted before. */
+    fun onPicturesPossible() {}
     /** Sends a message from a view of [TepNativeViewRegistry] to `nativeViewSent` of the Swift view. */
     fun sendToSwift(handle: Long, message: String) = onTextChanged(handle, message)
     fun setViewportSize(widthDp: Double, heightDp: Double) {}
@@ -172,7 +174,11 @@ class TepJniBridge(
         /** Called by `tepui_jni.c`, for `ImageRenderer`: the size and the pixels of what the session shows. */
         @JvmStatic
         fun drawPicture(sessionId: Long, width: Double, height: Double, scale: Double): ByteArray? {
-            val activity = TepPictures.activity?.get() ?: return null
+            val activity = TepPictures.activity?.get()?.takeIf { it.window?.peekDecorView()?.isAttachedToWindow == true }
+            if (activity == null) {
+                TepPictures.isMissed = true
+                return null
+            }
             val store = TepStore()
             val bridge = TepJniBridge(sessionId, store)
             bridge.syncInitialTree()
@@ -596,6 +602,8 @@ class TepJniBridge(
     override fun onSoundFinished(id: Long, isWhole: Boolean) {
         sendEvent(JSONObject().put("type", "soundFinished").put("handle", id).put("boolValue", isWhole))
     }
+
+    override fun onPicturesPossible() = sendEvent(JSONObject().put("type", "picturesPossible").put("handle", 0L))
 
     override fun onAnotherWindow() = sendEvent(JSONObject().put("type", "anotherWindow").put("handle", 0L))
 

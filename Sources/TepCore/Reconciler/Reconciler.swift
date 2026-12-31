@@ -195,6 +195,16 @@ public final class Reconciler {
 
     /// Dynamically updates `@Environment(\.foldingFeature)` when a foldable host transitions
     /// between flat, book, and tabletop postures without losing `@State`.
+    /// For hosts that couldn't draw a picture of a view (`_ViewPictures.draw`) before they had a window, and now can.
+    public func drawPicturesAgain() {
+        rootEnvironment.pictureRound += 1
+        if let rootNode {
+            rootNode.environment = rootEnvironment
+            rootNode.markDirty()
+            flushIfNeeded()
+        }
+    }
+
     public func setFoldingFeature(_ feature: TepFoldingFeature) {
         guard rootEnvironment.foldingFeature != feature else { return }
         rootEnvironment.foldingFeature = feature

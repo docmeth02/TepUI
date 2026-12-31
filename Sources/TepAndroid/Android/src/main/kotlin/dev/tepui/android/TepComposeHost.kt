@@ -425,6 +425,11 @@ fun TepComposeHost(
     }
     DisposableEffect(hostContext) {
         hostContext.findActivity()?.let { TepPictures.activity = WeakReference(it) }
+        // Not while this is composed: pictures are composed too.
+        if (TepPictures.isMissed) hostView.post {
+            TepPictures.isMissed = false
+            bridge.onPicturesPossible()
+        }
         onDispose { }
     }
     val showFiles = rememberTepFileDialogs(store, bridge)

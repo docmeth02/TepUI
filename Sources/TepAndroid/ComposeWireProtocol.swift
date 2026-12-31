@@ -1033,6 +1033,8 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         /// Whether the window is the one that people work in, in `boolValue`.
         case windowActive
         case anotherWindow
+        /// A picture of a view was wanted before there was a window to draw it in. Now there is one.
+        case picturesPossible
     }
 
     public let type: EventType
@@ -1275,6 +1277,8 @@ public extension ComposeBackend {
             }
         case .anotherWindow:
             onAnotherWindow?()
+        case .picturesPossible:
+            onPicturesPossible?()
         case .windowActive:
             onWindowActive?(event.boolValue ?? true)
         case .hinge:

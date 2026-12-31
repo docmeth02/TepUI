@@ -67,6 +67,32 @@ struct CanvasSymbolsTests {
         }
     }
 
+    @Test("What a host without a window couldn't draw is drawn once it can, also in a text")
+    func drawnLater() throws {
+        try withPictures { _ in
+            let draw = _ViewPictures.draw
+            _ViewPictures.draw = { _, _, _ in nil }
+            let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
+            reconciler.mount(VStack {
+                Canvas { context, _ in
+                    if let symbol = context.resolveSymbol(id: 1) { context.draw(symbol, at: .zero) }
+                } symbols: { Color.red.tag(1) }.frame(width: 200, height: 100)
+                Canvas { context, _ in
+                    if let symbol = context.resolveSymbol(id: 1) { context.draw(symbol, at: .zero) }
+                } symbols: { Color.blue.tag(1) }
+                Text("\(TepCore.Image(size: CGSize(width: 10, height: 10)) { _ in }) drawn")
+            })
+            @MainActor func texts() -> Int {
+                backend.findWidgets { $0.descriptor.properties.textRuns?.contains { $0.image != nil } == true }.count
+            }
+            #expect(images(backend).isEmpty && texts() == 0)
+            _ViewPictures.draw = draw
+            reconciler.drawPicturesAgain()
+            #expect(images(backend).count == 2)
+            #expect(texts() == 1)
+        }
+    }
+
     @Test("A symbol is drawn again only when it has changed")
     func changes() throws {
         struct Marker: View {

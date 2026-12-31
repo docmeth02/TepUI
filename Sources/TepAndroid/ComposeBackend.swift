@@ -156,6 +156,7 @@ public final class ComposeBackend: TepBackend {
     public var onFoldingFeatureChanged: (@MainActor (TepFoldingFeature) -> Void)?
     var onWindowActive: (@MainActor (Bool) -> Void)?
     var onAnotherWindow: (@MainActor () -> Void)?
+    var onPicturesPossible: (@MainActor () -> Void)?
     private var isApplyingEvents = false
     private var deferredFlushes: [@MainActor () -> Void] = []
 

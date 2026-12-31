@@ -92,3 +92,15 @@ public final class ImageRenderer<Content: View>: ObservableObject {
     }
     #endif
 }
+
+private struct PictureRoundKey: EnvironmentKey {
+    static let defaultValue = 0
+}
+
+extension EnvironmentValues {
+    /// Another number has all views draw their pictures again.
+    var pictureRound: Int {
+        get { self[PictureRoundKey.self] }
+        set { self[PictureRoundKey.self] = newValue }
+    }
+}

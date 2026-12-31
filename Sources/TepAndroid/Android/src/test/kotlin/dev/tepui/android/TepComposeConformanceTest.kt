@@ -4651,6 +4651,22 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun picturesWantedTooEarlyAreDrawnOnceThereIsAWindow() {
+        var asked = 0
+        val bridge = object : TepEventBridge by RecordingBridge() {
+            override fun onPicturesPossible() { asked += 1 }
+        }
+        val before = TepPictures.activity
+        TepPictures.activity = null
+        assertNull(TepJniBridge.drawPicture(1, -1.0, -1.0, 1.0))
+        composeRule.setContent { TepComposeHost(store = TepStore(), bridge = bridge) }
+        composeRule.waitForIdle()
+        assertEquals(1, asked)
+        assertFalse(TepPictures.isMissed)
+        if (TepPictures.activity == null) TepPictures.activity = before
+    }
+
+    @Test
     fun theScenePhaseFollowsTheActivity() {
         val phases = mutableListOf<TepScenePhase>()
         val bridge = object : TepEventBridge by RecordingBridge() {
