@@ -426,5 +426,22 @@ extension GTK4LiveBackendTests {
             #expect(left != right && !near(left, [255, 0, 0], by: 60) && !near(right, [0, 0, 255], by: 60), "\(left) \(right)")
         }
     }
+
+    @Test("The line of stroke is half outside of the shape, and that of strokeBorder inside")
+    func liveStrokePlaces() async throws {
+        let red = Color(red: 1, green: 0, blue: 0), white = Color(red: 1, green: 1, blue: 1), gray = Color(red: 0.5, green: 0.5, blue: 0.5)
+        try await showing(VStack(spacing: 0) {
+            VStack { Rectangle().stroke(red, lineWidth: 10).frame(width: 40, height: 40) }.padding(20).background(white).accessibilityIdentifier("stroke")
+            VStack { Circle().stroke(red, lineWidth: 10).frame(width: 40, height: 40) }.padding(20).background(white).accessibilityIdentifier("ring")
+            VStack { Rectangle().strokeBorder(red, lineWidth: 10).frame(width: 40, height: 40) }.padding(20).background(gray).accessibilityIdentifier("border")
+        }) { shown in
+            // Just outside of the shape, just inside, and past the line, of a view 80 wide with the shape's edge at 20.
+            @MainActor func colors(_ name: String) -> [[Int]] { [17, 23, 27].map { shown.color(name, $0 / 80, 0.5) } }
+            #expect(colors("stroke") == [[255, 0, 0], [255, 0, 0], [255, 255, 255]], "\(colors("stroke"))")
+            #expect(colors("ring") == [[255, 0, 0], [255, 0, 0], [255, 255, 255]], "\(colors("ring"))")
+            let border = colors("border")
+            #expect(border[1] == [255, 0, 0] && border[2] == [255, 0, 0] && border[0] != [255, 0, 0], "\(border)")
+        }
+    }
 }
 #endif

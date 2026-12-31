@@ -167,7 +167,10 @@ public struct EnvironmentModifierView<Content: View>: _BuiltinView {
     ) {
         var nextEnv = environment
         transform(&nextEnv)
-        if let preferredScheme { node.prefer(preferredScheme, in: environment) }
+        if let preferredScheme {
+            node.prefer(preferredScheme, in: environment)
+            node.preferences[ObjectIdentifier(PreferredColorSchemeKey.self)] = preferredScheme
+        }
         let childIdentity = node.identity.appending(.slot(0))
         let existing = node.childrenByIdentity[childIdentity]
         let childNode = reconciler.reconcile(

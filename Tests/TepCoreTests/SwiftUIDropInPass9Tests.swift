@@ -98,7 +98,7 @@ struct SwiftUIDropInPass9Tests {
                 .fill(Color.blue)
                 .stroke(Color.white, lineWidth: 2)
             Circle()
-                .stroke(Color.red, lineWidth: 3)
+                .strokeBorder(Color.red, lineWidth: 3)
                 .fill(Color.yellow)
         })
 

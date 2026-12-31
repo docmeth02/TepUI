@@ -915,6 +915,8 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
     var eoFill = false
     var dash: [Double] = []
     var ends: StrokeEnds?
+    /// Whether the line is that of `strokeBorder`.
+    var isInside = false
 
     public init(
         shape: S,
@@ -962,13 +964,13 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
     }
 
     public func strokeBorder<ST: ShapeStyle>(_ content: ST, lineWidth: CGFloat = 1, antialiased: Bool = true) -> FilledShapeView<S> {
-        _ = antialiased
-        return stroke(content, lineWidth: lineWidth)
+        strokeBorder(content, style: StrokeStyle(lineWidth: lineWidth))
     }
 
     public func strokeBorder<ST: ShapeStyle>(_ content: ST, style: StrokeStyle, antialiased: Bool = true) -> FilledShapeView<S> {
-        _ = antialiased
-        return stroke(content, style: style)
+        var view = stroke(content, style: style)
+        view.isInside = true
+        return view
     }
 
     /// The background is a rectangle, which one widget can't draw behind the shape too.
@@ -1002,6 +1004,7 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
                 view.strokePaint = strokePaint
                 view.dash = dash
                 view.ends = ends
+                view.isInside = isInside
                 return view
             }
             let id = node.identity.appending(.slot(92))
@@ -1037,7 +1040,8 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
             return
         }
         let followsContainer = shape is ContainerRelativeShape && environment.containerShape != nil
-        if shape.isDrawn(in: modifiers.frame, roundsCircles: reconciler.backend.clipsToCircles) || followsContainer || isRadialGradient || paint != nil || strokePaint != nil || eoFill || !dash.isEmpty {
+        if shape.isDrawn(in: modifiers.frame, roundsCircles: reconciler.backend.clipsToCircles) || followsContainer || isRadialGradient || paint != nil || strokePaint != nil || eoFill || !dash.isEmpty
+            || (strokeColor != nil && StrokeStyle.needsDrawing(strokeWidth ?? 1, isInside: isInside)) {
             let start = gradientStart ?? (isRadialGradient ? .center : .top)
             let stops = gradientStops.map {
                 isRadialGradient ? _ShapePaint(kind: .radial, stops: $0, start: start, to: 100)
@@ -1045,7 +1049,7 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
             }
             _ShapeDrawing(
                 path: shape.outline(following: environment), fill: fillColor, paint: paint ?? stops, eoFill: eoFill,
-                stroke: strokeColor, strokePaint: strokePaint, lineWidth: strokeWidth ?? 1, dash: dash, ends: ends
+                stroke: strokeColor, strokePaint: strokePaint, lineWidth: strokeWidth ?? 1, isInside: isInside, dash: dash, ends: ends
             )
             .reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
             return

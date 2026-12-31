@@ -486,7 +486,7 @@ device, so your code has a condition around them already. Put `#if os(iOS)` or t
 
 | Left out | For | Instead |
 | --- | --- | --- |
-| `ImmersiveSpace` and its styles, actions and environment values, `RemoteImmersiveSpace`, `CompositorContent`, `ornament`, `Alignment3D`, `DepthAlignment`, `ViewDimensions3D`, `Viewpoint3D`, `SpatialEventGesture`, `preferredSurroundingsEffect`, `upperLimbVisibility`, `WorldTrackingLimitation` | Apple Vision Pro | a window. An ornament can be an `overlay` or a toolbar |
+| `HoverEffectContent`, `HoverEffectGroup`, `ImmersiveSpace` and its styles, actions and environment values, `RemoteImmersiveSpace`, `CompositorContent`, `ornament`, `Alignment3D`, `DepthAlignment`, `ViewDimensions3D`, `Viewpoint3D`, `SpatialEventGesture`, `preferredSurroundingsEffect`, `upperLimbVisibility`, `WorldTrackingLimitation` | Apple Vision Pro | a window. An ornament can be an `overlay` or a toolbar |
 | `digitalCrownRotation`, `digitalCrownAccessory`, `accessibilityQuickAction`, `listRowPlatterColor`, `CarouselListStyle`, `EllipticalListStyle`, `CarouselTabViewStyle`, `SnapshotData` | Apple Watch | a `Slider` or `Stepper` for the crown |
 | `onPlayPauseCommand`, `pageCommand`, `CardButtonStyle` | Apple TV | `onKeyPress` |
 | `touchBar` and its parts | older MacBook Pros | toolbars and commands |

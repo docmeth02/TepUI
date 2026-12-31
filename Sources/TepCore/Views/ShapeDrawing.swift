@@ -3,6 +3,26 @@
 
 import Foundation
 
+extension StrokeStyle {
+    /// Whether a native box, whose border is inside of it, would show this line of `stroke` in a place that is off by more
+    /// than a point.
+    static func needsDrawing(_ lineWidth: Double, isInside: Bool) -> Bool { !isInside && lineWidth > 2 }
+}
+
+/// A shape that is filled or outlined.
+public protocol ShapeView<Content>: View {
+    associatedtype Content: Shape
+    nonisolated var shape: Content { get }
+}
+
+extension FilledShapeView: ShapeView { public typealias Content = S }
+extension StrokedShapeView: ShapeView { public typealias Content = S }
+
+// SwiftUI's names, for code that writes them out.
+public typealias FillShapeView<Content: Shape, Style: ShapeStyle, Background: View> = FilledShapeView<Content>
+public typealias StrokeShapeView<Content: Shape, Style: ShapeStyle, Background: View> = StrokedShapeView<Content>
+public typealias StrokeBorderShapeView<Content: Shape, Style: ShapeStyle, Background: View> = StrokedShapeView<Content>
+
 /// The outline of a shape and how to paint it.
 struct _ShapeDrawing {
     var path: @MainActor (CGRect, GeometryProxy) -> Path
@@ -14,6 +34,8 @@ struct _ShapeDrawing {
     /// Instead of `stroke`.
     var strokePaint: _ShapePaint?
     var lineWidth = 0.0
+    /// Of `strokeBorder`: the line lies inside of the shape. That of `stroke` is half outside.
+    var isInside = false
     var dash: [Double] = []
     var ends: StrokeEnds?
 
@@ -46,8 +68,7 @@ struct _ShapeDrawing {
         let size = proxy.size
         guard size.width > 0, size.height > 0 else { return ([], EdgeInsets()) }
         let hasStroke = stroke != nil || strokePaint != nil
-        // The line of an outline along the frame lies inside of it. (Apple's is half outside.)
-        let edge = hasStroke ? min(lineWidth, Double(size.width), Double(size.height)) / 2 : 0
+        let edge = hasStroke && isInside ? min(lineWidth, Double(size.width), Double(size.height)) / 2 : 0
         let bounds = CGRect(x: edge, y: edge, width: Double(size.width) - 2 * edge, height: Double(size.height) - 2 * edge)
         let path = path(bounds, proxy), outline = path.elements
         guard !outline.isEmpty else { return ([], EdgeInsets()) }
@@ -61,7 +82,8 @@ struct _ShapeDrawing {
             let paint = strokePaint ?? _ShapePaint(color: stroke ?? .primary)
             result += paint.commands(outline, placed: paint.placed(in: size), stroke: CanvasStroke(lineWidth: lineWidth, dash: dash, ends: ends))
         }
-        let box = path.boundingRect.insetBy(dx: -CGFloat(edge), dy: -CGFloat(edge))
+        let half = hasStroke ? isInside ? edge : lineWidth / 2 : 0
+        let box = path.boundingRect.insetBy(dx: -CGFloat(half), dy: -CGFloat(half))
         func beyond(_ distance: CGFloat, _ reach: KeyPath<EdgeInsets, CGFloat>) -> CGFloat {
             let all = distance + max(paint?.reach[keyPath: reach] ?? 0, hasStroke ? strokePaint?.reach[keyPath: reach] ?? 0 : 0)
             return all > 0.5 ? all.rounded(.up) : 0

@@ -52,6 +52,7 @@ public struct PreferenceValueModifierView<Content: View, Key: PreferenceKey>: _B
         modifiers: ModifierContext
     ) {
         node.preferences[ObjectIdentifier(Key.self)] = value
+        if Key.self == PreferredColorSchemeKey.self { node.prefer(value as? ColorScheme, in: environment) }
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
             view: content,

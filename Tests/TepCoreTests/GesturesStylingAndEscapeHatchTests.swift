@@ -165,7 +165,7 @@ struct GesturesStylingAndEscapeHatchTests {
                 LinearGradient(colors: [.red, .blue], startPoint: .topLeading, endPoint: .bottomTrailing)
                 RadialGradient(colors: [.white, .black], center: .center, startRadius: 4, endRadius: 80)
                 Circle()
-                    .stroke(.green, lineWidth: 3)
+                    .strokeBorder(.green, lineWidth: 3)
                     .border(.orange, width: 2)
                     .shadow(color: .black, radius: 6, x: 1, y: 2)
                     .animation(.easeInOut)

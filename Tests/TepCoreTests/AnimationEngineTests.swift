@@ -394,14 +394,14 @@ struct AnimationEngineTests {
             }
             return .zero
         }
-        #expect(near(Double(drawn(.blue).height), 19, 0.5), "half a ring")
+        #expect(near(Double(drawn(.blue).height), 20, 0.5), "half a ring")
         stage.tap("go")
         #expect(stage.text("at 0").text != nil)
         stage.wait(0.5)
         #expect(near(Double(drawn(.red).width), 50) && drawn(.blue).height > 20)
         #expect(stage.text("at 50").text != nil && near(stage.text("shaken").offsetX, 10))
         stage.wait(0.6)
-        #expect(near(Double(drawn(.red).width), 100) && near(Double(drawn(.blue).height), 38, 0.5) && stage.text("at 100").text != nil)
+        #expect(near(Double(drawn(.red).width), 100) && near(Double(drawn(.blue).height), 40, 0.5) && stage.text("at 100").text != nil)
         #expect(!stage.reconciler.animator.isRunning)
     }
 

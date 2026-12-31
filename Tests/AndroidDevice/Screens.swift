@@ -1286,6 +1286,7 @@ private struct DrawingScreen: View {
             HStack {
                 Rectangle().stroke(LinearGradient(colors: [red, blue], startPoint: .leading, endPoint: .trailing), lineWidth: 8).swatch("lineRing")
                 Rectangle().stroke(AngularGradient(colors: [red, blue], center: .center), lineWidth: 8).swatch("sweepRing")
+                Rectangle().stroke(red, lineWidth: 8).frame(width: 20, height: 20).frame(width: 60, height: 40).swatch("edge")
                 EllipticalGradient(colors: [red, blue]).swatch("elliptical")
                 AngularGradient(colors: [red, blue], center: .center, startAngle: .zero, endAngle: .degrees(180)).swatch("halfSweep")
             }

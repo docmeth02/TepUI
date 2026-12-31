@@ -22,6 +22,12 @@ final class _ColorSchemeWishes {
     }
 }
 
+/// What `.preferredColorScheme` sets.
+public struct PreferredColorSchemeKey: PreferenceKey {
+    public static var defaultValue: ColorScheme? { nil }
+    public static func reduce(value: inout ColorScheme?, nextValue: () -> ColorScheme?) { value = value ?? nextValue() }
+}
+
 /// The scheme that the app asks for in all its windows, with `NSApp.appearance`. A view's `.preferredColorScheme` goes first.
 @MainActor
 final class _AppColorScheme {

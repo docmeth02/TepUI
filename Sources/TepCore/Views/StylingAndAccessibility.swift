@@ -140,6 +140,8 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
     var blend: String?
     var dash: [Double] = []
     var ends: StrokeEnds?
+    /// Whether the line is that of `strokeBorder`.
+    var isInside = false
 
     public init(
         shape: S,
@@ -175,6 +177,7 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
         view.blend = blend ?? (content as? AnyShapeStyle)?.blend
         view.dash = dash
         view.ends = ends
+        view.isInside = isInside
         return view
     }
 
@@ -191,10 +194,11 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
             _ShapePaint(kind: .linear, stops: $0, start: gradientStart ?? .top, end: gradientEnd ?? .bottom)
         }
         let followsContainer = shape is ContainerRelativeShape && environment.containerShape != nil
-        if !(shape is Path), shape.isDrawn(in: modifiers.frame, roundsCircles: reconciler.backend.clipsToCircles) || followsContainer || paint != nil || strokePaint != nil || !dash.isEmpty {
+        if !(shape is Path), shape.isDrawn(in: modifiers.frame, roundsCircles: reconciler.backend.clipsToCircles) || followsContainer || paint != nil || strokePaint != nil || !dash.isEmpty
+            || StrokeStyle.needsDrawing(lineWidth, isInside: isInside) {
             _ShapeDrawing(
                 path: shape.outline(following: environment), fill: fillColor, paint: fillPaint,
-                stroke: strokeColor, strokePaint: strokePaint, lineWidth: lineWidth, dash: dash, ends: ends
+                stroke: strokeColor, strokePaint: strokePaint, lineWidth: lineWidth, isInside: isInside, dash: dash, ends: ends
             )
             .reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
             return
@@ -246,9 +250,9 @@ public extension Shape {
 
     func stroke(style: StrokeStyle, antialiased: Bool = true) -> StrokedShapeView<Self> { stroke(Color.primary, style: style) }
 
-    func strokeBorder(lineWidth: CGFloat = 1, antialiased: Bool = true) -> StrokedShapeView<Self> { stroke(Color.primary, lineWidth: lineWidth) }
+    func strokeBorder(lineWidth: CGFloat = 1, antialiased: Bool = true) -> StrokedShapeView<Self> { strokeBorder(Color.primary, lineWidth: lineWidth) }
 
-    func strokeBorder(style: StrokeStyle, antialiased: Bool = true) -> StrokedShapeView<Self> { stroke(Color.primary, style: style) }
+    func strokeBorder(style: StrokeStyle, antialiased: Bool = true) -> StrokedShapeView<Self> { strokeBorder(Color.primary, style: style) }
 
     func stroke<S: ShapeStyle>(_ content: S, lineWidth: CGFloat = 1, antialiased: Bool = true) -> StrokedShapeView<Self> {
         stroke(content, style: StrokeStyle(lineWidth: lineWidth))
@@ -266,13 +270,13 @@ public extension Shape {
     }
 
     func strokeBorder<S: ShapeStyle>(_ content: S, lineWidth: CGFloat = 1, antialiased: Bool = true) -> StrokedShapeView<Self> {
-        _ = antialiased
-        return stroke(content, lineWidth: lineWidth)
+        strokeBorder(content, style: StrokeStyle(lineWidth: lineWidth))
     }
 
     func strokeBorder<S: ShapeStyle>(_ content: S, style: StrokeStyle, antialiased: Bool = true) -> StrokedShapeView<Self> {
-        _ = antialiased
-        return stroke(content, style: style)
+        var view = stroke(content, style: style)
+        view.isInside = true
+        return view
     }
 }
 

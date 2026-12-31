@@ -221,4 +221,35 @@ struct ShapeTypesTests {
         #expect(paint(Rectangle().fill(style: FillStyle(eoFill: true)))! == (.color, false))
         #expect(commands(Rectangle().offset(x: 20).fill(across)).first == .translate(x: 0, y: 0), "its canvas is as large as its outline")
     }
+
+    @Test("The line of stroke is half outside of the shape, and that of strokeBorder inside, as on macOS")
+    func strokePlaces() throws {
+        func box(_ view: some View) throws -> CGRect {
+            let backend = MockBackend(autoFlush: true)
+            let reconciler = Reconciler(backend: backend)
+            reconciler.mount(view)
+            let readers = backend.findWidgets { $0.descriptor.properties.gestureKind == "geometry" }
+            let reader = try #require(readers.first)
+            backend.layOut(reader.handle, size: CGSize(width: 40, height: 40))
+            reconciler.flushIfNeeded()
+            let canvas = try #require(backend.findFirst(kind: .canvas))
+            var place = CGPoint(x: -(canvas.descriptor.properties.frame?.width ?? 0) / 2 + 20, y: 0), result = CGRect.null
+            for command in canvas.descriptor.properties.canvasCommands ?? [] {
+                if case .translate(let x, _) = command { place.x += x }
+                if case .stroke(let path, _, let width, _, _) = command {
+                    var outline = Path()
+                    outline.elements = path
+                    let line = outline.boundingRect.insetBy(dx: -width / 2, dy: 0)
+                    result = CGRect(x: line.minX, y: 0, width: line.width, height: 0)
+                }
+            }
+            return result.offsetBy(dx: place.x, dy: 0)
+        }
+        #expect(try box(Rectangle().stroke(.red, lineWidth: 10)) == CGRect(x: -5, y: 0, width: 50, height: 0))
+        #expect(try box(Rectangle().strokeBorder(.red, style: StrokeStyle(lineWidth: 10, dash: [4]))) == CGRect(x: 0, y: 0, width: 40, height: 0))
+        // Thin ones are a native box, where that has their corners.
+        let backend = MockBackend(autoFlush: true)
+        Reconciler(backend: backend).mount(VStack { Rectangle().stroke(.red); Rectangle().strokeBorder(.red, lineWidth: 10) })
+        #expect(backend.findWidgets { $0.descriptor.kind == .shape }.count == 2)
+    }
 }

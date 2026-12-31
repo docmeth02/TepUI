@@ -197,7 +197,7 @@ struct TepWinUIBridgeTests {
                             .fill(.blue)
                             .frame(width: 24, height: 24)
                         RoundedRectangle(cornerRadius: 12)
-                            .stroke(.green, lineWidth: 3)
+                            .strokeBorder(.green, lineWidth: 3)
                             .frame(width: 80, height: 40)
                         Image(data: pngData)
                             .frame(width: 48, height: 48)

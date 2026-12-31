@@ -7588,7 +7588,7 @@ struct GTK4LiveBackendTests {
             let across = LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing)
             let line = try look(Rectangle().stroke(across, lineWidth: 10), (2, 30), (50, 3), (97, 30), (50, 30))
             #expect(isNear(line, [[250, 5, 255], [127, 128, 255], [6, 249, 255], [0, 0, 0]]), "\(line)")
-            let ring = try look(Circle().stroke(AngularGradient(colors: colors, center: .center), lineWidth: 10), (75, 32), (50, 55), (75, 27), (50, 30))
+            let ring = try look(Circle().stroke(AngularGradient(colors: colors, center: .center), lineWidth: 10), (78, 32), (50, 58), (78, 27), (50, 30))
             #expect(isNear([ring[0], ring[1], ring[2]], [[251, 4, 255], [191, 64, 255], [5, 250, 255]]) && ring[3][2] == 0, "\(ring)")
             let hole = Path { $0.addRect(CGRect(x: 0, y: 0, width: 100, height: 60)); $0.addRect(CGRect(x: 40, y: 20, width: 20, height: 20)) }
             #expect(try look(hole.fill(red, style: FillStyle(eoFill: true)), (10, 10), (50, 30)) == [[255, 0, 255], [0, 0, 0]])

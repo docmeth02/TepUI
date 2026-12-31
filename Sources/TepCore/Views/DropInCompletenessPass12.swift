@@ -11,7 +11,7 @@ import TepUniformTypeIdentifiers
 // `RotateGesture`, composite gestures (`SimultaneousGesture`, `SequenceGesture`, `ExclusiveGesture`),
 // `DropDelegate`/`DropInfo`/`DropProposal`/`.onDrag`/`.onDrop`,
 // `.listSectionSpacing`, `.coordinateSpace`, `.accessibilityAdjustableAction`, `.statusBarHidden`,
-// `.persistentSystemOverlays`, `.hoverEffect`, `.pointerStyle`, `.scrollBounceBehavior`,
+// `.persistentSystemOverlays`, `.pointerStyle`, `.scrollBounceBehavior`,
 // `.containerBackground`, `.allowsTightening`, `.windowToolbarStyle`, and app delegate adaptors.
 
 // MARK: - @GestureState & Gesture Composition
@@ -431,12 +431,6 @@ public extension View {
 
 // MARK: - System Chrome, Hover, Pointer, Scroll Bounce, Container Background, Text & Window Toolbar Modifiers
 
-public enum HoverEffect: Equatable, Hashable, Sendable {
-    case automatic
-    case highlight
-    case lift
-}
-
 public enum HorizontalDirection: Int8, CaseIterable, Codable, Sendable {
     case leading, trailing
 
@@ -542,11 +536,6 @@ public extension WindowToolbarStyle where Self == ExpandedWindowToolbarStyle {
 }
 
 public extension View {
-    nonisolated func hoverEffect(_ effect: HoverEffect = .automatic, isEnabled: Bool = true) -> Self {
-        _ = (effect, isEnabled)
-        return self
-    }
-
     nonisolated func hoverEffectGroup() -> Self { self }
 
     func importsItemProviders(
