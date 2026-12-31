@@ -341,8 +341,8 @@ extension View {
     /// `TepGTKNativeControls`, on Windows with `TepWinUINativeControls`, and on Android with `TepNativeControls`. It
     /// runs each time that TepUI has set up the view, also after changes. Which control a view has is not promised:
     /// it can change with a version of TepUI, so check its type.
-    nonisolated public func nativeControl(_ name: String) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.nativeControl = name }
+    nonisolated public func nativeControl(_ name: String) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.nativeControl = name }
     }
 }
 

@@ -112,7 +112,7 @@ extension Binding: _HoldsValue {
     fileprivate var heldValue: Any { wrappedValue }
 }
 
-public struct FocusedValueModifierView<Content: View, Value>: _BuiltinView {
+public struct _FocusedValueModifierView<Content: View, Value>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 

@@ -308,8 +308,8 @@ extension TabContent {
 
 extension Tab: TabContent { public typealias TabValue = Value }
 extension ForEach: TabContent where Content: TabContent { public typealias TabValue = Content.TabValue }
-extension ModifierView: TabContent where Content: TabContent { public typealias TabValue = Content.TabValue }
-extension EnvironmentModifierView: TabContent where Content: TabContent { public typealias TabValue = Content.TabValue }
+extension _ModifierView: TabContent where Content: TabContent { public typealias TabValue = Content.TabValue }
+extension _EnvironmentModifierView: TabContent where Content: TabContent { public typealias TabValue = Content.TabValue }
 
 /// Several tabs, as a `@TabContentBuilder` makes them.
 public struct _TabGroup<TabValue: Hashable, Content: View>: TabContent, _SelectionEntryProvider {
@@ -461,7 +461,7 @@ extension View {
 
     /// Where the title of this page is in its bar.
     public nonisolated func toolbarTitleAlignment(_ alignment: ToolbarTitleAlignment) -> some View {
-        ModifierView(content: self) { $0.titleAlignment = alignment == .automatic ? nil : alignment.name }
+        _ModifierView(content: self) { $0.titleAlignment = alignment == .automatic ? nil : alignment.name }
             .environment(\.toolbarTitleAlignment, alignment)
     }
 
@@ -482,7 +482,7 @@ extension View {
     /// The bars of a phone go away, as on an iPhone. A window of a desktop has room for them.
     public nonisolated func toolbarMinimizationBehavior(_ behavior: ToolbarMinimizationBehavior, for bars: ToolbarPlacement...) -> some View {
         let isForTitle = bars.isEmpty || bars.contains(.automatic) || bars.contains(.navigationBar)
-        return ModifierView(content: self) {
+        return _ModifierView(content: self) {
             if isForTitle { $0.barMinimizes = behavior.edge }
             if bars.contains(.bottomBar) { $0.bottomBarMinimizes = behavior.edge }
         }
@@ -505,8 +505,8 @@ extension ToolbarSpacer: CustomizableToolbarContent {}
 extension ToolbarOverflowMenu: CustomizableToolbarContent {}
 extension ToolbarTitleMenu: CustomizableToolbarContent {}
 extension TupleView: CustomizableToolbarContent {}
-extension OptionalView: CustomizableToolbarContent {}
-extension ConditionalView: CustomizableToolbarContent {}
+extension _OptionalView: CustomizableToolbarContent {}
+extension _ConditionalView: CustomizableToolbarContent {}
 extension EmptyView: CustomizableToolbarContent {}
 extension Group: CustomizableToolbarContent {}
 
@@ -517,7 +517,7 @@ extension CustomizableToolbarContent {
     public func defaultCustomization(
         _ defaultVisibility: Visibility = .automatic, options: ToolbarCustomizationOptions = []
     ) -> some CustomizableToolbarContent {
-        OptionalView(defaultVisibility != .hidden || options.contains(.alwaysAvailable) ? self : nil)
+        _OptionalView(defaultVisibility != .hidden || options.contains(.alwaysAvailable) ? self : nil)
     }
 
     public func defaultCustomization() -> some CustomizableToolbarContent { self }

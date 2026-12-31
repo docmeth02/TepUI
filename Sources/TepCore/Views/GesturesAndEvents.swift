@@ -76,7 +76,7 @@ public enum HoverPhase: Equatable, Sendable {
 
 // MARK: - Gesture & Interaction Wrapper Views
 
-public struct TapGestureModifierView<Content: View>: _BuiltinView {
+public struct _TapGestureModifierView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -120,7 +120,7 @@ public struct TapGestureModifierView<Content: View>: _BuiltinView {
     }
 }
 
-public struct LongPressGestureModifierView<Content: View>: _BuiltinView {
+public struct _LongPressGestureModifierView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -161,7 +161,7 @@ public struct LongPressGestureModifierView<Content: View>: _BuiltinView {
     }
 }
 
-public struct HoverModifierView<Content: View>: _BuiltinView {
+public struct _HoverModifierView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -208,7 +208,7 @@ public struct HoverModifierView<Content: View>: _BuiltinView {
 /// `.onGeometryChange`: a transparent host whose laid-out size the backend reports. The
 /// transform runs on each reported size and the action sees the value when it changes,
 /// including the first one, as in SwiftUI.
-public struct GeometryChangeModifierView<Content: View, Value: Equatable>: _BuiltinView {
+public struct _GeometryChangeModifierView<Content: View, Value: Equatable>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -296,7 +296,7 @@ public struct GeometryChangeModifierView<Content: View, Value: Equatable>: _Buil
     }
 }
 
-public struct KeyPressModifierView<Content: View>: _BuiltinView {
+public struct _KeyPressModifierView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -349,60 +349,60 @@ public extension View {
     func onTapGesture(
         count: Int = 1,
         perform action: @escaping @MainActor () -> Void
-    ) -> TapGestureModifierView<Self> {
-        TapGestureModifierView(content: self, count: max(1, count)) { _ in action() }
+    ) -> _TapGestureModifierView<Self> {
+        _TapGestureModifierView(content: self, count: max(1, count)) { _ in action() }
     }
 
     func onTapGesture(
         count: Int = 1,
         coordinateSpace: CoordinateSpace = .local,
         perform action: @escaping @MainActor (CGPoint) -> Void
-    ) -> TapGestureModifierView<Self> {
-        TapGestureModifierView(content: self, count: max(1, count), coordinateSpace: coordinateSpace, action: action)
+    ) -> _TapGestureModifierView<Self> {
+        _TapGestureModifierView(content: self, count: max(1, count), coordinateSpace: coordinateSpace, action: action)
     }
 
     /// The host decides how far a finger may move.
     func onLongPressGesture(
         minimumDuration: Double = 0.5, maximumDistance: CGFloat = 10,
         perform action: @escaping @MainActor () -> Void, onPressingChanged: (@MainActor (Bool) -> Void)? = nil
-    ) -> LongPressGestureModifierView<Self> {
-        LongPressGestureModifierView(content: self, minimumDuration: minimumDuration, pressing: onPressingChanged, action: action)
+    ) -> _LongPressGestureModifierView<Self> {
+        _LongPressGestureModifierView(content: self, minimumDuration: minimumDuration, pressing: onPressingChanged, action: action)
     }
 
     @_disfavoredOverload
     func onLongPressGesture(
         minimumDuration: Double = 0.5, maximumDistance: CGFloat = 10,
         pressing: (@MainActor (Bool) -> Void)? = nil, perform action: @escaping @MainActor () -> Void
-    ) -> LongPressGestureModifierView<Self> {
-        LongPressGestureModifierView(content: self, minimumDuration: minimumDuration, pressing: pressing, action: action)
+    ) -> _LongPressGestureModifierView<Self> {
+        _LongPressGestureModifierView(content: self, minimumDuration: minimumDuration, pressing: pressing, action: action)
     }
 
     func onHover(
         perform action: @escaping @MainActor (Bool) -> Void
-    ) -> HoverModifierView<Self> {
-        HoverModifierView(content: self) { isHovering, _ in action(isHovering) }
+    ) -> _HoverModifierView<Self> {
+        _HoverModifierView(content: self) { isHovering, _ in action(isHovering) }
     }
 
     func onContinuousHover(
         coordinateSpace: CoordinateSpace = .local,
         perform action: @escaping @MainActor (HoverPhase) -> Void
-    ) -> HoverModifierView<Self> {
-        HoverModifierView(content: self, coordinateSpace: coordinateSpace) { isHovering, location in
+    ) -> _HoverModifierView<Self> {
+        _HoverModifierView(content: self, coordinateSpace: coordinateSpace) { isHovering, location in
             action(isHovering ? .active(location) : .ended)
         }
     }
 
     func onKeyPress(
         action: @escaping @MainActor (KeyPress) -> KeyPress.Result
-    ) -> KeyPressModifierView<Self> {
-        KeyPressModifierView(content: self, action: action)
+    ) -> _KeyPressModifierView<Self> {
+        _KeyPressModifierView(content: self, action: action)
     }
 
     func onKeyPress(
         _ key: KeyEquivalent,
         action: @escaping @MainActor () -> KeyPress.Result
-    ) -> KeyPressModifierView<Self> {
-        KeyPressModifierView(content: self) { event in
+    ) -> _KeyPressModifierView<Self> {
+        _KeyPressModifierView(content: self) { event in
             event.key == key ? action() : .ignored
         }
     }
@@ -411,24 +411,24 @@ public extension View {
         _ key: KeyEquivalent,
         phases: KeyPress.Phases,
         action: @escaping @MainActor (KeyPress) -> KeyPress.Result
-    ) -> KeyPressModifierView<Self> {
-        KeyPressModifierView(content: self, action: { $0.key == key ? action($0) : .ignored }, phases: phases)
+    ) -> _KeyPressModifierView<Self> {
+        _KeyPressModifierView(content: self, action: { $0.key == key ? action($0) : .ignored }, phases: phases)
     }
 
     func onKeyPress(
         keys: Set<KeyEquivalent>,
         phases: KeyPress.Phases = [.down, .repeat],
         action: @escaping @MainActor (KeyPress) -> KeyPress.Result
-    ) -> KeyPressModifierView<Self> {
-        KeyPressModifierView(content: self, action: { keys.contains($0.key) ? action($0) : .ignored }, phases: phases)
+    ) -> _KeyPressModifierView<Self> {
+        _KeyPressModifierView(content: self, action: { keys.contains($0.key) ? action($0) : .ignored }, phases: phases)
     }
 
     func onKeyPress(
         characters: CharacterSet,
         phases: KeyPress.Phases = [.down, .repeat],
         action: @escaping @MainActor (KeyPress) -> KeyPress.Result
-    ) -> KeyPressModifierView<Self> {
-        KeyPressModifierView(content: self, action: { event in
+    ) -> _KeyPressModifierView<Self> {
+        _KeyPressModifierView(content: self, action: { event in
             event.characters.unicodeScalars.contains { characters.contains($0) } ? action(event) : .ignored
         }, phases: phases)
     }
@@ -436,8 +436,8 @@ public extension View {
     func onKeyPress(
         phases: KeyPress.Phases,
         action: @escaping @MainActor (KeyPress) -> KeyPress.Result
-    ) -> KeyPressModifierView<Self> {
-        KeyPressModifierView(content: self, action: action, phases: phases)
+    ) -> _KeyPressModifierView<Self> {
+        _KeyPressModifierView(content: self, action: action, phases: phases)
     }
 }
 
@@ -460,7 +460,7 @@ private func + (a: CGPoint, b: CGPoint) -> CGPoint { CGPoint(x: a.x + b.x, y: a.
 /// Reconcilable wrapper produced by `.gesture(_:)`, `.simultaneousGesture(_:)`, and
 /// `.highPriorityGesture(_:)`, attaching live `DragGesture`, `MagnificationGesture`,
 /// `MagnifyGesture`, `TapGesture`, and `LongPressGesture` dispatch onto a native `.group` host.
-public struct GestureModifierView<Content: View, G: Gesture>: _BuiltinView {
+public struct _GestureModifierView<Content: View, G: Gesture>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -630,7 +630,7 @@ struct _GestureHostView<Content: View>: _BuiltinView {
 }
 
 /// Reconcilable wrapper for `.onSecondaryDrag(...)` (right-click drag / stylus barrel drag).
-public struct SecondaryDragModifierView<Content: View>: _BuiltinView {
+public struct _SecondaryDragModifierView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -690,7 +690,7 @@ public struct SecondaryDragModifierView<Content: View>: _BuiltinView {
 }
 
 /// Reconcilable wrapper for `.onScrollWheel(...)` (mouse wheel / trackpad scroll on interactive surfaces).
-public struct ScrollWheelModifierView<Content: View>: _BuiltinView {
+public struct _ScrollWheelModifierView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -742,8 +742,8 @@ public extension View {
         onChanged: @escaping @MainActor (DragGesture.Value) -> Void = { _ in },
         onEnded: @escaping @MainActor (DragGesture.Value) -> Void,
         onCancelled: (@MainActor () -> Void)? = nil
-    ) -> SecondaryDragModifierView<Self> {
-        SecondaryDragModifierView(
+    ) -> _SecondaryDragModifierView<Self> {
+        _SecondaryDragModifierView(
             content: self,
             minimumDistance: minimumDistance,
             onChanged: onChanged,
@@ -753,12 +753,12 @@ public extension View {
     }
 
     /// Observes unmodified mouse-wheel or trackpad scroll deltas on an interactive surface, in notches of a wheel.
-    func onScrollWheel(_ action: @escaping @MainActor (CGSize) -> Void) -> ScrollWheelModifierView<Self> {
-        ScrollWheelModifierView(content: self) { turned, _ in action(turned) }
+    func onScrollWheel(_ action: @escaping @MainActor (CGSize) -> Void) -> _ScrollWheelModifierView<Self> {
+        _ScrollWheelModifierView(content: self) { turned, _ in action(turned) }
     }
 
     /// The same with the pointer's place in the view.
     package func _onScrollWheel(at action: @escaping @MainActor (CGSize, CGPoint) -> Void) -> some View {
-        ScrollWheelModifierView(content: self, action: action)
+        _ScrollWheelModifierView(content: self, action: action)
     }
 }

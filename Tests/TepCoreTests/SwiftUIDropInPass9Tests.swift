@@ -87,7 +87,7 @@ struct SwiftUIDropInPass9Tests {
         #expect(backend.widgets.values.contains { $0.descriptor.kind == .text && $0.descriptor.properties.text == "Banner Live" })
     }
 
-    @Test("FilledShapeView.stroke and StrokedShapeView.fill emit both fill and stroke properties")
+    @Test("_FilledShapeView.stroke and _StrokedShapeView.fill emit both fill and stroke properties")
     @MainActor
     func chainedShapeFillAndStroke() {
         let backend = MockBackend(autoFlush: true)

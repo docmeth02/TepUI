@@ -51,7 +51,7 @@ extension TupleView: _LabelDescriptorProvider {
     }
 }
 
-extension ModifierView: _LabelDescriptorProvider {
+extension _ModifierView: _LabelDescriptorProvider {
     nonisolated func _extractLabel() -> _ExtractedLabel {
         if let provider = content as? any _LabelDescriptorProvider {
             return provider._extractLabel()
@@ -60,7 +60,7 @@ extension ModifierView: _LabelDescriptorProvider {
     }
 }
 
-extension EnvironmentModifierView: _LabelDescriptorProvider {
+extension _EnvironmentModifierView: _LabelDescriptorProvider {
     nonisolated func _extractLabel() -> _ExtractedLabel {
         if let provider = content as? any _LabelDescriptorProvider {
             return provider._extractLabel()
@@ -69,7 +69,7 @@ extension EnvironmentModifierView: _LabelDescriptorProvider {
     }
 }
 
-extension OptionalView: _LabelDescriptorProvider {
+extension _OptionalView: _LabelDescriptorProvider {
     func _extractLabel() -> _ExtractedLabel {
         if let content, let provider = content as? any _LabelDescriptorProvider {
             return provider._extractLabel()
@@ -124,9 +124,9 @@ protocol _SectionWrapper {
     var wrapped: any View { get }
 }
 
-extension TaskModifierView: _SectionWrapper { var wrapped: any View { content } }
-extension OnAppearView: _SectionWrapper { var wrapped: any View { content } }
-extension OnChangeView: _SectionWrapper { var wrapped: any View { content } }
+extension _TaskModifierView: _SectionWrapper { var wrapped: any View { content } }
+extension _OnAppearView: _SectionWrapper { var wrapped: any View { content } }
+extension _OnChangeView: _SectionWrapper { var wrapped: any View { content } }
 
 @MainActor
 protocol _SelectionEntryProvider {
@@ -163,9 +163,9 @@ func _extractEntries<V: View>(from view: V) -> [_SelectionEntry] {
     return [entry]
 }
 
-// MARK: - TaggedView (.tag) & TabItemView (.tabItem)
+// MARK: - _TaggedView (.tag) & _TabItemView (.tabItem)
 
-public struct TaggedView<Content: View, TagValue: Hashable>: _BuiltinView, _SelectionEntryProvider, _LabelDescriptorProvider {
+public struct _TaggedView<Content: View, TagValue: Hashable>: _BuiltinView, _SelectionEntryProvider, _LabelDescriptorProvider {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -272,7 +272,7 @@ public struct TaggedView<Content: View, TagValue: Hashable>: _BuiltinView, _Sele
     }
 }
 
-public struct TabItemView<Content: View, LabelContent: View>: _BuiltinView, _SelectionEntryProvider {
+public struct _TabItemView<Content: View, LabelContent: View>: _BuiltinView, _SelectionEntryProvider {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -324,12 +324,12 @@ public struct TabItemView<Content: View, LabelContent: View>: _BuiltinView, _Sel
 }
 
 public extension View {
-    nonisolated func tag<V: Hashable>(_ tag: V) -> TaggedView<Self, V> {
-        TaggedView(content: self, tagValue: tag)
+    nonisolated func tag<V: Hashable>(_ tag: V) -> _TaggedView<Self, V> {
+        _TaggedView(content: self, tagValue: tag)
     }
 
-    func tabItem<V: View>(@ViewBuilder _ label: () -> V) -> TabItemView<Self, V> {
-        TabItemView(content: self, labelContent: label())
+    func tabItem<V: View>(@ViewBuilder _ label: () -> V) -> _TabItemView<Self, V> {
+        _TabItemView(content: self, labelContent: label())
     }
 }
 
@@ -349,11 +349,11 @@ extension TupleView: _SelectionEntryProvider {
     }
 }
 
-extension OnDeleteModifierView: _SelectionEntryProvider {
+extension _OnDeleteModifierView: _SelectionEntryProvider {
     func _collectSelectionEntries() -> [_SelectionEntry] { _extractEntries(from: content) }
 }
 
-extension OnMoveModifierView: _SelectionEntryProvider {
+extension _OnMoveModifierView: _SelectionEntryProvider {
     func _collectSelectionEntries() -> [_SelectionEntry] { _extractEntries(from: content) }
 }
 
@@ -363,14 +363,14 @@ extension Group: _SelectionEntryProvider {
     }
 }
 
-extension OptionalView: _SelectionEntryProvider {
+extension _OptionalView: _SelectionEntryProvider {
     func _collectSelectionEntries() -> [_SelectionEntry] {
         guard let content else { return [] }
         return _extractEntries(from: content)
     }
 }
 
-extension ConditionalView: _SelectionEntryProvider {
+extension _ConditionalView: _SelectionEntryProvider {
     func _collectSelectionEntries() -> [_SelectionEntry] {
         switch self {
         case .first(let content):
@@ -381,7 +381,7 @@ extension ConditionalView: _SelectionEntryProvider {
     }
 }
 
-extension ModifierView: _SelectionEntryProvider {
+extension _ModifierView: _SelectionEntryProvider {
     func _collectSelectionEntries() -> [_SelectionEntry] {
         let modTransform = transform
         var probe = ModifierContext()
@@ -401,14 +401,14 @@ extension ModifierView: _SelectionEntryProvider {
             if probe.listRowIndex == nil { updated.isDisabled = true } // .selectionDisabled
             let innerBuild = entry.buildView
             updated.buildView = {
-                AnyView(ModifierView<AnyView>(content: innerBuild(), transform: modTransform))
+                AnyView(_ModifierView<AnyView>(content: innerBuild(), transform: modTransform))
             }
             return updated
         }
     }
 }
 
-extension EnvironmentModifierView: _SelectionEntryProvider {
+extension _EnvironmentModifierView: _SelectionEntryProvider {
     func _collectSelectionEntries() -> [_SelectionEntry] {
         let envTransform = transform
         var probe = EnvironmentValues()
@@ -422,7 +422,7 @@ extension EnvironmentModifierView: _SelectionEntryProvider {
             }
             let innerBuild = entry.buildView
             updated.buildView = {
-                AnyView(EnvironmentModifierView<AnyView>(content: innerBuild(), transform: envTransform))
+                AnyView(_EnvironmentModifierView<AnyView>(content: innerBuild(), transform: envTransform))
             }
             return updated
         }
@@ -471,15 +471,15 @@ public enum TabContentBuilder<TabValue: Hashable> {
         TupleView(repeat each content)
     }
 
-    public static func buildOptional<Content: View>(_ content: Content?) -> OptionalView<Content> { OptionalView(content) }
+    public static func buildOptional<Content: View>(_ content: Content?) -> _OptionalView<Content> { _OptionalView(content) }
 
     public static func buildEither<TrueContent: View, FalseContent: View>(
         first content: TrueContent
-    ) -> ConditionalView<TrueContent, FalseContent> { .first(content) }
+    ) -> _ConditionalView<TrueContent, FalseContent> { .first(content) }
 
     public static func buildEither<TrueContent: View, FalseContent: View>(
         second content: FalseContent
-    ) -> ConditionalView<TrueContent, FalseContent> { .second(content) }
+    ) -> _ConditionalView<TrueContent, FalseContent> { .second(content) }
 
     public static func buildLimitedAvailability<Content: View>(_ content: Content) -> Content { content }
 
@@ -636,7 +636,7 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
         // navigation path, what was typed) while another one shows.
         let tabIDs = entries.map { entry in
             let key = entry.tag.map { "tab-\($0.hashValue)-\(entry.position)" } ?? "tab-\(entry.position)"
-            return node.identity.appending(.explicit(AnyHashableSendable(key)))
+            return node.identity.appending(.explicit(_AnyHashableSendable(key)))
         }
         let selectedEntry = entries[activeIndex]
         let activeID = tabIDs[activeIndex]
@@ -672,7 +672,7 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
         partEnvironment.tabDetails = _TabDetails()
         partEnvironment.tabBarPlacement = .sidebar
         let partNodes = parts.map { part in
-            let id = node.identity.appending(.explicit(AnyHashableSendable("part-\(part.name)")))
+            let id = node.identity.appending(.explicit(_AnyHashableSendable("part-\(part.name)")))
             return reconciler.reconcile(
                 view: part.view, existing: node.childrenByIdentity[id], identity: id,
                 environment: partEnvironment, modifiers: ModifierContext(), parent: node

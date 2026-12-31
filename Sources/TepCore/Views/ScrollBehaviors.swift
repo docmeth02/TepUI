@@ -10,18 +10,18 @@ final class _TargetVisibility {
     /// The view of a row has it as state, so it goes when the row does.
     @MainActor
     final class Row {
-        let id: AnyHashableSendable
+        let id: _AnyHashableSendable
         var frame: CGRect?
-        init(id: AnyHashableSendable) { self.id = id }
+        init(id: _AnyHashableSendable) { self.id = id }
     }
 
     private struct WeakRow { weak var row: Row? }
 
     var threshold = 0.5
-    var action: (@MainActor ([AnyHashableSendable]) -> Void)?
+    var action: (@MainActor ([_AnyHashableSendable]) -> Void)?
     weak var container: _ScrollContainer?
     private var rows: [ObjectIdentifier: WeakRow] = [:]
-    private var visible: [AnyHashableSendable] = []
+    private var visible: [_AnyHashableSendable] = []
     private var isScheduled = false
 
     func moved(_ row: Row, to frame: CGRect) {
@@ -41,7 +41,7 @@ final class _TargetVisibility {
         rows = rows.filter { $0.value.row != nil }
         guard let container, let size = container.size else { return }
         let isHorizontal = container.isHorizontal
-        let shown = rows.values.compactMap { entry -> (id: AnyHashableSendable, along: CGFloat, across: CGFloat)? in
+        let shown = rows.values.compactMap { entry -> (id: _AnyHashableSendable, along: CGFloat, across: CGFloat)? in
             guard let row = entry.row, let frame = row.frame,
                   Self.shownPart(of: frame, in: size, isHorizontal: isHorizontal) >= max(threshold, 1e-6) else { return nil }
             return isHorizontal ? (row.id, frame.minX, frame.minY) : (row.id, frame.minY, frame.minX)
@@ -63,11 +63,11 @@ final class _TargetVisibility {
 /// A row of a target layout that tells where it is.
 struct _VisibilityTarget<Content: View>: View {
     let content: Content
-    let id: AnyHashableSendable
+    let id: _AnyHashableSendable
     let observers: [_TargetVisibility]
     @State private var row: _TargetVisibility.Row
 
-    init(content: Content, id: AnyHashableSendable, observers: [_TargetVisibility]) {
+    init(content: Content, id: _AnyHashableSendable, observers: [_TargetVisibility]) {
         self.content = content
         self.id = id
         self.observers = observers
@@ -85,7 +85,7 @@ struct _VisibilityTarget<Content: View>: View {
 private struct TargetVisibilityView<Content: View>: View {
     let content: Content
     let threshold: Double
-    let action: @MainActor ([AnyHashableSendable]) -> Void
+    let action: @MainActor ([_AnyHashableSendable]) -> Void
     @State private var visibility = _TargetVisibility()
 
     var body: some View {
@@ -380,7 +380,7 @@ public extension View {
             nil
         }
         return _ScrollTargetBehaviorView(
-            content: ModifierView(content: self) { $0.scrollSnap = .some(snap) }, behavior: snap == nil ? own : nil
+            content: _ModifierView(content: self) { $0.scrollSnap = .some(snap) }, behavior: snap == nil ? own : nil
         )
     }
 }
@@ -400,8 +400,8 @@ public struct ScrollAnchorRole: Hashable, Sendable {
 public extension View {
     /// The anchor for one role, whatever `defaultScrollAnchor(_:)` says. Without one for `.sizeChanges`, content that
     /// starts at an anchor stays there while it grows, until someone scrolls away. Lists don't follow `.alignment`, on Apple's platforms either.
-    nonisolated func defaultScrollAnchor(_ anchor: UnitPoint?, for role: ScrollAnchorRole) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.scrollAnchorRoles = [role: anchor].merging($0.scrollAnchorRoles ?? [:]) { new, _ in new } }
+    nonisolated func defaultScrollAnchor(_ anchor: UnitPoint?, for role: ScrollAnchorRole) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.scrollAnchorRoles = [role: anchor].merging($0.scrollAnchorRoles ?? [:]) { new, _ in new } }
     }
 }
 

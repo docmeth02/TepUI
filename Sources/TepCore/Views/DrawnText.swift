@@ -61,7 +61,7 @@ extension HStack: _DrawnTextProvider {
     }
 }
 
-extension ConditionalView: _DrawnTextProvider {
+extension _ConditionalView: _DrawnTextProvider {
     nonisolated var _isOnlyText: Bool {
         switch self {
         case .first(let content): TepCore._isOnlyText(content)
@@ -76,7 +76,7 @@ extension ConditionalView: _DrawnTextProvider {
     }
 }
 
-extension OptionalView: _DrawnTextProvider {
+extension _OptionalView: _DrawnTextProvider {
     nonisolated var _isOnlyText: Bool { content.map { TepCore._isOnlyText($0) } ?? true }
     nonisolated var _drawnText: [_DrawnText] { content.map { TepCore._drawnText(in: $0) } ?? [] }
 }
@@ -88,9 +88,9 @@ extension Group: _DrawnTextProvider {
     nonisolated var _isOnlyText: Bool { TepCore._isOnlyText(content) }
     nonisolated var _drawnText: [_DrawnText] { TepCore._drawnText(in: content) }
 }
-extension ModifierView: _DrawnTextProvider {
+extension _ModifierView: _DrawnTextProvider {
     nonisolated var _drawnText: [_DrawnText] { TepCore._drawnText(in: content) }
 }
-extension EnvironmentModifierView: _DrawnTextProvider {
+extension _EnvironmentModifierView: _DrawnTextProvider {
     nonisolated var _drawnText: [_DrawnText] { TepCore._drawnText(in: content) }
 }

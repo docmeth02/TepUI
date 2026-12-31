@@ -93,7 +93,7 @@ private final class _HeldFocus {
     }
 }
 
-public struct FocusedModifierView<Content: View>: _BuiltinView {
+public struct _FocusedModifierView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -198,8 +198,8 @@ struct _FocusableView<Content: View>: _BuiltinView {
 }
 
 public extension View {
-    func focused(_ condition: FocusState<Bool>.Binding) -> FocusedModifierView<Self> {
-        FocusedModifierView(
+    func focused(_ condition: FocusState<Bool>.Binding) -> _FocusedModifierView<Self> {
+        _FocusedModifierView(
             content: self,
             isFocused: condition.wrappedValue,
             onFocusChange: { focused in
@@ -211,8 +211,8 @@ public extension View {
     func focused<Value: Hashable>(
         _ binding: FocusState<Value?>.Binding,
         equals value: Value
-    ) -> FocusedModifierView<Self> {
-        FocusedModifierView(
+    ) -> _FocusedModifierView<Self> {
+        _FocusedModifierView(
             content: self,
             isFocused: binding.wrappedValue == value,
             onFocusChange: { focused in
@@ -227,15 +227,15 @@ public extension View {
 
     /// On Windows of `focusable` views, and not of the controls in them. On Android a text field keeps its border.
     nonisolated func focusEffectDisabled(_ disabled: Bool = true) -> some View {
-        ModifierView(content: self) { $0.hidesFocusEffect = $0.hidesFocusEffect ?? disabled }
+        _ModifierView(content: self) { $0.hidesFocusEffect = $0.hidesFocusEffect ?? disabled }
             .transformEnvironment(\.inheritedStyles.hidesFocusEffect) { $0 = $0 == true || disabled }
     }
 
     func focused<Value: Hashable>(
         _ binding: FocusState<Value>.Binding,
         equals value: Value
-    ) -> FocusedModifierView<Self> {
-        FocusedModifierView(
+    ) -> _FocusedModifierView<Self> {
+        _FocusedModifierView(
             content: self,
             isFocused: binding.wrappedValue == value,
             onFocusChange: { focused in

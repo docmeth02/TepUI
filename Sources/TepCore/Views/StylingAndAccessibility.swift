@@ -129,7 +129,7 @@ public struct RadialGradient: _BuiltinView, Equatable, Sendable {
 
 // MARK: - Shape.stroke
 
-public struct StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
+public struct _StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -170,9 +170,9 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
         self.gradientEnd = gradientEnd
     }
 
-    public func fill<ST: ShapeStyle>(_ content: ST) -> StrokedShapeView<S> {
+    public func fill<ST: ShapeStyle>(_ content: ST) -> _StrokedShapeView<S> {
         let linear = content as? LinearGradient
-        var view = StrokedShapeView(
+        var view = _StrokedShapeView(
             shape: shape,
             strokeColor: strokeColor,
             lineWidth: lineWidth,
@@ -255,20 +255,20 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
 
 public extension Shape {
     /// The outline alone, in the primary color.
-    func stroke(lineWidth: CGFloat = 1, antialiased: Bool = true) -> StrokedShapeView<Self> { stroke(Color.primary, lineWidth: lineWidth) }
+    func stroke(lineWidth: CGFloat = 1, antialiased: Bool = true) -> _StrokedShapeView<Self> { stroke(Color.primary, lineWidth: lineWidth) }
 
-    func stroke(style: StrokeStyle, antialiased: Bool = true) -> StrokedShapeView<Self> { stroke(Color.primary, style: style) }
+    func stroke(style: StrokeStyle, antialiased: Bool = true) -> _StrokedShapeView<Self> { stroke(Color.primary, style: style) }
 
-    func strokeBorder(lineWidth: CGFloat = 1, antialiased: Bool = true) -> StrokedShapeView<Self> { strokeBorder(Color.primary, lineWidth: lineWidth) }
+    func strokeBorder(lineWidth: CGFloat = 1, antialiased: Bool = true) -> _StrokedShapeView<Self> { strokeBorder(Color.primary, lineWidth: lineWidth) }
 
-    func strokeBorder(style: StrokeStyle, antialiased: Bool = true) -> StrokedShapeView<Self> { strokeBorder(Color.primary, style: style) }
+    func strokeBorder(style: StrokeStyle, antialiased: Bool = true) -> _StrokedShapeView<Self> { strokeBorder(Color.primary, style: style) }
 
-    func stroke<S: ShapeStyle>(_ content: S, lineWidth: CGFloat = 1, antialiased: Bool = true) -> StrokedShapeView<Self> {
+    func stroke<S: ShapeStyle>(_ content: S, lineWidth: CGFloat = 1, antialiased: Bool = true) -> _StrokedShapeView<Self> {
         stroke(content, style: StrokeStyle(lineWidth: lineWidth))
     }
 
-    func stroke<S: ShapeStyle>(_ content: S, style: StrokeStyle, antialiased: Bool = true) -> StrokedShapeView<Self> {
-        var view = StrokedShapeView(
+    func stroke<S: ShapeStyle>(_ content: S, style: StrokeStyle, antialiased: Bool = true) -> _StrokedShapeView<Self> {
+        var view = _StrokedShapeView(
             shape: self, strokeColor: content.resolvedColorValue ?? .primary, lineWidth: Double(style.lineWidth)
         )
         view.strokePaint = (content as? any _PaintingStyle)?.paint
@@ -278,11 +278,11 @@ public extension Shape {
         return view
     }
 
-    func strokeBorder<S: ShapeStyle>(_ content: S, lineWidth: CGFloat = 1, antialiased: Bool = true) -> StrokedShapeView<Self> {
+    func strokeBorder<S: ShapeStyle>(_ content: S, lineWidth: CGFloat = 1, antialiased: Bool = true) -> _StrokedShapeView<Self> {
         strokeBorder(content, style: StrokeStyle(lineWidth: lineWidth))
     }
 
-    func strokeBorder<S: ShapeStyle>(_ content: S, style: StrokeStyle, antialiased: Bool = true) -> StrokedShapeView<Self> {
+    func strokeBorder<S: ShapeStyle>(_ content: S, style: StrokeStyle, antialiased: Bool = true) -> _StrokedShapeView<Self> {
         var view = stroke(content, style: style)
         view.isInside = true
         return view
@@ -292,15 +292,15 @@ public extension Shape {
 // MARK: - Live Styling, Animation & Accessibility View Modifiers
 
 public extension View {
-    nonisolated func border(_ color: Color, width: Double = 1) -> ModifierView<Self> {
-        ModifierView(content: self) {
+    nonisolated func border(_ color: Color, width: Double = 1) -> _ModifierView<Self> {
+        _ModifierView(content: self) {
             $0.borderColor = color.value
             $0.borderWidth = width
         }
     }
 
-    nonisolated func border<S: ShapeStyle>(_ content: S, width: Double = 1) -> ModifierView<Self> {
-        ModifierView(content: self) {
+    nonisolated func border<S: ShapeStyle>(_ content: S, width: Double = 1) -> _ModifierView<Self> {
+        _ModifierView(content: self) {
             $0.borderColor = content.resolvedColorValue
             $0.borderWidth = width
         }
@@ -311,8 +311,8 @@ public extension View {
         radius: Double,
         x: Double = 0,
         y: Double = 0
-    ) -> ModifierView<Self> {
-        ModifierView(content: self) {
+    ) -> _ModifierView<Self> {
+        _ModifierView(content: self) {
             $0.shadowColor = color.value
             $0.shadowRadius = radius
             $0.shadowX = x
@@ -320,23 +320,23 @@ public extension View {
         }
     }
 
-    nonisolated func animation<V: Equatable>(_ animation: Animation?, value: V) -> ValueAnimationModifierView<Self, V> {
-        ValueAnimationModifierView(content: self, animation: animation, value: value)
+    nonisolated func animation<V: Equatable>(_ animation: Animation?, value: V) -> _ValueAnimationModifierView<Self, V> {
+        _ValueAnimationModifierView(content: self, animation: animation, value: value)
     }
 
-    nonisolated func accessibilityHint(_ hint: String) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.accessibilityHint = hint }
+    nonisolated func accessibilityHint(_ hint: String) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.accessibilityHint = hint }
     }
 
-    nonisolated func accessibilityValue(_ value: String) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.accessibilityValue = value }
+    nonisolated func accessibilityValue(_ value: String) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.accessibilityValue = value }
     }
 
-    nonisolated func accessibilityHidden(_ hidden: Bool) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.accessibilityHidden = hidden }
+    nonisolated func accessibilityHidden(_ hidden: Bool) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.accessibilityHidden = hidden }
     }
 
-    nonisolated func accessibilityIdentifier(_ identifier: String) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.accessibilityIdentifier = identifier }
+    nonisolated func accessibilityIdentifier(_ identifier: String) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.accessibilityIdentifier = identifier }
     }
 }

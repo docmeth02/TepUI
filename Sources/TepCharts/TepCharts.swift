@@ -1279,88 +1279,88 @@ private func _chartColors<P: Plottable, S: ShapeStyle>(_ pairs: [(P, S)]) -> [St
 
 /// The modifiers of charts for the charts in any view.
 public extension View {
-    private func editedCharts(_ edit: @escaping (inout TepChartConfiguration) -> Void) -> EnvironmentModifierView<Self> {
+    private func editedCharts(_ edit: @escaping (inout TepChartConfiguration) -> Void) -> _EnvironmentModifierView<Self> {
         nonisolated(unsafe) let edit = edit
         return transformEnvironment(\.chartEdits) { $0.edits.append(edit) }
     }
 
-    func chartXAxis(_ visibility: Visibility) -> EnvironmentModifierView<Self> {
+    func chartXAxis(_ visibility: Visibility) -> _EnvironmentModifierView<Self> {
         editedCharts { $0.showXAxis = visibility != .hidden }
     }
 
-    func chartYAxis(_ visibility: Visibility) -> EnvironmentModifierView<Self> {
+    func chartYAxis(_ visibility: Visibility) -> _EnvironmentModifierView<Self> {
         editedCharts { $0.showYAxis = visibility != .hidden }
     }
 
-    func chartXAxis<A: ChartAxisContent>(@ChartAxisContentBuilder content: () -> A) -> EnvironmentModifierView<Self> {
+    func chartXAxis<A: ChartAxisContent>(@ChartAxisContentBuilder content: () -> A) -> _EnvironmentModifierView<Self> {
         let axis = TepChartAxis(content()._axisMarks)
         return editedCharts { $0.xAxis = axis }
     }
 
-    func chartYAxis<A: ChartAxisContent>(@ChartAxisContentBuilder content: () -> A) -> EnvironmentModifierView<Self> {
+    func chartYAxis<A: ChartAxisContent>(@ChartAxisContentBuilder content: () -> A) -> _EnvironmentModifierView<Self> {
         let axis = TepChartAxis(content()._axisMarks)
         return editedCharts { $0.yAxis = axis }
     }
 
-    func chartLegend(_ visibility: Visibility) -> EnvironmentModifierView<Self> {
+    func chartLegend(_ visibility: Visibility) -> _EnvironmentModifierView<Self> {
         editedCharts { $0.showLegend = visibility == .automatic ? nil : visibility == .visible }
     }
 
-    func chartLegend(position: AnnotationPosition, alignment: Alignment? = nil, spacing: CGFloat? = nil) -> EnvironmentModifierView<Self> {
+    func chartLegend(position: AnnotationPosition, alignment: Alignment? = nil, spacing: CGFloat? = nil) -> _EnvironmentModifierView<Self> {
         editedCharts { 
             $0.showLegend = true
             $0.legendIsBelow = ![.top, .topLeading, .topTrailing].contains(position)
          }
     }
 
-    func chartXScale<D: ScaleDomain>(domain: D, range: PlotDimensionScaleRange, type: ScaleType? = nil) -> EnvironmentModifierView<Self> {
+    func chartXScale<D: ScaleDomain>(domain: D, range: PlotDimensionScaleRange, type: ScaleType? = nil) -> _EnvironmentModifierView<Self> {
         editedCharts { $0.setScale(.horizontal, domain, range, type) }
     }
 
-    func chartXScale<D: ScaleDomain>(domain: D, type: ScaleType? = nil) -> EnvironmentModifierView<Self> {
+    func chartXScale<D: ScaleDomain>(domain: D, type: ScaleType? = nil) -> _EnvironmentModifierView<Self> {
         editedCharts { $0.setScale(.horizontal, domain, nil, type) }
     }
 
-    func chartXScale(range: PlotDimensionScaleRange, type: ScaleType? = nil) -> EnvironmentModifierView<Self> {
+    func chartXScale(range: PlotDimensionScaleRange, type: ScaleType? = nil) -> _EnvironmentModifierView<Self> {
         editedCharts { $0.setScale(.horizontal, nil, range, type) }
     }
 
-    func chartXScale(type: ScaleType?) -> EnvironmentModifierView<Self> {
+    func chartXScale(type: ScaleType?) -> _EnvironmentModifierView<Self> {
         editedCharts { $0.setScale(.horizontal, nil, nil, type) }
     }
 
-    func chartYScale<D: ScaleDomain>(domain: D, range: PlotDimensionScaleRange, type: ScaleType? = nil) -> EnvironmentModifierView<Self> {
+    func chartYScale<D: ScaleDomain>(domain: D, range: PlotDimensionScaleRange, type: ScaleType? = nil) -> _EnvironmentModifierView<Self> {
         editedCharts { $0.setScale(.vertical, domain, range, type) }
     }
 
-    func chartYScale<D: ScaleDomain>(domain: D, type: ScaleType? = nil) -> EnvironmentModifierView<Self> {
+    func chartYScale<D: ScaleDomain>(domain: D, type: ScaleType? = nil) -> _EnvironmentModifierView<Self> {
         editedCharts { $0.setScale(.vertical, domain, nil, type) }
     }
 
-    func chartYScale(range: PlotDimensionScaleRange, type: ScaleType? = nil) -> EnvironmentModifierView<Self> {
+    func chartYScale(range: PlotDimensionScaleRange, type: ScaleType? = nil) -> _EnvironmentModifierView<Self> {
         editedCharts { $0.setScale(.vertical, nil, range, type) }
     }
 
-    func chartYScale(type: ScaleType?) -> EnvironmentModifierView<Self> {
+    func chartYScale(type: ScaleType?) -> _EnvironmentModifierView<Self> {
         editedCharts { $0.setScale(.vertical, nil, nil, type) }
     }
 
-    func chartForegroundStyleScale<P: Plottable, S: ShapeStyle>(_ mapping: KeyValuePairs<P, S>) -> EnvironmentModifierView<Self> {
+    func chartForegroundStyleScale<P: Plottable, S: ShapeStyle>(_ mapping: KeyValuePairs<P, S>) -> _EnvironmentModifierView<Self> {
         let colors = _chartColors(mapping.map { ($0.key, $0.value) })
         return editedCharts { $0.foregroundStyleMapping.merge(colors) { $1 } }
     }
 
-    func chartForegroundStyleScale<P: Plottable, S: ShapeStyle>(domain: [P], range: [S]) -> EnvironmentModifierView<Self> {
+    func chartForegroundStyleScale<P: Plottable, S: ShapeStyle>(domain: [P], range: [S]) -> _EnvironmentModifierView<Self> {
         let colors = _chartColors(Array(zip(domain, range)))
         return editedCharts { $0.foregroundStyleMapping.merge(colors) { $1 } }
     }
 
-    func chartOverlay<V: View>(alignment: Alignment = .center, @ViewBuilder content: @escaping (ChartProxy) -> V) -> EnvironmentModifierView<Self> {
+    func chartOverlay<V: View>(alignment: Alignment = .center, @ViewBuilder content: @escaping (ChartProxy) -> V) -> _EnvironmentModifierView<Self> {
         nonisolated(unsafe) let layer = ChartLayer(isBehind: false, alignment: alignment) { AnyView(content($0)) }
         return transformEnvironment(\.chartEdits) { $0.overlays.append(layer) }
     }
 
-    func chartBackground<V: View>(alignment: Alignment = .center, @ViewBuilder content: @escaping (ChartProxy) -> V) -> EnvironmentModifierView<Self> {
+    func chartBackground<V: View>(alignment: Alignment = .center, @ViewBuilder content: @escaping (ChartProxy) -> V) -> _EnvironmentModifierView<Self> {
         nonisolated(unsafe) let layer = ChartLayer(isBehind: true, alignment: alignment) { AnyView(content($0)) }
         return transformEnvironment(\.chartEdits) { $0.overlays.append(layer) }
     }

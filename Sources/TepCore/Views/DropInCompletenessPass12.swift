@@ -407,12 +407,12 @@ public extension GeometryProxy {
 }
 
 public extension View {
-    func coordinateSpace<T: Hashable>(name: T) -> CoordinateSpaceView<Self> {
-        CoordinateSpaceView(content: self, name: String(describing: name))
+    func coordinateSpace<T: Hashable>(name: T) -> _CoordinateSpaceView<Self> {
+        _CoordinateSpaceView(content: self, name: String(describing: name))
     }
 
-    func coordinateSpace(_ name: NamedCoordinateSpace) -> CoordinateSpaceView<Self> {
-        CoordinateSpaceView(content: self, name: name.name)
+    func coordinateSpace(_ name: NamedCoordinateSpace) -> _CoordinateSpaceView<Self> {
+        _CoordinateSpaceView(content: self, name: name.name)
     }
 }
 
@@ -424,7 +424,7 @@ public enum AccessibilityAdjustmentDirection: Equatable, Hashable, Sendable {
 }
 
 public extension View {
-    func accessibilityAdjustableAction(_ handler: @escaping @MainActor (AccessibilityAdjustmentDirection) -> Void) -> ModifierView<Self> {
+    func accessibilityAdjustableAction(_ handler: @escaping @MainActor (AccessibilityAdjustmentDirection) -> Void) -> _ModifierView<Self> {
         _accessibilityAction(.adjustable, name: "") { handler($0 ? .increment : .decrement) }
     }
 }
@@ -495,7 +495,7 @@ public struct ContainerBackgroundPlacement: Equatable, Hashable, Sendable {
 
 public protocol WindowToolbarStyle: Sendable {}
 
-public struct AutomaticWindowToolbarStyle: WindowToolbarStyle, Equatable, Hashable, Sendable {
+public struct DefaultWindowToolbarStyle: WindowToolbarStyle, Equatable, Hashable, Sendable {
     nonisolated public init() {}
 }
 
@@ -513,8 +513,8 @@ public struct ExpandedWindowToolbarStyle: WindowToolbarStyle, Equatable, Hashabl
     nonisolated public init() {}
 }
 
-public extension WindowToolbarStyle where Self == AutomaticWindowToolbarStyle {
-    nonisolated static var automatic: AutomaticWindowToolbarStyle { AutomaticWindowToolbarStyle() }
+public extension WindowToolbarStyle where Self == DefaultWindowToolbarStyle {
+    nonisolated static var automatic: DefaultWindowToolbarStyle { DefaultWindowToolbarStyle() }
 }
 
 public extension WindowToolbarStyle where Self == UnifiedWindowToolbarStyle {
@@ -553,12 +553,12 @@ public extension View {
     }
 
     /// Where scroll views and lists start, and stay while they grow: `.bottom` for a chat.
-    nonisolated func defaultScrollAnchor(_ anchor: UnitPoint?) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.scrollAnchor = .some(anchor) }
+    nonisolated func defaultScrollAnchor(_ anchor: UnitPoint?) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.scrollAnchor = .some(anchor) }
     }
 
-    nonisolated func pointerStyle(_ style: PointerStyle?) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.pointerStyle = $0.pointerStyle ?? style?.rawValue }
+    nonisolated func pointerStyle(_ style: PointerStyle?) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.pointerStyle = $0.pointerStyle ?? style?.rawValue }
     }
 
     /// Behind the whole page, window or sheet that this view is the content of, up to its title bar.

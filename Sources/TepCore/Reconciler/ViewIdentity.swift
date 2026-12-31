@@ -8,11 +8,11 @@ package enum IdentityComponent: Hashable, Sendable {
     case root
     case slot(Int)
     case branch(Bool)
-    case explicit(AnyHashableSendable)
+    case explicit(_AnyHashableSendable)
 }
 
 /// Sendable type-erased wrapper for explicit `.id(...)` and `ForEach` element keys.
-public struct AnyHashableSendable: Hashable, @unchecked Sendable {
+public struct _AnyHashableSendable: Hashable, @unchecked Sendable {
     let base: AnyHashable
 
     public init<H: Hashable>(_ value: H) {
@@ -21,7 +21,7 @@ public struct AnyHashableSendable: Hashable, @unchecked Sendable {
 
     var description: String { String(describing: base.base) }
 
-    public static func == (lhs: AnyHashableSendable, rhs: AnyHashableSendable) -> Bool {
+    public static func == (lhs: _AnyHashableSendable, rhs: _AnyHashableSendable) -> Bool {
         lhs.base == rhs.base
     }
 

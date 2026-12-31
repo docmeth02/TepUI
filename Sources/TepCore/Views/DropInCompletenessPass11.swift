@@ -33,7 +33,7 @@ private func _reducePreferences<K: PreferenceKey>(
     }
 }
 
-public struct PreferenceValueModifierView<Content: View, Key: PreferenceKey>: _BuiltinView {
+public struct _PreferenceValueModifierView<Content: View, Key: PreferenceKey>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -66,7 +66,7 @@ public struct PreferenceValueModifierView<Content: View, Key: PreferenceKey>: _B
     }
 }
 
-public struct OnPreferenceChangeModifierView<Content: View, Key: PreferenceKey>: _BuiltinView where Key.Value: Equatable {
+public struct _OnPreferenceChangeModifierView<Content: View, Key: PreferenceKey>: _BuiltinView where Key.Value: Equatable {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -111,7 +111,7 @@ public struct OnPreferenceChangeModifierView<Content: View, Key: PreferenceKey>:
     }
 }
 
-public struct BackgroundPreferenceValueModifierView<Content: View, Key: PreferenceKey, Background: View>: _BuiltinView {
+public struct _BackgroundPreferenceValueModifierView<Content: View, Key: PreferenceKey, Background: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -169,7 +169,7 @@ public struct BackgroundPreferenceValueModifierView<Content: View, Key: Preferen
     }
 }
 
-public struct OverlayPreferenceValueModifierView<Content: View, Key: PreferenceKey, Overlay: View>: _BuiltinView {
+public struct _OverlayPreferenceValueModifierView<Content: View, Key: PreferenceKey, Overlay: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -336,7 +336,7 @@ extension MenuBarExtra: _SceneContentProvider, _SceneTitleProvider {
             guard !entry.title.isEmpty else { return nil }
             return MenuCommandItem(title: entry.title)
         }
-        var menu = CommandMenuDescriptor(title: menuTitle, items: items, placement: nil, content: menuView)
+        var menu = _CommandMenuDescriptor(title: menuTitle, items: items, placement: nil, content: menuView)
         menu.extra = MenuBarExtraTraits(
             systemImage: systemImage ?? (label as? any _LabelDescriptorProvider)?._extractLabel().systemImage, opensWindow: isWindow)
         collected.primaryCommandMenus.append(menu)
@@ -578,11 +578,11 @@ public extension EnvironmentValues {
 }
 
 public extension View {
-    func renameAction(_ action: @escaping @MainActor @Sendable () -> Void) -> EnvironmentModifierView<Self> {
+    func renameAction(_ action: @escaping @MainActor @Sendable () -> Void) -> _EnvironmentModifierView<Self> {
         environment(\.rename, RenameAction(action))
     }
 
-    nonisolated func renameAction(_ isFocused: FocusState<Bool>.Binding) -> EnvironmentModifierView<Self> {
+    nonisolated func renameAction(_ isFocused: FocusState<Bool>.Binding) -> _EnvironmentModifierView<Self> {
         environment(\.rename, RenameAction {
             isFocused.wrappedValue = true
         })

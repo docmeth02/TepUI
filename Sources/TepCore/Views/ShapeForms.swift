@@ -87,10 +87,10 @@ extension Shape {
 
 extension ShapeStyle {
     /// A weaker one of the same color.
-    nonisolated public var secondary: OpacityShapeStyle<Self> { opacity(0.5) }
-    nonisolated public var tertiary: OpacityShapeStyle<Self> { opacity(0.25) }
-    nonisolated public var quaternary: OpacityShapeStyle<Self> { opacity(0.18) }
-    nonisolated public var quinary: OpacityShapeStyle<Self> { opacity(0.18) }
+    nonisolated public var secondary: _OpacityShapeStyle<Self> { opacity(0.5) }
+    nonisolated public var tertiary: _OpacityShapeStyle<Self> { opacity(0.25) }
+    nonisolated public var quaternary: _OpacityShapeStyle<Self> { opacity(0.18) }
+    nonisolated public var quinary: _OpacityShapeStyle<Self> { opacity(0.18) }
 
     /// How the style's color is mixed with what is behind it. A shape with it, or a view with this foreground style, is
     /// mixed as a whole; so a part of a text can't be.
@@ -103,10 +103,10 @@ extension ShapeStyle {
 }
 
 extension FillShapeStyle {
-    nonisolated public var secondary: OpacityShapeStyle<Self> { opacity(0.8) }
-    nonisolated public var tertiary: OpacityShapeStyle<Self> { opacity(0.5) }
-    nonisolated public var quaternary: OpacityShapeStyle<Self> { opacity(0.3) }
-    nonisolated public var quinary: OpacityShapeStyle<Self> { opacity(0.2) }
+    nonisolated public var secondary: _OpacityShapeStyle<Self> { opacity(0.8) }
+    nonisolated public var tertiary: _OpacityShapeStyle<Self> { opacity(0.5) }
+    nonisolated public var quaternary: _OpacityShapeStyle<Self> { opacity(0.3) }
+    nonisolated public var quinary: _OpacityShapeStyle<Self> { opacity(0.2) }
 }
 
 extension HierarchicalShapeStyle {

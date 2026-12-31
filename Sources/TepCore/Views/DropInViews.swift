@@ -890,7 +890,7 @@ public protocol Shape: View, Animatable {
     nonisolated func path(in rect: CGRect) -> Path
 }
 
-public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
+public struct _FilledShapeView<S: Shape>: _BuiltinView, Animatable {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -938,12 +938,12 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
         self.isRadialGradient = isRadialGradient
     }
 
-    public func stroke<ST: ShapeStyle>(_ content: ST, lineWidth: CGFloat = 1, antialiased: Bool = true) -> FilledShapeView<S> {
+    public func stroke<ST: ShapeStyle>(_ content: ST, lineWidth: CGFloat = 1, antialiased: Bool = true) -> _FilledShapeView<S> {
         stroke(content, style: StrokeStyle(lineWidth: lineWidth))
     }
 
-    public func stroke<ST: ShapeStyle>(_ content: ST, style: StrokeStyle, antialiased: Bool = true) -> FilledShapeView<S> {
-        var view = FilledShapeView(
+    public func stroke<ST: ShapeStyle>(_ content: ST, style: StrokeStyle, antialiased: Bool = true) -> _FilledShapeView<S> {
+        var view = _FilledShapeView(
             shape: shape,
             fillColor: fillColor,
             strokeColor: content.resolvedColorValue ?? .primary,
@@ -963,11 +963,11 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
         return view
     }
 
-    public func strokeBorder<ST: ShapeStyle>(_ content: ST, lineWidth: CGFloat = 1, antialiased: Bool = true) -> FilledShapeView<S> {
+    public func strokeBorder<ST: ShapeStyle>(_ content: ST, lineWidth: CGFloat = 1, antialiased: Bool = true) -> _FilledShapeView<S> {
         strokeBorder(content, style: StrokeStyle(lineWidth: lineWidth))
     }
 
-    public func strokeBorder<ST: ShapeStyle>(_ content: ST, style: StrokeStyle, antialiased: Bool = true) -> FilledShapeView<S> {
+    public func strokeBorder<ST: ShapeStyle>(_ content: ST, style: StrokeStyle, antialiased: Bool = true) -> _FilledShapeView<S> {
         var view = stroke(content, style: style)
         view.isInside = true
         return view
@@ -1000,7 +1000,7 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
         if viewStyle == nil, paint == nil, gradientStops == nil, fillColor.opacity == 0 { modifiers.letTouchesThrough() }
         if let painting = viewStyle?.painting {
             let outline = strokeColor.map { color in
-                var view = StrokedShapeView(shape: shape, strokeColor: color, lineWidth: strokeWidth ?? 1)
+                var view = _StrokedShapeView(shape: shape, strokeColor: color, lineWidth: strokeWidth ?? 1)
                 view.strokePaint = strokePaint
                 view.dash = dash
                 view.ends = ends
@@ -1084,18 +1084,18 @@ public extension Shape {
     }
 
     /// With `eoFill`, parts of the path that lie in others are holes.
-    func fill(style: FillStyle) -> FilledShapeView<Self> { fill(Color.primary, style: style) }
+    func fill(style: FillStyle) -> _FilledShapeView<Self> { fill(Color.primary, style: style) }
 
-    func fill<S: ShapeStyle>(_ content: S, style: FillStyle) -> FilledShapeView<Self> {
+    func fill<S: ShapeStyle>(_ content: S, style: FillStyle) -> _FilledShapeView<Self> {
         var view = fill(content)
         view.eoFill = style.isEOFilled
         return view
     }
 
-    func fill<S: ShapeStyle>(_ content: S) -> FilledShapeView<Self> {
+    func fill<S: ShapeStyle>(_ content: S) -> _FilledShapeView<Self> {
         if let linear = content as? LinearGradient {
             let stops = linear.gradient.paintStops
-            return FilledShapeView(
+            return _FilledShapeView(
                 shape: self,
                 fillColor: stops.first?.color ?? .primary,
                 gradientStops: stops,
@@ -1106,7 +1106,7 @@ public extension Shape {
         }
         if let radial = content as? RadialGradient {
             let stops = radial.gradient.paintStops
-            var view = FilledShapeView(
+            var view = _FilledShapeView(
                 shape: self,
                 fillColor: stops.first?.color ?? .primary,
                 gradientStops: stops,
@@ -1118,12 +1118,12 @@ public extension Shape {
             return view
         }
         if let paint = (content as? any _PaintingStyle)?.paint {
-            var view = FilledShapeView(shape: self, fillColor: content.resolvedColorValue ?? .primary)
+            var view = _FilledShapeView(shape: self, fillColor: content.resolvedColorValue ?? .primary)
             view.paint = paint
             view.blend = (content as? AnyShapeStyle)?.blend
             return view
         }
-        var view = FilledShapeView(shape: self, fillColor: content.resolvedColorValue ?? .primary)
+        var view = _FilledShapeView(shape: self, fillColor: content.resolvedColorValue ?? .primary)
         view.blend = (content as? AnyShapeStyle)?.blend
         view.viewStyle = content as? any _ViewPaintingStyle
         return view
@@ -1874,7 +1874,7 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
             probeReconciler.idealAxes = axes
             defer { probeReconciler.unmount() }
             // What the size comes from can change which candidate fits.
-            reconciler.tracked(node) { probeReconciler.mount(EnvironmentModifierView(content: candidate) { $0 = environment }) }
+            reconciler.tracked(node) { probeReconciler.mount(_EnvironmentModifierView(content: candidate) { $0 = environment }) }
             let ideal: LayoutSize
             if let rootHandle = probeBackend.rootHandle {
                 ideal = _estimateIdealTreeSize(handle: rootHandle, backend: probeBackend)

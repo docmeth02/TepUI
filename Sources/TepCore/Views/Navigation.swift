@@ -215,18 +215,18 @@ final class NavigationCoordinator {
         }
     }
 
-    func resolveTopDestination() -> (identityKey: AnyHashableSendable, view: AnyView)? {
+    func resolveTopDestination() -> (identityKey: _AnyHashableSendable, view: AnyView)? {
         let prefix: String, typeID: ObjectIdentifier, value: AnyHashable
         switch topEntry {
         case .destination(let page):
-            return (AnyHashableSendable("dest-\(page.id)"), page.build())
+            return (_AnyHashableSendable("dest-\(page.id)"), page.build())
         case .value(let type, let hashable):
             (prefix, typeID, value) = ("val", type, hashable)
         case nil:
             guard let (type, hashable) = externalTop?() else { return nil }
             (prefix, typeID, value) = ("path", type, hashable)
         }
-        let key = AnyHashableSendable("\(prefix)-\(depth)-\(value.hashValue)")
+        let key = _AnyHashableSendable("\(prefix)-\(depth)-\(value.hashValue)")
         return (key, destinationFactories[typeID]?(value) ?? AnyView(Text(String(describing: value.base))))
     }
 }
@@ -762,7 +762,7 @@ public struct NavigationLink<LabelView: View, Destination: View>: _BuiltinView {
 
 // MARK: - .navigationDestination Modifiers
 
-public struct NavigationDestinationForTypeView<Content: View, Data: Hashable, Destination: View>: _BuiltinView {
+public struct _NavigationDestinationForTypeView<Content: View, Data: Hashable, Destination: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -794,7 +794,7 @@ public struct NavigationDestinationForTypeView<Content: View, Data: Hashable, De
     }
 }
 
-public struct NavigationDestinationPresentedView<Content: View, Destination: View>: _BuiltinView {
+public struct _NavigationDestinationPresentedView<Content: View, Destination: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -859,15 +859,15 @@ public extension View {
     func navigationDestination<D: Hashable, C: View>(
         for data: D.Type,
         @ViewBuilder destination: @escaping @MainActor (D) -> C
-    ) -> NavigationDestinationForTypeView<Self, D, C> {
-        NavigationDestinationForTypeView(content: self, dataType: data, destination: destination)
+    ) -> _NavigationDestinationForTypeView<Self, D, C> {
+        _NavigationDestinationForTypeView(content: self, dataType: data, destination: destination)
     }
 
     func navigationDestination<V: View>(
         isPresented: Binding<Bool>,
         @ViewBuilder destination: @escaping @MainActor () -> V
-    ) -> NavigationDestinationPresentedView<Self, V> {
-        NavigationDestinationPresentedView(
+    ) -> _NavigationDestinationPresentedView<Self, V> {
+        _NavigationDestinationPresentedView(
             content: self,
             isPresented: isPresented,
             destination: destination

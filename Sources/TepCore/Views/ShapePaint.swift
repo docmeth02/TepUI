@@ -192,11 +192,11 @@ extension Shape {
     ) -> Bool {
         guard let paint = modifiers.foregroundColor == nil ? environment.foregroundPaint : modifiers.foregroundPaint else { return false }
         let first = paint.stops.first?.color ?? .primary
-        var view: FilledShapeView<Self>
+        var view: _FilledShapeView<Self>
         if paint.kind == .linear, paint.isPlain {
-            view = FilledShapeView(shape: self, fillColor: first, gradientStops: paint.stops, gradientStart: paint.start, gradientEnd: paint.end)
+            view = _FilledShapeView(shape: self, fillColor: first, gradientStops: paint.stops, gradientStart: paint.start, gradientEnd: paint.end)
         } else {
-            view = FilledShapeView(shape: self, fillColor: first)
+            view = _FilledShapeView(shape: self, fillColor: first)
             view.paint = paint
         }
         view._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
@@ -267,7 +267,7 @@ extension AngularGradient: _PaintingStyle {
     nonisolated var paint: _ShapePaint? { _ShapePaint(kind: .angular, stops: gradient.paintStops, start: center, from: startAngle.degrees, to: endAngle.degrees) }
 }
 
-extension OpacityShapeStyle: _PaintingStyle {
+extension _OpacityShapeStyle: _PaintingStyle {
     nonisolated var paint: _ShapePaint? { (base as? any _PaintingStyle)?.paint?.opacity(opacityValue) }
 }
 

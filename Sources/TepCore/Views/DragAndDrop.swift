@@ -430,7 +430,7 @@ private struct _DraggableView<Content: View>: View {
             source.preview = preview
             payload = source.token()
         }
-        return ModifierView(content: content) { $0.dragPayload = payload }
+        return _ModifierView(content: content) { $0.dragPayload = payload }
     }
 }
 
@@ -445,7 +445,7 @@ private struct _PreviewedDraggableView<Content: View>: View, _SeveralWrapping {
 
     var body: some View {
         var view = draggable
-        view.preview = AnyView(EnvironmentModifierView(content: preview) { [environment] in $0 = environment })
+        view.preview = AnyView(_EnvironmentModifierView(content: preview) { [environment] in $0 = environment })
         return view
     }
 
@@ -806,7 +806,7 @@ final class _DropState {
     }
 }
 
-public struct DropDestinationModifierView<Content: View>: _BuiltinView {
+public struct _DropDestinationModifierView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -864,8 +864,8 @@ extension View {
         for payloadType: T.Type = T.self,
         action: @escaping @MainActor (_ items: [T], _ location: CGPoint) -> Bool,
         isTargeted: @escaping @MainActor (Bool) -> Void = { _ in }
-    ) -> DropDestinationModifierView<Self> {
-        DropDestinationModifierView(content: self, actions: _DropActions(isTargeted: isTargeted) { dropped, session, finished in
+    ) -> _DropDestinationModifierView<Self> {
+        _DropDestinationModifierView(content: self, actions: _DropActions(isTargeted: isTargeted) { dropped, session, finished in
             if let items = dropped.ready(T.self) {
                 guard !items.isEmpty, action(items, session.location) else { return false }
                 Task { finished() }
@@ -884,8 +884,8 @@ extension View {
     public func dropDestination<T: Transferable>(
         for type: T.Type = T.self, isEnabled: Bool = true,
         action: @escaping @MainActor (_ items: [T], _ session: DropSession) -> Void
-    ) -> DropDestinationModifierView<Self> {
-        DropDestinationModifierView(content: self, isEnabled: isEnabled, actions: _DropActions(wantsSize: true) { dropped, session, finished in
+    ) -> _DropDestinationModifierView<Self> {
+        _DropDestinationModifierView(content: self, isEnabled: isEnabled, actions: _DropActions(wantsSize: true) { dropped, session, finished in
             if let items = dropped.ready(T.self) {
                 guard !items.isEmpty else { return false }
                 action(items, session)
@@ -901,24 +901,24 @@ extension View {
         })
     }
 
-    public func onDrop(of supportedContentTypes: [UTType], delegate: any DropDelegate) -> DropDestinationModifierView<Self> {
+    public func onDrop(of supportedContentTypes: [UTType], delegate: any DropDelegate) -> _DropDestinationModifierView<Self> {
         let asked = _DelegateDrop(delegate: delegate, types: supportedContentTypes)
-        return DropDestinationModifierView(content: self, actions: _DropActions(
+        return _DropDestinationModifierView(content: self, actions: _DropActions(
             isTargeted: nil, updated: { asked.follow($0) }, perform: { asked.perform($0, $1, $2) }
         ))
     }
 
     public func onDrop(
         of supportedContentTypes: [UTType], isTargeted: Binding<Bool>?, perform action: @escaping @MainActor ([NSItemProvider]) -> Bool
-    ) -> DropDestinationModifierView<Self> {
+    ) -> _DropDestinationModifierView<Self> {
         onDrop(of: supportedContentTypes, isTargeted: isTargeted) { providers, _ in action(providers) }
     }
 
     public func onDrop(
         of supportedContentTypes: [UTType], isTargeted: Binding<Bool>?,
         perform action: @escaping @MainActor ([NSItemProvider], CGPoint) -> Bool
-    ) -> DropDestinationModifierView<Self> {
-        DropDestinationModifierView(content: self, actions: _DropActions(isTargeted: { isTargeted?.wrappedValue = $0 }) { dropped, session, finished in
+    ) -> _DropDestinationModifierView<Self> {
+        _DropDestinationModifierView(content: self, actions: _DropActions(isTargeted: { isTargeted?.wrappedValue = $0 }) { dropped, session, finished in
             let providers = dropped.providers(of: supportedContentTypes)
             guard !providers.isEmpty, action(providers, session.location) else { return false }
             Task { finished() }

@@ -23,8 +23,8 @@ public struct _StyledBackground<Content: View, S: Shape, Style: ShapeStyle>: _Bu
         return !fillStyle.isEOFilled && (shape.shapeCornerRadius != nil || shape.shapeKind == "rectangle")
     }
 
-    private var plain: ModifierView<Content> {
-        ModifierView(content: content) {
+    private var plain: _ModifierView<Content> {
+        _ModifierView(content: content) {
             $0.backgroundColor = style.resolvedColorValue
             if let radius = shape?.shapeCornerRadius { $0.cornerRadius = radius }
         }
@@ -109,15 +109,15 @@ extension View {
     private nonisolated func colorLayer(_ effect: _ColorEffect) -> some View {
         #if os(Linux)
         // GTK can do this to what is in a widget, not to its background.
-        return ModifierView(content: ZStack { self }) { $0.colorEffects = [effect] }
+        return _ModifierView(content: ZStack { self }) { $0.colorEffects = [effect] }
         #else
-        return ModifierView(content: self) { $0.colorEffects = [effect] }
+        return _ModifierView(content: self) { $0.colorEffects = [effect] }
         #endif
     }
 
     /// For all the texts in the view that have none of their own.
     nonisolated public func baselineOffset(_ offset: CGFloat) -> some View {
-        ModifierView(content: self) { $0.baselineOffset = Double(offset) }
+        _ModifierView(content: self) { $0.baselineOffset = Double(offset) }
     }
 
     /// Hosts move a view with all that is in it already.
@@ -139,7 +139,7 @@ extension View {
     public func overlayPreferenceValue<K: PreferenceKey, V: View>(
         _ key: K.Type, alignment: Alignment, @ViewBuilder _ transform: @escaping @MainActor (K.Value) -> V
     ) -> some View {
-        var view = OverlayPreferenceValueModifierView<Self, K, V>(content: self, transform: transform)
+        var view = _OverlayPreferenceValueModifierView<Self, K, V>(content: self, transform: transform)
         view.alignment = alignment
         return view
     }
@@ -147,7 +147,7 @@ extension View {
     public func backgroundPreferenceValue<K: PreferenceKey, V: View>(
         _ key: K.Type, alignment: Alignment, @ViewBuilder _ transform: @escaping @MainActor (K.Value) -> V
     ) -> some View {
-        var view = BackgroundPreferenceValueModifierView<Self, K, V>(content: self, transform: transform)
+        var view = _BackgroundPreferenceValueModifierView<Self, K, V>(content: self, transform: transform)
         view.alignment = alignment
         return view
     }
@@ -212,7 +212,7 @@ extension View {
     }
 
     /// Without `includeOptional`, SwiftUI's own lists don't look for the tag in a selection of optionals. Here they do.
-    public nonisolated func tag<V: Hashable>(_ tag: V, includeOptional: Bool) -> TaggedView<Self, V> { self.tag(tag) }
+    public nonisolated func tag<V: Hashable>(_ tag: V, includeOptional: Bool) -> _TaggedView<Self, V> { self.tag(tag) }
 
     /// The person can't arrange the toolbar.
     public func toolbar<Content: View>(id: String, @ViewBuilder content: () -> Content) -> some View { toolbar(content: content) }
@@ -254,8 +254,8 @@ extension ToolbarItem {
     }
 }
 
-extension MenuStyle where Self == MenuStyleDescriptor {
-    nonisolated public static var borderedButton: MenuStyleDescriptor { MenuStyleDescriptor(name: "button") }
+extension MenuStyle where Self == _MenuStyleDescriptor {
+    nonisolated public static var borderedButton: _MenuStyleDescriptor { _MenuStyleDescriptor(name: "button") }
 }
 
 private struct IsLuminanceReducedKey: EnvironmentKey {
@@ -512,14 +512,14 @@ private struct _SearchTokens<C: RandomAccessCollection & RangeReplaceableCollect
 }
 
 extension View {
-    private nonisolated func _searchable(_ text: Binding<String>, _ prompt: String?, isPresented: Binding<Bool>? = nil) -> SearchableModifierView<Self> {
-        SearchableModifierView(content: self, text: text, prompt: prompt ?? "Search", isPresented: isPresented)
+    private nonisolated func _searchable(_ text: Binding<String>, _ prompt: String?, isPresented: Binding<Bool>? = nil) -> _SearchableModifierView<Self> {
+        _SearchableModifierView(content: self, text: text, prompt: prompt ?? "Search", isPresented: isPresented)
     }
 
     private func _searchable<C: RandomAccessCollection & RangeReplaceableCollection, T: View>(
         _ text: Binding<String>, _ prompt: String?, tokens: Binding<C>, suggested: Binding<C>? = nil,
         isPresented: Binding<Bool>? = nil, token: @escaping @MainActor (C.Element) -> T
-    ) -> SearchableModifierView<Self> where C.Element: Identifiable {
+    ) -> _SearchableModifierView<Self> where C.Element: Identifiable {
         var view = _searchable(text, prompt, isPresented: isPresented)
         view.tokens = AnyView(_SearchTokens(tokens: tokens, token: token))
         if let suggested {
@@ -548,7 +548,7 @@ extension View {
 
     public nonisolated func searchable(
         text: Binding<String>, placement: SearchFieldPlacement = .automatic, prompt: LocalizedStringKey
-    ) -> SearchableModifierView<Self> {
+    ) -> _SearchableModifierView<Self> {
         _searchable(text, prompt.stringValue)
     }
 
@@ -575,7 +575,7 @@ extension View {
 
     public nonisolated func searchable(
         text: Binding<String>, isPresented: Binding<Bool>, placement: SearchFieldPlacement = .automatic, prompt: LocalizedStringKey
-    ) -> SearchableModifierView<Self> {
+    ) -> _SearchableModifierView<Self> {
         _searchable(text, prompt.stringValue, isPresented: isPresented)
     }
 
@@ -608,7 +608,7 @@ extension View {
 
     public nonisolated func searchable(
         text: Binding<String>, placement: SearchFieldPlacement = .automatic, prompt: Text? = nil
-    ) -> SearchableModifierView<Self> {
+    ) -> _SearchableModifierView<Self> {
         _searchable(text, prompt?.content)
     }
 
@@ -635,7 +635,7 @@ extension View {
 
     public nonisolated func searchable(
         text: Binding<String>, isPresented: Binding<Bool>, placement: SearchFieldPlacement = .automatic, prompt: Text? = nil
-    ) -> SearchableModifierView<Self> {
+    ) -> _SearchableModifierView<Self> {
         _searchable(text, prompt?.content, isPresented: isPresented)
     }
 
@@ -669,7 +669,7 @@ extension View {
     @_disfavoredOverload
     public nonisolated func searchable<S: StringProtocol>(
         text: Binding<String>, placement: SearchFieldPlacement = .automatic, prompt: S
-    ) -> SearchableModifierView<Self> {
+    ) -> _SearchableModifierView<Self> {
         _searchable(text, String(prompt))
     }
 
@@ -700,7 +700,7 @@ extension View {
     @_disfavoredOverload
     public nonisolated func searchable<S: StringProtocol>(
         text: Binding<String>, isPresented: Binding<Bool>, placement: SearchFieldPlacement = .automatic, prompt: S
-    ) -> SearchableModifierView<Self> {
+    ) -> _SearchableModifierView<Self> {
         _searchable(text, String(prompt), isPresented: isPresented)
     }
 

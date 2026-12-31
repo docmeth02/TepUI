@@ -177,7 +177,7 @@ struct _GuidedFrame<Content: View>: View {
     var body: some View {
         let alignment = frame.alignment
         let distance = outer.distance(to: guides, alignment)
-        ModifierView(content: ZStack(alignment: .topLeading) {
+        _ModifierView(content: ZStack(alignment: .topLeading) {
             _GuideReader(content: content, horizontal: alignment.horizontal, vertical: alignment.vertical) { $0(&guides) }
                 .offset(x: distance.width, y: distance.height)
         }) {

@@ -41,7 +41,7 @@ final class TextPicture: Hashable, @unchecked Sendable {
         }
         // Twice as fine as the screen, for texts that are enlarged.
         let scale = max(Double(environment.displayScale), 2) * 2
-        let content = AnyView(EnvironmentModifierView(content: drawn) { $0 = environment })
+        let content = AnyView(_EnvironmentModifierView(content: drawn) { $0 = environment })
         guard let picture = draw(content, .unspecified, scale),
               let png = TepRasterImageEncoder.encodePNG(rgba: picture.rgba, width: picture.width, height: picture.height)
         else { return nil }

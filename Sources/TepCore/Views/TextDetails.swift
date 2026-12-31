@@ -178,7 +178,7 @@ private struct _TextSuggestionsView<Content: View, Suggestions: View>: View {
                 suggesting.text?.wrappedValue = completion
                 suggesting.shown.set(false)
             }
-        PopoverPresentationView(
+        _PopoverPresentationView(
             content: field, isPresented: Binding(get: { isOpen }, set: { if !$0 { suggesting.shown.set(false) } }), isSuggestions: true
         ) { list }
         .onAppear {
@@ -209,8 +209,8 @@ extension View {
     /// Choosing this suggestion puts `completion` in the text field.
     public func textInputCompletion(_ completion: String) -> some View { searchCompletion(completion) }
 
-    public nonisolated func textSelection<S: TextSelectability>(_ selectability: S) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.isTextSelectable = S.allowsSelection }
+    public nonisolated func textSelection<S: TextSelectability>(_ selectability: S) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.isTextSelectable = S.allowsSelection }
     }
 
     /// Which end of a line the cursor is drawn at. The hosts choose.

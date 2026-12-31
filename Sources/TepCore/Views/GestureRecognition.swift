@@ -370,7 +370,7 @@ extension RotationGesture: _Recognizer {
 
 // MARK: - Around another
 
-extension GestureCallbackWrapper: _Recognizer {
+extension _GestureCallbackWrapper: _Recognizer {
     var leaves: [_GestureLeaf] { base.allLeaves }
     func update(_ input: _GestureInput, _ memory: _GestureMemory) -> _GesturePhase<Value>? {
         let phase = base.recognize(input, memory)

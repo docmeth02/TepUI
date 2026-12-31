@@ -359,7 +359,7 @@ extension UtilityWindow: _SceneContentProvider, _SceneTitleProvider {
     func _collectScenes(into collected: inout _CollectedScenes) {
         let content = self.content
         let makeView: @MainActor () -> AnyView = {
-            AnyView(EnvironmentModifierView(content: AnyView(content())) { $0.hostWindow?.sceneStyle.isUtility = true })
+            AnyView(_EnvironmentModifierView(content: AnyView(content())) { $0.hostWindow?.sceneStyle.isUtility = true })
         }
         collected.auxiliaryByID[id] = _AuxiliarySceneRegistration(
             id: id, title: title.isEmpty ? id : title, kind: _AuxiliarySceneRegistration.utilityKind,

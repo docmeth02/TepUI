@@ -133,7 +133,7 @@ final class _CanvasPictures {
         }
         if hasSameSizes, let known, !known.changes.hasAny, SameInputs.areSame(known.view, view) { return known.picture }
 
-        let content = AnyView(EnvironmentModifierView(content: view.padding(Self.margin)) { $0 = environment }), changes = Changes()
+        let content = AnyView(_EnvironmentModifierView(content: view.padding(Self.margin)) { $0 = environment }), changes = Changes()
         let look = withObservationTracking { Look(content) } onChange: { changes.add() }
         if known?.look != look { known = nil }
         let drawn: (Picture, CanvasPictureFile?)?

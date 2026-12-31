@@ -69,9 +69,9 @@ public extension Label where Title == LabelStyleConfiguration.Title, Icon == Lab
 
 public extension View {
     /// For the labels inside, and the buttons made with a title and an image.
-    nonisolated func labelStyle<S: LabelStyle>(_ style: S) -> EnvironmentModifierView<Self> {
+    nonisolated func labelStyle<S: LabelStyle>(_ style: S) -> _EnvironmentModifierView<Self> {
         nonisolated(unsafe) let style = style
-        return EnvironmentModifierView(content: self) { $0.inheritedStyles.labelStyle = _LabelStyleBox(style) }
+        return _EnvironmentModifierView(content: self) { $0.inheritedStyles.labelStyle = _LabelStyleBox(style) }
     }
 }
 

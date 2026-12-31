@@ -37,9 +37,9 @@ private final class UncheckedValueBox<T>: @unchecked Sendable {
     init(_ value: T) { self.value = value }
 }
 
-public struct OnReceiveModifierView<Content: View, P: Publisher>: _BuiltinView where P.Failure == Never {
+public struct _OnReceiveModifierView<Content: View, P: Publisher>: _BuiltinView where P.Failure == Never {
     public typealias Body = Never
-    public var body: Never { fatalError("OnReceiveModifierView is reconciled directly.") }
+    public var body: Never { fatalError("_OnReceiveModifierView is reconciled directly.") }
 
     nonisolated(unsafe) public let content: Content
     nonisolated(unsafe) private let publisher: P
@@ -100,11 +100,11 @@ public extension View {
     nonisolated func onReceive<P: Publisher>(
         _ publisher: P,
         perform action: @escaping @MainActor (P.Output) -> Void
-    ) -> OnReceiveModifierView<Self, P> where P.Failure == Never {
-        OnReceiveModifierView(content: self, publisher: publisher, perform: action)
+    ) -> _OnReceiveModifierView<Self, P> where P.Failure == Never {
+        _OnReceiveModifierView(content: self, publisher: publisher, perform: action)
     }
 }
 
-extension OnReceiveModifierView: _OnceForSeveral {
-    var alone: some View { OnReceiveModifierView<EmptyView, P>(content: EmptyView(), publisher: publisher, perform: action) }
+extension _OnReceiveModifierView: _OnceForSeveral {
+    var alone: some View { _OnReceiveModifierView<EmptyView, P>(content: EmptyView(), publisher: publisher, perform: action) }
 }

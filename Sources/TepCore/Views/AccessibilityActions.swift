@@ -61,8 +61,8 @@ public extension View {
         _accessibilityActions(accessibilityEntries(in: content()))
     }
 
-    internal nonisolated func _accessibilityActions(_ entries: [AccessibilityActionEntry]) -> ModifierView<Self> {
-        ModifierView(content: self) {
+    internal nonisolated func _accessibilityActions(_ entries: [AccessibilityActionEntry]) -> _ModifierView<Self> {
+        _ModifierView(content: self) {
             guard !entries.isEmpty else { return }
             $0.accessibilityActions = entries + ($0.accessibilityActions ?? [])
         }
@@ -85,7 +85,7 @@ public extension View {
 
     /// Read as the value of the view, such as "Page 2 of 5".
     nonisolated func accessibilityScrollStatus(_ status: Text, isEnabled: Bool = true) -> some View {
-        ModifierView(content: self) { if isEnabled { $0.accessibilityValue = $0.accessibilityValue ?? status.content } }
+        _ModifierView(content: self) { if isEnabled { $0.accessibilityValue = $0.accessibilityValue ?? status.content } }
     }
 
     nonisolated func accessibilityScrollStatus(_ statusKey: LocalizedStringKey, isEnabled: Bool = true) -> some View {
@@ -136,7 +136,7 @@ public extension View {
     // MARK: Only if enabled
 
     nonisolated func accessibilityLabel(_ label: Text, isEnabled: Bool) -> some View {
-        ModifierView(content: self) { if isEnabled { $0.accessibilityLabel = label.content } }
+        _ModifierView(content: self) { if isEnabled { $0.accessibilityLabel = label.content } }
     }
 
     nonisolated func accessibilityLabel(_ labelKey: LocalizedStringKey, isEnabled: Bool) -> some View { accessibilityLabel(Text(labelKey), isEnabled: isEnabled) }
@@ -147,7 +147,7 @@ public extension View {
     }
 
     nonisolated func accessibilityHint(_ hint: Text, isEnabled: Bool) -> some View {
-        ModifierView(content: self) { if isEnabled { $0.accessibilityHint = hint.content } }
+        _ModifierView(content: self) { if isEnabled { $0.accessibilityHint = hint.content } }
     }
 
     nonisolated func accessibilityHint(_ hintKey: LocalizedStringKey, isEnabled: Bool) -> some View { accessibilityHint(Text(hintKey), isEnabled: isEnabled) }
@@ -158,7 +158,7 @@ public extension View {
     }
 
     nonisolated func accessibilityValue(_ value: Text, isEnabled: Bool) -> some View {
-        ModifierView(content: self) { if isEnabled { $0.accessibilityValue = value.content } }
+        _ModifierView(content: self) { if isEnabled { $0.accessibilityValue = value.content } }
     }
 
     nonisolated func accessibilityValue(_ valueKey: LocalizedStringKey, isEnabled: Bool) -> some View { accessibilityValue(Text(valueKey), isEnabled: isEnabled) }
@@ -169,11 +169,11 @@ public extension View {
     }
 
     nonisolated func accessibilityHidden(_ hidden: Bool, isEnabled: Bool) -> some View {
-        ModifierView(content: self) { if isEnabled { $0.accessibilityHidden = hidden } }
+        _ModifierView(content: self) { if isEnabled { $0.accessibilityHidden = hidden } }
     }
 
     nonisolated func accessibilityIdentifier(_ identifier: String, isEnabled: Bool) -> some View {
-        ModifierView(content: self) { if isEnabled { $0.accessibilityIdentifier = identifier } }
+        _ModifierView(content: self) { if isEnabled { $0.accessibilityIdentifier = identifier } }
     }
 }
 
@@ -188,8 +188,8 @@ public typealias AccessibilityRotorContentBuilder = ViewBuilder
 extension EmptyView: AccessibilityRotorContent {}
 extension Group: AccessibilityRotorContent where Content: AccessibilityRotorContent {}
 extension ForEach: AccessibilityRotorContent where Content: AccessibilityRotorContent {}
-extension OptionalView: AccessibilityRotorContent where Content: AccessibilityRotorContent {}
-extension ConditionalView: AccessibilityRotorContent where TrueContent: AccessibilityRotorContent, FalseContent: AccessibilityRotorContent {}
+extension _OptionalView: AccessibilityRotorContent where Content: AccessibilityRotorContent {}
+extension _ConditionalView: AccessibilityRotorContent where TrueContent: AccessibilityRotorContent, FalseContent: AccessibilityRotorContent {}
 extension TupleView: AccessibilityRotorContent where repeat each Content: AccessibilityRotorContent {}
 
 public struct AccessibilityRotorEntry<ID: Hashable>: AccessibilityRotorContent {

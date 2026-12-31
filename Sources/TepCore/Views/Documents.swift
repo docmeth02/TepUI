@@ -204,8 +204,8 @@ struct _DocumentMenuItems: View {
         [("Save", "s", .command, { $0.onSave?() }), ("Save As...", "s", [.command, .shift], { $0.onSaveAs?() })]
     }
 
-    func asDescriptor(_ placement: CommandGroupPlacement) -> CommandMenuDescriptor {
-        CommandMenuDescriptor(
+    func asDescriptor(_ placement: CommandGroupPlacement) -> _CommandMenuDescriptor {
+        _CommandMenuDescriptor(
             title: placement.menuTitle,
             items: items.map {
                 MenuCommandItem(title: $0.title, shortcut: KeyboardShortcutDescriptor(key: String($0.key), modifiers: $0.modifiers))
@@ -228,11 +228,11 @@ struct _DocumentMenuItems: View {
 struct _UndoMenuItems: View {
     @Environment(\.hostWindow) private var hostWindow
 
-    static var descriptor: CommandMenuDescriptor {
+    static var descriptor: _CommandMenuDescriptor {
         let items = [("Undo", EventModifiers.command), ("Redo", [.command, .shift])].map {
             MenuCommandItem(title: $0.0, shortcut: KeyboardShortcutDescriptor(key: "z", modifiers: $0.1))
         }
-        return CommandMenuDescriptor(
+        return _CommandMenuDescriptor(
             title: CommandGroupPlacement.undoRedo.menuTitle, items: items, placement: .undoRedo, content: AnyView(Self()), isStandard: true)
     }
 

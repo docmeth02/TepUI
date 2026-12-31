@@ -139,7 +139,7 @@ final class ScrollToTests {
             return node.stateBackings[104] as? _ScrollTargets ?? node.children.lazy.compactMap { targets(in: $0) }.first
         }
         let targets = try #require(targets(in: live.last?.rootNode))
-        host.report = { targets.onScroll?(AnyHashableSendable(2)) }
+        host.report = { targets.onScroll?(_AnyHashableSendable(2)) }
         try tap(backend)
         #expect(scrolledTo(backend) == ["row 1"])
         // Where the user scrolled is known, and isn't scrolled to.

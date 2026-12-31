@@ -49,8 +49,8 @@ extension Never: View {
 }
 
 extension Optional: View, _BuiltinView where Wrapped: View {
-    public var body: OptionalView<Wrapped> {
-        OptionalView(self)
+    public var body: _OptionalView<Wrapped> {
+        _OptionalView(self)
     }
 
     func _reconcile(
@@ -94,19 +94,19 @@ public enum ViewBuilder {
         TupleView(repeat each content)
     }
 
-    public static func buildOptional<Content: View>(_ content: Content?) -> OptionalView<Content> {
-        OptionalView(content)
+    public static func buildOptional<Content: View>(_ content: Content?) -> _OptionalView<Content> {
+        _OptionalView(content)
     }
 
     public static func buildEither<TrueContent: View, FalseContent: View>(
         first content: TrueContent
-    ) -> ConditionalView<TrueContent, FalseContent> {
+    ) -> _ConditionalView<TrueContent, FalseContent> {
         .first(content)
     }
 
     public static func buildEither<TrueContent: View, FalseContent: View>(
         second content: FalseContent
-    ) -> ConditionalView<TrueContent, FalseContent> {
+    ) -> _ConditionalView<TrueContent, FalseContent> {
         .second(content)
     }
 
@@ -192,7 +192,7 @@ public struct TupleView<each Content: View>: _BuiltinView {
     }
 }
 
-public struct OptionalView<Content: View>: _BuiltinView {
+public struct _OptionalView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -227,7 +227,7 @@ public struct OptionalView<Content: View>: _BuiltinView {
     }
 }
 
-public enum ConditionalView<TrueContent: View, FalseContent: View>: _BuiltinView {
+public enum _ConditionalView<TrueContent: View, FalseContent: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -329,7 +329,7 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
         let replaced = Set(ids[old])
         guard Set(rows.map(\.id)).count == rows.count else { return false }
         return rows.allSatisfy {
-            replaced.contains($0.id) || node.childrenByIdentity[node.identity.appending(.explicit(AnyHashableSendable($0.id)))] == nil
+            replaced.contains($0.id) || node.childrenByIdentity[node.identity.appending(.explicit(_AnyHashableSendable($0.id)))] == nil
         }
     }
 
@@ -449,7 +449,7 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
         let total = data.count
         let built = _LazyRows.builtRows(of: total, in: node, reconciler: reconciler)
         node.revealRow = built.count == total ? nil : { [weak node, data, idProvider] id in
-            guard let node, let row = data.firstIndex(where: { AnyHashableSendable(idProvider($0)) == id }) else { return false }
+            guard let node, let row = data.firstIndex(where: { _AnyHashableSendable(idProvider($0)) == id }) else { return false }
             _LazyRows.reveal(data.distance(from: data.startIndex, to: row), in: node)
             return true
         }
@@ -494,7 +494,7 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
                 newChildren.append(node.children[idx])
                 continue
             }
-            var childIdentity = node.identity.appending(.explicit(AnyHashableSendable(id)))
+            var childIdentity = node.identity.appending(.explicit(_AnyHashableSendable(id)))
             // Rows with the same id are an app bug, but each still needs a node of its own.
             if let repeats = timesSeen[id] {
                 childIdentity = childIdentity.appending(.slot(repeats))
@@ -516,7 +516,7 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
                 childEnv.listOfRows = nil // what is in the row isn't a row
             }
             if let targets = environment.scrollTargets.forRows {
-                modifiers.positionSources = (modifiers.positionSources ?? []) + [targets.source(for: AnyHashableSendable(id))]
+                modifiers.positionSources = (modifiers.positionSources ?? []) + [targets.source(for: _AnyHashableSendable(id))]
                 childEnv.scrollTargets.forRows = nil
             }
             if let row = movable?.row(for: AnyHashable(id)) {
@@ -557,7 +557,7 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
                 )
             } else if !visibility.isEmpty {
                 childNode = reconciler.reconcile(
-                    view: _VisibilityTarget(content: rowContent, id: AnyHashableSendable(id), observers: visibility),
+                    view: _VisibilityTarget(content: rowContent, id: _AnyHashableSendable(id), observers: visibility),
                     existing: existing,
                     identity: childIdentity,
                     environment: childEnv,
@@ -585,7 +585,7 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
         _LazyRows.unmountRows(
             notIn: newChildren,
             of: node,
-            ids: { Set(data.map { AnyHashableSendable(idProvider($0)) }) },
+            ids: { Set(data.map { _AnyHashableSendable(idProvider($0)) }) },
             reconciler: reconciler
         )
         movable?.keep(Set(rows.map { AnyHashable($0.id) }))
@@ -655,7 +655,7 @@ public struct AnyView: _BuiltinView, _ComparedInput {
 
     func _extractSubviews(into result: inout [Subview], nextID: inout _PlaceCounter, inheritedValues: ContainerValues) {
         // Another type is another view.
-        var inner = nextID.inner(.explicit(AnyHashableSendable(wrappedTypeID)))
+        var inner = nextID.inner(.explicit(_AnyHashableSendable(wrappedTypeID)))
         _collectSubviews(from: wrapped, into: &result, nextID: &inner, inheritedValues: inheritedValues)
     }
 }

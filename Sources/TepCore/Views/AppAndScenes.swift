@@ -60,7 +60,7 @@ package struct MenuCommandItem: Equatable, Sendable {
     }
 }
 
-public struct CommandMenuDescriptor: Equatable, Sendable {
+public struct _CommandMenuDescriptor: Equatable, Sendable {
     public let title: String
     package let items: [MenuCommandItem]
     /// Where a `CommandGroup` goes (its menu is `CommandGroupPlacement.menuTitle`); nil for a `CommandMenu`.
@@ -113,13 +113,13 @@ public struct CommandMenu<Content: View> {
         self.content = content()
     }
 
-    public func asDescriptor() -> CommandMenuDescriptor {
+    public func asDescriptor() -> _CommandMenuDescriptor {
         let entries = _extractEntries(from: content)
         let items = entries.compactMap { entry -> MenuCommandItem? in
             guard !entry.title.isEmpty else { return nil }
             return MenuCommandItem(title: entry.title)
         }
-        return CommandMenuDescriptor(title: title, items: items, content: AnyView(content))
+        return _CommandMenuDescriptor(title: title, items: items, content: AnyView(content))
     }
 }
 
@@ -127,11 +127,11 @@ public struct CommandMenu<Content: View> {
 public protocol Commands {
     associatedtype Body: Commands
     @CommandsBuilder var body: Self.Body { get }
-    func asCommandDescriptors() -> [CommandMenuDescriptor]
+    func asCommandDescriptors() -> [_CommandMenuDescriptor]
 }
 
 public extension Commands {
-    func asCommandDescriptors() -> [CommandMenuDescriptor] {
+    func asCommandDescriptors() -> [_CommandMenuDescriptor] {
         // They are no views, so nothing else gives an app's own type its `@Environment`.
         for child in Mirror(reflecting: self).children {
             (child.value as? any EnvironmentPropertyInstallable)?.installEnvironment(_CommandsEnvironment.current)
@@ -147,21 +147,21 @@ enum _CommandsEnvironment {
 }
 
 extension Never: Commands {
-    public func asCommandDescriptors() -> [CommandMenuDescriptor] { [] }
+    public func asCommandDescriptors() -> [_CommandMenuDescriptor] { [] }
 }
 
 public struct EmptyCommands: Commands {
     public typealias Body = Never
     public var body: Never { fatalError() }
     nonisolated public init() {}
-    public func asCommandDescriptors() -> [CommandMenuDescriptor] { [] }
+    public func asCommandDescriptors() -> [_CommandMenuDescriptor] { [] }
 }
 
 public struct SidebarCommands: Commands {
     public typealias Body = Never
     public var body: Never { fatalError() }
     nonisolated public init() {}
-    public func asCommandDescriptors() -> [CommandMenuDescriptor] {
+    public func asCommandDescriptors() -> [_CommandMenuDescriptor] {
         let toggleView = AnyView(
             Button("Toggle Sidebar") {
                 TepSidebarRegistry.shared.toggleSidebar()
@@ -169,7 +169,7 @@ public struct SidebarCommands: Commands {
             .keyboardShortcut("s", modifiers: [.command, .option])
         )
         return [
-            CommandMenuDescriptor(
+            _CommandMenuDescriptor(
                 title: CommandGroupPlacement.sidebar.menuTitle,
                 items: [
                     MenuCommandItem(
@@ -189,57 +189,57 @@ public struct TextEditingCommands: Commands {
     public typealias Body = Never
     public var body: Never { fatalError() }
     nonisolated public init() {}
-    public func asCommandDescriptors() -> [CommandMenuDescriptor] { [] }
+    public func asCommandDescriptors() -> [_CommandMenuDescriptor] { [] }
 }
 
 public struct TextFormattingCommands: Commands {
     public typealias Body = Never
     public var body: Never { fatalError() }
     nonisolated public init() {}
-    public func asCommandDescriptors() -> [CommandMenuDescriptor] { [] }
+    public func asCommandDescriptors() -> [_CommandMenuDescriptor] { [] }
 }
 
 public struct ToolbarCommands: Commands {
     public typealias Body = Never
     public var body: Never { fatalError() }
     nonisolated public init() {}
-    public func asCommandDescriptors() -> [CommandMenuDescriptor] { [] }
+    public func asCommandDescriptors() -> [_CommandMenuDescriptor] { [] }
 }
 
 public struct InspectorCommands: Commands {
     public typealias Body = Never
     public var body: Never { fatalError() }
     nonisolated public init() {}
-    public func asCommandDescriptors() -> [CommandMenuDescriptor] { [] }
+    public func asCommandDescriptors() -> [_CommandMenuDescriptor] { [] }
 }
 
 public struct ImportFromDevicesCommands: Commands {
     public typealias Body = Never
     public var body: Never { fatalError() }
     nonisolated public init() {}
-    public func asCommandDescriptors() -> [CommandMenuDescriptor] { [] }
+    public func asCommandDescriptors() -> [_CommandMenuDescriptor] { [] }
 }
 
-public struct CommandDescriptorCommands: Commands {
+public struct _CommandDescriptorCommands: Commands {
     public typealias Body = Never
     public var body: Never { fatalError() }
-    public let descriptors: [CommandMenuDescriptor]
-    nonisolated public init(_ descriptors: [CommandMenuDescriptor]) {
+    public let descriptors: [_CommandMenuDescriptor]
+    nonisolated public init(_ descriptors: [_CommandMenuDescriptor]) {
         self.descriptors = descriptors
     }
-    public func asCommandDescriptors() -> [CommandMenuDescriptor] { descriptors }
+    public func asCommandDescriptors() -> [_CommandMenuDescriptor] { descriptors }
 }
 
-extension CommandMenuDescriptor: Commands {
+extension _CommandMenuDescriptor: Commands {
     public typealias Body = Never
     public var body: Never { fatalError() }
-    public func asCommandDescriptors() -> [CommandMenuDescriptor] { [self] }
+    public func asCommandDescriptors() -> [_CommandMenuDescriptor] { [self] }
 }
 
 extension CommandMenu: Commands {
     public typealias Body = Never
     public var body: Never { fatalError() }
-    public func asCommandDescriptors() -> [CommandMenuDescriptor] { [asDescriptor()] }
+    public func asCommandDescriptors() -> [_CommandMenuDescriptor] { [asDescriptor()] }
 }
 
 @resultBuilder
@@ -253,24 +253,24 @@ public enum CommandsBuilder {
         commands
     }
 
-    public static func buildBlock<each C: Commands>(_ commands: repeat each C) -> CommandDescriptorCommands {
-        var all: [CommandMenuDescriptor] = []
+    public static func buildBlock<each C: Commands>(_ commands: repeat each C) -> _CommandDescriptorCommands {
+        var all: [_CommandMenuDescriptor] = []
         for item in repeat each commands {
             all.append(contentsOf: item.asCommandDescriptors())
         }
-        return CommandDescriptorCommands(all)
+        return _CommandDescriptorCommands(all)
     }
 
-    public static func buildOptional<C: Commands>(_ commands: C?) -> CommandDescriptorCommands {
-        CommandDescriptorCommands(commands?.asCommandDescriptors() ?? [])
+    public static func buildOptional<C: Commands>(_ commands: C?) -> _CommandDescriptorCommands {
+        _CommandDescriptorCommands(commands?.asCommandDescriptors() ?? [])
     }
 
-    public static func buildEither<First: Commands>(first: First) -> CommandDescriptorCommands {
-        CommandDescriptorCommands(first.asCommandDescriptors())
+    public static func buildEither<First: Commands>(first: First) -> _CommandDescriptorCommands {
+        _CommandDescriptorCommands(first.asCommandDescriptors())
     }
 
-    public static func buildEither<Second: Commands>(second: Second) -> CommandDescriptorCommands {
-        CommandDescriptorCommands(second.asCommandDescriptors())
+    public static func buildEither<Second: Commands>(second: Second) -> _CommandDescriptorCommands {
+        _CommandDescriptorCommands(second.asCommandDescriptors())
     }
 
     public static func buildLimitedAvailability<C: Commands>(_ commands: C) -> C {
@@ -288,7 +288,7 @@ public protocol Scene {
 
 extension Never: Scene {}
 
-public struct TupleScene<each S: Scene>: Scene {
+public struct _TupleScene<each S: Scene>: Scene {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -306,8 +306,8 @@ public enum SceneBuilder {
         scene
     }
 
-    public static func buildBlock<each S: Scene>(_ scene: repeat each S) -> TupleScene<repeat each S> {
-        TupleScene(repeat each scene)
+    public static func buildBlock<each S: Scene>(_ scene: repeat each S) -> _TupleScene<repeat each S> {
+        _TupleScene(repeat each scene)
     }
 
     public static func buildLimitedAvailability<S: Scene>(_ scene: S) -> S {
@@ -324,7 +324,7 @@ public struct WindowGroup<Content: View>: Scene {
     public let id: String?
     public let title: String?
     public let content: @MainActor () -> Content
-    public var commandMenus: [CommandMenuDescriptor]
+    public var commandMenus: [_CommandMenuDescriptor]
     public var defaultWindowWidth: Double?
     public var defaultWindowHeight: Double?
 
@@ -342,7 +342,7 @@ public struct WindowGroup<Content: View>: Scene {
         self.defaultWindowHeight = nil
     }
 
-    public func commands(_ menus: [CommandMenuDescriptor]) -> WindowGroup<Content> {
+    public func commands(_ menus: [_CommandMenuDescriptor]) -> WindowGroup<Content> {
         var copy = self
         copy.commandMenus.append(contentsOf: menus)
         return copy
@@ -408,7 +408,7 @@ public struct Window<Content: View>: Scene {
     public let title: String
     public let id: String
     public let content: @MainActor () -> Content
-    public var commandMenus: [CommandMenuDescriptor]
+    public var commandMenus: [_CommandMenuDescriptor]
     public var defaultWindowWidth: Double?
     public var defaultWindowHeight: Double?
 
@@ -422,7 +422,7 @@ public struct Window<Content: View>: Scene {
         self.defaultWindowHeight = nil
     }
 
-    public func commands(_ menus: [CommandMenuDescriptor]) -> Window<Content> {
+    public func commands(_ menus: [_CommandMenuDescriptor]) -> Window<Content> {
         var copy = self
         copy.commandMenus.append(contentsOf: menus)
         return copy
@@ -508,9 +508,9 @@ public struct CommandGroup<Content: View> {
         self.content = addition()
     }
 
-    public func asDescriptor() -> CommandMenuDescriptor {
+    public func asDescriptor() -> _CommandMenuDescriptor {
         let menu = CommandMenu(placement.menuTitle) { content }.asDescriptor()
-        return CommandMenuDescriptor(
+        return _CommandMenuDescriptor(
             title: menu.title, items: menu.items, placement: placement, content: menu.content, isStandard: false, isReplacement: isReplacement)
     }
 }
@@ -518,7 +518,7 @@ public struct CommandGroup<Content: View> {
 extension CommandGroup: Commands {
     public typealias Body = Never
     public var body: Never { fatalError() }
-    public func asCommandDescriptors() -> [CommandMenuDescriptor] { [asDescriptor()] }
+    public func asCommandDescriptors() -> [_CommandMenuDescriptor] { [asDescriptor()] }
 }
 
 public extension Scene {
@@ -859,7 +859,7 @@ public struct _AuxiliarySceneRegistration {
     public let defaultHeight: Double?
     public let makeView: @MainActor () -> AnyView
     /// The scene's own commands.
-    var menus: [CommandMenuDescriptor] = []
+    var menus: [_CommandMenuDescriptor] = []
     static let utilityKind = "utility"
     /// The start of the id of a window group without one, and of documents. The app can't ask for it, but the person can want another window.
     nonisolated static let unnamed = "unnamed WindowGroup "
@@ -885,7 +885,7 @@ struct _CollectedScenes {
     var primaryTitle: String?
     /// Whether it is a `Window`, of which there is only one.
     var primaryIsSingle = false
-    var primaryCommandMenus: [CommandMenuDescriptor] = []
+    var primaryCommandMenus: [_CommandMenuDescriptor] = []
     var alerts: [@MainActor (AnyView) -> AnyView] = []
     var primaryWidth: Double?
     var primaryHeight: Double?
@@ -897,7 +897,7 @@ struct _CollectedScenes {
     /// Takes the scene as the one that the app starts with, if it ranks higher: a window group or
     /// documents 2, a window or a group that needs a value 1, others less.
     mutating func offer(
-        rank: Int, id: String? = nil, title: String? = nil, isSingle: Bool = false, menus: [CommandMenuDescriptor]? = nil,
+        rank: Int, id: String? = nil, title: String? = nil, isSingle: Bool = false, menus: [_CommandMenuDescriptor]? = nil,
         width: Double? = nil, height: Double? = nil, view: () -> AnyView
     ) {
         guard primaryView == nil || rank > primaryRank else { return }
@@ -995,10 +995,10 @@ public struct _CommandMenuHost: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    public let menus: [CommandMenuDescriptor]
+    public let menus: [_CommandMenuDescriptor]
     public let content: AnyView
 
-    nonisolated static func merged(_ menus: [CommandMenuDescriptor]) -> [(title: String, extra: MenuBarExtraTraits?, contents: [AnyView])] {
+    nonisolated static func merged(_ menus: [_CommandMenuDescriptor]) -> [(title: String, extra: MenuBarExtraTraits?, contents: [AnyView])] {
         var order: [String] = []
         var contents: [String: [AnyView]] = [:]
         for menu in menus where menu.extra == nil {
@@ -1138,7 +1138,7 @@ extension Settings: _SceneContentProvider {
     }
 }
 
-extension TupleScene: _SceneContentProvider {
+extension _TupleScene: _SceneContentProvider {
     func _extractPrimarySceneView() -> AnyView? {
         var fallback: AnyView?
         for scene in repeat each scenes {
@@ -1169,18 +1169,18 @@ public struct _EnvironmentScene<Content: Scene>: Scene {
     let content: Content
     let size: CGSize?
     let launch: SceneLaunchBehavior?
-    let menus: [CommandMenuDescriptor]
+    let menus: [_CommandMenuDescriptor]
     /// Whether the commands of the scenes in it are left out.
     var removesMenus = false
     var shortcut: KeyboardShortcut??
     let wrap: @MainActor (AnyView) -> AnyView
 
     public init(content: Content, size: CGSize? = nil, transform: @escaping @MainActor (inout EnvironmentValues) -> Void) {
-        self.init(content: content, size: size, wrap: { AnyView(EnvironmentModifierView(content: $0, transform: transform)) })
+        self.init(content: content, size: size, wrap: { AnyView(_EnvironmentModifierView(content: $0, transform: transform)) })
     }
 
     init(
-        content: Content, size: CGSize? = nil, launch: SceneLaunchBehavior? = nil, menus: [CommandMenuDescriptor] = [],
+        content: Content, size: CGSize? = nil, launch: SceneLaunchBehavior? = nil, menus: [_CommandMenuDescriptor] = [],
         wrap: (@MainActor (AnyView) -> AnyView)? = nil
     ) {
         self.content = content
@@ -1283,7 +1283,7 @@ extension Window: _SceneTitleProvider {
     }
 }
 
-extension TupleScene: _SceneTitleProvider {
+extension _TupleScene: _SceneTitleProvider {
     func _extractPrimarySceneTitle() -> String? {
         for scene in repeat each scenes {
             if let t = scene._resolvePrimarySceneTitle(), !t.isEmpty {
@@ -1329,12 +1329,12 @@ private final class _AppSceneWindowState {
     /// The scene of the main window, and whether that is its only window.
     var primary: (id: String?, isSingle: Bool) = (nil, false)
     /// What the app's own windows have as well: the menus, a size, and the actions that open windows.
-    var menus: [CommandMenuDescriptor] = []
+    var menus: [_CommandMenuDescriptor] = []
     /// Whether the content is in a host for menus, and in one for other scenes. It stays there without any, as it would lose
     /// its state in another place.
     var hosts = (menus: false, scenes: false)
     /// Adds the commands that undo, and that open settings and windows, to a scene's own.
-    var addStandardMenus: ([CommandMenuDescriptor]) -> [CommandMenuDescriptor] = { $0 }
+    var addStandardMenus: ([_CommandMenuDescriptor]) -> [_CommandMenuDescriptor] = { $0 }
     /// Updates what each open window shows, by the window.
     var updates: [String: @MainActor () -> Void] = [:]
     var title = ""
@@ -1432,7 +1432,7 @@ private final class _AppSceneWindowState {
     }
 
     private static func content(
-        of reg: _AuxiliarySceneRegistration, value: AnyHashable?, menus: [CommandMenuDescriptor], hasHost: Bool = false
+        of reg: _AuxiliarySceneRegistration, value: AnyHashable?, menus: [_CommandMenuDescriptor], hasHost: Bool = false
     ) -> AnyView {
         let view = value.flatMap { reg.makeViewForValue?($0) } ?? reg.makeView()
         return menus.isEmpty && !hasHost ? view : AnyView(_CommandMenuHost(menus: menus, content: view))
@@ -1708,7 +1708,7 @@ package struct AppSceneView<A: App>: _BuiltinView {
     /// only there if the app has menus anyway, and other windows can be open beside this one.
     private func windowCommands(
         of collected: _CollectedScenes, hasMenus: Bool, state: _AppSceneWindowState
-    ) -> [CommandMenuDescriptor] {
+    ) -> [_CommandMenuDescriptor] {
         let listsAll = hasMenus && TepPlatformWindowManager.shared.opensWindows
         let scenes = collected.auxiliaryByID.values
             .filter { $0.kind != "settings" && !$0.isUnlisted }
@@ -1721,7 +1721,7 @@ package struct AppSceneView<A: App>: _BuiltinView {
             let title = isGroup ? scene.title.isEmpty ? "New Window" : "New \(scene.title) Window" : isUtility ? "Show \(scene.title)" : scene.title
             let placement: CommandGroupPlacement = isGroup ? .newItem : isUtility ? .sidebar : .singleWindowList
             let button = isUtility ? AnyView(WindowVisibilityToggle(windowID: id)) : AnyView(Button(title) { [weak state] in state?.open(id: id) })
-            return CommandMenuDescriptor(
+            return _CommandMenuDescriptor(
                 title: placement.menuTitle,
                 items: [MenuCommandItem(
                     title: title, shortcut: shortcut.map { KeyboardShortcutDescriptor(key: String($0.key.character), modifiers: $0.modifiers) })],
@@ -1802,7 +1802,7 @@ package struct AppSceneView<A: App>: _BuiltinView {
             }
         }
 
-        var settingsMenus: [CommandMenuDescriptor] = []
+        var settingsMenus: [_CommandMenuDescriptor] = []
         if let settings = collected.settingsScene, !settings.isUnlisted {
             let shortcut = settings.shortcut ?? KeyboardShortcut(",")
             let settingsItemView = AnyView(
@@ -1812,7 +1812,7 @@ package struct AppSceneView<A: App>: _BuiltinView {
                 .keyboardShortcut(shortcut)
             )
             settingsMenus.append(
-                CommandMenuDescriptor(
+                _CommandMenuDescriptor(
                     title: CommandGroupPlacement.appSettings.menuTitle,
                     items: [
                         MenuCommandItem(
@@ -1832,12 +1832,12 @@ package struct AppSceneView<A: App>: _BuiltinView {
             var menus = own + settingsMenus
             #if os(Windows)
             // Extras are in the notification area there, and don't make the window need a menu bar.
-            let isInBar: (CommandMenuDescriptor) -> Bool = { $0.extra == nil }
+            let isInBar: (_CommandMenuDescriptor) -> Bool = { $0.extra == nil }
             #else
-            let isInBar: (CommandMenuDescriptor) -> Bool = { _ in true }
+            let isInBar: (_CommandMenuDescriptor) -> Bool = { _ in true }
             #endif
             if own.contains(where: isInBar) { menus.append(_UndoMenuItems.descriptor) }
-            return CommandMenuDescriptor.resolved(menus + windowCommands(of: collected, hasMenus: menus.contains(where: isInBar), state: windowState))
+            return _CommandMenuDescriptor.resolved(menus + windowCommands(of: collected, hasMenus: menus.contains(where: isInBar), state: windowState))
         }
         let menus = windowState.addStandardMenus(collected.primaryCommandMenus)
 

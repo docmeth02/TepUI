@@ -2,7 +2,7 @@
 
 enum _ScrollDestination {
     /// A `ForEach` element's id or an `.id(_:)`.
-    case id(AnyHashableSendable)
+    case id(_AnyHashableSendable)
     case edge(Edge)
     /// How far the content is scrolled. The anchor puts it there.
     case point(CGPoint)
@@ -10,7 +10,7 @@ enum _ScrollDestination {
 
 extension ViewNode {
     /// The first view below this one with the given id.
-    func descendant(withID id: AnyHashableSendable) -> ViewNode? {
+    func descendant(withID id: _AnyHashableSendable) -> ViewNode? {
         var queue = children[...]
         while let node = queue.popFirst() {
             if case .explicit(let own) = node.identity.last, own == id, !node.collectWidgetHandles().isEmpty {
@@ -31,7 +31,7 @@ extension ViewNode {
     }
 
     /// Has the first `ForEach` with such a row that is not built build it, and returns that `ForEach`.
-    func revealRow(withID id: AnyHashableSendable) -> ViewNode? {
+    func revealRow(withID id: _AnyHashableSendable) -> ViewNode? {
         if revealRow?(id) == true { return self }
         for child in presentedChildren ?? children {
             if let found = child.revealRow(withID: id) { return found }
@@ -70,7 +70,7 @@ final class _ScrollTargets {
     var anchor: UnitPoint?
     weak var container: _ScrollContainer?
     /// The user has scrolled. Gets the row that is there now, if any row has a place.
-    var onScroll: (@MainActor (AnyHashableSendable?) -> Void)?
+    var onScroll: (@MainActor (_AnyHashableSendable?) -> Void)?
     /// What `onScroll` set the position to: that isn't a request to scroll there.
     var reported: Any?
     var geometry: ScrollGeometry?
@@ -79,8 +79,8 @@ final class _ScrollTargets {
     /// Where it was sent, and the sizes at that time.
     var sentPoint: (point: CGPoint, geometry: ScrollGeometry)?
 
-    private var rows: [AnyHashableSendable: Row] = [:]
-    private var current: AnyHashableSendable?
+    private var rows: [_AnyHashableSendable: Row] = [:]
+    private var current: _AnyHashableSendable?
     private var hasNewOffset = false
     private var isScheduled = false
     /// While the app scrolls, the position stays what the app set. That lasts until things have
@@ -93,7 +93,7 @@ final class _ScrollTargets {
         lastMove = nil
     }
 
-    func source(for id: AnyHashableSendable) -> PositionSource {
+    func source(for id: _AnyHashableSendable) -> PositionSource {
         if let source = rows[id]?.source { return source }
         let source = PositionSource()
         source.onChange = { [weak self] in self?.moved() }
@@ -129,11 +129,11 @@ final class _ScrollTargets {
         if hasScrolled, requestedAt == nil { onScroll?(new) }
     }
 
-    private func rowAtAnchor() -> AnyHashableSendable? {
+    private func rowAtAnchor() -> _AnyHashableSendable? {
         rows = rows.filter { $0.value.source != nil }
         guard let container, let start = container.source.origin, let size = container.size else { return nil }
         let isHorizontal = container.isHorizontal
-        let places = rows.compactMap { id, row -> (id: AnyHashableSendable, along: CGFloat, across: CGFloat)? in
+        let places = rows.compactMap { id, row -> (id: _AnyHashableSendable, along: CGFloat, across: CGFloat)? in
             guard let origin = row.source?.origin else { return nil }
             let x = origin.x - start.x, y = origin.y - start.y
             return isHorizontal ? (id, x, y) : (id, y, x)
@@ -179,7 +179,7 @@ struct _ScrollPositionView<Content: View, Position: Equatable>: _BuiltinView {
     var needsGeometry = false
     let target: @MainActor (Position) -> (_ScrollDestination, UnitPoint?)?
     /// The position once the user has scrolled to a row, or somewhere.
-    let scrolled: @MainActor (Position, AnyHashableSendable?) -> Position
+    let scrolled: @MainActor (Position, _AnyHashableSendable?) -> Position
 
     func _reconcile(
         into node: ViewNode, reconciler: Reconciler, environment: EnvironmentValues, modifiers: ModifierContext

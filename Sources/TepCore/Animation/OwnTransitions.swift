@@ -76,7 +76,7 @@ public struct _PhasedEffectView<Content: View>: _BuiltinView {
         let effect = TransitionEffect(name: name, isRemoval: phase == .didDisappear)
         let amount = phase.isIdentity ? 0.0 : 1.0
         // The same modifiers in each phase, so that there is something in between.
-        ModifierView(content: content) { context in
+        _ModifierView(content: content) { context in
             if effect.opacity != 1 { context.opacity = 1 - amount * (1 - effect.opacity) }
             if effect.scale != 1 {
                 context.scaleX = 1 - amount * (1 - effect.scale)
@@ -162,7 +162,7 @@ public struct _TransitionView<Content: View>: _BuiltinView {
     func _reconcile(into node: ViewNode, reconciler: Reconciler, environment: EnvironmentValues, modifiers: ModifierContext) {
         let showsFrames = reconciler.backend.showsTransitionFrames
         let isOwn = transition.own != nil
-        let named = ModifierView(content: content) {
+        let named = _ModifierView(content: content) {
             $0.transitionName = isOwn && !showsFrames ? "opacity" : transition.name
             $0.transitionTiming = transition.timing
         }
@@ -329,15 +329,15 @@ extension GeometryEffect {
 }
 
 public extension View {
-    internal nonisolated func _projected(_ transform: ProjectionTransform) -> ModifierView<Self> {
-        ModifierView(content: self) {
+    internal nonisolated func _projected(_ transform: ProjectionTransform) -> _ModifierView<Self> {
+        _ModifierView(content: self) {
             $0.projection = transform
             $0.transformAnchor = .topLeading
         }
     }
 
     /// Draws the view through this matrix.
-    nonisolated func projectionEffect(_ transform: ProjectionTransform) -> ModifierView<Self> {
+    nonisolated func projectionEffect(_ transform: ProjectionTransform) -> _ModifierView<Self> {
         if !transform.isAffine, transform.parts.allSatisfy(\.isFinite) { return _projected(transform) }
         let affine = transform.affine
         let isFinite = [affine.a, affine.b, affine.c, affine.d, affine.tx, affine.ty].allSatisfy(\.isFinite)
@@ -540,12 +540,12 @@ public struct GestureInputKinds: OptionSet, Sendable {
 public extension View {
     /// On Android, where a swipe from the leading or trailing edge goes back: one that starts in this view is the view's.
     /// The system allows that for 200 points of each edge, and never at the bottom. Desktops have no such gestures.
-    nonisolated func defersSystemGestures(on edges: Edge.Set) -> ModifierView<Self> {
+    nonisolated func defersSystemGestures(on edges: Edge.Set) -> _ModifierView<Self> {
         #if !os(Android)
         _hasNoEffectYet()
         #endif
         let isAtSides = !edges.isDisjoint(with: .horizontal)
-        return ModifierView(content: self) { if isAtSides { $0.keepsSideGestures = true } }
+        return _ModifierView(content: self) { if isAtSides { $0.keepsSideGestures = true } }
     }
 
     nonisolated func symbolColorRenderingMode(_ mode: SymbolColorRenderingMode?) -> Self {

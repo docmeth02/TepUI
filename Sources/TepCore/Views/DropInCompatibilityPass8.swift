@@ -162,11 +162,11 @@ extension WindowStyle {
     var titleBar: TepWindowTraits.TitleBar { self is PlainWindowStyle ? .absent : self is HiddenTitleBarWindowStyle ? .hidden : .shown }
 }
 
-public struct AutomaticWindowStyle: WindowStyle { nonisolated public init() {} }
+public struct DefaultWindowStyle: WindowStyle { nonisolated public init() {} }
 public struct HiddenTitleBarWindowStyle: WindowStyle { nonisolated public init() {} }
 public struct PlainWindowStyle: WindowStyle { nonisolated public init() {} }
-public extension WindowStyle where Self == AutomaticWindowStyle {
-    static var automatic: AutomaticWindowStyle { AutomaticWindowStyle() }
+public extension WindowStyle where Self == DefaultWindowStyle {
+    static var automatic: DefaultWindowStyle { DefaultWindowStyle() }
 }
 public extension WindowStyle where Self == HiddenTitleBarWindowStyle {
     static var hiddenTitleBar: HiddenTitleBarWindowStyle { HiddenTitleBarWindowStyle() }
@@ -178,20 +178,20 @@ public extension WindowStyle where Self == PlainWindowStyle {
 // MARK: - View & Scene Modifiers
 
 public extension View {
-    nonisolated func keyboardType(_ type: UIKeyboardType) -> ModifierView<Self> {
-        ModifierView(content: self) {
+    nonisolated func keyboardType(_ type: UIKeyboardType) -> _ModifierView<Self> {
+        _ModifierView(content: self) {
             $0.keyboardType = type.rawValue
         }
     }
 
-    nonisolated func autocapitalization(_ style: UITextAutocapitalizationType) -> ModifierView<Self> {
-        ModifierView(content: self) {
+    nonisolated func autocapitalization(_ style: UITextAutocapitalizationType) -> _ModifierView<Self> {
+        _ModifierView(content: self) {
             $0.autocapitalization = style.wireName
         }
     }
 
-    nonisolated func rotationEffect(_ angle: Angle, anchor: UnitPoint = .center) -> ModifierView<Self> {
-        ModifierView(content: self) {
+    nonisolated func rotationEffect(_ angle: Angle, anchor: UnitPoint = .center) -> _ModifierView<Self> {
+        _ModifierView(content: self) {
             $0.rotationDegrees = angle.degrees
             $0.transformAnchor = anchor
         }
@@ -201,8 +201,8 @@ public extension View {
         isPresented: Binding<Bool>,
         onDismiss: (@MainActor () -> Void)? = nil,
         @ViewBuilder content: @escaping @MainActor () -> CoverContent
-    ) -> SheetPresentationView<Self, CoverContent> {
-        SheetPresentationView(
+    ) -> _SheetPresentationView<Self, CoverContent> {
+        _SheetPresentationView(
             content: self, isPresented: isPresented, onDismiss: onDismiss, sheetContent: content, coversWindow: true
         )
     }
@@ -211,25 +211,25 @@ public extension View {
         item: Binding<Item?>,
         onDismiss: (@MainActor () -> Void)? = nil,
         @ViewBuilder content: @escaping @MainActor (Item) -> CoverContent
-    ) -> SheetItemPresentationView<Self, Item, CoverContent> {
-        SheetItemPresentationView(content: self, item: item, onDismiss: onDismiss, sheetContent: content, coversWindow: true)
+    ) -> _SheetItemPresentationView<Self, Item, CoverContent> {
+        _SheetItemPresentationView(content: self, item: item, onDismiss: onDismiss, sheetContent: content, coversWindow: true)
     }
 
     /// The page has no Back button. The system's Back on Android, and Escape on Linux, still go back.
-    nonisolated func navigationBarBackButtonHidden(_ hidesBackButton: Bool = true) -> ModifierView<Self> {
-        return ModifierView(content: self) { $0.hidesBackButton = hidesBackButton }
+    nonisolated func navigationBarBackButtonHidden(_ hidesBackButton: Bool = true) -> _ModifierView<Self> {
+        return _ModifierView(content: self) { $0.hidesBackButton = hidesBackButton }
     }
 
-    nonisolated func navigationBarHidden(_ hidden: Bool) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.navigationBarHidden = hidden }
+    nonisolated func navigationBarHidden(_ hidden: Bool) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.navigationBarHidden = hidden }
     }
 
-    nonisolated func toolbarTitleDisplayMode(_ mode: ToolbarTitleDisplayMode) -> ModifierView<Self> {
-        ModifierView(content: self) { if mode != .automatic { $0.hasLargeTitle = mode == .large } }
+    nonisolated func toolbarTitleDisplayMode(_ mode: ToolbarTitleDisplayMode) -> _ModifierView<Self> {
+        _ModifierView(content: self) { if mode != .automatic { $0.hasLargeTitle = mode == .large } }
     }
 
-    nonisolated func layoutPriority(_ value: Double) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.layoutPriority = value }
+    nonisolated func layoutPriority(_ value: Double) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.layoutPriority = value }
     }
 
     nonisolated func tableColumnHeaders(_ visibility: Visibility) -> some View {
@@ -248,9 +248,9 @@ public extension View {
         return transformEnvironment(\.rowStyle) { $0.alternates = behavior.alternates }
     }
 
-    nonisolated func blur(radius: CGFloat, opaque: Bool = false) -> ModifierView<Self> {
+    nonisolated func blur(radius: CGFloat, opaque: Bool = false) -> _ModifierView<Self> {
         _ = opaque
-        return ModifierView(content: self) { $0.blurRadius = max(0, Double(radius)) }
+        return _ModifierView(content: self) { $0.blurRadius = max(0, Double(radius)) }
     }
 
     nonisolated func compositingGroup() -> Self {
@@ -313,11 +313,11 @@ public extension View {
         return self
     }
 
-    nonisolated func focusSection() -> ModifierView<Self> {
+    nonisolated func focusSection() -> _ModifierView<Self> {
         #if !os(Android)
         _hasNoEffectYet()
         #endif
-        return ModifierView(content: self) { $0.isFocusSection = true }
+        return _ModifierView(content: self) { $0.isFocusSection = true }
     }
 
     /// How much the badges of rows stand out. On Windows an increased one is red, and a decreased one gray.
@@ -356,7 +356,7 @@ struct _SensoryFeedbackView<Content: View, Trigger: Equatable>: View {
     @State private var latest: SensoryFeedbackRequest? = nil
 
     var body: some View {
-        ModifierView(content: content.onChange(of: trigger, initial: false) { old, new in
+        _ModifierView(content: content.onChange(of: trigger, initial: false) { old, new in
             guard let kind = feedback(old, new) else { return }
             latest = SensoryFeedbackRequest(kind: kind, number: (latest?.number ?? 0) + 1)
         }) { [latest] in

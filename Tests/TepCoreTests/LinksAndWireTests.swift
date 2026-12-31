@@ -72,7 +72,7 @@ struct LinksAndWireTests {
             var body: some View {
                 let link = Link(destination: URL(string: "https://a.example")!) { Text(verbatim: "Our site") }
                 Toggle("Bordered", isOn: $isBordered)
-                HStack { link }.buttonStyle(isBordered ? ButtonStyleDescriptor.bordered : .automatic)
+                HStack { link }.buttonStyle(isBordered ? _ButtonStyleDescriptor.bordered : .automatic)
             }
         }
         let backend = MockBackend(autoFlush: true)

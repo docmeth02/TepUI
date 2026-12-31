@@ -108,7 +108,7 @@ struct NavigationAndDesktopTests {
 
     @Test("Desktop WindowGroup commands and keyboard shortcuts are preserved in descriptors")
     func desktopCommandsAndShortcuts() {
-        let menu = CommandMenuDescriptor(
+        let menu = _CommandMenuDescriptor(
             title: "File",
             items: [
                 MenuCommandItem(

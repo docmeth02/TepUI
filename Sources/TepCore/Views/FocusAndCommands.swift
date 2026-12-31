@@ -167,7 +167,7 @@ extension View {
     /// Handles Control (Command on a Mac keyboard) with `letter` while the focus is in this view. A text
     /// field in it that has the focus keeps the keys for its own text.
     fileprivate func editCommand(_ letter: Character, _ action: @escaping @MainActor () -> Bool) -> some View {
-        KeyPressModifierView(content: self, action: { event in
+        _KeyPressModifierView(content: self, action: { event in
             guard event.key.character.lowercased() == String(letter),
                   !event.modifiers.isDisjoint(with: [.control, .command]),
                   event.modifiers.isDisjoint(with: [.shift, .option]) else { return .ignored }
@@ -322,7 +322,7 @@ struct _FocusCandidateView<Content: View>: _BuiltinView {
         }
         candidate.node = node
         candidate.prefersFocus = prefersFocus
-        let focused = FocusedModifierView(content: content, isFocused: candidate.hasFocus) { [weak node] isFocused in
+        let focused = _FocusedModifierView(content: content, isFocused: candidate.hasFocus) { [weak node] isFocused in
             guard candidate.hasFocus != isFocused else { return }
             candidate.hasFocus = isFocused
             // The host has to be told anew if this gets the focus back.

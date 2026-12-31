@@ -965,7 +965,7 @@ public struct ProgressView: _ControlView {
             let child = reconciler.reconcile(
                 view: VStack(alignment: isBar ? .leading : .center, spacing: isBar ? 4 : 8) {
                     if isBar, let ownLabel { ownLabel }
-                    ModifierView(content: plain) {
+                    _ModifierView(content: plain) {
                         $0.progressViewStyleName = style
                         if !name.isEmpty { $0.accessibilityLabel = name }
                     }
@@ -1155,7 +1155,7 @@ public struct Color: Equatable, Hashable, Sendable {
     }
 
     /// Returns a copy of this `Color` with its opacity multiplied by `opacity`.
-    /// Declared directly on `Color` so `Color.black.opacity(0.2)` returns `Color`, not `ModifierView<Color>`.
+    /// Declared directly on `Color` so `Color.black.opacity(0.2)` returns `Color`, not `_ModifierView<Color>`.
     nonisolated public func opacity(_ opacity: Double) -> Color {
         var next = value
         next.opacity = value.opacity * opacity

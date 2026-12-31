@@ -125,7 +125,7 @@ extension View {
 
     /// Hides the mouse's pointer while it is over the view.
     public nonisolated func pointerVisibility(_ visibility: Visibility) -> some View {
-        ModifierView(content: self) { if visibility == .hidden { $0.pointerStyle = "none" } }
+        _ModifierView(content: self) { if visibility == .hidden { $0.pointerStyle = "none" } }
     }
 
     public func contextMenu<MenuItems: View>(_ contextMenu: ContextMenu<MenuItems>?) -> some View {

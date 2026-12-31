@@ -176,9 +176,9 @@ public extension View {
     nonisolated func transformEnvironment<V>(
         _ keyPath: WritableKeyPath<EnvironmentValues, V>,
         transform: @escaping @MainActor (inout V) -> Void
-    ) -> EnvironmentModifierView<Self> {
+    ) -> _EnvironmentModifierView<Self> {
         nonisolated(unsafe) let keyPath = keyPath
-        return EnvironmentModifierView(content: self) { transform(&$0[keyPath: keyPath]) }
+        return _EnvironmentModifierView(content: self) { transform(&$0[keyPath: keyPath]) }
     }
 }
 

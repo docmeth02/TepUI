@@ -29,7 +29,7 @@ enum _LazyRows {
         /// Whether the update at hand is only for other rows: the data and all around it are as they were.
         var isMoving = false
         /// The views with a state that waits, by the id of their row.
-        var waiting: [AnyHashableSendable: [ViewIdentity]] = [:]
+        var waiting: [_AnyHashableSendable: [ViewIdentity]] = [:]
 
         init(_ first: Int) { (self.first, rows) = (first, 0..<first) }
     }
@@ -117,12 +117,12 @@ enum _LazyRows {
     static func unmountRows(
         notIn rows: [ViewNode],
         of node: ViewNode,
-        ids: () -> Set<AnyHashableSendable>,
+        ids: () -> Set<_AnyHashableSendable>,
         reconciler: Reconciler
     ) {
         guard let window = node.stateBackings[stateSlot] as? Window else { return }
         let depth = node.identity.depth
-        func id(of row: ViewNode) -> AnyHashableSendable? {
+        func id(of row: ViewNode) -> _AnyHashableSendable? {
             guard case .explicit(let id) = row.identity.component(below: depth) else { return nil }
             return id
         }

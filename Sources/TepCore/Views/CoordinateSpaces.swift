@@ -100,7 +100,7 @@ extension ViewNode {
 }
 
 /// `.coordinateSpace(name:)`: the views inside can ask where they are in this one.
-public struct CoordinateSpaceView<Content: View>: _BuiltinView {
+public struct _CoordinateSpaceView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 

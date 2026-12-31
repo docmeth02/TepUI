@@ -20,7 +20,7 @@ struct _ShapeContainer<Content: View>: View {
         let source = source
         // Its size is always known.
         source.onSizeUse = {}
-        return CoordinateSpaceView(
+        return _CoordinateSpaceView(
             content: content.environment(\.containerShape, shape).onGeometryChange(for: CGSize.self, of: { $0.size }) { size in
                 source.size = size
                 source.notifyReaders()

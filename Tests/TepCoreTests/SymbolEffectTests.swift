@@ -71,7 +71,7 @@ struct SymbolEffectTests {
 
     @Test("Active states stay, and disappear and appear both hide the symbol")
     func states() {
-        for (effect, scale, opacity) in [(SymbolEffectDescriptor.scale.up, 1.26, 1.0), (.scale.down, 0.52, 1), (.scale, 1, 1), (.disappear, 0.85, 0), (.appear, 0.85, 0)] {
+        for (effect, scale, opacity) in [(_SymbolEffectDescriptor.scale.up, 1.26, 1.0), (.scale.down, 0.52, 1), (.scale, 1, 1), (.disappear, 0.85, 0), (.appear, 0.85, 0)] {
             let scene = Scene { Star(model: $0) { $0.symbolEffect(effect, isActive: $1.isActive) } }
             scene.model.isActive = true
             scene.reconciler.flushIfNeeded()
@@ -89,7 +89,7 @@ struct SymbolEffectTests {
 
     @Test("Rounds repeat as often, as fast and with the pauses that the options say")
     func options() {
-        let turn = SymbolEffectDescriptor.rotate, wait = SymbolEffectOptions.repeat(.periodic(2, delay: 0.5))
+        let turn = _SymbolEffectDescriptor.rotate, wait = SymbolEffectOptions.repeat(.periodic(2, delay: 0.5))
         let scene = Scene { Star(model: $0) { $0.symbolEffect(turn.counterClockwise, options: wait.speed(2), value: $1.count) } }
         defer { scene.reconciler.unmount() }
         scene.model.count = 1

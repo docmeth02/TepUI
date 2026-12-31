@@ -111,7 +111,7 @@ extension AlignmentGuideView: _GuideCarrying {
 extension _DeferredView: _GuideCarrying { fileprivate var viewGuides: _ViewGuides? { _ViewGuides.of(make()) } }
 extension AnyView: _GuideCarrying { fileprivate var viewGuides: _ViewGuides? { _ViewGuides.of(content) } }
 extension Subview: _GuideCarrying { fileprivate var viewGuides: _ViewGuides? { _ViewGuides.of(wrapped) } }
-extension ModifierView: _GuideCarrying {
+extension _ModifierView: _GuideCarrying {
     fileprivate var viewGuides: _ViewGuides? {
         guard let inner = _ViewGuides.of(content) else { return nil }
         var own = ModifierContext()

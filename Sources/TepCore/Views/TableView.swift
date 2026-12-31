@@ -423,7 +423,7 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
 
         for shown in visibleRows {
             let row = shown.value
-            let rowID = node.identity.appending(.explicit(AnyHashableSendable(row.id)))
+            let rowID = node.identity.appending(.explicit(_AnyHashableSendable(row.id)))
             let isRowSelected: Bool
             let onSelect: (@MainActor () -> Void)?
             switch selectionMode {

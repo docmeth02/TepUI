@@ -4,7 +4,7 @@ import Testing
 @Suite("formStyle(.columns)") @MainActor
 struct FormColumnsTests {
     private struct Settings: View {
-        var style = FormStyleDescriptor.columns
+        var style = _FormStyleDescriptor.columns
         var body: some View {
             Form {
                 TextField("Name", text: .constant("Ada"))

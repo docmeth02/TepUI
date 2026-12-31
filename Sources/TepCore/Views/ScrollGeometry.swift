@@ -178,8 +178,8 @@ struct _TrackedScrollView<Content: View>: View {
 
     var body: some View {
         let tracker = tracker, space = tracker.space
-        ScrollView<GeometryChangeModifierView<Content, CGRect>>(scrollView.axes, showsIndicators: scrollView.showsIndicators) {
-            GeometryChangeModifierView(content: scrollView.content, transform: { $0.frame(in: .named(space)) }) { _, frame in
+        ScrollView<_GeometryChangeModifierView<Content, CGRect>>(scrollView.axes, showsIndicators: scrollView.showsIndicators) {
+            _GeometryChangeModifierView(content: scrollView.content, transform: { $0.frame(in: .named(space)) }) { _, frame in
                 tracker.content = frame
                 report()
             }

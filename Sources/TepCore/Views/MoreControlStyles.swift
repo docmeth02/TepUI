@@ -359,7 +359,7 @@ public struct BorderlessPullDownMenuButtonStyle: MenuButtonStyle {
 
 extension View {
     public func menuButtonStyle<S: MenuButtonStyle>(_ style: S) -> some View {
-        menuStyle(style._hasBorder ? MenuStyleDescriptor.automatic : .borderlessButton)
+        menuStyle(style._hasBorder ? _MenuStyleDescriptor.automatic : .borderlessButton)
     }
 }
 
@@ -452,8 +452,6 @@ extension TabViewStyle where Self == VerticalPageTabViewStyle {
 
 // MARK: Windows and their toolbars
 
-public typealias DefaultWindowStyle = AutomaticWindowStyle
-public typealias DefaultWindowToolbarStyle = AutomaticWindowToolbarStyle
 public struct TitleBarWindowStyle: WindowStyle { nonisolated public init() {} }
 
 extension WindowStyle where Self == TitleBarWindowStyle {
@@ -498,7 +496,7 @@ extension View {
     nonisolated public func presentedWindowToolbarStyle<S: WindowToolbarStyle>(_ style: S) -> some View { withoutEffect() }
     /// The color of the navigation bar's title and buttons. Of other styles than colors, their main color.
     nonisolated public func toolbarForegroundStyle<S: ShapeStyle>(_ style: S, for bars: ToolbarPlacement...) -> some View {
-        ModifierView(content: self) { $0.barForeground = style.resolvedColorValue }
+        _ModifierView(content: self) { $0.barForeground = style.resolvedColorValue }
     }
 
     /// The choices of a `.radioGroup` or `.inline` picker are side by side.

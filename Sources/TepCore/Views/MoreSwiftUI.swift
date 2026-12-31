@@ -88,8 +88,8 @@ extension View {
     }
 
     /// Keeps the person from scrolling what is in this view. The app can still scroll it.
-    public nonisolated func scrollDisabled(_ disabled: Bool) -> ModifierView<Self> {
-        return ModifierView(content: self) { $0.scrollDisabled = disabled }
+    public nonisolated func scrollDisabled(_ disabled: Bool) -> _ModifierView<Self> {
+        return _ModifierView(content: self) { $0.scrollDisabled = disabled }
     }
 
     /// The Delete key; elsewhere than on Windows, whose lists leave Backspace alone, that key too.
@@ -109,7 +109,7 @@ extension View {
     /// On Android the system's Back does it too, as the Menu button does on tvOS. The innermost view goes first.
     /// A key that is held down does it once.
     public func onExitCommand(perform action: (@MainActor () -> Void)?) -> some View {
-        KeyPressModifierView(content: self, action: { event in
+        _KeyPressModifierView(content: self, action: { event in
             guard let action, event.key == .escape else { return .ignored }
             if event.phase != .repeat { action() }
             return .handled
@@ -182,9 +182,9 @@ public struct GlassButtonStyle: PrimitiveButtonStyle {
 
     @ViewBuilder public func makeBody(configuration: Configuration) -> some View {
         if let tint {
-            Button(configuration).buttonStyle(ButtonStyleDescriptor.glass).tint(tint)
+            Button(configuration).buttonStyle(_ButtonStyleDescriptor.glass).tint(tint)
         } else {
-            Button(configuration).buttonStyle(ButtonStyleDescriptor.glass)
+            Button(configuration).buttonStyle(_ButtonStyleDescriptor.glass)
         }
     }
 }
@@ -195,7 +195,7 @@ extension PrimitiveButtonStyle where Self == GlassButtonStyle {
 
 public struct GlassProminentButtonStyle: PrimitiveButtonStyle {
     nonisolated public init() {}
-    public func makeBody(configuration: Configuration) -> some View { Button(configuration).buttonStyle(ButtonStyleDescriptor.glassProminent) }
+    public func makeBody(configuration: Configuration) -> some View { Button(configuration).buttonStyle(_ButtonStyleDescriptor.glassProminent) }
 }
 
 // MARK: Steppers that show their value

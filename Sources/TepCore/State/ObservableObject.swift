@@ -240,8 +240,8 @@ public struct EnvironmentObject<ObjectType: TepCombine.ObservableObject>: StateP
 }
 
 public extension View {
-    func environmentObject<T: TepCombine.ObservableObject>(_ object: T) -> EnvironmentModifierView<Self> {
-        EnvironmentModifierView(content: self) { env in
+    func environmentObject<T: TepCombine.ObservableObject>(_ object: T) -> _EnvironmentModifierView<Self> {
+        _EnvironmentModifierView(content: self) { env in
             env[T.self] = object
         }
     }

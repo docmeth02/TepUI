@@ -59,7 +59,7 @@ struct FirstScreenOnceTests {
         #expect(SameInputs.isAnimatable(Level<Double>.self))
         #expect(!SameInputs.isAnimatable(Level<String>.self))
         #expect(!SameInputs.isAnimatable(Text.self) && !SameInputs.isAnimatable(VStack<Text>.self))
-        #expect(SameInputs.isAnimatable(FilledShapeView<Circle>.self) && SameInputs.isAnimatable(Circle.self))
+        #expect(SameInputs.isAnimatable(_FilledShapeView<Circle>.self) && SameInputs.isAnimatable(Circle.self))
         #expect(SameInputs.isBuiltin(VStack<Text>.self) && !SameInputs.isBuiltin(Level<String>.self))
     }
 }

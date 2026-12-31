@@ -133,7 +133,7 @@ struct SwiftUICompatibilityTests {
         let reconciler = Reconciler(backend: backend)
         reconciler.mount(CompatibilityDemoView())
 
-        // Verify Color.opacity returns Color (not ModifierView<Color>) with multiplied alpha
+        // Verify Color.opacity returns Color (not _ModifierView<Color>) with multiplied alpha
         let translucent = Color.black.opacity(0.25)
         #expect(abs(translucent.value.opacity - 0.25) < 0.0001)
 

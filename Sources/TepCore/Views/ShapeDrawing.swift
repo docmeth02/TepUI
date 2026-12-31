@@ -15,13 +15,13 @@ public protocol ShapeView<Content>: View {
     nonisolated var shape: Content { get }
 }
 
-extension FilledShapeView: ShapeView { public typealias Content = S }
-extension StrokedShapeView: ShapeView { public typealias Content = S }
+extension _FilledShapeView: ShapeView { public typealias Content = S }
+extension _StrokedShapeView: ShapeView { public typealias Content = S }
 
 // SwiftUI's names, for code that writes them out.
-public typealias FillShapeView<Content: Shape, Style: ShapeStyle, Background: View> = FilledShapeView<Content>
-public typealias StrokeShapeView<Content: Shape, Style: ShapeStyle, Background: View> = StrokedShapeView<Content>
-public typealias StrokeBorderShapeView<Content: Shape, Style: ShapeStyle, Background: View> = StrokedShapeView<Content>
+public typealias FillShapeView<Content: Shape, Style: ShapeStyle, Background: View> = _FilledShapeView<Content>
+public typealias StrokeShapeView<Content: Shape, Style: ShapeStyle, Background: View> = _StrokedShapeView<Content>
+public typealias StrokeBorderShapeView<Content: Shape, Style: ShapeStyle, Background: View> = _StrokedShapeView<Content>
 
 /// The outline of a shape and how to paint it.
 struct _ShapeDrawing {
@@ -199,10 +199,10 @@ public struct _ClipShapeView<Content: View, S: Shape>: _BuiltinView, Animatable 
         let kind = shape.shapeKind
         let isPath = shape is Path || shape.isDrawn(in: nil) || (kind == "circle" && !reconciler.backend.clipsToCircles)
         if isPath {
-            ModifierView(content: _PathClipView(content: content, shape: shape)) { $0.clipShapeKind = "custom" }
+            _ModifierView(content: _PathClipView(content: content, shape: shape)) { $0.clipShapeKind = "custom" }
                 ._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
         } else {
-            ModifierView(content: content) {
+            _ModifierView(content: content) {
                 $0.cornerRadius = shape.shapeCornerRadius
                 if ["circle", "ellipse"].contains(kind) { $0.clipShapeKind = kind }
             }

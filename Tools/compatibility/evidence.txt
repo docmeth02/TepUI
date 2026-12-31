@@ -737,7 +737,7 @@ shared works An app's own shape is drawn from its path
 shared works Rings, dashes and circles in wide frames keep their form
 android works device: an app's own shape is drawn
 android works device: a trimmed ring is part of a circle
-shared works FilledShapeView.stroke and StrokedShapeView.fill
+shared works _FilledShapeView.stroke and _StrokedShapeView.fill
 gtk works test: Colors, shapes and gradients fill the room
 winui works drawing: drawn[1].Stroke
 android works test: overlayShapeFillsPrimaryAndFlexibleVStackKeepsFooterVisible

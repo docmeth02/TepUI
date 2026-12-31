@@ -522,7 +522,7 @@ public struct VSplitView<Content: View>: _BuiltinView {
 
 // MARK: - Inspector Side Panel (.inspector)
 
-public struct InspectorPresentationView<Content: View, InspectorContent: View>: _BuiltinView {
+public struct _InspectorPresentationView<Content: View, InspectorContent: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -581,7 +581,7 @@ public struct InspectorPresentationView<Content: View, InspectorContent: View>: 
 
 // MARK: - Interactive Two-Way .searchable
 
-public struct SearchableModifierView<Content: View>: _BuiltinView {
+public struct _SearchableModifierView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -773,7 +773,7 @@ private final class KeptAction {
     }()
 }
 
-public struct RefreshableModifierView<Content: View>: _BuiltinView {
+public struct _RefreshableModifierView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -819,7 +819,7 @@ public struct RefreshableModifierView<Content: View>: _BuiltinView {
     }
 }
 
-public struct SwipeActionsModifierView<Content: View, Actions: View>: _BuiltinView, _SelectionEntryProvider {
+public struct _SwipeActionsModifierView<Content: View, Actions: View>: _BuiltinView, _SelectionEntryProvider {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -863,7 +863,7 @@ public struct SwipeActionsModifierView<Content: View, Actions: View>: _BuiltinVi
     }
 }
 
-public struct BackgroundModifierView<Content: View, BackgroundContent: View>: View {
+public struct _BackgroundModifierView<Content: View, BackgroundContent: View>: View {
     nonisolated(unsafe) let content: Content
     let alignment: Alignment
     nonisolated(unsafe) let backgroundContent: BackgroundContent
@@ -890,8 +890,8 @@ public extension View {
     func inspector<InspectorContent: View>(
         isPresented: Binding<Bool>,
         @ViewBuilder content: @escaping @MainActor () -> InspectorContent
-    ) -> InspectorPresentationView<Self, InspectorContent> {
-        InspectorPresentationView(
+    ) -> _InspectorPresentationView<Self, InspectorContent> {
+        _InspectorPresentationView(
             content: self,
             isPresented: isPresented,
             inspectorContent: content
@@ -900,16 +900,16 @@ public extension View {
 
     func refreshable(
         action: @escaping @MainActor () async -> Void
-    ) -> RefreshableModifierView<Self> {
-        RefreshableModifierView(content: self, action: action)
+    ) -> _RefreshableModifierView<Self> {
+        _RefreshableModifierView(content: self, action: action)
     }
 
     func swipeActions<T: View>(
         edge: HorizontalEdge = .trailing,
         allowsFullSwipe: Bool = true,
         @ViewBuilder content: () -> T
-    ) -> SwipeActionsModifierView<Self, T> {
-        SwipeActionsModifierView(
+    ) -> _SwipeActionsModifierView<Self, T> {
+        _SwipeActionsModifierView(
             content: self,
             edge: edge,
             allowsFullSwipe: allowsFullSwipe,
@@ -920,7 +920,7 @@ public extension View {
     func background<V: View>(
         alignment: Alignment = .center,
         @ViewBuilder content: () -> V
-    ) -> BackgroundModifierView<Self, V> {
-        BackgroundModifierView(content: self, alignment: alignment, backgroundContent: content())
+    ) -> _BackgroundModifierView<Self, V> {
+        _BackgroundModifierView(content: self, alignment: alignment, backgroundContent: content())
     }
 }

@@ -74,7 +74,7 @@ struct _RowsBeingEdited<Content: View>: View {
 
     private func row(_ content: some View) -> some View {
         // The item is moved by its first row. That others are dropped on it doesn't depend on whether it can be moved.
-        ModifierView(content: HStack(spacing: 8) {
+        _ModifierView(content: HStack(spacing: 8) {
             content
             Spacer()
             buttons
@@ -149,14 +149,14 @@ public extension View {
 
     func moveDisabled(_ isDisabled: Bool) -> some View {
         RowEditingView(
-            content: ModifierView(content: self) { if isDisabled, $0.movableRow != nil { $0.dragPayload = nil } },
+            content: _ModifierView(content: self) { if isDisabled, $0.movableRow != nil { $0.dragPayload = nil } },
             part: \.isMoveDisabled, isDisabled: isDisabled
         )
     }
 
     /// The row can't be selected.
-    nonisolated func selectionDisabled(_ isDisabled: Bool = true) -> ModifierView<Self> {
-        ModifierView(content: self) { if isDisabled { $0.listRowIndex = nil } }
+    nonisolated func selectionDisabled(_ isDisabled: Bool = true) -> _ModifierView<Self> {
+        _ModifierView(content: self) { if isDisabled { $0.listRowIndex = nil } }
     }
 
     /// Moves the focus to `value` when the view appears, unless something in it has the focus.
@@ -180,37 +180,37 @@ public extension View {
     }
 
     /// Whether a list, form or text editor has a background of its own.
-    nonisolated func scrollContentBackground(_ visibility: Visibility) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.hidesScrollBackground = visibility == .hidden }
+    nonisolated func scrollContentBackground(_ visibility: Visibility) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.hidesScrollBackground = visibility == .hidden }
     }
 
     /// Colors the navigation bar. Of a gradient, its main color shows. With a material the bar looks as the platform has
     /// it, which is also what lets content through there, if anything does.
-    nonisolated func toolbarBackground<S: ShapeStyle>(_ style: S, for bars: ToolbarPlacement...) -> ModifierView<Self> {
+    nonisolated func toolbarBackground<S: ShapeStyle>(_ style: S, for bars: ToolbarPlacement...) -> _ModifierView<Self> {
         let color = style is Material ? nil : style.resolvedColorValue
         if color == nil, !(style is Material) { _hasNoEffectYet() }
-        return ModifierView(content: self) { $0.barBackground = color }
+        return _ModifierView(content: self) { $0.barBackground = color }
     }
 
     /// Bars have a background only if a color is set, so only hiding that has an effect.
-    nonisolated func toolbarBackground(_ visibility: Visibility, for bars: ToolbarPlacement...) -> ModifierView<Self> {
-        ModifierView(content: self) { if visibility == .hidden { $0.barBackground = nil } }
+    nonisolated func toolbarBackground(_ visibility: Visibility, for bars: ToolbarPlacement...) -> _ModifierView<Self> {
+        _ModifierView(content: self) { if visibility == .hidden { $0.barBackground = nil } }
     }
 
-    nonisolated func navigationSubtitle<S: StringProtocol>(_ subtitle: S) -> ModifierView<Self> {
+    nonisolated func navigationSubtitle<S: StringProtocol>(_ subtitle: S) -> _ModifierView<Self> {
         let text = String(subtitle)
-        return ModifierView(content: self) { $0.navigationSubtitle = text }
+        return _ModifierView(content: self) { $0.navigationSubtitle = text }
     }
 
-    nonisolated func navigationSubtitle(_ subtitle: Text) -> ModifierView<Self> { navigationSubtitle(subtitle.content) }
+    nonisolated func navigationSubtitle(_ subtitle: Text) -> _ModifierView<Self> { navigationSubtitle(subtitle.content) }
 
     /// Colors the sheet this view is in.
-    nonisolated func presentationBackground<S: ShapeStyle>(_ style: S) -> ModifierView<Self> {
-        return ModifierView(content: self) { $0.sheetBackground = style.resolvedColorValue }
+    nonisolated func presentationBackground<S: ShapeStyle>(_ style: S) -> _ModifierView<Self> {
+        return _ModifierView(content: self) { $0.sheetBackground = style.resolvedColorValue }
     }
 
-    nonisolated func presentationCornerRadius(_ radius: CGFloat?) -> ModifierView<Self> {
-        return ModifierView(content: self) { $0.sheetCornerRadius = radius.map(Double.init) }
+    nonisolated func presentationCornerRadius(_ radius: CGFloat?) -> _ModifierView<Self> {
+        return _ModifierView(content: self) { $0.sheetCornerRadius = radius.map(Double.init) }
     }
 
     /// Turns the view in space. Around one axis exactly; around several, one after the other.
@@ -220,11 +220,11 @@ public extension View {
         anchor: UnitPoint = .center,
         anchorZ: CGFloat = 0,
         perspective: CGFloat = 1
-    ) -> ModifierView<Self> {
+    ) -> _ModifierView<Self> {
         let length = (axis.x * axis.x + axis.y * axis.y + axis.z * axis.z).squareRoot()
         let degrees = length == 0 ? 0 : angle.degrees / Double(length)
         let x = degrees * Double(axis.x), y = degrees * Double(axis.y), z = degrees * Double(axis.z)
-        return ModifierView(content: self) {
+        return _ModifierView(content: self) {
             $0.rotationX = x
             $0.rotationY = y
             if z != 0 { $0.rotationDegrees = z }

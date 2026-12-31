@@ -168,52 +168,52 @@ extension Chart {
 
 /// The same for the charts in any view.
 extension View {
-    private func labeledCharts(_ label: ChartLabel) -> EnvironmentModifierView<Self> {
+    private func labeledCharts(_ label: ChartLabel) -> _EnvironmentModifierView<Self> {
         let label = label
         return transformEnvironment(\.chartEdits) { $0.labels.append(label) }
     }
 
     public func chartLegend<V: View>(
         position: AnnotationPosition = .automatic, alignment: Alignment? = nil, spacing: CGFloat? = nil, @ViewBuilder content: () -> V
-    ) -> EnvironmentModifierView<Self> {
+    ) -> _EnvironmentModifierView<Self> {
         labeledCharts(ChartLabel(kind: .legend, position: position, alignment: alignment, spacing: spacing, content: AnyView(content())))
     }
 
     public func chartXAxisLabel<V: View>(
         position: AnnotationPosition = .automatic, alignment: Alignment? = nil, spacing: CGFloat? = nil, @ViewBuilder content: () -> V
-    ) -> EnvironmentModifierView<Self> {
+    ) -> _EnvironmentModifierView<Self> {
         labeledCharts(.title(.xTitle, position, alignment, spacing, content()))
     }
 
     public func chartYAxisLabel<V: View>(
         position: AnnotationPosition = .automatic, alignment: Alignment? = nil, spacing: CGFloat? = nil, @ViewBuilder content: () -> V
-    ) -> EnvironmentModifierView<Self> {
+    ) -> _EnvironmentModifierView<Self> {
         labeledCharts(.title(.yTitle, position, alignment, spacing, content()))
     }
 
     public func chartXAxisLabel(
         _ labelKey: TepCore.LocalizedStringKey, position: AnnotationPosition = .automatic, alignment: Alignment? = nil, spacing: CGFloat? = nil
-    ) -> EnvironmentModifierView<Self> {
+    ) -> _EnvironmentModifierView<Self> {
         chartXAxisLabel(position: position, alignment: alignment, spacing: spacing) { Text(labelKey) }
     }
 
     public func chartYAxisLabel(
         _ labelKey: TepCore.LocalizedStringKey, position: AnnotationPosition = .automatic, alignment: Alignment? = nil, spacing: CGFloat? = nil
-    ) -> EnvironmentModifierView<Self> {
+    ) -> _EnvironmentModifierView<Self> {
         chartYAxisLabel(position: position, alignment: alignment, spacing: spacing) { Text(labelKey) }
     }
 
     @_disfavoredOverload
     public func chartXAxisLabel<S: StringProtocol>(
         _ label: S, position: AnnotationPosition = .automatic, alignment: Alignment? = nil, spacing: CGFloat? = nil
-    ) -> EnvironmentModifierView<Self> {
+    ) -> _EnvironmentModifierView<Self> {
         chartXAxisLabel(position: position, alignment: alignment, spacing: spacing) { Text(verbatim: String(label)) }
     }
 
     @_disfavoredOverload
     public func chartYAxisLabel<S: StringProtocol>(
         _ label: S, position: AnnotationPosition = .automatic, alignment: Alignment? = nil, spacing: CGFloat? = nil
-    ) -> EnvironmentModifierView<Self> {
+    ) -> _EnvironmentModifierView<Self> {
         chartYAxisLabel(position: position, alignment: alignment, spacing: spacing) { Text(verbatim: String(label)) }
     }
 }

@@ -301,12 +301,12 @@ public protocol ProgressViewStyle {
     @ViewBuilder func makeBody(configuration: Configuration) -> Body
 }
 
-public struct ProgressViewStyleDescriptor: ProgressViewStyle, _NamedStyle, Equatable, Hashable, Sendable {
+public struct _ProgressViewStyleDescriptor: ProgressViewStyle, _NamedStyle, Equatable, Hashable, Sendable {
     public let name: String
     nonisolated var styleName: String { name }
-    public static let automatic = ProgressViewStyleDescriptor(name: "automatic")
-    public static let linear = ProgressViewStyleDescriptor(name: "linear")
-    public static let circular = ProgressViewStyleDescriptor(name: "circular")
+    public static let automatic = _ProgressViewStyleDescriptor(name: "automatic")
+    public static let linear = _ProgressViewStyleDescriptor(name: "linear")
+    public static let circular = _ProgressViewStyleDescriptor(name: "circular")
     public func makeBody(configuration: Configuration) -> some View { _NamedProgressView(configuration: configuration, name: name) }
 }
 
@@ -336,19 +336,19 @@ struct _NamedProgressView: View {
     let configuration: ProgressViewStyleConfiguration
     let name: String
 
-    var body: some View { ModifierView(content: ProgressView(configuration)) { $0.progressViewStyleName = name } }
+    var body: some View { _ModifierView(content: ProgressView(configuration)) { $0.progressViewStyleName = name } }
 }
 
-extension ProgressViewStyle where Self == ProgressViewStyleDescriptor {
-    nonisolated public static var automatic: ProgressViewStyleDescriptor { ProgressViewStyleDescriptor(name: "automatic") }
-    nonisolated public static var linear: ProgressViewStyleDescriptor { ProgressViewStyleDescriptor(name: "linear") }
-    nonisolated public static var circular: ProgressViewStyleDescriptor { ProgressViewStyleDescriptor(name: "circular") }
+extension ProgressViewStyle where Self == _ProgressViewStyleDescriptor {
+    nonisolated public static var automatic: _ProgressViewStyleDescriptor { _ProgressViewStyleDescriptor(name: "automatic") }
+    nonisolated public static var linear: _ProgressViewStyleDescriptor { _ProgressViewStyleDescriptor(name: "linear") }
+    nonisolated public static var circular: _ProgressViewStyleDescriptor { _ProgressViewStyleDescriptor(name: "circular") }
 }
 
 extension View {
     public nonisolated func progressViewStyle<S: ProgressViewStyle>(_ style: S) -> some View {
         let name = (style as? any _NamedStyle)?.styleName
-        return ModifierView(content: self) { $0.progressViewStyleName = name }.controlStyle(style) { $0.makeBody(configuration: $1) }
+        return _ModifierView(content: self) { $0.progressViewStyleName = name }.controlStyle(style) { $0.makeBody(configuration: $1) }
     }
 }
 
@@ -461,12 +461,12 @@ public protocol MenuStyle {
     @ViewBuilder func makeBody(configuration: Configuration) -> Body
 }
 
-public struct MenuStyleDescriptor: MenuStyle, _NamedStyle, Equatable, Hashable, Sendable {
+public struct _MenuStyleDescriptor: MenuStyle, _NamedStyle, Equatable, Hashable, Sendable {
     public let name: String
     nonisolated var styleName: String { name }
-    public static let automatic = MenuStyleDescriptor(name: "automatic")
-    public static let button = MenuStyleDescriptor(name: "button")
-    public static let borderlessButton = MenuStyleDescriptor(name: "borderlessButton")
+    public static let automatic = _MenuStyleDescriptor(name: "automatic")
+    public static let button = _MenuStyleDescriptor(name: "button")
+    public static let borderlessButton = _MenuStyleDescriptor(name: "borderlessButton")
     public func makeBody(configuration: Configuration) -> some View { Menu(configuration) }
 }
 
@@ -488,17 +488,17 @@ public struct BorderlessButtonMenuStyle: MenuStyle, _NamedStyle {
     public func makeBody(configuration: Configuration) -> some View { Menu(configuration) }
 }
 
-extension MenuStyle where Self == MenuStyleDescriptor {
-    nonisolated public static var automatic: MenuStyleDescriptor { MenuStyleDescriptor(name: "automatic") }
-    nonisolated public static var button: MenuStyleDescriptor { MenuStyleDescriptor(name: "button") }
-    nonisolated public static var borderlessButton: MenuStyleDescriptor { MenuStyleDescriptor(name: "borderlessButton") }
+extension MenuStyle where Self == _MenuStyleDescriptor {
+    nonisolated public static var automatic: _MenuStyleDescriptor { _MenuStyleDescriptor(name: "automatic") }
+    nonisolated public static var button: _MenuStyleDescriptor { _MenuStyleDescriptor(name: "button") }
+    nonisolated public static var borderlessButton: _MenuStyleDescriptor { _MenuStyleDescriptor(name: "borderlessButton") }
 }
 
 extension View {
     /// Menus also follow `buttonStyle`, unless this says that they have no border.
     public nonisolated func menuStyle<S: MenuStyle>(_ style: S) -> some View {
         let name = (style as? any _NamedStyle)?.styleName
-        return ModifierView(content: self) { $0.menuStyleName = name }.controlStyle(style) { $0.makeBody(configuration: $1) }
+        return _ModifierView(content: self) { $0.menuStyleName = name }.controlStyle(style) { $0.makeBody(configuration: $1) }
     }
 }
 
@@ -516,12 +516,12 @@ public protocol FormStyle {
     @ViewBuilder func makeBody(configuration: Configuration) -> Body
 }
 
-public struct FormStyleDescriptor: FormStyle, _NamedStyle, Equatable, Hashable, Sendable {
+public struct _FormStyleDescriptor: FormStyle, _NamedStyle, Equatable, Hashable, Sendable {
     public let name: String
     nonisolated var styleName: String { name }
-    public static let automatic = FormStyleDescriptor(name: "automatic")
-    public static let grouped = FormStyleDescriptor(name: "grouped")
-    public static let columns = FormStyleDescriptor(name: "columns")
+    public static let automatic = _FormStyleDescriptor(name: "automatic")
+    public static let grouped = _FormStyleDescriptor(name: "grouped")
+    public static let columns = _FormStyleDescriptor(name: "columns")
     public func makeBody(configuration: Configuration) -> some View { Form(configuration) }
 }
 
@@ -543,16 +543,16 @@ public struct ColumnsFormStyle: FormStyle, _NamedStyle {
     public func makeBody(configuration: Configuration) -> some View { Form(configuration) }
 }
 
-extension FormStyle where Self == FormStyleDescriptor {
-    nonisolated public static var automatic: FormStyleDescriptor { FormStyleDescriptor(name: "automatic") }
-    nonisolated public static var grouped: FormStyleDescriptor { FormStyleDescriptor(name: "grouped") }
-    nonisolated public static var columns: FormStyleDescriptor { FormStyleDescriptor(name: "columns") }
+extension FormStyle where Self == _FormStyleDescriptor {
+    nonisolated public static var automatic: _FormStyleDescriptor { _FormStyleDescriptor(name: "automatic") }
+    nonisolated public static var grouped: _FormStyleDescriptor { _FormStyleDescriptor(name: "grouped") }
+    nonisolated public static var columns: _FormStyleDescriptor { _FormStyleDescriptor(name: "columns") }
 }
 
 extension View {
     /// `.columns` puts the labels of the controls in a column before them. Forms are grouped otherwise.
     nonisolated public func formStyle<S: FormStyle>(_ style: S) -> some View {
-        let descriptor = FormStyleDescriptor(name: (style as? any _NamedStyle)?.styleName ?? "automatic")
+        let descriptor = _FormStyleDescriptor(name: (style as? any _NamedStyle)?.styleName ?? "automatic")
         return transformEnvironment(\.formStyle) { $0 = descriptor }.controlStyle(style) { $0.makeBody(configuration: $1) }
     }
 }
@@ -566,12 +566,12 @@ public protocol TextFieldStyle {
     @ViewBuilder func _body(configuration: TextField<_Label>) -> _Body
 }
 
-public struct TextFieldStyleDescriptor: TextFieldStyle, _NamedStyle, Equatable, Hashable, Sendable {
+public struct _TextFieldStyleDescriptor: TextFieldStyle, _NamedStyle, Equatable, Hashable, Sendable {
     public let name: String
     nonisolated var styleName: String { name }
-    public static let automatic = TextFieldStyleDescriptor(name: "automatic")
-    public static let plain = TextFieldStyleDescriptor(name: "plain")
-    public static let roundedBorder = TextFieldStyleDescriptor(name: "roundedBorder")
+    public static let automatic = _TextFieldStyleDescriptor(name: "automatic")
+    public static let plain = _TextFieldStyleDescriptor(name: "plain")
+    public static let roundedBorder = _TextFieldStyleDescriptor(name: "roundedBorder")
     public func _body(configuration: TextField<_Label>) -> some View { configuration }
 }
 
@@ -600,19 +600,19 @@ public struct SquareBorderTextFieldStyle: TextFieldStyle, _NamedStyle {
     public func _body(configuration: TextField<_Label>) -> some View { configuration }
 }
 
-extension TextFieldStyle where Self == TextFieldStyleDescriptor {
-    nonisolated public static var automatic: TextFieldStyleDescriptor { TextFieldStyleDescriptor(name: "automatic") }
-    nonisolated public static var plain: TextFieldStyleDescriptor { TextFieldStyleDescriptor(name: "plain") }
-    nonisolated public static var roundedBorder: TextFieldStyleDescriptor { TextFieldStyleDescriptor(name: "roundedBorder") }
+extension TextFieldStyle where Self == _TextFieldStyleDescriptor {
+    nonisolated public static var automatic: _TextFieldStyleDescriptor { _TextFieldStyleDescriptor(name: "automatic") }
+    nonisolated public static var plain: _TextFieldStyleDescriptor { _TextFieldStyleDescriptor(name: "plain") }
+    nonisolated public static var roundedBorder: _TextFieldStyleDescriptor { _TextFieldStyleDescriptor(name: "roundedBorder") }
     /// Its corners are round here.
-    nonisolated public static var squareBorder: TextFieldStyleDescriptor { TextFieldStyleDescriptor(name: "roundedBorder") }
+    nonisolated public static var squareBorder: _TextFieldStyleDescriptor { _TextFieldStyleDescriptor(name: "roundedBorder") }
 }
 
 extension View {
     /// What a style of the app gets is a field without a border.
     public nonisolated func textFieldStyle<S: TextFieldStyle>(_ style: S) -> some View {
         let name = (style as? any _NamedStyle)?.styleName ?? "plain"
-        return ModifierView(content: self) { $0.textFieldStyleName = name }.controlStyle(style) { $0._body(configuration: $1) }
+        return _ModifierView(content: self) { $0.textFieldStyleName = name }.controlStyle(style) { $0._body(configuration: $1) }
     }
 }
 
@@ -649,18 +649,18 @@ struct _FieldModifiers {
 /// The hosts draw lists, so an app can't write a style of its own.
 public protocol ListStyle: Sendable {}
 
-public struct ListStyleDescriptor: ListStyle, _NamedStyle, Equatable, Hashable, Sendable {
+public struct _ListStyleDescriptor: ListStyle, _NamedStyle, Equatable, Hashable, Sendable {
     public let name: String
     var styleName: String { name }
     var alternatesRows: Bool?
 
-    public static let automatic = ListStyleDescriptor(name: "automatic")
-    public static let plain = ListStyleDescriptor(name: "plain")
-    public static let inset = ListStyleDescriptor(name: "inset")
-    public static let insetGrouped = ListStyleDescriptor(name: "insetGrouped")
-    public static let grouped = ListStyleDescriptor(name: "grouped")
-    public static let sidebar = ListStyleDescriptor(name: "sidebar")
-    public static let bordered = ListStyleDescriptor(name: "bordered")
+    public static let automatic = _ListStyleDescriptor(name: "automatic")
+    public static let plain = _ListStyleDescriptor(name: "plain")
+    public static let inset = _ListStyleDescriptor(name: "inset")
+    public static let insetGrouped = _ListStyleDescriptor(name: "insetGrouped")
+    public static let grouped = _ListStyleDescriptor(name: "grouped")
+    public static let sidebar = _ListStyleDescriptor(name: "sidebar")
+    public static let bordered = _ListStyleDescriptor(name: "bordered")
 
     nonisolated init(name: String, alternatesRows: Bool? = nil) {
         self.name = name
@@ -707,33 +707,33 @@ public struct BorderedListStyle: ListStyle, _NamedStyle {
     nonisolated public init(alternatesRowBackgrounds: Bool) { alternatesRows = alternatesRowBackgrounds }
 }
 
-extension ListStyle where Self == ListStyleDescriptor {
-    nonisolated public static var automatic: ListStyleDescriptor { ListStyleDescriptor(name: "automatic") }
-    nonisolated public static var plain: ListStyleDescriptor { ListStyleDescriptor(name: "plain") }
-    nonisolated public static var inset: ListStyleDescriptor { ListStyleDescriptor(name: "inset") }
-    nonisolated public static var insetGrouped: ListStyleDescriptor { ListStyleDescriptor(name: "insetGrouped") }
-    nonisolated public static var grouped: ListStyleDescriptor { ListStyleDescriptor(name: "grouped") }
-    nonisolated public static var sidebar: ListStyleDescriptor { ListStyleDescriptor(name: "sidebar") }
-    nonisolated public static var bordered: ListStyleDescriptor { ListStyleDescriptor(name: "bordered") }
-    nonisolated public static func inset(alternatesRowBackgrounds: Bool) -> ListStyleDescriptor {
-        ListStyleDescriptor(name: "inset", alternatesRows: alternatesRowBackgrounds)
+extension ListStyle where Self == _ListStyleDescriptor {
+    nonisolated public static var automatic: _ListStyleDescriptor { _ListStyleDescriptor(name: "automatic") }
+    nonisolated public static var plain: _ListStyleDescriptor { _ListStyleDescriptor(name: "plain") }
+    nonisolated public static var inset: _ListStyleDescriptor { _ListStyleDescriptor(name: "inset") }
+    nonisolated public static var insetGrouped: _ListStyleDescriptor { _ListStyleDescriptor(name: "insetGrouped") }
+    nonisolated public static var grouped: _ListStyleDescriptor { _ListStyleDescriptor(name: "grouped") }
+    nonisolated public static var sidebar: _ListStyleDescriptor { _ListStyleDescriptor(name: "sidebar") }
+    nonisolated public static var bordered: _ListStyleDescriptor { _ListStyleDescriptor(name: "bordered") }
+    nonisolated public static func inset(alternatesRowBackgrounds: Bool) -> _ListStyleDescriptor {
+        _ListStyleDescriptor(name: "inset", alternatesRows: alternatesRowBackgrounds)
     }
-    nonisolated public static func bordered(alternatesRowBackgrounds: Bool) -> ListStyleDescriptor {
-        ListStyleDescriptor(name: "bordered", alternatesRows: alternatesRowBackgrounds)
+    nonisolated public static func bordered(alternatesRowBackgrounds: Bool) -> _ListStyleDescriptor {
+        _ListStyleDescriptor(name: "bordered", alternatesRows: alternatesRowBackgrounds)
     }
 }
 
 /// The hosts draw pickers, so an app can't write a style of its own.
 public protocol PickerStyle: Sendable {}
 
-public struct PickerStyleDescriptor: PickerStyle, _NamedStyle, Equatable, Hashable, Sendable {
+public struct _PickerStyleDescriptor: PickerStyle, _NamedStyle, Equatable, Hashable, Sendable {
     public let name: String
     var styleName: String { name }
-    public static let automatic = PickerStyleDescriptor(name: "automatic")
-    public static let menu = PickerStyleDescriptor(name: "menu")
-    public static let segmented = PickerStyleDescriptor(name: "segmented")
-    public static let inline = PickerStyleDescriptor(name: "inline")
-    public static let wheel = PickerStyleDescriptor(name: "wheel")
+    public static let automatic = _PickerStyleDescriptor(name: "automatic")
+    public static let menu = _PickerStyleDescriptor(name: "menu")
+    public static let segmented = _PickerStyleDescriptor(name: "segmented")
+    public static let inline = _PickerStyleDescriptor(name: "inline")
+    public static let wheel = _PickerStyleDescriptor(name: "wheel")
 }
 
 public struct DefaultPickerStyle: PickerStyle, _NamedStyle {
@@ -790,12 +790,12 @@ public struct TabsPickerStyle: PickerStyle, _NamedStyle {
     nonisolated public init() {}
 }
 
-extension PickerStyle where Self == PickerStyleDescriptor {
-    nonisolated public static var automatic: PickerStyleDescriptor { PickerStyleDescriptor(name: "automatic") }
-    nonisolated public static var menu: PickerStyleDescriptor { PickerStyleDescriptor(name: "menu") }
-    nonisolated public static var segmented: PickerStyleDescriptor { PickerStyleDescriptor(name: "segmented") }
-    nonisolated public static var inline: PickerStyleDescriptor { PickerStyleDescriptor(name: "inline") }
-    nonisolated public static var wheel: PickerStyleDescriptor { PickerStyleDescriptor(name: "wheel") }
+extension PickerStyle where Self == _PickerStyleDescriptor {
+    nonisolated public static var automatic: _PickerStyleDescriptor { _PickerStyleDescriptor(name: "automatic") }
+    nonisolated public static var menu: _PickerStyleDescriptor { _PickerStyleDescriptor(name: "menu") }
+    nonisolated public static var segmented: _PickerStyleDescriptor { _PickerStyleDescriptor(name: "segmented") }
+    nonisolated public static var inline: _PickerStyleDescriptor { _PickerStyleDescriptor(name: "inline") }
+    nonisolated public static var wheel: _PickerStyleDescriptor { _PickerStyleDescriptor(name: "wheel") }
 }
 
 extension PickerStyle where Self == PalettePickerStyle {
@@ -815,16 +815,16 @@ extension PickerStyle where Self == TabsPickerStyle {
 }
 
 extension View {
-    nonisolated public func pickerStyle<S: PickerStyle>(_ style: S) -> ModifierView<Self> {
+    nonisolated public func pickerStyle<S: PickerStyle>(_ style: S) -> _ModifierView<Self> {
         let name = (style as? any _NamedStyle)?.styleName ?? "automatic"
-        return ModifierView(content: self) { $0.pickerStyleName = name }
+        return _ModifierView(content: self) { $0.pickerStyleName = name }
     }
 
-    nonisolated public func listStyle<S: ListStyle>(_ style: S) -> ModifierView<Self> {
+    nonisolated public func listStyle<S: ListStyle>(_ style: S) -> _ModifierView<Self> {
         let name = (style as? any _NamedStyle)?.styleName ?? "automatic"
-        let alternatesRows = (style as? ListStyleDescriptor)?.alternatesRows
+        let alternatesRows = (style as? _ListStyleDescriptor)?.alternatesRows
             ?? (style as? InsetListStyle)?.alternatesRows ?? (style as? BorderedListStyle)?.alternatesRows
-        return ModifierView(content: self) {
+        return _ModifierView(content: self) {
             $0.listStyleName = name
             if let alternatesRows { $0.alternatesRows = alternatesRows }
         }

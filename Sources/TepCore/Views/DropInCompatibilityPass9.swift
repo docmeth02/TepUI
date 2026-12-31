@@ -61,20 +61,20 @@ public struct ContainerValues: @unchecked Sendable {
 
 public extension View {
     /// Sets the amount of vertical spacing (in points) between lines of text.
-    nonisolated func lineSpacing(_ lineSpacing: CGFloat) -> ModifierView<Self> {
-        ModifierView(content: self) {
+    nonisolated func lineSpacing(_ lineSpacing: CGFloat) -> _ModifierView<Self> {
+        _ModifierView(content: self) {
             $0.lineSpacing = Double(lineSpacing)
         }
     }
 
     /// Classic SwiftUI alias for `.ignoresSafeArea(edges:)`.
-    nonisolated func edgesIgnoringSafeArea(_ edges: Edge.Set) -> ModifierView<Self> {
+    nonisolated func edgesIgnoringSafeArea(_ edges: Edge.Set) -> _ModifierView<Self> {
         ignoresSafeArea(edges: edges)
     }
 
     /// Classic SwiftUI alias for `.preferredColorScheme(_:)`.
-    nonisolated func colorScheme(_ colorScheme: ColorScheme) -> EnvironmentModifierView<Self> {
-        EnvironmentModifierView(content: self) { env in
+    nonisolated func colorScheme(_ colorScheme: ColorScheme) -> _EnvironmentModifierView<Self> {
+        _EnvironmentModifierView(content: self) { env in
             env.colorScheme = colorScheme
         }
     }
@@ -85,38 +85,38 @@ public extension View {
     }
 
     /// Classic SwiftUI `.accessibility(identifier:)` alias.
-    nonisolated func accessibility(identifier: String) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.accessibilityIdentifier = identifier }
+    nonisolated func accessibility(identifier: String) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.accessibilityIdentifier = identifier }
     }
 
     /// Classic SwiftUI `.accessibility(label:)` alias.
-    nonisolated func accessibility(label: Text) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.accessibilityLabel = label.content }
+    nonisolated func accessibility(label: Text) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.accessibilityLabel = label.content }
     }
 
     /// Classic SwiftUI `.accessibility(hint:)` alias.
-    nonisolated func accessibility(hint: Text) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.accessibilityHint = hint.content }
+    nonisolated func accessibility(hint: Text) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.accessibilityHint = hint.content }
     }
 
     /// Classic SwiftUI `.accessibility(value:)` alias.
-    nonisolated func accessibility(value: Text) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.accessibilityValue = value.content }
+    nonisolated func accessibility(value: Text) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.accessibilityValue = value.content }
     }
 
     /// Classic SwiftUI `.accessibility(hidden:)` alias.
-    nonisolated func accessibility(hidden: Bool) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.accessibilityHidden = hidden }
+    nonisolated func accessibility(hidden: Bool) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.accessibilityHidden = hidden }
     }
 
     /// Sets a custom `ContainerValues` entry on this view (SwiftUI iOS 18+).
     nonisolated func containerValue<V>(
         _ keyPath: WritableKeyPath<ContainerValues, V>,
         _ value: V
-    ) -> ContainerValueModifierView<Self> {
+    ) -> _ContainerValueModifierView<Self> {
         nonisolated(unsafe) let kp = keyPath
         nonisolated(unsafe) let val = value
-        return ContainerValueModifierView(content: self) { values in
+        return _ContainerValueModifierView(content: self) { values in
             values[keyPath: kp] = val
         }
     }
@@ -253,7 +253,7 @@ public struct ShadowStyle: Equatable, Hashable, Sendable {
 
 // MARK: - SwiftUI iOS 18 Custom Container Views (Subview, SubviewsCollection, SectionCollection)
 
-public struct ContainerValueModifierView<Content: View>: _BuiltinView {
+public struct _ContainerValueModifierView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -381,7 +381,7 @@ public struct SubviewsCollection: RandomAccessCollection, _BuiltinView {
     ) {
         var children: [ViewNode] = []
         for subview in elements {
-            let childIdentity = node.identity.appending(.explicit(AnyHashableSendable(subview.id)))
+            let childIdentity = node.identity.appending(.explicit(_AnyHashableSendable(subview.id)))
             let existing = node.childrenByIdentity[childIdentity]
             let childNode = reconciler.reconcile(
                 view: subview,
@@ -660,7 +660,7 @@ extension Group: _SubviewContainerExtractable {
     }
 }
 
-extension OptionalView: _SubviewContainerExtractable {
+extension _OptionalView: _SubviewContainerExtractable {
     @MainActor
     func _extractSubviews(
         into result: inout [Subview],
@@ -674,7 +674,7 @@ extension OptionalView: _SubviewContainerExtractable {
     }
 }
 
-extension ConditionalView: _SubviewContainerExtractable {
+extension _ConditionalView: _SubviewContainerExtractable {
     @MainActor
     func _extractSubviews(
         into result: inout [Subview],
@@ -699,7 +699,7 @@ extension ForEach: _SubviewContainerExtractable {
         return data.map { element in
             let id = idProvider(element), count = seen[id, default: 0]
             seen[id] = count + 1
-            return [.explicit(AnyHashableSendable(id))] + (count == 0 ? [] : [.slot(count)])
+            return [.explicit(_AnyHashableSendable(id))] + (count == 0 ? [] : [.slot(count)])
         }
     }
 
@@ -717,7 +717,7 @@ extension ForEach: _SubviewContainerExtractable {
     }
 }
 
-extension ContainerValueModifierView: _SubviewContainerExtractable {
+extension _ContainerValueModifierView: _SubviewContainerExtractable {
     @MainActor
     func _extractSubviews(
         into result: inout [Subview],
@@ -931,16 +931,16 @@ public struct AccessibilityFocusState<Value: Hashable>: StatePropertyInstallable
 }
 
 public extension View {
-    nonisolated func accessibilityLabel(_ label: Text) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.accessibilityLabel = label.content }
+    nonisolated func accessibilityLabel(_ label: Text) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.accessibilityLabel = label.content }
     }
 
-    nonisolated func accessibilityHint(_ hint: Text) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.accessibilityHint = hint.content }
+    nonisolated func accessibilityHint(_ hint: Text) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.accessibilityHint = hint.content }
     }
 
-    nonisolated func accessibilityValue(_ value: Text) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.accessibilityValue = value.content }
+    nonisolated func accessibilityValue(_ value: Text) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.accessibilityValue = value.content }
     }
 
     nonisolated func accessibilityLabeledPair<ID: Hashable>(
@@ -966,7 +966,7 @@ public extension View {
     nonisolated func accessibilityCustomContent(
         _ key: AccessibilityCustomContentKey, _ value: Text?, importance: AXCustomContent.Importance = .default
     ) -> some View {
-        ModifierView(content: self) {
+        _ModifierView(content: self) {
             guard let value else { return }
             let own = (text: "\(key.label), \(value.content)", isImportant: importance == .high)
             $0.accessibilityContent = [own] + ($0.accessibilityContent ?? [])
@@ -997,14 +997,14 @@ public extension View {
     }
 
     /// Without a screen reader the state goes back to false.
-    func accessibilityFocused(_ condition: AccessibilityFocusState<Bool>.Binding) -> ModifierView<Self> {
+    func accessibilityFocused(_ condition: AccessibilityFocusState<Bool>.Binding) -> _ModifierView<Self> {
         _accessibilityAction(.focus, name: "\(condition.wrappedValue)") { condition.wrappedValue = $0 }
     }
 
     func accessibilityFocused<Value: Hashable>(
         _ binding: AccessibilityFocusState<Value>.Binding,
         equals value: Value
-    ) -> ModifierView<Self> {
+    ) -> _ModifierView<Self> {
         _accessibilityAction(.focus, name: "\(binding.wrappedValue == value)") { isFocused in
             if isFocused {
                 binding.wrappedValue = value
@@ -1073,8 +1073,8 @@ public extension View {
     }
 
     /// Android's screen reader has headings, but no levels of them.
-    nonisolated func accessibilityHeading(_ level: AccessibilityHeadingLevel) -> ModifierView<Self> {
-        ModifierView(content: self) {
+    nonisolated func accessibilityHeading(_ level: AccessibilityHeadingLevel) -> _ModifierView<Self> {
+        _ModifierView(content: self) {
             $0.accessibilityTraits = ($0.accessibilityTraits ?? []).union(.isHeader)
             $0.headingLevel = level == .unspecified ? nil : Int(level.rawValue)
         }
@@ -1159,8 +1159,8 @@ public extension View {
         return self
     }
 
-    nonisolated func toolbar(removing defaultItemKind: ToolbarDefaultItemKind?) -> ModifierView<Self> {
-        ModifierView(content: self) { if defaultItemKind == .sidebarToggle { $0.removesSidebarToggle = true } }
+    nonisolated func toolbar(removing defaultItemKind: ToolbarDefaultItemKind?) -> _ModifierView<Self> {
+        _ModifierView(content: self) { if defaultItemKind == .sidebarToggle { $0.removesSidebarToggle = true } }
     }
 
     nonisolated func toolbarRole(_ role: ToolbarRole) -> Self {
@@ -1217,24 +1217,24 @@ public extension View {
     nonisolated func matchedTransitionSource(
         id: some Hashable,
         in namespace: Namespace.ID
-    ) -> ModifierView<Self> {
+    ) -> _ModifierView<Self> {
         let key = _zoomKey(id, namespace)
-        return ModifierView(content: self) { $0.zoomSourceID = key }
+        return _ModifierView(content: self) { $0.zoomSourceID = key }
     }
 
     nonisolated func matchedTransitionSource(
         id: some Hashable,
         in namespace: Namespace.ID,
         configuration: (EmptyMatchedTransitionSourceConfiguration) -> some MatchedTransitionSourceConfiguration
-    ) -> ModifierView<Self> {
+    ) -> _ModifierView<Self> {
         matchedTransitionSource(id: id, in: namespace)
     }
 
-    nonisolated func navigationTransition(_ style: some NavigationTransition) -> ModifierView<Self> {
+    nonisolated func navigationTransition(_ style: some NavigationTransition) -> _ModifierView<Self> {
         let style = (style as? AnyNavigationTransition)?.transition ?? style
         let key = (style as? ZoomNavigationTransition)?.key
         let fades = style is CrossFadeNavigationTransition
-        return ModifierView(content: self) {
+        return _ModifierView(content: self) {
             $0.zoomPageID = key
             if fades {
                 $0.transitionName = AnyTransition.opacity.name
@@ -1256,14 +1256,14 @@ public extension View {
         #if os(Windows)
         if let width, width.value > 0 { _hasNoEffectYet() }
         #endif
-        return EnvironmentModifierView(content: self) { $0.inheritedStyles.fontWidth = width }
+        return _EnvironmentModifierView(content: self) { $0.inheritedStyles.fontWidth = width }
     }
 
     /// For what isn't `Transferable`, which Apple's doesn't take: its description is dragged.
     @_disfavoredOverload
-    nonisolated func draggable<T>(_ payload: @autoclosure @escaping () -> T) -> ModifierView<Self> {
+    nonisolated func draggable<T>(_ payload: @autoclosure @escaping () -> T) -> _ModifierView<Self> {
         let description = String(describing: payload())
-        return ModifierView(content: self) { $0.dragPayload = description }
+        return _ModifierView(content: self) { $0.dragPayload = description }
     }
 }
 
@@ -1880,7 +1880,7 @@ public extension View {
     /// The views directly in this stack are where a `.viewAligned` scroll view stops.
     /// They are also what `.scrollPosition` tells of.
     nonisolated func scrollTargetLayout(isEnabled: Bool = true) -> some View {
-        ModifierView(content: transformEnvironment(\.scrollTargets) {
+        _ModifierView(content: transformEnvironment(\.scrollTargets) {
             $0.forRows = isEnabled ? $0.forLayout : nil
             $0.visibilityForRows = isEnabled ? $0.visibilityForLayout : []
         }) {
@@ -2037,22 +2037,22 @@ public extension Transition where Self == BlurReplaceTransition {
     }
 }
 
-public struct TransitionSymbolEffect: Equatable, Hashable, Sendable {
+public struct _TransitionSymbolEffect: Equatable, Hashable, Sendable {
     public let name: String
     nonisolated public init(_ name: String) { self.name = name }
 
-    nonisolated public static let appear = TransitionSymbolEffect("appear")
-    nonisolated public static let disappear = TransitionSymbolEffect("disappear")
-    nonisolated public static let drawOn = TransitionSymbolEffect("drawOn")
-    nonisolated public static let drawOff = TransitionSymbolEffect("drawOff")
-    nonisolated public static let automatic = TransitionSymbolEffect("automatic")
+    nonisolated public static let appear = _TransitionSymbolEffect("appear")
+    nonisolated public static let disappear = _TransitionSymbolEffect("disappear")
+    nonisolated public static let drawOn = _TransitionSymbolEffect("drawOn")
+    nonisolated public static let drawOff = _TransitionSymbolEffect("drawOff")
+    nonisolated public static let automatic = _TransitionSymbolEffect("automatic")
 }
 
 public struct SymbolEffectTransition: _NamedTransition, Equatable, Hashable, Sendable {
-    public let effect: TransitionSymbolEffect
+    public let effect: _TransitionSymbolEffect
     nonisolated public var transitionName: String { "symbolEffect(\(effect.name))" }
 
-    nonisolated public init(_ effect: TransitionSymbolEffect) {
+    nonisolated public init(_ effect: _TransitionSymbolEffect) {
         self.effect = effect
     }
 }
@@ -2062,7 +2062,7 @@ public extension Transition where Self == SymbolEffectTransition {
         SymbolEffectTransition(.automatic)
     }
 
-    nonisolated static func symbolEffect(_ effect: TransitionSymbolEffect) -> SymbolEffectTransition {
+    nonisolated static func symbolEffect(_ effect: _TransitionSymbolEffect) -> SymbolEffectTransition {
         SymbolEffectTransition(effect)
     }
 }
@@ -2106,7 +2106,7 @@ public extension View {
     nonisolated func toolbarVisibility(
         _ visibility: Visibility,
         for bars: ToolbarPlacement...
-    ) -> ModifierView<Self> {
+    ) -> _ModifierView<Self> {
         _toolbarVisibility(visibility, for: bars)
     }
 }
@@ -2834,13 +2834,13 @@ public extension View {
 
     nonisolated func presentationBackgroundInteraction(
         _ interaction: PresentationBackgroundInteraction
-    ) -> ModifierView<Self> {
+    ) -> _ModifierView<Self> {
         #if !os(Android)
         _hasNoEffectYet()
         #endif
         // Only the number: every view's modifiers have room for this, and are copied often.
         let openThrough = interaction == .enabled ? 1e6 : interaction.detent.flatMap { $0.screenFraction ?? $0.fixedHeight }
-        return ModifierView(content: self) { $0.sheetOpenThrough = openThrough }
+        return _ModifierView(content: self) { $0.sheetOpenThrough = openThrough }
     }
 
     nonisolated func presentationCompactAdaptation(
@@ -3140,11 +3140,11 @@ public enum ColorRenderingMode: String, Equatable, Hashable, Sendable {
 public extension View {
     /// Mixes the view's colors with what is behind it. On Android, where version 9 only knows multiply, screen,
     /// overlay, darken, lighten and plusLighter; and on Linux, with what is behind it in the same `ZStack`.
-    nonisolated func blendMode(_ blendMode: BlendMode) -> ModifierView<Self> {
+    nonisolated func blendMode(_ blendMode: BlendMode) -> _ModifierView<Self> {
         #if !os(Android) && !os(Linux) && !os(Windows)
         _hasNoEffectYet()
         #endif
-        return ModifierView(content: self) { $0.blendMode = blendMode == .normal ? nil : blendMode.rawValue }
+        return _ModifierView(content: self) { $0.blendMode = blendMode == .normal ? nil : blendMode.rawValue }
     }
 }
 
@@ -3258,13 +3258,13 @@ public extension View {
     nonisolated func accessibilityAction(
         _ actionKind: AccessibilityActionKind = .default,
         _ handler: @escaping @MainActor @Sendable () -> Void
-    ) -> ModifierView<Self> {
+    ) -> _ModifierView<Self> {
         let kind = AccessibilityActionEntry.Kind(rawValue: actionKind.name)
         return _accessibilityAction(kind ?? .named, name: kind == nil ? actionKind.name : "") { _ in handler() }
     }
 
     nonisolated func fontDesign(_ design: Font.Design?) -> some View {
-        EnvironmentModifierView(content: self) { $0.inheritedStyles.fontDesign = design }
+        _EnvironmentModifierView(content: self) { $0.inheritedStyles.fontDesign = design }
     }
 }
 

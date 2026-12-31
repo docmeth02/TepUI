@@ -1,7 +1,7 @@
 // `.formStyle(.columns)`: labels in one column, controls in the next, without cards or scrolling.
 
 private struct FormStyleKey: EnvironmentKey {
-    static var defaultValue: FormStyleDescriptor { FormStyleDescriptor(name: "automatic") }
+    static var defaultValue: _FormStyleDescriptor { _FormStyleDescriptor(name: "automatic") }
 }
 
 private struct IsFormRowKey: EnvironmentKey {
@@ -9,7 +9,7 @@ private struct IsFormRowKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    var formStyle: FormStyleDescriptor {
+    var formStyle: _FormStyleDescriptor {
         get { self[FormStyleKey.self] }
         set { self[FormStyleKey.self] = newValue }
     }

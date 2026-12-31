@@ -305,13 +305,13 @@ public extension Text {
 
 public extension View {
     /// Underlines the texts in this view.
-    nonisolated func underline(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.isUnderlined = isActive }
+    nonisolated func underline(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.isUnderlined = isActive }
     }
 
     /// Strikes the texts in this view through.
-    nonisolated func strikethrough(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.isStruckThrough = isActive }
+    nonisolated func strikethrough(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.isStruckThrough = isActive }
     }
 
     nonisolated func monospaced(_ isActive: Bool = true) -> some View { fontDesign(isActive ? .monospaced : nil) }

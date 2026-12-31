@@ -961,7 +961,7 @@ public struct AsyncImage<Content: View>: _BuiltinView {
         request: URLRequest?, scale: CGFloat = 1,
         @ViewBuilder content: @escaping @MainActor (Image) -> I,
         @ViewBuilder placeholder: @escaping @MainActor () -> P
-    ) where Content == ConditionalView<I, P> {
+    ) where Content == _ConditionalView<I, P> {
         self.request = request
         self.scale = scale
         transaction = Transaction()
@@ -972,16 +972,16 @@ public struct AsyncImage<Content: View>: _BuiltinView {
         url: URL?, scale: CGFloat = 1,
         @ViewBuilder content: @escaping @MainActor (Image) -> I,
         @ViewBuilder placeholder: @escaping @MainActor () -> P
-    ) where Content == ConditionalView<I, P> {
+    ) where Content == _ConditionalView<I, P> {
         self.init(request: url.map { URLRequest(url: $0) }, scale: scale, content: content, placeholder: placeholder)
     }
 
     /// Empty until the image is there.
-    nonisolated public init(url: URL?, scale: CGFloat = 1) where Content == ConditionalView<Image, Color> {
+    nonisolated public init(url: URL?, scale: CGFloat = 1) where Content == _ConditionalView<Image, Color> {
         self.init(url: url, scale: scale) { $0 } placeholder: { Color.clear }
     }
 
-    nonisolated public init(request: URLRequest, scale: CGFloat = 1) where Content == ConditionalView<Image, Color> {
+    nonisolated public init(request: URLRequest, scale: CGFloat = 1) where Content == _ConditionalView<Image, Color> {
         self.init(request: request, scale: scale) { $0 } placeholder: { Color.clear }
     }
 

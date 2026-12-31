@@ -86,7 +86,7 @@ package final class ViewNode {
 
     /// For a `ForEach` that built only some rows: makes it build the one with this id at its next
     /// update, if there is one.
-    var revealRow: ((AnyHashableSendable) -> Bool)?
+    var revealRow: ((_AnyHashableSendable) -> Bool)?
     /// Of the `ForEach` of a short section that waits with one row: has it build the others.
     var revealAllRows: (() -> Void)?
 
@@ -185,7 +185,7 @@ package final class ViewNode {
     }
 
     /// Collects the immediate native `WidgetHandle`s rendered by this node or its transparent descendants
-    /// (e.g., composite user `View`s, `TupleView`, `Group`, `ForEach`, `ConditionalView`).
+    /// (e.g., composite user `View`s, `TupleView`, `Group`, `ForEach`, `_ConditionalView`).
     func collectWidgetHandles() -> [WidgetHandle] {
         collectWidgetNodes().compactMap(\.widgetHandle)
     }
