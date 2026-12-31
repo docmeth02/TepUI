@@ -1073,8 +1073,11 @@ final class _LayoutMeasureState {
     /// A text that grew wraps while the layout has its old width, which makes it a little narrower than that room, so
     /// it seems to have all it wants. What it said to all the room there is tells how wide it really is.
     func naturalInRow(of id: Subview.ID) -> Natural? {
-        guard let natural = natural[id], let own = answers[id]?[Self.wide], own.width < CGFloat(Self.wide.width ?? 0),
-              own.width > natural.size.width + 1.5 else { return natural[id] }
+        guard let natural = natural[id], let own = answers[id]?[Self.wide], own.width < CGFloat(Self.wide.width ?? 0) else { return natural[id] }
+        // Hosts round the two in ways of their own. The layout's box is made of answers, so with a point more for each
+        // view they would no longer be in one line.
+        let isRounded = natural.size.width > own.width && natural.size.width <= own.width + 1.5
+        guard isRounded || own.width > natural.size.width + 1.5 else { return natural }
         return Natural(size: own, limit: nil)
     }
 
