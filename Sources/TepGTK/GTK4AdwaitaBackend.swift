@@ -1826,6 +1826,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     false
                 }
                 let childExpandsH = !isCustomLayoutZStack && expandsHorizontally(childHandle)
+                let slotExpandsH = isCustomLayoutZStack
+                    && childFrame?.width == nil
+                    && childDesc?.properties.fixedSizeHorizontal != true
+                    && (childMap[childHandle] ?? []).contains {
+                        liveWidgets[$0]?.properties.frame?.width == nil && expandsHorizontally($0)
+                    }
                 let childExpandsV = !isCustomLayoutZStack && expandsVertically(childHandle)
                 if let childPtr = nativePointers[childHandle] {
                     let isSizing = sizingChildren(of: parent).contains(childHandle)
@@ -1841,9 +1847,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     tepui_widget_set_expand(childPtr, 1, 1)
                     tepui_widget_set_align(childPtr, 0, 0)
                 }
-                stackPlaces[childHandle] = (defaultH, defaultV)
+                stackPlaces[childHandle] = (slotExpandsH ? 0 : defaultH, defaultV)
                 if let childPtr = nativePointers[childHandle] { tepui_widget_set_centered(childPtr, zAlign == .center && !isCustomLayoutZStack ? 1 : 0) }
-                hCodes.append((childFrame?.maxWidth == .infinity || fillContainerH || childExpandsH) ? 0 : defaultH)
+                hCodes.append((childFrame?.maxWidth == .infinity || fillContainerH || childExpandsH || slotExpandsH) ? 0 : defaultH)
                 vCodes.append((childFrame?.maxHeight == .infinity || fillContainerV || childExpandsV) ? 0 : defaultV)
             }
             childPtrs.withUnsafeBufferPointer { ptrBuf in
@@ -2133,6 +2139,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     if isGeometry {
                         gtk_widget_set_vexpand(boxPtr, 1)
                     }
+                }
+            } else if descriptor.properties.frame?.width == nil && descriptor.properties.fixedSizeHorizontal != true {
+                gtk_widget_set_hexpand(parentPtr, anyChildExpandsH ? 1 : 0)
+                if anyChildExpandsH {
+                    tepui_widget_set_align(parentPtr, 0, -1)
                 }
             }
             childPtrs.withUnsafeBufferPointer { buf in
@@ -5091,6 +5102,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         case .toggle:
             return descriptor.properties.toggleStyleName != "checkbox"
                 && descriptor.properties.toggleStyleName != "button"
+                && !(descriptor.properties.title ?? "").isEmpty
         case .sheet, .popover, .alert, .confirmationDialog, .contextMenu:
             if let first = childMap[handle]?.first {
                 return shouldFillHorizontallyInVStack(first, depth: depth + 1)
@@ -7937,14 +7949,17 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_toggle_button_set_active(ptr, (props.isOn ?? false) ? 1 : 0)
             default:
                 ensureToggleRowStructure(for: handle, outerBox: ptr)
-                gtk_widget_set_hexpand(ptr, 1)
+                let title = props.title ?? ""
+                let hasLabel = !title.isEmpty
+                let expandToggle = hasLabel || props.frame?.maxWidth == .infinity
+                gtk_widget_set_hexpand(ptr, expandToggle ? 1 : 0)
                 if props.frame?.width == nil {
-                    tepui_widget_set_align(ptr, 0, -1)
+                    tepui_widget_set_align(ptr, expandToggle ? 0 : 2, -1)
                 }
                 if let lbl = toggleLabels[handle] {
-                    let title = props.title ?? ""
                     tepui_label_set_text(lbl, title)
-                    tepui_widget_set_visible(lbl, title.isEmpty ? 0 : 1)
+                    gtk_widget_set_hexpand(lbl, hasLabel ? 1 : 0)
+                    tepui_widget_set_visible(lbl, hasLabel ? 1 : 0)
                 }
                 if let sw = toggleSwitches[handle] {
                     tepui_switch_set_active(sw, (props.isOn ?? false) ? 1 : 0)
@@ -8502,8 +8517,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 || descriptor.kind == .sheet || descriptor.kind == .popover
                 || descriptor.kind == .alert || descriptor.kind == .confirmationDialog
                 || descriptor.kind == .contextMenu
+            let slotExpandsH = isLayoutSlot && finiteW <= 0 && props.fixedSizeHorizontal != true && (childMap[handle] ?? []).contains {
+                liveWidgets[$0]?.properties.frame?.width == nil && expandsHorizontally($0)
+            }
             let clampFillsH = isGeometryClamp && !isLayoutSlot && finiteW <= 0 && frame.maxWidth != nil && props.fixedSizeHorizontal != true
-            let inheritH = clampFillsH || (finiteW <= 0 && props.fixedSizeHorizontal != true && isTransparentWrapper && expandsHorizontally(handle))
+            let inheritH = clampFillsH || slotExpandsH || (finiteW <= 0 && props.fixedSizeHorizontal != true && isTransparentWrapper && expandsHorizontally(handle))
             let inheritV = finiteH <= 0 && props.fixedSizeVertical != true && (isTransparentWrapper || descriptor.kind == .vStack) && expandsVertically(handle)
             if isGeometryClamp {
                 let clampW: Int32 = if let w = frame.width, w.isFinite, w > 0 {
