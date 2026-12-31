@@ -67,5 +67,20 @@ extension GTK4LiveBackendTests {
             for part in parts { #expect(isRight(part), "\(name): \(part), not \(seen)") }
         }
     }
+
+    @Test("A field that grows can have a greatest width beside a list that has one")
+    func limitedGrowingField() throws {
+        let session = GTK4HarnessSession(title: "LimitedFieldProbe", width: 400, height: 400)
+        defer { session.close() }
+        guard session.backend.isLiveDisplayActive else { return }
+        session.mountAndPresent(VStack {
+            List { Text(verbatim: "row") }.frame(maxWidth: 250)
+            TextField("field", text: .constant("a\nb"), axis: .vertical).frame(maxWidth: 200)
+        })
+        session.pump(ticks: 10)
+        let field = try #require(session.backend.liveWidgets.first { $0.value.properties.placeholder == "field" }?.key)
+        let size = session.backend.liveSize(of: field)
+        #expect(abs(size.width - 200) <= 1 && size.height > 30, "\(size)")
+    }
 }
 #endif
