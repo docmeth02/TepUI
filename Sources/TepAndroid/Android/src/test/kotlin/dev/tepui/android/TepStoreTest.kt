@@ -1297,4 +1297,110 @@ class TepStoreTest {
         assertNull(first)
         assertEquals(2, store.nodes.size)
     }
+
+    @Test
+    fun parseWidgetPreservesDefaultsOrderIndependenceAndFlagLifecycle() {
+        val store = TepStore()
+        // 1. Minimal widget: verify all non-null / non-zero defaults and zero side-table entries
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [
+              { "op": "create", "handle": 1, "widget": { "kind": "text" } }
+            ] }""",
+        )
+        val minimal = store.nodes[1L]!!
+        assertEquals("text", minimal.kind)
+        assertEquals(8f, minimal.spacingDp)
+        assertEquals(1f, minimal.opacity)
+        assertEquals(1f, minimal.minimumScaleFactor)
+        assertEquals(1f, minimal.imageScale)
+        assertEquals(1.0, minimal.rangeUpper, 0.0)
+        assertEquals(1.0, minimal.stepValue, 0.0)
+        assertEquals(1, minimal.gridCellColumns)
+        assertTrue(minimal.isExpanded)
+        assertTrue(minimal.sortAscending)
+        assertTrue(minimal.allowsHitTesting)
+        assertTrue(minimal.webJavaScriptEnabled)
+        assertFalse(minimal.hasDoubleValue)
+        assertFalse(minimal.hasRangeUpper)
+        assertFalse(minimal.hasStepValue)
+        assertFalse(minimal.tracksFocus)
+        assertFalse(minimal.isBold)
+        assertNull(minimal.fontFace)
+        assertEquals(0, minimal.ignoredSafeEdges)
+        assertTrue(store.fixedFonts.isEmpty())
+        assertTrue(store.nativeControls.isEmpty())
+
+        // 2. Order-dependent keys in reverse order + null checks + compound sub-objects + side-table flags
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [
+              { "op": "create", "handle": 2, "widget": {
+                "kind": "text",
+                "safeAreaEdges": 5,
+                "ignoresSafeArea": true,
+                "fontWeight": "semibold",
+                "isBold": false,
+                "isSerif": true,
+                "doubleValue": 42.5,
+                "hasDoubleValue": false,
+                "rangeUpper": null,
+                "stepValue": 0.5,
+                "isFocused": false,
+                "scrollAnchorY": 0.75,
+                "scrollBarFlashes": 2,
+                "hidesTabBar": true,
+                "tabParts": ["header"],
+                "barForeground": { "r": 1.0, "g": 0.0, "b": 0.0, "a": 1.0 },
+                "rotationX": 15.0,
+                "hidesSeparatorAbove": true,
+                "sectionIndexLabel": "A",
+                "nativeControl": "customField",
+                "preferredColorScheme": "dark",
+                "fontSizeIsFixed": true,
+                "minLines": 3,
+                "hiddenSystemBars": 2,
+                "sheetDetent": 0.5
+              } }
+            ] }""",
+        )
+        val full = store.nodes[2L]!!
+        assertEquals(5, full.ignoredSafeEdges)
+        assertTrue(full.isBold)
+        assertEquals("semibold", full.fontWeightName)
+        assertEquals(TepFontFace.serif, full.fontFace)
+        assertFalse(full.hasDoubleValue)
+        assertEquals(42.5, full.doubleValue, 0.0)
+        assertFalse(full.hasRangeUpper)
+        assertEquals(1.0, full.rangeUpper, 0.0)
+        assertTrue(full.hasStepValue)
+        assertEquals(0.5, full.stepValue, 0.0)
+        assertTrue(full.tracksFocus)
+        assertFalse(full.isFocused)
+        assertEquals(0.75, full.scrollAnchors.startY)
+        assertEquals(2, full.scrollAnchors.barFlashes)
+        assertTrue(full.bars.hidesTabBar)
+        assertEquals(listOf("header"), full.bars.tabParts)
+        assertNotNull(full.bars.foreground)
+        assertEquals(15f, full.turn.rotationX)
+        assertTrue(full.separators.hidesAbove)
+        assertEquals("A", full.listIndex.label)
+        assertEquals("customField", store.nativeControls[2L])
+        assertEquals("dark", store.sheetSchemes[2L])
+        assertTrue(2L in store.fixedFonts)
+        assertEquals(3, store.minLines[2L])
+        assertEquals(2, store.hiddenBars[2L])
+        assertEquals(0.5f, store.sheetDetents[2L])
+
+        // 3. Updating without flags clears all side-table entries cleanly
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [
+              { "op": "update", "handle": 2, "widget": { "kind": "text", "text": "plain" } }
+            ] }""",
+        )
+        assertNull(store.nativeControls[2L])
+        assertNull(store.sheetSchemes[2L])
+        assertFalse(2L in store.fixedFonts)
+        assertNull(store.minLines[2L])
+        assertNull(store.hiddenBars[2L])
+        assertNull(store.sheetDetents[2L])
+    }
 }

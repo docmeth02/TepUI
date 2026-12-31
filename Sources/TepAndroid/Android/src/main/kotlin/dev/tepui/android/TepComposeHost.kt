@@ -211,6 +211,7 @@ import androidx.compose.ui.input.pointer.isMetaPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.testTag
@@ -230,6 +231,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.onLongClick
@@ -319,6 +321,7 @@ private val TepTabBarHeight = 64.dp
 private val LocalTepTitleMenu = compositionLocalOf<MutableState<Boolean>?> { null }
 
 internal val LocalTepInToolbar = compositionLocalOf { false }
+internal val LocalTepPageActive = compositionLocalOf { true }
 
 /** The room that `children` are in: a child with a larger fixed frame sticks out of it by the alignment. */
 private data class TepRoom(val children: List<Long>, val alignment: Alignment)
@@ -2991,7 +2994,7 @@ internal fun TepRenderNode(
                         },
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        TepPages(node.children, store, bridge, Modifier.weight(1f).fillMaxWidth())
+                        TepTabPages(handle, node.children, emptySet(), store, bridge, Modifier.weight(1f).fillMaxWidth())
                         val behindDots = if (node.bars.pageDots == "background") {
                             Modifier.padding(4.dp).background(colorScheme.surfaceContainerHighest, CircleShape)
                         } else {
@@ -3015,6 +3018,7 @@ internal fun TepRenderNode(
                 } else {
                     TepSizedBox(modifier = baseModifier.fillMaxSize()) {
                         val parts = node.bars.tabParts.zip(node.children.drop(1)).toMap()
+                        val partHandles = if (parts.isEmpty()) emptySet() else parts.values.toSet()
                         val pages = if (parts.isEmpty()) node.children else node.children.take(1)
                         // What is dropped on a tab goes to an unseen view of its own.
                         val takesDrops: @Composable (Int) -> Modifier = { idx ->
@@ -3075,7 +3079,7 @@ internal fun TepRenderNode(
                                                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Bottom))
                                                 .padding(top = 8.dp, end = 8.dp, bottom = 8.dp),
                                         ) {
-                                            TepPages(pages, store, bridge, Modifier.fillMaxSize())
+                                            TepTabPages(handle, pages, partHandles, store, bridge, Modifier.fillMaxSize())
                                         }
                                     }
                                 }
@@ -3095,7 +3099,7 @@ internal fun TepRenderNode(
                                             )
                                         }
                                     }
-                                    TepPages(pages, store, bridge, Modifier.weight(1f).fillMaxHeight())
+                                    TepTabPages(handle, pages, partHandles, store, bridge, Modifier.weight(1f).fillMaxHeight())
                                 }
                             }
                             TepTabChromeMode.BottomBar -> {
@@ -3125,7 +3129,7 @@ internal fun TepRenderNode(
                                         } }
                                     },
                                 ) { innerPadding ->
-                                    TepPages(pages, store, bridge, Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).fillMaxSize())
+                                    TepTabPages(handle, pages, partHandles, store, bridge, Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).fillMaxSize())
                                 }
                             }
                         }
@@ -3146,7 +3150,7 @@ internal fun TepRenderNode(
                 if (baseChild != null) {
                     TepRenderNode(baseChild, store, bridge)
                 }
-                if (node.isPresented && sheetChild != null) MaterialTheme(tepPreferredColors(store.sheetSchemes[handle])) {
+                if (LocalTepPageActive.current && node.isPresented && sheetChild != null) MaterialTheme(tepPreferredColors(store.sheetSchemes[handle])) {
                   val colorScheme = MaterialTheme.colorScheme
                   if (store.windowCovers.containsKey(handle)) {
                     TepFullScreen(close = null) { TepWindowContent(sheetChild, store, bridge) }
@@ -3307,7 +3311,7 @@ internal fun TepRenderNode(
                 if (baseChild != null) {
                     TepRenderNode(baseChild, store, bridge)
                 }
-                if (node.isPresented && popoverChild != null) {
+                if (LocalTepPageActive.current && node.isPresented && popoverChild != null) {
                     if (suggests) {
                         TepSuggestions {
                             CompositionLocalProvider(LocalTepMarkedSuggestion provides marked.value) { TepRenderNode(popoverChild, store, bridge) }
@@ -3352,7 +3356,7 @@ internal fun TepRenderNode(
                 if (baseChild != null) {
                     TepRenderNode(baseChild, store, bridge)
                 }
-                if (node.isPresented) {
+                if (LocalTepPageActive.current && node.isPresented) {
                     AlertDialog(
                         onDismissRequest = { bridge.onClick(handle) },
                         // From Android 15 on the system leaves it to the app to make room for the keyboard.
@@ -3399,7 +3403,7 @@ internal fun TepRenderNode(
                 if (baseChild != null) {
                     TepRenderNode(baseChild, store, bridge)
                 }
-                if (node.isPresented) {
+                if (LocalTepPageActive.current && node.isPresented) {
                     @Composable
                     fun ConfirmationDialogBody(modifier: Modifier) {
                         Column(
@@ -5182,8 +5186,9 @@ private fun TepNavigationPage(
     val colorScheme = MaterialTheme.colorScheme
     var backProgress by remember { mutableFloatStateOf(0f) }
     var backEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
+    val pageActive = LocalTepPageActive.current
     if (LocalOnBackPressedDispatcherOwner.current != null) {
-        PredictiveBackHandler(enabled = goBack != null) { progress ->
+        PredictiveBackHandler(enabled = pageActive && goBack != null) { progress ->
             try {
                 progress.collect { event ->
                     backProgress = event.progress.coerceIn(0f, 1f)
@@ -7704,6 +7709,89 @@ private fun TepPages(pages: List<Long>, store: TepStore, bridge: TepEventBridge,
             val across = if (tepFills(page, store, horizontal = true)) Modifier.fillMaxWidth() else Modifier
             val down = if (tepFills(page, store, horizontal = false)) Modifier.fillMaxHeight() else Modifier
             Box(across.then(down), propagateMinConstraints = true) { TepRenderNode(page, store, bridge) }
+        }
+    }
+}
+
+/**
+ * Keeps visited pages of a `TabView` composed across tab switches so returning to a visited tab
+ * avoids tearing down and rebuilding its Compose slot table and `LayoutNode` tree.
+ *
+ * Inactive visited pages are neither measured nor placed (zero layout/draw/hit-test cost), are
+ * stripped from semantics and focus traversal, and run with [LocalTepPageActive] set to `false`
+ * so back-handlers and modals inside inactive tabs cannot intercept input. Pages destroyed by the
+ * reconciler (removed from `store.nodes`) are pruned immediately.
+ */
+@Composable
+private fun TepTabPages(
+    tabHandle: Long,
+    pages: List<Long>,
+    excludedHandles: Set<Long>,
+    store: TepStore,
+    bridge: TepEventBridge,
+    modifier: Modifier,
+    alignment: Alignment = Alignment.Center,
+) {
+    val parentActive = LocalTepPageActive.current
+    val focusManager = LocalFocusManager.current
+    val retained = remember(tabHandle) { mutableListOf<Long>() }
+    retained.removeAll { it in excludedHandles || !store.nodes.contains(it) }
+    for (page in pages) {
+        if (page !in excludedHandles && page !in retained) retained.add(page)
+    }
+    val ordered = retained.toList()
+    val activeSet = pages.toSet()
+    val activeFlags = ordered.map { it in activeSet }
+    Layout(
+        content = {
+            ordered.forEachKeyed { page ->
+                val isActive = page in activeSet
+                val across = if (tepFills(page, store, horizontal = true)) Modifier.fillMaxWidth() else Modifier
+                val down = if (tepFills(page, store, horizontal = false)) Modifier.fillMaxHeight() else Modifier
+                var slotHasFocus by remember { mutableStateOf(false) }
+                LaunchedEffect(isActive, slotHasFocus) {
+                    if (!isActive && slotHasFocus) focusManager.clearFocus()
+                }
+                val slotModifier = across
+                    .then(down)
+                    .onFocusChanged { slotHasFocus = it.hasFocus }
+                    .then(
+                        if (isActive) {
+                            Modifier
+                        } else {
+                            Modifier
+                                .clearAndSetSemantics { hideFromAccessibility() }
+                                .focusProperties { canFocus = false }
+                        },
+                    )
+                CompositionLocalProvider(LocalTepPageActive provides (parentActive && isActive)) {
+                    Box(slotModifier, propagateMinConstraints = true) {
+                        TepRenderNode(page, store, bridge)
+                    }
+                }
+            }
+        },
+        modifier = modifier,
+    ) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val placeables = ArrayList<Placeable>(pages.size)
+        var maxW = constraints.minWidth
+        var maxH = constraints.minHeight
+        for (i in measurables.indices) {
+            if (i < activeFlags.size && activeFlags[i]) {
+                val p = measurables[i].measure(loose)
+                placeables.add(p)
+                if (p.width > maxW) maxW = p.width
+                if (p.height > maxH) maxH = p.height
+            }
+        }
+        val width = maxW.coerceIn(constraints.minWidth, constraints.maxWidth)
+        val height = maxH.coerceIn(constraints.minHeight, constraints.maxHeight)
+        layout(width, height) {
+            for (p in placeables) {
+                val pos = alignment.align(IntSize(p.width, p.height), IntSize(width, height), layoutDirection)
+                p.placeRelative(pos)
+            }
         }
     }
 }

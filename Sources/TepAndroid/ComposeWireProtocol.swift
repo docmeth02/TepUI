@@ -1108,6 +1108,8 @@ package struct WireInboundEvent: Codable, Equatable, Sendable {
 // MARK: - ComposeBackend Wire Encoding & Event Decoding Extensions
 
 package extension ComposeBackend {
+    private static let outboundEncoder = JSONEncoder()
+
     /// Drains pending mutations and serializes them into a compact UTF-8 JSON batch
     /// for single-hop JNI transfer to Kotlin's `TepStore.applyMutationBatchJson`.
     func drainEncodedBatchJSON() throws -> Data {
@@ -1117,7 +1119,7 @@ package extension ComposeBackend {
             animationName: TepAnimationContext.shared.takePendingBatchAnimation()?.name,
             wantsFrames: showFrame == nil ? nil : true
         )
-        return try WireJSON.encode(batch)
+        return try WireJSON.encode(batch, using: Self.outboundEncoder)
     }
 
     /// An update leaves out a picture that the host has, as pictures are large.
@@ -1140,16 +1142,18 @@ package extension ComposeBackend {
         return WireMutationOp(mutation: mutation)
     }
 
+    private static let inboundDecoder = JSONDecoder()
+
     /// Decodes one inbound JSON UI event or a JSON array of events from Kotlin Compose and
     /// dispatches them in order, coalescing reconciliation flushes across the entire batch.
     func applyInboundEventJSON(_ data: Data) throws {
         try withDeferredFlushes {
             if data.first(where: { $0 != 0x20 && $0 != 0x09 && $0 != 0x0A && $0 != 0x0D }) == UInt8(ascii: "[") {
-                for event in try JSONDecoder().decode([WireInboundEvent].self, from: data) {
+                for event in try Self.inboundDecoder.decode([WireInboundEvent].self, from: data) {
                     applyInboundEvent(event)
                 }
             } else {
-                applyInboundEvent(try JSONDecoder().decode(WireInboundEvent.self, from: data))
+                applyInboundEvent(try Self.inboundDecoder.decode(WireInboundEvent.self, from: data))
             }
         }
     }

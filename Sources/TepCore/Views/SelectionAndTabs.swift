@@ -678,7 +678,8 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
                 environment: partEnvironment, modifiers: ModifierContext(), parent: node
             )
         }
-        let others = node.children.filter { $0.identity != activeID && tabIDs.contains($0.identity) }
+        let tabIDSet = Set(tabIDs)
+        let others = node.children.filter { $0.identity != activeID && tabIDSet.contains($0.identity) }
         node.presentedChildren = [activeNode] + partNodes
         reconciler.attachChildren(others + [activeNode] + partNodes, to: node)
     }

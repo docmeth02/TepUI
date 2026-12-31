@@ -403,6 +403,9 @@ class TepNodes {
     operator fun get(handle: Long?): TepWidgetNode? =
         handle?.let { states.getOrPut(it) { mutableStateOf(null) }.value }
 
+    /** Whether [handle] currently has a live node, without creating an empty state slot if absent. */
+    fun contains(handle: Long): Boolean = states[handle]?.value != null
+
     operator fun set(handle: Long, node: TepWidgetNode) {
         val state = states.getOrPut(handle) { mutableStateOf(null) }
         if (state.value == null) size += 1
@@ -459,24 +462,24 @@ class TepStore {
     internal val layoutHeights = mutableStateMapOf<Long, TepLayoutHeights>()
     internal val slotHeights = mutableStateMapOf<Long, TepSlotHeights>()
 
-    private fun noteFlags(handle: Long, payload: JSONObject) {
-        payload.optStringOrNull("nativeControl").let { if (it != null) nativeControls[handle] = it else nativeControls.remove(handle) }
-        payload.optStringOrNull("preferredColorScheme").let { if (it != null) sheetSchemes[handle] = it else sheetSchemes.remove(handle) }
-        payload.optJSONArray("layoutHeights").let { if (it != null) layoutHeights[handle] = tepLayoutHeights(it) else layoutHeights.remove(handle) }
-        tepSlotHeights(payload.optDouble("placedHeight"), payload.optJSONArray("askedSizes")).let {
-            if (it != null) slotHeights[handle] = it else slotHeights.remove(handle)
-        }
-        payload.optDouble("sheetDetent").let { if (it.isNaN()) sheetDetents.remove(handle) else sheetDetents[handle] = it.toFloat() }
-        payload.optInt("hiddenSystemBars").let { if (it > 0) hiddenBars[handle] = it else hiddenBars.remove(handle) }
-        payload.optInt("minLines").let { if (it > 1) minLines[handle] = it else minLines.remove(handle) }
-        val flags = listOf(
-            "hidesWindowToolbar" to menuBarHiders, "removesSidebarToggle" to sidebarToggleRemovers, "coversWindow" to windowCovers,
-            "fontSizeIsFixed" to fixedFonts, "takesFocusOnClick" to tapFocusTakers,
-            "hidesSheetHandle" to sheetHandleHiders,
-        )
-        for ((name, views) in flags) {
-            if (payload.optBoolean(name)) views[handle] = Unit else views.remove(handle)
-        }
+    /** Handles that currently have at least one side-table flag entry set. */
+    private val flaggedHandles = HashSet<Long>()
+
+    private fun clearFlags(handle: Long) {
+        if (!flaggedHandles.remove(handle)) return
+        nativeControls.remove(handle)
+        sheetSchemes.remove(handle)
+        layoutHeights.remove(handle)
+        slotHeights.remove(handle)
+        sheetDetents.remove(handle)
+        hiddenBars.remove(handle)
+        minLines.remove(handle)
+        menuBarHiders.remove(handle)
+        sidebarToggleRemovers.remove(handle)
+        windowCovers.remove(handle)
+        fixedFonts.remove(handle)
+        tapFocusTakers.remove(handle)
+        sheetHandleHiders.remove(handle)
     }
     var rootHandle by mutableStateOf<Long?>(null)
     /** Whether Swift took the key press that was last sent. */
@@ -597,14 +600,12 @@ class TepStore {
                     val handle = item.getLong("handle")
                     val payload = item.getJSONObject("widget")
                     nodes[handle] = parseWidget(handle, payload, existingChildren = emptyList())
-                    noteFlags(handle, payload)
                     lastBatchAnimationName?.let { createdWith[handle] = it }
                 }
                 "update" -> {
                     val handle = item.getLong("handle")
                     val payload = item.getJSONObject("widget")
                     val previous = nodes[handle]
-                    noteFlags(handle, payload)
                     val next = parseWidget(handle, payload, existingChildren = previous?.children ?: emptyList())
                     nodes[handle] = next.copy(
                         scrollRequest = previous?.scrollRequest,
@@ -615,16 +616,7 @@ class TepStore {
                 "destroy" -> {
                     val handle = item.getLong("handle")
                     nodes.remove(handle)
-                    menuBarHiders.remove(handle)
-                    sidebarToggleRemovers.remove(handle)
-                    windowCovers.remove(handle)
-                    layoutHeights.remove(handle)
-                    slotHeights.remove(handle)
-                    sheetSchemes.remove(handle)
-                    sheetDetents.remove(handle)
-                    minLines.remove(handle)
-                    hiddenBars.remove(handle)
-                    sheetHandleHiders.remove(handle)
+                    clearFlags(handle)
                     keptStates.remove(handle)
                     createdWith.remove(handle)
                 }
@@ -696,343 +688,879 @@ class TepStore {
         }
     }
 
-    private fun parseWidget(handle: Long, obj: JSONObject, existingChildren: List<Long>): TepWidgetNode {
-        val paddingObj = obj.optJSONObject("padding")
-        val padding = paddingObj?.let {
-            TepInsets(
-                top = it.optDouble("top", 0.0).toFloat(),
-                leading = it.optDouble("leading", 0.0).toFloat(),
-                bottom = it.optDouble("bottom", 0.0).toFloat(),
-                trailing = it.optDouble("trailing", 0.0).toFloat(),
-            )
+    private fun parseInsets(obj: JSONObject): TepInsets = TepInsets(
+        top = obj.optDouble("top", 0.0).toFloat(),
+        leading = obj.optDouble("leading", 0.0).toFloat(),
+        bottom = obj.optDouble("bottom", 0.0).toFloat(),
+        trailing = obj.optDouble("trailing", 0.0).toFloat(),
+    )
+
+    private fun parseStringList(arr: JSONArray?): List<String> =
+        if (arr == null || arr.length() == 0) emptyList() else List(arr.length()) { arr.getString(it) }
+
+    private fun parseNullableFloatList(arr: JSONArray?): List<Float?> =
+        if (arr == null || arr.length() == 0) emptyList() else List(arr.length()) { i ->
+            if (arr.isNull(i)) null else arr.optDouble(i).toFloat()
         }
 
-        val cols = buildList {
-            obj.optJSONArray("columnTitles")?.let { arr ->
-                for (i in 0 until arr.length()) add(arr.getString(i))
-            }
-        }
-        val tableColWidths = buildList {
-            obj.optJSONArray("tableColumnWidths")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    add(if (arr.isNull(i)) null else arr.optDouble(i).toFloat())
+    private fun parseBooleanList(arr: JSONArray?): List<Boolean> =
+        if (arr == null || arr.length() == 0) emptyList() else List(arr.length()) { arr.optBoolean(it, true) }
+
+    private fun parseDoubleList(arr: JSONArray?): List<Double> =
+        if (arr == null || arr.length() == 0) emptyList() else List(arr.length()) { arr.getDouble(it) }
+
+    private fun parseGradientStops(arr: JSONArray?): List<TepGradientStop> {
+        if (arr == null || arr.length() == 0) return emptyList()
+        return buildList(arr.length()) {
+            for (i in 0 until arr.length()) {
+                val item = arr.getJSONObject(i)
+                val color = parseColor(item.optJSONObject("color"))
+                if (color != null) {
+                    add(TepGradientStop(color = color, location = item.optDouble("location", 0.0).toFloat()))
                 }
             }
         }
-        val tableColMinWidths = buildList {
-            obj.optJSONArray("tableColumnMinWidths")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    add(if (arr.isNull(i)) null else arr.optDouble(i).toFloat())
+    }
+
+    private fun parseWidget(handle: Long, obj: JSONObject, existingChildren: List<Long>): TepWidgetNode {
+        var kind = ""
+        var text: String? = null
+        var title: String? = null
+        var placeholder: String? = null
+        var subtitle: String? = null
+        var materialIcon: String? = null
+        var isOn = false
+        var explicitHasDoubleValue: Boolean? = null
+        var sawDoubleValue = false
+        var doubleValue = 0.0
+        var rangeLower = 0.0
+        var rangeUpper = 1.0
+        var hasRangeUpper = false
+        var stepValue = 1.0
+        var hasStepValue = false
+        var sliderDetails: TepSliderDetails? = null
+        var urlString: String? = null
+        var isExpanded = true
+        var buttonRole: String? = null
+        var minimumScaleFactor = 1f
+        var submitLabel: String? = null
+        var isTextSelectable = false
+        var interactiveDismissDisabled = false
+        var scrollDismissesKeyboard: String? = null
+        var scrollAnchors = DEFAULT_SCROLL_ANCHORS
+        var scrollDisabled = false
+        var textContentType: String? = null
+        var listRowInsets: TepInsets? = null
+        var listRowBackground: TepColor? = null
+        var listRowIndex: Int? = null
+        var listRowIsSelected = false
+        var hasLargeTitle: Boolean? = null
+        var hidesBackButton: Boolean? = null
+        var alternatesRows = false
+        var isBordered = false
+        var listSectionSpacing: Double? = null
+        var minListRowHeight: Double? = null
+        var hidesColumnHeaders = false
+        var navigationBarHidden: Boolean? = null
+        var sensoryFeedback: String? = null
+        var sectionHasHeaderView = false
+        var sectionHasFooterView = false
+        var sectionPart: String? = null
+        var reportsPosition = false
+        var controlSize: String? = null
+        var buttonStyle: String? = null
+        var toggleStyle: String? = null
+        var pickerStyle: String? = null
+        var textFieldStyle: String? = null
+        var listStyle: String? = null
+        var tabViewStyle: String? = null
+        var bars = DEFAULT_BARS
+        var gestureKind: String? = null
+        var fillsWhenOpened = false
+        var gestureGoesFirst = false
+        var foregroundPaint: String? = null
+        var nativeViewType: String? = null
+        var nativeViewData: Map<String, String> = emptyMap()
+        var spacingDp = 8f
+        var minLengthDp: Float? = null
+        var padding: TepInsets? = null
+        var paddingInsideBackground = false
+        var paddingInsideFrame = false
+        var frameHorizontalAlignment: String? = null
+        var frameVerticalAlignment: String? = null
+        var toolbarPlacement: String? = null
+        var widthDp: Float? = null
+        var heightDp: Float? = null
+        var minWidthDp: Float? = null
+        var maxWidthDp: Float? = null
+        var minHeightDp: Float? = null
+        var maxHeightDp: Float? = null
+        var fillMaxWidth = false
+        var fillMaxHeight = false
+        var horizontalAlignment: String? = null
+        var verticalAlignment: String? = null
+        var alignment: String? = null
+        var textAlignment: String? = null
+        var scrollAxes: String? = null
+        var fontSizeSp: Float? = null
+        var fontTextStyle: String? = null
+        var fontWeightName: String? = null
+        var isBoldFlag = false
+        var isItalic = false
+        var isMonospaced = false
+        var parsedFontFace: TepFontFace? = null
+        var isSerifFlag = false
+        var fontWidth = 0f
+        var isMonospacedDigit = false
+        var textRuns: List<TepTextRun> = emptyList()
+        var lineLimit: Int? = null
+        var lineSpacingSp: Float? = null
+        var trackingSp: Float? = null
+        var foregroundColor: TepColor? = null
+        var backgroundColor: TepColor? = null
+        var fillColor: TepColor? = null
+        var tintColor: TepColor? = null
+        var borderColor: TepColor? = null
+        var borderWidthDp: Float? = null
+        var shapeKind: String? = null
+        var strokeColor: TepColor? = null
+        var strokeWidthDp: Float? = null
+        var cornerRadiusDp: Float? = null
+        var shadowColor: TepColor? = null
+        var shadowRadiusDp: Float? = null
+        var shadowXDp: Float? = null
+        var shadowYDp: Float? = null
+        var opacity = 1f
+        var isDisabled = false
+        var isFocused = false
+        var tracksFocus = false
+        var tracksPresses = false
+        var isSelected = false
+        var accessibilityLabel: String? = null
+        var accessibilityHint: String? = null
+        var accessibilityValue: String? = null
+        var accessibilityHidden = false
+        var accessibilityIdentifier: String? = null
+        var helpText: String? = null
+        var pointerStyle: String? = null
+        var navigationTitle: String? = null
+        var canGoBack = false
+        var compactColumn = 0
+        var navigationDepth = 0
+        var gridColumnCount: Int? = null
+        var gridColumnSpecs: List<String> = emptyList()
+        var gridHorizontalSpacingDp: Float? = null
+        var columnTitles: List<String> = emptyList()
+        var sortColumnIndex: Int? = null
+        var sortAscending = true
+        var tableColumnWidths: List<Float?> = emptyList()
+        var tableColumnMinWidths: List<Float?> = emptyList()
+        var tableColumnIDs: List<String> = emptyList()
+        var tableColumnTitles: List<String> = emptyList()
+        var tableColumnShown: List<Boolean> = emptyList()
+        var tableSelectionMode: String? = null
+        var totalRowCount: Int? = null
+        var visibleRowStart = 0
+        var visibleRowEnd = 0
+        var options: List<String> = emptyList()
+        var tabIcons: List<String> = emptyList()
+        var tabBadges: List<String> = emptyList()
+        var selectedIndex = 0
+        var isPresented = false
+        var alertTitle: String? = null
+        var alertMessage: String? = null
+        var badgeText: String? = null
+        var badgeProminence: String? = null
+        var gradientStops: List<TepGradientStop> = emptyList()
+        var gradientStartX: Float? = null
+        var gradientStartY: Float? = null
+        var gradientEndX: Float? = null
+        var gradientEndY: Float? = null
+        var canvasCommands: JSONArray? = null
+        var unbuiltRows: TepUnbuiltRows? = null
+        var imageDataBase64: String? = null
+        var imageName: String? = null
+        var imageResizable = false
+        var imageContentMode: String? = null
+        var imagePointWidthDp: Float? = null
+        var imagePointHeightDp: Float? = null
+        var imageInterpolation: String? = null
+        var isTemplateImage = false
+        var imageResizing: TepImageResizing? = null
+        var animationName: String? = null
+        var transitionName: String? = null
+        var dragPayload: String? = null
+        var acceptsDrop = false
+        var isMovable = false
+        var commandMenuRole: String? = null
+        var windowTabs: TepWindowTabs? = null
+        var acceleratorKey: String? = null
+        var acceleratorModifiers: List<String> = emptyList()
+        var keyboardType: String? = null
+        var autocapitalization: String? = null
+        var autocorrectionDisabled = false
+        var detentFractions: List<Double> = emptyList()
+        var detentHeights: List<Double> = emptyList()
+        var separators = DEFAULT_SEPARATORS
+        var listIndex = DEFAULT_LIST_INDEX
+        var listRowSpacing: Double? = null
+        var accessibilitySortPriority: Float? = null
+        var layoutDirection: String? = null
+        var accessibilityTraits: Set<String> = emptySet()
+        var textSelection: List<Int>? = null
+        var accessibilityActions: List<String> = emptyList()
+        var accessibilityChildren: String? = null
+        var allowsHitTesting = true
+        var isClipped = false
+        var clipPathJson: String? = null
+        var colorMatrix: List<Float>? = null
+        var imageScale = 1f
+        var blendMode: String? = null
+        var scrollSnap: String? = null
+        var isScrollTargetLayout = false
+        var navigationSubtitle: String? = null
+        var barBackground: TepColor? = null
+        var sheetBackground: TepColor? = null
+        var sheetCornerRadius: Float? = null
+        var sheetOpenThrough: Float? = null
+        var hidesScrollBackground = false
+        var turn = DEFAULT_TURN
+        var buttonBorderShape: String? = null
+        var gridCellColumns = 1
+        var gridColumnAlignment: String? = null
+        var gridCellAnchorX: Float? = null
+        var gridCellAnchorY: Float? = null
+        var gridCellUnsizedHorizontally = false
+        var gridCellUnsizedVertically = false
+        var shiftX = 0f
+        var shiftY = 0f
+        var collapses: String? = null
+        var isMultiline = false
+        var rotationDegrees: Float? = null
+        var anchorX: Float? = null
+        var anchorY: Float? = null
+        var scaleX: Float? = null
+        var scaleY: Float? = null
+        var offsetXDp: Float? = null
+        var offsetYDp: Float? = null
+        var aspectRatio: Float? = null
+        var aspectRatioContentMode: String? = null
+        var measuresIdealHeight = false
+        var fixedSizeHorizontal = false
+        var fixedSizeVertical = false
+        var webHTML: String? = null
+        var webBaseURL: String? = null
+        var webJavaScriptEnabled = true
+        var layoutPriority: Float? = null
+        var ignoresSafeArea = false
+        var safeAreaEdges = ALL_EDGES
+        var progressViewStyle: String? = null
+        var blurRadiusDp: Float? = null
+        var glassEffect = false
+        var columnVisibility: String? = null
+        var sidebarWidthDp: Float? = null
+        var isMask = false
+        var stackSizedBy: String? = null
+        var windowSceneID: String? = null
+        var matchedGeometryID: String? = null
+
+        // Side-table flags captured in the same single pass over `obj.keys()`.
+        var nativeControl: String? = null
+        var preferredScheme: String? = null
+        var layoutHeightsArr: JSONArray? = null
+        var placedHeight = Double.NaN
+        var askedSizesArr: JSONArray? = null
+        var sheetDetent = Double.NaN
+        var hiddenSystemBars = 0
+        var minLinesVal = 0
+        var hidesWindowToolbar = false
+        var removesSidebarToggle = false
+        var coversWindow = false
+        var fontSizeIsFixed = false
+        var takesFocusOnClick = false
+        var hidesSheetHandle = false
+
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            when (val key = keys.next()) {
+                "kind" -> kind = obj.optString(key)
+                "text" -> text = obj.presentStringOrNull(key)
+                "title" -> title = obj.presentStringOrNull(key)
+                "placeholder" -> placeholder = obj.presentStringOrNull(key)
+                "subtitle" -> subtitle = obj.presentStringOrNull(key)
+                "materialIcon" -> materialIcon = obj.presentStringOrNull(key)
+                "isOn" -> isOn = obj.optBoolean(key, false)
+                "hasDoubleValue" -> explicitHasDoubleValue = obj.optBoolean(key)
+                "doubleValue" -> {
+                    sawDoubleValue = true
+                    doubleValue = obj.optDouble(key, 0.0)
                 }
-            }
-        }
-        val tableColIDs = buildList {
-            obj.optJSONArray("tableColumnIDs")?.let { arr ->
-                for (i in 0 until arr.length()) add(arr.getString(i))
-            }
-        }
-        val tableColTitles = buildList {
-            obj.optJSONArray("tableColumnTitles")?.let { arr ->
-                for (i in 0 until arr.length()) add(arr.getString(i))
-            }
-        }
-        val tableColShown = buildList {
-            obj.optJSONArray("tableColumnShown")?.let { arr ->
-                for (i in 0 until arr.length()) add(arr.optBoolean(i, true))
-            }
-        }
-        val gridSpecs = buildList {
-            obj.optJSONArray("gridColumnSpecs")?.let { arr ->
-                for (i in 0 until arr.length()) add(arr.getString(i))
-            }
-        }
-        val opts = buildList {
-            obj.optJSONArray("options")?.let { arr ->
-                for (i in 0 until arr.length()) add(arr.getString(i))
-            }
-        }
-        val tabIcons = buildList {
-            obj.optJSONArray("tabIcons")?.let { arr ->
-                for (i in 0 until arr.length()) add(arr.getString(i))
-            }
-        }
-        val tabBadges = buildList {
-            obj.optJSONArray("tabBadges")?.let { arr ->
-                for (i in 0 until arr.length()) add(arr.getString(i))
-            }
-        }
-        val stops = buildList {
-            obj.optJSONArray("gradientStops")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val item = arr.getJSONObject(i)
-                    val color = parseColor(item.optJSONObject("color"))
-                    if (color != null) {
-                        add(TepGradientStop(color = color, location = item.optDouble("location", 0.0).toFloat()))
-                    }
+                "rangeLower" -> rangeLower = obj.optDouble(key, 0.0)
+                "rangeUpper" -> if (!obj.isNull(key)) {
+                    hasRangeUpper = true
+                    rangeUpper = obj.optDouble(key, 1.0)
                 }
+                "stepValue" -> if (!obj.isNull(key)) {
+                    hasStepValue = true
+                    stepValue = obj.optDouble(key, 1.0)
+                }
+                "sliderDetails" -> sliderDetails = obj.optJSONObject(key)?.let(::TepSliderDetails)
+                "urlString" -> urlString = obj.presentStringOrNull(key)
+                "isExpanded" -> isExpanded = obj.optBoolean(key, true)
+                "buttonRole" -> buttonRole = obj.presentStringOrNull(key)
+                "minimumScaleFactor" -> minimumScaleFactor = obj.optDouble(key, 1.0).toFloat()
+                "submitLabel" -> submitLabel = obj.presentStringOrNull(key)
+                "isTextSelectable" -> isTextSelectable = obj.optBoolean(key, false)
+                "interactiveDismissDisabled" -> interactiveDismissDisabled = obj.optBoolean(key, false)
+                "scrollDismissesKeyboard" -> scrollDismissesKeyboard = obj.presentStringOrNull(key)
+                "scrollAnchorX" -> scrollAnchors = scrollAnchors.copy(startX = obj.getDouble(key))
+                "scrollAnchorY" -> scrollAnchors = scrollAnchors.copy(startY = obj.getDouble(key))
+                "scrollSizeAnchorX" -> scrollAnchors = scrollAnchors.copy(heldX = obj.getDouble(key))
+                "scrollSizeAnchorY" -> scrollAnchors = scrollAnchors.copy(heldY = obj.getDouble(key))
+                "scrollAlignmentX" -> scrollAnchors = scrollAnchors.copy(alignX = obj.getDouble(key))
+                "scrollAlignmentY" -> scrollAnchors = scrollAnchors.copy(alignY = obj.getDouble(key))
+                "scrollSnapX" -> scrollAnchors = scrollAnchors.copy(snapX = obj.getDouble(key))
+                "scrollSnapY" -> scrollAnchors = scrollAnchors.copy(snapY = obj.getDouble(key))
+                "scrollSnapsByOne" -> scrollAnchors = scrollAnchors.copy(snapsByOne = obj.optBoolean(key, false))
+                "scrollBarFlashes" -> scrollAnchors = scrollAnchors.copy(barFlashes = obj.optInt(key, 0))
+                "scrollLocksAxis" -> scrollAnchors = scrollAnchors.copy(locksAxis = obj.optBoolean(key, false))
+                "scrollDisabled" -> scrollDisabled = obj.optBoolean(key, false)
+                "textContentType" -> textContentType = obj.presentStringOrNull(key)
+                "listRowInsets" -> listRowInsets = obj.optJSONObject(key)?.let(::parseInsets)
+                "listRowBackground" -> listRowBackground = parseColor(obj.optJSONObject(key))
+                "listRowIndex" -> listRowIndex = obj.optInt(key)
+                "listRowIsSelected" -> listRowIsSelected = obj.optBoolean(key, false)
+                "hasLargeTitle" -> hasLargeTitle = obj.optBoolean(key)
+                "hidesBackButton" -> hidesBackButton = obj.optBoolean(key)
+                "alternatesRows" -> alternatesRows = obj.optBoolean(key, false)
+                "isBordered" -> isBordered = obj.optBoolean(key, false)
+                "listSectionSpacing" -> listSectionSpacing = obj.optDouble(key)
+                "minListRowHeight" -> minListRowHeight = obj.optDouble(key)
+                "hidesColumnHeaders" -> hidesColumnHeaders = obj.optBoolean(key, false)
+                "navigationBarHidden" -> navigationBarHidden = obj.optBoolean(key)
+                "sensoryFeedback" -> sensoryFeedback = obj.presentStringOrNull(key)
+                "sectionHasHeaderView" -> sectionHasHeaderView = obj.optBoolean(key, false)
+                "sectionHasFooterView" -> sectionHasFooterView = obj.optBoolean(key, false)
+                "sectionPart" -> sectionPart = obj.optString(key).takeIf { it.isNotEmpty() }
+                "reportsPosition" -> reportsPosition = obj.optBoolean(key, false)
+                "controlSize" -> controlSize = obj.presentStringOrNull(key)
+                "buttonStyle" -> buttonStyle = obj.presentStringOrNull(key)
+                "toggleStyle" -> toggleStyle = obj.presentStringOrNull(key)
+                "pickerStyle" -> pickerStyle = obj.presentStringOrNull(key)
+                "textFieldStyle" -> textFieldStyle = obj.presentStringOrNull(key)
+                "listStyle" -> listStyle = obj.presentStringOrNull(key)
+                "tabViewStyle" -> tabViewStyle = obj.presentStringOrNull(key)
+                "pageDots" -> bars = bars.copy(pageDots = obj.presentStringOrNull(key))
+                "tabSections" -> bars = bars.copy(tabSections = parseStringList(obj.optJSONArray(key)))
+                "tabParts" -> bars = bars.copy(tabParts = parseStringList(obj.optJSONArray(key)))
+                "prefersTabSidebar" -> bars = bars.copy(prefersTabSidebar = obj.optBoolean(key, false))
+                "tabBarMinimizes" -> bars = bars.copy(tabBarMinimizes = obj.presentStringOrNull(key))
+                "barMinimizes" -> bars = bars.copy(barMinimizes = obj.presentStringOrNull(key))
+                "titleAlignment" -> bars = bars.copy(titleAlignment = obj.presentStringOrNull(key))
+                "isSearchMinimized" -> bars = bars.copy(isSearchMinimized = obj.optBoolean(key, false))
+                "barForeground" -> bars = bars.copy(foreground = parseColor(obj.optJSONObject(key)))
+                "barColorScheme" -> bars = bars.copy(colorScheme = obj.presentStringOrNull(key))
+                "hasRadiosInRow" -> bars = bars.copy(hasRadiosInRow = obj.optBoolean(key, false))
+                "hidesTabBar" -> bars = bars.copy(hidesTabBar = obj.optBoolean(key, false))
+                "keepsMenuOpen" -> bars = bars.copy(keepsMenuOpen = obj.optBoolean(key, false))
+                "showsCalendar" -> bars = bars.copy(showsCalendar = obj.optBoolean(key, false))
+                "zoomID" -> bars = bars.copy(zoomID = obj.presentStringOrNull(key))
+                "keepsSideGestures" -> bars = bars.copy(keepsSideGestures = obj.optBoolean(key, false))
+                "isFocusSection" -> bars = bars.copy(isFocusSection = obj.optBoolean(key, false))
+                "hidesFocusEffect" -> bars = bars.copy(hidesFocusEffect = obj.optBoolean(key, false))
+                "hidesBottomBar" -> bars = bars.copy(hidesBottomBar = obj.optBoolean(key, false))
+                "alignsByWriting" -> bars = bars.copy(alignsByWriting = obj.optBoolean(key, false))
+                "sheetWidth" -> bars = bars.copy(sheetWidth = obj.optDouble(key).toFloat())
+                "sheetHeight" -> bars = bars.copy(sheetHeight = obj.optDouble(key).toFloat())
+                "bottomBarMinimizes" -> bars = bars.copy(bottomBarMinimizes = obj.presentStringOrNull(key))
+                "scrollShowsOverflow" -> bars = bars.copy(showsOverflow = obj.optBoolean(key, false))
+                "gestureKind" -> gestureKind = obj.presentStringOrNull(key)
+                "fillsWhenOpened" -> fillsWhenOpened = obj.optBoolean(key, false)
+                "gestureGoesFirst" -> gestureGoesFirst = obj.optBoolean(key, false)
+                "foregroundPaint" -> foregroundPaint = obj.optJSONObject(key)?.toString()
+                "nativeViewType" -> nativeViewType = obj.presentStringOrNull(key)
+                "nativeViewData" -> nativeViewData = obj.optJSONObject(key)?.let { data ->
+                    data.keys().asSequence().associateWith { data.getString(it) }
+                }.orEmpty()
+                "spacing" -> spacingDp = obj.optDouble(key, 8.0).toFloat()
+                "minLength" -> minLengthDp = obj.optDouble(key).toFloat()
+                "padding" -> padding = obj.optJSONObject(key)?.let(::parseInsets)
+                "paddingInsideBackground" -> paddingInsideBackground = obj.optBoolean(key, false)
+                "paddingInsideFrame" -> paddingInsideFrame = obj.optBoolean(key, false)
+                "frameHorizontalAlignment" -> frameHorizontalAlignment = obj.presentStringOrNull(key)
+                "frameVerticalAlignment" -> frameVerticalAlignment = obj.presentStringOrNull(key)
+                "toolbarPlacement" -> toolbarPlacement = obj.presentStringOrNull(key)
+                "width" -> widthDp = obj.optDouble(key).toFloat()
+                "height" -> heightDp = obj.optDouble(key).toFloat()
+                "minWidth" -> minWidthDp = obj.optDouble(key).toFloat()
+                "maxWidth" -> maxWidthDp = obj.optDouble(key).toFloat()
+                "minHeight" -> minHeightDp = obj.optDouble(key).toFloat()
+                "maxHeight" -> maxHeightDp = obj.optDouble(key).toFloat()
+                "fillMaxWidth" -> fillMaxWidth = obj.optBoolean(key, false)
+                "fillMaxHeight" -> fillMaxHeight = obj.optBoolean(key, false)
+                "horizontalAlignment" -> horizontalAlignment = obj.presentStringOrNull(key)
+                "verticalAlignment" -> verticalAlignment = obj.presentStringOrNull(key)
+                "alignment" -> alignment = obj.presentStringOrNull(key)
+                "textAlignment" -> textAlignment = obj.presentStringOrNull(key)
+                "scrollAxes" -> scrollAxes = obj.presentStringOrNull(key)
+                "fontSize" -> fontSizeSp = obj.optDouble(key).toFloat()
+                "fontTextStyle" -> fontTextStyle = obj.presentStringOrNull(key)
+                "fontWeight" -> fontWeightName = obj.presentStringOrNull(key)
+                "isBold" -> isBoldFlag = obj.optBoolean(key, false)
+                "isItalic" -> isItalic = obj.optBoolean(key, false)
+                "isMonospaced" -> isMonospaced = obj.optBoolean(key, false)
+                "fontFace" -> parsedFontFace = TepFontFace(obj.optJSONObject(key))
+                "isSerif" -> isSerifFlag = obj.optBoolean(key, false)
+                "fontWidth" -> fontWidth = obj.optDouble(key, 0.0).toFloat()
+                "isMonospacedDigit" -> isMonospacedDigit = obj.optBoolean(key, false)
+                "textRuns" -> textRuns = parseTextRuns(obj.optJSONArray(key))
+                "lineLimit" -> lineLimit = obj.optInt(key)
+                "lineSpacing" -> lineSpacingSp = obj.optDouble(key).toFloat()
+                "tracking" -> trackingSp = obj.optDouble(key).toFloat()
+                "foreground" -> foregroundColor = parseColor(obj.optJSONObject(key))
+                "background" -> backgroundColor = parseColor(obj.optJSONObject(key))
+                "fillColor" -> fillColor = parseColor(obj.optJSONObject(key))
+                "tint" -> tintColor = parseColor(obj.optJSONObject(key))
+                "borderColor" -> borderColor = parseColor(obj.optJSONObject(key))
+                "borderWidth" -> borderWidthDp = obj.optDouble(key).toFloat()
+                "shapeKind" -> shapeKind = obj.presentStringOrNull(key)
+                "strokeColor" -> strokeColor = parseColor(obj.optJSONObject(key))
+                "strokeWidth" -> strokeWidthDp = obj.optDouble(key).toFloat()
+                "cornerRadius" -> cornerRadiusDp = obj.optDouble(key).toFloat()
+                "shadowColor" -> shadowColor = parseColor(obj.optJSONObject(key))
+                "shadowRadius" -> shadowRadiusDp = obj.optDouble(key).toFloat()
+                "shadowX" -> shadowXDp = obj.optDouble(key).toFloat()
+                "shadowY" -> shadowYDp = obj.optDouble(key).toFloat()
+                "opacity" -> opacity = obj.optDouble(key, 1.0).toFloat()
+                "isDisabled" -> isDisabled = obj.optBoolean(key, false)
+                "isFocused" -> {
+                    tracksFocus = true
+                    isFocused = obj.optBoolean(key, false)
+                }
+                "tracksPresses" -> tracksPresses = obj.optBoolean(key, false)
+                "isSelected" -> isSelected = obj.optBoolean(key, false)
+                "accessibilityLabel" -> accessibilityLabel = obj.presentStringOrNull(key)
+                "accessibilityHint" -> accessibilityHint = obj.presentStringOrNull(key)
+                "accessibilityValue" -> accessibilityValue = obj.presentStringOrNull(key)
+                "accessibilityHidden" -> accessibilityHidden = obj.optBoolean(key, false)
+                "accessibilityIdentifier" -> accessibilityIdentifier = obj.presentStringOrNull(key)
+                "helpText" -> helpText = obj.presentStringOrNull(key)
+                "pointerStyle" -> pointerStyle = obj.presentStringOrNull(key)
+                "navigationTitle" -> navigationTitle = obj.presentStringOrNull(key)
+                "canGoBack" -> canGoBack = obj.optBoolean(key, false)
+                "compactColumn" -> compactColumn = obj.optInt(key, 0)
+                "navigationDepth" -> navigationDepth = obj.optInt(key, 0)
+                "gridColumnCount" -> gridColumnCount = obj.optInt(key)
+                "gridColumnSpecs" -> gridColumnSpecs = parseStringList(obj.optJSONArray(key))
+                "gridHorizontalSpacing" -> gridHorizontalSpacingDp = obj.optDouble(key).toFloat()
+                "columnTitles" -> columnTitles = parseStringList(obj.optJSONArray(key))
+                "sortColumnIndex" -> sortColumnIndex = obj.optInt(key)
+                "sortAscending" -> sortAscending = obj.optBoolean(key, true)
+                "tableColumnWidths" -> tableColumnWidths = parseNullableFloatList(obj.optJSONArray(key))
+                "tableColumnMinWidths" -> tableColumnMinWidths = parseNullableFloatList(obj.optJSONArray(key))
+                "tableColumnIDs" -> tableColumnIDs = parseStringList(obj.optJSONArray(key))
+                "tableColumnTitles" -> tableColumnTitles = parseStringList(obj.optJSONArray(key))
+                "tableColumnShown" -> tableColumnShown = parseBooleanList(obj.optJSONArray(key))
+                "tableSelectionMode" -> tableSelectionMode = obj.presentStringOrNull(key)
+                "totalRowCount" -> totalRowCount = obj.optInt(key)
+                "visibleRowStart" -> visibleRowStart = obj.optInt(key, 0)
+                "visibleRowEnd" -> visibleRowEnd = obj.optInt(key, 0)
+                "options" -> options = parseStringList(obj.optJSONArray(key))
+                "tabIcons" -> tabIcons = parseStringList(obj.optJSONArray(key))
+                "tabBadges" -> tabBadges = parseStringList(obj.optJSONArray(key))
+                "selectedIndex" -> selectedIndex = obj.optInt(key, 0)
+                "isPresented" -> isPresented = obj.optBoolean(key, false)
+                "alertTitle" -> alertTitle = obj.presentStringOrNull(key)
+                "alertMessage" -> alertMessage = obj.presentStringOrNull(key)
+                "badgeText" -> badgeText = obj.presentStringOrNull(key)
+                "badgeProminence" -> badgeProminence = obj.presentStringOrNull(key)
+                "gradientStops" -> gradientStops = parseGradientStops(obj.optJSONArray(key))
+                "gradientStartX" -> gradientStartX = obj.optDouble(key).toFloat()
+                "gradientStartY" -> gradientStartY = obj.optDouble(key).toFloat()
+                "gradientEndX" -> gradientEndX = obj.optDouble(key).toFloat()
+                "gradientEndY" -> gradientEndY = obj.optDouble(key).toFloat()
+                "canvasCommands" -> canvasCommands = obj.optJSONArray(key)
+                "lazyRows" -> unbuiltRows = TepUnbuiltRows.of(obj.optJSONArray(key))
+                "imageDataBase64" -> imageDataBase64 = obj.presentStringOrNull(key)
+                "imageName" -> imageName = obj.presentStringOrNull(key)
+                "imageResizable" -> imageResizable = obj.optBoolean(key, false)
+                "imageContentMode" -> imageContentMode = obj.presentStringOrNull(key)
+                "imagePointWidth" -> imagePointWidthDp = obj.optDouble(key).toFloat()
+                "imagePointHeight" -> imagePointHeightDp = obj.optDouble(key).toFloat()
+                "imageInterpolation" -> imageInterpolation = obj.presentStringOrNull(key)
+                "isTemplateImage" -> isTemplateImage = obj.optBoolean(key, false)
+                "imageResizing" -> imageResizing = obj.optJSONObject(key)?.let(::TepImageResizing)
+                "animationName" -> animationName = obj.presentStringOrNull(key)
+                "transitionName" -> transitionName = obj.presentStringOrNull(key)
+                "dragPayload" -> dragPayload = obj.presentStringOrNull(key)
+                "acceptsDrop" -> acceptsDrop = obj.optBoolean(key, false)
+                "isMovable" -> isMovable = obj.optBoolean(key, false)
+                "commandMenuRole" -> commandMenuRole = obj.presentStringOrNull(key)
+                "windowTabs" -> windowTabs = parseWindowTabs(obj.optJSONObject(key))
+                "acceleratorKey" -> acceleratorKey = obj.presentStringOrNull(key)
+                "acceleratorModifiers" -> acceleratorModifiers = parseStringList(obj.optJSONArray(key))
+                "keyboardType" -> keyboardType = obj.presentStringOrNull(key)
+                "autocapitalization" -> autocapitalization = obj.presentStringOrNull(key)
+                "autocorrectionDisabled" -> autocorrectionDisabled = obj.optBoolean(key, false)
+                "detentFractions" -> detentFractions = parseDoubleList(obj.optJSONArray(key))
+                "detentHeights" -> detentHeights = parseDoubleList(obj.optJSONArray(key))
+                "hidesSeparatorAbove" -> separators = separators.copy(hidesAbove = obj.optBoolean(key, false))
+                "hidesSeparatorBelow" -> separators = separators.copy(hidesBelow = obj.optBoolean(key, false))
+                "separatorTintAbove" -> separators = separators.copy(tintAbove = parseColor(obj.optJSONObject(key)))
+                "separatorTintBelow" -> separators = separators.copy(tintBelow = parseColor(obj.optJSONObject(key)))
+                "sectionIndexLabel" -> listIndex = listIndex.copy(label = obj.presentStringOrNull(key))
+                "hidesSectionIndex" -> listIndex = listIndex.copy(isHidden = obj.optBoolean(key, false))
+                "listRowSpacing" -> listRowSpacing = obj.getDouble(key)
+                "accessibilitySortPriority" -> accessibilitySortPriority = obj.optDouble(key).toFloat()
+                "layoutDirection" -> layoutDirection = obj.presentStringOrNull(key)
+                "accessibilityTraits" -> accessibilityTraits = obj.optJSONArray(key)
+                    ?.let { a -> (0 until a.length()).map(a::getString).toSet() } ?: emptySet()
+                "textSelection" -> textSelection = obj.optJSONArray(key)
+                    ?.let { range -> List(range.length()) { range.getInt(it) } }
+                "accessibilityActions" -> accessibilityActions = parseStringList(obj.optJSONArray(key))
+                "accessibilityChildren" -> accessibilityChildren = obj.presentStringOrNull(key)
+                "allowsHitTesting" -> allowsHitTesting = obj.optBoolean(key, true)
+                "isClipped" -> isClipped = obj.optBoolean(key, false)
+                "clipPath" -> clipPathJson = obj.optJSONArray(key)?.toString()
+                "colorMatrix" -> colorMatrix = obj.optJSONArray(key)
+                    ?.let { list -> List(list.length()) { list.optDouble(it).toFloat() } }
+                "imageScale" -> imageScale = obj.optDouble(key, 1.0).toFloat()
+                "blendMode" -> blendMode = obj.presentStringOrNull(key)
+                "scrollSnap" -> scrollSnap = obj.presentStringOrNull(key)
+                "isScrollTargetLayout" -> isScrollTargetLayout = obj.optBoolean(key, false)
+                "navigationSubtitle" -> navigationSubtitle = obj.presentStringOrNull(key)
+                "barBackground" -> barBackground = parseColor(obj.optJSONObject(key))
+                "sheetBackground" -> sheetBackground = parseColor(obj.optJSONObject(key))
+                "sheetCornerRadius" -> sheetCornerRadius = obj.optDouble(key).toFloat()
+                "sheetOpenThrough" -> sheetOpenThrough = obj.optDouble(key).toFloat()
+                "hidesScrollBackground" -> hidesScrollBackground = obj.optBoolean(key, false)
+                "rotationX" -> turn = turn.copy(rotationX = obj.optDouble(key, 0.0).toFloat())
+                "rotationY" -> turn = turn.copy(rotationY = obj.optDouble(key, 0.0).toFloat())
+                "projection" -> turn = turn.copy(
+                    projection = obj.optJSONArray(key)?.let { parts -> List(parts.length()) { parts.getDouble(it).toFloat() } },
+                )
+                "buttonBorderShape" -> buttonBorderShape = obj.presentStringOrNull(key)
+                "gridCellColumns" -> gridCellColumns = obj.optInt(key, 1).coerceAtLeast(1)
+                "gridColumnAlignment" -> gridColumnAlignment = obj.presentStringOrNull(key)
+                "gridCellAnchorX" -> gridCellAnchorX = obj.optDouble(key).toFloat()
+                "gridCellAnchorY" -> gridCellAnchorY = obj.optDouble(key).toFloat()
+                "gridCellUnsizedHorizontally" -> gridCellUnsizedHorizontally = obj.optBoolean(key, false)
+                "gridCellUnsizedVertically" -> gridCellUnsizedVertically = obj.optBoolean(key, false)
+                "shiftX" -> shiftX = obj.optDouble(key, 0.0).toFloat()
+                "shiftY" -> shiftY = obj.optDouble(key, 0.0).toFloat()
+                "collapses" -> collapses = obj.presentStringOrNull(key)
+                "isMultiline" -> isMultiline = obj.optBoolean(key, false)
+                "rotationDegrees" -> rotationDegrees = obj.optDouble(key).toFloat()
+                "anchorX" -> anchorX = obj.optDouble(key).toFloat()
+                "anchorY" -> anchorY = obj.optDouble(key).toFloat()
+                "scaleX" -> scaleX = obj.optDouble(key).toFloat()
+                "scaleY" -> scaleY = obj.optDouble(key).toFloat()
+                "offsetX" -> offsetXDp = obj.optDouble(key).toFloat()
+                "offsetY" -> offsetYDp = obj.optDouble(key).toFloat()
+                "aspectRatio" -> aspectRatio = obj.optDouble(key).toFloat()
+                "aspectRatioContentMode" -> aspectRatioContentMode = obj.presentStringOrNull(key)
+                "measuresIdealHeight" -> measuresIdealHeight = obj.optBoolean(key, false)
+                "fixedSizeHorizontal" -> fixedSizeHorizontal = obj.optBoolean(key, false)
+                "fixedSizeVertical" -> fixedSizeVertical = obj.optBoolean(key, false)
+                "webHTML" -> webHTML = obj.presentStringOrNull(key)
+                "webBaseURL" -> webBaseURL = obj.presentStringOrNull(key)
+                "webJavaScriptEnabled" -> webJavaScriptEnabled = obj.optBoolean(key, true)
+                "layoutPriority" -> layoutPriority = obj.optDouble(key).toFloat()
+                "ignoresSafeArea" -> ignoresSafeArea = obj.optBoolean(key, false)
+                "safeAreaEdges" -> safeAreaEdges = obj.optInt(key, ALL_EDGES)
+                "progressViewStyle" -> progressViewStyle = obj.presentStringOrNull(key)
+                "blurRadius" -> blurRadiusDp = obj.optDouble(key).toFloat()
+                "glassEffect" -> glassEffect = obj.optBoolean(key, false)
+                "columnVisibility" -> columnVisibility = obj.presentStringOrNull(key)
+                "sidebarWidth" -> sidebarWidthDp = obj.optDouble(key).toFloat()
+                "isMask" -> isMask = obj.optBoolean(key, false)
+                "stackSizedBy" -> stackSizedBy = obj.presentStringOrNull(key)
+                "windowSceneID" -> windowSceneID = obj.presentStringOrNull(key)
+                "matchedGeometryID" -> matchedGeometryID = obj.presentStringOrNull(key)
+                // Side-table flags
+                "nativeControl" -> nativeControl = obj.presentStringOrNull(key)
+                "preferredColorScheme" -> preferredScheme = obj.presentStringOrNull(key)
+                "layoutHeights" -> layoutHeightsArr = obj.optJSONArray(key)
+                "placedHeight" -> placedHeight = obj.optDouble(key)
+                "askedSizes" -> askedSizesArr = obj.optJSONArray(key)
+                "sheetDetent" -> sheetDetent = obj.optDouble(key)
+                "hiddenSystemBars" -> hiddenSystemBars = obj.optInt(key)
+                "minLines" -> minLinesVal = obj.optInt(key)
+                "hidesWindowToolbar" -> hidesWindowToolbar = obj.optBoolean(key, false)
+                "removesSidebarToggle" -> removesSidebarToggle = obj.optBoolean(key, false)
+                "coversWindow" -> coversWindow = obj.optBoolean(key, false)
+                "fontSizeIsFixed" -> fontSizeIsFixed = obj.optBoolean(key, false)
+                "takesFocusOnClick" -> takesFocusOnClick = obj.optBoolean(key, false)
+                "hidesSheetHandle" -> hidesSheetHandle = obj.optBoolean(key, false)
             }
         }
-        val acceleratorModifiers = buildList {
-            obj.optJSONArray("acceleratorModifiers")?.let { arr ->
-                for (i in 0 until arr.length()) add(arr.getString(i))
-            }
+
+        // Update side-table flag maps only when a flag is set or the handle previously had flags.
+        val computedSlotHeights = if (!placedHeight.isNaN() || askedSizesArr != null) {
+            tepSlotHeights(placedHeight, askedSizesArr)
+        } else {
+            null
+        }
+        val hasAnyFlag = nativeControl != null || preferredScheme != null || layoutHeightsArr != null ||
+            computedSlotHeights != null || !sheetDetent.isNaN() || hiddenSystemBars > 0 || minLinesVal > 1 ||
+            hidesWindowToolbar || removesSidebarToggle || coversWindow || fontSizeIsFixed ||
+            takesFocusOnClick || hidesSheetHandle
+        if (hasAnyFlag || handle in flaggedHandles) {
+            if (nativeControl != null) nativeControls[handle] = nativeControl else nativeControls.remove(handle)
+            if (preferredScheme != null) sheetSchemes[handle] = preferredScheme else sheetSchemes.remove(handle)
+            if (layoutHeightsArr != null) layoutHeights[handle] = tepLayoutHeights(layoutHeightsArr) else layoutHeights.remove(handle)
+            if (computedSlotHeights != null) slotHeights[handle] = computedSlotHeights else slotHeights.remove(handle)
+            if (!sheetDetent.isNaN()) sheetDetents[handle] = sheetDetent.toFloat() else sheetDetents.remove(handle)
+            if (hiddenSystemBars > 0) hiddenBars[handle] = hiddenSystemBars else hiddenBars.remove(handle)
+            if (minLinesVal > 1) minLines[handle] = minLinesVal else minLines.remove(handle)
+            if (hidesWindowToolbar) menuBarHiders[handle] = Unit else menuBarHiders.remove(handle)
+            if (removesSidebarToggle) sidebarToggleRemovers[handle] = Unit else sidebarToggleRemovers.remove(handle)
+            if (coversWindow) windowCovers[handle] = Unit else windowCovers.remove(handle)
+            if (fontSizeIsFixed) fixedFonts[handle] = Unit else fixedFonts.remove(handle)
+            if (takesFocusOnClick) tapFocusTakers[handle] = Unit else tapFocusTakers.remove(handle)
+            if (hidesSheetHandle) sheetHandleHiders[handle] = Unit else sheetHandleHiders.remove(handle)
+            if (hasAnyFlag) flaggedHandles.add(handle) else flaggedHandles.remove(handle)
         }
 
         return TepWidgetNode(
             handle = handle,
-            kind = obj.optString("kind"),
-            text = obj.optStringOrNull("text"),
-            title = obj.optStringOrNull("title"),
-            placeholder = obj.optStringOrNull("placeholder"),
-            subtitle = obj.optStringOrNull("subtitle"),
-            materialIcon = obj.optStringOrNull("materialIcon"),
-            isOn = obj.optBoolean("isOn", false),
-            hasDoubleValue = obj.optBoolean("hasDoubleValue", obj.has("doubleValue")),
-            doubleValue = obj.optDouble("doubleValue", 0.0),
-            rangeLower = obj.optDouble("rangeLower", 0.0),
-            rangeUpper = obj.optDouble("rangeUpper", 1.0),
-            hasRangeUpper = obj.has("rangeUpper") && !obj.isNull("rangeUpper"),
-            stepValue = obj.optDouble("stepValue", 1.0),
-            hasStepValue = obj.has("stepValue") && !obj.isNull("stepValue"),
-            sliderDetails = obj.optJSONObject("sliderDetails")?.let(::TepSliderDetails),
-            urlString = obj.optStringOrNull("urlString"),
-            isExpanded = obj.optBoolean("isExpanded", true),
-            buttonRole = obj.optStringOrNull("buttonRole"),
-            minimumScaleFactor = obj.optDouble("minimumScaleFactor", 1.0).toFloat(),
-            submitLabel = obj.optStringOrNull("submitLabel"),
-            isTextSelectable = obj.optBoolean("isTextSelectable", false),
-            interactiveDismissDisabled = obj.optBoolean("interactiveDismissDisabled", false),
-            scrollDismissesKeyboard = obj.optStringOrNull("scrollDismissesKeyboard"),
-            scrollAnchors = TepScrollAnchors(obj),
-            scrollDisabled = obj.optBoolean("scrollDisabled", false),
-            textContentType = obj.optStringOrNull("textContentType"),
-            listRowInsets = obj.optJSONObject("listRowInsets")?.let {
-                TepInsets(
-                    top = it.optDouble("top", 0.0).toFloat(),
-                    leading = it.optDouble("leading", 0.0).toFloat(),
-                    bottom = it.optDouble("bottom", 0.0).toFloat(),
-                    trailing = it.optDouble("trailing", 0.0).toFloat(),
-                )
-            },
-            listRowBackground = parseColor(obj.optJSONObject("listRowBackground")),
-            listRowIndex = if (obj.has("listRowIndex")) obj.optInt("listRowIndex") else null,
-            listRowIsSelected = obj.optBoolean("listRowIsSelected", false),
-            hasLargeTitle = if (obj.has("hasLargeTitle")) obj.optBoolean("hasLargeTitle") else null,
-            hidesBackButton = if (obj.has("hidesBackButton")) obj.optBoolean("hidesBackButton") else null,
-            alternatesRows = obj.optBoolean("alternatesRows", false),
-            isBordered = obj.optBoolean("isBordered", false),
-            listSectionSpacing = if (obj.has("listSectionSpacing")) obj.optDouble("listSectionSpacing") else null,
-            minListRowHeight = if (obj.has("minListRowHeight")) obj.optDouble("minListRowHeight") else null,
-            hidesColumnHeaders = obj.optBoolean("hidesColumnHeaders", false),
-            navigationBarHidden = if (obj.has("navigationBarHidden")) obj.optBoolean("navigationBarHidden") else null,
-            sensoryFeedback = obj.optStringOrNull("sensoryFeedback"),
-            sectionHasHeaderView = obj.optBoolean("sectionHasHeaderView", false),
-            sectionHasFooterView = obj.optBoolean("sectionHasFooterView", false),
-            sectionPart = obj.optString("sectionPart").takeIf { it.isNotEmpty() },
-            reportsPosition = obj.optBoolean("reportsPosition", false),
-            controlSize = obj.optStringOrNull("controlSize"),
-            buttonStyle = obj.optStringOrNull("buttonStyle"),
-            toggleStyle = obj.optStringOrNull("toggleStyle"),
-            pickerStyle = obj.optStringOrNull("pickerStyle"),
-            textFieldStyle = obj.optStringOrNull("textFieldStyle"),
-            listStyle = obj.optStringOrNull("listStyle"),
-            tabViewStyle = obj.optStringOrNull("tabViewStyle"),
-            bars = TepBars(obj, parseColor(obj.optJSONObject("barForeground"))),
-            gestureKind = obj.optStringOrNull("gestureKind"),
-            fillsWhenOpened = obj.optBoolean("fillsWhenOpened", false),
-            gestureGoesFirst = obj.optBoolean("gestureGoesFirst", false),
-            foregroundPaint = obj.optJSONObject("foregroundPaint")?.toString(),
-            nativeViewType = obj.optStringOrNull("nativeViewType"),
-            nativeViewData = obj.optJSONObject("nativeViewData")?.let { data -> data.keys().asSequence().associateWith { data.getString(it) } }.orEmpty(),
-            spacingDp = obj.optDouble("spacing", 8.0).toFloat(),
-            minLengthDp = if (obj.has("minLength")) obj.optDouble("minLength").toFloat() else null,
+            kind = kind,
+            text = text,
+            title = title,
+            placeholder = placeholder,
+            subtitle = subtitle,
+            materialIcon = materialIcon,
+            isOn = isOn,
+            hasDoubleValue = explicitHasDoubleValue ?: sawDoubleValue,
+            doubleValue = doubleValue,
+            rangeLower = rangeLower,
+            rangeUpper = rangeUpper,
+            hasRangeUpper = hasRangeUpper,
+            stepValue = stepValue,
+            hasStepValue = hasStepValue,
+            sliderDetails = sliderDetails,
+            urlString = urlString,
+            isExpanded = isExpanded,
+            buttonRole = buttonRole,
+            minimumScaleFactor = minimumScaleFactor,
+            submitLabel = submitLabel,
+            isTextSelectable = isTextSelectable,
+            interactiveDismissDisabled = interactiveDismissDisabled,
+            scrollDismissesKeyboard = scrollDismissesKeyboard,
+            scrollAnchors = scrollAnchors,
+            scrollDisabled = scrollDisabled,
+            textContentType = textContentType,
+            listRowInsets = listRowInsets,
+            listRowBackground = listRowBackground,
+            listRowIndex = listRowIndex,
+            listRowIsSelected = listRowIsSelected,
+            hasLargeTitle = hasLargeTitle,
+            hidesBackButton = hidesBackButton,
+            alternatesRows = alternatesRows,
+            isBordered = isBordered,
+            listSectionSpacing = listSectionSpacing,
+            minListRowHeight = minListRowHeight,
+            hidesColumnHeaders = hidesColumnHeaders,
+            navigationBarHidden = navigationBarHidden,
+            sensoryFeedback = sensoryFeedback,
+            sectionHasHeaderView = sectionHasHeaderView,
+            sectionHasFooterView = sectionHasFooterView,
+            sectionPart = sectionPart,
+            reportsPosition = reportsPosition,
+            controlSize = controlSize,
+            buttonStyle = buttonStyle,
+            toggleStyle = toggleStyle,
+            pickerStyle = pickerStyle,
+            textFieldStyle = textFieldStyle,
+            listStyle = listStyle,
+            tabViewStyle = tabViewStyle,
+            bars = bars,
+            gestureKind = gestureKind,
+            fillsWhenOpened = fillsWhenOpened,
+            gestureGoesFirst = gestureGoesFirst,
+            foregroundPaint = foregroundPaint,
+            nativeViewType = nativeViewType,
+            nativeViewData = nativeViewData,
+            spacingDp = spacingDp,
+            minLengthDp = minLengthDp,
             padding = padding,
-            paddingInsideBackground = obj.optBoolean("paddingInsideBackground", false),
-            paddingInsideFrame = obj.optBoolean("paddingInsideFrame", false),
-            frameHorizontalAlignment = obj.optStringOrNull("frameHorizontalAlignment"),
-            frameVerticalAlignment = obj.optStringOrNull("frameVerticalAlignment"),
-            toolbarPlacement = obj.optStringOrNull("toolbarPlacement"),
-            widthDp = if (obj.has("width")) obj.optDouble("width").toFloat() else null,
-            heightDp = if (obj.has("height")) obj.optDouble("height").toFloat() else null,
-            minWidthDp = if (obj.has("minWidth")) obj.optDouble("minWidth").toFloat() else null,
-            maxWidthDp = if (obj.has("maxWidth")) obj.optDouble("maxWidth").toFloat() else null,
-            minHeightDp = if (obj.has("minHeight")) obj.optDouble("minHeight").toFloat() else null,
-            maxHeightDp = if (obj.has("maxHeight")) obj.optDouble("maxHeight").toFloat() else null,
-            fillMaxWidth = obj.optBoolean("fillMaxWidth", false),
-            fillMaxHeight = obj.optBoolean("fillMaxHeight", false),
-            horizontalAlignment = obj.optStringOrNull("horizontalAlignment"),
-            verticalAlignment = obj.optStringOrNull("verticalAlignment"),
-            alignment = obj.optStringOrNull("alignment"),
-            textAlignment = obj.optStringOrNull("textAlignment"),
-            scrollAxes = obj.optStringOrNull("scrollAxes"),
-            fontSizeSp = if (obj.has("fontSize")) obj.optDouble("fontSize").toFloat() else null,
-            fontTextStyle = obj.optStringOrNull("fontTextStyle"),
-            fontWeightName = obj.optStringOrNull("fontWeight"),
-            isBold = obj.optBoolean("isBold", false) || obj.optString("fontWeight") in listOf("bold", "semibold", "heavy", "black"),
-            isItalic = obj.optBoolean("isItalic", false),
-            isMonospaced = obj.optBoolean("isMonospaced", false),
-            fontFace = TepFontFace(obj.optJSONObject("fontFace")) ?: if (obj.optBoolean("isSerif", false)) TepFontFace.serif else null,
-            fontWidth = obj.optDouble("fontWidth", 0.0).toFloat(),
-            isMonospacedDigit = obj.optBoolean("isMonospacedDigit", false),
-            textRuns = parseTextRuns(obj.optJSONArray("textRuns")),
-            lineLimit = if (obj.has("lineLimit")) obj.optInt("lineLimit") else null,
-            lineSpacingSp = if (obj.has("lineSpacing")) obj.optDouble("lineSpacing").toFloat() else null,
-            trackingSp = if (obj.has("tracking")) obj.optDouble("tracking").toFloat() else null,
-            foregroundColor = parseColor(obj.optJSONObject("foreground")),
-            backgroundColor = parseColor(obj.optJSONObject("background")),
-            fillColor = parseColor(obj.optJSONObject("fillColor")),
-            tintColor = parseColor(obj.optJSONObject("tint")),
-            borderColor = parseColor(obj.optJSONObject("borderColor")),
-            borderWidthDp = if (obj.has("borderWidth")) obj.optDouble("borderWidth").toFloat() else null,
-            shapeKind = obj.optStringOrNull("shapeKind"),
-            strokeColor = parseColor(obj.optJSONObject("strokeColor")),
-            strokeWidthDp = if (obj.has("strokeWidth")) obj.optDouble("strokeWidth").toFloat() else null,
-            cornerRadiusDp = if (obj.has("cornerRadius")) obj.optDouble("cornerRadius").toFloat() else null,
-            shadowColor = parseColor(obj.optJSONObject("shadowColor")),
-            shadowRadiusDp = if (obj.has("shadowRadius")) obj.optDouble("shadowRadius").toFloat() else null,
-            shadowXDp = if (obj.has("shadowX")) obj.optDouble("shadowX").toFloat() else null,
-            shadowYDp = if (obj.has("shadowY")) obj.optDouble("shadowY").toFloat() else null,
-            opacity = obj.optDouble("opacity", 1.0).toFloat(),
-            isDisabled = obj.optBoolean("isDisabled", false),
-            isFocused = obj.optBoolean("isFocused", false),
-            tracksFocus = obj.has("isFocused"),
-            tracksPresses = obj.optBoolean("tracksPresses", false),
-            isSelected = obj.optBoolean("isSelected", false),
-            accessibilityLabel = obj.optStringOrNull("accessibilityLabel"),
-            accessibilityHint = obj.optStringOrNull("accessibilityHint"),
-            accessibilityValue = obj.optStringOrNull("accessibilityValue"),
-            accessibilityHidden = obj.optBoolean("accessibilityHidden", false),
-            accessibilityIdentifier = obj.optStringOrNull("accessibilityIdentifier"),
-            helpText = obj.optStringOrNull("helpText"),
-            pointerStyle = obj.optStringOrNull("pointerStyle"),
-            navigationTitle = obj.optStringOrNull("navigationTitle"),
-            canGoBack = obj.optBoolean("canGoBack", false),
-            compactColumn = obj.optInt("compactColumn", 0),
-            navigationDepth = obj.optInt("navigationDepth", 0),
-            gridColumnCount = if (obj.has("gridColumnCount")) obj.optInt("gridColumnCount") else null,
-            gridColumnSpecs = gridSpecs,
-            gridHorizontalSpacingDp = if (obj.has("gridHorizontalSpacing")) obj.optDouble("gridHorizontalSpacing").toFloat() else null,
-            columnTitles = cols,
-            sortColumnIndex = if (obj.has("sortColumnIndex")) obj.optInt("sortColumnIndex") else null,
-            sortAscending = obj.optBoolean("sortAscending", true),
-            tableColumnWidths = tableColWidths,
-            tableColumnMinWidths = tableColMinWidths,
-            tableColumnIDs = tableColIDs,
-            tableColumnTitles = tableColTitles,
-            tableColumnShown = tableColShown,
-            tableSelectionMode = obj.optStringOrNull("tableSelectionMode"),
-            totalRowCount = if (obj.has("totalRowCount")) obj.optInt("totalRowCount") else null,
-            visibleRowStart = obj.optInt("visibleRowStart", 0),
-            visibleRowEnd = obj.optInt("visibleRowEnd", 0),
-            options = opts,
+            paddingInsideBackground = paddingInsideBackground,
+            paddingInsideFrame = paddingInsideFrame,
+            frameHorizontalAlignment = frameHorizontalAlignment,
+            frameVerticalAlignment = frameVerticalAlignment,
+            toolbarPlacement = toolbarPlacement,
+            widthDp = widthDp,
+            heightDp = heightDp,
+            minWidthDp = minWidthDp,
+            maxWidthDp = maxWidthDp,
+            minHeightDp = minHeightDp,
+            maxHeightDp = maxHeightDp,
+            fillMaxWidth = fillMaxWidth,
+            fillMaxHeight = fillMaxHeight,
+            horizontalAlignment = horizontalAlignment,
+            verticalAlignment = verticalAlignment,
+            alignment = alignment,
+            textAlignment = textAlignment,
+            scrollAxes = scrollAxes,
+            fontSizeSp = fontSizeSp,
+            fontTextStyle = fontTextStyle,
+            fontWeightName = fontWeightName,
+            isBold = isBoldFlag || fontWeightName in BOLD_FONT_WEIGHTS,
+            isItalic = isItalic,
+            isMonospaced = isMonospaced,
+            fontFace = parsedFontFace ?: if (isSerifFlag) TepFontFace.serif else null,
+            fontWidth = fontWidth,
+            isMonospacedDigit = isMonospacedDigit,
+            textRuns = textRuns,
+            lineLimit = lineLimit,
+            lineSpacingSp = lineSpacingSp,
+            trackingSp = trackingSp,
+            foregroundColor = foregroundColor,
+            backgroundColor = backgroundColor,
+            fillColor = fillColor,
+            tintColor = tintColor,
+            borderColor = borderColor,
+            borderWidthDp = borderWidthDp,
+            shapeKind = shapeKind,
+            strokeColor = strokeColor,
+            strokeWidthDp = strokeWidthDp,
+            cornerRadiusDp = cornerRadiusDp,
+            shadowColor = shadowColor,
+            shadowRadiusDp = shadowRadiusDp,
+            shadowXDp = shadowXDp,
+            shadowYDp = shadowYDp,
+            opacity = opacity,
+            isDisabled = isDisabled,
+            isFocused = isFocused,
+            tracksFocus = tracksFocus,
+            tracksPresses = tracksPresses,
+            isSelected = isSelected,
+            accessibilityLabel = accessibilityLabel,
+            accessibilityHint = accessibilityHint,
+            accessibilityValue = accessibilityValue,
+            accessibilityHidden = accessibilityHidden,
+            accessibilityIdentifier = accessibilityIdentifier,
+            helpText = helpText,
+            pointerStyle = pointerStyle,
+            navigationTitle = navigationTitle,
+            canGoBack = canGoBack,
+            compactColumn = compactColumn,
+            navigationDepth = navigationDepth,
+            gridColumnCount = gridColumnCount,
+            gridColumnSpecs = gridColumnSpecs,
+            gridHorizontalSpacingDp = gridHorizontalSpacingDp,
+            columnTitles = columnTitles,
+            sortColumnIndex = sortColumnIndex,
+            sortAscending = sortAscending,
+            tableColumnWidths = tableColumnWidths,
+            tableColumnMinWidths = tableColumnMinWidths,
+            tableColumnIDs = tableColumnIDs,
+            tableColumnTitles = tableColumnTitles,
+            tableColumnShown = tableColumnShown,
+            tableSelectionMode = tableSelectionMode,
+            totalRowCount = totalRowCount,
+            visibleRowStart = visibleRowStart,
+            visibleRowEnd = visibleRowEnd,
+            options = options,
             tabIcons = tabIcons,
             tabBadges = tabBadges,
-            selectedIndex = obj.optInt("selectedIndex", 0),
-            isPresented = obj.optBoolean("isPresented", false),
-            alertTitle = obj.optStringOrNull("alertTitle"),
-            alertMessage = obj.optStringOrNull("alertMessage"),
-            badgeText = obj.optStringOrNull("badgeText"),
-            badgeProminence = obj.optStringOrNull("badgeProminence"),
-            gradientStops = stops,
-            gradientStartX = if (obj.has("gradientStartX")) obj.optDouble("gradientStartX").toFloat() else null,
-            gradientStartY = if (obj.has("gradientStartY")) obj.optDouble("gradientStartY").toFloat() else null,
-            gradientEndX = if (obj.has("gradientEndX")) obj.optDouble("gradientEndX").toFloat() else null,
-            gradientEndY = if (obj.has("gradientEndY")) obj.optDouble("gradientEndY").toFloat() else null,
-            canvasCommands = obj.optJSONArray("canvasCommands"),
-            unbuiltRows = TepUnbuiltRows.of(obj.optJSONArray("lazyRows")),
-            imageDataBase64 = obj.optStringOrNull("imageDataBase64"),
-            imageName = obj.optStringOrNull("imageName"),
-            imageResizable = obj.optBoolean("imageResizable", false),
-            imageContentMode = obj.optStringOrNull("imageContentMode"),
-            imagePointWidthDp = if (obj.has("imagePointWidth")) obj.optDouble("imagePointWidth").toFloat() else null,
-            imagePointHeightDp = if (obj.has("imagePointHeight")) obj.optDouble("imagePointHeight").toFloat() else null,
-            imageInterpolation = obj.optStringOrNull("imageInterpolation"),
-            isTemplateImage = obj.optBoolean("isTemplateImage", false),
-            imageResizing = obj.optJSONObject("imageResizing")?.let(::TepImageResizing),
-            animationName = obj.optStringOrNull("animationName"),
-            transitionName = obj.optStringOrNull("transitionName"),
-            dragPayload = obj.optStringOrNull("dragPayload"),
-            acceptsDrop = obj.optBoolean("acceptsDrop", false),
-            isMovable = obj.optBoolean("isMovable", false),
-            commandMenuRole = obj.optStringOrNull("commandMenuRole"),
-            windowTabs = parseWindowTabs(obj.optJSONObject("windowTabs")),
-            acceleratorKey = obj.optStringOrNull("acceleratorKey"),
+            selectedIndex = selectedIndex,
+            isPresented = isPresented,
+            alertTitle = alertTitle,
+            alertMessage = alertMessage,
+            badgeText = badgeText,
+            badgeProminence = badgeProminence,
+            gradientStops = gradientStops,
+            gradientStartX = gradientStartX,
+            gradientStartY = gradientStartY,
+            gradientEndX = gradientEndX,
+            gradientEndY = gradientEndY,
+            canvasCommands = canvasCommands,
+            unbuiltRows = unbuiltRows,
+            imageDataBase64 = imageDataBase64,
+            imageName = imageName,
+            imageResizable = imageResizable,
+            imageContentMode = imageContentMode,
+            imagePointWidthDp = imagePointWidthDp,
+            imagePointHeightDp = imagePointHeightDp,
+            imageInterpolation = imageInterpolation,
+            isTemplateImage = isTemplateImage,
+            imageResizing = imageResizing,
+            animationName = animationName,
+            transitionName = transitionName,
+            dragPayload = dragPayload,
+            acceptsDrop = acceptsDrop,
+            isMovable = isMovable,
+            commandMenuRole = commandMenuRole,
+            windowTabs = windowTabs,
+            acceleratorKey = acceleratorKey,
             acceleratorModifiers = acceleratorModifiers,
-            keyboardType = obj.optStringOrNull("keyboardType"),
-            autocapitalization = obj.optStringOrNull("autocapitalization"),
-            autocorrectionDisabled = obj.optBoolean("autocorrectionDisabled", false),
-            detentFractions = obj.optJSONArray("detentFractions")
-                ?.let { a -> (0 until a.length()).map(a::getDouble) } ?: emptyList(),
-            detentHeights = obj.optJSONArray("detentHeights")
-                ?.let { a -> (0 until a.length()).map(a::getDouble) } ?: emptyList(),
-            separators = TepRowSeparators(
-                hidesAbove = obj.optBoolean("hidesSeparatorAbove", false),
-                hidesBelow = obj.optBoolean("hidesSeparatorBelow", false),
-                tintAbove = parseColor(obj.optJSONObject("separatorTintAbove")),
-                tintBelow = parseColor(obj.optJSONObject("separatorTintBelow")),
-            ),
-            listIndex = TepListIndex(obj.optStringOrNull("sectionIndexLabel"), obj.optBoolean("hidesSectionIndex", false)),
-            listRowSpacing = if (obj.has("listRowSpacing")) obj.getDouble("listRowSpacing") else null,
-            accessibilitySortPriority = if (obj.has("accessibilitySortPriority")) obj.optDouble("accessibilitySortPriority").toFloat() else null,
-            layoutDirection = obj.optStringOrNull("layoutDirection"),
-            accessibilityTraits = obj.optJSONArray("accessibilityTraits")
-                ?.let { a -> (0 until a.length()).map(a::getString).toSet() } ?: emptySet(),
-            textSelection = obj.optJSONArray("textSelection")?.let { range -> List(range.length()) { range.getInt(it) } },
-            accessibilityActions = obj.optJSONArray("accessibilityActions")
-                ?.let { names -> List(names.length()) { names.getString(it) } } ?: emptyList(),
-            accessibilityChildren = obj.optStringOrNull("accessibilityChildren"),
-            allowsHitTesting = obj.optBoolean("allowsHitTesting", true),
-            isClipped = obj.optBoolean("isClipped", false),
-            clipPathJson = obj.optJSONArray("clipPath")?.toString(),
-            colorMatrix = obj.optJSONArray("colorMatrix")?.let { list -> List(list.length()) { list.optDouble(it).toFloat() } },
-            imageScale = obj.optDouble("imageScale", 1.0).toFloat(),
-            blendMode = obj.optStringOrNull("blendMode"),
-            scrollSnap = obj.optStringOrNull("scrollSnap"),
-            isScrollTargetLayout = obj.optBoolean("isScrollTargetLayout", false),
-            navigationSubtitle = obj.optStringOrNull("navigationSubtitle"),
-            barBackground = parseColor(obj.optJSONObject("barBackground")),
-            sheetBackground = parseColor(obj.optJSONObject("sheetBackground")),
-            sheetCornerRadius = if (obj.has("sheetCornerRadius")) obj.optDouble("sheetCornerRadius").toFloat() else null,
-            sheetOpenThrough = if (obj.has("sheetOpenThrough")) obj.optDouble("sheetOpenThrough").toFloat() else null,
-            hidesScrollBackground = obj.optBoolean("hidesScrollBackground", false),
-            turn = TepTurn(obj),
-            buttonBorderShape = obj.optStringOrNull("buttonBorderShape"),
-            gridCellColumns = obj.optInt("gridCellColumns", 1).coerceAtLeast(1),
-            gridColumnAlignment = obj.optStringOrNull("gridColumnAlignment"),
-            gridCellAnchorX = if (obj.has("gridCellAnchorX")) obj.optDouble("gridCellAnchorX").toFloat() else null,
-            gridCellAnchorY = if (obj.has("gridCellAnchorY")) obj.optDouble("gridCellAnchorY").toFloat() else null,
-            gridCellUnsizedHorizontally = obj.optBoolean("gridCellUnsizedHorizontally", false),
-            gridCellUnsizedVertically = obj.optBoolean("gridCellUnsizedVertically", false),
-            shiftX = obj.optDouble("shiftX", 0.0).toFloat(),
-            shiftY = obj.optDouble("shiftY", 0.0).toFloat(),
-            collapses = obj.optStringOrNull("collapses"),
-            isMultiline = obj.optBoolean("isMultiline", false),
-            rotationDegrees = if (obj.has("rotationDegrees")) obj.optDouble("rotationDegrees").toFloat() else null,
-            anchorX = if (obj.has("anchorX")) obj.optDouble("anchorX").toFloat() else null,
-            anchorY = if (obj.has("anchorY")) obj.optDouble("anchorY").toFloat() else null,
-            scaleX = if (obj.has("scaleX")) obj.optDouble("scaleX").toFloat() else null,
-            scaleY = if (obj.has("scaleY")) obj.optDouble("scaleY").toFloat() else null,
-            offsetXDp = if (obj.has("offsetX")) obj.optDouble("offsetX").toFloat() else null,
-            offsetYDp = if (obj.has("offsetY")) obj.optDouble("offsetY").toFloat() else null,
-            aspectRatio = if (obj.has("aspectRatio")) obj.optDouble("aspectRatio").toFloat() else null,
-            aspectRatioContentMode = obj.optStringOrNull("aspectRatioContentMode"),
-            measuresIdealHeight = obj.optBoolean("measuresIdealHeight", false),
-            fixedSizeHorizontal = obj.optBoolean("fixedSizeHorizontal", false),
-            fixedSizeVertical = obj.optBoolean("fixedSizeVertical", false),
-            webHTML = obj.optStringOrNull("webHTML"),
-            webBaseURL = obj.optStringOrNull("webBaseURL"),
-            webJavaScriptEnabled = obj.optBoolean("webJavaScriptEnabled", true),
-            layoutPriority = if (obj.has("layoutPriority")) obj.optDouble("layoutPriority").toFloat() else null,
-            ignoredSafeEdges = if (obj.optBoolean("ignoresSafeArea")) obj.optInt("safeAreaEdges", ALL_EDGES) else 0,
-            progressViewStyle = obj.optStringOrNull("progressViewStyle"),
-            blurRadiusDp = if (obj.has("blurRadius")) obj.optDouble("blurRadius").toFloat() else null,
-            glassEffect = obj.optBoolean("glassEffect", false),
-            columnVisibility = obj.optStringOrNull("columnVisibility"),
-            sidebarWidthDp = if (obj.has("sidebarWidth")) obj.optDouble("sidebarWidth").toFloat() else null,
-            isMask = obj.optBoolean("isMask", false),
-            stackSizedBy = obj.optStringOrNull("stackSizedBy"),
-            windowSceneID = obj.optStringOrNull("windowSceneID"),
-            matchedGeometryID = obj.optStringOrNull("matchedGeometryID"),
+            keyboardType = keyboardType,
+            autocapitalization = autocapitalization,
+            autocorrectionDisabled = autocorrectionDisabled,
+            detentFractions = detentFractions,
+            detentHeights = detentHeights,
+            separators = separators,
+            listIndex = listIndex,
+            listRowSpacing = listRowSpacing,
+            accessibilitySortPriority = accessibilitySortPriority,
+            layoutDirection = layoutDirection,
+            accessibilityTraits = accessibilityTraits,
+            textSelection = textSelection,
+            accessibilityActions = accessibilityActions,
+            accessibilityChildren = accessibilityChildren,
+            allowsHitTesting = allowsHitTesting,
+            isClipped = isClipped,
+            clipPathJson = clipPathJson,
+            colorMatrix = colorMatrix,
+            imageScale = imageScale,
+            blendMode = blendMode,
+            scrollSnap = scrollSnap,
+            isScrollTargetLayout = isScrollTargetLayout,
+            navigationSubtitle = navigationSubtitle,
+            barBackground = barBackground,
+            sheetBackground = sheetBackground,
+            sheetCornerRadius = sheetCornerRadius,
+            sheetOpenThrough = sheetOpenThrough,
+            hidesScrollBackground = hidesScrollBackground,
+            turn = turn,
+            buttonBorderShape = buttonBorderShape,
+            gridCellColumns = gridCellColumns,
+            gridColumnAlignment = gridColumnAlignment,
+            gridCellAnchorX = gridCellAnchorX,
+            gridCellAnchorY = gridCellAnchorY,
+            gridCellUnsizedHorizontally = gridCellUnsizedHorizontally,
+            gridCellUnsizedVertically = gridCellUnsizedVertically,
+            shiftX = shiftX,
+            shiftY = shiftY,
+            collapses = collapses,
+            isMultiline = isMultiline,
+            rotationDegrees = rotationDegrees,
+            anchorX = anchorX,
+            anchorY = anchorY,
+            scaleX = scaleX,
+            scaleY = scaleY,
+            offsetXDp = offsetXDp,
+            offsetYDp = offsetYDp,
+            aspectRatio = aspectRatio,
+            aspectRatioContentMode = aspectRatioContentMode,
+            measuresIdealHeight = measuresIdealHeight,
+            fixedSizeHorizontal = fixedSizeHorizontal,
+            fixedSizeVertical = fixedSizeVertical,
+            webHTML = webHTML,
+            webBaseURL = webBaseURL,
+            webJavaScriptEnabled = webJavaScriptEnabled,
+            layoutPriority = layoutPriority,
+            ignoredSafeEdges = if (ignoresSafeArea) safeAreaEdges else 0,
+            progressViewStyle = progressViewStyle,
+            blurRadiusDp = blurRadiusDp,
+            glassEffect = glassEffect,
+            columnVisibility = columnVisibility,
+            sidebarWidthDp = sidebarWidthDp,
+            isMask = isMask,
+            stackSizedBy = stackSizedBy,
+            windowSceneID = windowSceneID,
+            matchedGeometryID = matchedGeometryID,
             children = existingChildren,
         )
     }
@@ -1113,6 +1641,19 @@ class TepStore {
 
 internal fun JSONObject.optStringOrNull(key: String): String? =
     if (has(key) && !isNull(key)) optString(key) else null
+
+/** Single-lookup variant for a key already known to exist in this object. */
+private fun JSONObject.presentStringOrNull(key: String): String? {
+    val value = opt(key)
+    return if (value == null || value === JSONObject.NULL) null else value.toString()
+}
+
+private val BOLD_FONT_WEIGHTS = setOf("bold", "semibold", "heavy", "black")
+private val DEFAULT_BARS = TepBars()
+private val DEFAULT_SCROLL_ANCHORS = TepScrollAnchors()
+private val DEFAULT_TURN = TepTurn()
+private val DEFAULT_SEPARATORS = TepRowSeparators()
+private val DEFAULT_LIST_INDEX = TepListIndex()
 
 /** What a tab view, the bar of a page and a search field are told about how they look. */
 data class TepBars(
