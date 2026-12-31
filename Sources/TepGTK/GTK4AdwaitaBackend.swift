@@ -1204,7 +1204,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var nextID: UInt64 = 1
     private(set) var liveWidgets: [WidgetHandle: WidgetDescriptor] = [:]
     private var childMap: [WidgetHandle: [WidgetHandle]] = [:]
-    private var parentMap: [WidgetHandle: WidgetHandle] = [:]
+    private(set) var parentMap: [WidgetHandle: WidgetHandle] = [:]
     /// The class a stack's header bar or a sheet has from a view inside it.
     private var surfaceClasses: [WidgetHandle: String] = [:]
     /// Where stacks and grids put their children, as `tepui_widget_set_align` takes it; -1 along the stack.
@@ -1328,12 +1328,26 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var splitViewHoistedToolbars: [WidgetHandle: (sidebar: Set<WidgetHandle>, detail: Set<WidgetHandle>)] = [:]
     nonisolated(unsafe) private var sharedCSSProvider: UnsafeMutablePointer<GtkCssProvider>?
     private var widgetCSSRules: [WidgetHandle: String] = [:]
+    /// Widgets that look the same have one class together. GTK styles all widgets of the display again with every change of the
+    /// provider, which a new widget needs only if none has looked like it before.
+    private struct SharedStyle {
+        let cssClass: String
+        var useCount = 0
+    }
+    /// By what is between the braces.
+    private var sharedStyles: [String: SharedStyle] = [:]
+    private var sharedStyleOfWidget: [WidgetHandle: String] = [:]
+    private var sharedStyleNumber = 0
+    /// So many that no widget has now stay for the next ones.
+    private static let maximumUnusedStyleCount = 500
     private var appliedAdwaitaClasses: [WidgetHandle: Set<String>] = [:]
     private var isInFlushBatch: Bool = false
     private var frames: UnsafeMutablePointer<tepui_frames>?
     private var showFrame: (@MainActor () -> Void)?
     private var scrolledToPlace: Set<WidgetHandle> = []
     private var sharedCSSDirty: Bool = false
+    /// The accent color of the app has another shade in the dark.
+    private var sharedCSSIsDark: Bool?
     /// Enabled by `GTK4AppHost` so top-level `NavigationStack` / `NavigationSplitView` enable native CSD title buttons.
     var managesWindowChrome: Bool = false
     private var lastRootHadNavigationChrome: Bool? = nil
@@ -1627,6 +1641,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if widgetCSSRules.removeValue(forKey: handle) != nil {
             markSharedCSSDirty()
         }
+        if let style = sharedStyleOfWidget.removeValue(forKey: handle) { sharedStyles[style]?.useCount -= 1 }
 
         slotsOutsideLayout.remove(handle)
         if let ptr = nativePointers.removeValue(forKey: handle) {
@@ -2382,7 +2397,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if let before = heightsOfGrowing.removeValue(forKey: parent), let row = children.last.flatMap({ nativePointers[$0] }),
            let panel = tepui_slot_get_panel(row) {
             // Their heights depend on their styles.
-            flushSharedCSSProvider()
+            if sharedCSSDirty { flushSharedCSSProvider() }
             let growth = tepui_measure_at_own_width(panel) - before
             if abs(growth) >= 0.5 { tepui_scroll_for_growth_above(panel, growth) }
         }
@@ -3406,7 +3421,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         _ built: [UnsafeMutablePointer<GtkWidget>], spacing: Double, viewport: (rows: Range<Double>, width: Double)
     ) -> Double? {
         // Their heights depend on their styles.
-        flushSharedCSSProvider()
+        if sharedCSSDirty { flushSharedCSSProvider() }
         var above = 0.0
         for widget in built {
             let place = slotPlace(widget)
@@ -3673,7 +3688,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 for view in scrolled { placeInScroll(view) }
             }
             if !isInFlushBatch { syncCombined() }
-            if !isInFlushBatch && sharedCSSDirty {
+            if !isInFlushBatch && (sharedCSSDirty || sharedCSSIsDark.map { $0 != (tepui_is_dark_mode() != 0) } ?? false) {
                 flushSharedCSSProvider()
             }
         }
@@ -8706,7 +8721,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
         cssClass: String,
         cssRules: String
     ) {
-        if cssRules.isEmpty {
+        let style = Self.declarations(of: cssRules, for: cssClass), old = sharedStyleOfWidget[handle]
+        if let old, old != style, let shared = sharedStyles[old] {
+            tepui_widget_remove_css_class(ptr, shared.cssClass)
+            sharedStyles[old]?.useCount -= 1
+            sharedStyleOfWidget.removeValue(forKey: handle)
+        }
+        if style != nil || cssRules.isEmpty {
             tepui_widget_remove_css_class(ptr, cssClass)
             if widgetCSSRules.removeValue(forKey: handle) != nil {
                 markSharedCSSDirty()
@@ -8718,6 +8739,26 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 markSharedCSSDirty()
             }
         }
+        guard let style else { return }
+        let isNew = sharedStyles[style] == nil
+        if isNew {
+            sharedStyleNumber += 1
+            sharedStyles[style] = SharedStyle(cssClass: "tepui-s\(windowNumber)-\(sharedStyleNumber)")
+        }
+        if old != style {
+            sharedStyles[style]?.useCount += 1
+            sharedStyleOfWidget[handle] = style
+        }
+        if let shared = sharedStyles[style] { tepui_widget_add_css_class(ptr, shared.cssClass) }
+        if isNew { markSharedCSSDirty() }
+    }
+
+    /// What is between the braces, if the rules are only one, for the widget itself. Others are about what is in it or around it.
+    private static func declarations(of cssRules: String, for cssClass: String) -> String? {
+        let start = ".\(cssClass) { "
+        guard cssRules.hasPrefix(start), cssRules.hasSuffix(" }") else { return nil }
+        let declarations = cssRules.dropFirst(start.count).dropLast(2)
+        return declarations.contains("{") ? nil : String(declarations)
     }
 
     private func markSharedCSSDirty() {
@@ -8857,19 +8898,25 @@ public final class GTK4AdwaitaBackend: TepBackend {
         sharedCSSDirty = false
         guard let provider = sharedCSSProvider else { return }
         let isDark = tepui_is_dark_mode() != 0
+        sharedCSSIsDark = isDark
         var baseCSS = Self.effectiveBaseCSS(isDark: isDark)
         let zoomCSS = Self.textZoomCSS(scale: textZoomScale)
         if !zoomCSS.isEmpty {
             baseCSS += "\n" + zoomCSS
         }
-        if widgetCSSRules.isEmpty {
+        if sharedStyles.count > Self.maximumUnusedStyleCount, sharedStyles.count(where: { $0.value.useCount == 0 }) > Self.maximumUnusedStyleCount {
+            sharedStyles = sharedStyles.filter { $0.value.useCount > 0 }
+        }
+        if widgetCSSRules.isEmpty, sharedStyles.isEmpty {
             baseCSS.withCString { tepui_shared_css_provider_update(provider, $0) }
             return
         }
-        let dynamicRules = widgetCSSRules
+        // No widget has two of the shared ones, so their order doesn't matter.
+        let sharedRules = sharedStyles.map { ".\($0.value.cssClass) { \($0.key) }" }
+        let ownRules = widgetCSSRules
             .sorted { $0.key.rawValue < $1.key.rawValue }
             .map(\.value)
-            .joined(separator: "\n")
+        let dynamicRules = (sharedRules + ownRules).joined(separator: "\n")
         let combined = baseCSS + "\n" + dynamicRules
         combined.withCString { tepui_shared_css_provider_update(provider, $0) }
     }
