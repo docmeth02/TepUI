@@ -219,8 +219,8 @@ struct AppAlertTests {
             let activity = UIActivityViewController(activityItems: ["Rose " + title], applicationActivities: nil)
             activity.completionWithItemsHandler = { _, completed, _, _ in
                 log.append(completed)
-                // At once, as tests of other suites copy too.
-                if completed { copied = UIPasteboard.general.string }
+                // At once, and not from UIPasteboard, as tests of other suites copy too and have a system's clipboard behind it.
+                if completed { copied = InMemoryClipboard.shared.getString() }
             }
             presenter.present(activity, animated: true)
             #expect(shown?.alertTitle == "Rose " + title && presenter.presentedViewController === activity)
