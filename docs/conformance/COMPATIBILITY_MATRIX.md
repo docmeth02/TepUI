@@ -26,7 +26,7 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 
 | | Where | What |
 | --- | --- | --- |
-| `DocumentGroup` | Android | shows one document at a time (strata-ogi) |
+| `DocumentGroup` | Android | shows one document at a time (strata-g9gg.13) |
 | `MenuBarExtra` | Linux | no icon in the system's bar, where there is one (strata-3bze) |
 | `MenuBarExtra` | Windows | no icon in the notification area |
 | `@FocusedValue` | all | until a view has had the focus, the value of the last one built is there; Apple's is nil |
