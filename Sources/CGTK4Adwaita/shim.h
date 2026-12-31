@@ -3,6 +3,7 @@
 
 #include <math.h>
 #include <glib/gstdio.h>
+#include <glib-unix.h>
 #include <adwaita.h>
 #include <dlfcn.h>
 #include <stdlib.h>
@@ -3410,7 +3411,36 @@ static inline void tepui_on_app_open(
 }
 
 static inline AdwApplication *tepui_adw_app_new(const char *app_id) {
-    return adw_application_new(app_id ? app_id : "dev.tepui.app", G_APPLICATION_HANDLES_OPEN);
+    AdwApplication *app = adw_application_new(app_id ? app_id : "dev.tepui.app", G_APPLICATION_HANDLES_OPEN);
+    // The desktop says when its session ends.
+    g_object_set(app, "register-session", TRUE, NULL);
+    return app;
+}
+
+static void (*tepui_session_ends)(void) = NULL;
+
+static void tepui_on_session_ends(GtkApplication *app, gpointer data) {
+    (void)app; (void)data;
+    tepui_session_ends();
+}
+
+static gboolean tepui_quit_soon(gpointer app) {
+    g_application_quit(G_APPLICATION(app));
+    return G_SOURCE_REMOVE;
+}
+
+static gboolean tepui_on_end_signal(gpointer app) {
+    tepui_session_ends();
+    // Some documents need a moment.
+    g_timeout_add(300, tepui_quit_soon, app);
+    return G_SOURCE_REMOVE;
+}
+
+/// Calls `fn` before the desktop's session ends the app, or a signal does.
+static inline void tepui_app_on_session_end(AdwApplication *app, void (*fn)(void)) {
+    tepui_session_ends = fn;
+    g_signal_connect(app, "query-end", G_CALLBACK(tepui_on_session_ends), NULL);
+    g_unix_signal_add(SIGTERM, tepui_on_end_signal, app);
 }
 
 static inline gulong tepui_adw_app_connect_open(AdwApplication *app, tepui_open_uri_fn fn, void *ctx) {

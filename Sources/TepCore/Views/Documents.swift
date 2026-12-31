@@ -400,13 +400,17 @@ private struct _DocumentGroupHostView<Document>: View {
             .onAppear { connect() }
             .onDisappear {
                 TepPlatformIncomingURLCenter.shared.removeDocumentWindow(ObjectIdentifier(session))
+                drafts?.remove(ObjectIdentifier(session))
                 if let id = session.draftID { drafts?.release(id) }
                 session.draftID = nil
             }
-            .onChange(of: scenePhase) { if scenePhase == .background { keepDraft() } }
+            .onChange(of: scenePhase) { if scenePhase == .background, drafts?.keepsInBackground == true { keepDraft() } }
             .alert("Do you want to save the changes to this document?", isPresented: $asksToSave) {
                 Button("Save") { save(then: session.next ?? {}) }
-                Button("Don't Save", role: .destructive) { session.next?() }
+                Button("Don't Save", role: .destructive) {
+                    removeDraft()
+                    session.next?()
+                }
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("Your changes will be lost if you don't save them.")
@@ -488,6 +492,9 @@ private struct _DocumentGroupHostView<Document>: View {
             now.isNow = false
             return answer.isNow
         }
+        drafts?.add(ObjectIdentifier(session)) { keepDraft() }
+        // The app had several windows with changes.
+        if isFirst, let drafts, hasOwnWindows { for _ in 0..<drafts.countLeft { _ = showInOwnWindow(nil) } }
         TepPlatformIncomingURLCenter.shared.setDocumentWindow(_DocumentWindow(
             id: ObjectIdentifier(session),
             reads: { type in access.readable().contains { type.conforms(to: $0) } },

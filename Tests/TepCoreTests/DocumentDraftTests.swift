@@ -120,6 +120,33 @@ struct DocumentDraftTests {
         second.end()
     }
 
+    @Test("Where apps aren't ended in the background, the host says when to keep the changes, and drops them if they aren't wanted")
+    func endOfSession() throws {
+        var watched = 0
+        let drafts = _DocumentDrafts(folder: draftFolder, keepsInBackground: false)
+        drafts.onFirstWindow = { watched += 1 }
+        let first = Run(drafts)
+        #expect(watched == 1)
+        try first.write()
+        first.phase(.background)
+        #expect(draftCount == 0)
+        drafts.keepAll()
+        #expect(draftCount == 1)
+        first.end()
+        drafts.keepAll()
+        #expect(draftCount == 1, "a window that is gone has nothing to keep")
+
+        let second = Run(_DocumentDrafts(folder: draftFolder, keepsInBackground: false))
+        #expect(second.shows("none: New!"))
+        let closes = TepHostWindow.shared.canClose(orLater: {})
+        #expect(!closes)
+        second.backend.drainFlushes()
+        second.backend.tap(try #require(second.backend.widgets.first { $0.value.descriptor.properties.title == "Don't Save" }?.key))
+        second.backend.drainFlushes()
+        #expect(draftCount == 0)
+        second.end()
+    }
+
     @Test("It asks for another place if the first can't be written any more")
     func lostPlace() throws {
         let file = folder.appendingPathComponent("c.txt"), other = folder.appendingPathComponent("d.txt")

@@ -497,6 +497,21 @@ public final class GTK4AppHost {
     }
 
     #if os(Linux) && canImport(CGTK4Adwaita)
+    /// The changes of documents that the desktop's session ended with.
+    private static var drafts: _DocumentDrafts?
+
+    private func watchedDrafts(_ app: UnsafeMutablePointer<AdwApplication>) -> _DocumentDrafts {
+        let environment = ProcessInfo.processInfo.environment
+        let data = environment["XDG_DATA_HOME"].flatMap { $0.hasPrefix("/") ? URL(fileURLWithPath: $0) : nil }
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".local/share")
+        let drafts = _DocumentDrafts(folder: data.appendingPathComponent("\(applicationID)/drafts"), keepsInBackground: false)
+        Self.drafts = drafts
+        drafts.onFirstWindow = {
+            tepui_app_on_session_end(app) { MainActor.assumeIsolated { GTK4AppHost.drafts?.keepAll() } }
+        }
+        return drafts
+    }
+
     /// Runs the native `AdwApplication` loop and presents `rootView` inside an `AdwApplicationWindow`.
     @discardableResult
     public func run<Root: View>(
@@ -507,6 +522,7 @@ public final class GTK4AppHost {
             return 1
         }
 
+        let drafts = watchedDrafts(app)
         var retainedReconciler: Reconciler?
         var retainedBackend: GTK4AdwaitaBackend?
         var retainedThemeObserver: GTK4ColorSchemeObserver?
@@ -612,6 +628,7 @@ public final class GTK4AppHost {
             initialEnv.clipboard = clipboard
             initialEnv.sceneStorageStore = Self.sceneStorage(applicationID: self.applicationID, window: "main")
             initialEnv.fileDialogHandler = GTK4FileDialogHandler(parentWindow: window)
+            initialEnv._documentDrafts = drafts
             let mainName = GTK4WindowName(self.title, of: window)
             backend.onPageTitleChanged = { mainName.page = $0 }
             let hostWindow = TepHostWindow(
