@@ -642,36 +642,66 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
         }
         let selectedEntry = entries[activeIndex]
         let activeID = tabIDs[activeIndex]
+        var needsUncover = false
         if let shown = node.presentedChildren?.first, shown.identity != activeID {
             _NavigationPages.cover(shown)
-            if let returning = node.childrenByIdentity[activeID] { _NavigationPages.uncover(returning) }
+            if let returning = node.childrenByIdentity[activeID] {
+                needsUncover = _NavigationPages.uncover(returning)
+            }
         }
         var pageEnvironment = environment
         let accessory = environment.tabAccessory
-        pageEnvironment.tabAccessory = nil
-        pageEnvironment.tabDetails = _TabDetails()
-        pageEnvironment.tabBarPlacement = isPages ? .pageIndicator : _tabBarPlacement(isTabBar: isTabBar)
-        pageEnvironment.isTabViewSidebarAvailable = !isPages && !isTabBar
+        if accessory != nil { pageEnvironment.tabAccessory = nil }
+        if !environment.tabDetails.isEmpty { pageEnvironment.tabDetails = _TabDetails() }
+        let nextPlacement: TabBarPlacement = isPages ? .pageIndicator : _tabBarPlacement(isTabBar: isTabBar)
+        if pageEnvironment.tabBarPlacement != nextPlacement { pageEnvironment.tabBarPlacement = nextPlacement }
+        let nextSidebarAvailable = !isPages && !isTabBar
+        if pageEnvironment.isTabViewSidebarAvailable != nextSidebarAvailable {
+            pageEnvironment.isTabViewSidebarAvailable = nextSidebarAvailable
+        }
         let searching = node.stateBackings[110] as? StateBacking<_SearchTabVisits> ?? StateBacking(initialValue: _SearchTabVisits())
         node.stateBackings[110] = searching
-        pageEnvironment.searchActivation = searching.value.show(
+        let nextSearchActivation = searching.value.show(
             tab: activeIndex, activates: selectedEntry.isSearchTab && environment.tabDetails.searchActivation == .searchTabSelection
         )
-        let activeNode = reconciler.reconcile(
-            view: reconciler.tracked(node) { () -> AnyView in
-                let page = selectedEntry.buildView()
-                return accessory.map { AnyView(_TabPage(page: page, accessory: $0)) } ?? page
-            },
-            existing: node.childrenByIdentity[activeID],
-            identity: activeID,
-            environment: pageEnvironment,
-            modifiers: ModifierContext(),
-            parent: node
-        )
+        if pageEnvironment.searchActivation != nextSearchActivation {
+            pageEnvironment.searchActivation = nextSearchActivation
+        }
+        let pageCache: _TabPageCache
+        if let existingCache = node.stateBackings[191] as? _TabPageCache {
+            pageCache = existingCache
+        } else {
+            let created = _TabPageCache()
+            node.stateBackings[191] = created
+            pageCache = created
+        }
+        let pageView = reconciler.tracked(node) { () -> AnyView in
+            let page = selectedEntry.buildView()
+            return accessory.map { AnyView(_TabPage(page: page, accessory: $0)) } ?? page
+        }
+        let existingActive = node.childrenByIdentity[activeID]
+        let activeNode: ViewNode
+        if let existingActive,
+           !needsUncover,
+           let cachedView = pageCache.views[activeID],
+           reconciler.isUnchanged(existingActive, in: pageEnvironment, with: ModifierContext()),
+           SameInputs.areSame(pageView, cachedView) {
+            activeNode = existingActive
+        } else {
+            activeNode = reconciler.reconcile(
+                view: pageView,
+                existing: existingActive,
+                identity: activeID,
+                environment: pageEnvironment,
+                modifiers: ModifierContext(),
+                parent: node
+            )
+            pageCache.views[activeID] = pageView
+        }
         var partEnvironment = environment
-        partEnvironment.tabAccessory = nil
-        partEnvironment.tabDetails = _TabDetails()
-        partEnvironment.tabBarPlacement = .sidebar
+        if accessory != nil { partEnvironment.tabAccessory = nil }
+        if !environment.tabDetails.isEmpty { partEnvironment.tabDetails = _TabDetails() }
+        if partEnvironment.tabBarPlacement != .sidebar { partEnvironment.tabBarPlacement = .sidebar }
         let partNodes = parts.map { part in
             let id = node.identity.appending(.explicit(AnyHashableSendable("part-\(part.name)")))
             return reconciler.reconcile(
@@ -680,10 +710,18 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
             )
         }
         let tabIDSet = Set(tabIDs)
+        if pageCache.views.count > tabIDSet.count {
+            pageCache.views = pageCache.views.filter { tabIDSet.contains($0.key) }
+        }
         let others = node.children.filter { $0.identity != activeID && tabIDSet.contains($0.identity) }
         node.presentedChildren = [activeNode] + partNodes
         reconciler.attachChildren(others + [activeNode] + partNodes, to: node)
     }
+}
+
+@MainActor
+private final class _TabPageCache {
+    var views: [ViewIdentity: AnyView] = [:]
 }
 
 // MARK: - Interactive @ViewBuilder Picker

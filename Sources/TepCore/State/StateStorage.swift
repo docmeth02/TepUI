@@ -26,6 +26,43 @@ public struct DismissAction: @unchecked Sendable {
     }
 }
 
+/// Stable wrapper that keeps a single `DismissAction` closure identity across reconciles while
+/// always invoking the latest dismiss handler, so `SameInputs` can reuse presented subtrees.
+@MainActor
+final class _DismissBox {
+    var dismiss: @MainActor () -> Void
+    lazy var action = DismissAction { [weak self] in self?.dismiss() }
+    lazy var closure: @MainActor () -> Void = { [weak self] in self?.dismiss() }
+
+    init(_ dismiss: @escaping @MainActor () -> Void) {
+        self.dismiss = dismiss
+    }
+}
+
+extension ViewNode {
+    @MainActor
+    func cachedDismiss(_ body: @escaping @MainActor () -> Void) -> DismissAction {
+        if let box = stateBackings[190] as? _DismissBox {
+            box.dismiss = body
+            return box.action
+        }
+        let box = _DismissBox(body)
+        stateBackings[190] = box
+        return box.action
+    }
+
+    @MainActor
+    func cachedAutoDismiss(_ body: @escaping @MainActor () -> Void) -> @MainActor () -> Void {
+        if let box = stateBackings[190] as? _DismissBox {
+            box.dismiss = body
+            return box.closure
+        }
+        let box = _DismissBox(body)
+        stateBackings[190] = box
+        return box.closure
+    }
+}
+
 public struct OpenWindowAction: @unchecked Sendable {
     private let handler: @MainActor (_ id: String?, _ value: AnyHashable?) -> Void
     /// Of `.presentedWindowStyle`, for a scene that doesn't say.

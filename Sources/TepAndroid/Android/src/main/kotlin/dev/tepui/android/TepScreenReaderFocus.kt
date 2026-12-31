@@ -12,6 +12,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.node.RootForTest
@@ -23,6 +24,7 @@ import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.semantics.semantics
 import java.util.WeakHashMap
+import kotlinx.coroutines.flow.collectLatest
 
 private val HandleKey = SemanticsPropertyKey<Long>("TepHandle")
 
@@ -97,17 +99,19 @@ internal fun Modifier.tepAccessibilityFocus(handle: Long, node: TepWidgetNode, b
         }
         onDispose { focus.watchers.remove(handle) }
     }
-    val pageActive = LocalTepPageActive.current
-    LaunchedEffect(handle, wants, focus, pageActive) {
-        if (!pageActive || wants == has[0]) return@LaunchedEffect
-        // A view that has just come takes a moment to be known.
-        for (attempt in 0 until 10) {
-            if (!focus.isInUse) break
-            withFrameNanos {}
-            if (focus.move(handle, wants)) return@LaunchedEffect
+    val pageActiveState = LocalTepPageActive.current
+    LaunchedEffect(handle, wants, focus, pageActiveState) {
+        snapshotFlow { pageActiveState.value }.collectLatest { pageActive ->
+            if (!pageActive || wants == has[0]) return@collectLatest
+            // A view that has just come takes a moment to be known.
+            for (attempt in 0 until 10) {
+                if (!focus.isInUse) break
+                withFrameNanos {}
+                if (focus.move(handle, wants)) return@collectLatest
+            }
+            // Without a screen reader nothing has its focus.
+            if (wants) tell(false)
         }
-        // Without a screen reader nothing has its focus.
-        if (wants) tell(false)
     }
     return semantics { this[HandleKey] = handle }
 }

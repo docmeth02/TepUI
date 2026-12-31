@@ -319,7 +319,48 @@ private val TepTabBarHeight = 64.dp
 private val LocalTepTitleMenu = compositionLocalOf<MutableState<Boolean>?> { null }
 
 internal val LocalTepInToolbar = compositionLocalOf { false }
-internal val LocalTepPageActive = compositionLocalOf { true }
+
+/** Constant active state for pages outside a `TabView`. */
+internal object TepAlwaysActiveState : State<Boolean> {
+    override val value: Boolean = true
+}
+
+/**
+ * Per-page active state provided as a stable `State<Boolean>` via `staticCompositionLocalOf` so
+ * flipping a visited tab between active and inactive NEVER invalidates the tab's subtree; only
+ * tiny leaf guards (`TepPagePredictiveBackHandler`, `TepActiveOnly`, `TepOpenSheetBackHandlers`,
+ * and `Modifier.tepAccessibilityFocus`) observe `.value`.
+ */
+internal val LocalTepPageActive = staticCompositionLocalOf<State<Boolean>> { TepAlwaysActiveState }
+
+@Composable
+private fun TepActiveOnly(content: @Composable () -> Unit) {
+    if (LocalTepPageActive.current.value) {
+        content()
+    }
+}
+
+@Composable
+private fun TepPagePredictiveBackHandler(
+    enabled: Boolean,
+    onProgress: (Float, Int) -> Unit,
+    onCancel: () -> Unit,
+    onCommit: () -> Unit,
+) {
+    val pageActive = LocalTepPageActive.current.value
+    if (LocalOnBackPressedDispatcherOwner.current != null) {
+        PredictiveBackHandler(enabled = pageActive && enabled) { progress ->
+            try {
+                progress.collect { event ->
+                    onProgress(event.progress.coerceIn(0f, 1f), event.swipeEdge)
+                }
+                onCommit()
+            } catch (_: CancellationException) {
+                onCancel()
+            }
+        }
+    }
+}
 
 /** The room that `children` are in: a child with a larger fixed frame sticks out of it by the alignment. */
 private data class TepRoom(val children: List<Long>, val alignment: Alignment)
@@ -3010,7 +3051,8 @@ internal fun TepRenderNode(
                         val takesDrops: @Composable (Int) -> Modifier = { idx ->
                             parts["drop:$idx"]?.let { drop -> store.nodes[drop]?.let { tepDragAndDrop(it, drop, store, bridge) } } ?: Modifier
                         }
-                        val hidesBar = pages.any { page -> tepFind(page, store, stopAt = "tabView") { it.bars.hidesTabBar } != null }
+                        val hidesBar = store.tabBarHiders.isNotEmpty() &&
+                            pages.any { page -> tepFind(page, store, stopAt = "tabView") { it.bars.hidesTabBar } != null }
                         when (resolveTabChromeMode(maxWidth.value, style, node.bars.prefersTabSidebar)) {
                             TepTabChromeMode.PermanentDrawer -> {
                                 Surface(
@@ -3136,7 +3178,7 @@ internal fun TepRenderNode(
                 if (baseChild != null) {
                     TepRenderNode(baseChild, store, bridge)
                 }
-                if (LocalTepPageActive.current && node.isPresented && sheetChild != null) MaterialTheme(tepPreferredColors(store.sheetSchemes[handle])) {
+                if (node.isPresented && sheetChild != null) TepActiveOnly { MaterialTheme(tepPreferredColors(store.sheetSchemes[handle])) {
                   val colorScheme = MaterialTheme.colorScheme
                   if (store.windowCovers.containsKey(handle)) {
                     TepFullScreen(close = null) { TepWindowContent(sheetChild, store, bridge) }
@@ -3280,7 +3322,7 @@ internal fun TepRenderNode(
                         }
                     }
                   }
-                }
+                } }
             }
         }
 
@@ -3297,7 +3339,7 @@ internal fun TepRenderNode(
                 if (baseChild != null) {
                     TepRenderNode(baseChild, store, bridge)
                 }
-                if (LocalTepPageActive.current && node.isPresented && popoverChild != null) {
+                if (node.isPresented && popoverChild != null) TepActiveOnly {
                     if (suggests) {
                         TepSuggestions {
                             CompositionLocalProvider(LocalTepMarkedSuggestion provides marked.value) { TepRenderNode(popoverChild, store, bridge) }
@@ -3342,7 +3384,7 @@ internal fun TepRenderNode(
                 if (baseChild != null) {
                     TepRenderNode(baseChild, store, bridge)
                 }
-                if (LocalTepPageActive.current && node.isPresented) {
+                if (node.isPresented) TepActiveOnly {
                     AlertDialog(
                         onDismissRequest = { bridge.onClick(handle) },
                         // From Android 15 on the system leaves it to the app to make room for the keyboard.
@@ -3389,7 +3431,7 @@ internal fun TepRenderNode(
                 if (baseChild != null) {
                     TepRenderNode(baseChild, store, bridge)
                 }
-                if (LocalTepPageActive.current && node.isPresented) {
+                if (node.isPresented) TepActiveOnly {
                     @Composable
                     fun ConfirmationDialogBody(modifier: Modifier) {
                         Column(
@@ -5170,21 +5212,18 @@ private fun TepNavigationPage(
     val colorScheme = MaterialTheme.colorScheme
     var backProgress by remember { mutableFloatStateOf(0f) }
     var backEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
-    val pageActive = LocalTepPageActive.current
-    if (LocalOnBackPressedDispatcherOwner.current != null) {
-        PredictiveBackHandler(enabled = pageActive && goBack != null) { progress ->
-            try {
-                progress.collect { event ->
-                    backProgress = event.progress.coerceIn(0f, 1f)
-                    backEdge = event.swipeEdge
-                }
-                backProgress = 0f
-                goBack?.invoke()
-            } catch (_: CancellationException) {
-                backProgress = 0f
-            }
-        }
-    }
+    TepPagePredictiveBackHandler(
+        enabled = goBack != null,
+        onProgress = { progress, edge ->
+            backProgress = progress
+            backEdge = edge
+        },
+        onCancel = { backProgress = 0f },
+        onCommit = {
+            backProgress = 0f
+            goBack?.invoke()
+        },
+    )
     val pageModifier = if (backProgress > 0f) {
         baseModifier.graphicsLayer {
             val scale = 1f - backProgress * 0.08f
@@ -5222,38 +5261,24 @@ private fun TepNavigationPage(
         null
     }
     val title = resolveNavigationTitle(node, store)
-    val isBarHidden = node.children.firstNotNullOfOrNull { child ->
-        tepFind(child, store, stopAt = "navigationStack") { it.navigationBarHidden != null }
-    }?.navigationBarHidden == true
+    val navHints = collectNavigationBarHints(node.children, store)
+    val isBarHidden = navHints.navigationBarHidden == true
     // The system's Back still works: without it, it would leave the app.
-    val hidesBack = node.children.firstNotNullOfOrNull { child ->
-        tepFind(child, store, stopAt = "navigationStack") { it.hidesBackButton != null }
-    }?.hidesBackButton == true
+    val hidesBack = navHints.hidesBackButton == true
     val backButton = goBack.takeIf { !hidesBack }
-    val titleScrolling = if (node.children.firstNotNullOfOrNull { child ->
-            tepFind(child, store, stopAt = "navigationStack") { it.hasLargeTitle != null }
-        }?.hasLargeTitle == true
-    ) {
+    val titleScrolling = if (navHints.hasLargeTitle == true) {
         key(title) { TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState()) }
     } else {
         null
     }
-    val subtitle = node.children.firstNotNullOfOrNull { child -> tepFind(child, store, stopAt = "navigationStack") { !it.navigationSubtitle.isNullOrEmpty() } }
-        ?.navigationSubtitle
-    val barColor = node.children.firstNotNullOfOrNull { child -> tepFind(child, store, stopAt = "navigationStack") { it.barBackground != null } }
-        ?.barBackground?.resolve(colorScheme) ?: Color.Transparent
-    val barText = node.children.firstNotNullOfOrNull { child -> tepFind(child, store, stopAt = "navigationStack") { it.bars.foreground != null } }
-        ?.bars?.foreground
+    val subtitle = navHints.navigationSubtitle
+    val barColor = navHints.barBackground?.resolve(colorScheme) ?: Color.Transparent
+    val barText = navHints.barForeground
     // A scheme is for bars with a color: on the window's own, light text could be on a light bar.
-    val barScheme = if (barColor == Color.Transparent) null else node.children.firstNotNullOfOrNull { child ->
-        tepFind(child, store, stopAt = "navigationStack") { it.bars.colorScheme != null }
-    }?.bars?.colorScheme
-    val titleAlignment = node.children.firstNotNullOfOrNull { child -> tepFind(child, store, stopAt = "navigationStack") { it.bars.titleAlignment != null } }
-        ?.bars?.titleAlignment
-    val minimizes = node.children.firstNotNullOfOrNull { child -> tepFind(child, store, stopAt = "navigationStack") { it.bars.barMinimizes != null } }
-        ?.bars?.barMinimizes
-    val bottomMinimizes = node.children.firstNotNullOfOrNull { child -> tepFind(child, store, stopAt = "navigationStack") { it.bars.bottomBarMinimizes != null } }
-        ?.bars?.bottomBarMinimizes
+    val barScheme = if (barColor == Color.Transparent) null else navHints.barColorScheme
+    val titleAlignment = navHints.titleAlignment
+    val minimizes = navHints.barMinimizes
+    val bottomMinimizes = navHints.bottomBarMinimizes
     val titleMenu = hoistedParts?.titleMenu.orEmpty()
     val close = LocalTepSheetClose.current.takeIf { goBack == null && hoistedParts?.leading.isNullOrEmpty() }
     val hasTopBar = !isBarHidden && (title != null || close != null || titleMenu.isNotEmpty() || backButton != null ||
@@ -7689,8 +7714,7 @@ private fun TepTabPages(
     modifier: Modifier,
     alignment: Alignment = Alignment.Center,
 ) {
-    val parentActive = LocalTepPageActive.current
-    val focusManager = LocalFocusManager.current
+    val parentActiveState = LocalTepPageActive.current
     val retained = remember(tabHandle) { mutableListOf<Long>() }
     retained.removeAll { it in excludedHandles || !store.nodes.contains(it) }
     for (page in pages) {
@@ -7702,30 +7726,13 @@ private fun TepTabPages(
     Layout(
         content = {
             ordered.forEachKeyed { page ->
-                val isActive = page in activeSet
-                val across = if (tepFills(page, store, horizontal = true)) Modifier.fillMaxWidth() else Modifier
-                val down = if (tepFills(page, store, horizontal = false)) Modifier.fillMaxHeight() else Modifier
-                var slotHasFocus by remember { mutableStateOf(false) }
-                LaunchedEffect(isActive, slotHasFocus) {
-                    if (!isActive && slotHasFocus) focusManager.clearFocus()
-                }
-                val slotModifier = across
-                    .then(down)
-                    .onFocusChanged { slotHasFocus = it.hasFocus }
-                    .then(
-                        if (isActive) {
-                            Modifier
-                        } else {
-                            Modifier
-                                .clearAndSetSemantics { hideFromAccessibility() }
-                                .focusProperties { canFocus = false }
-                        },
-                    )
-                CompositionLocalProvider(LocalTepPageActive provides (parentActive && isActive)) {
-                    Box(slotModifier, propagateMinConstraints = true) {
-                        TepRenderNode(page, store, bridge)
-                    }
-                }
+                TepTabPageSlot(
+                    page = page,
+                    isActive = page in activeSet,
+                    parentActiveState = parentActiveState,
+                    store = store,
+                    bridge = bridge,
+                )
             }
         },
         modifier = modifier,
@@ -7751,6 +7758,57 @@ private fun TepTabPages(
             }
         }
     }
+}
+
+@Composable
+private fun TepTabPageSlot(
+    page: Long,
+    isActive: Boolean,
+    parentActiveState: State<Boolean>,
+    store: TepStore,
+    bridge: TepEventBridge,
+) {
+    val focusManager = LocalFocusManager.current
+    val ownActive = rememberUpdatedState(isActive)
+    val effectiveActive = remember(parentActiveState) {
+        if (parentActiveState === TepAlwaysActiveState) {
+            ownActive
+        } else {
+            derivedStateOf { parentActiveState.value && ownActive.value }
+        }
+    }
+    val across = if (tepFills(page, store, horizontal = true)) Modifier.fillMaxWidth() else Modifier
+    val down = if (tepFills(page, store, horizontal = false)) Modifier.fillMaxHeight() else Modifier
+    var slotHasFocus by remember { mutableStateOf(false) }
+    LaunchedEffect(isActive, slotHasFocus) {
+        if (!isActive && slotHasFocus) focusManager.clearFocus()
+    }
+    val slotModifier = across
+        .then(down)
+        .onFocusChanged { slotHasFocus = it.hasFocus }
+        .then(
+            if (isActive) {
+                Modifier
+            } else {
+                Modifier
+                    .clearAndSetSemantics { hideFromAccessibility() }
+                    .focusProperties { canFocus = false }
+            },
+        )
+    CompositionLocalProvider(LocalTepPageActive provides effectiveActive) {
+        Box(slotModifier, propagateMinConstraints = true) {
+            TepTabPageBody(page, store, bridge)
+        }
+    }
+}
+
+@Composable
+private fun TepTabPageBody(
+    page: Long,
+    store: TepStore,
+    bridge: TepEventBridge,
+) {
+    TepRenderNode(page, store, bridge)
 }
 
 private fun tepFillsBoth(handle: Long, store: TepStore): Boolean =
@@ -7843,6 +7901,43 @@ private fun containsAspectRatioFitChild(handle: Long, store: TepStore, depth: In
 }
 
 /** The first node at or inside `handle` that matches. What a sheet shows is not inside what it is on. */
+private class TepNavigationBarHints {
+    var navigationBarHidden: Boolean? = null
+    var hidesBackButton: Boolean? = null
+    var hasLargeTitle: Boolean? = null
+    var navigationSubtitle: String? = null
+    var barBackground: TepColor? = null
+    var barForeground: TepColor? = null
+    var barColorScheme: String? = null
+    var titleAlignment: String? = null
+    var barMinimizes: String? = null
+    var bottomBarMinimizes: String? = null
+}
+
+/** Single-pass collection of navigation bar modifiers within the current navigation page. */
+private fun collectNavigationBarHints(children: List<Long>, store: TepStore): TepNavigationBarHints {
+    val hints = TepNavigationBarHints()
+    fun visit(handle: Long, depth: Int) {
+        val node = store.nodes[handle] ?: return
+        if (node.kind == "navigationStack" || node.opacity <= 0.001f) return
+        if (hints.navigationBarHidden == null && node.navigationBarHidden != null) hints.navigationBarHidden = node.navigationBarHidden
+        if (hints.hidesBackButton == null && node.hidesBackButton != null) hints.hidesBackButton = node.hidesBackButton
+        if (hints.hasLargeTitle == null && node.hasLargeTitle != null) hints.hasLargeTitle = node.hasLargeTitle
+        if (hints.navigationSubtitle == null && !node.navigationSubtitle.isNullOrEmpty()) hints.navigationSubtitle = node.navigationSubtitle
+        if (hints.barBackground == null && node.barBackground != null) hints.barBackground = node.barBackground
+        if (hints.barForeground == null && node.bars.foreground != null) hints.barForeground = node.bars.foreground
+        if (hints.barColorScheme == null && node.bars.colorScheme != null) hints.barColorScheme = node.bars.colorScheme
+        if (hints.titleAlignment == null && node.bars.titleAlignment != null) hints.titleAlignment = node.bars.titleAlignment
+        if (hints.barMinimizes == null && node.bars.barMinimizes != null) hints.barMinimizes = node.bars.barMinimizes
+        if (hints.bottomBarMinimizes == null && node.bars.bottomBarMinimizes != null) hints.bottomBarMinimizes = node.bars.bottomBarMinimizes
+        if (depth > 8) return
+        val inside = if (node.kind == "sheet" || node.kind == "popover") node.children.take(1) else node.children
+        for (child in inside) visit(child, depth + 1)
+    }
+    for (child in children) visit(child, 0)
+    return hints
+}
+
 private fun tepFind(
     handle: Long,
     store: TepStore,

@@ -11,6 +11,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Choreographer
 import android.system.Os
+import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -362,6 +363,10 @@ class TepJniBridge(
 
     @Volatile
     private var isDestroyed: Boolean = false
+    private val traceEvents: Boolean by lazy {
+        runCatching { Os.getenv("TEPUI_TRACE_EVENTS") == "1" }.getOrDefault(false) ||
+            runCatching { Log.isLoggable("TepTrace", Log.DEBUG) }.getOrDefault(false)
+    }
     private var wakeupHandler: Handler? = null
     private var wakeup: Runnable? = null
     private val mainLooperHandler: Handler by lazy { Handler(Looper.getMainLooper()) }
@@ -772,7 +777,25 @@ class TepJniBridge(
         pendingPositionEvents.clear()
         pendingRowEvents.clear()
         pendingAnswers.clear()
-        val diffJson = nativeDispatchEvent(sessionId, batch.toString()) ?: return
+        val payload = batch.toString()
+        if (traceEvents) {
+            val t0 = System.nanoTime()
+            val diffJson = nativeDispatchEvent(sessionId, payload) ?: return
+            val t1 = System.nanoTime()
+            store.applyMutationBatchJson(diffJson)
+            val t2 = System.nanoTime()
+            Log.d(
+                "TepTrace",
+                "batchEvents=${batch.length()} jni=%.2fms store=%.2fms total=%.2fms bytes=%d".format(
+                    (t1 - t0) / 1e6,
+                    (t2 - t1) / 1e6,
+                    (t2 - t0) / 1e6,
+                    diffJson.length,
+                ),
+            )
+            return
+        }
+        val diffJson = nativeDispatchEvent(sessionId, payload) ?: return
         store.applyMutationBatchJson(diffJson)
     }
 
@@ -792,7 +815,25 @@ class TepJniBridge(
 
     private fun sendEvent(event: JSONObject) {
         if (isDestroyed) return
-        val diffJson = nativeDispatchEvent(sessionId, event.toString()) ?: return
+        val payload = event.toString()
+        if (traceEvents) {
+            val t0 = System.nanoTime()
+            val diffJson = nativeDispatchEvent(sessionId, payload) ?: return
+            val t1 = System.nanoTime()
+            store.applyMutationBatchJson(diffJson)
+            val t2 = System.nanoTime()
+            Log.d(
+                "TepTrace",
+                "event=${event.optString("type")} jni=%.2fms store=%.2fms total=%.2fms bytes=%d".format(
+                    (t1 - t0) / 1e6,
+                    (t2 - t1) / 1e6,
+                    (t2 - t0) / 1e6,
+                    diffJson.length,
+                ),
+            )
+            return
+        }
+        val diffJson = nativeDispatchEvent(sessionId, payload) ?: return
         store.applyMutationBatchJson(diffJson)
     }
 }

@@ -1538,4 +1538,73 @@ struct TepAndroidBridgeTests {
         let sizes = batch.mutations.compactMap { $0.widget?.kind == "progress" ? $0.widget?.controlSize : nil }
         #expect(sizes == ["mini", "large"])
     }
+
+    @Test("Direct UTF-8 wire batch writer matches WireMutationBatch schema across strings, floats, and ops")
+    func directWireBatchWriterFidelityAndNonFiniteFloats() throws {
+        let backend = ComposeBackend()
+
+        var rich = WidgetDescriptor(kind: .text)
+        rich.properties.text = "Quote \"\\ \n\t\u{07} emoji 🚀"
+        rich.properties.spacing = 12.5
+        rich.properties.opacity = .nan // non-finite float must be omitted cleanly without throwing
+        rich.properties.padding = EdgeInsets(top: 4, leading: 8, bottom: 12, trailing: 16)
+        rich.properties.frame = FrameConstraints(
+            minWidth: 20, maxWidth: .infinity, minHeight: 10, maxHeight: 200, alignment: .bottomTrailing
+        )
+        rich.properties.font = .title2.monospaced()
+        rich.properties.foregroundColor = .secondary
+        rich.properties.backgroundColor = ColorValue(semantic: .custom, red: 0.25, green: 0.5, blue: 0.75, opacity: 1.0)
+        rich.properties.accessibilityTraits = [.isHeader, .isButton]
+        rich.properties.options = ["Alpha", "Beta \"2\""]
+        rich.properties.tabIcons = ["house", ""]
+        rich.properties.nativeViewData = ["key": "val\\1"]
+        let h1 = backend.createWidget(rich)
+
+        var stack = WidgetDescriptor(kind: .vStack)
+        stack.properties.horizontalAlignment = .leading
+        stack.properties.spacing = 8
+        let h2 = backend.createWidget(stack)
+        backend.setChildren([h1], of: h2)
+        backend.setRoot(h2)
+        backend.scrollIntoView(h1, anchor: .center, onlyClosest: true)
+        backend.setPageTitle("Title\nLine2")
+        backend.setPreferredColorScheme(.dark, inFront: nil)
+        backend.setFullscreen(true)
+        backend.openWindow(sceneID: "detail", payload: "id=1", isNew: true)
+
+        let data = try backend.drainEncodedBatchJSON()
+        let decoded = try JSONDecoder().decode(WireMutationBatch.self, from: data)
+
+        #expect(decoded.abiVersion == TepAndroidABI.version)
+        #expect(decoded.mutations.count == 9)
+
+        let createdRich = try #require(decoded.mutations.first { $0.op == "create" && $0.handle == h1.rawValue }?.widget)
+        #expect(createdRich.kind == "text")
+        #expect(createdRich.text == "Quote \"\\ \n\t\u{07} emoji 🚀")
+        #expect(createdRich.spacing == 12.5)
+        #expect(createdRich.opacity == nil)
+        #expect(createdRich.padding == WireInsets(EdgeInsets(top: 4, leading: 8, bottom: 12, trailing: 16)))
+        #expect(createdRich.minWidth == 20)
+        #expect(createdRich.fillMaxWidth == true)
+        #expect(createdRich.maxWidth == nil)
+        #expect(createdRich.frameHorizontalAlignment == "trailing")
+        #expect(createdRich.frameVerticalAlignment == "bottom")
+        #expect(createdRich.isMonospaced == true)
+        #expect(createdRich.foreground?.semantic == "secondary")
+        #expect(createdRich.background?.r == 0.25)
+        #expect(createdRich.accessibilityTraits == ["header", "button"])
+        #expect(createdRich.options == ["Alpha", "Beta \"2\""])
+        #expect(createdRich.tabIcons?.count == 2 && createdRich.tabIcons?[1] == "")
+        #expect(createdRich.nativeViewData == ["key": "val\\1"])
+
+        let setChildren = try #require(decoded.mutations.first { $0.op == "setChildren" })
+        #expect(setChildren.handle == h2.rawValue)
+        #expect(setChildren.children == [h1.rawValue])
+
+        let scroll = try #require(decoded.mutations.first { $0.op == "scrollIntoView" })
+        #expect(scroll.onlyClosest == true && scroll.anchorX == 0.5 && scroll.anchorY == 0.5)
+
+        let openWin = try #require(decoded.mutations.first { $0.op == "openWindow" })
+        #expect(openWin.text == "detail" && openWin.payload == "id=1" && openWin.boolValue == true)
+    }
 }

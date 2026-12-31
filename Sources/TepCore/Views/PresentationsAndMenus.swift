@@ -59,7 +59,7 @@ public struct SheetPresentationView<Content: View, SheetContent: View>: _Builtin
         if nowPresented {
             let binding = isPresented
             sheetEnv.enterPresentation()
-            sheetEnv.dismiss = DismissAction {
+            sheetEnv.dismiss = node.cachedDismiss {
                 binding.wrappedValue = false
             }
             let sheetID = node.identity.appending(.slot(1))
@@ -130,7 +130,7 @@ public struct SheetItemPresentationView<Content: View, Item: Identifiable, Sheet
         if let currentItem {
             let binding = item
             sheetEnv.enterPresentation()
-            sheetEnv.dismiss = DismissAction {
+            sheetEnv.dismiss = node.cachedDismiss {
                 binding.wrappedValue = nil
             }
             let sheetID = node.identity.appending(.explicit(AnyHashableSendable(currentItem.id)))
@@ -199,7 +199,7 @@ public struct PopoverPresentationView<Content: View, PopoverContent: View>: _Bui
             let binding = isPresented
             popEnv.enterPresentation()
             popEnv.colorSchemeWishes = nil
-            popEnv.dismiss = DismissAction {
+            popEnv.dismiss = node.cachedDismiss {
                 binding.wrappedValue = false
             }
             let popID = node.identity.appending(.slot(1))
@@ -261,7 +261,7 @@ public struct PopoverItemPresentationView<Content: View, Item: Identifiable, Pop
             let binding = item
             popEnv.enterPresentation()
             popEnv.colorSchemeWishes = nil
-            popEnv.dismiss = DismissAction {
+            popEnv.dismiss = node.cachedDismiss {
                 binding.wrappedValue = nil
             }
             let popID = node.identity.appending(.explicit(AnyHashableSendable(currentItem.id)))
@@ -343,8 +343,8 @@ public struct AlertPresentationView<Content: View, Actions: View, Message: View>
             var alertEnv = environment
             let binding = isPresented
             alertEnv.enterPresentation()
-            alertEnv.dismiss = DismissAction { binding.wrappedValue = false }
-            alertEnv.autoDismissOnButtonAction = { binding.wrappedValue = false }
+            alertEnv.dismiss = node.cachedDismiss { binding.wrappedValue = false }
+            alertEnv.autoDismissOnButtonAction = node.cachedAutoDismiss { binding.wrappedValue = false }
             alertEnv.dialogOptions = _DialogOptions()
 
             let actionsID = node.identity.appending(.slot(1))
@@ -447,8 +447,8 @@ public struct ConfirmationDialogPresentationView<Content: View, Actions: View, M
             var dialogEnv = environment
             let binding = isPresented
             dialogEnv.enterPresentation()
-            dialogEnv.dismiss = DismissAction { binding.wrappedValue = false }
-            dialogEnv.autoDismissOnButtonAction = { binding.wrappedValue = false }
+            dialogEnv.dismiss = node.cachedDismiss { binding.wrappedValue = false }
+            dialogEnv.autoDismissOnButtonAction = node.cachedAutoDismiss { binding.wrappedValue = false }
             dialogEnv.dialogOptions = _DialogOptions()
 
             let actionsID = node.identity.appending(.slot(1))

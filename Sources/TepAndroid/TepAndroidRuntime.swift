@@ -1,5 +1,16 @@
 import Foundation
 import TepCore
+#if canImport(Android)
+import Android
+#endif
+
+#if canImport(Android)
+private enum TepAndroidRuntimeLog {
+    static func debug(_ message: String) {
+        _ = __android_log_write(Int32(ANDROID_LOG_DEBUG.rawValue), "TepTrace", message)
+    }
+}
+#endif
 
 public enum TepAndroidABI {
     public static let version: UInt32 = 1
@@ -64,6 +75,8 @@ public final class TepAndroidSessionRegistry {
 
     private var nextID: UInt64 = 1
     private var sessions: [UInt64: Session] = [:]
+    /// Opt-in lightweight timing diagnostics (`TEPUI_TRACE_EVENTS=1`); zero overhead when off.
+    private static let traceEvents: Bool = ProcessInfo.processInfo.environment["TEPUI_TRACE_EVENTS"] == "1"
     /// The window whose event or update is being handled.
     private var activeID: UInt64?
     var connectsToSystem = false
@@ -345,30 +358,68 @@ public final class TepAndroidSessionRegistry {
     }
 
     public func drainBatchJSON(sessionID: UInt64) -> String? {
+        guard let data = drainBatchData(sessionID: sessionID) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    func drainBatchData(sessionID: UInt64) -> Data? {
         guard let session = sessions[sessionID] else { return nil }
         within(sessionID) {
             TepUIThread.drainMainQueue()
             _SharedApp.update()
             session.reconciler.flushIfNeeded()
         }
-        guard let data = try? session.backend.drainEncodedBatchJSON(),
-              let json = String(data: data, encoding: .utf8) else {
-            return nil
-        }
-        return json
+        return try? session.backend.drainEncodedBatchJSON()
     }
 
     /// Single-hop JNI cycle: applies an inbound Compose event JSON, flushes dirty SwiftUI state,
     /// and immediately returns the minimal resulting mutation batch JSON.
     public func dispatchEventJSON(sessionID: UInt64, eventJSON: String) -> String? {
-        guard let session = sessions[sessionID],
-              let data = eventJSON.data(using: .utf8) else {
+        guard let data = eventJSON.data(using: .utf8),
+              let diffData = dispatchEventData(sessionID: sessionID, eventData: data) else {
             return nil
         }
+        return String(data: diffData, encoding: .utf8)
+    }
+
+    func dispatchEventData(sessionID: UInt64, eventData: Data) -> Data? {
+        guard let session = sessions[sessionID] else { return nil }
         do {
+            if Self.traceEvents {
+                let clock = ContinuousClock()
+                let t0 = clock.now
+                let evalsBefore = session.reconciler.evaluationCount
+                var tApply = t0
+                var tFlush = t0
+                try within(sessionID) {
+                    TepUIThread.drainMainQueue()
+                    try session.backend.applyInboundEventJSON(eventData)
+                    tApply = clock.now
+                    TepUIThread.drainMainQueue()
+                    _SharedApp.update()
+                    session.reconciler.flushIfNeeded()
+                    tFlush = clock.now
+                }
+                let diffData = try session.backend.drainEncodedBatchJSON()
+                let tEncode = clock.now
+                let evalsDelta = session.reconciler.evaluationCount - evalsBefore
+                func ms(_ d: Duration) -> String {
+                    let c = d.components
+                    let value = Double(c.seconds) * 1000.0 + Double(c.attoseconds) / 1e15
+                    return String(format: "%.2f", value)
+                }
+                let msg = "[TepTrace] evals=\(evalsDelta) bytes=\(diffData.count) apply=\(ms(tApply - t0))ms flush=\(ms(tFlush - tApply))ms encode=\(ms(tEncode - tFlush))ms total=\(ms(tEncode - t0))ms"
+                #if canImport(Android)
+                TepAndroidRuntimeLog.debug(msg)
+                #else
+                try? FileHandle.standardError.write(contentsOf: Data("\(msg)\n".utf8))
+                #endif
+                if sessions.values.contains(where: { $0.id != sessionID && $0.backend.hasPendingMutations }) { wakeHosts() }
+                return diffData
+            }
             try within(sessionID) {
                 TepUIThread.drainMainQueue()
-                try session.backend.applyInboundEventJSON(data)
+                try session.backend.applyInboundEventJSON(eventData)
                 TepUIThread.drainMainQueue()
                 _SharedApp.update()
                 session.reconciler.flushIfNeeded()
@@ -376,29 +427,34 @@ public final class TepAndroidSessionRegistry {
             let diffData = try session.backend.drainEncodedBatchJSON()
             // The handler may have changed what another window shows, and only this one is returning.
             if sessions.values.contains(where: { $0.id != sessionID && $0.backend.hasPendingMutations }) { wakeHosts() }
-            return String(data: diffData, encoding: .utf8)
+            return diffData
         } catch {
             return nil
         }
     }
 
     public func setColorSchemeJSON(sessionID: UInt64, isDark: Bool) -> String? {
+        guard let data = setColorSchemeData(sessionID: sessionID, isDark: isDark) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    func setColorSchemeData(sessionID: UInt64, isDark: Bool) -> Data? {
         guard let session = sessions[sessionID] else { return nil }
         TepUIThread.drainMainQueue()
         session.reconciler.setColorScheme(isDark ? .dark : .light)
-        guard let data = try? session.backend.drainEncodedBatchJSON(),
-              let json = String(data: data, encoding: .utf8) else {
-            return nil
-        }
-        return json
+        return try? session.backend.drainEncodedBatchJSON()
     }
 
     public func setAccessibilityJSON(sessionID: UInt64, _ numbers: Int32) -> String? {
+        guard let data = setAccessibilityData(sessionID: sessionID, numbers) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    func setAccessibilityData(sessionID: UInt64, _ numbers: Int32) -> Data? {
         guard let session = sessions[sessionID] else { return nil }
         TepUIThread.drainMainQueue()
         session.setAccessibility(numbers)
-        guard let data = try? session.backend.drainEncodedBatchJSON() else { return nil }
-        return String(data: data, encoding: .utf8)
+        return try? session.backend.drainEncodedBatchJSON()
     }
 
     public func setViewportSizeJSON(
@@ -406,19 +462,29 @@ public final class TepAndroidSessionRegistry {
         width: Double,
         height: Double
     ) -> String? {
+        guard let data = setViewportSizeData(sessionID: sessionID, width: width, height: height) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    func setViewportSizeData(
+        sessionID: UInt64,
+        width: Double,
+        height: Double
+    ) -> Data? {
         guard let session = sessions[sessionID] else { return nil }
         // The size of the fonts can have changed too.
         canvasTexts.forget()
         TepUIThread.drainMainQueue()
         session.reconciler.setViewportSize(CGSize(width: width, height: height))
-        guard let data = try? session.backend.drainEncodedBatchJSON(),
-              let json = String(data: data, encoding: .utf8) else {
-            return nil
-        }
-        return json
+        return try? session.backend.drainEncodedBatchJSON()
     }
 
     public func deliverOpenURLJSON(sessionID: UInt64, urlString: String) -> String? {
+        guard let data = deliverOpenURLData(sessionID: sessionID, urlString: urlString) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    func deliverOpenURLData(sessionID: UInt64, urlString: String) -> Data? {
         guard let session = sessions[sessionID],
               let url = URL(string: urlString) else {
             return nil
@@ -430,11 +496,7 @@ public final class TepAndroidSessionRegistry {
             _SharedApp.update()
             session.reconciler.flushIfNeeded()
         }
-        guard let data = try? session.backend.drainEncodedBatchJSON(),
-              let json = String(data: data, encoding: .utf8) else {
-            return nil
-        }
-        return json
+        return try? session.backend.drainEncodedBatchJSON()
     }
 
     /// The `@SceneStorage` values of the next session, from the `sceneState` of an earlier one.
@@ -467,6 +529,11 @@ public final class TepAndroidSessionRegistry {
     }
 
     public func setScenePhaseJSON(sessionID: UInt64, phase: ScenePhase) -> String? {
+        guard let data = setScenePhaseData(sessionID: sessionID, phase: phase) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    func setScenePhaseData(sessionID: UInt64, phase: ScenePhase) -> Data? {
         guard let session = sessions[sessionID] else { return nil }
         within(sessionID) {
             TepUIThread.drainMainQueue()
@@ -479,8 +546,7 @@ public final class TepAndroidSessionRegistry {
            let store = session.reconciler.rootEnvironment.sceneStorageStore as? InMemoryPreferencesStore {
             session.backend.keepSceneState(store.encodedValues ?? "")
         }
-        guard let data = try? session.backend.drainEncodedBatchJSON() else { return nil }
-        return String(data: data, encoding: .utf8)
+        return try? session.backend.drainEncodedBatchJSON()
     }
 
     public func destroySession(id: UInt64) {
@@ -493,10 +559,17 @@ public final class TepAndroidSessionRegistry {
 
 // MARK: - C-ABI Entry Points (Called by Android NDK JNI shim `tepui_jni.c` on Main Looper)
 
-private func allocateCString(_ string: String) -> UnsafeMutablePointer<CChar> {
-    let utf8 = Array(string.utf8CString)
-    let buffer = UnsafeMutablePointer<CChar>.allocate(capacity: utf8.count)
-    buffer.initialize(from: utf8, count: utf8.count)
+private func allocateCString(_ data: Data) -> UnsafeMutablePointer<CChar> {
+    let count = data.count
+    let buffer = UnsafeMutablePointer<CChar>.allocate(capacity: count + 1)
+    if count > 0 {
+        data.withUnsafeBytes { raw in
+            if let base = raw.baseAddress {
+                memcpy(buffer, base, count)
+            }
+        }
+    }
+    buffer[count] = 0
     return buffer
 }
 
@@ -507,10 +580,10 @@ public func tepui_android_abi_version() -> UInt32 {
 
 @_cdecl("tepui_android_drain_batch")
 public func tepui_android_drain_batch(_ sessionID: UInt64) -> UnsafeMutablePointer<CChar>? {
-    let json: String? = TepUIThread.withUIThread {
-        TepAndroidSessionRegistry.shared.drainBatchJSON(sessionID: sessionID)
+    let data: Data? = TepUIThread.withUIThread {
+        TepAndroidSessionRegistry.shared.drainBatchData(sessionID: sessionID)
     } ?? nil
-    return json.map(allocateCString)
+    return data.map(allocateCString)
 }
 
 @_cdecl("tepui_android_dispatch_event")
@@ -519,11 +592,11 @@ public func tepui_android_dispatch_event(
     _ eventJSON: UnsafePointer<CChar>?
 ) -> UnsafeMutablePointer<CChar>? {
     guard let eventJSON else { return nil }
-    let jsonStr = String(cString: eventJSON)
-    let diff: String? = TepUIThread.withUIThread {
-        TepAndroidSessionRegistry.shared.dispatchEventJSON(
+    let eventData = Data(bytes: eventJSON, count: strlen(eventJSON))
+    let diff: Data? = TepUIThread.withUIThread {
+        TepAndroidSessionRegistry.shared.dispatchEventData(
             sessionID: sessionID,
-            eventJSON: jsonStr
+            eventData: eventData
         )
     } ?? nil
     return diff.map(allocateCString)
@@ -534,8 +607,8 @@ public func tepui_android_set_color_scheme(
     _ sessionID: UInt64,
     _ isDark: Int32
 ) -> UnsafeMutablePointer<CChar>? {
-    let diff: String? = TepUIThread.withUIThread {
-        TepAndroidSessionRegistry.shared.setColorSchemeJSON(
+    let diff: Data? = TepUIThread.withUIThread {
+        TepAndroidSessionRegistry.shared.setColorSchemeData(
             sessionID: sessionID,
             isDark: isDark != 0
         )
@@ -549,8 +622,8 @@ public func tepui_android_set_viewport_size(
     _ width: Double,
     _ height: Double
 ) -> UnsafeMutablePointer<CChar>? {
-    let diff: String? = TepUIThread.withUIThread {
-        TepAndroidSessionRegistry.shared.setViewportSizeJSON(
+    let diff: Data? = TepUIThread.withUIThread {
+        TepAndroidSessionRegistry.shared.setViewportSizeData(
             sessionID: sessionID,
             width: width,
             height: height
@@ -568,8 +641,8 @@ public func tepui_android_load_defaults() {
 /// `settings`: the numbers of `AccessibilitySettings`, added up, and 256 times the text size in percent, unless it is 100.
 @_cdecl("tepui_android_set_accessibility")
 public func tepui_android_set_accessibility(_ sessionID: UInt64, _ settings: Int32) -> UnsafeMutablePointer<CChar>? {
-    let diff: String? = TepUIThread.withUIThread {
-        TepAndroidSessionRegistry.shared.setAccessibilityJSON(sessionID: sessionID, settings)
+    let diff: Data? = TepUIThread.withUIThread {
+        TepAndroidSessionRegistry.shared.setAccessibilityData(sessionID: sessionID, settings)
     } ?? nil
     return diff.map(allocateCString)
 }
@@ -577,8 +650,8 @@ public func tepui_android_set_accessibility(_ sessionID: UInt64, _ settings: Int
 /// `phase`: 0 for background, 1 for inactive, 2 for active.
 @_cdecl("tepui_android_set_scene_phase")
 public func tepui_android_set_scene_phase(_ sessionID: UInt64, _ phase: Int32) -> UnsafeMutablePointer<CChar>? {
-    let diff: String? = TepUIThread.withUIThread {
-        TepAndroidSessionRegistry.shared.setScenePhaseJSON(
+    let diff: Data? = TepUIThread.withUIThread {
+        TepAndroidSessionRegistry.shared.setScenePhaseData(
             sessionID: sessionID, phase: phase == 0 ? .background : phase == 1 ? .inactive : .active
         )
     } ?? nil
@@ -646,8 +719,8 @@ public func tepui_android_deliver_open_url(
 ) -> UnsafeMutablePointer<CChar>? {
     guard let urlC else { return nil }
     let urlString = String(cString: urlC)
-    let diff: String? = TepUIThread.withUIThread {
-        TepAndroidSessionRegistry.shared.deliverOpenURLJSON(
+    let diff: Data? = TepUIThread.withUIThread {
+        TepAndroidSessionRegistry.shared.deliverOpenURLData(
             sessionID: sessionID,
             urlString: urlString
         )

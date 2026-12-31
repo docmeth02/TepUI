@@ -51,7 +51,7 @@ public final class Reconciler {
     private var windowSizeReaders: Set<UInt64> = []
     /// Whether the view that is being shown is the same value that its node showed before.
     private var isViewShownAgain = false
-    private(set) var evaluationCount: UInt64 = 0
+    public private(set) var evaluationCount: UInt64 = 0
     /// While a host asks for everything to be evaluated.
     private var evaluatesAll = false
 

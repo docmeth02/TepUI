@@ -1355,6 +1355,7 @@ private final class _AppSceneWindowState {
     private var windowActions: [String?: WindowActions] = [:]
     private lazy var openSettings = OpenSettingsAction { [weak self] in self?.open(id: TepSceneIDs.settings) }
     private lazy var documentOpener = _DocumentWindowOpener { [weak self] in self?.openDocument($0) ?? false }
+    lazy var closeMainDismiss = DismissAction { [weak self] in self?.closeMain() }
 
     private func actions(in hostWindow: TepHostWindow?, window: String?) -> WindowActions {
         if let known = windowActions[window], known.hostWindow === hostWindow { return known }
@@ -1750,7 +1751,7 @@ public struct AppSceneView<A: App>: _BuiltinView {
             let value = wanted.value(as: scene.valueType)
             collected.show(scene, value: value)
             environment.hostWindow?.sceneValue = value
-            sceneEnv.dismiss = DismissAction { [weak windowState] in windowState?.closeMain() }
+            sceneEnv.dismiss = windowState.closeMainDismiss
         } else if isStarting {
             environment.hostWindow?.sceneValue = collected.primaryID.flatMap { collected.auxiliaryByID[$0]?.firstValue?() }
         }
