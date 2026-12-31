@@ -1329,3 +1329,59 @@ struct FirstCanvasDemoView: View {
 public func tepui_demo_create_winui_firstcanvas_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { FirstCanvasDemoView() } } ?? 0
 }
+
+/// A document whose changes outlive the end of the Windows session.
+private struct NotesDocument: FileDocument {
+    static let readableContentTypes: [UTType] = [.plainText]
+    var text = ""
+    init() {}
+    init(configuration: FileDocumentReadConfiguration) throws {
+        text = configuration.file.regularFileContents.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+    }
+    func fileWrapper(configuration: FileDocumentWriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: Data(text.utf8))
+    }
+}
+
+struct DraftsDemoApp: App {
+    var body: some Scene {
+        DocumentGroup(newDocument: { NotesDocument() }) { file in
+            TextField("Note", text: file.$document.text).accessibilityIdentifier("note").padding()
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_drafts_session")
+public func tepui_demo_create_winui_drafts_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createAppSession(DraftsDemoApp()) } ?? 0
+}
+
+/// A table with a menu and a primary action for its rows.
+struct TableMenuDemoView: View {
+    private struct Tool: Identifiable { let id: Int; let name: String; let use: String }
+    private let tools = (1...4).map { Tool(id: $0, name: "Tool \($0)", use: "Use \($0)") }
+    @State private var selection: Set<Int> = [1, 2]
+    @State private var said = "nothing"
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            Text("Did: \(said)")
+            Table(tools, selection: $selection) {
+                TableColumn("Name", value: \.name)
+                TableColumn("Use", value: \.use)
+            }
+            .contextMenu(forSelectionType: Int.self) { rows in
+                Button("Clean \(rows.sorted().map(String.init).joined(separator: " "))") { said = "cleaned \(rows.count)" }
+            } primaryAction: { rows in
+                said = "opened \(rows.sorted().map(String.init).joined(separator: " "))"
+            }
+            .frame(width: 600, height: 300)
+        }
+        .padding()
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_tablemenu_session")
+public func tepui_demo_create_winui_tablemenu_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TableMenuDemoView() } } ?? 0
+}

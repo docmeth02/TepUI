@@ -276,6 +276,7 @@ public sealed partial class TepWinUIWindow
     private void WatchResizing()
     {
         var isResizing = false;
+        var hasKeptDrafts = false;
         _resizeProc = (hwnd, message, wParam, lParam, _, _) =>
         {
             var says = message switch { WM_SIZING => true, WM_EXITSIZEMOVE => false, _ => isResizing };
@@ -286,6 +287,9 @@ public sealed partial class TepWinUIWindow
             }
             // After this message, which can come while the app is being asked something.
             if (message == WM_SETTINGCHANGE) DispatcherQueue.Enqueue(TepWinUIApplication.SyncAccessibility);
+            // The app may be gone right after either. The first asks whether the session can end, and other apps can still say no.
+            if (message == WM_QUERYENDSESSION) hasKeptDrafts = _nativeBridge?.KeepDrafts() ?? true;
+            if (message == WM_ENDSESSION && wParam != 0 && !hasKeptDrafts) _nativeBridge?.KeepDrafts();
             return DefSubclassProc(hwnd, message, wParam, lParam);
         };
         var handle = Handle;
@@ -364,7 +368,7 @@ public sealed partial class TepWinUIWindow
         AppWindow.Move(new Windows.Graphics.PointInt32(x, y));
     }
 
-    private const uint WM_SETTINGCHANGE = 0x001A, WM_SIZING = 0x0214, WM_EXITSIZEMOVE = 0x0232;
+    private const uint WM_QUERYENDSESSION = 0x0011, WM_ENDSESSION = 0x0016, WM_SETTINGCHANGE = 0x001A, WM_SIZING = 0x0214, WM_EXITSIZEMOVE = 0x0232;
     private const uint SC_CLOSE = 0xF060, MF_GRAYED = 1;
     private const int GWLP_HWNDPARENT = -8;
 

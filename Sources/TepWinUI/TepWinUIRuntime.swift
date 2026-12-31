@@ -187,6 +187,11 @@ public final class TepWinUISessionRegistry {
         #endif
     }
     private var isApplication = false
+    /// The changes of documents that the person's Windows session ended with.
+    private var drafts: _DocumentDrafts?
+
+    /// Before Windows ends the app, which it does without asking.
+    func keepDrafts() { drafts?.keepAll() }
     var keepScreenOn: @MainActor (Bool) -> Void = { keepsOn in
         #if os(Windows)
         WindowsScreen.keepOn(keepsOn)
@@ -341,6 +346,14 @@ public final class TepWinUISessionRegistry {
         }
     }
 
+    /// Next to the file with the app's settings, too.
+    static func draftsFolder(
+        application: String = ProcessInfo.processInfo.processName, environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> URL {
+        sceneStorageFile(window: "main", application: application, environment: environment)
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("\(application).drafts")
+    }
+
     /// In a folder next to the file with the app's settings.
     static func sceneStorageFile(
         window: String,
@@ -456,6 +469,7 @@ public final class TepWinUISessionRegistry {
             }
         }
         env.hostWindow = hostWindow
+        if env._documentDrafts == nil { env._documentDrafts = drafts }
         // The host reports each phase, from when the window opens.
         env.scenePhase = .inactive
         let backend = WinUI3Backend()
@@ -592,6 +606,7 @@ public final class TepWinUISessionRegistry {
     }
 
     private func keepingSceneStorage(_ environment: EnvironmentValues) -> EnvironmentValues {
+        if drafts == nil { drafts = _DocumentDrafts(folder: Self.draftsFolder(), keepsInBackground: false) }
         // Unless the caller gave it a store of its own.
         guard environment.sceneStorageStore === InMemoryPreferencesStore.shared else { return environment }
         var environment = environment
@@ -957,6 +972,12 @@ public func tepui_winui_answer_files(_ answerJSON: UnsafePointer<CChar>?) {
 @_cdecl("tepui_winui_can_close")
 public func tepui_winui_can_close(_ sessionID: UInt64) -> Int32 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.canClose(sessionID: sessionID) ? 1 : 0 } ?? 1
+}
+
+/// Before Windows ends the app: keeps the unsaved changes of its documents for the next start.
+@_cdecl("tepui_winui_session_ends")
+public func tepui_winui_session_ends() {
+    _ = TepUIThread.withUIThread { TepWinUISessionRegistry.shared.keepDrafts() }
 }
 
 /// Whether something moves, so that the host should call `tepui_winui_show_frame` for each frame of the display.
