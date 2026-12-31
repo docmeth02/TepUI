@@ -515,7 +515,7 @@ public struct SemanticSymbol: Equatable, Hashable, Sendable {
         entry("7.circle",                             nil       , "accessories-calculator-symbolic", "filter_7", fluent: 0xF034F, filled: 0xF0362),
         entry("8.circle",                             nil       , "accessories-calculator-symbolic", "filter_8", fluent: 0xF0355, filled: 0xF0368),
         entry("9.circle",                             nil       , "accessories-calculator-symbolic", "filter_9", fluent: 0xF035B, filled: 0xF036E),
-        entry("equal",                                nil       , "list-drag-handle-symbolic", "drag_handle", fluent: 0x0EF7F, filled: 0x0EA19),
+        entry("equal",                                nil       , "list-drag-handle-symbolic", "drag_handle", fluent: 0x0EF7F, filled: 0x0EF7F),
         entry("multiply",                             nil       , "accessories-calculator-symbolic", "close", fluent: 0x0F369, filled: 0x0F369),
         entry("divide",                               nil       , "accessories-calculator-symbolic", "calculate", fluent: 0x0F20A, filled: 0x0F20A),
         entry("sum",                                  nil       , "accessories-calculator-symbolic", "functions", fluent: 0x0E7E6, filled: 0x0E7F4),
