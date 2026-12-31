@@ -298,6 +298,7 @@ public struct TepAndroidProject: Equatable, Sendable {
             <uses-permission android:name="android.permission.INTERNET" />
             <application
                 android:label="\(label)"\(hasIcon ? "\n        android:icon=\"@mipmap/ic_launcher\"" : "")
+                android:enableOnBackInvokedCallback="true"
                 android:supportsRtl="true"
                 android:theme="@android:style/Theme.Material.Light.NoActionBar">
                 <!-- Desktops offer "New Window". Not for an app whose first scene is a Window. -->
