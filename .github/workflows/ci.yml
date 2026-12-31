@@ -372,6 +372,31 @@ jobs:
           retention-days: 1
           if-no-files-found: ignore
 
+  windows-apps:
+    name: Small apps on Windows, used through UI Automation
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install official Swift 6.4.2 Windows toolchain
+        uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f
+        with:
+          swift-version: "swift-6.4.2-release"
+          swift-build: "6.4.2-RELEASE"
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.x"
+      - name: Build and use each app
+        shell: pwsh
+        run: Tests/Apps/windows.ps1 C:\a C:\a\pictures
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: windows-apps
+          path: C:\a\pictures
+          retention-days: 1
+          if-no-files-found: ignore
+
   android-compose:
     name: Android Compose & NDK JNI (Gradle + JUnit)
     runs-on: ubuntu-24.04

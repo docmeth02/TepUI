@@ -127,6 +127,19 @@ struct ControlStyleTests {
         #expect(order(ProgressView("Half", value: 1, total: 2), titled: false) == ["Half", "progress"])
     }
 
+    @Test("A bar or spinner beside its label is named after it, or as the app says")
+    func progressNames() {
+        func names(_ view: some View) -> [String?] {
+            let widgets = mount(view) { $0.showsProgressTitles = false }.findWidgets { _ in true }
+            #expect(widgets.allSatisfy { $0.descriptor.kind == .progress || $0.descriptor.properties.accessibilityLabel == nil })
+            return widgets.filter { $0.descriptor.kind == .progress }.map(\.descriptor.properties.accessibilityLabel)
+        }
+        #expect(names(ProgressView("Copying", value: 0.5)) == ["Copying"])
+        #expect(names(ProgressView { Text("Busy") }) == ["Busy"])
+        #expect(names(ProgressView("Copying", value: 0.5).accessibilityLabel("Copying three files")) == ["Copying three files"])
+        #expect(names(ProgressView(value: 0.5)) == [nil])
+    }
+
     @Test("The host's gauge has the labels of its ends and value around it, and a round one is drawn")
     func gauges() {
         let gauge = Gauge(value: 0.5) { Text("Heat") } currentValueLabel: { Text("half") }

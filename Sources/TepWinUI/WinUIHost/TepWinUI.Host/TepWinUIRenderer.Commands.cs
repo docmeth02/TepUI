@@ -411,15 +411,26 @@ public sealed partial class TepWinUIRenderer
     /// </summary>
     private void SyncMenus()
     {
+        _menuAround.Clear();
+        foreach (var node in _store.Nodes.Values)
+            if (MenuOfSameView(node) is { } inner) _menuAround[inner.Handle] = node.Handle;
         foreach (var node in _store.Nodes.Values)
         {
             var isMenu = node.Kind == "menu" && node.CommandMenuRole is null;
             if (!isMenu && node.Kind is not ("contextMenu" or "swipeActions")) continue;
             if (!TryGetContentElement(node.Handle, out var element) || element is not FrameworkElement owner) continue;
-            var changed = _changedMenus.Remove(node.Handle);
+            var changed = _changedMenus.Contains(node.Handle);
             if (isMenu && node.Options is { Count: > 0 }) continue;
-            var handles = (isMenu ? MenuParts(node).Items : node.SafeChildren.Skip(1)).ToList();
             var current = isMenu ? (owner as DropDownButton)?.Flyout : owner.ContextFlyout;
+            if (_menuAround.ContainsKey(node.Handle))
+            {
+                _filledMenus.Remove(node.Handle);
+                if (current is not null) SetMenuFlyout(owner, isMenu, null);
+                continue;
+            }
+            List<List<ulong>> groups = [isMenu ? MenuParts(node).Items.ToList() : node.SafeChildren.Skip(1).ToList()];
+            if (!isMenu && MenuOfSameView(node) is not null) groups = GroupsOfRightClick(node, out changed);
+            var handles = groups.SelectMany(g => g).ToList();
 
             if (handles.Count > 0 && !handles.All(h => HasMenuItem(h, 0)))
             {
@@ -451,12 +462,54 @@ public sealed partial class TepWinUIRenderer
             MenuFills++;
             menu.Items.Clear();
             _menuBeingFilled = owner;
-            AddMenuItems(menu.Items, handles, depth: 0);
+            foreach (var group in groups)
+            {
+                if (menu.Items.Count > 0 && menu.Items[^1] is not MenuFlyoutSeparator) menu.Items.Add(new MenuFlyoutSeparator());
+                AddMenuItems(menu.Items, group, depth: 0);
+            }
             _menuBeingFilled = null;
             while (menu.Items.Count > 0 && menu.Items[^1] is MenuFlyoutSeparator) menu.Items.RemoveAt(menu.Items.Count - 1);
             if (!isMenu && menu.Items.Count == 0) SetMenuFlyout(owner, isMenu, null);
         }
         _changedMenus.Clear();
+    }
+
+    /// <summary>
+    /// The .contextMenu or .swipeActions right inside another one. A right-click opens a single menu, so the outer one
+    /// has the items of both.
+    /// </summary>
+    private TepWinUIWidgetNode? MenuOfSameView(TepWinUIWidgetNode node) =>
+        node.Kind is "contextMenu" or "swipeActions" && node.SafeChildren.Count > 0 && _store.Nodes.TryGetValue(node.SafeChildren[0], out var inner) &&
+        inner.Kind is "contextMenu" or "swipeActions" ? inner : null;
+
+    /// <summary>The items of the .contextMenu, of which the innermost counts, and then those of each .swipeActions.</summary>
+    private List<List<ulong>> GroupsOfRightClick(TepWinUIWidgetNode outermost, out bool changed)
+    {
+        List<ulong> menu = [];
+        List<List<ulong>> actions = [];
+        changed = false;
+        for (var node = outermost; node is not null; node = MenuOfSameView(node))
+        {
+            changed |= _changedMenus.Contains(node.Handle);
+            var items = node.SafeChildren.Skip(1).ToList();
+            if (node.Kind == "contextMenu") menu = items;
+            else actions.Insert(0, items);
+        }
+        return [menu, .. actions];
+    }
+
+    // The one around each .contextMenu or .swipeActions that is inside another one.
+    private readonly Dictionary<ulong, ulong> _menuAround = new();
+
+    /// <summary>Has all items made that a right-click on the view shows, and says whether any weren't, and which node has the menu.</summary>
+    private (bool Any, ulong Owner) FillRightClick(ulong handle)
+    {
+        while (_menuAround.TryGetValue(handle, out var outer)) handle = outer;
+        List<ulong> unfilled = [];
+        for (var node = _store.Nodes.GetValueOrDefault(handle); node is not null; node = MenuOfSameView(node))
+            if (node.FillsWhenOpened) unfilled.Add(node.Handle);
+        foreach (var each in unfilled) _events.SendBoolChanged(each, true); // the items are there when this returns
+        return (unfilled.Count > 0, handle);
     }
 
     /// <summary>Holds the content of a .contextMenu or .swipeActions; what is in the menu is made when it first opens.</summary>
@@ -465,10 +518,10 @@ public sealed partial class TepWinUIRenderer
         var host = new Grid();
         host.ContextRequested += (_, e) =>
         {
-            if (e.Handled || !_store.Nodes.TryGetValue(handle, out var node) || !node.FillsWhenOpened) return;
-            _events.SendBoolChanged(handle, true); // the items are there when this returns
-            // WinUI looked for the menu before this, so the first time it doesn't show it itself.
-            if (host.ContextFlyout is not { } menu) return;
+            if (e.Handled || FillRightClick(handle) is not (true, var owner)) return;
+            // WinUI looked for the menu of this view before this, so the first time it doesn't show it itself. One around
+            // it that has the menu is still to come.
+            if (owner != handle || host.ContextFlyout is not { } menu) return;
             if (e.TryGetPosition(host, out var at)) menu.ShowAt(host, new() { Position = at });
             else menu.ShowAt(host);
             e.Handled = true;

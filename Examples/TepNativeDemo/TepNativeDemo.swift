@@ -2770,6 +2770,7 @@ public struct TepControlsDemoView: View {
 
                 HStack(spacing: 12) {
                     ProgressView(value: 0.4) { Text("Copying files") }.frame(width: 160)
+                    Menu("Sort", systemImage: "arrow.up.arrow.down") { Button("By name") {} }
                     ProgressView("Waiting for others")
                     ProgressView("On its way").progressViewStyle(.linear)
                 }
@@ -6056,6 +6057,10 @@ public struct TepMenusWhenOpenedDemoView: View {
                 Button("Row \(row)") {}.contextMenu { Items(name: "\(row) \(suffix)") { chosen = $0 } }
             }
             Button("Swiped") {}.swipeActions { Items(name: "swipe") { chosen = $0 } }
+            Button("Both") {}
+                .swipeActions(edge: .leading) { Items(name: "leading") { chosen = $0 } }
+                .contextMenu { Items(name: "menu") { chosen = $0 } }
+                .swipeActions { Items(name: "trailing") { chosen = $0 } }
             Button("Empty") {}.contextMenu { Nothing() }
             Button("Slides") {}.contextMenu { Slider(value: $level) }
         }
