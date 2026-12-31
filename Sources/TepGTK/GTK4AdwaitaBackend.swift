@@ -990,7 +990,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     public static func freedesktopIconName(for systemName: String) -> String {
         let symbol = SemanticSymbol.lookup(systemName), raw = symbol.freedesktopIconName
         #if os(Linux) && canImport(CGTK4Adwaita)
-        if hasOwnIcons, let code = symbol.fluentIconFilled {
+        if gdk_display_get_default() != nil, hasOwnIcons, let code = symbol.fluentIconFilled {
             let own = "tepui-\(String(code, radix: 16))-symbolic"
             if tepui_icon_theme_has_icon(own) != 0 { return own }
         }
@@ -1010,7 +1010,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     #if os(Linux) && canImport(CGTK4Adwaita)
-    /// Adds the icons of SymbolIcons.swift to the theme.
+    /// Adds the icons of SymbolIcons.swift to the theme. Not to be asked before there is a display.
     private static let hasOwnIcons: Bool = Data(base64Encoded: symbolIcons, options: .ignoreUnknownCharacters)?.withUnsafeBytes {
         tepui_icon_theme_add_resource($0.baseAddress, gsize($0.count), "/com/tepui/icons") != 0
     } ?? false
