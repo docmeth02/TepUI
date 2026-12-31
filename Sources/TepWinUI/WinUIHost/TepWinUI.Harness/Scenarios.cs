@@ -4269,7 +4269,7 @@ public static class Scenarios
             ctx.Expect(told?.EndsWith(name, StringComparison.Ordinal) == true, $"controls.progress-label: a screen reader should be told '{name}', not '{told}'"); // WinUI puts "Busy" before it
         }
         // menu.symbol: as a button has it.
-        var sort = ctx.Find<DropDownButton>(b => VisualTreeDump.TextOf(b).Contains("Sort", StringComparison.Ordinal));
+        var sort = ctx.Find<DropDownButton>(b => VisualTreeDump.TextOf(b)?.Contains("Sort", StringComparison.Ordinal) == true);
         ctx.Expect(sort is not null && VisualTreeDump.Walk(sort).OfType<FontIcon>().Any() && Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(sort) == "Sort", "menu.symbol: a menu's button should have its symbol and be named by its title");
         var gauge = Label("Load") is { } load ? VisualTreeDump.Walk(VisualTreeHelper.GetParent(load)).OfType<ProgressBar>().FirstOrDefault() : null;
         ctx.Expect(gauge is { ActualWidth: > 200 }, $"controls.gauge: a gauge should fill the width (was {gauge?.ActualWidth:F0})");
