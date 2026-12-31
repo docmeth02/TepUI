@@ -163,7 +163,7 @@ public sealed partial class TepWinUIRenderer
     private void ClickSidebarFooter(NavigationViewItem item, ulong row)
     {
         if (!_sidebarFooterClicks.Add(row)) return;
-        item.DispatcherQueue.TryEnqueue(() =>
+        item.DispatcherQueue.Enqueue(() =>
         {
             _sidebarFooterClicks.Remove(row);
             if (TryGetContentElement(row, out var element) && element is DropDownButton menu) menu.Flyout?.ShowAt(item);

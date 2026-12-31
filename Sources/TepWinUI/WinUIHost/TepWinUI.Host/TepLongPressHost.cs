@@ -73,10 +73,10 @@ public sealed class TepLongPressHost : Grid
     {
         var timer = DispatcherQueue.CreateTimer();
         timer.IsRepeating = false;
-        timer.Tick += (_, _) =>
+        timer.OnTick(() =>
         {
             if (_start is not null) _onLongPress();
-        };
+        });
         return timer;
     }
 }
@@ -91,7 +91,7 @@ public sealed partial class TepWinUIRenderer
     {
         if (!_store.Nodes.TryGetValue(handle, out var node) || !node.TracksPresses) return;
         // A pressed button that the app disables is let go in the middle of the app's update.
-        if (_isApplyingProperties) DispatcherQueue.GetForCurrentThread().TryEnqueue(() => _events.SendBoolChanged(handle, isPressed));
+        if (_isApplyingProperties) DispatcherQueue.GetForCurrentThread().Enqueue(() => _events.SendBoolChanged(handle, isPressed));
         else _events.SendBoolChanged(handle, isPressed);
     }
 
@@ -144,7 +144,7 @@ public sealed partial class TepWinUIRenderer
         if (node.IsDisabled && control.IsEnabled && (tellsItself || node.IsFocused) && HoldsFocus(control))
         {
             GiveUpFocus(control);
-            if (!tellsItself && !HoldsFocus(control)) control.DispatcherQueue.TryEnqueue(() => _events.SendFocusChanged(node.Handle, false));
+            if (!tellsItself && !HoldsFocus(control)) control.DispatcherQueue.Enqueue(() => _events.SendFocusChanged(node.Handle, false));
         }
         control.IsEnabled = !node.IsDisabled;
     }

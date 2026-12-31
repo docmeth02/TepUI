@@ -200,6 +200,8 @@ public final class TepWinUISessionRegistry {
     private var hasEnded = false
     private var accessibility: AccessibilitySettings = []
     private var textSize = DynamicTypeSize.large
+    /// The theme that windows start with. Without it a window in the dark theme would build its views twice.
+    private var colorScheme: ColorScheme?
     let canvasTexts = HostTextMeasurer()
     fileprivate var textAnswer: String?
 
@@ -460,6 +462,7 @@ public final class TepWinUISessionRegistry {
         let reconciler = Reconciler(backend: backend, environment: env)
         reconciler.setAccessibility(accessibility)
         reconciler.setDynamicTypeSize(textSize)
+        if let colorScheme { reconciler.setColorScheme(colorScheme) }
         reconciler.mount(rootView())
         sessions[id] = Session(id: id, backend: backend, reconciler: reconciler, fileDialogs: fileDialogs, hostWindow: hostWindow,
             store: environment.sceneStorageStore === InMemoryPreferencesStore.shared ? nil : environment.sceneStorageStore)
@@ -667,7 +670,9 @@ public final class TepWinUISessionRegistry {
         wakeHosts()
     }
 
+    /// The theme of a window, and of those that open after it. The host tells it for 0 before there is a window.
     public func setColorSchemeJSON(sessionID: UInt64, isDark: Bool) -> String? {
+        colorScheme = isDark ? .dark : .light
         guard let session = sessions[sessionID] else { return nil }
         runTasks()
         session.reconciler.setColorScheme(isDark ? .dark : .light)

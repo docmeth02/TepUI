@@ -21,7 +21,7 @@ internal sealed class TepRichEditor : RichEditBox
     {
         // The control gives all of its text the theme's color as it loads and when the theme changes.
         Loaded += (_, _) => LooksLost?.Invoke();
-        ActualThemeChanged += (_, _) => DispatcherQueue.TryEnqueue(() => LooksLost?.Invoke());
+        ActualThemeChanged += (_, _) => DispatcherQueue.Enqueue(() => LooksLost?.Invoke());
         // The document takes over a new font of the control's at the next layout, and the parts are styled on top of it.
         var font = Font;
         foreach (var part in new[] { FontSizeProperty, FontWeightProperty, FontStyleProperty, FontFamilyProperty })
@@ -30,7 +30,7 @@ internal sealed class TepRichEditor : RichEditBox
             {
                 if (Font == font) return;
                 font = Font;
-                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => LooksLost?.Invoke());
+                DispatcherQueue.Enqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => LooksLost?.Invoke());
             });
         }
         // Ctrl+B would change the looks without the app knowing.

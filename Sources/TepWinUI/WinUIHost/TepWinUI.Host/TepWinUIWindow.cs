@@ -78,7 +78,7 @@ public sealed partial class TepWinUIWindow : Window
             _nativeBridge = nativeBridge;
             nativeBridge.RegisterWakeupCallback(() =>
             {
-                DispatcherQueue.TryEnqueue(() => nativeBridge.DrainPending());
+                DispatcherQueue.Enqueue(() => nativeBridge.DrainPending());
             });
             FollowFrames(nativeBridge);
         }
@@ -156,11 +156,11 @@ public sealed partial class TepWinUIWindow : Window
         // Never leave a window hidden, should no frame be reported.
         timer.Interval = TimeSpan.FromSeconds(2);
         timer.IsRepeating = false;
-        timer.Tick += (_, _) =>
+        timer.OnTick(() =>
         {
             WasShownUndrawn = true;
             Uncover();
-        };
+        });
         void OnActivated(object sender, WindowActivatedEventArgs e)
         {
             Activated -= OnActivated;
@@ -262,7 +262,7 @@ public sealed partial class TepWinUIWindow : Window
         }
         else
         {
-            DispatcherQueue.TryEnqueue(() => AttachRootElement(element));
+            DispatcherQueue.Enqueue(() => AttachRootElement(element));
         }
     }
 
@@ -287,7 +287,7 @@ public sealed partial class TepWinUIWindow : Window
         _hasOwnTheme = true;
         ((FrameworkElement)Content).RequestedTheme = TepWinUIRenderer.ThemeNamed(scheme);
         // Not in the middle of a batch, which could bring another one.
-        DispatcherQueue.TryEnqueue(() =>
+        DispatcherQueue.Enqueue(() =>
         {
             if (Store.PreferredColorScheme is not null) return;
             _hasOwnTheme = false;

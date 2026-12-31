@@ -68,7 +68,7 @@ public abstract partial class TepWinUIApplication
         instance.Activated += (_, args) =>
         {
             ReceiveLink(links, args);
-            _uiQueue?.TryEnqueue(BringForward);
+            _uiQueue?.Enqueue(BringForward);
         };
         ReceiveLink(links, activation);
         // Held until the process ends, since the app's threads can outlast its last window.
@@ -155,7 +155,7 @@ public abstract partial class TepWinUIApplication
     private static void ConnectLinks()
     {
         var queue = _uiQueue = DispatcherQueue.GetForCurrentThread();
-        _links?.Connect(link => queue.TryEnqueue(() => TepWinUINativeBridge.DeliverOpenUrl(link)));
+        _links?.Connect(link => queue.Enqueue(() => TepWinUINativeBridge.DeliverOpenUrl(link)));
     }
 
     private static void BringForward()

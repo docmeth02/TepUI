@@ -218,7 +218,7 @@ public sealed partial class TepSelectorBar : UserControl
                 // After this pass: new items inside it start layout again, in a cycle WinUI ends the app for.
                 var fitting = SelectorOverflow.Shown(_widths, final.Width + 2 * Edge, More.DesiredSize.Width, _owner.SelectedIndex);
                 var limit = LimitFor(fitting, final.Width + 2 * Edge, More.DesiredSize.Width);
-                if (!fitting.SequenceEqual(_shown) || limit != _limit) DispatcherQueue.TryEnqueue(() => ShowAfterLayout(fitting, limit));
+                if (!fitting.SequenceEqual(_shown) || limit != _limit) DispatcherQueue.Enqueue(() => ShowAfterLayout(fitting, limit));
             }
             var overflowing = _shown.Count < _widths.Length;
             var more = overflowing ? More.DesiredSize.Width : 0;
