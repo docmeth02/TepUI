@@ -78,6 +78,56 @@ struct ChartsScreen: View {
     }
 }
 
+/// The details of marks: views in them, gradients, shapes, offsets and an order.
+struct ChartMarksScreen: View {
+    private let red = Color(red: 1, green: 0, blue: 0), green = Color(red: 0, green: 1, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text(verbatim: "chart marks")
+            Chart {
+                RectangleMark(xStart: .value("x", 4.0), xEnd: .value("x", 6.0), yStart: .value("y", 0.0), yEnd: .value("y", 2.0))
+                    .foregroundStyle(green).zIndex(1).offset(x: 80)
+                RectangleMark(xStart: .value("x", 0.0), xEnd: .value("x", 10.0), yStart: .value("y", 0.0), yEnd: .value("y", 2.0))
+                    .foregroundStyle(blue).annotation(position: .overlay) { red.frame(width: 40, height: 20) }
+                PointMark(x: .value("x", 1.0), y: .value("y", 8.0)).symbol { green.frame(width: 30, height: 30) }
+                PointMark(x: .value("x", 8.0), y: .value("y", 8.0)).foregroundStyle(red).symbol(.square).symbolSize(900)
+            }
+            .chartXAxis(.hidden).chartYAxis(.hidden).chartXScale(domain: 0.0...10.0).chartYScale(domain: 0.0...10.0)
+            .frame(width: 340, height: 170).named("details")
+            Chart {
+                BarMark(x: .value("x", 1.0), y: .value("y", 5.0), width: 40).foregroundStyle(half)
+                BarMark(x: .value("x", 3.0), y: .value("y", 5.0), width: 40).foregroundStyle(half).alignsMarkStylesWithPlotArea()
+                BarMark(x: .value("x", 5.0), y: .value("y", 5.0), width: 60).foregroundStyle(green).clipShape(Circle())
+                RectangleMark(x: .value("x", 9.0), yStart: 40, yEnd: 80, width: 40).foregroundStyle(green)
+            }
+            .chartXAxis(.hidden).chartYAxis(.hidden).chartXScale(domain: 0.0...10.0).chartYScale(domain: 0.0...10.0)
+            .frame(width: 340, height: 170).named("styles")
+            Chart {
+                SectorMark(angle: .value("Part", 1), innerRadius: .ratio(0.5), angularInset: 2).cornerRadius(6).foregroundStyle(red)
+                    .annotation(position: .overlay) { Color.white.frame(width: 16, height: 16) }
+                SectorMark(angle: .value("Part", 1), innerRadius: .ratio(0.5), angularInset: 2).cornerRadius(6).foregroundStyle(blue)
+            }
+            .frame(width: 200, height: 200).named("ring")
+            Chart(0..<12, id: \.self) { month in
+                AreaMark(x: .value("Month", month), y: .value("Count", 4 + month * 5 % 7))
+                    .foregroundStyle(LinearGradient(colors: [.blue.opacity(0.6), .blue.opacity(0)], startPoint: .top, endPoint: .bottom))
+                    .interpolationMethod(.monotone)
+                LineMark(x: .value("Month", month), y: .value("Count", 4 + month * 5 % 7))
+                    .interpolationMethod(.monotone).symbol(.circle.strokeBorder(lineWidth: 2)).foregroundStyle(.blue)
+            }
+            .frame(height: 140)
+        }
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Color.white)
+    }
+
+    private var half: LinearGradient {
+        LinearGradient(stops: [.init(color: red, location: 0.5), .init(color: blue, location: 0.5)], startPoint: .top, endPoint: .bottom)
+    }
+}
+
 extension View {
     func named(_ name: String) -> some View { accessibilityElement(children: .contain).accessibilityLabel(name) }
 }

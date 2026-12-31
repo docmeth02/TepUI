@@ -1142,6 +1142,13 @@ def screens_of_the_first_half():
     adb("shell", "input", "tap", str(int(left + (right - left) * 0.65)), str((top + bottom) // 2))
     check("a tap on a chart's overlay finds the value there", find("picked Pear", seconds=5) is not None, seen_on_screen("picked"))
 
+    show("chartMarks", "chart marks")
+    time.sleep(1.5)
+    picture = Picture()
+    picture.shows("marks have views in them, offsets and an order", "details", (0.12, 0.23, "green"), (0.8, 0.23, "red"), (0.73, 0.9, "green"), (0.4, 0.9, "blue"), (0.5, 0.88, "red"))
+    picture.shows("marks have gradients and shapes that cut them", "styles", (0.12, 0.6, "red"), (0.12, 0.88, "blue"), (0.31, 0.6, "blue"), (0.5, 0.55, "white"), (0.5, 0.75, "green"), (0.88, 0.38, "green"), (0.88, 0.65, "white"))
+    picture.shows("a ring has the size of its chart", "ring", (0.93, 0.5, "red"), (0.07, 0.5, "blue"), (0.5, 0.5, "white"), (0.905, 0.5, "white"))
+
     show("chartTouch", "place 20")
     time.sleep(1)
     picture = Picture()

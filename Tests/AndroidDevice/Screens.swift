@@ -48,6 +48,7 @@ struct Screens: View {
         case "drawing": DrawingScreen()
         case "charts": ChartsScreen()
         case "chartLabels": ChartLabelsScreen()
+        case "chartMarks": ChartMarksScreen()
         case "boxes": BoxesScreen()
         case "tableOutline": TableOutlineScreen()
         case "listSections": ListSectionsScreen()
