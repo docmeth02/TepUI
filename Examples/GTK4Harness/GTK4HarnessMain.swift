@@ -236,9 +236,10 @@ struct GTK4HarnessMain {
             r.check("showcase.tab-controls", toggle != nil, "Controls tab should mount Toggle")
             s.backend.emitNativeTabSelect(for: tabView, index: 2)
             s.pump(ticks: 4)
-            let canvas = r.find(s) { $0.kind == .canvas }
-            r.check("showcase.tab-graphics", canvas != nil && (s.bounds(of: canvas!)?.size.height ?? 0) >= 100,
-                    "Graphics tab should mount allocated Canvas")
+            // Thick outlines of shapes are canvases, too.
+            let heights = r.findAll(s) { $0.kind == .canvas }.compactMap { s.bounds(of: $0)?.size.height }
+            r.check("showcase.tab-graphics", heights.contains { $0 >= 100 }, "Graphics tab should mount allocated Canvas, got heights \(heights)")
+            _ = s.saveScreenshotPNG(to: "\(r.outDir)/showcase-graphics.png")
         }
     }
 

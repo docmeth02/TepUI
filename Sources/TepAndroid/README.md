@@ -36,7 +36,7 @@ See [docs/RFC-0002-Android-Compose.md](../../docs/RFC-0002-Android-Compose.md) f
 
 ## Testing on a device
 
-`Tests/AndroidDevice` builds a new app for release and drives it through adb: state, typing, rotation, Back, dark mode, and what is left after Android ends the app. CI runs it on x86_64 emulators with API 28 and 36.
+`Tests/AndroidDevice` builds a new app for release and drives it through adb: state, typing, rotation, Back, dark mode, and what is left after Android ends the app. CI runs it on x86_64 emulators with API 28 and 36. On API 28 (Android 9) it leaves out the screens with text fields: since Compose 1.8, a blinking cursor or a turning spinner there counts as a change of the content all the time, and `uiautomator`, which waits for the screen to be at rest, can't read it. So those screens are tested less on Android 9.
 
 ```bash
 Tests/AndroidDevice/build.sh arm64 /tmp/device-test
