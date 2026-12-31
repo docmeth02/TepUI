@@ -401,4 +401,89 @@ class TepDesktopWindowAndInputTest {
         composeRule.waitForIdle()
         assertEquals(3, clicks)
     }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun desktopNavigationBarPlacesLeadingToolbarBeforeTitle() {
+        val store = TepStore()
+        val bridge = object : TepEventBridge {
+            override fun onClick(handle: Long) {}
+            override fun onBoolChanged(handle: Long, value: Boolean) {}
+            override fun onTextChanged(handle: Long, value: String) {}
+            override fun onDoubleChanged(handle: Long, value: Double) {}
+            override fun onSelectionChanged(handle: Long, index: Int) {}
+            override fun onFocusChanged(handle: Long, isFocused: Boolean) {}
+        }
+
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "navigationStack" } },
+                { "op": "create", "handle": 2, "widget": { "kind": "toolbar", "navigationTitle": "Preferences" } },
+                { "op": "create", "handle": 3, "widget": { "kind": "button", "title": "Close", "toolbarPlacement": "navigationBarLeading" } },
+                { "op": "create", "handle": 4, "widget": { "kind": "text", "text": "Body" } },
+                { "op": "setChildren", "handle": 2, "children": [3, 4] },
+                { "op": "setChildren", "handle": 1, "children": [2] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        composeRule.setContent {
+            TepComposeHost(store = store, bridge = bridge)
+        }
+        composeRule.waitForIdle()
+
+        val closeBounds = composeRule.onNodeWithText("Close").fetchSemanticsNode().boundsInRoot
+        val titleBounds = composeRule.onNodeWithText("Preferences").fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "Expected leading toolbar button ($closeBounds) to sit left of title ($titleBounds)",
+            closeBounds.left < titleBounds.left,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun desktopSearchBarCentersOverGroupedForm() {
+        val store = TepStore()
+        val bridge = object : TepEventBridge {
+            override fun onClick(handle: Long) {}
+            override fun onBoolChanged(handle: Long, value: Boolean) {}
+            override fun onTextChanged(handle: Long, value: String) {}
+            override fun onDoubleChanged(handle: Long, value: Double) {}
+            override fun onSelectionChanged(handle: Long, index: Int) {}
+            override fun onFocusChanged(handle: Long, isFocused: Boolean) {}
+        }
+
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "searchBar", "placeholder": "Find option" } },
+                { "op": "create", "handle": 2, "widget": { "kind": "form" } },
+                { "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Option A" } },
+                { "op": "setChildren", "handle": 2, "children": [3] },
+                { "op": "setChildren", "handle": 1, "children": [2] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        composeRule.setContent {
+            TepComposeHost(store = store, bridge = bridge)
+        }
+        composeRule.waitForIdle()
+
+        val searchNode = composeRule.onNodeWithText("Find option").fetchSemanticsNode()
+        val formItemNode = composeRule.onNodeWithText("Option A").fetchSemanticsNode()
+        assertTrue(
+            "Expected desktop search field over a grouped form (${searchNode.boundsInRoot}) to align with the centered form (${formItemNode.boundsInRoot})",
+            searchNode.boundsInRoot.left >= formItemNode.boundsInRoot.left - 32f,
+        )
+    }
 }
