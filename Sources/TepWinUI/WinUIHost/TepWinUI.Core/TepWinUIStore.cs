@@ -788,7 +788,8 @@ public sealed class TepWinUIStore
             TabParts: GetStringList(el, "tabParts"),
             PrefersTabSidebar: GetBool(el, "prefersTabSidebar") == true,
             PageDots: GetString(el, "pageDots"),
-            SelectedIndex: GetInt(el, "selectedIndex") ?? 0,
+            // Radio buttons can show that nothing is selected yet.
+            SelectedIndex: GetInt(el, "selectedIndex") ?? (GetString(el, "pickerStyle") == "inline" ? -1 : 0),
             IsPresented: GetBool(el, "isPresented") ?? false,
             CoversWindow: GetBool(el, "coversWindow") ?? false,
             IsAboveSheets: GetBool(el, "isAboveSheets") ?? false,
