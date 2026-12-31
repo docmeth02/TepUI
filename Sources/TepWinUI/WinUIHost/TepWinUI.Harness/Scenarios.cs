@@ -351,6 +351,8 @@ public static class Scenarios
     [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_firstgestures_session();
     [DllImport("TepApp")]
+    private static extern ulong tepui_demo_create_winui_editkeys_session();
+    [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_paintedparts_session();
     [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_tabdrops_session();
@@ -486,6 +488,7 @@ public static class Scenarios
         ["keptrows"] = new Scenario("keptrows", tepui_demo_create_winui_kept_rows_session, CheckKeptRowsAsync),
         ["paint"] = new Scenario("paint", tepui_demo_create_winui_paint_session, CheckPaintAsync),
         ["drafts"] = new Scenario("drafts", tepui_demo_create_winui_drafts_session, CheckDraftsAsync),
+        ["editkeys"] = new Scenario("editkeys", tepui_demo_create_winui_editkeys_session, CheckEditKeysAsync),
         ["firstgestures"] = new Scenario("firstgestures", tepui_demo_create_winui_firstgestures_session, CheckFirstGesturesAsync),
         ["paintedparts"] = new Scenario("paintedparts", tepui_demo_create_winui_paintedparts_session, CheckPaintedPartsAsync),
         ["tabdrops"] = new Scenario("tabdrops", tepui_demo_create_winui_tabdrops_session, CheckTabDropsAsync),
@@ -3181,6 +3184,28 @@ public static class Scenarios
         await ctx.InvokeButtonAsync("Tapped");
         await Task.Delay(300);
         ctx.Expect(Said() == spoken + ", button tapped", "gestures.high-priority: the keyboard and a screen reader still press the button");
+    }
+
+    /// <summary>EditKeysDemoView, with real keys: Ctrl+C and Ctrl+X are a focused text box's, and the app's elsewhere.</summary>
+    private static async Task CheckEditKeysAsync(HarnessContext ctx)
+    {
+        foreach (var id in new[] { "field", "secret" })
+        {
+            if (Identified(ctx, id) is not Control field) { ctx.Expect(false, $"commands.edit-keys: no field '{id}'"); continue; }
+            field.Focus(FocusState.Keyboard);
+            await Task.Delay(200);
+            if (field is TextBox box) box.Select(0, 0); // so nothing goes to the clipboard either
+            await ctx.PressKeyAsync(Windows.System.VirtualKey.C, withControl: true);
+            await ctx.PressKeyAsync(Windows.System.VirtualKey.X, withControl: true);
+            await Task.Delay(200);
+            ctx.ExpectText("Heard: nothing");
+        }
+        ctx.Expect((Identified(ctx, "field") as TextBox)?.Text == "word", "commands.edit-keys: the text should stay");
+        ctx.Find<Button>(b => ctx.BoundsOfText("Elsewhere") is not null && VisualTreeDump.Walk(b).OfType<TextBlock>().Any(t => t.Text == "Elsewhere"))?.Focus(FocusState.Keyboard);
+        await Task.Delay(200);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.C, withControl: true);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.X, withControl: true);
+        await ctx.ExpectSoonAsync("Heard: copy cut", "commands.edit-keys: elsewhere the keys should be the app's");
     }
 
     /// <summary>PaintedPartsDemoView: gradients over the box of a part of a text.</summary>

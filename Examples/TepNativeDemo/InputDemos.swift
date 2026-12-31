@@ -1470,3 +1470,33 @@ private struct TabDropsDemoView: View {
 public func tepui_demo_create_winui_tabdrops_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TabDropsDemoView() } } ?? 0
 }
+
+/// Copying and cutting around a text field: the keys are the field's while it has the focus, also with nothing selected.
+private struct EditKeysDemoView: View {
+    @State private var heard: [String] = []
+    @State private var text = "word"
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text(verbatim: "Heard: \(heard.isEmpty ? "nothing" : heard.joined(separator: " "))")
+            TextField("Word", text: $text).accessibilityIdentifier("field")
+            SecureField("Secret", text: $text).accessibilityIdentifier("secret")
+            Button("Elsewhere") {}
+        }
+        .padding(16)
+        // Nothing is given, so that the clipboard stays as it is.
+        .onCopyCommand {
+            heard.append("copy")
+            return []
+        }
+        .cuttable(for: String.self) {
+            heard.append("cut")
+            return []
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_editkeys_session")
+public func tepui_demo_create_winui_editkeys_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { EditKeysDemoView() } } ?? 0
+}
