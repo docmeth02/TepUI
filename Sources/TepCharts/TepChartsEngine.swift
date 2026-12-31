@@ -166,11 +166,11 @@ public struct TepChartMarkEntry: Equatable, Sendable {
     var stacking = Stacking.standard
     /// Bars of different groups are side by side.
     var positionGroup: String?
-    /// The name of a shape, or nil for none.
-    var symbol: String?
+    var symbol: TepChartShape?
     /// By which value the symbols differ.
     var symbolGroup: String?
-    var annotation: TepChartAnnotation?
+    var annotations: [TepChartAnnotation] = []
+    var details = TepChartMarkDetails()
     var lineStyle: TepCore.StrokeStyle?
     var hasLineStyle: Bool { lineStyle != nil || !dash.isEmpty || lineWidth != 2 }
     var hasCornerRadius = false
@@ -302,55 +302,8 @@ public enum TepChartRenderer {
         // SectorMark (Pie / Donut) rendering path
         let sectorEntries = entries.filter { $0.kind == .sector }
         if !sectorEntries.isEmpty {
-            let total = sectorEntries.compactMap(\.angle).reduce(0, +)
-            guard total > 0 else { return }
-            let cx = width * 0.5
-            let cy = (configuration.legendIsBelow ? 0 : legendH) + (height - legendH) * 0.5
-            let maxR = max(12.0, min(width, height - legendH) * 0.42)
-            var currentAngle = -Double.pi / 2.0
-
-            for (idx, entry) in sectorEntries.enumerated() {
-                let value = max(0, entry.angle ?? 0)
-                let sweep = (value / total) * (2.0 * Double.pi)
-                let insetRad = entry.angularInset > 0 ? min(sweep * 0.25, entry.angularInset / maxR) : 0
-                let startA = currentAngle + insetRad * 0.5
-                let endA = currentAngle + sweep - insetRad * 0.5
-                let outerR = maxR * max(0.1, min(1.0, entry.outerRadiusRatio))
-                let innerR = maxR * max(0.0, min(0.95, entry.innerRadiusRatio))
-
-                var path = TepCore.Path()
-                let segments = max(8, Int((sweep / (Double.pi / 18.0)).rounded(.up)))
-                if innerR > 0.5 {
-                    for s in 0...segments {
-                        let a = startA + (endA - startA) * (Double(s) / Double(segments))
-                        let pt = LayoutPoint(x: cx + cos(a) * outerR, y: cy + sin(a) * outerR)
-                        if s == 0 { path.move(to: pt) } else { path.addLine(to: pt) }
-                    }
-                    for s in (0...segments).reversed() {
-                        let a = startA + (endA - startA) * (Double(s) / Double(segments))
-                        path.addLine(to: LayoutPoint(x: cx + cos(a) * innerR, y: cy + sin(a) * innerR))
-                    }
-                    path.closeSubpath()
-                } else {
-                    path.move(to: LayoutPoint(x: cx, y: cy))
-                    for s in 0...segments {
-                        let a = startA + (endA - startA) * (Double(s) / Double(segments))
-                        path.addLine(to: LayoutPoint(x: cx + cos(a) * outerR, y: cy + sin(a) * outerR))
-                    }
-                    path.closeSubpath()
-                }
-
-                var col = colors.color(entry, idx)
-                if entry.opacity < 1.0 { col = col.opacity(entry.opacity) }
-                context.fill(path, with: .color(col))
-                if let annotation = entry.annotation {
-                    let middle = (startA + endA) / 2, far = annotation.place == .center ? (innerR + outerR) / 2 : outerR + 14
-                    let point = CGPoint(x: cx + cos(middle) * far, y: cy + sin(middle) * far)
-                    TepChartAxisLayout.draw(annotation.lines, at: point, anchor: .center, into: &context)
-                }
-                currentAngle += sweep
-            }
-
+            let frame = CGRect(x: 0, y: configuration.legendIsBelow ? 0 : legendH, width: width, height: height - legendH)
+            drawSectors(sectorEntries, colors, in: frame, into: &context)
             if showLegend { drawLegend(colors, configuration, size, into: &context) }
             return
         }
@@ -462,6 +415,8 @@ public struct TepChartCanvasView: TepCore.View {
     public var body: some TepCore.View {
         TepCore.Canvas { context, size in
             TepChartRenderer.render(entries: entries, configuration: configuration, into: &context, size: size)
+        } symbols: {
+            TepChartRenderer.pictures(entries)
         }
     }
 }

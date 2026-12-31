@@ -384,6 +384,8 @@ struct ChartScrollArea: View {
             context.translateBy(x: -part.minX, y: -part.minY)
             TepChartRenderer.draw(
                 .scrolling(part), of: layout, entries: entries, configuration: configuration, size: self.size, into: &context)
+        } symbols: {
+            TepChartRenderer.pictures(entries)
         }
         .frame(width: part.width, height: part.height)
     }

@@ -19,10 +19,18 @@ public struct TepChartTick: Equatable, Sendable {
 }
 
 /// What is drawn at a value of an axis.
-public enum TepChartAxisPart: Sendable {
+public indirect enum TepChartAxisPart: Sendable {
     case gridLine(centered: Bool?, stroke: TepCore.StrokeStyle?, color: TepCore.Color?)
     case tick(centered: Bool?, length: Double?, stroke: TepCore.StrokeStyle?, color: TepCore.Color?)
     case label(TepChartAxisLabel)
+    case moved(TepChartAxisPart, by: CGSize)
+
+    /// Without the ways it is moved, and all of them together.
+    var plain: (part: TepChartAxisPart, offset: CGSize) {
+        guard case .moved(let part, let offset) = self else { return (self, .zero) }
+        let inner = part.plain
+        return (inner.part, CGSize(width: inner.offset.width + offset.width, height: inner.offset.height + offset.height))
+    }
 }
 
 public struct TepChartAxisLabel: Sendable {
@@ -67,14 +75,19 @@ public struct TepChartAxis: Equatable, Sendable {
     }
 }
 
-/// Text next to a mark.
+/// Text or a view next to a mark.
 struct TepChartAnnotation: Equatable, Sendable {
     enum Place: Sendable { case above, below, leading, trailing, center }
     var lines: [_DrawnText]
+    /// If it is more than text.
+    var view: TepChartView?
     var place: Place
     var spacing: Double
     /// 0 for the leading end of the mark, 1 for the trailing end.
     var alignment = 0.5
+
+    /// About how high it is, before it is drawn.
+    var height: Double { view == nil ? TepChartAxisLayout.size(lines).height : max(TepChartAxisLayout.size(lines).height + 8, 24) }
 }
 
 /// Turns the values of an axis into places from `start` to `end`.
@@ -318,8 +331,8 @@ struct TepChartAxisLayout {
             var tickLength = 0.0, label = 0.0
             for mark in marks {
                 for part in mark.parts {
-                    switch part {
-                    case .gridLine: break
+                    switch part.plain.part {
+                    case .gridLine, .moved: break
                     case .tick(_, let length, _, _): tickLength = max(tickLength, length ?? 4)
                     case .label(let own):
                         let size = Self.size(Self.lines(of: own, in: mark))
@@ -367,9 +380,13 @@ struct TepChartAxisLayout {
                     context.stroke(path, with: .color(color ?? gridColor), style: stroke ?? TepCore.StrokeStyle(lineWidth: 1))
                 }
                 var tickLength = 0.0
-                for case .tick(_, let length, _, _) in mark.parts { tickLength = max(tickLength, length ?? 4) }
+                for case .tick(_, let length, _, _) in mark.parts.map(\.plain.part) { tickLength = max(tickLength, length ?? 4) }
                 for part in mark.parts {
+                    let (part, offset) = part.plain
+                    if offset != .zero { context.translateBy(x: offset.width, y: offset.height) }
+                    defer { if offset != .zero { context.translateBy(x: -offset.width, y: -offset.height) } }
                     switch part {
+                    case .moved: break
                     case .gridLine(let isCentered, let stroke, let color):
                         guard hasLines else { continue }
                         let place = moved(isCentered ?? false)

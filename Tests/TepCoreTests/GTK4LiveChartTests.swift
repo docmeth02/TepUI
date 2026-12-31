@@ -40,6 +40,59 @@ extension GTK4LiveBackendTests {
         }
     }
 
+    @Test("Marks have views as symbols and annotations, offsets in points and an order")
+    func liveChartDetails() async throws {
+        let red = Color(red: 1, green: 0, blue: 0), green = Color(red: 0, green: 1, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
+        let session = GTK4HarnessSession(title: "Chart", width: 400, height: 200)
+        defer { session.close() }
+        guard session.backend.isLiveDisplayActive else { return }
+        session.mountAndPresent(VStack(spacing: 0) {
+            Chart {
+                // In front of the wide one though it comes first, and moved 40 to the right.
+                RectangleMark(xStart: .value("x", 4.0), xEnd: .value("x", 6.0), yStart: .value("y", 0.0), yEnd: .value("y", 2.0))
+                    .foregroundStyle(green).zIndex(1).offset(x: 80)
+                RectangleMark(xStart: .value("x", 0.0), xEnd: .value("x", 10.0), yStart: .value("y", 0.0), yEnd: .value("y", 2.0))
+                    .foregroundStyle(blue).annotation(position: .overlay) { red.frame(width: 30, height: 20) }
+                PointMark(x: .value("x", 1.0), y: .value("y", 8.0)).foregroundStyle(blue).symbol { green.frame(width: 24, height: 24) }
+                PointMark(x: .value("x", 8.0), y: .value("y", 8.0)).offset(CGSize(width: 0, height: 30))
+                    .symbol { red.frame(width: 24, height: 24) }
+            }
+            .chartXAxis(.hidden).chartYAxis(.hidden).chartXScale(domain: 0.0...10.0).chartYScale(domain: 0.0...10.0)
+        }
+        .frame(width: 400, height: 200).background(.white))
+        session.pump(ticks: 40)
+        let canvas = try #require(session.backend.liveWidgets.first { $0.value.kind == .canvas }?.key)
+        func color(_ x: Double, _ y: Double) -> Int? { session.backend.liveColor(of: canvas, x: x, y: y) }
+        // The plot fills the canvas, up to a few points at its edges.
+        let seen = [color(0.1, 0.2), color(0.8, 0.2), color(0.8, 0.35), color(0.7, 0.9), color(0.42, 0.9), color(0.5, 0.9), color(0.2, 0.9)]
+        #expect(seen == [0x00FF00, 0xFAFAFA, 0xFF0000, 0x00FF00, 0x0000FF, 0xFF0000, 0x0000FF], "\(seen.map { String($0 ?? -1, radix: 16) })")
+    }
+
+    @Test("Marks have gradients, shapes that cut them, and edges in points")
+    func liveChartStyles() async throws {
+        let red = Color(red: 1, green: 0, blue: 0), green = Color(red: 0, green: 1, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
+        let half = LinearGradient(stops: [.init(color: red, location: 0.5), .init(color: blue, location: 0.5)], startPoint: .top, endPoint: .bottom)
+        let session = GTK4HarnessSession(title: "Chart", width: 400, height: 200)
+        defer { session.close() }
+        guard session.backend.isLiveDisplayActive else { return }
+        session.mountAndPresent(Chart {
+            BarMark(x: .value("x", 1.0), y: .value("y", 5.0), width: 40).foregroundStyle(half)
+            BarMark(x: .value("x", 3.0), y: .value("y", 5.0), width: 40).foregroundStyle(half).alignsMarkStylesWithPlotArea()
+            BarMark(x: .value("x", 5.0), y: .value("y", 5.0), width: 60).foregroundStyle(green).clipShape(Circle())
+            RuleMark(x: .value("x", 7.0), yStart: 100).foregroundStyle(red).lineStyle(StrokeStyle(lineWidth: 10))
+            RectangleMark(x: .value("x", 9.0), yStart: 40, yEnd: 80, width: 40).foregroundStyle(green)
+        }
+        .chartXAxis(.hidden).chartYAxis(.hidden).chartXScale(domain: 0.0...10.0).chartYScale(domain: 0.0...10.0)
+        .frame(width: 400, height: 200))
+        session.pump(ticks: 40)
+        let canvas = try #require(session.backend.liveWidgets.first { $0.value.kind == .canvas }?.key)
+        /// Upper and lower part of a bar.
+        func colors(_ x: Double, _ places: [Double]) -> [Int?] { places.map { session.backend.liveColor(of: canvas, x: x, y: $0) } }
+        let empty = 0xFAFAFA
+        let seen = [colors(0.12, [0.6, 0.9]), colors(0.31, [0.6, 0.9]), colors(0.5, [0.55, 0.72]), colors(0.69, [0.35, 0.7]), colors(0.88, [0.12, 0.32, 0.6])]
+        #expect(seen == [[0xFF0000, 0x0000FF], [0x0000FF, 0x0000FF], [empty, 0x00FF00], [empty, 0xFF0000], [empty, 0x00FF00, empty]])
+    }
+
     @Test("A chart scrolls to where the app wants it, and tells how far the user has scrolled")
     func liveChartScrolls() async throws {
         let backend = GTK4AdwaitaBackend()

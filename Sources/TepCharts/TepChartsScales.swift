@@ -60,8 +60,8 @@ public struct TepChartStyles: Equatable, Sendable {
     /// Whether numbers have colors between `colors`, and not one of them.
     var isGradient = false
     var color: Map<TepCore.Color>?
-    var symbols: [String] = []
-    var symbolOf: [String: String] = [:]
+    var symbols: [TepChartShape] = []
+    var symbolOf: [String: TepChartShape] = [:]
     /// Areas of the symbols for the least and the largest number.
     var sizes: ClosedRange<Double> = 0...1200
     var size: Map<Double>?
@@ -69,7 +69,7 @@ public struct TepChartStyles: Equatable, Sendable {
     var lineOf: [String: TepCore.StrokeStyle] = [:]
     nonisolated public init() {}
 
-    static let usualSymbols = ["circle", "square", "triangle", "diamond", "pentagon", "plus", "cross", "asterisk"]
+    static let usualSymbols = ["circle", "square", "triangle", "diamond", "pentagon", "plus", "cross", "asterisk"].map { TepChartShape($0) }
     static let usualLines: [TepCore.StrokeStyle] = [[], [6, 4], [2, 3], [8, 3, 2, 3], [12, 4], [4, 2]].map { TepCore.StrokeStyle(lineWidth: 2, dash: $0) }
     /// From a light to the full color of the first group.
     static let usualColors = [TepCore.Color(red: 0.85, green: 0.93, blue: 1), TepCore.Color(red: 0.05, green: 0.48, blue: 0.98)]
@@ -252,15 +252,26 @@ public extension View {
         styled { $0.color = TepChartStyles.Map { $0.converted(to: V.self).flatMap { mapping($0).resolvedColorValue }.map { Color($0) } } }
     }
 
-    func chartSymbolScale(range: [BasicChartSymbolShape]) -> some View { styled { $0.symbols = range.map(\.rawValue) } }
+    func chartSymbolScale<S: ChartSymbolShape>(range: [S]) -> some View { chartSymbolScale(range: range as [any ChartSymbolShape]) }
 
-    func chartSymbolScale<V: Plottable>(domain: [V], range: [BasicChartSymbolShape]) -> some View {
-        let shapes = names(Array(zip(domain, range.map(\.rawValue))))
+    @_disfavoredOverload
+    func chartSymbolScale(range: [any ChartSymbolShape]) -> some View {
+        let shapes = range.map { TepChartShape(of: $0) }
+        return styled { $0.symbols = shapes }
+    }
+
+    func chartSymbolScale<V: Plottable, S: ChartSymbolShape>(domain: [V], range: [S]) -> some View {
+        chartSymbolScale(domain: domain, range: range as [any ChartSymbolShape])
+    }
+
+    @_disfavoredOverload
+    func chartSymbolScale<V: Plottable>(domain: [V], range: [any ChartSymbolShape]) -> some View {
+        let shapes = names(Array(zip(domain, range.map { TepChartShape(of: $0) })))
         return styled { $0.symbolOf = shapes }
     }
 
-    func chartSymbolScale<V: Plottable>(_ mapping: KeyValuePairs<V, BasicChartSymbolShape>) -> some View {
-        let shapes = names(mapping.map { ($0.key, $0.value.rawValue) })
+    func chartSymbolScale<V: Plottable, S: ChartSymbolShape>(_ mapping: KeyValuePairs<V, S>) -> some View {
+        let shapes = names(mapping.map { ($0.key, TepChartShape(of: $0.value)) })
         return styled { $0.symbolOf = shapes }
     }
 

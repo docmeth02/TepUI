@@ -65,7 +65,7 @@ struct ChartEngineTests {
         one.positionGroup = "1"; two.positionGroup = "2"
         let layout = layout([one, two])
         let left = try #require(layout.rect(ofBar: 0, one, gap: 1)), right = try #require(layout.rect(ofBar: 1, two, gap: 1))
-        #expect(abs(left.maxX - right.minX) < 0.01)
+        #expect(abs((right.minX - left.maxX) / left.width - 0.3 / 0.7) < 0.01)
         #expect(left.height == right.height)
     }
 
@@ -156,12 +156,84 @@ struct ChartEngineTests {
     @Test("An annotation is drawn above its bar")
     func annotation() throws {
         var entry = bar(.categorical("A"), .numeric(10))
-        entry.annotation = TepChartAnnotation(lines: [_DrawnText("ten")], place: .above, spacing: 3)
+        entry.annotations = [TepChartAnnotation(lines: [_DrawnText("ten")], place: .above, spacing: 3)]
         var context = TepCore.GraphicsContext()
         TepChartRenderer.render(entries: [entry], into: &context, size: size)
         let place = context.commands.compactMap { if case .drawText("ten", let place, _, _, _, _, _) = $0 { place } else { nil } }.first
         let rect = try #require(layout([entry]).rect(ofBar: 0, entry, gap: 1))
         #expect(try #require(place).y <= rect.minY)
+    }
+
+    @Test("Only what is more than text becomes a picture")
+    func onlyText() {
+        #expect(_isOnlyText(TepCore.VStack { TepCore.Text("a").bold(); TepCore.Text("b") }))
+        #expect(!_isOnlyText(TepCore.VStack { TepCore.Text("a"); TepCore.Color.red }))
+        #expect(!_isOnlyText(TepCore.Text("a").padding().background(TepCore.Color.red)))
+    }
+
+    @Test("Offsets move the edges of marks as on Apple's platforms")
+    func offsets() throws {
+        var one = bar(.categorical("A"), .numeric(10))
+        let layout = layout([one]), usual = try #require(layout.rect(ofBar: 0, one, gap: 1))
+        one.details.offset = .init(xStart: -5, xEnd: 15, yStart: 20, yEnd: -10)
+        let moved = try #require(layout.rect(ofBar: 0, one, gap: 1))
+        // The bar stands at zero, so its length stays.
+        #expect(abs(moved.minX - usual.minX + 5) < 0.01 && abs(moved.maxX - usual.maxX - 15) < 0.01)
+        #expect(abs(moved.minY - usual.minY) < 0.01 && abs(moved.maxY - usual.maxY) < 0.01)
+        one.details.offset = .init(yStart: 7, yEnd: 7)
+        #expect(abs(try #require(layout.rect(ofBar: 0, one, gap: 1)).minY - usual.minY - 7) < 0.01)
+        // The start is the upper edge, though it has the higher value.
+        let places = TepChartMarkDetails.Offset(yStart: 20, yEnd: -10).vertical(160, 80)
+        #expect(places.0 == 150 && places.1 == 100)
+    }
+
+    /// The colors of the marks, in the order in which they are drawn.
+    private func order(_ entries: [TepChartMarkEntry]) -> [ColorValue] {
+        var context = TepCore.GraphicsContext()
+        TepChartRenderer.render(entries: entries, configuration: { var plain = TepChartConfiguration(); (plain.showXAxis, plain.showYAxis) = (false, false); return plain }(), into: &context, size: size)
+        let colors = entries.compactMap { $0.color?.value }
+        return context.commands.compactMap { command in colors.first { "\(command)".contains("\($0)") } }
+    }
+
+    @Test("Marks are drawn in the app's order, and a line where its first mark is")
+    func orderOfMarks() {
+        let red = TepCore.Color(red: 1, green: 0, blue: 0), green = TepCore.Color(red: 0, green: 1, blue: 0), blue = TepCore.Color(red: 0, green: 0, blue: 1)
+        func mark(_ kind: TepChartMarkKind, _ x: Double, _ color: TepCore.Color, z: Double = 0) -> TepChartMarkEntry {
+            var entry = TepChartMarkEntry(kind: kind, x: .numeric(x), y: .numeric(5), color: color)
+            entry.details.zIndex = z
+            return entry
+        }
+        #expect(order([mark(.point, 1, red), mark(.line, 1, blue), mark(.rectangle, 2, green), mark(.line, 3, blue)]) == [red, blue, green].map(\.value))
+        #expect(order([mark(.line, 1, blue, z: 1), mark(.rectangle, 2, green), mark(.line, 3, blue)]) == [green, blue].map(\.value))
+        #expect(order([mark(.line, 1, blue), mark(.rectangle, 2, green), mark(.line, 3, blue, z: 1)]) == [blue, green].map(\.value))
+    }
+
+    @Test("Symbols have the sizes of Apple's")
+    func symbolSizes() {
+        func width(_ name: String) -> Double { TepChartShape(name).path(at: CGPoint(x: 200, y: 100), size: 40).boundingRect.width }
+        #expect(abs(width("square") - 40) < 0.01)
+        #expect(abs(width("circle") - 45.14) < 0.01)
+        #expect(TepChartShape("circle") == TepChartShape("circle") && TepChartShape("circle") != TepChartShape("square"))
+    }
+
+    @Test("Sectors have the insets, corners and places of Apple's")
+    func sectors() {
+        // Measured with Apple's in a chart of 400 by 200: the right half of a ring.
+        var half = TepChartSector(center: CGPoint(x: 200, y: 100), inner: 50, outer: 100, start: -.pi / 2, end: .pi / 2, inset: 4)
+        #expect(abs(half.path.boundingRect.minX - 204) < 0.01 && abs(half.path.boundingRect.maxX - 300) < 0.1)
+        #expect(!half.path.contains(CGPoint(x: 245, y: 100)) && half.path.contains(CGPoint(x: 255, y: 100)))
+        #expect(abs(half.middle.x - 281) < 0.2)
+        (half.inset, half.corner) = (0, 40)
+        for (y, isIn) in [(7.0, false), (8, true), (43.5, true), (44.5, false), (155.5, false), (156.5, true), (192.5, true), (193.5, false)] {
+            #expect(half.path.contains(CGPoint(x: 200.5, y: y)) == isIn, "\(y)")
+        }
+        var quarter = TepChartSector(center: CGPoint(x: 200, y: 100), inner: 0, outer: 100, start: -.pi / 2, end: 0, inset: 4)
+        #expect(abs(quarter.path.boundingRect.minX - 204) < 0.01 && abs(quarter.path.boundingRect.maxY - 96) < 0.01)
+        #expect(abs(quarter.middle.x - 243.75) < 0.2 && abs(quarter.middle.y - 56.25) < 0.2)
+        // One alone has no edges.
+        (quarter.end, quarter.inner) = (.pi * 1.5, 50)
+        #expect(quarter.path.contains(CGPoint(x: 220, y: 20)) && !quarter.path.contains(CGPoint(x: 200, y: 100)))
+        #expect(TepChartMarkEntry.Thickness.inset(30).radius(of: 100, automatic: 0) == 70)
     }
 
     @Test("Texts are found in the views of a label")

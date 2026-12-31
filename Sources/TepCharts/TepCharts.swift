@@ -12,11 +12,14 @@ public typealias Plottable = TepPlottable
 public typealias PlottableValue = TepPlottableValue
 public typealias InterpolationMethod = TepChartInterpolationMethod
 
-public enum MarkDimension: Equatable, Hashable, Sendable {
+public enum MarkDimension: Equatable, Hashable, Sendable, ExpressibleByIntegerLiteral, ExpressibleByFloatLiteral {
     case automatic
     case fixed(CGFloat)
     case ratio(CGFloat)
     case inset(CGFloat)
+
+    nonisolated public init(integerLiteral value: Int) { self = .fixed(CGFloat(value)) }
+    nonisolated public init(floatLiteral value: Double) { self = .fixed(CGFloat(value)) }
 }
 
 public enum MarkStackingMethod: String, Equatable, Hashable, Sendable {
@@ -24,17 +27,6 @@ public enum MarkStackingMethod: String, Equatable, Hashable, Sendable {
     case unstacked
     case normalized
     case center
-}
-
-public enum BasicChartSymbolShape: String, Equatable, Hashable, Sendable {
-    case circle
-    case square
-    case triangle
-    case diamond
-    case pentagon
-    case cross
-    case plus
-    case asterisk
 }
 
 public enum AnnotationPosition: String, Equatable, Hashable, Sendable {
@@ -48,20 +40,6 @@ public enum AnnotationPosition: String, Equatable, Hashable, Sendable {
     case topTrailing
     case bottomLeading
     case bottomTrailing
-}
-
-public enum MarkRatio: Equatable, Hashable, Sendable {
-    case ratio(Double)
-    case fixed(Double)
-    case inset(Double)
-
-    public var ratioValue: Double {
-        switch self {
-        case .ratio(let r): return r
-        case .fixed: return 0.5
-        case .inset: return 0.9
-        }
-    }
 }
 
 extension MarkDimension {
@@ -244,12 +222,62 @@ public struct RectangleMark: ChartContent, Sendable {
         _tepChartEntries = [.mark(.rectangle, xStart: xStart, xEnd: xEnd, yStart: yStart, yEnd: yEnd)]
     }
 
-    nonisolated public init<X: Plottable & Sendable>(xStart: PlottableValue<X>, xEnd: PlottableValue<X>) {
-        _tepChartEntries = [.mark(.rectangle, xStart: xStart, xEnd: xEnd, y: nil as PlottableValue<Double>?)]
+    nonisolated public init<X: Plottable & Sendable, Y: Plottable & Sendable>(
+        xStart: PlottableValue<X>, xEnd: PlottableValue<X>, y: PlottableValue<Y>, height: MarkDimension = .automatic
+    ) {
+        var entry = TepChartMarkEntry.mark(.rectangle, xStart: xStart, xEnd: xEnd, y: y)
+        entry.height = height.thickness
+        _tepChartEntries = [entry]
     }
 
-    nonisolated public init<Y: Plottable & Sendable>(yStart: PlottableValue<Y>, yEnd: PlottableValue<Y>) {
-        _tepChartEntries = [.mark(.rectangle, x: nil as PlottableValue<Double>?, yStart: yStart, yEnd: yEnd)]
+    nonisolated public init<X: Plottable & Sendable, Y: Plottable & Sendable>(
+        x: PlottableValue<X>, yStart: PlottableValue<Y>, yEnd: PlottableValue<Y>, width: MarkDimension = .automatic
+    ) {
+        var entry = TepChartMarkEntry.mark(.rectangle, x: x, yStart: yStart, yEnd: yEnd)
+        entry.thickness = width.thickness
+        _tepChartEntries = [entry]
+    }
+
+    // Numbers that aren't values are points from the left or upper edge of the plot. Without one, the mark goes to the edge.
+
+    nonisolated public init<X: Plottable & Sendable>(
+        x: PlottableValue<X>, yStart: CGFloat? = nil, yEnd: CGFloat? = nil, width: MarkDimension = .automatic
+    ) {
+        var entry = TepChartMarkEntry.mark(.rectangle, x: x, y: nil as PlottableValue<Double>?)
+        entry.thickness = width.thickness
+        entry.details.edges = .init(yStart: yStart, yEnd: yEnd)
+        _tepChartEntries = [entry]
+    }
+
+    nonisolated public init<Y: Plottable & Sendable>(
+        xStart: CGFloat? = nil, xEnd: CGFloat? = nil, y: PlottableValue<Y>, height: MarkDimension = .automatic
+    ) {
+        var entry = TepChartMarkEntry.mark(.rectangle, x: nil as PlottableValue<Double>?, y: y)
+        entry.height = height.thickness
+        entry.details.edges = .init(xStart: xStart, xEnd: xEnd)
+        _tepChartEntries = [entry]
+    }
+
+    nonisolated public init<X: Plottable & Sendable>(
+        xStart: PlottableValue<X>, xEnd: PlottableValue<X>, yStart: CGFloat? = nil, yEnd: CGFloat? = nil
+    ) {
+        var entry = TepChartMarkEntry.mark(.rectangle, xStart: xStart, xEnd: xEnd, y: nil as PlottableValue<Double>?)
+        entry.details.edges = .init(yStart: yStart, yEnd: yEnd)
+        _tepChartEntries = [entry]
+    }
+
+    nonisolated public init<Y: Plottable & Sendable>(
+        xStart: CGFloat? = nil, xEnd: CGFloat? = nil, yStart: PlottableValue<Y>, yEnd: PlottableValue<Y>
+    ) {
+        var entry = TepChartMarkEntry.mark(.rectangle, x: nil as PlottableValue<Double>?, yStart: yStart, yEnd: yEnd)
+        entry.details.edges = .init(xStart: xStart, xEnd: xEnd)
+        _tepChartEntries = [entry]
+    }
+
+    nonisolated public init(xStart: CGFloat? = nil, xEnd: CGFloat? = nil, yStart: CGFloat? = nil, yEnd: CGFloat? = nil) {
+        var entry = TepChartMarkEntry(kind: .rectangle)
+        entry.details.edges = .init(xStart: xStart, xEnd: xEnd, yStart: yStart, yEnd: yEnd)
+        _tepChartEntries = [entry]
     }
 }
 
@@ -305,12 +333,18 @@ public struct PointMark: ChartContent, Sendable {
 public struct RuleMark: ChartContent, Sendable {
     public var _tepChartEntries: [TepChartMarkEntry]
 
-    nonisolated public init<Y: Plottable & Sendable>(y: PlottableValue<Y>) {
-        _tepChartEntries = [.mark(.rule, x: nil as PlottableValue<Double>?, y: y)]
+    /// The ends are points from the left edge of the plot.
+    nonisolated public init<Y: Plottable & Sendable>(xStart: CGFloat? = nil, xEnd: CGFloat? = nil, y: PlottableValue<Y>) {
+        var entry = TepChartMarkEntry.mark(.rule, x: nil as PlottableValue<Double>?, y: y)
+        entry.details.edges = .init(xStart: xStart, xEnd: xEnd)
+        _tepChartEntries = [entry]
     }
 
-    nonisolated public init<X: Plottable & Sendable>(x: PlottableValue<X>) {
-        _tepChartEntries = [.mark(.rule, x: x, y: nil as PlottableValue<Double>?)]
+    /// The ends are points from the upper edge of the plot.
+    nonisolated public init<X: Plottable & Sendable>(x: PlottableValue<X>, yStart: CGFloat? = nil, yEnd: CGFloat? = nil) {
+        var entry = TepChartMarkEntry.mark(.rule, x: x, y: nil as PlottableValue<Double>?)
+        entry.details.edges = .init(yStart: yStart, yEnd: yEnd)
+        _tepChartEntries = [entry]
     }
 
     nonisolated public init<X: Plottable & Sendable, Y: Plottable & Sendable>(
@@ -329,21 +363,13 @@ public struct RuleMark: ChartContent, Sendable {
 public struct SectorMark: ChartContent, Sendable {
     public var _tepChartEntries: [TepChartMarkEntry]
 
+    /// The radii are parts of the chart's, points, or points less than the chart's.
     nonisolated public init<A: Plottable & Sendable>(
-        angle: PlottableValue<A>,
-        innerRadius: MarkRatio = .ratio(0),
-        outerRadius: MarkRatio = .ratio(1),
-        angularInset: CGFloat = 0
+        angle: PlottableValue<A>, innerRadius: MarkDimension = .automatic, outerRadius: MarkDimension = .automatic, angularInset: CGFloat? = nil
     ) {
-        self._tepChartEntries = [
-            TepChartMarkEntry(
-                kind: .sector,
-                angle: angle.axisValue.numericValue ?? 0,
-                innerRadiusRatio: innerRadius.ratioValue,
-                outerRadiusRatio: outerRadius.ratioValue,
-                angularInset: Double(angularInset)
-            )
-        ]
+        var entry = TepChartMarkEntry(kind: .sector, angle: angle.axisValue.numericValue ?? 0, angularInset: Double(angularInset ?? 0))
+        (entry.thickness, entry.height) = (innerRadius.thickness, outerRadius.thickness)
+        _tepChartEntries = [entry]
     }
 }
 
@@ -380,13 +406,17 @@ public extension ChartContent {
         AnyChartContent(_tepChartEntries.map { entry in
             var copy = entry
             copy.color = color
+            copy.details.paint = nil
             return copy
         })
     }
 
     nonisolated func foregroundStyle<S: ShapeStyle>(_ style: S) -> AnyChartContent {
         let color = (style as? Color) ?? style.resolvedColorValue.map { Color($0) } ?? Color.accentColor
-        return foregroundStyle(color)
+        let content = foregroundStyle(color), shading = GraphicsContext.Shading.style(style)
+        guard shading != .color(color) else { return content }
+        let paint = TepChartPaint(shading)
+        return content.detailed { $0.paint = paint }
     }
 
     nonisolated func foregroundStyle<V: Plottable & Sendable>(by value: PlottableValue<V>) -> AnyChartContent {
@@ -398,11 +428,13 @@ public extension ChartContent {
         })
     }
 
-    nonisolated func position<V: Plottable & Sendable>(by value: PlottableValue<V>) -> AnyChartContent {
+    /// Bars with different values are side by side. `span` is the room for all of them, across which they always are.
+    nonisolated func position<V: Plottable & Sendable>(by value: PlottableValue<V>, axis: Axis? = nil, span: MarkDimension = .automatic) -> AnyChartContent {
         let group = value.axisValue.labelText
         return AnyChartContent(_tepChartEntries.map { entry in
             var copy = entry
             copy.positionGroup = group
+            copy.details.span = span.thickness
             return copy
         })
     }
@@ -425,10 +457,11 @@ public extension ChartContent {
         })
     }
 
-    nonisolated func symbol(_ shape: BasicChartSymbolShape) -> AnyChartContent {
-        AnyChartContent(_tepChartEntries.map { entry in
+    nonisolated func symbol<S: ChartSymbolShape>(_ symbol: S) -> AnyChartContent {
+        let shape = TepChartShape(of: symbol)
+        return AnyChartContent(_tepChartEntries.map { entry in
             var copy = entry
-            copy.symbol = shape.rawValue
+            copy.symbol = shape
             return copy
         })
     }
@@ -488,9 +521,11 @@ public extension ChartContent {
         case .topTrailing, .bottomTrailing: 1
         default: alignment.horizontal == .leading ? 0 : alignment.horizontal == .trailing ? 1 : 0.5
         }
-        let lines = _drawnText(in: content())
-        guard !lines.isEmpty, var last = _tepChartEntries.last else { return AnyChartContent(_tepChartEntries) }
-        last.annotation = TepChartAnnotation(lines: lines, place: place, spacing: Double(spacing ?? 3), alignment: end)
+        let content = content(), lines = _drawnText(in: content)
+        // Text is drawn at once, which takes far less than a picture.
+        let view = _isOnlyText(content) ? nil : TepChartView(content)
+        guard !lines.isEmpty || view != nil, var last = _tepChartEntries.last else { return AnyChartContent(_tepChartEntries) }
+        last.annotations.append(TepChartAnnotation(lines: lines, view: view, place: place, spacing: Double(spacing ?? 3), alignment: end))
         return AnyChartContent(_tepChartEntries.dropLast() + [last])
     }
 }
@@ -506,6 +541,13 @@ public protocol ChartAxisContent {
 public extension ChartAxisContent {
     nonisolated var _axisMarks: [TepChartAxisMarks] { [] }
     nonisolated var _axisParts: [TepChartAxisPart] { [] }
+}
+
+public extension ChartAxisContent {
+    nonisolated func offset(x: CGFloat = 0, y: CGFloat = 0) -> AnyChartAxisContent { offset(CGSize(width: x, height: y)) }
+    nonisolated func offset(_ offset: CGSize) -> AnyChartAxisContent {
+        AnyChartAxisContent(marks: _axisMarks, parts: _axisParts.map { .moved($0, by: offset) })
+    }
 }
 
 public typealias AxisContent = ChartAxisContent
@@ -529,6 +571,8 @@ public struct AnyChartAxisContent: ChartAxisContent, Sendable {
         _axisMarks = content._axisMarks
         _axisParts = content._axisParts
     }
+
+    nonisolated init(marks: [TepChartAxisMarks], parts: [TepChartAxisPart]) { (_axisMarks, _axisParts) = (marks, parts) }
 
     nonisolated init(_ one: AnyChartAxisContent, _ two: AnyChartAxisContent) {
         _axisMarks = one._axisMarks + two._axisMarks

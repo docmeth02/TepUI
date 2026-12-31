@@ -141,7 +141,7 @@ struct TepChartLayout {
         let right = max(14, yAxis.room(isOpposite: true, isVertical: true) + 4)
         // What is written above the highest mark.
         let above = entries.compactMap { entry in
-            entry.annotation.flatMap { $0.place == .above ? TepChartAxisLayout.size($0.lines).height + $0.spacing : nil }
+            entry.annotations.filter { $0.place == .above }.map { $0.height + $0.spacing }.max()
         }.max() ?? 0
         let top = max(10, above) + xAxis.room(isOpposite: true, isVertical: false)
             + (configuration.legendIsBelow ? 0 : legend) + (configuration.yAxisLabel == nil ? 0 : titleHeight)
@@ -203,7 +203,7 @@ struct TepChartLayout {
 
     func point(_ entry: TepChartMarkEntry) -> CGPoint? {
         guard let x = place(entry.x, entry.xUnit, on: x), let y = place(entry.y, entry.yUnit, on: y) else { return nil }
-        return CGPoint(x: x, y: y)
+        return CGPoint(x: x + entry.details.offset.xStart, y: y + entry.details.offset.yStart)
     }
 
     /// `width` of what `band` offers.
@@ -230,13 +230,18 @@ struct TepChartLayout {
         let across = bar.isHorizontal ? y : x, along = bar.isHorizontal ? x : y
         let value = bar.isHorizontal ? entry.y : entry.x, unit = bar.isHorizontal ? entry.yUnit : entry.xUnit
         guard let middle = place(value, unit, on: across), !along.isCategorical else { return nil }
-        let whole = thickness(entry.thickness, of: band(value, unit, on: across, gap: gap))
-        let part = whole / Double(bar.slots)
-        let side = middle - whole / 2 + part * Double(bar.slot)
+        let band = band(value, unit, on: across, gap: gap)
+        // Each of several side by side has the middle of its part of the room.
+        let room = entry.positionGroup == nil ? band : thickness(entry.details.span, of: band) / Double(bar.slots)
+        let part = thickness(entry.thickness, of: room)
+        let side = middle + room * (Double(bar.slot) - Double(bar.slots - 1) / 2) - part / 2
         let one = along.place(bar.from), two = along.place(bar.to)
         let low = min(one, two), length = max(1, abs(two - one))
-        return bar.isHorizontal
-            ? CGRect(x: low, y: side, width: length, height: part) : CGRect(x: side, y: low, width: part, height: length)
+        var offset = entry.details.offset
+        // A length that starts at zero has no ends of its own to move.
+        if bar.isHorizontal, entry.xStart == nil { offset.keepLength(.horizontal) } else if !bar.isHorizontal, entry.yStart == nil { offset.keepLength(.vertical) }
+        return offset.applied(to: bar.isHorizontal
+            ? CGRect(x: low, y: side, width: length, height: part) : CGRect(x: side, y: low, width: part, height: length))
     }
 
     func rect(ofRectangle entry: TepChartMarkEntry) -> CGRect? {
@@ -250,7 +255,13 @@ struct TepChartLayout {
         }
         guard let x = span(entry.x, entry.xUnit, entry.xStart, entry.xEnd, x, entry.thickness),
               let y = span(entry.y, entry.yUnit, entry.yStart, entry.yEnd, y, entry.height) else { return nil }
-        return CGRect(x: x.0, y: y.0, width: x.1, height: y.1)
+        var rect = CGRect(x: x.0, y: y.0, width: x.1, height: y.1)
+        if let edges = entry.details.edges {
+            let left = edges.xStart.map { plot.minX + $0 } ?? rect.minX, right = edges.xEnd.map { plot.minX + $0 } ?? rect.maxX
+            let top = edges.yStart.map { plot.minY + $0 } ?? rect.minY, bottom = edges.yEnd.map { plot.minY + $0 } ?? rect.maxY
+            rect = CGRect(x: min(left, right), y: min(top, bottom), width: abs(right - left), height: abs(bottom - top))
+        }
+        return entry.details.offset.applied(to: rect)
     }
 
     /// The distance of the bars that are closest to each other, in values of the axis they stand on.
@@ -338,12 +349,22 @@ extension TepChartRenderer {
             guard let window else { return true }
             return window.insetBy(dx: -4, dy: -4).intersects(CGRect(x: frame.minX, y: frame.minY, width: max(frame.width, 1), height: max(frame.height, 1)))
         }
-        /// Functions go on beyond the axes.
-        func clipped(_ entry: TepChartMarkEntry) -> TepCore.GraphicsContext {
-            guard entry.isSampled else { return context }
-            var inner = context
-            inner.clip(to: plot.insetBy(dx: -1, dy: -1))
-            return inner
+        /// Draws a mark, or with `stroke` the line of one, in the mark's style and with its effects.
+        func paint(_ path: TepCore.Path, _ entry: TepChartMarkEntry, _ color: TepCore.Color, stroke: TepCore.StrokeStyle? = nil) {
+            var context = entry.details.applied(to: context, path)
+            // Functions go on beyond the axes.
+            if entry.isSampled { context.clip(to: plot.insetBy(dx: -1, dy: -1)) }
+            var shading = TepCore.GraphicsContext.Shading.color(color)
+            if let paint = entry.details.paint {
+                context.opacity *= entry.opacity
+                shading = paint.shading
+                if entry.details.alignsWithPlot {
+                    context.clip(to: stroke.map { path.strokedPath($0) } ?? path)
+                    context.fill(TepCore.Path(plot), with: shading)
+                    return
+                }
+            }
+            if let stroke { context.stroke(path, with: shading, style: stroke) } else { context.fill(path, with: shading) }
         }
         /// The part of a line from left to right that shows.
         func seen(_ points: [CGPoint]) -> [CGPoint] {
@@ -353,115 +374,137 @@ extension TepChartRenderer {
             return Array(points[first...last])
         }
 
-        var annotations: [(TepChartAnnotation, CGRect)] = []
-        func note(_ entry: TepChartMarkEntry, _ frame: CGRect) {
+        func note(_ entry: TepChartMarkEntry, _ index: Int, _ frame: CGRect) {
             // Its text can be far longer than the mark.
-            if let annotation = entry.annotation, isSeen(frame.insetBy(dx: -300, dy: -100)) { annotations.append((annotation, frame)) }
-        }
-        /// In the order in which the app has them.
-        func groups(_ kind: TepChartMarkKind) -> [[(offset: Int, element: TepChartMarkEntry)]] {
-            var order: [String] = [], members: [String: [(offset: Int, element: TepChartMarkEntry)]] = [:]
-            for item in entries.enumerated() where item.element.kind == kind {
-                if members[item.element.group] == nil { order.append(item.element.group) }
-                members[item.element.group, default: []].append(item)
-            }
-            return order.map { name in
-                members[name]![0].element.keepsOrder ? members[name]! : members[name]!.sorted { ($0.element.x?.numericValue ?? 0, $0.offset) < ($1.element.x?.numericValue ?? 0, $1.offset) }
+            guard !entry.annotations.isEmpty, isSeen(frame.insetBy(dx: -300, dy: -100)) else { return }
+            for (number, annotation) in entry.annotations.enumerated() {
+                draw(annotation, tag: TepChartView.tag(ofMark: index, annotation: number), around: frame, chartWidth: layout.width, into: &context)
             }
         }
-
-        for group in groups(.area) {
-            let points: [(x: Double, from: Double, to: Double)] = group.compactMap { index, entry in
-                guard let x = layout.place(entry.x, entry.xUnit, on: layout.x), let area = layout.areas[index], !layout.y.isCategorical else { return nil }
-                return (x, layout.y.place(area.from), layout.y.place(area.to))
+        /// The mark's own view, or a shape.
+        func drawSymbol(_ entry: TepChartMarkEntry, _ index: Int, at point: CGPoint, _ color: TepCore.Color) {
+            guard isSeen(CGRect(x: point.x, y: point.y, width: 0, height: 0).insetBy(dx: -max(entry.symbolSize, 50), dy: -max(entry.symbolSize, 50))) else { return }
+            if entry.details.symbol != nil, let picture = context.resolveSymbol(id: TepChartView.tag(ofMark: index)) {
+                entry.details.applied(to: context).draw(picture, at: point)
+            } else {
+                paint((entry.symbol ?? TepChartShape("circle")).path(at: point, size: entry.symbolSize), entry, color)
             }
-            guard points.count > 1, let first = group.first else { continue }
-            let method = first.element.interpolation
-            var path = TepCore.Path()
-            path.addLines(seen(TepChartLayout.curve(points.map { CGPoint(x: $0.x, y: $0.to) }, method)))
-            for point in seen(TepChartLayout.curve(points.map { CGPoint(x: $0.x, y: $0.from) }, method)).reversed() { path.addLine(to: point) }
-            path.closeSubpath()
-            // Areas on each other are solid. One alone lets the lines of the axes through.
-            let isStacked = first.element.yStart == nil && first.element.color == nil && first.element.foregroundGroup != nil
-            clipped(first.element).fill(path, with: .color(colorFor(first.element, first.offset).opacity(first.element.opacity * (isStacked ? 0.8 : first.element.color == nil ? 0.4 : 1))))
-            if let top = points.min(by: { $0.to < $1.to }) { note(first.element, CGRect(x: top.x, y: top.to, width: 0, height: 0)) }
         }
 
-        for (index, entry) in entries.enumerated() where entry.kind == .rectangle {
-            guard let rect = layout.rect(ofRectangle: entry) else { continue }
-            note(entry, rect)
-            guard isSeen(rect) else { continue }
-            let path = TepCore.Path(roundedRect: rect, cornerRadius: min(entry.hasCornerRadius ? entry.cornerRadius : 0, min(rect.width, rect.height) / 2))
-            context.fill(path, with: .color(colorFor(entry, index).opacity(entry.opacity)))
+        typealias Mark = (offset: Int, element: TepChartMarkEntry)
+        /// The marks that are one line or area.
+        var groups: [String: [Mark]] = [:]
+        func name(_ entry: TepChartMarkEntry) -> String { "\(entry.kind) \(entry.group)" }
+        // Each mark is over those before it. A line or an area is where its first mark is.
+        var marks: [Mark] = []
+        for (index, entry) in entries.enumerated() {
+            if entry.kind == .line || entry.kind == .area {
+                groups[name(entry), default: []].append((index, entry))
+                if groups[name(entry)]!.count > 1 { continue }
+            }
+            marks.append((index, entry))
+        }
+        marks.sort { ($0.element.details.zIndex, $0.offset) < ($1.element.details.zIndex, $1.offset) }
+        func group(_ entry: TepChartMarkEntry) -> [Mark] {
+            let marks = groups[name(entry)] ?? []
+            return entry.keepsOrder ? marks : marks.sorted { ($0.element.x?.numericValue ?? 0, $0.offset) < ($1.element.x?.numericValue ?? 0, $1.offset) }
         }
 
         let gap = layout.gap(entries)
-        for (index, entry) in entries.enumerated() where entry.kind == .bar {
-            guard let whole = layout.rect(ofBar: index, entry, gap: gap) else { continue }
-            let rect = whole.intersection(plot)
-            guard !rect.isNull else { continue }
-            note(entry, rect)
-            guard isSeen(rect) else { continue }
-            let radius = min(entry.cornerRadius, min(rect.width, rect.height) / 2)
-            let path = radius > 0 ? TepCore.Path(roundedRect: rect, cornerRadius: radius) : TepCore.Path(rect)
-            context.fill(path, with: .color(colorFor(entry, index).opacity(entry.opacity)))
-        }
-
-        for group in groups(.line) {
-            let points = group.compactMap { _, entry in layout.point(entry).map { (entry, $0) } }
-            guard let first = group.first, !points.isEmpty else { continue }
-            let color = colorFor(first.element, first.offset).opacity(first.element.opacity)
-            if points.count > 1 {
-                var path = TepCore.Path()
-                let line = TepChartLayout.curve(points.map(\.1), first.element.interpolation)
-                // Dashes are counted from the start of the line.
-                path.addLines(first.element.stroke.dash.isEmpty && !first.element.keepsOrder ? seen(line) : line)
-                clipped(first.element).stroke(path, with: .color(color), style: first.element.stroke)
-            }
-            for (entry, point) in points {
-                if entry.symbol != nil || points.count == 1, isSeen(CGRect(x: point.x - 8, y: point.y - 8, width: 16, height: 16)) {
-                    let size = max(5, min(8, entry.symbolSize))
-                    context.fill(symbol(entry.symbol ?? "circle", at: point, size: size), with: .color(color))
+        for (index, entry) in marks {
+            switch entry.kind {
+            case .area:
+                let group = group(entry)
+                let points: [(x: Double, from: Double, to: Double)] = group.compactMap { index, entry in
+                    guard let x = layout.place(entry.x, entry.xUnit, on: layout.x), let area = layout.areas[index], !layout.y.isCategorical else { return nil }
+                    var offset = entry.details.offset
+                    if entry.yStart == nil { offset.keepLength(.vertical) }
+                    let y = offset.vertical(layout.y.place(area.from), layout.y.place(area.to))
+                    return (x + offset.xStart, y.0, y.1)
                 }
-                note(entry, CGRect(x: point.x, y: point.y, width: 0, height: 0))
+                guard points.count > 1, let first = group.first else { continue }
+                let method = first.element.interpolation
+                var path = TepCore.Path()
+                path.addLines(seen(TepChartLayout.curve(points.map { CGPoint(x: $0.x, y: $0.to) }, method)))
+                for point in seen(TepChartLayout.curve(points.map { CGPoint(x: $0.x, y: $0.from) }, method)).reversed() { path.addLine(to: point) }
+                path.closeSubpath()
+                // Areas on each other are solid. One alone lets the lines of the axes through.
+                let isStacked = first.element.yStart == nil && first.element.color == nil && first.element.foregroundGroup != nil
+                paint(path, first.element, colorFor(first.element, first.offset).opacity(first.element.opacity * (isStacked ? 0.8 : first.element.color == nil ? 0.4 : 1)))
+                if let top = points.min(by: { $0.to < $1.to }) { note(first.element, first.offset, CGRect(x: top.x, y: top.to, width: 0, height: 0)) }
+
+            case .rectangle, .bar:
+                let isBar = entry.kind == .bar
+                guard let whole = isBar ? layout.rect(ofBar: index, entry, gap: gap) : layout.rect(ofRectangle: entry) else { continue }
+                let rect = isBar ? whole.intersection(plot) : whole
+                guard !rect.isNull else { continue }
+                if isSeen(rect) {
+                    let radius = min(isBar || entry.hasCornerRadius ? entry.cornerRadius : 0, min(rect.width, rect.height) / 2)
+                    let path = radius > 0 ? TepCore.Path(roundedRect: rect, cornerRadius: radius) : TepCore.Path(rect)
+                    paint(path, entry, colorFor(entry, index).opacity(entry.opacity))
+                }
+                note(entry, index, rect)
+
+            case .line:
+                let group = group(entry)
+                let points = group.compactMap { index, entry in layout.point(entry).map { (index, entry, $0) } }
+                guard let first = group.first, !points.isEmpty else { continue }
+                let color = colorFor(first.element, first.offset).opacity(first.element.opacity)
+                if points.count > 1 {
+                    var path = TepCore.Path()
+                    let line = TepChartLayout.curve(points.map(\.2), first.element.interpolation)
+                    // Dashes are counted from the start of the line.
+                    path.addLines(first.element.stroke.dash.isEmpty && !first.element.keepsOrder ? seen(line) : line)
+                    paint(path, first.element, color, stroke: first.element.stroke)
+                }
+                for (index, entry, point) in points {
+                    if entry.symbol != nil || entry.details.symbol != nil || points.count == 1 { drawSymbol(entry, index, at: point, color) }
+                    note(entry, index, CGRect(x: point.x, y: point.y, width: 0, height: 0))
+                }
+
+            case .point:
+                guard let point = layout.point(entry) else { continue }
+                let size = entry.symbolSize
+                drawSymbol(entry, index, at: point, colorFor(entry, index).opacity(entry.opacity))
+                note(entry, index, CGRect(x: point.x - size / 2, y: point.y - size / 2, width: size, height: size))
+
+            case .rule:
+                let from, to: CGPoint
+                let offset = entry.details.offset, edges = entry.details.edges
+                func end(_ value: TepChartAxisValue?, _ scale: TepChartScale, _ points: Double?, from start: Double, or edge: Double) -> Double {
+                    value.flatMap(scale.place) ?? points.map { start + $0 } ?? edge
+                }
+                if let y = layout.place(entry.y, entry.yUnit, on: layout.y) {
+                    let x = offset.horizontal(
+                        end(entry.xStart, layout.x, edges?.xStart, from: plot.minX, or: plot.minX), end(entry.xEnd, layout.x, edges?.xEnd, from: plot.minX, or: plot.maxX))
+                    (from, to) = (CGPoint(x: x.0, y: y + offset.yStart), CGPoint(x: x.1, y: y + offset.yStart))
+                } else if let x = layout.place(entry.x, entry.xUnit, on: layout.x) {
+                    let y = offset.vertical(
+                        // Values go up from the start, points down.
+                        end(entry.yStart, layout.y, edges?.yStart, from: plot.minY, or: entry.yEnd == nil ? plot.minY : plot.maxY),
+                        end(entry.yEnd, layout.y, edges?.yEnd, from: plot.minY, or: entry.yStart == nil ? plot.maxY : plot.minY))
+                    (from, to) = (CGPoint(x: x + offset.xStart, y: y.0), CGPoint(x: x + offset.xStart, y: y.1))
+                } else {
+                    continue
+                }
+                var path = TepCore.Path()
+                path.move(to: from)
+                path.addLine(to: to)
+                let color = (entry.color ?? entry.foregroundGroup.map { _ in colorFor(entry, 0) } ?? TepCore.Color.secondary).opacity(entry.opacity)
+                var stroke = entry.stroke
+                if !entry.hasLineStyle { stroke.lineWidth = 1 }
+                paint(path, entry, color, stroke: stroke)
+                let frame = CGRect(x: min(from.x, to.x), y: min(from.y, to.y), width: abs(to.x - from.x), height: abs(to.y - from.y))
+                note(entry, index, frame)
+                if let text = entry.annotationText {
+                    TepChartAxisLayout.draw([_DrawnText(text, color: color)], at: CGPoint(x: frame.minX + 6, y: max(14, frame.minY - 2)), anchor: .bottomLeading, into: &context)
+                }
+
+            case .sector:
+                // A chart of sectors has no plot.
+                break
             }
         }
-
-        for (index, entry) in entries.enumerated() where entry.kind == .point {
-            guard let point = layout.point(entry) else { continue }
-            let size = max(5, entry.symbolSize)
-            guard isSeen(CGRect(x: point.x - size, y: point.y - size, width: size * 2, height: size * 2)) else { continue }
-            context.fill(symbol(entry.symbol ?? "circle", at: point, size: size), with: .color(colorFor(entry, index).opacity(entry.opacity)))
-            note(entry, CGRect(x: point.x - size / 2, y: point.y - size / 2, width: size, height: size))
-        }
-
-        for entry in entries where entry.kind == .rule {
-            let from, to: CGPoint
-            if let y = layout.place(entry.y, entry.yUnit, on: layout.y) {
-                from = CGPoint(x: entry.xStart.flatMap(layout.x.place) ?? plot.minX, y: y)
-                to = CGPoint(x: entry.xEnd.flatMap(layout.x.place) ?? plot.maxX, y: y)
-            } else if let x = layout.place(entry.x, entry.xUnit, on: layout.x) {
-                from = CGPoint(x: x, y: entry.yStart.flatMap(layout.y.place) ?? plot.maxY)
-                to = CGPoint(x: x, y: entry.yEnd.flatMap(layout.y.place) ?? plot.minY)
-            } else {
-                continue
-            }
-            var path = TepCore.Path()
-            path.move(to: from)
-            path.addLine(to: to)
-            let color = (entry.color ?? entry.foregroundGroup.map { _ in colorFor(entry, 0) } ?? TepCore.Color.secondary).opacity(entry.opacity)
-            var stroke = entry.stroke
-            if !entry.hasLineStyle { stroke.lineWidth = 1 }
-            context.stroke(path, with: .color(color), style: stroke)
-            let frame = CGRect(x: min(from.x, to.x), y: min(from.y, to.y), width: abs(to.x - from.x), height: abs(to.y - from.y))
-            note(entry, frame)
-            if let text = entry.annotationText {
-                TepChartAxisLayout.draw([_DrawnText(text, color: color)], at: CGPoint(x: frame.minX + 6, y: max(14, frame.minY - 2)), anchor: .bottomLeading, into: &context)
-            }
-        }
-
-        // On top of all marks.
-        for (annotation, frame) in annotations { draw(annotation, around: frame, chartWidth: layout.width, into: &context) }
         if isWhole { drawTitles(layout, configuration, into: &context) }
     }
 
@@ -478,7 +521,20 @@ extension TepChartRenderer {
     }
 
     @MainActor
-    static func draw(_ annotation: TepChartAnnotation, around frame: CGRect, chartWidth: Double, into context: inout TepCore.GraphicsContext) {
+    static func draw(
+        _ annotation: TepChartAnnotation, tag: String, at point: CGPoint, anchor: TepCore.UnitPoint, into context: inout TepCore.GraphicsContext
+    ) {
+        if annotation.view != nil, let picture = context.resolveSymbol(id: tag) {
+            context.draw(picture, at: point, anchor: anchor)
+        } else {
+            TepChartAxisLayout.draw(annotation.lines, at: point, anchor: anchor, into: &context)
+        }
+    }
+
+    @MainActor
+    static func draw(
+        _ annotation: TepChartAnnotation, tag: String, around frame: CGRect, chartWidth: Double, into context: inout TepCore.GraphicsContext
+    ) {
         let gap = annotation.spacing
         var (point, anchor): (CGPoint, TepCore.UnitPoint) = switch annotation.place {
         case .above: (CGPoint(x: frame.midX, y: frame.minY - gap), .bottom)
@@ -492,36 +548,11 @@ extension TepChartRenderer {
             point.x = frame.minX + frame.width * annotation.alignment
             anchor = TepCore.UnitPoint(x: annotation.alignment, y: anchor.y)
         }
-        let size = TepChartAxisLayout.size(annotation.lines)
+        var size = TepChartAxisLayout.size(annotation.lines)
+        if annotation.view != nil, let own = context.resolveSymbol(id: tag)?.size { size = (own.width, own.height) }
         // Not beyond the top of the chart.
         point.y = max(point.y, size.height * anchor.y)
         point.x = min(max(point.x, size.width * anchor.x), max(chartWidth - size.width * (1 - anchor.x), 0))
-        TepChartAxisLayout.draw(annotation.lines, at: point, anchor: anchor, into: &context)
-    }
-
-    static func symbol(_ name: String, at center: CGPoint, size: Double) -> TepCore.Path {
-        let half = size / 2
-        let rect = CGRect(x: center.x - half, y: center.y - half, width: size, height: size)
-        func polygon(_ count: Int, turned: Double = 0, inner: Double? = nil) -> TepCore.Path {
-            var path = TepCore.Path()
-            let corners = inner == nil ? count : count * 2
-            path.addLines((0..<corners).map { index in
-                let angle = -Double.pi / 2 + turned + Double(index) * 2 * .pi / Double(corners)
-                let radius = half * 1.15 * (index % 2 == 1 ? inner ?? 1 : 1)
-                return CGPoint(x: center.x + cos(angle) * radius, y: center.y + sin(angle) * radius)
-            })
-            path.closeSubpath()
-            return path
-        }
-        switch name {
-        case "square": return TepCore.Path(rect)
-        case "triangle": return polygon(3)
-        case "diamond": return polygon(4)
-        case "pentagon": return polygon(5)
-        case "asterisk": return polygon(6, inner: 0.4)
-        case "plus": return polygon(4, inner: 0.35)
-        case "cross": return polygon(4, turned: .pi / 4, inner: 0.35)
-        default: return TepCore.Path(ellipseIn: rect)
-        }
+        draw(annotation, tag: tag, at: point, anchor: anchor, into: &context)
     }
 }

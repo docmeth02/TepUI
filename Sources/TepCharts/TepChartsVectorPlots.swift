@@ -346,15 +346,14 @@ public struct SectorPlot<DataElement>: VectorizedChartContent {
     public let _tepChartEntries: [TepChartMarkEntry]
 
     nonisolated public init<D: RandomAccessCollection, A: Plottable>(
-        _ data: D, angle: PlottableProjection<DataElement, A>, innerRadius: MarkRatio = .ratio(0), outerRadius: MarkRatio = .ratio(1),
-        angularInset: CGFloat = 0
+        _ data: D, angle: PlottableProjection<DataElement, A>, innerRadius: MarkDimension = .automatic, outerRadius: MarkDimension = .automatic,
+        angularInset: CGFloat? = nil
     ) where D.Element == DataElement {
         _elements = Array(data)
         _tepChartEntries = TepChartMarkEntry.marks(.sector, data, []) { entry, element in
             entry.angle = angle.of(element).numericValue ?? 0
-            entry.innerRadiusRatio = innerRadius.ratioValue
-            entry.outerRadiusRatio = outerRadius.ratioValue
-            entry.angularInset = Double(angularInset)
+            (entry.thickness, entry.height) = (innerRadius.thickness, outerRadius.thickness)
+            entry.angularInset = Double(angularInset ?? 0)
         }
     }
 }

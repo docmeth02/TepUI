@@ -506,8 +506,9 @@ only), `CoreLocation` (coordinates and distances), `CoreMedia` (`CMTime`), `TipK
 [Getting Started](GettingStarted.md#3-choosing-your-import-strategy) shows how to add them.
 
 The `Charts` stand-in draws bars, lines, areas, points, rules, rectangles and sectors, with stacks, axis marks, scales,
-legends, annotations, overlays and `ChartProxy`. Labels and annotations show the texts in their views, but no images or
-views of your own. `LinePlot`, `BarPlot` and the others draw a collection, and `LinePlot` and `AreaPlot` a function. Axes can
+legends, annotations, overlays and `ChartProxy`. Annotations and the symbols of points can be views of your own; the labels
+of an axis show only the texts in theirs. Marks can have gradients, offsets, shadows, shapes that cut them, but no `mask`,
+and areas lie only along x. `LinePlot`, `BarPlot` and the others draw a collection, and `LinePlot` and `AreaPlot` a function. Axes can
 be logarithmic, bent or reversed. Numbers in `foregroundStyle(by:)` and `symbolSize(by:)` are scales, names take turns.
 A legend and axis titles can be views of your own, at any side of the chart. `chartPlotStyle` and the styles of the axes
 give the plot a size, a background and a border. All of it is drawn behind the marks, so an overlay there doesn't cover

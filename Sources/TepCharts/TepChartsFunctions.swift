@@ -82,7 +82,7 @@ extension TepChartRenderer {
             before = point.y
             var one = entry
             one.function = nil
-            one.annotation = nil
+            one.annotations = []
             one.x = .numeric(point.x)
             if let start = point.start {
                 (one.yStart, one.yEnd) = (.numeric(start), .numeric(point.y))
@@ -95,7 +95,7 @@ extension TepChartRenderer {
             if case .curve = function.body { one.keepsOrder = true }
             out.append(one)
         }
-        if let last = out.indices.last { out[last].annotation = entry.annotation }
+        if let last = out.indices.last { out[last].annotations = entry.annotations }
         return out
     }
 

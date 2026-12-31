@@ -46,6 +46,24 @@ struct ChartsAxisParityTests {
     }
 
     @MainActor
+    @Test("Points have shapes of the app's own, and borders")
+    func ownSymbols() {
+        struct Half: ChartSymbolShape {
+            nonisolated var perceptualUnitRect: CGRect { CGRect(x: 0, y: 0, width: 0.5, height: 1) }
+            nonisolated func path(in rect: CGRect) -> Path { Path(rect) }
+        }
+        func bounds(_ content: AnyChartContent) -> CGRect? { content._tepChartEntries[0].symbol?.path(at: CGPoint(x: 200, y: 100), size: 40).boundingRect }
+        let point = PointMark(x: .value("x", 1), y: .value("y", 1))
+        #expect(bounds(point.symbol(Half())) == CGRect(x: 180, y: 80, width: 20, height: 40))
+        #expect(bounds(point.symbol(.square)).map { abs($0.width - 40) < 0.01 } == true)
+        for border in [bounds(point.symbol(.circle.strokeBorder(lineWidth: 4))), bounds(point.symbol(Circle().strokeBorder(lineWidth: 4)))] {
+            #expect(border.map { abs($0.width - 45.14) < 0.3 } == true, "\(String(describing: border))")
+        }
+        _ = Chart { point.symbol(by: .value("s", "a")) }.chartSymbolScale(["a": .square]).chartSymbolScale(range: [.circle, .plus])
+            .chartSymbolScale(range: [Half(), Circle()] as [any ChartSymbolShape])
+    }
+
+    @MainActor
     private func texts(_ backend: MockBackend) -> [String] {
         backend.findWidgets { $0.descriptor.kind == .canvas }.flatMap { $0.descriptor.properties.canvasCommands ?? [] }.compactMap {
             if case .drawText(let text, _, _, _, _, _, _) = $0 { text } else { nil }
