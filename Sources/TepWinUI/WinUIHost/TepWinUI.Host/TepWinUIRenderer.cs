@@ -594,6 +594,8 @@ public sealed partial class TepWinUIRenderer
         // With its panel, a view with an inspector takes all the room; without it, what the view takes.
         if (node.Kind == "inspector" && node.SafeChildren.Count > 0) return node.SafeChildren.Count > 1 || IsGreedy(node.SafeChildren[0], horizontal, depth + 1);
         if (node.Kind == "divider") return horizontal != _uprightDividers.Contains(node.Handle);
+        // Without its label, a switch is only as wide as itself: a long text beside it would leave no room for it.
+        if (node is { Kind: "toggle", LabelsHidden: true }) return false;
         // A horizontal ScrollView is as tall as its content, as in SwiftUI; only its scrolling axis fills.
         if (node.Kind == "scrollView" && node.ScrollAxes == "horizontal" && !horizontal) return false;
         if ((horizontal ? GreedyWidthKinds : GreedyHeightKinds).Contains(node.Kind)) return true;
@@ -2156,7 +2158,8 @@ public sealed partial class TepWinUIRenderer
                     tb.IsChecked = node.IsOn;
                     break;
 
-                case Grid { Children: [TextBlock toggleLabel, ToggleSwitch toggle, ..] } when node.Kind == "toggle":
+                case Grid { Children: [TextBlock toggleLabel, ToggleSwitch toggle, ..] } toggleRow when node.Kind == "toggle":
+                    toggleRow.ColumnSpacing = node.LabelsHidden ? 0 : 12;
                     toggleLabel.Text = node.Title ?? string.Empty;
                     toggleLabel.Visibility = VisibleLabel(node) is null ? Visibility.Collapsed : Visibility.Visible;
                     SyncTitleFont(toggleLabel, node, TextBlock.FontSizeProperty, TextBlock.FontWeightProperty, TextBlock.FontFamilyProperty, TextBlock.FontStyleProperty, TextBlock.IsTextScaleFactorEnabledProperty);
