@@ -212,4 +212,14 @@ struct UIKitAppKitShimsTests {
         #expect(hasAppKit == false)
     }
     #endif
+
+    @Test("UIApplication exposes settings URL strings and SensoryFeedback exposes Weight and Flexibility")
+    func settingsURLsAndSensoryFeedbackNestedTypes() {
+        #expect(UIApplication.openSettingsURLString == "app-settings:")
+        #expect(UIApplication.openNotificationSettingsURLString == "app-settings:notifications")
+        let weight: SensoryFeedback.Weight = .heavy
+        let flexibility: SensoryFeedback.Flexibility = .rigid
+        #expect(SensoryFeedback.impact(weight: weight, intensity: 0.75) == .impact(weight: .heavy, intensity: 0.75))
+        #expect(SensoryFeedback.impact(flexibility: flexibility, intensity: 0.5) == .impact(weight: .rigid, intensity: 0.5))
+    }
 }

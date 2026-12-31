@@ -1161,6 +1161,7 @@ public final class UIApplication {
 
     public static let shared = UIApplication()
     public static let openSettingsURLString = "app-settings:"
+    public static let openNotificationSettingsURLString = "app-settings:notifications"
 
     /// Optional platform URL opener hook (overrides `TepPlatformURLOpener.handler` when set).
     public var urlOpener: (@MainActor (URL) -> Bool)?

@@ -3770,6 +3770,18 @@ class TepComposeConformanceTest {
         assertEquals("https://example.com/a", started.dataString)
         assertEquals("x", clipboard.primaryClip!!.getItemAt(0).text)
         composeRule.runOnIdle {
+            store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ { "op": "openURL", "text": "app-settings:" } ] }""")
+        }
+        val appSettings = org.robolectric.Shadows.shadowOf(app).nextStartedActivity
+        assertEquals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, appSettings.action)
+        assertEquals("package:${app.packageName}", appSettings.dataString)
+        composeRule.runOnIdle {
+            store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ { "op": "openURL", "text": "app-settings:notifications" } ] }""")
+        }
+        val notificationSettings = org.robolectric.Shadows.shadowOf(app).nextStartedActivity
+        assertEquals(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS, notificationSettings.action)
+        assertEquals(app.packageName, notificationSettings.getStringExtra(android.provider.Settings.EXTRA_APP_PACKAGE))
+        composeRule.runOnIdle {
             store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ { "op": "share", "text": "words" } ] }""")
         }
         val chooser = org.robolectric.Shadows.shadowOf(app).nextStartedActivity

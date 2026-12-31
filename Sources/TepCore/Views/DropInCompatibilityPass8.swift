@@ -83,6 +83,8 @@ public enum SensoryFeedback: Equatable, Hashable, Sendable {
     public enum ImpactWeight: String, Equatable, Hashable, Sendable {
         case light, medium, heavy, soft, rigid
     }
+
+    public typealias Weight = ImpactWeight
 }
 
 public extension Image {
