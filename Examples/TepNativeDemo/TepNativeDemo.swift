@@ -5117,7 +5117,7 @@ private struct TepListKeysLongDemoView: View {
             List(selection: $many) {
                 section("A", rows: 30)
                 section("B", rows: 5)
-                section("C", rows: 400)
+                section("C", rows: 1000)
             }
             .frame(height: 320)
             Text(verbatim: "Many \(many.count), \(many.count == 1 ? many.first ?? "" : "")")

@@ -1430,25 +1430,97 @@ public static class Scenarios
     /// <summary>MenuExtraDemoApp: a MenuBarExtra, which is a menu of the window's menu bar here.</summary>
     private static async Task CheckMenuExtraAsync(HarnessContext ctx)
     {
-        MenuBarItem? Extra() => ctx.Find<MenuBar>(_ => true)?.Items.FirstOrDefault(i => i.Title == "Kettle");
-        if (Extra()?.Items.OfType<MenuFlyoutItem>().FirstOrDefault(i => i.Text == "Pour") is { } pour)
+        const uint keyDown = 0x100, keyUp = 0x101;
+        const int enter = 0x0D, escape = 0x1B, right = 0x27, down = 0x28;
+        TepTrayIcon? Icon(string title) => TepTrayIcon.Shown.FirstOrDefault(i => i.Title == title);
+        static bool HasTaskbar() => FindWindowExW(0, 0, "Shell_TrayWnd", null) != 0;
+        // The menu is Windows' own (#32768). It hears the keys that its owner is sent, so this needs no window in front.
+        static nint Menu()
         {
-            (FrameworkElementAutomationPeer.CreatePeerForElement(pour).GetPattern(PatternInterface.Invoke) as IInvokeProvider)?.Invoke();
-            await ctx.ExpectSoonAsync("Poured 1", "commands.menu-extra: its button should act");
+            for (nint at = 0; (at = FindWindowExW(0, at, "#32768", null)) != 0;)
+            {
+                NativeInput.GetWindowThreadProcessId(at, out var process);
+                if (process == Environment.ProcessId && IsWindowVisible(at)) return at;
+            }
+            return 0;
         }
-        else ctx.Expect(false, "commands.menu-extra: the extra should be a menu with its button");
+        async Task UseMenuAsync(string title, params int[] keys)
+        {
+            if (Icon(title) is not { } icon) { ctx.Expect(false, $"commands.menu-extra: no icon '{title}'"); return; }
+            icon.Click(isRight: true);
+            for (var i = 0; i < 40 && Menu() == 0; i++) await Task.Delay(50);
+            ctx.Expect(Menu() != 0, $"commands.menu-extra: a right-click on '{title}' should open its menu");
+            var owner = FindWindowExW(0, 0, "TepUITrayIcons", null);
+            for (nint at = 0; (at = FindWindowExW(0, at, "TepUITrayIcons", null)) != 0;)
+            {
+                NativeInput.GetWindowThreadProcessId(at, out var process);
+                if (process == Environment.ProcessId) owner = at;
+            }
+            foreach (var key in keys)
+            {
+                PostMessageW(owner, keyDown, key, 0);
+                PostMessageW(owner, keyUp, key, 0);
+                await Task.Delay(80);
+            }
+            for (var i = 0; i < 40 && Menu() != 0; i++) await Task.Delay(50);
+            ctx.Expect(Menu() == 0, $"commands.menu-extra: the menu of '{title}' should have closed");
+        }
+
+        ctx.Expect(ctx.Find<MenuBar>(_ => true)?.Items.Select(i => i.Title).SequenceEqual(new[] { "Edit", "Tools", "Window" }) == true, $"commands.menu-extra: the window's menu bar should have all but the extras, not {string.Join(", ", ctx.Find<MenuBar>(_ => true)?.Items.Select(i => i.Title) ?? Array.Empty<string>())}");
+        ctx.Expect(TepTrayIcon.Shown.Count == 2, $"commands.menu-extra: there should be two icons, not {TepTrayIcon.Shown.Count}");
+        if (HasTaskbar()) ctx.Expect(Icon("Kettle")?.IsInTaskbar == true, "commands.menu-extra: Windows should have the icon in its taskbar");
+        else HarnessApp.Log("menuextra: there is no taskbar here");
+        var rows = Icon("Kettle")?.Rows() ?? new List<TepTrayIcon.Row>();
+        var said = string.Join(" ", rows.Select(r => r.IsLine ? "|" : r.Title + (r.IsOn ? "+" : "") + (r.IsEnabled ? "" : "-") + (r.Rows is { } inner ? "(" + string.Join(",", inner.Select(x => x.Title + (x.IsOn ? "+" : ""))) + ")" : "")));
+        ctx.Expect(said == "Pour Hot | Size(Small+,Large) More(Drain & Clean) Off-", $"commands.menu-extra: what is in the menu: {said}");
+
+        await UseMenuAsync("Kettle", down, enter);
+        await ctx.ExpectSoonAsync("Poured 1", "commands.menu-extra: its button should act");
+        await UseMenuAsync("Kettle", down, down, enter);
+        await ctx.ExpectSoonAsync("Hot, size 0", "commands.menu-extra: its toggle should switch");
+        await UseMenuAsync("Kettle", down, down, down, right, down, enter);
+        await ctx.ExpectSoonAsync("Hot, size 1", "commands.menu-extra: its picker should choose");
+        ctx.Expect(Icon("Kettle")!.Rows()[1].IsOn && Icon("Kettle")!.Rows()[3].Rows![1].IsOn, "commands.menu-extra: the menu should show the new choices");
+        await UseMenuAsync("Kettle", escape);
         await ctx.CaptureAsync("extra");
+
+        // It is there for when the window isn't.
+        var window = (Microsoft.UI.Windowing.OverlappedPresenter)ctx.Window!.AppWindow.Presenter;
+        window.Minimize();
+        await Task.Delay(400);
+        await UseMenuAsync("Kettle", down, enter);
+        window.Restore();
+        await Task.Delay(400);
+        await ctx.ExpectSoonAsync("Poured 2", "commands.menu-extra: its button should act while the window is minimized");
+
+        // .menuBarExtraStyle(.window): a click opens the window.
+        var before = TepWinUIApplication.OpenWindows.Count();
+        Icon("Timer")?.Click(isRight: false);
+        for (var i = 0; i < 40 && TepWinUIApplication.OpenWindows.Count() == before; i++) await Task.Delay(50);
+        ctx.Expect(TepWinUIApplication.OpenWindows.Count() == before + 1 && Menu() == 0, "commands.menu-extra: a click on 'Timer' should open its window");
+        await Task.Delay(500);
+        ctx.Expect(TepTrayIcon.Shown.Count == 2, $"commands.menu-extra: another window shouldn't bring more icons ({TepTrayIcon.Shown.Count})");
+        TepWinUIApplication.OpenWindows.FirstOrDefault(w => !ReferenceEquals(w, ctx.Window))?.Close();
+        await Task.Delay(300);
+
         async Task SwitchAsync()
         {
             var toggle = ctx.All().OfType<FrameworkElement>().First(e => FrameworkElementAutomationPeer.CreatePeerForElement(e)?.GetPattern(PatternInterface.Toggle) is IToggleProvider);
             ((IToggleProvider)FrameworkElementAutomationPeer.CreatePeerForElement(toggle).GetPattern(PatternInterface.Toggle)).Toggle();
             await Task.Delay(300);
         }
+        var icon = Icon("Kettle");
         await SwitchAsync();
-        ctx.Expect(Extra() is null, "commands.menu-extra: it should go when it isn't inserted");
+        var gone = System.Diagnostics.Stopwatch.StartNew();
+        while (icon?.IsInTaskbar == true && gone.ElapsedMilliseconds < 5000) await Task.Delay(50);
+        HarnessApp.Log($"menuextra: the taskbar let go of the icon after {gone.ElapsedMilliseconds} ms");
+        ctx.Expect(Icon("Kettle") is null && icon?.IsInTaskbar == false, $"commands.menu-extra: it should go when it isn't inserted (known {Icon("Kettle") is not null}, in the taskbar {icon?.IsInTaskbar})");
         await SwitchAsync();
-        ctx.Expect(Extra() is not null, "commands.menu-extra: and come back");
+        ctx.Expect(Icon("Kettle") is not null, "commands.menu-extra: and come back");
     }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern nint FindWindowExW(nint parent, nint after, string? type, string? title);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(nint window);
 
     /// <summary>PictureModesDemoView: caps, tiles, sharp pixels and templates.</summary>
     private static async Task CheckPictureModesAsync(HarnessContext ctx)
@@ -1697,7 +1769,7 @@ public static class Scenarios
         await ctx.ExpectSoonAsync("Pressed 2", "drawing.turns: a click on a turned button should press it");
     }
 
-    /// <summary>LoneExtraDemoApp: the bar takes no room while there are no menus, and the window's content stays.</summary>
+    /// <summary>LoneExtraDemoApp: an app whose only menu is an extra's has no menu bar, and the window's content stays as the extra comes and goes.</summary>
     private static async Task CheckLoneExtraAsync(HarnessContext ctx)
     {
         MenuBar? Bar() => ctx.Find<MenuBar>(b => b.Visibility == Visibility.Visible && b.ActualHeight > 0);
@@ -1715,20 +1787,20 @@ public static class Scenarios
             ctx.ExpectText("Count 1");
         }
         var top = Top();
-        ctx.Expect(Bar() is { } first && first.Items.Any(i => i.Title == "Kettle") && top >= first.ActualHeight, $"commands.menu-extra: the extra should be above the content ({top})");
+        ctx.Expect(Bar() is null && TepTrayIcon.Shown.Any(i => i.Title == "Kettle"), $"commands.menu-extra: the extra should be an icon, and the window without a menu bar (bar {Bar()?.Items.FirstOrDefault()?.Title}, icons {string.Join(", ", TepTrayIcon.Shown.Select(i => i.Title))})");
         field.Text = "Ada";
         await ctx.InvokeButtonAsync("Count 0");
         await ctx.CaptureAsync("with");
         await SwitchAsync();
-        ctx.Expect(Bar() is null && Top() < top - 30, $"commands.menu-extra: without menus the bar should take no room ({Top()}, {top} with it)");
+        ctx.Expect(Bar() is null && TepTrayIcon.Shown.Count == 0 && Math.Abs(Top() - top) < 1, $"commands.menu-extra: without the extra its icon should go and the content stay in place ({Top()}, {top} with it)");
         ExpectContent("without the extra");
         await ctx.CaptureAsync("without");
         await SwitchAsync();
-        ctx.Expect(Bar() is not null && Math.Abs(Top() - top) < 1, $"commands.menu-extra: with the extra the bar should be back ({Top()}, {top} before)");
+        ctx.Expect(TepTrayIcon.Shown.Count == 1 && Math.Abs(Top() - top) < 1, $"commands.menu-extra: with the extra its icon should be back ({Top()}, {top} before)");
         ExpectContent("with the extra again");
-        var pour = Bar()?.Items.FirstOrDefault(i => i.Title == "Kettle")?.Items.OfType<MenuFlyoutItem>().FirstOrDefault(i => i.Text == "Pour");
-        if (pour is null) { ctx.Expect(false, "commands.menu-extra: the extra that is back should have its button"); return; }
-        (FrameworkElementAutomationPeer.CreatePeerForElement(pour).GetPattern(PatternInterface.Invoke) as IInvokeProvider)?.Invoke();
+        var pour = TepTrayIcon.Shown.FirstOrDefault()?.Rows().FirstOrDefault(r => r.Title == "Pour");
+        ctx.Expect(pour is not null, "commands.menu-extra: the extra that is back should have its button");
+        pour?.Choose?.Invoke();
         await ctx.ExpectSoonAsync("Poured 1", "commands.menu-extra: the button of an extra that is back should act");
     }
 
@@ -2993,8 +3065,8 @@ public static class Scenarios
 
         var watch = System.Diagnostics.Stopwatch.StartNew();
         await ctx.PressKeyAsync(Windows.System.VirtualKey.A, withControl: true);
-        await ExpectAsync("Many 434, ", "Ctrl+A should select every row that can be, built or not");
-        HarnessApp.Log($"listkeyslong: Ctrl+A over 435 rows took {watch.ElapsedMilliseconds} ms with 150 ms of waiting");
+        await ExpectAsync("Many 1034, ", "Ctrl+A should select every row that can be, built or not");
+        HarnessApp.Log($"listkeyslong: Ctrl+A over 1035 rows took {watch.ElapsedMilliseconds} ms with 150 ms of waiting");
         ExpectFocus("A30", "after Ctrl+A");
         ctx.Expect(ctx.TepElements().OfType<TextBlock>().Count(t => t.Text == "Detail") < 150, "lists.keys: after Ctrl+A only the rows near the view should stay built");
 
@@ -3006,6 +3078,50 @@ public static class Scenarios
         for (var i = 0; i < 3; i++) await ctx.PressKeyAsync(up, withShift: true);
         await ExpectAsync("Many 68, ", "and Shift+Up should take the last ones out");
         await ctx.CaptureAsync("long");
+
+        const Windows.System.VirtualKey home = Windows.System.VirtualKey.Home, end = Windows.System.VirtualKey.End,
+            pageUp = Windows.System.VirtualKey.PageUp, pageDown = Windows.System.VirtualKey.PageDown;
+        int Built() => ctx.TepElements().OfType<TextBlock>().Count(t => t.Text == "Detail");
+        async Task GoAsync(Windows.System.VirtualKey key, string row, string why)
+        {
+            await ctx.PressKeyAsync(key);
+            await ExpectAsync($"Many 1, {row}", why);
+            await Task.Delay(500); // the rows around it are built after the list has scrolled
+            ExpectFocus(row, why);
+        }
+        await GoAsync(end, "C1000", "End should reach the last row, which wasn't built");
+        ctx.Expect(Built() < 150, $"lists.keys: after End only the rows near the view should be built, not {Built()}");
+        await ctx.CaptureAsync("end");
+        await GoAsync(home, "A1", "and Home the first");
+
+        // A page: the last row that shows with the first one at the top.
+        await ctx.PressKeyAsync(pageDown);
+        await Task.Delay(500);
+        var paged = Shown()?.Split(' ')[^1] ?? "";
+        ctx.Expect(int.TryParse(paged.TrimStart('A'), out var page) && page is > 3 and < 15, $"lists.keys: Page Down should go on by about what shows, not to '{paged}'");
+        ExpectFocus(paged, "after Page Down");
+        await GoAsync(pageUp, "A1", "and Page Up back");
+        for (var i = 0; i < 12; i++) await ctx.PressKeyAsync(pageDown);
+        await Task.Delay(500);
+        var far = Shown()?.Split(' ')[^1] ?? "";
+        ctx.Expect(far.StartsWith('C') && Row(far)?.FocusState is not (null or FocusState.Unfocused), $"lists.keys: Page Down should go past headers and to rows that weren't built ('{far}')");
+        for (var i = 0; i < 12; i++) await ctx.PressKeyAsync(pageUp);
+        await ExpectAsync("Many 1, A1", "and Page Up all the way back");
+
+        await ctx.PressKeyAsync(pageDown, withShift: true);
+        await ExpectAsync($"Many {page}, ", "Shift+Page Down should select what it goes past");
+        await ctx.PressKeyAsync(home, withShift: true);
+        await ExpectAsync("Many 1, A1", "and Shift+Home take it out again");
+        watch.Restart();
+        await ctx.PressKeyAsync(end, withShift: true);
+        await ExpectAsync("Many 1034, ", "Shift+End should select every row that can be, built or not");
+        HarnessApp.Log($"listkeyslong: Shift+End over 1035 rows took {watch.ElapsedMilliseconds} ms");
+        await Task.Delay(500);
+        ExpectFocus("C1000", "after Shift+End");
+        await ctx.PressKeyAsync(home, withControl: true);
+        await Task.Delay(500);
+        ExpectFocus("A1", "after Ctrl+Home");
+        await ExpectAsync("Many 1034, ", "with Ctrl only the focus should move");
     }
 
     /// <summary>TepListKeysDemoView: the keys that select rows, as in Windows' own lists.</summary>
@@ -5262,9 +5378,11 @@ public static class Scenarios
         ctx.Expect(ctx.OpenDialog() is null, "containers.fullScreenCover: the app should be able to close it");
         await ctx.InvokeButtonAsync("Show Cover");
         await Task.Delay(500);
+        string Focused() => Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(ctx.Root.XamlRoot) is DependencyObject at ? $"{at.GetType().Name} '{VisualTreeDump.TextOf(at)}'" : "nothing";
+        var (opened, focused) = (ctx.OpenDialog() is not null, Focused());
         await ctx.PressKeyAsync(Windows.System.VirtualKey.Escape);
         await Task.Delay(500);
-        ctx.Expect(ctx.OpenDialog() is null, "containers.fullScreenCover: Escape should press its .cancelAction button");
+        ctx.Expect(ctx.OpenDialog() is null, $"containers.fullScreenCover: Escape should press its .cancelAction button (open before: {opened}, focus on {focused}, then on {Focused()})");
     }
 
     private sealed class SentMessages : ITepWinUIEventSink

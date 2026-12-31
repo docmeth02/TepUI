@@ -183,8 +183,11 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let frameHorizontalAlignment: String?
     public let frameVerticalAlignment: String?
     public let toolbarPlacement: String?
-    /// "bar" for the stack hosting a window's `.commands`, "menu" for each of its menus.
+    /// "bar" for the stack hosting a window's `.commands`, "menu" for each of its menus, "extra" for a `MenuBarExtra`.
     public let commandMenuRole: String?
+    /// The symbol of a `MenuBarExtra`, and whether a click on it opens a window.
+    public let extraGlyph: String?
+    public let extraOpensWindow: Bool?
     /// .animation(_:value:) on this view, and its .transition (opacity, scale, slide, identity).
     public let animationName: String?
     public let transitionName: String?
@@ -527,7 +530,9 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.listRowIndex = p.listRowIndex
         self.listRowIsSelected = p.listRowIsSelected
         self.selectsSeveral = p.selectedIndices == nil ? nil : true
-        self.commandMenuRole = p.hostsCommandMenus == true ? "bar" : (p.isCommandMenu == true ? "menu" : nil)
+        self.commandMenuRole = p.hostsCommandMenus == true ? "bar" : p.menuBarExtra != nil ? "extra" : (p.isCommandMenu == true ? "menu" : nil)
+        self.extraGlyph = p.menuBarExtra?.systemImage.map { SemanticSymbol.lookup($0).fluentGlyph }
+        self.extraOpensWindow = p.menuBarExtra?.opensWindow == true ? true : nil
         self.width = p.frame?.width.flatMap { $0.isFinite ? $0 : nil }
         self.height = p.frame?.height.flatMap { $0.isFinite ? $0 : nil }
         self.minWidth = p.frame?.minWidth.flatMap { $0.isFinite ? $0 : nil }

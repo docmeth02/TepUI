@@ -1830,8 +1830,14 @@ public struct AppSceneView<A: App>: _BuiltinView {
         windowState.addStandardMenus = { [weak windowState, collected] own in
             guard let windowState else { return own }
             var menus = own + settingsMenus
-            if !own.isEmpty { menus.append(_UndoMenuItems.descriptor) }
-            return CommandMenuDescriptor.resolved(menus + windowCommands(of: collected, hasMenus: !menus.isEmpty, state: windowState))
+            #if os(Windows)
+            // Extras are in the notification area there, and don't make the window need a menu bar.
+            let isInBar: (CommandMenuDescriptor) -> Bool = { $0.extra == nil }
+            #else
+            let isInBar: (CommandMenuDescriptor) -> Bool = { _ in true }
+            #endif
+            if own.contains(where: isInBar) { menus.append(_UndoMenuItems.descriptor) }
+            return CommandMenuDescriptor.resolved(menus + windowCommands(of: collected, hasMenus: menus.contains(where: isInBar), state: windowState))
         }
         let menus = windowState.addStandardMenus(collected.primaryCommandMenus)
 
