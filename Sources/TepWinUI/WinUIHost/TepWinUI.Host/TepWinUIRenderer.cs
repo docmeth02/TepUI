@@ -389,6 +389,7 @@ public sealed partial class TepWinUIRenderer
         SyncButtonNames();
         SyncMenus();
         SyncCommandMenus();
+        SyncFind();
         SyncBadges();
         SyncLazyRowsAfterLayout();
         SyncPositionReports();

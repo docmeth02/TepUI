@@ -50,6 +50,55 @@ public sealed partial class TepWinUIRenderer
         });
     }
 
+    /// <summary>
+    /// Ctrl+F goes to the search field, as in Windows' own apps, and selects what is in it. The window has this
+    /// shortcut. It is off while there is no such field or the app has a command of its own with these keys, as
+    /// Windows looks no further once a shortcut fits, whatever that does.
+    /// </summary>
+    internal KeyboardAccelerator Find => _find ??= MakeFind();
+    private KeyboardAccelerator? _find;
+
+    private KeyboardAccelerator MakeFind()
+    {
+        var find = new KeyboardAccelerator { Key = Windows.System.VirtualKey.F, Modifiers = Windows.System.VirtualKeyModifiers.Control, IsEnabled = false };
+        find.Invoked += (_, e) =>
+        {
+            foreach (var node in _store.Nodes.Values)
+            {
+                if (node.Kind != "searchBar" || !_elements.TryGetValue(node.Handle, out var element)) continue;
+                if (element is not Grid { Children: [AutoSuggestBox { IsEnabled: true } search, ..] } host || !IsShown(host)) continue;
+                e.Handled = true;
+                host.DispatcherQueue.Enqueue(() =>
+                {
+                    if (host.Children.OfType<TepSearchButton>().FirstOrDefault() is { } button) ShowSearchField(search, button);
+                    search.Focus(FocusState.Keyboard);
+                    FieldIn(search)?.SelectAll();
+                });
+                return;
+            }
+        };
+        return find;
+
+        static bool IsShown(FrameworkElement element)
+        {
+            if (element.ActualWidth <= 0) return false;
+            for (DependencyObject? at = element; at is not null; at = VisualTreeHelper.GetParent(at))
+                if (at is UIElement { Visibility: Visibility.Collapsed }) return false;
+            return true;
+        }
+    }
+
+    private void SyncFind()
+    {
+        bool hasField = false, hasOwn = false;
+        foreach (var node in _store.Nodes.Values)
+        {
+            hasField |= node.Kind == "searchBar";
+            hasOwn |= node is { AcceleratorKey: "f" or "F", IsDisabled: false } && node.AcceleratorModifiers is ["Control"];
+        }
+        if (Find.IsEnabled != (hasField && !hasOwn)) Find.IsEnabled = !Find.IsEnabled;
+    }
+
     /// <summary>With <c>.searchToolbarBehavior(.minimize)</c> only a button is there while the field is empty and not used.</summary>
     private void FoldSearchField(Grid host, AutoSuggestBox search, TepWinUIWidgetNode node)
     {

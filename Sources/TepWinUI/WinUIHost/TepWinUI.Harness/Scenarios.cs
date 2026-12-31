@@ -353,6 +353,8 @@ public static class Scenarios
     [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_editkeys_session();
     [DllImport("TepApp")]
+    private static extern ulong tepui_demo_create_winui_searchkey_session();
+    [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_paintedparts_session();
     [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_tabdrops_session();
@@ -488,6 +490,8 @@ public static class Scenarios
         ["keptrows"] = new Scenario("keptrows", tepui_demo_create_winui_kept_rows_session, CheckKeptRowsAsync),
         ["paint"] = new Scenario("paint", tepui_demo_create_winui_paint_session, CheckPaintAsync),
         ["drafts"] = new Scenario("drafts", tepui_demo_create_winui_drafts_session, CheckDraftsAsync),
+        ["searchkey"] = new Scenario("searchkey", tepui_demo_create_winui_searchkey_session, CheckSearchKeyAsync),
+        ["closeselected"] = new Scenario("closeselected", tepui_demo_create_winui_editkeys_session, CheckCloseSelectedAsync),
         ["editkeys"] = new Scenario("editkeys", tepui_demo_create_winui_editkeys_session, CheckEditKeysAsync),
         ["firstgestures"] = new Scenario("firstgestures", tepui_demo_create_winui_firstgestures_session, CheckFirstGesturesAsync),
         ["paintedparts"] = new Scenario("paintedparts", tepui_demo_create_winui_paintedparts_session, CheckPaintedPartsAsync),
@@ -3186,6 +3190,25 @@ public static class Scenarios
         ctx.Expect(Said() == spoken + ", button tapped", "gestures.high-priority: the keyboard and a screen reader still press the button");
     }
 
+    /// <summary>
+    /// EditKeysDemoView, whose window closes after this with text selected in the field that has the focus. WinUI
+    /// crashed there, so the check is the program's exit code. A wrapper of the field that is still alive can hide the
+    /// fault, hence the collections, and so can another window opened before.
+    /// </summary>
+    private static async Task CheckCloseSelectedAsync(HarnessContext ctx)
+    {
+        if (Identified(ctx, "field") is not TextBox field) { ctx.Expect(false, "scenes.close-selected: no field"); return; }
+        field.Focus(FocusState.Programmatic);
+        await Task.Delay(200);
+        field.SelectAll();
+        await Task.Delay(200);
+        ctx.Expect(field.SelectedText == "word" && field.FocusState != FocusState.Unfocused, "scenes.close-selected: the field should have the focus and its text be selected");
+        ctx.Window!.Closed += (_, _) =>
+        {
+            for (var i = 0; i < 3; i++) { GC.Collect(); GC.WaitForPendingFinalizers(); }
+        };
+    }
+
     /// <summary>EditKeysDemoView, with real keys: Ctrl+C and Ctrl+X are a focused text box's, and the app's elsewhere.</summary>
     private static async Task CheckEditKeysAsync(HarnessContext ctx)
     {
@@ -3206,6 +3229,34 @@ public static class Scenarios
         await ctx.PressKeyAsync(Windows.System.VirtualKey.C, withControl: true);
         await ctx.PressKeyAsync(Windows.System.VirtualKey.X, withControl: true);
         await ctx.ExpectSoonAsync("Heard: copy cut", "commands.edit-keys: elsewhere the keys should be the app's");
+    }
+
+    /// <summary>SearchKeyDemoView, with real keys: Ctrl+F goes to the search field, or to the app's own command.</summary>
+    private static async Task CheckSearchKeyAsync(HarnessContext ctx)
+    {
+        Button? Titled(string title) => ctx.Find<Button>(b => VisualTreeDump.Walk(b).OfType<TextBlock>().Any(t => t.Text == title));
+        TextBox? Field() => ctx.Find<AutoSuggestBox>(_ => true) is { } box ? VisualTreeDump.Walk(box).OfType<TextBox>().FirstOrDefault() : null;
+        bool IsInField() => Field() is { FocusState: not FocusState.Unfocused };
+        async Task PressAsync()
+        {
+            Titled("Elsewhere")?.Focus(FocusState.Keyboard);
+            await Task.Delay(200);
+            ctx.Expect(!IsInField(), "commands.find: the field should not have the focus yet");
+            await ctx.PressKeyAsync(Windows.System.VirtualKey.F, withControl: true);
+            await Task.Delay(300);
+        }
+        await PressAsync();
+        ctx.Expect(IsInField() && Field()!.SelectedText == "abc", $"commands.find: Ctrl+F should go to the search field and select its text (focus {IsInField()}, '{Field()?.SelectedText}')");
+        ctx.Find<ToggleSwitch>(_ => true)!.IsOn = true;
+        await Task.Delay(300);
+        await PressAsync();
+        ctx.ExpectText("Found 1");
+        ctx.Expect(!IsInField(), "commands.find: the app's own Ctrl+F should come first");
+        ctx.Find<ToggleSwitch>(_ => true)!.IsOn = false;
+        await Task.Delay(300);
+        await PressAsync();
+        ctx.ExpectText("Found 1");
+        ctx.Expect(IsInField(), "commands.find: without the app's own it should go to the field again");
     }
 
     /// <summary>PaintedPartsDemoView: gradients over the box of a part of a text.</summary>

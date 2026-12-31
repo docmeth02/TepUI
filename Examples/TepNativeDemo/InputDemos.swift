@@ -1481,6 +1481,7 @@ private struct EditKeysDemoView: View {
             Text(verbatim: "Heard: \(heard.isEmpty ? "nothing" : heard.joined(separator: " "))")
             TextField("Word", text: $text).accessibilityIdentifier("field")
             SecureField("Secret", text: $text).accessibilityIdentifier("secret")
+            TextEditor(text: $text).frame(height: 60).accessibilityIdentifier("editor")
             Button("Elsewhere") {}
         }
         .padding(16)
@@ -1499,4 +1500,27 @@ private struct EditKeysDemoView: View {
 @_cdecl("tepui_demo_create_winui_editkeys_session")
 public func tepui_demo_create_winui_editkeys_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { EditKeysDemoView() } } ?? 0
+}
+
+/// Ctrl+F goes to the search field, unless the app has a use of its own for it.
+private struct SearchKeyDemoView: View {
+    @State private var query = "abc"
+    @State private var isOwn = false
+    @State private var found = 0
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text(verbatim: "Found \(found)")
+            Button("Elsewhere") {}
+            Toggle("Own", isOn: $isOwn)
+            if isOwn { Button("Find") { found += 1 }.keyboardShortcut("f") }
+        }
+        .padding(16)
+        .searchable(text: $query, prompt: "Search")
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_searchkey_session")
+public func tepui_demo_create_winui_searchkey_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { SearchKeyDemoView() } } ?? 0
 }
