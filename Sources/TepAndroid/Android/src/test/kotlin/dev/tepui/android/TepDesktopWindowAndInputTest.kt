@@ -2,10 +2,26 @@ package dev.tepui.android
 
 import android.app.Activity
 import android.content.Intent
+import android.view.KeyEvent as AndroidKeyEvent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.pointer.PointerButtons
+import androidx.compose.ui.input.pointer.PointerEvent
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.swipeRight
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -197,5 +213,197 @@ class TepDesktopWindowAndInputTest {
         composeRule.onNodeWithText("Initial").assertIsDisplayed()
         assertNotEquals(null, store.rootHandle)
         assertTrue(recorded.isEmpty())
+    }
+
+    @Test
+    fun desktopPointerClassificationCoversMouseTrackpadAndExcludesTouchAndStylus() {
+        val noButtons = PointerButtons(0)
+        val primaryButton = PointerButtons(android.view.MotionEvent.BUTTON_PRIMARY)
+
+        assertTrue(
+            "Mouse must classify as desktop pointer",
+            tepIsDesktopPointer(listOf(PointerType.Mouse), primaryButton, PointerEventType.Press),
+        )
+        assertTrue(
+            "Trackpad TOOL_TYPE_FINGER + BUTTON_PRIMARY must classify as desktop pointer",
+            tepIsDesktopPointer(listOf(PointerType.Touch), primaryButton, PointerEventType.Press),
+        )
+        assertTrue(
+            "Trackpad TOOL_TYPE_FINGER hover Enter must classify as desktop pointer",
+            tepIsDesktopPointer(listOf(PointerType.Touch), noButtons, PointerEventType.Enter),
+        )
+        assertFalse(
+            "Touchscreen finger without buttons must stay touch",
+            tepIsDesktopPointer(listOf(PointerType.Touch), noButtons, PointerEventType.Press),
+        )
+        assertFalse(
+            "Stylus must stay distinct from desktop pointer",
+            tepIsDesktopPointer(listOf(PointerType.Stylus), primaryButton, PointerEventType.Press),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun helpTooltipShowsOnPointerHoverAndDismissesOnExit() {
+        val store = TepStore()
+        val bridge = object : TepEventBridge {
+            override fun onClick(handle: Long) {}
+            override fun onBoolChanged(handle: Long, value: Boolean) {}
+            override fun onTextChanged(handle: Long, value: String) {}
+            override fun onDoubleChanged(handle: Long, value: Double) {}
+            override fun onSelectionChanged(handle: Long, index: Int) {}
+            override fun onFocusChanged(handle: Long, isFocused: Boolean) {}
+        }
+
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                {
+                  "op": "create",
+                  "handle": 1,
+                  "widget": { "kind": "button", "title": "Explained", "helpText": "what it is for" }
+                },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        composeRule.setContent {
+            TepComposeHost(store = store, bridge = bridge)
+        }
+
+        composeRule.onNodeWithText("Explained").performMouseInput { enter(center) }
+        composeRule.mainClock.advanceTimeBy(600L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("what it is for").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Explained").performMouseInput { exit(Offset(1000f, 1000f)) }
+        composeRule.waitForIdle()
+        assertTrue(composeRule.onAllNodes(androidx.compose.ui.test.hasText("what it is for")).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun windowTabsReorderImmediatelyOnPointerAndTouchDrag() {
+        val store = TepStore()
+        val events = mutableListOf<String>()
+        val bridge = object : TepEventBridge {
+            override fun onClick(handle: Long) {}
+            override fun onBoolChanged(handle: Long, value: Boolean) {}
+            override fun onTextChanged(handle: Long, value: String) { events.add(value) }
+            override fun onDoubleChanged(handle: Long, value: Double) {}
+            override fun onSelectionChanged(handle: Long, index: Int) {}
+            override fun onFocusChanged(handle: Long, isFocused: Boolean) {}
+        }
+
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 2, "widget": { "kind": "text", "text": "body" } },
+                {
+                  "op": "create",
+                  "handle": 1,
+                  "widget": {
+                    "kind": "group",
+                    "gestureKind": "windowTabs",
+                    "windowTabs": {
+                      "selected": "Ape",
+                      "canMove": true,
+                      "tabs": [
+                        { "key": "Ape", "title": "Ape", "isClosable": true },
+                        { "key": "Bee", "title": "Bee", "isClosable": true },
+                        { "key": "Cat", "title": "Cat", "isClosable": true }
+                      ]
+                    }
+                  }
+                },
+                { "op": "setChildren", "handle": 1, "children": [2] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        composeRule.setContent {
+            TepComposeHost(store = store, bridge = bridge)
+        }
+
+        composeRule.onNodeWithText("Ape").performTouchInput {
+            swipeRight(startX = centerX, endX = centerX + 320f, durationMillis = 150L)
+        }
+        composeRule.waitForIdle()
+        assertTrue("Expected immediate touch tab reorder move event, got: $events", events.any { it.startsWith("move Ape ") })
+
+        events.clear()
+        composeRule.onNodeWithText("Ape").performMouseInput {
+            enter(center)
+            press()
+            moveTo(Offset(centerX + 320f, centerY), delayMillis = 50L)
+            release()
+        }
+        composeRule.waitForIdle()
+        assertTrue("Expected mouse/trackpad tab reorder move event, got: $events", events.any { it.startsWith("move Ape ") })
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun keyboardShortcutIgnoresHeldKeyRepeats() {
+        val store = TepStore()
+        var clicks = 0
+        val bridge = object : TepEventBridge {
+            override fun onClick(handle: Long) { if (handle == 2L) clicks += 1 }
+            override fun onBoolChanged(handle: Long, value: Boolean) {}
+            override fun onTextChanged(handle: Long, value: String) {}
+            override fun onDoubleChanged(handle: Long, value: Double) {}
+            override fun onSelectionChanged(handle: Long, index: Int) {}
+            override fun onFocusChanged(handle: Long, isFocused: Boolean) {}
+        }
+
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "vStack" } },
+                {
+                  "op": "create",
+                  "handle": 2,
+                  "widget": { "kind": "button", "title": "Water", "acceleratorKey": "w", "acceleratorModifiers": ["command"] }
+                },
+                { "op": "setChildren", "handle": 1, "children": [2] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        var rootView: android.view.View? = null
+        composeRule.setContent {
+            rootView = androidx.compose.ui.platform.LocalView.current
+            TepComposeHost(store = store, bridge = bridge)
+        }
+
+        val initialDown = AndroidKeyEvent(0L, 0L, AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_W, 0, AndroidKeyEvent.META_CTRL_ON)
+        val repeatDown1 = AndroidKeyEvent(0L, 50L, AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_W, 1, AndroidKeyEvent.META_CTRL_ON)
+        val repeatDown2 = AndroidKeyEvent(0L, 100L, AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_W, 2, AndroidKeyEvent.META_CTRL_ON)
+        composeRule.onNodeWithText("Water").performKeyInput {
+            keyDown(androidx.compose.ui.input.key.Key.CtrlLeft)
+            keyUp(androidx.compose.ui.input.key.Key.CtrlLeft)
+        }
+        composeRule.runOnIdle {
+            val view = requireNotNull(rootView)
+            view.requestFocus()
+            view.dispatchKeyEvent(initialDown)
+            view.dispatchKeyEvent(repeatDown1)
+            view.dispatchKeyEvent(repeatDown2)
+        }
+        composeRule.waitForIdle()
+        assertEquals("Held Ctrl+W key repeats must not re-fire the shortcut", 1, clicks)
     }
 }

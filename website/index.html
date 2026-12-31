@@ -72,7 +72,7 @@
 </g>
 <path fill="url(#scrim)" d="M0 0h1600v900H0z"/>
 </svg>
-<nav aria-label="Main"><a class="home" href="#"><img src="img/icon.png" alt="">TepUI</a><a class="far" href="#desktop">Android desktop</a><a class="far" href="#start">Start</a><a class="far" href="alternatives/">Compare</a><a href="docs/documentation/tepui/gettingstarted">Docs</a><a href="https://github.com/vindhyadatascience/TepUI">GitHub</a></nav>
+<nav aria-label="Main"><a class="home" href="#"><img src="img/icon.png" alt="">TepUI</a><a class="far" href="#platforms">Platforms</a><a class="far" href="#how">How it works</a><a class="far" href="#start">Start</a><a class="far" href="alternatives/">Compare</a><a href="docs/documentation/tepui/gettingstarted">Docs</a><a href="https://github.com/vindhyadatascience/TepUI">GitHub</a></nav>
 <div class="say">
 <h1>Write SwiftUI once. Ship native everywhere.</h1>
 <p class="lead">Your Swift code runs on iPhone, iPad and Mac, on Android phones and desktops, on Windows and on Linux. Each shows it with its own controls.</p>
@@ -125,18 +125,15 @@
 </div>
 </div></section>
 
-<section class="band desk" id="desktop"><div class="in">
-<h2>Ready for Android on the desktop</h2>
-<p class="lead">Android now has windows, a mouse and a keyboard. A SwiftUI app for the Mac or iPad already says what it needs there, and TepUI passes it on.</p>
-<figure class="wide"><img src="img/android-desktop.jpg" width="1920" height="1200" alt="Fieldbook in a window on the desktop of Android 17, with its sidebar open beside the chart"></figure>
-<ul>
-<li><h3>Windows of any size</h3><p>A sidebar and columns when there is room, one column when there isn’t.</p></li>
-<li><h3>Several windows of one app</h3><p>From <code>openWindow</code>, and you can drag from one into another.</p></li>
-<li><h3>A menu bar</h3><p>From your <code>.commands</code>, when there is a keyboard. Shortcuts work with or without the bar.</p></li>
-<li><h3>The mouse</h3><p>Right-click menus, tooltips, the wheel, and dragging that starts at once.</p></li>
-<li><h3>The keyboard</h3><p>Focus that you can see and move.</p></li>
+<section class="band dark" id="platforms"><div class="in">
+<h2>Four native platforms, one Swift codebase</h2>
+<p class="lead">TepUI compiles your Swift natively for each target and renders with the system’s own UI toolkit, accessibility APIs and packaging tools.</p>
+<ul class="platforms">
+<li><h3>Apple</h3><p class="kit">SwiftUI on iOS, iPadOS and macOS</p><p>Nothing sits in between. Your app builds with Apple’s own SwiftUI and Xcode toolchain with zero runtime overhead.</p></li>
+<li><h3>Android</h3><p class="kit">Jetpack Compose &amp; Material 3 · API 28+</p><p>Native Swift compiled to ARM64 and x86_64 via the Swift SDK for Android — adapting from phones and foldables to tablets and <a href="#desktop">Android desktops</a>.</p></li>
+<li><h3>Windows</h3><p class="kit">WinUI 3 · Windows 10 and 11</p><p>Native Windows App SDK controls, system light and dark themes, menus, file dialogs and MSIX/NSIS installers from the same SwiftUI views.</p></li>
+<li><h3>Linux</h3><p class="kit">GTK 4 &amp; libadwaita</p><p>Adaptive GNOME split views, native dialogs, Wayland/X11 windows, keyboard shortcuts and <code>.deb</code>, AppImage or Flatpak packages.</p></li>
 </ul>
-<p class="note">A test drives a release app with a real pointer on the emulator of Android 17’s desktop, where this picture was taken too. We haven’t tried a computer that runs Android yet.</p>
 </div></section>
 
 <section class="band light" id="how"><div class="in">
@@ -146,7 +143,21 @@
 <p class="note" style="margin-top:22px">On Apple platforms there is nothing in between: your app uses SwiftUI itself. <a href="docs/documentation/tepui/platformmappings">All mappings</a></p>
 </div></section>
 
-<section class="band dark" id="start"><div class="in">
+<section class="band desk" id="desktop"><div class="in">
+<h2>Desktop ergonomics everywhere — including Android</h2>
+<p class="lead">SwiftUI apps already describe resizable layouts, multiple windows, menus, tooltips and keyboard shortcuts for macOS, Windows and Linux. TepUI brings the same desktop experience to Android’s large screens and laptops too.</p>
+<figure class="wide"><img src="img/android-desktop.jpg" width="1920" height="1200" alt="Fieldbook in a window on the desktop of Android 17, with its sidebar open beside the chart"></figure>
+<ul>
+<li><h3>Windows of any size</h3><p>A sidebar and columns when there is room, one column when there isn’t.</p></li>
+<li><h3>Several windows of one app</h3><p>From <code>openWindow</code>, with shared state and drag-and-drop from one window into another.</p></li>
+<li><h3>A menu bar</h3><p>From your <code>.commands</code>, when there is a keyboard. Shortcuts work with or without the bar.</p></li>
+<li><h3>Mouse and trackpad</h3><p>Right-click menus, hover tooltips, scroll wheel, and dragging that starts at once.</p></li>
+<li><h3>The keyboard</h3><p>Focus that you can see and move, with hardware shortcuts and Escape dismissal.</p></li>
+</ul>
+<p class="note">On Android, a test drives a release app with a real pointer on the emulator of Android 17’s desktop, where this picture was taken too, and the same scenarios have been verified on a real Android laptop.</p>
+</div></section>
+
+<section class="band light" id="start"><div class="in">
 <h2>Start with a new app, or bring one</h2>
 <div class="steps">
 <div><h3>A new app</h3><p>One package for all platforms, with an Android project beside it.</p>

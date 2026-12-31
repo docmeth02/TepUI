@@ -457,6 +457,7 @@ fun TepComposeHost(
             val isChord = keyEvent.isCtrlPressed || keyEvent.isMetaPressed || keyEvent.isAltPressed
             val matched = match() ?: if (isChord && tepFillMenus(store, bridge)) match() else null
             if (matched != null) {
+                if (keyEvent.nativeKeyEvent.repeatCount > 0) return@key true
                 val targetNode = store.nodes[matched]
                 if (targetNode?.kind == "toggle") {
                     bridge.onBoolChanged(matched, !targetNode.isOn)
@@ -3378,15 +3379,49 @@ internal fun TepRenderNode(
         val tooltip = rememberTooltipState(isPersistent = true)
         val scope = rememberCoroutineScope()
         TooltipBox(
-            // That is how long it stays once a finger is lifted.
+            // Handle hover for both mice and laptop trackpads (which often report PointerType.Touch on Android),
+            // while keeping the 1.5 s post-release dismiss for touch long-press.
             modifier = Modifier.pointerInput(tooltip) {
+                var opens: Job? = null
                 var goes: Job? = null
+                var isPointerOver = false
+                var wasTouchPress = false
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
-                        if (event.changes.none { it.type == PointerType.Touch }) continue
-                        goes?.cancel()
-                        if (event.changes.none { it.pressed }) goes = scope.launch { delay(1500); tooltip.dismiss() }
+                        when (event.type) {
+                            PointerEventType.Enter -> {
+                                isPointerOver = true
+                                goes?.cancel()
+                                opens?.cancel()
+                                opens = scope.launch {
+                                    delay(500)
+                                    if (!tooltip.isVisible) {
+                                        tooltip.show(androidx.compose.foundation.MutatePriority.UserInput)
+                                    }
+                                }
+                            }
+                            PointerEventType.Exit -> {
+                                isPointerOver = false
+                                opens?.cancel()
+                                goes?.cancel()
+                                tooltip.dismiss()
+                            }
+                            PointerEventType.Press -> {
+                                opens?.cancel()
+                                goes?.cancel()
+                                val isDesktop = tepIsDesktopPointer(event) || isPointerOver
+                                wasTouchPress = !isDesktop
+                                if (isDesktop) tooltip.dismiss()
+                            }
+                            PointerEventType.Release -> {
+                                if (wasTouchPress && event.changes.none { it.pressed }) {
+                                    wasTouchPress = false
+                                    goes?.cancel()
+                                    goes = scope.launch { delay(1500); tooltip.dismiss() }
+                                }
+                            }
+                        }
                     }
                 }
             },
@@ -4443,10 +4478,11 @@ private fun TepWindowTabsHost(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
+                    val tabScrollState = rememberScrollState()
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
+                            .horizontalScroll(tabScrollState)
                             .padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -4460,7 +4496,14 @@ private fun TepWindowTabsHost(
                                     modifier = Modifier
                                         .then(
                                             if (canMove || hasMenus) {
-                                                Modifier.tepMovableTab(tab.key, tabs, moving, move.takeIf { canMove }, { openMenu(tab.key) }.takeIf { hasMenus })
+                                                Modifier.tepMovableTab(
+                                                    tab.key,
+                                                    tabs,
+                                                    moving,
+                                                    move.takeIf { canMove },
+                                                    { openMenu(tab.key) }.takeIf { hasMenus },
+                                                    canScrollHorizontally = tabScrollState.maxValue > 0,
+                                                )
                                             } else {
                                                 Modifier
                                             },
@@ -8016,7 +8059,7 @@ private fun Modifier.tepNotesMouse(keys: TepListKeys?): Modifier = if (keys == n
     awaitPointerEventScope {
         while (true) {
             val event = awaitPointerEvent(PointerEventPass.Initial)
-            if (event.type == PointerEventType.Press) keys.mouse = event.keyboardModifiers.takeIf { event.changes.first().type == PointerType.Mouse }
+            if (event.type == PointerEventType.Press) keys.mouse = event.keyboardModifiers.takeIf { tepIsDesktopPointer(event) }
         }
     }
 }

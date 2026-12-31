@@ -62,8 +62,10 @@ import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
+import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -430,6 +432,29 @@ fun buildAndroidKeyboardShortcutGroups(store: TepStore): List<KeyboardShortcutGr
  * or stylus/eraser barrel-button drags. Opens only when released within touch slop and unconsumed.
  */
 /**
+ * Whether a pointer event comes from a desktop pointer (mouse or laptop trackpad) rather than a direct touchscreen finger.
+ * Real Android computers with built-in trackpads often report `MotionEvent.TOOL_TYPE_FINGER` (`PointerType.Touch`)
+ * while setting pointer buttons (`BUTTON_PRIMARY`/`SECONDARY`/`TERTIARY`) or emitting hover/scroll events.
+ */
+internal fun tepIsDesktopPointer(
+    pointerTypes: List<PointerType>,
+    buttons: androidx.compose.ui.input.pointer.PointerButtons,
+    eventType: PointerEventType,
+): Boolean {
+    if (pointerTypes.any { it == PointerType.Stylus || it == PointerType.Eraser }) return false
+    return pointerTypes.any { it == PointerType.Mouse } ||
+        buttons.isPrimaryPressed ||
+        buttons.isSecondaryPressed ||
+        buttons.isTertiaryPressed ||
+        eventType == PointerEventType.Enter ||
+        eventType == PointerEventType.Exit ||
+        eventType == PointerEventType.Scroll
+}
+
+internal fun tepIsDesktopPointer(event: PointerEvent): Boolean =
+    tepIsDesktopPointer(event.changes.map { it.type }, event.buttons, event.type)
+
+/**
  * Holding a finger down opens a menu, whatever is under it. Taps still reach what is inside; only
  * lifting the finger after holding it doesn't count as one.
  */
@@ -439,7 +464,7 @@ internal fun Modifier.opensMenu(enabled: Boolean, onHold: (Offset) -> Unit): Mod
     pointerInput(Unit) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            if (down.type == PointerType.Mouse) return@awaitEachGesture
+            if (tepIsDesktopPointer(currentEvent)) return@awaitEachGesture
             val ended = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                 while (true) {
                     val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
@@ -762,13 +787,26 @@ internal tailrec fun Context.findActivity(): Activity? = when (this) {
 internal fun Modifier.tepDraggableSource(payload: String, store: TepStore, bridge: TepEventBridge, view: View): Modifier {
     // Without a picture of our own Compose shows the view through a recording, which stays old when only something inside changes.
     val layer = rememberGraphicsLayer()
+    var isPointerOver by remember { mutableStateOf(false) }
     return drawWithContent {
         layer.record { this@drawWithContent.drawContent() }
         drawLayer(layer)
+    }.pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                when (event.type) {
+                    PointerEventType.Enter -> if (event.changes.none { it.type == PointerType.Stylus || it.type == PointerType.Eraser }) {
+                        isPointerOver = true
+                    }
+                    PointerEventType.Exit -> isPointerOver = false
+                }
+            }
+        }
     }.dragAndDropSource(drawDragDecoration = { drawLayer(layer) }, block = {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
-            val isAtOnce = down.type == PointerType.Mouse || store.isRowHandleDown
+            val isAtOnce = tepIsDesktopPointer(currentEvent) || isPointerOver || store.isRowHandleDown
             val touchSlop = viewConfiguration.touchSlop
             val longPressTimeoutMs = viewConfiguration.longPressTimeoutMillis
             var shouldStart = false

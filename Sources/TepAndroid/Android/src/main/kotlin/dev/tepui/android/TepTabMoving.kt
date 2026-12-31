@@ -2,9 +2,6 @@ package dev.tepui.android
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
-import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
-import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -15,6 +12,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -27,6 +26,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.zIndex
+import kotlin.math.abs
 
 /** The tab of a strip that a person moves, and where the others are. */
 internal class TepTabMoving {
@@ -63,45 +63,120 @@ internal class TepTabMoving {
     }
 }
 
-/** A finger moves the tab after holding it, a mouse at once. One that holds it still opens the menu. */
+/**
+ * A mouse or laptop trackpad moves the tab at once past horizontal touch slop. Touch moves at once when
+ * the tab strip doesn't overflow horizontally, and always supports hold-to-move or hold-for-menu.
+ */
 @Composable
 internal fun Modifier.tepMovableTab(
-    key: String, tabs: List<TepWindowTab>, moving: TepTabMoving, move: ((Int) -> Unit)?, openMenu: (() -> Unit)?,
+    key: String,
+    tabs: List<TepWindowTab>,
+    moving: TepTabMoving,
+    move: ((Int) -> Unit)?,
+    openMenu: (() -> Unit)?,
+    canScrollHorizontally: Boolean = false,
 ): Modifier {
     val isRightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
     val now by rememberUpdatedState(tabs)
     val send by rememberUpdatedState(move)
     val open by rememberUpdatedState(openMenu)
+    val scrolls by rememberUpdatedState(canScrollHorizontally)
     val haptics = LocalHapticFeedback.current
+    var isPointerOver by remember { mutableStateOf(false) }
     return this
         .zIndex(if (moving.moved == key) 1f else 0f)
         .onPlaced { moving.places[key] = it.positionInParent().x to it.size.width.toFloat() }
         .graphicsLayer { translationX = moving.shift(key, now, isRightToLeft) }
+        .pointerInput(key) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    when (event.type) {
+                        PointerEventType.Enter -> if (event.changes.none { it.type == PointerType.Stylus || it.type == PointerType.Eraser }) {
+                            isPointerOver = true
+                        }
+                        PointerEventType.Exit -> isPointerOver = false
+                    }
+                }
+            }
+        }
         .pointerInput(key, isRightToLeft) {
             awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false)
-                var already = 0f
-                if (down.type == PointerType.Mouse) {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                val isDesktop = tepIsDesktopPointer(currentEvent) || isPointerOver
+                val slop = viewConfiguration.touchSlop
+                var totalX = 0f
+                var totalY = 0f
+                var startedByDrag = false
+                var startedByHold = false
+
+                if (isDesktop) {
                     if (send == null) return@awaitEachGesture
-                    awaitHorizontalTouchSlopOrCancellation(down.id) { change, over -> change.consume(); already = over } ?: return@awaitEachGesture
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
+                        if (!change.pressed) return@awaitEachGesture
+                        val delta = change.positionChange()
+                        totalX += delta.x
+                        totalY += delta.y
+                        if (abs(totalX) > slop && abs(totalX) >= abs(totalY)) {
+                            change.consume()
+                            startedByDrag = true
+                            break
+                        }
+                        if (abs(totalY) > slop * 2f) return@awaitEachGesture
+                    }
                 } else {
-                    awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    val allowImmediateTouchDrag = send != null && !scrolls
+                    val outcome = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull "cancel"
+                            if (!change.pressed) return@withTimeoutOrNull "cancel"
+                            val delta = change.positionChange()
+                            totalX += delta.x
+                            totalY += delta.y
+                            if (allowImmediateTouchDrag && abs(totalX) > slop && abs(totalX) >= abs(totalY)) {
+                                change.consume()
+                                return@withTimeoutOrNull "drag"
+                            }
+                            if (abs(totalX) > slop || abs(totalY) > slop) return@withTimeoutOrNull "cancel"
+                        }
+                        @Suppress("UNREACHABLE_CODE")
+                        "cancel"
+                    }
+                    when (outcome) {
+                        "drag" -> startedByDrag = true
+                        null -> {
+                            startedByHold = true
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        }
+                        else -> return@awaitEachGesture
+                    }
                 }
-                moving.offset = already
+
+                moving.offset = if (startedByDrag) totalX else 0f
                 moving.moved = key
                 try {
-                    var hasMoved = down.type == PointerType.Mouse
-                    val isDone = horizontalDrag(down.id) {
-                        already += it.positionChange().x
-                        if (kotlin.math.abs(already) > viewConfiguration.touchSlop) hasMoved = true
-                        if (send != null && (hasMoved || open == null)) moving.offset = already
-                        it.consume()
+                    var hasMoved = startedByDrag
+                    var completed = false
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) {
+                            change.consume()
+                            completed = true
+                            break
+                        }
+                        val dx = change.positionChange().x
+                        totalX += dx
+                        if (abs(totalX) > slop) hasMoved = true
+                        if (send != null && (hasMoved || open == null)) moving.offset = totalX
+                        change.consume()
                     }
-                    // `isDone` is false if the button inside has taken the lift.
-                    if (!hasMoved && currentEvent.changes.none { it.pressed }) open?.invoke()
+                    if (completed && startedByHold && !hasMoved) open?.invoke()
                     val target = moving.target(now, isRightToLeft)
-                    if (isDone && target != now.indexOfFirst { it.key == key }) send?.invoke(target)
+                    if (completed && hasMoved && target != now.indexOfFirst { it.key == key }) send?.invoke(target)
                 } finally {
                     moving.moved = null
                     moving.offset = 0f
