@@ -1017,13 +1017,17 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private static let baseAdwaitaHarmonyCSS = """
     list.tepui-list > row.tepui-list-row { padding: 8px 12px; }
     row.tepui-list-row > button.tepui-link { font-weight: inherit; min-height: 0; margin: -8px -12px; padding: 8px 12px; }
+    /* A link in the boxes of a context menu and of swipe actions fills the row all the same. */
+    row.tepui-list-row > .tepui-holds-link { margin: -8px -12px; }
+    .tepui-holds-link > button.tepui-link { font-weight: inherit; min-height: 0; padding: 8px 12px; }
+    button.tepui-plain { font-weight: inherit; }
     .tepui-section-header { margin-bottom: 6px; }
     .tepui-section-footer { margin-top: 6px; }
     scrolledwindow > viewport > list.tepui-list.boxed-list { margin: 12px; }
     row.tepui-list-row > button.tepui-link.accent { color: inherit; background-color: alpha(@window_fg_color, 0.1); }
     list.navigation-sidebar > row.tepui-list-row > button.tepui-link { border-radius: 6px; }
-    list.boxed-list > row.tepui-list-row > button.tepui-leads-on { background-image: -gtk-icontheme("go-next-symbolic"); background-repeat: no-repeat; background-size: 16px; background-position: calc(100% - 12px) center; padding-right: 36px; }
-    list.boxed-list > row.tepui-list-row > button.tepui-leads-on:dir(rtl) { background-image: -gtk-icontheme("go-next-symbolic-rtl"); background-position: 12px center; padding-right: 12px; padding-left: 36px; }
+    list.boxed-list > row.tepui-list-row > button.tepui-leads-on, list.boxed-list .tepui-holds-link > button.tepui-leads-on { background-image: -gtk-icontheme("go-next-symbolic"); background-repeat: no-repeat; background-size: 16px; background-position: calc(100% - 12px) center; padding-right: 36px; }
+    list.boxed-list > row.tepui-list-row > button.tepui-leads-on:dir(rtl), list.boxed-list .tepui-holds-link > button.tepui-leads-on:dir(rtl) { background-image: -gtk-icontheme("go-next-symbolic-rtl"); background-position: 12px center; padding-right: 12px; padding-left: 36px; }
     list.boxed-list > row.tepui-list-row > button.tepui-leads-on + label { margin-right: 24px; }
     list.boxed-list > row.tepui-list-row > button.tepui-leads-on:dir(rtl) + label { margin-right: 0; margin-left: 24px; }
     list.tepui-list.navigation-sidebar > row.tepui-list-row { min-height: 20px; }
@@ -1031,6 +1035,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
     list.navigation-sidebar .tepui-section-header, list.navigation-sidebar .header { margin-left: 18px; margin-right: 18px; }
     list.tepui-sectioned { background: none; box-shadow: none; }
     list.tepui-sectioned > row.tepui-list-row { background: none; border: none; padding: 6px 0; }
+    list.tepui-sectioned.boxed-list > row.tepui-list-row.tepui-loose { background-color: @card_bg_color; color: @card_fg_color; padding: 8px 12px; border-bottom: 1px solid @card_shade_color; box-shadow: 0 0 0 1px alpha(black, 0.03), 0 1px 3px 1px alpha(black, 0.07); }
+    list.tepui-sectioned.boxed-list > row.tepui-loose:hover { background-image: image(alpha(currentColor, 0.03)); }
+    list.tepui-sectioned.boxed-list > row.tepui-loose.tepui-loose-first { border-top-left-radius: 12px; border-top-right-radius: 12px; }
+    list.tepui-sectioned.boxed-list > row.tepui-loose.tepui-loose-last { border-bottom: none; border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; margin-bottom: 6px; }
     preferencesgroup list.boxed-list > row.tepui-list-row { min-height: 34px; }
     preferencesgroup list.boxed-list > row.tepui-list-row > entry { background: none; box-shadow: none; margin: -8px -12px; padding: 8px 12px; }
     preferencesgroup list.boxed-list > row.tepui-list-row > button { margin: -8px -12px; padding: 8px 12px; border-radius: 0; }
@@ -1357,6 +1365,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     /// Enabled by `GTK4AppHost` so top-level `NavigationStack` / `NavigationSplitView` enable native CSD title buttons.
     var managesWindowChrome: Bool = false
     private var lastRootHadNavigationChrome: Bool? = nil
+    private var dressedTabs: Set<WidgetHandle> = []
     private var presentedDialogs: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var presentedDialogClosedSignals: [WidgetHandle: gulong] = [:]
     private var presentedAlertResponseSignals: [WidgetHandle: gulong] = [:]
@@ -2143,11 +2152,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             syncFixedRatio(of: parent, ptr: parentPtr)
         case .form:
-            if let formBox = tepui_form_get_box(parentPtr) {
-                childPtrs.withUnsafeBufferPointer { buf in
-                    tepui_box_clear_and_append(formBox, buf.baseAddress, Int32(buf.count))
-                }
-            }
+            // What is beside the sections is on cards too, but for views that take the height.
+            let areRows: [Int32] = children.map { liveWidgets[$0]?.kind == .section || liveWidgets[$0]?.kind == .spacer || expandsVertically($0) ? 0 : 1 }
+            tepui_form_set_children(parentPtr, childPtrs, areRows, Int32(childPtrs.count))
+            colorRows(zip(children, areRows).filter { $0.1 != 0 }.map(\.0))
             giveSectionsRows(in: parent)
         case .section:
             var shown = childPtrs
@@ -2432,6 +2440,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         // If attaching children introduced or removed a top-level NavigationSplitView / NavigationStack
         // beneath transparent root wrappers (.sheet / .zStack / .group), refresh window chrome.
         if managesWindowChrome, let root = rootHandle {
+            if descriptor.kind == .tabView || !dressedTabs.isEmpty { dressTabs() }
             let nowHasChrome = rootContainsNavigationChrome() || rootHidesWindowToolbar()
             if lastRootHadNavigationChrome != nowHasChrome {
                 lastRootHadNavigationChrome = nowHasChrome
@@ -2440,6 +2449,21 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         #endif
     }
+
+    #if os(Linux) && canImport(CGTK4Adwaita)
+    /// Where a page's bar is the window's, it has the window's buttons, and the sidebar of tabs beside it begins as low as the page.
+    private func dressTabs() {
+        let chrome = rootHandle.flatMap { topLevelNavigationChrome($0, depth: 0) }
+        var tabs: Set<WidgetHandle> = [], view = chrome.flatMap { parentMap[$0] }
+        while let at = view {
+            if liveWidgets[at]?.kind == .tabView { tabs.insert(at) }
+            view = parentMap[at]
+        }
+        if !tabs.isEmpty, let chrome, let bar = navStackHeaderBars[chrome] { tepui_header_bar_set_show_title_buttons(bar, 0, 1) }
+        for handle in tabs.union(dressedTabs) { tepui_sidebar_tabs_show_bar(tabSwitcherBoxes[handle], tabs.contains(handle) ? 1 : 0) }
+        dressedTabs = tabs
+    }
+    #endif
 
     /// Returns `true` when any mounted view requests `.toolbar(.hidden, for: .windowToolbar)`.
     public func rootHidesWindowToolbar() -> Bool {
@@ -2465,6 +2489,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 return topLevelNavigationChrome(base, depth: depth + 1)
             }
             return nil
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        case .tabView:
+            // Beside a sidebar of tabs, the bar of the page is the window's.
+            guard liveTabViewIsSidebar(for: handle) == true, let page = childMap[handle]?.first,
+                  let chrome = topLevelNavigationChrome(page, depth: depth + 1), liveWidgets[chrome]?.kind == .navigationStack else { return nil }
+            return chrome
+        #endif
         case .zStack, .group, .toolbar:
             for child in childMap[handle] ?? [] {
                 if let found = topLevelNavigationChrome(child, depth: depth + 1) { return found }
@@ -2489,6 +2520,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             if managesWindowChrome, let handle, let chrome = topLevelNavigationChrome(handle, depth: 0) {
                 if let hb = navStackHeaderBars[chrome] { tepui_header_bar_set_show_title_buttons(hb, 1, 1) }
                 if liveWidgets[chrome]?.kind == .navigationSplitView { setChildren(childMap[chrome] ?? [], of: chrome) }
+                dressTabs()
             }
             lastRootHadNavigationChrome = rootContainsNavigationChrome() || rootHidesWindowToolbar()
             onRootChanged?(handle.flatMap { nativePointers[$0] })
@@ -4293,6 +4325,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     /// The pointer comes over a row with swipe actions.
+    /// Whether a sidebar of tabs has a bar above it, as beside a page whose bar is the window's.
+    var liveSidebarHasBar: Bool { !dressedTabs.isEmpty }
+
     func emitNativePointerEnter(for handle: WidgetHandle) { tepui_test_swipe_enter(nativePointers[handle]) }
 
     func isMappedLive(_ handle: WidgetHandle) -> Bool { nativePointers[handle].map { gtk_widget_get_mapped($0) != 0 } ?? false }
@@ -4656,6 +4691,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     private func handleNativeBoolChange(_ handle: WidgetHandle, isOn: Bool) {
         guard !isApplyingProperties else { return }
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        // As any item of a menu does.
+        if liveWidgets[handle]?.kind == .toggle, let ptr = nativePointers[handle] { tepui_popdown_enclosing_popover(ptr) }
+        #endif
         boolHandlers[handle]?(isOn)
     }
 
@@ -5458,6 +5497,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 nativePointers[row], badged.badgeText.flatMap { $0.isEmpty ? nil : $0 }, Int32((look.padding?.trailing ?? 0).rounded()),
                 badged.badgeProminence == "increased" ? 1 : badged.badgeProminence == "decreased" ? -1 : 0
             )
+            showLink(inRow: row)
             tepui_row_sync_movable(nativePointers[row], look.movableRow == nil ? 0 : 1, look.rowDrop == nil ? 0 : 1)
             let name = GTK4StyleRenderer.cssClass(for: row, inWindow: windowNumber)
             if look.listRowBackground != nil || look.listRowInsets != nil || look.separatorTintBelow != nil {
@@ -6714,7 +6754,27 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         if liveWidgets[parent]?.kind == .list, let list = tepui_list_box_unwrap(nativePointers[parent]) {
             setCSSClass("tepui-sectioned", !sections.isEmpty, on: list)
+            // The rows beside the sections are on cards of their own.
+            let rows = childMap[parent] ?? []
+            func isLoose(_ index: Int) -> Bool { rows.indices.contains(index) && liveWidgets[rows[index]]?.kind != .section }
+            for (index, row) in rows.enumerated() where isLoose(index) {
+                let isAmongSections = !sections.isEmpty
+                tepui_row_set_css_class(nativePointers[row], "tepui-loose", isAmongSections ? 1 : 0)
+                tepui_row_set_css_class(nativePointers[row], "tepui-loose-first", isAmongSections && !isLoose(index - 1) ? 1 : 0)
+                tepui_row_set_css_class(nativePointers[row], "tepui-loose-last", isAmongSections && !isLoose(index + 1) ? 1 : 0)
+            }
         }
+    }
+
+    /// Marks the boxes of a context menu and swipe actions around a row's link.
+    private func showLink(inRow row: WidgetHandle) {
+        var boxes: [WidgetHandle] = [], view: WidgetHandle? = row
+        while let box = view, let kind = liveWidgets[box]?.kind, kind == .contextMenu || kind == .swipeActions {
+            boxes.append(box)
+            view = childMap[box]?.first
+        }
+        let isLink = view.flatMap { liveWidgets[$0]?.kind } == .navigationLink
+        for box in boxes { if let ptr = nativePointers[box] { setCSSClass("tepui-holds-link", isLink, on: ptr) } }
     }
 
     private func styleRows(ofSection section: WidgetHandle) {
@@ -8301,6 +8361,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             } else {
                 tepui_widget_remove_css_class(ptr, "flat")
             }
+            setCSSClass("tepui-plain", props.buttonStyleName == "plain", on: ptr)
             if props.buttonStyleName == "borderedProminent" || props.buttonStyleName == "glassProminent" {
                 tepui_widget_add_css_class(ptr, "suggested-action")
             } else {
@@ -8503,8 +8564,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 || descriptor.kind == .alert || descriptor.kind == .confirmationDialog
                 || descriptor.kind == .contextMenu
             let clampFillsH = isGeometryClamp && !isLayoutSlot && finiteW <= 0 && frame.maxWidth != nil && props.fixedSizeHorizontal != true
-            let inheritH = clampFillsH || (finiteW <= 0 && props.fixedSizeHorizontal != true && isTransparentWrapper && expandsHorizontally(handle))
-            let inheritV = finiteH <= 0 && props.fixedSizeVertical != true && (isTransparentWrapper || descriptor.kind == .vStack) && expandsVertically(handle)
+            // What takes all the room does so above its least size too.
+            let fillsH = finiteW > 0 && frame.width == nil && frame.minWidth != nil && expandsHorizontally(handle)
+            let fillsV = finiteH > 0 && frame.height == nil && heights == nil && props.placedHeight == nil && frame.minHeight != nil
+                && expandsVertically(handle)
+            let inheritH = clampFillsH || fillsH || (finiteW <= 0 && props.fixedSizeHorizontal != true && isTransparentWrapper && expandsHorizontally(handle))
+            let inheritV = fillsV || finiteH <= 0 && props.fixedSizeVertical != true && (isTransparentWrapper || descriptor.kind == .vStack) && expandsVertically(handle)
             if isGeometryClamp {
                 let clampW: Int32 = if let w = frame.width, w.isFinite, w > 0 {
                     Int32(w.rounded())
@@ -8616,7 +8681,14 @@ public final class GTK4AdwaitaBackend: TepBackend {
         case .toggle where toggleSwitches[handle] != nil, .stepper, .picker, .datePicker, .colorPicker, .textField, .secureField, .textEditor, .searchBar:
             nameControl(handle)
         default:
-            if let label = props.accessibilityLabel, !label.isEmpty { tepui_accessible_set_label(ptr, label) }
+            if let label = props.accessibilityLabel, !label.isEmpty {
+                let isDrawn = switch descriptor.kind {
+                case .shape, .color, .linearGradient, .radialGradient, .canvas: true
+                default: false
+                }
+                if props.accessibilityTraits == nil { tepui_accessible_allow_label(ptr, isDrawn ? 1 : 0) }
+                tepui_accessible_set_label(ptr, label)
+            }
         }
         if let value = props.accessibilityValue {
             tepui_accessible_set_value_text(spoken, value)

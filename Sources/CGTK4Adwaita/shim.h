@@ -4486,6 +4486,15 @@ static inline void tepui_row_add_css_class(GtkWidget *child, const char *name) {
     }
 }
 
+static inline void tepui_row_set_css_class(GtkWidget *child, const char *name, gboolean has) {
+    for (int i = 0; child && i < 4 && !GTK_IS_LIST_BOX(child); i++, child = gtk_widget_get_parent(child)) {
+        if (!GTK_IS_LIST_BOX_ROW(child)) continue;
+        if (has) gtk_widget_add_css_class(child, name);
+        else gtk_widget_remove_css_class(child, name);
+        return;
+    }
+}
+
 static inline void tepui_row_drop_badge(GtkWidget *row, gpointer data) {
     GtkWidget *badge = (GtkWidget *)g_object_steal_data(G_OBJECT(row), "tepui-badge");
     if (badge) gtk_widget_unparent(badge);
@@ -5885,6 +5894,19 @@ static inline void tepui_accessible_set_role(GtkWidget *w, gboolean header, gboo
     if (!w || gtk_widget_get_root(w)) return;
     GtkAccessibleRole role = header ? GTK_ACCESSIBLE_ROLE_HEADING : button ? GTK_ACCESSIBLE_ROLE_BUTTON : GTK_ACCESSIBLE_ROLE_IMG;
     if (header || button || image) g_object_set(w, "accessible-role", role, NULL);
+}
+
+/// A plain box has no role, and what has none can't have a name.
+static inline void tepui_accessible_allow_label(GtkWidget *w, gboolean is_drawn) {
+    if (!w || gtk_widget_get_root(w) || gtk_accessible_get_accessible_role(GTK_ACCESSIBLE(w)) != GTK_ACCESSIBLE_ROLE_GENERIC) return;
+    g_object_set(w, "accessible-role", is_drawn ? GTK_ACCESSIBLE_ROLE_IMG : GTK_ACCESSIBLE_ROLE_GROUP, NULL);
+}
+
+static inline GtkAccessibleRole tepui_test_accessible_role(GtkWidget *w) { return gtk_accessible_get_accessible_role(GTK_ACCESSIBLE(w)); }
+
+static inline gboolean tepui_test_is_on_card(GtkWidget *w) {
+    GtkWidget *list = w ? gtk_widget_get_ancestor(w, GTK_TYPE_LIST_BOX) : NULL;
+    return list && gtk_widget_has_css_class(list, "boxed-list");
 }
 
 /// A box of buttons that belong together: a plain one can't have a name.
@@ -9509,6 +9531,37 @@ static inline const char *tepui_preferences_group_get_title(GtkWidget *grp) {
     return t ? t : "";
 }
 
+/// The children that are rows go into boxed lists, one for each run of them.
+static inline void tepui_form_set_children(GtkWidget *form, GtkWidget *const *children, const int *are_rows, int count) {
+    GtkWidget *box = tepui_form_get_box(form);
+    if (!box) return;
+    GPtrArray *cards = (GPtrArray *)g_object_get_data(G_OBJECT(form), "tepui-form-cards");
+    if (!cards) {
+        cards = g_ptr_array_new_with_free_func(g_object_unref);
+        g_object_set_data_full(G_OBJECT(form), "tepui-form-cards", cards, (GDestroyNotify)g_ptr_array_unref);
+    }
+    GPtrArray *shown = g_ptr_array_new();
+    guint used = 0;
+    for (int i = 0; i < count;) {
+        if (!are_rows[i]) { g_ptr_array_add(shown, children[i++]); continue; }
+        int end = i;
+        while (end < count && are_rows[end]) end++;
+        if (used == cards->len) {
+            GtkWidget *card = tepui_preferences_group_new();
+            tepui_preferences_group_set_children(card, (GtkWidget *[]){ tepui_section_make_rows(card) }, 1);
+            g_ptr_array_add(cards, g_object_ref_sink(card));
+        }
+        GtkWidget *card = (GtkWidget *)cards->pdata[used++];
+        tepui_list_box_clear_and_append(card, children + i, end - i);
+        tepui_section_style_rows(card, 2, FALSE);
+        g_ptr_array_add(shown, card);
+        i = end;
+    }
+    for (guint i = used; i < cards->len; i++) tepui_list_box_clear_and_append((GtkWidget *)cards->pdata[i], NULL, 0);
+    tepui_box_clear_and_append(box, (GtkWidget *const *)shown->pdata, (int)shown->len);
+    g_ptr_array_unref(shown);
+}
+
 // 3. TabView -> AdwViewStack + AdwViewSwitcher (top) & .navigation-sidebar GtkListBox (sidebar)
 typedef struct {
     tepui_int_fn fn;
@@ -9804,8 +9857,27 @@ static inline void tepui_sidebar_tabs_set_parts(
     gtk_widget_set_vexpand(list, middle == NULL);
     // A view that takes all the width it can get must not widen the sidebar.
     gtk_widget_set_hexpand(container, FALSE);
-    GtkWidget *ordered[4] = { upper, list, middle, lower };
-    tepui_box_clear_and_append(container, ordered, 4);
+    GtkWidget *bar = (GtkWidget *)g_object_get_data(G_OBJECT(container), "tepui-sidebar-bar");
+    GtkWidget *ordered[5] = { bar && gtk_widget_get_parent(bar) ? bar : NULL, upper, list, middle, lower };
+    tepui_box_clear_and_append(container, ordered, 5);
+}
+
+/// An empty bar above a sidebar of tabs, to move the window with, and for window buttons that are at the start.
+static inline void tepui_sidebar_tabs_show_bar(GtkWidget *container, gboolean shows) {
+    if (!container) return;
+    GtkWidget *bar = (GtkWidget *)g_object_get_data(G_OBJECT(container), "tepui-sidebar-bar");
+    if (!shows || !g_object_get_data(G_OBJECT(container), "tepui-sidebar-tab-list")) {
+        if (bar && gtk_widget_get_parent(bar)) gtk_box_remove(GTK_BOX(container), bar);
+        return;
+    }
+    if (!bar) {
+        bar = adw_header_bar_new();
+        gtk_widget_add_css_class(bar, "flat");
+        adw_header_bar_set_title_widget(ADW_HEADER_BAR(bar), gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0));
+        adw_header_bar_set_show_end_title_buttons(ADW_HEADER_BAR(bar), FALSE);
+        g_object_set_data_full(G_OBJECT(container), "tepui-sidebar-bar", g_object_ref_sink(bar), g_object_unref);
+    }
+    if (!gtk_widget_get_parent(bar)) gtk_box_prepend(GTK_BOX(container), bar);
 }
 
 /// For tests: where the title above a tab is, or "" if there is none.
@@ -10040,12 +10112,26 @@ static inline void tepui_swipe_actions_open(GtkWidget *outer_box) {
     if (opens) opens(g_object_get_data(G_OBJECT(outer_box), "tepui-swipe-opens-ctx"));
 }
 
+static inline gboolean tepui_swipe_actions_reveal(gpointer rev) {
+    g_object_set_data(G_OBJECT(rev), "tepui-timer", NULL);
+    gtk_revealer_set_reveal_child(GTK_REVEALER(rev), TRUE);
+    return G_SOURCE_REMOVE;
+}
+
+static inline void tepui_swipe_actions_stop_timer(GtkWidget *rev) {
+    guint timer = GPOINTER_TO_UINT(g_object_steal_data(G_OBJECT(rev), "tepui-timer"));
+    if (timer) g_source_remove(timer);
+}
+
 static inline void tepui_swipe_motion_enter(GtkEventControllerMotion *ctrl, double x, double y, gpointer user_data) {
     (void)x; (void)y;
     tepui_swipe_actions_open(gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(ctrl)));
     GtkWidget *rev = (GtkWidget *)user_data;
     if (rev && GTK_IS_REVEALER(rev)) {
-        gtk_revealer_set_reveal_child(GTK_REVEALER(rev), TRUE);
+        // They push the row aside. Not before the pointer rests on it, or a click on the row would hit them.
+        tepui_swipe_actions_stop_timer(rev);
+        guint timer = g_timeout_add_full(G_PRIORITY_DEFAULT, 500, tepui_swipe_actions_reveal, g_object_ref(rev), g_object_unref);
+        g_object_set_data(G_OBJECT(rev), "tepui-timer", GUINT_TO_POINTER(timer));
     }
 }
 
@@ -10053,6 +10139,7 @@ static inline void tepui_swipe_motion_leave(GtkEventControllerMotion *ctrl, gpoi
     (void)ctrl;
     GtkWidget *rev = (GtkWidget *)user_data;
     if (rev && GTK_IS_REVEALER(rev)) {
+        tepui_swipe_actions_stop_timer(rev);
         gtk_revealer_set_reveal_child(GTK_REVEALER(rev), FALSE);
     }
 }
