@@ -96,8 +96,8 @@ public sealed partial class TepWinUIRenderer
             if (existing is not null) host.Children.Remove(existing);
             return;
         }
-        var badge = MakeBadge(text);
-        if (existing is not null && existing.Value == badge.Value) return;
+        var badge = MakeBadge(text, node.BadgeProminence);
+        if (existing is not null && existing.Value == badge.Value && Equals(existing.Tag, badge.Tag)) return;
         if (existing is not null) host.Children.Remove(existing);
         badge.HorizontalAlignment = HorizontalAlignment.Right;
         badge.VerticalAlignment = VerticalAlignment.Center;

@@ -30,7 +30,7 @@ public sealed partial class TepWinUIRenderer
     /// <summary>Below this width a native sidebar folds to its icon rail, as NavigationView's Auto mode does.</summary>
     private const double SidebarCompactBelowWidth = 1008;
 
-    private sealed record SidebarRow(ulong Handle, string Title, TepWinUIWidgetNode? Symbol, bool IsSelected, string? Badge, bool IsDisabled = false);
+    private sealed record SidebarRow(ulong Handle, string Title, TepWinUIWidgetNode? Symbol, bool IsSelected, string? Badge, bool IsDisabled = false, string? BadgeProminence = null);
     private sealed record SidebarHeader(string Title);
 
     /// <summary>
@@ -106,7 +106,7 @@ public sealed partial class TepWinUIRenderer
         // A symbol alone still has the name that assistive technologies read.
         if (texts.Count == 0 && symbol is not null && (NonEmpty(node.AutomationName) ?? NonEmpty(node.TooltipText)) is { } name) texts.Add(name);
         return texts.Count == 1
-            ? new SidebarRow(node.Handle, texts[0], symbol, node.IsSelected, badge, node.IsDisabled)
+            ? new SidebarRow(node.Handle, texts[0], symbol, node.IsSelected, badge, node.IsDisabled, node.BadgeProminence)
             : null;
     }
 
@@ -201,7 +201,7 @@ public sealed partial class TepWinUIRenderer
         }
         var badge = item.InfoBadge is { } b ? (b.Value >= 0 ? b.Value.ToString() : "•") : null;
         var wantedBadge = row.Badge is null ? null : (int.TryParse(row.Badge, out var n) ? n.ToString() : "•");
-        if (badge != wantedBadge) item.InfoBadge = row.Badge is null ? null : MakeBadge(row.Badge);
+        if (badge != wantedBadge || row.Badge is not null && !Equals(item.InfoBadge?.Tag, row.BadgeProminence)) item.InfoBadge = row.Badge is null ? null : MakeBadge(row.Badge, row.BadgeProminence);
         item.IsEnabled = !row.IsDisabled;
     }
 

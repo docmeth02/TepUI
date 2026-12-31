@@ -259,6 +259,11 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let barColorScheme: String?
     public let barForegroundHex: String?
     public let hidesTabBar: Bool?
+    public let hidesBottomBar: Bool?
+    public let scrollShowsOverflow: Bool?
+    public let keepsMenuOpen: Bool?
+    public let alignsByWriting: Bool?
+    public let badgeProminence: String?
     public let hasRadiosInRow: Bool?
     public let showsCalendar: Bool?
     /// Only a text editor has a background of its own; lists and forms show what is behind them.
@@ -701,6 +706,11 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.barColorScheme = p.barColorScheme
         self.barForegroundHex = p.barForeground.map { WinUI3StyleRenderer.fluentColorSpec($0) }
         self.hidesTabBar = p.hidesTabBar
+        self.hidesBottomBar = p.hidesBottomBar
+        self.scrollShowsOverflow = p.scrollShowsOverflow
+        self.keepsMenuOpen = p.keepsMenuOpen
+        self.alignsByWriting = p.alignsByWriting
+        self.badgeProminence = p.badgeProminence
         self.hasRadiosInRow = p.hasRadiosInRow
         self.showsCalendar = p.showsCalendar
         self.barBackgroundHex = p.barBackground.map { WinUI3StyleRenderer.fluentColorSpec($0) }

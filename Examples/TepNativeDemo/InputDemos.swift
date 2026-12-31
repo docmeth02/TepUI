@@ -1184,3 +1184,99 @@ private struct WindowStylesDemoApp: App {
 public func tepui_demo_create_winui_windowstyles_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createAppSession(WindowStylesDemoApp()) } ?? 0
 }
+
+/// What some modifiers ask for on Windows: styles.badge-prominence, menu.stays-open, scrolling.clip, text.by-writing and toolbar.hidden-bottom.
+struct TepAskedLooksDemoView: View {
+    @State private var count = 0
+    @State private var isOn = false
+    @State private var hides = false
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 24) {
+                    ForEach([BadgeProminence.standard, .increased, .decreased], id: \.self) { prominence in
+                        Text(verbatim: prominence.rawValue).padding(.trailing, 48).badge(7).badgeProminence(prominence)
+                    }
+                    Text("dot").padding(.trailing, 48).badge("new").badgeProminence(.increased)
+                }
+                Menu("Choices") {
+                    Button("Add one") { count += 1 }.menuActionDismissBehavior(.disabled)
+                    Toggle("Marked", isOn: $isOn).menuActionDismissBehavior(.disabled)
+                    Button("Add ten") { count += 10 }
+                }
+                Text(verbatim: "Counted \(count), \(isOn ? "marked" : "plain")")
+                HStack(spacing: 40) {
+                    ForEach([true, false], id: \.self) { shows in
+                        ScrollView(.horizontal) { Color(red: 1, green: 0, blue: 0).frame(width: 60, height: 40).offset(y: 30) }
+                            .scrollClipDisabled(shows)
+                            .frame(width: 60, height: 40)
+                            .accessibilityIdentifier(shows ? "shows" : "cuts")
+                    }
+                }
+                .padding(.bottom, 40)
+                Text(verbatim: "\u{05E9}\u{05DC}\u{05D5}\u{05DD} \u{05E9}\u{05DC}\u{05D5}\u{05DD} \u{05E9}\u{05DC}\u{05D5}\u{05DD}\n\u{05E9}\u{05DC}\u{05D5}\u{05DD}").multilineTextAlignment(strategy: .writingDirectionBased)
+                    .frame(width: 300, alignment: .leading).accessibilityIdentifier("writing")
+                Text(verbatim: "\u{05E9}\u{05DC}\u{05D5}\u{05DD} \u{05E9}\u{05DC}\u{05D5}\u{05DD} \u{05E9}\u{05DC}\u{05D5}\u{05DD}\n\u{05E9}\u{05DC}\u{05D5}\u{05DD}").frame(width: 300, alignment: .leading).accessibilityIdentifier("layout")
+                Button(hides ? "Show the bar" : "Hide the bar") { hides.toggle() }
+            }
+            .padding(16)
+            .toolbar { ToolbarItem(placement: .bottomBar) { Button("Below") {} } }
+            .toolbar(hides ? .hidden : .visible, for: .bottomBar)
+            .navigationTitle("Asked for")
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_askedlooks_session")
+public func tepui_demo_create_winui_askedlooks_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepAskedLooksDemoView() } } ?? 0
+}
+
+/// A layout of the app in a row is as wide as what it places, however that grows (layout.layout-in-row).
+private struct LayoutInRowDemoView: View {
+    private struct Side: Layout {
+        private func places(_ width: CGFloat, _ subviews: Subviews) -> (size: CGSize, origins: [CGPoint]) {
+            var x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0, widest: CGFloat = 0
+            var origins: [CGPoint] = []
+            for subview in subviews {
+                let size = subview.sizeThatFits(.unspecified)
+                if x > 0, x + size.width > width { (x, y, line) = (0, y + line + 10, 0) }
+                origins.append(CGPoint(x: x, y: y))
+                x += size.width + 10
+                widest = max(widest, x - 10)
+                line = max(line, size.height)
+            }
+            return (CGSize(width: widest, height: y + line), origins)
+        }
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            places(proposal.width ?? .infinity, subviews).size
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            for (subview, origin) in zip(subviews, places(bounds.width, subviews).origins) {
+                subview.place(at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y), anchor: .topLeading, proposal: ProposedViewSize(subview.sizeThatFits(.unspecified)))
+            }
+        }
+    }
+
+    @State private var step = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 0) {
+                Side { Text(verbatim: ["row", "much longer", "a", "much longer still"][step]); Text("two") }
+                Color.green.frame(height: 20).accessibilityIdentifier("rest")
+            }
+            .frame(width: 400)
+            Button("Next") { step = (step + 1) % 4 }
+        }
+        .padding(16)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_layoutinrow_session")
+public func tepui_demo_create_winui_layoutinrow_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { LayoutInRowDemoView() } } ?? 0
+}

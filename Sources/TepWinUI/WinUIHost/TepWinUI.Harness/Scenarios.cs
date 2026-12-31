@@ -454,6 +454,8 @@ public static class Scenarios
         ["rowlooks"] = new Scenario("rowlooks", tepui_demo_create_winui_rowlooks_session, CheckRowLooksAsync),
         ["gridcells"] = new Scenario("gridcells", tepui_demo_create_winui_gridcells_session, CheckGridCellsAsync),
         ["pagelooks"] = new Scenario("pagelooks", tepui_demo_create_winui_pagelooks_session, CheckPageLooksAsync),
+        ["layoutinrow"] = new Scenario("layoutinrow", tepui_demo_create_winui_layoutinrow_session, CheckLayoutInRowAsync),
+        ["askedlooks"] = new Scenario("askedlooks", tepui_demo_create_winui_askedlooks_session, CheckAskedLooksAsync),
         ["barlooks"] = new Scenario("barlooks", tepui_demo_create_winui_barlooks_session, CheckBarLooksAsync),
         ["zoompages"] = new Scenario("zoompages", tepui_demo_create_winui_zoompages_session, CheckZoomPagesAsync),
         ["windowstyles"] = new Scenario("windowstyles", tepui_demo_create_winui_windowstyles_session, CheckWindowStylesAsync),
@@ -8761,6 +8763,109 @@ public static class Scenarios
     }
 
     /// <summary>BarLooksDemoView: styles.bar-text, styles.hidden-tab-bar, styles.radio-row, controls.date-picker.</summary>
+    [DllImport("TepApp")]
+    private static extern ulong tepui_demo_create_winui_layoutinrow_session();
+
+    /// <summary>LayoutInRowDemoView: layout.layout-in-row.</summary>
+    private static async Task CheckLayoutInRowAsync(HarnessContext ctx)
+    {
+        foreach (var text in new[] { "row", "much longer", "a", "much longer still" })
+        {
+            await Task.Delay(500);
+            if (ctx.BoundsOfText(text) is not { } first || ctx.BoundsOfText("two") is not { } second || Identified(ctx, "rest") is not { } view)
+            {
+                ctx.Expect(false, $"layout.layout-in-row: '{text}', 'two' and the color should show");
+                return;
+            }
+            var rest = ctx.BoundsOf(view);
+            ctx.Expect(Math.Abs(first.Y - second.Y) < 1.5 && Math.Abs(second.X - first.Right - 10) < 2.5, $"layout.layout-in-row: with '{text}' both texts should be on one line, 10 apart ({first}, {second})");
+            ctx.Expect(Math.Abs(rest.X - second.Right) < 3 && Math.Abs(rest.Right - first.X - 400) < 3, $"layout.layout-in-row: with '{text}' the color should have the rest of the row ({rest} after {second})");
+            await ctx.CaptureAsync(text.Replace(' ', '-'));
+            await ctx.InvokeButtonAsync("Next");
+        }
+    }
+
+    [DllImport("TepApp")]
+    private static extern ulong tepui_demo_create_winui_askedlooks_session();
+
+    /// <summary>TepAskedLooksDemoView: styles.badge-prominence, menu.stays-open, scrolling.clip, text.by-writing, toolbar.hidden-bottom.</summary>
+    private static async Task CheckAskedLooksAsync(HarnessContext ctx)
+    {
+        await ctx.CaptureAsync("shown");
+        // styles.badge-prominence
+        var badges = ctx.All().OfType<InfoBadge>().OrderBy(b => ctx.BoundsOf(b).X).ToList();
+        var colors = badges.Select(b => (b.Background as SolidColorBrush)?.Color).ToList();
+        ctx.Expect(badges.Count == 4 && badges.Take(3).All(b => b.Value == 7) && badges[3].Value == -1, $"styles.badge-prominence: there should be three numbers and a dot ({string.Join(", ", badges.Select(b => b.Value))})");
+        if (badges.Count == 4)
+        {
+            ctx.Expect(colors.Take(3).Distinct().Count() == 3 && colors[3] == colors[1] && colors[1] is { } red && red.R > red.G && red.R > red.B, $"styles.badge-prominence: increased should be red, decreased another color than the usual ({string.Join(", ", colors)})");
+            ctx.Expect(badges.Take(3).Select(b => Math.Round(b.ActualHeight)).Distinct().Count() == 1, $"styles.badge-prominence: they should be as high as one another ({string.Join(", ", badges.Select(b => b.ActualHeight))})");
+        }
+
+        // menu.stays-open
+        IEnumerable<MenuFlyoutItem> Items() => VisualTreeHelper.GetOpenPopupsForXamlRoot(ctx.Root.XamlRoot).SelectMany(p => VisualTreeDump.Walk(p.Child)).OfType<MenuFlyoutItem>();
+        async Task Choose(string name)
+        {
+            if (Items().FirstOrDefault(i => i.Text == name) is not { } item) { ctx.Expect(false, $"menu.stays-open: '{name}' should be in an open menu"); return; }
+            var peer = FrameworkElementAutomationPeer.CreatePeerForElement(item);
+            if (peer.GetPattern(PatternInterface.Toggle) is Microsoft.UI.Xaml.Automation.Provider.IToggleProvider toggle) toggle.Toggle();
+            else ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)peer.GetPattern(PatternInterface.Invoke)).Invoke();
+            await Task.Delay(400);
+        }
+        var opener = ctx.All().OfType<DropDownButton>().First();
+        opener.Flyout.ShowAt(opener);
+        await Task.Delay(400);
+        await Choose("Add one");
+        await Choose("Add one");
+        ctx.ExpectText("Counted 2, plain");
+        await Choose("Marked");
+        ctx.ExpectText("Counted 2, marked");
+        ctx.Expect(Items().Count() == 3 && Items().OfType<ToggleMenuFlyoutItem>().All(t => t.IsChecked), "menu.stays-open: the menu should be open still, with its toggle on");
+        await Choose("Add ten");
+        ctx.ExpectText("Counted 12, marked");
+        ctx.Expect(!Items().Any(), "menu.stays-open: another item should close it");
+        opener.Flyout.ShowAt(opener);
+        await Task.Delay(400);
+        opener.Flyout.Hide();
+        await Task.Delay(400);
+        ctx.Expect(!Items().Any(), "menu.stays-open: it should close as usual otherwise");
+
+        // scrolling.clip
+        var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+        var page = (FrameworkElement)ctx.Window.Content;
+        await bitmap.RenderAsync(page);
+        var pixels = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(await bitmap.GetPixelsAsync());
+        bool IsRedBelow(string id)
+        {
+            var at = Identified(ctx, id)!.TransformToVisual(page).TransformPoint(new(30, 55)); // 15 below its end
+            var scale = page.XamlRoot.RasterizationScale;
+            var i = ((int)(at.Y * scale) * bitmap.PixelWidth + (int)(at.X * scale)) * 4;
+            return i >= 0 && i + 2 < pixels.Length && pixels[i + 2] > 200 && pixels[i] < 60 && pixels[i + 1] < 60;
+        }
+        ctx.Expect(IsRedBelow("shows") && !IsRedBelow("cuts"), $"scrolling.clip: what reaches beyond a scroll view should show only with .scrollClipDisabled ({IsRedBelow("shows")}, {IsRedBelow("cuts")})");
+
+        // text.by-writing
+        double StartOf(string id)
+        {
+            // The left end of the last line, a third as long as the first.
+            var text = VisualTreeDump.Walk(Identified(ctx, id)!).OfType<TextBlock>().First();
+            return text.ContentEnd.GetCharacterRect(Microsoft.UI.Xaml.Documents.LogicalDirection.Backward).X;
+        }
+        ctx.Expect(StartOf("writing") > 40 && StartOf("layout") < 12, $"text.by-writing: a short Hebrew line should be at the right only when asked for (at {StartOf("writing"):F0} and {StartOf("layout"):F0})");
+
+        // toolbar.hidden-bottom
+        bool ShowsBar() => ctx.All().OfType<Button>().Any(b => VisualTreeDump.TextOf(b) == "Below" && b.ActualHeight > 0 && b.IsLoaded && ctx.BoundsOf(b).Height > 0 && IsShown(b));
+        static bool IsShown(DependencyObject? at) { for (; at is not null; at = VisualTreeHelper.GetParent(at)) if (at is UIElement { Visibility: Visibility.Collapsed }) return false; return true; }
+        ctx.Expect(ShowsBar(), "toolbar.hidden-bottom: the bar should show at first");
+        await ctx.InvokeButtonAsync("Hide the bar");
+        await Task.Delay(300);
+        ctx.Expect(!ShowsBar(), "toolbar.hidden-bottom: a page should be able to hide it");
+        await ctx.CaptureAsync("without-bar");
+        await ctx.InvokeButtonAsync("Show the bar");
+        await Task.Delay(300);
+        ctx.Expect(ShowsBar(), "toolbar.hidden-bottom: and to show it again");
+    }
+
     private static async Task CheckBarLooksAsync(HarnessContext ctx)
     {
         await ctx.CaptureAsync("light");

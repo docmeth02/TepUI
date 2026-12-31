@@ -18,7 +18,6 @@
 .allowsWindowActivationEvents | none | `false` | The click that activates a window always reaches the view there
 .contentMargins(for:edges:alignment:) | none | an `alignment` | A view gets the room for its margins, so there is nothing to align
 .backgroundTask | none | | It runs what Apple's BGTaskScheduler or a URLSession in the background started. Those exist only there
-.badgeProminence @ Windows | todo | | Badges could be drawn weaker or stronger
 .blendMode | none | a style on a part of a text | A text is drawn as a whole. Views and shapes in such a style work
 .colorEffect(_:isEnabled:) | none | | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform
 .datePickerStyle | none | `.wheel`, `.field` and `.stepperField` | The platform has one control for a date in a form, and a calendar
@@ -46,8 +45,6 @@
 .listRowSeparatorTint | none | | Lists on Windows have no lines between their rows
 .listSectionSeparator | none | `.visible` | Lists there have no lines around sections
 .menuActionDismissBehavior @ Linux | none | `.disabled` | GNOME's menus close after a choice
-.menuActionDismissBehavior @ Windows | todo | `.disabled` | A flyout can be kept from closing
-.multilineTextAlignment(strategy:) @ Windows | todo | `.writingDirectionBased` | Lines are aligned by the layout's direction
 .navigationSplitViewStyle | none | `.prominentDetail` | As on a Mac, the sidebar is beside the detail in this style too
 .onContinueUserActivity | none | | It is for Handoff, Spotlight and Siri. Links reach `.onOpenURL`
 .paletteSelectionEffect | none | other than `.automatic` | Palettes are shown as segments, which mark a choice their own way
@@ -57,16 +54,14 @@
 .presentationPlacement | none | other than `.center` | The system places sheets there
 .presentedWindowStyle @ Android | none | `.hiddenTitleBar` and `.plain` | The system draws the bar of a window
 .presentedWindowToolbarStyle | none | | Title bars there have one look
-.scrollClipDisabled @ Windows | todo | | A scroll view always cuts off its content
 .sectionActions(content:) | none | on other views than a `Section` | On a `Section` it works
 .symbolColorRenderingMode | none | | Symbols there come from fonts, which have no gradients
 .symbolRenderingMode | none | | Symbols there come from fonts, and have one layer with one color
 .symbolVariableValueMode | none | | Symbols there come from fonts, and have one layer
 .textVariant | none | | Texts have one form on these platforms, so there is no shorter one to choose
 .toolbarBackground(_:for:) | none | an image as a style | Bars there have a color. Those of gradients and materials work
-.toolbarVisibility @ Windows | todo | `.bottomBar` | The navigation bar, the window's and the tab bar can be hidden
 .typeSelectEquivalent(_:) | none | | Lists there don't select a row by typing
-.windowFullScreenBehavior @ Windows | todo | | The window can always fill the screen
+.windowFullScreenBehavior @ Windows | none | | A window there has no button for the full screen, only to maximize it, which `.windowResizeBehavior` is for
 .windowIdealPlacement | none | | The system decides where a zoomed window goes: it fills the screen
 .windowIdealSize | none | `.fitToContent` | A zoomed window fills the screen
 .windowLevel | none | `.desktop` | Apps can't put windows behind all others there

@@ -54,13 +54,7 @@ public sealed partial class TepWinUIRenderer
         // Lines are at least this high, and higher with a tall image in them.
         SetOptional(block, RichTextBlock.LineHeightProperty, node.LineSpacing is > 0 ? block.FontSize + node.LineSpacing : null);
         block.CharacterSpacing = node.Tracking is double tracking && block.FontSize > 0 ? (int)Math.Round(tracking / block.FontSize * 1000) : 0;
-        SetOptional(block, RichTextBlock.TextAlignmentProperty, node.TextAlignment switch
-        {
-            null => null,
-            "center" => TextAlignment.Center,
-            "trailing" => TextAlignment.Right,
-            _ => TextAlignment.Left,
-        });
+        SetOptional(block, RichTextBlock.TextAlignmentProperty, AlignmentOfLines(node));
         SetOptional(block, RichTextBlock.ForegroundProperty, BrushFrom(node.ForegroundHex));
         ShowRuns(block, node, node.TextRuns!, block.FontSize, block.Foreground, block.TextHighlighters, () =>
         {

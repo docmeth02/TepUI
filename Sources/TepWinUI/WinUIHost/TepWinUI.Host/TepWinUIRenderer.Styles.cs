@@ -399,10 +399,28 @@ public sealed partial class TepWinUIRenderer
     // ---- Badges -----------------------------------------------------------------------------
 
     /// <summary>Its capsule doesn't grow with the size of text, so its number mustn't either.</summary>
-    private static InfoBadge MakeBadge(string text) => new()
+    private static InfoBadge MakeBadge(string text, string? prominence = null)
     {
-        Value = int.TryParse(text, out var n) ? n : -1, // -1: a dot
-        IsTextScaleFactorEnabled = false,
+        var badge = new InfoBadge
+        {
+            Value = int.TryParse(text, out var n) ? n : -1, // -1: a dot
+            IsTextScaleFactorEnabled = false,
+            Tag = prominence,
+        };
+        // .badgeProminence: WinUI's own looks, which follow the theme.
+        var look = prominence switch { "increased" => "Critical", "decreased" => "Informational", _ => null };
+        if (look is not null && Application.Current.Resources.TryGetValue($"{look}{(badge.Value < 0 ? "Dot" : "Value")}InfoBadgeStyle", out var style)) badge.Style = (Style)style;
+        return badge;
+    }
+
+    /// <summary>How the lines of a text lie; null for WinUI's way. <c>.writingDirectionBased</c>: at the side where its writing starts, which WinUI tells by the first letters of the whole text.</summary>
+    private static TextAlignment? AlignmentOfLines(TepWinUIWidgetNode node) => node.TextAlignment switch
+    {
+        "center" => TextAlignment.Center,
+        "trailing" => TextAlignment.Right,
+        _ when node.AlignsByWriting => TextAlignment.DetectFromContent,
+        null => null,
+        _ => TextAlignment.Left,
     };
 
     private static bool IsTabContent(TepWinUIWidgetNode? parent) => parent?.Kind == "tabView";

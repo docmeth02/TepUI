@@ -306,12 +306,10 @@ extension View {
     }
 
     /// With `.writingDirectionBased` each paragraph starts where its own writing does, such as at the right for Arabic.
-    /// Linux always does that; Android otherwise goes by the layout's direction.
+    /// Linux always does that; Android and Windows otherwise go by the layout's direction.
+    /// Windows goes by how the whole text starts, not each paragraph.
     public nonisolated func multilineTextAlignment(strategy: Text.AlignmentStrategy) -> some View {
-        #if os(Windows)
-        if strategy == .writingDirectionBased { _hasNoEffectYet() }
-        #endif
-        return transformEnvironment(\.inheritedStyles.alignsByWriting) { $0 = strategy == .writingDirectionBased ? true : nil }
+        transformEnvironment(\.inheritedStyles.alignsByWriting) { $0 = strategy == .writingDirectionBased ? true : nil }
     }
 }
 

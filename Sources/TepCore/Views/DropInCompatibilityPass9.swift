@@ -1892,10 +1892,7 @@ public extension View {
 
     /// On Android a list, and a scroll view that scrolls both ways, still cut along the way they scroll.
     nonisolated func scrollClipDisabled(_ disabled: Bool = true) -> some View {
-        #if os(Windows)
-        if disabled { _hasNoEffectYet() }
-        #endif
-        return transformEnvironment(\.scrollShowsOverflow) { $0 = disabled }
+        transformEnvironment(\.scrollShowsOverflow) { $0 = disabled }
     }
 }
 

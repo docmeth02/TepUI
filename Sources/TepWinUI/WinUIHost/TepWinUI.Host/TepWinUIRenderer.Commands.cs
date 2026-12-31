@@ -265,7 +265,7 @@ public sealed partial class TepWinUIRenderer
                 case "link":
                 {
                     var item = new MenuFlyoutItem { Text = MenuItemTitle(node), IsEnabled = !node.IsDisabled, Icon = MenuItemIcon(node, 0) };
-                    item.Click += (_, _) => _events.SendClick(h); // a link's goes to the view's openURL
+                    item.Click += (_, _) => Choose(h, () => _events.SendClick(h)); // a link's goes to the view's openURL
                     ApplyKeyboardAccelerator(item, node.AcceleratorKey, node.AcceleratorModifiers);
                     ShowShortcutOnly(item);
                     if (node.ButtonRole == "destructive" && item.IsEnabled) item.Foreground = ThemeBrush("SystemFillColorCriticalBrush", OwnThemeOf(h));
@@ -275,7 +275,7 @@ public sealed partial class TepWinUIRenderer
                 case "toggle":
                 {
                     var item = new ToggleMenuFlyoutItem { Text = MenuItemTitle(node), IsChecked = node.IsOn, IsEnabled = !node.IsDisabled, Icon = MenuItemIcon(node, 0) };
-                    item.Click += (_, _) => _events.SendBoolChanged(h, item.IsChecked);
+                    item.Click += (_, _) => Choose(h, () => _events.SendBoolChanged(h, item.IsChecked));
                     ApplyKeyboardAccelerator(item, node.AcceleratorKey, node.AcceleratorModifiers);
                     ShowShortcutOnly(item);
                     AddMenuItem(items, item, node);
@@ -294,7 +294,7 @@ public sealed partial class TepWinUIRenderer
                     {
                         var index = i;
                         var choice = new RadioMenuFlyoutItem { Text = node.Options![i], GroupName = $"picker{h}", IsChecked = i == node.SelectedIndex, IsEnabled = !node.IsDisabled };
-                        choice.Click += (_, _) => _events.SendSelectionChanged(h, index);
+                        choice.Click += (_, _) => Choose(h, () => _events.SendSelectionChanged(h, index));
                         target.Add(choice);
                     }
                     break;
@@ -337,6 +337,18 @@ public sealed partial class TepWinUIRenderer
                     break;
             }
         }
+    }
+
+    // Whether the item that was just chosen keeps its menu open.
+    private bool _keepsMenuOpen;
+
+    /// <summary>WinUI closes the menu once the item's Click is over: <c>.menuActionDismissBehavior(.disabled)</c> cancels that.</summary>
+    private void Choose(ulong handle, Action send)
+    {
+        _keepsMenuOpen = _store.Nodes.TryGetValue(handle, out var node) && node.KeepsMenuOpen;
+        // An item of the menu bar, or one run by its shortcut, closes no menu of ours.
+        if (_keepsMenuOpen) Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().Enqueue(() => _keepsMenuOpen = false);
+        send();
     }
 
     // Views on menu items aren't in the window: what they present shows from the menu's owner.
@@ -427,6 +439,11 @@ public sealed partial class TepWinUIRenderer
             if (menu is null)
             {
                 menu = new MenuFlyout();
+                menu.Closing += (_, e) =>
+                {
+                    e.Cancel = _keepsMenuOpen;
+                    _keepsMenuOpen = false;
+                };
                 if (isMenu) menu.Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft;
                 SetMenuFlyout(owner, isMenu, menu);
             }
