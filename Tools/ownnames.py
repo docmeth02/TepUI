@@ -5,6 +5,7 @@
     swift build && Tools/ownnames.py --update   # writes the list
 
 Names of what apps shouldn't use are `package`, or start with an underscore where a public signature needs them.
+`? name` in the list is one that only newer SDKs of Apple's have, so it counts as ours or not by the Xcode that is used.
 Runs on a Mac, which has Apple's names. What is compiled only elsewhere, as much of TepCharts, isn't looked at.
 """
 import glob, json, os, re, subprocess, sys, tempfile
@@ -58,10 +59,13 @@ def own_names():
 
 def main():
     names = own_names()
+    lines = open(LIST).read().splitlines()
+    newer = [line[2:] for line in lines if line.startswith("? ")]
+    names = [name for name in names if name not in newer]
     if "--update" in sys.argv:
-        open(LIST, "w").write("".join(name + "\n" for name in names))
+        open(LIST, "w").write("".join(name + "\n" for name in names + ["? " + name for name in newer]))
         return print(f"{len(names)} names")
-    listed = open(LIST).read().splitlines()
+    listed = [line for line in lines if not line.startswith("? ")]
     new, gone = sorted(set(names) - set(listed)), sorted(set(listed) - set(names))
     for name in new:
         print(f"new: {name}")

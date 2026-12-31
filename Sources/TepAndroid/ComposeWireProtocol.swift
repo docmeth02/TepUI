@@ -22,14 +22,6 @@ package struct WireRGBA: Codable, Equatable, Sendable {
             return nil
         }
     }
-
-    public init(_ color: _ColorValue) {
-        self.r = color.red
-        self.g = color.green
-        self.b = color.blue
-        self.a = color.opacity
-        self.semantic = Self.themeSemanticName(color.semantic)
-    }
 }
 
 /// A part of a text with a style of its own; what is absent is as in the rest of the widget.
@@ -59,34 +51,6 @@ package struct WireTextRun: Codable, Equatable, Sendable {
     public let imageName: String?
     public let imageWidth: Double?
     public let imageHeight: Double?
-
-    public init(_ run: TextRun) {
-        imageWidth = run.imageSize?.width
-        imageHeight = run.imageSize?.height
-        text = run.text
-        fontTextStyle = run.textStyle?.rawValue
-        fontSizeIsFixed = run.isFixedSize
-        fontSize = run.pointSize
-        fontWeight = run.weight?.rawValue
-        isItalic = run.isItalic
-        isMonospaced = run.isMonospaced
-        isSerif = run.isSerif
-        fontWidth = run.fontWidth.map { Double($0.value) }
-        fontFace = run.face
-        foreground = run.foregroundColor.map(WireRGBA.init)
-        paint = run.paint
-        background = run.backgroundColor.map(WireRGBA.init)
-        isUnderlined = run.isUnderlined
-        isStruckThrough = run.isStruckThrough
-        tracking = run.tracking
-        baselineOffset = run.baselineOffset
-        link = run.link
-        switch run.image {
-        case .systemSymbol(let name): (materialIcon, imageName) = (SemanticSymbol.lookup(name).materialIconSpec, nil)
-        case .named(let name), .filePath(let name): (materialIcon, imageName) = (nil, name)
-        case .url, .data, nil: (materialIcon, imageName) = (nil, nil)
-        }
-    }
 }
 
 package struct WireInsets: Codable, Equatable, Sendable {
@@ -94,23 +58,11 @@ package struct WireInsets: Codable, Equatable, Sendable {
     public let leading: Double
     public let bottom: Double
     public let trailing: Double
-
-    public init(_ insets: EdgeInsets) {
-        self.top = Double(insets.top)
-        self.leading = Double(insets.leading)
-        self.bottom = Double(insets.bottom)
-        self.trailing = Double(insets.trailing)
-    }
 }
 
 package struct WireGradientStop: Codable, Equatable, Sendable {
     public let color: WireRGBA
     public let location: Double
-
-    public init(_ stop: GradientStop) {
-        self.color = WireRGBA(stop.color)
-        self.location = stop.location
-    }
 }
 
 package struct WireWidgetPayload: Codable, Equatable, Sendable {
@@ -419,7 +371,7 @@ package struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let hidesFocusEffect: Bool?
 
     /// Android has fewer kinds of vibration than SwiftUI has names.
-    private static func feedbackName(_ kind: SensoryFeedback) -> String {
+    static func feedbackName(_ kind: SensoryFeedback) -> String {
         switch kind.kind {
         case .success, .stop: return "confirm"
         case .warning, .error: return "reject"
@@ -436,325 +388,6 @@ package struct WireWidgetPayload: Codable, Equatable, Sendable {
         case .notification(let kind): return kind == .success ? "confirm" : "reject"
         case .selection, .alignment, .levelChange, .generic: return "tick"
         }
-    }
-
-    public init(descriptor: WidgetDescriptor) {
-        let p = descriptor.properties.values
-        self.kind = descriptor.kind.rawValue
-        self.text = p.text
-        self.textRuns = p.textRuns?.map(WireTextRun.init)
-        self.title = p.title
-        self.placeholder = p.placeholder
-        self.subtitle = p.subtitle
-        self.materialIcon = p.systemImage.map { SemanticSymbol.lookup($0).materialIconSpec }
-        self.isOn = p.isOn
-        self.hasDoubleValue = p.doubleValue != nil ? true : nil
-        self.doubleValue = p.doubleValue
-        self.rangeLower = p.rangeLower
-        self.rangeUpper = p.rangeUpper
-        self.stepValue = p.stepValue
-        self.sliderDetails = p.sliderDetails
-        self.urlString = p.urlString
-        self.isExpanded = p.isExpanded
-        self.buttonRole = p.buttonRole
-        self.buttonStyle = p.buttonStyleName
-        self.minimumScaleFactor = p.minimumScaleFactor.flatMap { $0 > 0 && $0 < 1 ? $0 : nil }
-        self.submitLabel = p.submitLabel?.rawValue
-        self.isTextSelectable = p.isTextSelectable
-        self.interactiveDismissDisabled = p.interactiveDismissDisabled
-        self.scrollDismissesKeyboard = p.scrollDismissesKeyboard?.rawValue
-        self.scrollDisabled = p.scrollDisabled
-        self.textContentType = p.textContentType
-        self.listRowBackground = p.listRowBackground.map(WireRGBA.init)
-        self.listRowInsets = p.listRowInsets.map(WireInsets.init)
-        self.listRowIndex = p.listRowIndex
-        self.listRowIsSelected = p.listRowIsSelected
-        self.navigationBarHidden = p.navigationBarHidden
-        self.hidesWindowToolbar = p.hidesWindowToolbar
-        self.hidesBackButton = p.hidesBackButton
-        self.hidesColumnHeaders = p.hidesColumnHeaders
-        self.listSectionSpacing = p.listSectionSpacing
-        self.minListRowHeight = p.minListRowHeight
-        self.alternatesRows = p.alternatesRows
-        self.isBordered = p.isBordered
-        self.hasLargeTitle = p.hasLargeTitle
-        self.sensoryFeedback = p.sensoryFeedback.map { "\(Self.feedbackName($0.kind))#\($0.number)" }
-        self.sectionHasHeaderView = p.sectionHasHeaderView
-        self.sectionHasFooterView = p.sectionHasFooterView
-        self.sectionPart = p.sectionPart?.rawValue
-        self.reportsPosition = p.positionSources != nil ? true : nil
-        self.controlSize = p.controlSize?.rawValue
-        self.toggleStyle = p.toggleStyleName
-        self.pickerStyle = p.pickerStyleName
-        self.hasRadiosInRow = p.hasRadiosInRow
-        self.keepsMenuOpen = p.keepsMenuOpen
-        self.showsCalendar = p.showsCalendar
-        self.textFieldStyle = p.textFieldStyleName
-        self.listStyle = p.listStyleName
-        self.tabViewStyle = p.tabViewStyleName
-        self.pageDots = p.pageDots
-        self.tabSections = p.tabSections
-        self.tabParts = p.tabParts
-        self.prefersTabSidebar = p.prefersTabSidebar
-        self.tabBarMinimizes = p.tabBarMinimizes
-        self.barMinimizes = p.barMinimizes
-        self.bottomBarMinimizes = p.bottomBarMinimizes
-        self.scrollShowsOverflow = p.scrollShowsOverflow
-        self.titleAlignment = p.titleAlignment
-        self.hidesTabBar = p.hidesTabBar
-        self.hidesBottomBar = p.hidesBottomBar
-        self.isSearchMinimized = p.isSearchMinimized
-        self.gestureKind = p.gestureKind
-        self.fillsWhenOpened = p.fillsWhenOpened
-        self.gestureGoesFirst = p.gestureGoesFirst
-        self.foregroundPaint = p.foregroundPaint
-        self.nativeViewType = p.nativeViewType
-        self.nativeViewData = p.nativeViewData
-        self.spacing = p.spacing
-        self.minLength = p.minLength.flatMap { $0.isFinite ? $0 : nil }
-        self.padding = p.padding.map(WireInsets.init)
-        self.paddingInsideBackground = p.paddingInsideBackground
-        self.paddingInsideFrame = p.paddingInsideFrame
-        self.frameHorizontalAlignment = p.frame.map { Self.wireAlignment($0.alignment.horizontal) }
-        self.frameVerticalAlignment = p.frame.map { Self.wireAlignment($0.alignment.vertical) }
-        self.toolbarPlacement = p.toolbarPlacement
-        self.width = p.frame?.width.flatMap { $0.isFinite ? $0 : nil }
-        self.height = p.frame?.height.flatMap { $0.isFinite ? $0 : nil }
-        self.minWidth = p.frame?.minWidth.flatMap { $0.isFinite ? $0 : nil }
-        self.maxWidth = p.frame?.maxWidth.flatMap { $0.isFinite ? $0 : nil }
-        self.minHeight = p.frame?.minHeight.flatMap { $0.isFinite ? $0 : nil }
-        self.maxHeight = p.frame?.maxHeight.flatMap { $0.isFinite ? $0 : nil }
-        self.fillMaxWidth = p.frame?.maxWidth == .infinity ? true : nil
-        self.fillMaxHeight = p.frame?.maxHeight == .infinity ? true : nil
-        self.horizontalAlignment = p.horizontalAlignment?.rawValue
-        self.verticalAlignment = p.verticalAlignment?.rawValue
-        self.alignment = p.alignment.map { "\($0.vertical.rawValue)_\($0.horizontal.rawValue)" }
-        self.textAlignment = p.textAlignment?.rawValue
-        self.scrollAnchorX = p.scrollAnchor.map { Double($0.x) }
-        self.scrollAnchorY = p.scrollAnchor.map { Double($0.y) }
-        self.scrollSizeAnchorX = p.scrollSizeAnchor.map { Double($0.x) }
-        self.scrollSizeAnchorY = p.scrollSizeAnchor.map { Double($0.y) }
-        self.scrollAlignmentX = p.scrollAlignment.map { Double($0.x) }
-        self.scrollAlignmentY = p.scrollAlignment.map { Double($0.y) }
-        if let axes = p.scrollAxes {
-            if axes.contains(.horizontal) && axes.contains(.vertical) {
-                self.scrollAxes = "both"
-            } else if axes.contains(.horizontal) {
-                self.scrollAxes = "horizontal"
-            } else {
-                self.scrollAxes = "vertical"
-            }
-        } else {
-            self.scrollAxes = nil
-        }
-        self.fontSizeIsFixed = p.font?.isFixedSize == true ? true : nil
-        self.fontSize = p.font?.pointSize
-        self.fontTextStyle = p.font?.style?.rawValue
-        self.fontWeight = p.font?.fontWeight.rawValue
-        self.isMonospaced = p.font.map { $0.design == .monospaced }
-        self.isSerif = p.font?.design == .serif ? true : nil
-        self.fontWidth = p.font?.fontWidth.map { Double($0.value) }
-        self.fontFace = p.font?.face
-        self.isMonospacedDigit = p.isMonospacedDigit
-        self.isBold = p.isBold
-        self.isItalic = (p.isItalic == true || p.font?.isItalic == true) ? true : nil
-        self.lineLimit = p.lineLimit
-        self.minLines = p.minLines
-        self.lineSpacing = p.lineSpacing
-        self.tracking = p.tracking
-        self.foreground = p.foregroundColor.flatMap {
-            ($0.semantic == .primary && $0.opacity >= 0.999) ? nil : WireRGBA($0)
-        }
-        self.background = p.backgroundColor.map(WireRGBA.init)
-        self.fillColor = p.color.map(WireRGBA.init)
-        self.tint = p.tintColor.map(WireRGBA.init)
-        self.borderColor = p.borderColor.map(WireRGBA.init)
-        self.borderWidth = p.borderWidth
-        self.shapeKind = p.shapeKind
-        self.strokeColor = p.strokeColor.map(WireRGBA.init)
-        self.strokeWidth = p.strokeWidth
-        self.cornerRadius = p.cornerRadius
-        self.shadowColor = p.shadowColor.map(WireRGBA.init)
-        self.shadowRadius = p.shadowRadius
-        self.shadowX = p.shadowX
-        self.shadowY = p.shadowY
-        self.opacity = p.opacity
-        self.isDisabled = p.isDisabled
-        self.isFocused = p.isFocused
-        self.takesFocusOnClick = p.takesFocusOnClick
-        self.tracksPresses = p.tracksPresses
-        self.isSelected = p.isSelected
-        self.accessibilityLabel = p.accessibilityLabel
-        self.accessibilityHint = p.accessibilityHint
-        self.accessibilityValue = p.accessibilityValue
-        self.accessibilityHidden = p.accessibilityHidden
-        self.accessibilityIdentifier = p.accessibilityIdentifier
-        self.helpText = p.helpText
-        self.pointerStyle = p.pointerStyle
-        self.badgeProminence = p.badgeProminence
-        self.navigationTitle = p.navigationTitle
-        self.canGoBack = p.canGoBack
-        self.navigationDepth = p.navigationDepth
-        self.gridColumnCount = p.gridColumnCount
-        self.gridColumnSpecs = p.gridColumnSpecs
-        self.gridHorizontalSpacing = p.gridHorizontalSpacing
-        self.columnTitles = p.columnTitles
-        self.sortColumnIndex = p.sortColumnIndex
-        self.sortAscending = p.sortAscending
-        self.tableColumnWidths = p.tableColumnWidths
-        self.tableColumnMinWidths = p.tableColumnMinWidths
-        self.tableColumnIDs = p.tableColumnStates?.map(\.id)
-        self.tableColumnTitles = p.tableColumnStates?.map(\.title)
-        self.tableColumnShown = p.tableColumnStates?.map(\.isVisible)
-        self.tableSelectionMode = p.tableSelectionMode
-        self.totalRowCount = p.totalRowCount
-        self.visibleRowStart = p.visibleRowStart
-        self.visibleRowEnd = p.visibleRowEnd
-        self.options = p.options
-        self.tabIcons = p.tabIcons?.map { $0.isEmpty ? "" : SemanticSymbol.lookup($0).materialIconSpec }
-        self.tabBadges = p.tabBadges
-        self.selectedIndex = p.selectedIndex
-        self.isPresented = p.isPresented
-        self.coversWindow = p.coversWindow
-        self.preferredColorScheme = p.preferredColorScheme
-        self.alertTitle = p.alertTitle
-        self.alertMessage = p.alertMessage
-        self.searchText = p.searchText
-        self.searchPrompt = p.searchPrompt
-        self.badgeText = p.badgeText
-        self.gradientStops = p.gradientStops?.map(WireGradientStop.init)
-        self.gradientStartX = p.gradientStart?.x
-        self.gradientStartY = p.gradientStart?.y
-        self.gradientEndX = p.gradientEnd?.x
-        self.gradientEndY = p.gradientEnd?.y
-        self.canvasCommands = p.canvasCommands
-        self.lazyRows = p.lazyRows.map {
-            [Int($0.group), $0.first, $0.count, $0.builtFirst, $0.builtCount, $0.builtWidgets, $0.total]
-        }
-        self.imageDataBase64 = p.imageData?.base64EncodedString()
-        switch p.imageSource {
-        case .named(let name): self.imageName = name
-        case .filePath(let path): self.imageName = path
-        default: self.imageName = nil
-        }
-        self.imageResizable = p.imageSource == nil ? nil : (p.isOn ?? false)
-        self.imageContentMode = p.imageContentMode
-        self.imagePointWidth = p.imagePointWidth
-        self.imagePointHeight = p.imagePointHeight
-        self.imageInterpolation = p.imageInterpolation
-        self.imageResizing = p.imageResizing
-        self.isTemplateImage = p.isTemplateImage
-        self.animationName = p.animationName
-        self.transitionName = p.transitionName
-        self.dragPayload = p.dragPayload
-        self.acceptsDrop = p.acceptsDrop
-        self.isMovable = p.movableRow == nil && p.rowDrop == nil ? nil : true
-        self.commandMenuRole = p.hostsCommandMenus == true ? "bar" : (p.isCommandMenu == true ? "menu" : nil)
-        self.windowTabs = p.windowTabs
-        self.acceleratorKey = p.keyboardShortcut?.key
-        self.acceleratorModifiers = p.keyboardShortcut.map {
-            Self.androidAcceleratorModifiers(from: $0.modifiers)
-        }
-        self.keyboardType = p.keyboardType
-        self.autocapitalization = p.autocapitalization
-        self.isMultiline = p.isMultiline
-        self.rotationDegrees = p.rotationDegrees
-        self.scaleX = p.scaleX
-        self.scaleY = p.scaleY
-        self.anchorX = p.transformAnchor.map { Double($0.x) }
-        self.anchorY = p.transformAnchor.map { Double($0.y) }
-        self.detentFractions = p.presentationDetents.map { $0.compactMap(\.screenFraction).sorted() }
-        self.detentHeights = p.presentationDetents.map { $0.compactMap(\.fixedHeight).sorted() }
-        self.hidesSeparatorAbove = p.hidesSeparatorAbove
-        self.hidesSeparatorBelow = p.hidesSeparatorBelow
-        self.separatorTintAbove = p.separatorTintAbove.map(WireRGBA.init)
-        self.separatorTintBelow = p.separatorTintBelow.map(WireRGBA.init)
-        self.sectionIndexLabel = p.sectionIndexLabel
-        self.hidesSectionIndex = p.hidesSectionIndex
-        self.listRowSpacing = p.listRowSpacing
-        self.accessibilitySortPriority = p.accessibilitySortPriority
-        self.nativeControl = p.nativeControl
-        self.layoutDirection = p.layoutDirection?.rawValue
-        self.accessibilityTraits = p.accessibilityTraits.map { traits in
-            [("header", .isHeader), ("button", .isButton), ("image", .isImage), ("selected", .isSelected)]
-                .filter { (_, trait: AccessibilityTraits) in traits.contains(trait) }.map(\.0)
-        }
-        self.textSelection = p.textSelection?.offsets
-        self.accessibilityActions = p.accessibilityActions?.map { $0.kind == .named || $0.kind == .focus ? "\($0.kind.rawValue):\($0.name)" : $0.kind.rawValue }
-        self.accessibilityChildren = p.accessibilityChildren?.rawValue
-        self.allowsHitTesting = p.allowsHitTesting
-        self.isClipped = p.isClipped
-        self.clipPath = p.clipPath
-        self.colorMatrix = p.colorEffects.map(_ColorEffect.matrix(of:))
-        self.imageScale = p.imageScale
-        self.blendMode = p.blendMode
-        self.scrollSnap = p.scrollSnap
-        self.scrollSnapX = p.scrollSnapAnchor.map { Double($0.x) }
-        self.scrollSnapY = p.scrollSnapAnchor.map { Double($0.y) }
-        self.scrollSnapsByOne = p.scrollSnapsByOne
-        self.scrollBarFlashes = p.scrollBarFlashes
-        self.scrollLocksAxis = p.scrollLocksAxis
-        self.isScrollTargetLayout = p.isScrollTargetLayout
-        self.navigationSubtitle = p.navigationSubtitle
-        self.barBackground = p.barBackground.map(WireRGBA.init)
-        self.barForeground = p.barForeground.map(WireRGBA.init)
-        self.barColorScheme = p.barColorScheme
-        self.sheetBackground = p.sheetBackground.map(WireRGBA.init)
-        self.sheetCornerRadius = p.sheetCornerRadius
-        self.sheetOpenThrough = p.sheetOpenThrough
-        self.sheetDetent = p.sheetDetent
-        self.hidesSheetHandle = p.hidesSheetHandle
-        self.hiddenSystemBars = p.hiddenSystemBars
-        self.hidesScrollBackground = p.hidesScrollBackground
-        self.rotationX = p.rotationX
-        self.projection = p.projection?.parts
-        self.rotationY = p.rotationY
-        self.buttonBorderShape = p.buttonBorderShape
-        self.gridCellColumns = p.gridCellColumns
-        self.gridColumnAlignment = p.gridColumnAlignment?.rawValue
-        self.gridCellAnchorX = p.gridCellAnchor?.x
-        self.gridCellAnchorY = p.gridCellAnchor?.y
-        self.gridCellUnsizedHorizontally = p.gridCellUnsizedAxes?.contains(.horizontal) == true ? true : nil
-        self.gridCellUnsizedVertically = p.gridCellUnsizedAxes?.contains(.vertical) == true ? true : nil
-        self.shiftX = p.shiftX
-        self.shiftY = p.shiftY
-        self.collapses = p.collapses
-        self.autocorrectionDisabled = p.autocorrectionDisabled
-        self.offsetX = p.offsetX
-        self.offsetY = p.offsetY
-        self.aspectRatio = p.aspectRatio
-        self.aspectRatioContentMode = p.aspectRatioContentMode
-        self.measuresIdealHeight = p.measuresIdealHeight
-        self.placedHeight = p.placedHeight
-        self.askedSizes = p.askedSizes?.flatMap { [$0.width ?? -1, $0.height] }
-        // JSON has no infinity.
-        self.layoutHeights = p.layoutHeights.map { [$0.least, $0.ideal, $0.most, $0.offered ?? -1, $0.answer].map { min($0, 1e6) } }
-        self.fixedSizeHorizontal = p.fixedSizeHorizontal
-        self.fixedSizeVertical = p.fixedSizeVertical
-        self.webHTML = p.webHTML
-        self.webBaseURL = p.webBaseURL
-        self.webJavaScriptEnabled = p.webJavaScriptEnabled
-        self.layoutPriority = p.layoutPriority
-        self.ignoresSafeArea = p.ignoresSafeArea
-        self.safeAreaEdges = p.safeAreaEdges
-        self.progressViewStyle = p.progressViewStyleName
-        self.blurRadius = p.blurRadius
-        self.glassEffect = p.glassEffect
-        self.columnVisibility = p.columnVisibility
-        self.removesSidebarToggle = p.removesSidebarToggle
-        self.compactColumn = p.compactColumn
-        self.sidebarWidth = p.sidebarWidth
-        self.stackSizedBy = p.stackSizedBy
-        self.isMask = p.isMask
-        self.windowSceneID = p.windowSceneID
-        self.matchedGeometryID = p.matchedGeometryID
-        self.zoomID = p.zoomPageID ?? p.zoomSourceID
-        self.keepsSideGestures = p.keepsSideGestures
-        self.isFocusSection = p.isFocusSection
-        self.alignsByWriting = p.alignsByWriting
-        self.sheetWidth = p.presentationSizing.map { $0.width ?? 0 }
-        self.sheetHeight = p.presentationSizing.map { $0.height ?? 0 }
-        self.hidesFocusEffect = p.hidesFocusEffect
     }
 
     static func androidAcceleratorModifiers(from modifiers: EventModifiers) -> [String] {
@@ -827,148 +460,6 @@ package struct WireMutationOp: Codable, Equatable, Sendable {
     public var sound: WireSound?
     /// For `dragBegins`; absent for a picture of the view itself.
     public var dragPicture: WireDragPicture?
-
-    public init(mutation: ComposeMutation) {
-        switch mutation {
-        case .create(let handle, let descriptor):
-            self.op = "create"
-            self.handle = handle.rawValue
-            self.widget = WireWidgetPayload(descriptor: descriptor)
-            self.children = nil
-        case .update(let handle, let descriptor):
-            self.op = "update"
-            self.handle = handle.rawValue
-            self.widget = WireWidgetPayload(descriptor: descriptor)
-            self.children = nil
-        case .destroy(let handle):
-            self.op = "destroy"
-            self.handle = handle.rawValue
-            self.widget = nil
-            self.children = nil
-        case .setChildren(let parent, let children):
-            self.op = "setChildren"
-            self.handle = parent.rawValue
-            self.widget = nil
-            self.children = children.map(\.rawValue)
-        case .setRoot(let handle):
-            self.op = "setRoot"
-            self.handle = handle?.rawValue
-            self.widget = nil
-            self.children = nil
-        case .scrollIntoView(let handle, let anchor, let onlyClosest):
-            self.op = "scrollIntoView"
-            self.onlyClosest = onlyClosest ? true : nil
-            self.handle = handle.rawValue
-            self.widget = nil
-            self.children = nil
-            self.anchorX = anchor.map { Double($0.x) }
-            self.anchorY = anchor.map { Double($0.y) }
-        case .stopScroll(let handle, let place):
-            self.op = "stopScroll"
-            self.handle = handle.rawValue
-            self.widget = nil
-            self.children = nil
-            self.anchorX = Double(place.x)
-            self.anchorY = Double(place.y)
-        case .openURL(let text), .share(let text, _), .sceneState(let text):
-            self.op = switch mutation {
-            case .openURL: "openURL"
-            case .share: "share"
-            default: "sceneState"
-            }
-            self.handle = nil
-            self.widget = nil
-            self.children = nil
-            self.text = text
-            if case .share(_, let files) = mutation, !files.isEmpty { self.shared = files }
-        case .copyText(let text, let imageFile):
-            self.op = "copyText"
-            self.handle = nil
-            self.widget = nil
-            self.children = nil
-            self.text = text
-            self.payload = imageFile
-        case .copyLocalText(let text):
-            self.op = "copyLocalText"
-            self.handle = nil
-            self.widget = nil
-            self.children = nil
-            self.text = text
-        case .expireClipboard(let milliseconds):
-            self.op = "expireClipboard"
-            self.handle = nil
-            self.widget = nil
-            self.children = nil
-            self.text = String(milliseconds)
-        case .keyHandled:
-            self.op = "keyHandled"
-            self.handle = nil
-            self.widget = nil
-            self.children = nil
-        case .dragBegins(let text, let picture):
-            self.dragPicture = picture
-            self.op = "dragBegins"
-            self.handle = nil
-            self.widget = nil
-            self.children = nil
-            self.text = text
-        case .requestFiles(let request):
-            self.op = "requestFiles"
-            self.handle = nil
-            self.widget = nil
-            self.children = nil
-            self.files = request
-        case .openWindow(let sceneID, let payload, let isNew):
-            self.op = "openWindow"
-            self.handle = nil
-            self.widget = nil
-            self.children = nil
-            self.text = sceneID
-            self.payload = payload
-            self.boolValue = isNew ? true : nil
-        case .sound(let request):
-            self.op = "sound"
-            self.handle = nil
-            self.widget = nil
-            self.children = nil
-            self.sound = WireSound(request)
-        case .announce(let text):
-            self.op = "announce"
-            self.handle = nil
-            self.widget = nil
-            self.children = nil
-            self.text = text
-        case .haptic(let kind):
-            self.op = "haptic"
-            self.handle = nil
-            self.widget = nil
-            self.children = nil
-            self.text = kind
-        case .finish, .present:
-            self.op = if case .finish = mutation { "finish" } else { "present" }
-            self.handle = nil
-            self.widget = nil
-            self.children = nil
-        case .preferredColorScheme(let scheme):
-            self.op = "preferredColorScheme"
-            self.handle = nil
-            self.widget = nil
-            self.children = nil
-            self.text = scheme?.rawValue
-        case .pageTitle(let title):
-            self.op = "pageTitle"
-            self.handle = nil
-            self.widget = nil
-            self.children = nil
-            self.text = title
-        case .setFullscreen(let enabled), .keepScreenOn(let enabled):
-            self.op = if case .keepScreenOn = mutation { "keepScreenOn" } else { "setFullscreen" }
-            self.handle = nil
-            self.widget = nil
-            self.children = nil
-            self.boolValue = enabled
-        }
-    }
 }
 
 package struct WireMutationBatch: Codable, Equatable, Sendable {
@@ -977,13 +468,6 @@ package struct WireMutationBatch: Codable, Equatable, Sendable {
     public let animationName: String?
     /// Whether something moves, so that the host should send a `frame` for each frame of the display.
     public let wantsFrames: Bool?
-
-    public init(abiVersion: UInt32 = 1, mutations: [WireMutationOp], animationName: String? = nil, wantsFrames: Bool? = nil) {
-        self.abiVersion = abiVersion
-        self.mutations = mutations
-        self.animationName = animationName
-        self.wantsFrames = wantsFrames
-    }
 }
 
 // MARK: - Inbound Wire Events (Kotlin Jetpack Compose -> Swift TepCore)
@@ -1113,33 +597,20 @@ package extension ComposeBackend {
     /// Drains pending mutations and serializes them into a compact UTF-8 JSON batch
     /// for single-hop JNI transfer to Kotlin's `TepStore.applyMutationBatchJson`.
     func drainEncodedBatchJSON() throws -> Data {
-        let batch = WireMutationBatch(
-            abiVersion: TepAndroidABI.version,
-            mutations: drainMutationBatch().map(wireOp),
-            animationName: TepAnimationContext.shared.takePendingBatchAnimation()?.name,
-            wantsFrames: showFrame == nil ? nil : true
+        let mutations = drainMutationBatch()
+        let animationName = TepAnimationContext.shared.takePendingBatchAnimation()?.name
+        let wantsFrames: Bool? = showFrame == nil ? nil : true
+        var writer = WireBatchJSONWriter(
+            capacity: max(64, mutations.count * 128),
+            fallbackEncoder: Self.outboundEncoder
         )
-        return try WireJSON.encode(batch, using: Self.outboundEncoder)
-    }
-
-    /// An update leaves out a picture that the host has, as pictures are large.
-    private func wireOp(_ mutation: ComposeMutation) -> WireMutationOp {
-        switch mutation {
-        case .update(let handle, var descriptor):
-            guard let picture = descriptor.properties.imageData, picture == sentPictures[handle] else { break }
-            descriptor.properties.imageData = nil
-            var op = WireMutationOp(mutation: .update(handle: handle, descriptor: descriptor))
-            op.boolValue = true
-            return op
-        default: break
-        }
-        switch mutation {
-        case .create(let handle, let descriptor), .update(let handle, let descriptor):
-            sentPictures[handle] = descriptor.properties.imageData
-        case .destroy(let handle): sentPictures[handle] = nil
-        default: break
-        }
-        return WireMutationOp(mutation: mutation)
+        return try writer.encodeBatch(
+            abiVersion: TepAndroidABI.version,
+            mutations: mutations,
+            sentPictures: &sentPictures,
+            animationName: animationName,
+            wantsFrames: wantsFrames
+        )
     }
 
     private static let inboundDecoder = JSONDecoder()

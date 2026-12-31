@@ -7,7 +7,7 @@ import CGTK4Adwaita
 
 /// What `makeNativeView` of a `TepNativeViewRepresentable` returns to show a GTK widget of its own.
 @MainActor
-package protocol TepGTKWidget: AnyObject {
+public protocol TepGTKWidget: AnyObject {
     /// A `GtkWidget *`, always the same one. The view that it is in keeps it.
     var gtkWidget: UnsafeMutableRawPointer { get }
 }
@@ -18,7 +18,7 @@ package protocol TepGTKWidget: AnyObject {
 ///         gtk_widget_set_tooltip_text(widget.assumingMemoryBound(to: GtkWidget.self), "…")
 ///     }
 @MainActor
-package enum TepGTKNativeControls {
+public enum TepGTKNativeControls {
     static var adjusters: [String: @MainActor (UnsafeMutableRawPointer) -> Void] = [:]
 
     /// `adjust` gets a `GtkWidget *`, each time that TepUI has set it up. Don't keep it: it goes with its view.

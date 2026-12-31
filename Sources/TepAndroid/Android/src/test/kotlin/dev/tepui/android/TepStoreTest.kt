@@ -1402,5 +1402,51 @@ class TepStoreTest {
         assertNull(store.minLines[2L])
         assertNull(store.hiddenBars[2L])
         assertNull(store.sheetDetents[2L])
+        assertFalse(2L in store.tabBarHiders)
+    }
+
+    @Test
+    fun applyMutationBatchCommitsAtomicallyAndSkipsNoOpWrites() {
+        val store = TepStore()
+        var applyCount = 0
+        val observer = androidx.compose.runtime.snapshots.Snapshot.registerApplyObserver { _, _ ->
+            applyCount += 1
+        }
+        try {
+            // Multi-mutation batch must produce a single atomic Snapshot apply notification
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [
+                  { "op": "create", "handle": 1, "widget": { "kind": "vStack" } },
+                  { "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Hello", "hidesTabBar": true } },
+                  { "op": "create", "handle": 3, "widget": { "kind": "text", "text": "World" } },
+                  { "op": "setChildren", "handle": 1, "children": [2, 3] },
+                  { "op": "setRoot", "handle": 1 }
+                ] }""",
+            )
+            assertEquals("Multi-mutation batch should commit in a single Snapshot apply", 1, applyCount)
+            assertTrue(2L in store.tabBarHiders)
+            assertTrue(store.nodes.contains(2L))
+
+            // Identical update + identical setChildren must trigger ZERO snapshot applies
+            val node1Before = store.nodes[1L]
+            val node2Before = store.nodes[2L]
+            applyCount = 0
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [
+                  { "op": "update", "handle": 2, "widget": { "kind": "text", "text": "Hello", "hidesTabBar": true } },
+                  { "op": "setChildren", "handle": 1, "children": [2, 3] }
+                ] }""",
+            )
+            assertEquals("No-op update and setChildren should not trigger a snapshot apply", 0, applyCount)
+            assertTrue(node1Before === store.nodes[1L])
+            assertTrue(node2Before === store.nodes[2L])
+
+            // Destroying handle 2 clears tabBarHiders and contains()
+            store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ { "op": "destroy", "handle": 2 } ] }""")
+            assertFalse(2L in store.tabBarHiders)
+            assertFalse(store.nodes.contains(2L))
+        } finally {
+            observer.dispose()
+        }
     }
 }

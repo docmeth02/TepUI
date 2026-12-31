@@ -52,7 +52,7 @@ struct WebViewTests {
 
     @Test("All three non-Apple backends map .webView natively and serialize HTML/URL wire payloads")
     @MainActor
-    func backendWebViewMappingsAndWirePayloads() {
+    func backendWebViewMappingsAndWirePayloads() throws {
         #expect(GTK4AdwaitaBackend.nativeWidgetName(for: .webView) == "WebKitWebView(WebKitGTK)")
         #expect(WinUI3Backend.nativeControlName(for: .webView) == "Microsoft.UI.Xaml.Controls.WebView2")
         #expect(ComposeBackend.nativeComposableName(for: .webView) == "android.webkit.WebView")
@@ -71,7 +71,7 @@ struct WebViewTests {
         #expect(winPayload.webBaseURL == "https://example.com")
         #expect(winPayload.webJavaScriptEnabled == false)
 
-        let androidPayload = WireWidgetPayload(descriptor: desc)
+        let androidPayload = try wired(desc)
         #expect(androidPayload.kind == "webView")
         #expect(androidPayload.urlString == "https://example.com/page")
         #expect(androidPayload.webHTML == "<p>Hi</p>")

@@ -125,21 +125,15 @@ internal fun TepOpenSheet(
         snapshotFlow { isUp && state.settledValue == 0 }.collect { if (it) close() }
     }
     var backProgress by remember { mutableFloatStateOf(0f) }
-    val pageActive = LocalTepPageActive.current
-    BackHandler(enabled = pageActive && isLocked) {}
-    if (LocalOnBackPressedDispatcherOwner.current != null) {
-        PredictiveBackHandler(enabled = pageActive && !isLocked) { progress ->
-            try {
-                progress.collect { event ->
-                    backProgress = event.progress.coerceIn(0f, 1f)
-                }
-                backProgress = 0f
-                scope.launch { state.animateTo(0) }
-            } catch (_: CancellationException) {
-                backProgress = 0f
-            }
-        }
-    }
+    TepOpenSheetBackHandlers(
+        isLocked = isLocked,
+        onProgress = { backProgress = it },
+        onCancel = { backProgress = 0f },
+        onCommit = {
+            backProgress = 0f
+            scope.launch { state.animateTo(0) }
+        },
+    )
 
     val scrolling = remember(state) {
         object : NestedScrollConnection {
@@ -224,6 +218,29 @@ internal fun TepOpenSheet(
                     )
                 }
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) { content() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TepOpenSheetBackHandlers(
+    isLocked: Boolean,
+    onProgress: (Float) -> Unit,
+    onCancel: () -> Unit,
+    onCommit: () -> Unit,
+) {
+    val pageActive = LocalTepPageActive.current.value
+    BackHandler(enabled = pageActive && isLocked) {}
+    if (LocalOnBackPressedDispatcherOwner.current != null) {
+        PredictiveBackHandler(enabled = pageActive && !isLocked) { progress ->
+            try {
+                progress.collect { event ->
+                    onProgress(event.progress.coerceIn(0f, 1f))
+                }
+                onCommit()
+            } catch (_: CancellationException) {
+                onCancel()
             }
         }
     }

@@ -11,6 +11,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Choreographer
 import android.system.Os
+import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -366,6 +367,10 @@ class TepJniBridge(
 
     @Volatile
     private var isDestroyed: Boolean = false
+    private val traceEvents: Boolean by lazy {
+        runCatching { Os.getenv("TEPUI_TRACE_EVENTS") == "1" }.getOrDefault(false) ||
+            runCatching { Log.isLoggable("TepTrace", Log.DEBUG) }.getOrDefault(false)
+    }
     private var wakeupHandler: Handler? = null
     private var wakeup: Runnable? = null
     private val mainLooperHandler: Handler by lazy { Handler(Looper.getMainLooper()) }
@@ -776,8 +781,7 @@ class TepJniBridge(
         pendingPositionEvents.clear()
         pendingRowEvents.clear()
         pendingAnswers.clear()
-        val diffJson = nativeDispatchEvent(sessionId, batch.toString()) ?: return
-        store.applyMutationBatchJson(diffJson)
+        dispatch(batch.toString()) { "${batch.length()} events" }
     }
 
     fun destroy() {
@@ -794,9 +798,18 @@ class TepJniBridge(
         nativeDestroySession(sessionId)
     }
 
+    private inline fun dispatch(payload: String, what: () -> String) {
+        val start = System.nanoTime()
+        val diffJson = nativeDispatchEvent(sessionId, payload) ?: return
+        val answered = System.nanoTime()
+        store.applyMutationBatchJson(diffJson)
+        if (!traceEvents) return
+        val end = System.nanoTime()
+        Log.d("TepTrace", "%s: swift %.2f ms, store %.2f ms, %d characters".format(what(), (answered - start) / 1e6, (end - answered) / 1e6, diffJson.length))
+    }
+
     private fun sendEvent(event: JSONObject) {
         if (isDestroyed) return
-        val diffJson = nativeDispatchEvent(sessionId, event.toString()) ?: return
-        store.applyMutationBatchJson(diffJson)
+        dispatch(event.toString()) { event.optString("type") }
     }
 }

@@ -203,6 +203,10 @@ struct _TabDetails {
     var defaultPlacement = AdaptableTabBarPlacement.automatic
     var minimizes: String?
     var searchActivation = TabSearchActivation.automatic
+
+    var isEmpty: Bool {
+        parts.isEmpty && defaultPlacement == .automatic && minimizes == nil && searchActivation == .automatic
+    }
 }
 
 /// What a sidebar shows besides its tabs, and in `properties` the titles above them.

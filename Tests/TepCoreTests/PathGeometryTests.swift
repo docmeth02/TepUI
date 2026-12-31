@@ -186,8 +186,8 @@ struct ShapeDrawingTests {
         #expect(try host().properties.padding == nil && host().properties.backgroundColor == nil)
         #expect(backend.findWidgets(where: { $0.descriptor.properties.text == "t" }).first?.descriptor.properties.padding?.top == 3)
         #expect(backend.findWidgets(where: { $0.descriptor.properties.backgroundColor != nil }).first?.descriptor.properties.padding?.top == 5)
-        let json = String(decoding: try JSONEncoder().encode(WireWidgetPayload(descriptor: host())), as: UTF8.self)
-        #expect(json.contains(#""clipPath":["#))
+        let sent = try wired(host()).clipPath
+        #expect(try sent == host().properties.clipPath)
         withExtendedLifetime(reconciler) {}
     }
 
