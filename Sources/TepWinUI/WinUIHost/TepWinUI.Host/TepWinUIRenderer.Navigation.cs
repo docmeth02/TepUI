@@ -595,6 +595,8 @@ public sealed partial class TepWinUIRenderer
                     var goesBack = (node.CanGoBack || _columnBacks.ContainsKey(node.Handle)) && !stackParts.HidesBack;
                     header.Back.Visibility = goesBack ? Visibility.Visible : Visibility.Collapsed;
                     header.Row.Visibility = title is not null || goesBack ? Visibility.Visible : Visibility.Collapsed;
+                    // A title has room above its letters, the button has none of its own. At the top of a sheet there is more.
+                    if (header.Bar is null && header.Row.Margin.Top <= 8) header.Row.Margin = new Thickness(16, goesBack ? 8 : 0, 16, 8);
                     break;
                 }
                 case "navigationSplitView" when TryGetContentElement(node.Handle, out var el) && el is NavigationView nav:
@@ -620,6 +622,7 @@ public sealed partial class TepWinUIRenderer
                         var goesBack = _columnBacks.ContainsKey(node.Handle) && !parts.HidesBack;
                         alone.Back.Visibility = goesBack ? Visibility.Visible : Visibility.Collapsed;
                         alone.Row.Visibility = goesBack || detailTitle is not null ? Visibility.Visible : Visibility.Collapsed;
+                        if (alone.Bar is null) alone.Row.Margin = new Thickness(16, goesBack ? 8 : 0, 16, 8);
                         detailTitle = null;
                         parts = PlainTitle;
                     }

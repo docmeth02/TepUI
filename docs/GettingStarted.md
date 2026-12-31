@@ -335,7 +335,7 @@ tepui package --target windows --format zip   # a portable release in dist\
 ```
 
 Both need Swift and the .NET 10 SDK (`winget install Microsoft.DotNet.SDK.10`). The ZIP has all that the app needs, so it runs
-on a PC without Swift or .NET: unpack it and start `TepWinUI.Launcher.exe`. `tepui` itself comes from a clone of this
+on a PC without Swift or .NET: unpack it and start `<app>.exe`. `tepui` itself comes from a clone of this
 repository: `swift build --product tepui` puts `tepui.exe` in `.build\debug`.
 
 To set up a package by hand, or to show TepUI in a WinUI app of your own:

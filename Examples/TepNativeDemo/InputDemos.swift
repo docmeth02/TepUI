@@ -1548,3 +1548,68 @@ private struct SearchKeyDemoView: View {
 public func tepui_demo_create_winui_searchkey_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { SearchKeyDemoView() } } ?? 0
 }
+
+// MARK: - A cover at launch
+
+/// A cover that is there from the start, and below it what the check `launch` looks at once it is closed.
+public struct TepLaunchDemoView: View {
+    @State private var isCovered = true
+    @State private var isOpen = false
+    @State private var played = "nothing"
+    @State private var sounds = Sounds()
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            DisclosureGroup(isExpanded: $isOpen) {
+                Text("What it opens")
+            } label: {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("First of three lines")
+                    Text("Second of three lines")
+                    Text("Last of three lines")
+                }
+            }
+            (Text("E = mc") + Text("2").font(.caption).baselineOffset(6) + Text(" is raised"))
+            Text("Lifted as a whole").baselineOffset(10).background(Color.yellow)
+            Button("Play twice") { sounds.play { played = $0 ? "to its end" : "not at all" } }
+            Text("Played \(played)")
+        }
+        .padding(16)
+        .fullScreenCover(isPresented: $isCovered) {
+            VStack(spacing: 12) {
+                Text("A cover at launch")
+                Button("Close cover") { isCovered = false }
+            }
+        }
+    }
+
+    @MainActor
+    private final class Sounds: TepAudioPlayerDelegate {
+        private var player: TepAudioPlayer?
+        private var onEnd: ((Bool) -> Void)?
+
+        /// A fifth of a second of silence, and once more.
+        func play(onEnd: @escaping (Bool) -> Void) {
+            let samples = 1600
+            func bytes(_ number: Int, _ count: Int) -> [UInt8] { (0..<count).map { UInt8(truncatingIfNeeded: number >> ($0 * 8)) } }
+            let head = Array("RIFF".utf8) + bytes(36 + samples * 2, 4) + Array("WAVEfmt ".utf8) + bytes(16, 4) + bytes(1, 2) + bytes(1, 2)
+            let format = bytes(8000, 4) + bytes(16000, 4) + bytes(2, 2) + bytes(16, 2) + Array("data".utf8) + bytes(samples * 2, 4)
+            player = try? TepAudioPlayer(data: Data(head + format + [UInt8](repeating: 0, count: samples * 2)))
+            player?.numberOfLoops = 1
+            player?.delegate = self
+            self.onEnd = onEnd
+            if player?.play() != true { onEnd(false) }
+        }
+
+        func audioPlayerDidFinishPlaying(_ player: TepAudioPlayer, successfully flag: Bool) { onEnd?(flag) }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_launch_session")
+public func tepui_demo_create_winui_launch_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepLaunchDemoView() }
+    } ?? 0
+}

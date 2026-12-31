@@ -1309,7 +1309,7 @@ public sealed partial class TepWinUIRenderer
         switch (node.Kind)
         {
             case "text":
-                return node.HasPicturesInText ? new RichTextBlock() : new TextBlock();
+                return node.HasElementsInText ? new RichTextBlock() : new TextBlock();
 
             case "button":
             case "navigationLink":
@@ -1590,8 +1590,10 @@ public sealed partial class TepWinUIRenderer
                 exp.Loaded += (_, _) =>
                 {
                     // The focus is on the button in its header, which has no name of its own (SyncButtonNames).
-                    if (Descendants(exp).OfType<Microsoft.UI.Xaml.Controls.Primitives.ToggleButton>().FirstOrDefault() is { } header)
-                        header.SetBinding(AutomationProperties.NameProperty, new Microsoft.UI.Xaml.Data.Binding { Source = exp, Path = new PropertyPath("(AutomationProperties.Name)") });
+                    if (Descendants(exp).OfType<Microsoft.UI.Xaml.Controls.Primitives.ToggleButton>().FirstOrDefault() is not { } header) return;
+                    header.SetBinding(AutomationProperties.NameProperty, new Microsoft.UI.Xaml.Data.Binding { Source = exp, Path = new PropertyPath("(AutomationProperties.Name)") });
+                    // It has a least height, but no room above and below a label that is higher.
+                    header.Padding = new Thickness(header.Padding.Left, 8, header.Padding.Right, 8);
                 };
                 exp.Expanding += (_, _) =>
                 {
@@ -2108,10 +2110,12 @@ public sealed partial class TepWinUIRenderer
                         ? (int)Math.Round(tracking / tb.FontSize * 1000) : 0;
                     SetOptional(tb, TextBlock.TextAlignmentProperty, AlignmentOfLines(node));
                     SetOptional(tb, TextBlock.ForegroundProperty, BrushFrom(node.ForegroundHex));
+                    // The text is as much higher or lower in its own room.
+                    SetOptional(tb, TextBlock.PaddingProperty, node.Raise == 0 ? null : new Thickness(0, Math.Max(-node.Raise, 0), 0, Math.Max(node.Raise, 0)));
                     ApplyText(tb, node);
                     break;
 
-                case RichTextBlock pictured when node.HasPicturesInText:
+                case RichTextBlock pictured when node.HasElementsInText:
                     ApplyPicturedText(pictured, node);
                     break;
 

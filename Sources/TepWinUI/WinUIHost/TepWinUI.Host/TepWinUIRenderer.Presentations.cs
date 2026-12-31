@@ -221,6 +221,7 @@ public sealed partial class TepWinUIRenderer
             dialog.Closing += (_, args) => args.Cancel = !state.ClosingFromSwift && !state.ClosedByButton && StaysOpen(handle);
         }
         FillDialog(node, state, dialog);
+        HideFocusFrameUntilUsed(dialog);
         // An open sheet, and the layer of a nested dialog, follow the window's size.
         var root = host.XamlRoot;
         var layer = nested ? new Popup { XamlRoot = root } : null;

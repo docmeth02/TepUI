@@ -20,7 +20,19 @@ public sealed record TepWinUIHostCommand(
     [property: JsonPropertyName("files")] TepWinUIFileRequest? Files = null,
     [property: JsonPropertyName("window")] TepWinUIWindowState? Window = null,
     [property: JsonPropertyName("isLikeMain")] bool IsLikeMain = false,
-    [property: JsonPropertyName("shared")] IReadOnlyList<string>? Shared = null
+    [property: JsonPropertyName("shared")] IReadOnlyList<string>? Shared = null,
+    [property: JsonPropertyName("sound")] TepWinUISound? Sound = null
+);
+
+/// <summary>What to do about a sound: <c>play</c> it from <paramref name="Position"/> (in seconds), <c>stop</c> it, or change its <c>volume</c>.</summary>
+/// <param name="Loops">How often it is played again; for ever below 0.</param>
+public sealed record TepWinUISound(
+    [property: JsonPropertyName("id")] ulong Id,
+    [property: JsonPropertyName("action")] string Action,
+    [property: JsonPropertyName("path")] string? Path = null,
+    [property: JsonPropertyName("volume")] double Volume = 1,
+    [property: JsonPropertyName("loops")] int Loops = 0,
+    [property: JsonPropertyName("position")] double Position = 0
 );
 
 /// <summary>What a window lets people do, and how it is.</summary>
@@ -346,6 +358,15 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
             VerifyThread();
             tepui_winui_keep_frame(_sessionId, frame.X, frame.Y, frame.Width, frame.Height, frame.IsMaximized ? 1 : 0);
         }
+    }
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void tepui_winui_sound_ended(ulong id, int isWhole);
+
+    /// <summary>Tells the app that a sound is over, or couldn't be played. Call it on the UI thread.</summary>
+    public static void EndSound(ulong id, bool isWhole)
+    {
+        if (!Turns.Holds(0, () => EndSound(id, isWhole))) tepui_winui_sound_ended(id, isWhole ? 1 : 0);
     }
 
     /// <summary>Tells the app what the person chose for a <c>chooseFiles</c> command. Call it on the UI thread.</summary>

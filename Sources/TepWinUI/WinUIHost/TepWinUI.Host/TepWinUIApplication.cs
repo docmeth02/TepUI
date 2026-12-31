@@ -376,6 +376,9 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
             case "announce" when !string.IsNullOrEmpty(cmd.Announcement):
                 WindowInFront()?.Announce(cmd.Announcement);
                 break;
+            case "sound" when cmd.Sound is not null:
+                TepSounds.Perform(cmd.Sound, TepWinUINativeBridge.EndSound);
+                break;
             case "share" when cmd.Shared is not null:
             {
                 var sharing = SessionWindows.GetValueOrDefault(cmd.SessionId ?? 0) ?? WindowInFront();

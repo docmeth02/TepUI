@@ -962,6 +962,7 @@ public enum TepPackagePlanner {
                 arch: spec.arch,
                 stageDirectory: whole(stageDir),
                 outputInstallerPath: whole(unsignedInstaller),
+                launcherExecutable: "\(options.appName).exe",
                 iconPath: options.windowsIconPath.flatMap { $0.isEmpty ? nil : whole($0) },
                 urlScheme: options.urlScheme,
                 fileExtensions: Set(options.opens.flatMap { TepWindowsRuntimePack.extensions(for: $0) ?? [] }).sorted()
@@ -1332,6 +1333,7 @@ public enum TepPackager {
             log("==> Staged \(dllName) into \(stageDir)")
         }
         try TepWindowsProject.checkLauncher(in: stageDir)
+        try TepWindowsProject.nameLauncher(in: stageDir, options: options, log: log)
         let products = (builtDLL ?? options.prebuiltSwiftDLL).map { URL(fileURLWithPath: $0).deletingLastPathComponent().path }
         try TepWindowsProject.stageNeeds(ofLibraryIn: products, into: stageDir, runner: runner, log: log)
     }

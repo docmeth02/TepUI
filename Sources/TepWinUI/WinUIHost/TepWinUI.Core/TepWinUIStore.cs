@@ -35,7 +35,8 @@ public sealed record TepWinUITextRun(
     string? FluentFontStretch = null,
     // JSON: a gradient, and its colors.
     string? Paint = null,
-    string? PaintStops = null)
+    string? PaintStops = null,
+    double BaselineOffset = 0)
 {
     /// <summary>Whether a symbol is shown in place of <see cref="Text"/>.</summary>
     public bool IsSymbol => !string.IsNullOrEmpty(FluentIcon) || !string.IsNullOrEmpty(FluentGlyph);
@@ -356,8 +357,13 @@ public sealed record TepWinUIWidgetNode(
 {
     public IReadOnlyList<ulong> SafeChildren => Children ?? Array.Empty<ulong>();
 
-    /// <summary>Whether there are images among its words.</summary>
-    public bool HasPicturesInText => TextRuns?.Any(run => run.IsPicture) == true;
+    /// <summary>Whether something is among its words that isn't on the line as they are: images, and parts that are raised or lowered.</summary>
+    public bool HasElementsInText => TextRuns?.Any(run => run.IsPicture) == true || HasRaisedParts;
+
+    /// <summary>How far above its line all of the text is; below 0 for one under it.</summary>
+    public double Raise => TextRuns is { Count: > 0 } runs && !HasRaisedParts ? runs[0].BaselineOffset : 0;
+
+    public bool HasRaisedParts => TextRuns is { Count: > 1 } runs && runs.Any(run => run.BaselineOffset != runs[0].BaselineOffset);
 
     /// <summary>The text as it is read out: without the stand-ins of its symbols and images, unless there is nothing else.</summary>
     public string? SpokenText
@@ -581,7 +587,8 @@ public sealed class TepWinUIStore
                 GetString(run, "fluentFontFamily"),
                 GetString(run, "fluentFontStretch"),
                 run.TryGetProperty("paint", out var paint) && paint.ValueKind == JsonValueKind.Object ? paint.GetRawText() : null,
-                run.TryGetProperty("paintStops", out var stops) && stops.ValueKind == JsonValueKind.Array ? stops.GetRawText() : null)).ToList();
+                run.TryGetProperty("paintStops", out var stops) && stops.ValueKind == JsonValueKind.Array ? stops.GetRawText() : null,
+                GetDouble(run, "baselineOffset") ?? 0)).ToList();
         }
 
         string? canvasCommandsJson = null;

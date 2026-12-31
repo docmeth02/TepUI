@@ -53,6 +53,29 @@ struct TepWindowsProject: Equatable {
         guard fm.fileExists(atPath: "\(stage)/swiftCore.dll") else { throw Problem.noRuntime }
     }
 
+    /// Makes TepUI's launcher the app's own program: its name, version and icon. Without what the Windows App SDK brings
+    /// for machine learning, 40 MB that nothing uses.
+    static func nameLauncher(in stage: String, options: TepPackageOptions, log: (String) -> Void) throws {
+        let fm = FileManager.default, launcher = "\(stage)/\(TepWindowsRuntimePack.launcherExecutable)"
+        guard let program = fm.contents(atPath: launcher) else { return }
+        let icon = options.windowsIconPath.flatMap { $0.isEmpty ? nil : $0 }
+        let own = TepWindowsProgram(
+            name: options.appName, version: options.version, publisher: options.windowsPublisher,
+            icons: try icon.map(TepWindowsProgram.icons(inFile:)) ?? TepWindowsProgram.icons(ofPackageAt: options.packagePath)
+        )
+        try own.applied(to: program).write(to: URL(fileURLWithPath: "\(stage)/\(options.appName).exe"))
+        // WinUI finds its own resources by the program's name.
+        let resources = "\(stage)/TepWinUI.Launcher.pri", renamed = "\(stage)/\(options.appName).pri"
+        if fm.fileExists(atPath: resources) {
+            if fm.fileExists(atPath: renamed) { try fm.removeItem(atPath: renamed) }
+            try fm.moveItem(atPath: resources, toPath: renamed)
+        }
+        for name in [TepWindowsRuntimePack.launcherExecutable, "onnxruntime.dll", "DirectML.dll"] where fm.fileExists(atPath: "\(stage)/\(name)") {
+            try fm.removeItem(atPath: "\(stage)/\(name)")
+        }
+        log("==> Named the program \(options.appName).exe")
+    }
+
     /// A launcher that was built elsewhere has to be of this TepUI: the two talk to each other.
     static func checkLauncher(in stage: String) throws {
         struct Pack: Decodable { let version: String }

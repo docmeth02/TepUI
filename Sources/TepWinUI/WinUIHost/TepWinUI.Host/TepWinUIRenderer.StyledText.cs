@@ -35,7 +35,7 @@ public sealed partial class TepWinUIRenderer
     }
 
     /// <summary>
-    /// A text with images among its words. A TextBlock takes no elements in its lines, but this does.
+    /// A text with images or raised parts among its words. A TextBlock takes no elements in its lines, but this does.
     /// The same settings as for a TextBlock, which are other properties here.
     /// </summary>
     private void ApplyPicturedText(RichTextBlock block, TepWinUIWidgetNode node)
@@ -82,7 +82,7 @@ public sealed partial class TepWinUIRenderer
     /// it got caps, tiles or sharp pixels.
     /// </summary>
     private static bool IsOfOtherKind(TepWinUIWidgetNode node, UIElement element) =>
-        node.Kind == "text" && (element is RichTextBlock && !node.HasPicturesInText || element is TextBlock && node.HasPicturesInText) ||
+        node.Kind == "text" && (element is RichTextBlock && !node.HasElementsInText || element is TextBlock && node.HasElementsInText) ||
         node.Kind == "image" && (element is Image && IsDrawnPicture(node) || element is TepDrawnPicture && !IsDrawnPicture(node));
 
     private void ReplaceElement(TepWinUIWidgetNode node)
@@ -99,7 +99,7 @@ public sealed partial class TepWinUIRenderer
         IList<TextHighlighter> highlighters, Func<InlineCollection> emptied)
     {
         // What stands for symbols and images means nothing when read out.
-        if (string.IsNullOrEmpty(node.AutomationName) && runs.Any(run => run.IsStandIn))
+        if (string.IsNullOrEmpty(node.AutomationName) && runs.Any(run => run.IsStandIn) || node.HasRaisedParts)
             SetOptional(block, Microsoft.UI.Xaml.Automation.AutomationProperties.NameProperty, node.SpokenText);
 
         // Parts made anew would take the keyboard focus off a link and drop the selection.
@@ -119,20 +119,13 @@ public sealed partial class TepWinUIRenderer
                 inlines.Add(picture); // no character for the highlighters
                 continue;
             }
+            if (block is RichTextBlock && run.BaselineOffset != 0)
+            {
+                foreach (var raised in RaisedParts(run, node.Handle, fontSize, usual)) inlines.Add(raised);
+                continue;
+            }
             var part = StyledRun(run, fontSize);
-            if (run.Link is { } address)
-            {
-                // The view decides what a press does (openURL), so there is no NavigateUri.
-                var link = new Hyperlink { UnderlineStyle = UnderlineStyle.Single };
-                var handle = node.Handle;
-                link.Click += (_, _) => _events.SendTextChanged(handle, address);
-                link.Inlines.Add(part);
-                inlines.Add(link);
-            }
-            else
-            {
-                inlines.Add(part);
-            }
+            inlines.Add(run.Link is { } address ? LinkTo(address, part, node.Handle) : part);
             TextHighlighter? marked = null;
             if (BrushFrom(run.BackgroundHex) is { } background && part.Text.Length > 0)
             {
@@ -146,6 +139,47 @@ public sealed partial class TepWinUIRenderer
             start += part.Text.Length;
         }
         TepPaintedText.Show(block, painted);
+    }
+
+    private Hyperlink LinkTo(string address, Run part, ulong handle)
+    {
+        // The view decides what a press does (openURL), so there is no NavigateUri.
+        var link = new Hyperlink { UnderlineStyle = UnderlineStyle.Single };
+        link.Click += (_, _) => _events.SendTextChanged(handle, address);
+        link.Inlines.Add(part);
+        return link;
+    }
+
+    /// <summary>
+    /// A part above or below the line: WinUI has all characters of a line on it, but an element stands where its margin
+    /// says. Each word is one, so that lines break between them. They can't be selected, and a gradient is its first color.
+    /// </summary>
+    private IEnumerable<Inline> RaisedParts(TepWinUITextRun run, ulong handle, double fontSize, Brush usual)
+    {
+        var words = run.Link is null ? System.Text.RegularExpressions.Regex.Split(run.Text, @"(\s+)") : [run.Text];
+        foreach (var word in words.Where(word => word.Length > 0))
+        {
+            var part = StyledRun(run with { Text = word }, fontSize);
+            if (string.IsNullOrWhiteSpace(word))
+            {
+                yield return part;
+                continue;
+            }
+            var block = new TextBlock { FontSize = fontSize, Foreground = usual };
+            block.Inlines.Add(run.Link is { } address ? LinkTo(address, part, handle) : part);
+            if (BrushFrom(run.BackgroundHex) is { } background)
+            {
+                var highlighter = new TextHighlighter { Background = background, Foreground = part.Foreground };
+                highlighter.Ranges.Add(new TextRange { StartIndex = 0, Length = word.Length });
+                block.TextHighlighters.Add(highlighter);
+            }
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(block, run.Link is null
+                ? Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw : Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Content);
+            block.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+            // An element stands on the line with its lower edge.
+            block.Margin = new Thickness(0, 0, 0, run.BaselineOffset - (block.DesiredSize.Height - block.BaselineOffset));
+            yield return new InlineUIContainer { Child = block };
+        }
     }
 
     private static Run StyledRun(TepWinUITextRun run, double blockFontSize)

@@ -140,6 +140,9 @@ public static class Scenarios
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_tightstack_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_launch_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_fitsbuttons_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -431,6 +434,7 @@ public static class Scenarios
         ["form"] = new Scenario("form", tepui_demo_create_winui_form_session, CheckFormAsync),
         ["fitsbuttons"] = new Scenario("fitsbuttons", tepui_demo_create_winui_fitsbuttons_session, CheckFitsButtonsAsync),
         ["tightstack"] = new Scenario("tightstack", tepui_demo_create_winui_tightstack_session, CheckTightStackAsync),
+        ["launch"] = new Scenario("launch", tepui_demo_create_winui_launch_session, CheckLaunchAsync),
         ["fitsheight"] = new Scenario("fitsheight", tepui_demo_create_winui_fitsheight_session, CheckFitsHeightAsync),
         ["layoutlabels"] = new Scenario("layoutlabels", tepui_demo_create_winui_layoutlabels_session, CheckLayoutLabelsAsync),
         ["layoutheights"] = new Scenario("layoutheights", tepui_demo_create_winui_layoutheights_session, CheckLayoutHeightsAsync),
@@ -2078,6 +2082,7 @@ public static class Scenarios
         ctx.Expect(ctx.HasText("Message") && !ctx.HasText("Inbox"), "nav.push: the title should change to 'Message'");
         var back = Back();
         ctx.Expect(back is { Visibility: Visibility.Visible }, "nav.back: a back button should appear after a push");
+        if (back is not null) ctx.Expect(ctx.BoundsOf(back).Top - ctx.BoundsOf(ctx.Root).Top >= 7.5, $"nav.back: it should have room above it ({ctx.BoundsOf(back)})");
         await ctx.CaptureAsync("pushed");
         if (back is not null)
         {
@@ -5860,6 +5865,47 @@ public static class Scenarios
     /// TepTightStackDemoView: a stack that is too low never cuts a line of text or a button; a text of several lines gives
     /// way first, and a row still shortens its texts (docs/conformance/layout.md).
     /// </summary>
+    /// <summary>TepLaunchDemoView: a cover that is open from the start, and what is below it.</summary>
+    private static async Task CheckLaunchAsync(HarnessContext ctx)
+    {
+        await Task.Delay(500);
+        // scenes.first-focus: Program checks every window, and this one's focus is in the cover.
+        var focused = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(ctx.Root.XamlRoot);
+        ctx.Expect(focused is Button { FocusState: not FocusState.Keyboard } first && VisualTreeDump.TextOf(first) == "Close cover",
+            $"scenes.first-focus: the cover's button should have the focus without a frame ({focused}, {(focused as UIElement)?.FocusState})");
+        await ctx.CaptureAsync("cover");
+        await ctx.InvokeButtonAsync("Close cover");
+        await Task.Delay(700);
+
+        // controls.disclosure: room around a label of several lines
+        if (ctx.TextBlockWith("First of three lines") is { } top && ctx.TextBlockWith("Last of three lines") is { } bottom && FindAncestor<Expander>(top, _ => true) is { } expander)
+        {
+            var (header, above, below) = (ctx.BoundsOf(expander), ctx.BoundsOf(top), ctx.BoundsOf(bottom));
+            ctx.Expect(above.Top - header.Top >= 7 && header.Bottom - below.Bottom >= 7, $"controls.disclosure: a label of three lines should have room above and below ({header}, {above}, {below})");
+        }
+        else ctx.Expect(false, "controls.disclosure: the label of three lines should be there");
+
+        // text.baseline
+        if (ctx.TextBlockWith("2") is { } raised && FindAncestor<RichTextBlock>(raised, _ => true) is { } formula)
+        {
+            var above = ctx.BoundsOf(formula).Top + formula.BaselineOffset - ctx.BoundsOf(raised).Top - raised.BaselineOffset;
+            ctx.Expect(Math.Abs(above - 6) <= 1.5, $"text.baseline: a raised part should be 6 above the line, not {above:0.#}");
+            var spoken = Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(formula);
+            ctx.Expect(spoken == "E = mc2 is raised", $"text.baseline: a screen reader is given all of it ('{spoken}')");
+        }
+        else ctx.Expect(false, "text.baseline: the raised part should be there");
+        if (ctx.TextBlockWith("Lifted as a whole") is { } lifted && ctx.TextBlockWith("Played nothing") is { } plain)
+            ctx.Expect(Math.Abs(lifted.ActualHeight - plain.ActualHeight - 10) <= 1 && lifted.Padding.Bottom == 10, $"text.baseline: a text that is raised as a whole should have 10 below it ({lifted.ActualHeight:0.#} and {plain.ActualHeight:0.#})");
+        else ctx.Expect(false, "text.baseline: the text that is raised as a whole should be there");
+        await ctx.CaptureAsync("below");
+
+        // sounds.end: a computer without anything to play it on tells that it couldn't.
+        await ctx.InvokeButtonAsync("Play twice");
+        for (var i = 0; i < 50 && ctx.HasText("Played nothing"); i++) await Task.Delay(100);
+        ctx.Expect(ctx.HasText("Played to its end") || ctx.HasText("Played not at all"), "sounds.end: the app should hear of the end of a sound");
+        Console.WriteLine(ctx.HasText("Played to its end") ? "sounds: played to its end" : "sounds: nothing to play it on");
+    }
+
     private static async Task CheckTightStackAsync(HarnessContext ctx)
     {
         await Task.Delay(500);
@@ -5889,6 +5935,8 @@ public static class Scenarios
             var (above, below) = (ctx.BoundsOf(many), ctx.BoundsOf(last));
             ctx.Expect(LayoutInformation.GetLayoutSlot(many).Height is var kept && kept >= line - 0.5 && kept + 4 + line <= 70.5, $"{rule}: the text of several lines should give way, to no less than one ({kept:0.#})");
             ctx.Expect(above.Top <= below.Top, $"{rule}: the last line should stay below it ({above}, {below})");
+            var lines = LayoutInformation.GetLayoutSlot(many).Height / line;
+            ctx.Expect(Math.Abs(lines - Math.Round(lines)) < 0.1, $"{rule}: it should take the height of the lines it shows, not of {lines:0.##}");
         }
         else ctx.Expect(false, $"{rule}: the text of several lines and the last line should be there");
         if (ctx.TextBlockWith("A label too long for its row") is { } label && ctx.TextBlockWith("End") is { } end)

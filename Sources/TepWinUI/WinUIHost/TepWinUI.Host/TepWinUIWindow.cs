@@ -116,7 +116,7 @@ public sealed partial class TepWinUIWindow : Window
         Content = frame;
         Store.PreferredColorSchemeChanged += PreferColorScheme;
         if (Store.PreferredColorScheme is { } scheme) PreferColorScheme(scheme);
-        HideFocusFrameUntilUsed(frame);
+        Renderer.HideFocusFrameUntilUsed(frame);
         FollowModifierKeys(eventSink);
         AttachRootElement(Renderer.CurrentRootElement);
         WatchResizing();

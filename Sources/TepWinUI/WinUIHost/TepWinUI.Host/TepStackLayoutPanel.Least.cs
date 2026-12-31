@@ -46,6 +46,18 @@ public sealed partial class TepStackLayoutPanel
         return natural - margin < 2 * baseline ? natural : 1.3 * baseline + margin;
     }
 
+    /// <summary>
+    /// The height of the lines that a text shows in <paramref name="height"/>: WinUI takes all of what it is offered.
+    /// <paramref name="height"/> itself where the lines aren't equally high.
+    /// </summary>
+    private static double WholeLines(TextBlock text, double height)
+    {
+        var line = text.ContentStart.GetCharacterRect(Microsoft.UI.Xaml.Documents.LogicalDirection.Forward).Height;
+        if (line <= 0 || text.Inlines.Count > 1) return height;
+        var around = text.Margin.Top + text.Margin.Bottom + text.Padding.Top + text.Padding.Bottom;
+        return Math.Min(height, Math.Floor((height - around + 0.5) / line) * line + around);
+    }
+
     /// <summary>What a view's own padding and border add to the least height of the one view in it.</summary>
     private static double Around(UIElement content, double natural) =>
         Math.Max(0, natural - content.DesiredSize.Height) + LeastHeight(content);

@@ -515,7 +515,7 @@ struct TepCLITests {
         #expect(nsiFile.contents.contains("!include \"MUI2.nsh\""))
         #expect(nsiFile.contents.contains("VIProductVersion \"1.4.2.0\""))
         #expect(nsiFile.contents.contains("/assets/app.ico\""))
-        #expect(nsiFile.contents.contains("TepWinUI.Launcher.exe"))
+        #expect(nsiFile.contents.contains("!define APP_EXE \"SampleApp.exe\""))
         #expect(nsiFile.contents.contains("Section \"Uninstall\""))
 
         #expect(plan.commands.contains { $0.executable == "swift" && $0.arguments.contains("--swift-sdk") })
