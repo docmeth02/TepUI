@@ -4010,6 +4010,7 @@ struct GTK4LiveBackendTests {
         // They come a few at a time, first those in view, until there are as many as are built ahead.
         #expect(geometry.nextRows(to: 115..<155, in: 6520..<7020, span) == 115..<142)
         #expect(geometry.nextRows(to: 120..<160, in: 6770..<7270, span) == 120..<147, "what is built stays, also if the view is ahead of it")
+        #expect(geometry.nextRows(to: 125..<165, in: 7020..<7520, span) == 125..<152, "also if it ends just before the view")
         #expect(geometry.nextRows(to: 975..<1000, in: 49520..<50020, span) == 988..<1000)
         #expect(geometry.neededRows(in: 5920..<6420, span) == nil)
         #expect(geometry.neededRows(in: 5920..<6420, span, isFilling: true) == 103..<143)

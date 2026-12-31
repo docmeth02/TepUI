@@ -104,7 +104,9 @@ struct LazyRowsGeometry {
     func nextRows(to needed: Range<Int>, in viewport: Range<Double>, _ span: LazyRowsSpan, step: Int = 2) -> Range<Int> {
         guard let visible = visibleRows(in: viewport, span) else { return needed }
         let built = span.builtFirst..<(span.builtFirst + span.builtCount)
-        let start = built.overlaps(visible) ? min(built.lowerBound, visible.lowerBound)..<max(built.upperBound, visible.upperBound) : visible
+        // What is built stays, unless rows between it and the view would have to be built as well.
+        let isNear = built.lowerBound <= visible.upperBound + step && visible.lowerBound - step <= built.upperBound
+        let start = isNear ? min(built.lowerBound, visible.lowerBound)..<max(built.upperBound, visible.upperBound) : visible
         return max(needed.lowerBound, start.lowerBound - step)..<min(needed.upperBound, start.upperBound + step)
     }
 }
