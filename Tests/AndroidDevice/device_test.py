@@ -2357,7 +2357,12 @@ def screens_of_the_second_half():
     show("ownStops", "asked 0 place 0")
     left, top, right, bottom = bounds(find("own tiles"))
     y = (top + bottom) // 2
-    shell(f"input swipe {right - 20} {y} {left + 20} {y} 300")
+    if SDK < 30:
+        shell(f"input swipe {right - 20} {y} {left + 20} {y} 300")
+    else:  # The finger rests on its way, which isn't the end.
+        half = (left + right) // 2
+        shell(f"input motionevent DOWN {right - 20} {y}; input motionevent MOVE {half + 60} {y}; input motionevent MOVE {half} {y}; "
+              f"sleep 0.6; input motionevent MOVE {half - 60} {y}; input motionevent MOVE {left + 20} {y}; input motionevent UP {left + 20} {y}")
     time.sleep(1.5)
     said = next((n.get("text") for n in nodes_at_rest() if (n.get("text") or "").startswith("asked ")), "")
     numbers = [int(n) for n in re.findall(r"\d+", said)]
