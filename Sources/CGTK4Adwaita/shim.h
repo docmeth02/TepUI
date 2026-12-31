@@ -9640,8 +9640,29 @@ static inline void tepui_text_editor_set_frame(GtkWidget *w, int has_frame) {
     if (w && GTK_IS_SCROLLED_WINDOW(w)) gtk_scrolled_window_set_has_frame(GTK_SCROLLED_WINDOW(w), has_frame != 0);
 }
 
+/// Without a frame it can be lower than its scroll bar, which GTK takes for the least height: a line of text is.
+static inline void tepui_text_editor_measure(
+    GtkWidget *sw, GtkOrientation orientation, int for_size, int *minimum, int *natural, int *minimum_baseline, int *natural_baseline
+) {
+    tepui_plain_measure(GTK_TYPE_SCROLLED_WINDOW)(sw, orientation, for_size, minimum, natural, minimum_baseline, natural_baseline);
+    if (orientation == GTK_ORIENTATION_VERTICAL && !gtk_scrolled_window_get_has_frame(GTK_SCROLLED_WINDOW(sw))) *minimum = 0;
+}
+
+static inline void tepui_text_editor_class_init(gpointer klass, gpointer data) {
+    (void)data;
+    GTK_WIDGET_CLASS(klass)->measure = tepui_text_editor_measure;
+}
+
 static inline GtkWidget *tepui_text_editor_new(void) {
-    GtkWidget *sw = gtk_scrolled_window_new();
+    GType type = g_type_from_name("TepuiTextEditor");
+    if (!type) {
+        GTypeQuery query;
+        g_type_query(GTK_TYPE_SCROLLED_WINDOW, &query);
+        type = g_type_register_static_simple(
+            GTK_TYPE_SCROLLED_WINDOW, "TepuiTextEditor", query.class_size, tepui_text_editor_class_init, query.instance_size, NULL, (GTypeFlags)0
+        );
+    }
+    GtkWidget *sw = GTK_WIDGET(g_object_new(type, NULL));
     gtk_scrolled_window_set_has_frame(GTK_SCROLLED_WINDOW(sw), TRUE);
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(sw), 96);
