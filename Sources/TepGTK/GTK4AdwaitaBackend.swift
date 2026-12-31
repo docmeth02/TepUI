@@ -4476,7 +4476,7 @@ package final class GTK4AdwaitaBackend: TepBackend {
     }
 
     /// The option of a picker with radio buttons that is marked.
-    public func livePickerSelectedOption(for handle: WidgetHandle) -> Int? {
+    package func livePickerSelectedOption(for handle: WidgetHandle) -> Int? {
         guard pickerKinds[handle] == "inline", let ctrl = pickerControls[handle] else { return nil }
         return (0..<tepui_box_child_count(ctrl)).first { tepui_check_button_get_active(tepui_box_nth_child(ctrl, $0)) != 0 }.map(Int.init)
     }
