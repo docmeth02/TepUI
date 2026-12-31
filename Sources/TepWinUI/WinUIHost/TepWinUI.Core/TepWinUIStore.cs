@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using System.Text.Json;
 
 namespace TepWinUI.Core;
@@ -421,7 +422,29 @@ public sealed class TepWinUIStore
     /// <summary>Raised before a batch's first mutation (BatchAnimationName is already set).</summary>
     public event Action? BatchStarting;
 
+    private readonly Queue<string> _batches = new();
+    private bool _isApplying;
+
+    /// <summary>
+    /// Applies a batch, and those that came meanwhile after it. WinUI can run queued work while a view is made, which
+    /// brings the next batch: the rest of this one would then take back what that has changed.
+    /// </summary>
     public void ApplyMutationBatchJson(string json)
+    {
+        _batches.Enqueue(json);
+        if (_isApplying) return;
+        _isApplying = true;
+        ExceptionDispatchInfo? failure = null;
+        while (_batches.TryDequeue(out var batch))
+        {
+            try { ApplyBatch(batch); }
+            catch (Exception e) { failure ??= ExceptionDispatchInfo.Capture(e); }
+        }
+        _isApplying = false;
+        failure?.Throw();
+    }
+
+    private void ApplyBatch(string json)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
