@@ -177,7 +177,7 @@ struct TextRendererTests {
         registry.textMeasurer = { text in
             // "é👋x": the emoji has two units.
             guard let text, String(cString: text).contains("👋") else { return nil }
-            return strdup(#"{"width":30,"height":20,"isTruncated":false,"lines":[{"start":0,"end":4,"x":1,"baseline":15,"width":30,"ascent":15,"descent":5,"edges":[1,8,8,21,31]}]}"#)
+            return copied(#"{"width":30,"height":20,"isTruncated":false,"lines":[{"start":0,"end":4,"x":1,"baseline":15,"width":30,"ascent":15,"descent":5,"edges":[1,8,8,21,31]}]}"#)
         }
         defer { registry.textMeasurer = nil }
         let layout = try #require(ComposeBackend().layout(CanvasText(runs: [.init(text: "é👋x", size: 14)])))

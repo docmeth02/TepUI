@@ -3,7 +3,7 @@ import Foundation
 
 /// Draws what a `GPUView` shows. Only one thread uses it at a time, but not the main one on most platforms.
 /// It lasts as long as the view, also when Android or iOS takes the window away while the app is in the background.
-public protocol GPURenderer {
+public protocol GPURenderer: SendableMetatype {
     /// What the view tells the renderer to show, such as a camera or a color.
     associatedtype Scene: Sendable = Void
 

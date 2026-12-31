@@ -18,7 +18,7 @@ public enum TepResourceSymbols {
         import Foundation
         import SwiftUI
 
-        private nonisolated(unsafe) let resourceBundle: Foundation.Bundle? = \(bundle ?? "nil")
+        private nonisolated let resourceBundle: Foundation.Bundle? = \(bundle ?? "nil")
         private var resourceStrings: LocalizedStringResource.BundleDescription { resourceBundle.map { .atURL($0.bundleURL) } ?? .main }
 
         """

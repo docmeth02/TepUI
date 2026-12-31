@@ -126,7 +126,7 @@ public struct FocusedModifierView<Content: View>: _BuiltinView {
         }
         held.isHeld = isFocused
         held.changed = changed
-        let tell: @MainActor (Bool) -> Void = { [weak held] in
+        let tell: @MainActor (Bool) -> Void = { [weak held, changed] in
             held?.isHeld = $0
             changed($0)
         }

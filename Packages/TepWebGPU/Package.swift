@@ -15,7 +15,11 @@ if exists("Binaries/wgpuApple.xcframework") {
     libraries.append(.binaryTarget(name: "wgpuApple", path: "Binaries/wgpuApple.xcframework"))
     links.append(.target(name: "wgpuApple", condition: .when(platforms: [.macOS, .iOS])))
 }
-if libraries.isEmpty { fatalError("Run Packages/TepWebGPU/setup.sh first, which downloads wgpu-native.") }
+if libraries.isEmpty {
+    // Not `fatalError`: on a Mac, SwiftPM would wait for it without end.
+    FileHandle.standardError.write(Data("Run Packages/TepWebGPU/setup.sh first, which downloads wgpu-native.\n".utf8))
+    exit(1)
+}
 
 // TepUI's folder, whose name SwiftPM uses for the package.
 let tepui = here.deletingLastPathComponent().deletingLastPathComponent()

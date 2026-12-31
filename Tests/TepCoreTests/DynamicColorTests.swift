@@ -79,7 +79,8 @@ struct DynamicColorTests {
                "color": {"color-space": "srgb", "components": {"red": "0.000", "green": "0.000", "blue": "1.000", "alpha": "1.000"}}}
             ]}
             """.utf8).write(to: set.appendingPathComponent("Contents.json"))
-        #expect(Color("Brand", bundle: try #require(Bundle(path: folder.path))) == both)
+        let bundle = try #require(Bundle(path: folder.path))
+        #expect(Color("Brand", bundle: bundle) == both)
     }
 
     #if !canImport(AppKit) && !canImport(UIKit)

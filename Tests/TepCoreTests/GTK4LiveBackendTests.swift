@@ -6321,7 +6321,8 @@ struct GTK4LiveBackendTests {
             let tinted = try rows.map { try tepui_widget_has_css_class_named(unwrapped(backend.nativePointers[$0]), "tepui-alternate") != 0 }
             #expect(tinted == (behavior == .enabled ? [false, true, false, true] : [false, false, false, false]))
             let list = try #require(backend.liveWidgets.first { $0.value.kind == .list }?.key)
-            #expect(try (tepui_widget_has_css_class_named(#require(backend.nativePointers[list]), "tepui-alternating") != 0) == (behavior == .enabled))
+            let widget = try #require(backend.nativePointers[list])
+            #expect((tepui_widget_has_css_class_named(widget, "tepui-alternating") != 0) == (behavior == .enabled))
         }
 
         /// The colors beside the texts, from top to bottom, without repetitions.

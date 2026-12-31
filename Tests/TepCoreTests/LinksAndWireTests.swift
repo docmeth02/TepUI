@@ -188,7 +188,7 @@ struct LinksAndWireTests {
     func androidPaste() throws {
         let registry = TepAndroidSessionRegistry.shared
         let previous = TepPlatformURLOpener.handler
-        registry.clipboardReader = { onlyCheck in strdup(onlyCheck != 0 ? "" : "from elsewhere") }
+        registry.clipboardReader = { onlyCheck in copied(onlyCheck != 0 ? "" : "from elsewhere") }
         registry.installHostCommands()
         final class Pasted { var texts: [String] = [] }
         let pasted = Pasted()
@@ -238,11 +238,11 @@ struct LinksAndWireTests {
         #expect(try file.pathExtension == "png" && Data(contentsOf: file) == png)
         #expect(!UIPasteboard.general.hasImages, "Android says so")
         registry.clipboardReader = { what in
-            if what == 3 { return strdup("") }
+            if what == 3 { return copied("") }
             guard what == 2 else { return nil }
             let theirs = FileManager.default.temporaryDirectory.appendingPathComponent("tepui-test-\(UUID().uuidString)")
             try? FocusAndCommandsTests.png.write(to: theirs)
-            return strdup(theirs.path)
+            return copied(theirs.path)
         }
         #expect(UIPasteboard.general.hasImages && UIPasteboard.general.imageData == png)
     }

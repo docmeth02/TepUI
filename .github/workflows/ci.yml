@@ -19,7 +19,7 @@ jobs:
         include: ${{ fromJSON((github.ref == 'refs/heads/main' || github.event_name == 'pull_request') && '[{"runner":"xcode-27","swift":"6.4"},{"runner":"macos-26","swift":"6.3"}]' || '[{"runner":"xcode-27","swift":"6.4"}]') }}
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Select the newest finished Xcode
         run: |
           ls -d /Applications/Xcode*.app
@@ -31,16 +31,16 @@ jobs:
           # The job's name says which compiler this is.
           swift --version 2>&1 | grep -q "Swift version ${{ matrix.swift }}"
       - name: Build
-        run: swift build
+        run: python3 Tools/nowarnings.py swift build
       - name: Test
-        run: swift test
+        run: python3 Tools/nowarnings.py swift test
       - name: Run CounterDemo
         run: swift run CounterDemo
       - name: An app using the drop-in products, and a new `tepui init` app, build on a Mac
         run: |
-          swift build --package-path Tests/OptionAFixture
+          python3 Tools/nowarnings.py swift build --package-path Tests/OptionAFixture
           swift run tepui init "Starter App" --dir "$RUNNER_TEMP/StarterApp" --tepui-path "$PWD"
-          swift build --package-path "$RUNNER_TEMP/StarterApp"
+          python3 Tools/nowarnings.py swift build --package-path "$RUNNER_TEMP/StarterApp"
       - name: A package that `tepui adopt` writes for an Xcode project builds on a Mac
         # Before Swift 6.4, `swift build` makes no names for assets (`Color(.field)`) on a Mac; only Xcode does.
         if: matrix.swift != '6.3'
@@ -57,7 +57,7 @@ jobs:
       - name: Verify macOS x86_64, iOS arm64, and iOS Simulator (arm64 + x86_64) builds
         run: |
           swift build --arch x86_64 --target DropInSwiftUISample
-          xcodebuild build -scheme TepUI -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -quiet
+          python3 Tools/nowarnings.py xcodebuild build -scheme TepUI -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -quiet
           xcodebuild build -scheme TepUI -destination 'generic/platform=iOS Simulator' ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO -quiet
       - name: Live Swift dylib <-> tepui_jni.c end-to-end integration test
         run: |
@@ -73,7 +73,11 @@ jobs:
           "$BIN_PATH/android_jni_integration_test"
       - name: TepWebGPU draws the right colors with Metal
         # Not in a window, as nobody sees those of a CI machine.
-        run: cd Packages/TepWebGPU && ./setup.sh apple && swift test --skip window
+        run: cd Packages/TepWebGPU && ./setup.sh apple && python3 ../../Tools/nowarnings.py swift test --skip window
+      - name: No compiler warned of anything
+        # The older one has warnings of its own.
+        if: ${{ !cancelled() && matrix.swift == '6.4' }}
+        run: python3 Tools/nowarnings.py --check
 
   linux:
     name: Linux GTK4 + libadwaita (Swift 6.4, Ubuntu 24.04)
@@ -81,7 +85,7 @@ jobs:
     container:
       image: swift:6.4.2-noble
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install GTK4, libadwaita headers, and Xvfb
         run: |
           apt-get update
@@ -89,7 +93,7 @@ jobs:
       - name: Show Swift version
         run: swift --version
       - name: Build (with live CGTK4Adwaita C interop)
-        run: swift build
+        run: python3 Tools/nowarnings.py swift build
       - name: Test (including live GTK4 + libadwaita widgets under Xvfb)
         env:
           # OpenGL contexts belong to one thread, and Swift Testing moves the main actor between threads.
@@ -97,7 +101,7 @@ jobs:
           GDK_DEBUG: gl-disable
           GDK_DISABLE: gl,vulkan
         shell: bash
-        run: G_DEBUG=fatal-criticals xvfb-run -a swift test --event-stream-output-path "$RUNNER_TEMP/swift-test.jsonl"
+        run: G_DEBUG=fatal-criticals xvfb-run -a python3 Tools/nowarnings.py swift test --event-stream-output-path "$RUNNER_TEMP/swift-test.jsonl"
       - name: Live GTK4 + libadwaita conformance harness (25 scenarios under Xvfb)
         run: |
           SWIFT_BACKTRACE=enable=no G_DEBUG=fatal-criticals xvfb-run -a swift run GTK4Harness --scenario all --out "$RUNNER_TEMP/gtk4-harness"
@@ -109,7 +113,7 @@ jobs:
         run: python3 Tools/docs/build.py "$RUNNER_TEMP/docs"
       - name: Upload GTK4 harness screenshots and visual trees
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: gtk4-harness
           path: ${{ runner.temp }}/gtk4-harness
@@ -128,12 +132,12 @@ jobs:
           PLUGIN=$(ls "$BIN_PATH/TepPreviewMacros-tool" "$BIN_PATH/TepPreviewMacros" 2>/dev/null | head -1)
           swiftc -typecheck -module-alias SwiftUI=TepUI -I "$BIN_PATH" -I "$BIN_PATH/Modules" -I Sources/CGTK4Adwaita -I Sources/CTepRuntimeShims/include -load-plugin-executable "$PLUGIN#TepPreviewMacros" $CC_FLAGS Examples/DropInSwiftUISample/DropInSampleView.swift
       - name: The same unmodified app sources build against the drop-in products
-        run: swift build --package-path Tests/OptionAFixture --scratch-path "$RUNNER_TEMP/option-a"
+        run: python3 Tools/nowarnings.py swift build --package-path Tests/OptionAFixture --scratch-path "$RUNNER_TEMP/option-a"
       - name: A new `tepui init` app opens a GTK4 window
         run: |
           swift run tepui init "Starter App" --dir "$RUNNER_TEMP/StarterApp" --tepui-path "$PWD"
           cd "$RUNNER_TEMP/StarterApp"
-          swift build --product StarterApp
+          python3 "$GITHUB_WORKSPACE/Tools/nowarnings.py" swift build --product StarterApp
           SWIFT_BACKTRACE=enable=no G_DEBUG=fatal-criticals TEPUI_AUTO_EXIT_MS=800 TEPUI_AUTO_SCREENSHOT_PATH="$RUNNER_TEMP/gtk4-harness/starter-app.png" xvfb-run -a "$(swift build --show-bin-path)/StarterApp"
           test -s "$RUNNER_TEMP/gtk4-harness/starter-app.png"
       - name: An Xcode project's app opens a GTK4 window after `tepui adopt`
@@ -141,16 +145,16 @@ jobs:
           cp -R Tests/AdoptFixture "$RUNNER_TEMP/Harvest"
           swift run tepui adopt "$RUNNER_TEMP/Harvest" --tepui-path "$PWD" --change-packages
           cd "$RUNNER_TEMP/Harvest"
-          swift build --product Harvest
+          python3 "$GITHUB_WORKSPACE/Tools/nowarnings.py" swift build --product Harvest
           SWIFT_BACKTRACE=enable=no G_DEBUG=fatal-criticals TEPUI_AUTO_EXIT_MS=800 TEPUI_AUTO_SCREENSHOT_PATH="$RUNNER_TEMP/gtk4-harness/adopted-app.png" xvfb-run -a "$(swift build --show-bin-path)/Harvest"
           test -s "$RUNNER_TEMP/gtk4-harness/adopted-app.png"
       - name: TepWebGPU draws the right colors, and its demo opens (with a software driver for Vulkan)
         working-directory: Packages/TepWebGPU
         run: |
           ./setup.sh linux-x86_64
-          swift test
+          python3 "$GITHUB_WORKSPACE/Tools/nowarnings.py" swift test
           cd Demo
-          swift build --product GPUDemo
+          python3 "$GITHUB_WORKSPACE/Tools/nowarnings.py" swift build --product GPUDemo
           SWIFT_BACKTRACE=enable=no GSK_RENDERER=cairo G_DEBUG=fatal-criticals TEPUI_AUTO_EXIT_MS=3000 TEPUI_AUTO_SCREENSHOT_PATH="$RUNNER_TEMP/gtk4-harness/webgpu.png" xvfb-run -a "$(swift build --show-bin-path)/GPUDemo"
           test -s "$RUNNER_TEMP/gtk4-harness/webgpu.png"
       - name: Live Swift .so <-> tepui_jni.c end-to-end integration test
@@ -166,6 +170,9 @@ jobs:
             -Wl,-rpath,"$BIN_PATH" -Wl,-rpath,/usr/lib/swift/linux \
             -o "$BIN_PATH/android_jni_integration_test"
           "$BIN_PATH/android_jni_integration_test"
+      - name: No compiler warned of anything
+        if: ${{ !cancelled() }}
+        run: python3 Tools/nowarnings.py --check
 
   windows:
     name: Windows (Swift 6.4)
@@ -174,7 +181,7 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install official Swift 6.4.2 Windows toolchain
         uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f
         with:
@@ -183,9 +190,9 @@ jobs:
       - name: Show Swift version
         run: swift --version
       - name: Build
-        run: swift build --scratch-path C:\tepui\build
+        run: python Tools/nowarnings.py swift build --scratch-path C:\tepui\build
       - name: Test
-        run: swift test --scratch-path C:\tepui\build
+        run: python Tools/nowarnings.py swift test --scratch-path C:\tepui\build
       - name: Run CounterDemo
         run: |
           $binDir = (swift build --scratch-path C:\tepui\build --show-bin-path).Trim()
@@ -198,11 +205,11 @@ jobs:
           swiftc -typecheck -module-alias SwiftUI=TepUI -I "$binDir" -I (Join-Path $binDir "Modules") -I Sources/CTepRuntimeShims/include -load-plugin-executable "$plugin#TepPreviewMacros" Examples/DropInSwiftUISample/DropInSampleView.swift
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Setup .NET 10 SDK
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v5
         with:
           dotnet-version: "10.0.x"
       - name: Test WinUI 3 Host Core (xUnit)
-        run: dotnet test Sources/TepWinUI/WinUIHost/TepWinUI.Core.Tests/TepWinUI.Core.Tests.csproj --verbosity normal
+        run: python Tools/nowarnings.py dotnet test Sources/TepWinUI/WinUIHost/TepWinUI.Core.Tests/TepWinUI.Core.Tests.csproj --verbosity normal
       - name: Live Swift DLL <-> TepWinUI.Core P/Invoke end-to-end integration test
         # A native trap goes through .NET's fail-fast path, which can wait on a crash dialog; never hang the runner.
         timeout-minutes: 10
@@ -232,8 +239,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "JNI integration test failed with exit code $LASTEXITCODE" }
       - name: Build WinUI 3 Host & prebuilt Launcher against Windows App SDK (Microsoft.UI.Xaml)
         run: |
-          dotnet build Sources/TepWinUI/WinUIHost/TepWinUI.Host/TepWinUI.Host.csproj -p:Platform=x64 -p:Configuration=Debug
-          dotnet build Sources/TepWinUI/WinUIHost/TepWinUI.Launcher/TepWinUI.Launcher.csproj -p:Platform=x64 -p:Configuration=Debug
+          python Tools/nowarnings.py dotnet build Sources/TepWinUI/WinUIHost/TepWinUI.Host/TepWinUI.Host.csproj -p:Platform=x64 -p:Configuration=Debug
+          python Tools/nowarnings.py dotnet build Sources/TepWinUI/WinUIHost/TepWinUI.Launcher/TepWinUI.Launcher.csproj -p:Platform=x64 -p:Configuration=Debug
       - name: Live WinUI 3 window harness (real controls, layout, UI Automation round-trips)
         # Opens a real WinUI 3 window per scenario, checks the rendered tree and layout, drives
         # controls through UI Automation, and captures screenshots. Self-contained Windows App SDK,
@@ -244,7 +251,7 @@ jobs:
           $binDir = (swift build --scratch-path C:\tepui\build --show-bin-path).Trim()
           $env:PATH = "$binDir;$env:PATH"
           $harness = "Sources/TepWinUI/WinUIHost/TepWinUI.Harness"
-          dotnet build "$harness/TepWinUI.Harness.csproj" -p:Platform=x64 -p:Configuration=Debug
+          python Tools/nowarnings.py dotnet build "$harness/TepWinUI.Harness.csproj" -p:Platform=x64 -p:Configuration=Debug
           if ($LASTEXITCODE -ne 0) { throw "harness build failed" }
           $exe = Get-ChildItem "$harness/bin" -Recurse -Filter TepWinUI.Harness.exe | Select-Object -First 1
           $out = Join-Path $env:RUNNER_TEMP "winui-harness"
@@ -262,11 +269,11 @@ jobs:
       - name: Build WinUI 3 showcase app (Examples/WinUIDemo) with staged Swift libraries
         run: |
           ./Examples/WinUIDemo/stage-swift-libs.ps1 -ScratchPath C:\tepui\build
-          dotnet build Examples/WinUIDemo/TepWinUIDemo.csproj -p:Platform=x64 -p:Configuration=Debug
+          python Tools/nowarnings.py dotnet build Examples/WinUIDemo/TepWinUIDemo.csproj -p:Platform=x64 -p:Configuration=Debug
           if ($LASTEXITCODE -ne 0) { throw "WinUIDemo build failed" }
       - name: Upload WinUI harness screenshots and visual trees
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: winui-harness
           path: ${{ runner.temp }}/winui-harness
@@ -285,25 +292,28 @@ jobs:
             throw "Restored Microsoft.WindowsAppSDK $sdkVersion not found at $sdkPkg"
           }
           & Tools/winui-projections/generate-winrt.ps1 -WindowsAppSDKPath $sdkPkg -DryRun
+      - name: No compiler warned of anything
+        if: ${{ !cancelled() }}
+        run: python Tools/nowarnings.py --check
 
   windows-package:
     name: Windows installer of a new app
     runs-on: windows-2022
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install official Swift 6.4.2 Windows toolchain
         uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f
         with:
           swift-version: "swift-6.4.2-release"
           swift-build: "6.4.2-RELEASE"
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: "10.0.x"
       - name: Package it, install it, open it, and remove it
         shell: pwsh
         run: Tests/WindowsPackages/test.ps1 C:\t
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: windows-package
@@ -315,35 +325,38 @@ jobs:
     name: Android Compose & NDK JNI (Gradle + JUnit)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
       - run: mkdir -p ~/.gradle/init.d && cp .github/gradle/maven-mirror.gradle ~/.gradle/init.d/
       - run: bash .github/android-ndk.sh
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: "9.9.3"
       # Robolectric downloads the Android versions it tests against while the tests run.
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         with:
           path: ~/.m2/repository/org/robolectric
           key: robolectric-${{ hashFiles('Sources/TepAndroid/Android/build.gradle.kts') }}
       - name: Run Kotlin TepStore JUnit tests
-        run: gradle -p Sources/TepAndroid/Android testDebugUnitTest --stacktrace
+        run: python3 Tools/nowarnings.py gradle -p Sources/TepAndroid/Android testDebugUnitTest --stacktrace
       - name: The checks that the scorecard names for Android passed
         run: python3 Tools/compatibility/scorecard.py verify --android Sources/TepAndroid/Android/build/test-results
       - name: Assemble Android library (Kotlin Compose Material 3 + NDK tepui_jni.c)
-        run: gradle -p Sources/TepAndroid/Android assembleDebug --stacktrace
+        run: python3 Tools/nowarnings.py gradle -p Sources/TepAndroid/Android assembleDebug --stacktrace
       - name: Assemble Android Demo APK (Examples/AndroidDemo)
-        run: gradle -p Examples/AndroidDemo assembleDebug --stacktrace
+        run: python3 Tools/nowarnings.py gradle -p Examples/AndroidDemo assembleDebug --stacktrace
+      - name: No compiler warned of anything
+        if: ${{ !cancelled() }}
+        run: python3 Tools/nowarnings.py --check
 
   android-swift-cross:
     name: Android Swift Cross-Compile (Swift 6.4.4, aarch64-android28)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install Swift 6.4.4 Linux toolchain
         run: |
           curl -fSL -o swift.tar.gz https://download.swift.org/swift-6.4.4-release/ubuntu2404/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE-ubuntu24.04.tar.gz
@@ -369,8 +382,8 @@ jobs:
           # With more than two jobs the runner was shut down after 29 seconds, twice, probably for lack of memory.
           build() {
             local status=0
-            swift build --jobs 2 "$@" || status=$?
-            if [ $status = 139 ]; then echo "::warning::swift build crashed; trying again"; status=0; swift build --jobs 2 "$@" || status=$?; fi
+            python3 Tools/nowarnings.py swift build --jobs 2 "$@" || status=$?
+            if [ $status = 139 ]; then echo "::warning::swift build crashed; trying again"; status=0; python3 Tools/nowarnings.py swift build --jobs 2 "$@" || status=$?; fi
             return $status
           }
           build --swift-sdk aarch64-unknown-linux-android28 --product TepAndroid
@@ -388,7 +401,7 @@ jobs:
       # Keeps the packages Gradle downloads: Maven Central refuses runners that ask too often.
       - run: mkdir -p ~/.gradle/init.d && cp .github/gradle/maven-mirror.gradle ~/.gradle/init.d/
       - run: bash .github/android-ndk.sh
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
       - name: A new `tepui init` app packages into an APK
         run: |
           swift build --product tepui
@@ -406,13 +419,16 @@ jobs:
           grep -q 'lib/arm64-v8a/libStarterAppBridge.so' apk.txt
           "$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)" verify --print-certs dist/*.apk | tee certs.txt
           grep -q 'CN=CI' certs.txt
+      - name: No compiler warned of anything
+        if: ${{ !cancelled() }}
+        run: python3 Tools/nowarnings.py --check
 
   linux-packages:
     name: Linux packages of a new app (.deb and AppImage)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install Swift 6.4.4 Linux toolchain
         run: |
           curl -fSL -o swift.tar.gz https://download.swift.org/swift-6.4.4-release/ubuntu2404/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE-ubuntu24.04.tar.gz
@@ -421,7 +437,7 @@ jobs:
           echo "$HOME/swift-6.4.4/usr/bin" >> "$GITHUB_PATH"
       - name: Package it, and open it on an Ubuntu without Swift and GTK
         run: Tests/LinuxPackages/test.sh x86_64 "$RUNNER_TEMP/packages"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: linux-packages
@@ -442,7 +458,7 @@ jobs:
           - app: webgpu
             build: Packages/TepWebGPU/Tests/build-demo.sh x86_64 && mv Packages/TepWebGPU/Demo/dist apks
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install Swift 6.4.4 Linux toolchain
         run: |
           curl -fSL -o swift.tar.gz https://download.swift.org/swift-6.4.4-release/ubuntu2404/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE-ubuntu24.04.tar.gz
@@ -461,16 +477,16 @@ jobs:
             bash "$SETUP_SCRIPT"
           fi
           swift sdk list
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
       - run: mkdir -p ~/.gradle/init.d && cp .github/gradle/maven-mirror.gradle ~/.gradle/init.d/
       - run: bash .github/android-ndk.sh
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
       - name: Build it as for release
         run: ${{ matrix.build }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: android-app-${{ matrix.app }}
           path: apks/*.apk
@@ -487,12 +503,12 @@ jobs:
         # The newest Android it targets and the oldest it supports.
         api: [36, 28]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
         with:
           name: android-app-test
           path: ${{ runner.temp }}/test-app
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: android-app-webgpu
           path: Packages/TepWebGPU/Demo/dist
@@ -510,7 +526,7 @@ jobs:
           [ ${{ matrix.api }} = 28 ] || python3 Tools/compatibility/scorecard.py verify --device "$RUNNER_TEMP/device.log"
       - name: Upload screenshots of failures and the log
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: android-device-test-api${{ matrix.api }}
           path: ${{ runner.temp }}/device-test

@@ -213,6 +213,7 @@ struct UIKitAppKitShimsTests {
     }
     #endif
 
+    @MainActor
     @Test("UIApplication exposes settings URL strings and SensoryFeedback exposes Weight and Flexibility")
     func settingsURLsAndSensoryFeedbackNestedTypes() {
         #expect(UIApplication.openSettingsURLString == "app-settings:")
