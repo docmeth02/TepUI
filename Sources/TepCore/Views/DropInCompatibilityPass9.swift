@@ -1752,44 +1752,87 @@ public enum ScrollTransitionPhase: Equatable, Hashable, Sendable {
 }
 
 public struct ScrollTransitionConfiguration: Sendable {
-    public let name: String
+    /// None for `.identity`.
+    enum Kind: Sendable { case none, interactive(UnitCurve), animated }
+    let kind: Kind
+    private(set) var animation: Animation?
+    private(set) var threshold = Threshold.visible
 
-    nonisolated public init(_ name: String) {
-        self.name = name
+    nonisolated public static let interactive = interactive()
+    nonisolated public static let animated = animated()
+    nonisolated public static let identity = ScrollTransitionConfiguration(kind: .none)
+
+    /// The effect follows the scrolling.
+    nonisolated public static func interactive(timingCurve: UnitCurve = .easeInOut) -> ScrollTransitionConfiguration {
+        ScrollTransitionConfiguration(kind: .interactive(timingCurve))
     }
 
-    nonisolated public static let interactive = ScrollTransitionConfiguration("interactive")
-    nonisolated public static let animated = ScrollTransitionConfiguration("animated")
-    nonisolated public static let identity = ScrollTransitionConfiguration("identity")
-
-    nonisolated public static func interactive(timingCurve: UnitCurve) -> ScrollTransitionConfiguration {
-        _ = timingCurve
-        return .interactive
-    }
-
+    /// The effect comes and goes at once, half of the view being visible unless `threshold` says otherwise.
     nonisolated public static func animated(_ animation: Animation = .default) -> ScrollTransitionConfiguration {
-        _ = animation
-        return .animated
+        ScrollTransitionConfiguration(kind: .animated, animation: animation, threshold: .visible(0.5))
     }
 
     nonisolated public func animation(_ animation: Animation) -> ScrollTransitionConfiguration {
-        _ = animation
-        return self
+        var copy = self
+        copy.animation = animation
+        return copy
     }
 
     nonisolated public func threshold(_ threshold: Threshold) -> ScrollTransitionConfiguration {
-        _ = threshold
-        return self
+        var copy = self
+        copy.threshold = threshold
+        return copy
     }
 
+    /// How far a view has to be in the scroll view to have no effect, from the edge where it comes in.
     public struct Threshold: Sendable {
-        nonisolated public static let visible = Threshold()
+        /// Shares of the view's own length and of the scroll view's, and points.
+        var own = 0.0, room = 0.0, points = 0.0
+
+        nonisolated public static let visible = Threshold(own: 1)
         nonisolated public static let hidden = Threshold()
-        nonisolated public static let centered = Threshold()
-        nonisolated public static func visible(_ amount: Double) -> Threshold {
-            _ = amount
-            return Threshold()
+        nonisolated public static var centered: Threshold { Threshold(own: 0.5, room: 0.5) }
+        nonisolated public static func visible(_ amount: Double) -> Threshold { Threshold(own: amount) }
+
+        nonisolated public func interpolated(towards other: Threshold, amount: Double) -> Threshold {
+            func between(_ a: Double, _ b: Double) -> Double { a + (b - a) * amount }
+            return Threshold(own: between(own, other.own), room: between(room, other.room), points: between(points, other.points))
         }
+
+        nonisolated public func inset(by distance: Double) -> Threshold {
+            Threshold(own: own, room: room, points: points + distance)
+        }
+    }
+
+    /// How much of the effect is gone (0...1) with `shown` points of a view inside. As measured on macOS 27.
+    func progress(shown: Double, own: Double, room: Double) -> Double {
+        let needed = threshold.own * own + threshold.room * room + threshold.points
+        let part = needed > 0 ? min(1, max(0, shown / needed)) : 0
+        return switch kind {
+        case .none: 1
+        case .interactive(let curve): curve.value(at: part)
+        case .animated: part < 1 ? 0 : 1
+        }
+    }
+}
+
+/// What `.scrollTransition` does with a view that comes in or leaves.
+struct _ScrollEffect: Sendable {
+    let effect: @Sendable (ScrollTransitionPhase) -> any VisualEffect
+    let topLeading: ScrollTransitionConfiguration
+    let bottomTrailing: ScrollTransitionConfiguration
+    /// If it isn't the scroll view's.
+    let axis: Axis?
+
+    @MainActor
+    func at(_ frame: CGRect, in container: _ScrollContainer, _ size: CGSize) -> (phase: ScrollTransitionPhase, effect: any VisualEffect) {
+        let isHorizontal = axis.map { $0 == .horizontal } ?? container.isHorizontal
+        let (start, own, room) = isHorizontal ? (frame.minX, frame.width, size.width) : (frame.minY, frame.height, size.height)
+        let first = topLeading.progress(shown: start + own, own: own, room: room)
+        let last = bottomTrailing.progress(shown: room - start, own: own, room: room)
+        guard own > 0, min(first, last) < 1 else { return (.identity, effect(.identity)) }
+        let phase = first < last ? ScrollTransitionPhase.topLeading : .bottomTrailing
+        return (phase, EmptyVisualEffect(from: effect(.identity), to: effect(phase), part: 1 - min(first, last)))
     }
 }
 
@@ -1799,20 +1842,20 @@ public struct _VisualEffectModifierView<Content: View>: _BuiltinView {
 
     nonisolated(unsafe) let content: Content
     let evaluate: @Sendable (GeometryProxy) -> any VisualEffect
-    /// For `.scrollTransition`: the effect at a phase, and the axis if it isn't the scroll view's.
-    var scrollEffect: (@Sendable (ScrollTransitionPhase) -> any VisualEffect)?
-    var scrollAxis: Axis?
+    var scrollEffect: _ScrollEffect?
 
-    /// Fades between the effects with how much of the view is hidden.
-    private func effect(in container: _ScrollContainer?, _ proxy: GeometryProxy) -> any VisualEffect {
-        guard let scrollEffect else { return evaluate(proxy) }
+    /// The effect, and the animation it comes with.
+    private func effect(in container: _ScrollContainer?, _ proxy: GeometryProxy, _ node: ViewNode) -> (any VisualEffect, Animation?) {
+        guard let scrollEffect else { return (evaluate(proxy), nil) }
         container?.use()
         let frame = proxy.frame(in: .named(_ScrollContainer.space))
-        guard let container, let size = container.size, proxy.source?.isComplete == true else { return scrollEffect(.identity) }
-        let isHorizontal = scrollAxis.map { $0 == .horizontal } ?? container.isHorizontal
-        let hidden = _ScrollContainer.hiddenPart(of: frame, in: size, isHorizontal: isHorizontal)
-        guard hidden != 0 else { return scrollEffect(.identity) }
-        return EmptyVisualEffect(from: scrollEffect(.identity), to: scrollEffect(hidden < 0 ? .topLeading : .bottomTrailing), part: abs(hidden))
+        guard let container, let size = container.size, proxy.source?.isComplete == true else { return (scrollEffect.effect(.identity), nil) }
+        let (phase, effect) = scrollEffect.at(frame, in: container, size)
+        let before = node.previousObservedValue as? ScrollTransitionPhase
+        node.previousObservedValue = phase
+        guard let before, before != phase else { return (effect, nil) }
+        let edge = phase == .identity ? before : phase
+        return (effect, (edge == .topLeading ? scrollEffect.topLeading : scrollEffect.bottomTrailing).animation)
     }
 
     func _reconcile(
@@ -1829,7 +1872,7 @@ public struct _VisualEffectModifierView<Content: View>: _BuiltinView {
         source.onFirstUse = { [weak node] in node?.markDirty() }
         source.isBuilding = true
         let proxy = GeometryProxy(size: node.laidOutSize ?? environment.viewportSize, source: source)
-        let resolved = reconciler.tracked(node) { effect(in: environment.scrollContainer, proxy) }
+        let (resolved, animation) = reconciler.tracked(node) { effect(in: environment.scrollContainer, proxy, node) }
         source.isBuilding = false
 
         var props = WidgetProperties()
@@ -1858,16 +1901,23 @@ public struct _VisualEffectModifierView<Content: View>: _BuiltinView {
         effects.rotationY = resolved._recordedRotationY
         if !resolved._recordedColorEffects.isEmpty { effects.colorEffects = resolved._recordedColorEffects }
 
+        var transaction = reconciler.transaction
+        if let animation, !transaction.disablesAnimations {
+            effects.animationName = animation.name
+            transaction.animation = animation
+        }
         let childID = node.identity.appending(.slot(0))
-        let child = reconciler.reconcile(
-            view: content,
-            existing: node.childrenByIdentity[childID],
-            identity: childID,
-            environment: environment,
-            modifiers: effects,
-            parent: node
-        )
-        reconciler.attachChildren([child], to: node)
+        reconciler.updating(with: transaction) {
+            let child = reconciler.reconcile(
+                view: content,
+                existing: node.childrenByIdentity[childID],
+                identity: childID,
+                environment: environment,
+                modifiers: effects,
+                parent: node
+            )
+            reconciler.attachChildren([child], to: node)
+        }
 
         node.reevaluateSelf = { [weak reconciler, weak node] in
             guard let reconciler, let node else { return }
@@ -1894,17 +1944,13 @@ public extension View {
         }
     }
 
-    /// The effect grows as the view leaves the visible part of the `ScrollView` around it, whatever
-    /// the configuration, except `.identity`.
+    /// Changes the view as it comes into the visible part of the `ScrollView` around it, and as it leaves.
     nonisolated func scrollTransition(
         _ configuration: ScrollTransitionConfiguration = .interactive,
         axis: Axis? = nil,
         transition: @escaping @Sendable (EmptyVisualEffect, ScrollTransitionPhase) -> some VisualEffect
     ) -> _VisualEffectModifierView<Self> {
-        var view = _VisualEffectModifierView(content: self) { _ in transition(EmptyVisualEffect(), .identity) }
-        if configuration.name != "identity" { view.scrollEffect = { transition(EmptyVisualEffect(), $0) } }
-        view.scrollAxis = axis
-        return view
+        scrollTransition(topLeading: configuration, bottomTrailing: configuration, axis: axis, transition: transition)
     }
 
     /// The views directly in this stack are where a `.viewAligned` scroll view stops.

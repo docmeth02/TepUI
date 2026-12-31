@@ -156,10 +156,11 @@ extension View {
         topLeading: ScrollTransitionConfiguration, bottomTrailing: ScrollTransitionConfiguration, axis: Axis? = nil,
         transition: @escaping @Sendable (EmptyVisualEffect, ScrollTransitionPhase) -> some VisualEffect
     ) -> _VisualEffectModifierView<Self> {
-        let first = topLeading.name != "identity", last = bottomTrailing.name != "identity"
-        return scrollTransition(first ? topLeading : bottomTrailing, axis: axis) { content, phase in
-            transition(content, phase == .topLeading && !first || phase == .bottomTrailing && !last ? .identity : phase)
-        }
+        let effect: @Sendable (ScrollTransitionPhase) -> any VisualEffect = { transition(EmptyVisualEffect(), $0) }
+        return _VisualEffectModifierView(
+            content: self, evaluate: { _ in effect(.identity) },
+            scrollEffect: _ScrollEffect(effect: effect, topLeading: topLeading, bottomTrailing: bottomTrailing, axis: axis)
+        )
     }
 }
 

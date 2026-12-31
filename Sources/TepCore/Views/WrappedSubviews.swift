@@ -241,7 +241,7 @@ extension _SwipeActionsModifierView: _SeveralWrapping {
 
 extension _VisualEffectModifierView: _SeveralWrapping {
     func around(_ subview: Subview) -> some View {
-        _VisualEffectModifierView<Subview>(content: subview, evaluate: evaluate, scrollEffect: scrollEffect, scrollAxis: scrollAxis)
+        _VisualEffectModifierView<Subview>(content: subview, evaluate: evaluate, scrollEffect: scrollEffect)
     }
 }
 

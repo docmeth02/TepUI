@@ -6272,7 +6272,9 @@ struct GTK4LiveBackendTests {
             backend.scrollLive(scroller, to: 175)
             await settle()
             #expect(seen.visible == [2, 3], "\(seen.visible)")
-            #expect(abs(opacity(1) - 0.25) < 0.02 && opacity(2) == 1 && abs(opacity(4) - 0.25) < 0.02, "\((0..<6).map(opacity))")
+            // A quarter of both is in view.
+            let quarter = UnitCurve.easeInOut.value(at: 0.25)
+            #expect(abs(opacity(1) - quarter) < 0.02 && opacity(2) == 1 && abs(opacity(4) - quarter) < 0.02, "\((0..<6).map(opacity))")
         }
     }
 
