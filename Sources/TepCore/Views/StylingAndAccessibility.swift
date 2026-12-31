@@ -26,6 +26,25 @@ public struct Gradient: Equatable, Hashable, Sendable {
     }
 
     public var stops: [Stop]
+    var space = ColorSpace.perceptual
+
+    /// The colors for hosts, which mix them in sRGB: with more of them in between where SwiftUI would do it another way.
+    nonisolated package var mixedStops: [GradientStop] {
+        let stops = paintStops
+        guard space == .perceptual, let first = stops.first else { return stops }
+        return zip(stops, stops.dropFirst()).reduce(into: [first]) { result, pair in
+            let (a, b) = pair
+            if a.color != b.color, b.location > a.location, a.color.isMixable, b.color.isMixable {
+                result += (1..<8).map { step in
+                    let part = Double(step) / 8
+                    return GradientStop(
+                        color: .mixing(a.color, b.color) { $0.mixed(with: $1, part, in: .perceptual) }, location: a.location + (b.location - a.location) * part
+                    )
+                }
+            }
+            result.append(b)
+        }
+    }
 
     nonisolated package var paintStops: [GradientStop] {
         stops.map { GradientStop(color: $0.color.value, location: Double($0.location)) }
@@ -74,7 +93,7 @@ public struct LinearGradient: _BuiltinView, Equatable, Sendable {
         modifiers: ModifierContext
     ) {
         var props = WidgetProperties()
-        props.gradientStops = gradient.paintStops
+        props.gradientStops = gradient.mixedStops
         props.gradientStart = startPoint
         props.gradientEnd = endPoint
         modifiers.applying(to: &props, environment: environment)
@@ -115,7 +134,7 @@ public struct RadialGradient: _BuiltinView, Equatable, Sendable {
         modifiers: ModifierContext
     ) {
         var props = WidgetProperties()
-        props.gradientStops = gradient.paintStops
+        props.gradientStops = gradient.mixedStops
         props.gradientStart = center
         props.rangeLower = startRadius
         props.rangeUpper = endRadius
@@ -177,7 +196,7 @@ public struct _StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
             strokeColor: strokeColor,
             lineWidth: lineWidth,
             fillColor: linear?.gradient.paintStops.first?.color ?? content._resolvedColorValue ?? .primary,
-            gradientStops: linear?.gradient.paintStops,
+            gradientStops: linear?.gradient.mixedStops,
             gradientStart: linear?.startPoint,
             gradientEnd: linear?.endPoint
         )

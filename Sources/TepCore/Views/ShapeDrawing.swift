@@ -308,6 +308,18 @@ public struct RotatedShape<Content: Shape>: Shape {
     }
 }
 
+extension RotatedShape: InsettableShape where Content: InsettableShape {
+    nonisolated public func inset(by amount: CGFloat) -> RotatedShape<Content.InsetShape> {
+        RotatedShape<Content.InsetShape>(shape: shape.inset(by: amount), angle: angle, anchor: anchor)
+    }
+}
+
+extension OffsetShape: InsettableShape where Content: InsettableShape {
+    nonisolated public func inset(by amount: CGFloat) -> OffsetShape<Content.InsetShape> {
+        OffsetShape<Content.InsetShape>(shape: shape.inset(by: amount), offset: offset)
+    }
+}
+
 public extension Shape {
     /// The part of the outline between two fractions of its length, as for a ring that shows progress.
     nonisolated func trim(from start: CGFloat = 0, to end: CGFloat = 1) -> _TrimmedShape<Self> {

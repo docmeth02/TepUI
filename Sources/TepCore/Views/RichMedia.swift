@@ -211,7 +211,7 @@ package enum TepAssetCatalog {
 
 // MARK: - ImageSource & ContentMode
 
-public enum ContentMode: String, Equatable, Hashable, Sendable, Codable {
+public enum ContentMode: String, CaseIterable, Equatable, Hashable, Sendable, Codable {
     case fit
     case fill
 }
@@ -227,7 +227,7 @@ package enum ImageSource: Equatable, Hashable, Sendable, Codable {
 // MARK: - Image
 
 // Conforms to View in an extension, as in SwiftUI, so that apps can extend it outside the main actor.
-public struct Image: Sendable {
+public struct Image: Equatable, Sendable {
     nonisolated package let source: ImageSource
     /// The encoded image. For a large `CGImage` this encodes it if nothing has yet; showing the
     /// image does that off the main thread where the host allows (`_reconcile`).
@@ -260,6 +260,14 @@ public struct Image: Sendable {
     nonisolated package var dataScale: Double = 1.0
     /// Sampling quality for raster images (`Image.interpolation(_:)` or `CGImage.shouldInterpolate`).
     nonisolated public var imageInterpolation: Interpolation? = nil
+
+    /// Pictures that an app draws are equal only if they are the same one.
+    nonisolated public static func == (a: Image, b: Image) -> Bool {
+        a.source == b.source && a.drawing === b.drawing && a.cgImage === b.cgImage && a.storedData == b.storedData && a.asset == b.asset
+            && a.isResizable == b.isResizable && a.contentMode == b.contentMode && a.resizing == b.resizing && a.templateMode == b.templateMode
+            && a.accessibilityLabelText == b.accessibilityLabelText && a.isDecorative == b.isDecorative
+            && a.explicitAspectRatio == b.explicitAspectRatio && a.dataScale == b.dataScale && a.imageInterpolation == b.imageInterpolation
+    }
 
     nonisolated public var systemName: String {
         if case .systemSymbol(let name) = source { return name }

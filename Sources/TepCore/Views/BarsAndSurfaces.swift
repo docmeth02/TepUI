@@ -47,7 +47,7 @@ struct _RowsBeingEdited<Content: View>: View {
                     if section.isOnlyRows {
                         rows(section.content, isFirst)
                     } else {
-                        Section { rows(section.content, isFirst) } header: { section.header } footer: { section.footer }
+                        Section { rows(SubviewsCollection(section.content.elements + section.actions.elements), isFirst) } header: { section.header } footer: { section.footer }
                     }
                 }
             }

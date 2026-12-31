@@ -78,6 +78,13 @@ extension Picker {
         self.init(_labelText(of: label()), several: shared(sources, selection).all, content: content())
     }
 
+    nonisolated public init<C: RandomAccessCollection, LabelView: View, ValueLabel: View>(
+        sources: C, selection: KeyPath<C.Element, Binding<SelectionValue>>, @ViewBuilder content: () -> Content,
+        @ViewBuilder label: () -> LabelView, @ViewBuilder currentValueLabel: () -> ValueLabel
+    ) {
+        self.init(sources: sources, selection: selection, content: content, label: label)
+    }
+
     nonisolated public init<C: RandomAccessCollection>(
         _ titleKey: LocalizedStringKey, sources: C, selection: KeyPath<C.Element, Binding<SelectionValue>>,
         @ViewBuilder content: () -> Content
@@ -111,6 +118,13 @@ extension Toggle {
         self.init(isOn: Binding(
             get: { !all.isEmpty && all.allSatisfy(\.wrappedValue) }, set: { new in for one in all { one.wrappedValue = new } }
         ), label: label)
+    }
+}
+
+extension Toggle where LabelView == ToggleStyleConfiguration.Label {
+    /// The toggle that a style is for, in the style that is around that.
+    @MainActor public init(_ configuration: ToggleStyleConfiguration) {
+        self.init(isOn: configuration.$isOn) { configuration.label }
     }
 }
 

@@ -1,6 +1,8 @@
 // SwiftUI-compatible NavigationPath, interactive NavigationStack (push/pop + path binding),
 // NavigationLink (destination & value forms), and .navigationDestination(for: / isPresented:).
 
+import Foundation
+
 // MARK: - NavigationPath
 
 /// Type-erased navigation stack path matching SwiftUI's `NavigationPath`.
@@ -33,6 +35,51 @@ public struct NavigationPath: Equatable {
         guard k > 0 else { return }
         let removeCount = min(k, entries.count)
         entries.removeLast(removeCount)
+    }
+}
+
+extension NavigationPath {
+    /// The path as it can be saved. Nil if a value in it isn't `Codable`.
+    public var codable: CodableRepresentation? {
+        entries.allSatisfy { $0.value.base is any Codable } ? CodableRepresentation(entries: entries) : nil
+    }
+
+    public init(_ codable: CodableRepresentation) { entries = codable.entries }
+
+    /// The type and the value of each entry, both as text, from the last to the first: as SwiftUI writes them.
+    public struct CodableRepresentation: Codable, Equatable {
+        let entries: [Entry]
+
+        init(entries: [Entry]) { self.entries = entries }
+
+        public init(from decoder: any Decoder) throws {
+            func entry<V: Codable & Hashable>(_ type: V.Type, _ text: String) throws -> Entry {
+                Entry(typeID: ObjectIdentifier(type), value: AnyHashable(try JSONDecoder().decode(type, from: Data(text.utf8))))
+            }
+            var list = try decoder.unkeyedContainer(), entries: [Entry] = []
+            while !list.isAtEnd {
+                let name = try list.decode(String.self), text = try list.decode(String.self)
+                guard let type = Self.basicTypes[name] ?? _typeByName(name) as? any (Codable & Hashable).Type else {
+                    throw DecodingError.dataCorruptedError(in: list, debugDescription: "There is no type \(name) to show in a navigation stack.")
+                }
+                entries.append(try entry(type, text))
+            }
+            self.entries = entries.reversed()
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var list = encoder.unkeyedContainer()
+            for entry in entries.reversed() {
+                guard let value = entry.value.base as? any Encodable else { continue }
+                let type = type(of: entry.value.base)
+                try list.encode(Self.basicTypes.first { $0.value == type }?.key ?? _mangledTypeName(type) ?? String(reflecting: type))
+                try list.encode(String(decoding: JSONEncoder().encode(value), as: UTF8.self))
+            }
+        }
+
+        private static var basicTypes: [String: any (Codable & Hashable).Type] {
+            ["Swift.String": String.self, "Swift.Int": Int.self, "Foundation.UUID": UUID.self, "Foundation.URL": URL.self]
+        }
     }
 }
 

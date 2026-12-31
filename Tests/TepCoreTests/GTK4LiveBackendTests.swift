@@ -4820,7 +4820,7 @@ struct GTK4LiveBackendTests {
 
         let shapeWidget = allWidgets.first { $0.kind == .shape }
         #expect(shapeWidget != nil)
-        #expect(shapeWidget?.properties.gradientStops?.count == 2)
+        #expect(shapeWidget?.properties.gradientStops?.count == 9)
         #expect(shapeWidget?.properties.gradientStart == UnitPoint.top)
         #expect(shapeWidget?.properties.gradientEnd == UnitPoint.bottom)
 
@@ -7724,7 +7724,8 @@ struct GTK4LiveBackendTests {
         #expect(backdrops?["background"] == backdrops?["text"] && backdrops?["overlay"] == backdrops?["text"])
     }
 
-    /// The colors are the ones that Apple's SwiftUI draws at these places.
+    /// The colors are the ones that SwiftUI draws at these places on macOS 27. Hosts mix in a straight line between nine of
+    /// its colors, which near the ends is a little off.
     @Test("Gradients fill and outline shapes, and shapes may leave their frame")
     func shapePaints() throws {
         let backend = GTK4AdwaitaBackend()
@@ -7739,17 +7740,17 @@ struct GTK4LiveBackendTests {
                 return [Int(image.rgbaData[at]), Int(image.rgbaData[at + 2]), Int(image.rgbaData[at + 3])]
             }
         }
-        func isNear(_ a: [[Int]], _ b: [[Int]]) -> Bool { a.count == b.count && zip(a, b).allSatisfy { zip($0, $1).allSatisfy { abs($0 - $1) <= 6 } } }
+        func isNear(_ a: [[Int]], _ b: [[Int]]) -> Bool { a.count == b.count && zip(a, b).allSatisfy { zip($0, $1).allSatisfy { abs($0 - $1) <= 18 } } }
         func check() throws {
             let half = try look(AngularGradient(colors: colors, center: .center, startAngle: .zero, endAngle: .degrees(180)), (90, 32), (50, 55), (10, 28), (46, 5), (54, 5))
-            #expect(isNear(half, [[253, 2, 255], [128, 128, 255], [0, 255, 255], [0, 255, 255], [255, 0, 255]]), "\(half)")
+            #expect(isNear(half, [[250, 26, 255], [142, 161, 255], [0, 255, 255], [0, 255, 255], [255, 0, 255]]), "\(half)")
             let ellipse = try look(EllipticalGradient(colors: colors), (50, 30), (75, 30), (50, 45), (99, 59))
-            #expect(isNear(ellipse, [[253, 2, 255], [128, 128, 255], [128, 128, 255], [0, 255, 255]]), "\(ellipse)")
+            #expect(isNear(ellipse, [[250, 25, 255], [137, 164, 255], [137, 166, 255], [0, 255, 255]]), "\(ellipse)")
             let across = LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing)
             let line = try look(Rectangle().stroke(across, lineWidth: 10), (2, 30), (50, 3), (97, 30), (50, 30))
-            #expect(isNear(line, [[250, 5, 255], [127, 128, 255], [6, 249, 255], [0, 0, 0]]), "\(line)")
+            #expect(isNear(line, [[250, 31, 255], [139, 163, 255], [12, 250, 255], [0, 0, 0]]), "\(line)")
             let ring = try look(Circle().stroke(AngularGradient(colors: colors, center: .center), lineWidth: 10), (78, 32), (50, 58), (78, 27), (50, 30))
-            #expect(isNear([ring[0], ring[1], ring[2]], [[251, 4, 255], [191, 64, 255], [5, 250, 255]]) && ring[3][2] == 0, "\(ring)")
+            #expect(isNear([ring[0], ring[1], ring[2]], [[252, 21, 255], [198, 108, 255], [7, 253, 255]]) && ring[3][2] == 0, "\(ring)")
             let hole = Path { $0.addRect(CGRect(x: 0, y: 0, width: 100, height: 60)); $0.addRect(CGRect(x: 40, y: 20, width: 20, height: 20)) }
             #expect(try look(hole.fill(red, style: FillStyle(eoFill: true)), (10, 10), (50, 30)) == [[255, 0, 255], [0, 0, 0]])
             #expect(try look(Rectangle().inset(by: 10).fill(red), (5, 30), (12, 30)) == [[0, 0, 0], [255, 0, 255]])

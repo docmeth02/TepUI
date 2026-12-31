@@ -51,6 +51,7 @@
 .presentedWindowStyle @ Android | none | `.hiddenTitleBar` and `.plain` | The system draws the bar of a window
 .presentedWindowToolbarStyle | none | | Title bars there have one look
 .sectionActions(content:) | none | on other views than a `Section` | On a `Section` it works
+.swipeActions(edge:allowsFullSwipe:content:onPresentationChanged:) | todo | the `onPresentationChanged` | Hosts will tell when the actions come into view (strata-81t.17)
 .symbolColorRenderingMode | none | | Symbols there come from fonts, which have no gradients
 .symbolRenderingMode | none | | Symbols there come from fonts, and have one layer with one color
 .symbolVariableValueMode | none | | Symbols there come from fonts, and have one layer

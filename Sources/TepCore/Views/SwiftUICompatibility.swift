@@ -51,13 +51,30 @@ extension RadialGradient: ShapeStyle {
 }
 
 public struct AnyGradient: ShapeStyle, Equatable, Hashable, Sendable {
-    public let color: Color
+    /// Its first one, if it was made of a gradient.
+    let color: Color
+    var gradient: Gradient?
 
-    nonisolated public init(color: Color) {
+    nonisolated init(color: Color) {
         self.color = color
     }
 
+    nonisolated public init(_ gradient: Gradient) {
+        self.gradient = gradient
+        color = gradient.stops.first?.color ?? .clear
+    }
+
+    nonisolated public func colorSpace(_ space: Gradient.ColorSpace) -> AnyGradient {
+        var copy = self
+        copy.gradient?.space = space
+        return copy
+    }
+
     nonisolated public var _resolvedColorValue: _ColorValue? { color.value }
+}
+
+extension Gradient {
+    nonisolated public func colorSpace(_ space: ColorSpace) -> AnyGradient { AnyGradient(self).colorSpace(space) }
 }
 
 public struct HierarchicalShapeStyle: ShapeStyle, Equatable, Hashable, Sendable {
@@ -369,6 +386,10 @@ public struct ContentShapeKinds: OptionSet, Equatable, Hashable, Sendable {
 }
 
 // MARK: - Custom Layout Protocol & LayoutSubviews
+
+extension ViewSpacing {
+    nonisolated public func union(_ other: ViewSpacing, edges: Edge.Set = .all) -> ViewSpacing { self }
+}
 
 public struct ViewSpacing: Equatable, Hashable, Sendable {
     public static let zero = ViewSpacing()
@@ -1667,8 +1688,8 @@ public extension View {
     }
     #endif
 
-    nonisolated func keyboardShortcut(_ shortcut: KeyboardShortcut?) -> _ModifierView<Self> {
-        _ModifierView(content: self) {
+    nonisolated func keyboardShortcut(_ shortcut: KeyboardShortcut?) -> some View {
+        _ModifierView(content: transformEnvironment(\.keyboardShortcut) { $0 = shortcut }) {
             if let shortcut {
                 $0.keyboardShortcut = KeyboardShortcutDescriptor(
                     key: String(shortcut.key.character),
@@ -1749,6 +1770,12 @@ public extension View {
             $0.safeAreaEdges = ($0.safeAreaEdges ?? 0) | Int(edges.rawValue)
             if edges.contains(.top) { $0.ignoresTopSafeArea = true }
         }
+    }
+
+    /// `alignment` is where the view is in the larger place, if it doesn't fill it.
+    nonisolated func ignoresSafeArea(_ regions: SafeAreaRegions = .all, edges: Edge.Set = .all, alignment: Alignment?) -> some View {
+        frame(maxWidth: alignment == nil ? nil : .infinity, maxHeight: alignment == nil ? nil : .infinity, alignment: alignment ?? .center)
+            .ignoresSafeArea(regions, edges: edges)
     }
 
     nonisolated func navigationSplitViewColumnWidth(_ width: CGFloat) -> _ModifierView<Self> {
@@ -1866,6 +1893,9 @@ public extension View {
     func onOpenURL(perform action: @escaping @MainActor (URL) -> Void) -> _OnOpenURLView<Self> {
         _OnOpenURLView(content: self, action: action)
     }
+
+    /// Links always open in the app that the system has for them.
+    func onOpenURL(prefersInApp: Bool) -> some View { self }
 
     func onSubmit(of triggers: SubmitTriggers, _ action: @escaping @MainActor () -> Void) -> some View {
         transformEnvironment(\.inheritedStyles.submitActions) { $0 = [_SubmitAction(triggers: triggers, action: action)] + ($0 ?? []) }
@@ -2001,6 +2031,9 @@ public enum CoordinateSpace: Equatable, Hashable, Sendable {
     public static func named<T: Hashable & Sendable>(_ name: T) -> CoordinateSpace {
         .named(_AnyHashableSendable(name))
     }
+
+    public var isGlobal: Bool { self == .global }
+    public var isLocal: Bool { self == .local }
 }
 
 public enum ControlSize: String, Comparable, Hashable, Sendable, CaseIterable {
@@ -2128,8 +2161,13 @@ public struct DragGesture: Gesture, Sendable {
         public var translation: CGSize {
             CGSize(width: location.x - startLocation.x, height: location.y - startLocation.y)
         }
-        public var predictedEndLocation: CGPoint { location }
-        public var predictedEndTranslation: CGSize { translation }
+        /// In points per second.
+        public internal(set) var velocity = CGSize.zero
+        /// Where it would come to rest, slowing down like something that was thrown: as SwiftUI says, a quarter of a second on.
+        public var predictedEndLocation: CGPoint { CGPoint(x: location.x + velocity.width / 4, y: location.y + velocity.height / 4) }
+        public var predictedEndTranslation: CGSize {
+            CGSize(width: translation.width + velocity.width / 4, height: translation.height + velocity.height / 4)
+        }
 
         nonisolated package init(
             time: Date = Date(),
@@ -2149,7 +2187,10 @@ public struct DragGesture: Gesture, Sendable {
     public var minimumDistance: CGFloat
     public var coordinateSpace: CoordinateSpace
 
-    nonisolated public init(minimumDistance: CGFloat = 10, coordinateSpace: CoordinateSpace = .local) {
+    var inputKinds = GestureInputKinds.all
+
+    nonisolated public init(minimumDistance: CGFloat = 10, coordinateSpace: CoordinateSpace = .local, inputKinds: GestureInputKinds = .all) {
+        self.inputKinds = inputKinds
         self.minimumDistance = minimumDistance
         self.coordinateSpace = coordinateSpace
     }
@@ -2159,7 +2200,8 @@ public struct TapGesture: Gesture, Sendable {
     public typealias Value = Void
     public typealias Body = Never
     public var count: Int
-    nonisolated public init(count: Int = 1) { self.count = count }
+    var inputKinds = GestureInputKinds.all
+    nonisolated public init(count: Int = 1, inputKinds: GestureInputKinds = .all) { (self.count, self.inputKinds) = (count, inputKinds) }
 }
 
 public struct MagnifyGesture: Gesture, Sendable {
@@ -2188,7 +2230,8 @@ public struct MagnifyGesture: Gesture, Sendable {
 
     public var minimumScaleDelta: CGFloat
 
-    nonisolated public init(minimumScaleDelta: CGFloat = 0.01) {
+    /// Two fingers on a screen or a touchpad are all that hosts report.
+    nonisolated public init(minimumScaleDelta: CGFloat = 0.01, inputKinds: GestureInputKinds = .all) {
         self.minimumScaleDelta = minimumScaleDelta
     }
 }
@@ -2227,11 +2270,12 @@ public struct SafeAreaRegions: OptionSet, Equatable, Hashable, Sendable {
     public static let all: SafeAreaRegions = [.container, .keyboard]
 }
 
-public enum VerticalEdge: Int8, Equatable, Hashable, Sendable {
+public enum VerticalEdge: Int8, CaseIterable, Equatable, Hashable, Codable, Sendable {
     case top, bottom
     public struct Set: OptionSet, Equatable, Hashable, Sendable {
         public let rawValue: Int8
         nonisolated public init(rawValue: Int8) { self.rawValue = rawValue }
+        nonisolated public init(_ edge: VerticalEdge) { rawValue = 1 << edge.rawValue }
         public static let top = VerticalEdge.Set(rawValue: 1 << 0)
         public static let bottom = VerticalEdge.Set(rawValue: 1 << 1)
         public static let all: VerticalEdge.Set = [.top, .bottom]
@@ -2625,6 +2669,8 @@ public struct UITextContentType: RawRepresentable, Equatable, Hashable, Sendable
 }
 
 public struct ScrollPosition: Equatable, Sendable {
+    /// The view that was scrolled to, by the app or the user.
+    public var viewID: (any Hashable & Sendable)? { id.map { $0.base as! any Hashable & Sendable } }
     public var edge: Edge?
     public var point: CGPoint?
     public var isPositionedByUser: Bool
@@ -3096,10 +3142,9 @@ public extension View {
         return _ModifierView(content: self) { $0.presentationSizing = size }
     }
 
-    nonisolated func symbolRenderingMode(_ mode: SymbolRenderingMode?) -> Self {
-        _ = mode
+    nonisolated func symbolRenderingMode(_ mode: SymbolRenderingMode?) -> some View {
         _hasNoEffectYet()
-        return self
+        return transformEnvironment(\.symbolRenderingMode) { $0 = mode }
     }
 
     /// How a symbol or text inside gives way to another one. A text does so only under an animation.
@@ -3283,6 +3328,10 @@ public struct SymbolVariants: Equatable, Hashable, Sendable {
 
     nonisolated public init(name: String) {
         self.name = name
+    }
+
+    nonisolated public func contains(_ other: SymbolVariants) -> Bool {
+        other == .none || Set(name.split(separator: ".")).isSuperset(of: other.name.split(separator: "."))
     }
 
     nonisolated public static let none = SymbolVariants(name: "none")

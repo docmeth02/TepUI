@@ -130,7 +130,7 @@ package struct LayoutRect: Equatable, Hashable, Sendable, Codable {
     public var maxY: Double { origin.y + size.height }
 }
 
-public struct UnitPoint: Equatable, Hashable, Sendable {
+public struct UnitPoint: Equatable, Hashable, Codable, Sendable {
     public var x: Double
     public var y: Double
 
@@ -151,7 +151,7 @@ public struct UnitPoint: Equatable, Hashable, Sendable {
     public static let bottomTrailing = UnitPoint(x: 1, y: 1)
 }
 
-public enum Axis: String, Equatable, Hashable, Sendable {
+public enum Axis: String, CaseIterable, Equatable, Hashable, Sendable {
     case horizontal
     case vertical
 
@@ -173,6 +173,7 @@ public enum Edge: Int8, CaseIterable, Equatable, Hashable, Sendable {
     public struct Set: OptionSet, Equatable, Hashable, Sendable {
         public let rawValue: Int8
         public init(rawValue: Int8) { self.rawValue = rawValue }
+        public init(_ edge: Edge) { rawValue = 1 << edge.rawValue }
 
         public static let top = Edge.Set(rawValue: 1 << 0)
         public static let leading = Edge.Set(rawValue: 1 << 1)
@@ -260,7 +261,7 @@ public struct HorizontalAlignment: Equatable, Hashable, Sendable {
     public static let listRowSeparatorTrailing = HorizontalAlignment(.listRowSeparatorTrailing)
 }
 
-public enum TextAlignment: String, Equatable, Hashable, Sendable {
+public enum TextAlignment: String, CaseIterable, Equatable, Hashable, Sendable {
     case leading
     case center
     case trailing
@@ -376,7 +377,7 @@ package struct FrameConstraints: Equatable, Hashable, Sendable {
 }
 
 public struct Font: Equatable, Hashable, Sendable {
-    public enum TextStyle: String, Equatable, Hashable, Sendable, CaseIterable {
+    public enum TextStyle: String, Equatable, Hashable, Codable, Sendable, CaseIterable {
         case largeTitle
         case title
         case title2

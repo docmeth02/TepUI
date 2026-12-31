@@ -1094,7 +1094,7 @@ public extension Shape {
 
     func fill<S: ShapeStyle>(_ content: S) -> _FilledShapeView<Self> {
         if let linear = content as? LinearGradient {
-            let stops = linear.gradient.paintStops
+            let stops = linear.gradient.mixedStops
             return _FilledShapeView(
                 shape: self,
                 fillColor: stops.first?.color ?? .primary,
@@ -1105,7 +1105,7 @@ public extension Shape {
             )
         }
         if let radial = content as? RadialGradient {
-            let stops = radial.gradient.paintStops
+            let stops = radial.gradient.mixedStops
             var view = _FilledShapeView(
                 shape: self,
                 fillColor: stops.first?.color ?? .primary,

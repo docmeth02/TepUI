@@ -1647,6 +1647,7 @@ public func tepui_demo_create_winui_launch_session() -> UInt64 {
     TepUIThread.withUIThread {
         TepWinUISessionRegistry.shared.createSession { TepLaunchDemoView() }
     } ?? 0
+}
 
 /// A picker whose choices the app changes while its list may be open.
 private struct TepChangingPickerDemoView: View {

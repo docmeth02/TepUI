@@ -177,7 +177,9 @@ public extension Binding {
     }
 
     func transaction(_ transaction: Transaction) -> Binding<Value> {
-        Binding(get: { wrappedValue }, set: { value in withTransaction(transaction) { wrappedValue = value } })
+        var copy = self
+        copy.transaction = transaction
+        return copy
     }
 }
 

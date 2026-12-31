@@ -26,6 +26,56 @@ extension Shape where Self == UnevenRoundedRectangle {
     }
 }
 
+extension Shape where Self == ConcentricRectangle {
+    nonisolated public static func rect(corners: Edge.Corner.Style, isUniform: Bool = false) -> Self { Self(corners: corners, isUniform: isUniform) }
+
+    nonisolated public static func rect(
+        topLeadingCorner: Edge.Corner.Style, topTrailingCorner: Edge.Corner.Style, bottomLeadingCorner: Edge.Corner.Style, bottomTrailingCorner: Edge.Corner.Style
+    ) -> Self {
+        Self(
+            topLeadingCorner: topLeadingCorner, topTrailingCorner: topTrailingCorner,
+            bottomLeadingCorner: bottomLeadingCorner, bottomTrailingCorner: bottomTrailingCorner
+        )
+    }
+
+    nonisolated public static func rect(uniformTopCorners: Edge.Corner.Style, uniformBottomCorners: Edge.Corner.Style) -> Self {
+        Self(uniformTopCorners: uniformTopCorners, uniformBottomCorners: uniformBottomCorners)
+    }
+
+    nonisolated public static func rect(uniformLeadingCorners: Edge.Corner.Style, uniformTrailingCorners: Edge.Corner.Style) -> Self {
+        Self(uniformLeadingCorners: uniformLeadingCorners, uniformTrailingCorners: uniformTrailingCorners)
+    }
+
+    nonisolated public static func rect(uniformTopCorners: Edge.Corner.Style, bottomLeadingCorner: Edge.Corner.Style, bottomTrailingCorner: Edge.Corner.Style) -> Self {
+        Self(uniformTopCorners: uniformTopCorners, bottomLeadingCorner: bottomLeadingCorner, bottomTrailingCorner: bottomTrailingCorner)
+    }
+
+    nonisolated public static func rect(uniformBottomCorners: Edge.Corner.Style, topLeadingCorner: Edge.Corner.Style, topTrailingCorner: Edge.Corner.Style) -> Self {
+        Self(uniformBottomCorners: uniformBottomCorners, topLeadingCorner: topLeadingCorner, topTrailingCorner: topTrailingCorner)
+    }
+
+    nonisolated public static func rect(uniformLeadingCorners: Edge.Corner.Style, topTrailingCorner: Edge.Corner.Style, bottomTrailingCorner: Edge.Corner.Style) -> Self {
+        Self(uniformLeadingCorners: uniformLeadingCorners, topTrailingCorner: topTrailingCorner, bottomTrailingCorner: bottomTrailingCorner)
+    }
+
+    nonisolated public static func rect(uniformTrailingCorners: Edge.Corner.Style, topLeadingCorner: Edge.Corner.Style, bottomLeadingCorner: Edge.Corner.Style) -> Self {
+        Self(uniformTrailingCorners: uniformTrailingCorners, topLeadingCorner: topLeadingCorner, bottomLeadingCorner: bottomLeadingCorner)
+    }
+}
+
+extension AngularGradient {
+    nonisolated public init(stops: [Gradient.Stop], center: UnitPoint, angle: Angle = .zero) {
+        self.init(gradient: Gradient(stops: stops), center: center, angle: angle)
+    }
+}
+
+extension CGPoint {
+    nonisolated public func applying(_ m: ProjectionTransform) -> CGPoint {
+        let x = x * m.m11 + y * m.m21 + m.m31, y = self.x * m.m12 + self.y * m.m22 + m.m32, w = self.x * m.m13 + self.y * m.m23 + m.m33
+        return w == 0 ? CGPoint(x: x, y: y) : CGPoint(x: x / w, y: y / w)
+    }
+}
+
 extension Capsule {
     /// Corners are round here in either style.
     nonisolated public init(style: RoundedCornerStyle) { self.init() }

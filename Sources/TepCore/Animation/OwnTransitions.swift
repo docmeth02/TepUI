@@ -527,7 +527,7 @@ public struct AnimatableValues<each Value: VectorArithmetic>: VectorArithmetic {
 
 // MARK: - Gestures
 
-public struct GestureInputKinds: OptionSet, Sendable {
+public struct GestureInputKinds: OptionSet, Hashable, Sendable {
     public let rawValue: Int8
     nonisolated public init(rawValue: Int8) { self.rawValue = rawValue }
     nonisolated public static let directTouch = GestureInputKinds(rawValue: 1)
@@ -535,6 +535,15 @@ public struct GestureInputKinds: OptionSet, Sendable {
     nonisolated public static let pencil = GestureInputKinds(rawValue: 4)
     nonisolated public static let pointer = GestureInputKinds(rawValue: 8)
     nonisolated public static let all: GestureInputKinds = [.directTouch, .indirectTouch, .pencil, .pointer]
+
+    /// Hosts don't tell a finger on a touchpad from the mouse, as both move the pointer.
+    nonisolated func contains(_ kind: GestureEvent.PointerInputKind) -> Bool {
+        switch kind {
+        case .touch: contains(.directTouch)
+        case .mouse: !isDisjoint(with: [.pointer, .indirectTouch])
+        case .stylus, .eraser: contains(.pencil)
+        }
+    }
 }
 
 public extension View {

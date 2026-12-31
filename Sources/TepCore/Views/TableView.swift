@@ -10,18 +10,31 @@ import Foundation
 
 /// Which columns of a `Table(…, columnCustomization:)` the user has shown or hidden, keyed by each
 /// column's `.customizationID`. Store it in `@State` (or `@SceneStorage`) to keep the choice.
-public struct TableColumnCustomization<RowValue>: Equatable, Sendable {
-    private var visibilityByID: [String: Visibility] = [:]
+public struct TableColumnCustomization<RowValue>: Equatable, Sendable, Codable {
+    /// Whether the columns are shown that people chose for.
+    private var shown: [String: Bool] = [:]
 
     nonisolated public init() {}
 
     /// The column's visibility as customized; `.automatic` means the column's default.
     public subscript(visibility id: String) -> Visibility {
-        get { visibilityByID[id] ?? .automatic }
-        set { visibilityByID[id] = newValue == .automatic ? nil : newValue }
+        get { shown[id].map { $0 ? .visible : .hidden } ?? .automatic }
+        set { shown[id] = newValue == .automatic ? nil : newValue == .visible }
     }
 
-    public mutating func resetVisibility() { visibilityByID = [:] }
+    public mutating func resetVisibility() { shown = [:] }
+    /// Columns stay in the order that the app gives them.
+    public mutating func resetOrder() {}
+}
+
+/// What people can do with the columns of a table.
+public struct TableColumnCustomizationBehavior: OptionSet, Hashable, Sendable {
+    public let rawValue: Int
+    nonisolated public init(rawValue: Int) { self.rawValue = rawValue }
+    nonisolated public static let reorder = TableColumnCustomizationBehavior(rawValue: 1)
+    nonisolated public static let resize = TableColumnCustomizationBehavior(rawValue: 2)
+    nonisolated public static let visibility = TableColumnCustomizationBehavior(rawValue: 4)
+    nonisolated public static let all: TableColumnCustomizationBehavior = [.reorder, .resize, .visibility]
 }
 
 /// A column the user can show or hide (sent to backends for their column menu).
@@ -68,6 +81,15 @@ public struct TableColumn<RowValue> {
     nonisolated public func customizationID(_ id: String) -> TableColumn {
         var column = self
         column.customizationID = id
+        return column
+    }
+
+    var disabledCustomization: TableColumnCustomizationBehavior = []
+
+    /// Columns can't be moved. Without `.visibility` this one isn't in the menu that shows and hides columns.
+    nonisolated public func disabledCustomizationBehavior(_ behavior: TableColumnCustomizationBehavior) -> TableColumn {
+        var column = self
+        column.disabledCustomization = behavior
         return column
     }
 
@@ -292,7 +314,7 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
         props.tableColumnWidths = shownColumns.map { $0.width ?? 0 }
         props.tableColumnMinWidths = shownColumns.map { $0.minWidth ?? 0 }
         if columnCustomization != nil {
-            props.tableColumnStates = columns.compactMap { column in
+            props.tableColumnStates = columns.filter { !$0.disabledCustomization.contains(.visibility) }.compactMap { column in
                 column.customizationID.map {
                     TableColumnState(id: $0, title: column.title, isVisible: column.isVisible(in: customization))
                 }

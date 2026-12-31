@@ -359,6 +359,17 @@ public struct OutlineGroup<Data, ID: Hashable, Leaf: View>: View {
     nonisolated(unsafe) private let getChildren: (Any) -> [Any]?
     nonisolated(unsafe) private let getID: (Any) -> ID
     private let makeLeaf: @MainActor (Any) -> Leaf
+    @Environment(\.outlinesAreRows) private var areRows
+
+    func outlineNodes() -> [_OutlineRows<ID, Leaf>.Node] { nodes(roots) }
+
+    private func nodes(_ items: [Any]) -> [_OutlineRows<ID, Leaf>.Node] {
+        items.map { item -> _OutlineRows<ID, Leaf>.Node in
+            var below: (@MainActor () -> [_OutlineRows<ID, Leaf>.Node])?
+            if let children = getChildren(item) { below = { nodes(children) } }
+            return _OutlineRows<ID, Leaf>.Node(id: getID(item), row: { makeLeaf(item) }, children: below)
+        }
+    }
 
     nonisolated public init<Element: Identifiable>(
         _ data: Data,
@@ -403,14 +414,18 @@ public struct OutlineGroup<Data, ID: Hashable, Leaf: View>: View {
         self.makeLeaf = { content($0 as! Element) }
     }
 
-    public var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            ForEach(roots.indices, id: \.self) { idx in
-                _OutlineNodeView(
-                    item: roots[idx],
-                    getChildren: getChildren,
-                    makeLeaf: makeLeaf
-                )
+    @ViewBuilder public var body: some View {
+        if areRows {
+            _OutlineRows { outlineNodes() }
+        } else {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(roots.indices, id: \.self) { idx in
+                    _OutlineNodeView(
+                        item: roots[idx],
+                        getChildren: getChildren,
+                        makeLeaf: makeLeaf
+                    )
+                }
             }
         }
     }

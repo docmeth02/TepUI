@@ -36,10 +36,17 @@ public struct KeyEquivalent: Equatable, Hashable, Sendable, ExpressibleByExtende
 public struct KeyboardShortcut: Equatable, Hashable, Sendable {
     public let key: KeyEquivalent
     public let modifiers: EventModifiers
+    /// Shortcuts are the same in every language.
+    public var localization = Localization.automatic
 
     nonisolated public init(_ key: KeyEquivalent, modifiers: EventModifiers = .command) {
         self.key = key
         self.modifiers = modifiers
+    }
+
+    nonisolated public init(_ key: KeyEquivalent, modifiers: EventModifiers = .command, localization: Localization) {
+        self.init(key, modifiers: modifiers)
+        self.localization = localization
     }
 
     public static let defaultAction = KeyboardShortcut(.return, modifiers: [])

@@ -2,7 +2,7 @@
 // .sheet(isPresented:), .sheet(item:), .popover(isPresented:/item:),
 // interactive .alert (with action buttons & message), .confirmationDialog, and .contextMenu.
 
-public enum Visibility: String, Equatable, Hashable, Sendable {
+public enum Visibility: String, CaseIterable, Equatable, Hashable, Sendable {
     case automatic
     case visible
     case hidden

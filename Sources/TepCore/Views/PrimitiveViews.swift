@@ -3,7 +3,7 @@
 // MARK: - Text
 
 // Conforms to View in an extension, as in SwiftUI, so that apps can extend it outside the main actor.
-public struct Text: Sendable {
+public struct Text: Equatable, Sendable {
     public enum DateStyle: String, Codable, Hashable, Sendable {
         case time
         case date
@@ -14,7 +14,7 @@ public struct Text: Sendable {
 
     nonisolated public let content: String
     /// What it shows, if not just `content`.
-    indirect enum Source: Sendable {
+    indirect enum Source: Equatable, Sendable {
         case localized(LocalizedText)
         case pieces([TextPiece])
         case joined([Text])

@@ -182,6 +182,20 @@ extension Spring {
         return result
     }
 
+    nonisolated public func force<V: Animatable>(fromValue: V, toValue: V, position: V, velocity: V) -> V {
+        var result = fromValue
+        result.animatableData = force(
+            target: toValue.animatableData - fromValue.animatableData, position: position.animatableData, velocity: velocity.animatableData
+        )
+        return result
+    }
+
+    nonisolated public func settlingDuration<V: Animatable>(fromValue: V, toValue: V, initialVelocity: V, epsilon: Double) -> TimeInterval {
+        settlingDuration(
+            target: toValue.animatableData - fromValue.animatableData, initialVelocity: initialVelocity.animatableData, epsilon: epsilon
+        )
+    }
+
     /// Until the value stays within `epsilon` of the target.
     nonisolated public func settlingDuration<V: VectorArithmetic>(target: V, initialVelocity: V = .zero, epsilon: Double) -> TimeInterval {
         guard dampingRatio > 0.001 else { return .infinity }
@@ -319,7 +333,7 @@ extension Font {
 // MARK: Texts that stay texts
 
 /// What a screen reader is told of a `Text` instead of what it shows.
-struct TextAccessibility: Sendable {
+struct TextAccessibility: Equatable, Sendable {
     var label: String?
     var heading: AccessibilityHeadingLevel?
 }
@@ -371,10 +385,14 @@ extension Text {
     nonisolated public func typesettingLanguage(_ language: Locale.Language, isEnabled: Bool = true) -> Text { self }
 }
 
-private extension VectorArithmetic {
-    nonisolated func scaled(by factor: Double) -> Self {
+extension VectorArithmetic {
+    nonisolated public func scaled(by factor: Double) -> Self {
         var copy = self
         copy.scale(by: factor)
         return copy
     }
+
+    nonisolated public mutating func interpolate(towards other: Self, amount: Double) { self += (other - self).scaled(by: amount) }
+
+    nonisolated public func interpolated(towards other: Self, amount: Double) -> Self { self + (other - self).scaled(by: amount) }
 }

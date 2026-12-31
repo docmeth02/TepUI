@@ -159,6 +159,8 @@ public struct GaugeStyleConfiguration {
     public let currentValueLabel: CurrentValueLabel?
     public let minimumValueLabel: MinimumValueLabel?
     public let maximumValueLabel: MaximumValueLabel?
+    /// Labels for values between the bounds. Only an app's own style shows them, as in SwiftUI.
+    public var markedValueLabels: _StyleContent?
 }
 
 @MainActor @preconcurrency

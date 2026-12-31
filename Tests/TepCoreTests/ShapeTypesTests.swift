@@ -119,7 +119,7 @@ struct ShapeTypesTests {
             backend.findWidgets { $0.descriptor.properties.text == text }.first?.descriptor.properties.foregroundPaint
         }
         let linear = try #require(paint("inherits"))
-        #expect(linear.paint.kind == .linear && linear.paint.stops.map(\.color) == [.red, .blue])
+        #expect(linear.paint.kind == .linear && linear.paint.stops.first?.color == .red && linear.paint.stops.last?.color == .blue)
         #expect(linear.placed(in: CGSize(width: 80, height: 20)).end == LayoutPoint(x: 80, y: 10))
         #expect(paint("own") == linear && paint("label") == linear)
         #expect(paint("green") == nil && paint("plain") == nil && paint("sweeps")?.paint.kind == .angular)
@@ -127,7 +127,7 @@ struct ShapeTypesTests {
         // A host cuts the gradient out with the text, whose color must not be clear then.
         #expect(backend.findWidgets { $0.descriptor.properties.text == "tinted" }.first?.descriptor.properties.foregroundColor?.opacity == 1)
         let circle = try #require(backend.findWidgets { $0.descriptor.properties.shapeKind == "circle" }.first?.descriptor.properties)
-        #expect(circle.gradientStops?.count == 2 && circle.gradientEnd == .trailing && circle.foregroundPaint == nil)
+        #expect(circle.gradientStops?.count == 9 && circle.gradientEnd == .trailing && circle.foregroundPaint == nil)
         let drawn = backend.findWidgets { $0.descriptor.properties.canvasCommands?.isEmpty == false }.compactMap(\.descriptor.properties.canvasCommands)
         #expect(drawn.count == 2 && drawn.allSatisfy { if case .fillLinearGradient = $0[0] { true } else { false } })
     }

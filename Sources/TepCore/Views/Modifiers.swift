@@ -555,10 +555,8 @@ public extension View {
         }
     }
 
-    nonisolated func keyboardShortcut(_ key: KeyEquivalent, modifiers: EventModifiers = .command) -> _ModifierView<Self> {
-        _ModifierView(content: self) {
-            $0.keyboardShortcut = KeyboardShortcutDescriptor(key: String(key.character), modifiers: modifiers)
-        }
+    nonisolated func keyboardShortcut(_ key: KeyEquivalent, modifiers: EventModifiers = .command) -> some View {
+        keyboardShortcut(KeyboardShortcut(key, modifiers: modifiers))
     }
 
     @_disfavoredOverload

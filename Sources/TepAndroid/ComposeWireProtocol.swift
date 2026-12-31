@@ -420,7 +420,7 @@ package struct WireWidgetPayload: Codable, Equatable, Sendable {
 
     /// Android has fewer kinds of vibration than SwiftUI has names.
     private static func feedbackName(_ kind: SensoryFeedback) -> String {
-        switch kind {
+        switch kind.kind {
         case .success, .stop: return "confirm"
         case .warning, .error: return "reject"
         case .selection, .increase, .decrease, .alignment, .levelChange: return "tick"

@@ -187,6 +187,7 @@ extension View {
     }
 
     /// The name is for debuggers.
+    @_disfavoredOverload
     public func task(
         name: String?, priority: TaskPriority = .userInitiated, _ action: @escaping @MainActor () async -> Void
     ) -> some View {
@@ -228,6 +229,35 @@ extension View {
     ) -> some View {
         keyboardShortcut(key, modifiers: modifiers)
     }
+}
+
+/// One modifier, then another.
+public struct _JoinedModifiers<First: ViewModifier, Second: ViewModifier>: ViewModifier {
+    nonisolated(unsafe) let first: First
+    nonisolated(unsafe) let second: Second
+    public func body(content: Content) -> some View { content.modifier(first).modifier(second) }
+}
+
+private struct ModifierInTransaction<Base: ViewModifier>: ViewModifier {
+    let base: Base
+    let transform: (inout Transaction) -> Void
+    func body(content: Content) -> some View { content.transaction(transform) { $0.modifier(base) } }
+}
+
+extension ViewModifier {
+    nonisolated public func concat<T: ViewModifier>(_ modifier: T) -> _JoinedModifiers<Self, T> { _JoinedModifiers(first: self, second: modifier) }
+
+    /// For what the modifier changes, not for its content.
+    public func animation(_ animation: Animation?) -> some ViewModifier { transaction { if !$0.disablesAnimations { $0.animation = animation } } }
+    public func transaction(_ transform: @escaping (inout Transaction) -> Void) -> some ViewModifier {
+        ModifierInTransaction(base: self, transform: transform)
+    }
+}
+
+extension View {
+    /// Moves a view away from what is in the corners of its container, such as the buttons of a window on iPadOS. Nothing
+    /// is over an app's views there on the other systems.
+    nonisolated public func containerCornerOffset(_ edges: Edge.Set, sizeToFit: Bool = false) -> some View { self }
 }
 
 extension FocusedValue where Value: AnyObject & Observable {

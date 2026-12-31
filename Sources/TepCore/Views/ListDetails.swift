@@ -123,6 +123,15 @@ public extension View {
     }
 }
 
+extension _RowsAndActions: _SubviewContainerExtractable {
+    func _extractSubviews(into result: inout [Subview], nextID: inout _PlaceCounter, inheritedValues: ContainerValues) {
+        _collectSubviews(from: rows, into: &result, nextID: &nextID, inheritedValues: inheritedValues)
+        var values = inheritedValues
+        values.isSectionAction = true
+        _collectSubviews(from: actions, into: &result, nextID: &nextID, inheritedValues: values)
+    }
+}
+
 /// The rows of a section, and its actions below them.
 public struct _RowsAndActions<Rows: View, Actions: View>: View {
     nonisolated(unsafe) let rows: Rows
@@ -222,6 +231,20 @@ public extension List {
         @ViewBuilder rowContent: @escaping (Binding<Items.Element>) -> Row
     ) where SelectionValue == Never, Content == _EditableRows<Items, ID, Row> {
         self.init { editableRows(data, id: id, editActions, row: rowContent) }
+    }
+
+    nonisolated init<Items: MutableCollection & RandomAccessCollection & RangeReplaceableCollection, ID: Hashable, Row: View>(
+        _ data: Binding<Items>, id: KeyPath<Items.Element, ID>, editActions: EditActions<Items>, selection: Binding<SelectionValue?>,
+        @ViewBuilder rowContent: @escaping (Binding<Items.Element>) -> Row
+    ) where Content == _EditableRows<Items, ID, Row> {
+        self.init(selection: selection) { editableRows(data, id: id, editActions, row: rowContent) }
+    }
+
+    nonisolated init<Items: MutableCollection & RandomAccessCollection & RangeReplaceableCollection, ID: Hashable, Row: View>(
+        _ data: Binding<Items>, id: KeyPath<Items.Element, ID>, editActions: EditActions<Items>, selection: Binding<Set<SelectionValue>>,
+        @ViewBuilder rowContent: @escaping (Binding<Items.Element>) -> Row
+    ) where Content == _EditableRows<Items, ID, Row> {
+        self.init(selection: selection) { editableRows(data, id: id, editActions, row: rowContent) }
     }
 
     nonisolated init<Items: MutableCollection & RandomAccessCollection & RangeReplaceableCollection, Row: View>(

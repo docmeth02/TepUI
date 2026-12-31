@@ -47,6 +47,7 @@ So that code compiles. An app that uses one says so once in the console of a deb
 
 | | Only | Where | What is missing |
 | --- | --- | --- | --- |
+| `.swipeActions(edge:allowsFullSwipe:content:onPresentationChanged:)` | the `onPresentationChanged` | all | Hosts will tell when the actions come into view (strata-81t.17) |
 
 **No equivalent**
 

@@ -120,6 +120,20 @@ public struct _TapGestureModifierView<Content: View>: _BuiltinView {
     }
 }
 
+private struct _PressOfKinds<Content: View>: View {
+    let content: Content
+    let gesture: LongPressGesture
+    let action: @MainActor () -> Void
+    let changed: (@MainActor (Bool) -> Void)?
+    @GestureState private var isPressing = false
+
+    var body: some View {
+        content
+            .gesture(gesture.updating($isPressing) { now, isPressing, _ in isPressing = now }.onEnded { _ in action() })
+            .onChange(of: isPressing) { changed?(isPressing) }
+    }
+}
+
 public struct _LongPressGestureModifierView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
@@ -361,6 +375,25 @@ public extension View {
         _TapGestureModifierView(content: self, count: max(1, count), coordinateSpace: coordinateSpace, action: action)
     }
 
+    /// For taps of some kinds of input only, such as a pencil.
+    func onTapGesture(
+        count: Int = 1, coordinateSpace: CoordinateSpace = .local, inputKinds: GestureInputKinds,
+        perform action: @escaping @MainActor (CGPoint) -> Void
+    ) -> some View {
+        gesture(SpatialTapGesture(count: max(1, count), coordinateSpace: coordinateSpace, inputKinds: inputKinds).onEnded { action($0.location) })
+    }
+
+    /// For presses of some kinds of input only.
+    func onLongPressGesture(
+        minimumDuration: Double = 0.5, maximumDistance: CGFloat = 10, inputKinds: GestureInputKinds,
+        perform action: @escaping @MainActor () -> Void, onPressingChanged: (@MainActor (Bool) -> Void)? = nil
+    ) -> some View {
+        _PressOfKinds(
+            content: self, gesture: LongPressGesture(minimumDuration: minimumDuration, maximumDistance: maximumDistance, inputKinds: inputKinds),
+            action: action, changed: onPressingChanged
+        )
+    }
+
     /// The host decides how far a finger may move.
     func onLongPressGesture(
         minimumDuration: Double = 0.5, maximumDistance: CGFloat = 10,
@@ -566,7 +599,7 @@ struct _GestureHost {
             case .drag, .pinch: _GestureHost(kind: dragKind(leaf), amount: leaf.amount)
             }
         }
-        if let leaf = touches.first, touches.count == 1, leaf.kind != .longPress || leaf.amount == 0.5 {
+        if let leaf = touches.first, touches.count == 1, !leaf.needsTouches, leaf.kind != .longPress || leaf.amount == 0.5 {
             hosts.append(host(leaf))
         } else if !touches.isEmpty {
             // From touch down. Below zero: a scroll view around it can have the touch for this many seconds.

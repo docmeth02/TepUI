@@ -44,6 +44,12 @@ public struct ContainerValues: @unchecked Sendable {
     private var storage: [ObjectIdentifier: Any] = [:]
     internal var layoutValues: [ObjectIdentifier: Any] = [:]
     internal var traits: [ObjectIdentifier: Any] = [:]
+    var tags: [AnyHashable] = []
+    var isSectionAction = false
+
+    /// What `.tag` gave the view, if that was of this type.
+    public func tag<V: Hashable>(for type: V.Type) -> V? { tags.lazy.compactMap { $0.base as? V }.first }
+    public func hasTag<V: Hashable>(_ tag: V) -> Bool { self.tag(for: V.self) == tag }
 
     nonisolated public init() {}
 
@@ -156,15 +162,8 @@ public extension Color {
         by fraction: Double,
         in colorSpace: Gradient.ColorSpace = .perceptual
     ) -> Color {
-        _ = colorSpace
-        let t = min(max(fraction, 0.0), 1.0)
-        let inv = 1.0 - t
-        return Color(.mixing(value, rhs.value) { a, b in
-            .rgba(
-                red: a.red * inv + b.red * t, green: a.green * inv + b.green * t,
-                blue: a.blue * inv + b.blue * t, opacity: a.opacity * inv + b.opacity * t
-            )
-        })
+        let part = min(max(fraction, 0), 1)
+        return Color(.mixing(value, rhs.value) { $0.mixed(with: $1, part, in: colorSpace) })
     }
 }
 
@@ -294,7 +293,7 @@ public struct Subview: _BuiltinView, Identifiable {
         let path: [IdentityComponent]
     }
 
-    public let id: ID
+    public private(set) var id: ID
     public internal(set) var containerValues: ContainerValues
     private let content: AnyView
     var wrapped: any View { content.content }
@@ -308,6 +307,13 @@ public struct Subview: _BuiltinView, Identifiable {
         self.containerValues = containerValues
         self.isSpacer = isSpacer ?? (view is Spacer)
         self.content = AnyView(view)
+    }
+
+    /// The same one in another place.
+    init(id: ID, _ other: Subview) {
+        self = other
+        self.id = id
+        sectionPart = nil
     }
 
     /// The ID of the `ForEach` element that it is, by which a list knows its rows.
@@ -406,6 +412,8 @@ public struct SectionConfiguration: Identifiable {
     public let header: SubviewsCollection
     public let content: SubviewsCollection
     public let footer: SubviewsCollection
+    /// What `.sectionActions` gave the section.
+    public let actions: SubviewsCollection
     public let containerValues: ContainerValues
     /// Whether these are views that aren't in a `Section`.
     var isOnlyRows: Bool { id.path.last == .slot(-1) }
@@ -415,8 +423,10 @@ public struct SectionConfiguration: Identifiable {
         header: SubviewsCollection = SubviewsCollection(),
         content: SubviewsCollection = SubviewsCollection(),
         footer: SubviewsCollection = SubviewsCollection(),
+        actions: SubviewsCollection = SubviewsCollection(),
         containerValues: ContainerValues = ContainerValues()
     ) {
+        self.actions = actions
         self.id = ID(path: id)
         self.header = header
         self.content = content
@@ -489,6 +499,11 @@ func _collectSubviews<V: View>(
         return
     }
     if view is EmptyView {
+        return
+    }
+    // One that was found before keeps what is known of it.
+    if let known = view as? Subview {
+        result.append(Subview(id: Subview.ID(path: nextID.next()), known))
         return
     }
     if !(view is any _SubviewContainerExtractable), _SubviewOwner.isSeveral(V.self), let owner = _SubviewOwner.current {
@@ -625,12 +640,15 @@ func _extractSectionCollection<V: View>(from view: V) -> SectionCollection {
         let section = first.sectionPart?.section
         let own = rest.prefix { $0.sectionPart?.section == section }
         rest = rest.dropFirst(own.count)
-        func part(_ kind: SubviewSectionPart.Kind) -> SubviewsCollection { SubviewsCollection(own.filter { $0.sectionPart?.kind == kind }) }
+        func part(_ kind: SubviewSectionPart.Kind, actions: Bool = false) -> SubviewsCollection {
+            SubviewsCollection(own.filter { $0.sectionPart?.kind == kind && $0.containerValues.isSectionAction == actions })
+        }
         // Views between sections are one of their own, known by the section before.
         sections.append(section == nil
             ? SectionConfiguration(id: (sections.last?.id.path ?? []) + [.slot(-1)], content: SubviewsCollection(Array(own)))
             : SectionConfiguration(
-                id: section!, header: part(.header), content: part(.content), footer: part(.footer), containerValues: first.sectionPart!.values
+                id: section!, header: part(.header), content: part(.content), footer: part(.footer), actions: part(.content, actions: true),
+                containerValues: first.sectionPart!.values
             ))
     }
     return SectionCollection(sections)
@@ -646,6 +664,13 @@ extension TupleView: _SubviewContainerExtractable {
         for child in repeat each value {
             _collectSubviews(from: child, into: &result, nextID: &nextID, inheritedValues: inheritedValues)
         }
+    }
+}
+
+extension SubviewsCollection: _SubviewContainerExtractable {
+    func _extractSubviews(into result: inout [Subview], nextID: inout _PlaceCounter, inheritedValues: ContainerValues) {
+        let place = nextID.next()
+        for subview in elements { result.append(Subview(id: Subview.ID(path: place + subview.id.path), subview)) }
     }
 }
 
@@ -1154,6 +1179,8 @@ public extension View {
         self
     }
 
+    nonisolated func backgroundExtensionEffect(isEnabled: Bool) -> Self { self }
+
     nonisolated func scrollEdgeEffectStyle(_ style: ScrollEdgeEffectStyle?, for edges: Edge.Set) -> Self {
         _ = (style, edges)
         return self
@@ -1347,6 +1374,9 @@ public extension Font {
     nonisolated func smallCaps() -> Font { self }
     nonisolated func lowercaseSmallCaps() -> Font { self }
     nonisolated func uppercaseSmallCaps() -> Font { self }
+    nonisolated func smallCaps(_ isOn: Bool) -> Font { isOn ? smallCaps() : self }
+    nonisolated func lowercaseSmallCaps(_ isOn: Bool) -> Font { isOn ? lowercaseSmallCaps() : self }
+    nonisolated func uppercaseSmallCaps(_ isOn: Bool) -> Font { isOn ? uppercaseSmallCaps() : self }
     nonisolated func width(_ width: Font.Width) -> Font {
         var copy = self
         copy.fontWidth = width
@@ -2496,6 +2526,36 @@ public struct KeyframeTrackContentBuilder<Value> {
     ) -> _ConditionalKeyframeTrackContent<First, Second> where First.Value == Value, Second.Value == Value {
         .second(second)
     }
+
+    nonisolated public static func buildArray<K: KeyframeTrackContent>(_ components: [K]) -> _RepeatedKeyframeTrackContent<K> where K.Value == Value {
+        _RepeatedKeyframeTrackContent(parts: components)
+    }
+
+    nonisolated public static func buildBlock() -> _RepeatedKeyframeTrackContent<LinearKeyframe<Value>> { _RepeatedKeyframeTrackContent(parts: []) }
+}
+
+public struct _RepeatedKeyframeTrackContent<Part: KeyframeTrackContent>: KeyframeTrackContent {
+    let parts: [Part]
+    nonisolated public func _add(to segments: inout [_KeyframeSegment<Part.Value>]) { for part in parts { part._add(to: &segments) } }
+}
+
+public enum _ConditionalKeyframes<First: Keyframes, Second: Keyframes>: Keyframes where First.Value == Second.Value {
+    case first(First)
+    case second(Second)
+
+    nonisolated public var _duration: Double {
+        switch self {
+        case .first(let keyframes): keyframes._duration
+        case .second(let keyframes): keyframes._duration
+        }
+    }
+
+    nonisolated public func _apply(at time: Double, to value: inout First.Value) {
+        switch self {
+        case .first(let keyframes): keyframes._apply(at: time, to: &value)
+        case .second(let keyframes): keyframes._apply(at: time, to: &value)
+        }
+    }
 }
 
 public protocol Keyframes<Value> {
@@ -2612,6 +2672,28 @@ public struct KeyframesBuilder<Value> {
     ) -> _CombinedKeyframes<K0, K1> where K0.Value == Value, K1.Value == Value {
         _CombinedKeyframes(accumulated, next)
     }
+
+    nonisolated public static func buildEither<First: KeyframeTrackContent, Second: KeyframeTrackContent>(
+        first: First
+    ) -> _ConditionalKeyframeTrackContent<First, Second> where First.Value == Value, Second.Value == Value { .first(first) }
+
+    nonisolated public static func buildEither<First: KeyframeTrackContent, Second: KeyframeTrackContent>(
+        second: Second
+    ) -> _ConditionalKeyframeTrackContent<First, Second> where First.Value == Value, Second.Value == Value { .second(second) }
+
+    nonisolated public static func buildEither<First: Keyframes, Second: Keyframes>(
+        first: First
+    ) -> _ConditionalKeyframes<First, Second> where First.Value == Value, Second.Value == Value { .first(first) }
+
+    nonisolated public static func buildEither<First: Keyframes, Second: Keyframes>(
+        second: Second
+    ) -> _ConditionalKeyframes<First, Second> where First.Value == Value, Second.Value == Value { .second(second) }
+
+    nonisolated public static func buildArray<K: KeyframeTrackContent>(_ components: [K]) -> _RepeatedKeyframeTrackContent<K> where K.Value == Value {
+        _RepeatedKeyframeTrackContent(parts: components)
+    }
+
+    nonisolated public static func buildBlock() -> _RepeatedKeyframeTrackContent<LinearKeyframe<Value>> { _RepeatedKeyframeTrackContent(parts: []) }
 }
 
 @MainActor
@@ -2875,6 +2957,20 @@ public struct RectangleCornerRadii: Equatable, Hashable, Sendable {
         self.bottomLeading = bottomLeading
         self.bottomTrailing = bottomTrailing
         self.topTrailing = topTrailing
+    }
+
+    nonisolated private static func path(_ corner: Edge.Corner) -> WritableKeyPath<Self, CGFloat> {
+        switch corner {
+        case .topLeading: \.topLeading
+        case .topTrailing: \.topTrailing
+        case .bottomLeading: \.bottomLeading
+        case .bottomTrailing: \.bottomTrailing
+        }
+    }
+
+    nonisolated public subscript(corner: Edge.Corner) -> CGFloat {
+        get { self[keyPath: Self.path(corner)] }
+        set { self[keyPath: Self.path(corner)] = newValue }
     }
 }
 

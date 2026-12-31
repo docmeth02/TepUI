@@ -794,6 +794,8 @@ public struct TabRole: Equatable, Hashable, Sendable {
     nonisolated public init(_ rawValue: String) { self.rawValue = rawValue }
 
     nonisolated public static let search = TabRole("search")
+    /// Apple's tab bar sets it apart. Others show it as any tab.
+    nonisolated public static let prominent = TabRole("prominent")
 }
 
 /// SwiftUI iOS 18 declarative tab content (`Tab("Home", systemImage: "house") { ... }`,

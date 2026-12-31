@@ -571,22 +571,31 @@ public struct FillStyle: Equatable, Hashable, Sendable {
 
 public struct GraphicsContext: Sendable {
     /// How new colors are mixed with those that are there.
-    public struct BlendMode: Equatable, Hashable, Sendable {
-        let name: String
-        nonisolated public static let normal = BlendMode(name: "normal"), multiply = BlendMode(name: "multiply")
-        nonisolated public static let screen = BlendMode(name: "screen"), overlay = BlendMode(name: "overlay")
-        nonisolated public static let darken = BlendMode(name: "darken"), lighten = BlendMode(name: "lighten")
-        nonisolated public static let colorDodge = BlendMode(name: "colorDodge"), colorBurn = BlendMode(name: "colorBurn")
-        nonisolated public static let softLight = BlendMode(name: "softLight"), hardLight = BlendMode(name: "hardLight")
-        nonisolated public static let difference = BlendMode(name: "difference"), exclusion = BlendMode(name: "exclusion")
-        nonisolated public static let hue = BlendMode(name: "hue"), saturation = BlendMode(name: "saturation")
-        nonisolated public static let color = BlendMode(name: "color"), luminosity = BlendMode(name: "luminosity")
-        nonisolated public static let clear = BlendMode(name: "clear"), copy = BlendMode(name: "copy")
-        nonisolated public static let sourceIn = BlendMode(name: "sourceIn"), sourceOut = BlendMode(name: "sourceOut")
-        nonisolated public static let sourceAtop = BlendMode(name: "sourceAtop"), destinationOver = BlendMode(name: "destinationOver")
-        nonisolated public static let destinationIn = BlendMode(name: "destinationIn"), destinationOut = BlendMode(name: "destinationOut")
-        nonisolated public static let destinationAtop = BlendMode(name: "destinationAtop"), xor = BlendMode(name: "xor")
-        nonisolated public static let plusDarker = BlendMode(name: "plusDarker"), plusLighter = BlendMode(name: "plusLighter")
+    public struct BlendMode: RawRepresentable, Equatable, Hashable, Sendable {
+        public let rawValue: Int32
+        nonisolated public init(rawValue: Int32) { self.rawValue = rawValue }
+
+        nonisolated private static let names = [
+            "normal", "multiply", "screen", "overlay", "darken", "lighten", "colorDodge", "colorBurn", "softLight", "hardLight",
+            "difference", "exclusion", "hue", "saturation", "color", "luminosity", "clear", "copy", "sourceIn", "sourceOut",
+            "sourceAtop", "destinationOver", "destinationIn", "destinationOut", "destinationAtop", "xor", "plusDarker", "plusLighter"
+        ]
+        nonisolated var name: String { Self.names.indices.contains(Int(rawValue)) ? Self.names[Int(rawValue)] : "normal" }
+
+        nonisolated public static let normal = BlendMode(rawValue: 0), multiply = BlendMode(rawValue: 1)
+        nonisolated public static let screen = BlendMode(rawValue: 2), overlay = BlendMode(rawValue: 3)
+        nonisolated public static let darken = BlendMode(rawValue: 4), lighten = BlendMode(rawValue: 5)
+        nonisolated public static let colorDodge = BlendMode(rawValue: 6), colorBurn = BlendMode(rawValue: 7)
+        nonisolated public static let softLight = BlendMode(rawValue: 8), hardLight = BlendMode(rawValue: 9)
+        nonisolated public static let difference = BlendMode(rawValue: 10), exclusion = BlendMode(rawValue: 11)
+        nonisolated public static let hue = BlendMode(rawValue: 12), saturation = BlendMode(rawValue: 13)
+        nonisolated public static let color = BlendMode(rawValue: 14), luminosity = BlendMode(rawValue: 15)
+        nonisolated public static let clear = BlendMode(rawValue: 16), copy = BlendMode(rawValue: 17)
+        nonisolated public static let sourceIn = BlendMode(rawValue: 18), sourceOut = BlendMode(rawValue: 19)
+        nonisolated public static let sourceAtop = BlendMode(rawValue: 20), destinationOver = BlendMode(rawValue: 21)
+        nonisolated public static let destinationIn = BlendMode(rawValue: 22), destinationOut = BlendMode(rawValue: 23)
+        nonisolated public static let destinationAtop = BlendMode(rawValue: 24), xor = BlendMode(rawValue: 25)
+        nonisolated public static let plusDarker = BlendMode(rawValue: 26), plusLighter = BlendMode(rawValue: 27)
     }
 
     public struct ClipOptions: OptionSet, Equatable, Hashable, Sendable {
@@ -615,6 +624,8 @@ public struct GraphicsContext: Sendable {
         nonisolated public init(rawValue: UInt32 = 0) { self.rawValue = rawValue }
         public static let opaque = BlurOptions(rawValue: 1 << 0)
         public static let clipsToBounds = BlurOptions(rawValue: 1 << 1)
+        /// Hosts decide that by themselves.
+        public static let dithersResult = BlurOptions(rawValue: 1 << 2)
     }
 
     public struct GradientOptions: OptionSet, Equatable, Hashable, Sendable {
@@ -668,6 +679,9 @@ public struct GraphicsContext: Sendable {
 
         nonisolated public static func colorMatrix(_ matrix: ColorMatrix) -> Filter { Filter(effect: .matrix(matrix.rows)) }
 
+        /// The colors are never multiplied with their opacity first, which matters only for what is partly clear.
+        nonisolated public static func colorMatrix(_ matrix: ColorMatrix, isPremultiplied: Bool) -> Filter { colorMatrix(matrix) }
+
         /// What is less or more opaque than this goes away, and the rest has the color.
         nonisolated public static func alphaThreshold(min: Double, max: Double = 1.0, color: Color = .black) -> Filter {
             Filter(effect: .threshold(min: min, max: max, color: color.value))
@@ -678,6 +692,8 @@ public struct GraphicsContext: Sendable {
         public let image: Image
         public var size: CGSize
         public var shading: Shading?
+        /// How far below its top the image stands on a line of text.
+        public var baseline: CGFloat { size.height }
 
         nonisolated public init(image: Image, size: CGSize = CGSize(width: 24, height: 24), shading: Shading? = nil) {
             self.image = image
@@ -848,7 +864,10 @@ public struct GraphicsContext: Sendable {
 
         nonisolated public static var foreground: Shading { Shading(color: .primary) }
 
-        nonisolated public static func conicGradient(_ gradient: Gradient, center: CGPoint, angle: Angle = .zero) -> Shading {
+        /// It goes all the way round, so there is nothing to repeat.
+        nonisolated public static func conicGradient(
+            _ gradient: Gradient, center: CGPoint, angle: Angle = .zero, options: GradientOptions = GradientOptions()
+        ) -> Shading {
             Shading(kind: .paint(.angular(
                 gradient.paintStops, center: LayoutPoint(x: Double(center.x), y: Double(center.y)), from: angle, to: angle + .degrees(360)
             )))
@@ -869,6 +888,43 @@ public struct GraphicsContext: Sendable {
             ))
             shading.options = options
             return shading
+        }
+
+        /// From one circle to another. Hosts draw circles with the same center, which is that of the larger one.
+        nonisolated public static func radialGradient(
+            _ gradient: Gradient, startCenter: CGPoint, startRadius: CGFloat, endCenter: CGPoint, endRadius: CGFloat,
+            options: GradientOptions = GradientOptions()
+        ) -> Shading {
+            radialGradient(
+                gradient, center: endRadius >= startRadius ? endCenter : startCenter, startRadius: startRadius, endRadius: endRadius, options: options
+            )
+        }
+
+        nonisolated public static func linearGradient(
+            _ gradient: AnyGradient, startPoint: CGPoint, endPoint: CGPoint, options: GradientOptions = GradientOptions()
+        ) -> Shading {
+            linearGradient(gradient.inCanvas, startPoint: startPoint, endPoint: endPoint, options: options)
+        }
+
+        nonisolated public static func radialGradient(
+            _ gradient: AnyGradient, center: CGPoint, startRadius: CGFloat, endRadius: CGFloat, options: GradientOptions = GradientOptions()
+        ) -> Shading {
+            radialGradient(gradient.inCanvas, center: center, startRadius: startRadius, endRadius: endRadius, options: options)
+        }
+
+        nonisolated public static func radialGradient(
+            _ gradient: AnyGradient, startCenter: CGPoint, startRadius: CGFloat, endCenter: CGPoint, endRadius: CGFloat,
+            options: GradientOptions = GradientOptions()
+        ) -> Shading {
+            radialGradient(
+                gradient.inCanvas, startCenter: startCenter, startRadius: startRadius, endCenter: endCenter, endRadius: endRadius, options: options
+            )
+        }
+
+        nonisolated public static func conicGradient(
+            _ gradient: AnyGradient, center: CGPoint, angle: Angle = .zero, options: GradientOptions = GradientOptions()
+        ) -> Shading {
+            conicGradient(gradient.inCanvas, center: center, angle: angle, options: options)
         }
     }
 

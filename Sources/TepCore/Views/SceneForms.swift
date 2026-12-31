@@ -37,6 +37,12 @@ extension Scene {
         _WatchingScene(content: self) { AnyView($0.onChange(of: value, perform: action)) }
     }
 
+    public func transformEnvironment<V>(
+        _ keyPath: WritableKeyPath<EnvironmentValues, V>, transform: @escaping @MainActor (inout V) -> Void
+    ) -> some Scene {
+        _EnvironmentScene(content: self) { transform(&$0[keyPath: keyPath]) }
+    }
+
     public func environmentObject<T: ObservableObject>(_ object: T) -> some Scene {
         _EnvironmentScene(content: self, wrap: { AnyView($0.environmentObject(object)) })
     }
@@ -90,7 +96,15 @@ extension BackgroundTask where Request == Void, Response == Void {
     public static func urlSession(_ identifier: String) -> BackgroundTask { BackgroundTask(name: identifier) }
 }
 
+extension BackgroundTask where Request == String, Response == Void {
+    public static var urlSession: BackgroundTask { BackgroundTask(name: "") }
+    public static func urlSession(matching: @escaping @Sendable (String) -> Bool) -> BackgroundTask { BackgroundTask(name: "") }
+}
+
 extension WindowGroup {
+    nonisolated public init(makeContent: @escaping @MainActor () -> Content) { self.init(nil, id: nil, content: makeContent) }
+    nonisolated public init(id: String, makeContent: @escaping @MainActor () -> Content) { self.init(nil, id: id, content: makeContent) }
+
     @_disfavoredOverload
     nonisolated public init(_ titleKey: LocalizedStringKey, id: String? = nil, makeContent: @escaping @MainActor () -> Content) {
         self.init(titleKey, id: id, content: makeContent)

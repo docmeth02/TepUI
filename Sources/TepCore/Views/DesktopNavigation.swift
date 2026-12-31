@@ -757,9 +757,18 @@ public struct _SearchableModifierView<Content: View>: _BuiltinView {
 
 // MARK: - .refreshable, .swipeActions, and View-Based .background
 
-public enum HorizontalEdge: String, Equatable, Hashable, Sendable {
+public enum HorizontalEdge: String, CaseIterable, Equatable, Hashable, Codable, Sendable {
     case leading
     case trailing
+
+    public struct Set: OptionSet, Hashable, Sendable {
+        public let rawValue: Int8
+        nonisolated public init(rawValue: Int8) { self.rawValue = rawValue }
+        nonisolated public init(_ edge: HorizontalEdge) { rawValue = edge == .leading ? 1 : 2 }
+        nonisolated public static let leading = Set(.leading)
+        nonisolated public static let trailing = Set(.trailing)
+        nonisolated public static let all: Set = [.leading, .trailing]
+    }
 }
 
 /// The newest action behind one that stays the same, so that a new closure doesn't update every view that can refresh.
@@ -915,6 +924,15 @@ public extension View {
             allowsFullSwipe: allowsFullSwipe,
             actions: content()
         )
+    }
+
+    /// `onPresentationChanged` is told when the actions come into view and go again.
+    func swipeActions<T: View>(
+        edge: HorizontalEdge = .trailing, allowsFullSwipe: Bool = true, @ViewBuilder content: () -> T,
+        onPresentationChanged: @escaping (Bool) -> Void
+    ) -> some View {
+        _hasNoEffectYet()
+        return swipeActions(edge: edge, allowsFullSwipe: allowsFullSwipe, content: content)
     }
 
     func background<V: View>(

@@ -623,6 +623,8 @@ public struct AnyView: _BuiltinView, _ComparedInput {
 
     func isSameInput(as other: AnyView) -> Bool { SameInputs.areSame(anything: wrapped, other.wrapped) }
 
+    nonisolated public init<V: View>(erasing view: V) { self.init(view) }
+
     nonisolated public init<V: View>(_ view: V) {
         self.wrappedTypeID = ObjectIdentifier(V.self)
         self.wrapped = view

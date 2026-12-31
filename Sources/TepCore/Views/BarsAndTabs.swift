@@ -294,15 +294,15 @@ extension TabContent where Body: TabContent {
 extension TabContent {
     /// Takes what is dropped on the tab's button; for a section, on that of each tab in it.
     public func dropDestination<T: Transferable>(for payloadType: T.Type = T.self, action: @escaping ([T]) -> Void) -> Self {
-        guard var tab = self as? any _HasTabTraits else { return self }
         nonisolated(unsafe) let action = action
-        tab.traits.drop = {
-            AnyView(Color.clear.frame(width: 0, height: 0).dropDestination(for: T.self) { items, _ in
-                action(items)
-                return true
-            })
+        return with {
+            $0.drop = {
+                AnyView(Color.clear.frame(width: 0, height: 0).dropDestination(for: T.self) { items, _ in
+                    action(items)
+                    return true
+                })
+            }
         }
-        return tab as? Self ?? self
     }
 }
 
@@ -510,7 +510,15 @@ extension _ConditionalView: CustomizableToolbarContent {}
 extension EmptyView: CustomizableToolbarContent {}
 extension Group: CustomizableToolbarContent {}
 
+extension ToolbarContent {
+    /// Items have no background in common on the other systems.
+    public func sharedBackgroundVisibility(_ visibility: Visibility) -> Self { self }
+    public func hidden(_ hidden: Bool = true) -> some ToolbarContent { _OptionalView(hidden ? nil : self) }
+}
+
 extension CustomizableToolbarContent {
+    public func hidden(_ hidden: Bool = true) -> some CustomizableToolbarContent { _OptionalView(hidden ? nil : self) }
+
     public func customizationBehavior(_ behavior: ToolbarCustomizationBehavior) -> Self { self }
 
     /// An item that is hidden until a person adds it isn't shown, unless it should always be available.
