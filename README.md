@@ -33,7 +33,7 @@ Android now runs on large screens with windows, a mouse and a keyboard, and most
 - **The mouse**: right-click menus, tooltips from `.help`, the wheel, and dragging that starts at once instead of after a long press.
 - **The keyboard**: focus that you can see and move.
 
-[`desktop_test.py`](Tests/AndroidDevice/desktop_test.py) checks windows, menus, mouse and dragging with a release app and a real pointer. It passes on the emulator of Android 17's desktop image. It isn't part of CI yet, and we haven't tried a computer that runs Android.
+[`desktop_test.py`](Tests/AndroidDevice/desktop_test.py) checks windows, menus, mouse and dragging with a release app and a real pointer. It passes on the emulator of Android 17's desktop image, and the same scenarios (plus window tabs and Fieldbook) have been verified on a real Android laptop with mouse/trackpad, keyboard and multiple windows. It isn't part of CI yet.
 
 ## Start a new app
 

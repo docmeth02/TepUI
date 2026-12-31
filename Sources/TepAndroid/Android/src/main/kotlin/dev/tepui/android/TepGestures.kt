@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
@@ -133,10 +134,10 @@ internal fun Modifier.tepFirstLongPress(handle: Long, bridge: TepEventBridge): M
         }
     }.semantics { onLongClick { bridge.onLongPress(handle); true } }
 
-private fun pointerKindWireName(type: PointerType): String = when (type) {
-    PointerType.Mouse -> "mouse"
-    PointerType.Stylus -> "stylus"
-    PointerType.Eraser -> "eraser"
+private fun pointerKindWireName(event: PointerEvent, type: PointerType): String = when {
+    type == PointerType.Stylus -> "stylus"
+    type == PointerType.Eraser -> "eraser"
+    tepIsDesktopPointer(event) -> "mouse"
     else -> "touch"
 }
 
@@ -157,7 +158,7 @@ internal fun Modifier.tepDrag(handle: Long, minimumDistance: Float, bridge: TepE
                 it.pressed && (!fromTouchDown || !it.isConsumed)
             } ?: return@awaitEachGesture
             val start = down.position
-            val pointerKind = pointerKindWireName(down.type)
+            val pointerKind = pointerKindWireName(downEvent, down.type)
             val button = when {
                 downEvent.buttons.isSecondaryPressed -> "secondary"
                 downEvent.buttons.isTertiaryPressed -> "tertiary"
@@ -225,7 +226,7 @@ internal fun Modifier.tepSecondaryDrag(handle: Long, minimumDistance: Float, bri
             if (!isSecondaryOrBarrel) return@awaitEachGesture
             val down = downEvent.changes.firstOrNull { it.pressed } ?: return@awaitEachGesture
             val start = down.position
-            val pointerKind = pointerKindWireName(down.type)
+            val pointerKind = pointerKindWireName(downEvent, down.type)
             val button = if (downEvent.buttons.isTertiaryPressed) "tertiary" else "secondary"
             val thresholdPx = minimumDistance.coerceAtLeast(0f) * density
             var moved = Offset.Zero
