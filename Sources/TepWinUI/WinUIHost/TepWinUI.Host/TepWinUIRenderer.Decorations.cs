@@ -264,6 +264,7 @@ public sealed partial class TepWinUIRenderer
             MoveSize(fe, wrapper, FrameworkElement.MinHeightProperty, node.MinHeight + room.Height);
             MoveSize(fe, wrapper, FrameworkElement.MaxHeightProperty, node.MaxHeight + room.Height);
             SetLines(node, fe); // its own height, not the frame's
+            if (content is ProgressRing ring) ApplyProgressRingSize(node, ring);
             // A leaf centers in a frame larger than itself, as in SwiftUI; a container fills the
             // wrapper so its own alignment and greedy children keep working.
             var fills = content is Panel or Border; // shapes and colors fill their frame
@@ -327,6 +328,30 @@ public sealed partial class TepWinUIRenderer
         Control control => control.CornerRadius,
         _ => null,
     };
+
+    private static void ApplyProgressRingSize(TepWinUIWidgetNode node, ProgressRing ring)
+    {
+        if (node.Width is not null || node.Height is not null) return;
+        double? ringSize = node.ControlSize switch
+        {
+            "mini" => 14,
+            "small" => 18,
+            "regular" => 24,
+            "large" => 36,
+            "extraLarge" => 44,
+            _ => null,
+        };
+        if (ringSize is double s)
+        {
+            ring.Width = s;
+            ring.Height = s;
+        }
+        else
+        {
+            ring.ClearValue(FrameworkElement.WidthProperty);
+            ring.ClearValue(FrameworkElement.HeightProperty);
+        }
+    }
 
     private static void MoveSize(FrameworkElement from, FrameworkElement to, DependencyProperty property, double? value)
     {

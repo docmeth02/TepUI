@@ -1520,26 +1520,47 @@ internal fun TepRenderNode(
             val fraction = ((node.doubleValue - node.rangeLower) / denom).toFloat().coerceIn(0f, 1f)
             val labelText = node.title?.takeIf { it.isNotEmpty() }
             if (isLinear) {
+                val barHeight = when (node.controlSize) {
+                    "mini" -> 2.dp
+                    "small" -> 3.dp
+                    "large" -> 6.dp
+                    "extraLarge" -> 8.dp
+                    else -> null
+                }
+                val barMod = if (barHeight != null) Modifier.fillMaxWidth().height(barHeight) else Modifier.fillMaxWidth()
                 Column(modifier = baseModifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (labelText != null) {
                         Text(labelText, style = MaterialTheme.typography.labelMedium, color = colorScheme.onSurfaceVariant)
                     }
                     if (node.hasDoubleValue) {
-                        LinearProgressIndicator(progress = { fraction }, color = tint, trackColor = tint.copy(alpha = 0.2f), modifier = Modifier.fillMaxWidth())
+                        LinearProgressIndicator(progress = { fraction }, color = tint, trackColor = tint.copy(alpha = 0.2f), modifier = barMod)
                     } else {
-                        LinearProgressIndicator(color = tint, trackColor = tint.copy(alpha = 0.2f), modifier = Modifier.fillMaxWidth())
+                        LinearProgressIndicator(color = tint, trackColor = tint.copy(alpha = 0.2f), modifier = barMod)
                     }
                 }
             } else {
                 val explicitSize = node.widthDp ?: node.heightDp
+                val controlSizeDp = when (node.controlSize) {
+                    "mini" -> 14f
+                    "small" -> 18f
+                    "regular" -> 24f
+                    "large" -> 36f
+                    "extraLarge" -> 44f
+                    else -> null
+                }
                 val spinnerSizeDp = when {
-                    explicitSize != null && explicitSize > 0f -> explicitSize.coerceAtLeast(16f)
+                    explicitSize != null && explicitSize > 0f -> explicitSize.coerceAtLeast(12f)
+                    controlSizeDp != null -> controlSizeDp
                     !node.title.isNullOrEmpty() -> 20f
                     node.fontSizeSp != null && node.fontSizeSp <= 13f -> 18f
                     else -> null
                 }
                 val spinnerMod = if (spinnerSizeDp != null) Modifier.size(spinnerSizeDp.dp) else Modifier
-                val strokeWidth = if (spinnerSizeDp != null && spinnerSizeDp <= 22f) 2.5.dp else ProgressIndicatorDefaults.CircularStrokeWidth
+                val strokeWidth = when {
+                    spinnerSizeDp != null && spinnerSizeDp <= 16f -> 2.dp
+                    spinnerSizeDp != null && spinnerSizeDp <= 22f -> 2.5.dp
+                    else -> ProgressIndicatorDefaults.CircularStrokeWidth
+                }
                 Row(
                     modifier = baseModifier,
                     verticalAlignment = Alignment.CenterVertically,

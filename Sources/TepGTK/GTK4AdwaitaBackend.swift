@@ -5119,6 +5119,16 @@ public final class GTK4AdwaitaBackend: TepBackend {
         progress.progressViewStyleName == "linear" || (progress.progressViewStyleName != "circular" && progress.doubleValue != nil)
     }
 
+    private static func progressSpinnerSize(for controlSize: ControlSize?) -> Int32 {
+        switch controlSize {
+        case .mini: 14
+        case .small: 18
+        case .regular, nil: 24
+        case .large: 32
+        case .extraLarge: 40
+        }
+    }
+
     /// Whether a view of this kind takes all the room that it is offered.
     private func fillsItsRoom(_ kind: WidgetKind?) -> Bool {
         switch kind {
@@ -7559,8 +7569,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             let spinner = gtk_spinner_new()
             if let spinner {
+                let side = Self.progressSpinnerSize(for: descriptor.properties.controlSize)
                 tepui_widget_set_align(spinner, 2, 2)
-                tepui_widget_set_size_request(spinner, 24, 24)
+                tepui_widget_set_size_request(spinner, side, side)
                 tepui_spinner_start(spinner)
             }
             return spinner
@@ -7980,6 +7991,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_progress_bar_set_fraction(ptr, fraction)
             } else {
                 (props.title ?? "").withCString { tepui_progress_box_set_title(ptr, $0) }
+                if !isBar(props), (props.title ?? "").isEmpty, props.frame?.width == nil, props.frame?.height == nil {
+                    let side = Self.progressSpinnerSize(for: props.controlSize)
+                    tepui_widget_set_size_request(ptr, side, side)
+                }
             }
         case .gauge:
             let lo = props.rangeLower ?? 0

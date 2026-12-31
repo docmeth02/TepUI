@@ -2362,6 +2362,10 @@ public sealed partial class TepWinUIRenderer
                     bar.Value = node.DoubleValue;
                     break;
 
+                case ProgressRing ring:
+                    ApplyProgressRingSize(node, ring);
+                    break;
+
                 case TepDatePicker picker:
                 {
                     var parts = node.Options ?? [];

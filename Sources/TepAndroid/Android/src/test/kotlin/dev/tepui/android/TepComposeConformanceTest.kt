@@ -2374,6 +2374,24 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun controlSizeChangesProgressSpinnerSizes() {
+        val sizes = listOf("mini", "small", "regular", "large", "extraLarge")
+        val creates = sizes.mapIndexed { i, size ->
+            """{ "op": "create", "handle": ${i + 2}, "widget": { "kind": "progress", "progressViewStyle": "circular", "controlSize": "$size", "accessibilityIdentifier": "progress-$size" } }"""
+        }.joinToString()
+        val store = TepStore()
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [ { "op": "create", "handle": 1, "widget": { "kind": "vStack" } }, $creates,
+              { "op": "setChildren", "handle": 1, "children": [2, 3, 4, 5, 6] }, { "op": "setRoot", "handle": 1 } ] }""",
+        )
+        composeRule.setContent { TepComposeHost(store = store, bridge = RecordingBridge()) }
+        val heights = sizes.map { size ->
+            composeRule.onNodeWithTag("progress-$size").getUnclippedBoundsInRoot().let { (it.bottom - it.top).value }
+        }
+        assertEquals("$heights", listOf(14f, 18f, 24f, 36f, 44f), heights)
+    }
+
+    @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE) // with real fonts
     fun textShrinksToFitDownToItsMinimum() {
         val store = TepStore()
