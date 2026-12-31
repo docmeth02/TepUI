@@ -650,6 +650,12 @@ struct WindowAndSplitViewShimTests {
         #expect(clipCmd.contains("\"action\":\"copyClipboard\""))
         #expect(clipCmd.contains("win-clip-42"))
 
+        // Only the last copy, as the one before may be a secret that isn't marked as one yet.
+        TepWinUISessionRegistry.shared.enqueueClipboardCopy("secret")
+        TepWinUISessionRegistry.shared.enqueueClipboardCopy("secret", isLocal: true)
+        #expect(TepWinUISessionRegistry.shared.popWindowCommandJSON()?.contains("\"clipboardIsLocal\":true") == true)
+        #expect(TepWinUISessionRegistry.shared.popWindowCommandJSON() == nil)
+
         // The UIKit and AppKit pasteboards reach the system clipboard too.
         UIPasteboard.general.string = "from-uikit"
         #expect(TepWinUISessionRegistry.shared.popWindowCommandJSON()?.contains("from-uikit") == true)
@@ -657,6 +663,12 @@ struct WindowAndSplitViewShimTests {
         NSPasteboard.general.clearContents()
         #expect(NSPasteboard.general.setString("from-appkit", forType: .string))
         #expect(TepWinUISessionRegistry.shared.popWindowCommandJSON()?.contains("from-appkit") == true)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString("password", forType: .string)
+        NSPasteboard.general.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
+        let concealed = TepWinUISessionRegistry.shared.popWindowCommandJSON() ?? ""
+        #expect(concealed.contains("password") && concealed.contains("\"clipboardIsLocal\":true"))
+        #expect(TepWinUISessionRegistry.shared.popWindowCommandJSON() == nil)
         #endif
         // What another program copied since is what pasting gives, unless a copy is still on its way.
         systemText = "from-elsewhere"
@@ -682,10 +694,10 @@ struct WindowAndSplitViewShimTests {
         #expect(UIPasteboard.general.hasImages && UIPasteboard.general.imageData == theirs)
         UIPasteboard.general.setImage(ours, text: nil)
         #expect(UIPasteboard.general.imageData == ours && UIPasteboard.general.string == nil)
-        UIPasteboard.general.setImage(ours, text: "a red one")
-        #expect(UIPasteboard.general.string == "a red one")
         var copy = try nextCopy()
         #expect(copy.clipboardImage == ours && copy.clipboardText == nil)
+        UIPasteboard.general.setImage(ours, text: "a red one")
+        #expect(UIPasteboard.general.string == "a red one")
         copy = try nextCopy()
         #expect(copy.clipboardImage == ours && copy.clipboardText == "a red one")
         // A text that is copied takes the place of an image.
