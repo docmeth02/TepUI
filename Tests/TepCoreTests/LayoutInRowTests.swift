@@ -8,6 +8,8 @@ import Testing
 private final class Phone {
     let backend = ComposeBackend()
     var told: [WidgetHandle: CGSize] = [:]
+    /// How much wider a view is laid out than it says it wants to be: hosts round both, in ways of their own.
+    var rounding = 0.0
     var answers: [WidgetHandle: [AskedSize: CGSize]] = [:]
 
     private func only(_ handle: WidgetHandle) -> WidgetProperties? {
@@ -24,7 +26,7 @@ private final class Phone {
                 guard let properties = backend.liveWidgets[slot]?.properties, let text = only(slot)?.text else { continue }
                 let wide = 8 * Double(text.count), offered = min(properties.frame?.width ?? room, room)
                 // Its lines end between words, a little before the end of the room.
-                let across = properties.frame?.width != nil ? offered : wide <= offered ? wide : offered * 0.75
+                let across = properties.frame?.width != nil ? offered : wide <= offered ? wide + rounding : offered * 0.75
                 func height(_ width: Double) -> Double { (wide / max(width, 1)).rounded(.up) * 20 }
                 sizes.append((slot, CGSize(width: across, height: height(across))))
                 for asked in properties.askedSizes ?? [] {
@@ -93,9 +95,10 @@ struct LayoutInRowTests {
         }
     }
 
-    @Test("It grows and shrinks with its text")
-    func grows() throws {
+    @Test("It grows and shrinks with its text, also where a host rounds sizes", arguments: [0.0, 1])
+    func grows(rounding: Double) throws {
         let phone = Phone(), words = Words()
+        phone.rounding = rounding
         let reconciler = Reconciler(backend: phone.backend)
         reconciler.mount(Row(words: words))
         defer { reconciler.unmount() }
@@ -107,6 +110,7 @@ struct LayoutInRowTests {
             #expect(layout.value.properties.frame?.maxWidth == 8 * Double(text.count + 3) + 10, "\(text)")
             let slots = phone.backend.children(of: layout.key).compactMap { phone.backend.liveWidgets[$0]?.properties }
             #expect((slots.first?.frame?.width ?? .infinity) >= 8 * Double(text.count), "'\(text)' has the width for one line")
+            #expect(!phone.backend.liveWidgets.values.contains { ($0.properties.offsetY ?? 0) > 0.5 }, "'\(text)' and 'two' are beside one another")
         }
     }
 }
