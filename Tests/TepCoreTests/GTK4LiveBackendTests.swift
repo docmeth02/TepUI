@@ -6668,6 +6668,54 @@ struct GTK4LiveBackendTests {
         reconciler.unmount()
     }
 
+    @Test("The width of a long text that wraps takes much less time than GTK needs for it")
+    func timeForWidthOfText() throws {
+        guard GTK4AdwaitaBackend().isLiveDisplayActive else { return }
+        let words = String(repeating: "Hello, how are you today? ", count: 40)
+        func time(_ label: UnsafeMutablePointer<GtkWidget>?) throws -> Duration {
+            let label = try #require(label)
+            tepui_ref_sink_widget(label)
+            defer { tepui_unref_widget(label) }
+            tepui_label_set_line_limit(label, 0)
+            // The shortest of several, in case something else runs meanwhile.
+            return try #require((0..<7).map { _ in
+                ContinuousClock().measure {
+                    gtk_widget_queue_resize(label)
+                    var minimum: Int32 = 0, natural: Int32 = 0
+                    gtk_widget_measure(label, GTK_ORIENTATION_HORIZONTAL, -1, &minimum, &natural, nil, nil)
+                }
+            }.min())
+        }
+        let own = try time(tepui_text_new(words)), theirs = try time(gtk_label_new(words))
+        #expect(own * 3 < theirs, "\(own) \(theirs)")
+    }
+
+    @Test("A text that wraps is as wide as GTK's own", arguments: ["Hello, how are you today?", "W", "", "One 🫖 two", "Größenänderung\nmit zwei Zeilen", "مرحبا بالعالم"])
+    func widthsOfText(text: String) throws {
+        guard GTK4AdwaitaBackend().isLiveDisplayActive else { return }
+        func widths(_ label: UnsafeMutablePointer<GtkWidget>?) throws -> (minimum: Int32, natural: Int32) {
+            let label = try #require(label)
+            tepui_ref_sink_widget(label)
+            defer { tepui_unref_widget(label) }
+            tepui_label_set_line_limit(label, 0)
+            var minimum: Int32 = 0, natural: Int32 = 0
+            gtk_widget_measure(label, GTK_ORIENTATION_HORIZONTAL, -1, &minimum, &natural, nil, nil)
+            return (minimum, natural)
+        }
+        // Also with a first letter that is much larger than the rest.
+        for size: Int32 in [0, 60] {
+            func label(_ new: UnsafeMutablePointer<GtkWidget>?) throws -> UnsafeMutablePointer<GtkWidget> {
+                let label = try #require(new)
+                if size > 0 { tepui_test_label_enlarge_start(label, size) }
+                return label
+            }
+            let own = try widths(label(tepui_text_new(text))), theirs = try widths(label(gtk_label_new(text)))
+            #expect(own.natural == theirs.natural)
+            // A hyphen may be counted beside a character that has none.
+            #expect(own.minimum >= theirs.minimum && own.minimum - theirs.minimum <= (size > 0 ? 40 : 8), "\(own) \(theirs)")
+        }
+    }
+
     @Test("A view put under the others in a ZStack leaves their widgets, focus and cursor alone")
     func viewUnderOthers() async throws {
         final class Seen { var toggle: () -> Void = {}; var focus: [Bool] = [] }
