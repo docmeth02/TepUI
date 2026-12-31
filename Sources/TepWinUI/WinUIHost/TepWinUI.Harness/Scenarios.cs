@@ -5768,6 +5768,16 @@ public static class Scenarios
         if (ctx.TextBlockWith("A label too long for its row") is { } label && ctx.TextBlockWith("End") is { } end)
             ctx.Expect(label.ActualWidth < 80 && ctx.BoundsOf(end).Right - ctx.BoundsOf(label).Left <= 100.5, $"{rule}: a row should still shorten its text ({ctx.BoundsOf(label)}, {ctx.BoundsOf(end)})");
         else ctx.Expect(false, $"{rule}: the row should be there");
+        // In a row that scrolls each button is as wide as it wants to be, also if it would fill one that doesn't.
+        const string scrolled = "A longer button in a scrolled row";
+        // A button too wide for its place is cut there, and its own size doesn't tell.
+        double Place(string text) => ButtonWith(text) is { } placed ? LayoutInformation.GetLayoutSlot(placed).Width : 0;
+        var (own, place, shorter) = (ButtonWith(scrolled)?.ActualWidth ?? 0, Place(scrolled), Place("Short"));
+        ctx.Expect(own > 200 && place >= own - 1, $"{rule}: '{scrolled}' should have all of its width in a row that scrolls ({place:0.#} of {own:0.#})");
+        ctx.Expect(shorter is > 40 and < 120, $"{rule}: the short button beside it should be no wider than it needs ({shorter:0.#})");
+        // A plain menu is only its label.
+        var (menu, words) = (ButtonWith("Plain menu")?.ActualWidth ?? 0, ctx.TextBlockWith("Plain menu")?.ActualWidth ?? 0);
+        ctx.Expect(words > 30 && Math.Abs(menu - words) < 2, $"{rule}: a plain menu should be as wide as its label ({menu:0.#}, {words:0.#})");
         // The frame's alignment places what is too high for it: past both ends in the middle, past the end at the top.
         void Reaches(string first, string last, double frame, double position)
         {

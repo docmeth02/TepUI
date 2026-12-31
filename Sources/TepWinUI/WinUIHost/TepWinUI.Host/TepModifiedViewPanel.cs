@@ -17,6 +17,9 @@ internal sealed class TepModifiedViewPanel : Grid
     public static readonly DependencyProperty ReportsSizeProperty =
         DependencyProperty.RegisterAttached("ReportsSize", typeof(bool), typeof(TepModifiedViewPanel), new PropertyMetadata(false));
 
+    /// <summary>The view itself, without its overlay or background.</summary>
+    internal UIElement? View => ViewIn(this.ChildrenNow());
+
     private UIElement? ViewIn(UIElement[] children) => children.Length == 0 ? null : IsViewLast ? children[^1] : children[0];
 
     // What the others were last offered, and the view's size by then: a view can take more than it asked for.
