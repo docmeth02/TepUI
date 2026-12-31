@@ -61,8 +61,8 @@ jobs:
         run: |
           swift run tepui doctor
           swift run tepui targets
-          swift run tepui package --target windows --arch x86_64 --format nsis --app-name TepDemo --dry-run
-          swift run tepui package --target windows --arch arm64 --format nsis --app-name TepDemo --dry-run
+          swift run tepui package --target windows --arch x86_64 --format nsis --app-name TepDemo --swift-dll TepDemo.dll --dry-run
+          swift run tepui package --target windows --arch arm64 --format nsis --app-name TepDemo --swift-dll TepDemo.dll --dry-run
       - name: Verify macOS x86_64, iOS arm64, and iOS Simulator (arm64 + x86_64) builds
         run: |
           swift build --arch x86_64 --target DropInSwiftUISample
