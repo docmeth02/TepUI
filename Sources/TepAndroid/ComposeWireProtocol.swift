@@ -170,6 +170,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let prefersTabSidebar: Bool?
     public let tabBarMinimizes: String?
     public let barMinimizes: String?
+    public let bottomBarMinimizes: String?
     public let titleAlignment: String?
     public let hidesTabBar: Bool?
     public let hidesBottomBar: Bool?
@@ -494,6 +495,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.prefersTabSidebar = p.prefersTabSidebar
         self.tabBarMinimizes = p.tabBarMinimizes
         self.barMinimizes = p.barMinimizes
+        self.bottomBarMinimizes = p.bottomBarMinimizes
         self.titleAlignment = p.titleAlignment
         self.hidesTabBar = p.hidesTabBar
         self.hidesBottomBar = p.hidesBottomBar

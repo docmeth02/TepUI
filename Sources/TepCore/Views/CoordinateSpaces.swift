@@ -6,8 +6,9 @@ import Foundation
 /// Used on the main actor. `GeometryProxy.frame(in:)`, which reads it, is not isolated in SwiftUI.
 public final class PositionSource: Hashable, @unchecked Sendable {
     private(set) var origin: CGPoint?
-    /// Of a scroll view, once something asked for it.
+    /// Of a space with a name, once something asked for it.
     var size: CGSize?
+    var isSizeUsed = false
     var onSizeUse: (@MainActor () -> Void)?
     /// The window the view is in.
     var window: WindowSize?
@@ -116,8 +117,30 @@ public struct CoordinateSpaceView<Content: View>: _BuiltinView {
         node.positionSource = source
         var environment = environment
         environment.coordinateSpaces[name] = source
+        if source.onSizeUse == nil {
+            source.onSizeUse = { [weak node, weak source] in
+                guard let source, !source.isSizeUsed else { return }
+                source.isSizeUsed = true
+                node?.markDirty()
+            }
+        }
         var modifiers = modifiers
-        modifiers.positionSources = (modifiers.positionSources ?? []) + [source]
+        if source.isSizeUsed {
+            // A box around the view reports the size. The view in it stays the one it was.
+            var props = WidgetProperties()
+            props.gestureKind = "geometry"
+            props.positionSources = [source]
+            _ = reconciler.upsertWidget(
+                on: node, descriptor: WidgetDescriptor(kind: .group, properties: props),
+                geometryChanged: { [weak source] size in
+                    guard let source, source.size != size else { return }
+                    source.size = size
+                    source.notifyReaders()
+                }
+            )
+        } else {
+            modifiers.positionSources = (modifiers.positionSources ?? []) + [source]
+        }
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
             view: content,
@@ -127,6 +150,10 @@ public struct CoordinateSpaceView<Content: View>: _BuiltinView {
             modifiers: modifiers,
             parent: node
         )
-        reconciler.replaceChildren(of: node, with: [childNode])
+        if source.isSizeUsed {
+            reconciler.attachChildren([childNode], to: node)
+        } else {
+            reconciler.replaceChildren(of: node, with: [childNode])
+        }
     }
 }

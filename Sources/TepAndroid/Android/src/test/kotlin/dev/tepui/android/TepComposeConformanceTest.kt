@@ -3470,6 +3470,30 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h700dp-mdpi")
+    fun aBottomBarGoesAwayOnScrollingDownAndComesBack() {
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "navigationStack" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "scrollView", "navigationTitle": "Page", "bottomBarMinimizes": "onScrollDown", "accessibilityIdentifier": "area" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "color", "height": 3000, "width": 100 } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "button", "title": "Archive", "toolbarPlacement": "bottomBar" } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "toolbar" } }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3] }""",
+            """{ "op": "setChildren", "handle": 5, "children": [2, 4] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [5] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        composeRule.onNodeWithText("Archive").assertIsDisplayed()
+        composeRule.onNodeWithTag("area").performTouchInput { swipeUp() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Archive").assertDoesNotExist()
+        composeRule.onNodeWithText("Page").assertIsDisplayed()
+        composeRule.onNodeWithTag("area").performTouchInput { swipeDown() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Archive").assertIsDisplayed()
+    }
+
+    @Test
     fun ctrlFGoesToTheSearchField() = ctrlF(isMinimized = false)
 
     @Test

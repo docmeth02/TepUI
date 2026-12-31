@@ -20,7 +20,6 @@
 .backgroundTask | none | | It runs what Apple's BGTaskScheduler or a URLSession in the background started. Those exist only there
 .badgeProminence @ Windows | todo | | Badges could be drawn weaker or stronger
 .blendMode | todo | on a style | On a view it works
-.bounds | todo | a space named by the app | Hosts don't send the size of such a space yet
 .colorEffect(_:isEnabled:) | none | | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform
 .datePickerStyle | none | `.wheel`, `.field` and `.stepperField` | The platform has one control for a date in a form, and a calendar
 .defersSystemGestures | none | | Desktops have no gestures that begin at the edges of the screen
@@ -47,7 +46,7 @@
 .menuActionDismissBehavior @ Linux | none | `.disabled` | GNOME's menus close after a choice
 .menuActionDismissBehavior @ Windows | todo | `.disabled` | A flyout can be kept from closing
 .multilineTextAlignment(strategy:) @ Windows | todo | `.writingDirectionBased` | Lines are aligned by the layout's direction
-.navigationSplitViewStyle | todo | `.prominentDetail` | The sidebar is beside the detail, not above it
+.navigationSplitViewStyle | none | `.prominentDetail` | As on a Mac, the sidebar is beside the detail in this style too
 .onContinueUserActivity | none | | It is for Handoff, Spotlight and Siri. Links reach `.onOpenURL`
 .paletteSelectionEffect | none | other than `.automatic` | Palettes are shown as segments, which mark a choice their own way
 .presentationBackgroundInteraction | todo | | What is behind a sheet can't be used while it shows
@@ -62,9 +61,8 @@
 .symbolColorRenderingMode | none | | Symbols there come from fonts, which have no gradients
 .symbolRenderingMode | none | | Symbols there come from fonts, and have one layer with one color
 .symbolVariableValueMode | none | | Symbols there come from fonts, and have one layer
-.textVariant | todo | | A shorter form for a narrow place isn't chosen
+.textVariant | none | | Texts have one form on these platforms, so there is no shorter one to choose
 .toolbarBackground(_:for:) | none | an image as a style | Bars there have a color. Those of gradients and materials work
-.toolbarMinimizationBehavior | todo | other bars than the navigation bar | For the tab bar there is `.tabBarMinimizeBehavior`
 .toolbarVisibility @ Windows | todo | `.bottomBar` | The navigation bar, the window's and the tab bar can be hidden
 .typeSelectEquivalent(_:) | none | | Lists there don't select a row by typing
 .windowFullScreenBehavior @ Windows | todo | | The window can always fill the screen

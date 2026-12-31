@@ -5054,6 +5054,8 @@ private fun TepNavigationPage(
         ?.bars?.titleAlignment
     val minimizes = node.children.firstNotNullOfOrNull { child -> tepFind(child, store, stopAt = "navigationStack") { it.bars.barMinimizes != null } }
         ?.bars?.barMinimizes
+    val bottomMinimizes = node.children.firstNotNullOfOrNull { child -> tepFind(child, store, stopAt = "navigationStack") { it.bars.bottomBarMinimizes != null } }
+        ?.bars?.bottomBarMinimizes
     val titleMenu = hoistedParts?.titleMenu.orEmpty()
     val close = LocalTepSheetClose.current.takeIf { goBack == null && hoistedParts?.leading.isNullOrEmpty() }
     val hasTopBar = !isBarHidden && (title != null || close != null || titleMenu.isNotEmpty() || backButton != null ||
@@ -5158,8 +5160,9 @@ private fun TepNavigationPage(
         }
     } else {
     val hiding = tepBarHiding(minimizes, title)
+    val bottomHiding = tepBarHiding(bottomMinimizes, title)
     Scaffold(
-        modifier = (titleScrolling?.let { baseModifier.nestedScroll(it.nestedScrollConnection) } ?: baseModifier).then(hiding.modifier),
+        modifier = (titleScrolling?.let { baseModifier.nestedScroll(it.nestedScrollConnection) } ?: baseModifier).then(hiding.modifier).then(bottomHiding.modifier),
         containerColor = Color.Transparent,
         topBar = {
             if (hasTopBar) TepBarColors(barText, barScheme) {
@@ -5250,16 +5253,18 @@ private fun TepNavigationPage(
         },
         bottomBar = {
             if (hoistedParts != null && hoistedParts.bottom.isNotEmpty()) {
-                BottomAppBar(Modifier.tepBehindKeyboard()) {
-                    CompositionLocalProvider(LocalTepInToolbar provides true) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            hoistedParts.bottom.forEachKeyed { TepRenderNode(it, store, bridge) }
+                TepHidingBar(bottomHiding, BottomAppBarDefaults.windowInsets.only(WindowInsetsSides.Bottom)) {
+                    BottomAppBar(Modifier.tepBehindKeyboard()) {
+                        CompositionLocalProvider(LocalTepInToolbar provides true) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                hoistedParts.bottom.forEachKeyed { TepRenderNode(it, store, bridge) }
+                            }
                         }
                     }
                 }

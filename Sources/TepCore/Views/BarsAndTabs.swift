@@ -484,13 +484,14 @@ extension View {
     public nonisolated func toolbarVerticalBehavior(_ behavior: ToolbarVerticalBehavior) -> some View { self }
     public nonisolated func toolbarVerticalCompressionBehavior(_ behavior: ToolbarVerticalCompressionBehavior) -> some View { self }
 
-    /// Only the navigation bar of a phone goes away, as on an iPhone. For its tab bar there is `tabBarMinimizeBehavior`.
+    /// The bars of a phone go away, as on an iPhone. A window of a desktop has room for them.
     public nonisolated func toolbarMinimizationBehavior(_ behavior: ToolbarMinimizationBehavior, for bars: ToolbarPlacement...) -> some View {
         let isForTitle = bars.isEmpty || bars.contains(.automatic) || bars.contains(.navigationBar)
-        #if os(Android)
-        if !isForTitle, behavior.edge != nil { _hasNoEffectYet() }
-        #endif
-        return ModifierView(content: self) { if isForTitle { $0.barMinimizes = behavior.edge } }
+        return ModifierView(content: self) {
+            if isForTitle { $0.barMinimizes = behavior.edge }
+            if bars.contains(.bottomBar) { $0.bottomBarMinimizes = behavior.edge }
+        }
+        .transformEnvironment(\.tabDetails) { if bars.contains(.tabBar) { $0.minimizes = behavior.edge } }
     }
 
     /// Bars come back when content is scrolled the other way, and content gets their room.

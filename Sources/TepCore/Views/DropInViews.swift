@@ -1534,15 +1534,11 @@ public struct GeometryProxy: Equatable, Sendable {
         return CGRect(origin: source?.origin(in: coordinateSpace) ?? .zero, size: size)
     }
 
-    /// The part of the scroll view around this view that is seen, from the view's own origin. Nil without one, and until
-    /// the host has laid it out. Spaces with a name of the app's have no size yet.
+    /// Where the space around this view is, from the view's own origin: for `.scrollView`, the part of it that is seen.
+    /// Nil without such a space, and until the host has laid it out.
     public func bounds(of coordinateSpace: NamedCoordinateSpace) -> CGRect? {
         guard let source, let space = source.spaces[coordinateSpace.name] else { return nil }
-        guard let sizeWanted = space.onSizeUse else {
-            _hasNoEffectYet()
-            return nil
-        }
-        MainActor.assumeIsolated { sizeWanted() }
+        MainActor.assumeIsolated { space.onSizeUse?() }
         let origin = source.origin(in: coordinateSpace.coordinateSpace)
         guard let size = space.size, source.isComplete else { return nil }
         return CGRect(origin: CGPoint(x: -origin.x, y: -origin.y), size: size)

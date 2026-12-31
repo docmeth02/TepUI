@@ -55,19 +55,15 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | --- | --- | --- | --- |
 | `.badgeProminence` |  | Windows | Badges could be drawn weaker or stronger |
 | `.blendMode` | on a style | all | On a view it works |
-| `.bounds` | a space named by the app | all | Hosts don't send the size of such a space yet |
 | `.dialogIcon` | a picture that isn't a symbol | Windows | Symbols work |
 | `.dropDestination(for:action:)` | on a `Tab` | Windows | On views it works |
 | `.fontWidth` | other widths than `.standard` | Windows | Needs a font with widths, such as Bahnschrift |
 | `.highPriorityGesture` |  | Windows | A control inside still gets the press first |
 | `.menuActionDismissBehavior` | `.disabled` | Windows | A flyout can be kept from closing |
 | `.multilineTextAlignment(strategy:)` | `.writingDirectionBased` | Windows | Lines are aligned by the layout's direction |
-| `.navigationSplitViewStyle` | `.prominentDetail` | all | The sidebar is beside the detail, not above it |
 | `.presentationBackgroundInteraction` |  | Linux, Windows | What is behind a sheet can't be used while it shows |
 | `.scrollClipDisabled` |  | Windows | A scroll view always cuts off its content |
 | `.scrollClipDisabled` | along the way it scrolls | Android | Shadows at the sides show as they are |
-| `.textVariant` |  | all | A shorter form for a narrow place isn't chosen |
-| `.toolbarMinimizationBehavior` | other bars than the navigation bar | Android | For the tab bar there is `.tabBarMinimizeBehavior` |
 | `.toolbarVisibility` | `.bottomBar` | Windows | The navigation bar, the window's and the tab bar can be hidden |
 | `.windowFullScreenBehavior` |  | Windows | The window can always fill the screen |
 | `DocumentGroupLaunchScene` |  | all | Android could show it before a document is open |
@@ -110,6 +106,7 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.listRowSeparatorTint` |  | Windows | Lists on Windows have no lines between their rows |
 | `.listSectionSeparator` | `.visible` | all | Lists there have no lines around sections |
 | `.menuActionDismissBehavior` | `.disabled` | Linux | GNOME's menus close after a choice |
+| `.navigationSplitViewStyle` | `.prominentDetail` | all | As on a Mac, the sidebar is beside the detail in this style too |
 | `.onContinueUserActivity` |  | all | It is for Handoff, Spotlight and Siri. Links reach `.onOpenURL` |
 | `.paletteSelectionEffect` | other than `.automatic` | all | Palettes are shown as segments, which mark a choice their own way |
 | `.presentationContentInteraction` | `.scrolls` | Android | Material's sheets grow before their content scrolls |
@@ -121,6 +118,7 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.symbolColorRenderingMode` |  | all | Symbols there come from fonts, which have no gradients |
 | `.symbolRenderingMode` |  | all | Symbols there come from fonts, and have one layer with one color |
 | `.symbolVariableValueMode` |  | all | Symbols there come from fonts, and have one layer |
+| `.textVariant` |  | all | Texts have one form on these platforms, so there is no shorter one to choose |
 | `.toolbarBackground(_:for:)` | an image as a style | all | Bars there have a color. Those of gradients and materials work |
 | `.typeSelectEquivalent(_:)` |  | all | Lists there don't select a row by typing |
 | `.windowIdealPlacement` |  | all | The system decides where a zoomed window goes: it fills the screen |
