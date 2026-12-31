@@ -5135,6 +5135,23 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun aWindowTabLetGoBelowTheStripIsTornOff() {
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "group", "gestureKind": "windowTabs", "windowTabs": { "tabs": [ { "key": "k1", "title": "Alpha", "isClosable": false }, { "key": "k2", "title": "Beta", "isClosable": false } ], "selected": "k1", "canAdd": false, "canMove": true, "canTearOff": true } } }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        val down = with(composeRule.density) { 150.dp.toPx() }
+        composeRule.onNodeWithText("Beta").performMouseInput { moveTo(center); press(); moveBy(Offset(0f, down / 2)); moveBy(Offset(0f, down / 2)); release() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Alpha").performTouchInput { down(center); advanceEventTime(1000); moveBy(Offset(3f, down)); up() }
+        composeRule.waitForIdle()
+        // Back over the strip it only stays or moves.
+        composeRule.onNodeWithText("Alpha").performMouseInput { moveTo(center); press(); moveBy(Offset(0f, down)); moveBy(Offset(0f, -down)); release() }
+        composeRule.waitForIdle()
+        assertEquals(listOf(1L to "tearOff k2", 1L to "tearOff k1"), bridge.textChanges)
+    }
+
+    @Test
     fun aWindowTabHasAMenuByHoldingItOrARightClick() {
         fun tabs(menu: String) = """"kind": "group", "gestureKind": "windowTabs", "windowTabs": { "tabs": [ { "key": "k1", "title": "Alpha", "isClosable": true }, { "key": "k2", "title": "Beta", "isClosable": false } ], "selected": "k1", "canAdd": true, "canMove": true, "hasMenus": true $menu }"""
         val store = TepStore()

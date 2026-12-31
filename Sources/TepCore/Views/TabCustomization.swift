@@ -8,8 +8,8 @@ public struct AdaptableTabBarPlacement: Hashable, Sendable {
     public static let sidebar = AdaptableTabBarPlacement(name: "sidebar")
 }
 
-/// What people may change about a tab. TepUI's sidebars have no way to edit tabs yet, so there is
-/// nothing to restrict.
+/// What people may change about a tab with the sidebar's Edit button. As on Apple's platforms they move the tabs inside
+/// a section, not whole sections or the tabs outside one.
 public struct TabCustomizationBehavior: Equatable, Sendable {
     private let name: String
     public static let automatic = TabCustomizationBehavior(name: "automatic")

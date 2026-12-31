@@ -48,6 +48,72 @@ private struct YardView: View {
 }
 
 extension GTK4LiveBackendTests {
+    @Test("A tab that is dragged out of its strip goes back, is torn off if the app takes that, or gets another place", arguments: ["back", "off", "place"])
+    func liveTabTearOff(to end: String) async throws {
+        final class Log { var lines: [String] = [] }
+        struct Notes: View {
+            let log: Log
+            let tears: Bool
+            @State private var notes = ["Alpha", "Beta", "Gamma"]
+            @State private var selected = "Alpha"
+            var body: some View {
+                Text("Page").windowTabs(
+                    notes.map { WindowTab(id: $0, title: $0) }, selection: $selected,
+                    move: { note, index in
+                        log.lines.append("\(note) to \(index)")
+                        notes.removeAll { $0 == note }
+                        notes.insert(note, at: index)
+                    },
+                    tearOff: tears ? { @MainActor note in
+                        log.lines.append("\(note) off")
+                        notes.removeAll { $0 == note }
+                    } : nil
+                )
+            }
+        }
+        let mouse = "/usr/bin/xdotool", tears = end == "off"
+        try #require(FileManager.default.isExecutableFile(atPath: mouse), "install xdotool")
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true), log = Log()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Notes(log: log, tears: tears))
+        defer { reconciler.unmount() }
+        let strip = try #require(backend.liveWidgets.first { $0.value.properties.windowTabs != nil }?.key)
+        await backend.withLiveTestWindow(width: 600, height: 300) {
+            /// Drags from the middle of a third of the strip, over the content, and lets go at the last place.
+            @MainActor func drag(_ places: [(Int, Int)]) async -> String {
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: mouse)
+                let way = places.dropFirst().map { "mousemove \($0.0) \($0.1) sleep 0.15" }.joined(separator: " ")
+                process.arguments = "mousemove \(places[0].0) \(places[0].1) sleep 0.1 mousedown 1 sleep 0.1 \(way) sleep 0.2 mouseup 1"
+                    .split(separator: " ").map(String.init)
+                try? process.run()
+                var rounds = 40
+                while rounds > 0 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                    if !process.isRunning { rounds -= 1 }
+                }
+                return backend.liveWindowTabs(of: strip).filter { !"[]".contains($0) }.components(separatedBy: ",")[0]
+            }
+            for _ in 0..<20 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            if end != "place" {
+                let left = await drag([(300, 18), (300, 40), (300, 90), (300, 160), (305, 200)])
+                #expect(left == (tears ? "Alpha Gamma" : "Alpha Beta Gamma"))
+                #expect(log.lines == (tears ? ["Beta off"] : []))
+                return
+            }
+            let moved = await drag([(100, 18), (110, 60), (150, 160), (300, 100), (540, 30), (550, 18), (560, 18), (565, 18), (570, 18)])
+            #expect(moved == "Beta Gamma Alpha")
+            #expect(log.lines == ["Alpha to 2"])
+        }
+    }
+
     @Test("Things are dropped between rows and on rows of a table, and held over a button; a preview is under the mouse")
     func liveRowDrops() async throws {
         let mouse = "/usr/bin/xdotool"

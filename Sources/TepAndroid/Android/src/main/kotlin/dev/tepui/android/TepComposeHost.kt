@@ -4491,13 +4491,14 @@ private fun TepWindowTabsHost(
                         tabs.forEachIndexed { index, tab -> key(tab.key) {
                             val isSelected = tab.key == windowTabs.selected
                             val move = { to: Int -> bridge.onTextChanged(handle, "move ${tab.key} $to") }
+                            val tearOff = { bridge.onTextChanged(handle, "tearOff ${tab.key}") }.takeIf { windowTabs.canTearOff && !node.isDisabled }
                             val tabContentColor = if (isSelected) colorScheme.primary else colorScheme.onSurfaceVariant
                             CompositionLocalProvider(LocalContentColor provides tabContentColor) {
                                 Box(
                                     modifier = Modifier
                                         .then(
-                                            if (canMove || hasMenus) {
-                                                Modifier.tepMovableTab(tab.key, tabs, moving, move.takeIf { canMove }, { openMenu(tab.key) }.takeIf { hasMenus })
+                                            if (canMove || hasMenus || tearOff != null) {
+                                                Modifier.tepMovableTab(tab.key, tabs, moving, move.takeIf { canMove }, { openMenu(tab.key) }.takeIf { hasMenus }, tearOff)
                                             } else {
                                                 Modifier
                                             },
@@ -4537,7 +4538,10 @@ private fun TepWindowTabsHost(
                                                     // Not after the finger has held it.
                                                     onClick = { if (moving.moved == null) bridge.onTextChanged(handle, "select ${tab.key}") },
                                                 )
-                                                .then(if (canMove) Modifier.tepTabMoveActions(index, tabs.size, move) else Modifier)
+                                                .then(
+                                                    if (canMove || tearOff != null) Modifier.tepTabMoveActions(index, tabs.size, move.takeIf { canMove }, tearOff)
+                                                    else Modifier,
+                                                )
                                                 .then(if (hasMenus) Modifier.semantics { onLongClick { openMenu(tab.key); true } } else Modifier)
                                                 .padding(
                                                     start = 16.dp,

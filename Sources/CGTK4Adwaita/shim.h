@@ -10719,6 +10719,10 @@ typedef struct {
     /// Where the menu was last asked for.
     double x, y;
     GtkGesture *click;
+    gboolean can_tear_off, is_torn;
+    /// A tab that a person drags is not in the view meanwhile.
+    char *dragged;
+    int dragged_from, skipped;
 } tepui_tabs;
 
 static inline tepui_tabs *tepui_tabs_of(GtkWidget *bar) {
@@ -10755,6 +10759,71 @@ static inline gboolean tepui_tabs_on_close(AdwTabView *view, AdwTabPage *page, g
 static inline void tepui_tabs_on_reordered(AdwTabView *view, AdwTabPage *page, int position, gpointer data) {
     (void)view;
     tepui_tabs_tell((tepui_tabs *)data, "move", page, position);
+}
+
+typedef struct {
+    GtkWidget *bar;
+    AdwTabPage *page;
+    const char *what;
+    int index;
+} tepui_tabs_dropped;
+
+/// Once libadwaita is done with the drag.
+static inline gboolean tepui_tabs_after_drop(gpointer data) {
+    tepui_tabs_dropped *d = (tepui_tabs_dropped *)data;
+    tepui_tabs *t = tepui_tabs_of(d->bar);
+    AdwTabView *own = ADW_TAB_VIEW(g_object_get_data(G_OBJECT(d->page), "tepui-view"));
+    if (t && adw_tab_page_get_child(d->page) && gtk_widget_get_ancestor(adw_tab_page_get_child(d->page), ADW_TYPE_TAB_VIEW) == GTK_WIDGET(t->view)) {
+        if (own != t->view) {
+            // From the strip of another window. The app knows nothing of the move, so the tab goes back.
+            tepui_tabs *origin = (tepui_tabs *)g_object_get_data(G_OBJECT(own), "tepui-tabs");
+            t->applying++;
+            if (origin) adw_tab_view_transfer_page(t->view, d->page, own, MIN(origin->dragged_from, adw_tab_view_get_n_pages(own)));
+            t->applying--;
+        } else {
+            t->applying++;
+            int count = adw_tab_view_get_n_pages(t->view);
+            if (g_strcmp0(d->what, "move") != 0) adw_tab_view_reorder_page(t->view, d->page, CLAMP(d->index, 0, count - 1));
+            t->applying--;
+            if (d->what) tepui_tabs_tell(t, d->what, d->page, strcmp(d->what, "move") == 0 ? d->index : -1);
+        }
+    }
+    g_object_unref(d->page);
+    g_object_unref(d->bar);
+    g_free(d);
+    return G_SOURCE_REMOVE;
+}
+
+static inline void tepui_tabs_on_detached(AdwTabView *view, AdwTabPage *page, int position, gpointer data) {
+    (void)view;
+    tepui_tabs *t = (tepui_tabs *)data;
+    if (t->applying) return;
+    g_free(t->dragged);
+    t->dragged = g_strdup(tepui_tab_key(page));
+    t->dragged_from = position;
+}
+
+static inline void tepui_tabs_on_attached(AdwTabView *view, AdwTabPage *page, int position, gpointer data) {
+    tepui_tabs *t = (tepui_tabs *)data;
+    gboolean is_own = g_object_get_data(G_OBJECT(page), "tepui-view") == view;
+    if (!tepui_tab_key(page) || (is_own && !t->dragged)) return;
+    tepui_tabs_dropped *d = g_new0(tepui_tabs_dropped, 1);
+    d->bar = GTK_WIDGET(g_object_ref(t->bar));
+    d->page = ADW_TAB_PAGE(g_object_ref(page));
+    if (is_own) {
+        gboolean moves = !t->is_torn && !t->applying && position != t->dragged_from;
+        d->what = t->is_torn && t->can_tear_off ? "tearOff" : moves ? "move" : NULL;
+        d->index = moves ? position : t->dragged_from;
+        t->is_torn = FALSE;
+        g_clear_pointer(&t->dragged, g_free);
+    }
+    g_idle_add(tepui_tabs_after_drop, d);
+}
+
+/// A tab was let go away from any strip. It goes back into this one, and the app says what comes of it.
+static inline AdwTabView *tepui_tabs_on_torn_off(AdwTabView *view, gpointer data) {
+    ((tepui_tabs *)data)->is_torn = TRUE;
+    return view;
 }
 
 static inline void tepui_tabs_on_add(GtkButton *button, gpointer data) {
@@ -10796,7 +10865,9 @@ static inline void tepui_tabs_open_menu(GtkWidget *bar, GtkWidget *parent) {
 static inline void tepui_tabs_free(gpointer data) {
     tepui_tabs *t = (tepui_tabs *)data;
     g_signal_handlers_disconnect_by_data(t->view, t);
+    g_object_set_data(G_OBJECT(t->view), "tepui-tabs", NULL);
     g_object_unref(t->view);
+    g_free(t->dragged);
     g_free(t);
 }
 
@@ -10805,6 +10876,7 @@ static inline GtkWidget *tepui_tabs_new(void *ctx, tepui_tabs_wish_fn wish) {
     t->ctx = ctx;
     t->wish = wish;
     t->view = ADW_TAB_VIEW(g_object_ref_sink(adw_tab_view_new()));
+    g_object_set_data(G_OBJECT(t->view), "tepui-tabs", t);
     AdwTabBar *bar = adw_tab_bar_new();
     t->bar = GTK_WIDGET(bar);
     adw_tab_bar_set_view(bar, t->view);
@@ -10818,6 +10890,9 @@ static inline GtkWidget *tepui_tabs_new(void *ctx, tepui_tabs_wish_fn wish) {
     g_signal_connect(t->view, "notify::selected-page", G_CALLBACK(tepui_tabs_on_selected), t);
     g_signal_connect(t->view, "close-page", G_CALLBACK(tepui_tabs_on_close), t);
     g_signal_connect(t->view, "page-reordered", G_CALLBACK(tepui_tabs_on_reordered), t);
+    g_signal_connect(t->view, "page-detached", G_CALLBACK(tepui_tabs_on_detached), t);
+    g_signal_connect(t->view, "page-attached", G_CALLBACK(tepui_tabs_on_attached), t);
+    g_signal_connect(t->view, "create-window", G_CALLBACK(tepui_tabs_on_torn_off), t);
     GtkGesture *click = t->click = gtk_gesture_click_new(), *hold = gtk_gesture_long_press_new();
     gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(click), GDK_BUTTON_SECONDARY);
     gtk_gesture_single_set_touch_only(GTK_GESTURE_SINGLE(hold), TRUE);
@@ -10865,6 +10940,7 @@ static inline void tepui_tabs_begin(GtkWidget *bar) {
     tepui_tabs *t = tepui_tabs_of(bar);
     if (!t) return;
     t->applying++;
+    t->skipped = 0;
     for (int i = 0; i < adw_tab_view_get_n_pages(t->view); i++) {
         g_object_set_data(G_OBJECT(adw_tab_view_get_nth_page(t->view, i)), "tepui-stays", NULL);
     }
@@ -10873,10 +10949,16 @@ static inline void tepui_tabs_begin(GtkWidget *bar) {
 static inline void tepui_tabs_put(GtkWidget *bar, int index, const char *key, const char *title, gboolean closable) {
     tepui_tabs *t = tepui_tabs_of(bar);
     if (!t) return;
+    if (g_strcmp0(t->dragged, key) == 0) {
+        t->skipped = 1;
+        return;
+    }
+    index -= t->skipped;
     AdwTabPage *page = tepui_tabs_find(t, key);
     if (!page) {
         page = adw_tab_view_append(t->view, gtk_box_new(GTK_ORIENTATION_VERTICAL, 0));
         g_object_set_data_full(G_OBJECT(page), "tepui-key", g_strdup(key), g_free);
+        g_object_set_data(G_OBJECT(page), "tepui-view", t->view);
     }
     g_object_set_data(G_OBJECT(page), "tepui-stays", page);
     g_object_set_data(G_OBJECT(page), "tepui-fixed", closable ? NULL : page);
@@ -10884,10 +10966,11 @@ static inline void tepui_tabs_put(GtkWidget *bar, int index, const char *key, co
     if (adw_tab_view_get_page_position(t->view, page) != index) adw_tab_view_reorder_page(t->view, page, index);
 }
 
-static inline void tepui_tabs_end(GtkWidget *bar, const char *selected, gboolean can_add, gboolean has_menus) {
+static inline void tepui_tabs_end(GtkWidget *bar, const char *selected, gboolean can_add, gboolean has_menus, gboolean can_tear_off) {
     tepui_tabs *t = tepui_tabs_of(bar);
     if (!t) return;
     t->has_menus = has_menus;
+    t->can_tear_off = can_tear_off;
     AdwTabPage *page = tepui_tabs_find(t, selected);
     if (page && page != adw_tab_view_get_selected_page(t->view)) adw_tab_view_set_selected_page(t->view, page);
     for (int i = adw_tab_view_get_n_pages(t->view) - 1; i >= 0; i--) {

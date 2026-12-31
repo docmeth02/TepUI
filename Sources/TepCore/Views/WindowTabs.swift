@@ -12,7 +12,7 @@ public struct WindowTab<ID: Hashable>: Identifiable {
 }
 
 /// What a host needs to draw the strip. What happens in it comes back as the text of a text change: "select key",
-/// "close key", or "move key index", with the index that the tab has afterwards. A click is the button for a new tab.
+/// "close key", "move key index", with the index that the tab has afterwards, or "tearOff key". A click is the button for a new tab.
 /// After "menu key" the last child is a `contextMenu` with the menu of that tab, and `menuOf` its key.
 public struct WindowTabsDescriptor: Equatable, Hashable, Sendable, Codable {
     public struct Tab: Equatable, Hashable, Sendable, Codable {
@@ -25,6 +25,7 @@ public struct WindowTabsDescriptor: Equatable, Hashable, Sendable, Codable {
     public var selected: String?
     public var canAdd: Bool
     public var canMove: Bool
+    public var canTearOff = false
     public var hasMenus = false
     public var menuOf: String?
 }
@@ -34,27 +35,37 @@ extension View {
     /// selected; each action is a wish, and the strip goes back to what the app says if nothing comes of it.
     ///
     /// On Linux the strip is below the title bar, on Android above the content. There a finger holds a tab to move it.
+    ///
+    /// `tearOff` is for a tab that was let go away from the strip. An app takes it from the list and opens a window for it
+    /// with `openWindow`. Without it such a tab goes back to its place.
     public func windowTabs<ID: Hashable>(
         _ tabs: [WindowTab<ID>], selection: Binding<ID>,
         add: (@MainActor () -> Void)? = nil, close: (@MainActor (ID) -> Void)? = nil,
-        move: (@MainActor (_ id: ID, _ index: Int) -> Void)? = nil
+        move: (@MainActor (_ id: ID, _ index: Int) -> Void)? = nil, tearOff: (@MainActor (ID) -> Void)? = nil
     ) -> some View {
         #if !os(Windows) && !os(Linux) && !os(Android)
         _hasNoEffectYet()
         #endif
-        return _WindowTabsView<Self, ID, EmptyView>(content: self, tabs: tabs, selection: selection, add: add, close: close, move: move, menu: nil)
+        #if os(Windows)
+        if tearOff != nil { _hasNoEffectYet("windowTabs") }
+        #endif
+        return _WindowTabsView<Self, ID, EmptyView>(content: self, tabs: tabs, selection: selection, add: add, close: close, move: move, tearOff: tearOff, menu: nil)
     }
 
     /// Also with a menu for each tab. A right click opens it, or a finger that holds the tab and doesn't move it.
     public func windowTabs<ID: Hashable, Menu: View>(
         _ tabs: [WindowTab<ID>], selection: Binding<ID>,
         add: (@MainActor () -> Void)? = nil, close: (@MainActor (ID) -> Void)? = nil,
-        move: (@MainActor (_ id: ID, _ index: Int) -> Void)? = nil, @ViewBuilder menu: @escaping @MainActor (ID) -> Menu
+        move: (@MainActor (_ id: ID, _ index: Int) -> Void)? = nil, tearOff: (@MainActor (ID) -> Void)? = nil,
+        @ViewBuilder menu: @escaping @MainActor (ID) -> Menu
     ) -> some View {
         #if !os(Windows) && !os(Linux) && !os(Android)
         _hasNoEffectYet("the menu of windowTabs(_:selection:add:close:move:menu:)")
         #endif
-        return _WindowTabsView(content: self, tabs: tabs, selection: selection, add: add, close: close, move: move, menu: menu)
+        #if os(Windows)
+        if tearOff != nil { _hasNoEffectYet("windowTabs") }
+        #endif
+        return _WindowTabsView(content: self, tabs: tabs, selection: selection, add: add, close: close, move: move, tearOff: tearOff, menu: menu)
     }
 }
 
@@ -68,6 +79,7 @@ struct _WindowTabsView<Content: View, ID: Hashable, Menu: View>: _BuiltinView {
     let add: (@MainActor () -> Void)?
     let close: (@MainActor (ID) -> Void)?
     let move: (@MainActor (ID, Int) -> Void)?
+    let tearOff: (@MainActor (ID) -> Void)?
     let menu: (@MainActor (ID) -> Menu)?
 
     /// The tab whose menu a host asked for.
@@ -86,7 +98,7 @@ struct _WindowTabsView<Content: View, ID: Hashable, Menu: View>: _BuiltinView {
         props.windowTabs = WindowTabsDescriptor(
             tabs: tabs.map { .init(key: key($0.id), title: $0.title, isClosable: $0.isClosable && close != nil) },
             selected: tabs.contains { $0.id == selection.wrappedValue } ? key(selection.wrappedValue) : nil,
-            canAdd: add != nil, canMove: move != nil, hasMenus: menu != nil, menuOf: menu == nil ? nil : asked.map(key)
+            canAdd: add != nil, canMove: move != nil, canTearOff: tearOff != nil, hasMenus: menu != nil, menuOf: menu == nil ? nil : asked.map(key)
         )
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
@@ -98,6 +110,7 @@ struct _WindowTabsView<Content: View, ID: Hashable, Menu: View>: _BuiltinView {
                 case "select": if selection.wrappedValue != tab.id { selection.wrappedValue = tab.id }
                 case "close": if tab.isClosable { close?(tab.id) }
                 case "move": if words.count > 2, let index = Int(words[2]), tabs.indices.contains(index) { move?(tab.id, index) }
+                case "tearOff": tearOff?(tab.id)
                 case "menu":
                     guard menu != nil, let node, let reconciler else { return }
                     node.stateBackings[114] = Asked(tab.id)

@@ -6,7 +6,7 @@ struct OwnStopsScreen: View {
         let asked: @MainActor () -> Void
         func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
             target.rect.origin.x = (target.rect.minX / 70).rounded(.up) * 70
-            asked()
+            MainActor.assumeIsolated { asked() }
         }
     }
     @State private var asked = 0

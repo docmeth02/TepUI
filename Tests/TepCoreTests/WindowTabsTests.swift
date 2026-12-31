@@ -13,7 +13,7 @@ struct WindowTabsTests {
             var body: some View {
                 Text("Shows \(selected)").windowTabs(
                     ids.map { WindowTab(id: $0, title: $0.uppercased(), isClosable: $0 != "a") }, selection: $selected,
-                    add: { ids.append("d") }, close: { id in ids.removeAll { $0 == id } }, move: { log.lines.append("\($0) \($1)") }
+                    add: { ids.append("d") }, close: { id in ids.removeAll { $0 == id } }, move: { log.lines.append("\($0) \($1)") }, tearOff: { log.lines.append("off \($0)") }
                 )
             }
         }
@@ -38,6 +38,8 @@ struct WindowTabsTests {
         wish("move \(keys[0]) 1")
         wish("move \(keys[0]) 2")
         #expect(log.lines == ["a 1"])
+        wish("tearOff \(keys[2])")
+        #expect(shown().canTearOff && log.lines.last == "off c" && shown().tabs.count == 2, "the app takes it from its list")
         backend.tap(strip)
         reconciler.flushIfNeeded()
         #expect(shown().tabs.map(\.title) == ["A", "C", "D"])

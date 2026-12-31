@@ -4,7 +4,8 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
-import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -32,6 +33,8 @@ import androidx.compose.ui.zIndex
 internal class TepTabMoving {
     var moved by mutableStateOf<String?>(null)
     var offset by mutableFloatStateOf(0f)
+    /** Let go here it leaves the strip. */
+    var isOutside by mutableStateOf(false)
 
     /** Left side and width by key, without what moving adds. */
     val places = mutableMapOf<String, Pair<Float, Float>>()
@@ -67,23 +70,30 @@ internal class TepTabMoving {
 @Composable
 internal fun Modifier.tepMovableTab(
     key: String, tabs: List<TepWindowTab>, moving: TepTabMoving, move: ((Int) -> Unit)?, openMenu: (() -> Unit)?,
+    tearOff: (() -> Unit)? = null,
 ): Modifier {
     val isRightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
     val now by rememberUpdatedState(tabs)
     val send by rememberUpdatedState(move)
     val open by rememberUpdatedState(openMenu)
+    val tear by rememberUpdatedState(tearOff)
     val haptics = LocalHapticFeedback.current
     return this
         .zIndex(if (moving.moved == key) 1f else 0f)
         .onPlaced { moving.places[key] = it.positionInParent().x to it.size.width.toFloat() }
-        .graphicsLayer { translationX = moving.shift(key, now, isRightToLeft) }
+        .graphicsLayer {
+            translationX = moving.shift(key, now, isRightToLeft)
+            if (moving.moved == key && moving.isOutside) alpha = 0.5f
+        }
         .pointerInput(key, isRightToLeft) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 var already = 0f
                 if (down.type == PointerType.Mouse) {
-                    if (send == null) return@awaitEachGesture
-                    awaitHorizontalTouchSlopOrCancellation(down.id) { change, over -> change.consume(); already = over } ?: return@awaitEachGesture
+                    if (send == null && tear == null) return@awaitEachGesture
+                    if (tear != null) {
+                        awaitTouchSlopOrCancellation(down.id) { change, over -> change.consume(); already = over.x } ?: return@awaitEachGesture
+                    } else awaitHorizontalTouchSlopOrCancellation(down.id) { change, over -> change.consume(); already = over } ?: return@awaitEachGesture
                 } else {
                     awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -92,18 +102,22 @@ internal fun Modifier.tepMovableTab(
                 moving.moved = key
                 try {
                     var hasMoved = down.type == PointerType.Mouse
-                    val isDone = horizontalDrag(down.id) {
+                    val isDone = drag(down.id) {
                         already += it.positionChange().x
-                        if (kotlin.math.abs(already) > viewConfiguration.touchSlop) hasMoved = true
+                        val outside = maxOf(-it.position.y, it.position.y - size.height)
+                        moving.isOutside = tear != null && outside > size.height
+                        if (kotlin.math.abs(already) > viewConfiguration.touchSlop || moving.isOutside) hasMoved = true
                         if (send != null && (hasMoved || open == null)) moving.offset = already
                         it.consume()
                     }
                     // `isDone` is false if the button inside has taken the lift.
                     if (!hasMoved && currentEvent.changes.none { it.pressed }) open?.invoke()
                     val target = moving.target(now, isRightToLeft)
-                    if (isDone && target != now.indexOfFirst { it.key == key }) send?.invoke(target)
+                    if (isDone && moving.isOutside) tear?.invoke()
+                    else if (isDone && send != null && target != now.indexOfFirst { it.key == key }) send?.invoke(target)
                 } finally {
                     moving.moved = null
+                    moving.isOutside = false
                     moving.offset = 0f
                 }
             }
@@ -111,10 +125,11 @@ internal fun Modifier.tepMovableTab(
 }
 
 /** What a screen reader offers in place of the drag. */
-internal fun Modifier.tepTabMoveActions(index: Int, count: Int, move: (Int) -> Unit): Modifier = semantics {
+internal fun Modifier.tepTabMoveActions(index: Int, count: Int, move: ((Int) -> Unit)?, tearOff: (() -> Unit)?): Modifier = semantics {
     customActions = buildList {
-        if (index > 0) add(CustomAccessibilityAction("Move Back") { move(index - 1); true })
-        if (index < count - 1) add(CustomAccessibilityAction("Move Forward") { move(index + 1); true })
+        if (move != null && index > 0) add(CustomAccessibilityAction("Move Back") { move(index - 1); true })
+        if (move != null && index < count - 1) add(CustomAccessibilityAction("Move Forward") { move(index + 1); true })
+        if (tearOff != null) add(CustomAccessibilityAction("Move to New Window") { tearOff(); true })
     }
 }
 

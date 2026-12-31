@@ -3766,7 +3766,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         for (index, tab) in tabs.tabs.enumerated() {
             tepui_tabs_put(strip, Int32(index), tab.key, tab.title, tab.isClosable ? 1 : 0)
         }
-        tepui_tabs_end(strip, tabs.selected, tabs.canAdd ? 1 : 0, tabs.hasMenus ? 1 : 0)
+        tepui_tabs_end(strip, tabs.selected, tabs.canAdd ? 1 : 0, tabs.hasMenus ? 1 : 0, tabs.canTearOff ? 1 : 0)
     }
 
     private func handleWindowTabWish(_ wish: String, of handle: WidgetHandle) {
