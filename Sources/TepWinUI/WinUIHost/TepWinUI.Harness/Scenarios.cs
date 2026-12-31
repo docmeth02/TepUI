@@ -344,6 +344,9 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_firstcanvas_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_charts_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_spacerpriority_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -470,6 +473,7 @@ public static class Scenarios
         ["nativecontrols"] = new Scenario("nativecontrols", tepui_demo_create_winui_native_controls_session, CheckNativeControlsAsync),
         ["keptrows"] = new Scenario("keptrows", tepui_demo_create_winui_kept_rows_session, CheckKeptRowsAsync),
         ["paint"] = new Scenario("paint", tepui_demo_create_winui_paint_session, CheckPaintAsync),
+        ["charts"] = new Scenario("charts", tepui_demo_create_winui_charts_session, CheckChartsAsync),
         ["firstcanvas"] = new Scenario("firstcanvas", tepui_demo_create_winui_firstcanvas_session, CheckFirstCanvasAsync),
         ["columnwidths"] = new Scenario("columnwidths", tepui_demo_create_winui_columnwidths_session, CheckColumnWidthsAsync),
         ["tabtearoff"] = new Scenario("tabtearoff", tepui_demo_create_winui_windowtabs_session, CheckTabTearOffAsync),
@@ -6767,6 +6771,38 @@ public static class Scenarios
         await Check("ellipse", (80, 30, "red"), (80, 2, "blue"), (4, 30, "blue"), (118, 30, "mixed"), (80, 16, "mixed"));
         await Check("hole", (10, 10, "red"), (40, 30, "none"), (70, 50, "red"));
         await ctx.CaptureAsync("paint");
+    }
+
+    /// <summary>ChartsDemoView: views as the points of a line, a gradient in bars, and the texts of the axes and annotations.</summary>
+    private static async Task CheckChartsAsync(HarnessContext ctx)
+    {
+        await Task.Delay(800);
+        await ctx.CaptureAsync("charts");
+        var page = (FrameworkElement)ctx.Window.Content;
+        var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+        await bitmap.RenderAsync(page);
+        var pixels = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(await bitmap.GetPixelsAsync());
+        // How many points of a chart have about this color.
+        double Colored(string id, Func<byte, byte, byte, bool> isIt)
+        {
+            if (Identified(ctx, id) is not { } chart) return -1;
+            var scale = page.XamlRoot.RasterizationScale;
+            var place = chart.TransformToVisual(page).TransformBounds(new Windows.Foundation.Rect(0, 0, chart.ActualWidth, chart.ActualHeight));
+            var count = 0;
+            for (var y = (int)(place.Y * scale); y < Math.Min((int)(place.Bottom * scale), bitmap.PixelHeight); y++)
+                for (var x = (int)(place.X * scale); x < Math.Min((int)(place.Right * scale), bitmap.PixelWidth); x++)
+                {
+                    var i = (y * bitmap.PixelWidth + x) * 4;
+                    if (isIt(pixels[i + 2], pixels[i + 1], pixels[i])) count++;
+                }
+            return count / scale / scale;
+        }
+        // Six circles 12 wide.
+        var points = Colored("line", (r, g, b) => r > 200 && g is > 100 and < 180 && b < 80);
+        ctx.Expect(points is > 500 and < 760, $"charts.symbols: six orange views should be the points ({points:0} of about 680)");
+        var texts = ctx.All().OfType<TextBlock>().Select(t => t.Text).ToList();
+        foreach (var text in new[] { "Month", "Sold", "Day", "Jan", "North", "Limit", "40", "Feb South" })
+            ctx.Expect(texts.Contains(text), $"charts.texts: '{text}' should show");
     }
 
     /// <summary>FirstCanvasDemoView: the views that a canvas draws show on the first page too. Only looks, as a change would have them drawn again.</summary>

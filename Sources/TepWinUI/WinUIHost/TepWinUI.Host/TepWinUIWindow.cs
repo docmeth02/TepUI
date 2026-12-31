@@ -91,14 +91,14 @@ public sealed partial class TepWinUIWindow : Window
         RootHost.ActualThemeChanged += (sender, _) => Renderer.ApplyTheme(sender.ActualTheme);
         RootHost.Loaded += (_, _) => Renderer.ApplyTheme(RootHost.ActualTheme);
         // Report live window dimensions into Swift (@Environment(\.viewportSize) & size classes).
-        RootHost.SizeChanged += (_, e) => Renderer.QueueWindowSize(
-            DispatcherQueue, e.NewSize, size => _nativeBridge?.SetViewportSize(size.Width, size.Height));
+        // The first one waits for the end of the layout pass as well: within it XAML draws no picture of a view
+        // (TepViewPictures), and each one that the app asks for then would hold everything up for seconds.
+        void QueueSize(double width, double height) => Renderer.QueueWindowSize(
+            DispatcherQueue, new Windows.Foundation.Size(width, height), size => _nativeBridge?.SetViewportSize(size.Width, size.Height));
+        RootHost.SizeChanged += (_, e) => QueueSize(e.NewSize.Width, e.NewSize.Height);
         RootHost.Loaded += (_, _) =>
         {
-            if (RootHost.ActualWidth > 0 && RootHost.ActualHeight > 0)
-            {
-                _nativeBridge?.SetViewportSize(RootHost.ActualWidth, RootHost.ActualHeight);
-            }
+            if (RootHost.ActualWidth > 0 && RootHost.ActualHeight > 0) QueueSize(RootHost.ActualWidth, RootHost.ActualHeight);
         };
 
         var frame = new Grid();
