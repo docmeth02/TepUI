@@ -14,6 +14,22 @@ private final class Shown {
 
 /// What the small apps in Tests/Apps turned up.
 extension GTK4LiveBackendTests {
+    @Test("A symbol that GNOME's theme has nothing fitting for has an icon of its own")
+    func ownSymbolIcons() throws {
+        let session = GTK4HarnessSession(title: "Icons", width: 300, height: 200)
+        defer { session.close() }
+        guard session.backend.isLiveDisplayActive else { return }
+        let names = ["chart.bar", "chart.pie", "trophy.fill", "cart", "tag"].map(GTK4AdwaitaBackend.freedesktopIconName)
+        #expect(names.allSatisfy { $0.hasPrefix("tepui-") } && Set(names).count == names.count, "\(names)")
+        #expect(GTK4AdwaitaBackend.freedesktopIconName(for: "trash") == "user-trash-symbolic")
+        session.mountAndPresent(Image(systemName: "chart.bar").font(.system(size: 80)).foregroundStyle(.red))
+        let image = try #require(session.backend.liveWidgets.first { $0.value.kind == .image }?.key)
+        let colors = (0..<20).flatMap { x in
+            (0..<20).map { y in session.backend.liveColor(of: image, x: (Double(x) + 0.5) / 20, y: (Double(y) + 0.5) / 20) ?? -1 }
+        }
+        #expect(Set(colors).count > 1) // drawn, and not all of the room
+    }
+
     @Test("A page with only a least size fills its sheet")
     func leastSizeInSheet() throws {
         let session = GTK4HarnessSession(title: "LeastSize", width: 900, height: 700)

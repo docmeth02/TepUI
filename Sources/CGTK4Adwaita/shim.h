@@ -10876,6 +10876,32 @@ static inline void tepui_icon_theme_add_search_path(const char *path) {
     gtk_icon_theme_add_search_path(theme, path);
 }
 
+/// Adds the icons of a GResource that is compressed with gzip. They are found as those of a theme are.
+static inline gboolean tepui_icon_theme_add_resource(const void *data, gsize length, const char *path) {
+    GdkDisplay *display = gdk_display_get_default();
+    if (!display) return FALSE;
+    GConverter *unpacker = G_CONVERTER(g_zlib_decompressor_new(G_ZLIB_COMPRESSOR_FORMAT_GZIP));
+    GInputStream *packed = g_memory_input_stream_new_from_data(data, (gssize)length, NULL);
+    GInputStream *from = g_converter_input_stream_new(packed, unpacker);
+    GOutputStream *to = g_memory_output_stream_new_resizable();
+    GResource *resource = NULL;
+    if (g_output_stream_splice(to, from, G_OUTPUT_STREAM_SPLICE_CLOSE_SOURCE | G_OUTPUT_STREAM_SPLICE_CLOSE_TARGET, NULL, NULL) > 0) {
+        GBytes *bytes = g_memory_output_stream_steal_as_bytes(G_MEMORY_OUTPUT_STREAM(to));
+        resource = g_resource_new_from_data(bytes, NULL);
+        g_bytes_unref(bytes);
+    }
+    if (resource) {
+        g_resources_register(resource);
+        g_resource_unref(resource);
+        gtk_icon_theme_add_resource_path(gtk_icon_theme_get_for_display(display), path);
+    }
+    g_object_unref(to);
+    g_object_unref(from);
+    g_object_unref(packed);
+    g_object_unref(unpacker);
+    return resource != NULL;
+}
+
 // 15. Dark-Mode & PangoCairo Canvas helpers
 static inline gboolean tepui_is_dark_mode(void) {
     AdwStyleManager *sm = adw_style_manager_get_default();

@@ -988,8 +988,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     /// Maps a semantic SF Symbol name to its Freedesktop / GNOME icon-theme name.
     public static func freedesktopIconName(for systemName: String) -> String {
-        let raw = SemanticSymbol.lookup(systemName).freedesktopIconName
+        let symbol = SemanticSymbol.lookup(systemName), raw = symbol.freedesktopIconName
         #if os(Linux) && canImport(CGTK4Adwaita)
+        if hasOwnIcons, let code = symbol.fluentIconFilled {
+            let own = "tepui-\(String(code, radix: 16))-symbolic"
+            if tepui_icon_theme_has_icon(own) != 0 { return own }
+        }
         if tepui_icon_theme_has_icon(raw) != 0 {
             return raw
         }
@@ -1004,6 +1008,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
         #endif
         return raw
     }
+
+    #if os(Linux) && canImport(CGTK4Adwaita)
+    /// Adds the icons of SymbolIcons.swift to the theme.
+    private static let hasOwnIcons: Bool = Data(base64Encoded: symbolIcons, options: .ignoreUnknownCharacters)?.withUnsafeBytes {
+        tepui_icon_theme_add_resource($0.baseAddress, gsize($0.count), "/com/tepui/icons") != 0
+    } ?? false
+    #endif
 
     /// The icon of a button. One with a title goes without an icon that the theme doesn't have.
     private static func buttonIcon(for props: WidgetProperties) -> String? {
