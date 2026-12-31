@@ -279,7 +279,7 @@ and background fetches aren't called. Changing the app's icon throws an error.
 
 **The screen and vibration.** `UIApplication.shared.isIdleTimerDisabled = true` keeps the screen on while the app shows, as
 does the Mac's `ProcessInfo.processInfo.beginActivity(options: .idleDisplaySleepDisabled, reason:)`, on Linux, Android and
-Windows.
+Windows. With `.idleSystemSleepDisabled` or `.userInitiated`, only the computer stays awake, on Linux and Windows.
 `UIImpactFeedbackGenerator` and the like, `NSHapticFeedbackManager` and `.sensoryFeedback` vibrate on Android, if the phone
 has such effects and the person hasn't turned touch feedback off.
 

@@ -1,5 +1,8 @@
 import Foundation
 import Testing
+#if os(Windows)
+import WinSDK
+#endif
 @testable import TepAndroid
 @testable import TepCore
 @testable import TepWinUI
@@ -40,6 +43,40 @@ struct PlatformServicesTests {
         info.endActivity(info.beginActivity(options: .userInitiated, reason: "Work"))
         await settle(4)
         #expect(log.values == [true, false, true, false] && TepPlatformScreen.activities == 0)
+        #endif
+    }
+
+    @Test("The computer stays awake while the app wants it to, with or without its screen")
+    func staysAwake() async {
+        let previous = TepPlatformSleep.onStaysAwakeChanged
+        final class Log { var values: [Bool] = [] }
+        let log = Log()
+        TepPlatformSleep.onStaysAwakeChanged = nil
+        defer { TepPlatformSleep.onStaysAwakeChanged = previous }
+        TepPlatformSleep.activities += 1
+        TepPlatformSleep.onStaysAwakeChanged = { log.values.append($0) }
+        #expect(log.values == [true], "a host that comes later is told")
+        TepPlatformSleep.activities += 1
+        TepPlatformSleep.activities -= 1
+        #expect(log.values == [true] && TepPlatformSleep.staysAwake, "something else still wants it")
+        TepPlatformSleep.activities -= 1
+        #expect(log.values == [true, false])
+
+        #if !canImport(Darwin)
+        func settle(_ count: Int) async {
+            for _ in 0..<500 where log.values.count < count { try? await Task.sleep(for: .milliseconds(5)) }
+        }
+        let info = ProcessInfo.processInfo
+        let activity = info.beginActivity(options: .userInitiated, reason: "A download")
+        await settle(3)
+        #expect(log.values.last == true && !TepPlatformScreen.keepsOn, "the screen may turn off")
+        info.endActivity(activity)
+        info.endActivity(activity)
+        info.endActivity(info.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Work"))
+        // One more, so that whatever the last one had changed would be there before it.
+        info.endActivity(info.beginActivity(options: .idleSystemSleepDisabled, reason: "Another download"))
+        await settle(6)
+        #expect(log.values == [true, false, true, false, true, false] && TepPlatformSleep.activities == 0)
         #endif
     }
 
@@ -284,6 +321,46 @@ struct PlatformServicesTests {
         UIApplication.shared.isIdleTimerDisabled = false
         #expect(told == [true, false])
     }
+
+    @Test("On Windows the computer stays awake for as long as the app asks")
+    func awakeOnWindows() {
+        let registry = TepWinUISessionRegistry()
+        let screen = TepPlatformScreen.onKeepsOnChanged, sleep = TepPlatformSleep.onStaysAwakeChanged
+        let terminate = NSApplication.shared.onTerminate
+        TepPlatformSleep.onStaysAwakeChanged = nil
+        defer {
+            TepPlatformScreen.onKeepsOnChanged = screen
+            TepPlatformSleep.onStaysAwakeChanged = sleep
+            NSApplication.shared.onTerminate = terminate
+        }
+        var told: [Bool] = []
+        registry.stayAwake = { told.append($0) }
+        registry.installApplicationHooks()
+        TepPlatformSleep.activities += 1
+        TepPlatformSleep.activities -= 1
+        #expect(told == [true, false])
+    }
+
+    #if os(Windows)
+    @Test("Windows keeps the computer awake for as long as the app or its screen needs it")
+    func executionState() {
+        // The call answers with the state before it, which is put back. The part for the screen is missing where there is none.
+        func isAwake() -> Bool {
+            let state = UInt32(SetThreadExecutionState(EXECUTION_STATE(0x8000_0000)))
+            _ = SetThreadExecutionState(EXECUTION_STATE(state | 0x8000_0000))
+            return state & 0x1 != 0
+        }
+        defer { (WindowsScreen.keepsOn, WindowsScreen.staysAwake) = (false, false) }
+        WindowsScreen.staysAwake = true
+        #expect(isAwake())
+        WindowsScreen.keepsOn = true
+        #expect(isAwake())
+        WindowsScreen.keepsOn = false
+        #expect(isAwake(), "the app still wants it")
+        WindowsScreen.staysAwake = false
+        #expect(!isAwake())
+    }
+    #endif
 
     @Test("The app's delegate decides whether the app quits, now or later")
     func quits() {

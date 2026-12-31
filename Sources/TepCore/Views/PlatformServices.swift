@@ -24,11 +24,36 @@ public enum TepPlatformScreen {
     }
 }
 
+/// Whether the computer stays awake while the app runs, though its screen may turn off. Apps ask with
+/// `ProcessInfo.beginActivity(options: .idleSystemSleepDisabled, reason:)`, which `.userInitiated` contains.
+@MainActor
+public enum TepPlatformSleep {
+    /// Set by a host; told at once if the computer is to stay awake already.
+    public static var onStaysAwakeChanged: (@MainActor (Bool) -> Void)? {
+        didSet { if staysAwake { onStaysAwakeChanged?(true) } }
+    }
+
+    public static var staysAwake: Bool { activities > 0 }
+
+    static var activities = 0 {
+        didSet { if (oldValue > 0) != staysAwake { onStaysAwakeChanged?(staysAwake) } }
+    }
+}
+
 #if !canImport(Darwin)
 /// What `beginActivity` returns. Ending it twice does nothing.
 private final class TepActivity: NSObject, @unchecked Sendable {
     private let lock = NSLock()
     private var isOpen = true
+    let options: ProcessInfo.ActivityOptions
+
+    init(_ options: ProcessInfo.ActivityOptions) { self.options = options }
+
+    @MainActor
+    func count(_ change: Int) {
+        if options.contains(.idleDisplaySleepDisabled) { TepPlatformScreen.activities += change }
+        if options.contains(.idleSystemSleepDisabled) { TepPlatformSleep.activities += change }
+    }
 
     func close() -> Bool {
         lock.withLock {
@@ -56,16 +81,17 @@ public extension ProcessInfo {
         public static let latencyCritical = Self(rawValue: 0xFF_0000_0000)
     }
 
-    /// Of the options, only `.idleDisplaySleepDisabled` has an effect: the screen stays on until `endActivity(_:)`.
+    /// Until `endActivity(_:)`, the screen stays on with `.idleDisplaySleepDisabled`, and the computer awake with
+    /// `.idleSystemSleepDisabled`. The other options have no effect.
     func beginActivity(options: ActivityOptions = [], reason: String) -> any NSObjectProtocol {
-        guard options.contains(.idleDisplaySleepDisabled) else { return NSObject() }
-        Task { @MainActor in TepPlatformScreen.activities += 1 }
-        return TepActivity()
+        let activity = TepActivity(options)
+        Task { @MainActor in activity.count(1) }
+        return activity
     }
 
     func endActivity(_ activity: any NSObjectProtocol) {
         guard let activity = activity as? TepActivity, activity.close() else { return }
-        Task { @MainActor in TepPlatformScreen.activities -= 1 }
+        Task { @MainActor in activity.count(-1) }
     }
 
     func performActivity(options: ActivityOptions = [], reason: String, using block: @escaping () -> Void) {

@@ -868,6 +868,7 @@ public final class GTK4AppHost {
                 if let retainedWindow { tepui_window_close(retainedWindow) }
             }
             TepPlatformScreen.onKeepsOnChanged = { tepui_app_keep_screen_on(app, window, $0 ? 1 : 0) }
+            TepPlatformSleep.onStaysAwakeChanged = { tepui_app_stay_awake(app, window, $0 ? 1 : 0) }
             events.onPhase = updatePhase
             events.onResize = { [weak reconciler, weak backend] size in
                 isReportingSize = true

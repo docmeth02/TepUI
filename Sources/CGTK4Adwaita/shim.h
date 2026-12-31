@@ -10924,6 +10924,16 @@ static inline void tepui_app_keep_screen_on(void *app, GtkWidget *window, int ke
         : 0;
 }
 
+/// Whether the session leaves the computer awake for the app. The screen may turn off.
+static inline void tepui_app_stay_awake(void *app, GtkWidget *window, int stays_awake) {
+    static guint cookie = 0;
+    if (!app || !GTK_IS_APPLICATION(app)) return;
+    if (cookie) gtk_application_uninhibit(GTK_APPLICATION(app), cookie);
+    cookie = stays_awake && window
+        ? gtk_application_inhibit(GTK_APPLICATION(app), GTK_WINDOW(window), GTK_APPLICATION_INHIBIT_SUSPEND, "Keeps the computer awake")
+        : 0;
+}
+
 static void tepui_on_notification_opened(GSimpleAction *action, GVariant *id, gpointer user_data) {
     (void)action;
     tepui_open_uri_closure *c = (tepui_open_uri_closure *)user_data;
