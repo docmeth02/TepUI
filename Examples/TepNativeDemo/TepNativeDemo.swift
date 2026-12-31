@@ -6293,6 +6293,27 @@ public struct TepScrollToDemoView: View {
                     Button("Center a line") { withAnimation { proxy.scrollTo("line-40", anchor: .center) } }
                     Button("Other end") { position.scrollTo(edge: .bottom) }
                     Button("New message") { messages += 1 }
+                    Button("End, then line 10") {
+                        proxy.scrollTo("line-79", anchor: .bottom)
+                        proxy.scrollTo("line-10", anchor: .top)
+                    }
+                    Button("Show column 1") {
+                        proxy.scrollTo("right-1")
+                        proxy.scrollTo("inner-1")
+                    }
+                    Button("Show column 20") {
+                        proxy.scrollTo("right-20")
+                        proxy.scrollTo("inner-20")
+                    }
+                }
+                // From right to left: the whole view, and only what is in it.
+                ScrollView(.horizontal) {
+                    HStack { ForEach(0..<40, id: \.self) { Text("Right \($0)").id("right-\($0)") } }
+                }
+                .environment(\.layoutDirection, .rightToLeft)
+                ScrollView(.horizontal) {
+                    HStack { ForEach(0..<40, id: \.self) { Text("Inner \($0)").id("inner-\($0)") } }
+                        .environment(\.layoutDirection, .rightToLeft)
                 }
                 HStack {
                     List {
@@ -6322,10 +6343,26 @@ public struct TepScrollToDemoView: View {
                         }
                     }
                     .defaultScrollAnchor(.bottom)
+                    // A scroll view in another one.
+                    ScrollView {
+                        VStack(alignment: .leading) {
+                            ForEach(0..<20, id: \.self) { Text("Outer \($0)").id("outer-\($0)") }
+                            ScrollView {
+                                VStack(alignment: .leading) { ForEach(0..<40, id: \.self) { Text("Nested \($0)").id("nested-\($0)") } }
+                            }
+                            .frame(height: 100)
+                            ForEach(20..<60, id: \.self) { Text("Outer \($0)") }
+                        }
+                    }
                 }
             }
             .padding(12)
-            .onAppear { proxy.scrollTo("line-45", anchor: .top) }
+            .onAppear {
+                proxy.scrollTo("nested-30", anchor: .top)
+                proxy.scrollTo("outer-8", anchor: .top)
+                proxy.scrollTo("line-60", anchor: .top)
+                proxy.scrollTo("line-45", anchor: .top)
+            }
         }
     }
 }
