@@ -257,6 +257,8 @@ public struct MenuBarExtra<Label: View, Content: View>: Scene {
     nonisolated(unsafe) public let content: Content
     /// Whether it is shown.
     var isInserted: Binding<Bool>?
+    /// Whether its content is any views, in a window of their own, and not the items of a menu.
+    private var isWindow = false
 
     @_disfavoredOverload
     nonisolated public init(
@@ -288,16 +290,31 @@ public struct MenuBarExtra<Label: View, Content: View>: Scene {
         @ViewBuilder label: () -> Label
     ) {
         self.isInserted = isInserted
-        self.title = "MenuBarExtra"
+        self.title = ""
         self.systemImage = nil
         self.label = label()
         self.content = content()
     }
 
     nonisolated public func menuBarExtraStyle<S: MenuBarExtraStyle>(_ style: S) -> Self {
-        _ = style
-        return self
+        var copy = self
+        copy.isWindow = style is WindowMenuBarExtraStyle
+        return copy
     }
+
+    @MainActor private var menuTitle: String {
+        for title in [title, _labelText(of: label), TepAppLauncher.appName] { if let title, !title.isEmpty { return title } }
+        return "Menu"
+    }
+}
+
+/// The item that opens what a `MenuBarExtra` shows in a window.
+private struct _ExtraWindowButton: View {
+    @Environment(\.openWindow) private var openWindow
+    let title: String
+    let id: String
+
+    var body: some View { Button(title) { openWindow(id: id) } }
 }
 
 extension MenuBarExtra: _SceneContentProvider, _SceneTitleProvider {
@@ -306,15 +323,15 @@ extension MenuBarExtra: _SceneContentProvider, _SceneTitleProvider {
     }
 
     func _extractPrimarySceneTitle() -> String? {
-        title.isEmpty ? nil : title
+        menuTitle
     }
 
     func _collectScenes(into collected: inout _CollectedScenes) {
         if isInserted != nil { collected.canChange = true }
         guard isInserted?.wrappedValue != false else { return }
-        let menuTitle = title.isEmpty ? "MenuBarExtra" : title
-        let menuView = AnyView(content)
-        let entries = _extractEntries(from: content)
+        let menuTitle = menuTitle, sceneID = "menubar-extra-\(menuTitle)", view = AnyView(content)
+        let menuView = isWindow ? AnyView(_ExtraWindowButton(title: menuTitle, id: sceneID)) : view
+        let entries = isWindow ? [] : _extractEntries(from: content)
         let items = entries.compactMap { entry -> MenuCommandItem? in
             guard !entry.title.isEmpty else { return nil }
             return MenuCommandItem(title: entry.title)
@@ -327,16 +344,15 @@ extension MenuBarExtra: _SceneContentProvider, _SceneTitleProvider {
                 content: menuView
             )
         )
-        let sceneID = "menubar-extra-\(menuTitle)"
         collected.auxiliaryByID[sceneID] = _AuxiliarySceneRegistration(
             id: sceneID,
             title: menuTitle,
             kind: "menuBarExtra",
             defaultWidth: 320,
             defaultHeight: 280,
-            makeView: { menuView }
+            makeView: { view }
         )
-        collected.offer(rank: 0) { menuView }
+        collected.offer(rank: 0) { view }
     }
 }
 

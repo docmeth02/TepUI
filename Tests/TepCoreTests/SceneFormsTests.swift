@@ -41,6 +41,15 @@ private struct ExtraApp: App {
     }
 }
 
+private struct LabelledExtrasApp: App {
+    var body: some Scene {
+        WindowGroup { Text("Main") }
+        MenuBarExtra { Button("C") {} } label: { Label("Weather", systemImage: "sun.max") }
+        MenuBarExtra { Slider(value: .constant(0.5)) } label: { Text("Sound") }
+            .menuBarExtraStyle(.window)
+    }
+}
+
 private struct Counter: View {
     @State private var count = 0
     var body: some View { Button("Count \(count)") { count += 1 } }
@@ -129,6 +138,22 @@ struct SceneFormsTests {
         #expect(!menus().contains("Extra"))
         try press()
         #expect(menus() == before)
+    }
+
+    @Test("A menu bar extra has the title of its label, and one with views of any kind opens them in a window", .ownWindows)
+    func labelledExtras() throws {
+        #expect(menus(of: LabelledExtrasApp()) == ["Weather", "Sound"])
+        let manager = TepPlatformWindowManager.shared, opened = manager.onOpenScene
+        defer { manager.onOpenScene = opened }
+        var ids: [String] = []
+        manager.onOpenScene = { id, _, _ in ids.append(id); return true }
+        let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
+        reconciler.mount(AppSceneView(LabelledExtrasApp()))
+        defer { reconciler.unmount() }
+        #expect(backend.findWidgets { $0.descriptor.kind == .slider }.isEmpty)
+        let item = try #require(backend.findWidgets { $0.descriptor.kind == .button && $0.descriptor.properties.title == "Sound" }.first)
+        backend.tap(item.handle)
+        #expect(ids == ["menubar-extra-Sound"])
     }
 
     @Test("Commands are left out or replaced")
