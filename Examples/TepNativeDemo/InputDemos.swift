@@ -1430,6 +1430,9 @@ private struct PaintedPartsDemoView: View {
                 .accessibilityIdentifier("radial")
             Text("\(Text(verbatim: "■■")) \(Text(verbatim: "■■■■■■").foregroundStyle(AngularGradient(colors: colors, center: .center)))")
                 .accessibilityIdentifier("angular")
+            Text("■■\(Text(verbatim: "■■").foregroundStyle(Color(red: 0, green: 1, blue: 0)))■■")
+                .foregroundStyle(LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing))
+                .accessibilityIdentifier("around")
         }
         .font(.system(size: 30))
         .padding(16)

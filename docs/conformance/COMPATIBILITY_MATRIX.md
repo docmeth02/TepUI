@@ -50,9 +50,6 @@ So that code compiles. An app that uses one says so once in the console of a deb
 
 | | Only | Where | What is missing |
 | --- | --- | --- | --- |
-| `.dropDestination(for:action:)` | on a `Tab` | Windows | On views it works |
-| `.foregroundStyle` | a gradient on a part of a joined `Text` | Windows | The part has the first color of the gradient; one on the whole text works |
-| `.highPriorityGesture` |  | Windows | A control inside still gets the press first |
 
 **No equivalent**
 

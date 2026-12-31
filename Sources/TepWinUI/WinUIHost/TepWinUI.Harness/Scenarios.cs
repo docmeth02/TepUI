@@ -3188,7 +3188,7 @@ public static class Scenarios
     {
         await Task.Delay(300);
         await ctx.CaptureAsync("parts");
-        foreach (var id in new[] { "linear", "radial", "angular" })
+        foreach (var id in new[] { "linear", "radial", "angular", "around" })
         {
             if (Identified(ctx, id) is not { } text) { ctx.Expect(false, $"theme.gradient-part: no text '{id}'"); continue; }
             var target = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
@@ -3200,6 +3200,13 @@ public static class Scenarios
                 .Where(p => pixels[p.At + 3] > 250 && pixels[p.At + 1] < 40 && pixels[p.At] + pixels[p.At + 2] > 200)
                 .Select(p => (p.X, Red: pixels[p.At + 2] / 255.0, Blue: pixels[p.At] / 255.0)).ToList();
             var log = painted.Count == 0 ? "none" : $"{painted.Count} of {target.PixelWidth}, {painted[0]} to {painted[^1]}";
+            if (id == "around")
+            {
+                var green = Enumerable.Range(0, target.PixelWidth).Where(x => pixels[(row * target.PixelWidth + x) * 4 + 1] > 240).ToList();
+                ctx.Expect(painted.Count > target.PixelWidth / 3 && painted[0].Red > 0.9 && painted[^1].Blue > 0.8 && green.Count > 0 && green[0] > painted[0].X && green[^1] < painted[^1].X,
+                    $"theme.gradient-part: a part with a color of its own should keep it, and the rest have the gradient of the text ({log}, {green.Count} green)");
+                continue;
+            }
             ctx.Expect(painted.Count > target.PixelWidth / 3 && painted[0].X > target.PixelWidth / 6, $"theme.gradient-part: only the part of '{id}' should have the gradient ({log})");
             if (painted.Count == 0) continue;
             if (id != "angular")
