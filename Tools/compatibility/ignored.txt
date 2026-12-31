@@ -27,7 +27,6 @@
 .distortionEffect | none | | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform
 .documentBrowserContextMenu | none | | The system's file dialogs take no menus from apps
 .dragPreviewsFormation | none | | The system draws one picture for a drag there
-.dropDestination(for:action:) @ Windows | todo | on a `Tab` | On views it works
 .dropPreviewsFormation | none | | The system draws one picture for a drag there
 .exportsItemProviders | none | | It is for the Mac's Services and Continuity Camera
 .fileDialogBrowserOptions | none | `.includeHiddenFiles` | The person chooses that in the dialog
@@ -35,8 +34,6 @@
 .focusSection | none | | GTK and WinUI move the focus by where the views are
 .fontDesign | none | `.rounded` | No system there has a rounded font; put one into the app and use `Font.custom`
 .fontWidth @ Windows | none | `.expanded` | The system's fonts have no wider letters; narrow ones are those of Bahnschrift
-.foregroundStyle @ Windows | todo | a gradient on a part of a joined `Text` | The part has the first color of the gradient; one on the whole text works
-.highPriorityGesture @ Windows | todo | | A control inside still gets the press first
 .importsItemProviders | none | | It is for the Mac's Services and Continuity Camera
 .indexViewStyle | none | | Pages have tabs on Linux, not dots
 .keyboardShortcut | none | on a `DocumentGroup` | Its commands have the shortcuts of the platform

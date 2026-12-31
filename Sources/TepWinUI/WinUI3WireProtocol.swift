@@ -41,6 +41,9 @@ public struct WinUITextRunPayload: Codable, Equatable, Sendable {
     public let fluentFontFamily: String?
     public let fluentFontStretch: String?
     public let foregroundHex: String?
+    /// A gradient in place of that color, over the box around all parts that have the same. Its colors are in `paintStops`.
+    public let paint: ForegroundPaint?
+    public let paintStops: [WinUIGradientStopPayload]?
     public let backgroundHex: String?
     public let isUnderlined: Bool?
     public let isStruckThrough: Bool?
@@ -69,6 +72,12 @@ public struct WinUITextRunPayload: Codable, Equatable, Sendable {
             ?? (run.isMonospaced == true ? nil : run.fontWidth.map { WinUI3StyleRenderer.fluentFontFamily(for: run.isSerif == true ? .serif : .default, width: $0) })
         fluentFontStretch = run.fontWidth.map { WinUI3StyleRenderer.fluentFontStretch(for: $0) }
         foregroundHex = run.foregroundColor.map { WinUI3StyleRenderer.fluentColorSpec($0) }
+        paintStops = run.paint?.paint.stops.map(WinUIGradientStopPayload.init)
+        paint = run.paint.map {
+            var paint = $0
+            paint.paint.stops = []
+            return paint
+        }
         backgroundHex = run.backgroundColor.map { WinUI3StyleRenderer.fluentColorSpec($0) }
         isUnderlined = run.isUnderlined
         isStruckThrough = run.isStruckThrough
@@ -146,6 +155,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let minLength: Double?
     /// For `group`: "tap" | "longPress" | "refresh".
     public let gestureKind: String?
+    public let gestureGoesFirst: Bool?
     /// Of a menu or swipe actions: tell of opening it (`boolChanged`), and its content comes.
     public let fillsWhenOpened: Bool?
     public let measuresIdealHeight: Bool?
@@ -472,6 +482,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.horizontalAlignment = (p.horizontalAlignment ?? p.alignment?.horizontal).map(Self.wireAlignment)
         self.verticalAlignment = (p.verticalAlignment ?? p.alignment?.vertical).map(Self.wireAlignment)
         self.gestureKind = p.gestureKind
+        self.gestureGoesFirst = p.gestureGoesFirst
         self.fillsWhenOpened = p.fillsWhenOpened
         self.measuresIdealHeight = p.measuresIdealHeight
         self.placedHeight = p.placedHeight

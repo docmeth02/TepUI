@@ -348,6 +348,12 @@ public static class Scenarios
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_tablemenu_session();
+    [DllImport("TepApp")]
+    private static extern ulong tepui_demo_create_winui_firstgestures_session();
+    [DllImport("TepApp")]
+    private static extern ulong tepui_demo_create_winui_paintedparts_session();
+    [DllImport("TepApp")]
+    private static extern ulong tepui_demo_create_winui_tabdrops_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_drafts_session();
@@ -480,6 +486,9 @@ public static class Scenarios
         ["keptrows"] = new Scenario("keptrows", tepui_demo_create_winui_kept_rows_session, CheckKeptRowsAsync),
         ["paint"] = new Scenario("paint", tepui_demo_create_winui_paint_session, CheckPaintAsync),
         ["drafts"] = new Scenario("drafts", tepui_demo_create_winui_drafts_session, CheckDraftsAsync),
+        ["firstgestures"] = new Scenario("firstgestures", tepui_demo_create_winui_firstgestures_session, CheckFirstGesturesAsync),
+        ["paintedparts"] = new Scenario("paintedparts", tepui_demo_create_winui_paintedparts_session, CheckPaintedPartsAsync),
+        ["tabdrops"] = new Scenario("tabdrops", tepui_demo_create_winui_tabdrops_session, CheckTabDropsAsync),
         ["tablemenu"] = new Scenario("tablemenu", tepui_demo_create_winui_tablemenu_session, CheckTableMenuAsync),
         ["charts"] = new Scenario("charts", tepui_demo_create_winui_charts_session, CheckChartsAsync),
         ["firstcanvas"] = new Scenario("firstcanvas", tepui_demo_create_winui_firstcanvas_session, CheckFirstCanvasAsync),
@@ -3127,6 +3136,99 @@ public static class Scenarios
         await ctx.CaptureAsync("dragging");
         await mouse.LeftAsync(down: false);
         await Task.Delay(500);
+    }
+
+    /// <summary>FirstGesturesDemoView, with the mouse: what .highPriorityGesture takes from a button, and what it leaves to it.</summary>
+    private static async Task CheckFirstGesturesAsync(HarnessContext ctx)
+    {
+        using var mouse = ctx.TakeMouse();
+        if (mouse is null) { ctx.Expect(false, "gestures.high-priority: the harness window is not in the foreground, so the mouse was not used"); return; }
+        string Said() => ctx.All().OfType<TextBlock>().First(t => t.Text.StartsWith("Did: ", StringComparison.Ordinal)).Text["Did: ".Length..];
+        async Task ExpectAsync(string what, string text, string news, Func<Task> act)
+        {
+            var before = Said();
+            var box = ctx.BoundsOfText(text)!.Value;
+            await mouse.MoveAsync(new(box.Left + box.Width / 2, box.Top + box.Height / 2));
+            await act();
+            await Task.Delay(900); // a double click is waited for
+            var said = Said()[before.Length..].TrimStart(',', ' ');
+            ctx.Expect(said == news, $"gestures.high-priority: {what} should do '{news}', not '{said}'");
+        }
+        async Task ClickAsync(int milliseconds = 0)
+        {
+            await mouse.LeftAsync(down: true);
+            await Task.Delay(milliseconds);
+            await mouse.LeftAsync(down: false);
+        }
+        async Task DragAsync(string text, int distance)
+        {
+            var box = ctx.BoundsOfText(text)!.Value;
+            await mouse.LeftAsync(down: true);
+            for (var i = 1; i <= 5; i++) await mouse.MoveAsync(new(box.Left + box.Width / 2 + distance * i / 5.0, box.Top + box.Height / 2));
+            await mouse.LeftAsync(down: false);
+        }
+        await ExpectAsync("a click", "Tapped", "tap", () => ClickAsync());
+        await ExpectAsync("one click where two are the gesture", "Twice", "button twice", () => ClickAsync());
+        await ExpectAsync("a double click", "Twice", "two taps", mouse.DoubleClickAsync);
+        await ExpectAsync("a short press", "Held", "button held", () => ClickAsync());
+        await ExpectAsync("a long press", "Held", "long press", () => ClickAsync(900));
+        await ExpectAsync("a click where a drag is the gesture", "Dragged", "button dragged", () => ClickAsync());
+        await ExpectAsync("a drag", "Dragged", "drag 80", () => DragAsync("Dragged", 80));
+        await ExpectAsync("a drag that is too short", "Dragged", "", () => DragAsync("Dragged", 20));
+        await ExpectAsync("a click on a view with a tap of its own", "Inner", "outer tap", () => ClickAsync());
+        await ExpectAsync("a click where the gesture is off", "Off", "button off", () => ClickAsync());
+        var spoken = Said();
+        await ctx.InvokeButtonAsync("Tapped");
+        await Task.Delay(300);
+        ctx.Expect(Said() == spoken + ", button tapped", "gestures.high-priority: the keyboard and a screen reader still press the button");
+    }
+
+    /// <summary>PaintedPartsDemoView: gradients over the box of a part of a text.</summary>
+    private static async Task CheckPaintedPartsAsync(HarnessContext ctx)
+    {
+        await Task.Delay(300);
+        await ctx.CaptureAsync("parts");
+        foreach (var id in new[] { "linear", "radial", "angular" })
+        {
+            if (Identified(ctx, id) is not { } text) { ctx.Expect(false, $"theme.gradient-part: no text '{id}'"); continue; }
+            var target = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+            await target.RenderAsync(text);
+            var pixels = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(await target.GetPixelsAsync());
+            var row = target.PixelHeight * 6 / 10;
+            // From left to right, what is in a color: its place and how much of it is red and blue.
+            var painted = Enumerable.Range(0, target.PixelWidth).Select(x => (X: x, At: (row * target.PixelWidth + x) * 4))
+                .Where(p => pixels[p.At + 3] > 250 && pixels[p.At + 1] < 40 && pixels[p.At] + pixels[p.At + 2] > 200)
+                .Select(p => (p.X, Red: pixels[p.At + 2] / 255.0, Blue: pixels[p.At] / 255.0)).ToList();
+            var log = painted.Count == 0 ? "none" : $"{painted.Count} of {target.PixelWidth}, {painted[0]} to {painted[^1]}";
+            ctx.Expect(painted.Count > target.PixelWidth / 3 && painted[0].X > target.PixelWidth / 6, $"theme.gradient-part: only the part of '{id}' should have the gradient ({log})");
+            if (painted.Count == 0) continue;
+            if (id != "angular")
+                ctx.Expect(painted[0].Red > 0.9 && painted[^1].Blue > 0.8, $"theme.gradient-part: '{id}' should go from red to blue over the part ({log})");
+            else
+                ctx.Expect(Math.Abs(painted[0].Red - 0.5) < 0.12 && painted[^1] is { Red: > 0.9 } or { Blue: > 0.9 }, $"theme.gradient-part: '{id}' should go around the middle of the part ({log})");
+        }
+    }
+
+    /// <summary>TabDropsDemoView, with the mouse: a tab takes a drop, and another opens when something is held over it.</summary>
+    private static async Task CheckTabDropsAsync(HarnessContext ctx)
+    {
+        await ctx.CaptureAsync("start");
+        using var mouse = ctx.TakeMouse();
+        if (mouse is null) { ctx.Expect(false, "motion.tab-drops: the harness window is not in the foreground, so the mouse was not used"); return; }
+        Windows.Foundation.Point At(string text)
+        {
+            var box = ctx.BoundsOfText(text)!.Value;
+            return new(box.Left + box.Width / 2, box.Top + box.Height / 2);
+        }
+        await DragAsync(ctx, mouse, At("Drag me"), At("Third"));
+        await ctx.ExpectSoonAsync("Got a card, on one", "motion.tab-drops: a tab should take what is dropped on it, and not open");
+        var (from, to) = (At("Drag me"), At("Second"));
+        await mouse.MoveAsync(from);
+        await mouse.LeftAsync(down: true);
+        for (var i = 1; i <= 6; i++) await mouse.MoveAsync(new(from.X + (to.X - from.X) * i / 6, from.Y + (to.Y - from.Y) * i / 6));
+        await Task.Delay(1200);
+        await mouse.LeftAsync(down: false);
+        await ctx.ExpectSoonAsync("Got a card, on two", "motion.tab-drops: a tab should open when something is held over it");
     }
 
     /// <summary>TepDragItemsDemoView, with the mouse: selected items go together, and the app hears of all of it.</summary>

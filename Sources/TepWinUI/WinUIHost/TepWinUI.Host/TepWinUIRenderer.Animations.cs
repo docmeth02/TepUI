@@ -170,31 +170,37 @@ public sealed partial class TepWinUIRenderer
             element.ClearValue(UIElement.AllowDropProperty);
         if (!node.AcceptsDrop) return;
         TakePointerEverywhere(element);
+        TakeDrops(element, () => handle);
+    }
+
+    /// <summary>Tells the view of <paramref name="its"/> handle, or none for now, what is dropped on the element.</summary>
+    private void TakeDrops(FrameworkElement element, Func<ulong> its)
+    {
         if (!_dropTargets.Add(element)) return;
         // The mouse pointer says that a row of a list is moved, and everything else copied.
         DataPackageOperation Accept(DragEventArgs args) => args.AcceptedOperation =
             _events.DropIsRefused ? DataPackageOperation.None
-            : _store.Nodes.TryGetValue(handle, out var n) && n.IsMovable && args.AllowedOperations.HasFlag(DataPackageOperation.Move)
+            : _store.Nodes.TryGetValue(its(), out var n) && n.IsMovable && args.AllowedOperations.HasFlag(DataPackageOperation.Move)
                 ? DataPackageOperation.Move : DataPackageOperation.Copy;
         Windows.Foundation.Point over = default;
         element.DragEnter += (_, args) =>
         {
             over = args.GetPosition(element);
-            _events.SendPointerMoved(handle, over.X, over.Y);
-            ShowDropPlace(element, handle, Accept(args), over.Y);
+            _events.SendPointerMoved(its(), over.X, over.Y);
+            ShowDropPlace(element, its(), Accept(args), over.Y);
         };
         element.DragOver += (_, args) =>
         {
             // It comes again and again while the pointer rests.
             var at = args.GetPosition(element);
-            if (at != over) _events.SendDropMoved(handle, at.X, at.Y);
+            if (at != over) _events.SendDropMoved(its(), at.X, at.Y);
             over = at;
-            ShowDropPlace(element, handle, Accept(args), at.Y);
+            ShowDropPlace(element, its(), Accept(args), at.Y);
         };
         element.DragLeave += (_, _) =>
         {
             HideDropPlace(element);
-            _events.SendHoverChanged(handle, false);
+            _events.SendHoverChanged(its(), false);
         };
         element.Drop += async (_, args) =>
         {
@@ -211,7 +217,7 @@ public sealed partial class TepWinUIRenderer
                     items.Add((await data.GetWebLinkAsync()).AbsoluteUri);
                 if (data.Contains(StandardDataFormats.Text) && items.Count == 0)
                     items.Add(await data.GetTextAsync());
-                DeliverDrop(handle, items, at.X, at.Y);
+                DeliverDrop(its(), items, at.X, at.Y);
             }
             finally
             {

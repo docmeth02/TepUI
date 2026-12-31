@@ -111,6 +111,7 @@ public sealed partial class TepWinUIRenderer
         var inlines = emptied();
         inlines.Clear();
         var start = 0;
+        var painted = new List<(Run Part, string Paint, string Stops, TextHighlighter? Highlighter)>();
         foreach (var run in runs)
         {
             if (block is RichTextBlock && PictureIn(run) is { } picture)
@@ -132,16 +133,19 @@ public sealed partial class TepWinUIRenderer
             {
                 inlines.Add(part);
             }
+            TextHighlighter? marked = null;
             if (BrushFrom(run.BackgroundHex) is { } background && part.Text.Length > 0)
             {
                 var highlighter = new TextHighlighter { Background = background };
                 // A highlighter draws its text in the system's highlight color unless given one.
                 highlighter.Foreground = BrushFrom(run.ForegroundHex) ?? usual;
                 highlighter.Ranges.Add(new TextRange { StartIndex = start, Length = part.Text.Length });
-                highlighters.Add(highlighter);
+                highlighters.Add(marked = highlighter);
             }
+            if (run is { Paint: { } paint, PaintStops: { } stops, IsSymbol: false }) painted.Add((part, paint, stops, marked));
             start += part.Text.Length;
         }
+        TepPaintedText.Show(block, painted);
     }
 
     private static Run StyledRun(TepWinUITextRun run, double blockFontSize)

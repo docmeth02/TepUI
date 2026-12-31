@@ -23,22 +23,35 @@ public sealed class TepLongPressHost : Grid
     private readonly Action<bool> _onPressingChanged;
     private DispatcherQueueTimer? _timer;
     private Point? _start;
+    private (Pointer Pointer, DependencyObject? Source)? _pressed;
+
+    /// <summary>Set for <c>.highPriorityGesture</c>: it takes the touch from the controls inside once it was long enough.</summary>
+    internal TepFirstGesture? First { get; set; }
 
     public TepLongPressHost(Action onLongPress, Action<bool> onPressingChanged)
     {
         (_onLongPress, _onPressingChanged) = (onLongPress, onPressingChanged);
         Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent); // transparent but hit-testable
         IsHoldingEnabled = false; // else a finger that stays also opens a menu
-        PointerPressed += (_, e) =>
+        void Hear(RoutedEvent what, Action<PointerRoutedEventArgs> act) => AddHandler(what, new PointerEventHandler((_, e) =>
+        {
+            if (!e.Handled || First is not null) act(e); // a control inside has handled it
+        }), handledEventsToo: true);
+        Hear(PointerPressedEvent, e =>
         {
             var point = e.GetCurrentPoint(this);
-            if (!point.Properties.IsRightButtonPressed && !point.Properties.IsMiddleButtonPressed) Begin(point.Position);
-        };
-        PointerMoved += (_, e) => Move(e.GetCurrentPoint(this).Position);
-        PointerReleased += (_, _) => End();
+            if (point.Properties.IsRightButtonPressed || point.Properties.IsMiddleButtonPressed) return;
+            _pressed = (e.Pointer, e.OriginalSource as DependencyObject);
+            Begin(point.Position);
+        });
+        Hear(PointerMovedEvent, e => Move(e.GetCurrentPoint(this).Position));
+        Hear(PointerReleasedEvent, _ => End());
         PointerExited += (_, _) => End();
         PointerCanceled += (_, _) => End();
-        PointerCaptureLost += (_, _) => End();
+        PointerCaptureLost += (_, e) =>
+        {
+            if (First is null || ReferenceEquals(e.OriginalSource, this)) End(); // else it was taken from a control inside
+        };
         Unloaded += (_, _) => End();
     }
 
@@ -75,7 +88,9 @@ public sealed class TepLongPressHost : Grid
         timer.IsRepeating = false;
         timer.OnTick(() =>
         {
-            if (_start is not null) _onLongPress();
+            if (_start is null) return;
+            if (First is { } first) first.Win(_pressed?.Pointer, _pressed?.Source);
+            _onLongPress();
         });
         return timer;
     }

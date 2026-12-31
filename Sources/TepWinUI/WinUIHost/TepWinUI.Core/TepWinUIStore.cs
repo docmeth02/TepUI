@@ -32,7 +32,10 @@ public sealed record TepWinUITextRun(
     double? ImageHeight = null,
     bool IsFontSizeFixed = false,
     string? FluentFontFamily = null,
-    string? FluentFontStretch = null)
+    string? FluentFontStretch = null,
+    // JSON: a gradient, and its colors.
+    string? Paint = null,
+    string? PaintStops = null)
 {
     /// <summary>Whether a symbol is shown in place of <see cref="Text"/>.</summary>
     public bool IsSymbol => !string.IsNullOrEmpty(FluentIcon) || !string.IsNullOrEmpty(FluentGlyph);
@@ -93,6 +96,7 @@ public sealed record TepWinUIWidgetNode(
     string? HorizontalAlignment = null,
     string? VerticalAlignment = null,
     string? GestureKind = null,
+    bool GestureGoesFirst = false,
     bool FillsWhenOpened = false,
     bool MeasuresIdealHeight = false,
     double? PlacedHeight = null,
@@ -562,7 +566,9 @@ public sealed class TepWinUIStore
                 GetDouble(run, "imageHeight"),
                 GetBool(run, "fontSizeIsFixed") ?? false,
                 GetString(run, "fluentFontFamily"),
-                GetString(run, "fluentFontStretch"))).ToList();
+                GetString(run, "fluentFontStretch"),
+                run.TryGetProperty("paint", out var paint) && paint.ValueKind == JsonValueKind.Object ? paint.GetRawText() : null,
+                run.TryGetProperty("paintStops", out var stops) && stops.ValueKind == JsonValueKind.Array ? stops.GetRawText() : null)).ToList();
         }
 
         string? canvasCommandsJson = null;
@@ -619,6 +625,7 @@ public sealed class TepWinUIStore
             HorizontalAlignment: GetString(el, "horizontalAlignment"),
             VerticalAlignment: GetString(el, "verticalAlignment"),
             GestureKind: GetString(el, "gestureKind"),
+            GestureGoesFirst: GetBool(el, "gestureGoesFirst") ?? false,
             FillsWhenOpened: GetBool(el, "fillsWhenOpened") ?? false,
             MeasuresIdealHeight: GetBool(el, "measuresIdealHeight") ?? false,
             PlacedHeight: GetDouble(el, "placedHeight"),
