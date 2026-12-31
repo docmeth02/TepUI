@@ -202,6 +202,43 @@ public struct BarMark: ChartContent, Sendable {
         entry.thickness = height.thickness
         _tepChartEntries = [entry]
     }
+
+    // Without a value on the other axis a bar is as thick as the plot. Its edges there can be points from the left or top.
+
+    /// A length along x if the value is a number, or a bar at a category or date.
+    nonisolated public init<X: Plottable & Sendable>(
+        x: PlottableValue<X>, yStart: CGFloat? = nil, yEnd: CGFloat? = nil, width: MarkDimension = .automatic, stacking: MarkStackingMethod = .standard
+    ) {
+        var entry = TepChartMarkEntry.mark(.bar, x: x, y: nil as PlottableValue<Double>?)
+        (entry.thickness, entry.stacking) = (width.thickness, stacking.stacking)
+        entry.details.edges = .init(yStart: yStart, yEnd: yEnd)
+        _tepChartEntries = [entry]
+    }
+
+    nonisolated public init<Y: Plottable & Sendable>(
+        xStart: CGFloat? = nil, xEnd: CGFloat? = nil, y: PlottableValue<Y>, height: MarkDimension = .automatic, stacking: MarkStackingMethod = .standard
+    ) {
+        var entry = TepChartMarkEntry.mark(.bar, x: nil as PlottableValue<Double>?, y: y)
+        (entry.thickness, entry.stacking) = (height.thickness, stacking.stacking)
+        entry.details.edges = .init(xStart: xStart, xEnd: xEnd)
+        _tepChartEntries = [entry]
+    }
+
+    nonisolated public init<X: Plottable & Sendable>(
+        xStart: PlottableValue<X>, xEnd: PlottableValue<X>, yStart: CGFloat? = nil, yEnd: CGFloat? = nil
+    ) {
+        var entry = TepChartMarkEntry.mark(.bar, xStart: xStart, xEnd: xEnd, y: nil as PlottableValue<Double>?)
+        entry.details.edges = .init(yStart: yStart, yEnd: yEnd)
+        _tepChartEntries = [entry]
+    }
+
+    nonisolated public init<Y: Plottable & Sendable>(
+        xStart: CGFloat? = nil, xEnd: CGFloat? = nil, yStart: PlottableValue<Y>, yEnd: PlottableValue<Y>
+    ) {
+        var entry = TepChartMarkEntry.mark(.bar, x: nil as PlottableValue<Double>?, yStart: yStart, yEnd: yEnd)
+        entry.details.edges = .init(xStart: xStart, xEnd: xEnd)
+        _tepChartEntries = [entry]
+    }
 }
 
 public struct RectangleMark: ChartContent, Sendable {
@@ -319,6 +356,27 @@ public struct AreaMark: ChartContent, Sendable {
         x: PlottableValue<X>, yStart: PlottableValue<Y>, yEnd: PlottableValue<Y>
     ) {
         _tepChartEntries = [.mark(.area, x: x, yStart: yStart, yEnd: yEnd)]
+    }
+
+    /// Lies along y.
+    nonisolated public init<X: Plottable & Sendable, Y: Plottable & Sendable>(
+        xStart: PlottableValue<X>, xEnd: PlottableValue<X>, y: PlottableValue<Y>
+    ) {
+        _tepChartEntries = [.mark(.area, xStart: xStart, xEnd: xEnd, y: y)]
+    }
+
+    nonisolated public init<X: Plottable & Sendable, Y: Plottable & Sendable, S: Plottable & Sendable>(
+        x: PlottableValue<X>, yStart: PlottableValue<Y>, yEnd: PlottableValue<Y>, series: PlottableValue<S>
+    ) {
+        self.init(x: x, yStart: yStart, yEnd: yEnd)
+        _tepChartEntries[0].series = series.axisValue.labelText
+    }
+
+    nonisolated public init<X: Plottable & Sendable, Y: Plottable & Sendable, S: Plottable & Sendable>(
+        xStart: PlottableValue<X>, xEnd: PlottableValue<X>, y: PlottableValue<Y>, series: PlottableValue<S>
+    ) {
+        self.init(xStart: xStart, xEnd: xEnd, y: y)
+        _tepChartEntries[0].series = series.axisValue.labelText
     }
 }
 

@@ -27,7 +27,7 @@ struct TepChartLayout {
     var yAxis: TepChartAxisLayout
     /// What bars and areas reach from and to, by the index of their entry. They are stacked on each other.
     var bars: [Int: Bar] = [:]
-    var areas: [Int: (from: Double, to: Double)] = [:]
+    var areas: [Int: (from: Double, to: Double, isHorizontal: Bool)] = [:]
 
     init(entries: [TepChartMarkEntry], configuration: TepChartConfiguration, size: CGSize, legend: Double) {
         var xValues: [TepChartAxisValue] = [], yValues: [TepChartAxisValue] = []
@@ -42,6 +42,8 @@ struct TepChartLayout {
         func isHorizontal(_ entry: TepChartMarkEntry) -> Bool {
             if entry.xStart != nil { return true }
             if entry.yStart != nil { return false }
+            // With one value there is only a length.
+            if entry.x == nil || entry.y == nil { if case .numeric = entry.x { return true } else { return false } }
             if case .categorical = entry.y { return entry.x?.numericValue != nil }
             return entry.yUnit != nil && entry.xUnit == nil
         }
@@ -84,7 +86,7 @@ struct TepChartLayout {
                         slot: entry.positionGroup.flatMap(slots.firstIndex) ?? 0, slots: entry.positionGroup == nil ? 1 : slots.count
                     )
                 } else {
-                    areas[index] = (from, to)
+                    areas[index] = (from, to, isHorizontal)
                 }
                 if isHorizontal {
                     xValues += [.numeric(from), .numeric(to)]
@@ -124,15 +126,17 @@ struct TepChartLayout {
         let xIsCategorical = x.isCategorical, yIsCategorical = y.isCategorical
         let label: @Sendable (TepChartTick) -> [TepChartAxisPart] = { _ in [.label(TepChartAxisLabel())] }
         let none = TepChartAxis([])
+        // Marks with values on only one axis need no other.
+        let hasX = entries.isEmpty || !xValues.isEmpty || configuration.xDomain != nil, hasY = entries.isEmpty || !yValues.isEmpty || configuration.yDomain != nil
         // The plot is this many times longer than the part that shows.
         func zoom(_ scale: TepChartScale, _ visible: Double?) -> Double { max(1, scale.length / max(visible ?? scale.length / 3, 1e-9)) }
         let zoomX = configuration.scrollsX ? zoom(x, configuration.xVisible) : 1
         let zoomY = configuration.scrollsY ? zoom(y, configuration.yVisible) : 1
         (scrollsX, scrollsY) = (configuration.scrollsX, configuration.scrollsY)
         xAxis = TepChartAxisLayout(
-            configuration.showXAxis ? configuration.xAxis ?? TepChartAxis([TepChartAxisMarks(parts: xIsCategorical ? label : usual)]) : none, scale: x, zoom: zoomX)
+            configuration.showXAxis && hasX ? configuration.xAxis ?? TepChartAxis([TepChartAxisMarks(parts: xIsCategorical ? label : usual)]) : none, scale: x, zoom: zoomX)
         yAxis = TepChartAxisLayout(
-            configuration.showYAxis ? configuration.yAxis ?? TepChartAxis([TepChartAxisMarks(parts: yIsCategorical ? label : usual)]) : none, scale: y, zoom: zoomY)
+            configuration.showYAxis && hasY ? configuration.yAxis ?? TepChartAxis([TepChartAxisMarks(parts: yIsCategorical ? label : usual)]) : none, scale: y, zoom: zoomY)
 
         let titleHeight = 16.0
         width = max(40, Double(size.width))
@@ -229,19 +233,24 @@ struct TepChartLayout {
         guard let bar = bars[index] else { return nil }
         let across = bar.isHorizontal ? y : x, along = bar.isHorizontal ? x : y
         let value = bar.isHorizontal ? entry.y : entry.x, unit = bar.isHorizontal ? entry.yUnit : entry.xUnit
-        guard let middle = place(value, unit, on: across), !along.isCategorical else { return nil }
-        let band = band(value, unit, on: across, gap: gap)
-        // Each of several side by side has the middle of its part of the room.
-        let room = entry.positionGroup == nil ? band : thickness(entry.details.span, of: band) / Double(bar.slots)
-        let part = thickness(entry.thickness, of: room)
-        let side = middle + room * (Double(bar.slot) - Double(bar.slots - 1) / 2) - part / 2
+        guard !along.isCategorical else { return nil }
+        // Without a value on the other axis it is as thick as the plot.
+        var side = bar.isHorizontal ? plot.minY : plot.minX, part = bar.isHorizontal ? plot.height : plot.width
+        if value != nil {
+            guard let middle = place(value, unit, on: across) else { return nil }
+            let band = band(value, unit, on: across, gap: gap)
+            // Each of several side by side has the middle of its part of the room.
+            let room = entry.positionGroup == nil ? band : thickness(entry.details.span, of: band) / Double(bar.slots)
+            part = thickness(entry.thickness, of: room)
+            side = middle + room * (Double(bar.slot) - Double(bar.slots - 1) / 2) - part / 2
+        }
         let one = along.place(bar.from), two = along.place(bar.to)
         let low = min(one, two), length = max(1, abs(two - one))
         var offset = entry.details.offset
         // A length that starts at zero has no ends of its own to move.
         if bar.isHorizontal, entry.xStart == nil { offset.keepLength(.horizontal) } else if !bar.isHorizontal, entry.yStart == nil { offset.keepLength(.vertical) }
-        return offset.applied(to: bar.isHorizontal
-            ? CGRect(x: low, y: side, width: length, height: part) : CGRect(x: side, y: low, width: part, height: length))
+        return offset.applied(to: withEdges(entry, bar.isHorizontal
+            ? CGRect(x: low, y: side, width: length, height: part) : CGRect(x: side, y: low, width: part, height: length)))
     }
 
     func rect(ofRectangle entry: TepChartMarkEntry) -> CGRect? {
@@ -255,13 +264,15 @@ struct TepChartLayout {
         }
         guard let x = span(entry.x, entry.xUnit, entry.xStart, entry.xEnd, x, entry.thickness),
               let y = span(entry.y, entry.yUnit, entry.yStart, entry.yEnd, y, entry.height) else { return nil }
-        var rect = CGRect(x: x.0, y: y.0, width: x.1, height: y.1)
-        if let edges = entry.details.edges {
-            let left = edges.xStart.map { plot.minX + $0 } ?? rect.minX, right = edges.xEnd.map { plot.minX + $0 } ?? rect.maxX
-            let top = edges.yStart.map { plot.minY + $0 } ?? rect.minY, bottom = edges.yEnd.map { plot.minY + $0 } ?? rect.maxY
-            rect = CGRect(x: min(left, right), y: min(top, bottom), width: abs(right - left), height: abs(bottom - top))
-        }
-        return entry.details.offset.applied(to: rect)
+        return entry.details.offset.applied(to: withEdges(entry, CGRect(x: x.0, y: y.0, width: x.1, height: y.1)))
+    }
+
+    /// `rect` with the edges that the mark has in points.
+    private func withEdges(_ entry: TepChartMarkEntry, _ rect: CGRect) -> CGRect {
+        guard let edges = entry.details.edges else { return rect }
+        let left = edges.xStart.map { plot.minX + $0 } ?? rect.minX, right = edges.xEnd.map { plot.minX + $0 } ?? rect.maxX
+        let top = edges.yStart.map { plot.minY + $0 } ?? rect.minY, bottom = edges.yEnd.map { plot.minY + $0 } ?? rect.maxY
+        return CGRect(x: min(left, right), y: min(top, bottom), width: abs(right - left), height: abs(bottom - top))
     }
 
     /// The distance of the bars that are closest to each other, in values of the axis they stand on.
@@ -414,24 +425,36 @@ extension TepChartRenderer {
         for (index, entry) in marks {
             switch entry.kind {
             case .area:
-                let group = group(entry)
-                let points: [(x: Double, from: Double, to: Double)] = group.compactMap { index, entry in
-                    guard let x = layout.place(entry.x, entry.xUnit, on: layout.x), let area = layout.areas[index], !layout.y.isCategorical else { return nil }
+                let isHorizontal = layout.areas[index]?.isHorizontal == true
+                let group = isHorizontal ? groups[name(entry)]!.sorted { ($0.element.y?.numericValue ?? 0, $0.offset) < ($1.element.y?.numericValue ?? 0, $1.offset) } : group(entry)
+                /// Across the axis that the area lies along.
+                let points: [(place: Double, from: Double, to: Double)] = group.compactMap { index, entry in
+                    let along = isHorizontal ? layout.y : layout.x, across = isHorizontal ? layout.x : layout.y
+                    guard let place = isHorizontal ? layout.place(entry.y, entry.yUnit, on: along) : layout.place(entry.x, entry.xUnit, on: along),
+                          let area = layout.areas[index], !across.isCategorical else { return nil }
                     var offset = entry.details.offset
+                    if isHorizontal {
+                        if entry.xStart == nil { offset.keepLength(.horizontal) }
+                        let x = offset.horizontal(across.place(area.from), across.place(area.to))
+                        return (place + offset.yStart, x.0, x.1)
+                    }
                     if entry.yStart == nil { offset.keepLength(.vertical) }
-                    let y = offset.vertical(layout.y.place(area.from), layout.y.place(area.to))
-                    return (x + offset.xStart, y.0, y.1)
+                    let y = offset.vertical(across.place(area.from), across.place(area.to))
+                    return (place + offset.xStart, y.0, y.1)
+                }
+                func edge(_ end: (_ point: (place: Double, from: Double, to: Double)) -> Double) -> [CGPoint] {
+                    let curve = TepChartLayout.curve(points.map { CGPoint(x: $0.place, y: end($0)) }, entry.interpolation)
+                    return isHorizontal ? curve.map { CGPoint(x: $0.y, y: $0.x) } : seen(curve)
                 }
                 guard points.count > 1, let first = group.first else { continue }
-                let method = first.element.interpolation
                 var path = TepCore.Path()
-                path.addLines(seen(TepChartLayout.curve(points.map { CGPoint(x: $0.x, y: $0.to) }, method)))
-                for point in seen(TepChartLayout.curve(points.map { CGPoint(x: $0.x, y: $0.from) }, method)).reversed() { path.addLine(to: point) }
+                path.addLines(edge { $0.to })
+                for point in edge({ $0.from }).reversed() { path.addLine(to: point) }
                 path.closeSubpath()
                 // Areas on each other are solid. One alone lets the lines of the axes through.
-                let isStacked = first.element.yStart == nil && first.element.color == nil && first.element.foregroundGroup != nil
+                let isStacked = first.element.yStart == nil && first.element.xStart == nil && first.element.color == nil && first.element.foregroundGroup != nil
                 paint(path, first.element, colorFor(first.element, first.offset).opacity(first.element.opacity * (isStacked ? 0.8 : first.element.color == nil ? 0.4 : 1)))
-                if let top = points.min(by: { $0.to < $1.to }) { note(first.element, first.offset, CGRect(x: top.x, y: top.to, width: 0, height: 0)) }
+                if let top = points.min(by: { $0.to < $1.to }) { note(first.element, first.offset, CGRect(x: isHorizontal ? top.to : top.place, y: isHorizontal ? top.place : top.to, width: 0, height: 0)) }
 
             case .rectangle, .bar:
                 let isBar = entry.kind == .bar

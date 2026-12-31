@@ -236,6 +236,44 @@ struct ChartEngineTests {
         #expect(TepChartMarkEntry.Thickness.inset(30).radius(of: 100, automatic: 0) == 70)
     }
 
+    @Test("Bars with one value lie one after another, as thick as the plot")
+    func oneDimension() throws {
+        var entries = [3.0, 1].map { TepChartMarkEntry(kind: .bar, x: .numeric($0)) }
+        entries[1].details.edges = .init(yStart: 10, yEnd: 30)
+        let layout = layout(entries), plot = layout.plot
+        let one = try #require(layout.rect(ofBar: 0, entries[0], gap: 1)), two = try #require(layout.rect(ofBar: 1, entries[1], gap: 1))
+        #expect(one.minX == plot.minX && one.minY == plot.minY && one.height == plot.height)
+        #expect(abs(two.minX - one.maxX) < 0.01 && abs(one.width - 3 * two.width) < 0.01)
+        #expect(two.minY == plot.minY + 10 && two.height == 20)
+        // There are no values to write beside it.
+        #expect(layout.yAxis.marks.isEmpty && !layout.xAxis.marks.isEmpty)
+        let upright = [TepChartMarkEntry(kind: .bar, y: .numeric(2))]
+        #expect(self.layout(upright).rect(ofBar: 0, upright[0], gap: 1)?.width == self.layout(upright).plot.width)
+    }
+
+    @Test("An area can lie along y")
+    func areaAlongY() throws {
+        let red = TepCore.Color(red: 1, green: 0, blue: 0)
+        let entries = [0.0, 10].map { y in
+            var entry = TepChartMarkEntry(kind: .area, xEnd: .numeric(6), y: .numeric(y), color: red)
+            entry.xStart = .numeric(2)
+            return entry
+        }
+        var context = TepCore.GraphicsContext()
+        TepChartRenderer.render(entries: entries, into: &context, size: size)
+        let layout = layout(entries)
+        let path = try #require(context.commands.compactMap { if case .fill(let path, red.value) = $0 { path } else { nil } }.first)
+        let points = path.compactMap { command -> LayoutPoint? in
+            switch command {
+            case .move(let point), .line(let point): point
+            default: nil
+            }
+        }
+        let frame = CGRect(x: points.map(\.x).min()!, y: points.map(\.y).min()!, width: points.map(\.x).max()! - points.map(\.x).min()!, height: points.map(\.y).max()! - points.map(\.y).min()!)
+        #expect(abs(frame.minX - layout.x.place(2)) < 0.01 && abs(frame.maxX - layout.x.place(6)) < 0.01)
+        #expect(abs(frame.height - abs(layout.y.place(10) - layout.y.place(0))) < 0.01)
+    }
+
     @Test("Texts are found in the views of a label")
     func textsInViews() {
         let isLong = false
