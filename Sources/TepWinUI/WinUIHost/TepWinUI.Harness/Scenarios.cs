@@ -3122,6 +3122,35 @@ public static class Scenarios
         await Task.Delay(500);
         ExpectFocus("A1", "after Ctrl+Home");
         await ExpectAsync("Many 1034, ", "with Ctrl only the focus should move");
+
+        // lists.range: Shift+Space does what a click with Shift does, far from the row where the range begins.
+        const Windows.System.VirtualKey space = Windows.System.VirtualKey.Space;
+        await GoAsync(home, "A1", "Home should select one row again");
+        await ctx.PressKeyAsync(end, withControl: true);
+        await Task.Delay(500);
+        watch.Restart();
+        await ctx.PressKeyAsync(space, withShift: true);
+        await ExpectAsync("Many 1034, ", "lists.range: from the first row to the last, those between that aren't built should be selected too");
+        HarnessApp.Log($"listkeyslong: Shift+Space over 1035 rows took {watch.ElapsedMilliseconds} ms");
+        await Task.Delay(500);
+        ExpectFocus("C1000", "after Shift+Space");
+        ctx.Expect(Built() < 150, $"lists.range: afterwards only the rows near the view should be built, not {Built()}");
+        await ctx.CaptureAsync("range");
+        for (var i = 0; i < 5; i++) await ctx.PressKeyAsync(up, withControl: true);
+        await ctx.PressKeyAsync(space, withShift: true);
+        await ExpectAsync("Many 1029, ", "lists.range: a range that ends earlier should be smaller");
+        await GoAsync(end, "C1000", "End should select one row again");
+        await ctx.PressKeyAsync(home, withControl: true);
+        await Task.Delay(500);
+        await ctx.PressKeyAsync(space, withShift: true);
+        await ExpectAsync("Many 1034, ", "lists.range: and upwards, from a row that isn't built any more");
+        await Task.Delay(500);
+        ExpectFocus("A1", "after Shift+Space upwards");
+        await GoAsync(end, "C1000", "End should select one row once more");
+        await ctx.PressKeyAsync(home, withShift: true);
+        await ExpectAsync("Many 1034, ", "Shift+Home should select every row that can be, built or not");
+        await Task.Delay(500);
+        ExpectFocus("A1", "after Shift+Home");
     }
 
     /// <summary>TepListKeysDemoView: the keys that select rows, as in Windows' own lists.</summary>

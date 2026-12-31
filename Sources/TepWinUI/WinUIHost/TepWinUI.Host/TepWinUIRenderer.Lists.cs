@@ -129,10 +129,15 @@ public sealed partial class TepWinUIRenderer
                 view => _store.Nodes.TryGetValue(view, out var n) ? n.SafeChildren : [],
                 view => _listRows.TryGetValue(view, out var r) && r.List == list && r.IsEnabled &&
                     _store.Nodes.TryGetValue(view, out var n) ? n.ListRowIndex : null);
-            chosen = Range(anchor);
-            if (chosen[0] != anchor) chosen.Reverse();
-            if ((chosen[0] != anchor || HasUnbuiltRows(list, anchor, index)) && _rowExtents.TryGetValue(list, out var extent) && extent[0] == anchor)
+            if (AreAllBuilt(list, anchor, index))
+            {
+                chosen = Range(anchor);
+                if (chosen[0] != anchor) chosen.Reverse();
+            }
+            else if (_rowExtents.TryGetValue(list, out var extent) && extent[0] == anchor && AreAllBuilt(list, extent[^1], index))
                 chosen = ListRowRange.Extended(extent, Range(extent[^1]));
+            else if (BuiltRange(list, index, anchor) is { } built) chosen = built;
+            else _rowAnchors[list] = index; // the row where it began is gone
             _rowExtents[list] = chosen;
         }
         else
@@ -149,13 +154,86 @@ public sealed partial class TepWinUIRenderer
         view => _store.Nodes.TryGetValue(view, out var n) ? n.SafeChildren : [],
         view => _listRows.TryGetValue(view, out var row) ? row.List == list && row.IsEnabled : _lazyPlaceholders.ContainsKey(view)).ToList();
 
-    /// <summary>Whether some rows between two that are built aren't, as when they are in different sections.</summary>
-    private bool HasUnbuiltRows(ulong list, int from, int to)
+    /// <summary>Whether two rows are built, and all between them. Those between may not be when the two are in different sections.</summary>
+    private bool AreAllBuilt(ulong list, int from, int to)
     {
         var shown = ShownListRows(list);
         int At(int number) => shown.FindIndex(view => _listRows.ContainsKey(view) && _store.Nodes[view].ListRowIndex == number);
         var (first, second) = (At(from), At(to));
-        return first >= 0 && second >= 0 && shown.GetRange(Math.Min(first, second), Math.Abs(first - second)).Any(_lazyPlaceholders.ContainsKey);
+        return first >= 0 && second >= 0 && !shown.GetRange(Math.Min(first, second), Math.Abs(first - second)).Any(_lazyPlaceholders.ContainsKey);
+    }
+
+    /// <summary>
+    /// The rows from <paramref name="anchor"/> to the one with number <paramref name="index"/>, which are built a part at a
+    /// time for it, and then those that were before. Null if the anchor isn't in the list any more.
+    /// </summary>
+    private List<int>? BuiltRange(ulong list, int index, int anchor)
+    {
+        const int part = 200, kept = 20;
+        var focus = FocusedListRow(list);
+        Dictionary<ulong, TepLazyRows> before = [];
+        // A row that was there first is above more often than not.
+        var range = Path(anchor > index) ?? Path(anchor < index);
+        FocusListRowAgain(list, focus);
+        range?.Reverse();
+        return range;
+
+        List<int>? Path(bool down)
+        {
+            var path = PathTo(down);
+            foreach (var rows in before.Values) BuildListRows(rows.Group, rows.BuiltFirst, rows.BuiltEnd);
+            return path;
+        }
+
+        List<int>? PathTo(bool down)
+        {
+            List<int> path = [index];
+            var last = (Placeholder: 0ul, First: -1, Count: 0);
+            while (true)
+            {
+                var shown = ShownListRows(list);
+                var at = shown.FindIndex(view => _listRows.ContainsKey(view) && _store.Nodes[view].ListRowIndex == path[^1]);
+                if (at < 0) return null;
+                for (at += down ? 1 : -1; at >= 0 && at < shown.Count && _listRows.ContainsKey(shown[at]); at += down ? 1 : -1)
+                {
+                    if (_store.Nodes[shown[at]].ListRowIndex is not { } number) continue;
+                    path.Add(number);
+                    if (number == anchor) return path;
+                }
+                if (at < 0 || at >= shown.Count) return null;
+                var rows = _lazyPlaceholders[shown[at]].Rows;
+                if (last == (shown[at], rows.First, rows.Count)) return null; // the app didn't build any
+                last = (shown[at], rows.First, rows.Count);
+                var (first, end) = (0, rows.Total);
+                if (rows.Total > ShortSection)
+                {
+                    before.TryAdd(rows.Group, rows);
+                    (first, end) = down ? (rows.First - kept, rows.First + part) : (rows.First + rows.Count - part, rows.First + rows.Count + kept);
+                }
+                _events.SendRowsNeeded(shown[at], Math.Max(0, first), Math.Min(rows.Total, end));
+            }
+        }
+    }
+
+    private void BuildListRows(ulong group, int first, int end)
+    {
+        var placeholder = _lazyPlaceholders.FirstOrDefault(p => p.Value.Rows.Group == group);
+        if (placeholder.Value.Rows is not null) _events.SendRowsNeeded(placeholder.Key, first, end);
+    }
+
+    private (ulong Handle, int? Number, FocusState State) FocusedListRow(ulong list)
+    {
+        var (focused, row) = _listRows.FirstOrDefault(r => r.Value.List == list && r.Value.FocusState != FocusState.Unfocused);
+        return (focused, _store.Nodes.TryGetValue(focused, out var node) ? node.ListRowIndex : null, row?.FocusState ?? FocusState.Unfocused);
+    }
+
+    /// <summary>For when the row that had the focus was built again.</summary>
+    private void FocusListRowAgain(ulong list, (ulong Handle, int? Number, FocusState State) focus)
+    {
+        if (focus.Number is null || _listRows.ContainsKey(focus.Handle) ||
+            _listRows.FirstOrDefault(r => r.Value.List == list && _store.Nodes.TryGetValue(r.Key, out var n) && n.ListRowIndex == focus.Number).Value is not { } again) return;
+        again.UpdateLayout();
+        again.Focus(focus.State);
     }
 
     private bool GoToNextListRow(ulong row, ulong list, bool down, bool focusOnly, bool extends) =>
@@ -177,7 +255,7 @@ public sealed partial class TepWinUIRenderer
     {
         const int part = 200, kept = 20;
         extends = extends && !focusOnly && _store.Nodes.TryGetValue(list, out var node) && node.SelectsSeveral;
-        var last = (Placeholder: 0ul, First: -1);
+        var last = (Placeholder: 0ul, First: -1, Count: 0);
         while (true)
         {
             var shown = ShownListRows(list);
@@ -199,8 +277,8 @@ public sealed partial class TepWinUIRenderer
                 break;
             }
             var rows = _lazyPlaceholders[shown[at]].Rows;
-            if (last == (shown[at], rows.First)) return false; // the app didn't build any
-            last = (shown[at], rows.First);
+            if (last == (shown[at], rows.First, rows.Count)) return false; // the app didn't build any
+            last = (shown[at], rows.First, rows.Count);
             var (first, end) = (0, rows.Total);
             if (rows.Total > ShortSection)
             {
@@ -271,8 +349,7 @@ public sealed partial class TepWinUIRenderer
     {
         if (!_store.Nodes.TryGetValue(list, out var node) || !node.SelectsSeveral) return false;
         const int part = 200;
-        var focused = _listRows.FirstOrDefault(r => r.Value.List == list && r.Value.FocusState != FocusState.Unfocused).Key;
-        var focusedRow = _store.Nodes.TryGetValue(focused, out var f) ? f.ListRowIndex : null;
+        var focus = FocusedListRow(list);
         HashSet<int> all = [];
         void Add()
         {
@@ -282,32 +359,22 @@ public sealed partial class TepWinUIRenderer
         HashSet<ulong> done = [];
         while (ShownListRows(list).Where(_lazyPlaceholders.ContainsKey).Select(v => _lazyPlaceholders[v].Rows).FirstOrDefault(r => done.Add(r.Group)) is { } rows)
         {
-            void Build(int first, int end)
-            {
-                var placeholder = _lazyPlaceholders.FirstOrDefault(p => p.Value.Rows.Group == rows.Group);
-                if (placeholder.Value.Rows is not null) _events.SendRowsNeeded(placeholder.Key, first, end);
-            }
             if (rows.Total <= ShortSection)
             {
-                Build(0, rows.Total);
+                BuildListRows(rows.Group, 0, rows.Total);
                 continue;
             }
             var count = Math.Min(part, rows.Total - 1); // with all of them built there would be no placeholder to ask by
             for (var first = 0; first < rows.Total; first += count)
             {
-                Build(Math.Min(first, rows.Total - count), Math.Min(first + count, rows.Total));
+                BuildListRows(rows.Group, Math.Min(first, rows.Total - count), Math.Min(first + count, rows.Total));
                 Add();
             }
-            Build(rows.BuiltFirst, rows.BuiltEnd);
+            BuildListRows(rows.Group, rows.BuiltFirst, rows.BuiltEnd);
         }
         Add();
         _events.SendSelectionChanges(list, all.Prepend(-1).ToArray());
-        if (focusedRow is not null && !_listRows.ContainsKey(focused) &&
-            _listRows.FirstOrDefault(r => r.Value.List == list && _store.Nodes.TryGetValue(r.Key, out var n) && n.ListRowIndex == focusedRow).Value is { } again)
-        {
-            again.UpdateLayout();
-            again.Focus(FocusState.Keyboard);
-        }
+        FocusListRowAgain(list, focus);
         return true;
     }
 
