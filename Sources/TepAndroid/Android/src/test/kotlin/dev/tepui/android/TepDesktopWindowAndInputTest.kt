@@ -486,4 +486,45 @@ class TepDesktopWindowAndInputTest {
             searchNode.boundsInRoot.left >= formItemNode.boundsInRoot.left - 32f,
         )
     }
+
+    @Test
+    fun negativePaddingDoesNotCrashComposeLayout() {
+        val store = TepStore()
+        val bridge = object : TepEventBridge {
+            override fun onClick(handle: Long) {}
+            override fun onBoolChanged(handle: Long, value: Boolean) {}
+            override fun onTextChanged(handle: Long, value: String) {}
+            override fun onDoubleChanged(handle: Long, value: Double) {}
+            override fun onSelectionChanged(handle: Long, index: Int) {}
+            override fun onFocusChanged(handle: Long, isFocused: Boolean) {}
+        }
+
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                {
+                  "op": "create",
+                  "handle": 1,
+                  "widget": {
+                    "kind": "text",
+                    "text": "Inset label",
+                    "padding": { "top": -6.0, "bottom": 4.0, "leading": -2.0, "trailing": 8.0 }
+                  }
+                },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        composeRule.setContent {
+            TepComposeHost(store = store, bridge = bridge)
+        }
+        composeRule.waitForIdle()
+
+        val node = composeRule.onNodeWithText("Inset label").fetchSemanticsNode()
+        assertTrue("Expected negative-padded node to render cleanly", node.boundsInRoot.width > 0f)
+    }
 }
