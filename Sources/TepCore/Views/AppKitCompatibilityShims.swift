@@ -812,7 +812,10 @@ public final class NSPasteboard {
             case let image as NSImage:
                 if let data = image.tiffRepresentation { isWritten = setData(data, forType: .png) || isWritten }
             case let text as NSString: isWritten = setString(text.description, forType: .string) || isWritten
-            case let url as NSURL: isWritten = setString(url.absoluteString, forType: .string) || isWritten
+            case let url as NSURL:
+                // Foundation has an optional here only on Apple's platforms.
+                let text: String? = url.absoluteString
+                if let text { isWritten = setString(text, forType: .string) || isWritten }
             default: break
             }
         }
