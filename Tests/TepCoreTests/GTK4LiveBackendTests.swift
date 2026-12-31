@@ -460,6 +460,42 @@ struct GTK4LiveBackendTests {
         #expect(backend.liveLabelText(for: statusLabel) == "Env: prod | Search: alpha")
     }
 
+    @Test("A control that goes back until the app has saved the choice tells it once, not a second time for going back")
+    func liveGTK4ChoiceIsToldOnce() throws {
+        final class Told { var switched: [Bool] = [], picked: [String] = [] }
+        struct SavingView: View {
+            let told: Told
+            @State private var isSaving = false
+
+            var body: some View {
+                VStack {
+                    Toggle(isSaving ? "Saving" : "Allow", isOn: Binding(get: { false }, set: { told.switched.append($0); isSaving.toggle() }))
+                        .toggleStyle(.switch)
+                    Picker(isSaving ? "Saving" : "Env", selection: Binding(get: { "dev" }, set: { told.picked.append($0); isSaving.toggle() })) {
+                        Text("Dev").tag("dev")
+                        Text("Prod").tag("prod")
+                    }
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let told = Told()
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(SavingView(told: told))
+        let controls = backend.children(of: try #require(backend.currentRoot))
+
+        for round in 1...3 {
+            backend.emitNativeSwitchToggle(for: controls[0], isOn: true)
+            #expect(told.switched == Array(repeating: true, count: round))
+            #expect(backend.liveSwitchIsActive(for: controls[0]) == false)
+            backend.emitNativeDropDownSelect(for: controls[1], index: 1)
+            #expect(told.picked == Array(repeating: "prod", count: round))
+            #expect(backend.liveDropDownSelected(for: controls[1]) == 0)
+        }
+    }
+
     @Test("Live AdwStyleManager notify::dark syncs @Environment(\\.colorScheme) into a live GtkLabel")
     func liveGTK4ColorSchemeSync() {
         struct GTKThemeView: View {
