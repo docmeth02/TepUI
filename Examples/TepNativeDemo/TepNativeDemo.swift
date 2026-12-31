@@ -3889,6 +3889,7 @@ public struct TepDialogOptionsDemoView: View {
         .dialogSuppressionToggle("Never ask again", isSuppressed: $isSuppressed)
         .background {
             Text("").alert("No symbol", isPresented: $isPlain) { Button("Fine") {} }
+                .dialogIcon(Image("Harness Logo"))
         }
         .dismissalConfirmationDialog("Close without saving?", shouldPresent: asks) {
             Button("Close Anyway", role: .destructive) {}

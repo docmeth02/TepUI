@@ -58,6 +58,11 @@ internal static class TepCanvasText
             run.FontWeight = new FontWeight((ushort)Math.Clamp(Number(each, "weight") ?? 400, 1, 999));
             if (Is(each, "isItalic")) run.FontStyle = FontStyle.Italic;
             if (Is(each, "isMonospaced")) run.FontFamily = new FontFamily("Cascadia Mono");
+            if (Number(each, "fontWidth") is { } narrow and not 0)
+            {
+                if (narrow < 0 && !Is(each, "isMonospaced") && !Is(each, "isSerif")) run.FontFamily = TepFonts.Family("Bahnschrift");
+                run.FontStretch = TepFonts.Stretch(narrow);
+            }
             if (each.TryGetProperty("face", out var face) && face.ValueKind == JsonValueKind.Object)
             {
                 var family = face.GetProperty("family").GetString() ?? string.Empty;

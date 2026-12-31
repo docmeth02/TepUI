@@ -526,7 +526,7 @@ shared works Interactive .sheet(item:), .alert actions
 gtk works present.alert.actions
 winui works presentation: alert: should close after its action
 android works test: presentationConformancePhone360dp
-gap winui .dialogIcon only shows symbols
+winui works dialogs: alert: a picture beside the title
 [.confirmationDialog]
 shared works Interactive .sheet(item:), .alert actions
 gtk works present.confirmation.many-choices

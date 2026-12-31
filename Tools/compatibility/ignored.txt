@@ -22,7 +22,6 @@
 .colorEffect(_:isEnabled:) | none | | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform
 .datePickerStyle | none | `.wheel`, `.field` and `.stepperField` | The platform has one control for a date in a form, and a calendar
 .defersSystemGestures | none | | Desktops have no gestures that begin at the edges of the screen
-.dialogIcon @ Windows | todo | a picture that isn't a symbol | Symbols work
 .directTouchSystemGesturesDisabled | none | | Apps can't turn off a screen reader's gestures there
 .dismissalConfirmationDialog(_:shouldPresent:actions:message:) | none | | Android closes windows without asking the app
 .distortionEffect | none | | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform
@@ -35,7 +34,7 @@
 .fileDialogURLEnabled | none | | File dialogs there filter only by type
 .focusSection | none | | GTK and WinUI move the focus by where the views are
 .fontDesign | none | `.rounded` | No system there has a rounded font; put one into the app and use `Font.custom`
-.fontWidth @ Windows | todo | other widths than `.standard` | Needs a font with widths, such as Bahnschrift
+.fontWidth @ Windows | none | `.expanded` | The system's fonts have no wider letters; narrow ones are those of Bahnschrift
 .foregroundStyle @ Windows | todo | a gradient on a part of a joined `Text` | The part has the first color of the gradient; one on the whole text works
 .highPriorityGesture @ Windows | todo | | A control inside still gets the press first
 .importsItemProviders | none | | It is for the Mac's Services and Continuity Camera

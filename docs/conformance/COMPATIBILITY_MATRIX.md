@@ -36,7 +36,6 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `.toolbar` | Windows | .toolbarBackground colors only the title row of a NavigationStack, not its toolbar or a split view |
 | `.sheet` | Windows | .presentationBackground and .presentationCornerRadius have no effect on popovers |
 | `.presentationDetents` | Windows | .medium, .large and .fraction have no effect: a sheet can't be pulled to another height |
-| `.alert` | Windows | .dialogIcon only shows symbols |
 | `.blur / .blendMode / .mask` | Linux | .blendMode mixes with the views below in the same ZStack only, and .plusLighter is like .screen |
 | `.blur / .blendMode / .mask` | Windows | .destinationOut and the other blend modes that erase what is below only work within a Canvas |
 | `.accessibilityLabel / Hint / Value / Hidden` | Linux | .accessibilitySortPriority has no effect: Orca reads widgets in their order |
@@ -51,9 +50,7 @@ So that code compiles. An app that uses one says so once in the console of a deb
 
 | | Only | Where | What is missing |
 | --- | --- | --- | --- |
-| `.dialogIcon` | a picture that isn't a symbol | Windows | Symbols work |
 | `.dropDestination(for:action:)` | on a `Tab` | Windows | On views it works |
-| `.fontWidth` | other widths than `.standard` | Windows | Needs a font with widths, such as Bahnschrift |
 | `.foregroundStyle` | a gradient on a part of a joined `Text` | Windows | The part has the first color of the gradient; one on the whole text works |
 | `.highPriorityGesture` |  | Windows | A control inside still gets the press first |
 
@@ -90,6 +87,7 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.fileDialogURLEnabled` |  | all | File dialogs there filter only by type |
 | `.focusSection` |  | Linux, Windows | GTK and WinUI move the focus by where the views are |
 | `.fontDesign` | `.rounded` | all | No system there has a rounded font; put one into the app and use `Font.custom` |
+| `.fontWidth` | `.expanded` | Windows | The system's fonts have no wider letters; narrow ones are those of Bahnschrift |
 | `.importsItemProviders` |  | all | It is for the Mac's Services and Continuity Camera |
 | `.indexViewStyle` |  | Linux | Pages have tabs on Linux, not dots |
 | `.keyboardShortcut` | on a `DocumentGroup` | all | Its commands have the shortcuts of the platform |
@@ -298,7 +296,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `.presentationDetents` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `.fullScreenCover` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.popover` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.alert` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
+| `.alert` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.confirmationDialog` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.contextMenu` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Menu` | ✅ works | ✅ works | ✅ works | ✅ works |

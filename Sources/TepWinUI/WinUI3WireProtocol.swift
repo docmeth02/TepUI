@@ -39,6 +39,7 @@ public struct WinUITextRunPayload: Codable, Equatable, Sendable {
     public let isMonospaced: Bool?
     /// Of a font that the app names, as `fluentFontFamily` of a widget.
     public let fluentFontFamily: String?
+    public let fluentFontStretch: String?
     public let foregroundHex: String?
     public let backgroundHex: String?
     public let isUnderlined: Bool?
@@ -65,6 +66,8 @@ public struct WinUITextRunPayload: Codable, Equatable, Sendable {
         isItalic = run.isItalic ?? (run.face?.isItalic == true ? true : nil)
         isMonospaced = run.isMonospaced
         fluentFontFamily = run.face.map { WinUI3StyleRenderer.fluentFontFamily(for: $0) }
+            ?? (run.isMonospaced == true ? nil : run.fontWidth.map { WinUI3StyleRenderer.fluentFontFamily(for: run.isSerif == true ? .serif : .default, width: $0) })
+        fluentFontStretch = run.fontWidth.map { WinUI3StyleRenderer.fluentFontStretch(for: $0) }
         foregroundHex = run.foregroundColor.map { WinUI3StyleRenderer.fluentColorSpec($0) }
         backgroundHex = run.backgroundColor.map { WinUI3StyleRenderer.fluentColorSpec($0) }
         isUnderlined = run.isUnderlined
@@ -315,6 +318,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let fontSizeIsFixed: Bool?
     public let fluentFontWeight: String?
     public let fluentFontFamily: String?
+    public let fluentFontStretch: String?
     public let isMonospacedDigit: Bool?
     public let isItalic: Bool?
     public let lineLimit: Int?
@@ -550,7 +554,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
             self.fluentFontWeight = p.font.map { WinUI3StyleRenderer.fluentFontWeight(for: $0.fontWeight) }
         }
         self.fluentFontFamily = face.map { WinUI3StyleRenderer.fluentFontFamily(for: $0) }
-            ?? p.font.map { WinUI3StyleRenderer.fluentFontFamily(for: $0.design) }
+            ?? p.font.map { WinUI3StyleRenderer.fluentFontFamily(for: $0.design, width: $0.fontWidth) }
+        self.fluentFontStretch = p.font?.fontWidth.flatMap { $0 == .standard ? nil : WinUI3StyleRenderer.fluentFontStretch(for: $0) }
         self.isMonospacedDigit = p.isMonospacedDigit
         self.isItalic = p.isItalic ?? (p.font?.isItalic == true || face?.isItalic == true ? true : nil)
         self.lineLimit = p.lineLimit

@@ -1256,7 +1256,7 @@ public extension View {
 
     nonisolated func fontWidth(_ width: Font.Width?) -> some View {
         #if os(Windows)
-        if let width, width != .standard { _hasNoEffectYet() }
+        if let width, width.value > 0 { _hasNoEffectYet() }
         #endif
         return EnvironmentModifierView(content: self) { $0.inheritedStyles.fontWidth = width }
     }

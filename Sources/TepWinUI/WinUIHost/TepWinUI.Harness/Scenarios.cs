@@ -1761,6 +1761,9 @@ public static class Scenarios
             $"theme.custom-font: a font of the PC by its name ({Width("Hamburg")})");
         ctx.Expect(Math.Abs(Width("Hamburg s") - MeasuredWidth("Hamburg s", "Segoe UI Variable, Segoe UI")) < 1.5, $"theme.custom-font: the usual one for a name that there isn't ({Width("Hamburg s")})");
 
+        // theme.font-width: the narrow letters of a font that has them.
+        double usual(string text) => MeasuredWidth(text, "Bahnschrift");
+        ctx.Expect(Width("narrow") < usual("narrow") * 0.95 && Width("narrower") < usual("narrower") * 0.88, $"theme.font-width: narrow letters ({Width("narrow")} of {usual("narrow")}, {Width("narrower")} of {usual("narrower")})");
         // Two letters are a block of 60 by 30. A picture of a canvas is as large as what is drawn in it.
         var canvas = Identified(ctx, "drawn");
         ctx.Expect(canvas is not null, "theme.custom-font: no canvas");
@@ -5648,7 +5651,8 @@ public static class Scenarios
         ctx.Expect(ctx.OpenDialog() is null, "alert: its button closes it");
         await ctx.InvokeButtonAsync("Plain Alert");
         await Task.Delay(500);
-        ctx.Expect(ctx.OpenDialog()?.Title as string == "No symbol", "alert: one without a symbol has only its title");
+        ctx.Expect(ctx.OpenDialog()?.Title is Grid { Children: [FrameworkElement { ActualWidth: > 20 } and not FontIcon, TextBlock { Text: "No symbol" }] }, "alert: a picture beside the title");
+        await ctx.CaptureAsync("picture");
         await ctx.InvokePopupButtonAsync("Fine");
         await Task.Delay(400);
 

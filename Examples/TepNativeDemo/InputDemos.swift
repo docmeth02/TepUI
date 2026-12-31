@@ -119,6 +119,9 @@ private struct FontsDemoView: View {
             Button("press") {}.font(.custom("Tep Blocks", size: 30)).buttonStyle(.plain)
             Text(verbatim: "Hamburg").font(.custom("Georgia", size: 30))
             Text(verbatim: "Hamburg s").font(.custom("No Such Font", size: 30))
+            Text(verbatim: "narrow").font(.system(size: 30)).fontWidth(.condensed)
+            Text(verbatim: "narrower").font(.system(size: 30).width(.compressed))
+            Text("\(Text(verbatim: "narr").fontWidth(.compressed))ow").font(.system(size: 30))
             Canvas { context, _ in context.draw(Text(verbatim: "ab").font(.custom("Tep Blocks", fixedSize: 30)), at: .zero, anchor: .topLeading) }
                 .frame(width: 100, height: 30).accessibilityIdentifier("drawn")
         }

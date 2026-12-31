@@ -12,6 +12,17 @@ public enum WinUI3StyleRenderer {
         }
     }
 
+    /// The usual font has one width. Bahnschrift, which comes with Windows, has narrower ones; no font of the system has wider ones.
+    public static func fluentFontFamily(for design: Font.Design, width: Font.Width?) -> String {
+        guard let width, width.value < 0, design == .default || design == .rounded else { return fluentFontFamily(for: design) }
+        return "Bahnschrift"
+    }
+
+    /// Which of a font's widths, by WinUI's names. A font without it shows the one it has.
+    public static func fluentFontStretch(for width: Font.Width) -> String {
+        width.value <= -0.375 ? "Condensed" : width.value < 0 ? "SemiCondensed" : width.value > 0 ? "SemiExpanded" : "Normal"
+    }
+
     /// The family of a font that the app names. For a file of the app's it is `path#family`, which the host completes.
     public static func fluentFontFamily(for face: FontFace) -> String {
         face.file.map { "\($0)#\(face.family)" } ?? face.family
