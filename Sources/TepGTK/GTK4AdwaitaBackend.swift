@@ -5192,7 +5192,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         let props = descriptor.properties, isWidth = axis == .horizontal
         guard isWidth ? frame.width == nil && props.fixedSizeHorizontal != true : frame.height == nil && props.fixedSizeVertical != true,
               let limit = isWidth ? frame.maxWidth : frame.maxHeight, limit.isFinite, limit > 0,
-              descriptor.kind != .image, props.gestureKind != "geometry", !hasFixedRatio(handle) else { return 0 }
+              descriptor.kind != .image, props.gestureKind != "geometry" || descriptor.kind == .zStack, !hasFixedRatio(handle) else { return 0 }
         var ancestor = parentMap[handle], hops = 0
         while let current = ancestor, hops < 96, let view = liveWidgets[current] {
             if view.kind == .popover || view.kind == .menu { return 0 }

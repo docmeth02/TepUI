@@ -10504,6 +10504,14 @@ static inline void tepui_slot_measure_scrolled(GtkWidget *w) {
     }
 }
 
+/// Whether the view in a slot takes all the width it gets. The box around it always does.
+static inline gboolean tepui_slot_fills_width(GtkWidget *box) {
+    for (GtkWidget *view = gtk_widget_get_first_child(box); view; view = gtk_widget_get_next_sibling(view)) {
+        if (gtk_widget_compute_expand(view, GTK_ORIENTATION_HORIZONTAL)) return TRUE;
+    }
+    return FALSE;
+}
+
 /// How large the view in a slot is at a width, or its own one for -1, and with a height it is offered, or its own one for -1.
 static inline void tepui_slot_size(GtkWidget *slot, double offered_width, double offered_height, double *width, double *height) {
     GtkWidget *box = adw_bin_get_child(ADW_BIN(slot));
@@ -10512,7 +10520,7 @@ static inline void tepui_slot_size(GtkWidget *slot, double offered_width, double
     gtk_widget_measure(box, GTK_ORIENTATION_HORIZONTAL, -1, &least_width, &own_width, NULL, NULL);
     double across = MAX(offered_width < 0 ? own_width : offered_width, least_width);
     gtk_widget_measure(box, GTK_ORIENTATION_VERTICAL, (int)across, &least, &own, NULL, NULL);
-    *width = offered_width >= 0 && gtk_widget_compute_expand(box, GTK_ORIENTATION_HORIZONTAL) ? across : MIN(own_width, across);
+    *width = offered_width >= 0 && tepui_slot_fills_width(box) ? across : MIN(own_width, across);
     // Lines of text and controls aren't cut: they reach past the height.
     *height = offered_height < 0 ? own
         : gtk_widget_compute_expand(box, GTK_ORIENTATION_VERTICAL) ? MAX(offered_height, least) : CLAMP(offered_height, least, own);

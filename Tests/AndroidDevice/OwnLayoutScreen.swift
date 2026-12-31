@@ -56,6 +56,14 @@ struct OwnLayoutScreen: View {
             }
             .frame(width: 300)
             Text("below")
+            HStack(spacing: 0) {
+                Wrapping { Text(isLonger ? "much longer" : "row"); Text("two") }
+                Color(red: 0, green: 0.5, blue: 0).frame(height: 20).accessibilityLabel("beside layout")
+            }
+            HStack(spacing: 0) {
+                HStack(spacing: 10) { Text(isLonger ? "much longer" : "row"); Text("two") }
+                Color(red: 0, green: 0.5, blue: 0).frame(height: 20).accessibilityLabel("beside stack")
+            }
             if isShown {
                 Wrapping { ForEach(0..<3, id: \.self) { Text("later \($0)").padding(.horizontal, 6) } }.frame(width: 300)
             }

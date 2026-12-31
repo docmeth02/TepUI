@@ -1746,8 +1746,13 @@ def screens_of_the_second_half():
     time.sleep(1)
     found = lines("iiiii", "WWWWWWWWWW", "mm", "box", "last")
     check("an app's layout knows the sizes of several views in one", found.count("line") == 1 and all(g == "line" or abs(g - 10) <= 1 for g in found), found)
+    beside = lambda: [bounds(find(name))[0] / point for name in ("beside layout", "beside stack")]
+    found = beside()
+    check("in a row, an app's layout is as wide as its answer", abs(found[0] - found[1]) <= 2, found)
     tap("Longer")
     time.sleep(1)
+    found = beside()
+    check("and grows with its text", abs(found[0] - found[1]) <= 2, found)
     found = lines("i{20}", "WWWWWWWWWW", "mm", "box", "last")
     check("and a longer text's new size", all(g == "line" or abs(g - 10) <= 1 for g in found), found)
     tap("Show")

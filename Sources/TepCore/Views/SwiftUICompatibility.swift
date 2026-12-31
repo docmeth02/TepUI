@@ -719,6 +719,7 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         var placedHeights: [Subview.ID: Double] = [:]
         var asked: [Subview.ID: [AskedSize]] = [:]
         var isAsking = true
+        var isMeasuringWidest = false
         var waitsForAnswer = false
         let availW: Double? = {
             if let w = modifiers.widthInFrame, w.isFinite { return w }
@@ -749,6 +750,12 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
             let reported = state.measured[ids[idx]]
             let natural = state.natural[ids[idx]]
             let measure: (ProposedViewSize) -> CGSize = { subProposal in
+                if isMeasuringWidest, subProposal.width?.isFinite != true, let own = state.answers[ids[idx]]?[_LayoutMeasureState.wide] {
+                    let fills = own.width >= CGFloat(_LayoutMeasureState.wide.width ?? 0)
+                    if !fills { return own }
+                    let ideal = childNode.stretchedIdealWidth(reconciler.backend) ?? 0
+                    return CGSize(width: subProposal.width ?? CGFloat(ideal), height: own.height)
+                }
                 if let reported {
                     // Asked for its ideal, a view that stretches is not as wide as the room it
                     // filled: a row would then squeeze what stands beside it.
@@ -814,6 +821,19 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         if let placeSubviewsClosure { reconciler.tracked(node) { placeSubviewsClosure(bounds, proposal, subviewsCollection) } }
 
         isAsking = false
+        // In a row, a layout wants no more width than it can use; a box that fills would get a share of the row.
+        var widest: Double?
+        if offersHeights, node.isInRow, modifiers.frame?.width == nil, modifiers.frame?.maxWidth == nil {
+            for id in ids { asked[id, default: []].append(_LayoutMeasureState.wide) }
+            if ids.allSatisfy({ state.answers[$0]?[_LayoutMeasureState.wide] != nil }) {
+                isMeasuringWidest = true
+                let width = Double(answer(to: ProposedViewSize(width: .infinity, height: nil)).width)
+                isMeasuringWidest = false
+                if width.isFinite, width > 0 { widest = width.rounded(.up) }
+            } else {
+                waitsForAnswer = true
+            }
+        }
         var heights: LayoutHeights?
         defer { state.asksForHeight = heights != nil }
         if heightReads.happened {
@@ -904,8 +924,8 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         var containerFrame = modifiers.frame ?? FrameConstraints(alignment: .topLeading)
         if containerFrame.width == nil && containerFrame.maxWidth == nil {
             // Fill the offered width, so the host reports it (a width fixed from the estimate
-            // would only be reported back).
-            containerFrame.maxWidth = .infinity
+            // would only be reported back). In a row that would be a share of it, so there it wants no more than it can use.
+            containerFrame.maxWidth = widest ?? .infinity
         }
         if let greatest, let outside = modifiers.frame?.maxWidth {
             containerFrame.width = max(Double(fittedSize.width) + outside - greatest, modifiers.frame?.minWidth ?? 0)
@@ -1037,6 +1057,9 @@ final class _LayoutMeasureState {
         }
     }
 
+    /// How wide a view is that has all the room it wants. One that fills it answers with this width.
+    static let wide = AskedSize(width: 10_000, height: 10_000)
+
     /// Takes an answer, and tells whether it is news for the layout.
     func isNews(_ size: CGSize, at question: AskedSize, for id: Subview.ID) -> Bool {
         let isAsked = asked[id]?.contains(question) == true
@@ -1094,6 +1117,13 @@ final class _LayoutMeasureState {
 }
 
 private extension ViewNode {
+    /// Whether the view around this is a horizontal stack.
+    var isInRow: Bool {
+        var ancestor = parent
+        while let node = ancestor, node.lastDescriptor == nil { ancestor = node.parent }
+        return ancestor?.lastDescriptor?.kind == .hStack
+    }
+
     /// Where a view narrower than its room goes in what is around it: 0 for the leading edge, 1 for the trailing one.
     func horizontalPlaceInStack(_ frame: FrameConstraints?) -> Double {
         func place(_ alignment: HorizontalAlignment) -> Double { alignment == .leading ? 0 : alignment == .trailing ? 1 : 0.5 }
