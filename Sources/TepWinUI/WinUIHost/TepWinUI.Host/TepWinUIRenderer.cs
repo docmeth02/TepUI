@@ -2386,11 +2386,7 @@ public sealed partial class TepWinUIRenderer
                 case ComboBox combo:
                     combo.Header = VisibleLabel(node);
                     NameHiddenLabel(combo, node);
-                    // A new list clears the selection, and with it the text the box is sized for.
-                    if (node.Options is not null && !(combo.ItemsSource is IReadOnlyList<string> shown && shown.SequenceEqual(node.Options)))
-                    {
-                        combo.ItemsSource = node.Options;
-                    }
+                    if (node.Options is not null) SetChoices(combo, node.Options);
                     if (node.SelectedIndex >= 0 && node.Options is not null && node.SelectedIndex < node.Options.Count)
                     {
                         combo.SelectedIndex = node.SelectedIndex;
