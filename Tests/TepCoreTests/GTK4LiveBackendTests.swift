@@ -1744,7 +1744,7 @@ struct GTK4LiveBackendTests {
         #expect(backend.liveWidgetTypeName(for: picture) == "GtkPicture")
         #expect(backend.liveImageHasTexture(for: picture) == true)
         #expect(backend.liveImageContentFit(for: picture) == "cover")
-        #expect(backend.liveWidgetTypeName(for: editor) == "GtkScrolledWindow")
+        #expect(backend.liveWidgetTypeName(for: editor) == "TepuiTextEditor")
         #expect(backend.liveTextEditorText(for: editor) == "Initial")
         #expect(backend.liveStepperValue(for: stepper) == 2.0)
         #expect(backend.liveDisclosureExpanded(for: disclosure) == false)
@@ -2016,6 +2016,7 @@ struct GTK4LiveBackendTests {
 
         // Click Edit -> enters edit mode, button label flips to Done, reveals the handle and Delete
         backend.emitNativeClick(for: editBtn!)
+        reconciler.flushIfNeeded()
         #expect(backend.liveButtonLabel(for: editBtn!) == "Done")
 
         // Move row 0 ("Alpha") down -> Beta,Alpha,Gamma
@@ -2038,6 +2039,7 @@ struct GTK4LiveBackendTests {
 
         // Click Done -> exits edit mode, Delete buttons vanish
         backend.emitNativeClick(for: editBtn!)
+        reconciler.flushIfNeeded()
         #expect(backend.liveButtonLabel(for: editBtn!) == "Edit")
         let deleteAfter = findFirstWidget(in: backend, root: root) {
             backend.descriptor(for: $0)?.kind == .button &&
@@ -3889,6 +3891,13 @@ struct GTK4LiveBackendTests {
         #expect(geometry.neededRows(in: 6520..<7020, span) == 115..<155)
         #expect(geometry.neededRows(in: 20..<520, span) == 0..<25)
         #expect(geometry.neededRows(in: 49520..<50020, span) == 975..<1000)
+        // They come a few at a time, first those in view, until there are as many as are built ahead.
+        #expect(geometry.nextRows(to: 115..<155, in: 6520..<7020, span) == 115..<142)
+        #expect(geometry.nextRows(to: 120..<160, in: 6770..<7270, span) == 120..<147, "what is built stays, also if the view is ahead of it")
+        #expect(geometry.nextRows(to: 125..<165, in: 7020..<7520, span) == 125..<152, "also if it ends just before the view")
+        #expect(geometry.nextRows(to: 975..<1000, in: 49520..<50020, span) == 988..<1000)
+        #expect(geometry.neededRows(in: 5920..<6420, span) == nil)
+        #expect(geometry.neededRows(in: 5920..<6420, span, isFilling: true) == 103..<143)
         // Far too many, built when their heights were still guessed, are let go.
         for (count, expected) in [(200, 0..<25), (80, nil), (25, nil)] as [(Int, Range<Int>?)] {
             var many = span
@@ -6574,6 +6583,42 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("The rows of a long list come a few at a time, first those in view")
+    func rowsComeAFewAtATime() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(ScrollView {
+            LazyVStack(spacing: 0) { ForEach(0..<1000, id: \.self) { Text(verbatim: "row \($0)").frame(width: 100, height: 20) } }
+        })
+        func rows() -> Set<Int> {
+            Set(backend.liveWidgets.values.compactMap { $0.properties.text?.hasPrefix("row ") == true ? Int($0.properties.text!.dropFirst(4)) : nil })
+        }
+        await backend.withLiveTestWindow(width: 300, height: 240) {
+            @MainActor func settle(_ rounds: Int, _ each: () -> Void = {}) async {
+                for _ in 0..<rounds {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    each()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+            }
+            await settle(20)
+            guard let scroller = backend.liveWidgets.first(where: { $0.value.kind == .scrollView })?.key else { return }
+            var before = rows(), most = 0
+            backend.scrollLive(scroller, to: 10000)
+            await settle(60) {
+                let now = rows()
+                most = max(most, now.subtracting(before).count)
+                before = now
+            }
+            // Twelve are in view, and at the end a page and a half on both sides is there.
+            #expect(most >= 12 && most <= 24, "\(most)")
+            #expect(before.isSuperset(of: 483..<530) && before.count < 60, "\(before.sorted())")
+        }
+        reconciler.unmount()
+    }
+
     @Test("Short sections far down a list are built as they come near what shows")
     func shortSectionsComeIntoView() async throws {
         final class Seen { var scroll: (Int) -> Void = { _ in } }
@@ -6623,6 +6668,54 @@ struct GTK4LiveBackendTests {
             #expect(rows() == 200 && waiting() == 0, "\(rows()) \(waiting())")
         }
         reconciler.unmount()
+    }
+
+    @Test("The width of a long text that wraps takes much less time than GTK needs for it")
+    func timeForWidthOfText() throws {
+        guard GTK4AdwaitaBackend().isLiveDisplayActive else { return }
+        let words = String(repeating: "Hello, how are you today? ", count: 40)
+        func time(_ label: UnsafeMutablePointer<GtkWidget>?) throws -> Duration {
+            let label = try #require(label)
+            tepui_ref_sink_widget(label)
+            defer { tepui_unref_widget(label) }
+            tepui_label_set_line_limit(label, 0)
+            // The shortest of several, in case something else runs meanwhile.
+            return try #require((0..<7).map { _ in
+                ContinuousClock().measure {
+                    gtk_widget_queue_resize(label)
+                    var minimum: Int32 = 0, natural: Int32 = 0
+                    gtk_widget_measure(label, GTK_ORIENTATION_HORIZONTAL, -1, &minimum, &natural, nil, nil)
+                }
+            }.min())
+        }
+        let own = try time(tepui_text_new(words)), theirs = try time(gtk_label_new(words))
+        #expect(own * 3 < theirs, "\(own) \(theirs)")
+    }
+
+    @Test("A text that wraps is as wide as GTK's own", arguments: ["Hello, how are you today?", "W", "", "One 🫖 two", "Größenänderung\nmit zwei Zeilen", "مرحبا بالعالم"])
+    func widthsOfText(text: String) throws {
+        guard GTK4AdwaitaBackend().isLiveDisplayActive else { return }
+        func widths(_ label: UnsafeMutablePointer<GtkWidget>?) throws -> (minimum: Int32, natural: Int32) {
+            let label = try #require(label)
+            tepui_ref_sink_widget(label)
+            defer { tepui_unref_widget(label) }
+            tepui_label_set_line_limit(label, 0)
+            var minimum: Int32 = 0, natural: Int32 = 0
+            gtk_widget_measure(label, GTK_ORIENTATION_HORIZONTAL, -1, &minimum, &natural, nil, nil)
+            return (minimum, natural)
+        }
+        // Also with a first letter that is much larger than the rest.
+        for size: Int32 in [0, 60] {
+            func label(_ new: UnsafeMutablePointer<GtkWidget>?) throws -> UnsafeMutablePointer<GtkWidget> {
+                let label = try #require(new)
+                if size > 0 { tepui_test_label_enlarge_start(label, size) }
+                return label
+            }
+            let own = try widths(label(tepui_text_new(text))), theirs = try widths(label(gtk_label_new(text)))
+            #expect(own.natural == theirs.natural)
+            // A hyphen may be counted beside a character that has none.
+            #expect(own.minimum >= theirs.minimum && own.minimum - theirs.minimum <= (size > 0 ? 40 : 8), "\(own) \(theirs)")
+        }
     }
 
     @Test("A view put under the others in a ZStack leaves their widgets, focus and cursor alone")
@@ -7308,6 +7401,29 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("Views that look the same share a style, and one that changes has its own")
+    func sharedStyles() throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        func styles(_ colors: [Color]) throws -> [String] {
+            reconciler.mount(VStack {
+                ForEach(colors.indices, id: \.self) { Text("Row \($0)").padding(4).background(colors[$0]) }
+            })
+            return try (0..<colors.count).map { row in
+                var view = try #require(backend.liveWidgets.first { $0.value.properties.text == "Row \(row)" }).key
+                while backend.liveWidgets[view]?.properties.backgroundColor == nil { view = try #require(backend.parentMap[view]) }
+                let names = try #require(gtk_widget_get_css_classes(backend.nativePointers[view]))
+                defer { g_strfreev(names) }
+                return try #require(sequence(first: 0) { $0 + 1 }.lazy.map { names[$0].map { String(cString: $0) } }.first { $0?.hasPrefix("tepui-s") ?? true } ?? nil)
+            }
+        }
+        let red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
+        let before = try styles([red, red, blue])
+        #expect(before[0] == before[1] && before[0] != before[2])
+        #expect(try styles([red, blue, blue, red]) == [before[0], before[2], before[2], before[0]], "GTK gets a style again that it has already")
+    }
+
     @Test("Cells of a lazy grid are where their GridItem says, and a section is as wide as the grid")
     func gridCellPlaces() async throws {
         struct Cells: View {
@@ -7693,6 +7809,30 @@ struct GTK4LiveBackendTests {
         }
         reconciler.unmount()
         if let failure { throw failure }
+    }
+
+    @Test("An image of the app shows its pixels without being encoded, at its size and at another", arguments: [CGImageAlphaInfo.last, .premultipliedLast])
+    func showsPixels(alpha: CGImageAlphaInfo) throws {
+        guard GTK4AdwaitaBackend().isLiveDisplayActive else { return }
+        // The left half is red, the right one is half transparent green.
+        let rgba = (0..<200).flatMap { $0 % 20 < 10 ? [255, 0, 0, 255] : [0, alpha == .last ? 255 : 128, 0, 128] as [UInt8] }
+        let provider = try #require(CGDataProvider(data: Data(rgba) as CFData))
+        let image = try #require(CGImage(
+            width: 20, height: 10, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 80, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(rawValue: alpha.rawValue), provider: provider
+        ))
+        func isRight(_ content: some View, width: Int, height: Int) throws {
+            let drawn = try #require(ImageRenderer(content: content).cgImage)
+            #expect(drawn.width == width && drawn.height == height)
+            func pixel(_ x: Int, _ y: Int) -> [UInt8] { Array(drawn.rgbaData[((y * width + x) * 4)..<((y * width + x) * 4 + 4)]) }
+            #expect(pixel(width / 4, height / 2) == [255, 0, 0, 255])
+            let green = pixel(width * 3 / 4, height / 2)
+            #expect(green[0] == 0 && green[1] >= 253 && abs(Int(green[3]) - 128) <= 2, "\(green)")
+        }
+        try isRight(Image(decorative: image, scale: 1), width: 20, height: 10)
+        try isRight(Image(decorative: image, scale: 1).resizable().frame(width: 60, height: 30), width: 60, height: 30)
+        // GTK gets those with multiplied colors as a file.
+        #expect((image.encodingCache.cachedPNG == nil) == (alpha == .last))
     }
 
     @Test("ImageRenderer draws the view, at its size and scale")

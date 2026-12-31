@@ -68,6 +68,7 @@ import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -4831,7 +4832,9 @@ private fun TepGroupNode(
                 }
             }
             node.gestureKind == "magnification" -> modifier.tepMagnification(handle, bridge, node.gestureGoesFirst)
-            node.gestureKind == "longPress" && node.gestureGoesFirst -> modifier.tepPresses(node, handle, bridge).tepFirstLongPress(handle, bridge)
+            node.gestureKind == "longPress" && node.gestureGoesFirst -> modifier.tepPresses(node, handle, bridge).tepLongPress(handle, node.doubleValue, PointerEventPass.Initial, bridge)
+            node.gestureKind == "longPress" && tepHasOwnTime(node.doubleValue) ->
+                modifier.tepPresses(node, handle, bridge).tepLongPress(handle, node.doubleValue, PointerEventPass.Main, bridge)
             node.gestureKind == "longPress" -> modifier.tepPresses(node, handle, bridge).combinedClickable(
                 onClick = {},
                 onLongClick = { bridge.onLongPress(handle) },
@@ -5216,7 +5219,14 @@ private fun TepNavigationPage(
     } else {
         null
     }
-    val title = resolveNavigationTitle(node, store)
+    val pageTitle = resolveNavigationTitle(node, store)
+    // While rows of a list are selected in edit mode, the bar says how many, and its first button lets go of them.
+    val selecting = node.children.firstNotNullOfOrNull { child ->
+        tepFind(child, store, stopAt = "navigationStack") { it.kind == "list" && !it.title.isNullOrEmpty() }
+    }
+    val title = selecting?.title ?: pageTitle
+    val deselect = selecting?.let { list -> { bridge.onSelectionChanged(list.handle, -1) } }
+    if (LocalOnBackPressedDispatcherOwner.current != null) BackHandler(enabled = deselect != null) { deselect?.invoke() }
     val isBarHidden = node.children.firstNotNullOfOrNull { child ->
         tepFind(child, store, stopAt = "navigationStack") { it.navigationBarHidden != null }
     }?.navigationBarHidden == true
@@ -5224,23 +5234,23 @@ private fun TepNavigationPage(
     val hidesBack = node.children.firstNotNullOfOrNull { child ->
         tepFind(child, store, stopAt = "navigationStack") { it.hidesBackButton != null }
     }?.hidesBackButton == true
-    val backButton = goBack.takeIf { !hidesBack }
+    val backButton = goBack.takeIf { !hidesBack && selecting == null }
     val titleScrolling = if (node.children.firstNotNullOfOrNull { child ->
             tepFind(child, store, stopAt = "navigationStack") { it.hasLargeTitle != null }
         }?.hasLargeTitle == true
     ) {
-        key(title) { TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState()) }
+        key(pageTitle) { TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState()) }
     } else {
         null
     }
     val subtitle = node.children.firstNotNullOfOrNull { child -> tepFind(child, store, stopAt = "navigationStack") { !it.navigationSubtitle.isNullOrEmpty() } }
-        ?.navigationSubtitle
-    val barColor = node.children.firstNotNullOfOrNull { child -> tepFind(child, store, stopAt = "navigationStack") { it.barBackground != null } }
+        ?.navigationSubtitle.takeIf { selecting == null }
+    val barColor = if (selecting != null) colorScheme.surfaceContainerHighest else node.children.firstNotNullOfOrNull { child -> tepFind(child, store, stopAt = "navigationStack") { it.barBackground != null } }
         ?.barBackground?.resolve(colorScheme) ?: Color.Transparent
-    val barText = node.children.firstNotNullOfOrNull { child -> tepFind(child, store, stopAt = "navigationStack") { it.bars.foreground != null } }
+    val barText = if (selecting != null) null else node.children.firstNotNullOfOrNull { child -> tepFind(child, store, stopAt = "navigationStack") { it.bars.foreground != null } }
         ?.bars?.foreground
     // A scheme is for bars with a color: on the window's own, light text could be on a light bar.
-    val barScheme = if (barColor == Color.Transparent) null else node.children.firstNotNullOfOrNull { child ->
+    val barScheme = if (barColor == Color.Transparent || selecting != null) null else node.children.firstNotNullOfOrNull { child ->
         tepFind(child, store, stopAt = "navigationStack") { it.bars.colorScheme != null }
     }?.bars?.colorScheme
     val titleAlignment = node.children.firstNotNullOfOrNull { child -> tepFind(child, store, stopAt = "navigationStack") { it.bars.titleAlignment != null } }
@@ -5249,9 +5259,11 @@ private fun TepNavigationPage(
         ?.bars?.barMinimizes
     val bottomMinimizes = node.children.firstNotNullOfOrNull { child -> tepFind(child, store, stopAt = "navigationStack") { it.bars.bottomBarMinimizes != null } }
         ?.bars?.bottomBarMinimizes
-    val titleMenu = hoistedParts?.titleMenu.orEmpty()
-    val close = LocalTepSheetClose.current.takeIf { goBack == null && hoistedParts?.leading.isNullOrEmpty() }
-    val hasTopBar = !isBarHidden && (title != null || close != null || titleMenu.isNotEmpty() || backButton != null ||
+    val titleMenu = if (selecting != null) emptyList() else hoistedParts?.titleMenu.orEmpty()
+    val principal = if (selecting != null) emptyList() else hoistedParts?.principal.orEmpty()
+    val sheetClose = LocalTepSheetClose.current.takeIf { goBack == null && hoistedParts?.leading.isNullOrEmpty() }
+    val close = deselect ?: sheetClose
+    val hasTopBar = !isBarHidden && (pageTitle != null || sheetClose != null || goBack != null && !hidesBack || titleMenu.isNotEmpty() ||
         (hoistedParts != null && (hoistedParts.leading.isNotEmpty() || hoistedParts.principal.isNotEmpty() || hoistedParts.trailing.isNotEmpty())))
     val useDesktopPaneShell = LocalTepWindowWidthDp.current >= 840.dp && !LocalTepInModal.current
     val mergedHoisted = LocalTepHoistedToolbarHandles.current + hoistedToolbarHandles.toSet()
@@ -5279,14 +5291,16 @@ private fun TepNavigationPage(
                                 IconButton(onClick = backButton) {
                                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                                 }
+                            } else if (deselect != null) {
+                                IconButton(onClick = deselect) { Icon(Icons.Rounded.Close, contentDescription = "Close") }
                             }
-                            if (hoistedParts != null && hoistedParts.principal.isNotEmpty()) {
+                            if (principal.isNotEmpty()) {
                                 CompositionLocalProvider(LocalTepInToolbar provides true) {
                                     Row(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        hoistedParts.principal.forEachKeyed { TepRenderNode(it, store, bridge) }
+                                        principal.forEachKeyed { TepRenderNode(it, store, bridge) }
                                     }
                                 }
                             } else if (!title.isNullOrEmpty() || titleMenu.isNotEmpty()) {
@@ -5360,13 +5374,13 @@ private fun TepNavigationPage(
         topBar = {
             if (hasTopBar) TepBarColors(barText, barScheme) {
                 val barTitle: @Composable () -> Unit = {
-                    if (hoistedParts != null && hoistedParts.principal.isNotEmpty()) {
+                    if (principal.isNotEmpty()) {
                         CompositionLocalProvider(LocalTepInToolbar provides true) {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                hoistedParts.principal.forEachKeyed { TepRenderNode(it, store, bridge) }
+                                principal.forEachKeyed { TepRenderNode(it, store, bridge) }
                             }
                         }
                     } else {
@@ -5413,7 +5427,7 @@ private fun TepNavigationPage(
                 }
                 val actions: @Composable RowScope.() -> Unit = {
                     if (hoistedParts != null && hoistedParts.trailing.isNotEmpty()) {
-                        TepBarActions(hoistedParts.trailing, isPhoneBar = true, store, bridge, title.takeIf { hoistedParts.leading.isEmpty() && hoistedParts.principal.isEmpty() }, hasLeading)
+                        TepBarActions(hoistedParts.trailing, isPhoneBar = true, store, bridge, title.takeIf { hoistedParts.leading.isEmpty() && principal.isEmpty() }, hasLeading)
                     }
                 }
                 TepHidingBar(hiding, TopAppBarDefaults.windowInsets.only(WindowInsetsSides.Top)) { if (titleScrolling != null) {

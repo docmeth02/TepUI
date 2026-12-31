@@ -1232,6 +1232,24 @@ extension GTK4LiveBackendTests {
         #expect(heights[5] > one + 2 * line && heights[6] > one + 2 * line && heights[7] == heights[2], "\(heights)")
     }
 
+    @Test("A plain text editor over a view is no higher than that, also with a greatest width")
+    @MainActor
+    func lowEditor() throws {
+        let session = GTK4HarnessSession(title: "EditorProbe", width: 300, height: 300)
+        defer { session.close() }
+        let backend = session.backend
+        guard backend.isLiveDisplayActive else { return }
+        session.mountAndPresent(VStack {
+            Color.red.frame(width: 200, height: 24).overlay { TextEditor(text: .constant("words")).textEditorStyle(.plain) }
+            List { Text(verbatim: "row") }.frame(maxWidth: 250)
+            Color.red.frame(width: 200, height: 24).overlay { TextEditor(text: .constant("more words")).textEditorStyle(.plain).frame(maxWidth: 150) }
+        })
+        session.pump(ticks: 10)
+        let editors = backend.liveWidgets.filter { $0.value.kind == .textEditor }.keys.sorted { $0.rawValue < $1.rawValue }
+        #expect(editors.map { backend.liveSize(of: $0).height } == [24, 24])
+        #expect(abs(backend.liveSize(of: try #require(editors.last)).width - 150) <= 1)
+    }
+
     @Test("What reaches beyond a scroll view shows with .scrollClipDisabled(), and only then")
     @MainActor
     func scrollClip() throws {

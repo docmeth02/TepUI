@@ -18,7 +18,7 @@ CommandGroup(after: .newItem) { â€¦ }; CommandGroup(after: .sidebar) { Toggle â€
 | `commands.edit-keys` | While a text field has the focus, Ctrl+C and Ctrl+X are its own, also with nothing selected, and not those of `.onCopyCommand` and `.cuttable` around it. Elsewhere they are the app's. | harness `editkeys` | not checked | not checked |
 | `commands.find` | Ctrl+F goes to the field of a `.searchable` and selects its text, unless the app has a shortcut of its own with these keys. | harness `searchkey` | not checked here | not checked here |
 | `commands.changed-menu` | A shortcut runs its item once, also after items in that menu have come, gone, changed their title or turned on or off, and in a submenu. The key of an item that is off or gone does nothing. | harness `undokeys` | not checked | not checked |
-| `commands.menu-extra` | A `MenuBarExtra` is a menu of the menu bar outside macOS. It goes and comes back with `isInserted`. Without any menus the bar takes no room, and the window's content keeps its state. | harness `menuextra`, `loneextra` | there is no menu bar | a menu in the main menu (test) |
+| `commands.menu-extra` | A `MenuBarExtra` is a menu of the menu bar outside macOS, and on Linux an icon in the desktop's bar where there is one (KDE, Xfce, GNOME with the AppIndicator extension). It goes and comes back with `isInserted`. Without any menus the bar takes no room, and the window's content keeps its state. | harness `menuextra`, `loneextra` | there is no menu bar | a menu in the main menu (test) |
 
 Entry points: `tepui_demo_create_winui_commands_session`, `tepui_demo_create_android_commands_session`.
 

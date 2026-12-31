@@ -394,6 +394,8 @@ enum _NavigationPages {
         func page<V: View>(_ view: V, _ identity: ViewIdentity, _ environment: EnvironmentValues) -> ViewNode {
             let existing = node.childrenByIdentity[identity]
             if let existing, coordinator.coveredPages.remove(existing.nodeID) != nil { uncover(existing) }
+            var environment = environment
+            environment.startEditMode(of: identity, in: node)
             return reconciler.reconcile(
                 view: view, existing: existing, identity: identity,
                 environment: environment, modifiers: ModifierContext(), parent: node
@@ -413,6 +415,7 @@ enum _NavigationPages {
         coordinator.isUpdatingPages = true
         var rootEnvironment = environment
         rootEnvironment.isPageCovered = true
+        rootEnvironment.startEditMode(of: rootID, in: node)
         let covered = node.childrenByIdentity[rootID]
         if let covered, coordinator.coveredPages.insert(covered.nodeID).inserted { cover(covered) }
         let rootNode = reconciler.reconcile(

@@ -645,6 +645,7 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
             if let returning = node.childrenByIdentity[activeID] { _NavigationPages.uncover(returning) }
         }
         var pageEnvironment = environment
+        pageEnvironment.startEditMode(of: activeID, in: node)
         let accessory = environment.tabAccessory
         pageEnvironment.tabAccessory = nil
         pageEnvironment.tabDetails = _TabDetails()

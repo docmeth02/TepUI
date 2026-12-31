@@ -1,7 +1,7 @@
 #if !canImport(CoreGraphics) || !(os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS))
 import Foundation
 @testable import TepCore
-import TepWinUI
+@testable import TepWinUI
 import Testing
 
 @Suite("Large CGImage encoding")
@@ -71,9 +71,71 @@ struct LargeImageEncodingTests {
         #expect(props.imageData == image.encodingCache.cachedPNG)
     }
 
-    @Test("The WinUI host shows an image whose data comes later")
-    func winUIEncodesLater() {
-        #expect(WinUI3Backend().largeImageData == .later)
+    @Test("A host that takes pixels gets them at once, and nothing is encoded", arguments: [(640, 320), (40, 20)])
+    func pixelsAreNotEncoded(width: Int, height: Int) throws {
+        let image = try makeImage(width: width, height: height, shade: 60)
+        let backend = MockBackend(autoFlush: true)
+        backend.largeImageData = .asPixels
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Chart(image: image))
+        let props = try shownNow(backend)
+        #expect(props.imagePixels == image)
+        #expect(props.imageData == nil && image.encodingCache.cachedPNG == nil)
+        #expect(props.imagePointWidth == Double(width) / 2 && props.imagePointHeight == Double(height) / 2)
+        // For the places that need a file.
+        #expect(props.encodedImageData == image.encodingCache.cachedPNG)
+    }
+
+    @Test("The WinUI host gets the pixels of the image that a widget shows, and only of that one")
+    func winUICopiesPixels() throws {
+        func image(_ rgba: [UInt8], _ alpha: CGImageAlphaInfo) throws -> CGImage {
+            let provider = try #require(CGDataProvider(data: Data(rgba) as CFData))
+            let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+            return try #require(CGImage(
+                width: 2, height: 1, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 8, space: space,
+                bitmapInfo: CGBitmapInfo(rawValue: alpha.rawValue), provider: provider
+            ))
+        }
+        let straight = try image([200, 100, 50, 255, 200, 100, 50, 51], .last)
+        let multiplied = try image([40, 20, 10, 51, 0, 0, 0, 0], .premultipliedLast)
+        let backend = WinUI3Backend()
+        let reconciler = Reconciler(backend: backend)
+
+        func pixels(of image: CGImage, count: Int = 8) throws -> [UInt8]? {
+            let handle = try #require(backend.drainMutationBatch().compactMap { mutation -> WidgetHandle? in
+                switch mutation {
+                case .create(let handle, let descriptor), .update(let handle, let descriptor): descriptor.kind == .image ? handle : nil
+                default: nil
+                }
+            }.last)
+            var target = [UInt8](repeating: 7, count: count)
+            let isCopied = target.withUnsafeMutableBufferPointer { backend.copyPixels(of: handle, number: image.encodingCache.number, to: $0) }
+            return isCopied ? target : nil
+        }
+
+        reconciler.mount(Chart(image: straight))
+        #expect(try pixels(of: straight) == [50, 100, 200, 255, 10, 20, 40, 51])
+        reconciler.mount(Chart(image: multiplied))
+        #expect(try pixels(of: multiplied) == [10, 20, 40, 51, 0, 0, 0, 0])
+        reconciler.mount(Chart(image: straight))
+        #expect(try pixels(of: multiplied) == nil)
+        reconciler.mount(Chart(image: multiplied))
+        #expect(try pixels(of: multiplied, count: 4) == nil)
+    }
+
+    @Test("The WinUI host gets the pixels of an image, but the file of one that it draws itself")
+    func winUIGetsFileOfDrawnImage() throws {
+        let image = Image(decorative: try makeImage(width: 20, height: 10, shade: 90), scale: 1)
+        let backend = WinUI3Backend()
+        let reconciler = Reconciler(backend: backend)
+        let views = [image, image.resizable(), image.resizable(resizingMode: .tile), image.renderingMode(.template), image.resizable().interpolation(.none)]
+        for (index, view) in views.enumerated() {
+            reconciler.mount(view)
+            let mutations = try JSONDecoder().decode(WinUIMutationBatch.self, from: backend.drainEncodedBatchJSON()).mutations
+            let sent = try #require(mutations.last { $0.widget?.kind == "image" })
+            #expect((sent.widget?.imagePixels != nil) == (index < 2), "\(index)")
+            #expect((sent.widget?.imageDataBase64 != nil || sent.keepsImageData == true) == (index >= 2), "\(index)")
+        }
     }
 
     @Test("Measuring a large image in ViewThatFits does not encode it")

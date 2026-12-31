@@ -141,7 +141,7 @@ public struct LongPressGestureModifierView<Content: View>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         var props = WidgetProperties()
-        props.doubleValue = minimumDuration
+        props.doubleValue = max(minimumDuration, 0.01) // 0 is that of a host that isn't told
         props.gestureKind = "longPress"
         modifiers.applying(to: &props, environment: environment)
 

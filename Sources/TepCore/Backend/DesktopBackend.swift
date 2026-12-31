@@ -144,6 +144,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var canvasCommands: [CanvasDrawCommand]?
         public var imageSource: ImageSource?
         public var imageData: Data?
+        /// In place of `imageData`, for a host that takes pixels (`LargeImageDataTiming.asPixels`).
+        public var imagePixels: CGImage?
         /// The size, in points, that encoded `imageData` is drawn at when its scale is not 1.
         public var imagePointWidth: Double?
         public var imagePointHeight: Double?
@@ -230,6 +232,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var hostsCommandMenus: Bool?
         /// A `.menu` that is one of the window's command menus (menu bar item), not a `Menu` view.
         public var isCommandMenu: Bool?
+        /// Of a command menu that is a `MenuBarExtra`: hosts show it in the system's bar where there is one.
+        public var menuBarExtra: MenuBarExtraTraits?
         public var frame: FrameConstraints?
         public var font: Font?
         public var foregroundColor: ColorValue?
@@ -688,6 +692,13 @@ public struct GestureEvent: Equatable, Hashable, Sendable {
 public typealias TepBackend = DesktopBackend
 
 /// When a backend needs a large image's `imageData`. Its point size is always sent at once.
+public struct MenuBarExtraTraits: Hashable, Sendable {
+    /// The symbol of its label. Without one, hosts show the app's icon.
+    public var systemImage: String?
+    /// With `.menuBarExtraStyle(.window)`: the menu has only the button that opens the window, which a click on the icon presses.
+    public var opensWindow: Bool
+}
+
 public enum LargeImageDataTiming: Sendable {
     /// With the widget: the image is encoded on the main thread, before it shows.
     case immediately
@@ -695,6 +706,8 @@ public enum LargeImageDataTiming: Sendable {
     case later
     /// Never: the tree is only measured, not shown.
     case never
+    /// With the widget, and not encoded: `imagePixels`, also for a small image. An animation shows one after the other.
+    case asPixels
 }
 
 /// Rows of a lazily built `ForEach` that have no widgets: the ones before or after the rows that
@@ -773,6 +786,8 @@ public protocol DesktopBackend: AnyObject {
     var showsProgressTitles: Bool { get }
     /// How far a label's icon is from its title in a row of a `List` or `Form`, unless the app says.
     var rowLabelSpacing: CGFloat? { get }
+    /// Whether the bar of a page says how many rows are selected while a list is edited. The list's `title` is what it says.
+    var showsSelectionInBar: Bool { get }
     /// Whether a stack in a frame needs a group around it that has the frame, as the host's stacks
     /// can't place all their children together in a larger room.
     var boxesFramedStacks: Bool { get }
@@ -865,6 +880,7 @@ public extension DesktopBackend {
     var fillsMenusWhenOpened: Bool { false }
     var showsProgressTitles: Bool { true }
     var rowLabelSpacing: CGFloat? { nil }
+    var showsSelectionInBar: Bool { false }
     var boxesFramedStacks: Bool { false }
     var boxesFramedControls: Bool { false }
     var boxesFixedRatios: Bool { false }
@@ -979,6 +995,9 @@ public struct AccessibilityActionEntry: Hashable, @unchecked Sendable {
 }
 
 extension WidgetProperties {
+    /// The image as a file, also if the host was given its pixels.
+    public var encodedImageData: Data? { self.imageData ?? self.imagePixels.flatMap { _tepEncodeCGImageToPNG($0) } }
+
     /// Assistive technologies skip what is inside: `.accessibilityElement(children: .ignore)` with
     /// a label. Without one there would be nothing to read.
     public var readsOnlyItsLabel: Bool {

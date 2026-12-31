@@ -425,12 +425,7 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
         }
         let isEditing: Bool
         if hasEditActions {
-            let nodeID = node.nodeID
-            let storage = environment.defaultEditModeStorage
-            storage.observe(nodeID: nodeID) { [weak node] in
-                node?.markDirty()
-            }
-            isEditing = environment.editMode?.wrappedValue.isEditing == true
+            isEditing = reconciler.tracked(node) { environment.editMode?.wrappedValue.isEditing } == true
             node.reevaluateSelf = { [weak reconciler, weak node] in
                 guard let reconciler, let node else { return }
                 self._reconcile(

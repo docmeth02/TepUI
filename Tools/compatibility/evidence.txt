@@ -34,7 +34,7 @@ shared works Each document has a window
 gtk works documents.windows
 winui works drafts: scenes.document-windows: New should open another window
 winui works drafts: scenes.document-drafts: closing the window should ask about the changes
-gap android shows one document at a time (strata-ogi)
+gap android shows one document at a time (strata-g9gg.13)
 shared works Android: files are asked for
 gtk shown scenes.descriptors-and-media
 winui shown scenes: conformance-aux
@@ -45,12 +45,12 @@ winui shown scenes: conformance-aux
 android works device: openWindow shows a Window
 winui works windows: scenes.windows: the main window stays
 [MenuBarExtra]
+gtk works test: A menu bar extra is an icon in the desktop's bar
 gtk works test: A menu bar extra is a menu in the main menu
-gap gtk no icon in the system's bar, where there is one (strata-3bze)
 android none there is no menu bar
 shared works A menu bar extra is a menu of the app
 winui works menuextra: commands.menu-extra: its button should act
-gap winui no icon in the notification area
+gap winui no icon in the notification area (strata-hzi7)
 [Commands]
 shared works CommandGroup placements go to their standard menus
 gtk works commands.invoke

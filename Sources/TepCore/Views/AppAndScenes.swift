@@ -72,6 +72,7 @@ public struct CommandMenuDescriptor: Equatable, Sendable {
     /// Whether it is TepUI's own, which an app's `CommandGroup(replacing:)` takes the place of.
     let isStandard: Bool
     let isReplacement: Bool
+    var extra: MenuBarExtraTraits?
 
     nonisolated public init(title: String, items: [MenuCommandItem], placement: CommandGroupPlacement? = nil, content: AnyView? = nil) {
         self.init(title: title, items: items, placement: placement, content: content, isStandard: false)
@@ -995,10 +996,10 @@ public struct _CommandMenuHost: _BuiltinView {
     public let menus: [CommandMenuDescriptor]
     public let content: AnyView
 
-    nonisolated static func merged(_ menus: [CommandMenuDescriptor]) -> [(title: String, contents: [AnyView])] {
+    nonisolated static func merged(_ menus: [CommandMenuDescriptor]) -> [(title: String, extra: MenuBarExtraTraits?, contents: [AnyView])] {
         var order: [String] = []
         var contents: [String: [AnyView]] = [:]
-        for menu in menus {
+        for menu in menus where menu.extra == nil {
             if contents[menu.title] == nil { order.append(menu.title); contents[menu.title] = [] }
             if let view = menu.content { contents[menu.title]!.append(view) }
         }
@@ -1009,7 +1010,8 @@ public struct _CommandMenuHost: _BuiltinView {
             return 10
         }
         let sorted = order.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }
-        return sorted.map { (title: $0.element, contents: contents[$0.element] ?? []) }
+        return sorted.map { (title: $0.element, extra: nil, contents: contents[$0.element] ?? []) }
+            + menus.compactMap { menu in menu.extra.map { (title: menu.title, extra: $0, contents: menu.content.map { [$0] } ?? []) } }
     }
 
     func _reconcile(
@@ -1029,7 +1031,7 @@ public struct _CommandMenuHost: _BuiltinView {
         for (index, menu) in Self.merged(menus).enumerated() {
             let id = node.identity.appending(.slot(index))
             children.append(reconciler.reconcile(
-                view: _CommandMenuView(title: menu.title, contents: menu.contents),
+                view: _CommandMenuView(title: menu.title, extra: menu.extra, contents: menu.contents),
                 existing: node.childrenByIdentity[id],
                 identity: id,
                 environment: environment,
@@ -1056,6 +1058,7 @@ struct _CommandMenuView: _BuiltinView {
     var body: Never { fatalError() }
 
     let title: String
+    let extra: MenuBarExtraTraits?
     let contents: [AnyView]
 
     func _reconcile(
@@ -1067,6 +1070,7 @@ struct _CommandMenuView: _BuiltinView {
         var props = WidgetProperties()
         props.title = title
         props.isCommandMenu = true
+        props.menuBarExtra = extra
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .menu, properties: props))
         var children: [ViewNode] = []

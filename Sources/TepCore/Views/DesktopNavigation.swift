@@ -362,8 +362,9 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
         node.stateBackings[91] = coordinator
         var leadingEnvironment = environment
         leadingEnvironment.navigationCoordinator = coordinator
-        func leading(_ column: NavigationSplitViewColumn) -> EnvironmentValues {
+        func leading(_ column: NavigationSplitViewColumn, _ page: ViewIdentity) -> EnvironmentValues {
             var environment = leadingEnvironment
+            environment.startEditMode(of: page, in: node)
             environment.leadingColumn = _LeadingColumn(column: column, controller: controller, detail: coordinator)
             environment.selectingColumn = environment.leadingColumn
             return environment
@@ -375,7 +376,7 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
                 view: _LeadingColumnPage(content: sidebar),
                 existing: node.childrenByIdentity[sidebarID],
                 identity: sidebarID,
-                environment: leading(.sidebar),
+                environment: leading(.sidebar, sidebarID),
                 modifiers: ModifierContext(),
                 parent: node
             )
@@ -393,7 +394,7 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
                 view: _LeadingColumnPage(content: content),
                 existing: node.childrenByIdentity[contentID],
                 identity: contentID,
-                environment: leading(.content),
+                environment: leading(.content, contentID),
                 modifiers: ModifierContext(),
                 parent: node
             )

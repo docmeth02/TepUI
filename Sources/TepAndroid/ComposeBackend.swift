@@ -450,6 +450,7 @@ public final class ComposeBackend: TepBackend {
 
     /// As in Material's list items.
     public var rowLabelSpacing: CGFloat? { 16 }
+    public var showsSelectionInBar: Bool { true }
 
     /// While one is on, clicks are its actions, not touches.
     var hasScreenReader = false

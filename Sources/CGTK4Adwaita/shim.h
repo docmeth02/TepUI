@@ -337,6 +337,8 @@ static inline void tepui_button_set_label(GtkWidget *w, const char *label) {
 
 /// A button with an icon, and beside it a title if there is one.
 static inline void tepui_button_set_icon(GtkWidget *w, const char *icon, const char *label) {
+    // GTK 4.14 goes on naming it by the label that it had.
+    gtk_accessible_reset_relation(GTK_ACCESSIBLE(w), GTK_ACCESSIBLE_RELATION_LABELLED_BY);
     if (!label || !label[0]) { gtk_button_set_icon_name(GTK_BUTTON(w), icon); return; }
     GtkWidget *content = gtk_button_get_child(GTK_BUTTON(w));
     if (!content || !ADW_IS_BUTTON_CONTENT(content)) {
@@ -1476,6 +1478,13 @@ static inline gpointer tepui_unlimited_measure(GType type) {
     return plain;
 }
 
+/// What measures widgets of a type without a greatest size, for the types that are made from it. Its class can't be asked
+/// once one of them has got a limit: that asks for what the widget at hand had before, which is the one that called.
+static inline tepui_class_measure tepui_plain_measure(GType type) {
+    gpointer plain = tepui_unlimited_measure(type);
+    return plain ? (tepui_class_measure)plain : GTK_WIDGET_CLASS(g_type_class_peek(type))->measure;
+}
+
 /// The greatest size of what is inside the padding, or 0.
 static inline int tepui_widget_limit(GtkWidget *w, GtkOrientation orientation) {
     gboolean across = orientation == GTK_ORIENTATION_HORIZONTAL;
@@ -1975,6 +1984,13 @@ static inline gboolean tepui_on_row_jump_tick(GtkWidget *box, GdkFrameClock *clo
         double y = jump->edge < 0 ? 0 : jump->edge > 0 ? height - page : jump->y - page / 2;
         gtk_adjustment_set_value(scroll, top + MAX(0, y));
         return G_SOURCE_CONTINUE;
+    }
+    // GTK would scroll there bit by bit, and rows on the way would be built in place of this one.
+    graphene_rect_t bounds;
+    if (gtk_widget_compute_bounds(GTK_WIDGET(row), box, &bounds)) {
+        double value = gtk_adjustment_get_value(scroll), start = top + bounds.origin.y;
+        double least = start + bounds.size.height - gtk_adjustment_get_page_size(scroll);
+        gtk_adjustment_set_value(scroll, MIN(MAX(value, least), start));
     }
     if (jump->selects && gtk_list_box_row_get_selectable(row)) {
         if (!jump->extends && gtk_list_box_get_selection_mode(GTK_LIST_BOX(box)) == GTK_SELECTION_MULTIPLE) {
@@ -3283,6 +3299,380 @@ static inline void tepui_sound_stop(void *stream) {
     g_signal_handlers_disconnect_matched(stream, G_SIGNAL_MATCH_FUNC, 0, 0, NULL, (gpointer)tepui_on_sound_notify, NULL);
     gtk_media_stream_pause(GTK_MEDIA_STREAM(stream));
     g_object_unref(stream);
+}
+
+// MARK: - Icons in the system's bar (org.kde.StatusNotifierItem, with a menu of com.canonical.dbusmenu)
+
+/// NULL without a session bus. `address` is for tests.
+static inline GDBusConnection *tepui_bus_open(const char *address) {
+    char *own = address ? g_strdup(address) : g_dbus_address_get_for_bus_sync(G_BUS_TYPE_SESSION, NULL, NULL);
+    GDBusConnection *bus = own ? g_dbus_connection_new_for_address_sync(
+        own, G_DBUS_CONNECTION_FLAGS_AUTHENTICATION_CLIENT | G_DBUS_CONNECTION_FLAGS_MESSAGE_BUS_CONNECTION, NULL, NULL, NULL) : NULL;
+    g_free(own);
+    if (bus) g_dbus_connection_set_exit_on_close(bus, FALSE);
+    return bus;
+}
+
+static inline void tepui_bus_close(GDBusConnection *bus) {
+    g_dbus_connection_close(bus, NULL, NULL, NULL);
+    g_object_unref(bus);
+}
+
+#define TEPUI_TRAY_WATCHER "org.kde.StatusNotifierWatcher"
+
+typedef void (*tepui_tray_watch_fn)(void *ctx, int is_there);
+
+typedef struct {
+    GDBusConnection *bus;
+    GCancellable *search;
+    GDBusProxy *proxy;
+    tepui_tray_watch_fn fn;
+    void *ctx;
+    gboolean has_host;
+} tepui_tray_watch;
+
+static inline void tepui_tray_watch_tell(tepui_tray_watch *watch) {
+    char *owner = g_dbus_proxy_get_name_owner(watch->proxy);
+    watch->fn(watch->ctx, owner && watch->has_host);
+    g_free(owner);
+}
+
+static inline void tepui_tray_watch_read(tepui_tray_watch *watch) {
+    GVariant *has = g_dbus_proxy_get_cached_property(watch->proxy, "IsStatusNotifierHostRegistered");
+    watch->has_host = has && g_variant_is_of_type(has, G_VARIANT_TYPE_BOOLEAN) && g_variant_get_boolean(has);
+    if (has) g_variant_unref(has);
+    tepui_tray_watch_tell(watch);
+}
+
+static inline void tepui_on_tray_owner(GObject *proxy, GParamSpec *pspec, gpointer watch) {
+    (void)proxy; (void)pspec;
+    tepui_tray_watch_read((tepui_tray_watch *)watch);
+}
+
+static inline void tepui_on_tray_signal(GDBusProxy *proxy, const char *sender, const char *name, GVariant *values, gpointer data) {
+    (void)proxy; (void)sender; (void)values;
+    tepui_tray_watch *watch = (tepui_tray_watch *)data;
+    if (g_str_equal(name, "StatusNotifierHostRegistered")) watch->has_host = TRUE;
+    else if (g_str_equal(name, "StatusNotifierHostUnregistered")) watch->has_host = FALSE;
+    else return;
+    tepui_tray_watch_tell(watch);
+}
+
+static inline void tepui_on_tray_watcher_found(GObject *source, GAsyncResult *result, gpointer data) {
+    (void)source;
+    GError *error = NULL;
+    GDBusProxy *proxy = g_dbus_proxy_new_finish(result, &error);
+    if (!proxy) { // when it was cancelled, `data` is gone
+        g_clear_error(&error);
+        return;
+    }
+    tepui_tray_watch *watch = (tepui_tray_watch *)data;
+    watch->proxy = proxy;
+    g_signal_connect(proxy, "notify::g-name-owner", G_CALLBACK(tepui_on_tray_owner), watch);
+    g_signal_connect(proxy, "g-signal", G_CALLBACK(tepui_on_tray_signal), watch);
+    tepui_tray_watch_read(watch);
+}
+
+/// Tells whether something shows such icons, at first and whenever that changes. NULL without a session bus.
+static inline void *tepui_tray_watch_new(const char *address, tepui_tray_watch_fn fn, void *ctx) {
+    GDBusConnection *bus = tepui_bus_open(address);
+    if (!bus) return NULL;
+    tepui_tray_watch *watch = g_new0(tepui_tray_watch, 1);
+    watch->bus = bus;
+    watch->fn = fn;
+    watch->ctx = ctx;
+    watch->search = g_cancellable_new();
+    g_dbus_proxy_new(bus, G_DBUS_PROXY_FLAGS_DO_NOT_AUTO_START, NULL, TEPUI_TRAY_WATCHER, "/StatusNotifierWatcher", TEPUI_TRAY_WATCHER,
+        watch->search, tepui_on_tray_watcher_found, watch);
+    return watch;
+}
+
+static inline void tepui_tray_watch_free(void *data) {
+    tepui_tray_watch *watch = (tepui_tray_watch *)data;
+    if (!watch) return;
+    g_cancellable_cancel(watch->search);
+    g_object_unref(watch->search);
+    if (watch->proxy) {
+        g_signal_handlers_disconnect_by_data(watch->proxy, watch);
+        g_object_unref(watch->proxy);
+    }
+    tepui_bus_close(watch->bus);
+    g_free(watch);
+}
+
+/// A row of the menu. The rows come in order, each after the one it is in; 0 is the menu itself.
+typedef struct {
+    int id, parent;
+    /// 0 an item, 1 a line, 2 a menu, 3 a check mark, 4 one of several.
+    int kind;
+    gboolean is_enabled, is_on;
+    char *label;
+} tepui_tray_row;
+
+/// `id` is that of a row that was chosen, or 0 for a click on the icon.
+typedef void (*tepui_tray_fn)(void *ctx, int id);
+
+typedef struct {
+    GDBusConnection *bus; // of its own: bars take an icon away when its connection ends
+    char *title, *icon;
+    gboolean is_menu;
+    GPtrArray *rows;
+    guint revision, item, menu;
+    tepui_tray_fn fn;
+    void *ctx;
+} tepui_tray;
+
+static const char tepui_tray_xml[] =
+    "<node><interface name='org.kde.StatusNotifierItem'>"
+    "<property name='Category' type='s' access='read'/><property name='Id' type='s' access='read'/>"
+    "<property name='Title' type='s' access='read'/><property name='Status' type='s' access='read'/>"
+    "<property name='WindowId' type='i' access='read'/><property name='IconName' type='s' access='read'/>"
+    "<property name='ToolTip' type='(sa(iiay)ss)' access='read'/>"
+    "<property name='ItemIsMenu' type='b' access='read'/><property name='Menu' type='o' access='read'/>"
+    "<method name='Activate'><arg type='i' direction='in'/><arg type='i' direction='in'/></method>"
+    "<method name='SecondaryActivate'><arg type='i' direction='in'/><arg type='i' direction='in'/></method>"
+    "<method name='ContextMenu'><arg type='i' direction='in'/><arg type='i' direction='in'/></method>"
+    "<method name='Scroll'><arg type='i' direction='in'/><arg type='s' direction='in'/></method>"
+    "<signal name='NewTitle'/><signal name='NewIcon'/><signal name='NewToolTip'/>"
+    "</interface><interface name='com.canonical.dbusmenu'>"
+    "<property name='Version' type='u' access='read'/><property name='TextDirection' type='s' access='read'/>"
+    "<property name='Status' type='s' access='read'/><property name='IconThemePath' type='as' access='read'/>"
+    "<method name='GetLayout'><arg type='i' direction='in'/><arg type='i' direction='in'/><arg type='as' direction='in'/>"
+    "<arg type='u' direction='out'/><arg type='(ia{sv}av)' direction='out'/></method>"
+    "<method name='GetGroupProperties'><arg type='ai' direction='in'/><arg type='as' direction='in'/><arg type='a(ia{sv})' direction='out'/></method>"
+    "<method name='GetProperty'><arg type='i' direction='in'/><arg type='s' direction='in'/><arg type='v' direction='out'/></method>"
+    "<method name='Event'><arg type='i' direction='in'/><arg type='s' direction='in'/><arg type='v' direction='in'/><arg type='u' direction='in'/></method>"
+    "<method name='EventGroup'><arg type='a(isvu)' direction='in'/><arg type='ai' direction='out'/></method>"
+    "<method name='AboutToShow'><arg type='i' direction='in'/><arg type='b' direction='out'/></method>"
+    "<method name='AboutToShowGroup'><arg type='ai' direction='in'/><arg type='ai' direction='out'/><arg type='ai' direction='out'/></method>"
+    "<signal name='LayoutUpdated'><arg type='u'/><arg type='i'/></signal>"
+    "</interface></node>";
+
+static inline tepui_tray_row *tepui_tray_find(tepui_tray *tray, int id) {
+    for (guint i = 0; i < tray->rows->len; i++) {
+        tepui_tray_row *row = (tepui_tray_row *)tray->rows->pdata[i];
+        if (row->id == id) return row;
+    }
+    return NULL;
+}
+
+static inline GVariant *tepui_tray_row_properties(tepui_tray *tray, int id) {
+    GVariantBuilder all;
+    g_variant_builder_init(&all, G_VARIANT_TYPE("a{sv}"));
+    tepui_tray_row *row = tepui_tray_find(tray, id);
+    if (!row) {
+        g_variant_builder_add(&all, "{sv}", "children-display", g_variant_new_string("submenu"));
+        return g_variant_builder_end(&all);
+    }
+    if (row->kind == 1) {
+        g_variant_builder_add(&all, "{sv}", "type", g_variant_new_string("separator"));
+        return g_variant_builder_end(&all);
+    }
+    // In these labels a line below marks a key.
+    char **parts = g_strsplit(row->label, "_", -1), *label = g_strjoinv("__", parts);
+    g_variant_builder_add(&all, "{sv}", "label", g_variant_new_take_string(label));
+    g_strfreev(parts);
+    g_variant_builder_add(&all, "{sv}", "enabled", g_variant_new_boolean(row->is_enabled));
+    if (row->kind == 2) g_variant_builder_add(&all, "{sv}", "children-display", g_variant_new_string("submenu"));
+    if (row->kind >= 3) {
+        g_variant_builder_add(&all, "{sv}", "toggle-type", g_variant_new_string(row->kind == 3 ? "checkmark" : "radio"));
+        g_variant_builder_add(&all, "{sv}", "toggle-state", g_variant_new_int32(row->is_on ? 1 : 0));
+    }
+    return g_variant_builder_end(&all);
+}
+
+static inline GVariant *tepui_tray_layout(tepui_tray *tray, int id, int depth) {
+    GVariantBuilder inside;
+    g_variant_builder_init(&inside, G_VARIANT_TYPE("av"));
+    for (guint i = 0; depth != 0 && i < tray->rows->len; i++) {
+        tepui_tray_row *row = (tepui_tray_row *)tray->rows->pdata[i];
+        if (row->parent == id) g_variant_builder_add(&inside, "v", tepui_tray_layout(tray, row->id, depth - 1));
+    }
+    return g_variant_new("(i@a{sv}av)", id, tepui_tray_row_properties(tray, id), &inside);
+}
+
+static inline void tepui_tray_tell(tepui_tray *tray, int id) {
+    tepui_tray_row *row = tepui_tray_find(tray, id);
+    if (id != 0 && (!row || !row->is_enabled)) return;
+    tray->fn(tray->ctx, id);
+}
+
+static inline void tepui_on_tray_call(
+    GDBusConnection *bus, const char *sender, const char *path, const char *interface, const char *method, GVariant *values,
+    GDBusMethodInvocation *call, gpointer data
+) {
+    (void)bus; (void)sender; (void)path; (void)interface;
+    tepui_tray *tray = (tepui_tray *)data;
+    int id = 0;
+    if (g_str_equal(method, "GetLayout")) {
+        int depth = 0;
+        g_variant_get(values, "(iias)", &id, &depth, NULL);
+        g_dbus_method_invocation_return_value(call, g_variant_new("(u@(ia{sv}av))", tray->revision, tepui_tray_layout(tray, id, depth)));
+    } else if (g_str_equal(method, "GetGroupProperties")) {
+        GVariantBuilder all;
+        g_variant_builder_init(&all, G_VARIANT_TYPE("a(ia{sv})"));
+        GVariantIter *ids = NULL;
+        g_variant_get(values, "(aias)", &ids, NULL);
+        if (g_variant_iter_n_children(ids) == 0) { // all of them
+            for (guint i = 0; i < tray->rows->len; i++) {
+                id = ((tepui_tray_row *)tray->rows->pdata[i])->id;
+                g_variant_builder_add(&all, "(i@a{sv})", id, tepui_tray_row_properties(tray, id));
+            }
+        }
+        while (g_variant_iter_next(ids, "i", &id)) {
+            if (id == 0 || tepui_tray_find(tray, id)) g_variant_builder_add(&all, "(i@a{sv})", id, tepui_tray_row_properties(tray, id));
+        }
+        g_variant_iter_free(ids);
+        g_dbus_method_invocation_return_value(call, g_variant_new("(a(ia{sv}))", &all));
+    } else if (g_str_equal(method, "GetProperty")) {
+        const char *name = NULL;
+        g_variant_get(values, "(i&s)", &id, &name);
+        GVariant *all = g_variant_ref_sink(tepui_tray_row_properties(tray, id)), *value = g_variant_lookup_value(all, name, NULL);
+        if (value) g_dbus_method_invocation_return_value(call, g_variant_new("(v)", value));
+        else g_dbus_method_invocation_return_error(call, G_DBUS_ERROR, G_DBUS_ERROR_INVALID_ARGS, "no such property");
+        if (value) g_variant_unref(value);
+        g_variant_unref(all);
+    } else if (g_str_equal(method, "AboutToShow")) { // the menu is always up to date
+        g_dbus_method_invocation_return_value(call, g_variant_new("(b)", FALSE));
+    } else if (g_str_equal(method, "AboutToShowGroup")) {
+        g_dbus_method_invocation_return_value(call, g_variant_new("(@ai@ai)", g_variant_new_array(G_VARIANT_TYPE_INT32, NULL, 0), g_variant_new_array(G_VARIANT_TYPE_INT32, NULL, 0)));
+    } else if (g_str_equal(method, "Event")) {
+        const char *event = NULL;
+        g_variant_get(values, "(i&svu)", &id, &event, NULL, NULL);
+        gboolean is_click = g_str_equal(event, "clicked");
+        // What it does can take the icon away.
+        g_dbus_method_invocation_return_value(call, NULL);
+        if (is_click && id != 0) tepui_tray_tell(tray, id);
+    } else if (g_str_equal(method, "EventGroup")) {
+        GVariantBuilder unknown;
+        g_variant_builder_init(&unknown, G_VARIANT_TYPE("ai"));
+        GVariantIter *events = NULL;
+        const char *event = NULL;
+        int clicked = 0;
+        g_variant_get(values, "(a(isvu))", &events);
+        while (g_variant_iter_next(events, "(i&svu)", &id, &event, NULL, NULL)) {
+            if (id != 0 && !tepui_tray_find(tray, id)) g_variant_builder_add(&unknown, "i", id);
+            else if (g_str_equal(event, "clicked")) clicked = id;
+        }
+        g_variant_iter_free(events);
+        g_dbus_method_invocation_return_value(call, g_variant_new("(ai)", &unknown));
+        if (clicked != 0) tepui_tray_tell(tray, clicked);
+    } else {
+        g_dbus_method_invocation_return_value(call, NULL);
+        if (g_str_equal(method, "Activate")) tepui_tray_tell(tray, 0);
+    }
+}
+
+static inline GVariant *tepui_on_tray_get(
+    GDBusConnection *bus, const char *sender, const char *path, const char *interface, const char *name, GError **error, gpointer data
+) {
+    (void)bus; (void)sender; (void)path; (void)error;
+    tepui_tray *tray = (tepui_tray *)data;
+    gboolean is_menu = g_str_equal(interface, "com.canonical.dbusmenu");
+    if (g_str_equal(name, "Version")) return g_variant_new_uint32(3);
+    if (g_str_equal(name, "TextDirection")) return g_variant_new_string(gtk_widget_get_default_direction() == GTK_TEXT_DIR_RTL ? "rtl" : "ltr");
+    if (g_str_equal(name, "IconThemePath")) return g_variant_new_strv(NULL, 0);
+    if (g_str_equal(name, "Status")) return g_variant_new_string(is_menu ? "normal" : "Active");
+    if (g_str_equal(name, "Category")) return g_variant_new_string("ApplicationStatus");
+    if (g_str_equal(name, "Id")) {
+        GApplication *app = g_application_get_default();
+        const char *id = app ? g_application_get_application_id(app) : NULL;
+        return g_variant_new_string(id ? id : "tepui");
+    }
+    if (g_str_equal(name, "Title")) return g_variant_new_string(tray->title);
+    if (g_str_equal(name, "IconName")) return g_variant_new_string(tray->icon);
+    if (g_str_equal(name, "ToolTip")) return g_variant_new("(sa(iiay)ss)", "", NULL, tray->title, "");
+    if (g_str_equal(name, "WindowId")) return g_variant_new_int32(0);
+    if (g_str_equal(name, "ItemIsMenu")) return g_variant_new_boolean(tray->is_menu);
+    return g_variant_new_object_path("/MenuBar");
+}
+
+static inline void tepui_tray_row_free(gpointer row) {
+    g_free(((tepui_tray_row *)row)->label);
+    g_free(row);
+}
+
+/// NULL without a session bus.
+static inline void *tepui_tray_new(const char *address, tepui_tray_fn fn, void *ctx) {
+    static const GDBusInterfaceVTable calls = { tepui_on_tray_call, tepui_on_tray_get, NULL, { 0 } };
+    static GDBusNodeInfo *node = NULL;
+    if (!node) node = g_dbus_node_info_new_for_xml(tepui_tray_xml, NULL);
+    GDBusConnection *bus = node ? tepui_bus_open(address) : NULL;
+    if (!bus) return NULL;
+    tepui_tray *tray = g_new0(tepui_tray, 1);
+    tray->bus = bus;
+    tray->fn = fn;
+    tray->ctx = ctx;
+    tray->title = g_strdup("");
+    tray->icon = g_strdup("");
+    tray->rows = g_ptr_array_new_with_free_func(tepui_tray_row_free);
+    tray->item = g_dbus_connection_register_object(bus, "/StatusNotifierItem", node->interfaces[0], &calls, tray, NULL, NULL);
+    tray->menu = g_dbus_connection_register_object(bus, "/MenuBar", node->interfaces[1], &calls, tray, NULL, NULL);
+    return tray;
+}
+
+static inline void tepui_tray_free(void *data) {
+    tepui_tray *tray = (tepui_tray *)data;
+    if (!tray) return;
+    g_dbus_connection_unregister_object(tray->bus, tray->item);
+    g_dbus_connection_unregister_object(tray->bus, tray->menu);
+    tepui_bus_close(tray->bus);
+    g_ptr_array_unref(tray->rows);
+    g_free(tray->title);
+    g_free(tray->icon);
+    g_free(tray);
+}
+
+static inline void tepui_tray_signal(tepui_tray *tray, const char *name) {
+    g_dbus_connection_emit_signal(tray->bus, NULL, "/StatusNotifierItem", "org.kde.StatusNotifierItem", name, NULL, NULL);
+}
+
+/// `icon` is a name of the icon theme, or NULL for the app's own icon.
+static inline void tepui_tray_set(void *data, const char *title, const char *icon, gboolean is_menu) {
+    tepui_tray *tray = (tepui_tray *)data;
+    tray->is_menu = is_menu;
+    GApplication *app = g_application_get_default();
+    if (!icon) icon = app ? g_application_get_application_id(app) : NULL;
+    if (!icon) icon = "application-x-executable";
+    if (!g_str_equal(tray->title, title)) {
+        g_free(tray->title);
+        tray->title = g_strdup(title);
+        tepui_tray_signal(tray, "NewTitle");
+        tepui_tray_signal(tray, "NewToolTip");
+    }
+    if (!g_str_equal(tray->icon, icon)) {
+        g_free(tray->icon);
+        tray->icon = g_strdup(icon);
+        tepui_tray_signal(tray, "NewIcon");
+    }
+}
+
+/// Has the system's bar show it. Again each time that there is a new bar.
+static inline void tepui_tray_show(void *data) {
+    tepui_tray *tray = (tepui_tray *)data;
+    g_dbus_connection_call(tray->bus, TEPUI_TRAY_WATCHER, "/StatusNotifierWatcher", TEPUI_TRAY_WATCHER, "RegisterStatusNotifierItem",
+        g_variant_new("(s)", g_dbus_connection_get_unique_name(tray->bus)), NULL, G_DBUS_CALL_FLAGS_NO_AUTO_START, -1, NULL, NULL, NULL);
+}
+
+static inline void tepui_tray_clear_rows(void *data) {
+    g_ptr_array_set_size(((tepui_tray *)data)->rows, 0);
+}
+
+static inline void tepui_tray_add_row(void *data, int id, int parent, int kind, const char *label, gboolean is_enabled, gboolean is_on) {
+    tepui_tray_row *row = g_new0(tepui_tray_row, 1);
+    row->id = id;
+    row->parent = parent;
+    row->kind = kind;
+    row->is_enabled = is_enabled;
+    row->is_on = is_on;
+    row->label = g_strdup(label);
+    g_ptr_array_add(((tepui_tray *)data)->rows, row);
+}
+
+static inline void tepui_tray_rows_changed(void *data) {
+    tepui_tray *tray = (tepui_tray *)data;
+    tray->revision++;
+    g_dbus_connection_emit_signal(tray->bus, NULL, "/MenuBar", "com.canonical.dbusmenu", "LayoutUpdated", g_variant_new("(ui)", tray->revision, 0), NULL);
 }
 
 // MARK: - What the person has set up to use the computer more easily
@@ -5600,11 +5990,8 @@ static inline int tepui_display_scale(void) {
     return scale;
 }
 
-/// Shows pixels made for a display of this scale, at the size they have on one of scale 1.
-static inline gboolean tepui_picture_set_pixbuf(GtkWidget *pic, GdkPixbuf *pixbuf, int scale) {
-    G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-    GdkTexture *tex = gdk_texture_new_for_pixbuf(pixbuf);
-    G_GNUC_END_IGNORE_DEPRECATIONS
+/// Shows pixels made for a display of this scale, at the size they have on one of scale 1. Takes the texture.
+static inline gboolean tepui_picture_take_texture(GtkWidget *pic, GdkTexture *tex, int scale) {
     if (!tex) return FALSE;
     GdkPaintable *shown = NULL;
     if (scale > 1) {
@@ -5619,6 +6006,34 @@ static inline gboolean tepui_picture_set_pixbuf(GtkWidget *pic, GdkPixbuf *pixbu
     if (shown) g_object_unref(shown);
     g_object_unref(tex);
     return TRUE;
+}
+
+static inline gboolean tepui_picture_set_pixbuf(GtkWidget *pic, GdkPixbuf *pixbuf, int scale) {
+    G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+    GdkTexture *tex = gdk_texture_new_for_pixbuf(pixbuf);
+    G_GNUC_END_IGNORE_DEPRECATIONS
+    return tepui_picture_take_texture(pic, tex, scale);
+}
+
+/// In the format that GTK draws, so that it doesn't have to convert each image of an animation.
+static inline GdkTexture *tepui_texture_from_rgba(const guint8 *rgba, int width, int height, int stride) {
+    gsize count = (gsize)width * height * 4;
+    guint8 *out = g_malloc(count);
+    for (int y = 0; y < height; y++) {
+        const guint8 *from = rgba + (gsize)y * stride;
+        guint32 *to = (guint32 *)(out + (gsize)y * width * 4);
+        for (int x = 0; x < width; x++) {
+            guint32 r = from[x * 4], g = from[x * 4 + 1], b = from[x * 4 + 2], a = from[x * 4 + 3];
+            r = (r * a + 127) / 255;
+            g = (g * a + 127) / 255;
+            b = (b * a + 127) / 255;
+            to[x] = a << 24 | r << 16 | g << 8 | b; // GDK_MEMORY_DEFAULT
+        }
+    }
+    GBytes *bytes = g_bytes_new_take(out, count);
+    GdkTexture *tex = gdk_memory_texture_new(width, height, GDK_MEMORY_DEFAULT, bytes, (gsize)width * 4);
+    g_bytes_unref(bytes);
+    return tex;
 }
 
 static inline gboolean tepui_picture_set_from_bytes_scaled(
@@ -5655,6 +6070,34 @@ static inline gboolean tepui_picture_set_from_bytes_scaled(
     gboolean is_set = tepui_picture_set_pixbuf(pic, pixbuf, scale);
     g_object_unref(pixbuf);
     return is_set;
+}
+
+/// The same with pixels: lines of red, green, blue and alpha, which the colors are not multiplied by.
+static inline gboolean tepui_picture_set_from_pixels_scaled(
+    GtkWidget *pic, const unsigned char *rgba, int width, int height, int max_width, int max_height
+) {
+    if (!pic || !GTK_IS_PICTURE(pic) || !rgba || width <= 0 || height <= 0) return FALSE;
+    int scale = 1, shown_width = width, shown_height = height;
+    if (max_width > 0 || max_height > 0) {
+        scale = tepui_display_scale();
+        double across = max_width > 0 ? (double)max_width * scale / width : G_MAXDOUBLE;
+        double down = max_height > 0 ? (double)max_height * scale / height : G_MAXDOUBLE;
+        double factor = MIN(across, down);
+        shown_width = MAX(1, (int)(width * factor + 0.5));
+        shown_height = MAX(1, (int)(height * factor + 0.5));
+    }
+    if (shown_width == width && shown_height == height) {
+        return tepui_picture_take_texture(pic, tepui_texture_from_rgba(rgba, width, height, width * 4), scale);
+    }
+    GdkPixbuf *whole = gdk_pixbuf_new_from_data(rgba, GDK_COLORSPACE_RGB, TRUE, 8, width, height, width * 4, NULL, NULL);
+    GdkPixbuf *scaled = whole ? gdk_pixbuf_scale_simple(whole, shown_width, shown_height, GDK_INTERP_BILINEAR) : NULL;
+    if (whole) g_object_unref(whole);
+    if (!scaled) return FALSE;
+    GdkTexture *tex = tepui_texture_from_rgba(
+        gdk_pixbuf_read_pixels(scaled), shown_width, shown_height, gdk_pixbuf_get_rowstride(scaled)
+    );
+    g_object_unref(scaled);
+    return tepui_picture_take_texture(pic, tex, scale);
 }
 
 static inline gboolean tepui_picture_set_from_file(GtkWidget *pic, const char *path) {
@@ -6934,8 +7377,47 @@ static inline void tepui_attach_focus_controller(GtkWidget *w, tepui_bool_fn fn,
     g_object_set_data(G_OBJECT(w), "tepui-focus-ctrl", ctrl);
 }
 
+/* A long press of another time than GTK's, which goes from 0.25 to 1 s. */
+typedef struct {
+    double seconds; /* 0: GTK's */
+    guint timer;
+    double x, y;
+} tepui_hold;
+
+static inline void tepui_hold_stop(tepui_hold *hold) {
+    if (hold->timer) g_source_remove(hold->timer);
+    hold->timer = 0;
+}
+
+static inline void tepui_hold_free(gpointer data) {
+    tepui_hold_stop((tepui_hold *)data);
+    free(data);
+}
+
+static inline gboolean tepui_on_hold(gpointer data) {
+    GtkGesture *g = GTK_GESTURE(data);
+    tepui_hold *hold = (tepui_hold *)g_object_get_data(G_OBJECT(g), "tepui-hold");
+    tepui_void_closure *c = (tepui_void_closure *)g_object_get_data(G_OBJECT(g), "tepui-closure");
+    hold->timer = 0;
+    double x = 0, y = 0;
+    if (!c || !c->fn || !gtk_gesture_get_point(g, NULL, &x, &y) || hypot(x - hold->x, y - hold->y) > 10) return G_SOURCE_REMOVE;
+    tepui_first_gesture_recognized(g);
+    g_object_ref(g);
+    c->fn(c->ctx);
+    g_object_unref(g);
+    return G_SOURCE_REMOVE;
+}
+
+static inline void tepui_widget_set_long_press_time(GtkWidget *w, double seconds) {
+    GObject *g = w ? (GObject *)g_object_get_data(G_OBJECT(w), "tepui-longpress-ctrl") : NULL;
+    tepui_hold *hold = g ? (tepui_hold *)g_object_get_data(g, "tepui-hold") : NULL;
+    if (hold) hold->seconds = seconds == 0.5 ? 0 : seconds;
+}
+
 static inline void tepui_on_long_press_pressed(GtkGestureLongPress *g, double x, double y, gpointer user_data) {
     (void)x; (void)y;
+    tepui_hold *hold = (tepui_hold *)g_object_get_data(G_OBJECT(g), "tepui-hold");
+    if (hold && hold->seconds > 0) return;
     tepui_void_closure *c = (tepui_void_closure *)user_data;
     tepui_first_gesture_recognized(GTK_GESTURE(g));
     if (c && c->fn) {
@@ -6957,13 +7439,18 @@ static inline void tepui_detach_long_press(GtkWidget *w) {
 typedef void (*tepui_held_fn)(void *ctx, int held);
 
 static inline void tepui_on_long_press_begin(GtkGesture *g, GdkEventSequence *sequence, gpointer fn) {
-    (void)sequence;
+    tepui_hold *hold = (tepui_hold *)g_object_get_data(G_OBJECT(g), "tepui-hold");
+    if (hold) tepui_hold_stop(hold);
+    if (hold && hold->seconds > 0 && gtk_gesture_get_point(g, sequence, &hold->x, &hold->y))
+        hold->timer = g_timeout_add((guint)(hold->seconds * 1000), tepui_on_hold, g);
     tepui_void_closure *c = (tepui_void_closure *)g_object_get_data(G_OBJECT(g), "tepui-closure");
     if (c) ((tepui_held_fn)fn)(c->ctx, 1);
 }
 
 static inline void tepui_on_long_press_end(GtkGesture *g, GdkEventSequence *sequence, gpointer fn) {
     (void)sequence;
+    tepui_hold *hold = (tepui_hold *)g_object_get_data(G_OBJECT(g), "tepui-hold");
+    if (hold) tepui_hold_stop(hold);
     tepui_void_closure *c = (tepui_void_closure *)g_object_get_data(G_OBJECT(g), "tepui-closure");
     if (c) ((tepui_held_fn)fn)(c->ctx, 0);
 }
@@ -6992,6 +7479,7 @@ static inline void tepui_attach_long_press(GtkWidget *w, tepui_void_fn fn, tepui
     }
     c->fn = fn; c->ctx = ctx;
     g_object_set_data_full(G_OBJECT(gesture), "tepui-closure", c, free);
+    g_object_set_data_full(G_OBJECT(gesture), "tepui-hold", calloc(1, sizeof(tepui_hold)), tepui_hold_free);
     g_signal_connect(G_OBJECT(gesture), "pressed", G_CALLBACK(tepui_on_long_press_pressed), c);
     g_signal_connect(G_OBJECT(gesture), "begin", G_CALLBACK(tepui_on_long_press_begin), (gpointer)held);
     g_signal_connect(G_OBJECT(gesture), "end", G_CALLBACK(tepui_on_long_press_end), (gpointer)held);
@@ -9633,8 +10121,29 @@ static inline void tepui_text_editor_set_frame(GtkWidget *w, int has_frame) {
     if (w && GTK_IS_SCROLLED_WINDOW(w)) gtk_scrolled_window_set_has_frame(GTK_SCROLLED_WINDOW(w), has_frame != 0);
 }
 
+/// Without a frame it can be lower than its scroll bar, which GTK takes for the least height: a line of text is.
+static inline void tepui_text_editor_measure(
+    GtkWidget *sw, GtkOrientation orientation, int for_size, int *minimum, int *natural, int *minimum_baseline, int *natural_baseline
+) {
+    tepui_plain_measure(GTK_TYPE_SCROLLED_WINDOW)(sw, orientation, for_size, minimum, natural, minimum_baseline, natural_baseline);
+    if (orientation == GTK_ORIENTATION_VERTICAL && !gtk_scrolled_window_get_has_frame(GTK_SCROLLED_WINDOW(sw))) *minimum = 0;
+}
+
+static inline void tepui_text_editor_class_init(gpointer klass, gpointer data) {
+    (void)data;
+    GTK_WIDGET_CLASS(klass)->measure = tepui_text_editor_measure;
+}
+
 static inline GtkWidget *tepui_text_editor_new(void) {
-    GtkWidget *sw = gtk_scrolled_window_new();
+    GType type = g_type_from_name("TepuiTextEditor");
+    if (!type) {
+        GTypeQuery query;
+        g_type_query(GTK_TYPE_SCROLLED_WINDOW, &query);
+        type = g_type_register_static_simple(
+            GTK_TYPE_SCROLLED_WINDOW, "TepuiTextEditor", query.class_size, tepui_text_editor_class_init, query.instance_size, NULL, (GTypeFlags)0
+        );
+    }
+    GtkWidget *sw = GTK_WIDGET(g_object_new(type, NULL));
     gtk_scrolled_window_set_has_frame(GTK_SCROLLED_WINDOW(sw), TRUE);
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(sw), 96);
@@ -9670,7 +10179,7 @@ typedef struct {
 static inline void tepui_growing_field_measure(
     GtkWidget *sw, GtkOrientation orientation, int for_size, int *minimum, int *natural, int *minimum_baseline, int *natural_baseline
 ) {
-    GTK_WIDGET_CLASS(g_type_class_peek(GTK_TYPE_SCROLLED_WINDOW))->measure(sw, orientation, for_size, minimum, natural, minimum_baseline, natural_baseline);
+    tepui_plain_measure(GTK_TYPE_SCROLLED_WINDOW)(sw, orientation, for_size, minimum, natural, minimum_baseline, natural_baseline);
     tepui_growing_field *field = (tepui_growing_field *)g_object_get_data(G_OBJECT(sw), "tepui-growing-field");
     if (!field || orientation != GTK_ORIENTATION_VERTICAL) return;
     GtkTextView *view = GTK_TEXT_VIEW(g_object_get_data(G_OBJECT(sw), "tepui-text-view"));
@@ -11281,10 +11790,89 @@ static inline GtkWidget *tepui_stack_box_new(GtkOrientation orientation, int spa
 
 static inline GQuark tepui_text_quark(void) { return g_quark_from_static_string("tepui-text"); }
 
+/// Whether each letter is as wide alone as within a word. In Arabic, for example, letters are joined, and another form is used at a break.
+static inline gboolean tepui_text_has_separate_letters(const char *text) {
+    for (; *text; text = g_utf8_next_char(text)) {
+        switch (g_unichar_get_script(g_utf8_get_char(text))) {
+        case G_UNICODE_SCRIPT_COMMON: case G_UNICODE_SCRIPT_INHERITED: case G_UNICODE_SCRIPT_LATIN: case G_UNICODE_SCRIPT_GREEK:
+        case G_UNICODE_SCRIPT_CYRILLIC: case G_UNICODE_SCRIPT_HEBREW: case G_UNICODE_SCRIPT_HAN: case G_UNICODE_SCRIPT_HIRAGANA:
+        case G_UNICODE_SCRIPT_KATAKANA: case G_UNICODE_SCRIPT_HANGUL: continue;
+        default: return FALSE;
+        }
+    }
+    return TRUE;
+}
+
+/// The width of the widest hyphen in the fonts of a layout: a part of a text can be larger than the rest.
+static inline int tepui_layout_hyphen_width(PangoLayout *layout) {
+    int widest = 0;
+    PangoFont *last = NULL;
+    PangoLayoutIter *iter = pango_layout_get_iter(layout);
+    do {
+        PangoLayoutRun *run = pango_layout_iter_get_run_readonly(iter);
+        if (!run || run->item->analysis.font == last) continue;
+        last = run->item->analysis.font;
+        PangoFontDescription *font = pango_font_describe_with_absolute_size(last);
+        PangoLayout *mark = pango_layout_new(pango_layout_get_context(layout));
+        pango_layout_set_font_description(mark, font);
+        pango_layout_set_text(mark, "\u2010", -1);
+        int width = 0;
+        pango_layout_get_size(mark, &width, NULL);
+        widest = MAX(widest, width);
+        g_object_unref(mark);
+        pango_font_description_free(font);
+    } while (pango_layout_iter_next_run(iter));
+    pango_layout_iter_free(iter);
+    return widest;
+}
+
+/// The widths of a text that wraps: on one line, and that of its widest character. For the second one, GtkLabel makes a layout
+/// with a line for each character, which takes hundreds of times as long. False for a text that this isn't enough for.
+static inline gboolean tepui_text_measure_width(GtkLabel *label, int *minimum, int *natural) {
+    if (!gtk_label_get_wrap(label) || gtk_label_get_wrap_mode(label) != PANGO_WRAP_WORD_CHAR || gtk_label_get_ellipsize(label) != PANGO_ELLIPSIZE_NONE
+        || gtk_label_get_width_chars(label) >= 0 || gtk_label_get_max_width_chars(label) >= 0
+        || !tepui_text_has_separate_letters(gtk_label_get_text(label))) return FALSE;
+    PangoLayout *layout = pango_layout_copy(gtk_label_get_layout(label));
+    pango_layout_set_width(layout, -1);
+    pango_layout_set_height(layout, -1);
+    pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_NONE);
+    int width = 0, widest = 0, count = 0, hyphen = 0;
+    pango_layout_get_size(layout, &width, NULL);
+    PangoLayoutIter *iter = pango_layout_get_iter(layout);
+    do {
+        PangoRectangle character;
+        pango_layout_iter_get_cluster_extents(iter, NULL, &character);
+        widest = MAX(widest, character.width);
+    } while (pango_layout_iter_next_cluster(iter));
+    pango_layout_iter_free(iter);
+    const PangoLogAttr *breaks = pango_layout_get_log_attrs_readonly(layout, &count);
+    gboolean has_hyphen = FALSE;
+    for (int i = 0; i < count && !has_hyphen; i++) has_hyphen = breaks[i].break_inserts_hyphen;
+    if (has_hyphen) hyphen = tepui_layout_hyphen_width(layout);
+    g_object_unref(layout);
+    *natural = PANGO_PIXELS_CEIL(width);
+    *minimum = MIN(PANGO_PIXELS_CEIL(widest + hyphen), *natural);
+    return TRUE;
+}
+
+static inline void tepui_test_label_enlarge_start(GtkWidget *label, int points) {
+    const char *text = gtk_label_get_text(GTK_LABEL(label));
+    PangoAttribute *size = pango_attr_size_new(points * PANGO_SCALE);
+    size->start_index = 0;
+    size->end_index = *text ? (guint)(g_utf8_next_char(text) - text) : 0;
+    PangoAttrList *attributes = pango_attr_list_new();
+    pango_attr_list_insert(attributes, size);
+    gtk_label_set_attributes(GTK_LABEL(label), attributes);
+    pango_attr_list_unref(attributes);
+}
+
 static inline void tepui_text_measure(GtkWidget *w, GtkOrientation orientation, int for_size, int *minimum, int *natural, int *minimum_baseline, int *natural_baseline) {
     typedef void (*Measure)(GtkWidget *, GtkOrientation, int, int *, int *, int *, int *);
     Measure plain = (Measure)g_type_get_qdata(GTK_TYPE_LABEL, tepui_text_quark());
-    if (orientation == GTK_ORIENTATION_HORIZONTAL && g_object_get_qdata(G_OBJECT(w), tepui_text_quark())) for_size = -1;
+    if (orientation == GTK_ORIENTATION_HORIZONTAL && g_object_get_qdata(G_OBJECT(w), tepui_text_quark())) {
+        if (tepui_text_measure_width(GTK_LABEL(w), minimum, natural)) return;
+        for_size = -1;
+    }
     plain(w, orientation, for_size, minimum, natural, minimum_baseline, natural_baseline);
 }
 

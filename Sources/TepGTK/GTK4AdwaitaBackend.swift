@@ -632,6 +632,7 @@ private final class GTKCallbackContext {
 @MainActor
 public final class GTK4AdwaitaBackend: TepBackend {
     public let backendName = "GTK4+libadwaita"
+    public let largeImageData = LargeImageDataTiming.asPixels
     public var clipsToCircles: Bool { false }
     public var showsTransitionFrames: Bool { true }
 
@@ -1204,7 +1205,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var nextID: UInt64 = 1
     private(set) var liveWidgets: [WidgetHandle: WidgetDescriptor] = [:]
     private var childMap: [WidgetHandle: [WidgetHandle]] = [:]
-    private var parentMap: [WidgetHandle: WidgetHandle] = [:]
+    private(set) var parentMap: [WidgetHandle: WidgetHandle] = [:]
     /// The class a stack's header bar or a sheet has from a view inside it.
     private var surfaceClasses: [WidgetHandle: String] = [:]
     /// Where stacks and grids put their children, as `tepui_widget_set_align` takes it; -1 along the stack.
@@ -1287,6 +1288,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private(set) var tabSwitcherBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var tabContentBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var mainMenuButtons: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    var trayIcons: [WidgetHandle: TrayIcon] = [:]
+    var trayWatch: TrayWatch?
+    /// Whether the desktop shows icons of apps in its bar.
+    var hasTray = false
+    var menuBarExtras: [WidgetHandle] = []
     private var commandMenuContentBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var tableHeaderBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var tableColumnMenuButtons: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
@@ -1328,12 +1334,26 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var splitViewHoistedToolbars: [WidgetHandle: (sidebar: Set<WidgetHandle>, detail: Set<WidgetHandle>)] = [:]
     nonisolated(unsafe) private var sharedCSSProvider: UnsafeMutablePointer<GtkCssProvider>?
     private var widgetCSSRules: [WidgetHandle: String] = [:]
+    /// Widgets that look the same have one class together. GTK styles all widgets of the display again with every change of the
+    /// provider, which a new widget needs only if none has looked like it before.
+    private struct SharedStyle {
+        let cssClass: String
+        var useCount = 0
+    }
+    /// By what is between the braces.
+    private var sharedStyles: [String: SharedStyle] = [:]
+    private var sharedStyleOfWidget: [WidgetHandle: String] = [:]
+    private var sharedStyleNumber = 0
+    /// So many that no widget has now stay for the next ones.
+    private static let maximumUnusedStyleCount = 500
     private var appliedAdwaitaClasses: [WidgetHandle: Set<String>] = [:]
     private var isInFlushBatch: Bool = false
     private var frames: UnsafeMutablePointer<tepui_frames>?
     private var showFrame: (@MainActor () -> Void)?
     private var scrolledToPlace: Set<WidgetHandle> = []
     private var sharedCSSDirty: Bool = false
+    /// The accent color of the app has another shade in the dark.
+    private var sharedCSSIsDark: Bool?
     /// Enabled by `GTK4AppHost` so top-level `NavigationStack` / `NavigationSplitView` enable native CSD title buttons.
     var managesWindowChrome: Bool = false
     private var lastRootHadNavigationChrome: Bool? = nil
@@ -1627,6 +1647,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if widgetCSSRules.removeValue(forKey: handle) != nil {
             markSharedCSSDirty()
         }
+        if let style = sharedStyleOfWidget.removeValue(forKey: handle) { sharedStyles[style]?.useCount -= 1 }
 
         slotsOutsideLayout.remove(handle)
         if let ptr = nativePointers.removeValue(forKey: handle) {
@@ -1715,7 +1736,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 commandMenuContentBoxes[parent] = contentBox
             }
             guard let button = mainMenuButtons[parent], let contentBox = commandMenuContentBoxes[parent] else { break }
-            let menuPtrs: [UnsafeMutablePointer<GtkWidget>?] = parts.menus.map { nativePointers[$0] }
+            menuBarExtras = parts.menus.filter { liveWidgets[$0]?.properties.menuBarExtra != nil }
+            defer { if !isInFlushBatch { syncTrayIcons() } }
+            let menus = parts.menus.filter { !hasTray || liveWidgets[$0]?.properties.menuBarExtra == nil }
+            let menuPtrs: [UnsafeMutablePointer<GtkWidget>?] = menus.map { nativePointers[$0] }
             menuPtrs.forEach(tepui_menu_button_open_to_the_side)
             let contentPtrs: [UnsafeMutablePointer<GtkWidget>?] = parts.content.map { nativePointers[$0] }
             menuPtrs.withUnsafeBufferPointer { buf in
@@ -2382,7 +2406,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if let before = heightsOfGrowing.removeValue(forKey: parent), let row = children.last.flatMap({ nativePointers[$0] }),
            let panel = tepui_slot_get_panel(row) {
             // Their heights depend on their styles.
-            flushSharedCSSProvider()
+            if sharedCSSDirty { flushSharedCSSProvider() }
             let growth = tepui_measure_at_own_width(panel) - before
             if abs(growth) >= 0.5 { tepui_scroll_for_growth_above(panel, growth) }
         }
@@ -2880,6 +2904,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private func syncGestureOrder(of handle: WidgetHandle, _ ptr: UnsafeMutablePointer<GtkWidget>) {
         guard let descriptor = liveWidgets[handle], descriptor.kind == .group else { return }
         tepui_widget_set_gestures_go_first(ptr, descriptor.properties.gestureGoesFirst == true ? 1 : 0)
+        if descriptor.properties.gestureKind == "longPress" { tepui_widget_set_long_press_time(ptr, descriptor.properties.doubleValue ?? 0) }
     }
     #endif
 
@@ -3324,6 +3349,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
         var placeholders: Set<WidgetHandle> = []
         /// Whether other rows are on their way because this list asked for them.
         var isWaiting = false
+        /// Whether only a part of the rows that it needs is built so far.
+        var isFilling = false
     }
 
     /// Sections above the view that asked for all their rows, and how high their rows were before.
@@ -3405,7 +3432,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         _ built: [UnsafeMutablePointer<GtkWidget>], spacing: Double, viewport: (rows: Range<Double>, width: Double)
     ) -> Double? {
         // Their heights depend on their styles.
-        flushSharedCSSProvider()
+        if sharedCSSDirty { flushSharedCSSProvider() }
         var above = 0.0
         for widget in built {
             let place = slotPlace(widget)
@@ -3517,9 +3544,14 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
         }
         let geometry = LazyRowsGeometry(hiddenTop: state.top, builtTop: first.top, builtBottom: bottom, heights: heights)
-        guard let needed = geometry.neededRows(in: viewport.rows, span) else { return }
+        guard let needed = geometry.neededRows(in: viewport.rows, span, isFilling: state.isFilling) else {
+            lazyGroups[span.group]?.isFilling = false
+            return
+        }
+        let next = geometry.nextRows(to: needed, in: viewport.rows, span)
+        lazyGroups[span.group]?.isFilling = next != needed
         lazyGroups[span.group]?.isWaiting = true
-        rowsNeededHandlers[placeholder]?(needed)
+        rowsNeededHandlers[placeholder]?(next)
     }
     #endif
 
@@ -3672,7 +3704,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 for view in scrolled { placeInScroll(view) }
             }
             if !isInFlushBatch { syncCombined() }
-            if !isInFlushBatch && sharedCSSDirty {
+            if !isInFlushBatch, trayWatch != nil || !menuBarExtras.isEmpty { syncTrayIcons() }
+            if !isInFlushBatch && (sharedCSSDirty || sharedCSSIsDark.map { $0 != (tepui_is_dark_mode() != 0) } ?? false) {
                 flushSharedCSSProvider()
             }
         }
@@ -4588,6 +4621,24 @@ public final class GTK4AdwaitaBackend: TepBackend {
             return shortcut.modifiers.isEmpty && GTK4StyleRenderer.keyName(shortcut.key) == "Return"
                 && tepui_button_is_pressable(ptr) != 0 && tepui_widgets_share_surface(ptr, field) != 0
         }.keys.min { $0.rawValue < $1.rawValue }
+    }
+    #endif
+
+    #if os(Linux) && canImport(CGTK4Adwaita)
+    func children(ofMenu handle: WidgetHandle) -> [WidgetHandle] { childMap[handle] ?? [] }
+
+    func layOutAgain(around handle: WidgetHandle) {
+        guard let parent = parentMap[handle] else { return }
+        setChildren(childMap[parent] ?? [], of: parent)
+    }
+
+    func chooseFromTray(_ row: TrayIcon.Row) {
+        switch row.kind {
+        case .item: handleNativeClick(row.widget)
+        case .check: handleNativeBoolChange(row.widget, isOn: !row.isOn)
+        case .choice: if let choice = row.choice { handleNativeSelectionChange(row.widget, index: choice) }
+        case .line, .menu: break
+        }
     }
     #endif
 
@@ -5507,6 +5558,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private func focusPart(of handle: WidgetHandle) -> UnsafeMutablePointer<GtkWidget>? {
         guard let ptr = nativePointers[handle] else { return nil }
         let part = toggleSwitches[handle] ?? stepperSpins[handle] ?? textEditorViews[handle] ?? pickerControls[handle] ?? colorPickerButtons[handle]
+            ?? searchBarEntries[handle]
             ?? (liveWidgets[handle]?.kind == .datePicker ? tepui_date_picker_button(ptr) : nil)
         return part ?? ptr
     }
@@ -6930,13 +6982,31 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         let caps = [resizing.top, resizing.leading, resizing.bottom, resizing.trailing]
         let part = [resizing.x, resizing.y, resizing.width, resizing.height]
-        return (props.imageData ?? Data()).withUnsafeBytes { data in
+        return (props.encodedImageData ?? Data()).withUnsafeBytes { data in
             tepui_picture_set_resized(
                 picture, path, data.bindMemory(to: UInt8.self).baseAddress, gsize(data.count), props.imagePointWidth ?? 0,
                 caps, part, resizing.scale, resizing.isTiled ? 1 : 0, props.imageInterpolation == "none" ? 0 : 1,
                 props.isTemplateImage == true ? 1 : 0
             ) != 0
         }
+    }
+
+    /// Shows the pixels or the file that the app has given, no larger than this. False if it has given neither.
+    private func showData(of props: WidgetProperties, in picture: UnsafeMutablePointer<GtkWidget>, width: Int32, height: Int32) -> Bool {
+        // Whoever made the image can have given fewer pixels than it says.
+        if let image = props.imagePixels, !image.isPremultipliedAlpha,
+           case let pixels = image.rgbaData, pixels.count >= image.width * image.height * 4 {
+            return pixels.withUnsafeBytes { pixels in
+                tepui_picture_set_from_pixels_scaled(
+                    picture, pixels.bindMemory(to: UInt8.self).baseAddress, Int32(image.width), Int32(image.height), width, height
+                ) != 0
+            }
+        }
+        guard let data = props.encodedImageData, !data.isEmpty else { return false }
+        data.withUnsafeBytes { bytes in
+            _ = tepui_picture_set_from_bytes_scaled(picture, bytes.bindMemory(to: UInt8.self).baseAddress, gsize(bytes.count), width, height)
+        }
+        return true
     }
 
     private func refreshScaledPicturesRecursively(under handle: WidgetHandle, depth: Int = 0) {
@@ -6946,12 +7016,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
             if typeName == "GtkPicture", !drawsResized(desc.properties) {
                 let (tw, th) = resolvePictureTargetSize(for: handle, props: desc.properties)
                 if tw > 0 || th > 0 {
-                    if let rawData = desc.properties.imageData, !rawData.isEmpty {
-                        rawData.withUnsafeBytes { rawBuf in
-                            if let base = rawBuf.bindMemory(to: UInt8.self).baseAddress {
-                                _ = tepui_picture_set_from_bytes_scaled(ptr, base, gsize(rawBuf.count), tw, th)
-                            }
-                        }
+                    if showData(of: desc.properties, in: ptr, width: tw, height: th) {
+                        // An image of the app.
                     } else if case .filePath(let path) = desc.properties.imageSource {
                         _ = tepui_picture_set_from_file_scaled(ptr, path, tw, th)
                     } else if case .named(let name) = desc.properties.imageSource {
@@ -7611,7 +7677,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         case .image:
             let props = descriptor.properties
             let usePicture: Bool
-            if props.imageData != nil || props.imageContentMode != nil {
+            if props.imageData != nil || props.imagePixels != nil || props.imageContentMode != nil {
                 usePicture = true
             } else if case .filePath = props.imageSource {
                 usePicture = true
@@ -8186,12 +8252,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     func own(_ length: Double?) -> Int32 { length.flatMap { $0 > 0 ? Int32($0.rounded()) : nil } ?? 0 }
                     let hasFrame = frameW > 0 || frameH > 0
                     let targetW = hasFrame ? frameW : own(props.imagePointWidth), targetH = hasFrame ? frameH : own(props.imagePointHeight)
-                    if let rawData = props.imageData, !rawData.isEmpty {
-                        rawData.withUnsafeBytes { rawBuf in
-                            if let base = rawBuf.bindMemory(to: UInt8.self).baseAddress {
-                                _ = tepui_picture_set_from_bytes_scaled(ptr, base, gsize(rawBuf.count), targetW, targetH)
-                            }
-                        }
+                    if showData(of: props, in: ptr, width: targetW, height: targetH) {
+                        // An image of the app.
                     } else if case .filePath(let path) = props.imageSource {
                         _ = tepui_picture_set_from_file_scaled(ptr, path, targetW, targetH)
                     } else if case .named(let name) = props.imageSource {
@@ -8199,7 +8261,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     }
                 }
                 tepui_picture_keep_size(ptr)
-            } else if let rawData = props.imageData, !rawData.isEmpty {
+            } else if let rawData = props.encodedImageData, !rawData.isEmpty {
                 rawData.withUnsafeBytes { rawBuf in
                     if let base = rawBuf.bindMemory(to: UInt8.self).baseAddress {
                         _ = tepui_image_set_from_bytes(ptr, base, gsize(rawBuf.count))
@@ -8551,7 +8613,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             tepui_accessible_set_description(spoken, hint)
         }
         switch descriptor.kind {
-        case .toggle where toggleSwitches[handle] != nil, .stepper, .picker, .datePicker, .colorPicker, .textField, .secureField, .textEditor:
+        case .toggle where toggleSwitches[handle] != nil, .stepper, .picker, .datePicker, .colorPicker, .textField, .secureField, .textEditor, .searchBar:
             nameControl(handle)
         default:
             if let label = props.accessibilityLabel, !label.isEmpty { tepui_accessible_set_label(ptr, label) }
@@ -8705,7 +8767,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
         cssClass: String,
         cssRules: String
     ) {
-        if cssRules.isEmpty {
+        let style = Self.declarations(of: cssRules, for: cssClass), old = sharedStyleOfWidget[handle]
+        if let old, old != style, let shared = sharedStyles[old] {
+            tepui_widget_remove_css_class(ptr, shared.cssClass)
+            sharedStyles[old]?.useCount -= 1
+            sharedStyleOfWidget.removeValue(forKey: handle)
+        }
+        if style != nil || cssRules.isEmpty {
             tepui_widget_remove_css_class(ptr, cssClass)
             if widgetCSSRules.removeValue(forKey: handle) != nil {
                 markSharedCSSDirty()
@@ -8717,6 +8785,26 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 markSharedCSSDirty()
             }
         }
+        guard let style else { return }
+        let isNew = sharedStyles[style] == nil
+        if isNew {
+            sharedStyleNumber += 1
+            sharedStyles[style] = SharedStyle(cssClass: "tepui-s\(windowNumber)-\(sharedStyleNumber)")
+        }
+        if old != style {
+            sharedStyles[style]?.useCount += 1
+            sharedStyleOfWidget[handle] = style
+        }
+        if let shared = sharedStyles[style] { tepui_widget_add_css_class(ptr, shared.cssClass) }
+        if isNew { markSharedCSSDirty() }
+    }
+
+    /// What is between the braces, if the rules are only one, for the widget itself. Others are about what is in it or around it.
+    private static func declarations(of cssRules: String, for cssClass: String) -> String? {
+        let start = ".\(cssClass) { "
+        guard cssRules.hasPrefix(start), cssRules.hasSuffix(" }") else { return nil }
+        let declarations = cssRules.dropFirst(start.count).dropLast(2)
+        return declarations.contains("{") ? nil : String(declarations)
     }
 
     private func markSharedCSSDirty() {
@@ -8856,19 +8944,25 @@ public final class GTK4AdwaitaBackend: TepBackend {
         sharedCSSDirty = false
         guard let provider = sharedCSSProvider else { return }
         let isDark = tepui_is_dark_mode() != 0
+        sharedCSSIsDark = isDark
         var baseCSS = Self.effectiveBaseCSS(isDark: isDark)
         let zoomCSS = Self.textZoomCSS(scale: textZoomScale)
         if !zoomCSS.isEmpty {
             baseCSS += "\n" + zoomCSS
         }
-        if widgetCSSRules.isEmpty {
+        if sharedStyles.count > Self.maximumUnusedStyleCount, sharedStyles.count(where: { $0.value.useCount == 0 }) > Self.maximumUnusedStyleCount {
+            sharedStyles = sharedStyles.filter { $0.value.useCount > 0 }
+        }
+        if widgetCSSRules.isEmpty, sharedStyles.isEmpty {
             baseCSS.withCString { tepui_shared_css_provider_update(provider, $0) }
             return
         }
-        let dynamicRules = widgetCSSRules
+        // No widget has two of the shared ones, so their order doesn't matter.
+        let sharedRules = sharedStyles.map { ".\($0.value.cssClass) { \($0.key) }" }
+        let ownRules = widgetCSSRules
             .sorted { $0.key.rawValue < $1.key.rawValue }
             .map(\.value)
-            .joined(separator: "\n")
+        let dynamicRules = (sharedRules + ownRules).joined(separator: "\n")
         let combined = baseCSS + "\n" + dynamicRules
         combined.withCString { tepui_shared_css_provider_update(provider, $0) }
     }

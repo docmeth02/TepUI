@@ -152,6 +152,15 @@ private let controls: [Control] = [
     Control("long press", "mousemove @text sleep 0.1 mousedown 1 sleep 0.9 mouseup 1", hears: ["long"]) { heard in
         Text("Words").onLongPressGesture { heard.entries.append("long") }
     },
+    Control("long press that takes a second", "mousemove @text sleep 0.1 mousedown 1 sleep 1.6 mouseup 1", hears: ["long"]) { heard in
+        Text("Words").onLongPressGesture(minimumDuration: 1.2) { heard.entries.append("long") }
+    },
+    Control("long press that ends too early", "mousemove @text sleep 0.1 mousedown 1 sleep 0.9 mouseup 1", hears: ["down", "up"]) { heard in
+        Text("Words").onLongPressGesture(minimumDuration: 1.5) { heard.entries.append("long") } onPressingChanged: { heard.entries.append($0 ? "down" : "up") }
+    },
+    Control("long press that moves away", "mousemove @text sleep 0.1 mousedown 1 sleep 0.8 mousemove_relative 14 0 sleep 0.8 mouseup 1", hears: ["down", "up"]) { heard in
+        Text("Words").onLongPressGesture(minimumDuration: 1.2) { heard.entries.append("long") } onPressingChanged: { heard.entries.append($0 ? "down" : "up") }
+    },
     Control("pointer over a view", "mousemove 5 390 sleep 0.1 mousemove @text sleep 0.2 mousemove 5 390", hears: ["over true", "over false"]) { heard in
         // Alone it would be as large as the window, which the mouse doesn't leave.
         VStack { Text("Words").onHover { heard.entries.append("over \($0)") } }
