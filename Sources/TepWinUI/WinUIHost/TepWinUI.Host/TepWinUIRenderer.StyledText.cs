@@ -176,9 +176,9 @@ public sealed partial class TepWinUIRenderer
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(block, run.Link is null
                 ? Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw : Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Content);
             block.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
-            // An element stands on the line with its lower edge.
-            block.Margin = new Thickness(0, 0, 0, run.BaselineOffset - (block.DesiredSize.Height - block.BaselineOffset));
-            yield return new InlineUIContainer { Child = block };
+            // An element stands on the line with its lower edge, but a TextBlock with its own line, whatever its margin is.
+            var below = run.BaselineOffset - (block.DesiredSize.Height - block.BaselineOffset);
+            yield return new InlineUIContainer { Child = new Border { Child = block, Margin = new Thickness(0, 0, 0, below) } };
         }
     }
 

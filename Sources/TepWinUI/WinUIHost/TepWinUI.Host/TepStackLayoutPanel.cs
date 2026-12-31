@@ -241,7 +241,8 @@ public sealed partial class TepStackLayoutPanel : Panel
                     child.Measure(MakeSize(offer, crossAvailable));
                 }
                 var length = Math.Min(Main(child.DesiredSize), offer);
-                if (IsVertical && length < _fixedLengths[child] && child is TextBlock lines) length = Math.Max(WholeLines(lines, length), least[child]);
+                // A text that took less than it was offered has whole lines already.
+                if (IsVertical && length < _fixedLengths[child] && length > offer - 0.5 && child is TextBlock lines) length = WholeLines(lines, length);
                 _fixedLengths[child] = length;
                 remaining = Math.Max(0, remaining - length);
                 fixedMain += length;

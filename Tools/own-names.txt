@@ -82,6 +82,8 @@ TepCore View.onSecondaryDrag
 TepCore View.windowTabs
 TepCore WindowTab
 TepGTK GTK4AppHost
+TepGTK TepGTKNativeControls
+TepGTK TepGTKWidget
 TepMapKit MKError
 TepMapKit MapTileSource
 TepMapKit View.mapTileSource
@@ -135,3 +137,7 @@ TepWinUI tepui_winui_show_frame
 TepWinUI tepui_winui_sound_ended
 TepWinUI tepui_winui_string_free
 TepWinUI tepui_winui_wants_frames
+? TepCore ScrollGestureAxisLock
+? TepCore ToolbarContainerBehavior
+? TepCore View.scrollGestureAxisLock
+? TepCore View.toolbarContainerBehavior

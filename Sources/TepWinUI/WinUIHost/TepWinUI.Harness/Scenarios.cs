@@ -5930,12 +5930,28 @@ public static class Scenarios
         {
             ctx.Window.AppWindow.Resize(new(500 + step * 3, 400 + step * 2));
             await Task.Delay(60);
+            var seen = await HolesAsync();
+            // While the window takes its new size, the picture is of two sizes. A hole stays.
+            if (seen is { Count: > 0 })
+            {
+                await Task.Delay(300);
+                seen = await HolesAsync();
+            }
+            if (seen is null) continue;
+            sizes++;
+            holes.AddRange(seen);
+        }
+        ctx.Expect(sizes >= 40, $"drawing.canvas: the squares should be looked at in at least 40 sizes ({sizes})");
+        ctx.Expect(holes.Count == 0, $"drawing.canvas: what is below shows in {holes.Count} pixels of squares: {string.Join("; ", holes.Take(5))}");
+
+        async Task<List<string>?> HolesAsync()
+        {
             var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
             await bitmap.RenderAsync(view);
             var pixels = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(await bitmap.GetPixelsAsync());
             var (width, height) = (bitmap.PixelWidth, bitmap.PixelHeight);
-            if (width < 80 || height < 80 || pixels.Length < width * height * 4) continue;
-            sizes++;
+            if (width < 80 || height < 80 || pixels.Length < width * height * 4) return null;
+            var found = new List<string>();
             for (var y = 0; y < height; y++)
             {
                 for (var x = 0; x < width; x++)
@@ -5944,12 +5960,11 @@ public static class Scenarios
                     // Two pixels at the edges of the squares are mixed.
                     var toEdge = Math.Min(Math.Min(column % 1, 1 - column % 1) * width / 8, Math.Min(row % 1, 1 - row % 1) * height / 8);
                     if (((int)column + (int)row) % 2 != 0 || toEdge < 2) continue;
-                    if (pixels[(y * width + x) * 4 + 2] > 40) holes.Add($"{x},{y} of {width}x{height}");
+                    if (pixels[(y * width + x) * 4 + 2] > 40) found.Add($"{x},{y} of {width}x{height}");
                 }
             }
+            return found;
         }
-        ctx.Expect(sizes >= 40, $"drawing.canvas: the squares should be looked at in at least 40 sizes ({sizes})");
-        ctx.Expect(holes.Count == 0, $"drawing.canvas: what is below shows in {holes.Count} pixels of squares: {string.Join("; ", holes.Take(5))}");
     }
 
     private static async Task CheckLaunchAsync(HarnessContext ctx)
@@ -5960,7 +5975,7 @@ public static class Scenarios
         ctx.Expect(focused is Button { FocusState: not FocusState.Keyboard } first && VisualTreeDump.TextOf(first) == "Close cover",
             $"scenes.first-focus: the cover's button should have the focus without a frame ({focused}, {(focused as UIElement)?.FocusState})");
         await ctx.CaptureAsync("cover");
-        await ctx.InvokeButtonAsync("Close cover");
+        if (focused is Button close) ((IInvokeProvider)new ButtonAutomationPeer(close)).Invoke();
         await Task.Delay(700);
 
         // controls.disclosure: room around a label of several lines
