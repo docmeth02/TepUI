@@ -23,7 +23,7 @@ extension TepChartRenderer {
     private static let samples = 400
 
     /// Replaces the plots of functions with their points.
-    static func expanded(_ entries: [TepChartMarkEntry], _ configuration: TepChartConfiguration) -> [TepChartMarkEntry] {
+    static func expanded(_ entries: [_TepChartMarkEntry], _ configuration: _TepChartConfiguration) -> [_TepChartMarkEntry] {
         guard entries.contains(where: { $0.function != nil }) else { return entries }
         let others = entries.filter { $0.function == nil }
         let axis: ClosedRange<Double> = if let fixed = configuration.xDomain {
@@ -45,8 +45,8 @@ extension TepChartRenderer {
     }
 
     private static func points(
-        of function: TepChartFunction, _ entry: TepChartMarkEntry, _ index: Int, on axis: ClosedRange<Double>, count: Int
-    ) -> [TepChartMarkEntry] {
+        of function: TepChartFunction, _ entry: _TepChartMarkEntry, _ index: Int, on axis: ClosedRange<Double>, count: Int
+    ) -> [_TepChartMarkEntry] {
         var domain = function.domain ?? axis
         if case .curve = function.body {} else {
             // Nothing outside of the axis shows.
@@ -69,7 +69,7 @@ extension TepChartRenderer {
         let limit = limit(points.flatMap { [$0.y] + ($0.start.map { [$0] } ?? []) })
         // A line ends where the function has no value, and at a pole, where it comes back from the other side.
         var part = 0, before: Double?
-        var out: [TepChartMarkEntry] = []
+        var out: [_TepChartMarkEntry] = []
         for point in points {
             guard point.x.isFinite, point.y.isFinite, point.start?.isFinite != false else {
                 part += 1

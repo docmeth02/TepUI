@@ -32,6 +32,9 @@ jobs:
           swift --version 2>&1 | grep -q "Swift version ${{ matrix.swift }}"
       - name: Build
         run: python3 Tools/nowarnings.py swift build
+      - name: Apps see no names of TepUI's own but the listed ones
+        if: matrix.swift == '6.4'
+        run: python3 Tools/ownnames.py
       - name: Test
         run: python3 Tools/nowarnings.py swift test
       - name: Run CounterDemo

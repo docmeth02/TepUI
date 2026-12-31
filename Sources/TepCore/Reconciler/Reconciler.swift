@@ -1958,7 +1958,7 @@ package struct ModifierContext {
     }
 
     private var storage: Storage?
-    nonisolated(unsafe) private static let empty = Values()
+    private static let empty = Values()
 
     public init() {}
     init(_ values: Values) { storage = Storage(values) }

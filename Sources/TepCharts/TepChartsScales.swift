@@ -40,20 +40,20 @@ public struct ScaleType: Equatable, Sendable {
 }
 
 /// What an app says about an axis besides its values.
-public struct TepChartAxisScale: Equatable, Sendable {
+package struct TepChartAxisScale: Equatable, Sendable {
     var type = ScaleType.linear
     var isReversed = false
     /// Room at the ends of the plot, in points.
     var startPadding = 0.0
     var endPadding = 0.0
-    nonisolated public init() {}
+    nonisolated package init() {}
 }
 
 /// Colors, shapes, sizes and line styles for what `foregroundStyle(by:)` and the others name.
-public struct TepChartStyles: Equatable, Sendable {
+package struct TepChartStyles: Equatable, Sendable {
     /// Something that an app computes. Two are never known to be the same.
     struct Map<Value>: Equatable, @unchecked Sendable {
-        let value: (TepChartAxisValue) -> Value?
+        let value: (_TepChartAxisValue) -> Value?
         static func == (one: Self, other: Self) -> Bool { false }
     }
     var colors: [TepCore.Color] = []
@@ -67,7 +67,7 @@ public struct TepChartStyles: Equatable, Sendable {
     var size: Map<Double>?
     var lines: [TepCore.StrokeStyle] = []
     var lineOf: [String: TepCore.StrokeStyle] = [:]
-    nonisolated public init() {}
+    nonisolated package init() {}
 
     static let usualSymbols = ["circle", "square", "triangle", "diamond", "pentagon", "plus", "cross", "asterisk"].map { TepChartShape($0) }
     static let usualLines: [TepCore.StrokeStyle] = [[], [6, 4], [2, 3], [8, 3, 2, 3], [12, 4], [4, 2]].map { TepCore.StrokeStyle(lineWidth: 2, dash: $0) }
@@ -88,7 +88,7 @@ public struct TepChartStyles: Equatable, Sendable {
     }
 
     /// Gives every mark the shape, size and line style that its value has.
-    func applied(to entries: [TepChartMarkEntry]) -> [TepChartMarkEntry] {
+    func applied(to entries: [_TepChartMarkEntry]) -> [_TepChartMarkEntry] {
         guard entries.contains(where: { $0.symbolGroup != nil || $0.sizeKey != nil || $0.lineStyleGroup != nil }) else { return entries }
         var shapes: [String] = [], styles: [String] = [], names: [String] = []
         for case let key? in entries.map(\.sizeKey) where key.numericValue == nil && !names.contains(key.labelText) { names.append(key.labelText) }
@@ -109,17 +109,17 @@ public struct TepChartStyles: Equatable, Sendable {
                 // As with colors, the scale of numbers begins at zero.
                 let part = key.numericValue.map { largest > 0 ? $0 / largest : 1 }
                     ?? Double((names.firstIndex(of: key.labelText) ?? 0) + 1) / Double(max(1, names.count))
-                entry.symbolSize = TepChartMarkEntry.symbolSize(area: size?.value(key) ?? max(sizes.lowerBound, part * sizes.upperBound))
+                entry.symbolSize = _TepChartMarkEntry.symbolSize(area: size?.value(key) ?? max(sizes.lowerBound, part * sizes.upperBound))
             }
             return entry
         }
     }
 }
 
-extension TepChartMarkEntry {
+extension _TepChartMarkEntry {
     nonisolated static func symbolSize(area: Double) -> Double { max(2, area > 1 ? area.squareRoot() : 1) }
 
-    nonisolated mutating func setForeground(_ value: TepChartAxisValue) {
+    nonisolated mutating func setForeground(_ value: _TepChartAxisValue) {
         foregroundGroup = value.labelText
         foregroundKey = value
     }
@@ -129,11 +129,11 @@ extension TepChartMarkEntry {
 
 /// What an axis or another scale goes from and to.
 public protocol ScaleDomain {
-    func _apply(_ axis: Axis, _ configuration: inout TepChartConfiguration)
+    func _apply(_ axis: Axis, _ configuration: inout _TepChartConfiguration)
 }
 
 private func setDomain(
-    _ axis: Axis, _ configuration: inout TepChartConfiguration, _ range: ClosedRange<Double>?, _ categories: [String]?, isReversed: Bool
+    _ axis: Axis, _ configuration: inout _TepChartConfiguration, _ range: ClosedRange<Double>?, _ categories: [String]?, isReversed: Bool
 ) {
     if axis == .horizontal {
         if let range { configuration.xDomain = range }
@@ -147,7 +147,7 @@ private func setDomain(
 }
 
 extension ClosedRange: ScaleDomain where Bound: Plottable {
-    public func _apply(_ axis: Axis, _ configuration: inout TepChartConfiguration) {
+    public func _apply(_ axis: Axis, _ configuration: inout _TepChartConfiguration) {
         guard let low = lowerBound.tepChartAxisValue.numericValue, let high = upperBound.tepChartAxisValue.numericValue else { return }
         setDomain(axis, &configuration, low...Swift.max(low, high), nil, isReversed: false)
     }
@@ -155,7 +155,7 @@ extension ClosedRange: ScaleDomain where Bound: Plottable {
 
 extension Array: ScaleDomain where Element: Plottable {
     /// Categories in this order, or numbers of which the first is at the start.
-    public func _apply(_ axis: Axis, _ configuration: inout TepChartConfiguration) {
+    public func _apply(_ axis: Axis, _ configuration: inout _TepChartConfiguration) {
         let numbers = compactMap(\.tepChartAxisValue.numericValue)
         if let low = numbers.min(), let high = numbers.max() {
             setDomain(axis, &configuration, low...high, nil, isReversed: numbers[0] > numbers[numbers.count - 1])
@@ -170,7 +170,7 @@ public struct AutomaticScaleDomain: ScaleDomain, Sendable {
     var includesZero = true
     var isReversed = false
 
-    public func _apply(_ axis: Axis, _ configuration: inout TepChartConfiguration) {
+    public func _apply(_ axis: Axis, _ configuration: inout _TepChartConfiguration) {
         if axis == .horizontal { configuration.xIncludesZero = includesZero } else { configuration.yIncludesZero = includesZero }
         setDomain(axis, &configuration, nil, nil, isReversed: isReversed)
     }
@@ -194,10 +194,10 @@ public struct PlotDimensionScaleRange: Sendable {
     }
 }
 
-extension TepChartConfiguration {
+extension _TepChartConfiguration {
     mutating func setScale(_ axis: Axis, _ domain: (any ScaleDomain)?, _ range: PlotDimensionScaleRange?, _ type: ScaleType?) {
         domain?._apply(axis, &self)
-        let path = axis == .horizontal ? \TepChartConfiguration.xScale : \.yScale
+        let path = axis == .horizontal ? \_TepChartConfiguration.xScale : \.yScale
         if let range { (self[keyPath: path].startPadding, self[keyPath: path].endPadding) = (range.start, range.end) }
         if let type { self[keyPath: path].type = type }
     }
@@ -206,7 +206,7 @@ extension TepChartConfiguration {
 public extension ChartContent {
     nonisolated func symbolSize(_ size: CGSize) -> AnyChartContent { symbolSize(size.width * size.height) }
 
-    nonisolated func symbolSize<V: Plottable & Sendable>(by value: PlottableValue<V>) -> AnyChartContent {
+    nonisolated func symbolSize<V: Plottable>(by value: PlottableValue<V>) -> AnyChartContent {
         let key = value.axisValue
         return AnyChartContent(_tepChartEntries.map { entry in
             var entry = entry
@@ -215,7 +215,7 @@ public extension ChartContent {
         })
     }
 
-    nonisolated func lineStyle<V: Plottable & Sendable>(by value: PlottableValue<V>) -> AnyChartContent {
+    nonisolated func lineStyle<V: Plottable>(by value: PlottableValue<V>) -> AnyChartContent {
         let group = value.axisValue.labelText
         return AnyChartContent(_tepChartEntries.map { entry in
             var entry = entry

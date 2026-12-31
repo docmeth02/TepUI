@@ -30,26 +30,26 @@ struct TepChartLayout {
     var bars: [Int: Bar] = [:]
     var areas: [Int: (from: Double, to: Double, isHorizontal: Bool)] = [:]
 
-    init(entries: [TepChartMarkEntry], configuration: TepChartConfiguration, size: CGSize, legend: Double) {
-        var xValues: [TepChartAxisValue] = [], yValues: [TepChartAxisValue] = []
+    init(entries: [_TepChartMarkEntry], configuration: _TepChartConfiguration, size: CGSize, legend: Double) {
+        var xValues: [_TepChartAxisValue] = [], yValues: [_TepChartAxisValue] = []
         var xHasZero = false, yHasZero = false
         // The bars of one place: how far they reach up and down, and the groups that are side by side.
         var reach: [String: (up: Double, down: Double)] = [:], slots: [String] = []
         var totals: [String: Double] = [:]
 
-        func key(_ entry: TepChartMarkEntry, _ place: TepChartAxisValue?) -> String {
+        func key(_ entry: _TepChartMarkEntry, _ place: _TepChartAxisValue?) -> String {
             "\(entry.kind) \(place.map { "\($0)" } ?? "") \(entry.positionGroup ?? "")"
         }
-        func isHorizontal(_ entry: TepChartMarkEntry) -> Bool {
+        func isHorizontal(_ entry: _TepChartMarkEntry) -> Bool {
             if entry.xStart != nil { return true }
             if entry.yStart != nil { return false }
             // With one value there is only a length.
             if entry.x == nil || entry.y == nil { if case .numeric = entry.x { return true } else { return false } }
             if case .categorical = entry.y { return entry.x?.numericValue != nil }
-            return entry.yUnit != nil && entry.xUnit == nil
+            return (entry.yUnit != nil || entry.ySpan != nil) && entry.xUnit == nil && entry.xSpan == nil
         }
-        func amount(_ entry: TepChartMarkEntry) -> Double? { (isHorizontal(entry) ? entry.x : entry.y)?.numericValue }
-        func place(_ entry: TepChartMarkEntry) -> TepChartAxisValue? { isHorizontal(entry) ? entry.y : entry.x }
+        func amount(_ entry: _TepChartMarkEntry) -> Double? { (isHorizontal(entry) ? entry.x : entry.y)?.numericValue }
+        func place(_ entry: _TepChartMarkEntry) -> _TepChartAxisValue? { isHorizontal(entry) ? entry.y : entry.x }
 
         for entry in entries where entry.kind == .bar || entry.kind == .area {
             totals[key(entry, place(entry)), default: 0] += abs(amount(entry) ?? 0)
@@ -101,8 +101,8 @@ struct TepChartLayout {
             }
             // What the marks themselves say, except for the lengths of bars, which are above.
             let isLong = entry.kind == .bar || entry.kind == .area
-            if !(isLong && isHorizontal(entry)) { xValues += Self.ends(of: entry.x, unit: entry.xUnit, isWide: entry.kind == .bar) }
-            if !(isLong && !isHorizontal(entry)) { yValues += Self.ends(of: Self.limited(entry), unit: entry.yUnit, isWide: entry.kind == .bar) }
+            if !(isLong && isHorizontal(entry)) { xValues += Self.ends(of: entry.x, unit: entry.xUnit, span: entry.xSpan, isWide: entry.kind == .bar) }
+            if !(isLong && !isHorizontal(entry)) { yValues += Self.ends(of: Self.limited(entry), unit: entry.yUnit, span: entry.ySpan, isWide: entry.kind == .bar) }
             if !isLong {
                 xValues += [entry.xStart, entry.xEnd].compactMap { $0 }
                 yValues += [entry.yStart, entry.yEnd].compactMap { $0 }
@@ -113,19 +113,19 @@ struct TepChartLayout {
         x = TepChartScale(values: xValues, fixed: configuration.xDomain, order: configuration.xCategories, includesZero: xHasZero || configuration.xIncludesZero, rounds: hasHorizontal, type: configuration.xScale.type)
         y = TepChartScale(values: yValues, fixed: configuration.yDomain, order: configuration.yCategories, includesZero: yHasZero || configuration.yIncludesZero, rounds: !(hasHorizontal && !hasUpright), type: configuration.yScale.type)
         // Room for half of the first and the last bar, where they are at a number.
-        if hasUpright, configuration.xDomain == nil, !x.isCategorical, !entries.contains(where: { $0.kind == .bar && $0.xUnit != nil }) {
+        if hasUpright, configuration.xDomain == nil, !x.isCategorical, !entries.contains(where: { $0.kind == .bar && ($0.xUnit != nil || $0.xSpan != nil) }) {
             x.widen(by: Self.gap(between: xValues) / 2)
         }
-        if hasHorizontal, configuration.yDomain == nil, !y.isCategorical, !entries.contains(where: { $0.kind == .bar && $0.yUnit != nil }) {
+        if hasHorizontal, configuration.yDomain == nil, !y.isCategorical, !entries.contains(where: { $0.kind == .bar && ($0.yUnit != nil || $0.ySpan != nil) }) {
             y.widen(by: Self.gap(between: yValues) / 2)
         }
 
-        let usual: @Sendable (TepChartTick) -> [TepChartAxisPart] = { _ in
-            [.gridLine(centered: nil, stroke: nil, color: nil), .label(TepChartAxisLabel())]
+        let usual: @Sendable (TepChartTick) -> [_TepChartAxisPart] = { _ in
+            [.gridLine(centered: nil, stroke: nil, color: nil), .label(_TepChartAxisLabel())]
         }
         // A line between categories says nothing.
         let xIsCategorical = x.isCategorical, yIsCategorical = y.isCategorical
-        let label: @Sendable (TepChartTick) -> [TepChartAxisPart] = { _ in [.label(TepChartAxisLabel())] }
+        let label: @Sendable (TepChartTick) -> [_TepChartAxisPart] = { _ in [.label(_TepChartAxisLabel())] }
         let none = TepChartAxis([])
         // Marks with values on only one axis need no other.
         let hasX = entries.isEmpty || !xValues.isEmpty || configuration.xDomain != nil, hasY = entries.isEmpty || !yValues.isEmpty || configuration.yDomain != nil
@@ -135,9 +135,9 @@ struct TepChartLayout {
         let zoomY = configuration.scrollsY ? zoom(y, configuration.yVisible) : 1
         (scrollsX, scrollsY) = (configuration.scrollsX, configuration.scrollsY)
         xAxis = TepChartAxisLayout(
-            configuration.showXAxis && hasX ? configuration.xAxis ?? TepChartAxis([TepChartAxisMarks(parts: xIsCategorical ? label : usual)]) : none, scale: x, zoom: zoomX)
+            configuration.showXAxis && hasX ? configuration.xAxis ?? TepChartAxis([_TepChartAxisMarks(parts: xIsCategorical ? label : usual)]) : none, scale: x, zoom: zoomX)
         yAxis = TepChartAxisLayout(
-            configuration.showYAxis && hasY ? configuration.yAxis ?? TepChartAxis([TepChartAxisMarks(parts: yIsCategorical ? label : usual)]) : none, scale: y, zoom: zoomY)
+            configuration.showYAxis && hasY ? configuration.yAxis ?? TepChartAxis([_TepChartAxisMarks(parts: yIsCategorical ? label : usual)]) : none, scale: y, zoom: zoomY)
 
         let titleHeight = 16.0
         width = max(40, Double(size.width))
@@ -176,30 +176,34 @@ struct TepChartLayout {
         scale.end -= sign * wanted.endPadding
     }
 
-    private static func limited(_ entry: TepChartMarkEntry) -> TepChartAxisValue? {
+    private static func limited(_ entry: _TepChartMarkEntry) -> _TepChartAxisValue? {
         guard let limit = entry.yLimit, let y = entry.y?.numericValue else { return entry.y }
         return .numeric(min(max(y, limit.lowerBound), limit.upperBound))
     }
 
     /// A date with a unit is that whole day, month or so.
-    static func interval(_ value: TepChartAxisValue?, _ unit: Calendar.Component?) -> DateInterval? {
+    static func interval(_ value: _TepChartAxisValue?, _ unit: Calendar.Component?) -> DateInterval? {
         guard case .date(let date) = value, let unit else { return nil }
         return Calendar.current.dateInterval(of: unit, for: date)
     }
 
-    private static func ends(of value: TepChartAxisValue?, unit: Calendar.Component?, isWide: Bool) -> [TepChartAxisValue] {
+    private static func ends(of value: _TepChartAxisValue?, unit: Calendar.Component?, span: ClosedRange<Double>?, isWide: Bool) -> [_TepChartAxisValue] {
         guard let value else { return [] }
+        if let span, isWide {
+            if case .date = value { return [span.lowerBound, span.upperBound].map { .date(Date(timeIntervalSince1970: $0)) } }
+            return [.numeric(span.lowerBound), .numeric(span.upperBound)]
+        }
         guard let interval = interval(value, unit) else { return [value] }
         let middle = interval.start.addingTimeInterval(interval.duration / 2)
         return isWide ? [.date(interval.start), .date(interval.end)] : [.date(middle)]
     }
 
-    private static func gap(between values: [TepChartAxisValue]) -> Double {
+    private static func gap(between values: [_TepChartAxisValue]) -> Double {
         let numbers = Set(values.compactMap(\.numericValue)).sorted()
         return zip(numbers, numbers.dropFirst()).map { $1 - $0 }.min() ?? 1
     }
 
-    func place(_ value: TepChartAxisValue?, _ unit: Calendar.Component?, on scale: TepChartScale) -> Double? {
+    func place(_ value: _TepChartAxisValue?, _ unit: Calendar.Component?, on scale: TepChartScale) -> Double? {
         guard let value else { return nil }
         if let interval = Self.interval(value, unit), !scale.isCategorical {
             return scale.place(interval.start.timeIntervalSince1970 + interval.duration / 2)
@@ -207,13 +211,13 @@ struct TepChartLayout {
         return scale.place(value)
     }
 
-    func point(_ entry: TepChartMarkEntry) -> CGPoint? {
+    func point(_ entry: _TepChartMarkEntry) -> CGPoint? {
         guard let x = place(entry.x, entry.xUnit, on: x), let y = place(entry.y, entry.yUnit, on: y) else { return nil }
         return CGPoint(x: x + entry.details.offset.xStart, y: y + entry.details.offset.yStart)
     }
 
     /// `width` of what `band` offers.
-    private func thickness(_ width: TepChartMarkEntry.Thickness, of band: Double) -> Double {
+    private func thickness(_ width: _TepChartMarkEntry.Thickness, of band: Double) -> Double {
         switch width {
         case .automatic: max(1, band * 0.7)
         case .fixed(let width): width
@@ -223,7 +227,7 @@ struct TepChartLayout {
     }
 
     /// How much room there is for a mark at `value`.
-    private func band(_ value: TepChartAxisValue?, _ unit: Calendar.Component?, on scale: TepChartScale, gap: Double) -> Double {
+    private func band(_ value: _TepChartAxisValue?, _ unit: Calendar.Component?, on scale: TepChartScale, gap: Double) -> Double {
         if scale.isCategorical { return scale.band }
         if let interval = Self.interval(value, unit) {
             return abs(scale.place(interval.end.timeIntervalSince1970) - scale.place(interval.start.timeIntervalSince1970))
@@ -231,7 +235,7 @@ struct TepChartLayout {
         return min(abs(scale.place(gap) - scale.place(0)), abs(scale.end - scale.start))
     }
 
-    func rect(ofBar index: Int, _ entry: TepChartMarkEntry, gap: Double) -> CGRect? {
+    func rect(ofBar index: Int, _ entry: _TepChartMarkEntry, gap: Double) -> CGRect? {
         guard let bar = bars[index] else { return nil }
         let across = bar.isHorizontal ? y : x, along = bar.isHorizontal ? x : y
         let value = bar.isHorizontal ? entry.y : entry.x, unit = bar.isHorizontal ? entry.yUnit : entry.xUnit
@@ -240,10 +244,13 @@ struct TepChartLayout {
         var side = bar.isHorizontal ? plot.minY : plot.minX, part = bar.isHorizontal ? plot.height : plot.width
         if value != nil {
             guard let middle = place(value, unit, on: across) else { return nil }
-            let band = band(value, unit, on: across, gap: gap)
+            var band = band(value, unit, on: across, gap: gap)
+            let span = bar.isHorizontal ? entry.ySpan : entry.xSpan
+            if let span { band = abs(across.place(span.upperBound) - across.place(span.lowerBound)) }
             // Each of several side by side has the middle of its part of the room.
             let room = entry.positionGroup == nil ? band : thickness(entry.details.span, of: band) / Double(bar.slots)
-            part = thickness(entry.thickness, of: room)
+            // Bins that follow each other show no more than a line between them.
+            part = span != nil && entry.thickness == .automatic ? max(1, room - 1) : thickness(entry.thickness, of: room)
             side = middle + room * (Double(bar.slot) - Double(bar.slots - 1) / 2) - part / 2
         }
         let one = along.place(bar.from), two = along.place(bar.to)
@@ -255,8 +262,8 @@ struct TepChartLayout {
             ? CGRect(x: low, y: side, width: length, height: part) : CGRect(x: side, y: low, width: part, height: length)))
     }
 
-    func rect(ofRectangle entry: TepChartMarkEntry) -> CGRect? {
-        func span(_ value: TepChartAxisValue?, _ unit: Calendar.Component?, _ from: TepChartAxisValue?, _ to: TepChartAxisValue?, _ scale: TepChartScale, _ size: TepChartMarkEntry.Thickness) -> (Double, Double)? {
+    func rect(ofRectangle entry: _TepChartMarkEntry) -> CGRect? {
+        func span(_ value: _TepChartAxisValue?, _ unit: Calendar.Component?, _ from: _TepChartAxisValue?, _ to: _TepChartAxisValue?, _ scale: TepChartScale, _ size: _TepChartMarkEntry.Thickness) -> (Double, Double)? {
             if let from = from.flatMap(scale.place), let to = to.flatMap(scale.place) { return (min(from, to), max(1, abs(to - from))) }
             guard value != nil else { return (min(scale.start, scale.end), abs(scale.end - scale.start)) }
             guard let middle = place(value, unit, on: scale) else { return nil }
@@ -270,7 +277,7 @@ struct TepChartLayout {
     }
 
     /// `rect` with the edges that the mark has in points.
-    private func withEdges(_ entry: TepChartMarkEntry, _ rect: CGRect) -> CGRect {
+    private func withEdges(_ entry: _TepChartMarkEntry, _ rect: CGRect) -> CGRect {
         guard let edges = entry.details.edges else { return rect }
         let left = edges.xStart.map { plot.minX + $0 } ?? rect.minX, right = edges.xEnd.map { plot.minX + $0 } ?? rect.maxX
         let top = edges.yStart.map { plot.minY + $0 } ?? rect.minY, bottom = edges.yEnd.map { plot.minY + $0 } ?? rect.maxY
@@ -278,14 +285,14 @@ struct TepChartLayout {
     }
 
     /// The distance of the bars that are closest to each other, in values of the axis they stand on.
-    func gap(_ entries: [TepChartMarkEntry]) -> Double {
+    func gap(_ entries: [_TepChartMarkEntry]) -> Double {
         Self.gap(between: entries.enumerated().compactMap { index, entry in bars[index].flatMap { $0.isHorizontal ? entry.y : entry.x } })
     }
 
     /// Points on the way through `points`.
-    static func curve(_ points: [CGPoint], _ method: TepChartInterpolationMethod) -> [CGPoint] {
+    static func curve(_ points: [CGPoint], _ method: _TepChartInterpolationMethod) -> [CGPoint] {
         guard points.count > 1 else { return points }
-        switch method {
+        switch method.way {
         case .linear: return points
         case .stepStart: return [points[0]] + zip(points, points.dropFirst()).flatMap { [CGPoint(x: $0.x, y: $1.y), $1] }
         case .stepEnd: return [points[0]] + zip(points, points.dropFirst()).flatMap { [CGPoint(x: $1.x, y: $0.y), $1] }
@@ -308,8 +315,9 @@ struct TepChartLayout {
                     end = CGPoint(x: width, y: tangents[index + 1] * width)
                 } else {
                     let before = points[max(0, index - 1)], after = points[min(points.count - 1, index + 2)]
-                    start = CGPoint(x: (two.x - before.x) / 2, y: (two.y - before.y) / 2)
-                    end = CGPoint(x: (after.x - one.x) / 2, y: (after.y - one.y) / 2)
+                    start = tangent(before, one, two, method.way)
+                    let back = tangent(after, two, one, method.way)
+                    end = CGPoint(x: -back.x, y: -back.y)
                 }
                 for step in 1...steps {
                     let t = Double(step) / Double(steps), t2 = t * t, t3 = t2 * t
@@ -319,6 +327,20 @@ struct TepChartLayout {
             }
             return out
         }
+    }
+
+    /// The direction at `one` on the way to `two`, coming from `before`.
+    private static func tangent(_ before: CGPoint, _ one: CGPoint, _ two: CGPoint, _ way: _TepChartInterpolationMethod.Way) -> CGPoint {
+        var alpha = 0.0, strength = 1.0
+        if case .catmullRom(let given) = way { alpha = given }
+        if case .cardinal(let tension) = way { strength = 1 - tension }
+        // Points far from each other count for less, by the power of `alpha`.
+        let last = pow(hypot(one.x - before.x, one.y - before.y), alpha), next = pow(hypot(two.x - one.x, two.y - one.y), alpha)
+        guard alpha > 0, last > 0, next > 0 else { return CGPoint(x: (two.x - before.x) / 2 * strength, y: (two.y - before.y) / 2 * strength) }
+        func along(_ before: Double, _ one: Double, _ two: Double) -> Double {
+            (one - before) * next / last - (two - before) * next / (last + next) + (two - one)
+        }
+        return CGPoint(x: along(before.x, one.x, two.x), y: along(before.y, one.y, two.y))
     }
 
     /// The slopes at the points, such that the curve never goes beyond them (Fritsch and Carlson).
@@ -336,15 +358,15 @@ extension TepChartScale {
     mutating func widen(by amount: Double) { domain = (domain.lowerBound - amount)...(domain.upperBound + amount) }
 }
 
-extension TepChartMarkEntry {
+extension _TepChartMarkEntry {
     var group: String { part ?? series ?? foregroundGroup ?? "" }
 }
 
 extension TepChartRenderer {
     @MainActor
     static func drawPlot(
-        _ layout: TepChartLayout, entries: [TepChartMarkEntry], configuration: TepChartConfiguration, part: TepChartPart = .whole,
-        color colorFor: (TepChartMarkEntry, Int) -> TepCore.Color, into context: inout TepCore.GraphicsContext
+        _ layout: TepChartLayout, entries: [_TepChartMarkEntry], configuration: _TepChartConfiguration, part: TepChartPart = .whole,
+        color colorFor: (_TepChartMarkEntry, Int) -> TepCore.Color, into context: inout TepCore.GraphicsContext
     ) {
         let plot = layout.plot, window = part.window
         if case .fixed = part {
@@ -363,7 +385,7 @@ extension TepChartRenderer {
             return window.insetBy(dx: -4, dy: -4).intersects(CGRect(x: frame.minX, y: frame.minY, width: max(frame.width, 1), height: max(frame.height, 1)))
         }
         /// Draws a mark, or with `stroke` the line of one, in the mark's style and with its effects.
-        func paint(_ path: TepCore.Path, _ entry: TepChartMarkEntry, _ color: TepCore.Color, stroke: TepCore.StrokeStyle? = nil) {
+        func paint(_ path: TepCore.Path, _ entry: _TepChartMarkEntry, _ color: TepCore.Color, stroke: TepCore.StrokeStyle? = nil) {
             var context = entry.details.applied(to: context, path)
             // Functions go on beyond the axes.
             if entry.isSampled { context.clip(to: plot.insetBy(dx: -1, dy: -1)) }
@@ -387,7 +409,7 @@ extension TepChartRenderer {
             return Array(points[first...last])
         }
 
-        func note(_ entry: TepChartMarkEntry, _ index: Int, _ frame: CGRect) {
+        func note(_ entry: _TepChartMarkEntry, _ index: Int, _ frame: CGRect) {
             // Its text can be far longer than the mark.
             guard !entry.annotations.isEmpty, isSeen(frame.insetBy(dx: -300, dy: -100)) else { return }
             for (number, annotation) in entry.annotations.enumerated() {
@@ -395,7 +417,7 @@ extension TepChartRenderer {
             }
         }
         /// The mark's own view, or a shape.
-        func drawSymbol(_ entry: TepChartMarkEntry, _ index: Int, at point: CGPoint, _ color: TepCore.Color) {
+        func drawSymbol(_ entry: _TepChartMarkEntry, _ index: Int, at point: CGPoint, _ color: TepCore.Color) {
             guard isSeen(CGRect(x: point.x, y: point.y, width: 0, height: 0).insetBy(dx: -max(entry.symbolSize, 50), dy: -max(entry.symbolSize, 50))) else { return }
             if entry.details.symbol != nil, let picture = context.resolveSymbol(id: TepChartView.tag(ofMark: index)) {
                 entry.details.applied(to: context).draw(picture, at: point)
@@ -404,10 +426,10 @@ extension TepChartRenderer {
             }
         }
 
-        typealias Mark = (offset: Int, element: TepChartMarkEntry)
+        typealias Mark = (offset: Int, element: _TepChartMarkEntry)
         /// The marks that are one line or area.
         var groups: [String: [Mark]] = [:]
-        func name(_ entry: TepChartMarkEntry) -> String { "\(entry.kind) \(entry.group)" }
+        func name(_ entry: _TepChartMarkEntry) -> String { "\(entry.kind) \(entry.group)" }
         // Each mark is over those before it. A line or an area is where its first mark is.
         var marks: [Mark] = []
         for (index, entry) in entries.enumerated() {
@@ -418,7 +440,7 @@ extension TepChartRenderer {
             marks.append((index, entry))
         }
         marks.sort { ($0.element.details.zIndex, $0.offset) < ($1.element.details.zIndex, $1.offset) }
-        func group(_ entry: TepChartMarkEntry) -> [Mark] {
+        func group(_ entry: _TepChartMarkEntry) -> [Mark] {
             let marks = groups[name(entry)] ?? []
             return entry.keepsOrder ? marks : marks.sorted { ($0.element.x?.numericValue ?? 0, $0.offset) < ($1.element.x?.numericValue ?? 0, $1.offset) }
         }
@@ -496,7 +518,7 @@ extension TepChartRenderer {
             case .rule:
                 let from, to: CGPoint
                 let offset = entry.details.offset, edges = entry.details.edges
-                func end(_ value: TepChartAxisValue?, _ scale: TepChartScale, _ points: Double?, from start: Double, or edge: Double) -> Double {
+                func end(_ value: _TepChartAxisValue?, _ scale: TepChartScale, _ points: Double?, from start: Double, or edge: Double) -> Double {
                     value.flatMap(scale.place) ?? points.map { start + $0 } ?? edge
                 }
                 if let y = layout.place(entry.y, entry.yUnit, on: layout.y) {
@@ -534,7 +556,7 @@ extension TepChartRenderer {
     }
 
     @MainActor
-    private static func drawTitles(_ layout: TepChartLayout, _ configuration: TepChartConfiguration, into context: inout TepCore.GraphicsContext) {
+    private static func drawTitles(_ layout: TepChartLayout, _ configuration: _TepChartConfiguration, into context: inout TepCore.GraphicsContext) {
         let plot = layout.viewport
         if let title = configuration.yAxisLabel {
             TepChartAxisLayout.draw([_DrawnText(title, color: .secondary)], at: CGPoint(x: 4, y: plot.minY - 6), anchor: .bottomLeading, into: &context)

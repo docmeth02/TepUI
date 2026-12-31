@@ -59,7 +59,7 @@ struct TepChartSector {
     }
 }
 
-extension TepChartMarkEntry.Thickness {
+extension _TepChartMarkEntry.Thickness {
     /// As a distance from the center of a pie that is `whole` from there to its edge.
     func radius(of whole: Double, automatic: Double) -> Double {
         let radius = switch self {
@@ -75,14 +75,14 @@ extension TepChartMarkEntry.Thickness {
 extension TepChartRenderer {
     @MainActor
     static func drawSectors(
-        _ entries: [TepChartMarkEntry], _ colors: TepChartColors, in frame: CGRect, into context: inout TepCore.GraphicsContext
+        _ entries: [_TepChartMarkEntry], _ colors: TepChartColors, in frame: CGRect, into context: inout TepCore.GraphicsContext
     ) {
         let total = entries.compactMap(\.angle).filter { $0 > 0 }.reduce(0, +)
         guard total > 0 else { return }
         // Some room for what is written around it.
         let hasOutside = entries.contains { $0.annotations.contains { $0.place != .center } }
         let radius = max(4, min(frame.width, frame.height) / 2 - (hasOutside ? 24 : 0))
-        var angle = -Double.pi / 2, sectors: [(index: Int, entry: TepChartMarkEntry, sector: TepChartSector)] = []
+        var angle = -Double.pi / 2, sectors: [(index: Int, entry: _TepChartMarkEntry, sector: TepChartSector)] = []
         for (index, entry) in entries.enumerated() {
             let end = angle + max(0, entry.angle ?? 0) / total * 2 * .pi, offset = entry.details.offset
             sectors.append((index, entry, TepChartSector(

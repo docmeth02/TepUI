@@ -69,7 +69,7 @@ struct AppFontsTests {
             let backend = MockBackend(autoFlush: true)
             Reconciler(backend: backend).mount(VStack { Text("whole").font(font); Text("a") + Text("part").font(font) })
             let texts = backend.findWidgets(where: { $0.descriptor.kind == .text }).map { WinUIWidgetPayload(descriptor: $0.descriptor) }
-            let whole = try #require(texts.first { $0.text == "whole" }), part = try #require(texts.compactMap(\.textRuns).joined().first { $0.text == "part" })
+            let whole = try #require(texts.first { $0.text == "whole" }), part = try #require(texts.flatMap { $0.textRuns ?? [] }.first { $0.text == "part" })
             #expect((part.fluentFontFamily ?? "Segoe UI Variable") == whole.fluentFontFamily && (part.fluentFontWeight ?? "Normal") == whole.fluentFontWeight && part.isItalic == whole.isItalic)
             return [whole.fluentFontFamily, whole.fluentFontWeight, whole.isItalic.map { "\($0)" }]
         }

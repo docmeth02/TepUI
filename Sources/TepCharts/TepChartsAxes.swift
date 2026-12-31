@@ -4,59 +4,59 @@ import TepCore
 // Where the values of an axis are, and what is drawn at them.
 
 /// Which values of an axis have marks.
-public enum TepChartAxisValues: Equatable, Sendable {
+package enum TepChartAxisValues: Equatable, Sendable {
     case automatic(count: Int?)
     case stride(Double)
     case dates(Calendar.Component, count: Int)
-    case explicit([TepChartAxisValue])
+    case explicit([_TepChartAxisValue])
 }
 
 /// A value of an axis that has a mark.
-public struct TepChartTick: Equatable, Sendable {
-    public var value: TepChartAxisValue
-    public var index: Int
-    public var count: Int
+package struct TepChartTick: Equatable, Sendable {
+    package var value: _TepChartAxisValue
+    package var index: Int
+    package var count: Int
 }
 
 /// What is drawn at a value of an axis.
-public indirect enum TepChartAxisPart: Sendable {
+public indirect enum _TepChartAxisPart: Sendable {
     case gridLine(centered: Bool?, stroke: TepCore.StrokeStyle?, color: TepCore.Color?)
     case tick(centered: Bool?, length: Double?, stroke: TepCore.StrokeStyle?, color: TepCore.Color?)
-    case label(TepChartAxisLabel)
-    case moved(TepChartAxisPart, by: CGSize)
+    case label(_TepChartAxisLabel)
+    case moved(_TepChartAxisPart, by: CGSize)
 
     /// Without the ways it is moved, and all of them together.
-    var plain: (part: TepChartAxisPart, offset: CGSize) {
+    var plain: (part: _TepChartAxisPart, offset: CGSize) {
         guard case .moved(let part, let offset) = self else { return (self, .zero) }
         let inner = part.plain
         return (inner.part, CGSize(width: inner.offset.width + offset.width, height: inner.offset.height + offset.height))
     }
 }
 
-public struct TepChartAxisLabel: Sendable {
+public struct _TepChartAxisLabel: Sendable {
     /// The lines that the app gave, or nil for the value in the usual form.
     package var lines: [_DrawnText]?
     /// Writes a value in the format that the app gave.
-    var format: (@Sendable (TepChartAxisValue) -> String?)?
+    var format: (@Sendable (_TepChartAxisValue) -> String?)?
     var isCentered: Bool?
     var spacing: Double?
     var allowsOverlap = false
     var color: TepCore.Color?
     var size: Double?
 
-    nonisolated public init() {}
+    nonisolated package init() {}
 }
 
 /// One `AxisMarks`.
-public struct TepChartAxisMarks: Sendable {
+public struct _TepChartAxisMarks: Sendable {
     /// At the top or the trailing side, not at the bottom or the leading side.
-    public var isOpposite: Bool
-    public var values: TepChartAxisValues
-    public var parts: @Sendable (TepChartTick) -> [TepChartAxisPart]
+    package var isOpposite: Bool
+    package var values: TepChartAxisValues
+    package var parts: @Sendable (TepChartTick) -> [_TepChartAxisPart]
 
-    nonisolated public init(
+    nonisolated package init(
         isOpposite: Bool = false, values: TepChartAxisValues = .automatic(count: nil),
-        parts: @escaping @Sendable (TepChartTick) -> [TepChartAxisPart]
+        parts: @escaping @Sendable (TepChartTick) -> [_TepChartAxisPart]
     ) {
         self.isOpposite = isOpposite
         self.values = values
@@ -65,10 +65,10 @@ public struct TepChartAxisMarks: Sendable {
 }
 
 /// The marks that an app gave an axis. They hold closures, so two are only equal when both are empty.
-public struct TepChartAxis: Equatable, Sendable {
-    public var marks: [TepChartAxisMarks]
+package struct TepChartAxis: Equatable, Sendable {
+    package var marks: [_TepChartAxisMarks]
 
-    nonisolated public init(_ marks: [TepChartAxisMarks]) { self.marks = marks }
+    nonisolated package init(_ marks: [_TepChartAxisMarks]) { self.marks = marks }
 
     nonisolated public static func == (one: TepChartAxis, other: TepChartAxis) -> Bool {
         one.marks.isEmpty && other.marks.isEmpty
@@ -118,7 +118,7 @@ struct TepChartScale {
     var type = ScaleType.linear
 
     /// `rounds` widens the domain to round numbers, unless `fixed` is given.
-    init(values: [TepChartAxisValue], fixed: ClosedRange<Double>?, order: [String]?, includesZero: Bool, rounds: Bool, type: ScaleType = .linear) {
+    init(values: [_TepChartAxisValue], fixed: ClosedRange<Double>?, order: [String]?, includesZero: Bool, rounds: Bool, type: ScaleType = .linear) {
         self.type = type
         let isLog = type == .log
         var numbers: [Double] = []
@@ -160,14 +160,14 @@ struct TepChartScale {
         return start + (type.bent(number) - low) / (high - low) * (end - start)
     }
 
-    func place(_ value: TepChartAxisValue) -> Double? {
+    func place(_ value: _TepChartAxisValue) -> Double? {
         if let number = value.numericValue { return isCategorical || !number.isFinite ? nil : place(number) }
         guard case .categorical(let name) = value, let index = categories.firstIndex(of: name) else { return nil }
         return start + (Double(index) + 0.5) / Double(categories.count) * (end - start)
     }
 
     /// The opposite of `place`. Numbers go on beyond the ends, categories don't.
-    func value(at place: Double) -> TepChartAxisValue? {
+    func value(at place: Double) -> _TepChartAxisValue? {
         let part = (place - start) / (end - start)
         guard part.isFinite, !isCategorical || (part >= 0 && part <= 1) else { return nil }
         if isCategorical { return .categorical(categories[min(Int(part * Double(categories.count)), categories.count - 1)]) }
@@ -177,12 +177,12 @@ struct TepChartScale {
     }
 
     /// The value at the leading end of the visible part when the plot is scrolled to `place`.
-    func leading(at place: Double) -> TepChartAxisValue? {
+    func leading(at place: Double) -> _TepChartAxisValue? {
         value(at: isCategorical ? min(max(place, min(start, end)), max(start, end) - 0.01) + band / 2 : place)
     }
 
     /// Where the plot has to be scrolled to for `value` to be at the leading end.
-    func leadingPlace(of value: TepChartAxisValue) -> Double? { place(value).map { isCategorical ? $0 - band / 2 : $0 } }
+    func leadingPlace(of value: _TepChartAxisValue) -> Double? { place(value).map { isCategorical ? $0 - band / 2 : $0 } }
 
     /// In values, or in categories.
     var length: Double { isCategorical ? Double(categories.count) : domain.upperBound - domain.lowerBound }
@@ -197,7 +197,7 @@ struct TepChartScale {
 
     /// The values with a mark, and the part of a date in which they differ.
     /// `zoom` is how many times longer than the visible part the axis is.
-    func ticks(_ values: TepChartAxisValues, zoom: Double = 1, calendar: Calendar = .current) -> (values: [TepChartAxisValue], unit: Calendar.Component?) {
+    func ticks(_ values: TepChartAxisValues, zoom: Double = 1, calendar: Calendar = .current) -> (values: [_TepChartAxisValue], unit: Calendar.Component?) {
         let low = domain.lowerBound, high = domain.upperBound
         switch values {
         case .explicit(let values):
@@ -234,7 +234,7 @@ struct TepChartScale {
         }
     }
 
-    private func multiples(of step: Double) -> [TepChartAxisValue] {
+    private func multiples(of step: Double) -> [_TepChartAxisValue] {
         let low = domain.lowerBound, high = domain.upperBound
         guard step > 0, (high - low) / step <= 10000 else { return [] }
         // A little beyond the ends, where 0.1 + 0.2 isn't 0.3.
@@ -249,7 +249,7 @@ struct TepChartScale {
         }
     }
 
-    private func dates(_ unit: Calendar.Component, _ count: Int, _ calendar: Calendar) -> [TepChartAxisValue] {
+    private func dates(_ unit: Calendar.Component, _ count: Int, _ calendar: Calendar) -> [_TepChartAxisValue] {
         let first = Date(timeIntervalSince1970: domain.lowerBound), last = Date(timeIntervalSince1970: domain.upperBound)
         // So that every third month begins with January, and every sixth hour at midnight.
         let around: Calendar.Component = switch unit {
@@ -265,7 +265,7 @@ struct TepChartScale {
             date = calendar.date(byAdding: .year, value: -(year % count), to: date) ?? date
         }
         let start = date
-        var found: [TepChartAxisValue] = [], step = 0
+        var found: [_TepChartAxisValue] = [], step = 0
         while date <= last, step < 5000 {
             if date >= first { found.append(.date(date)) }
             step += 1
@@ -277,7 +277,7 @@ struct TepChartScale {
     }
 
     /// What a mark says when the app doesn't.
-    static func label(_ value: TepChartAxisValue, unit: Calendar.Component?) -> String {
+    static func label(_ value: _TepChartAxisValue, unit: Calendar.Component?) -> String {
         switch value {
         case .date(let date):
             guard let unit else { return value.labelText }
@@ -307,7 +307,7 @@ struct TepChartAxisLayout {
     struct Mark {
         var tick: TepChartTick
         var label: String
-        var parts: [TepChartAxisPart]
+        var parts: [_TepChartAxisPart]
     }
     var marks: [(isOpposite: Bool, marks: [Mark])]
 
@@ -332,7 +332,7 @@ struct TepChartAxisLayout {
         }
     }
 
-    static func lines(of label: TepChartAxisLabel, in mark: Mark) -> [_DrawnText] {
+    static func lines(of label: _TepChartAxisLabel, in mark: Mark) -> [_DrawnText] {
         let lines = label.lines ?? [_DrawnText(label.format?(mark.tick.value) ?? mark.label)]
         return lines.map { line in
             var line = line

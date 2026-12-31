@@ -24,11 +24,11 @@ private extension Binding {
 
 /// Where a chart's selections go. An axis has a value, a range, or both.
 struct ChartSelection {
-    var xValue: [(TepChartAxisValue?) -> Void] = []
-    var yValue: [(TepChartAxisValue?) -> Void] = []
-    var angle: [(TepChartAxisValue?) -> Void] = []
-    var xRange: [((TepChartAxisValue, TepChartAxisValue)?) -> Void] = []
-    var yRange: [((TepChartAxisValue, TepChartAxisValue)?) -> Void] = []
+    var xValue: [(_TepChartAxisValue?) -> Void] = []
+    var yValue: [(_TepChartAxisValue?) -> Void] = []
+    var angle: [(_TepChartAxisValue?) -> Void] = []
+    var xRange: [((_TepChartAxisValue, _TepChartAxisValue)?) -> Void] = []
+    var yRange: [((_TepChartAxisValue, _TepChartAxisValue)?) -> Void] = []
     /// The app's own gesture in place of the usual ones.
     var gesture: ((ChartProxy, AnyView) -> AnyView)?
 
@@ -39,7 +39,7 @@ struct ChartSelection {
     func clearValues() { for select in xValue + yValue + angle { select(nil) } }
     func clearRanges() { for select in xRange + yRange { select(nil) } }
 
-    static func value<P: Plottable>(_ binding: Binding<P?>) -> (TepChartAxisValue?) -> Void {
+    static func value<P: Plottable>(_ binding: Binding<P?>) -> (_TepChartAxisValue?) -> Void {
         { value in
             guard let value else {
                 if binding.current != nil { binding.current = nil }
@@ -52,7 +52,7 @@ struct ChartSelection {
         }
     }
 
-    static func range<P: Plottable & Comparable>(_ binding: Binding<ClosedRange<P>?>) -> ((TepChartAxisValue, TepChartAxisValue)?) -> Void {
+    static func range<P: Plottable & Comparable>(_ binding: Binding<ClosedRange<P>?>) -> ((_TepChartAxisValue, _TepChartAxisValue)?) -> Void {
         { ends in
             // As on Apple platforms, there are no ranges of categories.
             guard let ends, ends.0.numericValue != nil, let one = ends.0.converted(to: P.self), let two = ends.1.converted(to: P.self) else {
@@ -150,8 +150,8 @@ struct ChartSelectionArea: View {
 struct ChartScrolling {
     /// The value at the leading end that the app wants, and what to tell it when the user scrolls.
     struct Position {
-        var value: TepChartAxisValue?
-        var changed: ((TepChartAxisValue) -> Void)?
+        var value: _TepChartAxisValue?
+        var changed: ((_TepChartAxisValue) -> Void)?
     }
     var x = Position()
     var y = Position()
@@ -171,7 +171,7 @@ public extension View {
         return transformEnvironment(\.chartEdits) { edit(&$0.scrolling) }
     }
 
-    private func chartEdit(_ edit: @escaping (inout TepChartConfiguration) -> Void) -> some View {
+    private func chartEdit(_ edit: @escaping (inout _TepChartConfiguration) -> Void) -> some View {
         nonisolated(unsafe) let edit = edit
         return transformEnvironment(\.chartEdits) { $0.edits.append(edit) }
     }
@@ -216,8 +216,8 @@ public extension View {
 
 /// The scrolling part of a chart, over the part that stays.
 struct ChartScrollArea: View {
-    let entries: [TepChartMarkEntry]
-    let configuration: TepChartConfiguration
+    let entries: [_TepChartMarkEntry]
+    let configuration: _TepChartConfiguration
     let layout: TepChartLayout
     let size: CGSize
     let scrolling: ChartScrolling
@@ -230,8 +230,8 @@ struct ChartScrollArea: View {
         /// Where the app has sent the content, until it is there or the time is over.
         var target: (place: CGPoint, until: Date)?
         /// The values at the leading ends, for when the size of the chart changes.
-        var x: TepChartAxisValue?
-        var y: TepChartAxisValue?
+        var x: _TepChartAxisValue?
+        var y: _TepChartAxisValue?
     }
     @State private var memory = Memory()
     @State private var position = ScrollPosition()
@@ -262,7 +262,7 @@ struct ChartScrollArea: View {
     }
 
     /// How far to scroll so that the wanted values are at the leading ends.
-    private func offset(x: TepChartAxisValue?, y: TepChartAxisValue?) -> CGPoint {
+    private func offset(x: _TepChartAxisValue?, y: _TepChartAxisValue?) -> CGPoint {
         let content = content, window = window
         func limit(_ place: Double, _ room: Double) -> Double { min(max(place, 0), max(room, 0)) }
         let left = layout.scrollsX ? x.flatMap(layout.x.leadingPlace).map { $0 - layout.plot.minX } : nil
@@ -276,7 +276,7 @@ struct ChartScrollArea: View {
         )
     }
 
-    private func scroll(x: TepChartAxisValue?, y: TepChartAxisValue?) {
+    private func scroll(x: _TepChartAxisValue?, y: _TepChartAxisValue?) {
         let place = offset(x: x, y: y)
         memory.target = (place, Date().addingTimeInterval(1))
         (memory.x, memory.y) = (x, y)
@@ -362,7 +362,7 @@ struct ChartScrollArea: View {
     }
 
     /// Whether `value` is `exact` as a whole number.
-    private func isRounded(_ value: TepChartAxisValue?, _ exact: TepChartAxisValue?) -> Bool {
+    private func isRounded(_ value: _TepChartAxisValue?, _ exact: _TepChartAxisValue?) -> Bool {
         guard case .numeric(let value) = value, case .numeric(let exact) = exact, value != exact else { return false }
         return value == exact.rounded()
     }

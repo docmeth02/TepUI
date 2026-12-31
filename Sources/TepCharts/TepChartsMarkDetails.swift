@@ -74,7 +74,7 @@ struct TepChartMarkDetails: Equatable, Sendable {
     var clip: TepChartClip?
     var edges: Edges?
     /// The room for bars that are side by side.
-    var span = TepChartMarkEntry.Thickness.automatic
+    var span = _TepChartMarkEntry.Thickness.automatic
     var offset = Offset()
     var zIndex = 0.0
     var shadow: Shadow?
@@ -98,7 +98,7 @@ extension TepChartRenderer {
     }
 
     @MainActor
-    private static func views(_ entries: [TepChartMarkEntry]) -> [Picture] {
+    private static func views(_ entries: [_TepChartMarkEntry]) -> [Picture] {
         guard entries.contains(where: { $0.details.symbol != nil || $0.annotations.contains { $0.view != nil } }) else { return [] }
         return entries.enumerated().flatMap { index, entry in
             let symbol = entry.details.symbol.map {
@@ -113,7 +113,7 @@ extension TepChartRenderer {
 
     /// The views in a chart, as symbols of its canvas, which doesn't find tags within a view type of our own.
     @MainActor
-    static func pictures(_ entries: [TepChartMarkEntry]) -> some TepCore.View {
+    static func pictures(_ entries: [_TepChartMarkEntry]) -> some TepCore.View {
         TepCore.ForEach(views(entries)) { $0.view.tag($0.id) }
     }
 }

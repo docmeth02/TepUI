@@ -19,26 +19,30 @@ public struct PlottableProjection<DataElement, DataValue: Plottable>: @unchecked
         Self(label: String(label), value: value)
     }
 
-    nonisolated func of(_ element: DataElement) -> TepChartAxisValue { element[keyPath: value].tepChartAxisValue }
+    nonisolated func of(_ element: DataElement) -> _TepChartAxisValue { element[keyPath: value].tepChartAxisValue }
 }
 
 /// Marks of the elements of a collection, in their order.
-public protocol VectorizedChartContent<DataElement>: ChartContent {
+public protocol VectorizedChartContent<DataElement>: _PrimitiveChartContent {
     associatedtype DataElement
-    var _elements: [DataElement] { get }
+    nonisolated var _elements: [DataElement] { get }
 }
 
 /// The marks of a plot after a modifier.
 public struct _ChartPlot<DataElement>: VectorizedChartContent {
-    public let _elements: [DataElement]
-    public let _tepChartEntries: [TepChartMarkEntry]
+    nonisolated(unsafe) public let _elements: [DataElement]
+    public let _tepChartEntries: [_TepChartMarkEntry]
+
+    nonisolated init(_elements: [DataElement], _tepChartEntries: [_TepChartMarkEntry]) {
+        (self._elements, self._tepChartEntries) = (_elements, _tepChartEntries)
+    }
 }
 
 /// For plots that have no data.
 public enum _FunctionPlotElement {}
 
 extension VectorizedChartContent {
-    nonisolated func changed(_ change: (inout TepChartMarkEntry, DataElement) -> Void) -> _ChartPlot<DataElement> {
+    nonisolated func changed(_ change: (inout _TepChartMarkEntry, DataElement) -> Void) -> _ChartPlot<DataElement> {
         _ChartPlot(_elements: _elements, _tepChartEntries: zip(_tepChartEntries, _elements).map { entry, element in
             var entry = entry
             change(&entry, element)
@@ -71,7 +75,7 @@ public extension VectorizedChartContent {
     }
 
     nonisolated func symbolSize(_ area: KeyPath<DataElement, CGFloat>) -> _ChartPlot<DataElement> {
-        changed { $0.symbolSize = TepChartMarkEntry.symbolSize(area: Double($1[keyPath: area])) }
+        changed { $0.symbolSize = _TepChartMarkEntry.symbolSize(area: Double($1[keyPath: area])) }
     }
 
     nonisolated func symbolSize<V: Plottable>(by value: PlottableProjection<DataElement, V>) -> _ChartPlot<DataElement> {
@@ -87,22 +91,22 @@ public extension VectorizedChartContent {
     }
 }
 
-extension TepChartMarkEntry {
+extension _TepChartMarkEntry {
     /// The marks of a collection. Every property of it is one of the elements'.
     nonisolated static func marks<D: Collection>(
-        _ kind: TepChartMarkKind, _ data: D, _ properties: [(WritableKeyPath<TepChartMarkEntry, TepChartAxisValue?>, (D.Element) -> TepChartAxisValue)],
-        _ change: (inout TepChartMarkEntry, D.Element) -> Void = { _, _ in }
-    ) -> [TepChartMarkEntry] {
+        _ kind: TepChartMarkKind, _ data: D, _ properties: [(WritableKeyPath<_TepChartMarkEntry, _TepChartAxisValue?>, (D.Element) -> _TepChartAxisValue)],
+        _ change: (inout _TepChartMarkEntry, D.Element) -> Void = { _, _ in }
+    ) -> [_TepChartMarkEntry] {
         data.map { element in
-            var entry = TepChartMarkEntry(kind: kind)
+            var entry = _TepChartMarkEntry(kind: kind)
             for (path, value) in properties { entry[keyPath: path] = value(element) }
             change(&entry, element)
             return entry
         }
     }
 
-    nonisolated static func function(_ kind: TepChartMarkKind, _ body: TepChartFunction.Body, _ domain: ClosedRange<Double>?) -> [TepChartMarkEntry] {
-        var entry = TepChartMarkEntry(kind: kind)
+    nonisolated static func function(_ kind: TepChartMarkKind, _ body: TepChartFunction.Body, _ domain: ClosedRange<Double>?) -> [_TepChartMarkEntry] {
+        var entry = _TepChartMarkEntry(kind: kind)
         entry.function = TepChartFunction(body: body, domain: domain)
         if kind == .area { entry.stacking = .unstacked }
         return [entry]
@@ -110,28 +114,28 @@ extension TepChartMarkEntry {
 }
 
 public struct LinePlot<DataElement>: VectorizedChartContent {
-    public let _elements: [DataElement]
-    public let _tepChartEntries: [TepChartMarkEntry]
+    nonisolated(unsafe) public let _elements: [DataElement]
+    public let _tepChartEntries: [_TepChartMarkEntry]
 
     nonisolated public init<D: RandomAccessCollection, X: Plottable, Y: Plottable>(
         _ data: D, x: PlottableProjection<DataElement, X>, y: PlottableProjection<DataElement, Y>
     ) where D.Element == DataElement {
         _elements = Array(data)
-        _tepChartEntries = TepChartMarkEntry.marks(.line, data, [(\.x, x.of), (\.y, y.of)])
+        _tepChartEntries = _TepChartMarkEntry.marks(.line, data, [(\.x, x.of), (\.y, y.of)])
     }
 
     nonisolated public init<D: RandomAccessCollection, X: Plottable, Y: Plottable, S: Plottable>(
         _ data: D, x: PlottableProjection<DataElement, X>, y: PlottableProjection<DataElement, Y>, series: PlottableProjection<DataElement, S>
     ) where D.Element == DataElement {
         _elements = Array(data)
-        _tepChartEntries = TepChartMarkEntry.marks(.line, data, [(\.x, x.of), (\.y, y.of)]) { $0.series = series.of($1).labelText }
+        _tepChartEntries = _TepChartMarkEntry.marks(.line, data, [(\.x, x.of), (\.y, y.of)]) { $0.series = series.of($1).labelText }
     }
 }
 
 public extension LinePlot where DataElement == _FunctionPlotElement {
     private nonisolated init(_ body: TepChartFunction.Body, _ domain: ClosedRange<Double>?) {
         _elements = []
-        _tepChartEntries = TepChartMarkEntry.function(.line, body, domain)
+        _tepChartEntries = _TepChartMarkEntry.function(.line, body, domain)
     }
 
     /// The names of the axes are for screen readers, which don't get them yet.
@@ -165,14 +169,14 @@ public extension LinePlot where DataElement == _FunctionPlotElement {
 }
 
 public struct AreaPlot<DataElement>: VectorizedChartContent {
-    public let _elements: [DataElement]
-    public let _tepChartEntries: [TepChartMarkEntry]
+    nonisolated(unsafe) public let _elements: [DataElement]
+    public let _tepChartEntries: [_TepChartMarkEntry]
 
     nonisolated public init<D: RandomAccessCollection, X: Plottable, Y: Plottable>(
         _ data: D, x: PlottableProjection<DataElement, X>, y: PlottableProjection<DataElement, Y>, stacking: MarkStackingMethod = .standard
     ) where D.Element == DataElement {
         _elements = Array(data)
-        _tepChartEntries = TepChartMarkEntry.marks(.area, data, [(\.x, x.of), (\.y, y.of)]) { entry, _ in entry.stacking = stacking.stacking }
+        _tepChartEntries = _TepChartMarkEntry.marks(.area, data, [(\.x, x.of), (\.y, y.of)]) { entry, _ in entry.stacking = stacking.stacking }
     }
 
     nonisolated public init<D: RandomAccessCollection, X: Plottable, Y: Plottable, S: Plottable>(
@@ -180,7 +184,7 @@ public struct AreaPlot<DataElement>: VectorizedChartContent {
         stacking: MarkStackingMethod = .standard
     ) where D.Element == DataElement {
         _elements = Array(data)
-        _tepChartEntries = TepChartMarkEntry.marks(.area, data, [(\.x, x.of), (\.y, y.of)]) { entry, element in
+        _tepChartEntries = _TepChartMarkEntry.marks(.area, data, [(\.x, x.of), (\.y, y.of)]) { entry, element in
             entry.stacking = stacking.stacking
             entry.series = series.of(element).labelText
         }
@@ -190,7 +194,7 @@ public struct AreaPlot<DataElement>: VectorizedChartContent {
         _ data: D, x: PlottableProjection<DataElement, X>, yStart: PlottableProjection<DataElement, Y>, yEnd: PlottableProjection<DataElement, Y>
     ) where D.Element == DataElement {
         _elements = Array(data)
-        _tepChartEntries = TepChartMarkEntry.marks(.area, data, [(\.x, x.of), (\.yStart, yStart.of), (\.yEnd, yEnd.of)])
+        _tepChartEntries = _TepChartMarkEntry.marks(.area, data, [(\.x, x.of), (\.yStart, yStart.of), (\.yEnd, yEnd.of)])
     }
 
     nonisolated public init<D: RandomAccessCollection, X: Plottable, Y: Plottable, S: Plottable>(
@@ -198,7 +202,7 @@ public struct AreaPlot<DataElement>: VectorizedChartContent {
         series: PlottableProjection<DataElement, S>
     ) where D.Element == DataElement {
         _elements = Array(data)
-        _tepChartEntries = TepChartMarkEntry.marks(.area, data, [(\.x, x.of), (\.yStart, yStart.of), (\.yEnd, yEnd.of)]) {
+        _tepChartEntries = _TepChartMarkEntry.marks(.area, data, [(\.x, x.of), (\.yStart, yStart.of), (\.yEnd, yEnd.of)]) {
             $0.series = series.of($1).labelText
         }
     }
@@ -207,7 +211,7 @@ public struct AreaPlot<DataElement>: VectorizedChartContent {
 public extension AreaPlot where DataElement == _FunctionPlotElement {
     private nonisolated init(_ body: @escaping @Sendable (Double) -> (yStart: Double, yEnd: Double), _ domain: ClosedRange<Double>?) {
         _elements = []
-        _tepChartEntries = TepChartMarkEntry.function(.area, .area(body), domain)
+        _tepChartEntries = _TepChartMarkEntry.function(.area, .area(body), domain)
     }
 
     nonisolated init(
@@ -240,27 +244,27 @@ public extension AreaPlot where DataElement == _FunctionPlotElement {
 }
 
 public struct PointPlot<DataElement>: VectorizedChartContent {
-    public let _elements: [DataElement]
-    public let _tepChartEntries: [TepChartMarkEntry]
+    nonisolated(unsafe) public let _elements: [DataElement]
+    public let _tepChartEntries: [_TepChartMarkEntry]
 
     nonisolated public init<D: RandomAccessCollection, X: Plottable, Y: Plottable>(
         _ data: D, x: PlottableProjection<DataElement, X>, y: PlottableProjection<DataElement, Y>
     ) where D.Element == DataElement {
         _elements = Array(data)
-        _tepChartEntries = TepChartMarkEntry.marks(.point, data, [(\.x, x.of), (\.y, y.of)])
+        _tepChartEntries = _TepChartMarkEntry.marks(.point, data, [(\.x, x.of), (\.y, y.of)])
     }
 }
 
 public struct BarPlot<DataElement>: VectorizedChartContent {
-    public let _elements: [DataElement]
-    public let _tepChartEntries: [TepChartMarkEntry]
+    nonisolated(unsafe) public let _elements: [DataElement]
+    public let _tepChartEntries: [_TepChartMarkEntry]
 
     nonisolated public init<D: RandomAccessCollection, X: Plottable, Y: Plottable>(
         _ data: D, x: PlottableProjection<DataElement, X>, y: PlottableProjection<DataElement, Y>, width: MarkDimension = .automatic,
         height: MarkDimension = .automatic, stacking: MarkStackingMethod = .standard
     ) where D.Element == DataElement {
         _elements = Array(data)
-        _tepChartEntries = TepChartMarkEntry.marks(.bar, data, [(\.x, x.of), (\.y, y.of)]) { entry, _ in
+        _tepChartEntries = _TepChartMarkEntry.marks(.bar, data, [(\.x, x.of), (\.y, y.of)]) { entry, _ in
             entry.thickness = (width == .automatic ? height : width).thickness
             entry.stacking = stacking.stacking
         }
@@ -271,7 +275,7 @@ public struct BarPlot<DataElement>: VectorizedChartContent {
         height: MarkDimension = .automatic
     ) where D.Element == DataElement {
         _elements = Array(data)
-        _tepChartEntries = TepChartMarkEntry.marks(.bar, data, [(\.xStart, xStart.of), (\.xEnd, xEnd.of), (\.y, y.of)]) { entry, _ in
+        _tepChartEntries = _TepChartMarkEntry.marks(.bar, data, [(\.xStart, xStart.of), (\.xEnd, xEnd.of), (\.y, y.of)]) { entry, _ in
             entry.thickness = height.thickness
         }
     }
@@ -281,22 +285,22 @@ public struct BarPlot<DataElement>: VectorizedChartContent {
         width: MarkDimension = .automatic
     ) where D.Element == DataElement {
         _elements = Array(data)
-        _tepChartEntries = TepChartMarkEntry.marks(.bar, data, [(\.x, x.of), (\.yStart, yStart.of), (\.yEnd, yEnd.of)]) { entry, _ in
+        _tepChartEntries = _TepChartMarkEntry.marks(.bar, data, [(\.x, x.of), (\.yStart, yStart.of), (\.yEnd, yEnd.of)]) { entry, _ in
             entry.thickness = width.thickness
         }
     }
 }
 
 public struct RectanglePlot<DataElement>: VectorizedChartContent {
-    public let _elements: [DataElement]
-    public let _tepChartEntries: [TepChartMarkEntry]
+    nonisolated(unsafe) public let _elements: [DataElement]
+    public let _tepChartEntries: [_TepChartMarkEntry]
 
     nonisolated public init<D: RandomAccessCollection, X: Plottable, Y: Plottable>(
         _ data: D, x: PlottableProjection<DataElement, X>, y: PlottableProjection<DataElement, Y>, width: MarkDimension = .automatic,
         height: MarkDimension = .automatic
     ) where D.Element == DataElement {
         _elements = Array(data)
-        _tepChartEntries = TepChartMarkEntry.marks(.rectangle, data, [(\.x, x.of), (\.y, y.of)]) { entry, _ in
+        _tepChartEntries = _TepChartMarkEntry.marks(.rectangle, data, [(\.x, x.of), (\.y, y.of)]) { entry, _ in
             entry.thickness = width.thickness
             entry.height = height.thickness
         }
@@ -307,50 +311,50 @@ public struct RectanglePlot<DataElement>: VectorizedChartContent {
         yStart: PlottableProjection<DataElement, Y>, yEnd: PlottableProjection<DataElement, Y>
     ) where D.Element == DataElement {
         _elements = Array(data)
-        _tepChartEntries = TepChartMarkEntry.marks(
+        _tepChartEntries = _TepChartMarkEntry.marks(
             .rectangle, data, [(\.xStart, xStart.of), (\.xEnd, xEnd.of), (\.yStart, yStart.of), (\.yEnd, yEnd.of)])
     }
 }
 
 public struct RulePlot<DataElement>: VectorizedChartContent {
-    public let _elements: [DataElement]
-    public let _tepChartEntries: [TepChartMarkEntry]
+    nonisolated(unsafe) public let _elements: [DataElement]
+    public let _tepChartEntries: [_TepChartMarkEntry]
 
     nonisolated public init<D: RandomAccessCollection, X: Plottable>(_ data: D, x: PlottableProjection<DataElement, X>) where D.Element == DataElement {
         _elements = Array(data)
-        _tepChartEntries = TepChartMarkEntry.marks(.rule, data, [(\.x, x.of)])
+        _tepChartEntries = _TepChartMarkEntry.marks(.rule, data, [(\.x, x.of)])
     }
 
     nonisolated public init<D: RandomAccessCollection, Y: Plottable>(_ data: D, y: PlottableProjection<DataElement, Y>) where D.Element == DataElement {
         _elements = Array(data)
-        _tepChartEntries = TepChartMarkEntry.marks(.rule, data, [(\.y, y.of)])
+        _tepChartEntries = _TepChartMarkEntry.marks(.rule, data, [(\.y, y.of)])
     }
 
     nonisolated public init<D: RandomAccessCollection, X: Plottable, Y: Plottable>(
         _ data: D, xStart: PlottableProjection<DataElement, X>, xEnd: PlottableProjection<DataElement, X>, y: PlottableProjection<DataElement, Y>
     ) where D.Element == DataElement {
         _elements = Array(data)
-        _tepChartEntries = TepChartMarkEntry.marks(.rule, data, [(\.xStart, xStart.of), (\.xEnd, xEnd.of), (\.y, y.of)])
+        _tepChartEntries = _TepChartMarkEntry.marks(.rule, data, [(\.xStart, xStart.of), (\.xEnd, xEnd.of), (\.y, y.of)])
     }
 
     nonisolated public init<D: RandomAccessCollection, X: Plottable, Y: Plottable>(
         _ data: D, x: PlottableProjection<DataElement, X>, yStart: PlottableProjection<DataElement, Y>, yEnd: PlottableProjection<DataElement, Y>
     ) where D.Element == DataElement {
         _elements = Array(data)
-        _tepChartEntries = TepChartMarkEntry.marks(.rule, data, [(\.x, x.of), (\.yStart, yStart.of), (\.yEnd, yEnd.of)])
+        _tepChartEntries = _TepChartMarkEntry.marks(.rule, data, [(\.x, x.of), (\.yStart, yStart.of), (\.yEnd, yEnd.of)])
     }
 }
 
 public struct SectorPlot<DataElement>: VectorizedChartContent {
-    public let _elements: [DataElement]
-    public let _tepChartEntries: [TepChartMarkEntry]
+    nonisolated(unsafe) public let _elements: [DataElement]
+    public let _tepChartEntries: [_TepChartMarkEntry]
 
     nonisolated public init<D: RandomAccessCollection, A: Plottable>(
         _ data: D, angle: PlottableProjection<DataElement, A>, innerRadius: MarkDimension = .automatic, outerRadius: MarkDimension = .automatic,
         angularInset: CGFloat? = nil
     ) where D.Element == DataElement {
         _elements = Array(data)
-        _tepChartEntries = TepChartMarkEntry.marks(.sector, data, []) { entry, element in
+        _tepChartEntries = _TepChartMarkEntry.marks(.sector, data, []) { entry, element in
             entry.angle = angle.of(element).numericValue ?? 0
             (entry.thickness, entry.height) = (innerRadius.thickness, outerRadius.thickness)
             entry.angularInset = Double(angularInset ?? 0)

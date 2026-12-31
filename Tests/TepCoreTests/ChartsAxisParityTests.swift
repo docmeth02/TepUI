@@ -132,7 +132,7 @@ struct ChartsAxisParityTests {
     func proxy() {
         let layout = TepChartRenderer.layout(
             entries: Chart { BarMark(x: .value("Fruit", "Apple"), y: .value("Count", 40)); BarMark(x: .value("Fruit", "Pear"), y: .value("Count", 20)) }.entries,
-            configuration: TepChartConfiguration(), size: CGSize(width: 300, height: 200)
+            configuration: _TepChartConfiguration(), size: CGSize(width: 300, height: 200)
         )
         let proxy = ChartProxy(layout, in: CGRect(x: 5, y: 5, width: 300, height: 200))
         #expect(proxy.value(atX: proxy.plotSize.width * 0.75, as: String.self) == "Pear")

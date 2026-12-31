@@ -6,12 +6,12 @@ import TepCore
 // `TepCore.GraphicsContext` vector draw commands, which execute natively on Compose Canvas,
 // WinUI 3 Canvas, and GTK4 Cairo.
 
-public enum TepChartAxisValue: Equatable, Hashable, Sendable {
+public enum _TepChartAxisValue: Equatable, Hashable, Sendable {
     case numeric(Double)
     case categorical(String)
     case date(Date)
 
-    public var numericValue: Double? {
+    package var numericValue: Double? {
         switch self {
         case .numeric(let v): return v
         case .date(let d): return d.timeIntervalSince1970
@@ -19,7 +19,7 @@ public enum TepChartAxisValue: Equatable, Hashable, Sendable {
         }
     }
 
-    public var labelText: String {
+    package var labelText: String {
         switch self {
         case .numeric(let v):
             if v.rounded() == v, abs(v) < 1_000_000 {
@@ -37,82 +37,7 @@ public enum TepChartAxisValue: Equatable, Hashable, Sendable {
     }
 }
 
-public protocol TepPlottable {
-    var tepChartAxisValue: TepChartAxisValue { get }
-}
-
-extension Double: TepPlottable {
-    public var tepChartAxisValue: TepChartAxisValue { .numeric(self) }
-}
-
-extension Float: TepPlottable {
-    public var tepChartAxisValue: TepChartAxisValue { .numeric(Double(self)) }
-}
-
-extension CGFloat: TepPlottable {
-    public var tepChartAxisValue: TepChartAxisValue { .numeric(Double(self)) }
-}
-
-extension Int: TepPlottable {
-    public var tepChartAxisValue: TepChartAxisValue { .numeric(Double(self)) }
-}
-
-extension Int64: TepPlottable {
-    public var tepChartAxisValue: TepChartAxisValue { .numeric(Double(self)) }
-}
-
-extension Int32: TepPlottable {
-    public var tepChartAxisValue: TepChartAxisValue { .numeric(Double(self)) }
-}
-
-extension String: TepPlottable {
-    public var tepChartAxisValue: TepChartAxisValue { .categorical(self) }
-}
-
-extension Date: TepPlottable {
-    public var tepChartAxisValue: TepChartAxisValue { .date(self) }
-}
-
-public struct TepPlottableValue<Value: TepPlottable>: Sendable where Value: Sendable {
-    public let label: String
-    public let value: Value
-    public var axisValue: TepChartAxisValue { value.tepChartAxisValue }
-    /// A date with a unit is that whole day, month or so.
-    var unit: Calendar.Component?
-
-    nonisolated public init(_ label: String, _ value: Value) {
-        self.label = label
-        self.value = value
-    }
-
-    nonisolated public static func value(_ labelKey: TepCore.LocalizedStringKey, _ value: Value) -> TepPlottableValue<Value> {
-        TepPlottableValue(labelKey.stringValue, value)
-    }
-
-    nonisolated public static func value(
-        _ labelKey: TepCore.LocalizedStringKey, _ value: Date, unit: Calendar.Component
-    ) -> TepPlottableValue<Date> where Value == Date {
-        self.value(labelKey.stringValue, value, unit: unit)
-    }
-
-    @_disfavoredOverload
-    nonisolated public static func value<L: StringProtocol>(_ label: L, _ value: Value) -> TepPlottableValue<Value> {
-        TepPlottableValue(String(label), value)
-    }
-
-    @_disfavoredOverload
-    nonisolated public static func value<L: StringProtocol>(
-        _ label: L,
-        _ value: Date,
-        unit: Calendar.Component
-    ) -> TepPlottableValue<Date> where Value == Date {
-        var plottable = TepPlottableValue<Date>(String(label), value)
-        plottable.unit = unit
-        return plottable
-    }
-}
-
-public enum TepChartMarkKind: String, Equatable, Hashable, Sendable {
+package enum TepChartMarkKind: String, Equatable, Hashable, Sendable {
     case bar
     case line
     case area
@@ -122,44 +47,53 @@ public enum TepChartMarkKind: String, Equatable, Hashable, Sendable {
     case rectangle
 }
 
-public enum TepChartInterpolationMethod: String, Equatable, Hashable, Sendable {
-    case linear
-    case catmullRom
-    case monotone
-    case stepStart
-    case stepCenter
-    case stepEnd
-    case cardinal
+/// How a line gets from one point to the next. `InterpolationMethod` off Apple.
+public struct _TepChartInterpolationMethod: Equatable, Sendable {
+    enum Way: Equatable, Sendable { case linear, monotone, stepStart, stepCenter, stepEnd, cardinal(tension: Double), catmullRom(alpha: Double) }
+    let way: Way
+
+    nonisolated public static var linear: Self { Self(way: .linear) }
+    nonisolated public static var monotone: Self { Self(way: .monotone) }
+    nonisolated public static var stepStart: Self { Self(way: .stepStart) }
+    nonisolated public static var stepCenter: Self { Self(way: .stepCenter) }
+    nonisolated public static var stepEnd: Self { Self(way: .stepEnd) }
+    nonisolated public static var cardinal: Self { cardinal(tension: 0) }
+    nonisolated public static func cardinal(tension: CGFloat) -> Self { Self(way: .cardinal(tension: Double(tension))) }
+    nonisolated public static var catmullRom: Self { catmullRom(alpha: 0.5) }
+    nonisolated public static func catmullRom(alpha: CGFloat) -> Self { Self(way: .catmullRom(alpha: Double(alpha))) }
 }
 
-public struct TepChartMarkEntry: Equatable, Sendable {
-    public var kind: TepChartMarkKind
-    public var xLabel: String?
-    public var x: TepChartAxisValue?
-    public var xEnd: TepChartAxisValue?
-    public var yLabel: String?
-    public var y: TepChartAxisValue?
-    public var yStart: TepChartAxisValue?
-    public var yEnd: TepChartAxisValue?
-    public var angle: Double?
-    public var innerRadiusRatio: Double
-    public var outerRadiusRatio: Double
-    public var angularInset: Double
-    public var series: String?
-    public var foregroundGroup: String?
-    public var color: TepCore.Color?
-    public var lineWidth: Double
-    public var dash: [CGFloat]
-    public var symbolSize: Double
-    public var cornerRadius: Double
-    public var opacity: Double
-    public var interpolation: TepChartInterpolationMethod
-    public var annotationText: String?
+public struct _TepChartMarkEntry: Equatable, Sendable {
+    package var kind: TepChartMarkKind
+    package var xLabel: String?
+    package var x: _TepChartAxisValue?
+    package var xEnd: _TepChartAxisValue?
+    package var yLabel: String?
+    package var y: _TepChartAxisValue?
+    package var yStart: _TepChartAxisValue?
+    package var yEnd: _TepChartAxisValue?
+    package var angle: Double?
+    package var innerRadiusRatio: Double
+    package var outerRadiusRatio: Double
+    package var angularInset: Double
+    package var series: String?
+    package var foregroundGroup: String?
+    package var color: TepCore.Color?
+    package var lineWidth: Double
+    package var dash: [CGFloat]
+    package var symbolSize: Double
+    package var cornerRadius: Double
+    package var opacity: Double
+    package var interpolation: _TepChartInterpolationMethod
+    package var annotationText: String?
 
     enum Thickness: Equatable, Sendable { case automatic, fixed(Double), ratio(Double), inset(Double) }
-    var xStart: TepChartAxisValue?
+    var xStart: _TepChartAxisValue?
     var xUnit: Calendar.Component?
     var yUnit: Calendar.Component?
+    /// The range that `x` or `y` is the middle of.
+    var xSpan: ClosedRange<Double>?
+    var ySpan: ClosedRange<Double>?
     /// The width of a bar across its length, and the size of a rectangle.
     var thickness = Thickness.automatic
     var height = Thickness.automatic
@@ -175,8 +109,8 @@ public struct TepChartMarkEntry: Equatable, Sendable {
     var hasLineStyle: Bool { lineStyle != nil || !dash.isEmpty || lineWidth != 2 }
     var hasCornerRadius = false
     /// What `foregroundStyle(by:)`, `symbolSize(by:)` and `lineStyle(by:)` were given.
-    var foregroundKey: TepChartAxisValue?
-    var sizeKey: TepChartAxisValue?
+    var foregroundKey: _TepChartAxisValue?
+    var sizeKey: _TepChartAxisValue?
     var lineStyleGroup: String?
     /// The plot of a function, until it is laid out. Then it is many entries.
     var function: TepChartFunction?
@@ -190,15 +124,15 @@ public struct TepChartMarkEntry: Equatable, Sendable {
 
     enum Stacking: Equatable, Sendable { case standard, unstacked, normalized, center }
 
-    nonisolated public init(
+    nonisolated package init(
         kind: TepChartMarkKind,
         xLabel: String? = nil,
-        x: TepChartAxisValue? = nil,
-        xEnd: TepChartAxisValue? = nil,
+        x: _TepChartAxisValue? = nil,
+        xEnd: _TepChartAxisValue? = nil,
         yLabel: String? = nil,
-        y: TepChartAxisValue? = nil,
-        yStart: TepChartAxisValue? = nil,
-        yEnd: TepChartAxisValue? = nil,
+        y: _TepChartAxisValue? = nil,
+        yStart: _TepChartAxisValue? = nil,
+        yEnd: _TepChartAxisValue? = nil,
         angle: Double? = nil,
         innerRadiusRatio: Double = 0,
         outerRadiusRatio: Double = 1,
@@ -211,7 +145,7 @@ public struct TepChartMarkEntry: Equatable, Sendable {
         symbolSize: Double = 6.0,
         cornerRadius: Double = 3.0,
         opacity: Double = 1.0,
-        interpolation: TepChartInterpolationMethod = .linear,
+        interpolation: _TepChartInterpolationMethod = .linear,
         annotationText: String? = nil
     ) {
         self.kind = kind
@@ -239,25 +173,25 @@ public struct TepChartMarkEntry: Equatable, Sendable {
     }
 }
 
-public struct TepChartConfiguration: Equatable, Sendable {
-    public var showXAxis: Bool = true
-    public var showYAxis: Bool = true
-    public var showLegend: Bool? = nil
-    public var xDomain: ClosedRange<Double>? = nil
-    public var yDomain: ClosedRange<Double>? = nil
-    public var xAxisLabel: String? = nil
-    public var yAxisLabel: String? = nil
-    public var foregroundStyleMapping: [String: TepCore.Color] = [:]
+public struct _TepChartConfiguration: Equatable, Sendable {
+    package var showXAxis: Bool = true
+    package var showYAxis: Bool = true
+    package var showLegend: Bool? = nil
+    package var xDomain: ClosedRange<Double>? = nil
+    package var yDomain: ClosedRange<Double>? = nil
+    package var xAxisLabel: String? = nil
+    package var yAxisLabel: String? = nil
+    package var foregroundStyleMapping: [String: TepCore.Color] = [:]
     /// The marks of the axes, or nil for the usual ones.
-    public var xAxis: TepChartAxis? = nil
-    public var yAxis: TepChartAxis? = nil
+    package var xAxis: TepChartAxis? = nil
+    package var yAxis: TepChartAxis? = nil
     /// The categories of an axis, in the order of the app.
-    public var xCategories: [String]? = nil
-    public var yCategories: [String]? = nil
-    public var legendIsBelow = true
+    package var xCategories: [String]? = nil
+    package var yCategories: [String]? = nil
+    package var legendIsBelow = true
     /// Axes of numbers begin at zero, unless the app says otherwise.
-    public var xIncludesZero = true
-    public var yIncludesZero = true
+    package var xIncludesZero = true
+    package var yIncludesZero = true
     /// The axes along which the plot is longer than the chart, and how much of them shows. Nil is a third.
     var scrollsX = false
     var scrollsY = false
@@ -267,11 +201,11 @@ public struct TepChartConfiguration: Equatable, Sendable {
     var yScale = TepChartAxisScale()
     var styles = TepChartStyles()
 
-    nonisolated public init() {}
+    nonisolated package init() {}
 }
 
-public enum TepChartRenderer {
-    public static let defaultPalette: [TepCore.Color] = [
+package enum TepChartRenderer {
+    package static let defaultPalette: [TepCore.Color] = [
         TepCore.Color(red: 0.05, green: 0.48, blue: 0.98), // Blue
         TepCore.Color(red: 0.19, green: 0.72, blue: 0.36), // Green
         TepCore.Color(red: 0.96, green: 0.52, blue: 0.12), // Orange
@@ -285,9 +219,9 @@ public enum TepChartRenderer {
     ]
 
     @MainActor
-    public static func render(
-        entries: [TepChartMarkEntry],
-        configuration: TepChartConfiguration = TepChartConfiguration(),
+    package static func render(
+        entries: [_TepChartMarkEntry],
+        configuration: _TepChartConfiguration = _TepChartConfiguration(),
         into context: inout TepCore.GraphicsContext,
         size: CGSize
     ) {
@@ -315,7 +249,7 @@ public enum TepChartRenderer {
     /// Draws a chart with axes, or a part of one that scrolls.
     @MainActor
     static func draw(
-        _ part: TepChartPart, of layout: TepChartLayout, entries: [TepChartMarkEntry], configuration: TepChartConfiguration, size: CGSize,
+        _ part: TepChartPart, of layout: TepChartLayout, entries: [_TepChartMarkEntry], configuration: _TepChartConfiguration, size: CGSize,
         into context: inout TepCore.GraphicsContext
     ) {
         let colors = TepChartColors(entries, configuration)
@@ -323,7 +257,7 @@ public enum TepChartRenderer {
         if part.hasFixed, colors.showsLegend(configuration) { drawLegend(colors, configuration, size, into: &context) }
     }
 
-    static func layout(entries: [TepChartMarkEntry], configuration: TepChartConfiguration, size: CGSize) -> TepChartLayout {
+    static func layout(entries: [_TepChartMarkEntry], configuration: _TepChartConfiguration, size: CGSize) -> TepChartLayout {
         let groups = Set(entries.compactMap { $0.foregroundGroup ?? $0.series })
         let hasLegend = configuration.showLegend ?? (groups.count > 1) && !groups.isEmpty
         return TepChartLayout(entries: entries, configuration: configuration, size: size, legend: hasLegend ? 22 : 0)
@@ -331,7 +265,7 @@ public enum TepChartRenderer {
 
     @MainActor
     private static func drawLegend(
-        _ colors: TepChartColors, _ configuration: TepChartConfiguration, _ size: CGSize, into context: inout TepCore.GraphicsContext
+        _ colors: TepChartColors, _ configuration: _TepChartConfiguration, _ size: CGSize, into context: inout TepCore.GraphicsContext
     ) {
         let width = max(40, Double(size.width)), y = configuration.legendIsBelow ? max(40, Double(size.height)) - 16 : 4
         var cursorX = 12.0
@@ -352,7 +286,7 @@ struct TepChartColors {
     private(set) var byGroup: [String: TepCore.Color]
     private var numbers: [String: Double] = [:]
 
-    init(_ entries: [TepChartMarkEntry], _ configuration: TepChartConfiguration) {
+    init(_ entries: [_TepChartMarkEntry], _ configuration: _TepChartConfiguration) {
         byGroup = configuration.foregroundStyleMapping
         let palette = TepChartRenderer.defaultPalette
         for entry in entries {
@@ -376,13 +310,13 @@ struct TepChartColors {
         }
     }
 
-    func color(_ entry: TepChartMarkEntry, _ index: Int) -> TepCore.Color {
+    func color(_ entry: _TepChartMarkEntry, _ index: Int) -> TepCore.Color {
         if let color = entry.color ?? (entry.foregroundGroup ?? entry.series).flatMap({ byGroup[$0] }) { return color }
         let palette = TepChartRenderer.defaultPalette
         return palette[entry.kind == .sector ? index % palette.count : 0]
     }
 
-    func showsLegend(_ configuration: TepChartConfiguration) -> Bool { configuration.showLegend ?? (groups.count > 1) }
+    func showsLegend(_ configuration: _TepChartConfiguration) -> Bool { configuration.showLegend ?? (groups.count > 1) }
 }
 
 /// What of a chart to draw.
@@ -400,19 +334,19 @@ enum TepChartPart {
 
 /// Cross-platform pure-Swift Canvas-backed Chart view usable directly on any platform
 /// (and backing `TepCharts.Chart` on Android, Windows, and Linux).
-public struct TepChartCanvasView: TepCore.View {
-    public let entries: [TepChartMarkEntry]
-    public let configuration: TepChartConfiguration
+package struct TepChartCanvasView: TepCore.View {
+    package let entries: [_TepChartMarkEntry]
+    package let configuration: _TepChartConfiguration
 
-    nonisolated public init(
-        entries: [TepChartMarkEntry],
-        configuration: TepChartConfiguration = TepChartConfiguration()
+    nonisolated package init(
+        entries: [_TepChartMarkEntry],
+        configuration: _TepChartConfiguration = _TepChartConfiguration()
     ) {
         self.entries = entries
         self.configuration = configuration
     }
 
-    public var body: some TepCore.View {
+    package var body: some TepCore.View {
         TepCore.Canvas { context, size in
             TepChartRenderer.render(entries: entries, configuration: configuration, into: &context, size: size)
         } symbols: {

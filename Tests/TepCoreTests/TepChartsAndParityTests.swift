@@ -15,21 +15,21 @@ struct TepChartsAndParityTests {
     @Test("TepChartRenderer draws BarMark, LineMark, AreaMark, PointMark, and RuleMark into GraphicsContext")
     @MainActor
     func cartesianChartMarksEmitVectorCommands() {
-        let entries: [TepChartMarkEntry] = [
-            TepChartMarkEntry(kind: .area, x: .categorical("Q1"), y: .numeric(10), series: "Baseline"),
-            TepChartMarkEntry(kind: .area, x: .categorical("Q2"), y: .numeric(25), series: "Baseline"),
-            TepChartMarkEntry(kind: .area, x: .categorical("Q3"), y: .numeric(18), series: "Baseline"),
-            TepChartMarkEntry(kind: .bar, x: .categorical("Q1"), y: .numeric(12), foregroundGroup: "Revenue"),
-            TepChartMarkEntry(kind: .bar, x: .categorical("Q2"), y: .numeric(28), foregroundGroup: "Revenue"),
-            TepChartMarkEntry(kind: .bar, x: .categorical("Q3"), y: .numeric(22), foregroundGroup: "Revenue"),
-            TepChartMarkEntry(kind: .line, x: .categorical("Q1"), y: .numeric(14), series: "Target"),
-            TepChartMarkEntry(kind: .line, x: .categorical("Q2"), y: .numeric(24), series: "Target"),
-            TepChartMarkEntry(kind: .line, x: .categorical("Q3"), y: .numeric(26), series: "Target"),
-            TepChartMarkEntry(kind: .point, x: .categorical("Q2"), y: .numeric(28), foregroundGroup: "Peak"),
-            TepChartMarkEntry(kind: .rule, y: .numeric(20), annotationText: "Goal"),
+        let entries: [_TepChartMarkEntry] = [
+            _TepChartMarkEntry(kind: .area, x: .categorical("Q1"), y: .numeric(10), series: "Baseline"),
+            _TepChartMarkEntry(kind: .area, x: .categorical("Q2"), y: .numeric(25), series: "Baseline"),
+            _TepChartMarkEntry(kind: .area, x: .categorical("Q3"), y: .numeric(18), series: "Baseline"),
+            _TepChartMarkEntry(kind: .bar, x: .categorical("Q1"), y: .numeric(12), foregroundGroup: "Revenue"),
+            _TepChartMarkEntry(kind: .bar, x: .categorical("Q2"), y: .numeric(28), foregroundGroup: "Revenue"),
+            _TepChartMarkEntry(kind: .bar, x: .categorical("Q3"), y: .numeric(22), foregroundGroup: "Revenue"),
+            _TepChartMarkEntry(kind: .line, x: .categorical("Q1"), y: .numeric(14), series: "Target"),
+            _TepChartMarkEntry(kind: .line, x: .categorical("Q2"), y: .numeric(24), series: "Target"),
+            _TepChartMarkEntry(kind: .line, x: .categorical("Q3"), y: .numeric(26), series: "Target"),
+            _TepChartMarkEntry(kind: .point, x: .categorical("Q2"), y: .numeric(28), foregroundGroup: "Peak"),
+            _TepChartMarkEntry(kind: .rule, y: .numeric(20), annotationText: "Goal"),
         ]
         var ctx = GraphicsContext()
-        var cfg = TepChartConfiguration()
+        var cfg = _TepChartConfiguration()
         cfg.showLegend = true
         TepChartRenderer.render(entries: entries, configuration: cfg, into: &ctx, size: CGSize(width: 420, height: 240))
 
@@ -44,10 +44,10 @@ struct TepChartsAndParityTests {
     @Test("TepChartRenderer draws SectorMark pie and donut charts")
     @MainActor
     func sectorChartRendersPieAndDonut() {
-        let entries: [TepChartMarkEntry] = [
-            TepChartMarkEntry(kind: .sector, angle: 40, innerRadiusRatio: 0.45, angularInset: 2, foregroundGroup: "Alpha"),
-            TepChartMarkEntry(kind: .sector, angle: 35, innerRadiusRatio: 0.45, angularInset: 2, foregroundGroup: "Beta"),
-            TepChartMarkEntry(kind: .sector, angle: 25, innerRadiusRatio: 0.45, angularInset: 2, foregroundGroup: "Gamma"),
+        let entries: [_TepChartMarkEntry] = [
+            _TepChartMarkEntry(kind: .sector, angle: 40, innerRadiusRatio: 0.45, angularInset: 2, foregroundGroup: "Alpha"),
+            _TepChartMarkEntry(kind: .sector, angle: 35, innerRadiusRatio: 0.45, angularInset: 2, foregroundGroup: "Beta"),
+            _TepChartMarkEntry(kind: .sector, angle: 25, innerRadiusRatio: 0.45, angularInset: 2, foregroundGroup: "Gamma"),
         ]
         var ctx = GraphicsContext()
         TepChartRenderer.render(entries: entries, into: &ctx, size: CGSize(width: 300, height: 300))
@@ -63,8 +63,8 @@ struct TepChartsAndParityTests {
         let reconciler = Reconciler(backend: backend)
         let view = TepChartCanvasView(
             entries: [
-                TepChartMarkEntry(kind: .bar, x: .categorical("A"), y: .numeric(10)),
-                TepChartMarkEntry(kind: .bar, x: .categorical("B"), y: .numeric(20)),
+                _TepChartMarkEntry(kind: .bar, x: .categorical("A"), y: .numeric(10)),
+                _TepChartMarkEntry(kind: .bar, x: .categorical("B"), y: .numeric(20)),
             ]
         )
         reconciler.mount(view)
@@ -303,14 +303,5 @@ struct TepChartsAndParityTests {
             #expect(sym.freedesktopIconName != "image-missing-symbolic")
             #expect(sym.materialIconName != "help_outline")
         }
-    }
-
-    @Test("Labels of plotted values are keys if they are literals")
-    func plottedLabels() {
-        let grouped = TepCore.LocalizedStringKey("\(1234) files").stringValue, variable = "5% off"
-        #expect(grouped != "1234 files")
-        #expect(TepPlottableValue.value("\(1234) files", 1).label == grouped)
-        #expect(TepPlottableValue.value(variable, 1).label == variable)
-        #expect(TepPlottableValue.value("\(1234) files", Date(), unit: .day).label == grouped)
     }
 }
