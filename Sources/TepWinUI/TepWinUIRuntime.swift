@@ -194,7 +194,12 @@ public final class TepWinUISessionRegistry {
     func keepDrafts() { drafts?.keepAll() }
     var keepScreenOn: @MainActor (Bool) -> Void = { keepsOn in
         #if os(Windows)
-        WindowsScreen.keepOn(keepsOn)
+        WindowsScreen.keepsOn = keepsOn
+        #endif
+    }
+    var stayAwake: @MainActor (Bool) -> Void = { staysAwake in
+        #if os(Windows)
+        WindowsScreen.staysAwake = staysAwake
         #endif
     }
     private var auxiliarySessionByWindowID: [String: UInt64] = [:]
@@ -260,6 +265,7 @@ public final class TepWinUISessionRegistry {
     func installApplicationHooks() {
         isApplication = true
         TepPlatformScreen.onKeepsOnChanged = { [weak self] in self?.keepScreenOn($0) }
+        TepPlatformSleep.onStaysAwakeChanged = { [weak self] in self?.stayAwake($0) }
         #if !os(macOS) // there it is Apple's own
         NSApplication.shared.onTerminate = { [weak self] in self?.quit() }
         #endif
