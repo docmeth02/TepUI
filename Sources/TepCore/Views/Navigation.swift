@@ -493,20 +493,48 @@ struct _ColumnNavigation<Content: View>: _BuiltinView {
         columnEnvironment.navigationCoordinator = coordinator
         columnEnvironment.leadingColumn = nil
         columnEnvironment.selectingColumn = nil
-        let page = columnEnvironment.enterPage(of: node)
-        if page.isUsed {
-            // The column has no widget that knows its size.
-            var props = WidgetProperties()
-            props.frame = FrameConstraints(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-            _ = reconciler.upsertWidget(
-                on: node, descriptor: WidgetDescriptor(kind: .group, properties: props), geometryChanged: page.sizeChanged)
-        }
+        let page = columnEnvironment.enterColumn(of: node, reconciler)
         defer { if page.isUsed { reconciler.syncNativeChildren(of: node) } }
         _NavigationPages.reconcile(
             root: content, coordinator: coordinator, into: node, reconciler: reconciler, environment: columnEnvironment
         ) { [coordinator] page in
             AnyView(_PushedPage(content: page, depth: coordinator.depth) { coordinator.pop() })
         }
+    }
+}
+
+private extension EnvironmentValues {
+    /// A column has no widget that knows its size, so it gets one once something in it asks.
+    @MainActor mutating func enterColumn(of node: ViewNode, _ reconciler: Reconciler) -> _ScrollContainer {
+        let page = enterPage(of: node)
+        if page.isUsed {
+            var props = WidgetProperties()
+            props.frame = FrameConstraints(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            _ = reconciler.upsertWidget(
+                on: node, descriptor: WidgetDescriptor(kind: .group, properties: props), geometryChanged: page.sizeChanged)
+        }
+        return page
+    }
+}
+
+/// The sidebar or the middle column of a `NavigationSplitView`.
+struct _LeadingColumnPage<Content: View>: _BuiltinView {
+    typealias Body = Never
+    var body: Never { fatalError() }
+
+    nonisolated(unsafe) let content: Content
+
+    func _reconcile(
+        into node: ViewNode, reconciler: Reconciler, environment: EnvironmentValues, modifiers: ModifierContext
+    ) {
+        var environment = environment
+        let page = environment.enterColumn(of: node, reconciler)
+        let id = node.identity.appending(.slot(0))
+        let child = reconciler.reconcile(
+            view: content, existing: node.childrenByIdentity[id], identity: id,
+            environment: environment, modifiers: modifiers, parent: node
+        )
+        if page.isUsed { reconciler.attachChildren([child], to: node) } else { reconciler.replaceChildren(of: node, with: [child]) }
     }
 }
 

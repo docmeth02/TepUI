@@ -372,7 +372,7 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
         if showSidebar {
             let sidebarID = node.identity.appending(.slot(0))
             let sidebarNode = reconciler.reconcile(
-                view: sidebar,
+                view: _LeadingColumnPage(content: sidebar),
                 existing: node.childrenByIdentity[sidebarID],
                 identity: sidebarID,
                 environment: leading(.sidebar),
@@ -390,7 +390,7 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
         if showContent {
             let contentID = node.identity.appending(.slot(1))
             let contentNode = reconciler.reconcile(
-                view: content,
+                view: _LeadingColumnPage(content: content),
                 existing: node.childrenByIdentity[contentID],
                 identity: contentID,
                 environment: leading(.content),
