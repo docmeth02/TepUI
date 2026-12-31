@@ -806,8 +806,14 @@ public struct Grid<Content: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if alignment.isCustom, environment.gridGuides?.alignment != alignment {
+            return _GuidedGrid(grid: self).reconciled(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
+        }
         var props = WidgetProperties()
-        props.alignment = alignment
+        props.alignment = Alignment(
+            horizontal: alignment.horizontal.isCustom ? .leading : alignment.horizontal,
+            vertical: alignment.vertical.isCustom ? .top : alignment.vertical
+        )
         props.spacing = verticalSpacing ?? horizontalSpacing ?? 8
         props.gridHorizontalSpacing = horizontalSpacing ?? verticalSpacing ?? 8
         modifiers.applying(to: &props, environment: environment)
@@ -847,12 +853,22 @@ public struct GridRow<Content: View>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         var props = WidgetProperties()
-        props.verticalAlignment = alignment
+        let guides = environment.gridGuides
+        let ownGuide = (alignment ?? guides?.alignment.vertical).flatMap { $0.isCustom ? $0 : nil }
+        props.verticalAlignment = alignment?.isCustom == true ? .top : alignment
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .gridRow, properties: props)
         )
+        if ownGuide != nil || guides?.alignment.horizontal.isCustom == true {
+            let cellsID = node.identity.appending(.slot(1))
+            let cells = reconciler.reconcile(
+                view: _GuidedCells(content: content, vertical: ownGuide, grid: guides), existing: node.childrenByIdentity[cellsID],
+                identity: cellsID, environment: environment, modifiers: ModifierContext(), parent: node
+            )
+            return reconciler.attachChildren([cells], to: node)
+        }
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
             view: content,

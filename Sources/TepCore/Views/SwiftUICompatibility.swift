@@ -397,6 +397,7 @@ public struct LayoutSubview: @unchecked Sendable {
     private var values: [ObjectIdentifier: Any] = [:]
     private let measureHandler: ((ProposedViewSize) -> CGSize)?
     private let placeHandler: ((CGPoint, UnitPoint, ProposedViewSize) -> Void)?
+    var guides: (() -> _ViewGuides?)?
 
     nonisolated public init(id: Int = 0) {
         self.id = id
@@ -434,7 +435,7 @@ public struct LayoutSubview: @unchecked Sendable {
 
     public func dimensions(in proposal: ProposedViewSize) -> ViewDimensions {
         let size = sizeThatFits(proposal)
-        return ViewDimensions(width: Double(size.width), height: Double(size.height))
+        return ViewDimensions(width: Double(size.width), height: Double(size.height), guides: guides?())
     }
 
     public func place(
@@ -450,24 +451,31 @@ public struct ViewDimensions: Equatable, Sendable {
     public let width: CGFloat
     public let height: CGFloat
 
-    nonisolated public init(width: Double, height: Double) {
+    let guides: _ViewGuides?
+
+    nonisolated public init(width: Double, height: Double) { self.init(width: width, height: height, guides: nil) }
+
+    nonisolated init(width: Double, height: Double, guides: _ViewGuides?) {
         self.width = CGFloat(width)
         self.height = CGFloat(height)
+        self.guides = guides
     }
+
+    public static func == (a: Self, b: Self) -> Bool { a.width == b.width && a.height == b.height }
 
     public subscript(guide: HorizontalAlignment) -> CGFloat {
-        guide.value(in: self)
+        self[explicit: guide] ?? guide.value(in: self)
     }
 
-    /// Views don\'t tell the guides that they were given.
-    public subscript(explicit guide: HorizontalAlignment) -> CGFloat? { nil }
+    /// The guide that an `alignmentGuide` on the view gives. One inside of a view of the app's own type isn't known.
+    public subscript(explicit guide: HorizontalAlignment) -> CGFloat? { guides?.value(of: guide, in: self) }
 
     public subscript(guide: VerticalAlignment) -> CGFloat {
-        guide.value(in: self)
+        self[explicit: guide] ?? guide.value(in: self)
     }
 
-    /// Views don\'t tell the guides that they were given.
-    public subscript(explicit guide: VerticalAlignment) -> CGFloat? { nil }
+    /// The guide that an `alignmentGuide` on the view gives. One inside of a view of the app's own type isn't known.
+    public subscript(explicit guide: VerticalAlignment) -> CGFloat? { guides?.value(of: guide, in: self) }
 }
 
 public struct LayoutSubviews: RandomAccessCollection, Sendable {
@@ -785,7 +793,7 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
                 let measured = reconciler.backend.measureWidget(first, proposal: subProposal)
                 return CGSize(width: measured.width, height: measured.height)
             }
-            let proxy = LayoutSubview(
+            var proxy = LayoutSubview(
                 id: idx,
                 containerValues: subviewValues,
                 layoutValues: subviewValues.layoutValues,
@@ -807,6 +815,7 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
                     placedOrigins[idx] = (origin, measuredSize)
                 }
             )
+            proxy.guides = { MainActor.assumeIsolated { _ViewGuides.of(extracted[idx]) } }
             layoutProxies.append(proxy)
         }
 

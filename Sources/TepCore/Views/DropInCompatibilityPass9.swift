@@ -299,6 +299,7 @@ public struct Subview: _BuiltinView, Identifiable {
     public let id: ID
     public internal(set) var containerValues: ContainerValues
     private let content: AnyView
+    var wrapped: any View { content.content }
     let isSpacer: Bool
     /// Where it belongs, while sections are asked for.
     var sectionPart: SubviewSectionPart?

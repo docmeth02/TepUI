@@ -1302,5 +1302,39 @@ extension GTK4LiveBackendTests {
         session.pump(ticks: 20)
         #expect(usual.count == 4 && heights() == usual)
     }
+
+    @Test("The cells of a grid line up by guides of the app's, in their column and row")
+    func liveGridGuides() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        let alignment = Alignment(horizontal: HorizontalAlignment(Mark.self), vertical: VerticalAlignment(Middle.self))
+        reconciler.mount(VStack {
+            Grid(alignment: alignment, horizontalSpacing: 10, verticalSpacing: 10) {
+                GridRow {
+                    Color.red.frame(width: 40, height: 20).accessibilityIdentifier("0")
+                    Color.blue.frame(width: 100, height: 60).accessibilityIdentifier("1")
+                }
+                GridRow {
+                    Color.red.frame(width: 80, height: 20).accessibilityIdentifier("2")
+                    Color.blue.frame(width: 60, height: 20).accessibilityIdentifier("3")
+                }
+            }
+        })
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 400, height: 300) {
+            for _ in 0..<60 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            let cells = (0..<4).compactMap { cell in
+                backend.liveWidgets.first { $0.value.properties.accessibilityIdentifier == "\(cell)" }.map { backend.livePlace(of: $0.key) }
+            }
+            guard cells.count == 4 else { Issue.record("\(cells.count) cells"); return }
+            let places = cells.map { [Int(($0.minX - cells[2].minX).rounded()), Int(($0.minY - cells[1].minY).rounded())] }
+            #expect(places == [[30, 20], [90, 0], [0, 70], [120, 70]])
+        }
+    }
 }
 #endif

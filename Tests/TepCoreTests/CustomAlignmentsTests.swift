@@ -137,6 +137,54 @@ struct CustomAlignmentsTests {
         #expect(moved.contains(90), "moved: \(moved)")
     }
 
+    @Test("A view tells the guides that it was given, also to a layout, and through padding")
+    func explicitGuides() {
+        final class Seen: @unchecked Sendable { var guides: [CGFloat?] = [], trailing: CGFloat? }
+        struct Asking: Layout {
+            let seen: Seen
+            func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+                seen.guides = subviews.map { $0.dimensions(in: .unspecified)[explicit: HorizontalAlignment.leading] }
+                return CGSize(width: 100, height: 100)
+            }
+            func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+                seen.trailing = subviews.last?.dimensions(in: .unspecified)[HorizontalAlignment.trailing]
+                for view in subviews { view.place(at: bounds.origin, proposal: .unspecified) }
+            }
+        }
+        let seen = Seen()
+        Reconciler(backend: MockBackend(autoFlush: true)).mount(Asking(seen: seen) {
+            Text(verbatim: "plain")
+            Text(verbatim: "one").alignmentGuide(.leading) { _ in 7 }
+            Text(verbatim: "in padding").alignmentGuide(.leading) { _ in 7 }.padding(.leading, 20)
+            Text(verbatim: "from another").alignmentGuide(.leading) { _ in 7 }.alignmentGuide(.trailing) { ($0[explicit: .leading] ?? 0) + 1 }
+        })
+        #expect(seen.guides == [nil, 7, 27, 7] && seen.trailing == 8)
+    }
+
+    @Test("The cells of a grid and of a row line up by the app's guides")
+    func grid() throws {
+        let backend = MockBackend(autoFlush: true)
+        backend.reportsLaidOutSizes = true
+        let reconciler = Reconciler(backend: backend)
+        func place(_ sizes: [CGSize]) -> [EdgeInsets] {
+            func cells() -> [MockBackend.WidgetRecord] {
+                backend.findWidgets { $0.descriptor.properties.gestureKind == "geometry" }.sorted { $0.handle.rawValue < $1.handle.rawValue }
+            }
+            for (widget, size) in zip(cells(), sizes) { backend.layOut(widget.handle, size: size) }
+            reconciler.flushIfNeeded()
+            return cells().map { cell in
+                backend.widgets.values.first { $0.children == [cell.handle] && $0.descriptor.properties.padding != nil }?.descriptor.properties.padding ?? EdgeInsets()
+            }
+        }
+        reconciler.mount(Grid(alignment: Alignment(horizontal: HorizontalAlignment(Third.self), vertical: .top)) {
+            GridRow { Text(verbatim: "a"); Text(verbatim: "b") }
+            GridRow { Text(verbatim: "c"); Text(verbatim: "d") }
+        })
+        #expect(backend.findFirst(kind: .grid)?.descriptor.properties.alignment == .topLeading)
+        let moved = place([30, 90, 60, 60].map { CGSize(width: $0, height: 20) })
+        #expect(moved.map(\.leading) == [10, 0, 0, 10] && moved.allSatisfy { $0.top == 0 })
+    }
+
     @Test("A Layout stack uses the app's alignment, too")
     func layoutStack() throws {
         let backend = MockBackend(autoFlush: true)
