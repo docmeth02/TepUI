@@ -273,7 +273,11 @@ struct DragAndDropTests {
     @Test("DropInfo inspects dropped payload types and filters itemProviders by requested type")
     func dropInfoInspectsPayloadTypes() {
         let textProvider = NSItemProvider(object: "hello" as NSString)
-        let urlProvider = NSItemProvider(item: "https://example.com" as NSString, typeIdentifier: UTType.url.identifier)
+        let urlProvider = NSItemProvider()
+        urlProvider.registerDataRepresentation(forTypeIdentifier: UTType.url.identifier, visibility: .all) { done in
+            done(Data("https://example.com".utf8), nil)
+            return nil
+        }
         let info = DropInfo(location: .zero, types: [], providers: [textProvider, urlProvider])
 
         #expect(info.hasItemsConforming(to: [UTType.plainText]))
