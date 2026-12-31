@@ -4,10 +4,6 @@ import Foundation
 
 // MARK: Gradients and shapes
 
-extension Gradient {
-    public typealias Stop = GradientStop
-}
-
 extension LinearGradient {
     nonisolated public init(stops: [Gradient.Stop], startPoint: UnitPoint, endPoint: UnitPoint) {
         self.init(gradient: Gradient(stops: stops), startPoint: startPoint, endPoint: endPoint)

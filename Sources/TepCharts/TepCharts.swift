@@ -508,7 +508,7 @@ public extension ChartContent {
     nonisolated func lineStyle(_ style: StrokeStyle) -> AnyChartContent {
         AnyChartContent(_tepChartEntries.map { entry in
             var copy = entry
-            copy.lineWidth = style.lineWidth
+            copy.lineWidth = Double(style.lineWidth)
             copy.dash = style.dash
             copy.lineStyle = style
             return copy

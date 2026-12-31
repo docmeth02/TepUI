@@ -1255,7 +1255,7 @@ package final class GTK4AdwaitaBackend: TepBackend {
     private var accessibilityActionNames: [WidgetHandle: [String]] = [:]
     private var textSelectionHandlers: [WidgetHandle: @MainActor (Range<Int>) -> Void] = [:]
     private var toldSelections: [WidgetHandle: UInt64] = [:]
-    private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPressEvent) -> KeyPressResult] = [:]
+    private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPress) -> KeyPress.Result] = [:]
     private var gestureHandlers: [WidgetHandle: @MainActor (GestureEvent) -> Void] = [:]
     private var dropHandlers: [WidgetHandle: @MainActor ([String]) -> Bool] = [:]
     private var hoverHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
@@ -2997,7 +2997,7 @@ package final class GTK4AdwaitaBackend: TepBackend {
         #endif
     }
 
-    public func setKeyPress(_ handler: (@MainActor (KeyPressEvent) -> KeyPressResult)?, for handle: WidgetHandle) {
+    public func setKeyPress(_ handler: (@MainActor (KeyPress) -> KeyPress.Result)?, for handle: WidgetHandle) {
         keyPressHandlers[handle] = handler
         #if os(Linux) && canImport(CGTK4Adwaita)
         guard isLiveDisplayActive,
@@ -5064,7 +5064,7 @@ package final class GTK4AdwaitaBackend: TepBackend {
         let isCommand = ["editCommand", "exitCommand"].contains(liveWidgets[handle]?.properties.subtitle)
         guard isBeforeFocus == (isFromTextInput && !isCommand && liveWidgets[handle]?.kind != .table) else { return false }
         // TEPUI_KEY_UP and TEPUI_KEY_REPEATS.
-        let phase: KeyPressPhases = state & 1 << 31 != 0 ? .up : state & 1 << 30 != 0 ? .repeat : .down
+        let phase: KeyPress.Phases = state & 1 << 31 != 0 ? .up : state & 1 << 30 != 0 ? .repeat : .down
         if liveWidgets[handle]?.kind == .table, phase != .up {
             if handleTableKeyPress(handle, keyval: keyval) {
                 return true
@@ -5102,7 +5102,7 @@ package final class GTK4AdwaitaBackend: TepBackend {
                 return false
             }
         }
-        let event = KeyPressEvent(key: key, characters: chars, modifiers: Self.modifiers(ofState: state), phase: phase, isFromTextInput: isFromTextInput)
+        let event = KeyPress(key: key, characters: chars, modifiers: Self.modifiers(ofState: state), phase: phase, isFromTextInput: isFromTextInput)
         return handler(event) == .handled
     }
 

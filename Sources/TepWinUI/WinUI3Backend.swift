@@ -124,7 +124,7 @@ package final class WinUI3Backend: TepBackend {
     private var selectionHandlers: [WidgetHandle: @MainActor (Int) -> Void] = [:]
     private var longPressHandlers: [WidgetHandle: @MainActor () -> Void] = [:]
     private var accessibilityHandlers: [WidgetHandle: @MainActor (Int, Bool) -> Void] = [:]
-    private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPressEvent) -> KeyPressResult] = [:]
+    private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPress) -> KeyPress.Result] = [:]
     private var wasKeyHandled = false
     private var gestureHandlers: [WidgetHandle: @MainActor (GestureEvent) -> Void] = [:]
 
@@ -267,7 +267,7 @@ package final class WinUI3Backend: TepBackend {
         accessibilityHandlers[handle] = handler
     }
 
-    public func setKeyPress(_ handler: (@MainActor (KeyPressEvent) -> KeyPressResult)?, for handle: WidgetHandle) {
+    public func setKeyPress(_ handler: (@MainActor (KeyPress) -> KeyPress.Result)?, for handle: WidgetHandle) {
         keyPressHandlers[handle] = handler
     }
 
@@ -451,9 +451,9 @@ package final class WinUI3Backend: TepBackend {
             if let keyName = event.textValue,
                let key = KeyEquivalent.fromWireName(keyName) {
                 let modifiers = EventModifiers(rawValue: event.intValue ?? 0)
-                let pressEvent = KeyPressEvent(
+                let pressEvent = KeyPress(
                     key: key, characters: String(key.character), modifiers: modifiers,
-                    phase: event.keyPhase.map(KeyPressPhases.init(rawValue:)) ?? .down, isFromTextInput: event.isFromTextInput ?? false
+                    phase: event.keyPhase.map(KeyPress.Phases.init(rawValue:)) ?? .down, isFromTextInput: event.isFromTextInput ?? false
                 )
                 wasKeyHandled = keyPressHandlers[handle]?(pressEvent) == .handled
             }

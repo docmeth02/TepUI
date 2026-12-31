@@ -3,7 +3,7 @@
 import Foundation
 
 /// A gradient at its place in a canvas.
-public struct CanvasPaint: Equatable, Hashable, Sendable, Codable {
+package struct CanvasPaint: Equatable, Hashable, Sendable, Codable {
     public enum Kind: String, Equatable, Hashable, Sendable, Codable {
         /// Only the first stop.
         case color
@@ -256,15 +256,15 @@ struct _ShapePaint: Hashable, Sendable {
 protocol _PaintingStyle { nonisolated var paint: _ShapePaint? { get } }
 
 extension LinearGradient: _PaintingStyle {
-    nonisolated var paint: _ShapePaint? { _ShapePaint(kind: .linear, stops: gradient.stops, start: startPoint, end: endPoint) }
+    nonisolated var paint: _ShapePaint? { _ShapePaint(kind: .linear, stops: gradient.paintStops, start: startPoint, end: endPoint) }
 }
 
 extension RadialGradient: _PaintingStyle {
-    nonisolated var paint: _ShapePaint? { _ShapePaint(kind: .radial, stops: gradient.stops, start: center, from: startRadius, to: endRadius) }
+    nonisolated var paint: _ShapePaint? { _ShapePaint(kind: .radial, stops: gradient.paintStops, start: center, from: startRadius, to: endRadius) }
 }
 
 extension AngularGradient: _PaintingStyle {
-    nonisolated var paint: _ShapePaint? { _ShapePaint(kind: .angular, stops: gradient.stops, start: center, from: startAngle.degrees, to: endAngle.degrees) }
+    nonisolated var paint: _ShapePaint? { _ShapePaint(kind: .angular, stops: gradient.paintStops, start: center, from: startAngle.degrees, to: endAngle.degrees) }
 }
 
 extension OpacityShapeStyle: _PaintingStyle {
@@ -291,18 +291,18 @@ public struct EllipticalGradient: View, ShapeStyle, Equatable, Sendable {
         self.init(gradient: Gradient(colors: colors), center: center, startRadiusFraction: startRadiusFraction, endRadiusFraction: endRadiusFraction)
     }
 
-    nonisolated public init(stops: [GradientStop], center: UnitPoint = .center, startRadiusFraction: CGFloat = 0, endRadiusFraction: CGFloat = 0.5) {
+    nonisolated public init(stops: [Gradient.Stop], center: UnitPoint = .center, startRadiusFraction: CGFloat = 0, endRadiusFraction: CGFloat = 0.5) {
         self.init(gradient: Gradient(stops: stops), center: center, startRadiusFraction: startRadiusFraction, endRadiusFraction: endRadiusFraction)
     }
 
-    nonisolated public var resolvedColorValue: ColorValue? { gradient.stops.first?.color }
+    nonisolated public var resolvedColorValue: ColorValue? { gradient.paintStops.first?.color }
 
     public var body: some View { Rectangle().fill(self) }
 }
 
 extension EllipticalGradient: _PaintingStyle {
     nonisolated var paint: _ShapePaint? {
-        _ShapePaint(kind: .elliptical, stops: gradient.stops, start: center, from: Double(startRadiusFraction), to: Double(endRadiusFraction))
+        _ShapePaint(kind: .elliptical, stops: gradient.paintStops, start: center, from: Double(startRadiusFraction), to: Double(endRadiusFraction))
     }
 }
 

@@ -825,7 +825,7 @@ package protocol DesktopBackend: AnyObject {
     func setSelectionChanged(_ handler: (@MainActor (Int) -> Void)?, for handle: WidgetHandle)
     func setHoverChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle)
     func setLongPress(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle)
-    func setKeyPress(_ handler: (@MainActor (KeyPressEvent) -> KeyPressResult)?, for handle: WidgetHandle)
+    func setKeyPress(_ handler: (@MainActor (KeyPress) -> KeyPress.Result)?, for handle: WidgetHandle)
     func setDropReceived(_ handler: (@MainActor ([String]) -> Bool)?, for handle: WidgetHandle)
     func setGestureEvent(_ handler: (@MainActor (GestureEvent) -> Void)?, for handle: WidgetHandle)
     /// The host reports the laid-out size of a `.onGeometryChange` host (gestureKind "geometry").
@@ -898,7 +898,7 @@ package extension DesktopBackend {
     func setSelectionChanged(_ handler: (@MainActor (Int) -> Void)?, for handle: WidgetHandle) {}
     func setHoverChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {}
     func setLongPress(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {}
-    func setKeyPress(_ handler: (@MainActor (KeyPressEvent) -> KeyPressResult)?, for handle: WidgetHandle) {}
+    func setKeyPress(_ handler: (@MainActor (KeyPress) -> KeyPress.Result)?, for handle: WidgetHandle) {}
     func setDropReceived(_ handler: (@MainActor ([String]) -> Bool)?, for handle: WidgetHandle) {}
     func setGestureEvent(_ handler: (@MainActor (GestureEvent) -> Void)?, for handle: WidgetHandle) {}
     func setGeometryChanged(_ handler: (@MainActor (CGSize) -> Void)?, for handle: WidgetHandle) {}

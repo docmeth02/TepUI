@@ -3,36 +3,45 @@
 
 // MARK: - Gradients
 
-public struct GradientStop: Equatable, Hashable, Sendable, Codable {
-    public var color: ColorValue
-    public var location: Double
+/// A stop of what is painted, with the color as backends get it.
+package struct GradientStop: Equatable, Hashable, Sendable, Codable {
+    package var color: ColorValue
+    package var location: Double
 
-    @_disfavoredOverload // so .red is a Color
-    nonisolated public init(color: ColorValue, location: Double) {
+    nonisolated package init(color: ColorValue, location: Double) {
         self.color = color
-        self.location = location
-    }
-
-    nonisolated public init(color: Color, location: Double) {
-        self.color = color.value
         self.location = location
     }
 }
 
 public struct Gradient: Equatable, Hashable, Sendable {
-    public var stops: [GradientStop]
+    public struct Stop: Equatable, Hashable, Sendable {
+        public var color: Color
+        public var location: CGFloat
 
-    nonisolated public init(stops: [GradientStop]) {
+        nonisolated public init(color: Color, location: CGFloat) {
+            self.color = color
+            self.location = location
+        }
+    }
+
+    public var stops: [Stop]
+
+    nonisolated package var paintStops: [GradientStop] {
+        stops.map { GradientStop(color: $0.color.value, location: Double($0.location)) }
+    }
+
+    nonisolated public init(stops: [Stop]) {
         self.stops = stops
     }
 
     nonisolated public init(colors: [Color]) {
         if colors.count <= 1 {
-            self.stops = colors.map { GradientStop(color: $0, location: 0) }
+            self.stops = colors.map { Stop(color: $0, location: 0) }
         } else {
             let denom = Double(colors.count - 1)
             self.stops = colors.enumerated().map { idx, color in
-                GradientStop(color: color, location: Double(idx) / denom)
+                Stop(color: color, location: CGFloat(Double(idx) / denom))
             }
         }
     }
@@ -65,7 +74,7 @@ public struct LinearGradient: _BuiltinView, Equatable, Sendable {
         modifiers: ModifierContext
     ) {
         var props = WidgetProperties()
-        props.gradientStops = gradient.stops
+        props.gradientStops = gradient.paintStops
         props.gradientStart = startPoint
         props.gradientEnd = endPoint
         modifiers.applying(to: &props, environment: environment)
@@ -106,7 +115,7 @@ public struct RadialGradient: _BuiltinView, Equatable, Sendable {
         modifiers: ModifierContext
     ) {
         var props = WidgetProperties()
-        props.gradientStops = gradient.stops
+        props.gradientStops = gradient.paintStops
         props.gradientStart = center
         props.rangeLower = startRadius
         props.rangeUpper = endRadius
@@ -132,7 +141,7 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
     public let strokeColor: ColorValue
     public let lineWidth: Double
     public let fillColor: ColorValue?
-    public let gradientStops: [GradientStop]?
+    package let gradientStops: [GradientStop]?
     public let gradientStart: UnitPoint?
     public let gradientEnd: UnitPoint?
     var paint: _ShapePaint?
@@ -143,7 +152,7 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
     /// Whether the line is that of `strokeBorder`.
     var isInside = false
 
-    public init(
+    package init(
         shape: S,
         strokeColor: ColorValue,
         lineWidth: Double,
@@ -167,8 +176,8 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
             shape: shape,
             strokeColor: strokeColor,
             lineWidth: lineWidth,
-            fillColor: linear?.gradient.stops.first?.color ?? content.resolvedColorValue ?? .primary,
-            gradientStops: linear?.gradient.stops,
+            fillColor: linear?.gradient.paintStops.first?.color ?? content.resolvedColorValue ?? .primary,
+            gradientStops: linear?.gradient.paintStops,
             gradientStart: linear?.startPoint,
             gradientEnd: linear?.endPoint
         )
@@ -264,7 +273,7 @@ public extension Shape {
         )
         view.strokePaint = (content as? any _PaintingStyle)?.paint
         view.blend = (content as? AnyShapeStyle)?.blend
-        view.dash = style.dash
+        view.dash = style.dash.map { Double($0) }
         view.ends = StrokeEnds(style)
         return view
     }

@@ -57,7 +57,7 @@ struct GesturesStylingAndEscapeHatchTests {
             backend.tap(widget.handle)
             backend.longPress(widget.handle)
             backend.setHover(widget.handle, isHovering: true)
-            _ = backend.sendKeyPress(widget.handle, event: KeyPressEvent(key: .return))
+            _ = backend.sendKeyPress(widget.handle, event: KeyPress(key: .return))
             if widget.descriptor.properties.acceptsDrop == true {
                 let accepted = backend.deliverDrop(widget.handle, items: ["fileA.csv", "fileB.csv"])
                 #expect(accepted == true)

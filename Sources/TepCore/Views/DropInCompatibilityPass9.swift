@@ -8,7 +8,6 @@ import Foundation
 // - Non-Apple `String(localized:)` + `String.LocalizationValue` (with string interpolation)
 // - `PreferenceKey` nil default value (`Value: ExpressibleByNilLiteral`)
 // - `Alignment` text-baseline constants
-// - `UITextContentType` compatibility alias
 // - `ContainerValueKey` & `ContainerValues` (paired with `@Entry`)
 // - `View.lineSpacing(_:)` (wired into `WidgetProperties.lineSpacing` and Android Compose `Text`)
 // - Classic SwiftUI view modifier aliases: `.edgesIgnoringSafeArea(_:)`, `.colorScheme(_:)`,
@@ -33,7 +32,6 @@ public extension Alignment {
 
 // MARK: - UIKit Text Content Type Compatibility
 
-public typealias UITextContentType = TextContentType
 
 // MARK: - ContainerValueKey & ContainerValues (SwiftUI iOS 18+)
 
@@ -2076,20 +2074,19 @@ public extension AnyTransition {
 
 // MARK: - ToolbarSpacer, toolbarVisibility, PickerStyle structs & LocalizedStringResource Label/Picker/Button
 
-public typealias SpacerSizing = ToolbarSpacerSizing
-
-public enum ToolbarSpacerSizing: Equatable, Hashable, Sendable {
-    case fixed
-    case flexible
+public struct SpacerSizing: Equatable, Hashable, Sendable {
+    private let isFlexible: Bool
+    public static let fixed = SpacerSizing(isFlexible: false)
+    public static let flexible = SpacerSizing(isFlexible: true)
 }
 
 /// SwiftUI iOS 26 toolbar spacer separating grouped toolbar controls.
 public struct ToolbarSpacer: View, ToolbarContent {
-    public let sizing: ToolbarSpacerSizing
+    public let sizing: SpacerSizing
     public let placement: ToolbarItemPlacement
 
     nonisolated public init(
-        _ sizing: ToolbarSpacerSizing = .flexible,
+        _ sizing: SpacerSizing = .flexible,
         placement: ToolbarItemPlacement = .automatic
     ) {
         self.sizing = sizing
@@ -2969,7 +2966,7 @@ public struct AngularGradient: _BuiltinView, ShapeStyle, Equatable, Sendable {
     nonisolated public let endAngle: Angle
 
     nonisolated public var resolvedColorValue: ColorValue? {
-        gradient.stops.first?.color
+        gradient.paintStops.first?.color
     }
 
     nonisolated public init(
@@ -3019,7 +3016,7 @@ public struct AngularGradient: _BuiltinView, ShapeStyle, Equatable, Sendable {
     }
 
     nonisolated public init(
-        stops: [GradientStop],
+        stops: [Gradient.Stop],
         center: UnitPoint = .center,
         startAngle: Angle = .zero,
         endAngle: Angle = .degrees(360)

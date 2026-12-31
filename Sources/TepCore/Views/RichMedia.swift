@@ -386,7 +386,7 @@ public struct Image: Sendable {
     }
 
     #if (os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)) && canImport(CoreGraphics)
-    nonisolated public init(decorative cgImage: CGImage, scale: CGFloat, orientation: ImageOrientation = .up) {
+    nonisolated public init(decorative cgImage: CGImage, scale: CGFloat, orientation: Image.Orientation = .up) {
         _ = (scale, orientation)
         self.source = .data(byteCount: cgImage.width * cgImage.height * 4, checksum: cgImage.width ^ (cgImage.height << 16))
         self.storedData = nil
@@ -396,7 +396,7 @@ public struct Image: Sendable {
         self.isDecorative = true
     }
 
-    nonisolated public init(_ cgImage: CGImage, scale: CGFloat, orientation: ImageOrientation = .up, label: Text) {
+    nonisolated public init(_ cgImage: CGImage, scale: CGFloat, orientation: Image.Orientation = .up, label: Text) {
         _ = (scale, orientation)
         self.source = .data(byteCount: cgImage.width * cgImage.height * 4, checksum: cgImage.width ^ (cgImage.height << 16))
         self.storedData = nil
@@ -407,7 +407,7 @@ public struct Image: Sendable {
     }
     #else
     // The PNG is made once per CGImage (`encodingCache`), not each time a body builds the view.
-    nonisolated public init(decorative cgImage: CGImage, scale: CGFloat, orientation: ImageOrientation = .up) {
+    nonisolated public init(decorative cgImage: CGImage, scale: CGFloat, orientation: Image.Orientation = .up) {
         _ = orientation
         self.init(encoding: cgImage, scale: scale, label: nil)
         if !cgImage.shouldInterpolate {
@@ -428,7 +428,7 @@ public struct Image: Sendable {
         self.dataScale = Double(scale)
     }
 
-    nonisolated public init(_ cgImage: CGImage, scale: CGFloat, orientation: ImageOrientation = .up, label: Text) {
+    nonisolated public init(_ cgImage: CGImage, scale: CGFloat, orientation: Image.Orientation = .up, label: Text) {
         _ = orientation
         self.init(encoding: cgImage, scale: scale, label: label)
         if !cgImage.shouldInterpolate {

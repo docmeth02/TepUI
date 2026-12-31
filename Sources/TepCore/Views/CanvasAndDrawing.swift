@@ -41,33 +41,21 @@ public struct Angle: Equatable, Hashable, Sendable, Codable {
 
 // MARK: - StrokeStyle
 
-public enum LineCap: String, Equatable, Hashable, Sendable, Codable {
-    case butt
-    case round
-    case square
-}
-
-public enum LineJoin: String, Equatable, Hashable, Sendable, Codable {
-    case miter
-    case round
-    case bevel
-}
-
-public struct StrokeStyle: Equatable, Hashable, Sendable, Codable {
-    public var lineWidth: Double
-    public var lineCap: LineCap
-    public var lineJoin: LineJoin
-    public var miterLimit: Double
-    public var dash: [Double]
-    public var dashPhase: Double
+public struct StrokeStyle: Equatable, Hashable, Sendable {
+    public var lineWidth: CGFloat
+    public var lineCap: CGLineCap
+    public var lineJoin: CGLineJoin
+    public var miterLimit: CGFloat
+    public var dash: [CGFloat]
+    public var dashPhase: CGFloat
 
     nonisolated public init(
-        lineWidth: Double = 1,
-        lineCap: LineCap = .butt,
-        lineJoin: LineJoin = .miter,
-        miterLimit: Double = 10,
-        dash: [Double] = [],
-        dashPhase: Double = 0
+        lineWidth: CGFloat = 1,
+        lineCap: CGLineCap = .butt,
+        lineJoin: CGLineJoin = .miter,
+        miterLimit: CGFloat = 10,
+        dash: [CGFloat] = [],
+        dashPhase: CGFloat = 0
     ) {
         self.lineWidth = lineWidth
         self.lineCap = lineCap
@@ -80,17 +68,20 @@ public struct StrokeStyle: Equatable, Hashable, Sendable, Codable {
 
 /// How a line ends, turns and starts its dashes, where that isn't as usual.
 package struct StrokeEnds: Equatable, Hashable, Sendable, Codable {
-    public let cap: LineCap
-    public let join: LineJoin
-    public let miterLimit: Double
-    public let dashPhase: Double
+    package enum Cap: String, Sendable, Codable { case butt, round, square }
+    package enum Join: String, Sendable, Codable { case miter, round, bevel }
+
+    package let cap: Cap
+    package let join: Join
+    package let miterLimit: Double
+    package let dashPhase: Double
 
     nonisolated init?(_ style: StrokeStyle) {
         guard style.lineCap != .butt || style.lineJoin != .miter || style.miterLimit != 10 || style.dashPhase != 0 else { return nil }
-        cap = style.lineCap
-        join = style.lineJoin
-        miterLimit = style.miterLimit
-        dashPhase = style.dashPhase
+        cap = style.lineCap == .round ? .round : style.lineCap == .square ? .square : .butt
+        join = style.lineJoin == .round ? .round : style.lineJoin == .bevel ? .bevel : .miter
+        miterLimit = Double(style.miterLimit)
+        dashPhase = Double(style.dashPhase)
     }
 }
 
@@ -103,7 +94,7 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
     public var shapeKind: String { "path" }
     public var shapeCornerRadius: Double? { nil }
 
-    public enum Command: Equatable, Hashable, Sendable, Codable {
+    package enum Command: Equatable, Hashable, Sendable, Codable {
         case move(to: LayoutPoint)
         case line(to: LayoutPoint)
         case quadCurve(to: LayoutPoint, control: LayoutPoint)
@@ -121,7 +112,7 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
         case closeSubpath
     }
 
-    public internal(set) var elements: [Command] = []
+    package internal(set) var elements: [Command] = []
 
     nonisolated public var isEmpty: Bool { elements.isEmpty }
 
@@ -174,32 +165,32 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
     }
 
     @_disfavoredOverload
-    nonisolated public init(_ rect: LayoutRect) {
+    nonisolated package init(_ rect: LayoutRect) {
         self.elements = [.rect(rect)]
     }
 
     @_disfavoredOverload
-    nonisolated public init(roundedRect rect: LayoutRect, cornerRadius: Double) {
+    nonisolated package init(roundedRect rect: LayoutRect, cornerRadius: Double) {
         self.elements = [.roundedRect(rect, cornerRadius: cornerRadius)]
     }
 
     @_disfavoredOverload
-    nonisolated public init(ellipseIn rect: LayoutRect) {
+    nonisolated package init(ellipseIn rect: LayoutRect) {
         self.elements = [.ellipse(rect)]
     }
 
     @_disfavoredOverload
-    nonisolated public mutating func move(to point: LayoutPoint) {
+    nonisolated package mutating func move(to point: LayoutPoint) {
         elements.append(.move(to: point))
     }
 
     @_disfavoredOverload
-    nonisolated public mutating func addLine(to point: LayoutPoint) {
+    nonisolated package mutating func addLine(to point: LayoutPoint) {
         elements.append(.line(to: point))
     }
 
     @_disfavoredOverload
-    nonisolated public mutating func addLines(_ lines: [LayoutPoint]) {
+    nonisolated package mutating func addLines(_ lines: [LayoutPoint]) {
         guard let first = lines.first else { return }
         move(to: first)
         for pt in lines.dropFirst() {
@@ -208,32 +199,32 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
     }
 
     @_disfavoredOverload
-    nonisolated public mutating func addQuadCurve(to end: LayoutPoint, control: LayoutPoint) {
+    nonisolated package mutating func addQuadCurve(to end: LayoutPoint, control: LayoutPoint) {
         elements.append(.quadCurve(to: end, control: control))
     }
 
     @_disfavoredOverload
-    nonisolated public mutating func addCurve(to end: LayoutPoint, control1: LayoutPoint, control2: LayoutPoint) {
+    nonisolated package mutating func addCurve(to end: LayoutPoint, control1: LayoutPoint, control2: LayoutPoint) {
         elements.append(.curve(to: end, control1: control1, control2: control2))
     }
 
     @_disfavoredOverload
-    nonisolated public mutating func addRect(_ rect: LayoutRect) {
+    nonisolated package mutating func addRect(_ rect: LayoutRect) {
         elements.append(.rect(rect))
     }
 
     @_disfavoredOverload
-    nonisolated public mutating func addRoundedRect(in rect: LayoutRect, cornerSize: LayoutSize) {
+    nonisolated package mutating func addRoundedRect(in rect: LayoutRect, cornerSize: LayoutSize) {
         elements.append(.roundedRect(rect, cornerRadius: (cornerSize.width + cornerSize.height) / 2.0))
     }
 
     @_disfavoredOverload
-    nonisolated public mutating func addEllipse(in rect: LayoutRect) {
+    nonisolated package mutating func addEllipse(in rect: LayoutRect) {
         elements.append(.ellipse(rect))
     }
 
     @_disfavoredOverload
-    nonisolated public mutating func addArc(
+    nonisolated package mutating func addArc(
         center: LayoutPoint,
         radius: Double,
         startAngle: Angle,
@@ -736,14 +727,14 @@ public struct GraphicsContext: Sendable {
     }
 
     public struct Shading: Equatable, Hashable, Sendable {
-        public enum Kind: Equatable, Hashable, Sendable {
+        package enum Kind: Equatable, Hashable, Sendable {
             case color(ColorValue)
             case linearGradient(stops: [GradientStop], start: LayoutPoint, end: LayoutPoint)
             case radialGradient(stops: [GradientStop], center: LayoutPoint, startRadius: Double, endRadius: Double)
             case paint(CanvasPaint)
         }
 
-        public let kind: Kind
+        package let kind: Kind
         /// What is beyond the ends of a gradient.
         var options = GradientOptions()
         /// The gradient of a style, placed in the frame of what it fills.
@@ -826,7 +817,7 @@ public struct GraphicsContext: Sendable {
             options: GradientOptions = GradientOptions()
         ) -> Shading {
             var shading = Shading(kind: .linearGradient(
-                stops: gradient.stops,
+                stops: gradient.paintStops,
                 start: LayoutPoint(x: Double(startPoint.x), y: Double(startPoint.y)),
                 end: LayoutPoint(x: Double(endPoint.x), y: Double(endPoint.y))
             ))
@@ -859,7 +850,7 @@ public struct GraphicsContext: Sendable {
 
         nonisolated public static func conicGradient(_ gradient: Gradient, center: CGPoint, angle: Angle = .zero) -> Shading {
             Shading(kind: .paint(.angular(
-                gradient.stops, center: LayoutPoint(x: Double(center.x), y: Double(center.y)), from: angle, to: angle + .degrees(360)
+                gradient.paintStops, center: LayoutPoint(x: Double(center.x), y: Double(center.y)), from: angle, to: angle + .degrees(360)
             )))
         }
 
@@ -871,7 +862,7 @@ public struct GraphicsContext: Sendable {
             options: GradientOptions = GradientOptions()
         ) -> Shading {
             var shading = Shading(kind: .radialGradient(
-                stops: gradient.stops,
+                stops: gradient.paintStops,
                 center: LayoutPoint(x: Double(center.x), y: Double(center.y)),
                 startRadius: Double(startRadius),
                 endRadius: Double(endRadius)
@@ -1007,7 +998,7 @@ public struct GraphicsContext: Sendable {
 
     public func stroke(_ path: Path, with shading: Shading, style: StrokeStyle) {
         if let mesh = shading.mesh { return fill(path.strokedPath(style), with: mesh, FillStyle()) }
-        let stroke = CanvasStroke(lineWidth: style.lineWidth, dash: style.dash, ends: StrokeEnds(style))
+        let stroke = CanvasStroke(lineWidth: Double(style.lineWidth), dash: style.dash.map { Double($0) }, ends: StrokeEnds(style))
         emit(painting(path, with: shading, stroke: stroke))
     }
 
@@ -1033,7 +1024,7 @@ public struct GraphicsContext: Sendable {
         _effects.insert(filter.effect.applying(_transform), at: 0)
     }
 
-    public func draw(_ text: Text, at point: LayoutPoint, color: Color = .primary, fontSize: Double = 14) {
+    package func draw(_ text: Text, at point: LayoutPoint, color: Color = .primary, fontSize: Double = 14) {
         var resolved = color.value
         resolved.opacity *= opacity
         emit([.drawText(text: text.content, at: point, color: resolved, fontSize: fontSize)])
@@ -1148,7 +1139,7 @@ public struct GraphicsContext: Sendable {
         )], opacity: opacity)
     }
 
-    public mutating func clip(to rect: LayoutRect) {
+    package mutating func clip(to rect: LayoutRect) {
         clip(to: CGRect(x: rect.origin.x, y: rect.origin.y, width: rect.size.width, height: rect.size.height))
     }
 

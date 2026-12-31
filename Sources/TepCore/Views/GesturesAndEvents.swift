@@ -5,9 +5,20 @@ import Foundation
 
 // MARK: - KeyPress Types
 
-public struct KeyPressEvent: Equatable, Hashable, Sendable {
-    public typealias Result = KeyPressResult
-    public typealias Phases = KeyPressPhases
+public struct KeyPress: Equatable, Hashable, Sendable {
+    public enum Result: Equatable, Hashable, Sendable {
+        case handled
+        case ignored
+    }
+
+    public struct Phases: OptionSet, Equatable, Hashable, Sendable {
+        public let rawValue: Int
+        nonisolated public init(rawValue: Int) { self.rawValue = rawValue }
+        public static let down = Phases(rawValue: 1 << 0)
+        public static let `repeat` = Phases(rawValue: 1 << 1)
+        public static let up = Phases(rawValue: 1 << 2)
+        public static let all: Phases = [.down, .repeat, .up]
+    }
 
     public let key: KeyEquivalent
     public let characters: String
@@ -56,22 +67,6 @@ public extension KeyEquivalent {
             return raw.count == 1 ? KeyEquivalent(raw.first!) : nil
         }
     }
-}
-
-public typealias KeyPress = KeyPressEvent
-
-public enum KeyPressResult: Equatable, Hashable, Sendable {
-    case handled
-    case ignored
-}
-
-public struct KeyPressPhases: OptionSet, Equatable, Hashable, Sendable {
-    public let rawValue: Int
-    nonisolated public init(rawValue: Int) { self.rawValue = rawValue }
-    public static let down = KeyPressPhases(rawValue: 1 << 0)
-    public static let `repeat` = KeyPressPhases(rawValue: 1 << 1)
-    public static let up = KeyPressPhases(rawValue: 1 << 2)
-    public static let all: KeyPressPhases = [.down, .repeat, .up]
 }
 
 public enum HoverPhase: Equatable, Sendable {
@@ -306,12 +301,12 @@ public struct KeyPressModifierView<Content: View>: _BuiltinView {
     public var body: Never { fatalError() }
 
     let content: Content
-    let action: @MainActor (KeyPressEvent) -> KeyPressResult
+    let action: @MainActor (KeyPress) -> KeyPress.Result
     /// Copy, cut and paste: a text field inside gets the keys first.
     var isEditCommand = false
     /// Whether there is a way out of the view, which on Android the system's Back takes too. Nil for other keys.
     var exits: Bool?
-    var phases: KeyPressPhases = [.down, .repeat]
+    var phases: KeyPress.Phases = [.down, .repeat]
 
     func _reconcile(
         into node: ViewNode,
@@ -329,7 +324,7 @@ public struct KeyPressModifierView<Content: View>: _BuiltinView {
         ownModifiers.applying(to: &props, environment: environment)
 
         let phases = phases, action = action
-        let keyAction: @MainActor (KeyPressEvent) -> KeyPressResult = { phases.contains($0.phase) ? action($0) : .ignored }
+        let keyAction: @MainActor (KeyPress) -> KeyPress.Result = { phases.contains($0.phase) ? action($0) : .ignored }
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .group, properties: props),
@@ -398,14 +393,14 @@ public extension View {
     }
 
     func onKeyPress(
-        action: @escaping @MainActor (KeyPressEvent) -> KeyPressResult
+        action: @escaping @MainActor (KeyPress) -> KeyPress.Result
     ) -> KeyPressModifierView<Self> {
         KeyPressModifierView(content: self, action: action)
     }
 
     func onKeyPress(
         _ key: KeyEquivalent,
-        action: @escaping @MainActor () -> KeyPressResult
+        action: @escaping @MainActor () -> KeyPress.Result
     ) -> KeyPressModifierView<Self> {
         KeyPressModifierView(content: self) { event in
             event.key == key ? action() : .ignored
@@ -414,24 +409,24 @@ public extension View {
 
     func onKeyPress(
         _ key: KeyEquivalent,
-        phases: KeyPressPhases,
-        action: @escaping @MainActor (KeyPressEvent) -> KeyPressResult
+        phases: KeyPress.Phases,
+        action: @escaping @MainActor (KeyPress) -> KeyPress.Result
     ) -> KeyPressModifierView<Self> {
         KeyPressModifierView(content: self, action: { $0.key == key ? action($0) : .ignored }, phases: phases)
     }
 
     func onKeyPress(
         keys: Set<KeyEquivalent>,
-        phases: KeyPressPhases = [.down, .repeat],
-        action: @escaping @MainActor (KeyPressEvent) -> KeyPressResult
+        phases: KeyPress.Phases = [.down, .repeat],
+        action: @escaping @MainActor (KeyPress) -> KeyPress.Result
     ) -> KeyPressModifierView<Self> {
         KeyPressModifierView(content: self, action: { keys.contains($0.key) ? action($0) : .ignored }, phases: phases)
     }
 
     func onKeyPress(
         characters: CharacterSet,
-        phases: KeyPressPhases = [.down, .repeat],
-        action: @escaping @MainActor (KeyPressEvent) -> KeyPressResult
+        phases: KeyPress.Phases = [.down, .repeat],
+        action: @escaping @MainActor (KeyPress) -> KeyPress.Result
     ) -> KeyPressModifierView<Self> {
         KeyPressModifierView(content: self, action: { event in
             event.characters.unicodeScalars.contains { characters.contains($0) } ? action(event) : .ignored
@@ -439,8 +434,8 @@ public extension View {
     }
 
     func onKeyPress(
-        phases: KeyPressPhases,
-        action: @escaping @MainActor (KeyPressEvent) -> KeyPressResult
+        phases: KeyPress.Phases,
+        action: @escaping @MainActor (KeyPress) -> KeyPress.Result
     ) -> KeyPressModifierView<Self> {
         KeyPressModifierView(content: self, action: action, phases: phases)
     }

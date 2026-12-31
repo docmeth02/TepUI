@@ -363,18 +363,18 @@ public struct TepShowcaseView: View {
 
                 Canvas { ctx, _ in
                     ctx.fill(
-                        Path(LayoutRect(x: 12, y: 12, width: 72, height: 44)),
+                        Path(CGRect(x: 12, y: 12, width: 72, height: 44)),
                         with: .color(.blue)
                     )
                     ctx.fill(
-                        Path(ellipseIn: LayoutRect(x: 104, y: 12, width: 44, height: 44)),
+                        Path(ellipseIn: CGRect(x: 104, y: 12, width: 44, height: 44)),
                         with: .color(.green)
                     )
                     var wave = Path()
-                    wave.move(to: LayoutPoint(x: 16, y: 84))
-                    wave.addLine(to: LayoutPoint(x: 72, y: 66))
-                    wave.addLine(to: LayoutPoint(x: 132, y: 92))
-                    wave.addLine(to: LayoutPoint(x: 196, y: 68))
+                    wave.move(to: CGPoint(x: 16, y: 84))
+                    wave.addLine(to: CGPoint(x: 72, y: 66))
+                    wave.addLine(to: CGPoint(x: 132, y: 92))
+                    wave.addLine(to: CGPoint(x: 196, y: 68))
                     ctx.stroke(wave, with: .color(.orange), lineWidth: 3)
                 }
                 .frame(maxWidth: .infinity, minHeight: 112, maxHeight: 112)
@@ -2871,9 +2871,9 @@ public struct TepDrawingDemoView: View {
                     context.fill(Path(roundedRect: rect, cornerRadius: 8), with: .color(.blue))
                     context.stroke(Path(ellipseIn: rect.insetBy(dx: 8, dy: 8)), with: .color(.white), lineWidth: 2)
                     var peak = Path()
-                    peak.move(to: LayoutPoint(x: 70, y: 44))
-                    peak.addLine(to: LayoutPoint(x: 90, y: 16))
-                    peak.addQuadCurve(to: LayoutPoint(x: 110, y: 44), control: LayoutPoint(x: 110, y: 24))
+                    peak.move(to: CGPoint(x: 70, y: 44))
+                    peak.addLine(to: CGPoint(x: 90, y: 16))
+                    peak.addQuadCurve(to: CGPoint(x: 110, y: 44), control: CGPoint(x: 110, y: 24))
                     peak.closeSubpath()
                     context.fill(peak, with: .color(.orange))
                 }

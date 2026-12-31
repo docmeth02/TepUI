@@ -1141,7 +1141,7 @@ package final class Reconciler {
         selectionChanged: (@MainActor (Int) -> Void)? = nil,
         hoverChanged: (@MainActor (Bool) -> Void)? = nil,
         longPress: (@MainActor () -> Void)? = nil,
-        keyPress: (@MainActor (KeyPressEvent) -> KeyPressResult)? = nil,
+        keyPress: (@MainActor (KeyPress) -> KeyPress.Result)? = nil,
         dropReceived: (@MainActor ([String]) -> Bool)? = nil,
         gestureEvent: (@MainActor (GestureEvent) -> Void)? = nil,
         geometryChanged: (@MainActor (CGSize) -> Void)? = nil,

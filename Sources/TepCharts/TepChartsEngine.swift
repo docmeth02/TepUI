@@ -149,7 +149,7 @@ public struct TepChartMarkEntry: Equatable, Sendable {
     public var foregroundGroup: String?
     public var color: TepCore.Color?
     public var lineWidth: Double
-    public var dash: [Double]
+    public var dash: [CGFloat]
     public var symbolSize: Double
     public var cornerRadius: Double
     public var opacity: Double
@@ -207,7 +207,7 @@ public struct TepChartMarkEntry: Equatable, Sendable {
         foregroundGroup: String? = nil,
         color: TepCore.Color? = nil,
         lineWidth: Double = 2.0,
-        dash: [Double] = [],
+        dash: [CGFloat] = [],
         symbolSize: Double = 6.0,
         cornerRadius: Double = 3.0,
         opacity: Double = 1.0,

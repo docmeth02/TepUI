@@ -36,7 +36,7 @@ package final class MockBackend: DesktopBackend {
     private var rowsNeededHandlers: [WidgetHandle: @MainActor (Range<Int>) -> Void] = [:]
     private var longPressHandlers: [WidgetHandle: @MainActor () -> Void] = [:]
     private var textSelectionHandlers: [WidgetHandle: @MainActor (Range<Int>) -> Void] = [:]
-    private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPressEvent) -> KeyPressResult] = [:]
+    private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPress) -> KeyPress.Result] = [:]
     private var dropHandlers: [WidgetHandle: @MainActor ([String]) -> Bool] = [:]
     private var gestureHandlers: [WidgetHandle: @MainActor (GestureEvent) -> Void] = [:]
     public private(set) var nativeViews: [WidgetHandle: AnyObject] = [:]
@@ -191,7 +191,7 @@ package final class MockBackend: DesktopBackend {
         longPressHandlers[handle] = action
     }
 
-    public func setKeyPress(_ handler: (@MainActor (KeyPressEvent) -> KeyPressResult)?, for handle: WidgetHandle) {
+    public func setKeyPress(_ handler: (@MainActor (KeyPress) -> KeyPress.Result)?, for handle: WidgetHandle) {
         keyPressHandlers[handle] = handler
     }
 
@@ -305,7 +305,7 @@ package final class MockBackend: DesktopBackend {
     }
 
     @discardableResult
-    public func sendKeyPress(_ handle: WidgetHandle, event: KeyPressEvent) -> KeyPressResult {
+    public func sendKeyPress(_ handle: WidgetHandle, event: KeyPress) -> KeyPress.Result {
         keyPressHandlers[handle]?(event) ?? .ignored
     }
 

@@ -1006,7 +1006,7 @@ package struct WireInboundEvent: Codable, Equatable, Sendable {
         case dragEnded
         case hoverChanged
         case longPress
-        /// `textValue` is the key, `textValues` what it types, `intValue` the modifiers and `x` the `KeyPressPhases`.
+        /// `textValue` is the key, `textValues` what it types, `intValue` the modifiers and `x` the `KeyPress.Phases`.
         case keyPress
         /// The modifier keys that are held now are others: `intValue`.
         case modifierKeys
@@ -1216,10 +1216,10 @@ package extension ComposeBackend {
                 let modifiers = EventModifiers(rawValue: event.intValue ?? 0)
                 dispatchKeyPress(
                     handle: handle,
-                    event: KeyPressEvent(
+                    event: KeyPress(
                         key: key, characters: event.textValues?.first ?? String(key.character), modifiers: modifiers,
                         // 8 is for one that a text input gets next.
-                        phase: event.x.map { KeyPressPhases(rawValue: Int($0) & 7) } ?? .down,
+                        phase: event.x.map { KeyPress.Phases(rawValue: Int($0) & 7) } ?? .down,
                         isFromTextInput: event.x.map { Int($0) & 8 != 0 } ?? false)
                 )
             }

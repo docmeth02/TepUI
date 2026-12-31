@@ -145,7 +145,7 @@ package final class ComposeBackend: TepBackend {
     private var hoverHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
     private var longPressHandlers: [WidgetHandle: @MainActor () -> Void] = [:]
     private var textSelectionHandlers: [WidgetHandle: @MainActor (Range<Int>) -> Void] = [:]
-    private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPressEvent) -> KeyPressResult] = [:]
+    private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPress) -> KeyPress.Result] = [:]
     private var gestureHandlers: [WidgetHandle: @MainActor (GestureEvent) -> Void] = [:]
     private var geometryHandlers: [WidgetHandle: @MainActor (CGSize) -> Void] = [:]
     var scrollEndingHandlers: [WidgetHandle: @MainActor (CGPoint, CGVector) -> CGPoint?] = [:]
@@ -332,7 +332,7 @@ package final class ComposeBackend: TepBackend {
         longPressHandlers[handle] = action
     }
 
-    public func setKeyPress(_ handler: (@MainActor (KeyPressEvent) -> KeyPressResult)?, for handle: WidgetHandle) {
+    public func setKeyPress(_ handler: (@MainActor (KeyPress) -> KeyPress.Result)?, for handle: WidgetHandle) {
         keyPressHandlers[handle] = handler
     }
 
@@ -506,7 +506,7 @@ package final class ComposeBackend: TepBackend {
     }
 
     @discardableResult
-    public func dispatchKeyPress(handle: WidgetHandle, event: KeyPressEvent) -> KeyPressResult {
+    public func dispatchKeyPress(handle: WidgetHandle, event: KeyPress) -> KeyPress.Result {
         let result = keyPressHandlers[handle]?(event) ?? .ignored
         if result == .handled { pendingMutations.append(.keyHandled) }
         return result

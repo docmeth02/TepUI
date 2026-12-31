@@ -14,9 +14,9 @@ struct FocusAndCommandsTests {
     /// The system's clipboard is shared with the tests that run at the same time.
     init() { _Clipboard.system = InMemoryClipboard() }
 
-    private func press(_ key: Character, in backend: MockBackend, modifiers: EventModifiers = .control) -> KeyPressResult {
+    private func press(_ key: Character, in backend: MockBackend, modifiers: EventModifiers = .control) -> KeyPress.Result {
         for widget in backend.findWidgets(where: { $0.descriptor.properties.gestureKind == "keyPress" }) {
-            if backend.sendKeyPress(widget.handle, event: KeyPressEvent(key: KeyEquivalent(key), modifiers: modifiers)) == .handled { return .handled }
+            if backend.sendKeyPress(widget.handle, event: KeyPress(key: KeyEquivalent(key), modifiers: modifiers)) == .handled { return .handled }
         }
         return .ignored
     }
@@ -126,7 +126,7 @@ struct FocusAndCommandsTests {
         #expect(press("c", in: backend) == .handled)
         await _Clipboard.finishCopying()
         for widget in backend.findWidgets(where: { $0.descriptor.properties.gestureKind == "keyPress" }) {
-            _ = backend.sendKeyPress(widget.handle, event: KeyPressEvent(key: "v", modifiers: .control))
+            _ = backend.sendKeyPress(widget.handle, event: KeyPress(key: "v", modifiers: .control))
         }
         await settle { !log.lines.isEmpty }
         #expect(log.lines == ["1 text"])
@@ -270,7 +270,7 @@ struct FocusAndCommandsTests {
         let views = backend.findWidgets { $0.descriptor.properties.gestureKind == "keyPress" }
         #expect(views.count == 3)
         func send(_ key: KeyEquivalent, _ phase: KeyPress.Phases) -> Int {
-            views.filter { backend.sendKeyPress($0.handle, event: KeyPressEvent(key: key, phase: phase)) == .handled }.count
+            views.filter { backend.sendKeyPress($0.handle, event: KeyPress(key: key, phase: phase)) == .handled }.count
         }
         #expect(send("x", .down) == 1 && send("x", .repeat) == 1 && send("x", .up) == 1 && send("7", .up) == 1)
         #expect(log.lines == ["down", "repeat", "up", "7"])

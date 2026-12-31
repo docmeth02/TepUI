@@ -27,7 +27,7 @@ public struct ProposedViewSize: Equatable, Hashable, Sendable {
         self.init(width: size.width, height: size.height)
     }
 
-    public init(_ size: LayoutSize) {
+    package init(_ size: LayoutSize) {
         self.init(width: CGFloat(size.width), height: CGFloat(size.height))
     }
 
@@ -84,7 +84,7 @@ package struct LayoutHeights: Equatable, Hashable, Sendable {
     }
 }
 
-public struct LayoutSize: Equatable, Hashable, Sendable, Codable {
+package struct LayoutSize: Equatable, Hashable, Sendable, Codable {
     public var width: Double
     public var height: Double
 
@@ -96,7 +96,7 @@ public struct LayoutSize: Equatable, Hashable, Sendable, Codable {
     }
 }
 
-public struct LayoutPoint: Equatable, Hashable, Sendable, Codable {
+package struct LayoutPoint: Equatable, Hashable, Sendable, Codable {
     public var x: Double
     public var y: Double
 
@@ -108,7 +108,7 @@ public struct LayoutPoint: Equatable, Hashable, Sendable, Codable {
     }
 }
 
-public struct LayoutRect: Equatable, Hashable, Sendable, Codable {
+package struct LayoutRect: Equatable, Hashable, Sendable, Codable {
     public var origin: LayoutPoint
     public var size: LayoutSize
 

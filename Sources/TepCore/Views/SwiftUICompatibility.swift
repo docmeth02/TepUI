@@ -43,11 +43,11 @@ extension Color: ShapeStyle {
 }
 
 extension LinearGradient: ShapeStyle {
-    nonisolated public var resolvedColorValue: ColorValue? { gradient.stops.first?.color }
+    nonisolated public var resolvedColorValue: ColorValue? { gradient.paintStops.first?.color }
 }
 
 extension RadialGradient: ShapeStyle {
-    nonisolated public var resolvedColorValue: ColorValue? { gradient.stops.first?.color }
+    nonisolated public var resolvedColorValue: ColorValue? { gradient.paintStops.first?.color }
 }
 
 public struct AnyGradient: ShapeStyle, Equatable, Hashable, Sendable {
@@ -1974,10 +1974,6 @@ public protocol DynamicProperty {
     mutating func update()
 }
 
-public enum ImageOrientation: String, Equatable, Hashable, Sendable {
-    case up, upMirrored, down, downMirrored, left, leftMirrored, right, rightMirrored
-}
-
 public extension Text {
     enum TruncationMode: String, Equatable, Hashable, Sendable {
         case head, tail, middle
@@ -2611,20 +2607,21 @@ public struct FocusInteractions: OptionSet, Equatable, Hashable, Sendable {
     public static let edit = FocusInteractions(rawValue: 1 << 2)
 }
 
-public struct TextContentType: Equatable, Hashable, Sendable {
-    public let name: String
-    public static let emailAddress = TextContentType(name: "emailAddress")
-    public static let username = TextContentType(name: "username")
-    public static let password = TextContentType(name: "password")
-    public static let newPassword = TextContentType(name: "newPassword")
-    public static let oneTimeCode = TextContentType(name: "oneTimeCode")
-    public static let name = TextContentType(name: "name")
-    public static let givenName = TextContentType(name: "givenName")
-    public static let familyName = TextContentType(name: "familyName")
-    public static let telephoneNumber = TextContentType(name: "telephoneNumber")
-    public static let URL = TextContentType(name: "URL")
-    public static let streetAddressLine1 = TextContentType(name: "streetAddressLine1")
-    public static let postalCode = TextContentType(name: "postalCode")
+public struct UITextContentType: RawRepresentable, Equatable, Hashable, Sendable {
+    public let rawValue: String
+    nonisolated public init(rawValue: String) { self.rawValue = rawValue }
+    public static let emailAddress = UITextContentType(rawValue: "emailAddress")
+    public static let username = UITextContentType(rawValue: "username")
+    public static let password = UITextContentType(rawValue: "password")
+    public static let newPassword = UITextContentType(rawValue: "newPassword")
+    public static let oneTimeCode = UITextContentType(rawValue: "oneTimeCode")
+    public static let name = UITextContentType(rawValue: "name")
+    public static let givenName = UITextContentType(rawValue: "givenName")
+    public static let familyName = UITextContentType(rawValue: "familyName")
+    public static let telephoneNumber = UITextContentType(rawValue: "telephoneNumber")
+    public static let URL = UITextContentType(rawValue: "URL")
+    public static let streetAddressLine1 = UITextContentType(rawValue: "streetAddressLine1")
+    public static let postalCode = UITextContentType(rawValue: "postalCode")
 }
 
 public struct ScrollPosition: Equatable, Sendable {
@@ -3061,8 +3058,8 @@ public extension View {
         ModifierView(content: self) { $0.opacity = 0 }
     }
 
-    nonisolated func textContentType(_ textContentType: TextContentType?) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.textContentType = textContentType?.name }
+    nonisolated func textContentType(_ textContentType: UITextContentType?) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.textContentType = textContentType?.rawValue }
     }
 
     nonisolated func menuIndicator(_ visibility: Visibility) -> some View { environment(\.menuIndicatorVisibility, visibility) }

@@ -902,7 +902,7 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
     public let fillColor: ColorValue
     public let strokeColor: ColorValue?
     public let strokeWidth: Double?
-    public let gradientStops: [GradientStop]?
+    package let gradientStops: [GradientStop]?
     public let gradientStart: UnitPoint?
     public let gradientEnd: UnitPoint?
     public let isRadialGradient: Bool
@@ -918,7 +918,7 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
     /// Whether the line is that of `strokeBorder`.
     var isInside = false
 
-    public init(
+    package init(
         shape: S,
         fillColor: ColorValue,
         strokeColor: ColorValue? = nil,
@@ -958,7 +958,7 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
         view.viewStyle = viewStyle
         view.blend = blend ?? (content as? AnyShapeStyle)?.blend
         view.strokePaint = (content as? any _PaintingStyle)?.paint
-        view.dash = style.dash
+        view.dash = style.dash.map { Double($0) }
         view.ends = StrokeEnds(style)
         return view
     }
@@ -1094,7 +1094,7 @@ public extension Shape {
 
     func fill<S: ShapeStyle>(_ content: S) -> FilledShapeView<Self> {
         if let linear = content as? LinearGradient {
-            let stops = linear.gradient.stops
+            let stops = linear.gradient.paintStops
             return FilledShapeView(
                 shape: self,
                 fillColor: stops.first?.color ?? .primary,
@@ -1105,7 +1105,7 @@ public extension Shape {
             )
         }
         if let radial = content as? RadialGradient {
-            let stops = radial.gradient.stops
+            let stops = radial.gradient.paintStops
             var view = FilledShapeView(
                 shape: self,
                 fillColor: stops.first?.color ?? .primary,
@@ -1552,7 +1552,7 @@ public struct GeometryProxy: Equatable, Sendable {
         self.size = size
     }
 
-    nonisolated public init(size: LayoutSize) {
+    nonisolated package init(size: LayoutSize) {
         self.size = CGSize(width: size.width, height: size.height)
     }
 

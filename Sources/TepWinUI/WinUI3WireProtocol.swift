@@ -940,7 +940,7 @@ package struct WinUIInboundEvent: Codable, Equatable, Sendable {
     public let pointerKind: String?
     /// Of a `keyPress`.
     public let isFromTextInput: Bool?
-    /// Of a `keyPress`, one of `KeyPressPhases`.
+    /// Of a `keyPress`, one of `KeyPress.Phases`.
     public let keyPhase: Int?
     public let deltaX: Double?
     public let deltaY: Double?

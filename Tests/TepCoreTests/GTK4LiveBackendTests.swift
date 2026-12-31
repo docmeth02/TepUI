@@ -5142,7 +5142,7 @@ struct GTK4LiveBackendTests {
         let backend = GTK4AdwaitaBackend()
         guard backend.isLiveDisplayActive else { return }
         let reconciler = Reconciler(backend: backend)
-        func line(_ cap: LineCap) -> some View {
+        func line(_ cap: CGLineCap) -> some View {
             Path { $0.move(to: CGPoint(x: 20, y: 10)); $0.addLine(to: CGPoint(x: 40, y: 10)) }
                 .stroke(TepCore.Color(red: 1, green: 0, blue: 0), style: TepCore.StrokeStyle(lineWidth: 12, lineCap: cap))
                 .frame(width: 60, height: 20).accessibilityIdentifier(cap.rawValue)
