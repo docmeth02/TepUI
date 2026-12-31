@@ -64,8 +64,9 @@ public sealed partial class TepWinUIRenderer
         }
         // .horizontalRadioGroupLayout: fewer beside each other where there isn't the room.
         radios.MaxColumns = node.HasRadiosInRow ? Math.Max(1, options.Count) : 1;
-        radios.Tag = node.SelectedIndex;
-        if (node.SelectedIndex >= 0 && node.SelectedIndex < options.Count) radios.SelectedIndex = node.SelectedIndex;
+        var selected = node.SelectedIndex < options.Count ? node.SelectedIndex : -1;
+        radios.Tag = selected;
+        radios.SelectedIndex = selected;
     }
 
     // ---- TextField styles -------------------------------------------------------------------

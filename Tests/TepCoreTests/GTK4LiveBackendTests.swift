@@ -1760,6 +1760,45 @@ struct GTK4LiveBackendTests {
         #expect(backend.liveDisclosureExpanded(for: disclosure) == true)
     }
 
+    @Test("GTK4: radio buttons show that nothing is selected, and pickers with one option each work together")
+    func radioButtonsWithoutSelection() {
+        struct Choice: View {
+            @State private var choice: Bool?
+
+            var body: some View {
+                VStack {
+                    Text("Choice: \(choice.map(String.init) ?? "none")")
+                    Picker("Yes", selection: $choice) { Text("Yes").tag(Bool?.some(true)) }
+                        .pickerStyle(.radioGroup)
+                    Picker("No", selection: $choice) { Text("No").tag(Bool?.some(false)) }
+                        .pickerStyle(.radioGroup)
+                    Button("Clear") { choice = nil }
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Choice())
+
+        let kids = backend.children(of: backend.currentRoot!)
+        func selection() -> [Int?] { kids[1...2].map { backend.livePickerSelectedOption(for: $0) } }
+
+        #expect(backend.liveLabelText(for: kids[0]) == "Choice: none")
+        #expect(selection() == [nil, nil])
+        backend.emitNativePickerOptionSelect(for: kids[1], index: 0)
+        #expect(backend.liveLabelText(for: kids[0]) == "Choice: true")
+        #expect(selection() == [0, nil])
+        backend.emitNativePickerOptionSelect(for: kids[2], index: 0)
+        #expect(backend.liveLabelText(for: kids[0]) == "Choice: false")
+        #expect(selection() == [nil, 0])
+        backend.emitNativeClick(for: kids[3])
+        #expect(selection() == [nil, nil])
+        reconciler.unmount()
+    }
+
     @Test("GTK4: an image has its own size unless it is resizable, and then fills its frame")
     func imageSizes() async throws {
         let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAADwAAAAoCAIAAAAt2Q6oAAAAOklEQVR42u3OMQ0AAAgDsEnG/8NUcJA0qYBmM+9EWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlr6UgETG3Fk24nL+AAAAABJRU5ErkJggg==")!
