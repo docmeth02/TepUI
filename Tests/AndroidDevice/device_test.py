@@ -2340,6 +2340,15 @@ def screens_of_the_second_half():
     # Its right side is half as far away from the left as without it, and half as high.
     picture.shows("a view in perspective gets smaller with the distance", "far", (0.04, 0.9, "blue"), (0.46, 0.4, "blue"), (0.46, 0.65, "white"), (0.6, 0.1, "white"))
 
+    show("ownStops", "asked 0 place 0")
+    left, top, right, bottom = bounds(find("own tiles"))
+    y = (top + bottom) // 2
+    shell(f"input swipe {right - 20} {y} {left + 20} {y} 300")
+    time.sleep(1.5)
+    said = next((n.get("text") for n in nodes_at_rest() if (n.get("text") or "").startswith("asked ")), "")
+    numbers = [int(n) for n in re.findall(r"\d+", said)]
+    check("a scroll view stops where the app's own behavior says", len(numbers) == 2 and numbers[0] == 1 and numbers[1] > 0 and min(numbers[1] % 70, 70 - numbers[1] % 70) <= 1, said)
+
     show("scrollStops", "middle 0 single 0")
     left, top, right, bottom = bounds(find("middle tiles"))
     y = (top + bottom) // 2

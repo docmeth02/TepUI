@@ -122,6 +122,7 @@ public struct ScrollTarget: Hashable {
 
 @dynamicMemberLookup
 public struct ScrollTargetBehaviorContext {
+    /// What showed when the scrolling began.
     public let originalTarget: ScrollTarget
     /// In points per second.
     public let velocity: CGVector
@@ -244,7 +245,7 @@ struct _ScrollSnap: Equatable {
     var isByOne = false
 }
 
-/// Asks a behavior of the app's own where to go once a scroll view has come to rest.
+/// Asks a behavior of the app's own where to go: as a scroll view is let go if the host asks then, else once it rests.
 @MainActor
 final class _ScrollSettling {
     var behavior: (any ScrollTargetBehavior)?
@@ -276,8 +277,8 @@ final class _ScrollSettling {
     }
 
     private func cameToRest() {
-        guard let behavior, let geometry, let start else { return }
-        self.start = nil
+        guard let geometry, let start else { return }
+        defer { self.start = nil }
         let offset = geometry.contentOffset
         if let destination {
             self.destination = nil
@@ -285,6 +286,22 @@ final class _ScrollSettling {
         }
         let time = start.time.duration(to: .now) - pause
         let seconds = max(0.016, Double(time.components.seconds) + Double(time.components.attoseconds) / 1e18)
+        let velocity = CGVector(dx: (offset.x - start.offset.x) / seconds, dy: (offset.y - start.offset.y) / seconds)
+        guard let wanted = place(for: offset, velocity: velocity, geometry) else { return }
+        guard abs(wanted.x - offset.x) >= 1 || abs(wanted.y - offset.y) >= 1 else { return }
+        destination = wanted
+        scroll?(wanted, geometry)
+    }
+
+    /// The scroll view was let go and would stop at `offset`: where to stop instead.
+    func isEnding(at offset: CGPoint, velocity: CGVector) -> CGPoint? {
+        guard let geometry else { return nil }
+        destination = place(for: offset, velocity: velocity, geometry)
+        return destination
+    }
+
+    private func place(for offset: CGPoint, velocity: CGVector, _ geometry: ScrollGeometry) -> CGPoint? {
+        guard let behavior else { return nil }
         let room = CGSize(
             width: max(0, geometry.contentSize.width - geometry.containerSize.width),
             height: max(0, geometry.contentSize.height - geometry.containerSize.height)
@@ -292,18 +309,14 @@ final class _ScrollSettling {
         var axes: Axis.Set = []
         if room.width > 0.5 { axes.insert(.horizontal) }
         if room.height > 0.5 { axes.insert(.vertical) }
-        let original = ScrollTarget(rect: CGRect(origin: offset, size: geometry.containerSize))
-        var target = original
+        let original = ScrollTarget(rect: CGRect(origin: start?.offset ?? geometry.contentOffset, size: geometry.containerSize))
+        var target = ScrollTarget(rect: CGRect(origin: offset, size: geometry.containerSize))
         behavior.updateTarget(&target, context: ScrollTargetBehaviorContext(
             originalTarget: original,
-            velocity: CGVector(dx: (offset.x - start.offset.x) / seconds, dy: (offset.y - start.offset.y) / seconds),
-            contentSize: geometry.contentSize, containerSize: geometry.containerSize, axes: axes, environment: environment
+            velocity: velocity, contentSize: geometry.contentSize, containerSize: geometry.containerSize, axes: axes, environment: environment
         ))
-        guard target.rect.minX.isFinite, target.rect.minY.isFinite else { return }
-        let wanted = CGPoint(x: min(room.width, max(0, target.rect.minX)), y: min(room.height, max(0, target.rect.minY)))
-        guard abs(wanted.x - offset.x) >= 1 || abs(wanted.y - offset.y) >= 1 else { return }
-        destination = wanted
-        scroll?(wanted, geometry)
+        guard target.rect.minX.isFinite, target.rect.minY.isFinite else { return nil }
+        return CGPoint(x: min(room.width, max(0, target.rect.minX)), y: min(room.height, max(0, target.rect.minY)))
     }
 }
 
@@ -328,6 +341,7 @@ struct _ScrollTargetBehaviorView<Content: View>: _BuiltinView {
                 guard let reconciler, let node else { return }
                 reconciler.scroll(to: point, geometry, in: node)
             }
+            environment.scrollSettling = settling
             environment.scrollGeometrySinks.append { [weak settling] in settling?.geometryChanged($0) }
         }
         let childID = node.identity.appending(.slot(0))
@@ -382,7 +396,7 @@ public struct ScrollAnchorRole: Hashable, Sendable {
 
 public extension View {
     /// The anchor for one role, whatever `defaultScrollAnchor(_:)` says. Without one for `.sizeChanges`, content that
-    /// starts at an anchor stays there while it grows, until someone scrolls away. Lists don't follow `.alignment`.
+    /// starts at an anchor stays there while it grows, until someone scrolls away. Lists don't follow `.alignment`, on Apple's platforms either.
     nonisolated func defaultScrollAnchor(_ anchor: UnitPoint?, for role: ScrollAnchorRole) -> ModifierView<Self> {
         ModifierView(content: self) { $0.scrollAnchorRoles = [role: anchor].merging($0.scrollAnchorRoles ?? [:]) { new, _ in new } }
     }

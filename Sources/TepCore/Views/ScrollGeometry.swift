@@ -93,6 +93,16 @@ extension EnvironmentValues {
         get { self[ScrollContainerKey.self] }
         set { self[ScrollContainerKey.self] = newValue }
     }
+
+    /// For the next scroll view, on hosts that ask where it should stop.
+    var scrollSettling: _ScrollSettling? {
+        get { self[ScrollSettlingKey.self] }
+        set { self[ScrollSettlingKey.self] = newValue }
+    }
+}
+
+private struct ScrollSettlingKey: EnvironmentKey {
+    static var defaultValue: _ScrollSettling? { nil }
 }
 
 private struct PageContainerKey: EnvironmentKey {

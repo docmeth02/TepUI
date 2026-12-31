@@ -2826,6 +2826,33 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun aScrollViewThatIsLetGoAsksWhereToStop() {
+        val asked = mutableListOf<Offset>()
+        val speeds = mutableListOf<Offset>()
+        val bridge = object : RecordingBridge() {
+            override fun whereToStop(handle: Long, end: Offset, velocity: Offset): Offset {
+                asked.add(end)
+                speeds.add(velocity)
+                return Offset(0f, 210f)
+            }
+        }
+        val store = TepStore()
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [
+            { "op": "create", "handle": 1, "widget": { "kind": "scrollView", "scrollAxes": "vertical", "scrollSnap": "own", "width": 200, "height": 200, "accessibilityIdentifier": "scroller" } },
+            { "op": "create", "handle": 2, "widget": { "kind": "color", "fillColor": { "r": 1, "g": 0, "b": 0, "a": 1 }, "width": 200, "height": 2000, "accessibilityIdentifier": "content" } },
+            { "op": "setChildren", "handle": 1, "children": [2] }, { "op": "setRoot", "handle": 1 } ] }""",
+        )
+        composeRule.setContent { MaterialTheme { TepComposeHost(store = store, bridge = bridge) } }
+        fun top(tag: String) = composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y / composeRule.density.density
+        composeRule.onNodeWithTag("scroller").performTouchInput { swipeUp(durationMillis = 80) }
+        composeRule.waitForIdle()
+        assertEquals("$asked", 1, asked.size)
+        assertTrue("$asked $speeds", asked[0].x == 0f && asked[0].y > 200 && speeds[0].y > 400)
+        assertEquals(210f, top("scroller") - top("content"), 1.5f)
+    }
+
+    @Test
     fun submitLabelSetsTheKeyboardActionAndStillSubmits() {
         val (_, bridge) = show(
             """{ "op": "create", "handle": 1, "widget": { "kind": "textField", "text": "abc", "submitLabel": "search", "textContentType": "emailAddress" } }""",

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+@testable import TepAndroid
 @testable import TepCore
 
 @Suite("Scroll behaviors") @MainActor
@@ -75,6 +76,39 @@ struct ScrollBehaviorTests {
         #expect(try anchors(view.defaultScrollAnchor(.top, for: .initialOffset).defaultScrollAnchor(.bottom)) == [.top, .bottom, .bottom])
         #expect(try anchors(TepCore.VStack { view }.defaultScrollAnchor(.bottom, for: .sizeChanges)) == [nil, .bottom, nil])
         #expect(try anchors(TepCore.VStack { view.defaultScrollAnchor(.center) }.defaultScrollAnchor(.bottom, for: .alignment)) == [.center, nil, .center])
+    }
+
+    @Test("A host that asks learns where to stop from the app's own behavior, as the scroll view is let go")
+    func ownBehaviorIsAsked() throws {
+        struct Every70: TepCore.ScrollTargetBehavior {
+            func updateTarget(_ target: inout TepCore.ScrollTarget, context: TargetContext) {
+                guard context.velocity.dy > 0 else { return }
+                target.rect.origin.y = (target.rect.minY / 70).rounded(.up) * 70 + context.originalTarget.rect.minY
+            }
+        }
+        let backend = ComposeBackend()
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(TepCore.ScrollView { TepCore.ScrollView { TepCore.Text("a") } }.scrollTargetBehavior(Every70()))
+        let own = backend.liveWidgets.filter { $0.value.properties.scrollSnap == "own" }
+        #expect(own.count == 1, "only the outer one")
+        let scroller = try #require(own.first?.key)
+        func inside(_ handle: WidgetHandle) -> [WidgetHandle] { backend.children(of: handle).flatMap { [$0] + inside($0) } }
+        let content = inside(scroller)
+        for handle in backend.liveWidgets.keys {
+            backend.dispatchGeometryChange(handle: handle, size: CGSize(width: 100, height: content.contains(handle) ? 700 : 200))
+            backend.dispatchPositionChange(handle: handle, origin: .zero)
+        }
+        reconciler.flushIfNeeded()
+        func answer(_ y: Double, speed: Double) throws -> String {
+            _ = try backend.drainEncodedBatchJSON()
+            let event = #"{"type":"scrollEnding","handle":\#(scroller.rawValue),"x":0,"y":\#(y),"deltaX":0,"deltaY":\#(speed)}"#
+            try backend.applyInboundEventJSON(Data(event.utf8))
+            return String(decoding: try backend.drainEncodedBatchJSON(), as: UTF8.self)
+        }
+        let fast = try answer(150, speed: 900)
+        #expect(fast.contains("stopScroll") && fast.contains(#""anchorY":210"#), "\(fast)")
+        #expect(try answer(495, speed: 900).contains(#""anchorY":500"#), "not beyond the end")
+        #expect(try answer(150, speed: -10).contains(#""anchorY":150"#), "the behavior lets it go on")
     }
 
     @Test("A page is where most of it shows, and not beyond the end")

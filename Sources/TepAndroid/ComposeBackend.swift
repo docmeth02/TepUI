@@ -12,6 +12,8 @@ public enum ComposeMutation: Equatable, Sendable {
     case setChildren(parent: WidgetHandle, children: [WidgetHandle])
     case setRoot(handle: WidgetHandle?)
     case scrollIntoView(handle: WidgetHandle, anchor: UnitPoint?)
+    /// The answer to `scrollEnding`: the offset to stop at.
+    case stopScroll(handle: WidgetHandle, at: CGPoint)
     case openURL(String)
     /// With the file of an image, if that was copied.
     case copyText(String, imageFile: String?)
@@ -146,6 +148,7 @@ public final class ComposeBackend: TepBackend {
     private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPressEvent) -> KeyPressResult] = [:]
     private var gestureHandlers: [WidgetHandle: @MainActor (GestureEvent) -> Void] = [:]
     private var geometryHandlers: [WidgetHandle: @MainActor (CGSize) -> Void] = [:]
+    var scrollEndingHandlers: [WidgetHandle: @MainActor (CGPoint, CGVector) -> CGPoint?] = [:]
     var answerHandlers: [WidgetHandle: @MainActor (AskedSize, CGSize) -> Void] = [:]
     private var positionHandlers: [WidgetHandle: @MainActor (CGPoint) -> Void] = [:]
     var rowsNeededHandlers: [WidgetHandle: @MainActor (Range<Int>) -> Void] = [:]
@@ -191,6 +194,7 @@ public final class ComposeBackend: TepBackend {
         gestureHandlers.removeValue(forKey: handle)
         geometryHandlers.removeValue(forKey: handle)
         answerHandlers.removeValue(forKey: handle)
+        scrollEndingHandlers.removeValue(forKey: handle)
         positionHandlers.removeValue(forKey: handle)
         rowsNeededHandlers.removeValue(forKey: handle)
         accessibilityHandlers.removeValue(forKey: handle)
@@ -370,6 +374,17 @@ public final class ComposeBackend: TepBackend {
 
     public func setSizeAnswered(_ handler: (@MainActor (AskedSize, CGSize) -> Void)?, for handle: WidgetHandle) {
         answerHandlers[handle] = handler
+    }
+
+    public var asksWhereScrollsEnd: Bool { true }
+
+    public func setScrollEnding(_ handler: (@MainActor (CGPoint, CGVector) -> CGPoint?)?, for handle: WidgetHandle) {
+        scrollEndingHandlers[handle] = handler
+    }
+
+    func scrollIsEnding(_ handle: WidgetHandle, at offset: CGPoint, velocity: CGVector) {
+        guard let place = scrollEndingHandlers[handle]?(offset, velocity) else { return }
+        pendingMutations.append(.stopScroll(handle: handle, at: place))
     }
 
     public func measureWidget(_ handle: WidgetHandle, proposal: ProposedViewSize) -> LayoutSize {

@@ -267,8 +267,11 @@ public struct ScrollView<Content: View>: _BuiltinView {
             props.scrollSnapAnchor = snap.anchor
             props.scrollSnapsByOne = snap.isByOne ? true : nil
         }
+        let settling = props.scrollSnap == nil && reconciler.backend.asksWhereScrollsEnd ? environment.scrollSettling : nil
+        if settling != nil { props.scrollSnap = "own" }
         var environment = environment
         environment.inheritedStyles.scrollSnap = nil
+        if environment.scrollSettling != nil { environment.scrollSettling = nil }
         _ScrollAnchors.take(modifiers, &environment, into: &props)
         var contentModifiers = ModifierContext()
         contentModifiers.padding = environment.inheritedStyles.contentMargins
@@ -300,6 +303,9 @@ public struct ScrollView<Content: View>: _BuiltinView {
             descriptor: WidgetDescriptor(kind: .scrollView, properties: props),
             geometryChanged: container.isUsed ? sizeChanged : nil
         )
+        if let settling, let handle = node.widgetHandle {
+            reconciler.backend.setScrollEnding({ [weak settling] in settling?.isEnding(at: $0, velocity: $1) }, for: handle)
+        }
         let childIdentity = node.identity.appending(.slot(0))
         let existing = node.childrenByIdentity[childIdentity]
         let childNode = reconciler.reconcile(

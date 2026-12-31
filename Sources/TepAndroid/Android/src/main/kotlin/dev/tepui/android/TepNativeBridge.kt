@@ -1,5 +1,6 @@
 package dev.tepui.android
 
+import androidx.compose.ui.geometry.Offset
 import androidx.window.layout.WindowMetricsCalculator
 import android.content.res.Configuration
 import android.app.Activity
@@ -40,6 +41,8 @@ interface TepEventBridge {
     fun onTextSelectionChanged(handle: Long, start: Int, end: Int) {}
     fun onAccessibilityAction(handle: Long, index: Int, increments: Boolean = false) {}
     fun onLongPress(handle: Long) {}
+    /** A scroll view was let go and would stop at `end`, in points: where it should stop, or null to go on. */
+    fun whereToStop(handle: Long, end: Offset, velocity: Offset): Offset? = null
     /** `phase` is 1 for a key that goes down, 2 when it repeats and 4 when it is let go; `typed` is what it types. */
     fun onKeyPress(handle: Long, key: String, modifiers: Int = 0, phase: Int = 1, typed: String? = null) {}
     fun onModifierKeysChanged(modifiers: Int) {}
@@ -566,6 +569,15 @@ class TepJniBridge(
 
     override fun onHoverChanged(handle: Long, isHovering: Boolean) {
         sendEvent(JSONObject().put("type", "hoverChanged").put("handle", handle).put("boolValue", isHovering))
+    }
+
+    override fun whereToStop(handle: Long, end: Offset, velocity: Offset): Offset? {
+        store.scrollStop = null
+        sendEvent(
+            JSONObject().put("type", "scrollEnding").put("handle", handle).put("x", end.x.toDouble()).put("y", end.y.toDouble())
+                .put("deltaX", velocity.x.toDouble()).put("deltaY", velocity.y.toDouble()),
+        )
+        return store.scrollStop
     }
 
     override fun onLongPress(handle: Long) {

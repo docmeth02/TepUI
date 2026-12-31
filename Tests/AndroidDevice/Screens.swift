@@ -52,6 +52,7 @@ struct Screens: View {
         case "tableOutline": TableOutlineScreen()
         case "listSections": ListSectionsScreen()
         case "listIndex": ListIndexScreen()
+        case "ownStops": OwnStopsScreen()
         case "scrollStops": ScrollStopsScreen()
         case "containerShapes": ContainerShapesScreen()
         case "rowDrops": RowDropsScreen()

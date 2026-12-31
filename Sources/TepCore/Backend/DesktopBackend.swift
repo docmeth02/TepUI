@@ -815,6 +815,11 @@ public protocol DesktopBackend: AnyObject {
     func setGeometryChanged(_ handler: (@MainActor (CGSize) -> Void)?, for handle: WidgetHandle)
     /// For the slot of a custom `Layout`: called with one of its `askedSizes`, and the size the view has when offered that.
     func setSizeAnswered(_ handler: (@MainActor (AskedSize, CGSize) -> Void)?, for handle: WidgetHandle)
+    /// Whether a scroll view with "own" as its `scrollSnap` asks where to stop when it is let go, before it gets there.
+    var asksWhereScrollsEnd: Bool { get }
+    /// `handler` gets the offset at which the scroll view would stop, and its speed in points a second, and tells
+    /// another offset, or nil to go on.
+    func setScrollEnding(_ handler: (@MainActor (CGPoint, CGVector) -> CGPoint?)?, for handle: WidgetHandle)
     /// The host reports where a widget with `positionSources` is in its window, when that changes.
     func setPositionChanged(_ handler: (@MainActor (CGPoint) -> Void)?, for handle: WidgetHandle)
     /// A screen reader ran the action at this place in `accessibilityActions`. The flag is for
@@ -880,6 +885,8 @@ public extension DesktopBackend {
     func setGestureEvent(_ handler: (@MainActor (GestureEvent) -> Void)?, for handle: WidgetHandle) {}
     func setGeometryChanged(_ handler: (@MainActor (CGSize) -> Void)?, for handle: WidgetHandle) {}
     func setSizeAnswered(_ handler: (@MainActor (AskedSize, CGSize) -> Void)?, for handle: WidgetHandle) {}
+    var asksWhereScrollsEnd: Bool { false }
+    func setScrollEnding(_ handler: (@MainActor (CGPoint, CGVector) -> CGPoint?)?, for handle: WidgetHandle) {}
     func setPositionChanged(_ handler: (@MainActor (CGPoint) -> Void)?, for handle: WidgetHandle) {}
     func setAccessibilityAction(_ handler: (@MainActor (Int, Bool) -> Void)?, for handle: WidgetHandle) {}
     func setRowsNeeded(_ handler: (@MainActor (Range<Int>) -> Void)?, for handle: WidgetHandle) {}

@@ -1,5 +1,30 @@
 import SwiftUI
 
+/// Stops where the app's own behavior says, which is asked once, as the finger lifts.
+struct OwnStopsScreen: View {
+    private struct Every70: ScrollTargetBehavior {
+        let asked: @MainActor () -> Void
+        func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+            target.rect.origin.x = (target.rect.minX / 70).rounded(.up) * 70
+            asked()
+        }
+    }
+    @State private var asked = 0
+    @State private var place = 0
+
+    var body: some View {
+        VStack {
+            Text(verbatim: "asked \(asked) place \(place)")
+            ScrollView(.horizontal) {
+                HStack(spacing: 0) { ForEach(0..<40) { Text("\($0)").frame(width: 100, height: 60) } }
+            }
+            .scrollTargetBehavior(Every70 { asked += 1 })
+            .onScrollGeometryChange(for: Int.self, of: { Int($0.contentOffset.x.rounded()) }) { _, new in place = new }
+            .frame(width: 250).accessibilityElement(children: .contain).accessibilityLabel("own tiles")
+        }
+    }
+}
+
 /// Views that stop in the middle, one at a time, and scroll bars that show when asked.
 struct ScrollStopsScreen: View {
     @State private var middle = 0

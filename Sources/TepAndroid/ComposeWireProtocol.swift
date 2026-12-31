@@ -809,7 +809,7 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
     public let handle: UInt64?
     public let widget: WireWidgetPayload?
     public let children: [UInt64]?
-    /// For `scrollIntoView`; absent to scroll as little as it takes.
+    /// For `scrollIntoView`; absent to scroll as little as it takes. For `stopScroll` the offset.
     public var anchorX: Double?
     public var anchorY: Double?
     /// For `openURL`, `copyText`, `share`, `sceneState`, and `openWindow` (scene ID).
@@ -860,6 +860,13 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
             self.children = nil
             self.anchorX = anchor.map { Double($0.x) }
             self.anchorY = anchor.map { Double($0.y) }
+        case .stopScroll(let handle, let place):
+            self.op = "stopScroll"
+            self.handle = handle.rawValue
+            self.widget = nil
+            self.children = nil
+            self.anchorX = Double(place.x)
+            self.anchorY = Double(place.y)
         case .openURL(let text), .share(let text, _), .sceneState(let text):
             self.op = switch mutation {
             case .openURL: "openURL"
@@ -1006,6 +1013,8 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         case sizeChanged
         /// The view in a slot of a custom layout has the size `doubleValue`, `heightValue` at the one asked, `x`, `y`.
         case sizeAnswered
+        /// A scroll view was let go and would stop at `x`, `y`; `deltaX` and `deltaY` are its speed.
+        case scrollEnding
         case positionChanged
         /// The rows from `intValue` to before `x` come near what shows; `handle` is a placeholder of theirs.
         case rowsNeeded
@@ -1258,6 +1267,8 @@ public extension ComposeBackend {
             if let width = event.doubleValue, let height = event.heightValue {
                 dispatchGeometryChange(handle: handle, size: CGSize(width: width, height: height))
             }
+        case .scrollEnding:
+            scrollIsEnding(handle, at: CGPoint(x: event.x ?? 0, y: event.y ?? 0), velocity: CGVector(dx: event.deltaX ?? 0, dy: event.deltaY ?? 0))
         case .sizeAnswered:
             if let asked = event.y, let width = event.doubleValue, let height = event.heightValue {
                 answerHandlers[handle]?(AskedSize(width: event.x, height: asked), CGSize(width: width, height: height))

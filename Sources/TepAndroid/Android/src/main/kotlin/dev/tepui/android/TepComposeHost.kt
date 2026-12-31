@@ -2435,7 +2435,7 @@ internal fun TepRenderNode(
                     baseModifier
                 }
                 if (node.bars.showsOverflow) TepUnclippedScroll(
-                    hScroll, false, !node.scrollDisabled, tepSnapFling(node, hScroll, false, snapTargets, store),
+                    hScroll, false, !node.scrollDisabled, tepSnapFling(node, hScroll, false, snapTargets, store, bridge),
                     scrollBoxMod.shiftWheelHorizontalScroll(hScroll),
                 ) {
                     Row(Modifier.onPlaced { snapTargets.content = it }) {
@@ -2448,7 +2448,7 @@ internal fun TepRenderNode(
                         modifier = Modifier
                             .align(BiasAlignment((node.scrollAnchors.alignX ?: 0.0).toFloat() * 2 - 1, -1f))
                             .unboundedWidthToContent()
-                            .horizontalScroll(hScroll, enabled = !node.scrollDisabled, flingBehavior = tepSnapFling(node, hScroll, false, snapTargets, store))
+                            .horizontalScroll(hScroll, enabled = !node.scrollDisabled, flingBehavior = tepSnapFling(node, hScroll, false, snapTargets, store, bridge))
                             .onPlaced { snapTargets.content = it }
                             .shiftWheelHorizontalScroll(hScroll),
                     ) {
@@ -2501,7 +2501,7 @@ internal fun TepRenderNode(
                 val vScroll = store.kept(handle, "vertical") { ScrollState(0) }
                 TepHoldScroll(vScroll, node.scrollAnchors.startY, node.scrollAnchors.heldY, store.kept(handle, "verticalAnchor") { TepScrollHold() })
                 if (node.bars.showsOverflow) TepUnclippedScroll(
-                    vScroll, true, !node.scrollDisabled, tepSnapFling(node, vScroll, true, snapTargets, store), scrollModifier.fillMaxWidth(),
+                    vScroll, true, !node.scrollDisabled, tepSnapFling(node, vScroll, true, snapTargets, store, bridge), scrollModifier.fillMaxWidth(),
                 ) {
                     CompositionLocalProvider(LocalTepInVerticalScroll provides true, LocalTepPins provides remember(vScroll) { TepPins(vScroll, true, snapTargets) }) {
                         Column(Modifier.fillMaxWidth().onPlaced { snapTargets.content = it }, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -2513,7 +2513,7 @@ internal fun TepRenderNode(
                         Column(
                             modifier = Modifier.align(BiasAlignment(-1f, (node.scrollAnchors.alignY ?: 0.0).toFloat() * 2 - 1))
                                 .fillMaxWidth().unboundedHeightToContent()
-                                .verticalScroll(vScroll, enabled = !node.scrollDisabled, flingBehavior = tepSnapFling(node, vScroll, true, snapTargets, store))
+                                .verticalScroll(vScroll, enabled = !node.scrollDisabled, flingBehavior = tepSnapFling(node, vScroll, true, snapTargets, store, bridge))
                                 .onPlaced { snapTargets.content = it },
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {

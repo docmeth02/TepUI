@@ -1,5 +1,6 @@
 package dev.tepui.android
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.getValue
@@ -493,6 +494,8 @@ class TepStore {
     var scrollTarget by mutableStateOf<Pair<Long, TepScrollRequest>?>(null)
     private var scrollCount = 0L
     private val openScrolls = mutableSetOf<Long>()
+    /** The core's answer to the last `scrollEnding`. */
+    internal var scrollStop: Offset? = null
 
     /** The view that a stack is scrolling to, or is about to. */
     var scrollsTo by mutableStateOf<Long?>(null)
@@ -634,6 +637,7 @@ class TepStore {
                         nodes[parent] = existing.copy(children = childList)
                     }
                 }
+                "stopScroll" -> scrollStop = Offset(item.getDouble("anchorX").toFloat(), item.getDouble("anchorY").toFloat())
                 "scrollIntoView" -> {
                     val handle = item.getLong("handle")
                     nodes[handle]?.let { existing ->
