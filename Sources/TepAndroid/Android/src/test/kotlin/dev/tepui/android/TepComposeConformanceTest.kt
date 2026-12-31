@@ -6361,6 +6361,89 @@ class TepComposeConformanceTest {
         }
     }
 
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+    fun tabSwitchesDoNotRecomposeTabBodyContentOrSiblingNavigationPages() {
+        val recompositions = mutableMapOf<String, Int>()
+        val typeName = "TestTabRecomposeCounter"
+        TepNativeViewRegistry.register(typeName) { node, _, _ ->
+            val id = node.nativeViewData["id"] ?: ""
+            recompositions[id] = (recompositions[id] ?: 0) + 1
+            androidx.compose.material3.Text("Body $id")
+        }
+        try {
+            val bridge = RecordingBridge()
+            val store = TepStore()
+            // Each tab has a NavigationStack (which hosts a PredictiveBackHandler) AND a non-presented
+            // alert AND a sibling nativeHost probe inside the tab body.
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [
+                  { "op": "create", "handle": 1, "widget": { "kind": "tabView", "options": ["One", "Two"], "selectedIndex": 0 } },
+                  { "op": "create", "handle": 10, "widget": { "kind": "navigationStack", "canGoBack": true } },
+                  { "op": "create", "handle": 11, "widget": { "kind": "alert", "isPresented": false, "alertTitle": "Hidden Alert" } },
+                  { "op": "create", "handle": 12, "widget": { "kind": "vStack" } },
+                  { "op": "create", "handle": 13, "widget": { "kind": "nativeHost", "nativeViewType": "$typeName", "nativeViewData": { "id": "tab0" } } },
+                  { "op": "setChildren", "handle": 12, "children": [13] },
+                  { "op": "setChildren", "handle": 11, "children": [12] },
+                  { "op": "setChildren", "handle": 10, "children": [11] },
+                  { "op": "create", "handle": 20, "widget": { "kind": "navigationStack", "canGoBack": false } },
+                  { "op": "create", "handle": 21, "widget": { "kind": "sheet", "isPresented": false } },
+                  { "op": "create", "handle": 22, "widget": { "kind": "vStack" } },
+                  { "op": "create", "handle": 23, "widget": { "kind": "nativeHost", "nativeViewType": "$typeName", "nativeViewData": { "id": "tab1" } } },
+                  { "op": "setChildren", "handle": 22, "children": [23] },
+                  { "op": "setChildren", "handle": 21, "children": [22] },
+                  { "op": "setChildren", "handle": 20, "children": [21] },
+                  { "op": "setChildren", "handle": 1, "children": [10] },
+                  { "op": "setRoot", "handle": 1 } ] }""",
+            )
+            composeRule.setContent {
+                MaterialTheme(colorScheme = lightColorScheme()) { TepComposeHost(store = store, bridge = bridge) }
+            }
+            composeRule.waitForIdle()
+
+            val initialTab0 = recompositions["tab0"] ?: 0
+            assertTrue("Expected tab0 composed once initially, got $initialTab0", initialTab0 == 1)
+
+            // Cold visit to tab 1: tab 0 goes inactive and MUST NOT recompose its body
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [
+                  { "op": "update", "handle": 1, "widget": { "kind": "tabView", "options": ["One", "Two"], "selectedIndex": 1 } },
+                  { "op": "setChildren", "handle": 1, "children": [20] } ] }""",
+            )
+            composeRule.waitForIdle()
+
+            assertEquals("Outgoing tab 0 body must not recompose when deactivated", initialTab0, recompositions["tab0"])
+            val initialTab1 = recompositions["tab1"] ?: 0
+            assertTrue("Expected tab1 composed once on first visit, got $initialTab1", initialTab1 == 1)
+
+            // Warm return to tab 0: NEITHER outgoing tab 1 NOR incoming tab 0 body may recompose
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [
+                  { "op": "update", "handle": 1, "widget": { "kind": "tabView", "options": ["One", "Two"], "selectedIndex": 0 } },
+                  { "op": "setChildren", "handle": 1, "children": [10] } ] }""",
+            )
+            composeRule.waitForIdle()
+
+            assertEquals("Incoming warm tab 0 body must not recompose on return", initialTab0, recompositions["tab0"])
+            assertEquals("Outgoing tab 1 body must not recompose when deactivated", initialTab1, recompositions["tab1"])
+
+            // Warm return back to tab 1: still ZERO recompositions in both tab bodies
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [
+                  { "op": "update", "handle": 1, "widget": { "kind": "tabView", "options": ["One", "Two"], "selectedIndex": 1 } },
+                  { "op": "setChildren", "handle": 1, "children": [20] } ] }""",
+            )
+            composeRule.waitForIdle()
+
+            assertEquals("Tab 0 body must remain at 1 composition across repeated warm switches", initialTab0, recompositions["tab0"])
+            assertEquals("Tab 1 body must remain at 1 composition across repeated warm switches", initialTab1, recompositions["tab1"])
+            composeRule.onNodeWithText("Body tab1").assertIsDisplayed()
+            composeRule.onNodeWithText("Body tab0").assertDoesNotExist()
+        } finally {
+            TepNativeViewRegistry.unregister(typeName)
+        }
+    }
+
 }
 
 /** The app's own overflow menu. */

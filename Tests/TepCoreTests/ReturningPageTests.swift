@@ -127,4 +127,92 @@ struct ReturningPageTests {
         let returnedBtn0 = try #require(backend.findWidgets { $0.descriptor.properties.title == "One: 1" }.first).handle
         #expect(returnedBtn0 == btn0)
     }
+
+    @MainActor
+    private final class EvalCounter {
+        var counts: [String: Int] = [:]
+        func hit(_ key: String) { counts[key, default: 0] += 1 }
+    }
+
+    private struct TrackedTabBody: View {
+        let name: String
+        let label: String
+        let counter: EvalCounter
+
+        var body: some View {
+            counter.hit(name)
+            return VStack {
+                Text(verbatim: "\(name): \(label)")
+                ForEach(0..<30, id: \.self) { i in
+                    Text(verbatim: "\(name)-\(i)")
+                }
+            }
+        }
+    }
+
+    private struct NavTabsScreen: View {
+        let counter: EvalCounter
+        @State private var selected = 0
+        @State private var labelA = "v1"
+        @State private var pathA: [Int] = []
+        @State private var pathB: [Int] = []
+
+        var body: some View {
+            VStack {
+                Button("Bump A") { labelA = "v2" }
+                TabView(selection: $selected) {
+                    Tab("First", systemImage: "house", value: 0) {
+                        NavigationStack(path: $pathA) {
+                            TrackedTabBody(name: "A", label: labelA, counter: counter)
+                        }
+                    }
+                    Tab("Second", systemImage: "gear", value: 1) {
+                        NavigationStack(path: $pathB) {
+                            TrackedTabBody(name: "B", label: "static", counter: counter)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test("Warm tab switch skips unchanged NavigationStack tab reconciliation and still updates changed inputs")
+    func warmTabSwitchSkipsUnchangedTabAndReflectsInputChanges() throws {
+        let counter = EvalCounter()
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(NavTabsScreen(counter: counter))
+
+        let tabs = try #require(backend.findFirst(kind: .tabView)).handle
+        #expect(counter.counts["A"] == 1)
+        #expect(counter.counts["B"] == nil)
+
+        // First visit to tab 1 (cold)
+        backend.selectOption(tabs, index: 1)
+        reconciler.flushIfNeeded()
+        #expect(counter.counts["B"] == 1)
+
+        // Warm return to tab 0: unchanged inputs -> skipped completely (body does not re-run)
+        let evalsBeforeReturn0 = reconciler.evaluationCount
+        backend.selectOption(tabs, index: 0)
+        reconciler.flushIfNeeded()
+        #expect(counter.counts["A"] == 1)
+        #expect(reconciler.evaluationCount - evalsBeforeReturn0 < 8)
+
+        // Warm return to tab 1: unchanged inputs -> skipped completely
+        let evalsBeforeReturn1 = reconciler.evaluationCount
+        backend.selectOption(tabs, index: 1)
+        reconciler.flushIfNeeded()
+        #expect(counter.counts["B"] == 1)
+        #expect(reconciler.evaluationCount - evalsBeforeReturn1 < 8)
+
+        // Mutate input passed into tab 0 while on tab 1, then switch back to tab 0 -> MUST update!
+        let bumpBtn = try #require(backend.findWidgets { $0.descriptor.properties.title == "Bump A" }.first).handle
+        backend.tap(bumpBtn)
+        reconciler.flushIfNeeded()
+        backend.selectOption(tabs, index: 0)
+        reconciler.flushIfNeeded()
+        #expect(counter.counts["A"] == 2)
+        #expect(backend.findWidgets { $0.descriptor.properties.text == "A: v2" }.count == 1)
+    }
 }

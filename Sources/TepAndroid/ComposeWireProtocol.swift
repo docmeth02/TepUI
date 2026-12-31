@@ -419,7 +419,7 @@ package struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let hidesFocusEffect: Bool?
 
     /// Android has fewer kinds of vibration than SwiftUI has names.
-    private static func feedbackName(_ kind: SensoryFeedback) -> String {
+    static func feedbackName(_ kind: SensoryFeedback) -> String {
         switch kind {
         case .success, .stop: return "confirm"
         case .warning, .error: return "reject"
@@ -1113,33 +1113,20 @@ package extension ComposeBackend {
     /// Drains pending mutations and serializes them into a compact UTF-8 JSON batch
     /// for single-hop JNI transfer to Kotlin's `TepStore.applyMutationBatchJson`.
     func drainEncodedBatchJSON() throws -> Data {
-        let batch = WireMutationBatch(
-            abiVersion: TepAndroidABI.version,
-            mutations: drainMutationBatch().map(wireOp),
-            animationName: TepAnimationContext.shared.takePendingBatchAnimation()?.name,
-            wantsFrames: showFrame == nil ? nil : true
+        let mutations = drainMutationBatch()
+        let animationName = TepAnimationContext.shared.takePendingBatchAnimation()?.name
+        let wantsFrames: Bool? = showFrame == nil ? nil : true
+        var writer = WireBatchJSONWriter(
+            capacity: max(64, mutations.count * 128),
+            fallbackEncoder: Self.outboundEncoder
         )
-        return try WireJSON.encode(batch, using: Self.outboundEncoder)
-    }
-
-    /// An update leaves out a picture that the host has, as pictures are large.
-    private func wireOp(_ mutation: ComposeMutation) -> WireMutationOp {
-        switch mutation {
-        case .update(let handle, var descriptor):
-            guard let picture = descriptor.properties.imageData, picture == sentPictures[handle] else { break }
-            descriptor.properties.imageData = nil
-            var op = WireMutationOp(mutation: .update(handle: handle, descriptor: descriptor))
-            op.boolValue = true
-            return op
-        default: break
-        }
-        switch mutation {
-        case .create(let handle, let descriptor), .update(let handle, let descriptor):
-            sentPictures[handle] = descriptor.properties.imageData
-        case .destroy(let handle): sentPictures[handle] = nil
-        default: break
-        }
-        return WireMutationOp(mutation: mutation)
+        return try writer.encodeBatch(
+            abiVersion: TepAndroidABI.version,
+            mutations: mutations,
+            sentPictures: &sentPictures,
+            animationName: animationName,
+            wantsFrames: wantsFrames
+        )
     }
 
     private static let inboundDecoder = JSONDecoder()

@@ -81,6 +81,9 @@ final class NavigationCoordinator {
     /// Invalidates the owning `NavigationStack` node when internal stack state changes.
     var onStackChanged: (@MainActor () -> Void)?
 
+    /// Stable dismiss action so pushed pages keep an identical `EnvironmentValues.dismiss` across reconciles.
+    private(set) lazy var dismissAction = DismissAction { [weak self] in self?.pop() }
+
     var depth: Int { (externalCount?() ?? 0) + entries.count }
 
     var isEmpty: Bool { depth == 0 }
@@ -237,18 +240,32 @@ public struct NavigationStack<Root: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    private enum PathMode {
+    private enum PathMode: _ComparedInput {
         case internalStack
         case navigationPath(Binding<NavigationPath>)
         case typedArray(
+            origin: _BindingOrigin?,
             count: @MainActor () -> Int,
             top: @MainActor () -> (ObjectIdentifier, AnyHashable)?,
             append: @MainActor (ObjectIdentifier, AnyHashable) -> Bool,
             pop: @MainActor () -> Void
         )
+
+        func isSameInput(as other: PathMode) -> Bool {
+            switch (self, other) {
+            case (.internalStack, .internalStack):
+                return true
+            case (.navigationPath(let first), .navigationPath(let second)):
+                return first.isSameInput(as: second)
+            case (.typedArray(let firstOrigin, _, _, _, _), .typedArray(let secondOrigin, _, _, _, _)):
+                return firstOrigin != nil && firstOrigin == secondOrigin
+            default:
+                return false
+            }
+        }
     }
 
-    private let pathMode: PathMode
+    nonisolated(unsafe) private let pathMode: PathMode
     nonisolated(unsafe) public let root: Root
 
     nonisolated public init(@ViewBuilder root: () -> Root) {
@@ -263,6 +280,7 @@ public struct NavigationStack<Root: View>: _BuiltinView {
 
     nonisolated public init<Data: Hashable>(path: Binding<[Data]>, @ViewBuilder root: () -> Root) {
         self.pathMode = .typedArray(
+            origin: path.origin,
             count: { path.wrappedValue.count },
             top: {
                 guard let last = path.wrappedValue.last else { return nil }
@@ -322,7 +340,7 @@ public struct NavigationStack<Root: View>: _BuiltinView {
             coordinator.externalPop = {
                 pathBinding.wrappedValue.removeLast()
             }
-        case .typedArray(let count, let top, let append, let pop):
+        case .typedArray(_, let count, let top, let append, let pop):
             coordinator.externalCount = count
             coordinator.externalTop = top
             coordinator.externalAppend = append
@@ -443,7 +461,7 @@ enum _NavigationPages {
 
         if let resolved = coordinator.resolveTopDestination() {
             var pageEnvironment = environment
-            pageEnvironment.dismiss = DismissAction { coordinator.pop() }
+            pageEnvironment.dismiss = coordinator.dismissAction
             let identity = node.identity.appending(.explicit(resolved.identityKey))
             let top = page(wrapPushed(resolved.view), identity, pageEnvironment)
             coordinator.pageDepths = coordinator.pageDepths.filter { $0.value < depth }
@@ -827,7 +845,7 @@ public struct _NavigationDestinationPresentedView<Content: View, Destination: Vi
         if isShown, environment.navigationCoordinator == nil {
             var destEnv = environment
             let binding = isPresented
-            destEnv.dismiss = DismissAction {
+            destEnv.dismiss = node.cachedDismiss {
                 binding.wrappedValue = false
             }
             let destID = node.identity.appending(.slot(1))
