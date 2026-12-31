@@ -1476,6 +1476,13 @@ static inline gpointer tepui_unlimited_measure(GType type) {
     return plain;
 }
 
+/// What measures widgets of a type without a greatest size, for the types that are made from it. Its class can't be asked
+/// once one of them has got a limit: that asks for what the widget at hand had before, which is the one that called.
+static inline tepui_class_measure tepui_plain_measure(GType type) {
+    gpointer plain = tepui_unlimited_measure(type);
+    return plain ? (tepui_class_measure)plain : GTK_WIDGET_CLASS(g_type_class_peek(type))->measure;
+}
+
 /// The greatest size of what is inside the padding, or 0.
 static inline int tepui_widget_limit(GtkWidget *w, GtkOrientation orientation) {
     gboolean across = orientation == GTK_ORIENTATION_HORIZONTAL;
@@ -9670,7 +9677,7 @@ typedef struct {
 static inline void tepui_growing_field_measure(
     GtkWidget *sw, GtkOrientation orientation, int for_size, int *minimum, int *natural, int *minimum_baseline, int *natural_baseline
 ) {
-    GTK_WIDGET_CLASS(g_type_class_peek(GTK_TYPE_SCROLLED_WINDOW))->measure(sw, orientation, for_size, minimum, natural, minimum_baseline, natural_baseline);
+    tepui_plain_measure(GTK_TYPE_SCROLLED_WINDOW)(sw, orientation, for_size, minimum, natural, minimum_baseline, natural_baseline);
     tepui_growing_field *field = (tepui_growing_field *)g_object_get_data(G_OBJECT(sw), "tepui-growing-field");
     if (!field || orientation != GTK_ORIENTATION_VERTICAL) return;
     GtkTextView *view = GTK_TEXT_VIEW(g_object_get_data(G_OBJECT(sw), "tepui-text-view"));
