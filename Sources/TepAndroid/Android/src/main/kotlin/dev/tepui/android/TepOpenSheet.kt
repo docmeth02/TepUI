@@ -1,6 +1,7 @@
 package dev.tepui.android
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -121,15 +122,17 @@ internal fun TepOpenSheet(
     }
     var backProgress by remember { mutableFloatStateOf(0f) }
     BackHandler(enabled = isLocked) {}
-    PredictiveBackHandler(enabled = !isLocked) { progress ->
-        try {
-            progress.collect { event ->
-                backProgress = event.progress.coerceIn(0f, 1f)
+    if (LocalOnBackPressedDispatcherOwner.current != null) {
+        PredictiveBackHandler(enabled = !isLocked) { progress ->
+            try {
+                progress.collect { event ->
+                    backProgress = event.progress.coerceIn(0f, 1f)
+                }
+                backProgress = 0f
+                scope.launch { state.animateTo(0) }
+            } catch (_: CancellationException) {
+                backProgress = 0f
             }
-            backProgress = 0f
-            scope.launch { state.animateTo(0) }
-        } catch (_: CancellationException) {
-            backProgress = 0f
         }
     }
 

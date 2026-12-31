@@ -3130,18 +3130,20 @@ internal fun TepRenderNode(
                             properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
                         ) {
                             var backProgress by remember { mutableFloatStateOf(0f) }
-                            PredictiveBackHandler(enabled = !isLocked) { progress ->
-                                try {
-                                    progress.collect { event ->
-                                        backProgress = event.progress.coerceIn(0f, 1f)
+                            if (LocalOnBackPressedDispatcherOwner.current != null) {
+                                PredictiveBackHandler(enabled = !isLocked) { progress ->
+                                    try {
+                                        progress.collect { event ->
+                                            backProgress = event.progress.coerceIn(0f, 1f)
+                                        }
+                                        backProgress = 0f
+                                        scope.launch {
+                                            sheetState.hide()
+                                            bridge.onClick(handle)
+                                        }
+                                    } catch (_: CancellationException) {
+                                        backProgress = 0f
                                     }
-                                    backProgress = 0f
-                                    scope.launch {
-                                        sheetState.hide()
-                                        bridge.onClick(handle)
-                                    }
-                                } catch (_: CancellationException) {
-                                    backProgress = 0f
                                 }
                             }
                             val escMod = if (isLocked) Modifier else Modifier.tepImmediateEsc(handle, bridge)
@@ -5021,16 +5023,18 @@ private fun TepNavigationPage(
     val colorScheme = MaterialTheme.colorScheme
     var backProgress by remember { mutableFloatStateOf(0f) }
     var backEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
-    PredictiveBackHandler(enabled = goBack != null) { progress ->
-        try {
-            progress.collect { event ->
-                backProgress = event.progress.coerceIn(0f, 1f)
-                backEdge = event.swipeEdge
+    if (LocalOnBackPressedDispatcherOwner.current != null) {
+        PredictiveBackHandler(enabled = goBack != null) { progress ->
+            try {
+                progress.collect { event ->
+                    backProgress = event.progress.coerceIn(0f, 1f)
+                    backEdge = event.swipeEdge
+                }
+                backProgress = 0f
+                goBack?.invoke()
+            } catch (_: CancellationException) {
+                backProgress = 0f
             }
-            backProgress = 0f
-            goBack?.invoke()
-        } catch (_: CancellationException) {
-            backProgress = 0f
         }
     }
     val pageModifier = if (backProgress > 0f) {
