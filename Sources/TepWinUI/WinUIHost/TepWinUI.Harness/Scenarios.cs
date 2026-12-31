@@ -5370,9 +5370,11 @@ public static class Scenarios
         ctx.Expect(ctx.OpenDialog() is null, "containers.fullScreenCover: the app should be able to close it");
         await ctx.InvokeButtonAsync("Show Cover");
         await Task.Delay(500);
+        string Focused() => Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(ctx.Root.XamlRoot) is DependencyObject at ? $"{at.GetType().Name} '{VisualTreeDump.TextOf(at)}'" : "nothing";
+        var (opened, focused) = (ctx.OpenDialog() is not null, Focused());
         await ctx.PressKeyAsync(Windows.System.VirtualKey.Escape);
         await Task.Delay(500);
-        ctx.Expect(ctx.OpenDialog() is null, "containers.fullScreenCover: Escape should press its .cancelAction button");
+        ctx.Expect(ctx.OpenDialog() is null, $"containers.fullScreenCover: Escape should press its .cancelAction button (open before: {opened}, focus on {focused}, then on {Focused()})");
     }
 
     private sealed class SentMessages : ITepWinUIEventSink
