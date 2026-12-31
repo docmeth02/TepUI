@@ -277,6 +277,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -5790,12 +5791,28 @@ private fun Modifier.applyTepWidgetModifiers(
     }
     fun applyPadding(m: Modifier): Modifier {
         val p = padding ?: return m
-        return m.padding(
-            start = p.leading.dp,
-            top = p.top.dp,
-            end = p.trailing.dp,
-            bottom = p.bottom.dp,
-        )
+        if (p.leading >= 0f && p.top >= 0f && p.trailing >= 0f && p.bottom >= 0f) {
+            return m.padding(
+                start = p.leading.dp,
+                top = p.top.dp,
+                end = p.trailing.dp,
+                bottom = p.bottom.dp,
+            )
+        }
+        return m.layout { measurable, constraints ->
+            val startPx = p.leading.dp.roundToPx()
+            val topPx = p.top.dp.roundToPx()
+            val endPx = p.trailing.dp.roundToPx()
+            val bottomPx = p.bottom.dp.roundToPx()
+            val horizontal = startPx + endPx
+            val vertical = topPx + bottomPx
+            val placeable = measurable.measure(constraints.offset(-horizontal, -vertical))
+            val width = constraints.constrainWidth((placeable.width + horizontal).coerceAtLeast(0))
+            val height = constraints.constrainHeight((placeable.height + vertical).coerceAtLeast(0))
+            layout(width, height) {
+                placeable.placeRelative(startPx, topPx)
+            }
+        }
     }
     val paddingOutsideFixedFrame = padding != null &&
         !paddingInsideFrame &&
