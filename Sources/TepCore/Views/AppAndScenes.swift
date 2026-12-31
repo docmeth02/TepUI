@@ -858,6 +858,9 @@ public struct _AuxiliarySceneRegistration {
     /// The scene's own commands.
     var menus: [CommandMenuDescriptor] = []
     static let utilityKind = "utility"
+    /// The start of the id of a window group without one. The app can't ask for it, but the person can want another window.
+    static let unnamed = "unnamed WindowGroup "
+    var hasName: Bool { !id.hasPrefix(Self.unnamed) }
     /// Of a window group whose windows each show a value.
     var valueType: Any.Type?
     var makeViewForValue: (@MainActor (AnyHashable) -> AnyView?)?
@@ -960,7 +963,7 @@ extension WindowGroup: _SceneContentProvider {
         // Without a value there is nothing to show, so an app with a window before the group starts with that.
         let needsValue = Content.self is any _ValueWindowContent.Type && (content() as? any _ValueWindowContent)?.firstValue == nil
         // One without a name can have several windows too, though not by `openWindow`.
-        let id = id.flatMap { $0.isEmpty ? nil : $0 } ?? "WindowGroup \(Content.self)"
+        let id = id.flatMap { $0.isEmpty ? nil : $0 } ?? _AuxiliarySceneRegistration.unnamed + "\(Content.self)"
         collected.offer(
             rank: needsValue ? 1 : 2, id: id, title: title, menus: commandMenus, width: defaultWindowWidth, height: defaultWindowHeight
         ) { AnyView(content()) }
@@ -1690,6 +1693,7 @@ public struct AppSceneView<A: App>: _BuiltinView {
             .sorted { ($0.title, $0.id) < ($1.title, $1.id) }
         return scenes.compactMap { scene in
             let id = scene.id, isGroup = scene.kind == "windowGroup", shortcut = scene.shortcut ?? nil
+            guard scene.hasName || TepPlatformWindowManager.shared.opensWindows else { return nil }
             guard shortcut != nil || (listsAll && id != collected.primaryID && scene.valueType == nil) else { return nil }
             let isUtility = scene.kind == _AuxiliarySceneRegistration.utilityKind
             let title = isGroup ? scene.title.isEmpty ? "New Window" : "New \(scene.title) Window" : isUtility ? "Show \(scene.title)" : scene.title
@@ -1811,7 +1815,7 @@ public struct AppSceneView<A: App>: _BuiltinView {
 
         windowState.menus = menus
         windowState.hosts.menus = windowState.hosts.menus || collected.canChange || !menus.isEmpty
-        windowState.hosts.scenes = windowState.hosts.scenes || collected.canChange || !collected.auxiliaryByID.isEmpty
+        windowState.hosts.scenes = windowState.hosts.scenes || collected.canChange || collected.auxiliaryByID.values.contains { $0.hasName }
         if !menus.isEmpty {
             FocusedValuesStore.shared.addReader(node)
         }
