@@ -792,23 +792,38 @@ public struct DropInfo: @unchecked Sendable {
     }
 
     nonisolated public func hasItemsConforming(to contentTypes: [UTType]) -> Bool {
-        let identifiers = Set(contentTypes.map(\.identifier))
-        return types.contains { identifiers.contains($0) }
+        hasItemsConforming(to: contentTypes.map(\.identifier))
     }
 
     nonisolated public func hasItemsConforming(to contentTypes: [String]) -> Bool {
+        guard !contentTypes.isEmpty else { return false }
+        let typedProviders = providers.filter { !$0.registeredTypeIdentifiers.isEmpty }
+        if !typedProviders.isEmpty {
+            return typedProviders.contains { provider in
+                contentTypes.contains { provider.hasItemConformingToTypeIdentifier($0) }
+            }
+        }
+        let requestedTypes = contentTypes.compactMap { UTType($0) }
         let identifiers = Set(contentTypes)
-        return types.contains { identifiers.contains($0) }
+        return types.contains { candidate in
+            if identifiers.contains(candidate) { return true }
+            if let ut = UTType(candidate) {
+                return requestedTypes.contains { ut.conforms(to: $0) }
+            }
+            return false
+        }
     }
 
     nonisolated public func itemProviders(for contentTypes: [UTType]) -> [NSItemProvider] {
-        _ = contentTypes
-        return providers
+        itemProviders(for: contentTypes.map(\.identifier))
     }
 
     nonisolated public func itemProviders(for contentTypes: [String]) -> [NSItemProvider] {
-        _ = contentTypes
-        return providers
+        guard !contentTypes.isEmpty else { return [] }
+        return providers.filter { provider in
+            provider.registeredTypeIdentifiers.isEmpty ||
+                contentTypes.contains { provider.hasItemConformingToTypeIdentifier($0) }
+        }
     }
 }
 
