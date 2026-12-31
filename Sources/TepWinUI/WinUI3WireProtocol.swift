@@ -8,7 +8,7 @@ public enum WinUIMutation: Equatable, Sendable {
     case destroy(handle: WidgetHandle)
     case setChildren(parent: WidgetHandle, children: [WidgetHandle])
     case setRoot(handle: WidgetHandle?)
-    case scrollIntoView(handle: WidgetHandle, anchor: UnitPoint?)
+    case scrollIntoView(handle: WidgetHandle, anchor: UnitPoint?, onlyClosest: Bool)
     /// The window's, or the system's.
     case preferredColorScheme(ColorScheme?)
 }
@@ -775,6 +775,8 @@ public struct WinUIMutationOp: Codable, Equatable, Sendable {
     /// For `scrollIntoView`; absent to scroll as little as it takes.
     public var anchorX: Double?
     public var anchorY: Double?
+    /// For `scrollIntoView`: not the scroll views around the closest one.
+    public var onlyClosest: Bool?
     /// For `preferredColorScheme`, `dark` or `light`; absent for the system's.
     public var text: String?
     /// For `update`: the image's data is the same as before, and isn't in `widget`.
@@ -807,8 +809,9 @@ public struct WinUIMutationOp: Codable, Equatable, Sendable {
             self.handle = handle?.rawValue
             self.widget = nil
             self.children = nil
-        case .scrollIntoView(let handle, let anchor):
+        case .scrollIntoView(let handle, let anchor, let onlyClosest):
             self.op = "scrollIntoView"
+            self.onlyClosest = onlyClosest ? true : nil
             self.handle = handle.rawValue
             self.widget = nil
             self.children = nil

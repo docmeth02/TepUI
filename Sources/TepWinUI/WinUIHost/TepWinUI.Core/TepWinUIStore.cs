@@ -376,7 +376,7 @@ public sealed class TepWinUIStore
     /// Scroll to show a widget: its anchor point (0–1 on each axis) goes to the same point of the
     /// visible area; without one, scroll as little as it takes.
     /// </summary>
-    public event Action<ulong, double?, double?>? ScrollRequested;
+    public event Action<ulong, double?, double?, bool>? ScrollRequested;
 
     /// <summary>What the window's views ask for, <c>dark</c> or <c>light</c>, or null for the system's.</summary>
     public string? PreferredColorScheme { get; private set; }
@@ -484,7 +484,9 @@ public sealed class TepWinUIStore
                     PreferredColorSchemeChanged?.Invoke(PreferredColorScheme);
                     break;
                 case "scrollIntoView":
-                    ScrollRequested?.Invoke(item.GetProperty("handle").GetUInt64(), GetDouble(item, "anchorX"), GetDouble(item, "anchorY"));
+                    ScrollRequested?.Invoke(
+                        item.GetProperty("handle").GetUInt64(), GetDouble(item, "anchorX"), GetDouble(item, "anchorY"),
+                        item.TryGetProperty("onlyClosest", out var only) && only.GetBoolean());
                     break;
             }
         }

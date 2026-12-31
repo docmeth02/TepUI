@@ -812,6 +812,8 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
     /// For `scrollIntoView`; absent to scroll as little as it takes. For `stopScroll` the offset.
     public var anchorX: Double?
     public var anchorY: Double?
+    /// For `scrollIntoView`: not the scroll views around the closest one.
+    public var onlyClosest: Bool?
     /// For `openURL`, `copyText`, `share`, `sceneState`, and `openWindow` (scene ID).
     public var text: String?
     /// Optional extra payload for `openWindow`.
@@ -853,8 +855,9 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
             self.handle = handle?.rawValue
             self.widget = nil
             self.children = nil
-        case .scrollIntoView(let handle, let anchor):
+        case .scrollIntoView(let handle, let anchor, let onlyClosest):
             self.op = "scrollIntoView"
+            self.onlyClosest = onlyClosest ? true : nil
             self.handle = handle.rawValue
             self.widget = nil
             self.children = nil

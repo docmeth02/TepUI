@@ -54,9 +54,9 @@ public final class MockBackend: DesktopBackend {
     public var buildsColumnsLazily = false
     public var sectionRowsBuiltFirst: Int?
     /// Every `scrollIntoView` so far.
-    public private(set) var scrolls: [(handle: WidgetHandle, anchor: UnitPoint?)] = []
+    public private(set) var scrolls: [(handle: WidgetHandle, anchor: UnitPoint?, onlyClosest: Bool)] = []
 
-    public func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?) { scrolls.append((handle, anchor)) }
+    public func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?, onlyClosest: Bool) { scrolls.append((handle, anchor, onlyClosest)) }
 
     public init(autoFlush: Bool = true) {
         self.autoFlush = autoFlush

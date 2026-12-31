@@ -51,7 +51,7 @@ public sealed partial class TepWinUIRenderer
         _store.NodeDestroyed += OnNodeDestroyed;
         _store.ChildrenChanged += OnChildrenChanged;
         _store.RootChanged += OnRootChanged;
-        _store.ScrollRequested += (handle, x, y) => _pendingScrolls.Add((handle, x, y));
+        _store.ScrollRequested += (handle, x, y, onlyClosest) => _pendingScrolls.Add((handle, x, y, onlyClosest));
         _store.BatchApplied += OnBatchApplied;
         _store.BatchStarting += UseOwnProbes;
         _store.BatchStarting += NoteMatchedPlaces;

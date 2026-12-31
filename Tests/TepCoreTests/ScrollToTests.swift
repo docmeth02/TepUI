@@ -44,6 +44,7 @@ final class ScrollToTests {
         try tap(backend)
         #expect(scrolledTo(backend) == ["message 3"])
         #expect(backend.scrolls.first?.anchor == .bottom)
+        #expect(backend.scrolls.first?.onlyClosest == false, "a reader shows the row, wherever it is")
     }
 
     @Test("scrollTo builds a far row of a lazy list first, and ignores unknown ids")
@@ -94,6 +95,7 @@ final class ScrollToTests {
         try tap(backend)
         #expect(scrolledTo(backend) == ["row 4", "row 0"])
         #expect(backend.scrolls.map(\.anchor) == [.bottom, .top])
+        #expect(backend.scrolls.map(\.onlyClosest) == [true, true], "what is around the list stays where it is")
     }
 
     @Test("scrollPosition scrolls when the app sets it, also twice to the same place")
@@ -113,6 +115,7 @@ final class ScrollToTests {
         #expect(backend.scrolls.isEmpty)
         try tap(backend)
         #expect(scrolledTo(backend) == ["a2", "b1"])
+        #expect(backend.scrolls.map(\.onlyClosest) == [true, true])
         try tap(backend)
         #expect(scrolledTo(backend) == ["a2", "b1", "b1"])
     }

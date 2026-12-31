@@ -3307,10 +3307,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
     #endif
 
-    public func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?) {
+    public func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?, onlyClosest: Bool) {
         #if os(Linux) && canImport(CGTK4Adwaita)
         guard isLiveDisplayActive, let ptr = nativePointers[handle] else { return }
-        tepui_scroll_into_view(ptr, anchor == nil ? 0 : 1, Double(anchor?.x ?? 0), Double(anchor?.y ?? 0))
+        tepui_scroll_into_view(ptr, anchor == nil ? 0 : 1, Double(anchor?.x ?? 0), Double(anchor?.y ?? 0), onlyClosest ? 1 : 0)
         #endif
     }
 
@@ -6173,7 +6173,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         guard let body = tableBodies[table], let target = body.target, body.range.contains(target),
               body.built.indices.contains(target - body.range.lowerBound) else { return }
         tableBodies[table]?.target = nil
-        tepui_scroll_into_view(body.built[target - body.range.lowerBound], 0, 0, 0)
+        tepui_scroll_into_view(body.built[target - body.range.lowerBound], 0, 0, 0, 0)
     }
 
     /// After a layout: remembers the rows' heights, and asks for others if the viewport needs them.

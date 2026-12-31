@@ -836,7 +836,7 @@ public protocol DesktopBackend: AnyObject {
     /// in this same update, so lay out first. With an anchor, that point of the widget goes to the
     /// same point of the visible area, as far as the content allows; without one, scroll as little
     /// as it takes. Animate if the update does.
-    func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?)
+    func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?, onlyClosest: Bool)
 
     func measureWidget(_ handle: WidgetHandle, proposal: ProposedViewSize) -> LayoutSize
     func scheduleFlush(_ callback: @escaping @MainActor () -> Void)
@@ -869,7 +869,7 @@ public extension DesktopBackend {
     var boxesFramesOfRatios: Bool { false }
     func layout(_ text: CanvasText) -> CanvasTextLayout? { nil }
     func shownSize(of font: Font) -> Double { font.pointSize }
-    func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?) {}
+    func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?, onlyClosest: Bool) {}
     func setAction(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {}
     func setBoolChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {}
     func setTextChanged(_ handler: (@MainActor (String) -> Void)?, for handle: WidgetHandle) {}

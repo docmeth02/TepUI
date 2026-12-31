@@ -2362,6 +2362,14 @@ def screens_of_the_second_half():
     numbers = [int(n) for n in re.findall(r"\d+", said)]
     check("a scroll view stops where the app's own behavior says", len(numbers) == 2 and numbers[0] == 1 and numbers[1] > 0 and min(numbers[1] % 70, 70 - numbers[1] % 70) <= 1, said)
 
+    show("lowerScroll", "is 400 high")
+    for title, height in (("Lower", 200), ("Higher", 400), ("Slowly lower", 200)):
+        tap(title)
+        expect(f"a scroll view tells its height: {title}", f"is {height} high")
+        time.sleep(1.5)
+        latest.clear()
+        Picture().shows(f"a row goes to the middle as the scroll view changes: {title}", "view", (0.5, 0.46, "red"), (0.5, 0.54, "red"))
+
     show("scrollStops", "middle 0 single 0")
     left, top, right, bottom = bounds(find("middle tiles"))
     y = (top + bottom) // 2

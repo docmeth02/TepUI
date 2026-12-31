@@ -9,14 +9,14 @@ public sealed class TepWinUIStoreTests
     public void ScrollIntoView_ReportsTheWidgetAndItsAnchor()
     {
         var store = new TepWinUIStore();
-        var asked = new List<(ulong, double?, double?)>();
-        store.ScrollRequested += (handle, x, y) => asked.Add((handle, x, y));
+        var asked = new List<(ulong, double?, double?, bool)>();
+        store.ScrollRequested += (handle, x, y, onlyClosest) => asked.Add((handle, x, y, onlyClosest));
         store.ApplyMutationBatchJson("""
             { "abiVersion": 1, "mutations": [
-                { "op": "scrollIntoView", "handle": 7, "anchorX": 0.5, "anchorY": 1 },
+                { "op": "scrollIntoView", "handle": 7, "anchorX": 0.5, "anchorY": 1, "onlyClosest": true },
                 { "op": "scrollIntoView", "handle": 8 }] }
             """);
-        Assert.Equal(new (ulong, double?, double?)[] { (7, 0.5, 1), (8, null, null) }, asked);
+        Assert.Equal(new (ulong, double?, double?, bool)[] { (7, 0.5, 1, true), (8, null, null, false) }, asked);
     }
 
     [Fact]

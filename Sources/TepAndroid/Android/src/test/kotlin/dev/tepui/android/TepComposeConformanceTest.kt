@@ -2316,7 +2316,7 @@ class TepComposeConformanceTest {
     // MARK: - scrollTo
 
     /** 60 rows in a 400dp tall window; in the scroll view they are 40dp each, with 36dp of text. */
-    private fun scrollFixture(kind: String, extra: String = ""): TepStore {
+    private fun scrollFixture(kind: String, extra: String = "", height: () -> androidx.compose.ui.unit.Dp = { 400.dp }): TepStore {
         val store = TepStore()
         val rows = (100L until 160L).toList()
         val content = if (kind == "list") rows else listOf(2L)
@@ -2330,7 +2330,7 @@ class TepComposeConformanceTest {
               { "op": "setRoot", "handle": 1 } ] }""",
         )
         composeRule.setContent {
-            Box(Modifier.size(300.dp, 400.dp)) { TepComposeHost(store = store, bridge = RecordingBridge()) }
+            Box(Modifier.size(300.dp, height())) { TepComposeHost(store = store, bridge = RecordingBridge()) }
         }
         composeRule.waitForIdle()
         return store
@@ -2373,6 +2373,68 @@ class TepComposeConformanceTest {
                { "op": "setChildren", "handle": 2, "children": [${(100L until 160L).joinToString()}, 500] },""",
         )
         assertEquals(400f, rowBounds(500).bottom.value, 2.5f)
+    }
+
+    @Test
+    fun aScrollViewGoesToItsPlaceAtOnceAndLeavesThePageAlone() {
+        val store = TepStore()
+        val rows = (100L until 160L).toList()
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [
+              { "op": "create", "handle": 1, "widget": { "kind": "scrollView", "scrollAxes": "vertical" } },
+              { "op": "create", "handle": 2, "widget": { "kind": "vStack", "spacing": 0.0 } },
+              { "op": "create", "handle": 3, "widget": { "kind": "text", "text": "above", "height": 350.0 } },
+              { "op": "create", "handle": 4, "widget": { "kind": "scrollView", "scrollAxes": "vertical", "height": 200.0 } },
+              { "op": "create", "handle": 5, "widget": { "kind": "vStack", "spacing": 0.0 } },
+              { "op": "create", "handle": 6, "widget": { "kind": "text", "text": "below", "height": 500.0 } },
+              ${rows.joinToString(",") { """{ "op": "create", "handle": $it, "widget": { "kind": "text", "text": "row $it", "height": 40.0 } }""" }},
+              { "op": "setChildren", "handle": 5, "children": [${rows.joinToString()}] },
+              { "op": "setChildren", "handle": 4, "children": [5] },
+              { "op": "setChildren", "handle": 2, "children": [3, 4, 6] },
+              { "op": "setChildren", "handle": 1, "children": [2] },
+              { "op": "setRoot", "handle": 1 } ] }""",
+        )
+        composeRule.setContent { Box(Modifier.size(300.dp, 400.dp)) { TepComposeHost(store = store, bridge = RecordingBridge()) } }
+        composeRule.waitForIdle()
+        val top = rowBounds(100).top.value
+        // Half of the 2,200 points that it can scroll.
+        composeRule.mainClock.autoAdvance = false
+        composeRule.runOnUiThread {
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [ { "op": "scrollIntoView", "handle": 5, "anchorX": 0.0, "anchorY": 0.5, "onlyClosest": true } ] }""",
+            )
+        }
+        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        repeat(5) { composeRule.mainClock.advanceTimeByFrame() }
+        assertEquals("without an animation it jumps", top - 1100, rowBounds(100).top.value, 2.5f)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        assertEquals("the page hasn't moved", top - 1100, rowBounds(100).top.value, 2.5f)
+        store.scrollTo(159)
+        assertEquals("a row is shown in all of them", 400f, rowBounds(159).bottom.value, 2.5f)
+    }
+
+    @Test
+    fun aRowGoesToTheMiddleOfAScrollViewThatGetsLower() {
+        var height by mutableStateOf(400.dp)
+        val store = scrollFixture("scrollView") { height }
+        store.scrollTo(130, 0.5)
+        assertEquals(200f, rowBounds(130).run { (top + bottom) / 2 }.value, 2.5f)
+        // As above a keyboard that comes in: lower with each frame, and the app asks again each time.
+        composeRule.mainClock.autoAdvance = false
+        while (height > 200.dp) {
+            composeRule.runOnUiThread {
+                height -= 20.dp
+                store.applyMutationBatchJson(
+                    """{ "abiVersion": 1, "mutations": [ { "op": "scrollIntoView", "handle": 130, "anchorX": 0.5, "anchorY": 0.5 } ] }""",
+                )
+            }
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        assertEquals(100f, rowBounds(130).run { (top + bottom) / 2 }.value, 2.5f)
     }
 
     @Test

@@ -55,6 +55,7 @@ struct Screens: View {
         case "listIndex": ListIndexScreen()
         case "ownStops": OwnStopsScreen()
         case "scrollStops": ScrollStopsScreen()
+        case "lowerScroll": LowerScrollScreen()
         case "containerShapes": ContainerShapesScreen()
         case "rowDrops": RowDropsScreen()
         case "emptyDrops": EmptyDropsScreen()

@@ -194,8 +194,8 @@ public final class WinUI3Backend: TepBackend {
         #endif
     }
 
-    public func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?) {
-        pendingMutations.append(.scrollIntoView(handle: handle, anchor: anchor))
+    public func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?, onlyClosest: Bool) {
+        pendingMutations.append(.scrollIntoView(handle: handle, anchor: anchor, onlyClosest: onlyClosest))
     }
 
     /// The host looks after that of a sheet, which has it as a property, by itself.

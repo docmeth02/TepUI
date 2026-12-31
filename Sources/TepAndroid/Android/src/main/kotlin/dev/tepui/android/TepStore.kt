@@ -379,7 +379,11 @@ data class TepWidgetNode(
 }
 
 /** Asks for a widget to be scrolled into view; without an anchor, as little as it takes. */
-data class TepScrollRequest(val id: Long, val anchorX: Float?, val anchorY: Float?)
+data class TepScrollRequest(
+    val id: Long, val anchorX: Float?, val anchorY: Float?, val isAnimated: Boolean = false,
+    /** Not the scroll views around the closest one. */
+    val onlyClosest: Boolean = false,
+)
 
 /**
  * The widgets, each a state of its own: who reads one is composed again when that one changes. To Compose, a
@@ -643,7 +647,9 @@ class TepStore {
                     val handle = item.getLong("handle")
                     nodes[handle]?.let { existing ->
                         fun anchor(name: String) = if (item.has(name)) item.getDouble(name).toFloat() else null
-                        val request = TepScrollRequest(++scrollCount, anchor("anchorX"), anchor("anchorY"))
+                        val request = TepScrollRequest(
+                            ++scrollCount, anchor("anchorX"), anchor("anchorY"), lastBatchAnimationName != null, item.optBoolean("onlyClosest"),
+                        )
                         // One that has not been carried out by now has no visible target.
                         openScrolls.removeAll { it < scrollCount - 8 }
                         openScrolls.add(request.id)
