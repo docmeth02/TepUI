@@ -353,7 +353,27 @@ static inline const char *tepui_button_get_label(GtkWidget *w) {
     return lbl ? lbl : "";
 }
 
+/// While an app is told about a choice, it can change the control again. GTK tells about that as well, but only after the app has
+/// returned, when nothing shows any more that it wasn't the user. So the value from the app is kept with the control until then.
+static inline void tepui_note_own_choice(GtkWidget *w, guint value) {
+    gboolean is_telling = g_object_get_data(G_OBJECT(w), "tepui-telling-choice") != NULL;
+    g_object_set_data(G_OBJECT(w), "tepui-own-choice", is_telling ? GUINT_TO_POINTER(value + 1) : NULL);
+}
+
+/// Whether to tell the app about the value that the control has now. After telling, `tepui_end_telling_choice` has to follow.
+static inline gboolean tepui_begin_telling_choice(GObject *control, guint value) {
+    gpointer own = g_object_steal_data(control, "tepui-own-choice");
+    if (own == GUINT_TO_POINTER(value + 1)) return FALSE;
+    g_object_set_data(control, "tepui-telling-choice", GUINT_TO_POINTER(1));
+    return TRUE;
+}
+
+static inline void tepui_end_telling_choice(GObject *control) {
+    g_object_set_data(control, "tepui-telling-choice", NULL);
+}
+
 static inline void tepui_switch_set_active(GtkWidget *w, gboolean active) {
+    if (gtk_switch_get_active(GTK_SWITCH(w)) != active) tepui_note_own_choice(w, active ? 1 : 0);
     gtk_switch_set_active(GTK_SWITCH(w), active);
 }
 
@@ -940,6 +960,7 @@ static inline void tepui_dropdown_set_options(GtkWidget *w, const char *const *o
 }
 
 static inline void tepui_dropdown_set_selected(GtkWidget *w, guint index) {
+    if (gtk_drop_down_get_selected(GTK_DROP_DOWN(w)) != index) tepui_note_own_choice(w, index);
     gtk_drop_down_set_selected(GTK_DROP_DOWN(w), index);
 }
 
@@ -2624,7 +2645,9 @@ static inline void tepui_on_switch_notify_active(GObject *object, GParamSpec *ps
     tepui_bool_closure *c = (tepui_bool_closure *)user_data;
     if (c && c->fn) {
         gboolean active = gtk_switch_get_active(GTK_SWITCH(object));
+        if (!tepui_begin_telling_choice(object, active ? 1 : 0)) return;
         c->fn(c->ctx, active);
+        tepui_end_telling_choice(object);
     }
 }
 
@@ -2738,8 +2761,9 @@ static inline void tepui_on_dropdown_notify_selected(GObject *object, GParamSpec
     tepui_int_closure *c = (tepui_int_closure *)user_data;
     if (c && c->fn) {
         guint selected = gtk_drop_down_get_selected(GTK_DROP_DOWN(object));
-        if (selected != GTK_INVALID_LIST_POSITION) {
+        if (selected != GTK_INVALID_LIST_POSITION && tepui_begin_telling_choice(object, selected)) {
             c->fn(c->ctx, (int)selected);
+            tepui_end_telling_choice(object);
         }
     }
 }
