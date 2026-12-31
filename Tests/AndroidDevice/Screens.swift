@@ -1128,10 +1128,10 @@ private struct Triangle: Shape {
     }
 }
 
-/// Stops at every 250 points.
+/// Stops at every 250 points. A slow emulator tells of a finger so rarely that it has no speed as it lifts.
 private struct Steps: ScrollTargetBehavior {
     func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
-        let up: FloatingPointRoundingRule = context.velocity.dx > 0 ? .up : .down
+        let up: FloatingPointRoundingRule = context.velocity.dx < 0 ? .down : .up
         target.rect.origin.x = (target.rect.minX / 250).rounded(up) * 250
     }
 }
