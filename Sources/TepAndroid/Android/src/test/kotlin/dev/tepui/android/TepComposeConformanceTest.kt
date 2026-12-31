@@ -5967,6 +5967,24 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    @Config(sdk = [34], qualifiers = "w400dp-h800dp-mdpi")
+    fun shortContentIsInTheMiddleOfASheet() {
+        val store = TepStore()
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [
+              { "op": "create", "handle": 1, "widget": { "kind": "sheet", "isPresented": true } },
+              { "op": "create", "handle": 2, "widget": { "kind": "text", "text": "page" } },
+              { "op": "create", "handle": 3, "widget": { "kind": "text", "text": "in the sheet" } },
+              { "op": "setChildren", "handle": 1, "children": [2, 3] },
+              { "op": "setRoot", "handle": 1 } ] }""",
+        )
+        composeRule.setContent { MaterialTheme(colorScheme = lightColorScheme()) { TepComposeHost(store = store, bridge = RecordingBridge()) } }
+        composeRule.waitForIdle()
+        val text = composeRule.onNodeWithText("in the sheet").getUnclippedBoundsInRoot()
+        assertEquals(200f, (text.left.value + text.right.value) / 2, 1f)
+    }
+
+    @Test
     fun predictiveBackCancelsWithoutPoppingAndCommitsWhenCompleted() {
         val bridge = RecordingBridge()
         val store = TepStore()

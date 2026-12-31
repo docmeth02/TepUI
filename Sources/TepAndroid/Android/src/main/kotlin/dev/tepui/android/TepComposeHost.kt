@@ -3164,10 +3164,22 @@ internal fun TepRenderNode(
                             confirmValueChange = mayChange,
                         )
                         val scope = rememberCoroutineScope()
+                        var backProgress by remember { mutableFloatStateOf(0f) }
+                        val backPreviewMod = if (backProgress > 0f) {
+                            Modifier.graphicsLayer {
+                                transformOrigin = TransformOrigin(0.5f, 1f)
+                                val scale = 1f - backProgress * 0.06f
+                                scaleX = scale
+                                scaleY = scale
+                                translationY = size.height * 0.08f * backProgress
+                            }
+                        } else {
+                            Modifier
+                        }
                         ModalBottomSheet(
                             onDismissRequest = { if (!isLocked) bridge.onClick(handle) },
                             // Below the status bar, so that a bar in the sheet doesn't make room for it.
-                            modifier = Modifier.statusBarsPadding(),
+                            modifier = Modifier.statusBarsPadding().then(backPreviewMod),
                             sheetState = sheetState,
                             shape = sheetRadius?.let { RoundedCornerShape(topStart = it.dp, topEnd = it.dp) } ?: BottomSheetDefaults.ExpandedShape,
                             containerColor = sheetColor ?: BottomSheetDefaults.ContainerColor,
@@ -3175,7 +3187,6 @@ internal fun TepRenderNode(
                             // The sheet's own way back would go before that of a page in it.
                             properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
                         ) {
-                            var backProgress by remember { mutableFloatStateOf(0f) }
                             if (LocalOnBackPressedDispatcherOwner.current != null) {
                                 PredictiveBackHandler(enabled = !isLocked) { progress ->
                                     try {
@@ -3193,25 +3204,10 @@ internal fun TepRenderNode(
                                 }
                             }
                             val escMod = if (isLocked) Modifier else Modifier.tepImmediateEsc(handle, bridge)
-                            val heightMod = heights.maxOrNull()?.let { Modifier.fillMaxWidth().height(it.dp) } ?: Modifier
-                            val backPreviewMod = if (backProgress > 0f) {
-                                Modifier.graphicsLayer {
-                                    transformOrigin = TransformOrigin(0.5f, 1f)
-                                    val scale = 1f - backProgress * 0.06f
-                                    scaleX = scale
-                                    scaleY = scale
-                                    translationY = size.height * 0.08f * backProgress
-                                }
-                            } else {
-                                Modifier
-                            }
+                            val heightMod = Modifier.fillMaxWidth().then(heights.maxOrNull()?.let { Modifier.height(it.dp) } ?: Modifier)
                             // The lower part of a half open sheet is off the screen.
-                            val alignment = when (heights.size) {
-                                0 -> Alignment.TopStart
-                                1 -> Alignment.Center
-                                else -> Alignment.TopCenter
-                            }
-                            Box(modifier = escMod.testTag("tepui.sheet").then(heightMod).then(backPreviewMod), contentAlignment = alignment) {
+                            val alignment = if (heights.size == 1) Alignment.Center else Alignment.TopCenter
+                            Box(modifier = escMod.testTag("tepui.sheet").then(heightMod), contentAlignment = alignment) {
                                 CompositionLocalProvider(LocalTepInModal provides true, LocalTepSheetClose provides null, LocalTepOpenSheets provides null) {
                                     TepRenderNode(sheetChild, store, bridge)
                                 }
