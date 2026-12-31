@@ -432,6 +432,7 @@ public sealed class TepWinUIStore
                         ? prev.SafeChildren
                         : Array.Empty<ulong>();
                     var widget = ParseWidget(handle, item.GetProperty("widget"), existingChildren);
+                    if (GetBool(item, "keepsImageData") == true) widget = widget with { ImageDataBase64 = prev?.ImageDataBase64 };
                     _nodes[handle] = widget;
                     NodeUpdated?.Invoke(widget);
                     break;
