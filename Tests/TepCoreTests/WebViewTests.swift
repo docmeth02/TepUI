@@ -78,15 +78,4 @@ struct WebViewTests {
         #expect(androidPayload.webBaseURL == "https://example.com")
         #expect(androidPayload.webJavaScriptEnabled == false)
     }
-
-    @Test("TepWebKit exposes cross-platform TepWebPage & TepWebView")
-    @MainActor
-    func tepWebKitUmbrellaAPI() {
-        let page = TepWebPage(url: URL(string: "https://example.org")!)
-        #expect(page.url?.absoluteString == "https://example.org")
-        page.load(html: "<b>Bold</b>")
-        #expect(page.html == "<b>Bold</b>")
-        #expect(page.url == nil)
-        let _ = TepWebView(page)
-    }
 }

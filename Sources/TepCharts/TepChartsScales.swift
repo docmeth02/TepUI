@@ -240,7 +240,7 @@ public extension View {
     }
 
     func chartForegroundStyleScale(range: Gradient, type: ScaleType? = nil) -> some View {
-        styled { ($0.colors, $0.isGradient) = (range.stops.map { Color($0.color) }, true) }
+        styled { ($0.colors, $0.isGradient) = (range.stops.map(\.color), true) }
     }
 
     func chartForegroundStyleScale<D: Collection, S: ShapeStyle>(domain: D, mapping: @escaping (D.Element) -> S) -> some View where D.Element: Plottable {

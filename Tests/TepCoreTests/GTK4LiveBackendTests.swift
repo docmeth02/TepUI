@@ -5145,7 +5145,7 @@ struct GTK4LiveBackendTests {
         func line(_ cap: CGLineCap) -> some View {
             Path { $0.move(to: CGPoint(x: 20, y: 10)); $0.addLine(to: CGPoint(x: 40, y: 10)) }
                 .stroke(TepCore.Color(red: 1, green: 0, blue: 0), style: TepCore.StrokeStyle(lineWidth: 12, lineCap: cap))
-                .frame(width: 60, height: 20).accessibilityIdentifier(cap.rawValue)
+                .frame(width: 60, height: 20).accessibilityIdentifier("\(cap)")
         }
         reconciler.mount(VStack { line(.butt); line(.round); line(.square) })
         await backend.withLiveTestWindow(width: 200, height: 200) {
