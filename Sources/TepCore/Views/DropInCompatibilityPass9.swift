@@ -1521,8 +1521,8 @@ public struct _ContainerRelativeFrameView<Content: View>: _BuiltinView {
     ) {
         var nextModifiers = modifiers
         var frame = nextModifiers.frame ?? FrameConstraints(alignment: alignment)
-        // The nearest scroll view, less the margins of its content, or the window's part around this.
-        let scrolled = environment.scrollContainer?.size(for: node)
+        // The nearest scroll view, less the margins of its content, the page around this, or the window.
+        let scrolled = (environment.scrollContainer ?? environment.pageContainer)?.size(for: node)
         let margins = environment.scrollContainer?.margins ?? EdgeInsets()
         if axes.contains(.horizontal) {
             frame.width = Double(max(0, reconciler.tracked(node) {

@@ -63,6 +63,12 @@ final class _ScrollContainer {
         return size
     }
 
+    /// Takes the size of a page once somebody asks for it.
+    var sizeChanged: (@MainActor (CGSize) -> Void)? {
+        guard isUsed else { return nil }
+        return { [weak self] in self?.size = $0 }
+    }
+
     func use() {
         guard !isUsed else { return }
         isUsed = true
@@ -86,6 +92,28 @@ extension EnvironmentValues {
     var scrollContainer: _ScrollContainer? {
         get { self[ScrollContainerKey.self] }
         set { self[ScrollContainerKey.self] = newValue }
+    }
+}
+
+private struct PageContainerKey: EnvironmentKey {
+    static var defaultValue: _ScrollContainer? { nil }
+}
+
+extension EnvironmentValues {
+    /// The navigation stack, or the detail column of a split view, that a view is in. For `containerRelativeFrame`.
+    var pageContainer: _ScrollContainer? {
+        get { self[PageContainerKey.self] }
+        set { self[PageContainerKey.self] = newValue }
+    }
+
+    /// For what is in the stack or column of `node`. Its widget has to report the size once that is used.
+    @MainActor mutating func enterPage(of node: ViewNode) -> _ScrollContainer {
+        let page = node.scrollContainer ?? _ScrollContainer(isHorizontal: false)
+        node.scrollContainer = page
+        page.onFirstUse = { [weak node] in node?.markDirty() }
+        pageContainer = page
+        if scrollContainer != nil { scrollContainer = nil }
+        return page
     }
 }
 

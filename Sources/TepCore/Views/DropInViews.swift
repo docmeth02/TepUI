@@ -443,7 +443,7 @@ public struct Menu<LabelView: View, Content: View>: _ControlView {
         )
         items.listen()
         var contentEnvironment = environment
-        contentEnvironment.leaveBar()
+        contentEnvironment.enterPresentation()
         var attached = items.nodes(of: content, at: node.identity.appending(.slot(0)), contentEnvironment)
         if let customLabel {
             let labelID = node.identity.appending(.slot(1))

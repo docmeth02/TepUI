@@ -58,7 +58,7 @@ public struct SheetPresentationView<Content: View, SheetContent: View>: _Builtin
 
         if nowPresented {
             let binding = isPresented
-            sheetEnv.leaveBar()
+            sheetEnv.enterPresentation()
             sheetEnv.dismiss = DismissAction {
                 binding.wrappedValue = false
             }
@@ -129,7 +129,7 @@ public struct SheetItemPresentationView<Content: View, Item: Identifiable, Sheet
 
         if let currentItem {
             let binding = item
-            sheetEnv.leaveBar()
+            sheetEnv.enterPresentation()
             sheetEnv.dismiss = DismissAction {
                 binding.wrappedValue = nil
             }
@@ -197,7 +197,7 @@ public struct PopoverPresentationView<Content: View, PopoverContent: View>: _Bui
         if nowPresented {
             var popEnv = environment
             let binding = isPresented
-            popEnv.leaveBar()
+            popEnv.enterPresentation()
             popEnv.colorSchemeWishes = nil
             popEnv.dismiss = DismissAction {
                 binding.wrappedValue = false
@@ -259,7 +259,7 @@ public struct PopoverItemPresentationView<Content: View, Item: Identifiable, Pop
         if let currentItem {
             var popEnv = environment
             let binding = item
-            popEnv.leaveBar()
+            popEnv.enterPresentation()
             popEnv.colorSchemeWishes = nil
             popEnv.dismiss = DismissAction {
                 binding.wrappedValue = nil
@@ -342,7 +342,7 @@ public struct AlertPresentationView<Content: View, Actions: View, Message: View>
         if nowPresented {
             var alertEnv = environment
             let binding = isPresented
-            alertEnv.leaveBar()
+            alertEnv.enterPresentation()
             alertEnv.dismiss = DismissAction { binding.wrappedValue = false }
             alertEnv.autoDismissOnButtonAction = { binding.wrappedValue = false }
             alertEnv.dialogOptions = _DialogOptions()
@@ -446,7 +446,7 @@ public struct ConfirmationDialogPresentationView<Content: View, Actions: View, M
         if nowPresented {
             var dialogEnv = environment
             let binding = isPresented
-            dialogEnv.leaveBar()
+            dialogEnv.enterPresentation()
             dialogEnv.dismiss = DismissAction { binding.wrappedValue = false }
             dialogEnv.autoDismissOnButtonAction = { binding.wrappedValue = false }
             dialogEnv.dialogOptions = _DialogOptions()

@@ -245,6 +245,38 @@ struct WindowSizeTests {
         #expect(half() == 150)
     }
 
+    @Test("Frames follow the navigation stack or the detail column that they are in, and not one that a sheet was opened from")
+    func inPages() throws {
+        struct Kept: View {
+            @State private var taps = 0
+            var body: some View {
+                Button("taps \(taps)") { taps += 1 }.containerRelativeFrame(.horizontal) { width, _ in width / 2 }
+            }
+        }
+        func half(_ backend: MockBackend) -> Double? { backend.widgets.values.compactMap { $0.descriptor.properties.frame?.width }.first }
+        for isColumn in [false, true] {
+            let (backend, reconciler) = mounted(isColumn ? AnyView(NavigationSplitView { Text("side") } detail: { Kept() })
+                : AnyView(NavigationStack { Kept() }))
+            #expect(half(backend) == 450)
+            backend.tap(try #require(backend.widgets.values.first { $0.descriptor.properties.title == "taps 0" }).handle)
+            reconciler.flushIfNeeded()
+            let page = try #require(backend.widgets.values.first { $0.descriptor.kind == (isColumn ? .group : .navigationStack) }).handle
+            backend.layOut(page, size: CGSize(width: 600, height: 400))
+            reconciler.flushIfNeeded()
+            #expect(half(backend) == 300)
+            #expect(backend.widgets.values.contains { $0.descriptor.properties.title == "taps 1" }, "the column's state stays")
+            let split = backend.widgets.values.first { $0.descriptor.kind == .navigationSplitView }
+            #expect(split == nil || split?.children.last == page)
+        }
+        let (backend, reconciler) = mounted(NavigationStack {
+            ScrollView { Text("page") }.sheet(isPresented: .constant(true)) { Kept() }
+        })
+        let page = try #require(backend.widgets.values.first { $0.descriptor.kind == .navigationStack }).handle
+        backend.layOut(page, size: CGSize(width: 600, height: 400))
+        reconciler.flushIfNeeded()
+        #expect(half(backend) == 450)
+    }
+
     @Test("What a candidate reads while it is measured counts for the view that measures it")
     func measuredCandidate() {
         struct Half: View {

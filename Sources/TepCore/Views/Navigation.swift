@@ -331,6 +331,7 @@ public struct NavigationStack<Root: View>: _BuiltinView {
 
         var navEnv = environment
         navEnv.navigationCoordinator = coordinator
+        let page = navEnv.enterPage(of: node)
         navEnv.listSelection = nil // links inside a stack push, even in a selecting List's row
 
         coordinator.removeUnsupported()
@@ -348,7 +349,8 @@ public struct NavigationStack<Root: View>: _BuiltinView {
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .navigationStack, properties: props),
-            action: backAction
+            action: backAction,
+            geometryChanged: page.sizeChanged
         )
 
         _NavigationPages.reconcile(
@@ -491,6 +493,15 @@ struct _ColumnNavigation<Content: View>: _BuiltinView {
         columnEnvironment.navigationCoordinator = coordinator
         columnEnvironment.leadingColumn = nil
         columnEnvironment.selectingColumn = nil
+        let page = columnEnvironment.enterPage(of: node)
+        if page.isUsed {
+            // The column has no widget that knows its size.
+            var props = WidgetProperties()
+            props.frame = FrameConstraints(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            _ = reconciler.upsertWidget(
+                on: node, descriptor: WidgetDescriptor(kind: .group, properties: props), geometryChanged: page.sizeChanged)
+        }
+        defer { if page.isUsed { reconciler.syncNativeChildren(of: node) } }
         _NavigationPages.reconcile(
             root: content, coordinator: coordinator, into: node, reconciler: reconciler, environment: columnEnvironment
         ) { [coordinator] page in

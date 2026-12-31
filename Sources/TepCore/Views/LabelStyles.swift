@@ -129,8 +129,12 @@ extension EnvironmentValues {
         set { self[SecondaryActionsKey.self] = newValue }
     }
 
-    /// For what a menu or a sheet in a bar shows.
-    mutating func leaveBar() { if _barLabels == .iconsHere { _barLabels = .icons } }
+    /// For what a menu, a sheet or the like shows: it isn't in the bar, scroll view or page that it was opened from.
+    mutating func enterPresentation() {
+        if _barLabels == .iconsHere { _barLabels = .icons }
+        if scrollContainer != nil { scrollContainer = nil }
+        if pageContainer != nil { pageContainer = nil }
+    }
 
     /// The style of a label with this title and symbol. One without an icon here keeps its words.
     @MainActor func labelStyle(title: String, symbol: String) -> _LabelStyleBox? {
