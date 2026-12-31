@@ -59,15 +59,15 @@ extension _OutlineRows {
 
     nonisolated init<Data: MutableCollection & RandomAccessCollection>(
         _ data: Binding<Data>, id: KeyPath<Data.Element, ID>, children: WritableKeyPath<Data.Element, Data?>,
-        row: @escaping @MainActor (Binding<Data.Element>) -> Row
+        row: @escaping (Binding<Data.Element>) -> Row
     ) {
-        nonisolated(unsafe) let id = id, children = children
+        nonisolated(unsafe) let id = id, children = children, row = row
         self.init(nodes: { Self.nodes(data, id, children, row) })
     }
 
     private static func nodes<Data: MutableCollection & RandomAccessCollection>(
         _ data: Binding<Data>, _ id: KeyPath<Data.Element, ID>, _ children: WritableKeyPath<Data.Element, Data?>,
-        _ row: @escaping @MainActor (Binding<Data.Element>) -> Row
+        _ row: @escaping (Binding<Data.Element>) -> Row
     ) -> [Node] {
         let all = data.wrappedValue
         return all.indices.map { index -> Node in
@@ -136,42 +136,42 @@ extension List {
 
     nonisolated public init<Data: MutableCollection & RandomAccessCollection, ID: Hashable, RowContent: View>(
         _ data: Binding<Data>, id: KeyPath<Data.Element, ID>, children: WritableKeyPath<Data.Element, Data?>,
-        @ViewBuilder rowContent: @escaping @MainActor (Binding<Data.Element>) -> RowContent
+        @ViewBuilder rowContent: @escaping (Binding<Data.Element>) -> RowContent
     ) where SelectionValue == Never, Content == _OutlineRows<ID, RowContent> {
         self.init { _OutlineRows(data, id: id, children: children, row: rowContent) }
     }
 
     nonisolated public init<Data: MutableCollection & RandomAccessCollection, ID: Hashable, RowContent: View>(
         _ data: Binding<Data>, id: KeyPath<Data.Element, ID>, children: WritableKeyPath<Data.Element, Data?>, selection: Binding<SelectionValue?>?,
-        @ViewBuilder rowContent: @escaping @MainActor (Binding<Data.Element>) -> RowContent
+        @ViewBuilder rowContent: @escaping (Binding<Data.Element>) -> RowContent
     ) where Content == _OutlineRows<ID, RowContent> {
         self.init(selection: selection ?? .constant(nil)) { _OutlineRows(data, id: id, children: children, row: rowContent) }
     }
 
     nonisolated public init<Data: MutableCollection & RandomAccessCollection, ID: Hashable, RowContent: View>(
         _ data: Binding<Data>, id: KeyPath<Data.Element, ID>, children: WritableKeyPath<Data.Element, Data?>,
-        selection: Binding<Set<SelectionValue>>?, @ViewBuilder rowContent: @escaping @MainActor (Binding<Data.Element>) -> RowContent
+        selection: Binding<Set<SelectionValue>>?, @ViewBuilder rowContent: @escaping (Binding<Data.Element>) -> RowContent
     ) where Content == _OutlineRows<ID, RowContent> {
         self.init(selection: selection ?? .constant([])) { _OutlineRows(data, id: id, children: children, row: rowContent) }
     }
 
     nonisolated public init<Data: MutableCollection & RandomAccessCollection, RowContent: View>(
         _ data: Binding<Data>, children: WritableKeyPath<Data.Element, Data?>,
-        @ViewBuilder rowContent: @escaping @MainActor (Binding<Data.Element>) -> RowContent
+        @ViewBuilder rowContent: @escaping (Binding<Data.Element>) -> RowContent
     ) where SelectionValue == Never, Data.Element: Identifiable, Content == _OutlineRows<Data.Element.ID, RowContent> {
         self.init(data, id: \.id, children: children, rowContent: rowContent)
     }
 
     nonisolated public init<Data: MutableCollection & RandomAccessCollection, RowContent: View>(
         _ data: Binding<Data>, children: WritableKeyPath<Data.Element, Data?>, selection: Binding<SelectionValue?>?,
-        @ViewBuilder rowContent: @escaping @MainActor (Binding<Data.Element>) -> RowContent
+        @ViewBuilder rowContent: @escaping (Binding<Data.Element>) -> RowContent
     ) where Data.Element: Identifiable, Content == _OutlineRows<Data.Element.ID, RowContent> {
         self.init(data, id: \.id, children: children, selection: selection, rowContent: rowContent)
     }
 
     nonisolated public init<Data: MutableCollection & RandomAccessCollection, RowContent: View>(
         _ data: Binding<Data>, children: WritableKeyPath<Data.Element, Data?>, selection: Binding<Set<SelectionValue>>?,
-        @ViewBuilder rowContent: @escaping @MainActor (Binding<Data.Element>) -> RowContent
+        @ViewBuilder rowContent: @escaping (Binding<Data.Element>) -> RowContent
     ) where Data.Element: Identifiable, Content == _OutlineRows<Data.Element.ID, RowContent> {
         self.init(data, id: \.id, children: children, selection: selection, rowContent: rowContent)
     }

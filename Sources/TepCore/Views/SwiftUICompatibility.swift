@@ -2670,7 +2670,7 @@ public struct UITextContentType: RawRepresentable, Equatable, Hashable, Sendable
 
 public struct ScrollPosition: Equatable, Sendable {
     /// The view that was scrolled to, by the app or the user.
-    public var viewID: (any Hashable & Sendable)? { id.map { $0.base as! any Hashable & Sendable } }
+    public var viewID: (any Hashable & Sendable)? { id.map { $0.base.base as! any Hashable & Sendable } }
     public var edge: Edge?
     public var point: CGPoint?
     public var isPositionedByUser: Bool
