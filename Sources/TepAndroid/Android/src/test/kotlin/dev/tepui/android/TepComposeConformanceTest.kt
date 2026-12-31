@@ -2614,6 +2614,11 @@ class TepComposeConformanceTest {
             update(text("much longer text"))
             val long = bridge.answers[Triple(3L, 10000.0, 10000.0)]!!.first
             assertTrue("$width: $short $long", long > 2 * short)
+            for (widest in listOf(30, 130)) {
+                update(""""handle": 2, "widget": { "kind": "zStack", "gestureKind": "geometry", "maxWidth": $widest, "alignment": "top_leading" }""")
+                assertEquals("$width", widest.toDouble(), bridge.sizeChanges.last { it.first == 2L }.second, 0.5)
+            }
+            update(""""handle": 2, "widget": { "kind": "zStack", "gestureKind": "geometry", "maxWidth": 30, "alignment": "top_leading" }""")
         }
     }
 

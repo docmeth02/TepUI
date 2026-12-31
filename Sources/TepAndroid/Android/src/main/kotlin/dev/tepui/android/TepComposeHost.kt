@@ -5610,7 +5610,8 @@ private fun Modifier.applyTepWidgetModifiers(
             max = maxHeightDp?.dp ?: androidx.compose.ui.unit.Dp.Unspecified,
         )
     }
-    if (kind != "image" && aspectRatio == null && gestureKind != "geometry" && gestureKind != "ratio") {
+    // The views in a layout of the app are as wide as it lets them, so it can't be as wide as they are.
+    if (kind != "image" && aspectRatio == null && (gestureKind != "geometry" || kind == "zStack") && gestureKind != "ratio") {
         val limitX = maxWidthDp.takeIf { widthDp == null && !fixedSizeHorizontal && !fillMaxWidth }
         val limitY = maxHeightDp.takeIf { heightDp == null && !fixedSizeVertical && !fillMaxHeight }
         if (limitX != null || limitY != null) mod = mod.tepTakesUpTo(limitX != null, limitY != null)
@@ -7434,7 +7435,7 @@ private fun tepFillsBoth(handle: Long, store: TepStore): Boolean =
 private fun tepIsLimited(handle: Long, store: TepStore, depth: Int = 0): Boolean {
     val node = store.nodes[handle] ?: return false
     if (depth > 96 || node.widthDp != null || node.fixedSizeHorizontal || node.fillMaxWidth) return false
-    if (node.maxWidthDp != null) return node.kind != "image" && node.aspectRatio == null && node.gestureKind != "geometry"
+    if (node.maxWidthDp != null) return node.kind != "image" && node.aspectRatio == null && (node.gestureKind != "geometry" || node.kind == "zStack")
     return node.kind in setOf("group", "zStack", "vStack", "button", "sheet", "popover", "alert", "contextMenu") && !(node.kind == "zStack" && node.gestureKind == "geometry") &&
         node.sizingChildren.any { tepIsLimited(it, store, depth + 1) }
 }
