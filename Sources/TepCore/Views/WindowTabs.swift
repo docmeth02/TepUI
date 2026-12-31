@@ -14,7 +14,7 @@ public struct WindowTab<ID: Hashable>: Identifiable {
 /// What a host needs to draw the strip. What happens in it comes back as the text of a text change: "select key",
 /// "close key", "move key index", with the index that the tab has afterwards, or "tearOff key". A click is the button for a new tab.
 /// After "menu key" the last child is a `contextMenu` with the menu of that tab, and `menuOf` its key.
-public struct WindowTabsDescriptor: Equatable, Hashable, Sendable, Codable {
+package struct WindowTabsDescriptor: Equatable, Hashable, Sendable, Codable {
     public struct Tab: Equatable, Hashable, Sendable, Codable {
         public var key: String
         public var title: String

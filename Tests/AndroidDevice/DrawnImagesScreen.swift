@@ -7,9 +7,8 @@ struct DrawnImagesScreen: View {
     }
     private let white = Color(red: 1, green: 1, blue: 1)
 
-    private static let data = TepRasterImageEncoder.encodePNG(
-        rgba: Data((0..<800).flatMap { _ in [255, 0, 0, 255] as [UInt8] }), width: 40, height: 20
-    )
+    /// A red PNG of 40 x 20 pixels.
+    private static let data = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAI0lEQVR42u3NsQ0AAAjAoP7/tJ7hIAk7TZ1ILBaLxWKx+E+8ffodDqIehz0AAAAASUVORK5CYII=")
 
     var body: some View {
         VStack(spacing: 8) {

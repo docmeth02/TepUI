@@ -16,7 +16,7 @@ import CoreGraphics
 /// Resolves named images (`*.imageset/Contents.json` or flat files) and named colors
 /// (`*.colorset/Contents.json`) from Xcode `.xcassets` catalogs and `Assets/` directories on
 /// Linux, Windows, and Android.
-public enum TepAssetCatalog {
+package enum TepAssetCatalog {
     public struct AdaptiveColorSet: Equatable, Sendable {
         public let light: ColorValue
         public let dark: ColorValue
@@ -216,7 +216,7 @@ public enum ContentMode: String, Equatable, Hashable, Sendable, Codable {
     case fill
 }
 
-public enum ImageSource: Equatable, Hashable, Sendable, Codable {
+package enum ImageSource: Equatable, Hashable, Sendable, Codable {
     case systemSymbol(String)
     case named(String)
     case filePath(String)
@@ -228,7 +228,7 @@ public enum ImageSource: Equatable, Hashable, Sendable, Codable {
 
 // Conforms to View in an extension, as in SwiftUI, so that apps can extend it outside the main actor.
 public struct Image: Sendable {
-    nonisolated public let source: ImageSource
+    nonisolated package let source: ImageSource
     /// The encoded image. For a large `CGImage` this encodes it if nothing has yet; showing the
     /// image does that off the main thread where the host allows (`_reconcile`).
     nonisolated public var rawData: Data? {
@@ -516,7 +516,7 @@ public struct Image: Sendable {
 }
 
 /// How an image fills a size that isn't its own.
-public struct ImageResizing: Equatable, Hashable, Sendable, Codable {
+package struct ImageResizing: Equatable, Hashable, Sendable, Codable {
     /// How much of the image, in points, keeps its size at each edge.
     public var top = 0.0, leading = 0.0, bottom = 0.0, trailing = 0.0
     /// Whether the rest repeats, from the top leading corner, and doesn't stretch.
@@ -699,7 +699,7 @@ final class _ImageEncodingState {
 /// dependencies (PNG row filters + `TepDeflate` + IEEE CRC32), enabling identical
 /// in-memory raster rendering across Android (`BitmapFactory`), WinUI 3 (`BitmapImage`),
 /// and GTK4 (`gdk_texture_new_from_bytes`).
-public enum TepRasterImageEncoder {
+package enum TepRasterImageEncoder {
     private static let crc32Table: [UInt32] = {
         (0..<256).map { n -> UInt32 in
             var c = UInt32(n)

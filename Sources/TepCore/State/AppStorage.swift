@@ -144,7 +144,7 @@ public final class UserDefaultsPreferencesStore: PreferencesStore {
 
 /// How `UserDefaults` get to disk, for hosts whose Foundation cannot do it.
 @MainActor
-public enum TepDefaultsPersistence {
+package enum TepDefaultsPersistence {
     public enum Suite: Hashable {
         case standard
         case named(String)

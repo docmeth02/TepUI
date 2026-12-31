@@ -68,6 +68,13 @@ public struct _TableRows<TableRowValue: Identifiable>: TableRowContent {
     public var _firstDrop: _FirstTableDrop? { firstDrop() }
 }
 
+extension _TableRows {
+    nonisolated init<Data: RandomAccessCollection>(_ data: Data) where Data.Element == TableRowValue {
+        nonisolated(unsafe) let rows = Array(data)
+        self.init { rows.map { _TableRowEntry(value: $0) } }
+    }
+}
+
 @resultBuilder
 public enum TableRowBuilder<Value: Identifiable> {
     public static func buildExpression<Rows: TableRowContent>(_ rows: Rows) -> _TableRows<Value> where Rows.TableRowValue == Value {
@@ -97,7 +104,7 @@ public extension Table {
         @TableRowBuilder<RowValue> rows: () -> Rows
     ) where Rows.TableRowValue == RowValue {
         self.init(
-            content: rows(), selection: selection.map { .single($0) } ?? .none, sort: .none,
+            content: rows(), selection: selection.map { .single($0) } ?? .none, sortOrder: nil,
             customization: columnCustomization, columns: columns())
     }
 
@@ -109,7 +116,7 @@ public extension Table {
         @TableRowBuilder<RowValue> rows: () -> Rows
     ) where Rows.TableRowValue == RowValue {
         self.init(
-            content: rows(), selection: .multiple(selection), sort: .none,
+            content: rows(), selection: .multiple(selection), sortOrder: nil,
             customization: columnCustomization, columns: columns())
     }
 
@@ -122,7 +129,7 @@ public extension Table {
         @TableRowBuilder<RowValue> rows: () -> Rows
     ) where Rows.TableRowValue == RowValue {
         self.init(
-            content: rows(), selection: selection.map { .single($0) } ?? .none, sort: .comparators(sortOrder),
+            content: rows(), selection: selection.map { .single($0) } ?? .none, sortOrder: sortOrder,
             customization: columnCustomization, columns: columns())
     }
 
@@ -135,7 +142,7 @@ public extension Table {
         @TableRowBuilder<RowValue> rows: () -> Rows
     ) where Rows.TableRowValue == RowValue {
         self.init(
-            content: rows(), selection: .multiple(selection), sort: .comparators(sortOrder),
+            content: rows(), selection: .multiple(selection), sortOrder: sortOrder,
             customization: columnCustomization, columns: columns())
     }
 
@@ -147,10 +154,9 @@ public extension Table {
         columnCustomization: Binding<TableColumnCustomization<RowValue>>? = nil,
         @TableColumnBuilder<RowValue> columns: () -> [TableColumn<RowValue>]
     ) where Data.Element == RowValue {
-        nonisolated(unsafe) let rows = Array(data)
         self.init(
-            content: _TableRows { rows.map { _TableRowEntry(value: $0) } }, selection: selection.map { .single($0) } ?? .none,
-            sort: .comparators(sortOrder), customization: columnCustomization, columns: columns())
+            content: _TableRows(data), selection: selection.map { .single($0) } ?? .none,
+            sortOrder: sortOrder, customization: columnCustomization, columns: columns())
     }
 
     nonisolated init<Data: RandomAccessCollection>(
@@ -160,10 +166,9 @@ public extension Table {
         columnCustomization: Binding<TableColumnCustomization<RowValue>>? = nil,
         @TableColumnBuilder<RowValue> columns: () -> [TableColumn<RowValue>]
     ) where Data.Element == RowValue {
-        nonisolated(unsafe) let rows = Array(data)
         self.init(
-            content: _TableRows { rows.map { _TableRowEntry(value: $0) } }, selection: .multiple(selection),
-            sort: .comparators(sortOrder), customization: columnCustomization, columns: columns())
+            content: _TableRows(data), selection: .multiple(selection),
+            sortOrder: sortOrder, customization: columnCustomization, columns: columns())
     }
 }
 

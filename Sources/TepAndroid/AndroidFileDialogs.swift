@@ -2,7 +2,7 @@ import Foundation
 import TepCore
 
 /// What the activity should do with files. It answers with a `filesChosen` event of the same `id`.
-public struct WireFileRequest: Codable, Equatable, Sendable {
+package struct WireFileRequest: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable {
         case open
         /// With the system's photo picker, which needs no permission.
@@ -28,7 +28,7 @@ public struct WireFileRequest: Codable, Equatable, Sendable {
 }
 
 /// A file that the person chose: the app's own copy, and where it came from or went.
-public struct WireChosenFile: Codable, Equatable, Sendable {
+package struct WireChosenFile: Codable, Equatable, Sendable {
     public let path: String
     public let uri: String
 }

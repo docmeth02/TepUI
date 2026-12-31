@@ -3,7 +3,7 @@ import TepCore
 
 // MARK: - Outbound Wire DTOs (Swift TepCore -> Kotlin Jetpack Compose)
 
-public struct WireRGBA: Codable, Equatable, Sendable {
+package struct WireRGBA: Codable, Equatable, Sendable {
     public let r: Double
     public let g: Double
     public let b: Double
@@ -34,7 +34,7 @@ public struct WireRGBA: Codable, Equatable, Sendable {
 
 /// A part of a text with a style of its own; what is absent is as in the rest of the widget.
 /// A press on a `link` is sent back as `textChanged` with the link.
-public struct WireTextRun: Codable, Equatable, Sendable {
+package struct WireTextRun: Codable, Equatable, Sendable {
     public let text: String
     public let fontTextStyle: String?
     public let fontSize: Double?
@@ -89,7 +89,7 @@ public struct WireTextRun: Codable, Equatable, Sendable {
     }
 }
 
-public struct WireInsets: Codable, Equatable, Sendable {
+package struct WireInsets: Codable, Equatable, Sendable {
     public let top: Double
     public let leading: Double
     public let bottom: Double
@@ -103,7 +103,7 @@ public struct WireInsets: Codable, Equatable, Sendable {
     }
 }
 
-public struct WireGradientStop: Codable, Equatable, Sendable {
+package struct WireGradientStop: Codable, Equatable, Sendable {
     public let color: WireRGBA
     public let location: Double
 
@@ -113,7 +113,7 @@ public struct WireGradientStop: Codable, Equatable, Sendable {
     }
 }
 
-public struct WireWidgetPayload: Codable, Equatable, Sendable {
+package struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let kind: String
     public let text: String?
     public var textRuns: [WireTextRun]?
@@ -789,7 +789,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
 }
 
 /// What is under the finger during a drag.
-public struct WireDragPicture: Codable, Equatable, Sendable {
+package struct WireDragPicture: Codable, Equatable, Sendable {
     /// A PNG in base 64.
     public let image: String
     /// In points.
@@ -804,7 +804,7 @@ public struct WireDragPicture: Codable, Equatable, Sendable {
     }
 }
 
-public struct WireMutationOp: Codable, Equatable, Sendable {
+package struct WireMutationOp: Codable, Equatable, Sendable {
     public let op: String
     public let handle: UInt64?
     public let widget: WireWidgetPayload?
@@ -971,7 +971,7 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
     }
 }
 
-public struct WireMutationBatch: Codable, Equatable, Sendable {
+package struct WireMutationBatch: Codable, Equatable, Sendable {
     public let abiVersion: UInt32
     public let mutations: [WireMutationOp]
     public let animationName: String?
@@ -988,7 +988,7 @@ public struct WireMutationBatch: Codable, Equatable, Sendable {
 
 // MARK: - Inbound Wire Events (Kotlin Jetpack Compose -> Swift TepCore)
 
-public struct WireInboundEvent: Codable, Equatable, Sendable {
+package struct WireInboundEvent: Codable, Equatable, Sendable {
     public enum EventType: String, Codable, Sendable {
         case click
         case boolChanged
@@ -1107,7 +1107,7 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
 
 // MARK: - ComposeBackend Wire Encoding & Event Decoding Extensions
 
-public extension ComposeBackend {
+package extension ComposeBackend {
     /// Drains pending mutations and serializes them into a compact UTF-8 JSON batch
     /// for single-hop JNI transfer to Kotlin's `TepStore.applyMutationBatchJson`.
     func drainEncodedBatchJSON() throws -> Data {

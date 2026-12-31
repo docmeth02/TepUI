@@ -237,7 +237,7 @@ public struct EnvironmentValues {
     /// Styles a container passes to the controls and text inside it.
     var inheritedStyles = _SharedStyles()
     /// The window this is in, if the host has windows.
-    public var hostWindow: TepHostWindow? = nil
+    package var hostWindow: TepHostWindow? = nil
     /// Shows a document in a window of its own. False if there can't be one.
     var openDocumentWindow: _DocumentWindowOpener? = nil
     /// A direction that a view set for what is in it, if it isn't the app's.

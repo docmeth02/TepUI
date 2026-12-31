@@ -1,7 +1,7 @@
 import TepCore
 
 /// Maps `TepCore` styling, typography, and shortcuts onto Windows 11 Fluent Design / WinUI 3 conventions.
-public enum WinUI3StyleRenderer {
+package enum WinUI3StyleRenderer {
 
     /// Maps SwiftUI `Font.Design` to canonical Windows 11 typography families.
     public static func fluentFontFamily(for design: Font.Design) -> String {

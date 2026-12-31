@@ -230,14 +230,12 @@ struct DesktopErgonomicsTests {
         ]
 
         @State private var selection: Set<String> = []
-        @State private var sortOrder: [TableSortDescriptor<TaskRow>] = [
-            TableSortDescriptor(\.name, columnTitle: "Name", order: .forward)
-        ]
+        @State private var sortOrder: [KeyPathComparator<TaskRow>] = [KeyPathComparator(\.name)]
 
         var body: some View {
             VStack {
                 Text("Picked: \(selection.sorted().joined(separator: ","))")
-                Table(rows, selection: $selection, sortOrder: $sortOrder) {
+                Table(rows.sorted(using: sortOrder), selection: $selection, sortOrder: $sortOrder) {
                     TableColumn("Name", value: \.name)
                     TableColumn("Priority", value: \.priority) { row in
                         Text("P\(row.priority)")

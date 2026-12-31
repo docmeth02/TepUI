@@ -63,7 +63,7 @@ public struct Transaction: Equatable, Hashable, @unchecked Sendable {
 }
 
 @MainActor
-public final class TepAnimationContext {
+package final class TepAnimationContext {
     public static let shared = TepAnimationContext()
     /// That of the `withAnimation` or `withTransaction` that is running now.
     private(set) var currentTransaction: Transaction?

@@ -29,13 +29,13 @@ final class _OpenTableRows {
 }
 
 extension _TableRowEntry {
-    /// The rows that show, from top to bottom. `sorted` puts those next to each other in order.
+    /// The rows that show, from top to bottom.
     @MainActor
     static func shown(
-        _ entries: [_TableRowEntry], open: _OpenTableRows?, depth: Int = 0, sorted: ([_TableRowEntry]) -> [_TableRowEntry] = { $0 },
+        _ entries: [_TableRowEntry], open: _OpenTableRows?, depth: Int = 0,
         changed: @escaping @MainActor () -> Void = {}
     ) -> [_ShownTableRow<Value>] {
-        sorted(entries).flatMap { entry -> [_ShownTableRow<Value>] in
+        entries.flatMap { entry -> [_ShownTableRow<Value>] in
             guard let children = entry.children else { return [_ShownTableRow(value: entry.value, extras: entry.extras, depth: depth, isOpen: nil, toggle: nil)] }
             let id = AnyHashable(entry.value.id), binding = entry.isExpanded
             let isOpen = binding?.wrappedValue ?? open?.ids.contains(id) ?? false
@@ -44,7 +44,7 @@ extension _TableRowEntry {
                 if isOpen { open?.ids.remove(id) } else { open?.ids.insert(id) }
                 changed()
             }
-            return [row] + (isOpen ? shown(children(), open: open, depth: depth + 1, sorted: sorted, changed: changed) : [])
+            return [row] + (isOpen ? shown(children(), open: open, depth: depth + 1, changed: changed) : [])
         }
     }
 
@@ -124,7 +124,7 @@ public extension Table {
         columnCustomization: Binding<TableColumnCustomization<RowValue>>? = nil,
         @TableColumnBuilder<RowValue> columns: () -> [TableColumn<RowValue>]
     ) where Data.Element == RowValue {
-        self.init(tree: data, children: children, selection: .none, sort: .none, customization: columnCustomization, columns: columns())
+        self.init(tree: data, children: children, selection: .none, sortOrder: nil, customization: columnCustomization, columns: columns())
     }
 
     nonisolated init<Data: RandomAccessCollection>(
@@ -132,7 +132,7 @@ public extension Table {
         columnCustomization: Binding<TableColumnCustomization<RowValue>>? = nil,
         @TableColumnBuilder<RowValue> columns: () -> [TableColumn<RowValue>]
     ) where Data.Element == RowValue {
-        self.init(tree: data, children: children, selection: .single(selection), sort: .none, customization: columnCustomization, columns: columns())
+        self.init(tree: data, children: children, selection: .single(selection), sortOrder: nil, customization: columnCustomization, columns: columns())
     }
 
     nonisolated init<Data: RandomAccessCollection>(
@@ -140,7 +140,7 @@ public extension Table {
         columnCustomization: Binding<TableColumnCustomization<RowValue>>? = nil,
         @TableColumnBuilder<RowValue> columns: () -> [TableColumn<RowValue>]
     ) where Data.Element == RowValue {
-        self.init(tree: data, children: children, selection: .multiple(selection), sort: .none, customization: columnCustomization, columns: columns())
+        self.init(tree: data, children: children, selection: .multiple(selection), sortOrder: nil, customization: columnCustomization, columns: columns())
     }
 
     nonisolated init<Data: RandomAccessCollection>(
@@ -148,7 +148,7 @@ public extension Table {
         columnCustomization: Binding<TableColumnCustomization<RowValue>>? = nil,
         @TableColumnBuilder<RowValue> columns: () -> [TableColumn<RowValue>]
     ) where Data.Element == RowValue {
-        self.init(tree: data, children: children, selection: .none, sort: .comparators(sortOrder), customization: columnCustomization, columns: columns())
+        self.init(tree: data, children: children, selection: .none, sortOrder: sortOrder, customization: columnCustomization, columns: columns())
     }
 
     nonisolated init<Data: RandomAccessCollection>(
@@ -158,7 +158,7 @@ public extension Table {
         @TableColumnBuilder<RowValue> columns: () -> [TableColumn<RowValue>]
     ) where Data.Element == RowValue {
         self.init(
-            tree: data, children: children, selection: .single(selection), sort: .comparators(sortOrder),
+            tree: data, children: children, selection: .single(selection), sortOrder: sortOrder,
             customization: columnCustomization, columns: columns())
     }
 
@@ -169,17 +169,17 @@ public extension Table {
         @TableColumnBuilder<RowValue> columns: () -> [TableColumn<RowValue>]
     ) where Data.Element == RowValue {
         self.init(
-            tree: data, children: children, selection: .multiple(selection), sort: .comparators(sortOrder),
+            tree: data, children: children, selection: .multiple(selection), sortOrder: sortOrder,
             customization: columnCustomization, columns: columns())
     }
 
     nonisolated internal init<Data: RandomAccessCollection>(
-        tree data: Data, children: KeyPath<RowValue, Data?>, selection: SelectionMode, sort: SortMode,
+        tree data: Data, children: KeyPath<RowValue, Data?>, selection: SelectionMode, sortOrder: Binding<[KeyPathComparator<RowValue>]>?,
         customization: Binding<TableColumnCustomization<RowValue>>?, columns: [TableColumn<RowValue>]
     ) where Data.Element == RowValue {
         nonisolated(unsafe) let data = data, children = children
         self.init(
-            content: _TableRows { _TableRowEntry.tree(data, children: children) }, selection: selection, sort: sort,
+            content: _TableRows { _TableRowEntry.tree(data, children: children) }, selection: selection, sortOrder: sortOrder,
             customization: customization, columns: columns)
     }
 }

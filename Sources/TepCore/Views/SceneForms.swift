@@ -144,6 +144,10 @@ extension SortComparator where Self == _LocalizedComparator {
 }
 #endif
 
+extension SortComparator where Self == String.StandardComparator {
+    public static var lexical: String.StandardComparator { String.StandardComparator.lexical }
+}
+
 extension TableColumn {
     nonisolated public init<C: SortComparator>(
         _ titleKey: LocalizedStringKey, value keyPath: KeyPath<RowValue, String>, comparator: C

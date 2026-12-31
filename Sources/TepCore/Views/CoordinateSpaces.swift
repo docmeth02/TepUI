@@ -4,7 +4,7 @@ import Foundation
 /// `.coordinateSpace`. Hosts report only the widgets that have one of these.
 ///
 /// Used on the main actor. `GeometryProxy.frame(in:)`, which reads it, is not isolated in SwiftUI.
-public final class PositionSource: Hashable, @unchecked Sendable {
+package final class PositionSource: Hashable, @unchecked Sendable {
     private(set) var origin: CGPoint?
     /// Of a space with a name, once something asked for it.
     var size: CGSize?

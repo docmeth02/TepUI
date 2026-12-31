@@ -1,7 +1,7 @@
 import Foundation
 
 /// JSON for the hosts that get their widgets as text.
-public enum WireJSON {
+package enum WireJSON {
     /// Leaves out numbers JSON does not have. A size computed by dividing by zero should lose that
     /// size, not every change made at the same time.
     public static func encode(_ value: some Encodable) throws -> Data {

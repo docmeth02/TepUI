@@ -167,9 +167,12 @@ struct SceneFormsTests {
     @Test("A column of text sorts as the comparator says")
     func columns() throws {
         let column = TableColumn<Person>("Name", value: \.name, comparator: .localizedStandard)
-        let compare = try #require(column.comparator)
-        #expect(compare(Person(id: 1, name: "file 2"), Person(id: 2, name: "file 10")))
-        let plain = try #require(TableColumn<Person>(Text("Name"), value: \.name).comparator)
-        #expect(!plain(Person(id: 1, name: "file 2"), Person(id: 2, name: "file 10")))
+        let two = Person(id: 1, name: "file 2"), ten = Person(id: 2, name: "file 10")
+        let order = try #require(column.keyPathComparator)
+        #expect(order.compare(two, ten) == .orderedAscending)
+        let plain = try #require(TableColumn<Person>(Text("Name"), value: \.name).keyPathComparator)
+        #expect(plain.compare(two, ten) == .orderedAscending, "as in Finder, unless told otherwise")
+        let lexical = try #require(TableColumn<Person>("Name", value: \.name, comparator: .lexical).keyPathComparator)
+        #expect(lexical.compare(two, ten) == .orderedDescending)
     }
 }

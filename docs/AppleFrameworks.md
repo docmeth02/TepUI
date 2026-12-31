@@ -290,8 +290,7 @@ theme, if it is installed. `NSSound(contentsOf:byReference:)` plays a file. `pla
 play.
 
 `AVAudioPlayer` comes with `TepAVKit`. It plays, pauses, repeats, and tells its delegate of the end; it has no `duration` and
-no levels. On Linux the kinds of files depend on the GStreamer plug-ins of the computer. Windows plays WAV files, one at a
-time, without volume, repeats or an end that the delegate hears of (`strata-0vmi`).
+no levels. On Linux the kinds of files depend on the GStreamer plug-ins of the computer.
 
 **Pictures of views.** `ImageRenderer` draws on Linux and Android; on Windows its images are nil. On Android it needs a
 window of the app, and what loads later, such as `AsyncImage`, isn't in the picture. `render` draws pixels.

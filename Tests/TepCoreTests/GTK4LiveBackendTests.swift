@@ -1340,13 +1340,13 @@ struct GTK4LiveBackendTests {
                 Entry(id: 3, name: "Bravo", size: 20),
             ]
             @State private var selection: Int? = nil
-            @State private var sortOrder: [TableSortDescriptor<Entry>] = []
+            @State private var sortOrder: [KeyPathComparator<Entry>] = []
             @State private var customization = TableColumnCustomization<Entry>()
 
             var body: some View {
                 VStack {
                     Text("Selected: \(selection.map(String.init) ?? "none")")
-                    Table(rows, selection: $selection, sortOrder: $sortOrder, columnCustomization: $customization) {
+                    Table(rows.sorted(using: sortOrder), selection: $selection, sortOrder: $sortOrder, columnCustomization: $customization) {
                         TableColumn("Name", value: \.name)
                             .customizationID("name")
                         TableColumn("Size", value: \.size) { item in
@@ -3641,10 +3641,12 @@ struct GTK4LiveBackendTests {
             var windowSize = 50
             let items = (0..<2000).map(Item.init)
             var body: some View {
-                Table(items, selection: $model.selected, defaultWindowSize: windowSize) {
+                var table = Table(items, selection: $model.selected) {
                     TableColumn("ID") { item in Text(verbatim: "\(item.id)").frame(height: CGFloat(20 + item.id * 7 % 30)) }
                     TableColumn("Name", value: \.name)
                 }
+                table.defaultWindowSize = windowSize
+                return table
             }
         }
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)

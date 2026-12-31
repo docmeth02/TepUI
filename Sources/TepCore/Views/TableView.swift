@@ -1,61 +1,12 @@
 import Foundation
 
 // Virtualized desktop-first `Table` and `TableColumn` views with SwiftUI-compatible syntax,
-// single & multi-selection (`Set<ID>`), and column sorting (`SortOrder` / `TableSortDescriptor`).
+// single & multi-selection (`Set<ID>`), and column sorting (`KeyPathComparator`).
 //
-// Only rows inside the active viewport window (`visibleRange`, defaulting to a bounded
-// virtualized window) are reconciled into live native widgets, preventing O(N) widget
+// Only rows inside the active viewport window are reconciled into live native widgets, preventing O(N) widget
 // allocation overhead on large datasets (10k+ rows).
 
-public enum TableSortOrder: String, Equatable, Hashable, Sendable {
-    case forward
-    case reverse
 
-    public mutating func toggle() {
-        self = (self == .forward) ? .reverse : .forward
-    }
-}
-
-public struct TableSortDescriptor<RowValue>: Equatable {
-    public let columnTitle: String
-    public var order: TableSortOrder
-    private let areInIncreasingOrder: (RowValue, RowValue) -> Bool
-
-    nonisolated public init(
-        columnTitle: String,
-        order: TableSortOrder = .forward,
-        comparator: @escaping (RowValue, RowValue) -> Bool
-    ) {
-        self.columnTitle = columnTitle
-        self.order = order
-        self.areInIncreasingOrder = comparator
-    }
-
-    nonisolated public init<Value: Comparable>(
-        _ keyPath: KeyPath<RowValue, Value>,
-        columnTitle: String = "",
-        order: TableSortOrder = .forward
-    ) {
-        self.columnTitle = columnTitle
-        self.order = order
-        self.areInIncreasingOrder = { lhs, rhs in
-            lhs[keyPath: keyPath] < rhs[keyPath: keyPath]
-        }
-    }
-
-    public func isOrderedBefore(_ lhs: RowValue, _ rhs: RowValue) -> Bool {
-        switch order {
-        case .forward:
-            return areInIncreasingOrder(lhs, rhs)
-        case .reverse:
-            return areInIncreasingOrder(rhs, lhs)
-        }
-    }
-
-    public static func == (lhs: TableSortDescriptor<RowValue>, rhs: TableSortDescriptor<RowValue>) -> Bool {
-        lhs.columnTitle == rhs.columnTitle && lhs.order == rhs.order
-    }
-}
 
 /// Which columns of a `Table(…, columnCustomization:)` the user has shown or hidden, keyed by each
 /// column's `.customizationID`. Store it in `@State` (or `@SceneStorage`) to keep the choice.
@@ -74,7 +25,7 @@ public struct TableColumnCustomization<RowValue>: Equatable, Sendable {
 }
 
 /// A column the user can show or hide (sent to backends for their column menu).
-public struct TableColumnState: Hashable, Sendable {
+package struct TableColumnState: Hashable, Sendable {
     public let id: String
     public let title: String
     public let isVisible: Bool
@@ -89,7 +40,6 @@ private func sendable<Root, Value>(_ keyPath: KeyPath<Root, Value>) -> any KeyPa
 public struct TableColumn<RowValue> {
     public let title: String
     let cellView: @MainActor (RowValue) -> AnyView
-    nonisolated(unsafe) let comparator: ((RowValue, RowValue) -> Bool)?
     /// For a table whose `sortOrder` is made of these, as in SwiftUI.
     nonisolated(unsafe) var keyPathComparator: KeyPathComparator<RowValue>?
     /// `.customizationID(_:)`: lets `TableColumnCustomization` show or hide the column.
@@ -156,7 +106,6 @@ public struct TableColumn<RowValue> {
     ) {
         self.title = title
         self.cellView = { row in AnyView(content(row)) }
-        self.comparator = nil
     }
 
     @_disfavoredOverload
@@ -167,9 +116,8 @@ public struct TableColumn<RowValue> {
     ) {
         self.title = title
         self.cellView = { row in AnyView(content(row)) }
-        self.comparator = { lhs, rhs in lhs[keyPath: keyPath] < rhs[keyPath: keyPath] }
         self.keyPathComparator = if let text = keyPath as? KeyPath<RowValue, String> {
-            KeyPathComparator(sendable(text))
+            KeyPathComparator(sendable(text), comparator: .localizedStandard)
         } else {
             KeyPathComparator(sendable(keyPath))
         }
@@ -185,9 +133,6 @@ public struct TableColumn<RowValue> {
     ) where Comparator.Compared == Value {
         self.title = title
         self.cellView = { row in AnyView(content(row)) }
-        self.comparator = { lhs, rhs in
-            comparator.compare(lhs[keyPath: keyPath], rhs[keyPath: keyPath]) == .orderedAscending
-        }
         self.keyPathComparator = KeyPathComparator(sendable(keyPath), comparator: comparator)
     }
 
@@ -198,8 +143,7 @@ public struct TableColumn<RowValue> {
         nonisolated(unsafe) let keyPath = keyPath
         self.title = title
         self.cellView = { row in AnyView(Text(row[keyPath: keyPath])) }
-        self.comparator = { lhs, rhs in lhs[keyPath: keyPath] < rhs[keyPath: keyPath] }
-        self.keyPathComparator = KeyPathComparator(sendable(keyPath))
+        self.keyPathComparator = KeyPathComparator(sendable(keyPath), comparator: .localizedStandard)
     }
 }
 
@@ -265,104 +209,58 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
         case multiple(Binding<Set<RowValue.ID>>)
     }
 
-    enum SortMode {
-        case none
-        /// The table sorts its rows.
-        case descriptors(Binding<[TableSortDescriptor<RowValue>]>)
-        /// The app sorts them, as in SwiftUI.
-        case comparators(Binding<[KeyPathComparator<RowValue>]>)
-    }
-
     /// Without those below rows that only the table itself opens.
     public var rows: [RowValue] { _TableRowEntry.shown(makeRows(), open: nil).map(\.value) }
     private let makeRows: @MainActor () -> [_TableRowEntry<RowValue>]
     private var firstDrop: @MainActor () -> _FirstTableDrop? = { nil }
     public let columns: [TableColumn<RowValue>]
     private let selectionMode: SelectionMode
-    private let sort: SortMode
+    /// The app sorts the rows, as in SwiftUI.
+    private let sortOrder: Binding<[KeyPathComparator<RowValue>]>?
     private let columnCustomization: Binding<TableColumnCustomization<RowValue>>?
-    public let visibleRange: Range<Int>?
-    public let defaultWindowSize: Int
+    /// How many rows there are before the backend says how many it needs.
+    var defaultWindowSize = 50
 
-    nonisolated public init(
-        _ rows: [RowValue],
+    nonisolated public init<Data: RandomAccessCollection>(
+        _ data: Data,
         selection: Binding<RowValue.ID?>? = nil,
-        sortOrder: Binding<[TableSortDescriptor<RowValue>]>? = nil,
         columnCustomization: Binding<TableColumnCustomization<RowValue>>? = nil,
-        visibleRange: Range<Int>? = nil,
-        defaultWindowSize: Int = 50,
         @TableColumnBuilder<RowValue> columns: () -> [TableColumn<RowValue>]
-    ) {
-        nonisolated(unsafe) let rows = rows
-        self.makeRows = { rows.map { _TableRowEntry(value: $0) } }
-        self.selectionMode = selection.map { .single($0) } ?? .none
-        self.sort = sortOrder.map { .descriptors($0) } ?? .none
-        self.columnCustomization = columnCustomization
-        self.visibleRange = visibleRange
-        self.defaultWindowSize = max(1, defaultWindowSize)
-        self.columns = columns()
+    ) where Data.Element == RowValue {
+        self.init(
+            content: _TableRows(data), selection: selection.map { .single($0) } ?? .none, sortOrder: nil,
+            customization: columnCustomization, columns: columns())
     }
 
-    nonisolated public init(
-        _ rows: [RowValue],
+    nonisolated public init<Data: RandomAccessCollection>(
+        _ data: Data,
         selection: Binding<Set<RowValue.ID>>,
-        sortOrder: Binding<[TableSortDescriptor<RowValue>]>? = nil,
         columnCustomization: Binding<TableColumnCustomization<RowValue>>? = nil,
-        visibleRange: Range<Int>? = nil,
-        defaultWindowSize: Int = 50,
         @TableColumnBuilder<RowValue> columns: () -> [TableColumn<RowValue>]
-    ) {
-        nonisolated(unsafe) let rows = rows
-        self.makeRows = { rows.map { _TableRowEntry(value: $0) } }
-        self.selectionMode = .multiple(selection)
-        self.sort = sortOrder.map { .descriptors($0) } ?? .none
-        self.columnCustomization = columnCustomization
-        self.visibleRange = visibleRange
-        self.defaultWindowSize = max(1, defaultWindowSize)
-        self.columns = columns()
+    ) where Data.Element == RowValue {
+        self.init(
+            content: _TableRows(data), selection: .multiple(selection), sortOrder: nil,
+            customization: columnCustomization, columns: columns())
     }
 
     nonisolated init<Rows: TableRowContent>(
-        content: Rows, selection: SelectionMode, sort: SortMode,
+        content: Rows, selection: SelectionMode, sortOrder: Binding<[KeyPathComparator<RowValue>]>?,
         customization: Binding<TableColumnCustomization<RowValue>>?, columns: [TableColumn<RowValue>]
     ) where Rows.TableRowValue == RowValue {
         nonisolated(unsafe) let content = content
         self.makeRows = { content._tableRows }
         self.firstDrop = { content._firstDrop }
         self.selectionMode = selection
-        self.sort = sort
+        self.sortOrder = sortOrder
         self.columnCustomization = customization
-        self.visibleRange = nil
-        self.defaultWindowSize = 50
         self.columns = columns
     }
 
-    private func sorted(_ rows: [_TableRowEntry<RowValue>]) -> [_TableRowEntry<RowValue>] {
-        guard case .descriptors(let binding) = sort, case let descriptors = binding.wrappedValue, !descriptors.isEmpty else {
-            return rows
-        }
-        return rows.sorted { lhs, rhs in
-            for desc in descriptors {
-                if desc.isOrderedBefore(lhs.value, rhs.value) { return true }
-                if desc.isOrderedBefore(rhs.value, lhs.value) { return false }
-            }
-            return false
-        }
-    }
-
-    /// Computes the clamped virtualized slice of rows to materialize into live widgets.
-    public var materializedRange: Range<Int> { materializedRange(windowStart: 0, total: rows.count) }
-
-    /// The slice to materialize: `visibleRange` if given, else `defaultWindowSize` rows from
+    /// The slice to materialize: `defaultWindowSize` rows from
     /// `windowStart`, which the backend moves as the table scrolls ("window:<start>"), or more if it
     /// needs them to fill the view ("window:<start>+<count>").
     func materializedRange(windowStart: Int, windowSize: Int = 0, total: Int) -> Range<Int> {
         guard total > 0 else { return 0..<0 }
-        if let visibleRange {
-            let lo = min(max(0, visibleRange.lowerBound), total)
-            let hi = min(max(lo, visibleRange.upperBound), total)
-            return lo..<hi
-        }
         let size = min(total, max(defaultWindowSize, windowSize))
         let start = min(max(0, windowStart), total - size)
         return start..<(start + size)
@@ -382,7 +280,7 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
         let entries = makeRows()
         // Then all rows have room for an arrow.
         let isOutline = entries.contains { $0.children != nil }
-        let shownRows = _TableRowEntry.shown(entries, open: window.open, sorted: sorted) { [weak node] in node?.markDirty() }
+        let shownRows = _TableRowEntry.shown(entries, open: window.open) { [weak node] in node?.markDirty() }
         let orderedRows = shownRows.map(\.value)
         let range = materializedRange(windowStart: window.start, windowSize: window.size, total: orderedRows.count)
         window.start = range.lowerBound
@@ -409,18 +307,9 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
         case .multiple: props.tableSelectionMode = "multiple"
         }
 
-        switch sort {
-        case .none: break
-        case .descriptors(let binding):
-            if let primary = binding.wrappedValue.first {
-                props.sortColumnIndex = shownColumns.firstIndex(where: { $0.title == primary.columnTitle })
-                props.sortAscending = primary.order == .forward
-            }
-        case .comparators(let binding):
-            if let primary = binding.wrappedValue.first {
-                props.sortColumnIndex = shownColumns.firstIndex { $0.keyPathComparator?.keyPath == primary.keyPath }
-                props.sortAscending = primary.order == .forward
-            }
+        if let primary = sortOrder?.wrappedValue.first {
+            props.sortColumnIndex = shownColumns.firstIndex { $0.keyPathComparator?.keyPath == primary.keyPath }
+            props.sortAscending = primary.order == .forward
         }
         modifiers.applying(to: &props, environment: environment)
 
@@ -490,9 +379,7 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
 
         // Column header sort action on table widget (doubleChanged carries column index to toggle sort)
         let cols = shownColumns
-        let columnSortHandler: (@MainActor (Double) -> Void)? = switch sort {
-        case .none: nil
-        case .comparators(let binding):
+        let columnSortHandler: (@MainActor (Double) -> Void)? = sortOrder.map { binding in
             { @MainActor rawIdx in
                 let index = Int(rawIdx.rounded())
                 guard cols.indices.contains(index), var clicked = cols[index].keyPathComparator else { return }
@@ -504,18 +391,6 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
                 // The columns clicked before decide between equal rows.
                 order.removeAll { $0.keyPath == clicked.keyPath }
                 binding.wrappedValue = [clicked] + order
-            }
-        case .descriptors(let sortBinding):
-            { @MainActor rawIdx in
-                let colIdx = Int(rawIdx.rounded())
-                guard colIdx >= 0 && colIdx < cols.count, let comparator = cols[colIdx].comparator else { return }
-                let colTitle = cols[colIdx].title
-                if let current = sortBinding.wrappedValue.first, current.columnTitle == colTitle {
-                    let toggled: TableSortOrder = (current.order == .forward) ? .reverse : .forward
-                    sortBinding.wrappedValue = [TableSortDescriptor(columnTitle: colTitle, order: toggled, comparator: comparator)]
-                } else {
-                    sortBinding.wrappedValue = [TableSortDescriptor(columnTitle: colTitle, order: .forward, comparator: comparator)]
-                }
             }
         }
 

@@ -462,9 +462,7 @@ struct TepAndroidBridgeTests {
             let name: String
         }
         struct ConformanceWireView: View {
-            @State private var sortOrder: [TableSortDescriptor<Row>] = [
-                TableSortDescriptor(columnTitle: "Name", order: .reverse) { $0.name < $1.name }
-            ]
+            @State private var sortOrder: [KeyPathComparator<Row>] = [KeyPathComparator(\.name, order: .reverse)]
             let rows = [Row(id: "a", name: "Alpha"), Row(id: "b", name: "Beta")]
 
             var body: some View {

@@ -4,7 +4,7 @@
 /// Both `SkipWinUI` (via `Panel.MeasureOverride`/`ArrangeOverride`) and `SkipGTK`
 /// (via `GtkLayoutManager.measure`/`allocate`) can delegate custom SwiftUI layout
 /// passes to this solver so layout behavior stays identical across desktop platforms.
-public final class LayoutChild {
+package final class LayoutChild {
     public let priority: Double
     private let measureBlock: (ProposedViewSize) -> LayoutSize
     public private(set) var placedRect: LayoutRect = .zero
@@ -23,7 +23,7 @@ public final class LayoutChild {
     }
 }
 
-public enum StackLayoutEngine {
+package enum StackLayoutEngine {
 
     // MARK: - HStack
 

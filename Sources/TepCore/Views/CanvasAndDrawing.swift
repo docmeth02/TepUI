@@ -79,7 +79,7 @@ public struct StrokeStyle: Equatable, Hashable, Sendable, Codable {
 }
 
 /// How a line ends, turns and starts its dashes, where that isn't as usual.
-public struct StrokeEnds: Equatable, Hashable, Sendable, Codable {
+package struct StrokeEnds: Equatable, Hashable, Sendable, Codable {
     public let cap: LineCap
     public let join: LineJoin
     public let miterLimit: Double
@@ -541,7 +541,7 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
 
 // MARK: - Serializable Vector Display List & GraphicsContext
 
-public enum CanvasDrawCommand: Equatable, Hashable, Sendable, Codable {
+package enum CanvasDrawCommand: Equatable, Hashable, Sendable, Codable {
     case fill(path: [Path.Command], color: ColorValue)
     case stroke(path: [Path.Command], color: ColorValue, lineWidth: Double, dash: [Double], ends: StrokeEnds? = nil)
     /// `fixed` is true if the size stays when the person sets up larger text.
@@ -927,7 +927,7 @@ public struct GraphicsContext: Sendable {
     private var _transform = CGAffineTransform.identity
     var _measuring = CanvasTextMeasuring()
     var _pictures: _CanvasPictures.Drawing?
-    public var commands: [CanvasDrawCommand] { _storage.commands + (_storage.isSaved ? [.restore] : []) }
+    package var commands: [CanvasDrawCommand] { _storage.commands + (_storage.isSaved ? [.restore] : []) }
     public var opacity: Double = 1.0
     /// How the colors are mixed with those that are there.
     public var blendMode = BlendMode.normal

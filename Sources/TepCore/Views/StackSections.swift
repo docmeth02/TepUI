@@ -2,7 +2,7 @@
 // In a grid the header and footer are as wide as the grid. Lazy stacks and grids can keep them in view.
 
 /// What a widget is in the section of a stack or grid.
-public enum SectionPart: String, Hashable, Sendable, Codable {
+package enum SectionPart: String, Hashable, Sendable, Codable {
     /// The stack around a section. In a grid it takes a row (or column) of its own.
     case section
     case header, footer

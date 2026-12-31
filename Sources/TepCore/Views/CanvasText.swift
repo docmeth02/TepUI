@@ -1,7 +1,7 @@
 import Foundation
 
 /// Text as a `Canvas` draws it, with all of its style said. A host measures and draws it the same way.
-public struct CanvasText: Equatable, Hashable, Sendable, Codable {
+package struct CanvasText: Equatable, Hashable, Sendable, Codable {
     public struct Run: Equatable, Hashable, Sendable, Codable {
         public var text: String
         public var size: Double
@@ -49,7 +49,7 @@ public struct CanvasText: Equatable, Hashable, Sendable, Codable {
 }
 
 /// Where a host puts the lines and the characters of a `CanvasText`.
-public struct CanvasTextLayout: Equatable, Sendable {
+package struct CanvasTextLayout: Equatable, Sendable {
     public struct Line: Equatable, Sendable {
         /// The characters in it, counted from the start of the text.
         public var characters: Range<Int>

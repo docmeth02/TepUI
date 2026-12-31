@@ -1,7 +1,7 @@
 import Foundation
 import TepCore
 
-public enum TepAndroidABI {
+package enum TepAndroidABI {
     public static let version: UInt32 = 1
 }
 
@@ -47,7 +47,7 @@ public typealias TepAndroidPictureDrawer = @convention(c) (
 public final class TepAndroidSessionRegistry {
     public static let shared = TepAndroidSessionRegistry()
 
-    public struct Session {
+    package struct Session {
         public let id: UInt64
         public let backend: ComposeBackend
         public let reconciler: Reconciler
@@ -344,11 +344,11 @@ public final class TepAndroidSessionRegistry {
         func getString() -> String? { UIPasteboard.general.string }
     }
 
-    public func session(id: UInt64) -> Session? {
+    package func session(id: UInt64) -> Session? {
         sessions[id]
     }
 
-    public func drainBatchJSON(sessionID: UInt64) -> String? {
+    package func drainBatchJSON(sessionID: UInt64) -> String? {
         guard let session = sessions[sessionID] else { return nil }
         within(sessionID) {
             TepUIThread.drainMainQueue()
@@ -364,7 +364,7 @@ public final class TepAndroidSessionRegistry {
 
     /// Single-hop JNI cycle: applies an inbound Compose event JSON, flushes dirty SwiftUI state,
     /// and immediately returns the minimal resulting mutation batch JSON.
-    public func dispatchEventJSON(sessionID: UInt64, eventJSON: String) -> String? {
+    package func dispatchEventJSON(sessionID: UInt64, eventJSON: String) -> String? {
         guard let session = sessions[sessionID],
               let data = eventJSON.data(using: .utf8) else {
             return nil
@@ -386,7 +386,7 @@ public final class TepAndroidSessionRegistry {
         }
     }
 
-    public func setColorSchemeJSON(sessionID: UInt64, isDark: Bool) -> String? {
+    package func setColorSchemeJSON(sessionID: UInt64, isDark: Bool) -> String? {
         guard let session = sessions[sessionID] else { return nil }
         TepUIThread.drainMainQueue()
         session.reconciler.setColorScheme(isDark ? .dark : .light)
@@ -397,7 +397,7 @@ public final class TepAndroidSessionRegistry {
         return json
     }
 
-    public func setAccessibilityJSON(sessionID: UInt64, _ numbers: Int32) -> String? {
+    package func setAccessibilityJSON(sessionID: UInt64, _ numbers: Int32) -> String? {
         guard let session = sessions[sessionID] else { return nil }
         TepUIThread.drainMainQueue()
         session.setAccessibility(numbers)
@@ -405,7 +405,7 @@ public final class TepAndroidSessionRegistry {
         return String(data: data, encoding: .utf8)
     }
 
-    public func setViewportSizeJSON(
+    package func setViewportSizeJSON(
         sessionID: UInt64,
         width: Double,
         height: Double
@@ -422,7 +422,7 @@ public final class TepAndroidSessionRegistry {
         return json
     }
 
-    public func deliverOpenURLJSON(sessionID: UInt64, urlString: String) -> String? {
+    package func deliverOpenURLJSON(sessionID: UInt64, urlString: String) -> String? {
         guard let session = sessions[sessionID],
               let url = URL(string: urlString) else {
             return nil
@@ -442,13 +442,13 @@ public final class TepAndroidSessionRegistry {
     }
 
     /// The `@SceneStorage` values of the next session, from the `sceneState` of an earlier one.
-    public func restoreScene(_ values: String) {
+    package func restoreScene(_ values: String) {
         restoredScene = values
     }
 
     /// What the window that is made next shows, and whether the app can have several: not on a phone's screen, where
     /// other scenes are sheets.
-    public func prepareWindow(scene: String?, value: String?, opensWindows: Bool, traits: WindowTraits? = nil) {
+    package func prepareWindow(scene: String?, value: String?, opensWindows: Bool, traits: WindowTraits? = nil) {
         sceneToShow = scene.map { _SceneToShow(id: $0, value: value) }
         windowTraits = traits
         guard opensWindows else { return TepPlatformWindowManager.shared.onOpenScene = nil }
@@ -459,7 +459,7 @@ public final class TepAndroidSessionRegistry {
     }
 
     /// What is known of a window before anything is in it, so that its views aren't evaluated again for that.
-    public struct WindowTraits {
+    package struct WindowTraits {
         public var size: CGSize
         public var isDark: Bool
         /// As in ``setAccessibilityJSON(sessionID:_:)``.
@@ -470,7 +470,7 @@ public final class TepAndroidSessionRegistry {
         }
     }
 
-    public func setScenePhaseJSON(sessionID: UInt64, phase: ScenePhase) -> String? {
+    package func setScenePhaseJSON(sessionID: UInt64, phase: ScenePhase) -> String? {
         guard let session = sessions[sessionID] else { return nil }
         within(sessionID) {
             TepUIThread.drainMainQueue()
@@ -487,7 +487,7 @@ public final class TepAndroidSessionRegistry {
         return String(data: data, encoding: .utf8)
     }
 
-    public func destroySession(id: UInt64) {
+    package func destroySession(id: UInt64) {
         if let session = sessions.removeValue(forKey: id) {
             session.reconciler.unmount()
             session.window?.didClose()

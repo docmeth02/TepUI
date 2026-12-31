@@ -18,7 +18,7 @@ import CoreGraphics
 /// `UINotificationFeedbackGenerator`, `UISelectionFeedbackGenerator`, and
 /// `NSHapticFeedbackManager` so native hosts (Android Vibrator/Haptics, etc.)
 /// or unit tests can observe them in one place.
-public enum TepHapticEvent: Equatable, Hashable, Sendable {
+package enum TepHapticEvent: Equatable, Hashable, Sendable {
     public enum ImpactStyle: String, Equatable, Hashable, Sendable {
         case light
         case medium
@@ -42,7 +42,7 @@ public enum TepHapticEvent: Equatable, Hashable, Sendable {
 }
 
 @MainActor
-public enum TepPlatformHaptics {
+package enum TepPlatformHaptics {
     /// Optional host callback invoked whenever a UIKit/AppKit haptic shim fires.
     public static var handler: (@MainActor (TepHapticEvent) -> Void)?
 
@@ -52,7 +52,7 @@ public enum TepPlatformHaptics {
 }
 
 @MainActor
-public enum TepPlatformURLOpener {
+package enum TepPlatformURLOpener {
     /// Optional host callback invoked by `UIApplication.shared.open(_:)` and
     /// `NSWorkspace.shared.open(_:)`.
     public static var handler: (@MainActor (URL) -> Bool)?
@@ -73,7 +73,7 @@ public enum TepPlatformURLOpener {
 /// URLs arriving before the view tree mounts are buffered and drained as soon as the first
 /// `.onOpenURL` handler registers.
 @MainActor
-public final class TepPlatformIncomingURLCenter {
+package final class TepPlatformIncomingURLCenter {
     public static var shared: TepPlatformIncomingURLCenter { _OwnWindows.links ?? app }
     private static let app = TepPlatformIncomingURLCenter()
 

@@ -1,12 +1,12 @@
 import TepCore
 
-/// Single-source command/action definition that powers both in-view toolbars
-/// (`AdaptiveActionBar`) and desktop menu bar commands (`CommandMenuDescriptor`).
+/// One definition of an action for buttons in a view (`AdaptiveActionBar`) and for a menu of the menu bar
+/// (`AdaptiveCommandMenu`).
 public struct AdaptiveAction: Identifiable {
     public let id: String
     public let title: String
     public let systemImage: String?
-    public let shortcut: KeyboardShortcutDescriptor?
+    public let shortcut: KeyboardShortcut?
     public let helpText: String?
     public let isDisabled: Bool
     public let handler: @MainActor () -> Void
@@ -15,7 +15,7 @@ public struct AdaptiveAction: Identifiable {
         id: String,
         title: String,
         systemImage: String? = nil,
-        shortcut: KeyboardShortcutDescriptor? = nil,
+        shortcut: KeyboardShortcut? = nil,
         helpText: String? = nil,
         isDisabled: Bool = false,
         handler: @escaping @MainActor () -> Void
@@ -27,21 +27,6 @@ public struct AdaptiveAction: Identifiable {
         self.helpText = helpText
         self.isDisabled = isDisabled
         self.handler = handler
-    }
-
-    public func asMenuCommandItem() -> MenuCommandItem {
-        MenuCommandItem(title: title, shortcut: shortcut)
-    }
-}
-
-/// Projects a list of `AdaptiveAction`s into a desktop menu descriptor (`MenuBar` / `GMenu`)
-/// while the exact same list renders inline buttons in `AdaptiveActionBar`.
-public extension Array where Element == AdaptiveAction {
-    func asCommandMenu(title: String) -> CommandMenuDescriptor {
-        CommandMenuDescriptor(
-            title: title,
-            items: map { $0.asMenuCommandItem() }
-        )
     }
 }
 
@@ -76,9 +61,9 @@ public struct AdaptiveActionBar: View {
 
     @ViewBuilder
     private func decoratedButton<V: View>(_ base: V, for action: AdaptiveAction) -> some View {
-        if capabilities.hasKeyboardShortcuts, let shortcut = action.shortcut, let firstChar = shortcut.key.first {
+        if capabilities.hasKeyboardShortcuts, let shortcut = action.shortcut {
             base
-                .keyboardShortcut(KeyEquivalent(firstChar), modifiers: shortcut.modifiers)
+                .keyboardShortcut(shortcut)
                 .help(capabilities.hasPointerHover ? (action.helpText ?? action.title) : "")
                 .disabled(action.isDisabled)
         } else if capabilities.hasPointerHover {
@@ -88,6 +73,27 @@ public struct AdaptiveActionBar: View {
         } else {
             base
                 .disabled(action.isDisabled)
+        }
+    }
+}
+
+/// The same actions as a menu of the menu bar.
+public struct AdaptiveCommandMenu: Commands {
+    public let title: String
+    public let actions: [AdaptiveAction]
+
+    public init(_ title: String, actions: [AdaptiveAction]) {
+        self.title = title
+        self.actions = actions
+    }
+
+    public var body: some Commands {
+        CommandMenu(title) {
+            ForEach(actions) { action in
+                Button(action.title, action: action.handler)
+                    .keyboardShortcut(action.shortcut)
+                    .disabled(action.isDisabled)
+            }
         }
     }
 }

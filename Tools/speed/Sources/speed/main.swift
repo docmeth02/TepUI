@@ -1,6 +1,6 @@
 // How long the core takes for a change on a screen with many rows, without a host: see Tools/speed/README.md.
 import Foundation
-import TepCore
+@testable import TepCore
 
 struct Item: Identifiable, Equatable {
     let id: Int

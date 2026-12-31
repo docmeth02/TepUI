@@ -2,7 +2,7 @@
 /// Windows Segoe Fluent Icons (WinUI 3 `FontIcon`), Linux Freedesktop / GNOME
 /// symbolic icon names (GTK4 / libadwaita `GtkImage`), and Android Material Symbols
 /// (Jetpack Compose `Icons.Rounded.*`).
-public struct SemanticSymbol: Equatable, Hashable, Sendable {
+package struct SemanticSymbol: Equatable, Hashable, Sendable {
     public let sfSymbol: String
     /// Segoe Fluent Icons glyph (Windows 11 system font); the fallback on WinUI.
     public let fluentGlyph: String

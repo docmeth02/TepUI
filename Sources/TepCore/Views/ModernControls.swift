@@ -442,7 +442,7 @@ public struct LazyHGrid<Content: View>: _BuiltinView {
 // MARK: - ScrollViewReader & ScrollViewProxy
 
 @MainActor
-public final class ScrollRequestRecord {
+package final class ScrollRequestRecord {
     public var targetID: AnyHashable?
     public var anchor: UnitPoint?
     public var scrollCount: Int = 0
@@ -452,10 +452,10 @@ public final class ScrollRequestRecord {
 
 @MainActor
 public struct ScrollViewProxy {
-    public let record: ScrollRequestRecord
+    package let record: ScrollRequestRecord
     private let onScroll: (@MainActor (AnyHashable, UnitPoint?) -> Void)?
 
-    nonisolated public init(
+    nonisolated package init(
         record: ScrollRequestRecord = ScrollRequestRecord(),
         onScroll: (@MainActor (AnyHashable, UnitPoint?) -> Void)? = nil
     ) {

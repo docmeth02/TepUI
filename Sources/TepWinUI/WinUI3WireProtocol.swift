@@ -2,7 +2,7 @@ import Foundation
 import TepCore
 
 /// Batched mutation operation emitted by `WinUI3Backend` for live WinUI 3 visual tree reconciliation.
-public enum WinUIMutation: Equatable, Sendable {
+package enum WinUIMutation: Equatable, Sendable {
     case create(handle: WidgetHandle, descriptor: WidgetDescriptor)
     case update(handle: WidgetHandle, descriptor: WidgetDescriptor)
     case destroy(handle: WidgetHandle)
@@ -13,7 +13,7 @@ public enum WinUIMutation: Equatable, Sendable {
     case preferredColorScheme(ColorScheme?)
 }
 
-public struct WinUIInsetsPayload: Codable, Equatable, Sendable {
+package struct WinUIInsetsPayload: Codable, Equatable, Sendable {
     public let left: Double
     public let top: Double
     public let right: Double
@@ -29,7 +29,7 @@ public struct WinUIInsetsPayload: Codable, Equatable, Sendable {
 
 /// A part of a text with a style of its own; what is absent is as in the rest of the widget.
 /// A press on a `link` is sent back as `textChanged` with the link.
-public struct WinUITextRunPayload: Codable, Equatable, Sendable {
+package struct WinUITextRunPayload: Codable, Equatable, Sendable {
     public let text: String
     public let fontSize: Double?
     /// True if that stays when the person sets up larger text.
@@ -99,7 +99,7 @@ public struct WinUITextRunPayload: Codable, Equatable, Sendable {
     }
 }
 
-public struct WinUIGradientStopPayload: Codable, Equatable, Sendable {
+package struct WinUIGradientStopPayload: Codable, Equatable, Sendable {
     public let colorHex: String
     public let location: Double
 
@@ -109,7 +109,7 @@ public struct WinUIGradientStopPayload: Codable, Equatable, Sendable {
     }
 }
 
-public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
+package struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let kind: String
     public let nativeControl: String
     public let text: String?
@@ -798,7 +798,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     }
 }
 
-public struct WinUIMutationOp: Codable, Equatable, Sendable {
+package struct WinUIMutationOp: Codable, Equatable, Sendable {
     public let op: String
     public let handle: UInt64?
     public let widget: WinUIWidgetPayload?
@@ -858,7 +858,7 @@ public struct WinUIMutationOp: Codable, Equatable, Sendable {
     }
 }
 
-public struct WinUIMutationBatch: Codable, Equatable, Sendable {
+package struct WinUIMutationBatch: Codable, Equatable, Sendable {
     public let abiVersion: UInt32
     public let mutations: [WinUIMutationOp]
     /// The `withAnimation` animation these mutations came from, if any (Animation.name).
@@ -874,7 +874,7 @@ public struct WinUIMutationBatch: Codable, Equatable, Sendable {
     }
 }
 
-public struct WinUIInboundEvent: Codable, Equatable, Sendable {
+package struct WinUIInboundEvent: Codable, Equatable, Sendable {
     public enum EventType: String, Codable, Sendable {
         case click
         case boolChanged

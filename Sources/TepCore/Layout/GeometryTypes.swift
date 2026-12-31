@@ -59,7 +59,7 @@ final class _HeightReads: @unchecked Sendable {
 }
 
 /// A size with a height that a custom `Layout` asked one of its views about, in whole points.
-public struct AskedSize: Hashable, Sendable {
+package struct AskedSize: Hashable, Sendable {
     /// Nil for no width.
     public var width: Double?
     public var height: Double
@@ -70,7 +70,7 @@ public struct AskedSize: Hashable, Sendable {
 }
 
 /// How high a custom `Layout` is that asked for the height it is offered.
-public struct LayoutHeights: Equatable, Hashable, Sendable {
+package struct LayoutHeights: Equatable, Hashable, Sendable {
     /// Its answers to a height of 0, to none, and to an infinite one.
     public var least: Double
     public var ideal: Double
@@ -341,7 +341,7 @@ public struct Alignment: Equatable, Hashable, Sendable {
     public static let bottomTrailing = Alignment(horizontal: .trailing, vertical: .bottom)
 }
 
-public struct FrameConstraints: Equatable, Hashable, Sendable {
+package struct FrameConstraints: Equatable, Hashable, Sendable {
     public var width: Double?
     public var height: Double?
     public var minWidth: Double?

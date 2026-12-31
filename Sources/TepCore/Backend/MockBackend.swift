@@ -1,7 +1,7 @@
 /// Deterministic, in-memory `DesktopBackend` for cross-platform unit testing of the
 /// reconciler, state storage, `@Observable` invalidation, and minimal imperative patching.
 @MainActor
-public final class MockBackend: DesktopBackend {
+package final class MockBackend: DesktopBackend {
     public let backendName = "MockBackend"
 
     public struct MutationStats: Equatable, Sendable {

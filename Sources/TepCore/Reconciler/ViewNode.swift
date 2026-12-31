@@ -2,7 +2,7 @@ import Foundation
 
 /// Retained imperative node representing one mounted `View` in the live reconciler graph.
 @MainActor
-public final class ViewNode {
+package final class ViewNode {
     public let nodeID: UInt64
     public let identity: ViewIdentity
     public let viewTypeID: ObjectIdentifier

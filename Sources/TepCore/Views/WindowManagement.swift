@@ -30,7 +30,7 @@ public struct WindowManagerRole: Equatable, Sendable {
 }
 
 /// What a host does for a window, as its scene and the views in it want it.
-public struct TepWindowTraits: Equatable, Sendable {
+package struct TepWindowTraits: Equatable, Sendable {
     /// Whether the person can close it. The app always can.
     public var canClose = true
     public var canMinimize = true

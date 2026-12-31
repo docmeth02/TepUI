@@ -366,7 +366,7 @@ struct _SensoryFeedbackView<Content: View, Trigger: Equatable>: View {
 }
 
 /// A host performs the feedback when `number` changes.
-public struct SensoryFeedbackRequest: Equatable, Hashable, Sendable {
+package struct SensoryFeedbackRequest: Equatable, Hashable, Sendable {
     public var kind: SensoryFeedback
     public var number: Int
 }

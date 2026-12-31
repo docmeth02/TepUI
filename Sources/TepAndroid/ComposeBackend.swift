@@ -5,7 +5,7 @@ import TepCore
 ///
 /// Batching diffs at the `TepBackend` boundary eliminates chatty per-property JNI calls
 /// and removes the need for a transpiled Swift-to-Kotlin SwiftUI runtime.
-public enum ComposeMutation: Equatable, Sendable {
+package enum ComposeMutation: Equatable, Sendable {
     case create(handle: WidgetHandle, descriptor: WidgetDescriptor)
     case update(handle: WidgetHandle, descriptor: WidgetDescriptor)
     case destroy(handle: WidgetHandle)
@@ -48,7 +48,7 @@ public enum ComposeMutation: Equatable, Sendable {
 ///
 /// See `docs/RFC-0002-Android-Compose.md` and `Sources/TepAndroid/Android/TepComposeHost.kt`.
 @MainActor
-public final class ComposeBackend: TepBackend {
+package final class ComposeBackend: TepBackend {
     var fileDialogs: AndroidFileDialogs?
     public let backendName = "AndroidComposeMaterial3"
     public func layout(_ text: CanvasText) -> CanvasTextLayout? { TepAndroidSessionRegistry.shared.canvasTexts.layout(text) }

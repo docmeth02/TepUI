@@ -3,7 +3,7 @@ import Foundation
 /// Declarative-to-imperative reconciler driving any `DesktopBackend` (WinUI 3, GTK4+libadwaita,
 /// or `MockBackend`) from standard SwiftUI `View` hierarchies.
 @MainActor
-public final class Reconciler {
+package final class Reconciler {
     public let backend: any DesktopBackend
 
     public private(set) var rootNode: ViewNode?
@@ -1577,7 +1577,7 @@ public final class Reconciler {
 /// Like `WidgetProperties`, it keeps its `Values` in a shared, copy-on-write box: every view on the way
 /// down has one or two of these on the stack, and a Windows thread has 1 MB of that.
 @dynamicMemberLookup
-public struct ModifierContext {
+package struct ModifierContext {
     public struct Values {
         public var padding: EdgeInsets?
         public var paddingInsideBackground: Bool?

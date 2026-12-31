@@ -110,7 +110,7 @@ public struct CanvasPaint: Equatable, Hashable, Sendable, Codable {
     }
 }
 
-public struct CanvasStroke: Equatable, Hashable, Sendable, Codable {
+package struct CanvasStroke: Equatable, Hashable, Sendable, Codable {
     public var lineWidth: Double
     public var dash: [Double]
     public var ends: StrokeEnds?
@@ -137,7 +137,7 @@ extension CanvasDrawCommand {
 }
 
 /// A gradient over a text or a symbol, whose size only the host knows.
-public struct ForegroundPaint: Equatable, Hashable, Sendable, Codable {
+package struct ForegroundPaint: Equatable, Hashable, Sendable, Codable {
     /// `start` and `end` are parts of the size. The radius is in points.
     public var paint: CanvasPaint
     /// The radius is a part of the width, and across it is one of the height.

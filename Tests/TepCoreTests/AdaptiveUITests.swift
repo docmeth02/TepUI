@@ -137,18 +137,27 @@ struct AdaptiveUITests {
                 id: "export",
                 title: "Export PNG",
                 systemImage: "square.and.arrow.up",
-                shortcut: KeyboardShortcutDescriptor(key: "e", modifiers: .command),
+                shortcut: KeyboardShortcut("e"),
                 helpText: "Save current figure as PNG"
             ) {
                 exported = true
             }
         ]
 
-        let menu = actions.asCommandMenu(title: "File")
-        #expect(menu.title == "File")
-        #expect(menu.items.count == 1)
-        #expect(menu.items[0].title == "Export PNG")
-        #expect(menu.items[0].shortcut?.key == "e")
+        struct Demo: App {
+            let actions: [AdaptiveAction]
+            init() { actions = [] }
+            init(_ actions: [AdaptiveAction]) { self.actions = actions }
+            var body: some Scene {
+                WindowGroup { EmptyView() }.commands { AdaptiveCommandMenu("File", actions: actions) }
+            }
+        }
+        let menuBackend = MockBackend()
+        let menuReconciler = Reconciler(backend: menuBackend)
+        menuReconciler.mount(AppSceneView(Demo(actions)))
+        let item = menuBackend.findWidgets { $0.descriptor.properties.title == "Export PNG" }.first
+        #expect(item?.descriptor.properties.keyboardShortcut?.key == "e")
+        menuReconciler.unmount()
 
         // Desktop: shortcut + tooltip attached
         let desktopBackend = MockBackend()

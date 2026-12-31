@@ -7,7 +7,7 @@ import TepCore
 /// 2. **Single-hop C-ABI / P/Invoke bridge** driving `Sources/TepWinUI/WinUIHost` (Windows App SDK
 ///    `Microsoft.UI.Xaml` controls + `MicaBackdrop` + `DispatcherQueue`, zero .NET engine duplication).
 @MainActor
-public final class WinUI3Backend: TepBackend {
+package final class WinUI3Backend: TepBackend {
     public let backendName = "WinUI3"
     public let largeImageData = LargeImageDataTiming.asPixels
     public let reportsLaidOutSizes = true

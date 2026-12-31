@@ -59,7 +59,7 @@ struct _LeadingColumn: _ComparedInput {
 /// Live sidebar controller bridging `NavigationSplitView`, `SidebarCommands`,
 /// and `UISplitViewController` / `NSSplitViewController` compatibility shims.
 @MainActor
-public final class TepSidebarController {
+package final class TepSidebarController {
     weak var reconciler: Reconciler?
     weak var node: ViewNode?
     var visibilityBinding: Binding<NavigationSplitViewVisibility>?
@@ -140,7 +140,7 @@ public final class TepSidebarController {
 /// Tracks mounted `NavigationSplitView` sidebar controllers so `SidebarCommands`
 /// (`View -> Toggle Sidebar`) and `UI/NSSplitViewController` shims drive the live split view.
 @MainActor
-public final class TepSidebarRegistry {
+package final class TepSidebarRegistry {
     public static let shared = TepSidebarRegistry()
 
     private struct Entry {

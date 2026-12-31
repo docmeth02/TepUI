@@ -59,7 +59,7 @@ struct TepUIUmbrellaTests {
                                 id: "refresh",
                                 title: "Refresh",
                                 systemImage: "arrow.clockwise",
-                                shortcut: KeyboardShortcutDescriptor(key: "r", modifiers: .command),
+                                shortcut: KeyboardShortcut("r"),
                                 helpText: "Reload items"
                             ) {}
                         ])

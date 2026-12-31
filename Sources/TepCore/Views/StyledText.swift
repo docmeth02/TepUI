@@ -129,7 +129,7 @@ struct TextPiece: Hashable, Sendable {
 
 /// A part of a text widget with a style of its own. What is nil is as in the rest of the widget.
 /// A press on a `link` is reported as a changed text, which is the link.
-public struct TextRun: Equatable, Hashable, Sendable {
+package struct TextRun: Equatable, Hashable, Sendable {
     public var text: String
     public var textStyle: Font.TextStyle?
     public var pointSize: Double?

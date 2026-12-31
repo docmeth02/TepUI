@@ -40,7 +40,7 @@ struct Screens: View {
         case "clocks": ClocksScreen()
         case "gradients": GradientsScreen()
         case "columns": ColumnsScreen()
-        case "menus": AppSceneView(GardenApp())
+        case "menus": _SharedApp.view { GardenApp() }
         case "paths": PathsScreen()
         case "tree": TreeScreen()
         case "system": SystemScreen()
@@ -1214,9 +1214,11 @@ private struct DrawingScreen: View {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("drawing-assets")
         let set = folder.appendingPathComponent("Assets.xcassets/logo.imageset")
         try? FileManager.default.createDirectory(at: set, withIntermediateDirectories: true)
-        for (name, color) in [("light", [255, 0, 0, 255] as [UInt8]), ("dark", [0, 0, 255, 255])] {
-            try? TepRasterImageEncoder.encodePNG(rgba: Data((0..<3600).flatMap { _ in color }), width: 60, height: 60)?
-                .write(to: set.appendingPathComponent("\(name).png"))
+        for (name, picture) in [
+            ("light", "iVBORw0KGgoAAAANSUhEUgAAADwAAAA8CAIAAAC1nk4lAAAARUlEQVR42u3OAQkAAAjAsPcvrS0EYbAAa+qdpKWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaUvLK+AAsPHtrsiAAAAAElFTkSuQmCC"),
+            ("dark", "iVBORw0KGgoAAAANSUhEUgAAADwAAAA8CAIAAAC1nk4lAAAARUlEQVR42u3OAQkAAAjAsPcvrS0EYbAAq+YhaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaekDC6n8AsMCkLnYAAAAAElFTkSuQmCC"),
+        ] {
+            try? Data(base64Encoded: picture)?.write(to: set.appendingPathComponent("\(name).png"))
         }
         try? Data("""
             {"images": [{"idiom": "universal", "scale": "3x", "filename": "light.png"},

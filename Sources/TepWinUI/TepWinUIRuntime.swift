@@ -1,7 +1,7 @@
 import Foundation
 import TepCore
 
-public enum TepWinUIABI {
+package enum TepWinUIABI {
     public static let version: UInt32 = 1
 }
 
@@ -11,10 +11,10 @@ public enum TepWinUIABI {
 public final class TepWinUISessionRegistry {
     public static let shared = TepWinUISessionRegistry()
 
-    public struct Session {
+    package struct Session {
         public let id: UInt64
-        public let backend: WinUI3Backend
-        public let reconciler: Reconciler
+        package let backend: WinUI3Backend
+        package let reconciler: Reconciler
         var fileDialogs: WinUIFileDialogs?
         let hostWindow: TepHostWindow
         /// Where the window's `@SceneStorage` is kept, if the window has one of its own.
@@ -22,7 +22,7 @@ public final class TepWinUISessionRegistry {
     }
 
     /// A window's place on the desktop, in pixels as displays are placed, and its size with its frame, in points.
-    public struct WindowFrame: Equatable, Sendable {
+    package struct WindowFrame: Equatable, Sendable {
         public var x, y, width, height: Double
         public var isMaximized: Bool
 
@@ -42,18 +42,18 @@ public final class TepWinUISessionRegistry {
     private static let frameKey = "tepui.window.frame"
 
     /// How the person left this window, in this launch of the app or an earlier one.
-    public func keptFrame(sessionID: UInt64) -> WindowFrame? {
+    package func keptFrame(sessionID: UInt64) -> WindowFrame? {
         guard let session = sessions[sessionID], session.hostWindow.keepsFrame else { return nil }
         return session.store?.string(forKey: Self.frameKey).flatMap { WindowFrame($0) }
     }
 
-    public func keep(_ frame: WindowFrame, sessionID: UInt64) {
+    package func keep(_ frame: WindowFrame, sessionID: UInt64) {
         guard let session = sessions[sessionID], session.hostWindow.keepsFrame else { return }
         session.store?.set(frame.text, forKey: Self.frameKey)
     }
 
-    public struct AuxiliaryWindowCommand: Encodable, Sendable {
-        public let action: String // "open", "dismiss", "openURL", "copyClipboard", "chooseFiles", "share", "title", "activate", "close", "hide", "show", "announce", or "window"
+    package struct AuxiliaryWindowCommand: Encodable, Sendable {
+        public let action: String // "open", "dismiss", "openURL", "copyClipboard", "chooseFiles", "share", "title", "activate", "close", "hide", "show", "announce", "sound", or "window"
         public let id: String
         public let title: String?
         public let kind: String?
@@ -68,12 +68,13 @@ public final class TepWinUISessionRegistry {
         public let clipboardImage: Data?
         /// What a screen reader says.
         public let announcement: String?
-        public let files: WireWindowsFileRequest?
+        package let files: WireWindowsFileRequest?
         public let window: WireWindowState?
         /// Whether the window that opens is another of the main one's scene.
         public let isLikeMain: Bool?
         /// What the window offers to other apps, as texts and links.
         public let shared: [String]?
+        package let sound: WireSound?
 
         public init(
             action: String,
@@ -91,7 +92,8 @@ public final class TepWinUISessionRegistry {
             files: WireWindowsFileRequest? = nil,
             window: WireWindowState? = nil,
             isLikeMain: Bool? = nil,
-            shared: [String]? = nil
+            shared: [String]? = nil,
+            sound: WireSound? = nil
         ) {
             self.action = action
             self.id = id
@@ -109,11 +111,12 @@ public final class TepWinUISessionRegistry {
             self.window = window
             self.isLikeMain = isLikeMain
             self.shared = shared
+            self.sound = sound
         }
     }
 
     /// What a window lets people do, and how it is.
-    public struct WireWindowState: Encodable, Equatable, Sendable {
+    package struct WireWindowState: Encodable, Equatable, Sendable {
         var canClose = true
         var canMinimize = true
         var canResize = true
@@ -270,15 +273,14 @@ public final class TepWinUISessionRegistry {
         NSApplication.shared.onTerminate = { [weak self] in self?.quit() }
         #endif
         #if os(Windows)
-        TepPlatformSounds.play = { WindowsSounds.play($0) }
-        TepPlatformSounds.stop = { _ in WindowsSounds.stop() }
+        TepPlatformSounds.perform = { [weak self] in self?.perform($0) ?? false }
         #endif
     }
 
     /// Installs `TepPlatformWindowManager`, `TepPlatformURLOpener`, and clipboard host command hooks
     /// so SwiftUI `openWindow(id:)`, `Settings`, `dismissWindow(id:)`, `Link`/`openURL`, clipboard
     /// writes, and file dialogs bridge natively into the WinUI 3 host.
-    public func installMultiWindowHooks() {
+    package func installMultiWindowHooks() {
         hostCommandsEnabled = true
         TepPlatformURLOpener.handler = { [weak self] url in
             self?.enqueueOpenURL(url)
@@ -376,7 +378,7 @@ public final class TepWinUISessionRegistry {
         return data.appendingPathComponent("\(application).scenes").appendingPathComponent("\(name).json")
     }
 
-    public func enqueueOpenURL(_ url: URL) {
+    package func enqueueOpenURL(_ url: URL) {
         guard hostCommandsEnabled else { return }
         pendingWindowCommands.append(AuxiliaryWindowCommand(
             action: "openURL",
@@ -385,7 +387,7 @@ public final class TepWinUISessionRegistry {
     }
 
     /// An empty text empties the clipboard.
-    public func enqueueClipboardCopy(_ text: String, isLocal: Bool = false) {
+    package func enqueueClipboardCopy(_ text: String, isLocal: Bool = false) {
         guard hostCommandsEnabled else { return }
         pendingWindowCommands.append(AuxiliaryWindowCommand(
             action: "copyClipboard",
@@ -394,15 +396,23 @@ public final class TepWinUISessionRegistry {
         ))
     }
 
-    public func enqueueClipboardCopy(image: Data, text: String?) {
+    package func enqueueClipboardCopy(image: Data, text: String?) {
         guard hostCommandsEnabled else { return }
         pendingWindowCommands.append(AuxiliaryWindowCommand(action: "copyClipboard", clipboardText: text, clipboardImage: image))
     }
 
-    public func enqueueAnnouncement(_ text: String) {
+    package func enqueueAnnouncement(_ text: String) {
         guard hostCommandsEnabled, !text.isEmpty else { return }
         pendingWindowCommands.append(AuxiliaryWindowCommand(action: "announce", announcement: text))
         wakeHosts() // Often posted outside of any event, such as from a task.
+    }
+
+    func perform(_ request: TepSoundRequest) -> Bool {
+        let path = WindowsSounds.path(for: request.sound)
+        guard hostCommandsEnabled, let path, request.action != .play || FileManager.default.fileExists(atPath: path) else { return false }
+        pendingWindowCommands.append(AuxiliaryWindowCommand(action: "sound", sound: WireSound(request, systemPath: path)))
+        wakeHosts() // Often outside of any event, such as from a timer.
+        return true
     }
 
     /// A copy that the host hasn't made yet.
@@ -421,7 +431,7 @@ public final class TepWinUISessionRegistry {
         return systemClipboardImage()
     }
 
-    public func popWindowCommandJSON() -> String? {
+    package func popWindowCommandJSON() -> String? {
         guard !pendingWindowCommands.isEmpty else { return nil }
         let cmd = pendingWindowCommands.removeFirst()
         guard let data = try? JSONEncoder().encode(cmd) else { return nil }
@@ -548,7 +558,7 @@ public final class TepWinUISessionRegistry {
     }
 
     /// The person starts or stops resizing the window.
-    public func setResizing(sessionID: UInt64, _ isResizing: Bool) {
+    package func setResizing(sessionID: UInt64, _ isResizing: Bool) {
         guard let session = sessions[sessionID] else { return }
         runTasks()
         session.hostWindow.isResizing(isResizing)
@@ -556,7 +566,7 @@ public final class TepWinUISessionRegistry {
     }
 
     /// The size and place that the window's scene wants for it before it is first shown, as far as it says.
-    public func placed(
+    package func placed(
         sessionID: UInt64, default size: CGSize, frame: CGSize, display: DisplayProxy, measure: @escaping @MainActor (ProposedViewSize) -> CGSize
     ) -> (size: CGSize?, x: CGFloat?, y: CGFloat?) {
         sessions[sessionID]?.hostWindow.placed(default: size, frame: frame, display: display, measure: measure) ?? (nil, nil, nil)
@@ -564,7 +574,7 @@ public final class TepWinUISessionRegistry {
 
     /// Whether a window that the person is closing can go. If not, the app is asking about it in the
     /// window, and a `close` command follows if they let it go, or a `hide` command comes in its place.
-    public func canClose(sessionID: UInt64) -> Bool {
+    package func canClose(sessionID: UInt64) -> Bool {
         guard let session = sessions[sessionID] else { return true }
         runTasks()
         let canClose = mayClose(session) && !shut(sessionID)
@@ -620,11 +630,11 @@ public final class TepWinUISessionRegistry {
         return environment
     }
 
-    public func session(id: UInt64) -> Session? {
+    package func session(id: UInt64) -> Session? {
         sessions[id]
     }
 
-    public func drainBatchJSON(sessionID: UInt64) -> String? {
+    package func drainBatchJSON(sessionID: UInt64) -> String? {
         guard let session = sessions[sessionID] else { return nil }
         runTasks()
         session.reconciler.flushIfNeeded()
@@ -649,7 +659,7 @@ public final class TepWinUISessionRegistry {
 
     func draggedText(sessionID: UInt64) -> String? { sessions[sessionID]?.backend.draggedText }
 
-    public func dispatchEventJSON(sessionID: UInt64, eventJSON: String) -> String? {
+    package func dispatchEventJSON(sessionID: UInt64, eventJSON: String) -> String? {
         guard let session = sessions[sessionID],
               let data = eventJSON.data(using: .utf8) else {
             return nil
@@ -672,13 +682,13 @@ public final class TepWinUISessionRegistry {
 
     /// A link from another program, for every `.onOpenURL`. No window asked for this, so each is
     /// told to collect what the handlers changed.
-    public func deliverOpenURL(_ url: URL) {
+    package func deliverOpenURL(_ url: URL) {
         TepPlatformIncomingURLCenter.shared.deliver(url)
         wakeHosts()
     }
 
     /// The host's answer to a `chooseFiles` command. The windows collect what the app did with it.
-    public func answerFiles(json: String) {
+    package func answerFiles(json: String) {
         guard let answer = try? JSONDecoder().decode(WireWindowsFileAnswer.self, from: Data(json.utf8)) else { return }
         for session in sessions.values where session.fileDialogs?.answer(answer) == true { break }
         wakeHosts()
@@ -696,7 +706,7 @@ public final class TepWinUISessionRegistry {
     }
 
     /// The theme of a window, and of those that open after it. The host tells it for 0 before there is a window.
-    public func setColorSchemeJSON(sessionID: UInt64, isDark: Bool) -> String? {
+    package func setColorSchemeJSON(sessionID: UInt64, isDark: Bool) -> String? {
         colorScheme = isDark ? .dark : .light
         guard let session = sessions[sessionID] else { return nil }
         runTasks()
@@ -708,7 +718,7 @@ public final class TepWinUISessionRegistry {
         return json
     }
 
-    public func setViewportSizeJSON(sessionID: UInt64, width: Double, height: Double) -> String? {
+    package func setViewportSizeJSON(sessionID: UInt64, width: Double, height: Double) -> String? {
         guard let session = sessions[sessionID] else { return nil }
         runTasks()
         session.reconciler.setViewportSize(CGSize(width: width, height: height))
@@ -719,7 +729,7 @@ public final class TepWinUISessionRegistry {
         return json
     }
 
-    public func setScenePhaseJSON(sessionID: UInt64, phase: ScenePhase) -> String? {
+    package func setScenePhaseJSON(sessionID: UInt64, phase: ScenePhase) -> String? {
         update(sessionID) { $0.setScenePhase(phase) }
     }
 
@@ -745,7 +755,7 @@ public final class TepWinUISessionRegistry {
         return id
     }
 
-    public func destroySession(id: UInt64) {
+    package func destroySession(id: UInt64) {
         if previews.remove(id) != nil {
             sessions.removeValue(forKey: id)?.reconciler.unmount()
             windowStates[id] = nil
@@ -802,7 +812,7 @@ private func allocateWinUICString(_ string: String) -> UnsafeMutablePointer<CCha
 /// The app's accent for the WinUI host, as `{"light":"#AARRGGBB","dark":"#AARRGGBB"}`, from
 /// the `AccentColor` color set as on Apple platforms (the dark variant falls back to the
 /// light one). Nil when the app has none: the host keeps the Windows accent.
-public func winUIAccentColorsJSON(bundle: Bundle? = Bundle.main) -> String? {
+package func winUIAccentColorsJSON(bundle: Bundle? = Bundle.main) -> String? {
     guard let accent = TepAssetCatalog.resolveColorAppearances(named: "AccentColor", bundle: bundle) else {
         return nil
     }
@@ -982,6 +992,12 @@ public func tepui_winui_answer_files(_ answerJSON: UnsafePointer<CChar>?) {
 @_cdecl("tepui_winui_can_close")
 public func tepui_winui_can_close(_ sessionID: UInt64) -> Int32 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.canClose(sessionID: sessionID) ? 1 : 0 } ?? 1
+}
+
+/// A sound came to its end, or couldn't be played (`isWhole` = 0).
+@_cdecl("tepui_winui_sound_ended")
+public func tepui_winui_sound_ended(_ id: UInt64, _ isWhole: Int32) {
+    _ = TepUIThread.withUIThread { TepPlatformSounds.finished(id, isWhole: isWhole != 0) }
 }
 
 /// Before Windows ends the app: keeps the unsaved changes of its documents for the next start.

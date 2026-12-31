@@ -726,7 +726,7 @@ public struct TepGridDemoView: View {
     }
 
     @State private var selection: String?
-    @State private var sortOrder: [TableSortDescriptor<FileRow>] = []
+    @State private var sortOrder: [KeyPathComparator<FileRow>] = []
 
     private let files = [
         FileRow(id: "b", name: "beta.txt", kind: "Text"),
@@ -769,7 +769,7 @@ public struct TepGridDemoView: View {
 
             // grid.table.columns / grid.table.select / grid.table.sort
             Text("Selected: \(selection ?? "none")")
-            Table(files, selection: $selection, sortOrder: $sortOrder) {
+            Table(files.sorted(using: sortOrder), selection: $selection, sortOrder: $sortOrder) {
                 TableColumn("Name", value: \.name)
                 TableColumn("Kind", value: \.kind)
             }

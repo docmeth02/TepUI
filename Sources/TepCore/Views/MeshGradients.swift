@@ -1,7 +1,7 @@
 import Foundation
 
 /// The colors of a mesh over its curved patches.
-public struct CanvasMesh: Equatable, Hashable, Sendable, Codable {
+package struct CanvasMesh: Equatable, Hashable, Sendable, Codable {
     /// How many colors there are in a row, and rows of them.
     public var columns: Int
     public var rows: Int

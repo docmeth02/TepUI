@@ -2,7 +2,7 @@ import Foundation
 
 /// Asks a host in another language how it lays out the texts of canvases.
 @MainActor
-public final class HostTextMeasurer {
+package final class HostTextMeasurer {
     /// Answers a `CanvasText` with its layout, both as JSON. The answer counts in UTF-16.
     public var ask: ((String) -> String?)? { didSet { forget() } }
     private var layouts: [CanvasText: CanvasTextLayout] = [:]

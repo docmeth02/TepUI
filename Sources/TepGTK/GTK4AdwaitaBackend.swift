@@ -7,7 +7,7 @@ import CGTK4Adwaita
 
 /// What `makeNativeView` of a `TepNativeViewRepresentable` returns to show a GTK widget of its own.
 @MainActor
-public protocol TepGTKWidget: AnyObject {
+package protocol TepGTKWidget: AnyObject {
     /// A `GtkWidget *`, always the same one. The view that it is in keeps it.
     var gtkWidget: UnsafeMutableRawPointer { get }
 }
@@ -18,7 +18,7 @@ public protocol TepGTKWidget: AnyObject {
 ///         gtk_widget_set_tooltip_text(widget.assumingMemoryBound(to: GtkWidget.self), "…")
 ///     }
 @MainActor
-public enum TepGTKNativeControls {
+package enum TepGTKNativeControls {
     static var adjusters: [String: @MainActor (UnsafeMutableRawPointer) -> Void] = [:]
 
     /// `adjust` gets a `GtkWidget *`, each time that TepUI has set it up. Don't keep it: it goes with its view.
@@ -29,7 +29,7 @@ public enum TepGTKNativeControls {
 
 /// Builds scoped GTK4 CSS rules for a widget from its `WidgetProperties`.
 /// Exposed publicly so styling output can be unit-tested on macOS, Linux, and Windows.
-public enum GTK4StyleRenderer {
+package enum GTK4StyleRenderer {
     public enum ColorRole: Sendable {
         case foreground
         case background
@@ -630,7 +630,7 @@ private final class GTKCallbackContext {
 /// allocates and mutates live `GtkWidget` / `AdwNavigationSplitView` / `GtkCssProvider` instances
 /// and connects real GObject signals (`clicked`, `notify::active`, `changed`) back to Swift.
 @MainActor
-public final class GTK4AdwaitaBackend: TepBackend {
+package final class GTK4AdwaitaBackend: TepBackend {
     public let backendName = "GTK4+libadwaita"
     public let largeImageData = LargeImageDataTiming.asPixels
     public var clipsToCircles: Bool { false }

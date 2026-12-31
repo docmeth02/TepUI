@@ -48,7 +48,7 @@ public struct KeyboardShortcut: Equatable, Hashable, Sendable {
 
 // MARK: - Desktop Menu Commands
 
-public struct MenuCommandItem: Equatable, Sendable {
+package struct MenuCommandItem: Equatable, Sendable {
     public let title: String
     public let shortcut: KeyboardShortcutDescriptor?
     public let role: String?
@@ -62,7 +62,7 @@ public struct MenuCommandItem: Equatable, Sendable {
 
 public struct CommandMenuDescriptor: Equatable, Sendable {
     public let title: String
-    public let items: [MenuCommandItem]
+    package let items: [MenuCommandItem]
     /// Where a `CommandGroup` goes (its menu is `CommandGroupPlacement.menuTitle`); nil for a `CommandMenu`.
     public let placement: CommandGroupPlacement?
     /// The menu's views (Buttons, Dividers, Toggles, nested Menus), rendered as the menu's items
@@ -74,7 +74,7 @@ public struct CommandMenuDescriptor: Equatable, Sendable {
     let isReplacement: Bool
     var extra: MenuBarExtraTraits?
 
-    nonisolated public init(title: String, items: [MenuCommandItem], placement: CommandGroupPlacement? = nil, content: AnyView? = nil) {
+    nonisolated package init(title: String, items: [MenuCommandItem], placement: CommandGroupPlacement? = nil, content: AnyView? = nil) {
         self.init(title: title, items: items, placement: placement, content: content, isStandard: false)
     }
 
@@ -364,12 +364,12 @@ public struct WindowGroup<Content: View>: Scene {
     }
 
     /// Mounts this window scene's root view into a `Reconciler`.
-    public func mount(into reconciler: Reconciler) {
+    package func mount(into reconciler: Reconciler) {
         reconciler.mount(content())
     }
 }
 
-public enum TepSceneIDs {
+package enum TepSceneIDs {
     public static let settings = "__tepui_settings__"
 }
 
@@ -571,7 +571,7 @@ public extension EnvironmentValues {
 /// or secondary `WindowGroup(id:)` scene is opened via `@Environment(\.openWindow)`
 /// or `@Environment(\.openSettings)`.
 @MainActor
-public struct TepWindowOpenRequest {
+package struct TepWindowOpenRequest {
     /// The `kind` of a window for one of several documents. It asks before it closes, and the app
     /// goes on while there is one, also without its main window.
     public static let documentKind = "document"
@@ -607,7 +607,7 @@ public struct TepWindowOpenRequest {
 /// When no native handler is installed (or it returns `false`), `AppSceneView` presents
 /// the scene as a native sheet so Android and headless environments work seamlessly.
 @MainActor
-public final class TepPlatformWindowManager {
+package final class TepPlatformWindowManager {
     public static var shared: TepPlatformWindowManager { _OwnWindows.manager ?? app }
     private static let app = TepPlatformWindowManager()
 
@@ -659,7 +659,7 @@ enum _OwnWindows {
 /// A window of the host, as what is in it sees it. A host makes one for each window, puts it into
 /// the window's environment, and calls `didClose()` when the window is gone.
 @MainActor
-public final class TepHostWindow {
+package final class TepHostWindow {
     /// What document commands and questions go through where the host has no such windows.
     static var shared: TepHostWindow { _OwnWindows.host ?? app }
     private static let app = TepHostWindow()
@@ -1690,7 +1690,7 @@ private struct _AuxiliarySceneSheetView: _BuiltinView {
 /// Also indexes secondary `Window(id:)`, `Settings`, and keyed `WindowGroup(id:)` scenes so
 /// `@Environment(\.openWindow)`, `@Environment(\.openSettings)`, and `@Environment(\.dismissWindow)`
 /// open native desktop windows (when `TepPlatformWindowManager` is wired) or native sheets.
-public struct AppSceneView<A: App>: _BuiltinView {
+package struct AppSceneView<A: App>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -1908,12 +1908,6 @@ public struct AppSceneView<A: App>: _BuiltinView {
 }
 
 public extension App {
-    /// Wraps this `App` in a reactive `AppSceneView` suitable for mounting in a `Reconciler`
-    /// or platform host session.
-    func makeRootView() -> AppSceneView<Self> {
-        AppSceneView(self)
-    }
-
     /// Standard SwiftUI `@main` entry point.
     ///
     /// Registers `Self` with `TepAppLauncher` and invokes the installed platform runner
@@ -2011,7 +2005,7 @@ public enum TepAppLauncher {
     }
 }
 
-public extension Reconciler {
+package extension Reconciler {
     /// Mounts a SwiftUI `App` reactively so `@State`, `@StateObject`, `@AppStorage`, and
     /// `@Observable` properties on the `App` struct drive live scene re-renders.
     func mount<A: App>(app: A) {

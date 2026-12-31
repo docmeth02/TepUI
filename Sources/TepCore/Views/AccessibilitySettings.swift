@@ -1,7 +1,7 @@
 import Foundation
 
 /// What a person has set up on the device to use it more easily, as hosts report it.
-public struct AccessibilitySettings: OptionSet, Hashable, Sendable {
+package struct AccessibilitySettings: OptionSet, Hashable, Sendable {
     public let rawValue: Int32
     public init(rawValue: Int32) { self.rawValue = rawValue }
 

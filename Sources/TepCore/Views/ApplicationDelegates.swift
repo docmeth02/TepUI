@@ -106,7 +106,7 @@ enum TepClassFactory {
 
 /// Has the app's delegates, one of each type however often the `App` is created, and calls them.
 @MainActor
-public final class TepApplicationDelegates {
+package final class TepApplicationDelegates {
     public static let shared = TepApplicationDelegates()
 
     private var delegates: [ObjectIdentifier: AnyObject] = [:]

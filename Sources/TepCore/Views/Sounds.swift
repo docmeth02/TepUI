@@ -3,7 +3,7 @@
 import Foundation
 
 /// What a host is asked to play.
-public enum TepSound: Equatable, Sendable {
+package enum TepSound: Equatable, Sendable {
     /// A sound file of the app.
     case file(URL)
     /// One of the Mac's own sounds, such as "Tink": the host plays the nearest that its system has.
@@ -11,7 +11,7 @@ public enum TepSound: Equatable, Sendable {
 }
 
 /// What a host is asked to do about a sound.
-public struct TepSoundRequest: Equatable, Sendable {
+package struct TepSoundRequest: Equatable, Sendable {
     public enum Action: String, Codable, Sendable {
         /// From the start, or from `position`, in place of what `id` played before.
         case play
@@ -32,8 +32,8 @@ public struct TepSoundRequest: Equatable, Sendable {
 }
 
 @MainActor
-public enum TepPlatformSounds {
-    /// Set by a host that can do all this, in place of `play` and `stop`. The answer is whether it has something to play.
+package enum TepPlatformSounds {
+    /// Set by a host. The answer is whether it has something to play.
     /// It calls `finished` for each sound that comes to its end.
     public static var perform: (@MainActor (TepSoundRequest) -> Bool)?
     private static var players: [UInt64: _SoundPlayer] = [:]
@@ -45,10 +45,6 @@ public enum TepPlatformSounds {
 
     /// Until it is over, something that plays stays, even if the app doesn't keep it.
     fileprivate static func keep(_ player: _SoundPlayer?, _ id: UInt64) { players[id] = player }
-
-    /// Set by a host. The answer is whether it has something to play.
-    public static var play: (@MainActor (TepSound) -> Bool)?
-    public static var stop: (@MainActor (TepSound) -> Void)?
 }
 
 @MainActor
@@ -85,17 +81,9 @@ private final class _SoundPlayer {
 
     @discardableResult
     func play() -> Bool {
-        if TepPlatformSounds.perform != nil {
-            isPlaying = ask(.play)
-        } else if let play = TepPlatformSounds.play {
-            isPlaying = play(sound)
-        } else {
-            TepDiagnostics.report("Sounds have no effect yet in TepUI on this platform.")
-            return false
-        }
+        isPlaying = ask(.play)
         began = Date()
-        // Without `perform` a host doesn't tell of the end.
-        TepPlatformSounds.keep(isPlaying && TepPlatformSounds.perform != nil ? self : nil, id)
+        TepPlatformSounds.keep(isPlaying ? self : nil, id)
         return isPlaying
     }
 
@@ -104,7 +92,7 @@ private final class _SoundPlayer {
         guard isPlaying else { return }
         position = time
         isPlaying = false
-        if TepPlatformSounds.perform != nil { _ = ask(.stop) } else { TepPlatformSounds.stop?(sound) }
+        _ = ask(.stop)
         TepPlatformSounds.keep(nil, id)
     }
 
@@ -174,7 +162,7 @@ public final class TepAudioPlayer {
     @discardableResult public func prepareToPlay() -> Bool { true }
     /// Whether something is played: false where the system has nothing to play it with.
     @discardableResult public func play() -> Bool {
-        player.isPlaying && TepPlatformSounds.perform != nil || player.play()
+        player.isPlaying || player.play()
     }
     public func pause() { player.pause() }
     public func stop() { player.pause() }

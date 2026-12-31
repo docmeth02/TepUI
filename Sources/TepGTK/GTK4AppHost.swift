@@ -237,7 +237,7 @@ private final class GTK4WindowManners {
 /// Observes `AdwStyleManager`'s `notify::dark` signal and forwards live GNOME / XDG Desktop
 /// Portal dark-mode changes into a `TepCore.Reconciler`, with what is set up for accessibility.
 @MainActor
-public final class GTK4ColorSchemeObserver {
+package final class GTK4ColorSchemeObserver {
     private final class Box {
         weak var reconciler: Reconciler?
         init(_ reconciler: Reconciler) { self.reconciler = reconciler }
@@ -317,7 +317,7 @@ public final class GTK4ColorSchemeObserver {
 /// watcher invokes `tepui_schedule_idle` (`g_idle_add`) to wake GLib with zero polling and
 /// drain the main queue + flush reconciled GTK widgets on the GTK main thread.
 @MainActor
-public final class GTK4MainQueueBridge {
+package final class GTK4MainQueueBridge {
     private final class Box: @unchecked Sendable {
         weak var reconciler: Reconciler?
         var stopped = false
@@ -384,7 +384,7 @@ public final class GTK4AppHost {
     private var mainWindow: UnsafeMutablePointer<GtkWidget>?
 
     /// How a window is now.
-    public struct WindowState: Equatable, Sendable {
+    package struct WindowState: Equatable, Sendable {
         public var isVisible: Bool
         public var canResize: Bool
         /// Whether its buttons for this work. Nil without the button, as on desktops that show none.
@@ -397,7 +397,7 @@ public final class GTK4AppHost {
     }
 
     /// Of the windows there are, by ID. The main one is "". For tests.
-    public var windowStates: [String: WindowState] {
+    package var windowStates: [String: WindowState] {
         var windows = otherWindows?.sessions.mapValues(\.window) ?? [:]
         windows[""] = mainWindow
         return windows.mapValues { window in
@@ -417,11 +417,11 @@ public final class GTK4AppHost {
     }
 
     /// Closes a window as its button does. For tests.
-    public func pressClose(_ id: String) {
+    package func pressClose(_ id: String) {
         if let window = id.isEmpty ? mainWindow : otherWindows?.sessions[id]?.window { tepui_window_press_close(window) }
     }
     /// Of the windows there are, the main one first. For tests.
-    public var backends: [GTK4AdwaitaBackend] {
+    package var backends: [GTK4AdwaitaBackend] {
         [mainBackend].compactMap { $0 } + (otherWindows.map { $0.sessions.sorted { $0.key < $1.key }.map(\.value.backend) } ?? [])
     }
     #endif
@@ -441,7 +441,7 @@ public final class GTK4AppHost {
     /// What the desktop knows this app by. Starting an app whose ID is running brings that one
     /// forward instead, so no two apps may share it: the ID its package gives it, or one from the
     /// executable's name.
-    public static func defaultApplicationID(
+    package static func defaultApplicationID(
         environment: [String: String] = ProcessInfo.processInfo.environment,
         bundleID: String? = Bundle.main.bundleIdentifier,
         executable: String = CommandLine.arguments.first ?? ""
@@ -472,7 +472,7 @@ public final class GTK4AppHost {
     /// Extracts `argv[0]` plus any positional URI arguments (`scheme://...` or RFC 8252
     /// `reverse.dns.scheme:/...`) suitable for forwarding into `GApplication`
     /// (`G_APPLICATION_HANDLES_OPEN`) without confusing GLib with app-specific CLI flags.
-    public static func filterOpenURIArguments(_ arguments: [String]) -> [String] {
+    package static func filterOpenURIArguments(_ arguments: [String]) -> [String] {
         guard let program = arguments.first else { return [] }
         var filtered: [String] = [program]
         for arg in arguments.dropFirst() {
@@ -1010,7 +1010,7 @@ public func tepui_gtk4_bootstrap_launcher() {
 /// The system's clipboard. GTK reads it asynchronously, so its text and image are kept here, and up to date,
 /// for `getString()` and `getImage()`.
 @MainActor
-public final class GTK4Clipboard: TepClipboard {
+package final class GTK4Clipboard: TepClipboard {
     /// There is one clipboard, however many windows.
     private static var text: String?
     private static var image: Data?
@@ -1067,7 +1067,7 @@ public final class GTK4Clipboard: TepClipboard {
 
 /// Native GTK4 open/save file dialog backed by `GtkFileDialog` (GTK 4.10+).
 @MainActor
-public final class GTK4FileDialogHandler: FileDialogHandler {
+package final class GTK4FileDialogHandler: FileDialogHandler {
     private let parentWindow: UnsafeMutablePointer<GtkWidget>?
 
     public init(parentWindow: UnsafeMutablePointer<GtkWidget>? = nil) {
@@ -1122,7 +1122,7 @@ public final class GTK4FileDialogHandler: FileDialogHandler {
 /// allocation completes, computes real pixel bounds via `gtk_widget_compute_bounds`, dumps the
 /// native widget tree, and captures software Cairo PNG screenshots via `GtkWidgetPaintable`.
 @MainActor
-public final class GTK4HarnessSession {
+package final class GTK4HarnessSession {
     public let backend: GTK4AdwaitaBackend
     public let reconciler: Reconciler
     public let themeObserver: GTK4ColorSchemeObserver

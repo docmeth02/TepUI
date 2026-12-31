@@ -20,7 +20,7 @@ public struct FocusedValues {
 /// `.focusedValue` counts only while the focus is in its view.) With several windows, only what is in the one in
 /// front counts, as people use the menus of that one.
 @MainActor
-public final class FocusedValuesStore {
+package final class FocusedValuesStore {
     public static let shared = FocusedValuesStore()
 
     private struct Offer {

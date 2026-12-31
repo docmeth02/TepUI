@@ -305,7 +305,7 @@ extension PresentationSizing {
 }
 
 /// The size of a sheet; nil is that of the content.
-public struct PresentationSize: Equatable, Hashable, Sendable {
+package struct PresentationSize: Equatable, Hashable, Sendable {
     public var width: Double?
     public var height: Double?
 }

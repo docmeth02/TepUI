@@ -1,5 +1,5 @@
 /// Opaque handle identifying a live native widget managed by a `DesktopBackend`.
-public struct WidgetHandle: Hashable, Sendable, CustomStringConvertible {
+package struct WidgetHandle: Hashable, Sendable, CustomStringConvertible {
     public let rawValue: UInt64
 
     public init(rawValue: UInt64) {
@@ -10,7 +10,7 @@ public struct WidgetHandle: Hashable, Sendable, CustomStringConvertible {
 }
 
 /// Semantic kind of a native widget managed by a desktop or mobile backend.
-public enum WidgetKind: String, Equatable, Hashable, Sendable {
+package enum WidgetKind: String, Equatable, Hashable, Sendable {
     // Leaf controls
     case text
     case button
@@ -78,7 +78,7 @@ public enum WidgetKind: String, Equatable, Hashable, Sendable {
 }
 
 /// Keyboard shortcut descriptor attached to a widget or menu command.
-public struct KeyboardShortcutDescriptor: Equatable, Hashable, Sendable {
+package struct KeyboardShortcutDescriptor: Equatable, Hashable, Sendable {
     public var key: String
     public var modifiers: EventModifiers
 
@@ -110,7 +110,7 @@ public struct EventModifiers: OptionSet, Equatable, Hashable, Sendable {
 /// and copies are free until one is changed. Read and write the properties directly
 /// (`props.text = "Hi"`); `values` gives the whole value.
 @dynamicMemberLookup
-public struct WidgetProperties: Equatable, Hashable, Sendable {
+package struct WidgetProperties: Equatable, Hashable, Sendable {
     public struct Values: Equatable, Hashable, Sendable {
         public var text: String?
         /// The parts of `text`, if they differ in style or some are links.
@@ -602,7 +602,7 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     public func hash(into hasher: inout Hasher) { hasher.combine(storage.values) }
 }
 
-public struct WidgetDescriptor: Equatable, Hashable, Sendable {
+package struct WidgetDescriptor: Equatable, Hashable, Sendable {
     public var kind: WidgetKind
     public var properties: WidgetProperties
 
@@ -689,17 +689,17 @@ public struct GestureEvent: Equatable, Hashable, Sendable {
 /// Unified backend protocol implemented by `TepWinUI` (WinUI 3),
 /// `TepGTK` (GTK4 + libadwaita), `TepAndroid` (Jetpack Compose / Material 3),
 /// and `MockBackend` (headless test runner).
-public typealias TepBackend = DesktopBackend
+package typealias TepBackend = DesktopBackend
 
 /// When a backend needs a large image's `imageData`. Its point size is always sent at once.
-public struct MenuBarExtraTraits: Hashable, Sendable {
+package struct MenuBarExtraTraits: Hashable, Sendable {
     /// The symbol of its label. Without one, hosts show the app's icon.
     public var systemImage: String?
     /// With `.menuBarExtraStyle(.window)`: the menu has only the button that opens the window, which a click on the icon presses.
     public var opensWindow: Bool
 }
 
-public enum LargeImageDataTiming: Sendable {
+package enum LargeImageDataTiming: Sendable {
     /// With the widget: the image is encoded on the main thread, before it shows.
     case immediately
     /// In an update that follows: the image is encoded off the main thread.
@@ -713,7 +713,7 @@ public enum LargeImageDataTiming: Sendable {
 /// Rows of a lazily built `ForEach` that have no widgets: the ones before or after the rows that
 /// do. The host gives the placeholder the height those rows would take and asks for the rows
 /// that scroll into view (`setRowsNeeded`).
-public struct LazyRowsSpan: Hashable, Sendable {
+package struct LazyRowsSpan: Hashable, Sendable {
     /// Identifies the `ForEach`: its placeholders before and after the built rows share it.
     public var group: UInt64
     /// The rows this placeholder stands for.
@@ -741,7 +741,7 @@ public struct LazyRowsSpan: Hashable, Sendable {
 }
 
 @MainActor
-public protocol DesktopBackend: AnyObject {
+package protocol DesktopBackend: AnyObject {
     var backendName: String { get }
     /// When an image widget needs the encoded data of a large image.
     var largeImageData: LargeImageDataTiming { get }
@@ -862,7 +862,7 @@ public protocol DesktopBackend: AnyObject {
     func wantsFrames(_ show: (@MainActor () -> Void)?) -> Bool
 }
 
-public extension DesktopBackend {
+package extension DesktopBackend {
     func wantsFrames(_ show: (@MainActor () -> Void)?) -> Bool { false }
     var largeImageData: LargeImageDataTiming { .immediately }
     var reportsLaidOutSizes: Bool { false }
@@ -914,7 +914,7 @@ public extension DesktopBackend {
 
 /// Baseline deterministic widget measurement estimator used by headless backends
 /// and before native platform font metrics are attached.
-public enum DefaultMetricEstimator {
+package enum DefaultMetricEstimator {
     public static func estimate(descriptor: WidgetDescriptor, proposal: ProposedViewSize, textScale: Double = 1) -> LayoutSize {
         var size = estimateContent(descriptor: descriptor, proposal: proposal, textScale: textScale)
         if let width = descriptor.properties.frame?.width, width.isFinite { size.width = width }
@@ -973,7 +973,7 @@ public enum DefaultMetricEstimator {
 
 /// `.accessibilityAction` or `.accessibilityAdjustableAction`. Equal if the host shows it the same
 /// way: the reconciler gives the host the newest handler at every update.
-public struct AccessibilityActionEntry: Hashable, @unchecked Sendable {
+package struct AccessibilityActionEntry: Hashable, @unchecked Sendable {
     public enum Kind: String, Hashable, Sendable { 
         case `default`, escape, magicTap, named, adjustable
         /// `.accessibilityScrollAction`: the flag says whether it goes forward.
@@ -1005,7 +1005,7 @@ extension WidgetProperties {
     }
 }
 
-public extension WidgetDescriptor {
+package extension WidgetDescriptor {
     /// For hosts that show the title of every control: under `.labelsHidden()` it is moved to where
     /// only assistive technologies read it.
     var hidingLabel: WidgetDescriptor {
