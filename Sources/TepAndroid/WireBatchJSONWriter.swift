@@ -336,6 +336,7 @@ struct WireBatchJSONWriter {
             appendBoolField("isMonospaced", font.design == .monospaced)
             if font.design == .serif { appendRaw(",\"isSerif\":true") }
             if let v = font.fontWidth { appendDoubleField("fontWidth", Double(v.value)) }
+            if let v = font.capitals { appendStringField("smallCaps", v.rawValue) }
             if let v = font.face { try appendEncodableField("fontFace", v) }
         }
         if let v = p.isMonospacedDigit { appendBoolField("isMonospacedDigit", v) }
@@ -343,7 +344,7 @@ struct WireBatchJSONWriter {
         if p.isItalic == true || p.font?.isItalic == true { appendRaw(",\"isItalic\":true") }
         if let v = p.lineLimit { appendIntField("lineLimit", v) }
         if let v = p.minLines { appendIntField("minLines", v) }
-        if let v = p.lineSpacing { appendDoubleField("lineSpacing", v) }
+        if let v = p.extraLineSpacing { appendDoubleField("lineSpacing", v) }
         if let v = p.tracking { appendDoubleField("tracking", v) }
         if let fg = p.foregroundColor, !(fg.semantic == .primary && fg.opacity >= 0.999) {
             appendRGBAField("foreground", fg)
@@ -550,6 +551,7 @@ struct WireBatchJSONWriter {
         if let v = p.barColorScheme { appendStringField("barColorScheme", v) }
         if let v = p.sheetBackground { appendRGBAField("sheetBackground", v) }
         if let v = p.sheetCornerRadius { appendDoubleField("sheetCornerRadius", v) }
+        if p.keepsPopover == true { appendRaw(",\"keepsPopover\":true") }
         if let v = p.sheetOpenThrough { appendDoubleField("sheetOpenThrough", v) }
         if let v = p.sheetDetent { appendDoubleField("sheetDetent", v) }
         if let v = p.hidesSheetHandle { appendBoolField("hidesSheetHandle", v) }
@@ -642,6 +644,7 @@ struct WireBatchJSONWriter {
             if let v = run.isMonospaced { appendBoolField("isMonospaced", v) }
             if let v = run.isSerif { appendBoolField("isSerif", v) }
             if let v = run.fontWidth { appendDoubleField("fontWidth", Double(v.value)) }
+            if let v = run.smallCaps { appendStringField("smallCaps", v.rawValue) }
             if let v = run.face { try appendEncodableField("fontFace", v) }
             if let v = run.foregroundColor { appendRGBAField("foreground", v) }
             if let v = run.paint { try appendEncodableField("paint", v) }
@@ -651,6 +654,7 @@ struct WireBatchJSONWriter {
             if let v = run.tracking { appendDoubleField("tracking", v) }
             if let v = run.baselineOffset { appendDoubleField("baselineOffset", v) }
             if let v = run.link { appendStringField("link", v) }
+            if let v = run.language { appendStringField("language", v) }
             switch run.image {
             case .systemSymbol(let name):
                 appendStringField("materialIcon", SemanticSymbol.lookup(name).materialIconSpec)

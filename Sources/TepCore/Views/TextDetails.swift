@@ -260,6 +260,7 @@ extension View {
     /// The hosts have no Writing Tools.
     public nonisolated func writingToolsBehavior(_ behavior: WritingToolsBehavior) -> some View { environment(\.writingToolsBehavior, behavior) }
 
+    /// The hosts have no Writing Tools.
     public nonisolated func writingToolsAffordanceVisibility(_ visibility: Visibility) -> some View { self }
 
     /// The system's keyboard decides about dictation.

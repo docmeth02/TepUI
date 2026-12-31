@@ -2087,6 +2087,7 @@ public sealed partial class TepWinUIRenderer
                     SetOptional(tb, TextBlock.IsTextScaleFactorEnabledProperty, node.IsFontSizeFixed ? false : null);
                     SetOptional(tb, TextBlock.FontFamilyProperty, node.FluentFontFamily is string fam ? TepFonts.Family(fam) : null);
                     SetOptional(tb, TextBlock.FontStretchProperty, node.FluentFontStretch is string stretch ? TepFonts.Stretch(stretch) : null);
+                    SetOptional(tb, Microsoft.UI.Xaml.Documents.Typography.CapitalsProperty, node.SmallCaps is string caps ? TepFonts.Capitals(caps) : null);
                     // The 1 of Segoe UI Variable is narrower than its other digits.
                     SetOptional(tb, Microsoft.UI.Xaml.Documents.Typography.NumeralAlignmentProperty, node.IsMonospacedDigit ? FontNumeralAlignment.Tabular : null);
                     SetOptional(tb, TextBlock.FontWeightProperty, node.FluentFontWeight is string fw ? ParseFontWeight(fw) : null);
@@ -2104,9 +2105,8 @@ public sealed partial class TepWinUIRenderer
                         tb.TextTrimming = TextTrimming.CharacterEllipsis;
                     }
                     SetOptional(tb, TextBlock.MaxLinesProperty, node.LineLimit);
-                    var spaced = node.LineSpacing is > 0;
-                    SetOptional(tb, TextBlock.LineHeightProperty, spaced ? (node.FontSize ?? (tb.FontSize > 0 ? tb.FontSize : 14.0)) + node.LineSpacing : null);
-                    SetOptional(tb, TextBlock.LineStackingStrategyProperty, spaced ? LineStackingStrategy.BlockLineHeight : null);
+                    SetOptional(tb, TextBlock.LineHeightProperty, TepFonts.LineHeight(node.FontSize ?? (tb.FontSize > 0 ? tb.FontSize : 14.0), node.LineSpacing));
+                    SetOptional(tb, TextBlock.LineStackingStrategyProperty, node.LineSpacing is null ? null : LineStackingStrategy.BlockLineHeight);
                     // WinUI counts letter spacing in thousandths of the font size.
                     tb.CharacterSpacing = node.Tracking is double tracking && tb.FontSize > 0
                         ? (int)Math.Round(tracking / tb.FontSize * 1000) : 0;

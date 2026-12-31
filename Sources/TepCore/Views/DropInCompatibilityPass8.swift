@@ -292,10 +292,12 @@ public extension View {
         return _ModifierView(content: self) { $0.blurRadius = max(0, Double(radius)) }
     }
 
+    /// Hosts give a view's opacity, blend mode and effects to all of it together already.
     nonisolated func compositingGroup() -> Self {
         self
     }
 
+    /// Changes how a view is drawn, not what it looks like. Hosts draw with the graphics processor already.
     nonisolated func drawingGroup(opaque: Bool = false, colorMode: Int = 0) -> Self {
         _ = (opaque, colorMode)
         return self

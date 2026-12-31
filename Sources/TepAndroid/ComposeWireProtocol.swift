@@ -38,6 +38,7 @@ package struct WireTextRun: Codable, Equatable, Sendable {
     public let isSerif: Bool?
     /// Below 0 for narrow letters, as in `Font.Width`.
     public let fontWidth: Double?
+    public let smallCaps: String?
     public let fontFace: FontFace?
     public let foreground: WireRGBA?
     public let paint: ForegroundPaint?
@@ -47,6 +48,7 @@ package struct WireTextRun: Codable, Equatable, Sendable {
     public let tracking: Double?
     public let baselineOffset: Double?
     public let link: String?
+    public let language: String?
     public let materialIcon: String?
     public let imageName: String?
     public let imageWidth: Double?
@@ -173,6 +175,7 @@ package struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let isSerif: Bool?
     /// Below 0 for narrow letters, as in `Font.Width`.
     public let fontWidth: Double?
+    public let smallCaps: String?
     public let fontFace: FontFace?
     public let isMonospacedDigit: Bool?
     public let isBold: Bool?
@@ -312,6 +315,7 @@ package struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let sheetCornerRadius: Double?
     /// Up to which height the page behind the sheet can be used: a part of the screen if at most 1, or dp.
     public let sheetOpenThrough: Double?
+    public let keepsPopover: Bool?
     public let sheetDetent: Double?
     public let hidesSheetHandle: Bool?
     public let hiddenSystemBars: Int?

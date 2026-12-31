@@ -524,13 +524,15 @@ public extension View {
     }
 
     nonisolated func accessibilityShowsLargeContentViewer() -> Self {
-        self
+        _hasNoEffectYet()
+        return self
     }
 
     nonisolated func accessibilityShowsLargeContentViewer<V: View>(
         @ViewBuilder _ largeContentView: () -> V
     ) -> Self {
         _ = largeContentView
+        _hasNoEffectYet()
         return self
     }
 

@@ -25,6 +25,16 @@ internal fun tepFontFamily(isMonospaced: Boolean, isSerif: Boolean, width: Float
 }
 
 /** What the family has no letters for: they are drawn narrower or wider. */
+internal fun tepFontFeatures(hasEqualDigits: Boolean, smallCaps: String?): String? = listOfNotNull(
+    "tnum".takeIf { hasEqualDigits },
+    when (smallCaps) {
+        "small-caps" -> "smcp"
+        "unicase" -> "c2sc"
+        "all-small-caps" -> "smcp, c2sc"
+        else -> null
+    },
+).joinToString().ifEmpty { null }
+
 internal fun tepFontTransform(isMonospaced: Boolean, isSerif: Boolean, width: Float): TextGeometricTransform? {
     val hasFamily = !isMonospaced && !isSerif
     val scale = when {

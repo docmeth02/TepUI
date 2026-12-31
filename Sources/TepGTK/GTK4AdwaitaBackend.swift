@@ -175,6 +175,7 @@ package enum GTK4StyleRenderer {
                 declarations.append("font-weight: \(cssFontWeight(font.fontWeight));")
             }
             if let width = font.fontWidth { declarations.append("font-stretch: \(stretch(width));") }
+            if let caps = font.capitals { declarations.append("font-variant-caps: \(caps.rawValue);") }
             if let face = font.face {
                 declarations.append("font-family: \"\(GTK4Fonts.family(of: face).filter { !"\"\\\n;{}".contains($0) })\";")
                 if font.fontWeight == .regular, let weight = face.weight { declarations.append("font-weight: \(weight);") }
@@ -191,10 +192,10 @@ package enum GTK4StyleRenderer {
         if properties.isItalic == true || properties.font?.isItalic == true {
             declarations.append("font-style: italic;")
         }
-        if let lineSpacing = properties.lineSpacing, lineSpacing > 0 {
-            let basePt = max(properties.font?.pointSize ?? 11.0, 1.0)
-            let ratio = (basePt + lineSpacing) / basePt
-            declarations.append(String(format: "line-height: %.2f;", ratio))
+        if let spacing = properties.extraLineSpacing {
+            // A number is a share of the font's own line height, which is about 1.2 times its size.
+            let natural = max(properties.font?.pointSize ?? 14, 1) * 1.2
+            declarations.append(String(format: "line-height: %.3f;", max(0.5, (natural + spacing) / natural)))
         }
         if let tracking = properties.tracking, abs(tracking) > 0.001, kind != .text {
             declarations.append(String(format: "letter-spacing: %.2fpx;", tracking))
@@ -1688,6 +1689,7 @@ package final class GTK4AdwaitaBackend: TepBackend {
             }
             tepui_detach_shortcut_controller(ptr)
             tepui_detach_hover_controller(ptr)
+            tepui_swipe_actions_set_shown(ptr, nil, nil)
             tepui_detach_focus_controller(ptr)
             tepui_detach_long_press(ptr)
             tepui_detach_key_controller(ptr)
@@ -3190,7 +3192,8 @@ package final class GTK4AdwaitaBackend: TepBackend {
             let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()
             let properties = liveWidgets[handle]?.properties
             tepui_widget_set_tracks_pointer(ptr, properties?.gestureKind == "hover" && properties?.doubleValue == 1 ? 1 : 0)
-            tepui_attach_hover_controller(ptr, { raw, hovering in
+            let attach = liveWidgets[handle]?.kind == .swipeActions ? tepui_swipe_actions_set_shown : tepui_attach_hover_controller
+            attach(ptr, { raw, hovering in
                 guard let raw else { return }
                 let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
                 MainActor.assumeIsolated {
@@ -3201,6 +3204,7 @@ package final class GTK4AdwaitaBackend: TepBackend {
             }, rawCtx)
         } else {
             tepui_detach_hover_controller(ptr)
+            if liveWidgets[handle]?.kind == .swipeActions { tepui_swipe_actions_set_shown(ptr, nil, nil) }
         }
         #endif
     }
@@ -7737,6 +7741,8 @@ package final class GTK4AdwaitaBackend: TepBackend {
             if run.isSerif == true { attributes.append("face='serif'") }
             if let face = run.face { attributes += GTK4Fonts.attributes(of: face, hasWeight: run.weight != nil) }
             if let width = run.fontWidth { attributes.append("stretch='\(pangoStretch(width))'") }
+            if let language = run.language { attributes.append("lang='\(Self.escapedForMarkup(language))'") }
+            if let caps = run.smallCaps { attributes.append("font_variant='\(caps.rawValue)'") }
             if run.isUnderlined == true { attributes.append("underline='single'") }
             if run.isStruckThrough == true { attributes.append("strikethrough='true'") }
             if let tracking = run.tracking { attributes.append("letter_spacing='\(points(tracking))'") }

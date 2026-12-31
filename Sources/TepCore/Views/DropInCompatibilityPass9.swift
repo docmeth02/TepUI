@@ -974,6 +974,7 @@ public extension View {
         in namespace: Namespace.ID
     ) -> Self {
         _ = (role, id, namespace)
+        _hasNoEffectYet()
         return self
     }
 
@@ -982,6 +983,7 @@ public extension View {
         in namespace: Namespace.ID
     ) -> Self {
         _ = (id, namespace)
+        _hasNoEffectYet()
         return self
     }
 
@@ -1018,6 +1020,7 @@ public extension View {
 
     nonisolated func accessibilityIgnoresInvertColors(_ active: Bool = true) -> Self {
         _ = active
+        _hasNoEffectYet()
         return self
     }
 
@@ -1074,26 +1077,31 @@ public extension View {
 
     nonisolated func speechSpellsOutCharacters(_ value: Bool = true) -> Self {
         _ = value
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func speechAdjustedPitch(_ value: Double) -> Self {
         _ = value
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func speechAlwaysIncludesPunctuation(_ value: Bool = true) -> Self {
         _ = value
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func speechAnnouncementsQueued(_ value: Bool = true) -> Self {
         _ = value
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func accessibilityTextContentType(_ value: AccessibilityTextContentType) -> Self {
         _ = value
+        _hasNoEffectYet()
         return self
     }
 
@@ -1167,20 +1175,28 @@ public struct EmptyMatchedTransitionSourceConfiguration: MatchedTransitionSource
 
 /// What is set here has no effect: the page grows out of the source as it is.
 public extension MatchedTransitionSourceConfiguration {
+    /// The page grows out of the source as it is.
     nonisolated func shadow(
         color: Color = Color(.sRGBLinear, white: 0, opacity: 0.33), radius: CGFloat, x: CGFloat = 0, y: CGFloat = 0
     ) -> some MatchedTransitionSourceConfiguration { self }
+    /// The page grows out of the source as it is.
     nonisolated func clipShape<S: Shape>(_ shape: S) -> some MatchedTransitionSourceConfiguration { self }
+    /// The page grows out of the source as it is.
     nonisolated func background<S: ShapeStyle>(_ style: S) -> some MatchedTransitionSourceConfiguration { self }
 }
 
 public extension View {
     nonisolated func backgroundExtensionEffect() -> Self {
-        self
+        _hasNoEffectYet()
+        return self
     }
 
-    nonisolated func backgroundExtensionEffect(isEnabled: Bool) -> Self { self }
+    nonisolated func backgroundExtensionEffect(isEnabled: Bool) -> Self {
+        _hasNoEffectYet()
+        return self
+    }
 
+    /// Nothing blurs or fades at the edges of scroll views here, so there is nothing to style.
     nonisolated func scrollEdgeEffectStyle(_ style: ScrollEdgeEffectStyle?, for edges: Edge.Set) -> Self {
         _ = (style, edges)
         return self
@@ -1192,6 +1208,7 @@ public extension View {
 
     nonisolated func toolbarRole(_ role: ToolbarRole) -> Self {
         _ = role
+        _hasNoEffectYet()
         return self
     }
 
@@ -1371,9 +1388,14 @@ public extension Font {
         nonisolated public static let expanded = Width(0.25)
     }
 
-    nonisolated func smallCaps() -> Font { self }
-    nonisolated func lowercaseSmallCaps() -> Font { self }
-    nonisolated func uppercaseSmallCaps() -> Font { self }
+    nonisolated func smallCaps() -> Font { with(.all) }
+    nonisolated func lowercaseSmallCaps() -> Font { with(.lowercase) }
+    nonisolated func uppercaseSmallCaps() -> Font { with(.uppercase) }
+    nonisolated private func with(_ caps: SmallCaps) -> Font {
+        var copy = self
+        copy.capitals = capitals == nil || capitals == caps ? caps : .all
+        return copy
+    }
     nonisolated func smallCaps(_ isOn: Bool) -> Font { isOn ? smallCaps() : self }
     nonisolated func lowercaseSmallCaps(_ isOn: Bool) -> Font { isOn ? lowercaseSmallCaps() : self }
     nonisolated func uppercaseSmallCaps(_ isOn: Bool) -> Font { isOn ? uppercaseSmallCaps() : self }
@@ -2953,6 +2975,7 @@ public extension DynamicProperty {
 }
 
 public extension View {
+    /// A search hides no toolbar here, so there is nothing to keep.
     nonisolated func searchPresentationToolbarBehavior(
         _ behavior: SearchPresentationToolbarBehavior
     ) -> Self {
@@ -2971,19 +2994,16 @@ public extension View {
         return _ModifierView(content: self) { $0.sheetOpenThrough = openThrough }
     }
 
-    nonisolated func presentationCompactAdaptation(
-        _ adaptation: PresentationAdaptation
-    ) -> Self {
-        _ = adaptation
-        return self
+    /// In a narrow window Android shows a popover as a sheet, unless this is `.none` or `.popover`.
+    nonisolated func presentationCompactAdaptation(_ adaptation: PresentationAdaptation) -> some View {
+        if adaptation == .fullScreenCover { _hasNoEffectYet("presentationCompactAdaptation(_:)") }
+        return _ModifierView(content: self) { if adaptation == .none || adaptation == .popover { $0.keepsPopover = true } }
     }
 
     nonisolated func presentationCompactAdaptation(
-        horizontal horizontalAdaptation: PresentationAdaptation,
-        vertical verticalAdaptation: PresentationAdaptation
-    ) -> Self {
-        _ = (horizontalAdaptation, verticalAdaptation)
-        return self
+        horizontal horizontalAdaptation: PresentationAdaptation, vertical verticalAdaptation: PresentationAdaptation
+    ) -> some View {
+        presentationCompactAdaptation(horizontalAdaptation)
     }
 }
 

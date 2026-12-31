@@ -33,6 +33,8 @@ data class TepTextRun(
     val face: TepFontFace? = null,
     /** Below 0 for narrow letters: -0.5, -0.25, 0 and 0.25 have names in Swift. */
     val fontWidth: Float = 0f,
+    /** By its name in CSS. */
+    val smallCaps: String? = null,
     val foreground: TepColor? = null,
     val background: TepColor? = null,
     val isUnderlined: Boolean = false,
@@ -40,6 +42,7 @@ data class TepTextRun(
     val trackingSp: Float? = null,
     val baselineOffsetSp: Float? = null,
     val link: String? = null,
+    val language: String? = null,
     /** What is shown in place of the text. */
     val materialIcon: String? = null,
     val imageName: String? = null,
@@ -1132,6 +1135,7 @@ class TepStore {
                 "sheetWidth" -> bars = bars.copy(sheetWidth = obj.optDouble(key).toFloat())
                 "sheetHeight" -> bars = bars.copy(sheetHeight = obj.optDouble(key).toFloat())
                 "bottomBarMinimizes" -> bars = bars.copy(bottomBarMinimizes = obj.presentStringOrNull(key))
+                "keepsPopover" -> bars = bars.copy(keepsPopover = obj.optBoolean(key, false))
                 "scrollShowsOverflow" -> bars = bars.copy(showsOverflow = obj.optBoolean(key, false))
                 "gestureKind" -> gestureKind = obj.presentStringOrNull(key)
                 "fillsWhenOpened" -> fillsWhenOpened = obj.optBoolean(key, false)
@@ -1171,6 +1175,7 @@ class TepStore {
                 "fontFace" -> parsedFontFace = TepFontFace(obj.optJSONObject(key))
                 "isSerif" -> isSerifFlag = obj.optBoolean(key, false)
                 "fontWidth" -> fontWidth = obj.optDouble(key, 0.0).toFloat()
+                "smallCaps" -> bars = bars.copy(smallCaps = obj.optStringOrNull(key))
                 "isMonospacedDigit" -> isMonospacedDigit = obj.optBoolean(key, false)
                 "textRuns" -> textRuns = parseTextRuns(obj.optJSONArray(key))
                 "lineLimit" -> lineLimit = obj.optInt(key)
@@ -1655,6 +1660,7 @@ class TepStore {
                 isSerif = run.optBoolean("isSerif", false),
                 face = TepFontFace(run.optJSONObject("fontFace")),
                 fontWidth = run.optDouble("fontWidth", 0.0).toFloat(),
+                smallCaps = run.optStringOrNull("smallCaps"),
                 foreground = parseColor(run.optJSONObject("foreground")),
                 background = parseColor(run.optJSONObject("background")),
                 isUnderlined = run.optBoolean("isUnderlined", false),
@@ -1662,6 +1668,7 @@ class TepStore {
                 trackingSp = number("tracking"),
                 baselineOffsetSp = number("baselineOffset"),
                 link = run.optStringOrNull("link"),
+                language = run.optStringOrNull("language"),
                 materialIcon = run.optStringOrNull("materialIcon"),
                 imageName = run.optStringOrNull("imageName"),
                 imageWidth = number("imageWidth"),
@@ -1769,6 +1776,10 @@ data class TepBars(
     val bottomBarMinimizes: String? = null,
     /** Of a scroll view: what is beyond its edges shows too. */
     val showsOverflow: Boolean = false,
+    /** Of what is in a popover: also a narrow window shows it as one, and not as a sheet. */
+    val keepsPopover: Boolean = false,
+    /** Of a text, by its name in CSS. */
+    val smallCaps: String? = null,
 ) {
     constructor(obj: JSONObject, foreground: TepColor?) : this(
         obj.optStringOrNull("pageDots"), obj.strings("tabSections"), obj.strings("tabParts"), obj.optBoolean("prefersTabSidebar"),

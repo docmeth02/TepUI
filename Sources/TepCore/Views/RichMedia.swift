@@ -508,6 +508,7 @@ public struct Image: Equatable, Sendable {
 
     nonisolated public func antialiased(_ isAntialiased: Bool) -> Image {
         _ = isAntialiased
+        _hasNoEffectYet()
         return self
     }
 

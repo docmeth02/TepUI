@@ -36,6 +36,11 @@ extension EnvironmentValues {
         set { self[_LabelIconWidthKey.self] = newValue }
     }
 
+    var typesettingLanguage: String? {
+        get { self[_TypesettingLanguageKey.self] }
+        set { self[_TypesettingLanguageKey.self] = newValue }
+    }
+
     public var labelsVisibility: Visibility {
         get { inheritedStyles.labelsHidden.map { $0 ? .hidden : .visible } ?? .automatic }
         set { inheritedStyles.labelsHidden = newValue == .automatic ? nil : newValue == .hidden }
@@ -84,7 +89,7 @@ public struct MenuOrder: Hashable, Sendable {
 }
 
 public struct TypesettingLanguage: Equatable, Sendable {
-    private let identifier: String?
+    let identifier: String?
     nonisolated public static let automatic = TypesettingLanguage(identifier: nil)
     nonisolated public static func explicit(_ language: Locale.Language) -> TypesettingLanguage { TypesettingLanguage(identifier: language.maximalIdentifier) }
 }
@@ -106,9 +111,13 @@ extension View {
 
     public func menuOrder(_ order: MenuOrder) -> some View { environment(\.menuOrder, order) }
 
-    /// The hosts choose the line height and breaks for a language themselves.
-    public func typesettingLanguage(_ language: TypesettingLanguage, isEnabled: Bool = true) -> some View { self }
-    public func typesettingLanguage(_ language: Locale.Language, isEnabled: Bool = true) -> some View { self }
+    /// Which shapes of letters texts have, where languages share characters.
+    public nonisolated func typesettingLanguage(_ language: TypesettingLanguage, isEnabled: Bool = true) -> some View {
+        transformEnvironment(\.typesettingLanguage) { if isEnabled { $0 = language.identifier } }
+    }
+    public nonisolated func typesettingLanguage(_ language: Locale.Language, isEnabled: Bool = true) -> some View {
+        typesettingLanguage(.explicit(language), isEnabled: isEnabled)
+    }
 
     /// Shows the view mirrored where the language is read from right to left.
     public func flipsForRightToLeftLayoutDirection(_ enabled: Bool) -> some View {
@@ -236,4 +245,8 @@ final class _ButtonRepeating {
     }
 
     deinit { timer?.cancel() }
+}
+
+private struct _TypesettingLanguageKey: EnvironmentKey {
+    static let defaultValue: String? = nil
 }

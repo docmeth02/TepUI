@@ -388,6 +388,7 @@ public struct ContentShapeKinds: OptionSet, Equatable, Hashable, Sendable {
 // MARK: - Custom Layout Protocol & LayoutSubviews
 
 extension ViewSpacing {
+    /// All views have the same distance here.
     nonisolated public func union(_ other: ViewSpacing, edges: Edge.Set = .all) -> ViewSpacing { self }
 }
 
@@ -1515,12 +1516,11 @@ public extension View {
     /// Gestures already cover a view's whole bounds, which is what `Rectangle()` asks for. Other
     /// shapes are not told apart from it.
     nonisolated func contentShape<S: Shape>(_ shape: S, eoFill: Bool = false) -> Self {
-        _ = (shape, eoFill)
-        return self
+        contentShape(.interaction, shape, eoFill: eoFill)
     }
 
     nonisolated func contentShape<S: Shape>(_ kind: ContentShapeKinds, _ shape: S, eoFill: Bool = false) -> Self {
-        _ = (kind, shape, eoFill)
+        if !(shape is Rectangle) { _hasNoEffectYet() }
         return self
     }
 
@@ -1631,6 +1631,7 @@ public extension View {
 
     nonisolated func handlesExternalEvents(preferring: Set<String>, allowing: Set<String>) -> Self {
         _ = (preferring, allowing)
+        _hasNoEffectYet()
         return self
     }
 
@@ -1643,6 +1644,7 @@ public extension View {
     #if canImport(Darwin)
     func userActivity(_ activityType: String, isActive: Bool = true, _ update: @escaping (NSUserActivity) -> Void) -> Self {
         _ = (activityType, isActive, update)
+        _hasNoEffectYet()
         return self
     }
 
@@ -1652,6 +1654,7 @@ public extension View {
         _ update: @escaping (P, NSUserActivity) -> Void
     ) -> Self {
         _ = (activityType, element, update)
+        _hasNoEffectYet()
         return self
     }
 
@@ -1666,6 +1669,7 @@ public extension View {
     #else
     func userActivity(_ activityType: String, isActive: Bool = true, _ update: @escaping (TepUserActivity) -> Void) -> Self {
         _ = (activityType, isActive, update)
+        _hasNoEffectYet()
         return self
     }
 
@@ -1675,6 +1679,7 @@ public extension View {
         _ update: @escaping (P, TepUserActivity) -> Void
     ) -> Self {
         _ = (activityType, element, update)
+        _hasNoEffectYet()
         return self
     }
 
@@ -2050,6 +2055,7 @@ public enum WindowResizability: String, Equatable, Hashable, Sendable {
 public extension Scene {
     func handlesExternalEvents(matching conditions: Set<String>) -> Self {
         _ = conditions
+        _hasNoEffectYet()
         return self
     }
 }
@@ -3266,6 +3272,7 @@ public extension View {
         in namespace: Namespace.ID
     ) -> Self {
         _ = (id, namespace)
+        _hasNoEffectYet()
         return self
     }
 
@@ -3274,11 +3281,13 @@ public extension View {
         namespace: Namespace.ID
     ) -> Self {
         _ = (id, namespace)
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func glassEffectTransition(_ transition: GlassEffectTransition) -> Self {
         _ = transition
+        _hasNoEffectYet()
         return self
     }
 
@@ -3579,26 +3588,31 @@ public extension View {
         }
     }
 
+    /// Only for Xcode's previews, as in SwiftUI.
     nonisolated func previewLayout(_ value: PreviewLayout) -> Self {
         _ = value
         return self
     }
 
+    /// Only for Xcode's previews, as in SwiftUI.
     nonisolated func previewDevice(_ value: PreviewDevice?) -> Self {
         _ = value
         return self
     }
 
+    /// Only for Xcode's previews, as in SwiftUI.
     nonisolated func previewContext<C: PreviewContext>(_ value: C) -> Self {
         _ = value
         return self
     }
 
+    /// Only for Xcode's previews, as in SwiftUI.
     nonisolated func previewDisplayName(_ value: String?) -> Self {
         _ = value
         return self
     }
 
+    /// Only for Xcode's previews, as in SwiftUI.
     nonisolated func previewInterfaceOrientation(_ value: InterfaceOrientation) -> Self {
         _ = value
         return self

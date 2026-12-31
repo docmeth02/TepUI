@@ -124,6 +124,13 @@ private struct FontsDemoView: View {
             Text("\(Text(verbatim: "narr").fontWidth(.compressed))ow").font(.system(size: 30))
             Canvas { context, _ in context.draw(Text(verbatim: "ab").font(.custom("Tep Blocks", fixedSize: 30)), at: .zero, anchor: .topLeading) }
                 .frame(width: 100, height: 30).accessibilityIdentifier("drawn")
+            HStack(alignment: .top, spacing: 16) {
+                Text(verbatim: "usual\nlines").font(.body)
+                Text(verbatim: "loose\nlines").font(.body.leading(.loose))
+                Text(verbatim: "tight\nlines").font(.body.leading(.tight))
+                Text(verbatim: "spaced\nlines").font(.body).lineSpacing(2)
+                Text(verbatim: "Capitals").font(.body.smallCaps())
+            }
         }
         .padding(16)
     }

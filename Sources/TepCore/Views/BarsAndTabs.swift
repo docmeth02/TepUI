@@ -475,13 +475,31 @@ extension View {
     }
 
     /// Only a Mac shows the icon of a file beside the title, and only Apple's title bars share it.
-    public nonisolated func navigationDocument(_ url: URL) -> some View { self }
-    public nonisolated func navigationDocument<D: Transferable>(_ document: D) -> some View { self }
-    public nonisolated func navigationDocument<D: Transferable, I1, I2>(_ document: D, preview: SharePreview<I1, I2>) -> some View { self }
+    public nonisolated func navigationDocument(_ url: URL) -> some View {
+        _hasNoEffectYet()
+        return self
+    }
+    public nonisolated func navigationDocument<D: Transferable>(_ document: D) -> some View {
+        _hasNoEffectYet()
+        return self
+    }
+    public nonisolated func navigationDocument<D: Transferable, I1, I2>(_ document: D, preview: SharePreview<I1, I2>) -> some View {
+        _hasNoEffectYet()
+        return self
+    }
 
-    public nonisolated func toolbarContainerBehavior(_ behavior: ToolbarContainerBehavior) -> some View { self }
-    public nonisolated func toolbarVerticalBehavior(_ behavior: ToolbarVerticalBehavior) -> some View { self }
-    public nonisolated func toolbarVerticalCompressionBehavior(_ behavior: ToolbarVerticalCompressionBehavior) -> some View { self }
+    public nonisolated func toolbarContainerBehavior(_ behavior: ToolbarContainerBehavior) -> some View {
+        _hasNoEffectYet()
+        return self
+    }
+    public nonisolated func toolbarVerticalBehavior(_ behavior: ToolbarVerticalBehavior) -> some View {
+        _hasNoEffectYet()
+        return self
+    }
+    public nonisolated func toolbarVerticalCompressionBehavior(_ behavior: ToolbarVerticalCompressionBehavior) -> some View {
+        _hasNoEffectYet()
+        return self
+    }
 
     /// The bars of a phone go away, as on an iPhone. A window of a desktop has room for them.
     public nonisolated func toolbarMinimizationBehavior(_ behavior: ToolbarMinimizationBehavior, for bars: ToolbarPlacement...) -> some View {
@@ -495,6 +513,7 @@ extension View {
 
     /// Bars come back when content is scrolled the other way, and content gets their room.
     public nonisolated func toolbarMinimizationRestoration(_ restoration: ToolbarMinimizationRestoration, for bars: ToolbarPlacement...) -> some View { self }
+    /// Content always gets the room of a bar that went away.
     public nonisolated func toolbarMinimizationSafeAreaAdjustment(
         _ adjustment: ToolbarMinimizationSafeAreaAdjustment, for bars: ToolbarPlacement...
     ) -> some View { self }
@@ -523,6 +542,7 @@ extension ToolbarContent {
 extension CustomizableToolbarContent {
     public func hidden(_ hidden: Bool = true) -> some CustomizableToolbarContent { _OptionalView(hidden ? nil : self) }
 
+    /// People can't rearrange the items of a toolbar here, so there is nothing to allow or forbid.
     public func customizationBehavior(_ behavior: ToolbarCustomizationBehavior) -> Self { self }
 
     /// An item that is hidden until a person adds it isn't shown, unless it should always be available.
@@ -532,12 +552,14 @@ extension CustomizableToolbarContent {
         _OptionalView(defaultVisibility != .hidden || options.contains(.alwaysAvailable) ? self : nil)
     }
 
+    /// The item is shown, as without this.
     public func defaultCustomization() -> some CustomizableToolbarContent { self }
 }
 
 extension ToolbarContent {
     /// Where a bar is too narrow, its last items go into a menu first, and the primary action stays longest.
     public func visibilityPriority(_ priority: ToolbarItemVisibilityPriority) -> Self { self }
+    /// Bars are always horizontal here.
     public func axisBehavior(_ behavior: ToolbarItemAxisBehavior) -> Self { self }
 }
 

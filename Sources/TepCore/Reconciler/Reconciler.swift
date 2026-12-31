@@ -1645,6 +1645,7 @@ package struct ModifierContext {
         public var sheetBackground: _ColorValue?
         public var sheetCornerRadius: Double?
         var sheetOpenThrough: Double?
+        var keepsPopover: Bool?
         public var hidesScrollBackground: Bool?
         var projection: ProjectionTransform?
         public var rotationX: Double?
@@ -1833,6 +1834,7 @@ package struct ModifierContext {
             if let barColorScheme { properties.barColorScheme = barColorScheme }
             if let sheetBackground { properties.sheetBackground = sheetBackground }
             if let sheetCornerRadius { properties.sheetCornerRadius = sheetCornerRadius }
+            if let keepsPopover { properties.keepsPopover = keepsPopover }
             if let sheetOpenThrough { properties.sheetOpenThrough = sheetOpenThrough }
             if let hidesScrollBackground { properties.hidesScrollBackground = hidesScrollBackground }
             if let projection { properties.projection = projection }

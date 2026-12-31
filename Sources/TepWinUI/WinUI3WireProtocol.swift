@@ -40,6 +40,7 @@ package struct WinUITextRunPayload: Codable, Equatable, Sendable {
     /// Of a font that the app names, as `fluentFontFamily` of a widget.
     public let fluentFontFamily: String?
     public let fluentFontStretch: String?
+    public let smallCaps: String?
     public let foregroundHex: String?
     /// A gradient in place of that color, over the box around all parts that have the same. Its colors are in `paintStops`.
     public let paint: ForegroundPaint?
@@ -50,6 +51,7 @@ package struct WinUITextRunPayload: Codable, Equatable, Sendable {
     public let tracking: Double?
     public let baselineOffset: Double?
     public let link: String?
+    public let language: String?
     /// A symbol shown in place of `text`, as `fluentIcon` and `fluentGlyph` of a widget.
     public let fluentIcon: String?
     public let fluentGlyph: String?
@@ -71,6 +73,8 @@ package struct WinUITextRunPayload: Codable, Equatable, Sendable {
         fluentFontFamily = run.face.map { WinUI3StyleRenderer.fluentFontFamily(for: $0) }
             ?? (run.isMonospaced == true ? nil : run.fontWidth.map { WinUI3StyleRenderer.fluentFontFamily(for: run.isSerif == true ? .serif : .default, width: $0) })
         fluentFontStretch = run.fontWidth.map { WinUI3StyleRenderer.fluentFontStretch(for: $0) }
+        smallCaps = run.smallCaps?.rawValue
+        language = run.language
         foregroundHex = run.foregroundColor.map { WinUI3StyleRenderer.fluentColorSpec($0) }
         paintStops = run.paint?.paint.stops.map(WinUIGradientStopPayload.init)
         paint = run.paint.map {
@@ -332,6 +336,7 @@ package struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let fluentFontWeight: String?
     public let fluentFontFamily: String?
     public let fluentFontStretch: String?
+    public let smallCaps: String?
     public let isMonospacedDigit: Bool?
     public let isItalic: Bool?
     public let lineLimit: Int?
@@ -574,6 +579,7 @@ package struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.fluentFontFamily = face.map { WinUI3StyleRenderer.fluentFontFamily(for: $0) }
             ?? p.font.map { WinUI3StyleRenderer.fluentFontFamily(for: $0.design, width: $0.fontWidth) }
         self.fluentFontStretch = p.font?.fontWidth.flatMap { $0 == .standard ? nil : WinUI3StyleRenderer.fluentFontStretch(for: $0) }
+        self.smallCaps = p.font?.capitals?.rawValue
         self.isMonospacedDigit = p.isMonospacedDigit
         self.isItalic = p.isItalic ?? (p.font?.isItalic == true || face?.isItalic == true ? true : nil)
         self.lineLimit = p.lineLimit
@@ -581,7 +587,7 @@ package struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.isMultiline = p.isMultiline
         self.returnSubmits = p.returnSubmits
         self.minimumScaleFactor = p.minimumScaleFactor.flatMap { $0 > 0 && $0 < 1 ? $0 : nil }
-        self.lineSpacing = p.lineSpacing
+        self.lineSpacing = p.extraLineSpacing
         self.tracking = p.tracking
         self.labelsHidden = p.labelsHidden
         self.foregroundHex = p.foregroundColor.flatMap {

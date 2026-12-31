@@ -248,6 +248,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.BaselineShift
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.foundation.text.InlineTextContent
@@ -1017,15 +1018,16 @@ internal fun TepRenderNode(
             val resolvedFontSize = if (useExplicitSp) density.tepSp(node.fontSizeSp, isFixedSize).sp else baseTextStyle.fontSize
             val letterSpacing = (node.trackingSp ?: baseTextStyle.letterSpacing.takeIf { it.isSp }?.value)?.let { density.tepSp(it, isFixedSize).sp }
             val resolvedLineHeight = node.lineSpacingSp?.let { spacingSp ->
-                val baseSp = if (resolvedFontSize.isSp) resolvedFontSize.value else 16f
-                (baseSp + spacingSp + 4f).sp
+                val usual = baseTextStyle.lineHeight.takeIf { it.isSp && !useExplicitSp }?.value
+                // The height of Roboto's lines is 1.17 times its size.
+                ((usual ?: (1.17f * if (resolvedFontSize.isSp) resolvedFontSize.value else 16f)) + spacingSp).sp
             } ?: if (useExplicitSp) TextUnit.Unspecified else baseTextStyle.lineHeight
             val resolvedWeight = resolveComposeFontWeight(node.fontWeightName, node.isBold)
                 ?: if (node.fontTextStyle != null) baseTextStyle.fontWeight else null
             val composedStyle = baseTextStyle.merge(
                 TextStyle(
                     shadow = glyphShadow,
-                    fontFeatureSettings = if (node.isMonospacedDigit) "tnum" else null,
+                    fontFeatureSettings = tepFontFeatures(node.isMonospacedDigit, node.bars.smallCaps),
                     textGeometricTransform = tepFontTransform(node.isMonospaced, node.isSerif, node.fontWidth),
                 ),
             )
@@ -3369,7 +3371,7 @@ internal fun TepRenderNode(
                         TepSuggestions {
                             CompositionLocalProvider(LocalTepMarkedSuggestion provides marked.value) { TepRenderNode(popoverChild, store, bridge) }
                         }
-                    } else if (isWideWindow) {
+                    } else if (isWideWindow || tepFind(popoverChild, store) { it.bars.keepsPopover } != null) {
                         DropdownMenu(
                             expanded = true,
                             onDismissRequest = { bridge.onClick(handle) },
@@ -5620,6 +5622,7 @@ private fun tepControlStyle(node: TepWidgetNode, usual: TextStyle): TextStyle {
         fontWeight = resolveComposeFontWeight(node.fontWeightName, node.isBold) ?: own.fontWeight,
         fontStyle = if (node.isItalic) FontStyle.Italic else own.fontStyle,
         fontFamily = tepFontFamily(node.isMonospaced, node.isSerif, node.fontWidth, node.fontFace) ?: own.fontFamily,
+        fontFeatureSettings = tepFontFeatures(node.isMonospacedDigit, node.bars.smallCaps),
     )
 }
 
@@ -6828,6 +6831,16 @@ private fun TepSwipeActionsNode(
     // At rest there is nothing behind the row, which shows the ground of its list.
     val swiped by remember(leading, trailing) { derivedStateOf { if (offset.value > 0) leading else if (offset.value < 0) trailing else null } }
     val isRightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
+    sides.forEach { side ->
+        key(side.handle) {
+            val isShown = hasActions(side) && (isHovered || swiped?.handle == side.handle)
+            var wasShown by remember { mutableStateOf(false) }
+            LaunchedEffect(isShown) {
+                if (isShown != wasShown) bridge.onHoverChanged(side.handle, isShown)
+                wasShown = isShown
+            }
+        }
+    }
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -8113,6 +8126,8 @@ private fun tepSpanStyle(run: TepTextRun, baseSizeSp: Float, colorScheme: ColorS
         fontStyle = run.isItalic?.let { if (it) FontStyle.Italic else FontStyle.Normal },
         fontFamily = tepFontFamily(run.isMonospaced, run.isSerif, run.fontWidth, run.face),
         textGeometricTransform = tepFontTransform(run.isMonospaced, run.isSerif, run.fontWidth),
+        fontFeatureSettings = tepFontFeatures(false, run.smallCaps),
+        localeList = run.language?.let { LocaleList(it) },
         letterSpacing = run.trackingSp?.sp ?: TextUnit.Unspecified,
         baselineShift = run.baselineOffsetSp?.let { BaselineShift(it / (sizeSp ?: baseSizeSp)) },
         background = run.background?.resolve(colorScheme) ?: Color.Unspecified,

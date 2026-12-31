@@ -332,6 +332,23 @@ def ignored():
     return result
 
 
+def silent():
+    """Functions that only return `self` and neither tell so nor have a comment that says why nothing is needed."""
+    found = []
+    for path in sorted((ROOT / "Sources/TepCore").rglob("*.swift")):
+        text = path.read_text()
+        for m in re.finditer(r"\{\s*(?:_ = [^\n]*\n\s*)?(?:return )?self\s*\}", text):
+            start = text.rfind("func ", 0, m.start())
+            if start < 0 or re.search(r"[{}]", text[start:m.start()]):
+                continue
+            above = text[:text.rfind("\n", 0, start) + 1].splitlines()
+            while above and above[-1].strip().startswith("@"):
+                above.pop()
+            if not above or not above[-1].strip().startswith("///"):
+                found.append(f"{path.name}:{text.count(chr(10), 0, start) + 1} {re.match(r'func (.[^(<]*)', text[start:])[1]}")
+    return found
+
+
 def ignored_tables():
     """What is accepted but ignored, with the reasons of ignored.txt: what no platform has, and what is still to be done."""
     reasons, used = {}, set()
@@ -339,6 +356,9 @@ def ignored_tables():
         if line and line[0] != "#":
             name, *rest = (part.strip() for part in line.split("|"))
             reasons[name] = rest
+    if quiet := silent():
+        sys.exit("These do nothing and don't say so. Call _hasNoEffectYet() and give the reason in ignored.txt, or say in a "
+                 "comment (///) why there is nothing to do:\n  " + "\n  ".join(quiet))
     rows, missing = {"none": collections.defaultdict(list), "todo": collections.defaultdict(list)}, []
     where_of = collections.defaultdict(set)
     for (name, _), where in ignored().items():

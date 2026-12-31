@@ -145,6 +145,7 @@ extension Text: _BuiltinView {
         drawn.backgroundColor = style.backgroundColor
         drawn.baselineOffset = style.baselineOffset ?? modifiers.baselineOffset ?? environment.inheritedStyles.baselineOffset
         drawn.link = style.link
+        drawn.language = style.language ?? environment.typesettingLanguage
         if let renderer = environment.textRenderer, style.image == nil {
             let pieces = pieces.map { TextPiece(text: $0.text, style: $0.style.filled(from: style)) }
             return reconcile(drawnBy: renderer, pieces, props, into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)

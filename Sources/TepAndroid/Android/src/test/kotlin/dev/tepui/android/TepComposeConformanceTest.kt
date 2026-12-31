@@ -3495,6 +3495,7 @@ class TepComposeConformanceTest {
         composeRule.waitForIdle()
         val button = composeRule.onNodeWithText("Toss").assertIsDisplayed().getUnclippedBoundsInRoot()
         assertTrue("the button only has its own room: $button", button.right - button.left < 200.dp)
+        assertEquals("both quick swipes and this one show the actions", listOf(true, false, true, false, true), bridge.hoverChanges.filter { it.first == 4L }.map { it.second })
     }
 
     @Test
@@ -6463,6 +6464,41 @@ class TepComposeConformanceTest {
         }
     }
 
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // with real fonts
+    fun linesAreFurtherApartThanUsualWithLineSpacing() {
+        fun text(handle: Int, more: String) =
+            """{ "op": "create", "handle": $handle, "widget": { "kind": "text", "text": "A\\nB\\nC", "accessibilityIdentifier": "t$handle"$more } }"""
+        val body = """, "fontTextStyle": "body", "fontSize": 14"""
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack" } }""",
+            text(2, body), text(3, """$body, "lineSpacing": 2"""), text(4, """$body, "lineSpacing": -2"""),
+            text(5, """, "fontSize": 30"""), text(6, """, "fontSize": 30, "lineSpacing": 2"""),
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3, 4, 5, 6] }""", """{ "op": "setRoot", "handle": 1 }""",
+        )
+        val heights = (2..6).associateWith { composeRule.onNodeWithTag("t$it").fetchSemanticsNode().size.height }
+        assertTrue("$heights", heights[3]!! > heights[2]!! && heights[4]!! < heights[2]!! && heights[6]!! > heights[5]!!)
+    }
+
+    @Test
+    fun aPopoverStaysOneInANarrowWindowIfItsContentSaysSo() {
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "popover", "isPresented": true } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Page" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Inside", "keepsPopover": true } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3] }""", """{ "op": "setRoot", "handle": 1 }""",
+        )
+        val inPopup = androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isPopup())
+        composeRule.onNode(androidx.compose.ui.test.hasText("Inside").and(inPopup)).assertExists()
+    }
+
+    @Test
+    fun smallCapitalsAreFeaturesOfTheFont() {
+        assertEquals(null, tepFontFeatures(false, null))
+        assertEquals("tnum, smcp, c2sc", tepFontFeatures(true, "all-small-caps"))
+        assertEquals("c2sc", tepFontFeatures(false, "unicase"))
+    }
 }
 
 /** The app's own overflow menu. */

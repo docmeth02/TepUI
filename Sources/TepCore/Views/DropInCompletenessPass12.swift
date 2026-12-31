@@ -554,6 +554,7 @@ public extension WindowToolbarStyle where Self == ExpandedWindowToolbarStyle {
 }
 
 public extension View {
+    /// Each view has its own effect, as pointers here are over one view.
     nonisolated func hoverEffectGroup() -> Self { self }
 
     func importsItemProviders(
@@ -602,6 +603,7 @@ public extension View {
 
     nonisolated func windowToolbarStyle<S: WindowToolbarStyle>(_ style: S) -> Self {
         _ = style
+        _hasNoEffectYet()
         return self
     }
 }
@@ -609,6 +611,7 @@ public extension View {
 public extension Scene {
     func windowToolbarStyle<S: WindowToolbarStyle>(_ style: S) -> Self {
         _ = style
+        _hasNoEffectYet()
         return self
     }
 }

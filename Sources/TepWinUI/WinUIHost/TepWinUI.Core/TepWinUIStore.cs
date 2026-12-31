@@ -37,7 +37,10 @@ public sealed record TepWinUITextRun(
     // JSON: a gradient, and its colors.
     string? Paint = null,
     string? PaintStops = null,
-    double BaselineOffset = 0)
+    double BaselineOffset = 0,
+    // By its name in CSS.
+    string? SmallCaps = null,
+    string? Language = null)
 {
     /// <summary>Whether a symbol is shown in place of <see cref="Text"/>.</summary>
     public bool IsSymbol => !string.IsNullOrEmpty(FluentIcon) || !string.IsNullOrEmpty(FluentGlyph);
@@ -173,6 +176,7 @@ public sealed record TepWinUIWidgetNode(
     string? FluentFontWeight = null,
     string? FluentFontFamily = null,
     string? FluentFontStretch = null,
+    string? SmallCaps = null,
     bool IsMonospacedDigit = false,
     bool IsItalic = false,
     bool LabelsHidden = false,
@@ -611,7 +615,9 @@ public sealed class TepWinUIStore
                 GetString(run, "fluentFontStretch"),
                 run.TryGetProperty("paint", out var paint) && paint.ValueKind == JsonValueKind.Object ? paint.GetRawText() : null,
                 run.TryGetProperty("paintStops", out var stops) && stops.ValueKind == JsonValueKind.Array ? stops.GetRawText() : null,
-                GetDouble(run, "baselineOffset") ?? 0)).ToList();
+                GetDouble(run, "baselineOffset") ?? 0,
+                GetString(run, "smallCaps"),
+                GetString(run, "language"))).ToList();
         }
 
         string? canvasCommandsJson = null;
@@ -732,6 +738,7 @@ public sealed class TepWinUIStore
             FluentFontWeight: GetString(el, "fluentFontWeight"),
             FluentFontFamily: GetString(el, "fluentFontFamily"),
             FluentFontStretch: GetString(el, "fluentFontStretch"),
+            SmallCaps: GetString(el, "smallCaps"),
             IsMonospacedDigit: GetBool(el, "isMonospacedDigit") ?? false,
             IsItalic: GetBool(el, "isItalic") ?? false,
             LabelsHidden: GetBool(el, "labelsHidden") ?? false,

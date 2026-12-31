@@ -432,7 +432,9 @@ public sealed class TepWinUIStoreTests
                 "nativeControl": "Microsoft.UI.Xaml.Controls.TextBlock",
                 "text": "Spaced Copy",
                 "fontSize": 16.0,
-                "lineSpacing": 8.0
+                "lineSpacing": 8.0,
+                "smallCaps": "small-caps",
+                "textRuns": [{ "text": "Spaced Copy", "smallCaps": "unicase", "language": "ja" }]
               }
             }
           ]
@@ -442,6 +444,8 @@ public sealed class TepWinUIStoreTests
         store.ApplyMutationBatchJson(batch);
 
         Assert.Equal(8.0, store.Nodes[30].LineSpacing);
+        Assert.Equal("small-caps", store.Nodes[30].SmallCaps);
+        Assert.Equal(("unicase", "ja"), (store.Nodes[30].TextRuns![0].SmallCaps, store.Nodes[30].TextRuns![0].Language));
     }
 
     [Fact]

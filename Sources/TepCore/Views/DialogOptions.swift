@@ -82,8 +82,14 @@ extension View {
     }
 
     /// Only a Mac waits for dialogs before it quits an app.
-    public nonisolated func dialogPreventsAppTermination(_ prevents: Bool?) -> some View { self }
-    public nonisolated func presentationPreventsAppTermination(_ prevents: Bool?) -> some View { self }
+    public nonisolated func dialogPreventsAppTermination(_ prevents: Bool?) -> some View {
+        _hasNoEffectYet()
+        return self
+    }
+    public nonisolated func presentationPreventsAppTermination(_ prevents: Bool?) -> some View {
+        _hasNoEffectYet()
+        return self
+    }
 }
 
 extension Scene {
@@ -400,10 +406,19 @@ extension View {
     }
 
     /// The hosts have words of their own beside the name.
-    public nonisolated func fileExporterFilenameLabel(_ label: Text?) -> some View { self }
-    public nonisolated func fileExporterFilenameLabel(_ labelKey: LocalizedStringKey) -> some View { self }
+    public nonisolated func fileExporterFilenameLabel(_ label: Text?) -> some View {
+        _hasNoEffectYet()
+        return self
+    }
+    public nonisolated func fileExporterFilenameLabel(_ labelKey: LocalizedStringKey) -> some View {
+        _hasNoEffectYet()
+        return self
+    }
     @_disfavoredOverload
-    public nonisolated func fileExporterFilenameLabel<S: StringProtocol>(_ label: S) -> some View { self }
+    public nonisolated func fileExporterFilenameLabel<S: StringProtocol>(_ label: S) -> some View {
+        _hasNoEffectYet()
+        return self
+    }
 
     /// Asks for a folder and moves the file there. On Android, asks for the new place of the file itself.
     public func fileMover(

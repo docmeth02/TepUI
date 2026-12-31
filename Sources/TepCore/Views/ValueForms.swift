@@ -381,8 +381,15 @@ extension Text {
         return text
     }
 
-    nonisolated public func typesettingLanguage(_ language: TypesettingLanguage, isEnabled: Bool = true) -> Text { self }
-    nonisolated public func typesettingLanguage(_ language: Locale.Language, isEnabled: Bool = true) -> Text { self }
+    nonisolated public func typesettingLanguage(_ language: TypesettingLanguage, isEnabled: Bool = true) -> Text {
+        guard isEnabled else { return self }
+        var text = self
+        text.style.language = text.style.language ?? language.identifier
+        return text
+    }
+    nonisolated public func typesettingLanguage(_ language: Locale.Language, isEnabled: Bool = true) -> Text {
+        typesettingLanguage(.explicit(language), isEnabled: isEnabled)
+    }
 }
 
 extension VectorArithmetic {

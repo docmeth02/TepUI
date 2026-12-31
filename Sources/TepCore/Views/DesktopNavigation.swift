@@ -836,6 +836,7 @@ public struct _SwipeActionsModifierView<Content: View, Actions: View>: _BuiltinV
     let edge: HorizontalEdge
     let allowsFullSwipe: Bool
     let actions: Actions
+    var onPresentationChanged: ((Bool) -> Void)?
 
     func _collectSelectionEntries() -> [_SelectionEntry] {
         _extractEntries(from: content)
@@ -853,9 +854,19 @@ public struct _SwipeActionsModifierView<Content: View, Actions: View>: _BuiltinV
         modifiers.applying(to: &props, environment: environment)
         let buttons = _FilledWhenOpened(actions, on: node, reconciler)
         if buttons.isWaiting { props.fillsWhenOpened = true }
+        // For this widget, hosts say with it that the actions come into view or go: under the mouse, after a swipe or in a menu.
+        var showing: (@MainActor (Bool) -> Void)?
+        if let onPresentationChanged {
+            showing = { [weak node] isShown in
+                guard let node, (node.previousObservedValue as? Bool ?? false) != isShown else { return }
+                node.previousObservedValue = isShown
+                onPresentationChanged(isShown)
+            }
+        }
         _ = reconciler.upsertWidget(
             on: node,
-            descriptor: WidgetDescriptor(kind: .swipeActions, properties: props)
+            descriptor: WidgetDescriptor(kind: .swipeActions, properties: props),
+            hoverChanged: showing
         )
 
         let baseID = node.identity.appending(.slot(0))
@@ -931,8 +942,8 @@ public extension View {
         edge: HorizontalEdge = .trailing, allowsFullSwipe: Bool = true, @ViewBuilder content: () -> T,
         onPresentationChanged: @escaping (Bool) -> Void
     ) -> some View {
-        _hasNoEffectYet()
-        return swipeActions(edge: edge, allowsFullSwipe: allowsFullSwipe, content: content)
+        _SwipeActionsModifierView(
+            content: self, edge: edge, allowsFullSwipe: allowsFullSwipe, actions: content(), onPresentationChanged: onPresentationChanged)
     }
 
     func background<V: View>(

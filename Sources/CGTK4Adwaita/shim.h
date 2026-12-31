@@ -10166,6 +10166,19 @@ static inline void tepui_test_swipe_enter(GtkWidget *outer_box) {
     if (rev) gtk_revealer_set_reveal_child(GTK_REVEALER(rev), TRUE);
 }
 
+// Tells when the actions are shown and when they go.
+static inline void tepui_swipe_actions_set_shown(GtkWidget *outer_box, tepui_bool_fn fn, void *ctx) {
+    if (!outer_box) return;
+    g_object_set_data(G_OBJECT(outer_box), "tepui-shown-fn", (gpointer)fn);
+    g_object_set_data(G_OBJECT(outer_box), "tepui-shown-ctx", ctx);
+}
+
+static inline void tepui_swipe_actions_shown(GObject *rev, GParamSpec *pspec, gpointer outer_box) {
+    (void)pspec;
+    tepui_bool_fn fn = (tepui_bool_fn)g_object_get_data(G_OBJECT(outer_box), "tepui-shown-fn");
+    if (fn) fn(g_object_get_data(G_OBJECT(outer_box), "tepui-shown-ctx"), gtk_revealer_get_reveal_child(GTK_REVEALER(rev)));
+}
+
 static inline void tepui_swipe_actions_configure(
     GtkWidget *outer_box,
     GtkWidget *content,
@@ -10179,6 +10192,7 @@ static inline void tepui_swipe_actions_configure(
         gtk_revealer_set_transition_duration(GTK_REVEALER(rev), 160);
         gtk_revealer_set_reveal_child(GTK_REVEALER(rev), FALSE);
         g_object_set_data(G_OBJECT(outer_box), "tepui-swipe-revealer", rev);
+        g_signal_connect_object(rev, "notify::reveal-child", G_CALLBACK(tepui_swipe_actions_shown), outer_box, 0);
         GtkEventController *motion = gtk_event_controller_motion_new();
         g_signal_connect(motion, "enter", G_CALLBACK(tepui_swipe_motion_enter), rev);
         g_signal_connect(motion, "leave", G_CALLBACK(tepui_swipe_motion_leave), rev);

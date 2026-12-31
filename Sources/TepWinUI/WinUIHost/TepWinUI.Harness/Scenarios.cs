@@ -1895,6 +1895,13 @@ public static class Scenarios
             ctx.Expect(Math.Abs(ink - 60 * 30) < 150, $"theme.custom-font: in a canvas ({ink})");
         }
 
+        // theme.leading: a little more or less than the usual height of lines, which WinUI rounds.
+        double Height(string first) => ctx.Find<TextBlock>(t => t.Text.StartsWith(first + "\n") || t.Text.StartsWith(first + "\r"))?.ActualHeight ?? 0;
+        var (natural, loose, tight, spaced) = (Height("usual"), Height("loose"), Height("tight"), Height("spaced"));
+        ctx.Expect(natural > 0 && loose - natural is > 1 and < 7 && natural - tight is > 1 and < 7 && Math.Abs(spaced - loose) < 0.1,
+            $"theme.leading: two lines are {natural} high, loose {loose}, tight {tight} and with spacing {spaced}");
+        ctx.Expect(ctx.TextBlockWith("Capitals") is { } capitals && Microsoft.UI.Xaml.Documents.Typography.GetCapitals(capitals) == FontCapitals.AllSmallCaps, "theme.small-caps: not asked for");
+
         // WinUI finds files in the app's folder only.
         var inside = System.IO.Path.Combine(AppContext.BaseDirectory, "My fonts", "50% #1.ttf");
         ctx.Expect(TepFonts.SourceOf($"{inside.Replace('\\', '/')}#Lora").StartsWith("ms-appx:///My%20fonts/50%25%20%231.ttf#Lora, "), $"theme.custom-font: the path of a file ({TepFonts.SourceOf($"{inside}#Lora")})");

@@ -178,7 +178,7 @@ struct GTK4LiveBackendTests {
         spacedProps.font = Font(pointSize: 16)
         spacedProps.lineSpacing = 8
         let spacedCSS = GTK4StyleRenderer.cssRules(for: spacedProps, handle: WidgetHandle(rawValue: 105), kind: .text)
-        #expect(spacedCSS.contains("line-height: 1.50;"))
+        #expect(spacedCSS.contains("line-height: 1.417;"))
 
         var combinedShapeProps = WidgetProperties()
         combinedShapeProps.shapeKind = "roundedRectangle"
@@ -5225,11 +5225,13 @@ struct GTK4LiveBackendTests {
     func filledWhenOpened() async throws {
         struct Rows: View {
             @State private var action = "none"
+            @State private var isSwiped = false
             var body: some View {
                 VStack {
                     Text(verbatim: "did \(action)")
+                    Text(verbatim: "swiped \(isSwiped)")
                     Text(verbatim: "row")
-                        .swipeActions { Button("Toss") { action = "toss" } }
+                        .swipeActions { Button("Toss") { action = "toss" } } onPresentationChanged: { isSwiped = $0 }
                         .contextMenu { Button("Copy") { action = "copy" }; Button("Paste") { action = "paste" } }
                 }
             }
@@ -5267,6 +5269,7 @@ struct GTK4LiveBackendTests {
             if let toss { backend.emitNativeClick(for: toss) }
             await settle()
             #expect(did("toss"))
+            #expect(backend.liveWidgets.contains { $0.value.properties.text == "swiped true" })
         }
         reconciler.unmount()
     }

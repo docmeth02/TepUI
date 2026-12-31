@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 
 namespace TepWinUI.Host;
@@ -15,6 +16,17 @@ internal static class TepFonts
     public static FontFamily Family(string name) => new(Sources.GetOrAdd(name, SourceOf));
 
     public static Windows.UI.Text.FontStretch Stretch(string name) => Enum.Parse<Windows.UI.Text.FontStretch>(name);
+
+    /// <summary>For small capitals by their name in CSS. A font without them shows its usual letters.</summary>
+    public static FontCapitals Capitals(string name) => name switch
+    {
+        "small-caps" => FontCapitals.SmallCaps,
+        "unicase" => FontCapitals.Unicase,
+        _ => FontCapitals.AllSmallCaps,
+    };
+
+    /// <summary>The usual height of the lines of Segoe UI Variable, of which `.lineSpacing` is more, and a tight font less.</summary>
+    public static double? LineHeight(double size, double? spacing) => spacing is double more ? Math.Max(1, size * 1.33 + more) : null;
 
     /// <summary>As <c>fluentFontStretch</c> in Swift, for a width of <c>Font.Width</c>.</summary>
     public static Windows.UI.Text.FontStretch Stretch(double width) => width switch

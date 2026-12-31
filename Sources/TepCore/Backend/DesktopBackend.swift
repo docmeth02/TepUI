@@ -267,6 +267,8 @@ package struct WidgetProperties: Equatable, Hashable, Sendable {
         public var sheetCornerRadius: Double?
         /// How high a sheet can be for the page behind it to be used: a part of the screen if at most 1, or points.
         public var sheetOpenThrough: Double?
+        /// A popover around this stays one where there is little room.
+        public var keepsPopover: Bool?
         /// The height the sheet has now, in the same way.
         public var sheetDetent: Double?
         public var hidesSheetHandle: Bool?
@@ -1019,4 +1021,16 @@ package extension WidgetDescriptor {
         if properties.accessibilityLabel == nil { descriptor.properties.accessibilityLabel = title }
         return descriptor
     }
+}
+
+extension WidgetProperties.Values {
+    /// What there is between lines beyond their natural height, in points: `.lineSpacing` and the font's `leading`.
+    package var extraLineSpacing: Double? {
+        let points = max(0, lineSpacing ?? 0) + (font?.extraLeading ?? 0)
+        return points == 0 ? nil : points
+    }
+}
+
+extension WidgetProperties {
+    package var extraLineSpacing: Double? { storage.values.extraLineSpacing }
 }
