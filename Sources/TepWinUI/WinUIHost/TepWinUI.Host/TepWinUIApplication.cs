@@ -101,6 +101,7 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
         if (TepSharing.IsSupported) TepWinUINativeBridge.EnableSharing();
         ConnectLinks();
         SyncAccessibility();
+        TepWinUINativeBridge.SetFirstColorScheme(RequestedTheme == ApplicationTheme.Dark);
         TepCanvasText.AnswerSwift();
         TepViewPictures.AnswerSwift();
         OnTepLaunched(args);

@@ -509,6 +509,13 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
         }
     }
 
+    /// <summary>Tells the theme that windows start with, before there is one to tell it to.</summary>
+    public static void SetFirstColorScheme(bool isDark)
+    {
+        if (Turns.Holds(0, () => SetFirstColorScheme(isDark))) return;
+        _ = ConsumeOwnedUtf8(tepui_winui_set_color_scheme(0, isDark ? 1 : 0));
+    }
+
     /// <summary>
     /// Syncs the host system/window theme into Swift's `@Environment(\.colorScheme)`
     /// and applies any resulting widget mutations to the WinUI store.
