@@ -5471,6 +5471,30 @@ public static class Scenarios
         await Task.Delay(400);
         ctx.Expect(Page() is { IsOpen: true } again && !ReferenceEquals(again, page) && again.Note.Text == "", "native.page.close: opened again, it should be a new page");
 
+        // native.page.own: what is in the app's own panel or control stays as the app has it.
+        TepWinUINativeViews.Register("Plan", _ => new Canvas { Children = { new TextBlock { Text = "Kitchen" } } }, (_, _) => { });
+        TepWinUINativeViews.Register("Room", _ => new Grid { Children = { new TextBox { Text = "Hall" } } }, (_, _) => { });
+        TepWinUINativeViews.Register("Name", _ => new TextBox { Text = "Attic" }, (_, _) => { });
+        var ownStore = new TepWinUIStore();
+        var own = new TepWinUIWindow("Own", ownStore, new SentMessages());
+        ownStore.ApplyMutationBatchJson("""
+            { "abiVersion": 1, "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "vStack" } },
+                { "op": "create", "handle": 2, "widget": { "kind": "nativeHost", "nativeViewType": "Plan" } },
+                { "op": "create", "handle": 3, "widget": { "kind": "nativeHost", "nativeViewType": "Room" } },
+                { "op": "create", "handle": 4, "widget": { "kind": "nativeHost", "nativeViewType": "Name" } },
+                { "op": "setChildren", "handle": 2, "children": [] },
+                { "op": "setChildren", "handle": 3, "children": [] },
+                { "op": "setChildren", "handle": 1, "children": [2, 3, 4] },
+                { "op": "setRoot", "handle": 1 }] }
+            """);
+        own.Renderer.TryGetElement(1, out var ownRoot);
+        own.Activate();
+        await Task.Delay(500);
+        var ownTexts = ownRoot is null ? "" : string.Join(", ", VisualTreeDump.Walk(ownRoot).Select(x => x is TextBox box ? box.Text : (x as TextBlock)?.Text).Where(t => t is "Kitchen" or "Hall" or "Attic").Distinct());
+        ctx.Expect(ownTexts == "Kitchen, Hall, Attic", $"native.page.own: the app's own controls should keep what is in them (was '{ownTexts}')");
+        own.Close();
+
         // native.page.windows: one registration serves another window, and closing that one closes its page.
         var (store, sent) = (new TepWinUIStore(), new SentMessages());
         var window = new TepWinUIWindow("Second", store, sent);

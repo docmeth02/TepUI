@@ -179,6 +179,8 @@ public sealed partial class TepWinUIRenderer
             return;
         }
 
+        if (_nativeViews.ContainsKey(parentHandle)) return; // what is in an app's own panel isn't Swift's
+
         // A decorated container's children go into the container, not its wrapper Border.
         parentEl = ContentElementOf(parentHandle, parentEl);
 
@@ -2076,7 +2078,7 @@ public sealed partial class TepWinUIRenderer
                 || element is TextBox or PasswordBox or RichEditBox) && element is Control titled)
                 SyncTitleFont(titled, node, Control.FontSizeProperty, Control.FontWeightProperty, Control.FontFamilyProperty, Control.FontStyleProperty, Control.IsTextScaleFactorEnabledProperty);
 
-            switch (element)
+            switch (node.Kind == "nativeHost" ? null : element) // an app's own control has its own content
             {
                 case TextBlock tb:
                     tb.IsTextSelectionEnabled = node.IsTextSelectable;

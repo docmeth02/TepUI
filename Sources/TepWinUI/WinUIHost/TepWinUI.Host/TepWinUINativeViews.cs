@@ -12,7 +12,7 @@ public static class TepWinUINativeViews
 {
     internal sealed record NativeView(UIElement Element, Action<IReadOnlyDictionary<string, string>> Update, Action Close);
 
-    private static readonly Dictionary<string, Func<Action<string>, NativeView>> Kinds = new();
+    private static readonly Dictionary<string, Func<Action<string>, NativeView>> Kinds = new() { ["TepSurface"] = _ => TepSurface.Make() };
 
     /// <summary>
     /// Shows a <typeparamref name="TControl"/> for each view whose <c>nativeViewTypeName</c> is

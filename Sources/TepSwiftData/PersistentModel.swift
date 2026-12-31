@@ -254,5 +254,5 @@ extension Schema.PropertyMetadata {
 }
 
 func report(_ message: String) {
-    FileHandle.standardError.write(Data("SwiftData: \(message)\n".utf8))
+    try? FileHandle.standardError.write(contentsOf: Data("SwiftData: \(message)\n".utf8)) // a GUI process may have no stderr
 }
