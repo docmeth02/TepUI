@@ -927,7 +927,9 @@ private struct _DelegateDrop {
     let types: [UTType]
 
     private func info(_ session: DropSession, _ providers: [NSItemProvider]) -> DropInfo {
-        DropInfo(location: session.location, types: types.map(\.identifier), providers: providers)
+        let payloadTypes = providers.flatMap(\.registeredTypeIdentifiers)
+        let effectiveTypes = payloadTypes.isEmpty ? types.map(\.identifier) : payloadTypes
+        return DropInfo(location: session.location, types: effectiveTypes, providers: providers)
     }
 
     func follow(_ session: DropSession) -> DropOperation? {

@@ -65,8 +65,9 @@ import android.content.ClipDescription
 import android.content.res.Configuration
 import android.graphics.BitmapFactory
 import android.util.Base64
-import androidx.activity.compose.BackHandler
+import androidx.activity.BackEventCompat
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -1536,26 +1537,46 @@ internal fun TepRenderNode(
             val fraction = ((node.doubleValue - node.rangeLower) / denom).toFloat().coerceIn(0f, 1f)
             val labelText = node.title?.takeIf { it.isNotEmpty() }
             if (isLinear) {
+                val barHeight = when (node.controlSize) {
+                    "mini" -> 2.dp
+                    "small" -> 3.dp
+                    "large" -> 6.dp
+                    "extraLarge" -> 8.dp
+                    else -> null
+                }
+                val barMod = if (barHeight != null) Modifier.fillMaxWidth().height(barHeight) else Modifier.fillMaxWidth()
                 Column(modifier = baseModifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (labelText != null) {
                         Text(labelText, style = MaterialTheme.typography.labelMedium, color = colorScheme.onSurfaceVariant)
                     }
                     if (node.hasDoubleValue) {
-                        LinearProgressIndicator(progress = { fraction }, color = tint, trackColor = tint.copy(alpha = 0.2f), modifier = Modifier.fillMaxWidth())
+                        LinearProgressIndicator(progress = { fraction }, color = tint, trackColor = tint.copy(alpha = 0.2f), modifier = barMod)
                     } else {
-                        LinearProgressIndicator(color = tint, trackColor = tint.copy(alpha = 0.2f), modifier = Modifier.fillMaxWidth())
+                        LinearProgressIndicator(color = tint, trackColor = tint.copy(alpha = 0.2f), modifier = barMod)
                     }
                 }
             } else {
                 val explicitSize = node.widthDp ?: node.heightDp
+                val controlSizeDp = when (node.controlSize) { // Material's own is 40
+                    "mini" -> 16f
+                    "small" -> 24f
+                    "large" -> 48f
+                    "extraLarge" -> 56f
+                    else -> null
+                }
                 val spinnerSizeDp = when {
-                    explicitSize != null && explicitSize > 0f -> explicitSize.coerceAtLeast(16f)
+                    explicitSize != null && explicitSize > 0f -> explicitSize.coerceAtLeast(12f)
+                    controlSizeDp != null -> controlSizeDp
                     !node.title.isNullOrEmpty() -> 20f
                     node.fontSizeSp != null && node.fontSizeSp <= 13f -> 18f
                     else -> null
                 }
                 val spinnerMod = if (spinnerSizeDp != null) Modifier.size(spinnerSizeDp.dp) else Modifier
-                val strokeWidth = if (spinnerSizeDp != null && spinnerSizeDp <= 22f) 2.5.dp else ProgressIndicatorDefaults.CircularStrokeWidth
+                val strokeWidth = when {
+                    spinnerSizeDp != null && spinnerSizeDp <= 16f -> 2.dp
+                    spinnerSizeDp != null && spinnerSizeDp <= 22f -> 2.5.dp
+                    else -> ProgressIndicatorDefaults.CircularStrokeWidth
+                }
                 Row(
                     modifier = baseModifier,
                     verticalAlignment = Alignment.CenterVertically,
@@ -3154,21 +3175,43 @@ internal fun TepRenderNode(
                             // The sheet's own way back would go before that of a page in it.
                             properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
                         ) {
-                            BackHandler(enabled = !isLocked) {
-                                scope.launch {
-                                    sheetState.hide()
-                                    bridge.onClick(handle)
+                            var backProgress by remember { mutableFloatStateOf(0f) }
+                            if (LocalOnBackPressedDispatcherOwner.current != null) {
+                                PredictiveBackHandler(enabled = !isLocked) { progress ->
+                                    try {
+                                        progress.collect { event ->
+                                            backProgress = event.progress.coerceIn(0f, 1f)
+                                        }
+                                        backProgress = 0f
+                                        scope.launch {
+                                            sheetState.hide()
+                                            bridge.onClick(handle)
+                                        }
+                                    } catch (_: CancellationException) {
+                                        backProgress = 0f
+                                    }
                                 }
                             }
                             val escMod = if (isLocked) Modifier else Modifier.tepImmediateEsc(handle, bridge)
                             val heightMod = heights.maxOrNull()?.let { Modifier.fillMaxWidth().height(it.dp) } ?: Modifier
+                            val backPreviewMod = if (backProgress > 0f) {
+                                Modifier.graphicsLayer {
+                                    transformOrigin = TransformOrigin(0.5f, 1f)
+                                    val scale = 1f - backProgress * 0.06f
+                                    scaleX = scale
+                                    scaleY = scale
+                                    translationY = size.height * 0.08f * backProgress
+                                }
+                            } else {
+                                Modifier
+                            }
                             // The lower part of a half open sheet is off the screen.
                             val alignment = when (heights.size) {
                                 0 -> Alignment.TopStart
                                 1 -> Alignment.Center
                                 else -> Alignment.TopCenter
                             }
-                            Box(modifier = escMod.testTag("tepui.sheet").then(heightMod), contentAlignment = alignment) {
+                            Box(modifier = escMod.testTag("tepui.sheet").then(heightMod).then(backPreviewMod), contentAlignment = alignment) {
                                 CompositionLocalProvider(LocalTepInModal provides true, LocalTepSheetClose provides null, LocalTepOpenSheets provides null) {
                                     TepRenderNode(sheetChild, store, bridge)
                                 }
@@ -4700,7 +4743,14 @@ private fun TepGroupNode(
             node.gestureKind == "keyPress" -> {
                 // The last one goes first: that of a view inside, if this one is there from the start, also while it is off.
                 if (node.subtitle == "exitCommand" && LocalOnBackPressedDispatcherOwner.current != null) {
-                    BackHandler(enabled = node.isOn) { bridge.onKeyPress(handle, "escape", 0, 1, null) }
+                    PredictiveBackHandler(enabled = node.isOn) { progress ->
+                        try {
+                            progress.collect {}
+                            bridge.onKeyPress(handle, "escape", 0, 1, null)
+                        } catch (_: CancellationException) {
+                            // Cancelled back gesture does not trigger the exit command.
+                        }
+                    }
                 }
                 modifier.tepKeyPresses(handle, node, keyView, LocalView.current, store, bridge)
             }
@@ -5018,7 +5068,35 @@ private fun TepNavigationPage(
     alignment: Alignment = Alignment.TopStart,
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    BackHandler(enabled = goBack != null) { goBack?.invoke() }
+    var backProgress by remember { mutableFloatStateOf(0f) }
+    var backEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
+    if (LocalOnBackPressedDispatcherOwner.current != null) {
+        PredictiveBackHandler(enabled = goBack != null) { progress ->
+            try {
+                progress.collect { event ->
+                    backProgress = event.progress.coerceIn(0f, 1f)
+                    backEdge = event.swipeEdge
+                }
+                backProgress = 0f
+                goBack?.invoke()
+            } catch (_: CancellationException) {
+                backProgress = 0f
+            }
+        }
+    }
+    val pageModifier = if (backProgress > 0f) {
+        baseModifier.graphicsLayer {
+            val scale = 1f - backProgress * 0.08f
+            scaleX = scale
+            scaleY = scale
+            val direction = if (backEdge == BackEventCompat.EDGE_RIGHT) -1f else 1f
+            translationX = direction * size.width * 0.06f * backProgress
+            shape = RoundedCornerShape((backProgress * 24f).dp)
+            clip = true
+        }
+    } else {
+        baseModifier
+    }
     val hoistedToolbarHandles = findHoistableToolbars(node.children, store)
     val hoistedParts = if (hoistedToolbarHandles.isNotEmpty()) {
         val leading = mutableListOf<Long>()
@@ -5085,7 +5163,7 @@ private fun TepNavigationPage(
         CompositionLocalProvider(LocalTepHoistedToolbarHandles provides mergedHoisted) {
             Surface(
                 color = colorScheme.surfaceContainerLow,
-                modifier = baseModifier.fillMaxSize(),
+                modifier = pageModifier.fillMaxSize(),
             ) {
                 Column(
                     modifier = Modifier
@@ -5181,7 +5259,7 @@ private fun TepNavigationPage(
     val hiding = tepBarHiding(minimizes, title)
     val bottomHiding = tepBarHiding(bottomMinimizes, title)
     Scaffold(
-        modifier = (titleScrolling?.let { baseModifier.nestedScroll(it.nestedScrollConnection) } ?: baseModifier).then(hiding.modifier).then(bottomHiding.modifier),
+        modifier = (titleScrolling?.let { pageModifier.nestedScroll(it.nestedScrollConnection) } ?: pageModifier).then(hiding.modifier).then(bottomHiding.modifier),
         containerColor = Color.Transparent,
         topBar = {
             if (hasTopBar) TepBarColors(barText, barScheme) {

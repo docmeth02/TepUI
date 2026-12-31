@@ -1520,4 +1520,22 @@ struct TepAndroidBridgeTests {
         #expect(collector.incoming == ["demoapp://callback?code=42"])
     }
     #endif
+
+    @Test("ProgressView encodes controlSize in the Android wire payload")
+    func progressViewEncodesControlSize() throws {
+        let sessionID = TepAndroidSessionRegistry.shared.createSession {
+            HStack {
+                ProgressView().controlSize(.mini)
+                ProgressView().controlSize(.large)
+            }
+        }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        let raw = try #require(tepui_android_drain_batch(sessionID))
+        let json = String(cString: raw)
+        tepui_android_string_free(raw)
+        let batch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(json.utf8))
+        let sizes = batch.mutations.compactMap { $0.widget?.kind == "progress" ? $0.widget?.controlSize : nil }
+        #expect(sizes == ["mini", "large"])
+    }
 }

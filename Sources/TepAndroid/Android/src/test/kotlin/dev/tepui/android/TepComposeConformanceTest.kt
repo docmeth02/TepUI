@@ -2556,6 +2556,24 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun controlSizeChangesProgressSpinnerSizes() {
+        val sizes = listOf("mini", "small", "regular", "large", "extraLarge")
+        val creates = sizes.mapIndexed { i, size ->
+            """{ "op": "create", "handle": ${i + 2}, "widget": { "kind": "progress", "progressViewStyle": "circular", "controlSize": "$size", "accessibilityIdentifier": "progress-$size" } }"""
+        }.joinToString()
+        val store = TepStore()
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [ { "op": "create", "handle": 1, "widget": { "kind": "vStack" } }, $creates,
+              { "op": "setChildren", "handle": 1, "children": [2, 3, 4, 5, 6] }, { "op": "setRoot", "handle": 1 } ] }""",
+        )
+        composeRule.setContent { TepComposeHost(store = store, bridge = RecordingBridge()) }
+        val heights = sizes.map { size ->
+            composeRule.onNodeWithTag("progress-$size").getUnclippedBoundsInRoot().let { (it.bottom - it.top).value }
+        }
+        assertEquals("$heights", listOf(16f, 24f, 40f, 48f, 56f), heights)
+    }
+
+    @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE) // with real fonts
     fun textShrinksToFitDownToItsMinimum() {
         val store = TepStore()
@@ -4137,6 +4155,18 @@ class TepComposeConformanceTest {
         assertEquals(android.content.Intent.ACTION_VIEW, started.action)
         assertEquals("https://example.com/a", started.dataString)
         assertEquals("x", clipboard.primaryClip!!.getItemAt(0).text)
+        composeRule.runOnIdle {
+            store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ { "op": "openURL", "text": "app-settings:" } ] }""")
+        }
+        val appSettings = org.robolectric.Shadows.shadowOf(app).nextStartedActivity
+        assertEquals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, appSettings.action)
+        assertEquals("package:${app.packageName}", appSettings.dataString)
+        composeRule.runOnIdle {
+            store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ { "op": "openURL", "text": "app-settings:notifications" } ] }""")
+        }
+        val notificationSettings = org.robolectric.Shadows.shadowOf(app).nextStartedActivity
+        assertEquals(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS, notificationSettings.action)
+        assertEquals(app.packageName, notificationSettings.getStringExtra(android.provider.Settings.EXTRA_APP_PACKAGE))
         composeRule.runOnIdle {
             store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ { "op": "share", "text": "words" } ] }""")
         }
@@ -5934,6 +5964,41 @@ class TepComposeConformanceTest {
         assertEquals(listOf("two words #1 é.txt", "two words #1 é.txt", ".._.._out.txt", "drop"), files.map { it.name })
         assertEquals("each has a folder of its own", 4, files.map { it.parentFile }.toSet().size)
         assertTrue(files.all { it.parentFile!!.parentFile == drops && it.readText() == "in it" })
+    }
+
+    @Test
+    fun predictiveBackCancelsWithoutPoppingAndCommitsWhenCompleted() {
+        val bridge = RecordingBridge()
+        val store = TepStore()
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [
+              { "op": "create", "handle": 1, "widget": { "kind": "navigationStack", "canGoBack": true } },
+              { "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Detail" } },
+              { "op": "setChildren", "handle": 1, "children": [2] },
+              { "op": "setRoot", "handle": 1 } ] }""",
+        )
+        var dispatcher: androidx.activity.OnBackPressedDispatcher? = null
+        composeRule.setContent {
+            dispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+            MaterialTheme(colorScheme = lightColorScheme()) { TepComposeHost(store = store, bridge = bridge) }
+        }
+        composeRule.waitForIdle()
+        val start = androidx.activity.BackEventCompat(0f, 100f, 0f, androidx.activity.BackEventCompat.EDGE_LEFT)
+        val mid = androidx.activity.BackEventCompat(60f, 100f, 0.5f, androidx.activity.BackEventCompat.EDGE_LEFT)
+        composeRule.runOnUiThread {
+            dispatcher!!.dispatchOnBackStarted(start)
+            dispatcher!!.dispatchOnBackProgressed(mid)
+            dispatcher!!.dispatchOnBackCancelled()
+        }
+        composeRule.waitForIdle()
+        assertEquals(emptyList<Long>(), bridge.clicks)
+        composeRule.runOnUiThread {
+            dispatcher!!.dispatchOnBackStarted(start)
+            dispatcher!!.dispatchOnBackProgressed(mid)
+            dispatcher!!.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf(1L), bridge.clicks)
     }
 
 }

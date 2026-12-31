@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PersistableBundle
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -76,12 +77,24 @@ internal fun View.tepVibrate(kind: String) {
     )
 }
 
+internal fun openUrlIntent(context: Context, url: String): Intent {
+    val intent = when (url.lowercase()) {
+        "app-settings:" -> Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", context.packageName, null),
+        )
+        "app-settings:notifications" -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        else -> Intent(Intent.ACTION_VIEW, Uri.parse(url))
+    }
+    if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    return intent
+}
+
 internal fun TepHostCommand.run(context: Context) {
     when (this) {
         is TepHostCommand.OpenUrl -> runCatching {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-            if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(intent)
+            context.startActivity(openUrlIntent(context, url))
         }.onFailure { Log.w("TepUI", "No app opens this kind of link", it) }
         is TepHostCommand.CopyText -> {
             TepClipboardExpiry.cancel()
