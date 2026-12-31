@@ -1288,6 +1288,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private(set) var tabSwitcherBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var tabContentBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var mainMenuButtons: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    var trayIcons: [WidgetHandle: TrayIcon] = [:]
+    var trayWatch: TrayWatch?
+    /// Whether the desktop shows icons of apps in its bar.
+    var hasTray = false
+    var menuBarExtras: [WidgetHandle] = []
     private var commandMenuContentBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var tableHeaderBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var tableColumnMenuButtons: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
@@ -1731,7 +1736,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 commandMenuContentBoxes[parent] = contentBox
             }
             guard let button = mainMenuButtons[parent], let contentBox = commandMenuContentBoxes[parent] else { break }
-            let menuPtrs: [UnsafeMutablePointer<GtkWidget>?] = parts.menus.map { nativePointers[$0] }
+            menuBarExtras = parts.menus.filter { liveWidgets[$0]?.properties.menuBarExtra != nil }
+            defer { if !isInFlushBatch { syncTrayIcons() } }
+            let menus = parts.menus.filter { !hasTray || liveWidgets[$0]?.properties.menuBarExtra == nil }
+            let menuPtrs: [UnsafeMutablePointer<GtkWidget>?] = menus.map { nativePointers[$0] }
             menuPtrs.forEach(tepui_menu_button_open_to_the_side)
             let contentPtrs: [UnsafeMutablePointer<GtkWidget>?] = parts.content.map { nativePointers[$0] }
             menuPtrs.withUnsafeBufferPointer { buf in
@@ -3696,6 +3704,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 for view in scrolled { placeInScroll(view) }
             }
             if !isInFlushBatch { syncCombined() }
+            if !isInFlushBatch, trayWatch != nil || !menuBarExtras.isEmpty { syncTrayIcons() }
             if !isInFlushBatch && (sharedCSSDirty || sharedCSSIsDark.map { $0 != (tepui_is_dark_mode() != 0) } ?? false) {
                 flushSharedCSSProvider()
             }
@@ -4612,6 +4621,24 @@ public final class GTK4AdwaitaBackend: TepBackend {
             return shortcut.modifiers.isEmpty && GTK4StyleRenderer.keyName(shortcut.key) == "Return"
                 && tepui_button_is_pressable(ptr) != 0 && tepui_widgets_share_surface(ptr, field) != 0
         }.keys.min { $0.rawValue < $1.rawValue }
+    }
+    #endif
+
+    #if os(Linux) && canImport(CGTK4Adwaita)
+    func children(ofMenu handle: WidgetHandle) -> [WidgetHandle] { childMap[handle] ?? [] }
+
+    func layOutAgain(around handle: WidgetHandle) {
+        guard let parent = parentMap[handle] else { return }
+        setChildren(childMap[parent] ?? [], of: parent)
+    }
+
+    func chooseFromTray(_ row: TrayIcon.Row) {
+        switch row.kind {
+        case .item: handleNativeClick(row.widget)
+        case .check: handleNativeBoolChange(row.widget, isOn: !row.isOn)
+        case .choice: if let choice = row.choice { handleNativeSelectionChange(row.widget, index: choice) }
+        case .line, .menu: break
+        }
     }
     #endif
 

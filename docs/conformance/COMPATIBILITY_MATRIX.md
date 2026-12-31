@@ -27,8 +27,7 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | | Where | What |
 | --- | --- | --- |
 | `DocumentGroup` | Android | shows one document at a time (strata-g9gg.13) |
-| `MenuBarExtra` | Linux | no icon in the system's bar, where there is one (strata-3bze) |
-| `MenuBarExtra` | Windows | no icon in the notification area |
+| `MenuBarExtra` | Windows | no icon in the notification area (strata-hzi7) |
 | `@FocusedValue` | all | until a view has had the focus, the value of the last one built is there; Apple's is nil |
 | `@FocusedBinding` | all | until a view has had the focus, the value of the last one built is there; Apple's is nil |
 | `Grid` | Windows | .gridCellUnsizedAxes: a text still widens its column |
@@ -183,7 +182,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `Settings` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `DocumentGroup` | ✅ works | ✅ works | ✅ works | ✅ works (gap) |
 | `Window` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `MenuBarExtra` | ✅ works | ✅ works (gap) | ✅ works (gap) | – |
+| `MenuBarExtra` | ✅ works | ✅ works | ✅ works (gap) | – |
 | `Commands` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `CommandMenu` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `CommandGroup` | ✅ works | ✅ works | ✅ works | ✅ works |

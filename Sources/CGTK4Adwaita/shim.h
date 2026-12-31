@@ -3299,6 +3299,380 @@ static inline void tepui_sound_stop(void *stream) {
     g_object_unref(stream);
 }
 
+// MARK: - Icons in the system's bar (org.kde.StatusNotifierItem, with a menu of com.canonical.dbusmenu)
+
+/// NULL without a session bus. `address` is for tests.
+static inline GDBusConnection *tepui_bus_open(const char *address) {
+    char *own = address ? g_strdup(address) : g_dbus_address_get_for_bus_sync(G_BUS_TYPE_SESSION, NULL, NULL);
+    GDBusConnection *bus = own ? g_dbus_connection_new_for_address_sync(
+        own, G_DBUS_CONNECTION_FLAGS_AUTHENTICATION_CLIENT | G_DBUS_CONNECTION_FLAGS_MESSAGE_BUS_CONNECTION, NULL, NULL, NULL) : NULL;
+    g_free(own);
+    if (bus) g_dbus_connection_set_exit_on_close(bus, FALSE);
+    return bus;
+}
+
+static inline void tepui_bus_close(GDBusConnection *bus) {
+    g_dbus_connection_close(bus, NULL, NULL, NULL);
+    g_object_unref(bus);
+}
+
+#define TEPUI_TRAY_WATCHER "org.kde.StatusNotifierWatcher"
+
+typedef void (*tepui_tray_watch_fn)(void *ctx, int is_there);
+
+typedef struct {
+    GDBusConnection *bus;
+    GCancellable *search;
+    GDBusProxy *proxy;
+    tepui_tray_watch_fn fn;
+    void *ctx;
+    gboolean has_host;
+} tepui_tray_watch;
+
+static inline void tepui_tray_watch_tell(tepui_tray_watch *watch) {
+    char *owner = g_dbus_proxy_get_name_owner(watch->proxy);
+    watch->fn(watch->ctx, owner && watch->has_host);
+    g_free(owner);
+}
+
+static inline void tepui_tray_watch_read(tepui_tray_watch *watch) {
+    GVariant *has = g_dbus_proxy_get_cached_property(watch->proxy, "IsStatusNotifierHostRegistered");
+    watch->has_host = has && g_variant_is_of_type(has, G_VARIANT_TYPE_BOOLEAN) && g_variant_get_boolean(has);
+    if (has) g_variant_unref(has);
+    tepui_tray_watch_tell(watch);
+}
+
+static inline void tepui_on_tray_owner(GObject *proxy, GParamSpec *pspec, gpointer watch) {
+    (void)proxy; (void)pspec;
+    tepui_tray_watch_read((tepui_tray_watch *)watch);
+}
+
+static inline void tepui_on_tray_signal(GDBusProxy *proxy, const char *sender, const char *name, GVariant *values, gpointer data) {
+    (void)proxy; (void)sender; (void)values;
+    tepui_tray_watch *watch = (tepui_tray_watch *)data;
+    if (g_str_equal(name, "StatusNotifierHostRegistered")) watch->has_host = TRUE;
+    else if (g_str_equal(name, "StatusNotifierHostUnregistered")) watch->has_host = FALSE;
+    else return;
+    tepui_tray_watch_tell(watch);
+}
+
+static inline void tepui_on_tray_watcher_found(GObject *source, GAsyncResult *result, gpointer data) {
+    (void)source;
+    GError *error = NULL;
+    GDBusProxy *proxy = g_dbus_proxy_new_finish(result, &error);
+    if (!proxy) { // when it was cancelled, `data` is gone
+        g_clear_error(&error);
+        return;
+    }
+    tepui_tray_watch *watch = (tepui_tray_watch *)data;
+    watch->proxy = proxy;
+    g_signal_connect(proxy, "notify::g-name-owner", G_CALLBACK(tepui_on_tray_owner), watch);
+    g_signal_connect(proxy, "g-signal", G_CALLBACK(tepui_on_tray_signal), watch);
+    tepui_tray_watch_read(watch);
+}
+
+/// Tells whether something shows such icons, at first and whenever that changes. NULL without a session bus.
+static inline void *tepui_tray_watch_new(const char *address, tepui_tray_watch_fn fn, void *ctx) {
+    GDBusConnection *bus = tepui_bus_open(address);
+    if (!bus) return NULL;
+    tepui_tray_watch *watch = g_new0(tepui_tray_watch, 1);
+    watch->bus = bus;
+    watch->fn = fn;
+    watch->ctx = ctx;
+    watch->search = g_cancellable_new();
+    g_dbus_proxy_new(bus, G_DBUS_PROXY_FLAGS_DO_NOT_AUTO_START, NULL, TEPUI_TRAY_WATCHER, "/StatusNotifierWatcher", TEPUI_TRAY_WATCHER,
+        watch->search, tepui_on_tray_watcher_found, watch);
+    return watch;
+}
+
+static inline void tepui_tray_watch_free(void *data) {
+    tepui_tray_watch *watch = (tepui_tray_watch *)data;
+    if (!watch) return;
+    g_cancellable_cancel(watch->search);
+    g_object_unref(watch->search);
+    if (watch->proxy) {
+        g_signal_handlers_disconnect_by_data(watch->proxy, watch);
+        g_object_unref(watch->proxy);
+    }
+    tepui_bus_close(watch->bus);
+    g_free(watch);
+}
+
+/// A row of the menu. The rows come in order, each after the one it is in; 0 is the menu itself.
+typedef struct {
+    int id, parent;
+    /// 0 an item, 1 a line, 2 a menu, 3 a check mark, 4 one of several.
+    int kind;
+    gboolean is_enabled, is_on;
+    char *label;
+} tepui_tray_row;
+
+/// `id` is that of a row that was chosen, or 0 for a click on the icon.
+typedef void (*tepui_tray_fn)(void *ctx, int id);
+
+typedef struct {
+    GDBusConnection *bus; // of its own: bars take an icon away when its connection ends
+    char *title, *icon;
+    gboolean is_menu;
+    GPtrArray *rows;
+    guint revision, item, menu;
+    tepui_tray_fn fn;
+    void *ctx;
+} tepui_tray;
+
+static const char tepui_tray_xml[] =
+    "<node><interface name='org.kde.StatusNotifierItem'>"
+    "<property name='Category' type='s' access='read'/><property name='Id' type='s' access='read'/>"
+    "<property name='Title' type='s' access='read'/><property name='Status' type='s' access='read'/>"
+    "<property name='WindowId' type='i' access='read'/><property name='IconName' type='s' access='read'/>"
+    "<property name='ToolTip' type='(sa(iiay)ss)' access='read'/>"
+    "<property name='ItemIsMenu' type='b' access='read'/><property name='Menu' type='o' access='read'/>"
+    "<method name='Activate'><arg type='i' direction='in'/><arg type='i' direction='in'/></method>"
+    "<method name='SecondaryActivate'><arg type='i' direction='in'/><arg type='i' direction='in'/></method>"
+    "<method name='ContextMenu'><arg type='i' direction='in'/><arg type='i' direction='in'/></method>"
+    "<method name='Scroll'><arg type='i' direction='in'/><arg type='s' direction='in'/></method>"
+    "<signal name='NewTitle'/><signal name='NewIcon'/><signal name='NewToolTip'/>"
+    "</interface><interface name='com.canonical.dbusmenu'>"
+    "<property name='Version' type='u' access='read'/><property name='TextDirection' type='s' access='read'/>"
+    "<property name='Status' type='s' access='read'/><property name='IconThemePath' type='as' access='read'/>"
+    "<method name='GetLayout'><arg type='i' direction='in'/><arg type='i' direction='in'/><arg type='as' direction='in'/>"
+    "<arg type='u' direction='out'/><arg type='(ia{sv}av)' direction='out'/></method>"
+    "<method name='GetGroupProperties'><arg type='ai' direction='in'/><arg type='as' direction='in'/><arg type='a(ia{sv})' direction='out'/></method>"
+    "<method name='GetProperty'><arg type='i' direction='in'/><arg type='s' direction='in'/><arg type='v' direction='out'/></method>"
+    "<method name='Event'><arg type='i' direction='in'/><arg type='s' direction='in'/><arg type='v' direction='in'/><arg type='u' direction='in'/></method>"
+    "<method name='EventGroup'><arg type='a(isvu)' direction='in'/><arg type='ai' direction='out'/></method>"
+    "<method name='AboutToShow'><arg type='i' direction='in'/><arg type='b' direction='out'/></method>"
+    "<method name='AboutToShowGroup'><arg type='ai' direction='in'/><arg type='ai' direction='out'/><arg type='ai' direction='out'/></method>"
+    "<signal name='LayoutUpdated'><arg type='u'/><arg type='i'/></signal>"
+    "</interface></node>";
+
+static inline tepui_tray_row *tepui_tray_find(tepui_tray *tray, int id) {
+    for (guint i = 0; i < tray->rows->len; i++) {
+        tepui_tray_row *row = (tepui_tray_row *)tray->rows->pdata[i];
+        if (row->id == id) return row;
+    }
+    return NULL;
+}
+
+static inline GVariant *tepui_tray_row_properties(tepui_tray *tray, int id) {
+    GVariantBuilder all;
+    g_variant_builder_init(&all, G_VARIANT_TYPE("a{sv}"));
+    tepui_tray_row *row = tepui_tray_find(tray, id);
+    if (!row) {
+        g_variant_builder_add(&all, "{sv}", "children-display", g_variant_new_string("submenu"));
+        return g_variant_builder_end(&all);
+    }
+    if (row->kind == 1) {
+        g_variant_builder_add(&all, "{sv}", "type", g_variant_new_string("separator"));
+        return g_variant_builder_end(&all);
+    }
+    // In these labels a line below marks a key.
+    char **parts = g_strsplit(row->label, "_", -1), *label = g_strjoinv("__", parts);
+    g_variant_builder_add(&all, "{sv}", "label", g_variant_new_take_string(label));
+    g_strfreev(parts);
+    g_variant_builder_add(&all, "{sv}", "enabled", g_variant_new_boolean(row->is_enabled));
+    if (row->kind == 2) g_variant_builder_add(&all, "{sv}", "children-display", g_variant_new_string("submenu"));
+    if (row->kind >= 3) {
+        g_variant_builder_add(&all, "{sv}", "toggle-type", g_variant_new_string(row->kind == 3 ? "checkmark" : "radio"));
+        g_variant_builder_add(&all, "{sv}", "toggle-state", g_variant_new_int32(row->is_on ? 1 : 0));
+    }
+    return g_variant_builder_end(&all);
+}
+
+static inline GVariant *tepui_tray_layout(tepui_tray *tray, int id, int depth) {
+    GVariantBuilder inside;
+    g_variant_builder_init(&inside, G_VARIANT_TYPE("av"));
+    for (guint i = 0; depth != 0 && i < tray->rows->len; i++) {
+        tepui_tray_row *row = (tepui_tray_row *)tray->rows->pdata[i];
+        if (row->parent == id) g_variant_builder_add(&inside, "v", tepui_tray_layout(tray, row->id, depth - 1));
+    }
+    return g_variant_new("(i@a{sv}av)", id, tepui_tray_row_properties(tray, id), &inside);
+}
+
+static inline void tepui_tray_tell(tepui_tray *tray, int id) {
+    tepui_tray_row *row = tepui_tray_find(tray, id);
+    if (id != 0 && (!row || !row->is_enabled)) return;
+    tray->fn(tray->ctx, id);
+}
+
+static inline void tepui_on_tray_call(
+    GDBusConnection *bus, const char *sender, const char *path, const char *interface, const char *method, GVariant *values,
+    GDBusMethodInvocation *call, gpointer data
+) {
+    (void)bus; (void)sender; (void)path; (void)interface;
+    tepui_tray *tray = (tepui_tray *)data;
+    int id = 0;
+    if (g_str_equal(method, "GetLayout")) {
+        int depth = 0;
+        g_variant_get(values, "(iias)", &id, &depth, NULL);
+        g_dbus_method_invocation_return_value(call, g_variant_new("(u@(ia{sv}av))", tray->revision, tepui_tray_layout(tray, id, depth)));
+    } else if (g_str_equal(method, "GetGroupProperties")) {
+        GVariantBuilder all;
+        g_variant_builder_init(&all, G_VARIANT_TYPE("a(ia{sv})"));
+        GVariantIter *ids = NULL;
+        g_variant_get(values, "(aias)", &ids, NULL);
+        if (g_variant_iter_n_children(ids) == 0) { // all of them
+            for (guint i = 0; i < tray->rows->len; i++) {
+                id = ((tepui_tray_row *)tray->rows->pdata[i])->id;
+                g_variant_builder_add(&all, "(i@a{sv})", id, tepui_tray_row_properties(tray, id));
+            }
+        }
+        while (g_variant_iter_next(ids, "i", &id)) {
+            if (id == 0 || tepui_tray_find(tray, id)) g_variant_builder_add(&all, "(i@a{sv})", id, tepui_tray_row_properties(tray, id));
+        }
+        g_variant_iter_free(ids);
+        g_dbus_method_invocation_return_value(call, g_variant_new("(a(ia{sv}))", &all));
+    } else if (g_str_equal(method, "GetProperty")) {
+        const char *name = NULL;
+        g_variant_get(values, "(i&s)", &id, &name);
+        GVariant *all = g_variant_ref_sink(tepui_tray_row_properties(tray, id)), *value = g_variant_lookup_value(all, name, NULL);
+        if (value) g_dbus_method_invocation_return_value(call, g_variant_new("(v)", value));
+        else g_dbus_method_invocation_return_error(call, G_DBUS_ERROR, G_DBUS_ERROR_INVALID_ARGS, "no such property");
+        if (value) g_variant_unref(value);
+        g_variant_unref(all);
+    } else if (g_str_equal(method, "AboutToShow")) { // the menu is always up to date
+        g_dbus_method_invocation_return_value(call, g_variant_new("(b)", FALSE));
+    } else if (g_str_equal(method, "AboutToShowGroup")) {
+        g_dbus_method_invocation_return_value(call, g_variant_new("(@ai@ai)", g_variant_new_array(G_VARIANT_TYPE_INT32, NULL, 0), g_variant_new_array(G_VARIANT_TYPE_INT32, NULL, 0)));
+    } else if (g_str_equal(method, "Event")) {
+        const char *event = NULL;
+        g_variant_get(values, "(i&svu)", &id, &event, NULL, NULL);
+        gboolean is_click = g_str_equal(event, "clicked");
+        // What it does can take the icon away.
+        g_dbus_method_invocation_return_value(call, NULL);
+        if (is_click && id != 0) tepui_tray_tell(tray, id);
+    } else if (g_str_equal(method, "EventGroup")) {
+        GVariantBuilder unknown;
+        g_variant_builder_init(&unknown, G_VARIANT_TYPE("ai"));
+        GVariantIter *events = NULL;
+        const char *event = NULL;
+        int clicked = 0;
+        g_variant_get(values, "(a(isvu))", &events);
+        while (g_variant_iter_next(events, "(i&svu)", &id, &event, NULL, NULL)) {
+            if (id != 0 && !tepui_tray_find(tray, id)) g_variant_builder_add(&unknown, "i", id);
+            else if (g_str_equal(event, "clicked")) clicked = id;
+        }
+        g_variant_iter_free(events);
+        g_dbus_method_invocation_return_value(call, g_variant_new("(ai)", &unknown));
+        if (clicked != 0) tepui_tray_tell(tray, clicked);
+    } else {
+        g_dbus_method_invocation_return_value(call, NULL);
+        if (g_str_equal(method, "Activate")) tepui_tray_tell(tray, 0);
+    }
+}
+
+static inline GVariant *tepui_on_tray_get(
+    GDBusConnection *bus, const char *sender, const char *path, const char *interface, const char *name, GError **error, gpointer data
+) {
+    (void)bus; (void)sender; (void)path; (void)error;
+    tepui_tray *tray = (tepui_tray *)data;
+    gboolean is_menu = g_str_equal(interface, "com.canonical.dbusmenu");
+    if (g_str_equal(name, "Version")) return g_variant_new_uint32(3);
+    if (g_str_equal(name, "TextDirection")) return g_variant_new_string(gtk_widget_get_default_direction() == GTK_TEXT_DIR_RTL ? "rtl" : "ltr");
+    if (g_str_equal(name, "IconThemePath")) return g_variant_new_strv(NULL, 0);
+    if (g_str_equal(name, "Status")) return g_variant_new_string(is_menu ? "normal" : "Active");
+    if (g_str_equal(name, "Category")) return g_variant_new_string("ApplicationStatus");
+    if (g_str_equal(name, "Id")) {
+        GApplication *app = g_application_get_default();
+        const char *id = app ? g_application_get_application_id(app) : NULL;
+        return g_variant_new_string(id ? id : "tepui");
+    }
+    if (g_str_equal(name, "Title")) return g_variant_new_string(tray->title);
+    if (g_str_equal(name, "IconName")) return g_variant_new_string(tray->icon);
+    if (g_str_equal(name, "ToolTip")) return g_variant_new("(sa(iiay)ss)", "", NULL, tray->title, "");
+    if (g_str_equal(name, "WindowId")) return g_variant_new_int32(0);
+    if (g_str_equal(name, "ItemIsMenu")) return g_variant_new_boolean(tray->is_menu);
+    return g_variant_new_object_path("/MenuBar");
+}
+
+static inline void tepui_tray_row_free(gpointer row) {
+    g_free(((tepui_tray_row *)row)->label);
+    g_free(row);
+}
+
+/// NULL without a session bus.
+static inline void *tepui_tray_new(const char *address, tepui_tray_fn fn, void *ctx) {
+    static const GDBusInterfaceVTable calls = { tepui_on_tray_call, tepui_on_tray_get, NULL, { 0 } };
+    static GDBusNodeInfo *node = NULL;
+    if (!node) node = g_dbus_node_info_new_for_xml(tepui_tray_xml, NULL);
+    GDBusConnection *bus = node ? tepui_bus_open(address) : NULL;
+    if (!bus) return NULL;
+    tepui_tray *tray = g_new0(tepui_tray, 1);
+    tray->bus = bus;
+    tray->fn = fn;
+    tray->ctx = ctx;
+    tray->title = g_strdup("");
+    tray->icon = g_strdup("");
+    tray->rows = g_ptr_array_new_with_free_func(tepui_tray_row_free);
+    tray->item = g_dbus_connection_register_object(bus, "/StatusNotifierItem", node->interfaces[0], &calls, tray, NULL, NULL);
+    tray->menu = g_dbus_connection_register_object(bus, "/MenuBar", node->interfaces[1], &calls, tray, NULL, NULL);
+    return tray;
+}
+
+static inline void tepui_tray_free(void *data) {
+    tepui_tray *tray = (tepui_tray *)data;
+    if (!tray) return;
+    g_dbus_connection_unregister_object(tray->bus, tray->item);
+    g_dbus_connection_unregister_object(tray->bus, tray->menu);
+    tepui_bus_close(tray->bus);
+    g_ptr_array_unref(tray->rows);
+    g_free(tray->title);
+    g_free(tray->icon);
+    g_free(tray);
+}
+
+static inline void tepui_tray_signal(tepui_tray *tray, const char *name) {
+    g_dbus_connection_emit_signal(tray->bus, NULL, "/StatusNotifierItem", "org.kde.StatusNotifierItem", name, NULL, NULL);
+}
+
+/// `icon` is a name of the icon theme, or NULL for the app's own icon.
+static inline void tepui_tray_set(void *data, const char *title, const char *icon, gboolean is_menu) {
+    tepui_tray *tray = (tepui_tray *)data;
+    tray->is_menu = is_menu;
+    GApplication *app = g_application_get_default();
+    if (!icon) icon = app ? g_application_get_application_id(app) : NULL;
+    if (!icon) icon = "application-x-executable";
+    if (!g_str_equal(tray->title, title)) {
+        g_free(tray->title);
+        tray->title = g_strdup(title);
+        tepui_tray_signal(tray, "NewTitle");
+        tepui_tray_signal(tray, "NewToolTip");
+    }
+    if (!g_str_equal(tray->icon, icon)) {
+        g_free(tray->icon);
+        tray->icon = g_strdup(icon);
+        tepui_tray_signal(tray, "NewIcon");
+    }
+}
+
+/// Has the system's bar show it. Again each time that there is a new bar.
+static inline void tepui_tray_show(void *data) {
+    tepui_tray *tray = (tepui_tray *)data;
+    g_dbus_connection_call(tray->bus, TEPUI_TRAY_WATCHER, "/StatusNotifierWatcher", TEPUI_TRAY_WATCHER, "RegisterStatusNotifierItem",
+        g_variant_new("(s)", g_dbus_connection_get_unique_name(tray->bus)), NULL, G_DBUS_CALL_FLAGS_NO_AUTO_START, -1, NULL, NULL, NULL);
+}
+
+static inline void tepui_tray_clear_rows(void *data) {
+    g_ptr_array_set_size(((tepui_tray *)data)->rows, 0);
+}
+
+static inline void tepui_tray_add_row(void *data, int id, int parent, int kind, const char *label, gboolean is_enabled, gboolean is_on) {
+    tepui_tray_row *row = g_new0(tepui_tray_row, 1);
+    row->id = id;
+    row->parent = parent;
+    row->kind = kind;
+    row->is_enabled = is_enabled;
+    row->is_on = is_on;
+    row->label = g_strdup(label);
+    g_ptr_array_add(((tepui_tray *)data)->rows, row);
+}
+
+static inline void tepui_tray_rows_changed(void *data) {
+    tepui_tray *tray = (tepui_tray *)data;
+    tray->revision++;
+    g_dbus_connection_emit_signal(tray->bus, NULL, "/MenuBar", "com.canonical.dbusmenu", "LayoutUpdated", g_variant_new("(ui)", tray->revision, 0), NULL);
+}
+
 // MARK: - What the person has set up to use the computer more easily
 
 typedef void (*tepui_accessibility_fn)(void *ctx, int settings);

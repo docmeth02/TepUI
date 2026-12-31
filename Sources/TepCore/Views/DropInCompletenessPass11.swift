@@ -336,14 +336,10 @@ extension MenuBarExtra: _SceneContentProvider, _SceneTitleProvider {
             guard !entry.title.isEmpty else { return nil }
             return MenuCommandItem(title: entry.title)
         }
-        collected.primaryCommandMenus.append(
-            CommandMenuDescriptor(
-                title: menuTitle,
-                items: items,
-                placement: nil,
-                content: menuView
-            )
-        )
+        var menu = CommandMenuDescriptor(title: menuTitle, items: items, placement: nil, content: menuView)
+        menu.extra = MenuBarExtraTraits(
+            systemImage: systemImage ?? (label as? any _LabelDescriptorProvider)?._extractLabel().systemImage, opensWindow: isWindow)
+        collected.primaryCommandMenus.append(menu)
         collected.auxiliaryByID[sceneID] = _AuxiliarySceneRegistration(
             id: sceneID,
             title: menuTitle,

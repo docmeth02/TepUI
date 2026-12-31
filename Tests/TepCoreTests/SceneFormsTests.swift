@@ -104,7 +104,7 @@ struct SceneFormsTests {
         reconciler.mount(AppSceneView(ExtraApp()))
         defer { reconciler.unmount() }
         let menu = try #require(backend.findWidgets { $0.descriptor.kind == .menu && $0.descriptor.properties.title == "Extra" }.first)
-        #expect(menu.descriptor.properties.isCommandMenu == true)
+        #expect(menu.descriptor.properties.isCommandMenu == true && menu.descriptor.properties.menuBarExtra?.opensWindow == false)
         backend.tap(try #require(backend.findWidgets { $0.descriptor.properties.title == "C" }.first).handle)
         #expect(sceneLog == ["C"])
     }

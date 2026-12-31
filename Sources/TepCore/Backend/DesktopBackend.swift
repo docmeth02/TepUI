@@ -232,6 +232,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var hostsCommandMenus: Bool?
         /// A `.menu` that is one of the window's command menus (menu bar item), not a `Menu` view.
         public var isCommandMenu: Bool?
+        /// Of a command menu that is a `MenuBarExtra`: hosts show it in the system's bar where there is one.
+        public var menuBarExtra: MenuBarExtraTraits?
         public var frame: FrameConstraints?
         public var font: Font?
         public var foregroundColor: ColorValue?
@@ -690,6 +692,13 @@ public struct GestureEvent: Equatable, Hashable, Sendable {
 public typealias TepBackend = DesktopBackend
 
 /// When a backend needs a large image's `imageData`. Its point size is always sent at once.
+public struct MenuBarExtraTraits: Hashable, Sendable {
+    /// The symbol of its label. Without one, hosts show the app's icon.
+    public var systemImage: String?
+    /// With `.menuBarExtraStyle(.window)`: the menu has only the button that opens the window, which a click on the icon presses.
+    public var opensWindow: Bool
+}
+
 public enum LargeImageDataTiming: Sendable {
     /// With the widget: the image is encoded on the main thread, before it shows.
     case immediately
