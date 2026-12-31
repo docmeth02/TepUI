@@ -34,6 +34,13 @@ Related Projects
   independently of it and is not affiliated with or endorsed by its authors.
   We acknowledge their work in the same field.
 
+Included Works
+--------------
+- Fluent UI System Icons (`microsoft/fluentui-system-icons`), MIT License,
+  Copyright (c) 2020 Microsoft Corporation
+  Their fonts are in Sources/TepWinUI/WinUIHost/TepWinUI.Host/Assets/Fonts,
+  with the license, and outlines of some in Sources/TepGTK/SymbolIcons.swift.
+
 Any code directly adapted from third-party repositories in future milestones
 must retain its original copyright headers and license terms in the respective
 source files and be listed here.

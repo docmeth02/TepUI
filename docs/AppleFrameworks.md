@@ -280,7 +280,7 @@ and background fetches aren't called. Changing the app's icon throws an error.
 
 **The screen and vibration.** `UIApplication.shared.isIdleTimerDisabled = true` keeps the screen on while the app shows, as
 does the Mac's `ProcessInfo.processInfo.beginActivity(options: .idleDisplaySleepDisabled, reason:)`, on Linux, Android and
-Windows.
+Windows. With `.idleSystemSleepDisabled` or `.userInitiated`, only the computer stays awake, on Linux and Windows.
 `UIImpactFeedbackGenerator` and the like, `NSHapticFeedbackManager` and `.sensoryFeedback` vibrate on Android, if the phone
 has such effects and the person hasn't turned touch feedback off.
 
@@ -451,6 +451,9 @@ Call `Tips.configure()` when the app starts, as on Apple platforms; no tip shows
   the document would write, so no undo actions are needed for that.
 - Android ends apps in the background without asking, and Windows and a Linux desktop when the session ends. Unsaved changes are kept in
   the app's own folder until its next start, which shows them again, still unsaved.
+- On Android each document has a window of its own where the screen has room for several, from 600 dp on; else there is one. The menu
+  bar needs a keyboard there, so an editor gets a bar with the file's name and New, Open, Save and Save As in its menu, or these in
+  the bar of its own `NavigationStack`.
 - Your own reader and writer get a file, and `previous` is always nil: each time the whole document is written.
 - `\.undoManager` belongs to its window, and in an editor to its document. Apps with `.commands` and document apps get
   Undo and Redo in the Edit menu of each window. An app without menus has to offer its own button. Sheets share the

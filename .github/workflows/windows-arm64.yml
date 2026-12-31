@@ -92,11 +92,58 @@ jobs:
           if ($scenarios.Count -lt 100) { throw "found only $($scenarios.Count) checks in ci.yml" }
           $out = Join-Path $env:RUNNER_TEMP "winui-harness"
           $failed = @()
-          foreach ($scenario in $scenarios) {
+          # Windows doesn't always let a new program come to the front here. A window that is restored does.
+          Add-Type -Namespace Win -Name Harness -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process); [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, IntPtr extra);'
+          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+          $env:TEPUI_HARNESS_WAIT_FOR_FRONT = "8" # seconds, until it is there
+          function Show-InFront($process) {
+            foreach ($i in 1..60) { $process.Refresh(); if ($process.HasExited -or $process.MainWindowHandle -ne 0) { break }; Start-Sleep -Milliseconds 100 }
+            Start-Sleep -Milliseconds 1500
+            if ($process.HasExited) { return }
+            [uint32]$id = 0
+            [void][Win.Harness]::GetWindowThreadProcessId([Win.Harness]::GetForegroundWindow(), [ref]$id)
+            if ($id -eq $process.Id) { return }
+            $name = (Get-Process -Id $id -ErrorAction SilentlyContinue).ProcessName
+            "not in front, but process $id ($name)"
+            # A new Windows opens its Start menu, and nothing comes in front of that: Escape closes it.
+            if ($name -in "StartMenuExperienceHost", "SearchHost", "ShellExperienceHost") {
+              [Win.Harness]::keybd_event(0x1B, 0, 0, [IntPtr]::Zero)
+              [Win.Harness]::keybd_event(0x1B, 0, 2, [IntPtr]::Zero)
+              Start-Sleep -Milliseconds 700
+              [void][Win.Harness]::GetWindowThreadProcessId([Win.Harness]::GetForegroundWindow(), [ref]$id)
+              if ($id -ne $process.Id -and (Get-Process -Id $id -ErrorAction SilentlyContinue).ProcessName -eq $name) { "Escape did not close it"; Stop-Process -Id $id -Force; Start-Sleep -Milliseconds 500 }
+            }
+            if ($name -eq "WindowsTerminal") {
+              $terminal = (Get-Process -Id $id -ErrorAction SilentlyContinue).MainWindowHandle
+              if ($terminal) { try { [Windows.Automation.AutomationElement]::FromHandle($terminal).GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern).SetWindowVisualState("Minimized") } catch { "could not minimize it: $_" } }
+            }
+            try {
+              $window = [Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle).GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern)
+              $window.SetWindowVisualState("Minimized")
+              Start-Sleep -Milliseconds 600
+              $window.SetWindowVisualState("Normal")
+            } catch { "could not restore it: $_" }
+            Start-Sleep -Milliseconds 300
+            [void][Win.Harness]::GetWindowThreadProcessId([Win.Harness]::GetForegroundWindow(), [ref]$id)
+            "restored, in front: $($id -eq $process.Id)"
+          }
+          function Invoke-Check($scenario) {
             $p = Start-Process $exe.FullName -ArgumentList "--scenario", $scenario, "--out", $out -PassThru -NoNewWindow
-            if (-not $p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; $failed += "$scenario (timeout)" }
-            elseif ($p.ExitCode -ne 0) { $failed += "$scenario (exit $($p.ExitCode))" }
-            Get-Content (Join-Path $out "$scenario.log") -ErrorAction SilentlyContinue
+            $null = $p.Handle # else there is no exit code
+            Show-InFront $p | Out-Host
+            if (-not $p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; return "timeout" }
+            if ($p.ExitCode -ne 0) { return "exit $($p.ExitCode)" }
+          }
+          foreach ($scenario in $scenarios) {
+            $log = Join-Path $out "$scenario.log"
+            $result = Invoke-Check $scenario
+            # Another program's window came to the front while it ran: once more. Any other failure counts.
+            if ($result -and (Select-String -Path $log -Pattern "not in the foreground" -Quiet)) {
+              "$scenario lost the front, once more"
+              $result = Invoke-Check $scenario
+            }
+            if ($result) { $failed += "$scenario ($result)" }
+            Get-Content $log -ErrorAction SilentlyContinue
           }
           if ($failed) { throw "$($failed.Count) of $($scenarios.Count) failed: $($failed -join ', ')" }
       - uses: actions/upload-artifact@v6

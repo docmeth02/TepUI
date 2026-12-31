@@ -131,17 +131,21 @@ public final class TepAndroidSessionRegistry {
             self.restoredScene = nil
         }
         environment._barLabels = .icons
+        environment._documentsHaveBar = true
         environment._sceneToShow = sceneToShow
         sceneToShow = nil
         let window = TepHostWindow(setTitle: { _ in }, present: { [weak self] in
             backend.present()
             self?.wakeHostsIfIdle()
         })
-        window.close = { [weak self] _ in
+        window.close = { [weak self, weak window] withoutAsking in
             // On a phone there is one window, and it stays.
             guard TepPlatformWindowManager.shared.onOpenScene != nil else { return }
-            backend.finish()
-            self?.wakeHostsIfIdle()
+            let close = { @MainActor in
+                backend.finish()
+                self?.wakeHostsIfIdle()
+            }
+            if withoutAsking || window?.canClose(orLater: close) != false { close() }
         }
         environment.hostWindow = window
         let reconciler = Reconciler(backend: backend, environment: environment)

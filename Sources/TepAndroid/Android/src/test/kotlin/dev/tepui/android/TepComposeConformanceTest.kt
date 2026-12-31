@@ -5475,7 +5475,8 @@ class TepComposeConformanceTest {
             """{ "op": "create", "handle": 2, "widget": { "kind": "textField", "text": "Ada", "accessibilityLabel": "First", "accessibilityIdentifier": "full" } }""",
             """{ "op": "create", "handle": 3, "widget": { "kind": "textField", "text": "", "placeholder": "last", "accessibilityLabel": "Last", "accessibilityIdentifier": "empty" } }""",
             """{ "op": "create", "handle": 4, "widget": { "kind": "textField", "text": "Oslo", "placeholder": "City" } }""",
-            """{ "op": "setChildren", "handle": 1, "children": [2, 3, 4] }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "searchBar", "text": "bread", "placeholder": "Search errands" } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3, 4, 5] }""",
             """{ "op": "setRoot", "handle": 1 }""",
         )
         fun field(id: String) = composeRule.onNodeWithTag(id).fetchSemanticsNode().config
@@ -5487,6 +5488,7 @@ class TepComposeConformanceTest {
         assertEquals(listOf("Last"), field("empty")[name])
         // One without a prompt has its title as the placeholder, which is gone by now.
         assertEquals("City", composeRule.onNodeWithText("Oslo").fetchSemanticsNode().config.getOrElse(state) { "" })
+        assertEquals("Search errands", composeRule.onNodeWithText("bread").fetchSemanticsNode().config.getOrElse(state) { "" })
     }
 
     @Test

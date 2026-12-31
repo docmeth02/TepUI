@@ -41,8 +41,8 @@ final class AndroidFileDialogs: FileDialogHandler {
     /// The `id` of files that nobody asked for: another app opened them with this one.
     private static let fromOtherApps: UInt64 = 0
     private var waiting: [UInt64: @MainActor (Result<[URL], any Error>) -> Void] = [:]
-    /// Where the copies belong, by path.
-    private var origins: [String: String] = [:]
+    /// Where the copies belong, by path. For all windows, as a document can move to another one.
+    private static var origins: [String: String] = [:]
 
     /// The app gets a copy of a folder.
     var movesIntoFolders: Bool { false }
@@ -71,7 +71,7 @@ final class AndroidFileDialogs: FileDialogHandler {
     /// from, or one of the folders that every device has. Other folders are the app's own, which the dialog doesn't show.
     private func start(_ request: FileDialogRequest) -> String? {
         guard let folder = request.directory?.standardizedFileURL else { return nil }
-        if let origin = origins[folder.path] ?? origins.first(where: { URL(fileURLWithPath: $0.key).deletingLastPathComponent().path == folder.path })?.value {
+        if let origin = Self.origins[folder.path] ?? Self.origins.first(where: { URL(fileURLWithPath: $0.key).deletingLastPathComponent().path == folder.path })?.value {
             return origin
         }
         let shared: [(FileManager.SearchPathDirectory, String)] = [
@@ -101,15 +101,15 @@ final class AndroidFileDialogs: FileDialogHandler {
         }
     }
 
-    func _origin(of url: URL) -> String? { origins[url.path] }
-    func _setOrigin(_ origin: String, of url: URL) { origins[url.path] = origin }
+    func _origin(of url: URL) -> String? { Self.origins[url.path] }
+    func _setOrigin(_ origin: String, of url: URL) { Self.origins[url.path] = origin }
 
     func write(_ data: Data, to url: URL, completion: @escaping @MainActor (Result<Void, any Error>) -> Void) {
         do {
             // Copies from earlier days are gone.
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: url, options: .atomic)
-            guard let origin = origins[url.path] else { return completion(.success(())) }
+            guard let origin = Self.origins[url.path] else { return completion(.success(())) }
             ask({ completion($0.map { _ in }) }) { WireFileRequest(id: $0, kind: .write, path: url.path, uri: origin) }
         } catch {
             completion(.failure(error))
@@ -119,7 +119,7 @@ final class AndroidFileDialogs: FileDialogHandler {
     func answer(_ id: UInt64, files: [WireChosenFile]?, error: String?) {
         if id == Self.fromOtherApps {
             for file in files ?? [] {
-                origins[file.path] = file.uri
+                Self.origins[file.path] = file.uri
                 TepPlatformIncomingURLCenter.shared.deliver(URL(fileURLWithPath: file.path))
             }
             return
@@ -128,7 +128,7 @@ final class AndroidFileDialogs: FileDialogHandler {
         if let error {
             completion(.failure(Self.failure(error)))
         } else if let files, !files.isEmpty {
-            for file in files { origins[file.path] = file.uri }
+            for file in files { Self.origins[file.path] = file.uri }
             completion(.success(files.map { URL(fileURLWithPath: $0.path) }))
         } else {
             completion(.failure(FileDialogError.cancelled))

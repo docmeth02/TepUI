@@ -333,6 +333,8 @@ public struct NavigationStack<Root: View>: _BuiltinView {
         navEnv.navigationCoordinator = coordinator
         let page = navEnv.enterPage(of: node)
         navEnv.listSelection = nil // links inside a stack push, even in a selecting List's row
+        let documentCommands = environment._documentCommands
+        if documentCommands != nil { navEnv._documentCommands = nil }
 
         coordinator.removeUnsupported()
         let currentDepth = coordinator.depth
@@ -354,9 +356,16 @@ public struct NavigationStack<Root: View>: _BuiltinView {
             geometryChanged: page.sizeChanged
         )
 
-        _NavigationPages.reconcile(
-            root: root, coordinator: coordinator, into: node, reconciler: reconciler, environment: navEnv
-        ) { $0 }
+        if let documentCommands {
+            _NavigationPages.reconcile(
+                root: _DocumentBarContent(commands: documentCommands.items, content: root).preference(key: _IsInOwnBar.self, value: true),
+                coordinator: coordinator, into: node, reconciler: reconciler, environment: navEnv
+            ) { $0 }
+        } else {
+            _NavigationPages.reconcile(
+                root: root, coordinator: coordinator, into: node, reconciler: reconciler, environment: navEnv
+            ) { $0 }
+        }
         reconciler.syncNativeChildren(of: node)
     }
 }
@@ -511,6 +520,7 @@ private extension EnvironmentValues {
     /// A column has no widget that knows its size, so it gets one once something in it asks.
     @MainActor mutating func enterColumn(of node: ViewNode, _ reconciler: Reconciler) -> _ScrollContainer {
         let page = enterPage(of: node)
+        if _documentCommands != nil { _documentCommands = nil }
         if page.isUsed {
             var props = WidgetProperties()
             props.frame = FrameConstraints(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
