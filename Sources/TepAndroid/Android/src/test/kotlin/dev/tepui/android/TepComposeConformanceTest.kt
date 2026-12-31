@@ -5853,6 +5853,52 @@ class TepComposeConformanceTest {
             for (y in 0 until 401) for (x in 0 until 601) most = maxOf(most, kotlin.math.abs((whole.getPixel(x, y) ushr 24) - (small.getPixel(x, y) ushr 24)))
             assertTrue("radius $radius: $most of 255 apart", most <= 8)
         }
+        val colored = picture {
+            it.drawBitmap(drawn, 0f, 0f, null)
+            it.drawRect(250f, 200f, 400f, 300f, android.graphics.Paint().apply { color = 0x800000FF.toInt() })
+        }
+        for (deviation in listOf(14.0, 26.0, 52.0)) {
+            val whole = blurred(colored, deviation, widest = 1000.0)
+            val small = blurred(colored, deviation)
+            var most = 0
+            for (y in 0 until 401) for (x in 0 until 601) for (shift in listOf(0, 8, 16, 24)) {
+                val one = whole.getPixel(x, y)
+                val other = small.getPixel(x, y)
+                // As much as it shows: a color that is nearly clear isn't exact.
+                fun shown(color: Int) = ((color ushr shift) and 255) * (if (shift == 24) 255 else color ushr 24) / 255
+                most = maxOf(most, kotlin.math.abs(shown(one) - shown(other)))
+            }
+            assertTrue("deviation $deviation: $most of 255 apart", most <= 10)
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun anInverseShadowIsOfWhatIsAround() {
+        show()
+        val activity = TepPictures.activity!!.get()!!
+        /** The colors in the box, where its shadow isn't; in both; in the shadow alone; and far from them. */
+        fun colors(isAbove: Boolean, isAlone: Boolean): List<Int> {
+            val store = TepStore()
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [
+                    { "op": "create", "handle": 1, "widget": { "kind": "canvas", "width": 100, "height": 100, "canvasCommands": [
+                        { "layer": { "_0": { "effects": [ { "shadow": { "_0": {
+                            "color": { "red": 1, "green": 0, "blue": 0, "opacity": 1 }, "radius": 0, "x": 10, "y": 0,
+                            "isAbove": $isAbove, "isAlone": $isAlone, "isInverse": true } } } ] } } },
+                        { "fill": { "path": [ { "roundedRect": { "_0": { "origin": { "x": 30, "y": 30 }, "size": { "width": 40, "height": 40 } }, "cornerRadius": 0 } } ],
+                            "color": { "red": 0, "green": 0, "blue": 1, "opacity": 1 } } },
+                        { "endLayer": {} } ] } },
+                    { "op": "setRoot", "handle": 1 } ] }""",
+            )
+            val picture = composeRule.runOnIdle { TepPictures.draw(activity, store, RecordingBridge(), -1.0, -1.0, 1.0) }!!
+            return listOf(35, 55, 75, 95).map { picture.getPixel(it, 50) }
+        }
+        val red = android.graphics.Color.RED
+        val blue = android.graphics.Color.BLUE
+        assertEquals(listOf(red, blue, 0, red), colors(isAbove = true, isAlone = false))
+        assertEquals(listOf(blue, blue, 0, red), colors(isAbove = false, isAlone = false))
+        assertEquals(listOf(red, 0, 0, red), colors(isAbove = true, isAlone = true))
     }
 
     @Test

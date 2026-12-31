@@ -6,6 +6,8 @@ import android.graphics.BlurMaskFilter
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.os.Build
 import androidx.compose.foundation.Canvas
@@ -332,14 +334,15 @@ private class TepCanvasPainter(
         var bitmap = picture(area, 1)
         for (effect in effects) {
             val shadow = effect.optJSONObject("shadow")?.optJSONObject("_0")
-            if (shadow != null && !shadow.optBoolean("isInverse")) {
-                bitmap = shadowed(bitmap, shadow, density)
+            val blur = effect.optJSONObject("blur")
+            if (shadow != null || blur != null) {
+                bitmap = if (shadow != null) shadowed(bitmap, shadow, density) else blurred(bitmap, blur!!.optDouble("radius") * density)
                 continue
             }
             val pixels = IntArray(area.width() * area.height())
             bitmap.getPixels(pixels, 0, area.width(), 0, 0, area.width(), area.height())
-            apply(effect, pixels, area.width(), area.height(), density)
-            bitmap.setPixels(pixels, 0, area.width(), 0, 0, area.width(), area.height())
+            apply(effect, pixels)
+            bitmap = Bitmap.createBitmap(pixels, area.width(), area.height(), Bitmap.Config.ARGB_8888)
         }
 
         val back = Matrix()
@@ -397,31 +400,25 @@ private class TepCanvasPainter(
         val isAlone = shadow.optBoolean("isAlone")
         val isAbove = shadow.optBoolean("isAbove")
         if (!isAlone && isAbove) canvas.drawBitmap(bitmap, 0f, 0f, null)
-        canvas.save()
+        val color = parseCanvasColor(shadow.optJSONObject("color"), colors).toArgb()
+        val isInverse = shadow.optBoolean("isInverse")
+        if (isInverse) {
+            // All of it, without what is drawn.
+            canvas.saveLayer(null, null)
+            canvas.drawColor(color)
+        } else {
+            canvas.save()
+        }
         canvas.translate((shadow.optDouble("x") * density).roundToInt().toFloat(), (shadow.optDouble("y") * density).roundToInt().toFloat())
-        canvas.drawBlurred(bitmap, shadow.optDouble("radius") * density, parseCanvasColor(shadow.optJSONObject("color"), colors).toArgb())
+        val deviation = shadow.optDouble("radius") * density
+        if (isInverse) canvas.drawBlurred(bitmap, deviation, android.graphics.Color.BLACK, PorterDuff.Mode.DST_OUT)
+        else canvas.drawBlurred(bitmap, deviation, color)
         canvas.restore()
         if (!isAlone && !isAbove) canvas.drawBitmap(bitmap, 0f, 0f, null)
         return result
     }
 
-    private fun apply(effect: JSONObject, pixels: IntArray, width: Int, height: Int, density: Float) {
-        effect.optJSONObject("blur")?.let { blur ->
-            val radius = blur.optDouble("radius") * density
-            // Clear pixels have no color to give to those around them.
-            val parts = Array(4) { part ->
-                IntArray(pixels.size) { at ->
-                    val alpha = pixels[at] ushr 24
-                    if (part == 0) alpha * 256 else ((pixels[at] ushr (24 - 8 * part)) and 255) * alpha * 256 / 255
-                }
-            }
-            parts.forEach { blur(it, width, height, radius) }
-            for (at in pixels.indices) {
-                val alpha = parts[0][at]
-                fun part(index: Int) = if (alpha == 0) 0 else (parts[index][at].toLong() * 255 / alpha).toInt().coerceIn(0, 255)
-                pixels[at] = (((alpha + 128) / 256).coerceIn(0, 255) shl 24) or (part(1) shl 16) or (part(2) shl 8) or part(3)
-            }
-        }
+    private fun apply(effect: JSONObject, pixels: IntArray) {
         if (effect.has("matrix")) {
             val rows = rows(effect)
             for (at in pixels.indices) {
@@ -439,56 +436,6 @@ private class TepCanvasPainter(
             val color = parseCanvasColor(threshold.optJSONObject("color"), colors).toArgb()
             val opacities = threshold.optDouble("min") * 255..threshold.optDouble("max") * 255
             for (at in pixels.indices) pixels[at] = if ((pixels[at] ushr 24).toDouble() in opacities) color else 0
-        }
-        // An inverse one.
-        effect.optJSONObject("shadow")?.optJSONObject("_0")?.let { shadow ->
-            val color = parseCanvasColor(shadow.optJSONObject("color"), colors)
-            val of = IntArray(pixels.size) { (pixels[it] ushr 24) * 256 }
-            blur(of, width, height, shadow.optDouble("radius") * density)
-            val dx = (shadow.optDouble("x") * density).roundToInt()
-            val dy = (shadow.optDouble("y") * density).roundToInt()
-            val isAbove = shadow.optBoolean("isAbove")
-            val isAlone = shadow.optBoolean("isAlone")
-            for (y in 0 until height) for (x in 0 until width) {
-                val fromX = x - dx
-                val fromY = y - dy
-                val part = if (fromX in 0 until width && fromY in 0 until height) of[fromY * width + fromX] / 65280f else 0f
-                val opacity = (1 - part) * color.alpha
-                val old = if (isAlone) 0 else pixels[y * width + x]
-                val oldOpacity = (old ushr 24) / 255f
-                val its = if (isAbove) opacity else opacity * (1 - oldOpacity)
-                val own = if (isAbove) oldOpacity * (1 - opacity) else oldOpacity
-                val sum = its + own
-                fun mixed(new: Float, shift: Int): Int =
-                    if (sum <= 0f) 0 else ((new * 255 * its + ((old shr shift) and 255) * own) / sum).roundToInt().coerceIn(0, 255)
-                pixels[y * width + x] = ((sum * 255).roundToInt().coerceIn(0, 255) shl 24) or
-                    (mixed(color.red, 16) shl 16) or (mixed(color.green, 8) shl 8) or mixed(color.blue, 0)
-            }
-        }
-    }
-
-    /** Three means one after the other are nearly a normal distribution with this deviation. */
-    private fun blur(values: IntArray, width: Int, height: Int, deviation: Double) {
-        val box = floor(deviation * 3 * sqrt(2 * Math.PI) / 4 + 0.5).toInt()
-        if (box < 2) return
-        val copy = IntArray(max(width, height))
-        fun line(start: Int, count: Int, step: Int, size: Int) {
-            val before = size / 2
-            var sum = 0L
-            for (at in 0 until count) copy[at] = values[start + at * step]
-            for (at in 0 until minOf(size - before, count)) sum += copy[at]
-            for (at in 0 until count) {
-                values[start + at * step] = (sum / size).toInt()
-                if (at + size - before < count) sum += copy[at + size - before]
-                if (at - before >= 0) sum -= copy[at - before]
-            }
-        }
-        for (pass in 0 until 3) {
-            // An even box is not in the middle: the second one goes the other way, and the last is one wider.
-            val size = if (box % 2 == 0 && pass == 2) box + 1 else box
-            val turnsBack = box % 2 == 0 && pass == 1
-            for (y in 0 until height) if (turnsBack) line(y * width + width - 1, width, -1, size) else line(y * width, width, 1, size)
-            for (x in 0 until width) if (turnsBack) line((height - 1) * width + x, height, -width, size) else line(x, height, width, size)
         }
     }
 
@@ -525,7 +472,7 @@ private class TepCanvasPainter(
 }
 
 /** The shape of the picture in one color. A wide blur is made of a picture half as large, which looks the same and takes half the time. */
-internal fun android.graphics.Canvas.drawBlurred(picture: Bitmap, deviation: Double, color: Int) {
+internal fun android.graphics.Canvas.drawBlurred(picture: Bitmap, deviation: Double, color: Int, mode: PorterDuff.Mode = PorterDuff.Mode.SRC_OVER) {
     val isWide = deviation > 12 && picture.width > 1 && picture.height > 1
     val shown = if (isWide) Bitmap.createScaledBitmap(picture, (picture.width + 1) / 2, (picture.height + 1) / 2, true) else picture
     // The inverse of how Android makes a deviation of a radius.
@@ -535,6 +482,63 @@ internal fun android.graphics.Canvas.drawBlurred(picture: Bitmap, deviation: Dou
     val shape = shown.extractAlpha(blur, at)
     save()
     scale(picture.width.toFloat() / shown.width, picture.height.toFloat() / shown.height)
-    drawBitmap(shape, at[0].toFloat(), at[1].toFloat(), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG).apply { this.color = color })
+    val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+    paint.color = color
+    paint.xfermode = PorterDuffXfermode(mode)
+    drawBitmap(shape, at[0].toFloat(), at[1].toFloat(), paint)
     restore()
+}
+
+/** A wide blur is made of a smaller picture, which looks the same and takes much less time. `widest`: the deviation that isn't yet. */
+internal fun blurred(picture: Bitmap, deviation: Double, widest: Double = 12.0): Bitmap {
+    var small = picture
+    var left = deviation
+    while (left > widest && small.width > 1 && small.height > 1) {
+        small = Bitmap.createScaledBitmap(small, (small.width + 1) / 2, (small.height + 1) / 2, true)
+        left /= 2
+    }
+    val width = small.width
+    val height = small.height
+    val pixels = IntArray(width * height)
+    small.getPixels(pixels, 0, width, 0, 0, width, height)
+    // Clear pixels have no color to give to those around them.
+    val parts = Array(4) { part ->
+        IntArray(pixels.size) { at ->
+            val alpha = pixels[at] ushr 24
+            if (part == 0) alpha * 256 else ((pixels[at] ushr (24 - 8 * part)) and 255) * alpha * 256 / 255
+        }
+    }
+    parts.forEach { blur(it, width, height, left) }
+    for (at in pixels.indices) {
+        val alpha = parts[0][at]
+        fun part(index: Int) = if (alpha == 0) 0 else (parts[index][at].toLong() * 255 / alpha).toInt().coerceIn(0, 255)
+        pixels[at] = (((alpha + 128) / 256).coerceIn(0, 255) shl 24) or (part(1) shl 16) or (part(2) shl 8) or part(3)
+    }
+    val result = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+    return if (small === picture) result else Bitmap.createScaledBitmap(result, picture.width, picture.height, true)
+}
+
+/** Three means one after the other are nearly a normal distribution with this deviation. */
+private fun blur(values: IntArray, width: Int, height: Int, deviation: Double) {
+    val box = floor(deviation * 3 * sqrt(2 * Math.PI) / 4 + 0.5).toInt()
+    if (box < 2) return
+    val copy = IntArray(max(width, height))
+    fun line(start: Int, count: Int, step: Int, size: Int) {
+        val before = size / 2
+        var sum = 0L
+        for (at in 0 until count) copy[at] = values[start + at * step]
+        for (at in 0 until minOf(size - before, count)) sum += copy[at]
+        for (at in 0 until count) {
+            values[start + at * step] = (sum / size).toInt()
+            if (at + size - before < count) sum += copy[at + size - before]
+            if (at - before >= 0) sum -= copy[at - before]
+        }
+    }
+    for (pass in 0 until 3) {
+        // An even box is not in the middle: the second one goes the other way, and the last is one wider.
+        val size = if (box % 2 == 0 && pass == 2) box + 1 else box
+        val turnsBack = box % 2 == 0 && pass == 1
+        for (y in 0 until height) if (turnsBack) line(y * width + width - 1, width, -1, size) else line(y * width, width, 1, size)
+        for (x in 0 until width) if (turnsBack) line((height - 1) * width + x, height, -width, size) else line(x, height, width, size)
+    }
 }
