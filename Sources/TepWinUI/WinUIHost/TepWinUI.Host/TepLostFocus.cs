@@ -82,7 +82,7 @@ internal static class TepLostFocus
     private static void Forget(object sender, DependencyPropertyChangedEventArgs e)
     {
         ((Control)sender).IsEnabledChanged -= Forget;
-        if (_kept is { } kept && kept.Control.TryGetTarget(out var control) && control == sender) _kept = null;
+        if (_kept is { } kept && kept.Control.TryGetTarget(out var control) && control == sender as UIElement) _kept = null;
     }
 
     /// <summary>One that was just taken out still knows its parent, but isn't among its children.</summary>

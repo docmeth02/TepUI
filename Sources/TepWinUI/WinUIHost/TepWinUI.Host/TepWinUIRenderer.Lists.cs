@@ -140,7 +140,7 @@ public sealed partial class TepWinUIRenderer
             _rowAnchors[list] = index;
             _rowExtents[list] = chosen;
         }
-        _events.SendSelectionChanges(list, [-1, .. chosen]); // each is added or taken out, so none may be selected before
+        _events.SendSelectionChanges(list, chosen.Prepend(-1).ToArray()); // each is added or taken out, so none may be selected before
     }
 
     /// <summary>What a list shows, in that order: its rows that can be selected, and the placeholders of those not built.</summary>
@@ -213,7 +213,7 @@ public sealed partial class TepWinUIRenderer
             Build(rows.BuiltFirst, rows.BuiltEnd);
         }
         Add();
-        _events.SendSelectionChanges(list, [-1, .. all]);
+        _events.SendSelectionChanges(list, all.Prepend(-1).ToArray());
         if (focusedRow is not null && !_listRows.ContainsKey(focused) &&
             _listRows.FirstOrDefault(r => r.Value.List == list && _store.Nodes.TryGetValue(r.Key, out var n) && n.ListRowIndex == focusedRow).Value is { } again)
         {

@@ -503,7 +503,7 @@ public sealed partial class TepWinUIRenderer
             case Panel panel:
                 panel.Children.Remove(element);
                 break;
-            case ContentControl cc when cc.Content == element:
+            case ContentControl cc when cc.Content as UIElement == element:
                 cc.Content = null;
                 break;
             case Border border when border.Child == element:

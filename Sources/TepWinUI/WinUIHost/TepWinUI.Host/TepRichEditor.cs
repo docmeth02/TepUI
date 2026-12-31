@@ -143,10 +143,10 @@ internal sealed class TepRichEditor : RichEditBox
             foreach (var run in runs)
             {
                 var end = Math.Min(start + run.Text.Length, text.Length);
-                if (start < end) Style(Document.GetRange(start, end).CharacterFormat, run, usual, colorOf, weightOf, linkColor);
+                if (start < end) ApplyRun(Document.GetRange(start, end).CharacterFormat, run, usual, colorOf, weightOf, linkColor);
                 start = end;
             }
-            if (runs.Count == 0 && text.Length > 0) Style(Document.GetRange(0, text.Length).CharacterFormat, new(text), usual, colorOf, weightOf, linkColor);
+            if (runs.Count == 0 && text.Length > 0) ApplyRun(Document.GetRange(0, text.Length).CharacterFormat, new(text), usual, colorOf, weightOf, linkColor);
         }
         finally
         {
@@ -157,7 +157,7 @@ internal sealed class TepRichEditor : RichEditBox
 
     private Color _linkColor;
 
-    private static void Style(
+    private static void ApplyRun(
         ITextCharacterFormat now, TepWinUITextRun run, ITextCharacterFormat usual, Func<string?, Color?> colorOf, Func<string, ushort> weightOf, Color linkColor)
     {
         // Documents count in points, 72 to an inch, and WinUI in 96ths.

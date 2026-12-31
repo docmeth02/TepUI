@@ -2214,7 +2214,7 @@ public static class Scenarios
         var shadows = ctx.TepElements().OfType<Canvas>()
             .Select(c => (canvas: c, visual: Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementChildVisual(c) as Microsoft.UI.Composition.SpriteVisual))
             .Where(s => s.visual is { IsVisible: true, Shadow: Microsoft.UI.Composition.DropShadow })
-            .Select(s => (s.canvas, s.visual, shadow: (Microsoft.UI.Composition.DropShadow)s.visual!.Shadow)).ToList();
+            .Select(s => (s.canvas, visual: s.visual!, shadow: (Microsoft.UI.Composition.DropShadow)s.visual!.Shadow)).ToList();
         ctx.Expect(shadows.Count == 4, $"decor.shadow: four views have .shadow (found {shadows.Count} shadows)");
         if (ctx.TextBlockWith("Raised") is { } raised && FindAncestor<Border>(raised, b => b.Background is not null) is { } raisedCard)
         {
@@ -2245,7 +2245,7 @@ public static class Scenarios
         else ctx.Expect(false, "decor.shadow: the 'Raised' card has no background");
         if (ctx.TextBlockWith("Glow") is { } glow)
         {
-            ctx.Expect(shadows.Any(x => x.shadow.Mask is Microsoft.UI.Composition.CompositionBrush && x.shadow.Offset.X == 2 && x.visual.Size.X == (float)glow.ActualWidth),
+            ctx.Expect(shadows.Any(x => x.shadow is { Mask: Microsoft.UI.Composition.CompositionBrush, Offset.X: 2 } && x.visual.Size.X == (float)glow.ActualWidth),
                 "decor.shadow: the text's shadow follows the text, offset 2pt");
         }
         if (ctx.TepElements().OfType<FrameworkElement>().FirstOrDefault(e => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(e) == "Pair") is { } pair)
@@ -2604,7 +2604,7 @@ public static class Scenarios
             // WinUI leaves the focus on the pop-up now and then, about every other time.
             var focused = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(ctx.Root.XamlRoot);
             var first = menu.Items.FirstOrDefault(i => i.IsEnabled && i is not MenuFlyoutSeparator);
-            ctx.Expect(first is null || focused == first, $"commands.keys: the arrow keys should start from {menu.Title}'s first item, but the focus is on {focused?.GetType().Name}");
+            ctx.Expect(first is null || focused as UIElement == first, $"commands.keys: the arrow keys should start from {menu.Title}'s first item, but the focus is on {focused?.GetType().Name}");
             opener?.Collapse();
             await Task.Delay(200);
         }
@@ -2860,7 +2860,8 @@ public static class Scenarios
             for (var i = 0; i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(from); i++)
             {
                 var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(from, i);
-                if (child is T element && element.Name == name || (child = Part<T>(child, name)!) is not null) return (T)child;
+                if (child is T element && element.Name == name) return element;
+                if (Part<T>(child, name) is { } inner) return inner;
             }
             return null;
         }
@@ -3158,7 +3159,7 @@ public static class Scenarios
         // lists.insert: on the upper half it goes before the row, on the lower half after it.
         foreach (var (row, part, expected) in new[] { (one, 0.2, "Got x at 0"), (one, 0.8, "Got x at 1"), (two, 0.8, "Got x at 2"), (plank, 0.5, "Got x on it") })
         {
-            ctx.Renderer!.DeliverDrop(row.Handle, ["x"], 5, row.Row.ActualHeight * part);
+            ctx.Renderer!.DeliverDrop(row.Handle, new[] { "x" }, 5, row.Row.ActualHeight * part);
             await ctx.ExpectSoonAsync(expected, $"lists.insert: a drop at {part:P0} of a row should say '{expected}'");
         }
 
@@ -4176,7 +4177,12 @@ public static class Scenarios
     private static async Task CheckViewEffectsAsync(HarnessContext ctx)
     {
         await Task.Delay(800);
-        using var mouse = ctx.TakeMouse();
+        using var taken = ctx.TakeMouse();
+        if (taken is not { } mouse)
+        {
+            ctx.Expect(false, "the window has to be in front for the mouse");
+            return;
+        }
         async Task<Windows.UI.Color> At(string place, double x, double y)
         {
             var bounds = Identified(ctx, place) is { } view ? ctx.BoundsOf(view) : default;
@@ -4504,7 +4510,7 @@ public static class Scenarios
             """);
         window.Activate();
         await Task.Delay(500);
-        var width = window.Renderer.TryGetElement(2, out var reader) ? ((FrameworkElement)reader).ActualWidth : -1;
+        var width = window.Renderer.TryGetElement(2, out var reader) && reader is FrameworkElement read ? read.ActualWidth : -1;
         var room = window.RootHost.ActualWidth;
         var margin = reader is FrameworkElement row ? row.Margin : default;
         ctx.Expect(width > 0 && Math.Abs(width + margin.Left + margin.Right - room) < 1 && margin.Left > 0 && margin.Right > 0,
@@ -4586,7 +4592,7 @@ public static class Scenarios
             foreach (var (button, left) in new[] { ("Copy text", StandardDataFormats.Text), ("Copy image", "PNG") })
             {
                 var folder = Directory.CreateTempSubdirectory("tepui-copies-");
-                var start = new ProcessStartInfo(Environment.ProcessPath!, ["--scenario", "clipboardimages", "--out", folder.FullName]) { UseShellExecute = false };
+                var start = new ProcessStartInfo(Environment.ProcessPath!, new[] { "--scenario", "clipboardimages", "--out", folder.FullName }) { UseShellExecute = false };
                 start.Environment[QuitAfter] = button;
                 using var helper = Process.Start(start)!;
                 await helper.WaitForExitAsync();
@@ -5102,7 +5108,7 @@ public static class Scenarios
         {
             other.Note.Text = "Hello";
             await ctx.InvokeAsync(VisualTreeDump.Walk(other).OfType<Button>().First(b => VisualTreeDump.TextOf(b) == "Save note"), "the second page's button");
-            ctx.Expect(sent.Sent.SequenceEqual([(1UL, "Hello")]), $"native.page.windows: its message should come from its own view ({string.Join(", ", sent.Sent)})");
+            ctx.Expect(sent.Sent.SequenceEqual(new[] { (1UL, "Hello") }), $"native.page.windows: its message should come from its own view ({string.Join(", ", sent.Sent)})");
             window.Close();
             await Task.Delay(300);
             ctx.Expect(!other.IsOpen && Page() is { IsOpen: true }, "native.page.windows: closing a window should close its page only");
@@ -5186,7 +5192,7 @@ public static class Scenarios
         ctx.Expect(locked.IsHorizontalRailEnabled && locked.IsVerticalRailEnabled, "scroll.axis-lock: with .directional, a drag should keep to one direction");
 
         // scroll.flash: the bars show for a moment when the app asks. Windows can be set to show them always.
-        if (!new Windows.UI.ViewManagement.UISettings().AutoHideScrollBars) return;
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 18362) || !new Windows.UI.ViewManagement.UISettings().AutoHideScrollBars) return;
         static double Bar(ScrollViewer view) =>
             VisualTreeDump.Walk(view).OfType<Microsoft.UI.Xaml.Controls.Primitives.ScrollBar>().Where(b => b.Orientation == Orientation.Vertical)
                 .SelectMany(VisualTreeDump.Walk).OfType<FrameworkElement>()
@@ -5862,7 +5868,7 @@ public static class Scenarios
         var copies = new List<System.Diagnostics.Process>();
         System.Diagnostics.Process Start(string? link = null)
         {
-            var copy = System.Diagnostics.Process.Start(Environment.ProcessPath!, ["--copy", $"Copies{Environment.ProcessId}", folder, .. link is null ? Array.Empty<string>() : [link]]);
+            var copy = System.Diagnostics.Process.Start(Environment.ProcessPath!, new[] { "--copy", $"Copies{Environment.ProcessId}", folder, link }.OfType<string>());
             copies.Add(copy);
             return copy;
         }
@@ -5900,7 +5906,7 @@ public static class Scenarios
             foreach (var kind in new[] { "event", "queued", "timer", "async" })
             {
                 using var failing = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
-                    Environment.ProcessPath!, ["--copy", $"Failing{kind}{Environment.ProcessId}", folder]) { RedirectStandardError = true })!;
+                    Environment.ProcessPath!, new[] { "--copy", $"Failing{kind}{Environment.ProcessId}", folder }) { RedirectStandardError = true })!;
                 var record = failing.StandardError.ReadToEndAsync();
                 await WaitAsync(() => Said(failing, "window"));
                 File.WriteAllText(Path.Combine(folder, $"{failing.Id}.throw"), kind);
@@ -6032,7 +6038,7 @@ public static class Scenarios
         await ctx.CaptureAsync("start");
         // text.picture: an image stands on the line of the words, in its own size, and isn't read out.
         static List<Run> PicturedRuns(RichTextBlock block) => block.Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines)
-            .SelectMany(i => i is Hyperlink link ? link.Inlines.OfType<Run>() : i is Run run ? [run] : Enumerable.Empty<Run>()).ToList();
+            .SelectMany(i => i is Hyperlink link ? link.Inlines.OfType<Run>() : i is Run run ? new[] { run } : Enumerable.Empty<Run>()).ToList();
         RichTextBlock? PicturedWith(string part) => ctx.Find<RichTextBlock>(t => PicturedRuns(t).Any(r => r.Text.Contains(part)));
         RichTextBlock? Pictured() => PicturedWith(" picture");
         var framed = Pictured();
@@ -6070,7 +6076,7 @@ public static class Scenarios
         else ctx.Expect(false, "text.picture: the marked text should be shown");
         DependencyObject? shrunk = PicturedWith("get smaller");
         while (shrunk is not null and not TepShrinkHost) shrunk = VisualTreeHelper.GetParent(shrunk);
-        ctx.Expect(shrunk is TepShrinkHost { Scale: < 0.95 and >= 0.5 }, $"text.picture: one line should get smaller to fit ({(shrunk as TepShrinkHost)?.Scale:F2})");
+        ctx.Expect(shrunk is TepShrinkHost { ShownScale: < 0.95 and >= 0.5 }, $"text.picture: one line should get smaller to fit ({(shrunk as TepShrinkHost)?.ShownScale:F2})");
         ctx.Expect(PicturedWith("Heading")?.FontWeight.Weight >= 600, $"text.picture: a section's header looks like one ({PicturedWith("Heading")?.FontWeight.Weight})");
 
         // A text can lose its image, and get it back.
@@ -6959,7 +6965,7 @@ public static class Scenarios
                 TepWinUIApplication.SyncAccessibility();
                 await Task.Delay(300);
                 tabs.Add((double)Application.Current.Resources["TabViewItemMinWidth"]);
-                symbols.AddRange([Math.Round(symbol.FontSize, 1), Math.Round(labelSymbol.FontSize, 1), stillSymbol.FontSize]);
+                symbols.AddRange(new[] { Math.Round(symbol.FontSize, 1), Math.Round(labelSymbol.FontSize, 1), stillSymbol.FontSize });
                 var isShown = TepWinUIApplication.ReadSystemTextScale();
                 if (isShown != 1 && isShown != size) continue;
                 // Only the app has been told this size, so the title gets the one that Windows would show it in.
@@ -7415,7 +7421,7 @@ public static class Scenarios
         // stateflow.delete-keys: Backspace and Delete are two keys, and only Delete is the delete command.
         foreach (var (key, erased) in new[] { (Windows.System.VirtualKey.Back, " back"), (Windows.System.VirtualKey.Delete, " back forward deletes") })
         {
-            Named("Erases").Focus(FocusState.Keyboard);
+            Named("Erases")?.Focus(FocusState.Keyboard);
             await Task.Delay(100);
             await ctx.PressKeyAsync(key);
             await Task.Delay(200);
@@ -10062,7 +10068,12 @@ public static class Scenarios
     private static async Task CheckLazyStacksAsync(HarnessContext ctx)
     {
         await Task.Delay(600);
-        using var mouse = ctx.TakeMouse();
+        using var taken = ctx.TakeMouse();
+        if (taken is not { } mouse)
+        {
+            ctx.Expect(false, "the window has to be in front for the mouse");
+            return;
+        }
         ScrollViewer? Scroller(string name) => Identified(ctx, name) is { } view ? VisualTreeDump.Walk(view).OfType<ScrollViewer>().FirstOrDefault() ?? FindAncestor<ScrollViewer>(view, _ => true) : null;
         Windows.Foundation.Rect In(ScrollViewer port, string name)
         {
