@@ -71,4 +71,3 @@
 .windowToolbarFullScreenVisibility | none | `.onHover` | Bars stay in windows that fill the screen there
 .windowToolbarLabelStyle | none | | Only a Mac's toolbar lets people choose between icons and words
 HelpLink | none | with an `anchor` of a help book | Only a Mac has help books. One with a link or an action works
-.windowTabs @ Windows | todo | `tearOff:` | The rest works. WinUI tells of a tab that is dropped outside the strip; TepUI does not pass it on yet

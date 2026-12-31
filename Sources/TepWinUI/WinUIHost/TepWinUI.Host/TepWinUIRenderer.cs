@@ -131,6 +131,7 @@ public sealed partial class TepWinUIRenderer
             _narrowHosts.Remove(nav);
         }
         _elements.Remove(handle);
+        _parentOf.Remove(handle);
         _filledMenus.Remove(handle);
         _lazyPlaceholders.Remove(handle);
         _decorations.Remove(handle);
@@ -143,6 +144,29 @@ public sealed partial class TepWinUIRenderer
         _plainRows.Remove(handle);
         _tables.Remove(handle);
         CloseNativeView(handle);
+    }
+
+    private readonly Dictionary<ulong, ulong> _parentOf = new();
+
+    /// <summary>
+    /// Takes a view that now belongs to another out of the one it was in. Before the window shows, WinUI doesn't say what a
+    /// view is in, and putting it into a second place throws.
+    /// </summary>
+    private void TakeOut(UIElement element, ulong from)
+    {
+        if (!_elements.TryGetValue(from, out var outer)) return;
+        switch (ContentElementOf(from, outer))
+        {
+            case NavigationView nav:
+                if (ReferenceEquals(nav.PaneCustomContent, element)) nav.PaneCustomContent = null;
+                if (ReferenceEquals(nav.Content, element)) nav.Content = null;
+                if (_splitContentHosts.TryGetValue(nav, out var columns)) columns.Children.Remove(element);
+                if (_narrowHosts.TryGetValue(nav, out var narrow)) narrow.Children.Remove(element);
+                break;
+            case ScrollViewer { Content: StackPanel rows }: rows.Children.Remove(element); break;
+            case Panel panel: panel.Children.Remove(element); break;
+            case ContentControl control when ReferenceEquals(control.Content, element): control.Content = null; break;
+        }
     }
 
     private void OnChildrenChanged(ulong parentHandle, IReadOnlyList<ulong> childHandles)
@@ -163,6 +187,8 @@ public sealed partial class TepWinUIRenderer
         {
             if (_elements.TryGetValue(childId, out var childEl))
             {
+                if (_parentOf.TryGetValue(childId, out var before) && before != parentHandle) TakeOut(childEl, before);
+                _parentOf[childId] = parentHandle;
                 childElements.Add(AsListRow(childId, childEl, parentNode));
             }
         }
@@ -935,6 +961,7 @@ public sealed partial class TepWinUIRenderer
             slot.Answered += (asked, size) => QueueAnswer(slot, handle, asked, new Size(Math.Ceiling(size.Width), Math.Round(size.Height)));
         }
         if (element is TepLayoutPanel layout) layout.OfferChanged += ReportAgain;
+        ReportAgain(); // a page can be laid out before anything in it asks
 
         // Without a width yet, the size that comes with it tells the height too.
         void ReportAgain()
@@ -1997,6 +2024,7 @@ public sealed partial class TepWinUIRenderer
                 if (!string.IsNullOrEmpty(node.AccessibilityValue)) AutomationProperties.SetItemStatus(fe, node.AccessibilityValue);
                 else fe.ClearValue(AutomationProperties.ItemStatusProperty);
                 ApplyTint(fe, node.TintHex);
+                if (node.ReportsSize && !(bool)fe.GetValue(TepModifiedViewPanel.ReportsSizeProperty)) ReportLaidOutSize(fe, node.Handle);
                 if (fe is TepTapGestureHost clicked && node.GestureKind == "tap") clicked.Count = Math.Max(1, (int)node.DoubleValue);
                 if (fe is TepLongPressHost pressed) pressed.Duration = node.DoubleValue;
                 // Of a row it is all that drags and takes drops: SyncRowDrags, and StyleListRows in lists that number them.

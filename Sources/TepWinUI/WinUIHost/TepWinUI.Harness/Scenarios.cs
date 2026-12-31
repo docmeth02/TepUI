@@ -338,6 +338,9 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_windowtabs_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_columnwidths_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_spacerpriority_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -464,6 +467,8 @@ public static class Scenarios
         ["nativecontrols"] = new Scenario("nativecontrols", tepui_demo_create_winui_native_controls_session, CheckNativeControlsAsync),
         ["keptrows"] = new Scenario("keptrows", tepui_demo_create_winui_kept_rows_session, CheckKeptRowsAsync),
         ["paint"] = new Scenario("paint", tepui_demo_create_winui_paint_session, CheckPaintAsync),
+        ["columnwidths"] = new Scenario("columnwidths", tepui_demo_create_winui_columnwidths_session, CheckColumnWidthsAsync),
+        ["tabtearoff"] = new Scenario("tabtearoff", tepui_demo_create_winui_windowtabs_session, CheckTabTearOffAsync),
         ["windowtabs"] = new Scenario("windowtabs", tepui_demo_create_winui_windowtabs_session, CheckWindowTabsAsync),
         ["overlaysizes"] = new Scenario("overlaysizes", tepui_demo_create_winui_overlaysizes_session, CheckOverlaySizesAsync),
         ["paddedframes"] = new Scenario("paddedframes", tepui_demo_create_winui_paddedframes_session, CheckPaddedFramesAsync),
@@ -6758,6 +6763,76 @@ public static class Scenarios
         await Check("ellipse", (80, 30, "red"), (80, 2, "blue"), (4, 30, "blue"), (118, 30, "mixed"), (80, 16, "mixed"));
         await Check("hole", (10, 10, "red"), (40, 30, "none"), (70, 50, "red"));
         await ctx.CaptureAsync("paint");
+    }
+
+    /// <summary>ColumnWidthsDemoView: a containerRelativeFrame goes by the column of a split view, or the navigation stack, that it is in.</summary>
+    private static async Task CheckColumnWidthsAsync(HarnessContext ctx)
+    {
+        await Task.Delay(600);
+        double Width(string id) => Identified(ctx, id)?.ActualWidth ?? -1;
+        async Task ExpectHalvesAsync(string when)
+        {
+            foreach (var column in new[] { "sidebar", "middle", "detail", "stack" })
+            {
+                var (half, whole) = (Width(column + "-half"), Width(column + "-whole"));
+                ctx.Expect(whole > 100 && whole < ctx.Root.ActualWidth * 0.8 && Math.Abs(half - whole / 2) <= 1.5,
+                    $"layout.column-widths: {when}, half of the {column} should be {whole / 2:0.0}, not {half:0.0}");
+            }
+            await ctx.CaptureAsync(when.Replace(' ', '-'));
+        }
+        await ExpectHalvesAsync("at first");
+        var size = ctx.Window.AppWindow.Size;
+        ctx.Window.AppWindow.Resize(new Windows.Graphics.SizeInt32(size.Width - (int)(60 * ctx.Root.XamlRoot.RasterizationScale), size.Height));
+        await Task.Delay(700);
+        await ExpectHalvesAsync("in a narrower window");
+    }
+
+    /// <summary>TepWindowTabsDemoView, with real drags: a tab let go away from the strip is the app's to open elsewhere.</summary>
+    private static async Task CheckTabTearOffAsync(HarnessContext ctx)
+    {
+        await Task.Delay(500);
+        using var taken = ctx.TakeMouse();
+        if (taken is not { } mouse)
+        {
+            ctx.Expect(false, "the window has to be in front for the mouse");
+            return;
+        }
+        DependencyObject top = ctx.Root;
+        while (VisualTreeHelper.GetParent(top) is { } parent) top = parent;
+        var strip = VisualTreeDump.Walk(top).OfType<TabView>().First();
+        string Titles() => string.Join(" ", strip.TabItems.OfType<TabViewItem>().Select(i => i.Header));
+        async Task DragAsync(string title, double right, double down, bool isCancelled = false)
+        {
+            var tab = strip.TabItems.OfType<TabViewItem>().First(i => (string)i.Header == title);
+            var place = ctx.BoundsOf(tab);
+            var from = new Windows.Foundation.Point(place.X + 30, place.Y + place.Height / 2);
+            await mouse.MoveAsync(from);
+            await mouse.LeftAsync(down: true);
+            for (var step = 1; step <= 12; step++)
+            {
+                await mouse.MoveAsync(new Windows.Foundation.Point(from.X + right * step / 12, from.Y + down * step / 12));
+                await Task.Delay(30);
+            }
+            await Task.Delay(200);
+            if (isCancelled) await ctx.PressKeyAsync(Windows.System.VirtualKey.Escape, repeats: 4); // as long as a person holds it
+            await Task.Delay(200);
+            await mouse.LeftAsync(down: false);
+            await Task.Delay(700);
+        }
+        async Task ExpectAsync(string what, string tornOff, string titles)
+        {
+            await ctx.ExpectSoonAsync($"Tore off {tornOff}", $"scenes.tear-off: {what}");
+            ctx.Expect(Titles() == titles, $"scenes.tear-off: {what}: the tabs should be {titles}, not {Titles()}");
+        }
+        await DragAsync("Beta", 40, 250, isCancelled: true);
+        await ExpectAsync("Escape should leave the tab where it was", "nothing", "Alpha Beta Gamma Locked");
+        await DragAsync("Beta", 40, 250);
+        await ExpectAsync("a tab dropped on the page", "Beta", "Alpha Gamma Locked");
+        await DragAsync("Alpha", 40, 250);
+        await ExpectAsync("a tab that the app keeps should stay", "Alpha", "Alpha Gamma Locked");
+        await DragAsync("Gamma", -ctx.BoundsOf(strip.TabItems.OfType<TabViewItem>().First(i => (string)i.Header == "Gamma")).Width - 20, 0);
+        await ExpectAsync("a tab moved within the strip isn't torn off", "Alpha", "Gamma Alpha Locked");
+        await ctx.CaptureAsync("after");
     }
 
     /// <summary>TepWindowTabsDemoView: a TabView in the title bar, whose tabs the app has.</summary>

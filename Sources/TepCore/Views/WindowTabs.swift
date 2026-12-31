@@ -46,9 +46,6 @@ extension View {
         #if !os(Windows) && !os(Linux) && !os(Android)
         _hasNoEffectYet()
         #endif
-        #if os(Windows)
-        if tearOff != nil { _hasNoEffectYet("windowTabs") }
-        #endif
         return _WindowTabsView<Self, ID, EmptyView>(content: self, tabs: tabs, selection: selection, add: add, close: close, move: move, tearOff: tearOff, menu: nil)
     }
 
@@ -61,9 +58,6 @@ extension View {
     ) -> some View {
         #if !os(Windows) && !os(Linux) && !os(Android)
         _hasNoEffectYet("the menu of windowTabs(_:selection:add:close:move:menu:)")
-        #endif
-        #if os(Windows)
-        if tearOff != nil { _hasNoEffectYet("windowTabs") }
         #endif
         return _WindowTabsView(content: self, tabs: tabs, selection: selection, add: add, close: close, move: move, tearOff: tearOff, menu: menu)
     }

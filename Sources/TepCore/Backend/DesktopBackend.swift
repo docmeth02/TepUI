@@ -418,6 +418,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         /// The tab bar goes away while this view shows.
         public var hidesTabBar: Bool?
         public var hidesBottomBar: Bool?
+        /// A stack or column whose size something in it asks for (`setGeometryChanged`), for a host that reports only what it is told to.
+        public var reportsSize: Bool?
         /// A search field that is a button until it is used.
         public var isSearchMinimized: Bool?
         public var searchText: String?

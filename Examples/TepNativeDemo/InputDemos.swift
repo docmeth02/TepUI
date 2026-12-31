@@ -1280,3 +1280,32 @@ private struct LayoutInRowDemoView: View {
 public func tepui_demo_create_winui_layoutinrow_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { LayoutInRowDemoView() } } ?? 0
 }
+
+/// In each column one bar as wide as the column and one that asks for half of it.
+struct ColumnWidthsDemoView: View {
+    @ViewBuilder private func bars(_ name: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Color.blue.frame(maxWidth: .infinity).frame(height: 12).accessibilityIdentifier("\(name)-whole")
+            Color.red.frame(height: 12).containerRelativeFrame(.horizontal) { width, _ in width / 2 }.accessibilityIdentifier("\(name)-half")
+            Spacer()
+        }
+    }
+
+    var body: some View {
+        NavigationSplitView {
+            bars("sidebar")
+        } content: {
+            bars("middle")
+        } detail: {
+            VStack {
+                bars("detail")
+                NavigationStack { bars("stack") }.frame(width: 200, height: 120)
+            }
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_columnwidths_session")
+public func tepui_demo_create_winui_columnwidths_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { ColumnWidthsDemoView() } } ?? 0
+}

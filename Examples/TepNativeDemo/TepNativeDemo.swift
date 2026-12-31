@@ -4932,10 +4932,12 @@ public struct TepWindowTabsDemoView: View {
     @State private var notes = ["Alpha", "Beta", "Gamma"]
     @State private var selected = "Alpha"
     @State private var hasTabs = true
+    @State private var tornOff = "nothing"
     public init() {}
 
     public var body: some View {
         let page = VStack(alignment: .leading, spacing: 12) {
+            Text("Tore off \(tornOff)")
             Text("Shows \(selected)")
             Text("Order \(notes.joined(separator: " "))")
             Button("Tabs") { hasTabs.toggle() }
@@ -4954,6 +4956,13 @@ public struct TepWindowTabsDemoView: View {
                 move: { note, index in
                     notes.removeAll { $0 == note }
                     notes.insert(note, at: min(index, notes.count))
+                },
+                // An app opens a window for it. This one keeps the pinned tab.
+                tearOff: { note in
+                    tornOff = note
+                    guard note != "Alpha" else { return }
+                    notes.removeAll { $0 == note }
+                    if selected == note { selected = notes.last! }
                 },
                 // Made anew each time, and nothing for one of them.
                 menu: { note in

@@ -339,6 +339,7 @@ public struct NavigationStack<Root: View>: _BuiltinView {
         var props = WidgetProperties()
         props.canGoBack = currentDepth > 0
         props.navigationDepth = currentDepth
+        if page.isUsed { props.reportsSize = true }
         modifiers.applying(to: &props, environment: environment)
 
         let backAction: (@MainActor () -> Void)? = if currentDepth > 0 {
@@ -510,6 +511,7 @@ private extension EnvironmentValues {
         if page.isUsed {
             var props = WidgetProperties()
             props.frame = FrameConstraints(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            props.reportsSize = true
             _ = reconciler.upsertWidget(
                 on: node, descriptor: WidgetDescriptor(kind: .group, properties: props), geometryChanged: page.sizeChanged)
         }
