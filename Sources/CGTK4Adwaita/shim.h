@@ -2761,7 +2761,10 @@ static inline void tepui_on_dropdown_notify_selected(GObject *object, GParamSpec
     tepui_int_closure *c = (tepui_int_closure *)user_data;
     if (c && c->fn) {
         guint selected = gtk_drop_down_get_selected(GTK_DROP_DOWN(object));
-        if (selected != GTK_INVALID_LIST_POSITION && tepui_begin_telling_choice(object, selected)) {
+        // Without its options, it has nothing to tell, also not what the app has chosen of them.
+        if (selected == GTK_INVALID_LIST_POSITION) {
+            g_object_set_data(object, "tepui-own-choice", NULL);
+        } else if (tepui_begin_telling_choice(object, selected)) {
             c->fn(c->ctx, (int)selected);
             tepui_end_telling_choice(object);
         }
