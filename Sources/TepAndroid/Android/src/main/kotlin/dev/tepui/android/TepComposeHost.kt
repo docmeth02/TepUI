@@ -1230,6 +1230,9 @@ internal fun TepRenderNode(
             val focusMod = Modifier.tepTextInputFocus(handle, node.isFocused, bridge)
             val query = node.text.orEmpty()
             val isDesktop = LocalTepWindowWidthDp.current >= 840.dp
+            val centersOverForm = isDesktop && node.children.any { child ->
+                tepFind(child, store, stopAt = "navigationStack") { it.kind == "form" } != null
+            }
             var field by rememberSyncedTextFieldValue(handle, query, node.textSelection)
             // A small field is a button until it is used.
             var isOpen by rememberSaveable(handle) { mutableStateOf(false) }
@@ -1243,8 +1246,15 @@ internal fun TepRenderNode(
                     shape = CircleShape,
                     color = colorScheme.surfaceContainerHigh,
                     modifier = Modifier
+                        .then(if (centersOverForm) Modifier.align(Alignment.CenterHorizontally) else Modifier)
                         .padding(horizontal = 16.dp, vertical = 6.dp)
-                        .then(if (isDesktop) Modifier.widthIn(max = 560.dp) else Modifier)
+                        .then(
+                            when {
+                                centersOverForm -> Modifier.widthIn(max = 648.dp)
+                                isDesktop -> Modifier.widthIn(max = 560.dp)
+                                else -> Modifier
+                            },
+                        )
                         .fillMaxWidth()
                         .heightIn(min = 52.dp),
                 ) {
@@ -5294,6 +5304,16 @@ private fun TepNavigationPage(
                             } else if (deselect != null) {
                                 IconButton(onClick = deselect) { Icon(Icons.Rounded.Close, contentDescription = "Close") }
                             }
+                            if (hoistedParts != null && hoistedParts.leading.isNotEmpty()) {
+                                CompositionLocalProvider(LocalTepInToolbar provides true) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        hoistedParts.leading.forEachKeyed { TepRenderNode(it, store, bridge) }
+                                    }
+                                }
+                            }
                             if (principal.isNotEmpty()) {
                                 CompositionLocalProvider(LocalTepInToolbar provides true) {
                                     Row(
@@ -5320,16 +5340,6 @@ private fun TepNavigationPage(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
-                                    }
-                                }
-                            }
-                            if (hoistedParts != null && hoistedParts.leading.isNotEmpty()) {
-                                CompositionLocalProvider(LocalTepInToolbar provides true) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        hoistedParts.leading.forEachKeyed { TepRenderNode(it, store, bridge) }
                                     }
                                 }
                             }
