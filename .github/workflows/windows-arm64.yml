@@ -1,0 +1,88 @@
+name: Windows on ARM64
+
+# Started by hand, as before a release: what the Windows job of ci.yml does, on an ARM64 PC. Each part runs even if one
+# before it failed, so that one run tells everything.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-arm64:
+    name: Windows on ARM64 (Swift 6.4)
+    runs-on: windows-11-arm
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install official Swift 6.4.2 Windows toolchain
+        uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f
+        with:
+          swift-version: "swift-6.4.2-release"
+          swift-build: "6.4.2-RELEASE"
+          build_arch: arm64
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: The tools are ARM64 ones
+        run: |
+          $swift = swift --version | Out-String
+          $swift
+          dotnet --info | Select-String "RID|Architecture"
+          Get-PSDrive C | Format-List Used, Free
+          if ($swift -notmatch "aarch64|arm64") { throw "Swift isn't an ARM64 toolchain" }
+          if ((dotnet --info | Out-String) -notmatch "win-arm64") { throw ".NET isn't an ARM64 SDK" }
+      - name: Build
+        id: build
+        run: swift build --build-tests --scratch-path C:\tepui\build
+      - name: Test
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: swift test --skip-build --scratch-path C:\tepui\build
+      - name: Test the WinUI 3 host's core (xUnit)
+        if: ${{ !cancelled() }}
+        run: dotnet test Sources/TepWinUI/WinUIHost/TepWinUI.Core.Tests/TepWinUI.Core.Tests.csproj
+      - name: The app library and .NET together
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 15
+        run: |
+          swift build --scratch-path C:\tepui\build --product TepApp
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $binDir = (swift build --scratch-path C:\tepui\build --show-bin-path).Trim()
+          $env:PATH = "$binDir;$env:PATH"
+          dotnet run --project Sources/TepWinUI/WinUIHost/TepWinUI.IntegrationTest/TepWinUI.IntegrationTest.csproj
+      - name: Build the host, the launcher and the harness
+        id: host
+        if: ${{ !cancelled() }}
+        run: |
+          foreach ($project in "Host", "Launcher", "Harness") {
+            dotnet build "Sources/TepWinUI/WinUIHost/TepWinUI.$project/TepWinUI.$project.csproj" -p:Platform=ARM64 -p:Configuration=Debug
+            if ($LASTEXITCODE -ne 0) { throw "TepWinUI.$project failed" }
+          }
+      - name: The window checks of ci.yml
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.host.outcome == 'success' }}
+        timeout-minutes: 45
+        run: |
+          $binDir = (swift build --scratch-path C:\tepui\build --show-bin-path).Trim()
+          $env:PATH = "$binDir;$env:PATH"
+          $exe = Get-ChildItem "Sources/TepWinUI/WinUIHost/TepWinUI.Harness/bin/ARM64" -Recurse -Filter TepWinUI.Harness.exe | Select-Object -First 1
+          $list = [regex]::Match((Get-Content -Raw .github/workflows/ci.yml), '(?s)foreach \(\$scenario in (.*?)\) \{').Groups[1].Value
+          $scenarios = [regex]::Matches($list, '"(\w+)"') | ForEach-Object { $_.Groups[1].Value }
+          if ($scenarios.Count -lt 100) { throw "found only $($scenarios.Count) checks in ci.yml" }
+          $out = Join-Path $env:RUNNER_TEMP "winui-harness"
+          $failed = @()
+          foreach ($scenario in $scenarios) {
+            $p = Start-Process $exe.FullName -ArgumentList "--scenario", $scenario, "--out", $out -PassThru -NoNewWindow
+            if (-not $p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; $failed += "$scenario (timeout)" }
+            elseif ($p.ExitCode -ne 0) { $failed += "$scenario (exit $($p.ExitCode))" }
+            Get-Content (Join-Path $out "$scenario.log") -ErrorAction SilentlyContinue
+          }
+          if ($failed) { throw "$($failed.Count) of $($scenarios.Count) failed: $($failed -join ', ')" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: winui-harness-arm64
+          path: ${{ runner.temp }}/winui-harness
+          if-no-files-found: ignore
