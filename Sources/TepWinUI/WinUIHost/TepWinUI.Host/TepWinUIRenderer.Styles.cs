@@ -310,7 +310,7 @@ public sealed partial class TepWinUIRenderer
     /// </summary>
     private static void ApplyImageSource(Microsoft.UI.Xaml.Controls.Image img, TepWinUIWidgetNode node)
     {
-        img.Stretch = !node.ImageResizable ? Stretch.None : node.ImageContentMode switch
+        img.Stretch = !node.ImageResizable ? Stretch.None : (node.ImageContentMode ?? node.AspectRatioContentMode) switch
         {
             "fit" => Stretch.Uniform,
             "fill" => Stretch.UniformToFill,
