@@ -7512,7 +7512,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
     /// In pixels, or -1 for the usual size, which grows with the window's zoom by itself.
     private func symbolSize(_ props: WidgetProperties) -> Int32 {
         let isFixed = props.font?.isFixedSize == true
-        let own = props.font.flatMap { $0.style == nil && (isFixed || $0.pointSize > 16) ? max($0.pointSize, 16) : nil }
+        // The symbols are drawn for 16 pixels and lose their details below that. A dot has none.
+        let smallest = props.systemImage == "circle.fill" ? 8.0 : 16
+        let own = props.font.flatMap { $0.style == nil && (isFixed || $0.pointSize > 16) ? max($0.pointSize, smallest) : nil }
         guard own != nil || props.imageScale != nil else { return -1 }
         return Int32(((own ?? 16) * (props.imageScale ?? 1) * (isFixed ? 1 : textZoomScale)).rounded())
     }
