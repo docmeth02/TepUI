@@ -101,10 +101,10 @@ public final class NSColorSpace: Equatable, Hashable, Sendable {
 public final class NSColor: Equatable, Hashable, Sendable {
     public typealias Name = String
 
-    public let colorValue: ColorValue
-    fileprivate let darkColorValue: ColorValue?
+    public let colorValue: _ColorValue
+    fileprivate let darkColorValue: _ColorValue?
 
-    nonisolated public init(colorValue: ColorValue, darkColorValue: ColorValue? = nil) {
+    nonisolated public init(colorValue: _ColorValue, darkColorValue: _ColorValue? = nil) {
         self.colorValue = colorValue
         self.darkColorValue = darkColorValue
     }
@@ -199,21 +199,21 @@ public final class NSColor: Equatable, Hashable, Sendable {
     nonisolated public static let labelColor = NSColor(colorValue: .primary)
     nonisolated public static let secondaryLabelColor = NSColor(colorValue: .secondary)
     nonisolated public static let tertiaryLabelColor = NSColor(colorValue: .tertiary)
-    nonisolated public static let quaternaryLabelColor = NSColor(colorValue: ColorValue(semantic: .tertiary, opacity: 0.10))
+    nonisolated public static let quaternaryLabelColor = NSColor(colorValue: _ColorValue(semantic: .tertiary, opacity: 0.10))
     nonisolated public static let textColor = NSColor(colorValue: .primary)
     nonisolated public static let placeholderTextColor = NSColor(colorValue: .tertiary)
     nonisolated public static let selectedTextColor = NSColor(colorValue: .primary)
     nonisolated public static let linkColor = NSColor(colorValue: .accentColor)
 
-    nonisolated public static let windowBackgroundColor = NSColor(colorValue: ColorValue(semantic: .background, red: 0.96, green: 0.96, blue: 0.97, opacity: 1.0))
-    nonisolated public static let controlBackgroundColor = NSColor(colorValue: ColorValue(semantic: .background, red: 1.0, green: 1.0, blue: 1.0, opacity: 1.0))
-    nonisolated public static let textBackgroundColor = NSColor(colorValue: ColorValue(semantic: .background, red: 1.0, green: 1.0, blue: 1.0, opacity: 1.0))
-    nonisolated public static let underPageBackgroundColor = NSColor(colorValue: ColorValue(semantic: .secondaryBackground, red: 0.92, green: 0.92, blue: 0.94, opacity: 1.0))
-    nonisolated public static let unemphasizedSelectedContentBackgroundColor = NSColor(colorValue: ColorValue(semantic: .secondaryBackground, red: 0.86, green: 0.86, blue: 0.88, opacity: 1.0))
+    nonisolated public static let windowBackgroundColor = NSColor(colorValue: _ColorValue(semantic: .background, red: 0.96, green: 0.96, blue: 0.97, opacity: 1.0))
+    nonisolated public static let controlBackgroundColor = NSColor(colorValue: _ColorValue(semantic: .background, red: 1.0, green: 1.0, blue: 1.0, opacity: 1.0))
+    nonisolated public static let textBackgroundColor = NSColor(colorValue: _ColorValue(semantic: .background, red: 1.0, green: 1.0, blue: 1.0, opacity: 1.0))
+    nonisolated public static let underPageBackgroundColor = NSColor(colorValue: _ColorValue(semantic: .secondaryBackground, red: 0.92, green: 0.92, blue: 0.94, opacity: 1.0))
+    nonisolated public static let unemphasizedSelectedContentBackgroundColor = NSColor(colorValue: _ColorValue(semantic: .secondaryBackground, red: 0.86, green: 0.86, blue: 0.88, opacity: 1.0))
     nonisolated public static let selectedContentBackgroundColor = NSColor(colorValue: .accentColor)
     nonisolated public static let controlAccentColor = NSColor(colorValue: .accentColor)
-    nonisolated public static let separatorColor = NSColor(colorValue: ColorValue(semantic: .separator, red: 0.5, green: 0.5, blue: 0.52, opacity: 0.35))
-    nonisolated public static let gridColor = NSColor(colorValue: ColorValue(semantic: .separator, red: 0.82, green: 0.82, blue: 0.84, opacity: 0.6))
+    nonisolated public static let separatorColor = NSColor(colorValue: _ColorValue(semantic: .separator, red: 0.5, green: 0.5, blue: 0.52, opacity: 0.35))
+    nonisolated public static let gridColor = NSColor(colorValue: _ColorValue(semantic: .separator, red: 0.82, green: 0.82, blue: 0.84, opacity: 0.6))
 
     nonisolated public static let quinaryLabel = primary(opacity: 0.05)
     nonisolated public static let systemFill = primary(opacity: 0.1)

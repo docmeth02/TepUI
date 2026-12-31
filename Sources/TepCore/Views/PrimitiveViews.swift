@@ -1079,11 +1079,11 @@ public struct ImageResource: Hashable, @unchecked Sendable {
 }
 
 public struct Color: Equatable, Hashable, Sendable {
-    public let value: ColorValue
+    public let value: _ColorValue
 
     /// After the ones for a platform's colors, or `Color(.red)` could mean either.
     @_disfavoredOverload
-    nonisolated public init(_ value: ColorValue) {
+    nonisolated public init(_ value: _ColorValue) {
         self.value = value
     }
 
@@ -1145,7 +1145,7 @@ public struct Color: Equatable, Hashable, Sendable {
         if let both = TepAssetCatalog.resolveAdaptiveColor(named: name, bundle: bundle) {
             self.value = both.light.inDarkTheme(both.dark)
         } else {
-            self.value = ColorValue.accentColor
+            self.value = _ColorValue.accentColor
         }
     }
 
@@ -1162,26 +1162,26 @@ public struct Color: Equatable, Hashable, Sendable {
         return Color(next)
     }
 
-    public static let primary = Color(ColorValue.primary)
-    public static let secondary = Color(ColorValue.secondary)
-    public static let tertiary = Color(ColorValue.tertiary)
-    public static let accentColor = Color(ColorValue.accentColor)
-    public static let clear = Color(ColorValue.clear)
-    public static let red = Color(ColorValue.red)
-    public static let green = Color(ColorValue.green)
-    public static let blue = Color(ColorValue.blue)
-    public static let orange = Color(ColorValue.orange)
-    public static let yellow = Color(ColorValue.yellow)
-    public static let purple = Color(ColorValue.purple)
-    public static let teal = Color(ColorValue.teal)
-    public static let indigo = Color(ColorValue.indigo)
-    public static let mint = Color(ColorValue.mint)
-    public static let cyan = Color(ColorValue.cyan)
-    public static let pink = Color(ColorValue.pink)
-    public static let brown = Color(ColorValue.brown)
-    public static let gray = Color(ColorValue.gray)
-    public static let white = Color(ColorValue.white)
-    public static let black = Color(ColorValue.black)
+    public static let primary = Color(_ColorValue.primary)
+    public static let secondary = Color(_ColorValue.secondary)
+    public static let tertiary = Color(_ColorValue.tertiary)
+    public static let accentColor = Color(_ColorValue.accentColor)
+    public static let clear = Color(_ColorValue.clear)
+    public static let red = Color(_ColorValue.red)
+    public static let green = Color(_ColorValue.green)
+    public static let blue = Color(_ColorValue.blue)
+    public static let orange = Color(_ColorValue.orange)
+    public static let yellow = Color(_ColorValue.yellow)
+    public static let purple = Color(_ColorValue.purple)
+    public static let teal = Color(_ColorValue.teal)
+    public static let indigo = Color(_ColorValue.indigo)
+    public static let mint = Color(_ColorValue.mint)
+    public static let cyan = Color(_ColorValue.cyan)
+    public static let pink = Color(_ColorValue.pink)
+    public static let brown = Color(_ColorValue.brown)
+    public static let gray = Color(_ColorValue.gray)
+    public static let white = Color(_ColorValue.white)
+    public static let black = Color(_ColorValue.black)
 }
 
 extension Color: _BuiltinView {

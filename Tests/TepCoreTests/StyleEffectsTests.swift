@@ -66,8 +66,8 @@ struct StyleEffectsTests {
     @Test("A shadow in the tint of the app gets its real color")
     func tints() {
         let path = Path(CGRect(x: 0, y: 0, width: 10, height: 10)), red = Color(red: 1, green: 0, blue: 0)
-        let shapes = shown(path.fill(Color.white.shadow(.drop(color: Color(ColorValue.tint), radius: 4))).tint(red), .canvas)
-        let colors = shapes.flatMap { $0.canvasCommands ?? [] }.compactMap { command -> ColorValue? in
+        let shapes = shown(path.fill(Color.white.shadow(.drop(color: Color(_ColorValue.tint), radius: 4))).tint(red), .canvas)
+        let colors = shapes.flatMap { $0.canvasCommands ?? [] }.compactMap { command -> _ColorValue? in
             if case .layer(let layer) = command { layer.effects?.first?.color } else { nil }
         }
         #expect(colors.map(\.red) == [1] && colors.map(\.blue) == [0] && colors.map(\.isTint) == [false])

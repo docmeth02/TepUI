@@ -274,7 +274,7 @@ extension View {
 /// The color of a field's placeholder.
 public struct PlaceholderTextShapeStyle: ShapeStyle, Equatable, Hashable, Sendable {
     nonisolated public init() {}
-    public var resolvedColorValue: ColorValue? { HierarchicalShapeStyle.tertiary.resolvedColorValue }
+    public var _resolvedColorValue: _ColorValue? { HierarchicalShapeStyle.tertiary._resolvedColorValue }
 }
 
 extension ShapeStyle where Self == PlaceholderTextShapeStyle {

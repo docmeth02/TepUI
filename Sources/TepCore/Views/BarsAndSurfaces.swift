@@ -187,7 +187,7 @@ public extension View {
     /// Colors the navigation bar. Of a gradient, its main color shows. With a material the bar looks as the platform has
     /// it, which is also what lets content through there, if anything does.
     nonisolated func toolbarBackground<S: ShapeStyle>(_ style: S, for bars: ToolbarPlacement...) -> _ModifierView<Self> {
-        let color = style is Material ? nil : style.resolvedColorValue
+        let color = style is Material ? nil : style._resolvedColorValue
         if color == nil, !(style is Material) { _hasNoEffectYet() }
         return _ModifierView(content: self) { $0.barBackground = color }
     }
@@ -206,7 +206,7 @@ public extension View {
 
     /// Colors the sheet this view is in.
     nonisolated func presentationBackground<S: ShapeStyle>(_ style: S) -> _ModifierView<Self> {
-        return _ModifierView(content: self) { $0.sheetBackground = style.resolvedColorValue }
+        return _ModifierView(content: self) { $0.sheetBackground = style._resolvedColorValue }
     }
 
     nonisolated func presentationCornerRadius(_ radius: CGFloat?) -> _ModifierView<Self> {

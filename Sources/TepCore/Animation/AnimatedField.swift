@@ -67,9 +67,9 @@ final class AnimatedField {
         }
     }
 
-    private static func color(_ path: WritableKeyPath<Values, ColorValue?>, fades: Bool = false) -> AnimatedField {
+    private static func color(_ path: WritableKeyPath<Values, _ColorValue?>, fades: Bool = false) -> AnimatedField {
         AnimatedField(isSame: { $0[keyPath: path] == $1[keyPath: path] }) { from, to, progress, result in
-            let missing: ColorValue? = fades ? .clear : nil
+            let missing: _ColorValue? = fades ? .clear : nil
             guard let a = from[keyPath: path] ?? missing, let b = to[keyPath: path] ?? missing,
                   let mixed = blend(a, b, progress) else { return false }
             result[keyPath: path] = mixed
@@ -130,7 +130,7 @@ final class AnimatedField {
 
     // MARK: Colors
 
-    static func blend(_ a: ColorValue, _ b: ColorValue, _ progress: Double) -> ColorValue? {
+    static func blend(_ a: _ColorValue, _ b: _ColorValue, _ progress: Double) -> _ColorValue? {
         let part = min(max(progress, 0), 1)
         let opacity = a.opacity + (b.opacity - a.opacity) * part
         if a.semantic == b.semantic, a.semantic != .custom {
@@ -163,7 +163,7 @@ final class AnimatedField {
     }
 }
 
-private extension ColorValue.Semantic {
+private extension _ColorValue.Semantic {
     var belongsToTheme: Bool {
         switch self {
         case .primary, .secondary, .tertiary, .accent, .background, .secondaryBackground, .tertiaryBackground, .material, .separator: true

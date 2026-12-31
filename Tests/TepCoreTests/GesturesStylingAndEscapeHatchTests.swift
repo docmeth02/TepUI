@@ -189,9 +189,9 @@ struct GesturesStylingAndEscapeHatchTests {
         #expect(radial?.descriptor.properties.rangeUpper == 80)
 
         let shape = backend.findWidgets(where: { $0.descriptor.kind == .shape }).first!
-        #expect(shape.descriptor.properties.strokeColor == ColorValue.green)
+        #expect(shape.descriptor.properties.strokeColor == _ColorValue.green)
         #expect(shape.descriptor.properties.strokeWidth == 3)
-        #expect(shape.descriptor.properties.borderColor == ColorValue.orange)
+        #expect(shape.descriptor.properties.borderColor == _ColorValue.orange)
         #expect(shape.descriptor.properties.borderWidth == 2)
         #expect(shape.descriptor.properties.shadowRadius == 6)
         #expect(shape.descriptor.properties.shadowX == 1)

@@ -219,7 +219,7 @@ struct AnimationEngineTests {
         stage.wait(0.5)
         let a = stage.text("a"), b = stage.text("b"), c = stage.text("c")
         #expect(near(a.opacity, 0.5) && near(a.offsetX, 50) && near(a.rotationDegrees, 45) && near(a.rotationX, 90))
-        #expect(near(b.frame?.width, 150) && near(b.foregroundColor?.red, (ColorValue.red.red + ColorValue.blue.red) / 2))
+        #expect(near(b.frame?.width, 150) && near(b.foregroundColor?.red, (_ColorValue.red.red + _ColorValue.blue.red) / 2))
         #expect(near(c.scaleX, 2) && near((c.padding?.top).map(Double.init), 15))
         stage.wait(0.6)
         #expect(stage.text("a").opacity == 0 && stage.text("b").foregroundColor == .red && !stage.reconciler.animator.isRunning)
@@ -382,7 +382,7 @@ struct AnimationEngineTests {
             }
         }
         stage.reconciler.flushIfNeeded()
-        func drawn(_ color: ColorValue) -> CGRect {
+        func drawn(_ color: _ColorValue) -> CGRect {
             for canvas in stage.backend.findWidgets(where: { $0.descriptor.kind == .canvas }) {
                 for command in canvas.descriptor.properties.canvasCommands ?? [] {
                     switch command {

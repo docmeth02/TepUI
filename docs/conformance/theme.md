@@ -22,7 +22,7 @@ right in both Light and Dark Mode; run it in each.
 
 Entry points: `tepui_demo_create_winui_theme_session`, `tepui_demo_create_android_theme_session`.
 
-TepCore tags these colors with semantic cases (`ColorValue.Semantic` `.secondary`,
+TepCore tags these colors with semantic cases (`_ColorValue.Semantic` `.secondary`,
 `.background`, `.secondaryBackground`, `.tertiaryBackground`, `.material`, `.separator`); their RGB
 is only a light-theme fallback. On WinUI they travel as `theme:<FluentBrushKey>`; on Android
 `WireRGBA.semantic` resolves live against `MaterialTheme.colorScheme`; on GTK4 `GTK4StyleRenderer`

@@ -17,21 +17,21 @@ public struct _ButtonStyleDescriptor: Equatable, Hashable, Sendable {
 // MARK: - TabViewStyle (SwiftUI Drop-In + Adaptive Presentation)
 
 public protocol TabViewStyle: Sendable {
-    nonisolated var tabViewStyleName: String { get }
+    nonisolated var _tabViewStyleName: String { get }
 }
 
 public struct DefaultTabViewStyle: TabViewStyle, Equatable, Hashable, Sendable {
-    nonisolated public var tabViewStyleName: String { "automatic" }
+    nonisolated public var _tabViewStyleName: String { "automatic" }
     nonisolated public init() {}
 }
 
 public struct SidebarAdaptableTabViewStyle: TabViewStyle, Equatable, Hashable, Sendable {
-    nonisolated public var tabViewStyleName: String { "sidebarAdaptable" }
+    nonisolated public var _tabViewStyleName: String { "sidebarAdaptable" }
     nonisolated public init() {}
 }
 
 public struct TabBarOnlyTabViewStyle: TabViewStyle, Equatable, Hashable, Sendable {
-    nonisolated public var tabViewStyleName: String { "tabBarOnly" }
+    nonisolated public var _tabViewStyleName: String { "tabBarOnly" }
     nonisolated public init() {}
 }
 
@@ -43,7 +43,7 @@ public struct PageTabViewStyle: TabViewStyle, Equatable, Hashable, Sendable {
     }
 
     nonisolated public let indexDisplayMode: IndexDisplayMode
-    nonisolated public var tabViewStyleName: String { "page" }
+    nonisolated public var _tabViewStyleName: String { "page" }
 
     nonisolated public init(indexDisplayMode: IndexDisplayMode = .automatic) {
         self.indexDisplayMode = indexDisplayMode
@@ -307,14 +307,14 @@ public extension View {
 
     nonisolated func tabViewStyle<S: TabViewStyle>(_ style: S) -> _ModifierView<Self> {
         _ModifierView(content: self) {
-            $0.tabViewStyleName = style.tabViewStyleName
+            $0.tabViewStyleName = style._tabViewStyleName
             $0.pageDots = (style as? PageTabViewStyle)?.indexDisplayMode.rawValue
         }
     }
 
     /// Sets the default `TabViewStyle` used by descendant `TabView`s whose style is `.automatic`.
     nonisolated func tepDefaultTabViewStyle<S: TabViewStyle>(_ style: S) -> _EnvironmentModifierView<Self> {
-        environment(\.defaultTabViewStyle, style.tabViewStyleName)
+        environment(\.defaultTabViewStyle, style._tabViewStyleName)
     }
 
     nonisolated func bold(_ isActive: Bool = true) -> _ModifierView<Self> {

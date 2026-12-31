@@ -292,7 +292,7 @@ public extension View {
 
     /// What `.background` as a style is in this view: of a gradient, its first color.
     nonisolated func backgroundStyle<S: ShapeStyle>(_ style: S) -> some View {
-        transformEnvironment(\.backgroundStyleColor) { $0 = style.resolvedColorValue }
+        transformEnvironment(\.backgroundStyleColor) { $0 = style._resolvedColorValue }
     }
 
     /// Outside of the file modifiers it is for. Android's dialogs always use their own words.

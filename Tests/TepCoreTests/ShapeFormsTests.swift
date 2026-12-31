@@ -125,7 +125,7 @@ struct ShapeFormsTests {
         #expect(color.opacity == 0.5)
         let gradient = backend.findWidgets { $0.descriptor.properties.gradientStops?.count == 2 }
         #expect(gradient.count == 1)
-        #expect(FillShapeStyle().tertiary.resolvedColorValue!.opacity < FillShapeStyle().resolvedColorValue!.opacity)
+        #expect(FillShapeStyle().tertiary._resolvedColorValue!.opacity < FillShapeStyle()._resolvedColorValue!.opacity)
         withExtendedLifetime(reconciler) {}
     }
 
@@ -138,7 +138,7 @@ struct ShapeFormsTests {
         context.fill(Path(CGRect(x: 0, y: 0, width: 30, height: 5)), with: shading)
         guard case .fillLinearGradient(_, let stops, let start, let end)? = context.commands.first else { Issue.record("no gradient"); return }
         #expect(start.x == 0 && end.x == 30)
-        #expect(stops.map(\.color) == [ColorValue.blue, .red, .red, .blue, .blue, .red])
+        #expect(stops.map(\.color) == [_ColorValue.blue, .red, .red, .blue, .blue, .red])
         let expected: [Double] = [0, 1.0 / 3, 1.0 / 3, 2.0 / 3, 2.0 / 3, 1]
         #expect(zip(stops, expected).allSatisfy { isNear($0.location, $1) })
     }

@@ -24,7 +24,7 @@ struct ShapeTypesTests {
 
     @Test("AnyShape keeps the native box of a shape that has one")
     func anyShape() {
-        #expect(AnyShape(Capsule()).shapeKind == "capsule" && AnyShape(RoundedRectangle(cornerRadius: 7)).shapeCornerRadius == 7)
+        #expect(AnyShape(Capsule())._shapeKind == "capsule" && AnyShape(RoundedRectangle(cornerRadius: 7))._shapeCornerRadius == 7)
         #expect(AnyShape(UnevenRoundedRectangle(topLeadingRadius: 9)).isDrawn(in: nil) && AnyShape(AnyShape(Path(frame))).isDrawn(in: nil))
     }
 
@@ -182,9 +182,9 @@ struct ShapeTypesTests {
 
     @Test("A partial sweep fills the rest with its last and first colors, half each")
     func angularStops() {
-        let red = ColorValue(semantic: .custom, red: 1, green: 0, blue: 0), blue = ColorValue(semantic: .custom, red: 0, green: 0, blue: 1)
+        let red = _ColorValue(semantic: .custom, red: 1, green: 0, blue: 0), blue = _ColorValue(semantic: .custom, red: 0, green: 0, blue: 1)
         let stops = [GradientStop(color: red, location: 0), GradientStop(color: blue, location: 1)]
-        func color(_ degrees: Double, from start: Double, to end: Double) -> ColorValue {
+        func color(_ degrees: Double, from start: Double, to end: Double) -> _ColorValue {
             let paint = CanvasPaint.angular(stops, center: LayoutPoint(x: 0, y: 0), from: .degrees(start), to: .degrees(end))
             let around = (degrees - paint.angle * 180 / .pi) / 360
             return paint.color(at: around - around.rounded(.down))

@@ -591,10 +591,10 @@ public extension Font {
 // MARK: - UIColor
 
 public final class UIColor: Equatable, Hashable, Sendable {
-    public let colorValue: ColorValue
-    fileprivate let darkColorValue: ColorValue?
+    public let colorValue: _ColorValue
+    fileprivate let darkColorValue: _ColorValue?
 
-    nonisolated public init(colorValue: ColorValue, darkColorValue: ColorValue? = nil) {
+    nonisolated public init(colorValue: _ColorValue, darkColorValue: _ColorValue? = nil) {
         self.colorValue = colorValue
         self.darkColorValue = darkColorValue
     }
@@ -707,22 +707,22 @@ public final class UIColor: Equatable, Hashable, Sendable {
     nonisolated public static let label = UIColor(colorValue: .primary)
     nonisolated public static let secondaryLabel = UIColor(colorValue: .secondary)
     nonisolated public static let tertiaryLabel = UIColor(colorValue: .tertiary)
-    nonisolated public static let quaternaryLabel = UIColor(colorValue: ColorValue(semantic: .tertiary, opacity: 0.18))
+    nonisolated public static let quaternaryLabel = UIColor(colorValue: _ColorValue(semantic: .tertiary, opacity: 0.18))
     nonisolated public static let placeholderText = UIColor(colorValue: .tertiary)
     nonisolated public static let link = UIColor(colorValue: .accentColor)
 
-    nonisolated public static let systemBackground = UIColor(colorValue: ColorValue(semantic: .background, red: 1.0, green: 1.0, blue: 1.0, opacity: 1.0))
-    nonisolated public static let secondarySystemBackground = UIColor(colorValue: ColorValue(semantic: .secondaryBackground, red: 0.95, green: 0.95, blue: 0.97, opacity: 1.0))
-    nonisolated public static let tertiarySystemBackground = UIColor(colorValue: ColorValue(semantic: .tertiaryBackground, red: 0.91, green: 0.91, blue: 0.94, opacity: 1.0))
-    nonisolated public static let systemGroupedBackground = UIColor(colorValue: ColorValue(semantic: .secondaryBackground, red: 0.95, green: 0.95, blue: 0.97, opacity: 1.0))
-    nonisolated public static let secondarySystemGroupedBackground = UIColor(colorValue: ColorValue(semantic: .background, red: 1.0, green: 1.0, blue: 1.0, opacity: 1.0))
-    nonisolated public static let tertiarySystemGroupedBackground = UIColor(colorValue: ColorValue(semantic: .tertiaryBackground, red: 0.92, green: 0.92, blue: 0.95, opacity: 1.0))
-    nonisolated public static let separator = UIColor(colorValue: ColorValue(semantic: .separator, red: 0.5, green: 0.5, blue: 0.52, opacity: 0.35))
-    nonisolated public static let opaqueSeparator = UIColor(colorValue: ColorValue(semantic: .separator, red: 0.78, green: 0.78, blue: 0.80, opacity: 1.0))
-    nonisolated public static let systemFill = UIColor(colorValue: ColorValue(semantic: .tertiaryBackground, red: 0.47, green: 0.47, blue: 0.50, opacity: 0.20))
-    nonisolated public static let secondarySystemFill = UIColor(colorValue: ColorValue(semantic: .tertiaryBackground, red: 0.47, green: 0.47, blue: 0.50, opacity: 0.16))
-    nonisolated public static let tertiarySystemFill = UIColor(colorValue: ColorValue(semantic: .tertiaryBackground, red: 0.46, green: 0.46, blue: 0.50, opacity: 0.12))
-    nonisolated public static let quaternarySystemFill = UIColor(colorValue: ColorValue(semantic: .tertiaryBackground, red: 0.45, green: 0.45, blue: 0.50, opacity: 0.08))
+    nonisolated public static let systemBackground = UIColor(colorValue: _ColorValue(semantic: .background, red: 1.0, green: 1.0, blue: 1.0, opacity: 1.0))
+    nonisolated public static let secondarySystemBackground = UIColor(colorValue: _ColorValue(semantic: .secondaryBackground, red: 0.95, green: 0.95, blue: 0.97, opacity: 1.0))
+    nonisolated public static let tertiarySystemBackground = UIColor(colorValue: _ColorValue(semantic: .tertiaryBackground, red: 0.91, green: 0.91, blue: 0.94, opacity: 1.0))
+    nonisolated public static let systemGroupedBackground = UIColor(colorValue: _ColorValue(semantic: .secondaryBackground, red: 0.95, green: 0.95, blue: 0.97, opacity: 1.0))
+    nonisolated public static let secondarySystemGroupedBackground = UIColor(colorValue: _ColorValue(semantic: .background, red: 1.0, green: 1.0, blue: 1.0, opacity: 1.0))
+    nonisolated public static let tertiarySystemGroupedBackground = UIColor(colorValue: _ColorValue(semantic: .tertiaryBackground, red: 0.92, green: 0.92, blue: 0.95, opacity: 1.0))
+    nonisolated public static let separator = UIColor(colorValue: _ColorValue(semantic: .separator, red: 0.5, green: 0.5, blue: 0.52, opacity: 0.35))
+    nonisolated public static let opaqueSeparator = UIColor(colorValue: _ColorValue(semantic: .separator, red: 0.78, green: 0.78, blue: 0.80, opacity: 1.0))
+    nonisolated public static let systemFill = UIColor(colorValue: _ColorValue(semantic: .tertiaryBackground, red: 0.47, green: 0.47, blue: 0.50, opacity: 0.20))
+    nonisolated public static let secondarySystemFill = UIColor(colorValue: _ColorValue(semantic: .tertiaryBackground, red: 0.47, green: 0.47, blue: 0.50, opacity: 0.16))
+    nonisolated public static let tertiarySystemFill = UIColor(colorValue: _ColorValue(semantic: .tertiaryBackground, red: 0.46, green: 0.46, blue: 0.50, opacity: 0.12))
+    nonisolated public static let quaternarySystemFill = UIColor(colorValue: _ColorValue(semantic: .tertiaryBackground, red: 0.45, green: 0.45, blue: 0.50, opacity: 0.08))
 
     // MARK: - Standard & System Palette Colors
 
@@ -758,8 +758,8 @@ public final class UIColor: Equatable, Hashable, Sendable {
     nonisolated public static let systemGray2 = UIColor(red: 0.68, green: 0.68, blue: 0.70, alpha: 1.0)
     nonisolated public static let systemGray3 = UIColor(red: 0.78, green: 0.78, blue: 0.80, alpha: 1.0)
     nonisolated public static let systemGray4 = UIColor(red: 0.82, green: 0.82, blue: 0.84, alpha: 1.0)
-    nonisolated public static let systemGray5 = UIColor(colorValue: ColorValue(semantic: .tertiaryBackground, red: 0.90, green: 0.90, blue: 0.92, opacity: 1.0))
-    nonisolated public static let systemGray6 = UIColor(colorValue: ColorValue(semantic: .secondaryBackground, red: 0.95, green: 0.95, blue: 0.97, opacity: 1.0))
+    nonisolated public static let systemGray5 = UIColor(colorValue: _ColorValue(semantic: .tertiaryBackground, red: 0.90, green: 0.90, blue: 0.92, opacity: 1.0))
+    nonisolated public static let systemGray6 = UIColor(colorValue: _ColorValue(semantic: .secondaryBackground, red: 0.95, green: 0.95, blue: 0.97, opacity: 1.0))
     nonisolated public static let tintColor = UIColor(colorValue: .accentColor)
 }
 

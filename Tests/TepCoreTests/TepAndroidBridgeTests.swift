@@ -450,7 +450,7 @@ struct TepAndroidBridgeTests {
         #expect(shapes[1].fillColor?.semantic == "secondaryBackground")
         #expect(shapes[2].fillColor?.semantic == "tertiaryBackground")
         #expect(shapes[3].fillColor?.semantic == "material")
-        #expect(shapes[3].fillColor?.a == Material.thinMaterial.resolvedColorValue?.opacity)
+        #expect(shapes[3].fillColor?.a == Material.thinMaterial._resolvedColorValue?.opacity)
         #expect(shapes[4].fillColor?.semantic == "separator")
         #expect(shapes[5].fillColor?.semantic == nil)
     }

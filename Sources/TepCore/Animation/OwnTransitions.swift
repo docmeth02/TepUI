@@ -51,15 +51,15 @@ public extension Transition {
 
 /// One that every host knows by its name.
 public protocol _NamedTransition: Transition {
-    nonisolated var transitionName: String { get }
+    nonisolated var _transitionName: String { get }
 }
 
 public extension _NamedTransition {
-    nonisolated var _name: String? { transitionName }
+    nonisolated var _name: String? { _transitionName }
 
     /// For use inside of an app's own transition.
     func body(content: PlaceholderContentView<Self>, phase: TransitionPhase) -> _PhasedEffectView<PlaceholderContentView<Self>> {
-        _PhasedEffectView(content: content, name: transitionName, phase: phase)
+        _PhasedEffectView(content: content, name: _transitionName, phase: phase)
     }
 }
 

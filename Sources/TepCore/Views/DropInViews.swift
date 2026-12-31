@@ -885,8 +885,8 @@ public struct GridRow<Content: View>: _BuiltinView {
 // MARK: - Shapes
 
 public protocol Shape: View, Animatable {
-    nonisolated var shapeKind: String { get }
-    nonisolated var shapeCornerRadius: Double? { get }
+    nonisolated var _shapeKind: String { get }
+    nonisolated var _shapeCornerRadius: Double? { get }
     nonisolated func path(in rect: CGRect) -> Path
 }
 
@@ -899,8 +899,8 @@ public struct _FilledShapeView<S: Shape>: _BuiltinView, Animatable {
         get { shape.animatableData }
         set { shape.animatableData = newValue }
     }
-    public let fillColor: ColorValue
-    public let strokeColor: ColorValue?
+    public let fillColor: _ColorValue
+    public let strokeColor: _ColorValue?
     public let strokeWidth: Double?
     package let gradientStops: [GradientStop]?
     public let gradientStart: UnitPoint?
@@ -920,8 +920,8 @@ public struct _FilledShapeView<S: Shape>: _BuiltinView, Animatable {
 
     package init(
         shape: S,
-        fillColor: ColorValue,
-        strokeColor: ColorValue? = nil,
+        fillColor: _ColorValue,
+        strokeColor: _ColorValue? = nil,
         strokeWidth: Double? = nil,
         gradientStops: [GradientStop]? = nil,
         gradientStart: UnitPoint? = nil,
@@ -946,7 +946,7 @@ public struct _FilledShapeView<S: Shape>: _BuiltinView, Animatable {
         var view = _FilledShapeView(
             shape: shape,
             fillColor: fillColor,
-            strokeColor: content.resolvedColorValue ?? .primary,
+            strokeColor: content._resolvedColorValue ?? .primary,
             strokeWidth: Double(style.lineWidth),
             gradientStops: gradientStops,
             gradientStart: gradientStart,
@@ -992,7 +992,7 @@ public struct _FilledShapeView<S: Shape>: _BuiltinView, Animatable {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        if modifiers.backgroundColor != nil, shape.shapeKind != "rectangle" {
+        if modifiers.backgroundColor != nil, shape._shapeKind != "rectangle" {
             return showBeforeBackground(on: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
         }
         var modifiers = modifiers
@@ -1033,7 +1033,7 @@ public struct _FilledShapeView<S: Shape>: _BuiltinView, Animatable {
                     path.elements, placed: paint.placed(in: box), stroke: CanvasStroke(lineWidth: strokeWidth, dash: dash, ends: ends)
                 )
             }
-            props.shapeKind = path.shapeKind
+            props.shapeKind = path._shapeKind
             props.canvasCommands = commands
             modifiers.applying(to: &props, environment: environment)
             _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .canvas, properties: props))
@@ -1055,8 +1055,8 @@ public struct _FilledShapeView<S: Shape>: _BuiltinView, Animatable {
             return
         }
         let container = (shape as? ContainerRelativeShape)?.resolved(in: environment)
-        props.shapeKind = container?.kind ?? shape.shapeKind
-        props.cornerRadius = container == nil ? shape.shapeCornerRadius : container?.cornerRadius
+        props.shapeKind = container?.kind ?? shape._shapeKind
+        props.cornerRadius = container == nil ? shape._shapeCornerRadius : container?.cornerRadius
         if let stops = gradientStops, stops.count >= 2 {
             props.gradientStops = stops
             props.gradientStart = gradientStart
@@ -1076,8 +1076,8 @@ public struct _FilledShapeView<S: Shape>: _BuiltinView, Animatable {
 }
 
 public extension Shape {
-    nonisolated var shapeKind: String { "custom" }
-    nonisolated var shapeCornerRadius: Double? { nil }
+    nonisolated var _shapeKind: String { "custom" }
+    nonisolated var _shapeCornerRadius: Double? { nil }
 
     var body: _CustomShapeView<Self> {
         _CustomShapeView(shape: self)
@@ -1118,26 +1118,26 @@ public extension Shape {
             return view
         }
         if let paint = (content as? any _PaintingStyle)?.paint {
-            var view = _FilledShapeView(shape: self, fillColor: content.resolvedColorValue ?? .primary)
+            var view = _FilledShapeView(shape: self, fillColor: content._resolvedColorValue ?? .primary)
             view.paint = paint
             view.blend = (content as? AnyShapeStyle)?.blend
             return view
         }
-        var view = _FilledShapeView(shape: self, fillColor: content.resolvedColorValue ?? .primary)
+        var view = _FilledShapeView(shape: self, fillColor: content._resolvedColorValue ?? .primary)
         view.blend = (content as? AnyShapeStyle)?.blend
         view.viewStyle = content as? any _ViewPaintingStyle
         return view
     }
 
     nonisolated func path(in rect: CGRect) -> Path {
-        switch shapeKind {
+        switch _shapeKind {
         case "circle":
             let side = min(rect.width, rect.height)
             return Path(ellipseIn: CGRect(x: rect.midX - side / 2, y: rect.midY - side / 2, width: side, height: side))
         case "ellipse":
             return Path(ellipseIn: rect)
         case "roundedRectangle":
-            return Path(roundedRect: rect, cornerRadius: CGFloat(shapeCornerRadius ?? 0))
+            return Path(roundedRect: rect, cornerRadius: CGFloat(_shapeCornerRadius ?? 0))
         case "capsule":
             return Path(roundedRect: rect, cornerRadius: min(rect.size.width, rect.size.height) / 2.0)
         default:
@@ -1149,8 +1149,8 @@ public extension Shape {
 public struct Rectangle: Shape, _BuiltinView, Equatable, Sendable {
     public typealias Body = Never
     public var body: Never { fatalError() }
-    nonisolated public var shapeKind: String { "rectangle" }
-    nonisolated public var shapeCornerRadius: Double? { nil }
+    nonisolated public var _shapeKind: String { "rectangle" }
+    nonisolated public var _shapeCornerRadius: Double? { nil }
 
     nonisolated public init() {}
 
@@ -1162,7 +1162,7 @@ public struct Rectangle: Shape, _BuiltinView, Equatable, Sendable {
     ) {
         if reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
         var props = WidgetProperties()
-        props.shapeKind = shapeKind
+        props.shapeKind = _shapeKind
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
@@ -1176,8 +1176,8 @@ public struct RoundedRectangle: Shape, _BuiltinView, Equatable, Sendable {
     public var body: Never { fatalError() }
     nonisolated public let cornerRadius: Double
     nonisolated public let style: RoundedCornerStyle
-    nonisolated public var shapeKind: String { "roundedRectangle" }
-    nonisolated public var shapeCornerRadius: Double? { cornerRadius }
+    nonisolated public var _shapeKind: String { "roundedRectangle" }
+    nonisolated public var _shapeCornerRadius: Double? { cornerRadius }
 
     nonisolated public init(cornerRadius: CGFloat, style: RoundedCornerStyle = .circular) {
         self.cornerRadius = Double(cornerRadius)
@@ -1192,7 +1192,7 @@ public struct RoundedRectangle: Shape, _BuiltinView, Equatable, Sendable {
     ) {
         if reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
         var props = WidgetProperties()
-        props.shapeKind = shapeKind
+        props.shapeKind = _shapeKind
         props.cornerRadius = cornerRadius
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
@@ -1205,8 +1205,8 @@ public struct RoundedRectangle: Shape, _BuiltinView, Equatable, Sendable {
 public struct Circle: Shape, _BuiltinView, Equatable, Sendable {
     public typealias Body = Never
     public var body: Never { fatalError() }
-    nonisolated public var shapeKind: String { "circle" }
-    nonisolated public var shapeCornerRadius: Double? { 9999 }
+    nonisolated public var _shapeKind: String { "circle" }
+    nonisolated public var _shapeCornerRadius: Double? { 9999 }
 
     nonisolated public init() {}
 
@@ -1222,8 +1222,8 @@ public struct Circle: Shape, _BuiltinView, Equatable, Sendable {
             return
         }
         var props = WidgetProperties()
-        props.shapeKind = shapeKind
-        props.cornerRadius = shapeCornerRadius
+        props.shapeKind = _shapeKind
+        props.cornerRadius = _shapeCornerRadius
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
@@ -1235,8 +1235,8 @@ public struct Circle: Shape, _BuiltinView, Equatable, Sendable {
 public struct Capsule: Shape, _BuiltinView, Equatable, Sendable {
     public typealias Body = Never
     public var body: Never { fatalError() }
-    nonisolated public var shapeKind: String { "capsule" }
-    nonisolated public var shapeCornerRadius: Double? { 9999 }
+    nonisolated public var _shapeKind: String { "capsule" }
+    nonisolated public var _shapeCornerRadius: Double? { 9999 }
 
     nonisolated public init() {}
 
@@ -1248,8 +1248,8 @@ public struct Capsule: Shape, _BuiltinView, Equatable, Sendable {
     ) {
         if reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
         var props = WidgetProperties()
-        props.shapeKind = shapeKind
-        props.cornerRadius = shapeCornerRadius
+        props.shapeKind = _shapeKind
+        props.cornerRadius = _shapeCornerRadius
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
@@ -1261,8 +1261,8 @@ public struct Capsule: Shape, _BuiltinView, Equatable, Sendable {
 public struct Ellipse: Shape, _BuiltinView, Equatable, Sendable {
     public typealias Body = Never
     public var body: Never { fatalError() }
-    nonisolated public var shapeKind: String { "ellipse" }
-    nonisolated public var shapeCornerRadius: Double? { 9999 }
+    nonisolated public var _shapeKind: String { "ellipse" }
+    nonisolated public var _shapeCornerRadius: Double? { 9999 }
 
     nonisolated public init() {}
 
@@ -1274,8 +1274,8 @@ public struct Ellipse: Shape, _BuiltinView, Equatable, Sendable {
     ) {
         if reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
         var props = WidgetProperties()
-        props.shapeKind = shapeKind
-        props.cornerRadius = shapeCornerRadius
+        props.shapeKind = _shapeKind
+        props.cornerRadius = _shapeCornerRadius
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
@@ -1296,7 +1296,7 @@ private struct ContainerShapeKey: EnvironmentKey {
 }
 
 private struct BackgroundStyleColorKey: EnvironmentKey {
-    static var defaultValue: ColorValue? { nil }
+    static var defaultValue: _ColorValue? { nil }
 }
 
 private struct HidesColumnHeadersKey: EnvironmentKey {
@@ -1309,7 +1309,7 @@ extension EnvironmentValues {
         set { self[ContainerShapeKey.self] = newValue }
     }
 
-    var backgroundStyleColor: ColorValue? {
+    var backgroundStyleColor: _ColorValue? {
         get { self[BackgroundStyleColorKey.self] }
         set { self[BackgroundStyleColorKey.self] = newValue }
     }
@@ -1323,8 +1323,8 @@ extension EnvironmentValues {
 public struct ContainerRelativeShape: Shape, _BuiltinView, Equatable, Sendable {
     public typealias Body = Never
     public var body: Never { fatalError() }
-    nonisolated public var shapeKind: String { "roundedRectangle" }
-    nonisolated public var shapeCornerRadius: Double? { 12 }
+    nonisolated public var _shapeKind: String { "roundedRectangle" }
+    nonisolated public var _shapeCornerRadius: Double? { 12 }
 
     var insetAmount = 0.0
 
@@ -1332,7 +1332,7 @@ public struct ContainerRelativeShape: Shape, _BuiltinView, Equatable, Sendable {
 
     /// The container's shape. An inset one has a smaller corner radius, which keeps the edges parallel.
     func resolved(in environment: EnvironmentValues) -> _ContainerShape {
-        var shape = environment.containerShape ?? _ContainerShape(kind: shapeKind, cornerRadius: shapeCornerRadius)
+        var shape = environment.containerShape ?? _ContainerShape(kind: _shapeKind, cornerRadius: _shapeCornerRadius)
         if shape.kind == "roundedRectangle", let radius = shape.cornerRadius { shape.cornerRadius = max(0, radius - insetAmount) }
         return shape
     }
@@ -1364,8 +1364,8 @@ public struct ContainerRelativeShape: Shape, _BuiltinView, Equatable, Sendable {
 public struct DefaultGlassEffectShape: Shape, _BuiltinView, Equatable, Sendable {
     public typealias Body = Never
     public var body: Never { fatalError() }
-    nonisolated public var shapeKind: String { "capsule" }
-    nonisolated public var shapeCornerRadius: Double? { 9999 }
+    nonisolated public var _shapeKind: String { "capsule" }
+    nonisolated public var _shapeCornerRadius: Double? { 9999 }
 
     nonisolated public init() {}
 
@@ -1377,8 +1377,8 @@ public struct DefaultGlassEffectShape: Shape, _BuiltinView, Equatable, Sendable 
     ) {
         if reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
         var props = WidgetProperties()
-        props.shapeKind = shapeKind
-        props.cornerRadius = shapeCornerRadius
+        props.shapeKind = _shapeKind
+        props.cornerRadius = _shapeCornerRadius
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,

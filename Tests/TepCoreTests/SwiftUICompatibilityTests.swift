@@ -192,7 +192,7 @@ struct SwiftUICompatibilityTests {
         path.closeSubpath()
         #expect(path.elements.count == 4)
 
-        let descriptors = DemoCommands().asCommandDescriptors()
+        let descriptors = DemoCommands()._asCommandDescriptors()
         #expect(descriptors.count == 2)
 
         struct LongTailView: View {
@@ -320,9 +320,9 @@ struct SwiftUICompatibilityTests {
         #expect(abs(resolved.red - 0.2) < 0.001)
         #expect(abs(resolved.opacity - 0.5) < 0.001)
         let grad = Color.blue.gradient
-        #expect(grad.resolvedColorValue == Color.blue.value)
+        #expect(grad._resolvedColorValue == Color.blue.value)
         let fadedTint = TintShapeStyle().opacity(0.25)
-        #expect(abs((fadedTint.resolvedColorValue?.opacity ?? 0) - 0.25) < 0.001)
+        #expect(abs((fadedTint._resolvedColorValue?.opacity ?? 0) - 0.25) < 0.001)
 
         // 3. Verify LayoutValueKey, LayoutSubview subscript, ProposedViewSize(CGSize), and ViewDimensions subscripts
         var subview = LayoutSubview(id: 1)

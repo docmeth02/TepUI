@@ -1073,7 +1073,7 @@ struct WindowAndSplitViewShimTests {
         androidRec.flushIfNeeded()
         let androidDiff = String(data: try androidBackend.drainEncodedBatchJSON(), encoding: .utf8) ?? ""
         #expect(androidDiff.contains("Zoom 225%"))
-        #expect(ImportFromDevicesCommands().asCommandDescriptors().isEmpty)
+        #expect(ImportFromDevicesCommands()._asCommandDescriptors().isEmpty)
     }
 
     @Test("AppSceneView refreshes scene command menus when an offered FocusedValue changes")

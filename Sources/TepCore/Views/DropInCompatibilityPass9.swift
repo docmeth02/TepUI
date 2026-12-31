@@ -219,12 +219,12 @@ public struct ShadowStyle: Equatable, Hashable, Sendable {
     }
 
     public let kind: Kind
-    public let color: ColorValue
+    public let color: _ColorValue
     public let radius: Double
     public let x: Double
     public let y: Double
 
-    nonisolated public init(kind: Kind, color: ColorValue, radius: Double, x: Double = 0, y: Double = 0) {
+    nonisolated public init(kind: Kind, color: _ColorValue, radius: Double, x: Double = 0, y: Double = 0) {
         self.kind = kind
         self.color = color
         self.radius = radius
@@ -1292,8 +1292,8 @@ public struct _CustomShapeView<S: Shape>: _BuiltinView {
             return
         }
         var props = WidgetProperties()
-        props.shapeKind = shape.shapeKind
-        props.cornerRadius = shape.shapeCornerRadius
+        props.shapeKind = shape._shapeKind
+        props.cornerRadius = shape._shapeCornerRadius
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
@@ -1898,30 +1898,30 @@ public extension View {
 
 public struct IdentityTransition: _NamedTransition {
     nonisolated public init() {}
-    nonisolated public var transitionName: String { "identity" }
+    nonisolated public var _transitionName: String { "identity" }
 }
 
 public struct OpacityTransition: _NamedTransition {
     nonisolated public init() {}
-    nonisolated public var transitionName: String { "opacity" }
+    nonisolated public var _transitionName: String { "opacity" }
 }
 
 public struct SlideTransition: _NamedTransition {
     nonisolated public init() {}
-    nonisolated public var transitionName: String { "slide" }
+    nonisolated public var _transitionName: String { "slide" }
 }
 
 public struct MoveTransition: _NamedTransition {
     public let edge: Edge
     nonisolated public init(edge: Edge) { self.edge = edge }
-    nonisolated public var transitionName: String { "move(\(edge))" }
+    nonisolated public var _transitionName: String { "move(\(edge))" }
 }
 
 /// Comes in from one edge and leaves at the other, fading.
 public struct PushTransition: _NamedTransition {
     public let edge: Edge
     nonisolated public init(edge: Edge) { self.edge = edge }
-    nonisolated public var transitionName: String {
+    nonisolated public var _transitionName: String {
         let other: Edge = switch edge {
         case .top: .bottom
         case .bottom: .top
@@ -1935,7 +1935,7 @@ public struct PushTransition: _NamedTransition {
 public struct OffsetTransition: _NamedTransition {
     public let offset: CGSize
     nonisolated public init(_ offset: CGSize) { self.offset = offset }
-    nonisolated public var transitionName: String { "offset(\(offset.width),\(offset.height))" }
+    nonisolated public var _transitionName: String { "offset(\(offset.width),\(offset.height))" }
 }
 
 public struct ScaleTransition: _NamedTransition {
@@ -1945,7 +1945,7 @@ public struct ScaleTransition: _NamedTransition {
         self.scale = scale
         self.anchor = anchor
     }
-    nonisolated public var transitionName: String { "scale(\(scale),\(anchor.x),\(anchor.y))" }
+    nonisolated public var _transitionName: String { "scale(\(scale),\(anchor.x),\(anchor.y))" }
 }
 
 /// Fades and blurs while it grows or shrinks a little.
@@ -1960,7 +1960,7 @@ public struct BlurReplaceTransition: _NamedTransition {
 
     public let configuration: Configuration
     nonisolated public init(configuration: Configuration) { self.configuration = configuration }
-    nonisolated public var transitionName: String { "blurReplace(\(configuration.name))" }
+    nonisolated public var _transitionName: String { "blurReplace(\(configuration.name))" }
 }
 
 public struct AsymmetricTransition<Insertion: Transition, Removal: Transition>: Transition {
@@ -2050,7 +2050,7 @@ public struct _TransitionSymbolEffect: Equatable, Hashable, Sendable {
 
 public struct SymbolEffectTransition: _NamedTransition, Equatable, Hashable, Sendable {
     public let effect: _TransitionSymbolEffect
-    nonisolated public var transitionName: String { "symbolEffect(\(effect.name))" }
+    nonisolated public var _transitionName: String { "symbolEffect(\(effect.name))" }
 
     nonisolated public init(_ effect: _TransitionSymbolEffect) {
         self.effect = effect
@@ -2885,8 +2885,8 @@ public struct UnevenRoundedRectangle: Shape, InsettableShape, _BuiltinView, Equa
     nonisolated public let cornerRadii: RectangleCornerRadii
     nonisolated public let style: RoundedCornerStyle
 
-    nonisolated public var shapeKind: String { "roundedRectangle" }
-    nonisolated public var shapeCornerRadius: Double? {
+    nonisolated public var _shapeKind: String { "roundedRectangle" }
+    nonisolated public var _shapeCornerRadius: Double? {
         Double(max(cornerRadii.topLeading, cornerRadii.bottomLeading, cornerRadii.bottomTrailing, cornerRadii.topTrailing))
     }
 
@@ -2965,7 +2965,7 @@ public struct AngularGradient: _BuiltinView, ShapeStyle, Equatable, Sendable {
     nonisolated public let startAngle: Angle
     nonisolated public let endAngle: Angle
 
-    nonisolated public var resolvedColorValue: ColorValue? {
+    nonisolated public var _resolvedColorValue: _ColorValue? {
         gradient.paintStops.first?.color
     }
 

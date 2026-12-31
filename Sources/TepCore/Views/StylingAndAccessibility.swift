@@ -5,10 +5,10 @@
 
 /// A stop of what is painted, with the color as backends get it.
 package struct GradientStop: Equatable, Hashable, Sendable, Codable {
-    package var color: ColorValue
+    package var color: _ColorValue
     package var location: Double
 
-    nonisolated package init(color: ColorValue, location: Double) {
+    nonisolated package init(color: _ColorValue, location: Double) {
         self.color = color
         self.location = location
     }
@@ -138,9 +138,9 @@ public struct _StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
         get { shape.animatableData }
         set { shape.animatableData = newValue }
     }
-    public let strokeColor: ColorValue
+    public let strokeColor: _ColorValue
     public let lineWidth: Double
-    public let fillColor: ColorValue?
+    public let fillColor: _ColorValue?
     package let gradientStops: [GradientStop]?
     public let gradientStart: UnitPoint?
     public let gradientEnd: UnitPoint?
@@ -154,9 +154,9 @@ public struct _StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
 
     package init(
         shape: S,
-        strokeColor: ColorValue,
+        strokeColor: _ColorValue,
         lineWidth: Double,
-        fillColor: ColorValue? = nil,
+        fillColor: _ColorValue? = nil,
         gradientStops: [GradientStop]? = nil,
         gradientStart: UnitPoint? = nil,
         gradientEnd: UnitPoint? = nil
@@ -176,7 +176,7 @@ public struct _StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
             shape: shape,
             strokeColor: strokeColor,
             lineWidth: lineWidth,
-            fillColor: linear?.gradient.paintStops.first?.color ?? content.resolvedColorValue ?? .primary,
+            fillColor: linear?.gradient.paintStops.first?.color ?? content._resolvedColorValue ?? .primary,
             gradientStops: linear?.gradient.paintStops,
             gradientStart: linear?.startPoint,
             gradientEnd: linear?.endPoint
@@ -213,8 +213,8 @@ public struct _StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
             return
         }
         var props = WidgetProperties()
-        props.shapeKind = shape.shapeKind
-        props.cornerRadius = shape.shapeCornerRadius
+        props.shapeKind = shape._shapeKind
+        props.cornerRadius = shape._shapeCornerRadius
         if let path = shape as? Path {
             var commands: [CanvasDrawCommand] = []
             let box = path.boundingRect
@@ -269,7 +269,7 @@ public extension Shape {
 
     func stroke<S: ShapeStyle>(_ content: S, style: StrokeStyle, antialiased: Bool = true) -> _StrokedShapeView<Self> {
         var view = _StrokedShapeView(
-            shape: self, strokeColor: content.resolvedColorValue ?? .primary, lineWidth: Double(style.lineWidth)
+            shape: self, strokeColor: content._resolvedColorValue ?? .primary, lineWidth: Double(style.lineWidth)
         )
         view.strokePaint = (content as? any _PaintingStyle)?.paint
         view.blend = (content as? AnyShapeStyle)?.blend
@@ -301,7 +301,7 @@ public extension View {
 
     nonisolated func border<S: ShapeStyle>(_ content: S, width: Double = 1) -> _ModifierView<Self> {
         _ModifierView(content: self) {
-            $0.borderColor = content.resolvedColorValue
+            $0.borderColor = content._resolvedColorValue
             $0.borderWidth = width
         }
     }

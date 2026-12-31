@@ -95,9 +95,9 @@ package enum GTK4StyleRenderer {
         }
     }
 
-    private static func isDefaultSecondaryForeground(_ fg: ColorValue, kind: WidgetKind?) -> Bool {
+    private static func isDefaultSecondaryForeground(_ fg: _ColorValue, kind: WidgetKind?) -> Bool {
         guard fg.semantic == .secondary, kind != .shape else { return false }
-        return abs(fg.opacity - ColorValue.secondary.opacity) < 0.01 || fg.opacity >= 0.999
+        return abs(fg.opacity - _ColorValue.secondary.opacity) < 0.01 || fg.opacity >= 0.999
     }
 
     private static func defaultWeight(for style: Font.TextStyle) -> Font.Weight {
@@ -570,11 +570,11 @@ package enum GTK4StyleRenderer {
         }
     }
 
-    /// Resolves a `ColorValue` to GTK4 / libadwaita CSS. Theme-dependent semantic colors map to
+    /// Resolves a `_ColorValue` to GTK4 / libadwaita CSS. Theme-dependent semantic colors map to
     /// libadwaita named colors (`@window_fg_color`, `@window_bg_color`, `@view_bg_color`,
     /// `@card_bg_color`, `@headerbar_bg_color`, `@accent_color`, `@borders`) so widgets follow
     /// Light and Dark Mode live via `AdwStyleManager`.
-    public static func cssColor(_ color: ColorValue, role: ColorRole = .foreground) -> String {
+    public static func cssColor(_ color: _ColorValue, role: ColorRole = .foreground) -> String {
         switch color.semantic {
         case .primary:
             return color.opacity < 0.999 ? "alpha(@window_fg_color, \(color.opacity))" : "@window_fg_color"
@@ -5827,7 +5827,7 @@ package final class GTK4AdwaitaBackend: TepBackend {
     private func handleNativeColorChange(_ handle: WidgetHandle, hex: String) {
         guard !syncingColorPickerHandles.contains(handle) else { return }
         if let prev = liveWidgets[handle]?.properties.color,
-           let parsed = ColorValue.fromHex(hex),
+           let parsed = _ColorValue.fromHex(hex),
            abs(prev.red - parsed.red) < 0.005,
            abs(prev.green - parsed.green) < 0.005,
            abs(prev.blue - parsed.blue) < 0.005,
@@ -7582,7 +7582,7 @@ package final class GTK4AdwaitaBackend: TepBackend {
     }
 
     /// Pango knows colors, but not the theme's names for them.
-    private func pangoColor(_ color: ColorValue, role: GTK4StyleRenderer.ColorRole, in widget: UnsafeMutablePointer<GtkWidget>) -> (hex: String?, alpha: Double) {
+    private func pangoColor(_ color: _ColorValue, role: GTK4StyleRenderer.ColorRole, in widget: UnsafeMutablePointer<GtkWidget>) -> (hex: String?, alpha: Double) {
         let name: String? = switch color.semantic {
         case .primary, .secondary, .tertiary: role == .foreground ? nil : "window_fg_color"
         case .accent: role == .background ? "accent_bg_color" : "accent_color"
@@ -9127,7 +9127,7 @@ package final class GTK4AdwaitaBackend: TepBackend {
         )
     }
 
-    func resolvedCanvasRGBA(_ color: ColorValue, widget: UnsafeMutablePointer<GtkWidget>?) -> (Double, Double, Double, Double) {
+    func resolvedCanvasRGBA(_ color: _ColorValue, widget: UnsafeMutablePointer<GtkWidget>?) -> (Double, Double, Double, Double) {
         let isDark = tepui_widget_is_dark(widget) != 0
         switch color.semantic {
         case .primary:

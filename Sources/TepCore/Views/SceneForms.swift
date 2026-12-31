@@ -49,7 +49,7 @@ extension Scene {
     }
 
     public func commandsReplaced<C: Commands>(@CommandsBuilder content: () -> C) -> some Scene {
-        var scene = _EnvironmentScene(content: self, menus: content().asCommandDescriptors())
+        var scene = _EnvironmentScene(content: self, menus: content()._asCommandDescriptors())
         scene.removesMenus = true
         return scene
     }

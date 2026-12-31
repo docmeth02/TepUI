@@ -91,8 +91,8 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    public var shapeKind: String { "path" }
-    public var shapeCornerRadius: Double? { nil }
+    public var _shapeKind: String { "path" }
+    public var _shapeCornerRadius: Double? { nil }
 
     package enum Command: Equatable, Hashable, Sendable, Codable {
         case move(to: LayoutPoint)
@@ -519,7 +519,7 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
     ) {
         if reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
         var props = WidgetProperties()
-        props.shapeKind = shapeKind
+        props.shapeKind = _shapeKind
         let fillColor = modifiers.foregroundColor ?? environment.foregroundColor ?? .primary
         props.canvasCommands = [.fill(path: elements, color: fillColor)]
         modifiers.applying(to: &props, environment: environment)
@@ -533,10 +533,10 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
 // MARK: - Serializable Vector Display List & GraphicsContext
 
 package enum CanvasDrawCommand: Equatable, Hashable, Sendable, Codable {
-    case fill(path: [Path.Command], color: ColorValue)
-    case stroke(path: [Path.Command], color: ColorValue, lineWidth: Double, dash: [Double], ends: StrokeEnds? = nil)
+    case fill(path: [Path.Command], color: _ColorValue)
+    case stroke(path: [Path.Command], color: _ColorValue, lineWidth: Double, dash: [Double], ends: StrokeEnds? = nil)
     /// `fixed` is true if the size stays when the person sets up larger text.
-    case drawText(text: String, at: LayoutPoint, color: ColorValue, fontSize: Double, anchor: LayoutPoint? = nil, isBold: Bool? = nil, fixed: Bool? = nil)
+    case drawText(text: String, at: LayoutPoint, color: _ColorValue, fontSize: Double, anchor: LayoutPoint? = nil, isBold: Bool? = nil, fixed: Bool? = nil)
     case clip(rect: LayoutRect)
     case save
     case restore
@@ -697,7 +697,7 @@ public struct GraphicsContext: Sendable {
         }
 
         /// Text is drawn in one color, so a gradient has no effect.
-        fileprivate var color: ColorValue? {
+        fileprivate var color: _ColorValue? {
             if case .color(let color)? = shading?.kind { color } else { nil }
         }
 
@@ -728,7 +728,7 @@ public struct GraphicsContext: Sendable {
 
     public struct Shading: Equatable, Hashable, Sendable {
         package enum Kind: Equatable, Hashable, Sendable {
-            case color(ColorValue)
+            case color(_ColorValue)
             case linearGradient(stops: [GradientStop], start: LayoutPoint, end: LayoutPoint)
             case radialGradient(stops: [GradientStop], center: LayoutPoint, startRadius: Double, endRadius: Double)
             case paint(CanvasPaint)
@@ -752,7 +752,7 @@ public struct GraphicsContext: Sendable {
         nonisolated public static func meshGradient(_ mesh: MeshGradient) -> Shading { Shading(mesh, isPlaced: false) }
 
         nonisolated private init(_ gradient: MeshGradient, isPlaced: Bool) {
-            self.init(color: gradient.resolvedColorValue ?? .primary)
+            self.init(color: gradient._resolvedColorValue ?? .primary)
             mesh = Mesh(gradient: gradient, isPlaced: isPlaced)
         }
 
@@ -789,7 +789,7 @@ public struct GraphicsContext: Sendable {
             return paint.repeated(over: path.boundingRect, turnsBack: options.contains(.mirror))
         }
 
-        public var color: ColorValue {
+        public var color: _ColorValue {
             switch kind {
             case .color(let c): return c
             case .linearGradient(let stops, _, _): return stops.first?.color ?? .primary
@@ -798,7 +798,7 @@ public struct GraphicsContext: Sendable {
             }
         }
 
-        nonisolated public init(color: ColorValue) {
+        nonisolated public init(color: _ColorValue) {
             self.kind = .color(color)
         }
 
@@ -838,7 +838,7 @@ public struct GraphicsContext: Sendable {
         /// The color or gradient of a style. A gradient is as large as the path.
         nonisolated public static func style<S: ShapeStyle>(_ style: S) -> Shading {
             if let mesh = style as? MeshGradient { return Shading(mesh, isPlaced: true) }
-            var shading = Shading(color: style.resolvedColorValue ?? .primary)
+            var shading = Shading(color: style._resolvedColorValue ?? .primary)
             if let paint = style.gradientPaint, paint.stops.count > 1 || !paint.isPlain { shading.style = paint }
             return shading
         }
@@ -1034,7 +1034,7 @@ public struct GraphicsContext: Sendable {
         draw(text, color: nil, at: point, anchor: anchor)
     }
 
-    private func draw(_ text: Text, color: ColorValue?, at point: CGPoint, anchor: UnitPoint) {
+    private func draw(_ text: Text, color: _ColorValue?, at point: CGPoint, anchor: UnitPoint) {
         draw(CanvasText(text, color: color, opacity: opacity), at: point, anchor: anchor)
     }
 
@@ -1054,7 +1054,7 @@ public struct GraphicsContext: Sendable {
     /// Breaks the text into lines that fit in `rect`.
     public func draw(_ text: Text, in rect: CGRect) { draw(text, color: nil, in: rect) }
 
-    private func draw(_ text: Text, color: ColorValue?, in rect: CGRect) {
+    private func draw(_ text: Text, color: _ColorValue?, in rect: CGRect) {
         let styled = CanvasText(text, color: color, opacity: opacity).fitted(in: rect.size, _measuring)
         let layout = _measuring.layout(styled)
         guard layout.lines.count <= 1, !layout.isTruncated else {

@@ -6632,7 +6632,7 @@ public struct TepScenesAndMediaDemoView: View {
         let _ = Settings { Text("App Settings") }
         let docScene = DocumentGroup(newDocument: { TepConformanceTextDocument() }) { _ in Text("Doc Editor") }
         let menuExtra = MenuBarExtra("Status", systemImage: "star") { Text("Status Menu") }
-        let sidebarCmds = SidebarCommands().asCommandDescriptors()
+        let sidebarCmds = SidebarCommands()._asCommandDescriptors()
         let renderer = ImageRenderer(content: Text("Rendered Snapshot"))
         let assetResolved = TepAssetCatalog.resolveColor(named: "BrandAccent") != nil
 

@@ -19,10 +19,10 @@ package struct CanvasText: Equatable, Hashable, Sendable, Codable {
         public var isStruckThrough: Bool?
         public var tracking: Double?
         public var baselineOffset: Double?
-        public var color: ColorValue
-        public var background: ColorValue?
+        public var color: _ColorValue
+        public var background: _ColorValue?
 
-        public init(text: String, size: Double, weight: Int = 400, color: ColorValue = .primary) {
+        public init(text: String, size: Double, weight: Int = 400, color: _ColorValue = .primary) {
             (self.text, self.size, self.weight, self.color) = (text, size, weight, color)
         }
     }
@@ -151,11 +151,11 @@ extension Font.Weight {
 
 extension CanvasText {
     /// - Parameter outer: the style of what the text is in.
-    init(_ text: Text, in outer: TextStyle = TextStyle(), color: ColorValue? = nil, opacity: Double = 1) {
+    init(_ text: Text, in outer: TextStyle = TextStyle(), color: _ColorValue? = nil, opacity: Double = 1) {
         self.init(text.pieces(for: nil, at: Date()), in: text.style.filled(from: outer), color: color, opacity: opacity)
     }
 
-    init(_ pieces: [TextPiece], in style: TextStyle, color: ColorValue? = nil, opacity: Double = 1, size: (Font) -> Double = \.pointSize) {
+    init(_ pieces: [TextPiece], in style: TextStyle, color: _ColorValue? = nil, opacity: Double = 1, size: (Font) -> Double = \.pointSize) {
         runs = pieces.map { piece in
             let run = TextRun(TextPiece(text: piece.text, style: piece.style.filled(from: style)))
             var own = run.foregroundColor ?? color ?? Color.primary.value, background = run.backgroundColor

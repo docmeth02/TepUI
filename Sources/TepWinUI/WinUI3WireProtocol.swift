@@ -769,7 +769,7 @@ package struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.zoomPageID = p.zoomPageID
     }
 
-    private static func colors(of command: CanvasDrawCommand) -> [ColorValue] {
+    private static func colors(of command: CanvasDrawCommand) -> [_ColorValue] {
         switch command {
         case .fill(_, let color), .stroke(_, let color, _, _, _), .drawText(_, _, let color, _, _, _, _): [color]
         case .fillLinearGradient(_, let stops, _, _), .fillRadialGradient(_, let stops, _, _, _): stops.map(\.color)

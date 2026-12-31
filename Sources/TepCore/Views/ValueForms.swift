@@ -82,7 +82,7 @@ extension Color.Resolved: ShapeStyle, CustomStringConvertible {
         set { blue = Float(Color.encoded(Double(newValue))) }
     }
 
-    nonisolated public var resolvedColorValue: ColorValue? { Color(self).value }
+    nonisolated public var _resolvedColorValue: _ColorValue? { Color(self).value }
 
     nonisolated public var description: String {
         "#" + [red, green, blue, opacity].map { part in

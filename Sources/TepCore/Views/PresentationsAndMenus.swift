@@ -510,12 +510,12 @@ public struct _ContextMenuPresentationView<Content: View, MenuItems: View>: _Bui
     /// What a list reads from its row, which with a menu is this widget and not the one in it.
     private struct RowLook: Equatable {
         var insets: EdgeInsets?
-        var background: ColorValue?
+        var background: _ColorValue?
         var badge: String?
         var hidesAbove: Bool?
         var hidesBelow: Bool?
-        var tintAbove: ColorValue?
-        var tintBelow: ColorValue?
+        var tintAbove: _ColorValue?
+        var tintBelow: _ColorValue?
         /// Of a tagged row, whose tag goes before the id that the menu's own number may stand for.
         var rowIndex: Int?
 

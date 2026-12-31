@@ -26,7 +26,7 @@ package struct CanvasPaint: Equatable, Hashable, Sendable, Codable {
 
     nonisolated init(kind: Kind, stops: [GradientStop]) { (self.kind, self.stops) = (kind, stops) }
 
-    nonisolated static func color(_ color: ColorValue) -> CanvasPaint { CanvasPaint(kind: .color, stops: [GradientStop(color: color, location: 0)]) }
+    nonisolated static func color(_ color: _ColorValue) -> CanvasPaint { CanvasPaint(kind: .color, stops: [GradientStop(color: color, location: 0)]) }
 
     nonisolated static func linear(_ stops: [GradientStop], from start: LayoutPoint, to end: LayoutPoint) -> CanvasPaint {
         var paint = CanvasPaint(kind: .linear, stops: stops)
@@ -96,7 +96,7 @@ package struct CanvasPaint: Equatable, Hashable, Sendable, Codable {
         return paint
     }
 
-    nonisolated func color(at location: Double) -> ColorValue {
+    nonisolated func color(at location: Double) -> _ColorValue {
         guard let first = stops.first, let last = stops.last else { return .primary }
         guard location > first.location else { return first.color }
         for (a, b) in zip(stops, stops.dropFirst()) where location <= b.location {
@@ -149,7 +149,7 @@ package struct ForegroundPaint: Equatable, Hashable, Sendable, Codable {
         isElliptical = style.kind == .elliptical
     }
 
-    func resolved(tint: ColorValue?, _ scheme: ColorScheme, levels: [ColorValue]) -> ForegroundPaint {
+    func resolved(tint: _ColorValue?, _ scheme: ColorScheme, levels: [_ColorValue]) -> ForegroundPaint {
         var copy = self
         for index in paint.stops.indices { copy.paint.stops[index].color = paint.stops[index].color.resolved(tint: tint, scheme, levels: levels) }
         return copy
@@ -295,7 +295,7 @@ public struct EllipticalGradient: View, ShapeStyle, Equatable, Sendable {
         self.init(gradient: Gradient(stops: stops), center: center, startRadiusFraction: startRadiusFraction, endRadiusFraction: endRadiusFraction)
     }
 
-    nonisolated public var resolvedColorValue: ColorValue? { gradient.paintStops.first?.color }
+    nonisolated public var _resolvedColorValue: _ColorValue? { gradient.paintStops.first?.color }
 
     public var body: some View { Rectangle().fill(self) }
 }

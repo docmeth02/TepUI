@@ -34,9 +34,9 @@ package enum CanvasEffect: Equatable, Hashable, Sendable, Codable {
     /// The radius is the standard deviation.
     case blur(radius: Double)
     case shadow(CanvasShadow)
-    case threshold(min: Double, max: Double, color: ColorValue)
+    case threshold(min: Double, max: Double, color: _ColorValue)
 
-    nonisolated public internal(set) var color: ColorValue? {
+    nonisolated public internal(set) var color: _ColorValue? {
         get {
             switch self {
             case .shadow(let shadow): shadow.color
@@ -72,7 +72,7 @@ package enum CanvasEffect: Equatable, Hashable, Sendable, Codable {
 }
 
 package struct CanvasShadow: Equatable, Hashable, Sendable, Codable {
-    public var color: ColorValue
+    public var color: _ColorValue
     public var radius: Double
     public var x: Double
     public var y: Double

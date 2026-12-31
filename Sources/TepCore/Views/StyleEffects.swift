@@ -4,7 +4,7 @@ import Foundation
 
 extension _ShapePaint {
     /// One color.
-    nonisolated init(color: ColorValue) {
+    nonisolated init(color: _ColorValue) {
         self.init(kind: .linear, stops: [GradientStop(color: color, location: 0)], start: .top, end: .bottom)
     }
 

@@ -9,10 +9,10 @@ struct TextStyle: Hashable, Sendable {
     var isBold: Bool?
     var isItalic: Bool?
     var isMonospacedDigit: Bool?
-    var color: ColorValue? { didSet { paint = nil } }
+    var color: _ColorValue? { didSet { paint = nil } }
     /// The gradient whose first color is `color`. Set after it.
     var paint: _ShapePaint?
-    var backgroundColor: ColorValue?
+    var backgroundColor: _ColorValue?
     var isUnderlined: Bool?
     var isStruckThrough: Bool?
     var tracking: Double?
@@ -55,7 +55,7 @@ struct TextStyle: Hashable, Sendable {
     }
 
     /// Takes a color from further out if there is none, or if this is a level of that one.
-    mutating func fillColor(from outer: ColorValue?, _ outerPaint: _ShapePaint?) {
+    mutating func fillColor(from outer: _ColorValue?, _ outerPaint: _ShapePaint?) {
         guard let own = color else { return (color, paint) = (outer, outerPaint) }
         if own.level != 0, let outer, outer.level == 0 { color = own.leveled(outer.levels(in: [])) }
     }
@@ -141,10 +141,10 @@ package struct TextRun: Equatable, Hashable, Sendable {
     public var isSerif: Bool?
     public var fontWidth: Font.Width?
     public var face: FontFace?
-    public var foregroundColor: ColorValue?
+    public var foregroundColor: _ColorValue?
     /// A gradient in place of that color, over the box around all parts that have the same.
     public var paint: ForegroundPaint?
-    public var backgroundColor: ColorValue?
+    public var backgroundColor: _ColorValue?
     public var isUnderlined: Bool?
     public var isStruckThrough: Bool?
     public var tracking: Double?
@@ -266,7 +266,7 @@ public extension Text {
     nonisolated func foregroundColor(_ color: Color?) -> Text { styled { $0.fillColor(from: color?.value, nil) } }
 
     @MainActor func foregroundStyle<S: ShapeStyle>(_ style: S) -> Text {
-        var color = style.resolvedColorValue
+        var color = style._resolvedColorValue
         if let level = color?.level { color?.level = -abs(level) }
         let paint = style.gradientPaint
         if (style as? AnyShapeStyle)?.blend != nil { _hasNoEffectYet("blendMode") }

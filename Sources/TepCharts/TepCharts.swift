@@ -478,7 +478,7 @@ public extension ChartContent {
     }
 
     nonisolated func foregroundStyle<S: ShapeStyle>(_ style: S) -> AnyChartContent {
-        let color = (style as? Color) ?? style.resolvedColorValue.map { Color($0) } ?? Color.accentColor
+        let color = (style as? Color) ?? style._resolvedColorValue.map { Color($0) } ?? Color.accentColor
         let content = foregroundStyle(color), shading = GraphicsContext.Shading.style(style)
         guard shading != .color(color) else { return content }
         let paint = TepChartPaint(shading)
@@ -755,7 +755,7 @@ public struct AxisGridLine: ChartAxisContent, Sendable {
 
     nonisolated public func foregroundStyle(_ style: some ShapeStyle) -> AxisGridLine {
         var line = self
-        line.color = style.resolvedColorValue.map { Color($0) }
+        line.color = style._resolvedColorValue.map { Color($0) }
         return line
     }
 }
@@ -778,7 +778,7 @@ public struct AxisTick: ChartAxisContent, Sendable {
 
     nonisolated public func foregroundStyle(_ style: some ShapeStyle) -> AxisTick {
         var tick = self
-        tick.color = style.resolvedColorValue.map { Color($0) }
+        tick.color = style._resolvedColorValue.map { Color($0) }
         return tick
     }
 }
@@ -842,7 +842,7 @@ public struct AxisValueLabel: ChartAxisContent, Sendable {
 
     nonisolated public func foregroundStyle(_ style: some ShapeStyle) -> AxisValueLabel {
         var copy = self
-        copy.label.color = style.resolvedColorValue.map { Color($0) }
+        copy.label.color = style._resolvedColorValue.map { Color($0) }
         return copy
     }
 }
@@ -1273,7 +1273,7 @@ public struct ChartAxisContentBuilder {
 /// Colors that a chart's marks get by the group that `foregroundStyle(by:)` names.
 private func _chartColors<P: Plottable, S: ShapeStyle>(_ pairs: [(P, S)]) -> [String: Color] {
     Dictionary(pairs.compactMap { value, style in
-        style.resolvedColorValue.map { (value.tepChartAxisValue.labelText, Color($0)) }
+        style._resolvedColorValue.map { (value.tepChartAxisValue.labelText, Color($0)) }
     }) { $1 }
 }
 

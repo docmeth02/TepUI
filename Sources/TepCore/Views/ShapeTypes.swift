@@ -72,8 +72,8 @@ public struct AnyShape: Shape, _EnvironmentShape, @unchecked Sendable {
     }
 
     // A native box only shows what the shape says of itself.
-    nonisolated public var shapeKind: String { base is Path || base.isDrawn(in: nil) ? "custom" : base.shapeKind }
-    nonisolated public var shapeCornerRadius: Double? { base.shapeCornerRadius }
+    nonisolated public var _shapeKind: String { base is Path || base.isDrawn(in: nil) ? "custom" : base._shapeKind }
+    nonisolated public var _shapeCornerRadius: Double? { base._shapeCornerRadius }
     nonisolated public func path(in rect: CGRect) -> Path { base.path(in: rect) }
     func path(in rect: CGRect, environment: EnvironmentValues) -> Path { base.outline(in: rect, environment) }
     var followsContainer: Bool { (base as? any _EnvironmentShape)?.followsContainer == true }
@@ -331,7 +331,7 @@ public struct ConcentricRectangle: RoundedRectangularShape, _EnvironmentShape {
         )
     }
 
-    nonisolated public var shapeKind: String { "custom" }
+    nonisolated public var _shapeKind: String { "custom" }
     nonisolated public func corners(in size: CGSize?) -> Corners? { styles }
 
     nonisolated public func inset(by amount: CGFloat) -> ConcentricRectangle {
@@ -400,13 +400,13 @@ public struct RectangleCornerInsets: Hashable, Sendable {
 /// The color of links.
 public struct LinkShapeStyle: ShapeStyle, Hashable, Sendable {
     nonisolated public init() {}
-    public var resolvedColorValue: ColorValue? { Color.accentColor.value }
+    public var _resolvedColorValue: _ColorValue? { Color.accentColor.value }
 }
 
 /// The color behind small controls, such as the track of a slider.
 public struct FillShapeStyle: ShapeStyle, Hashable, Sendable {
     nonisolated public init() {}
-    public var resolvedColorValue: ColorValue? { HierarchicalShapeStyle.quaternary.resolvedColorValue }
+    public var _resolvedColorValue: _ColorValue? { HierarchicalShapeStyle.quaternary._resolvedColorValue }
 }
 
 extension ShapeStyle where Self == LinkShapeStyle { nonisolated public static var link: LinkShapeStyle { LinkShapeStyle() } }

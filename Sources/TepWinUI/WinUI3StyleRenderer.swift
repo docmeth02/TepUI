@@ -97,7 +97,7 @@ package enum WinUI3StyleRenderer {
     /// A color for the wire: `theme:<ResourceKey>` for styles that follow the light/dark theme
     /// (the host resolves the Fluent brush), `#AARRGGBB|#AARRGGBB` (light, dark) for the named
     /// system colors, otherwise `#AARRGGBB`.
-    public static func fluentColorSpec(_ color: ColorValue) -> String {
+    public static func fluentColorSpec(_ color: _ColorValue) -> String {
         if let key = fluentThemeBrushKey(color.semantic) {
             // `.secondary.opacity(0.1)` and the like: the theme brush carries the style's own
             // alpha, so send how much of it to keep ("theme:<Key>@0.1000").
@@ -113,8 +113,8 @@ package enum WinUI3StyleRenderer {
 
     /// `.blue`, `.purple` and the other named colors are brighter in Dark Mode, as in SwiftUI,
     /// where the light ones would sink into the background. Nil for any other color.
-    static func darkSystemColor(_ color: ColorValue) -> ColorValue? {
-        let light: ColorValue
+    static func darkSystemColor(_ color: _ColorValue) -> _ColorValue? {
+        let light: _ColorValue
         let dark: (red: Double, green: Double, blue: Double)
         switch color.semantic {
         case .red: (light, dark) = (.red, (255, 69, 58))
@@ -138,10 +138,10 @@ package enum WinUI3StyleRenderer {
 
     /// The opacity a theme-dependent style has before any `.opacity(_:)`: the theme brush
     /// stands for exactly that.
-    static func themeBaseOpacity(_ semantic: ColorValue.Semantic) -> Double {
+    static func themeBaseOpacity(_ semantic: _ColorValue.Semantic) -> Double {
         switch semantic {
-        case .secondary: return ColorValue.secondary.opacity
-        case .tertiary: return ColorValue.tertiary.opacity
+        case .secondary: return _ColorValue.secondary.opacity
+        case .tertiary: return _ColorValue.tertiary.opacity
         case .material: return 0.85
         case .separator: return 0.35
         default: return 1
@@ -149,7 +149,7 @@ package enum WinUI3StyleRenderer {
     }
 
     /// The Fluent theme brush for a theme-dependent semantic color, if it has one.
-    public static func fluentThemeBrushKey(_ semantic: ColorValue.Semantic) -> String? {
+    public static func fluentThemeBrushKey(_ semantic: _ColorValue.Semantic) -> String? {
         switch semantic {
         case .primary: return "TextFillColorPrimaryBrush"
         // The app's accent, as the native controls draw it (the host sets it from the
@@ -169,8 +169,8 @@ package enum WinUI3StyleRenderer {
         }
     }
 
-    /// Formats a `ColorValue` as `#AARRGGBB` for WinUI 3 `ColorHelper.FromArgb`.
-    public static func fluentColorHex(_ color: ColorValue) -> String {
+    /// Formats a `_ColorValue` as `#AARRGGBB` for WinUI 3 `ColorHelper.FromArgb`.
+    public static func fluentColorHex(_ color: _ColorValue) -> String {
         func byte(_ v: Double) -> Int {
             min(255, max(0, Int((v * 255.0).rounded())))
         }

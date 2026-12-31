@@ -93,7 +93,7 @@ package final class Reconciler {
     }
 
     /// Where a widget can have a color that is another one with another tint or theme.
-    private static let colorProperties: [WritableKeyPath<WidgetProperties.Values, ColorValue?>] = [
+    private static let colorProperties: [WritableKeyPath<WidgetProperties.Values, _ColorValue?>] = [
         \.color, \.strokeColor, \.foregroundColor, \.backgroundColor, \.borderColor, \.tintColor, \.shadowColor,
         \.barBackground, \.barForeground, \.sheetBackground, \.listRowBackground, \.separatorTintAbove, \.separatorTintBelow,
     ]
@@ -1194,7 +1194,7 @@ package final class Reconciler {
         if descriptor.properties.badgeText != nil { descriptor.properties.badgeProminence = node.environment.badgeProminence?.rawValue }
         if let style = node.environment.backgroundStyleColor {
             // `.background` as a style means the one that was set.
-            func styled(_ color: ColorValue?) -> ColorValue? {
+            func styled(_ color: _ColorValue?) -> _ColorValue? {
                 guard let color, color.semantic == .background else { return color }
                 var style = style
                 style.opacity *= color.opacity
@@ -1580,16 +1580,16 @@ package struct ModifierContext {
         /// A text's own, which counts more than those from around it.
         var fontWidth: Font.Width?
         var fontDesign: Font.Design?
-        public var foregroundColor: ColorValue? { didSet { (foregroundPaint, foregroundLevels) = (nil, nil) } }
+        public var foregroundColor: _ColorValue? { didSet { (foregroundPaint, foregroundLevels) = (nil, nil) } }
         /// If the style has several levels. Set after the color.
-        var foregroundLevels: [ColorValue]?
+        var foregroundLevels: [_ColorValue]?
         /// Set after its first color.
         var foregroundPaint: _ShapePaint?
-        public var backgroundColor: ColorValue?
-        public var tintColor: ColorValue?
-        public var borderColor: ColorValue?
+        public var backgroundColor: _ColorValue?
+        public var tintColor: _ColorValue?
+        public var borderColor: _ColorValue?
         public var borderWidth: Double?
-        public var shadowColor: ColorValue?
+        public var shadowColor: _ColorValue?
         public var shadowRadius: Double?
         public var shadowX: Double?
         public var shadowY: Double?
@@ -1637,12 +1637,12 @@ package struct ModifierContext {
         public var interactiveDismissDisabled: Bool?
         public var scrollDismissesKeyboard: ScrollDismissesKeyboardMode?
         public var textContentType: String?
-        public var listRowBackground: ColorValue?
+        public var listRowBackground: _ColorValue?
         public var navigationSubtitle: String?
-        public var barBackground: ColorValue?
-        var barForeground: ColorValue?
+        public var barBackground: _ColorValue?
+        var barForeground: _ColorValue?
         var barColorScheme: String?
-        public var sheetBackground: ColorValue?
+        public var sheetBackground: _ColorValue?
         public var sheetCornerRadius: Double?
         var sheetOpenThrough: Double?
         public var hidesScrollBackground: Bool?
@@ -1731,8 +1731,8 @@ package struct ModifierContext {
         var listRowInsetEdges: Edge.Set = []
         public var hidesSeparatorAbove: Bool?
         public var hidesSeparatorBelow: Bool?
-        var separatorTintAbove: ColorValue?
-        var separatorTintBelow: ColorValue?
+        var separatorTintAbove: _ColorValue?
+        var separatorTintBelow: _ColorValue?
         var sectionIndexLabel: String?
         public var accessibilityTraits: AccessibilityTraits?
         var removedAccessibilityTraits: AccessibilityTraits = []
@@ -1769,7 +1769,7 @@ package struct ModifierContext {
                 if resolvedFont.hasMonospacedDigits { properties.isMonospacedDigit = true }
             }
             let resolvedTint = tintColor ?? environment.tintColor
-            func applyActiveTint(_ color: ColorValue) -> ColorValue {
+            func applyActiveTint(_ color: _ColorValue) -> _ColorValue {
                 guard color.semantic == .accent, let active = resolvedTint, active.semantic != .accent else {
                     return color
                 }

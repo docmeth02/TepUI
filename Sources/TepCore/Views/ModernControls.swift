@@ -247,7 +247,7 @@ public struct ColorPicker: _ControlView {
             on: node,
             descriptor: WidgetDescriptor(kind: .colorPicker, properties: props),
             textChanged: { hex in
-                if var parsed = ColorValue.fromHex(hex) {
+                if var parsed = _ColorValue.fromHex(hex) {
                     if !allowOpacity {
                         parsed.opacity = 1.0
                     }

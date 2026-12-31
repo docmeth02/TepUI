@@ -45,8 +45,8 @@ struct GTK4LiveBackendTests {
         props.shadowX = 1
         props.shadowY = 2
         props.gradientStops = [
-            GradientStop(color: ColorValue.blue, location: 0),
-            GradientStop(color: ColorValue.purple, location: 1),
+            GradientStop(color: _ColorValue.blue, location: 0),
+            GradientStop(color: _ColorValue.purple, location: 1),
         ]
 
         let handle = WidgetHandle(rawValue: 42)
@@ -90,8 +90,8 @@ struct GTK4LiveBackendTests {
         shapeProps.strokeColor = .orange
         shapeProps.strokeWidth = 3
         shapeProps.gradientStops = [
-            GradientStop(color: ColorValue.blue, location: 0),
-            GradientStop(color: ColorValue.purple, location: 1),
+            GradientStop(color: _ColorValue.blue, location: 0),
+            GradientStop(color: _ColorValue.purple, location: 1),
         ]
         shapeProps.gradientStart = .top
         shapeProps.gradientEnd = .bottom
@@ -109,19 +109,19 @@ struct GTK4LiveBackendTests {
         #expect(GTK4StyleRenderer.cssColor(.tertiary) == "alpha(@window_fg_color, 0.38)")
         #expect(GTK4StyleRenderer.cssColor(.accentColor) == "@accent_color")
         #expect(GTK4StyleRenderer.cssColor(.accentColor, role: .background) == "@accent_bg_color")
-        #expect(GTK4StyleRenderer.cssColor(BackgroundStyle().resolvedColorValue!) == "@window_bg_color")
-        #expect(GTK4StyleRenderer.cssColor(BackgroundStyle().secondary.resolvedColorValue!) == "@view_bg_color")
-        #expect(GTK4StyleRenderer.cssColor(BackgroundStyle().tertiary.resolvedColorValue!) == "@card_bg_color")
-        #expect(GTK4StyleRenderer.cssColor(ColorValue(semantic: .material, opacity: 0.94)) == "alpha(@headerbar_bg_color, 0.94)")
-        #expect(GTK4StyleRenderer.cssColor(SeparatorShapeStyle().resolvedColorValue!) == "@borders")
+        #expect(GTK4StyleRenderer.cssColor(BackgroundStyle()._resolvedColorValue!) == "@window_bg_color")
+        #expect(GTK4StyleRenderer.cssColor(BackgroundStyle().secondary._resolvedColorValue!) == "@view_bg_color")
+        #expect(GTK4StyleRenderer.cssColor(BackgroundStyle().tertiary._resolvedColorValue!) == "@card_bg_color")
+        #expect(GTK4StyleRenderer.cssColor(_ColorValue(semantic: .material, opacity: 0.94)) == "alpha(@headerbar_bg_color, 0.94)")
+        #expect(GTK4StyleRenderer.cssColor(SeparatorShapeStyle()._resolvedColorValue!) == "@borders")
 
         // Fixed RGB colors stay literal rgba(...)
         #expect(GTK4StyleRenderer.cssColor(.blue).hasPrefix("rgba("))
 
         var cardProps = WidgetProperties()
         cardProps.foregroundColor = .secondary
-        cardProps.backgroundColor = BackgroundStyle().secondary.resolvedColorValue
-        cardProps.borderColor = SeparatorShapeStyle().resolvedColorValue
+        cardProps.backgroundColor = BackgroundStyle().secondary._resolvedColorValue
+        cardProps.borderColor = SeparatorShapeStyle()._resolvedColorValue
         cardProps.borderWidth = 1
         let css = GTK4StyleRenderer.cssRules(for: cardProps, handle: WidgetHandle(rawValue: 99))
         #expect(GTK4StyleRenderer.adwaitaCSSClasses(for: cardProps).contains("dim-label"))
@@ -248,8 +248,8 @@ struct GTK4LiveBackendTests {
     func styleRendererRadialGradientTextShadowAcceleratorAndLazyGridPlan() {
         var radialProps = WidgetProperties()
         radialProps.gradientStops = [
-            GradientStop(color: ColorValue.red, location: 0),
-            GradientStop(color: ColorValue.blue, location: 1),
+            GradientStop(color: _ColorValue.red, location: 0),
+            GradientStop(color: _ColorValue.blue, location: 1),
         ]
         let radialCSS = GTK4StyleRenderer.cssRules(for: radialProps, handle: WidgetHandle(rawValue: 70), kind: .radialGradient)
         #expect(radialCSS.contains("radial-gradient("))
@@ -2447,12 +2447,12 @@ struct GTK4LiveBackendTests {
         #expect(abs(translated.x - 10) < 1e-6 && abs(translated.y - 2) < 1e-6)
 
         // 3. Standard Commands structs (Apple FocusCookbook)
-        #expect(SidebarCommands().asCommandDescriptors().first?.title == "View")
-        #expect(SidebarCommands().asCommandDescriptors().first?.items.first?.title == "Toggle Sidebar")
-        #expect(TextEditingCommands().asCommandDescriptors().isEmpty)
-        #expect(TextFormattingCommands().asCommandDescriptors().isEmpty)
-        #expect(ToolbarCommands().asCommandDescriptors().isEmpty)
-        #expect(InspectorCommands().asCommandDescriptors().isEmpty)
+        #expect(SidebarCommands()._asCommandDescriptors().first?.title == "View")
+        #expect(SidebarCommands()._asCommandDescriptors().first?.items.first?.title == "Toggle Sidebar")
+        #expect(TextEditingCommands()._asCommandDescriptors().isEmpty)
+        #expect(TextFormattingCommands()._asCommandDescriptors().isEmpty)
+        #expect(ToolbarCommands()._asCommandDescriptors().isEmpty)
+        #expect(InspectorCommands()._asCommandDescriptors().isEmpty)
 
         // 4. Custom ToggleStyle + ContentTransition.symbolEffect + gridColumnAlignment + ForEach(Range<Int>) + Text(..., comment:) + TextField(text:prompt:label:)
         struct ChecklistStyle: ToggleStyle {
@@ -2967,20 +2967,20 @@ struct GTK4LiveBackendTests {
     @Test("GTK4 accentColorCSS uses WCAG linearized luminance for foreground contrast")
     func accentColorCSSLinearizedLuminanceContrast() {
         let midDarkAccent = TepAssetCatalog.AdaptiveColorSet(
-            light: ColorValue(semantic: .custom, red: 0.71, green: 0.21, blue: 0.58, opacity: 1.0),
-            dark: ColorValue(semantic: .custom, red: 0.88, green: 0.42, blue: 0.76, opacity: 1.0)
+            light: _ColorValue(semantic: .custom, red: 0.71, green: 0.21, blue: 0.58, opacity: 1.0),
+            dark: _ColorValue(semantic: .custom, red: 0.88, green: 0.42, blue: 0.76, opacity: 1.0)
         )
         let lightCSS = GTK4AdwaitaBackend.accentColorCSS(for: midDarkAccent, isDark: false)
         #expect(lightCSS.contains("@define-color accent_fg_color #FFFFFF;"))
 
         let brightAccent = TepAssetCatalog.AdaptiveColorSet(
-            light: ColorValue(semantic: .custom, red: 0.96, green: 0.90, blue: 0.38, opacity: 1.0),
-            dark: ColorValue(semantic: .custom, red: 0.96, green: 0.90, blue: 0.38, opacity: 1.0)
+            light: _ColorValue(semantic: .custom, red: 0.96, green: 0.90, blue: 0.38, opacity: 1.0),
+            dark: _ColorValue(semantic: .custom, red: 0.96, green: 0.90, blue: 0.38, opacity: 1.0)
         )
         let brightCSS = GTK4AdwaitaBackend.accentColorCSS(for: brightAccent, isDark: false)
         #expect(brightCSS.contains("@define-color accent_fg_color #1A0A14;"))
         // In the dark theme, text in a strong color is lighter, and what is on that color stays white.
-        let strong = ColorValue(semantic: .custom, red: 0.85, green: 0.35, blue: 0.2, opacity: 1)
+        let strong = _ColorValue(semantic: .custom, red: 0.85, green: 0.35, blue: 0.2, opacity: 1)
         let darkCSS = GTK4AdwaitaBackend.accentColorCSS(for: .init(light: strong, dark: strong), isDark: true)
         #expect(darkCSS.contains("accent_bg_color #D95933;") && darkCSS.contains("accent_color #E28164;"))
         #expect(darkCSS.contains("accent_fg_color #FFFFFF;"))

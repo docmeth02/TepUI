@@ -13,7 +13,7 @@ import Foundation
 // MARK: - ShapeStyle, HierarchicalShapeStyle & Material
 
 public protocol ShapeStyle: Sendable {
-    var resolvedColorValue: ColorValue? { get }
+    var _resolvedColorValue: _ColorValue? { get }
 }
 
 public struct _OpacityShapeStyle<Base: ShapeStyle>: ShapeStyle, Sendable {
@@ -25,8 +25,8 @@ public struct _OpacityShapeStyle<Base: ShapeStyle>: ShapeStyle, Sendable {
         self.opacityValue = opacity
     }
 
-    nonisolated public var resolvedColorValue: ColorValue? {
-        guard var resolved = base.resolvedColorValue else { return nil }
+    nonisolated public var _resolvedColorValue: _ColorValue? {
+        guard var resolved = base._resolvedColorValue else { return nil }
         resolved.opacity *= opacityValue
         return resolved
     }
@@ -39,15 +39,15 @@ public extension ShapeStyle {
 }
 
 extension Color: ShapeStyle {
-    nonisolated public var resolvedColorValue: ColorValue? { value }
+    nonisolated public var _resolvedColorValue: _ColorValue? { value }
 }
 
 extension LinearGradient: ShapeStyle {
-    nonisolated public var resolvedColorValue: ColorValue? { gradient.paintStops.first?.color }
+    nonisolated public var _resolvedColorValue: _ColorValue? { gradient.paintStops.first?.color }
 }
 
 extension RadialGradient: ShapeStyle {
-    nonisolated public var resolvedColorValue: ColorValue? { gradient.paintStops.first?.color }
+    nonisolated public var _resolvedColorValue: _ColorValue? { gradient.paintStops.first?.color }
 }
 
 public struct AnyGradient: ShapeStyle, Equatable, Hashable, Sendable {
@@ -57,7 +57,7 @@ public struct AnyGradient: ShapeStyle, Equatable, Hashable, Sendable {
         self.color = color
     }
 
-    nonisolated public var resolvedColorValue: ColorValue? { color.value }
+    nonisolated public var _resolvedColorValue: _ColorValue? { color.value }
 }
 
 public struct HierarchicalShapeStyle: ShapeStyle, Equatable, Hashable, Sendable {
@@ -75,20 +75,20 @@ public struct HierarchicalShapeStyle: ShapeStyle, Equatable, Hashable, Sendable 
     static let quaternaryOpacity = 0.10
     #endif
 
-    public var resolvedColorValue: ColorValue? {
+    public var _resolvedColorValue: _ColorValue? {
         var color = Self.color(ofLevel: level)
         color.level = Int8(min(max(level, 1), 5))
         return color
     }
 
     /// What it is where no style is set.
-    static func color(ofLevel level: Int) -> ColorValue {
+    static func color(ofLevel level: Int) -> _ColorValue {
         switch level {
         case 1: return .primary
         case 2: return .secondary
         case 3: return .tertiary
-        case 5: return ColorValue(semantic: .tertiary, opacity: Self.quaternaryOpacity / 2)
-        default: return ColorValue(semantic: .tertiary, opacity: Self.quaternaryOpacity)
+        case 5: return _ColorValue(semantic: .tertiary, opacity: Self.quaternaryOpacity / 2)
+        default: return _ColorValue(semantic: .tertiary, opacity: Self.quaternaryOpacity)
         }
     }
 }
@@ -103,8 +103,8 @@ public struct Material: ShapeStyle, Equatable, Hashable, Sendable {
     public static let ultraThickMaterial = Material(name: "ultraThickMaterial")
     public static let bar = Material(name: "bar")
 
-    public var resolvedColorValue: ColorValue? {
-        ColorValue(semantic: .material, red: 0.94, green: 0.94, blue: 0.96, opacity: opacity)
+    public var _resolvedColorValue: _ColorValue? {
+        _ColorValue(semantic: .material, red: 0.94, green: 0.94, blue: 0.96, opacity: opacity)
     }
 
     /// Only Windows blurs what is behind. Elsewhere little of it may show, or it makes a text hard to read.
@@ -145,7 +145,7 @@ public extension ShapeStyle where Self == Color {
 
 public struct SelectionShapeStyle: ShapeStyle, Equatable, Hashable, Sendable {
     nonisolated public init() {}
-    public var resolvedColorValue: ColorValue? { Color.accentColor.value }
+    public var _resolvedColorValue: _ColorValue? { Color.accentColor.value }
 }
 
 public extension ShapeStyle where Self == SelectionShapeStyle {
@@ -167,7 +167,7 @@ public extension ShapeStyle where Self == HierarchicalShapeStyle {
 
 public struct TintShapeStyle: ShapeStyle, Equatable, Hashable, Sendable {
     nonisolated public init() {}
-    public var resolvedColorValue: ColorValue? { .tint }
+    public var _resolvedColorValue: _ColorValue? { .tint }
 }
 
 public struct BackgroundStyle: ShapeStyle, Equatable, Hashable, Sendable {
@@ -175,19 +175,19 @@ public struct BackgroundStyle: ShapeStyle, Equatable, Hashable, Sendable {
     nonisolated public init(level: Int = 1) { self.level = level }
     public var secondary: BackgroundStyle { BackgroundStyle(level: 2) }
     public var tertiary: BackgroundStyle { BackgroundStyle(level: 3) }
-    public var resolvedColorValue: ColorValue? {
+    public var _resolvedColorValue: _ColorValue? {
         switch level {
-        case 1: return ColorValue(semantic: .background, red: 0.98, green: 0.98, blue: 0.99)
-        case 2: return ColorValue(semantic: .secondaryBackground, red: 0.94, green: 0.94, blue: 0.96)
-        default: return ColorValue(semantic: .tertiaryBackground, red: 0.90, green: 0.90, blue: 0.93)
+        case 1: return _ColorValue(semantic: .background, red: 0.98, green: 0.98, blue: 0.99)
+        case 2: return _ColorValue(semantic: .secondaryBackground, red: 0.94, green: 0.94, blue: 0.96)
+        default: return _ColorValue(semantic: .tertiaryBackground, red: 0.90, green: 0.90, blue: 0.93)
         }
     }
 }
 
 public struct SeparatorShapeStyle: ShapeStyle, Equatable, Hashable, Sendable {
     nonisolated public init() {}
-    public var resolvedColorValue: ColorValue? {
-        ColorValue(semantic: .separator, red: 0.5, green: 0.5, blue: 0.52, opacity: 0.35)
+    public var _resolvedColorValue: _ColorValue? {
+        _ColorValue(semantic: .separator, red: 0.5, green: 0.5, blue: 0.52, opacity: 0.35)
     }
 }
 
@@ -1409,25 +1409,25 @@ public extension View {
 
     nonisolated func foregroundStyle<S: ShapeStyle>(_ style: S) -> _ModifierView<Self> {
         _ModifierView(content: self) {
-            $0.foregroundColor = style.resolvedColorValue
+            $0.foregroundColor = style._resolvedColorValue
             $0.foregroundPaint = style.gradientPaint
             if let blend = (style as? AnyShapeStyle)?.blend { $0.blendMode = blend }
         }
     }
 
-    internal nonisolated func foregroundStyle<S: ShapeStyle>(levels primary: S, _ others: [ColorValue?]) -> _ModifierView<Self> {
+    internal nonisolated func foregroundStyle<S: ShapeStyle>(levels primary: S, _ others: [_ColorValue?]) -> _ModifierView<Self> {
         _ModifierView(content: self) {
-            let first = primary.resolvedColorValue ?? .primary
+            let first = primary._resolvedColorValue ?? .primary
             $0.foregroundColor = first
             // It is one of the styles further out, and those inside are of this one.
-            if first.level != 0 { $0.foregroundColor = HierarchicalShapeStyle.primary.resolvedColorValue }
+            if first.level != 0 { $0.foregroundColor = HierarchicalShapeStyle.primary._resolvedColorValue }
             $0.foregroundPaint = primary.gradientPaint
             $0.foregroundLevels = [first] + others.map { $0 ?? .primary }
         }
     }
 
     nonisolated func foregroundStyle<S1: ShapeStyle, S2: ShapeStyle>(_ primary: S1, _ secondary: S2) -> _ModifierView<Self> {
-        foregroundStyle(levels: primary, [secondary.resolvedColorValue])
+        foregroundStyle(levels: primary, [secondary._resolvedColorValue])
     }
 
     nonisolated func tint(_ color: Color?) -> _EnvironmentModifierView<_ModifierView<Self>> {
@@ -1438,7 +1438,7 @@ public extension View {
     }
 
     nonisolated func tint<S: ShapeStyle>(_ style: S?) -> _EnvironmentModifierView<_ModifierView<Self>> {
-        let value = style?.resolvedColorValue
+        let value = style?._resolvedColorValue
         return _EnvironmentModifierView(content: _ModifierView(content: self) { $0.tintColor = value }) { env in
             env.tintColor = value
         }
@@ -2123,15 +2123,15 @@ public struct DragGesture: Gesture, Sendable {
         public var time: Date
         public var location: CGPoint
         public var startLocation: CGPoint
-        public var button: GestureEvent.PointerButton
-        public var pointerKind: GestureEvent.PointerInputKind
+        package var button: GestureEvent.PointerButton
+        package var pointerKind: GestureEvent.PointerInputKind
         public var translation: CGSize {
             CGSize(width: location.x - startLocation.x, height: location.y - startLocation.y)
         }
         public var predictedEndLocation: CGPoint { location }
         public var predictedEndTranslation: CGSize { translation }
 
-        nonisolated public init(
+        nonisolated package init(
             time: Date = Date(),
             location: CGPoint = .zero,
             startLocation: CGPoint = .zero,
@@ -2510,7 +2510,7 @@ public extension View {
     /// The shape that a `ContainerRelativeShape` or `ConcentricRectangle` in this view follows.
     nonisolated func containerShape<S: Shape>(_ shape: S) -> some View {
         let uneven = (shape as? UnevenRoundedRectangle)?.cornerRadii
-        return _ShapeContainer(content: self, shape: _ContainerShape(kind: shape.shapeKind, cornerRadius: shape.shapeCornerRadius, radii: uneven))
+        return _ShapeContainer(content: self, shape: _ContainerShape(kind: shape._shapeKind, cornerRadius: shape._shapeCornerRadius, radii: uneven))
     }
 }
 
@@ -3208,9 +3208,9 @@ public extension View {
             if let tint = glass.tintColor {
                 props.backgroundColor = tint.value
             } else if glass.variant == .regular, props.backgroundColor == nil {
-                props.backgroundColor = Material.ultraThinMaterial.resolvedColorValue
+                props.backgroundColor = Material.ultraThinMaterial._resolvedColorValue
             }
-            if let radius = shape.shapeCornerRadius {
+            if let radius = shape._shapeCornerRadius {
                 props.cornerRadius = radius
             }
         }
@@ -3257,7 +3257,7 @@ public extension View {
 // MARK: - Conformance Corpus SwiftUI API Wave (AnyShapeStyle, SymbolVariants, PreviewProvider, NavigationView, Bar Visibility, ScenePadding, SearchFieldPlacement, IndexSet Collection Helpers)
 
 public struct AnyShapeStyle: ShapeStyle, Sendable {
-    public let resolvedColorValue: ColorValue?
+    public let _resolvedColorValue: _ColorValue?
     let paint: _ShapePaint?
     let viewStyle: (any _ViewPaintingStyle)?
     var blend: String?
@@ -3265,14 +3265,14 @@ public struct AnyShapeStyle: ShapeStyle, Sendable {
     nonisolated public init<S: ShapeStyle>(_ style: S) {
         self.blend = (style as? AnyShapeStyle)?.blend
         self.viewStyle = style as? any _ViewPaintingStyle
-        self.resolvedColorValue = style.resolvedColorValue
+        self._resolvedColorValue = style._resolvedColorValue
         self.paint = (style as? any _PaintingStyle)?.paint
     }
 
     nonisolated init<S: ShapeStyle>(_ style: S, shadow: ShadowStyle) {
         self.viewStyle = nil
-        self.resolvedColorValue = style.resolvedColorValue
-        var paint = style.gradientPaint ?? _ShapePaint(color: style.resolvedColorValue ?? .primary)
+        self._resolvedColorValue = style._resolvedColorValue
+        var paint = style.gradientPaint ?? _ShapePaint(color: style._resolvedColorValue ?? .primary)
         paint.shadows.append(shadow)
         self.paint = paint
     }

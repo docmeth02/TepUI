@@ -18,10 +18,10 @@ import CoreGraphics
 /// Linux, Windows, and Android.
 package enum TepAssetCatalog {
     public struct AdaptiveColorSet: Equatable, Sendable {
-        public let light: ColorValue
-        public let dark: ColorValue
+        public let light: _ColorValue
+        public let dark: _ColorValue
 
-        nonisolated public init(light: ColorValue, dark: ColorValue) {
+        nonisolated public init(light: _ColorValue, dark: _ColorValue) {
             self.light = light
             self.dark = dark
         }
@@ -87,9 +87,9 @@ package enum TepAssetCatalog {
               let colors = json["colors"] as? [[String: Any]] else {
             return nil
         }
-        var lightColor: ColorValue?
-        var darkColor: ColorValue?
-        var fallbackColor: ColorValue?
+        var lightColor: _ColorValue?
+        var darkColor: _ColorValue?
+        var fallbackColor: _ColorValue?
 
         for entry in colors {
             guard let colorDict = entry["color"] as? [String: Any],
@@ -100,7 +100,7 @@ package enum TepAssetCatalog {
             let g = parseComponent(comps["green"]) ?? 0
             let b = parseComponent(comps["blue"]) ?? 0
             let a = parseComponent(comps["alpha"]) ?? 1
-            let parsed = ColorValue(semantic: .custom, red: r, green: g, blue: b, opacity: a)
+            let parsed = _ColorValue(semantic: .custom, red: r, green: g, blue: b, opacity: a)
             if fallbackColor == nil { fallbackColor = parsed }
 
             let appearances = entry["appearances"] as? [[String: Any]] ?? []
@@ -138,7 +138,7 @@ package enum TepAssetCatalog {
     /// catalog has the set; `dark` is nil when the set has a single color.
     nonisolated public static func resolveColorAppearances(
         named name: String, bundle: Bundle? = nil
-    ) -> (light: ColorValue, dark: ColorValue?)? {
+    ) -> (light: _ColorValue, dark: _ColorValue?)? {
         let fm = FileManager.default
         for root in candidateRoots(bundle: bundle) {
             guard let data = fm.contents(atPath: "\(root)/\(name).colorset/Contents.json"),
@@ -146,14 +146,14 @@ package enum TepAssetCatalog {
                   let colors = json["colors"] as? [[String: Any]] else {
                 continue
             }
-            var light: ColorValue?
-            var dark: ColorValue?
+            var light: _ColorValue?
+            var dark: _ColorValue?
             for entry in colors {
                 guard let colorDict = entry["color"] as? [String: Any],
                       let comps = colorDict["components"] as? [String: String] else {
                     continue
                 }
-                let value = ColorValue(
+                let value = _ColorValue(
                     semantic: .custom,
                     red: parseComponent(comps["red"]) ?? 0,
                     green: parseComponent(comps["green"]) ?? 0,
@@ -184,7 +184,7 @@ package enum TepAssetCatalog {
         named name: String,
         colorScheme: ColorScheme = .light,
         bundle: Bundle? = nil
-    ) -> ColorValue? {
+    ) -> _ColorValue? {
         guard let adaptive = resolveAdaptiveColor(named: name, bundle: bundle) else { return nil }
         return colorScheme == .dark ? adaptive.dark : adaptive.light
     }
@@ -551,7 +551,7 @@ public struct ImagePaint: ShapeStyle, _ViewPaintingStyle {
         self.scale = scale
     }
 
-    nonisolated public var resolvedColorValue: ColorValue? { nil }
+    nonisolated public var _resolvedColorValue: _ColorValue? { nil }
 
     var painting: AnyView? {
         var image = image.resizable(resizingMode: .tile)

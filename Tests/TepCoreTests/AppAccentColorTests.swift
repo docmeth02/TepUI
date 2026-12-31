@@ -41,7 +41,7 @@ struct AppAccentColorTests {
     @Test("accentColor follows the host's accent brush, keeping its opacity")
     func accentIsAThemeBrush() {
         #expect(WinUI3StyleRenderer.fluentColorSpec(.accentColor) == "theme:AccentFillColorDefaultBrush")
-        var faint = ColorValue.accentColor
+        var faint = _ColorValue.accentColor
         faint.opacity = 0.1
         #expect(WinUI3StyleRenderer.fluentColorSpec(faint) == "theme:AccentFillColorDefaultBrush@0.1000")
     }

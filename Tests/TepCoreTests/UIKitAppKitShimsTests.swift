@@ -148,7 +148,7 @@ struct UIKitAppKitShimsTests {
         let blended = try #require(NSColor.black.blended(withFraction: 0.5, of: .white))
         #expect(abs(blended.redComponent - 0.5) < 0.001)
         let swiftColor = Color(nsColor: .controlAccentColor)
-        #expect(swiftColor.value == ColorValue.accentColor)
+        #expect(swiftColor.value == _ColorValue.accentColor)
 
         let rgba = Data(repeating: 0xAA, count: 6 * 4 * 4)
         let png = try #require(TepRasterImageEncoder.encodePNG(rgba: rgba, width: 6, height: 4))

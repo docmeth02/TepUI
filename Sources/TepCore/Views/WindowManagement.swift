@@ -322,7 +322,7 @@ public extension Scene {
     }
 
     func commands<C: Commands>(@CommandsBuilder content: () -> C) -> some Scene {
-        _EnvironmentScene(content: self, menus: content().asCommandDescriptors())
+        _EnvironmentScene(content: self, menus: content()._asCommandDescriptors())
     }
 }
 
@@ -701,7 +701,7 @@ public struct WindowVisibilityToggle<Label: View>: View {
 /// The color that windows have behind their content.
 public struct WindowBackgroundShapeStyle: ShapeStyle, Equatable, Sendable {
     public init() {}
-    public var resolvedColorValue: ColorValue? { BackgroundStyle().resolvedColorValue }
+    public var _resolvedColorValue: _ColorValue? { BackgroundStyle()._resolvedColorValue }
 }
 
 public extension ShapeStyle where Self == WindowBackgroundShapeStyle {

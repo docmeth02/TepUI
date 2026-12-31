@@ -29,12 +29,12 @@ struct TepWinUIBridgeTests {
         #expect(WinUI3StyleRenderer.fluentColorHex(.white) == "#FFFFFFFF")
         // Theme-dependent styles travel as Fluent theme brush keys (strata-637.15).
         #expect(WinUI3StyleRenderer.fluentColorSpec(.secondary) == "theme:TextFillColorSecondaryBrush")
-        #expect(WinUI3StyleRenderer.fluentColorSpec(BackgroundStyle().resolvedColorValue!) == "theme:SolidBackgroundFillColorTertiaryBrush")
-        #expect(WinUI3StyleRenderer.fluentColorSpec(Material.thinMaterial.resolvedColorValue!) == "theme:AcrylicInAppFillColorDefaultBrush")
+        #expect(WinUI3StyleRenderer.fluentColorSpec(BackgroundStyle()._resolvedColorValue!) == "theme:SolidBackgroundFillColorTertiaryBrush")
+        #expect(WinUI3StyleRenderer.fluentColorSpec(Material.thinMaterial._resolvedColorValue!) == "theme:AcrylicInAppFillColorDefaultBrush")
         // Named colors carry their Dark Mode form too, with the same opacity; others are fixed.
         #expect(WinUI3StyleRenderer.fluentColorSpec(.red) == WinUI3StyleRenderer.fluentColorHex(.red) + "|#FFFF453A")
         #expect(WinUI3StyleRenderer.fluentColorSpec(Color.blue.opacity(0.5).value) == "#801A73F2|#800A84FF")
-        #expect(WinUI3StyleRenderer.fluentColorSpec(ColorValue(semantic: .blue, red: 1)) == "#FFFF0000")
+        #expect(WinUI3StyleRenderer.fluentColorSpec(_ColorValue(semantic: .blue, red: 1)) == "#FFFF0000")
         #expect(WinUI3StyleRenderer.fluentColorSpec(.white) == "#FFFFFFFF")
         // A theme style made translucent keeps that fraction of the theme brush.
         #expect(WinUI3StyleRenderer.fluentColorSpec(Color.secondary.opacity(0.1).value) == "theme:TextFillColorSecondaryBrush@0.1000")

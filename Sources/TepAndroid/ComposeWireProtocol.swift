@@ -12,7 +12,7 @@ package struct WireRGBA: Codable, Equatable, Sendable {
 
     /// Returns the wire semantic token for theme-dependent colors that should follow the
     /// host's Light/Dark `MaterialTheme.colorScheme` instead of the light-theme RGB fallback.
-    public static func themeSemanticName(_ semantic: ColorValue.Semantic) -> String? {
+    public static func themeSemanticName(_ semantic: _ColorValue.Semantic) -> String? {
         switch semantic {
         case .primary, .secondary, .tertiary, .accent,
              .background, .secondaryBackground, .tertiaryBackground,
@@ -23,7 +23,7 @@ package struct WireRGBA: Codable, Equatable, Sendable {
         }
     }
 
-    public init(_ color: ColorValue) {
+    public init(_ color: _ColorValue) {
         self.r = color.red
         self.g = color.green
         self.b = color.blue

@@ -136,7 +136,7 @@ package struct WidgetProperties: Equatable, Hashable, Sendable {
         public var subtitle: String?
         public var shapeKind: String?
         public var cornerRadius: Double?
-        public var strokeColor: ColorValue?
+        public var strokeColor: _ColorValue?
         public var strokeWidth: Double?
         public var gradientStops: [GradientStop]?
         public var gradientStart: UnitPoint?
@@ -215,7 +215,7 @@ package struct WidgetProperties: Equatable, Hashable, Sendable {
         public var verticalAlignment: VerticalAlignment?
         public var alignment: Alignment?
         public var scrollAxes: Axis.Set?
-        public var color: ColorValue?
+        public var color: _ColorValue?
         public var minLength: Double?
 
         // Modifier-applied properties
@@ -236,16 +236,16 @@ package struct WidgetProperties: Equatable, Hashable, Sendable {
         public var menuBarExtra: MenuBarExtraTraits?
         public var frame: FrameConstraints?
         public var font: Font?
-        public var foregroundColor: ColorValue?
+        public var foregroundColor: _ColorValue?
         /// What a text or a symbol is painted with in place of `foregroundColor`, which is then its first color.
         public var foregroundPaint: ForegroundPaint?
         /// Of the style, for a text or a symbol, which show it as their shadow. Hosts never see it.
         var foregroundShadow: ShadowStyle?
-        public var backgroundColor: ColorValue?
-        public var tintColor: ColorValue?
-        public var borderColor: ColorValue?
+        public var backgroundColor: _ColorValue?
+        public var tintColor: _ColorValue?
+        public var borderColor: _ColorValue?
         public var borderWidth: Double?
-        public var shadowColor: ColorValue?
+        public var shadowColor: _ColorValue?
         public var shadowRadius: Double?
         public var shadowX: Double?
         public var shadowY: Double?
@@ -256,11 +256,11 @@ package struct WidgetProperties: Equatable, Hashable, Sendable {
         public var blendMode: String?
         public var navigationSubtitle: String?
         /// The color of the navigation bar above this view, and of the sheet it is in.
-        public var barBackground: ColorValue?
+        public var barBackground: _ColorValue?
         /// The color of that bar's title and buttons, and otherwise the scheme they are for, "dark" or "light".
-        public var barForeground: ColorValue?
+        public var barForeground: _ColorValue?
         public var barColorScheme: String?
-        public var sheetBackground: ColorValue?
+        public var sheetBackground: _ColorValue?
         public var sheetCornerRadius: Double?
         /// How high a sheet can be for the page behind it to be used: a part of the screen if at most 1, or points.
         public var sheetOpenThrough: Double?
@@ -344,7 +344,7 @@ package struct WidgetProperties: Equatable, Hashable, Sendable {
         public var interactiveDismissDisabled: Bool?
         public var scrollDismissesKeyboard: ScrollDismissesKeyboardMode?
         public var textContentType: String?
-        public var listRowBackground: ColorValue?
+        public var listRowBackground: _ColorValue?
         /// A row that is selected by its id: what its `List` calls it, and whether it is selected.
         public var listRowIndex: Int?
         public var listRowIsSelected: Bool?
@@ -505,8 +505,8 @@ package struct WidgetProperties: Equatable, Hashable, Sendable {
         /// A `contextMenu` or `swipeActions` that has something in it, which is made when the host says that it opens.
         public var fillsWhenOpened: Bool?
         /// `.listRowSeparatorTint`: the color of the line above and below a List row.
-        public var separatorTintAbove: ColorValue?
-        public var separatorTintBelow: ColorValue?
+        public var separatorTintAbove: _ColorValue?
+        public var separatorTintBelow: _ColorValue?
         /// Of a section in a list: what stands for it in the index at the side.
         public var sectionIndexLabel: String?
         /// Of a list: whether it has no such index, though sections have labels.
@@ -614,7 +614,7 @@ package struct WidgetDescriptor: Equatable, Hashable, Sendable {
 
 /// Structured pointer/touch gesture event delivered by native backends (GTK4, WinUI 3, Android)
 /// for `DragGesture`, `MagnificationGesture`, `MagnifyGesture`, secondary-button drags, and scroll wheels.
-public struct GestureEvent: Equatable, Hashable, Sendable {
+package struct GestureEvent: Equatable, Hashable, Sendable {
     public enum Kind: String, Equatable, Hashable, Sendable {
         case drag
         case magnification

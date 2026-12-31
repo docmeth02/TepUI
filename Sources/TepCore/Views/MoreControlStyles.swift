@@ -411,7 +411,7 @@ extension GaugeStyle where Self == LinearGaugeStyle {
 /// The color of text.
 public struct ForegroundStyle: ShapeStyle, Hashable {
     nonisolated public init() {}
-    public var resolvedColorValue: ColorValue? { Color.primary.resolvedColorValue }
+    public var _resolvedColorValue: _ColorValue? { Color.primary._resolvedColorValue }
 }
 
 extension ShapeStyle where Self == ForegroundStyle {
@@ -422,7 +422,7 @@ public struct TableStyleConfiguration {}
 
 /// tvOS's tabs in groups: the host's own.
 public struct GroupedTabViewStyle: TabViewStyle, Hashable {
-    nonisolated public var tabViewStyleName: String { "automatic" }
+    nonisolated public var _tabViewStyleName: String { "automatic" }
     nonisolated public init() {}
 }
 
@@ -435,7 +435,7 @@ public struct VerticalPageTabViewStyle: TabViewStyle, Hashable {
         public static let identity = TransitionStyle(name: "identity")
     }
 
-    nonisolated public var tabViewStyleName: String { "page" }
+    nonisolated public var _tabViewStyleName: String { "page" }
     nonisolated public init() {}
     nonisolated public init(transitionStyle: TransitionStyle) {}
 }
@@ -496,7 +496,7 @@ extension View {
     nonisolated public func presentedWindowToolbarStyle<S: WindowToolbarStyle>(_ style: S) -> some View { withoutEffect() }
     /// The color of the navigation bar's title and buttons. Of other styles than colors, their main color.
     nonisolated public func toolbarForegroundStyle<S: ShapeStyle>(_ style: S, for bars: ToolbarPlacement...) -> some View {
-        _ModifierView(content: self) { $0.barForeground = style.resolvedColorValue }
+        _ModifierView(content: self) { $0.barForeground = style._resolvedColorValue }
     }
 
     /// The choices of a `.radioGroup` or `.inline` picker are side by side.

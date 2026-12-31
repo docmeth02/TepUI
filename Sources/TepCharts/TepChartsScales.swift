@@ -80,7 +80,7 @@ public struct TepChartStyles: Equatable, Sendable {
         let part = min(max(part, 0), 1)
         guard isGradient || self.colors.isEmpty, colors.count > 1 else { return colors[min(Int(part * Double(colors.count)), colors.count - 1)] }
         let place = part * Double(colors.count - 1), index = min(Int(place), colors.count - 2), rest = place - Double(index)
-        let one = colors[index].resolvedColorValue ?? .accentColor, two = colors[index + 1].resolvedColorValue ?? .accentColor
+        let one = colors[index]._resolvedColorValue ?? .accentColor, two = colors[index + 1]._resolvedColorValue ?? .accentColor
         func between(_ one: Double, _ two: Double) -> Double { one + (two - one) * rest }
         return TepCore.Color(
             red: between(one.red, two.red), green: between(one.green, two.green), blue: between(one.blue, two.blue),
@@ -235,7 +235,7 @@ public extension View {
 
     /// Colors in turn for names. Numbers get one of them each, by how large they are.
     func chartForegroundStyleScale<S: ShapeStyle>(range: [S], type: ScaleType? = nil) -> some View {
-        let colors = range.compactMap { $0.resolvedColorValue.map { Color($0) } }
+        let colors = range.compactMap { $0._resolvedColorValue.map { Color($0) } }
         return styled { ($0.colors, $0.isGradient) = (colors, false) }
     }
 
@@ -244,12 +244,12 @@ public extension View {
     }
 
     func chartForegroundStyleScale<D: Collection, S: ShapeStyle>(domain: D, mapping: @escaping (D.Element) -> S) -> some View where D.Element: Plottable {
-        let colors = names(domain.map { ($0, mapping($0)) }).compactMapValues { $0.resolvedColorValue.map { Color($0) } }
+        let colors = names(domain.map { ($0, mapping($0)) }).compactMapValues { $0._resolvedColorValue.map { Color($0) } }
         return styled { $0.color = TepChartStyles.Map { colors[$0.labelText] } }
     }
 
     func chartForegroundStyleScale<V: Plottable, S: ShapeStyle>(mapping: @escaping (V) -> S) -> some View {
-        styled { $0.color = TepChartStyles.Map { $0.converted(to: V.self).flatMap { mapping($0).resolvedColorValue }.map { Color($0) } } }
+        styled { $0.color = TepChartStyles.Map { $0.converted(to: V.self).flatMap { mapping($0)._resolvedColorValue }.map { Color($0) } } }
     }
 
     func chartSymbolScale<S: ChartSymbolShape>(range: [S]) -> some View { chartSymbolScale(range: range as [any ChartSymbolShape]) }

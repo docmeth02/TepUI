@@ -26,11 +26,11 @@ public typealias StrokeBorderShapeView<Content: Shape, Style: ShapeStyle, Backgr
 /// The outline of a shape and how to paint it.
 struct _ShapeDrawing {
     var path: @MainActor (CGRect, GeometryProxy) -> Path
-    var fill: ColorValue?
+    var fill: _ColorValue?
     /// Instead of `fill`.
     var paint: _ShapePaint?
     var eoFill = false
-    var stroke: ColorValue?
+    var stroke: _ColorValue?
     /// Instead of `stroke`.
     var strokePaint: _ShapePaint?
     var lineWidth = 0.0
@@ -108,7 +108,7 @@ extension CanvasDrawCommand {
     }
 
     /// Itself in the real colors.
-    func resolved(tint: ColorValue?, _ scheme: ColorScheme, levels: [ColorValue] = []) -> CanvasDrawCommand {
+    func resolved(tint: _ColorValue?, _ scheme: ColorScheme, levels: [_ColorValue] = []) -> CanvasDrawCommand {
         switch self {
         case .fill(let path, let color): .fill(path: path, color: color.resolved(tint: tint, scheme, levels: levels))
         case .stroke(let path, let color, let lineWidth, let dash, let ends):
@@ -170,9 +170,9 @@ extension Shape {
     /// room that isn't square.
     nonisolated func isDrawn(in frame: FrameConstraints?, roundsCircles: Bool = true) -> Bool {
         if self is Path { return false } // It has a place and size of its own.
-        if shapeKind == "custom" || self is UnevenRoundedRectangle { return true }
+        if _shapeKind == "custom" || self is UnevenRoundedRectangle { return true }
         if let shape = self as? ContainerRelativeShape, shape.insetAmount != 0 { return true }
-        guard shapeKind == "circle" else { return false }
+        guard _shapeKind == "circle" else { return false }
         // Native circles are round boxes, which are pills unless they are square.
         guard let width = frame?.width, let height = frame?.height else { return !roundsCircles }
         return width != height
@@ -196,14 +196,14 @@ public struct _ClipShapeView<Content: View, S: Shape>: _BuiltinView, Animatable 
     func _reconcile(
         into node: ViewNode, reconciler: Reconciler, environment: EnvironmentValues, modifiers: ModifierContext
     ) {
-        let kind = shape.shapeKind
+        let kind = shape._shapeKind
         let isPath = shape is Path || shape.isDrawn(in: nil) || (kind == "circle" && !reconciler.backend.clipsToCircles)
         if isPath {
             _ModifierView(content: _PathClipView(content: content, shape: shape)) { $0.clipShapeKind = "custom" }
                 ._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
         } else {
             _ModifierView(content: content) {
-                $0.cornerRadius = shape.shapeCornerRadius
+                $0.cornerRadius = shape._shapeCornerRadius
                 if ["circle", "ellipse"].contains(kind) { $0.clipShapeKind = kind }
             }
             ._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
@@ -228,7 +228,7 @@ struct _PathClipView<Content: View, S: Shape>: _BuiltinView {
         own.clipShapeKind = nil
         own.applying(to: &props, environment: environment)
         // For hosts that don't clip to paths.
-        props.cornerRadius = shape.shapeCornerRadius
+        props.cornerRadius = shape._shapeCornerRadius
         if let size = node.laidOutSize {
             let source = node.positionSource ?? PositionSource()
             node.positionSource = source

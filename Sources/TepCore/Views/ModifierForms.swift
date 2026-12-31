@@ -20,13 +20,13 @@ public struct _StyledBackground<Content: View, S: Shape, Style: ShapeStyle>: _Bu
     private var isColor: Bool {
         guard style.gradientPaint == nil, (style as? AnyShapeStyle)?.blend == nil else { return false }
         guard let shape else { return true }
-        return !fillStyle.isEOFilled && (shape.shapeCornerRadius != nil || shape.shapeKind == "rectangle")
+        return !fillStyle.isEOFilled && (shape._shapeCornerRadius != nil || shape._shapeKind == "rectangle")
     }
 
     private var plain: _ModifierView<Content> {
         _ModifierView(content: content) {
-            $0.backgroundColor = style.resolvedColorValue
-            if let radius = shape?.shapeCornerRadius { $0.cornerRadius = radius }
+            $0.backgroundColor = style._resolvedColorValue
+            if let radius = shape?._shapeCornerRadius { $0.cornerRadius = radius }
         }
     }
 
@@ -93,7 +93,7 @@ extension View {
     public nonisolated func foregroundStyle<S1: ShapeStyle, S2: ShapeStyle, S3: ShapeStyle>(
         _ primary: S1, _ secondary: S2, _ tertiary: S3
     ) -> some View {
-        foregroundStyle(levels: primary, [secondary.resolvedColorValue, tertiary.resolvedColorValue])
+        foregroundStyle(levels: primary, [secondary._resolvedColorValue, tertiary._resolvedColorValue])
     }
 
     /// The colors of the view, each part times that of `color`.

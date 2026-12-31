@@ -5,7 +5,7 @@ import Testing
 @MainActor
 @Suite("Colors that are others in a dark theme")
 struct DynamicColorTests {
-    private let light = ColorValue.rgba(red: 1, green: 0, blue: 0), dark = ColorValue.rgba(red: 0, green: 0, blue: 1)
+    private let light = _ColorValue.rgba(red: 1, green: 0, blue: 0), dark = _ColorValue.rgba(red: 0, green: 0, blue: 1)
     private var both: Color { Color(light.inDarkTheme(dark)) }
 
     @Test("A color resolves to its dark one in a dark environment, with its opacity")
@@ -39,11 +39,11 @@ struct DynamicColorTests {
         defer { reconciler.unmount() }
         /// All that the host was told, in which the other theme's color may not be.
         func colors() throws -> (reds: Int, blues: Int) {
-            func count(_ value: ColorValue) -> Int {
+            func count(_ value: _ColorValue) -> Int {
                 backend.widgets.values.reduce(0) { sum, widget in
                     let p = widget.descriptor.properties
                     let runs = (p.textRuns ?? []).flatMap { [$0.foregroundColor, $0.backgroundColor] }
-                    let stops = (p.canvasCommands ?? []).flatMap { command -> [ColorValue?] in
+                    let stops = (p.canvasCommands ?? []).flatMap { command -> [_ColorValue?] in
                         switch command {
                         case .fill(_, let color): [color]
                         case .paint(_, let paint, _, _): paint.stops.map(\.color)

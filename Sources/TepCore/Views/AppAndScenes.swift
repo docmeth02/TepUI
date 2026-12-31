@@ -127,16 +127,16 @@ public struct CommandMenu<Content: View> {
 public protocol Commands {
     associatedtype Body: Commands
     @CommandsBuilder var body: Self.Body { get }
-    func asCommandDescriptors() -> [_CommandMenuDescriptor]
+    func _asCommandDescriptors() -> [_CommandMenuDescriptor]
 }
 
 public extension Commands {
-    func asCommandDescriptors() -> [_CommandMenuDescriptor] {
+    func _asCommandDescriptors() -> [_CommandMenuDescriptor] {
         // They are no views, so nothing else gives an app's own type its `@Environment`.
         for child in Mirror(reflecting: self).children {
             (child.value as? any EnvironmentPropertyInstallable)?.installEnvironment(_CommandsEnvironment.current)
         }
-        return body.asCommandDescriptors()
+        return body._asCommandDescriptors()
     }
 }
 
@@ -147,21 +147,21 @@ enum _CommandsEnvironment {
 }
 
 extension Never: Commands {
-    public func asCommandDescriptors() -> [_CommandMenuDescriptor] { [] }
+    public func _asCommandDescriptors() -> [_CommandMenuDescriptor] { [] }
 }
 
 public struct EmptyCommands: Commands {
     public typealias Body = Never
     public var body: Never { fatalError() }
     nonisolated public init() {}
-    public func asCommandDescriptors() -> [_CommandMenuDescriptor] { [] }
+    public func _asCommandDescriptors() -> [_CommandMenuDescriptor] { [] }
 }
 
 public struct SidebarCommands: Commands {
     public typealias Body = Never
     public var body: Never { fatalError() }
     nonisolated public init() {}
-    public func asCommandDescriptors() -> [_CommandMenuDescriptor] {
+    public func _asCommandDescriptors() -> [_CommandMenuDescriptor] {
         let toggleView = AnyView(
             Button("Toggle Sidebar") {
                 TepSidebarRegistry.shared.toggleSidebar()
@@ -189,35 +189,35 @@ public struct TextEditingCommands: Commands {
     public typealias Body = Never
     public var body: Never { fatalError() }
     nonisolated public init() {}
-    public func asCommandDescriptors() -> [_CommandMenuDescriptor] { [] }
+    public func _asCommandDescriptors() -> [_CommandMenuDescriptor] { [] }
 }
 
 public struct TextFormattingCommands: Commands {
     public typealias Body = Never
     public var body: Never { fatalError() }
     nonisolated public init() {}
-    public func asCommandDescriptors() -> [_CommandMenuDescriptor] { [] }
+    public func _asCommandDescriptors() -> [_CommandMenuDescriptor] { [] }
 }
 
 public struct ToolbarCommands: Commands {
     public typealias Body = Never
     public var body: Never { fatalError() }
     nonisolated public init() {}
-    public func asCommandDescriptors() -> [_CommandMenuDescriptor] { [] }
+    public func _asCommandDescriptors() -> [_CommandMenuDescriptor] { [] }
 }
 
 public struct InspectorCommands: Commands {
     public typealias Body = Never
     public var body: Never { fatalError() }
     nonisolated public init() {}
-    public func asCommandDescriptors() -> [_CommandMenuDescriptor] { [] }
+    public func _asCommandDescriptors() -> [_CommandMenuDescriptor] { [] }
 }
 
 public struct ImportFromDevicesCommands: Commands {
     public typealias Body = Never
     public var body: Never { fatalError() }
     nonisolated public init() {}
-    public func asCommandDescriptors() -> [_CommandMenuDescriptor] { [] }
+    public func _asCommandDescriptors() -> [_CommandMenuDescriptor] { [] }
 }
 
 public struct _CommandDescriptorCommands: Commands {
@@ -227,19 +227,19 @@ public struct _CommandDescriptorCommands: Commands {
     nonisolated public init(_ descriptors: [_CommandMenuDescriptor]) {
         self.descriptors = descriptors
     }
-    public func asCommandDescriptors() -> [_CommandMenuDescriptor] { descriptors }
+    public func _asCommandDescriptors() -> [_CommandMenuDescriptor] { descriptors }
 }
 
 extension _CommandMenuDescriptor: Commands {
     public typealias Body = Never
     public var body: Never { fatalError() }
-    public func asCommandDescriptors() -> [_CommandMenuDescriptor] { [self] }
+    public func _asCommandDescriptors() -> [_CommandMenuDescriptor] { [self] }
 }
 
 extension CommandMenu: Commands {
     public typealias Body = Never
     public var body: Never { fatalError() }
-    public func asCommandDescriptors() -> [_CommandMenuDescriptor] { [asDescriptor()] }
+    public func _asCommandDescriptors() -> [_CommandMenuDescriptor] { [asDescriptor()] }
 }
 
 @resultBuilder
@@ -256,21 +256,21 @@ public enum CommandsBuilder {
     public static func buildBlock<each C: Commands>(_ commands: repeat each C) -> _CommandDescriptorCommands {
         var all: [_CommandMenuDescriptor] = []
         for item in repeat each commands {
-            all.append(contentsOf: item.asCommandDescriptors())
+            all.append(contentsOf: item._asCommandDescriptors())
         }
         return _CommandDescriptorCommands(all)
     }
 
     public static func buildOptional<C: Commands>(_ commands: C?) -> _CommandDescriptorCommands {
-        _CommandDescriptorCommands(commands?.asCommandDescriptors() ?? [])
+        _CommandDescriptorCommands(commands?._asCommandDescriptors() ?? [])
     }
 
     public static func buildEither<First: Commands>(first: First) -> _CommandDescriptorCommands {
-        _CommandDescriptorCommands(first.asCommandDescriptors())
+        _CommandDescriptorCommands(first._asCommandDescriptors())
     }
 
     public static func buildEither<Second: Commands>(second: Second) -> _CommandDescriptorCommands {
-        _CommandDescriptorCommands(second.asCommandDescriptors())
+        _CommandDescriptorCommands(second._asCommandDescriptors())
     }
 
     public static func buildLimitedAvailability<C: Commands>(_ commands: C) -> C {
@@ -349,7 +349,7 @@ public struct WindowGroup<Content: View>: Scene {
     }
 
     public func commands<C: Commands>(@CommandsBuilder _ builder: () -> C) -> WindowGroup<Content> {
-        commands(builder().asCommandDescriptors())
+        commands(builder()._asCommandDescriptors())
     }
 
     public func defaultSize(width: CGFloat, height: CGFloat) -> WindowGroup<Content> {
@@ -429,7 +429,7 @@ public struct Window<Content: View>: Scene {
     }
 
     public func commands<C: Commands>(@CommandsBuilder _ builder: () -> C) -> Window<Content> {
-        commands(builder().asCommandDescriptors())
+        commands(builder()._asCommandDescriptors())
     }
 
     public func defaultSize(width: CGFloat, height: CGFloat) -> Window<Content> {
@@ -518,7 +518,7 @@ public struct CommandGroup<Content: View> {
 extension CommandGroup: Commands {
     public typealias Body = Never
     public var body: Never { fatalError() }
-    public func asCommandDescriptors() -> [_CommandMenuDescriptor] { [asDescriptor()] }
+    public func _asCommandDescriptors() -> [_CommandMenuDescriptor] { [asDescriptor()] }
 }
 
 public extension Scene {

@@ -49,7 +49,7 @@ extension VectorizedChartContent {
 
 public extension VectorizedChartContent {
     nonisolated func foregroundStyle<S: ShapeStyle>(_ keyPath: KeyPath<DataElement, S>) -> _ChartPlot<DataElement> {
-        changed { $0.color = $1[keyPath: keyPath].resolvedColorValue.map { Color($0) } ?? $0.color }
+        changed { $0.color = $1[keyPath: keyPath]._resolvedColorValue.map { Color($0) } ?? $0.color }
     }
 
     nonisolated func foregroundStyle<V: Plottable>(by value: PlottableProjection<DataElement, V>) -> _ChartPlot<DataElement> {

@@ -211,7 +211,7 @@ struct ChartEngineTests {
     }
 
     /// The colors of the marks, in the order in which they are drawn.
-    private func order(_ entries: [TepChartMarkEntry]) -> [ColorValue] {
+    private func order(_ entries: [TepChartMarkEntry]) -> [_ColorValue] {
         var context = TepCore.GraphicsContext()
         TepChartRenderer.render(entries: entries, configuration: { var plain = TepChartConfiguration(); (plain.showXAxis, plain.showYAxis) = (false, false); return plain }(), into: &context, size: size)
         let colors = entries.compactMap { $0.color?.value }

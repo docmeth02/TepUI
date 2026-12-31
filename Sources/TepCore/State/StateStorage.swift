@@ -189,15 +189,15 @@ private struct ForegroundPaintKey: EnvironmentKey {
 }
 
 private struct ForegroundLevelsKey: EnvironmentKey {
-    static var defaultValue: [ColorValue] { [] }
+    static var defaultValue: [_ColorValue] { [] }
 }
 
 private struct ForegroundStyleKey: EnvironmentKey {
-    static let defaultValue: ColorValue? = nil
+    static let defaultValue: _ColorValue? = nil
 }
 
 private struct TintColorKey: EnvironmentKey {
-    static let defaultValue: ColorValue? = nil
+    static let defaultValue: _ColorValue? = nil
 }
 
 private struct DefaultTabViewStyleKey: EnvironmentKey {
@@ -345,7 +345,7 @@ public struct EnvironmentValues {
         set { self[VerticalSizeClassKey.self] = newValue }
     }
 
-    public var foregroundColor: ColorValue? {
+    public var foregroundColor: _ColorValue? {
         get { self[ForegroundStyleKey.self] }
         set {
             self[ForegroundStyleKey.self] = newValue
@@ -356,7 +356,7 @@ public struct EnvironmentValues {
     }
 
     /// What `.primary`, `.secondary` and so on stand for here, if a style is set.
-    var foregroundLevels: [ColorValue] {
+    var foregroundLevels: [_ColorValue] {
         get { self[ForegroundLevelsKey.self] }
         set { self[ForegroundLevelsKey.self] = newValue }
     }
@@ -367,7 +367,7 @@ public struct EnvironmentValues {
         set { self[ForegroundPaintKey.self] = newValue }
     }
 
-    public var tintColor: ColorValue? {
+    public var tintColor: _ColorValue? {
         get { self[TintColorKey.self] }
         set { self[TintColorKey.self] = newValue }
     }

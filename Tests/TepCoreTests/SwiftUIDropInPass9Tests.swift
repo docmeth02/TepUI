@@ -199,9 +199,9 @@ struct SwiftUIDropInPass9Tests {
         #expect(insetRect.shape.cornerRadius == 10)
 
         let shadowedStyle = Color.white.shadow(.drop(color: .black, radius: 4, x: 0, y: 2))
-        #expect(shadowedStyle.resolvedColorValue == Color.white.value)
+        #expect(shadowedStyle._resolvedColorValue == Color.white.value)
         let innerStyle = Color.orange.shadow(.inner(radius: 3))
-        #expect(innerStyle.resolvedColorValue == Color.orange.value)
+        #expect(innerStyle._resolvedColorValue == Color.orange.value)
 
         #expect(Alignment.leadingFirstTextBaseline.horizontal == .leading)
         #expect(Alignment.trailingLastTextBaseline.horizontal == .trailing)
@@ -629,7 +629,7 @@ struct SwiftUIDropInPass9Tests {
             bottomTrailingRadius: 8,
             topTrailingRadius: 12
         )
-        #expect(uneven.shapeCornerRadius == 16)
+        #expect(uneven._shapeCornerRadius == 16)
         let insetUneven = uneven.inset(by: 4)
         #expect(insetUneven.shape.cornerRadii == RectangleCornerRadii(
             topLeading: 12,
@@ -639,7 +639,7 @@ struct SwiftUIDropInPass9Tests {
         ))
 
         let angular = AngularGradient(colors: [.red, .blue, .green], center: .center, startAngle: .zero, endAngle: .degrees(360))
-        #expect(angular.resolvedColorValue == Color.red.value)
+        #expect(angular._resolvedColorValue == Color.red.value)
 
         let backend = MockBackend(autoFlush: true)
         let reconciler = Reconciler(backend: backend)

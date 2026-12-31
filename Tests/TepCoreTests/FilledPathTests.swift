@@ -31,6 +31,6 @@ struct FilledPathTests {
             return
         }
         #expect(elements.count == 4)
-        #expect(color == Color.red.resolvedColorValue)
+        #expect(color == Color.red._resolvedColorValue)
     }
 }
