@@ -449,7 +449,7 @@ Call `Tips.configure()` when the app starts, as on Apple platforms; no tip shows
 - A document is one file. A folder that looks like a file, as `.pages` does, can't be saved.
 - Nothing is saved by itself. The menu has Save, and the app asks before changes are lost. It finds them by comparing what
   the document would write, so no undo actions are needed for that.
-- Android ends apps in the background without asking, and a Linux desktop when its session ends. Unsaved changes are kept in
+- Android ends apps in the background without asking, and Windows and a Linux desktop when the session ends. Unsaved changes are kept in
   the app's own folder until its next start, which shows them again, still unsaved.
 - Your own reader and writer get a file, and `previous` is always nil: each time the whole document is written.
 - `\.undoManager` belongs to its window, and in an editor to its document. Apps with `.commands` and document apps get

@@ -164,6 +164,29 @@ struct ChartEngineTests {
         #expect(try #require(place).y <= rect.minY)
     }
 
+    @Test("An annotation that would not fit goes where the app says")
+    func annotationOverflow() throws {
+        func place(_ overflow: AnnotationOverflowResolution) throws -> (at: LayoutPoint, layout: TepChartLayout) {
+            var entry = bar(.categorical("A"), .numeric(10))
+            entry.annotations = [TepChartAnnotation(lines: [_DrawnText("a text longer than its bar")], place: .leading, spacing: 200, overflow: overflow)]
+            var context = TepCore.GraphicsContext()
+            TepChartRenderer.render(entries: [entry], into: &context, size: size)
+            let at = context.commands.compactMap { if case .drawText("a text longer than its bar", let at, _, _, _, _, _) = $0 { at } else { nil } }.first
+            return (try #require(at), layout([entry]))
+        }
+        let usual = try place(.init()), free = try place(.init(x: .disabled)), inPlot = try place(.init(x: .fit(to: .plot)))
+        #expect(free.at.x < usual.at.x)
+        #expect(inPlot.at.x > usual.at.x)
+        #expect(abs(inPlot.at.x - usual.at.x - inPlot.layout.plot.minX) < 0.01)
+        // One that may cover the marks takes no room above them.
+        func top(_ y: AnnotationOverflowResolutionStrategy) -> Double {
+            var entry = bar(.categorical("A"), .numeric(10))
+            entry.annotations = [TepChartAnnotation(lines: Array(repeating: _DrawnText("high"), count: 3), place: .above, spacing: 3, overflow: .init(y: y))]
+            return layout([entry]).plot.minY
+        }
+        #expect(top(.automatic) > top(.fit(to: .chart)) && top(.padScale) == top(.automatic))
+    }
+
     @Test("Only what is more than text becomes a picture")
     func onlyText() {
         #expect(_isOnlyText(TepCore.VStack { TepCore.Text("a").bold(); TepCore.Text("b") }))

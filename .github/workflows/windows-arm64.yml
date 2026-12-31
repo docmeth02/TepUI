@@ -76,7 +76,7 @@ jobs:
             $title = [System.Text.StringBuilder]::new(200)
             [void][Win.Front]::GetWindowTextW($window, $title, 200)
             "in front: '$title' of $((Get-Process -Id $id -ErrorAction SilentlyContinue).ProcessName)"
-            if ((Get-Process -Id $id -ErrorAction SilentlyContinue).ProcessName -eq "WWAHost") { Stop-Process -Id $id -Force }
+            if ((Get-Process -Id $id -ErrorAction SilentlyContinue).ProcessName -in "WWAHost", "SearchHost") { Stop-Process -Id $id -Force }
             else { [void][Win.Front]::ShowWindow($window, 6) }
             Start-Sleep -Milliseconds 500
           }

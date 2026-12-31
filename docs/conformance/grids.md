@@ -21,6 +21,7 @@ Platform-neutral cases for `Grid`/`GridRow`, `LazyVGrid`/`LazyHGrid` with `GridI
 | `grid.table.sort` | `Table(…, sortOrder: $sortOrder)`, then click "Name" twice | The first click sorts ascending by name (alpha, beta, gamma) and the second descending. The sorted column shows a direction indicator. |
 | `table.window` | `Table(1000 rows, …).frame(height: 300)` (`TepTableDemoView`), then scroll to the middle | The table scrolls over all 1,000 rows, but only a window of about 50 rows exists at a time. Scrolling to the middle shows the rows there (Item 500). |
 | `table.keyboard` | Click row 0, press Down twice, then End | The selection and keyboard focus move to row 2, then to row 999, which scrolls into view. Space or Enter toggles the focused row. |
+| `table.menu` | `Table(…).contextMenu(forSelectionType:menu:primaryAction:)`, then a right click and a double click in a row | The menu is about the selected rows, or about the row alone if it isn't selected. A double click runs the primary action. Both work anywhere in the row. On Windows Enter on the selected row does so too, and a click selects only its row unless Ctrl or Shift is down. |
 | `table.columns` | `TableColumn("Kind", …).customizationID("kind").defaultVisibility(.hidden)` with `Table(…, columnCustomization: $columns)` | Kind starts hidden. The header's column menu (right-click) lists Name, Size and Kind with checkmarks for the shown ones; checking Kind shows the column. |
 | `table.width` | `TableColumn("Size") { … }.width(90)` | Size is 90pt wide; columns without a width share the rest. Rows have separators. |
 
@@ -42,6 +43,7 @@ Per-form-factor notes:
 | `grid.table.sort` | pass | pass (`GTK4Harness --scenario grid`) | pass (clickable headers + indicator) | pass (verified at 832dp + Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
 | `table.window` | pass | pass (`GTK4Harness --scenario table`, 50/1000 rows) | pass (verified on device; scrolled to Item 95–101 over 1,000 rows) | pass (verified at 832dp + Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
 | `table.keyboard` | pass | pass (`GTK4Harness --scenario table`, Down/End nav) | not applicable on phone (row tap selection verified) | pass (verified at 832dp `End` → Item 999 + Robolectric `w860dp`) | pass (Robolectric `w1280dp`: Down×2, End → 999, Space) |
+| `table.menu` | pass (`TepWinUI.Harness --scenario tablemenu`) | not checked | not checked | not checked | not checked |
 | `table.columns` | pass | pass (`GTK4Harness --scenario table`, Columns menu) | pass (verified on device; Columns menu toggles `Kind`) | pass (verified at 832dp + Robolectric `w860dp`, 48dp target) | pass (Robolectric `w1280dp` + right-click header menu) |
 | `table.width` | pass | pass (`GTK4LiveBackendTests` + `GTK4Harness`) | pass (verified on device; fixed `Size` 90dp width) | pass (verified at 832dp + Robolectric `w860dp`; fixed 90dp `Size`) | pass (Robolectric `w1280dp`; fixed 90dp `Size`) |
 

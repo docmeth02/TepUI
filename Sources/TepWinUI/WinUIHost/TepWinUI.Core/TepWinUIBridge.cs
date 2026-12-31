@@ -252,6 +252,18 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
     private static extern int tepui_winui_can_close(ulong sessionId);
 
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void tepui_winui_session_ends();
+
+    /// <summary>Has the app keep the unsaved changes of its documents, as Windows is about to end it. False if it can't be reached now.</summary>
+    public bool KeepDrafts()
+    {
+        VerifyThread();
+        if (_disposed || Turns.IsClosedTo(_sessionId)) return false;
+        tepui_winui_session_ends();
+        return true;
+    }
+
     /// <summary>
     /// Whether the window can close now. If not, the app is asking about it, and a <c>close</c>
     /// command follows if the person lets the window go.

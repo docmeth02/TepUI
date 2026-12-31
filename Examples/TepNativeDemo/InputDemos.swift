@@ -1309,3 +1309,79 @@ struct ColumnWidthsDemoView: View {
 public func tepui_demo_create_winui_columnwidths_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { ColumnWidthsDemoView() } } ?? 0
 }
+
+/// A canvas that draws views on an app's very first page, which is made before there is a window. Nothing here changes later.
+struct FirstCanvasDemoView: View {
+    var body: some View {
+        Canvas { context, _ in
+            if let red = context.resolveSymbol(id: "red") { context.draw(red, at: CGPoint(x: 30, y: 30)) }
+            if let blue = context.resolveSymbol(id: "blue") { context.draw(blue, at: CGPoint(x: 90, y: 30)) }
+        } symbols: {
+            Color(red: 1, green: 0, blue: 0).frame(width: 40, height: 40).tag("red")
+            Circle().fill(Color(red: 0, green: 0, blue: 1)).frame(width: 40, height: 40).tag("blue")
+        }
+        .frame(width: 120, height: 60)
+        .accessibilityIdentifier("canvas")
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_firstcanvas_session")
+public func tepui_demo_create_winui_firstcanvas_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { FirstCanvasDemoView() } } ?? 0
+}
+
+/// A document whose changes outlive the end of the Windows session.
+private struct NotesDocument: FileDocument {
+    static let readableContentTypes: [UTType] = [.plainText]
+    var text = ""
+    init() {}
+    init(configuration: FileDocumentReadConfiguration) throws {
+        text = configuration.file.regularFileContents.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+    }
+    func fileWrapper(configuration: FileDocumentWriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: Data(text.utf8))
+    }
+}
+
+struct DraftsDemoApp: App {
+    var body: some Scene {
+        DocumentGroup(newDocument: { NotesDocument() }) { file in
+            TextField("Note", text: file.$document.text).accessibilityIdentifier("note").padding()
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_drafts_session")
+public func tepui_demo_create_winui_drafts_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createAppSession(DraftsDemoApp()) } ?? 0
+}
+
+/// A table with a menu and a primary action for its rows.
+struct TableMenuDemoView: View {
+    private struct Tool: Identifiable { let id: Int; let name: String; let use: String }
+    private let tools = (1...4).map { Tool(id: $0, name: "Tool \($0)", use: "Use \($0)") }
+    @State private var selection: Set<Int> = [1, 2]
+    @State private var said = "nothing"
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            Text("Did: \(said)")
+            Table(tools, selection: $selection) {
+                TableColumn("Name", value: \.name)
+                TableColumn("Use", value: \.use)
+            }
+            .contextMenu(forSelectionType: Int.self) { rows in
+                Button("Clean \(rows.sorted().map(String.init).joined(separator: " "))") { said = "cleaned \(rows.count)" }
+            } primaryAction: { rows in
+                said = "opened \(rows.sorted().map(String.init).joined(separator: " "))"
+            }
+            .frame(width: 600, height: 300)
+        }
+        .padding()
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_tablemenu_session")
+public func tepui_demo_create_winui_tablemenu_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TableMenuDemoView() } } ?? 0
+}

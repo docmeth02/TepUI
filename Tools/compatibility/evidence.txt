@@ -32,9 +32,9 @@ shared works Unsaved changes are not lost by opening another file
 shared works Closing the window asks about unsaved changes
 shared works Each document has a window
 gtk works documents.windows
-gap winui shows one document at a time (strata-ogi)
+winui works drafts: scenes.document-windows: New should open another window
+winui works drafts: scenes.document-drafts: closing the window should ask about the changes
 gap android shows one document at a time (strata-ogi)
-gap winui closing the window doesn't ask to save (strata-ogi)
 shared works Android: files are asked for
 gtk shown scenes.descriptors-and-media
 winui shown scenes: conformance-aux

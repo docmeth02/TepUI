@@ -1,6 +1,7 @@
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using TepWinUI.Core;
@@ -207,7 +208,10 @@ public sealed partial class TepWinUIRenderer
         if (e.Key is VirtualKey.Space or VirtualKey.Enter)
         {
             if (focusedRow is null) return;
-            focusedRow.Activate(); // selects it (toggles it in a multiple-selection table)
+            // Enter on a selected row opens it, as in a list, if the table has an action for that.
+            var rowHandle = node.SafeChildren.ElementAtOrDefault((focusedRow.Tag as int? ?? 0) - parts.WindowStart);
+            if (e.Key == VirtualKey.Enter && _store.Nodes.TryGetValue(rowHandle, out var shown) && shown.IsSelected && OpenTableRow(rowHandle, focusedRow, null)) { }
+            else focusedRow.Activate(); // selects it (toggles it in a multiple-selection table)
             e.Handled = true;
             return;
         }
@@ -324,8 +328,63 @@ public sealed partial class TepWinUIRenderer
         row.Tapped += (_, _) =>
         {
             row.Focus(FocusState.Pointer);
-            row.Activate();
+            // As in a list: a click selects this row only, and with Ctrl or Shift it adds the row or takes it out.
+            var table = _tables.FirstOrDefault(t => ReferenceEquals(t.Value.Rows, row.Parent)).Key;
+            if (row.Tag is int index && !IsKeyDown(VirtualKey.Control) && !IsKeyDown(VirtualKey.Shift) &&
+                _store.Nodes.TryGetValue(table, out var node) && node.TableSelectionMode == "multiple") _events.SendTextChanged(table, $"select:{index}");
+            else row.Activate();
+        };
+        // The second of two quick clicks comes only as this.
+        row.DoubleTapped += (_, e) =>
+        {
+            if (Ancestors((DependencyObject)e.OriginalSource).TakeWhile(a => a != row).Any(a => a is ButtonBase)) return;
+            e.Handled = OpenTableRow(handle, row, e.GetPosition(row));
+        };
+        // The menu is on each cell, which is only as large as what it shows. This is for the rest of the row, and for the keyboard.
+        row.ContextRequested += (_, e) =>
+        {
+            var isAt = e.TryGetPosition(row, out var at);
+            if (e.Handled || TableCell(handle, row, isAt ? at : null) is not { } cell) return;
+            if (cell.Node.FillsWhenOpened) _events.SendBoolChanged(cell.Node.Handle, true); // the items are there when this returns
+            if (cell.Element.ContextFlyout is not { } menu) return;
+            if (isAt) menu.ShowAt(cell.Element, new() { Position = row.TransformToVisual(cell.Element).TransformPoint(at) });
+            else menu.ShowAt(cell.Element);
+            e.Handled = true;
         };
         return row;
+    }
+
+    private static bool IsKeyDown(VirtualKey key) =>
+        InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+
+    /// <summary>The cell of a row's column at a place, or else its first one, if it has a menu.</summary>
+    private (TepWinUIWidgetNode Node, FrameworkElement Element)? TableCell(ulong handle, Grid row, Windows.Foundation.Point? at)
+    {
+        if (!_store.Nodes.TryGetValue(handle, out var node)) return null;
+        var column = 0;
+        if (at is { } point)
+        {
+            var end = row.Padding.Left;
+            for (var i = 0; i < row.ColumnDefinitions.Count; i++, end += row.ColumnSpacing)
+            {
+                column = i;
+                end += row.ColumnDefinitions[i].ActualWidth;
+                if (point.X <= end) break;
+            }
+        }
+        foreach (var child in node.SafeChildren)
+        {
+            if (_store.Nodes.TryGetValue(child, out var cell) && cell.Kind == "contextMenu" &&
+                _elements.TryGetValue(child, out var element) && element is FrameworkElement view && Grid.GetColumn(view) == column) return (cell, view);
+        }
+        return null;
+    }
+
+    /// <summary>Runs the primary action of the table's <c>.contextMenu(forSelectionType:)</c>. False if it has none.</summary>
+    private bool OpenTableRow(ulong handle, Grid row, Windows.Foundation.Point? at)
+    {
+        if (TableCell(handle, row, at) is not { Node: { GestureKind: "tap" } cell }) return false;
+        _events.SendClick(cell.Handle);
+        return true;
     }
 }

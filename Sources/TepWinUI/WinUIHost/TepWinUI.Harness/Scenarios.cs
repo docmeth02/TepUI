@@ -341,6 +341,18 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_columnwidths_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_firstcanvas_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_charts_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_tablemenu_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_drafts_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_spacerpriority_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -467,6 +479,10 @@ public static class Scenarios
         ["nativecontrols"] = new Scenario("nativecontrols", tepui_demo_create_winui_native_controls_session, CheckNativeControlsAsync),
         ["keptrows"] = new Scenario("keptrows", tepui_demo_create_winui_kept_rows_session, CheckKeptRowsAsync),
         ["paint"] = new Scenario("paint", tepui_demo_create_winui_paint_session, CheckPaintAsync),
+        ["drafts"] = new Scenario("drafts", tepui_demo_create_winui_drafts_session, CheckDraftsAsync),
+        ["tablemenu"] = new Scenario("tablemenu", tepui_demo_create_winui_tablemenu_session, CheckTableMenuAsync),
+        ["charts"] = new Scenario("charts", tepui_demo_create_winui_charts_session, CheckChartsAsync),
+        ["firstcanvas"] = new Scenario("firstcanvas", tepui_demo_create_winui_firstcanvas_session, CheckFirstCanvasAsync),
         ["columnwidths"] = new Scenario("columnwidths", tepui_demo_create_winui_columnwidths_session, CheckColumnWidthsAsync),
         ["tabtearoff"] = new Scenario("tabtearoff", tepui_demo_create_winui_windowtabs_session, CheckTabTearOffAsync),
         ["windowtabs"] = new Scenario("windowtabs", tepui_demo_create_winui_windowtabs_session, CheckWindowTabsAsync),
@@ -6763,6 +6779,149 @@ public static class Scenarios
         await Check("ellipse", (80, 30, "red"), (80, 2, "blue"), (4, 30, "blue"), (118, 30, "mixed"), (80, 16, "mixed"));
         await Check("hole", (10, 10, "red"), (40, 30, "none"), (70, 50, "red"));
         await ctx.CaptureAsync("paint");
+    }
+
+    /// <summary>DraftsDemoApp: as the Windows session ends, a document's unsaved changes are kept, and the next window shows them.</summary>
+    private static async Task CheckDraftsAsync(HarnessContext ctx)
+    {
+        var root = Environment.GetEnvironmentVariable("LOCALAPPDATA")!;
+        string[] Drafts() => Directory.GetDirectories(root, "*.drafts").SelectMany(Directory.GetDirectories).ToArray();
+        void AskToEnd() => NativeInput.SendMessageW(WinRT.Interop.WindowNative.GetWindowHandle(ctx.Window), 0x0011, 0, 0); // WM_QUERYENDSESSION
+        AskToEnd();
+        ctx.Expect(Drafts().Length == 0, "scenes.document-drafts: nothing should be kept of a document without changes");
+
+        if (ctx.All().OfType<TextBox>().FirstOrDefault() is not { } note) { ctx.Expect(false, "scenes.document-drafts: no text field"); return; }
+        note.Text = "Not saved yet";
+        await Task.Delay(500);
+        AskToEnd();
+        var kept = Drafts();
+        ctx.Expect(kept.Length == 1 && Directory.GetFiles(kept[0]).Any(f => File.ReadAllText(f) == "Not saved yet"),
+            $"scenes.document-drafts: the changes should be kept as the session ends ({kept.Length} drafts)");
+        if (kept.Length != 1) return;
+
+        // New documents have a window of their own.
+        var before = TepWinUIApplication.OpenWindows.ToList();
+        var create = ctx.All().OfType<MenuBar>().SelectMany(b => b.Items).SelectMany(i => i.Items).OfType<MenuFlyoutItem>().FirstOrDefault(i => i.Text == "New");
+        ctx.Expect(create is not null, "scenes.document-windows: the File menu should have New");
+        if (create is not null) (new MenuFlyoutItemAutomationPeer(create).GetPattern(PatternInterface.Invoke) as IInvokeProvider)?.Invoke();
+        await Task.Delay(1000);
+        var added = TepWinUIApplication.OpenWindows.Except(before).ToList();
+        ctx.Expect(added.Count == 1 && VisualTreeDump.Walk(added[0].Content).OfType<TextBox>().Any(b => b.Text == "") && note.Text == "Not saved yet",
+            $"scenes.document-windows: New should open another window ({added.Count})");
+        foreach (var window in added) window.Close();
+
+        // As left by an earlier run: this window's own draft stays its own.
+        var left = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(kept[0])!, "left")).FullName;
+        foreach (var file in Directory.GetFiles(kept[0]))
+        {
+            var isAbout = Path.GetFileName(file) == "about.json";
+            File.WriteAllText(Path.Combine(left, Path.GetFileName(file)), isAbout ? File.ReadAllText(file) : "From last time");
+        }
+        var next = TepWinUIApplication.OpenSessionWindow("Next", tepui_demo_create_winui_drafts_session());
+        await Task.Delay(1000);
+        var shown = VisualTreeDump.Walk(next.Content).OfType<TextBox>().Select(b => b.Text).ToList();
+        ctx.Expect(shown.Contains("From last time"), $"scenes.document-drafts: the next window should show the kept changes, not '{string.Join("', '", shown)}'");
+
+        // Such a document is still unsaved, so that closing its window asks.
+        var isClosed = false;
+        next.Closed += (_, _) => isClosed = true;
+        next.Activate();
+        await Task.Delay(500);
+        PostMessageW(WinRT.Interop.WindowNative.GetWindowHandle(next), 0x0112, 0xF060, 0); // WM_SYSCOMMAND, SC_CLOSE
+        await Task.Delay(1000);
+        ContentDialog? Asked() => VisualTreeHelper.GetOpenPopupsForXamlRoot(next.Content.XamlRoot).SelectMany(p => VisualTreeDump.Walk(p.Child)).OfType<ContentDialog>().FirstOrDefault();
+        ctx.Expect(!isClosed && Asked() is not null, "scenes.document-drafts: closing the window should ask about the changes");
+        if (isClosed) return;
+        next.Close();
+        await Task.Delay(300);
+        ctx.Expect(Directory.Exists(left), "scenes.document-drafts: a window that is closed without an answer should leave the kept changes");
+    }
+
+    /// <summary>TableMenuDemoView, with the mouse: the menu and the primary action of a table's rows, on a cell's text and beside it.</summary>
+    private static async Task CheckTableMenuAsync(HarnessContext ctx)
+    {
+        using var mouse = ctx.TakeMouse();
+        if (mouse is null) { ctx.Expect(false, "table.menu: the harness window is not in the foreground, so the mouse was not used"); return; }
+        async Task GoToAsync(string cell, double beside)
+        {
+            var text = ctx.BoundsOfText(cell)!.Value;
+            await mouse.MoveAsync(new(beside > 0 ? text.Right + beside : text.Left + 5, text.Top + text.Height / 2));
+        }
+        foreach (var (cell, beside, menu) in new[] { ("Tool 3", 0.0, "Clean 3"), ("Tool 3", 80.0, "Clean 3"), ("Use 4", 80.0, "Clean 4"), ("Tool 2", 0.0, "Clean 1 2") })
+        {
+            await GoToAsync(cell, beside);
+            await mouse.RightAsync(down: true);
+            await mouse.RightAsync(down: false);
+            await Task.Delay(400);
+            ctx.Expect(ctx.PopupHasText(menu), $"table.menu: a right click {(beside > 0 ? "beside" : "on")} '{cell}' should open the menu with '{menu}'");
+            if (cell == "Tool 2") await ctx.InvokePopupButtonAsync(menu);
+            else await ctx.LightDismissAsync();
+            await Task.Delay(300);
+        }
+        await ctx.ExpectSoonAsync("Did: cleaned 2", "table.menu: its item should act on the selected rows");
+        foreach (var (cell, beside, row) in new[] { ("Tool 3", 0.0, 3), ("Use 4", 80.0, 4) })
+        {
+            await GoToAsync(cell, beside);
+            await mouse.DoubleClickAsync();
+            await ctx.ExpectSoonAsync($"Did: opened {row}", $"table.primary-action: a double click {(beside > 0 ? "beside" : "on")} '{cell}' should run it");
+            await Task.Delay(600);
+        }
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.Up);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.Enter);
+        await ctx.ExpectSoonAsync("Did: opened 3", "table.primary-action: Enter on the selected row should run it");
+    }
+
+    /// <summary>ChartsDemoView: views as the points of a line, a gradient in bars, and the texts of the axes and annotations.</summary>
+    private static async Task CheckChartsAsync(HarnessContext ctx)
+    {
+        await Task.Delay(800);
+        await ctx.CaptureAsync("charts");
+        var page = (FrameworkElement)ctx.Window.Content;
+        var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+        await bitmap.RenderAsync(page);
+        var pixels = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(await bitmap.GetPixelsAsync());
+        // How many points of a chart have about this color.
+        double Colored(string id, Func<byte, byte, byte, bool> isIt)
+        {
+            if (Identified(ctx, id) is not { } chart) return -1;
+            var scale = page.XamlRoot.RasterizationScale;
+            var place = chart.TransformToVisual(page).TransformBounds(new Windows.Foundation.Rect(0, 0, chart.ActualWidth, chart.ActualHeight));
+            var count = 0;
+            for (var y = (int)(place.Y * scale); y < Math.Min((int)(place.Bottom * scale), bitmap.PixelHeight); y++)
+                for (var x = (int)(place.X * scale); x < Math.Min((int)(place.Right * scale), bitmap.PixelWidth); x++)
+                {
+                    var i = (y * bitmap.PixelWidth + x) * 4;
+                    if (isIt(pixels[i + 2], pixels[i + 1], pixels[i])) count++;
+                }
+            return count / scale / scale;
+        }
+        // Six circles 12 wide.
+        var points = Colored("line", (r, g, b) => r > 200 && g is > 100 and < 180 && b < 80);
+        ctx.Expect(points is > 500 and < 760, $"charts.symbols: six orange views should be the points ({points:0} of about 680)");
+        var texts = ctx.All().OfType<TextBlock>().Select(t => t.Text).ToList();
+        foreach (var text in new[] { "Month", "Sold", "Day", "Jan", "North", "Limit", "40", "Feb South" })
+            ctx.Expect(texts.Contains(text), $"charts.texts: '{text}' should show");
+    }
+
+    /// <summary>FirstCanvasDemoView: the views that a canvas draws show on the first page too. Only looks, as a change would have them drawn again.</summary>
+    private static async Task CheckFirstCanvasAsync(HarnessContext ctx)
+    {
+        await Task.Delay(500);
+        if (Identified(ctx, "canvas") is not { } canvas) { ctx.Expect(false, "drawing.first-page: no canvas"); return; }
+        var page = (FrameworkElement)ctx.Window.Content;
+        var scale = page.XamlRoot.RasterizationScale;
+        var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+        await bitmap.RenderAsync(page);
+        var pixels = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(await bitmap.GetPixelsAsync());
+        string At(double x, double y)
+        {
+            var at = canvas.TransformToVisual(page).TransformPoint(new Windows.Foundation.Point(x, y));
+            var i = ((int)(at.Y * scale) * bitmap.PixelWidth + (int)(at.X * scale)) * 4;
+            return $"{pixels[i + 2]} {pixels[i + 1]} {pixels[i]}";
+        }
+        ctx.Expect(At(30, 30) == "255 0 0", $"drawing.first-page: the first view should be red, not {At(30, 30)}");
+        ctx.Expect(At(90, 30) == "0 0 255", $"drawing.first-page: the second view should be blue, not {At(90, 30)}");
+        ctx.Expect(At(60, 30) == At(60, 5), $"drawing.first-page: nothing is between them ({At(60, 30)}, {At(60, 5)})");
     }
 
     /// <summary>ColumnWidthsDemoView: a containerRelativeFrame goes by the column of a split view, or the navigation stack, that it is in.</summary>
