@@ -62,7 +62,8 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "TepWinUI.$project failed" }
           }
       # The checks with real keys and a real mouse need their window in front. Only on this machine, which
-      # nobody else uses: whatever is in front there is named and minimized.
+      # nobody else uses: whatever is in front there is named and minimized. The setup window of a new Windows ("Microsoft
+      # account", WWAHost) comes back from that, so it is closed.
       - name: What is in front
         if: ${{ !cancelled() }}
         run: |
@@ -75,7 +76,8 @@ jobs:
             $title = [System.Text.StringBuilder]::new(200)
             [void][Win.Front]::GetWindowTextW($window, $title, 200)
             "in front: '$title' of $((Get-Process -Id $id -ErrorAction SilentlyContinue).ProcessName)"
-            [void][Win.Front]::ShowWindow($window, 6)
+            if ((Get-Process -Id $id -ErrorAction SilentlyContinue).ProcessName -eq "WWAHost") { Stop-Process -Id $id -Force }
+            else { [void][Win.Front]::ShowWindow($window, 6) }
             Start-Sleep -Milliseconds 500
           }
       - name: The window checks of ci.yml
