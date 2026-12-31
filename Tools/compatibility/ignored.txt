@@ -35,6 +35,7 @@
 .fileDialogBrowserOptions | none | `.includeHiddenFiles` | The person chooses that in the dialog
 .fileDialogURLEnabled | none | | File dialogs there filter only by type
 .focusSection | none | | GTK and WinUI move the focus by where the views are
+.fontDesign | none | `.rounded` | No system there has a rounded font; put one into the app and use `Font.custom`
 .fontWidth @ Windows | todo | other widths than `.standard` | Needs a font with widths, such as Bahnschrift
 .highPriorityGesture @ Windows | todo | | A control inside still gets the press first
 .importsItemProviders | none | | It is for the Mac's Services and Continuity Camera

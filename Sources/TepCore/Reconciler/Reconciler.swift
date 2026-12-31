@@ -1750,6 +1750,7 @@ public struct ModifierContext {
                 resolvedFont?.design = design
             }
             if let resolvedFont {
+                if resolvedFont.design == .rounded { _hasNoEffectYet("fontDesign") }
                 properties.font = resolvedFont
                 if resolvedFont.hasMonospacedDigits { properties.isMonospacedDigit = true }
             }

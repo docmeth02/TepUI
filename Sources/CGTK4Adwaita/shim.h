@@ -5963,7 +5963,7 @@ static inline void tepui_text_view_clear_styles(GtkWidget *tv) {
 
 /// Styles the characters from `start` to `end`. What is 0, below 0 or NULL stays as it is.
 static inline void tepui_text_view_add_style(
-    GtkWidget *tv, int start, int end, double scale, double points, int weight, int is_italic, int is_monospaced, int is_underlined,
+    GtkWidget *tv, int start, int end, double scale, double points, int weight, int is_italic, const char *family, int stretch, int is_underlined,
     int is_struck_through, const char *color, double color_alpha, const char *background, double background_alpha, double spacing, double rise
 ) {
     if (!tv || !GTK_IS_TEXT_VIEW(tv)) return;
@@ -5974,7 +5974,8 @@ static inline void tepui_text_view_add_style(
     else if (scale > 0 && scale != 1) g_object_set(tag, "scale", scale, NULL);
     if (weight > 0) g_object_set(tag, "weight", weight, NULL);
     if (is_italic >= 0) g_object_set(tag, "style", is_italic ? PANGO_STYLE_ITALIC : PANGO_STYLE_NORMAL, NULL);
-    if (is_monospaced > 0) g_object_set(tag, "family", "monospace", NULL);
+    if (family) g_object_set(tag, "family", family, NULL);
+    if (stretch >= 0) g_object_set(tag, "stretch", stretch, NULL);
     if (is_underlined > 0) g_object_set(tag, "underline", PANGO_UNDERLINE_SINGLE, NULL);
     if (is_struck_through > 0) g_object_set(tag, "strikethrough", TRUE, NULL);
     if (spacing != 0) g_object_set(tag, "letter-spacing", (int)(spacing * PANGO_SCALE), NULL);
@@ -5986,6 +5987,25 @@ static inline void tepui_text_view_add_style(
     gtk_text_buffer_get_iter_at_offset(buf, &from, start);
     gtk_text_buffer_get_iter_at_offset(buf, &to, end);
     gtk_text_buffer_apply_tag(buf, tag, &from, &to);
+}
+
+/// The family and the stretch that styles give the character at `offset`. To free.
+static inline char *tepui_harness_text_font(GtkWidget *tv, int offset) {
+    GtkTextIter at;
+    gtk_text_buffer_get_iter_at_offset(gtk_text_view_get_buffer(GTK_TEXT_VIEW(tv)), &at, offset);
+    char *family = NULL;
+    int stretch = PANGO_STRETCH_NORMAL;
+    GSList *tags = gtk_text_iter_get_tags(&at);
+    for (GSList *each = tags; each; each = each->next) {
+        gboolean has_family = FALSE, has_stretch = FALSE;
+        g_object_get(each->data, "family-set", &has_family, "stretch-set", &has_stretch, NULL);
+        if (has_family) { g_free(family); g_object_get(each->data, "family", &family, NULL); }
+        if (has_stretch) g_object_get(each->data, "stretch", &stretch, NULL);
+    }
+    g_slist_free(tags);
+    char *result = g_strdup_printf("%s %d", family ? family : "-", stretch);
+    g_free(family);
+    return result;
 }
 
 static inline void tepui_text_view_type(GtkWidget *tv, const char *text) {

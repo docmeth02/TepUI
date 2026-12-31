@@ -662,6 +662,35 @@ extension GTK4LiveBackendTests {
         }
     }
 
+    @Test("Parts of an editor's text have the width and design of their fonts")
+    func liveEditorFonts() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        typealias FontAttribute = AttributeScopes.SwiftUIAttributes.FontAttribute
+        var narrow = AttributedString("narrow"), serif = AttributedString("serif")
+        narrow[FontAttribute.self] = .body.width(.condensed)
+        serif[FontAttribute.self] = .system(size: 20, design: .serif)
+        let text = AttributedString("a ") + narrow + serif
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(TextEditor(text: .constant(text), selection: .constant(AttributedTextSelection())).frame(width: 300, height: 100))
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 320, height: 200) {
+            for _ in 0..<15 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            guard let editor = backend.liveWidgets.first(where: { $0.value.kind == .textEditor })?.key,
+                  let view = tepui_text_editor_get_view(backend.nativePointers[editor]) else { Issue.record("no editor"); return }
+            func fonts(at place: Int32) -> String {
+                guard let dup = tepui_harness_text_font(view, place) else { return "" }
+                defer { g_free(dup) }
+                return String(cString: dup)
+            }
+            #expect([fonts(at: 0), fonts(at: 3), fonts(at: 9)] == ["- 4", "- 2", "serif 4"])
+        }
+    }
+
     @Test("Text fields are round, plain, or capsules")
     func liveFieldShapes() async throws {
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)

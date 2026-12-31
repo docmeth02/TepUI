@@ -165,6 +165,7 @@ public struct TextRun: Equatable, Hashable, Sendable {
         let design = style.design ?? style.font?.design
         isMonospaced = design == .monospaced ? true : nil
         isSerif = design == .serif ? true : nil
+        if design == .rounded { _hasNoEffectYet("fontDesign") }
         fontWidth = style.width ?? style.font?.fontWidth
         if var font = style.font, font.name != nil {
             font.fontWeight = weight ?? font.fontWeight

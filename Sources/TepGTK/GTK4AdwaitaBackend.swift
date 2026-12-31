@@ -7469,10 +7469,19 @@ public final class GTK4AdwaitaBackend: TepBackend {
             let (color, alpha) = pangoColor(run.foregroundColor ?? (run.link == nil ? Color.primary.value : Color.accentColor.value), role: .foreground, in: view)
             let hasColor = run.foregroundColor != nil || run.link != nil
             let (background, backgroundAlpha) = run.backgroundColor.map { pangoColor($0, role: .background, in: view) } ?? (nil, 1)
+            let family = run.face.map(GTK4Fonts.family(of:)) ?? (run.isMonospaced == true ? "monospace" : run.isSerif == true ? "serif" : nil)
+            let stretch = run.fontWidth.map { width in
+                switch GTK4StyleRenderer.stretch(width) {
+                case "extra-condensed": PANGO_STRETCH_EXTRA_CONDENSED
+                case "condensed": PANGO_STRETCH_CONDENSED
+                case "expanded": PANGO_STRETCH_EXPANDED
+                default: PANGO_STRETCH_NORMAL
+                }
+            }
             tepui_text_view_add_style(
                 view, start, end, Double(own?.0 ?? 0) / 100, own == nil ? pangoSize(of: run) : 0,
-                run.weight.map { Int32(GTK4StyleRenderer.cssFontWeight($0)) ?? 0 } ?? Int32(own?.1 ?? 0),
-                run.isItalic.map { $0 ? 1 : 0 } ?? -1, run.isMonospaced == true ? 1 : 0, run.isUnderlined == true || run.link != nil ? 1 : 0,
+                run.weight.map { Int32(GTK4StyleRenderer.cssFontWeight($0)) ?? 0 } ?? run.face?.weight.map(Int32.init) ?? Int32(own?.1 ?? 0),
+                run.isItalic.map { $0 ? 1 : 0 } ?? -1, family, stretch.map { Int32($0.rawValue) } ?? -1, run.isUnderlined == true || run.link != nil ? 1 : 0,
                 run.isStruckThrough == true ? 1 : 0, hasColor ? color : nil, alpha, background, backgroundAlpha, run.tracking ?? 0, run.baselineOffset ?? 0)
         }
     }

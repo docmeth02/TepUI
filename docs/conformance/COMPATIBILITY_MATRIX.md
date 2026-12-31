@@ -96,6 +96,7 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.fileDialogBrowserOptions` | `.includeHiddenFiles` | all | The person chooses that in the dialog |
 | `.fileDialogURLEnabled` |  | all | File dialogs there filter only by type |
 | `.focusSection` |  | Linux, Windows | GTK and WinUI move the focus by where the views are |
+| `.fontDesign` | `.rounded` | all | No system there has a rounded font; put one into the app and use `Font.custom` |
 | `.importsItemProviders` |  | all | It is for the Mac's Services and Continuity Camera |
 | `.indexViewStyle` |  | Linux | Pages have tabs on Linux, not dots |
 | `.keyboardShortcut` | on a `DocumentGroup` | all | Its commands have the shortcuts of the platform |
