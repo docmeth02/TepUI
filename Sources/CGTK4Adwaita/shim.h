@@ -1983,6 +1983,13 @@ static inline gboolean tepui_on_row_jump_tick(GtkWidget *box, GdkFrameClock *clo
         gtk_adjustment_set_value(scroll, top + MAX(0, y));
         return G_SOURCE_CONTINUE;
     }
+    // GTK would scroll there bit by bit, and rows on the way would be built in place of this one.
+    graphene_rect_t bounds;
+    if (gtk_widget_compute_bounds(GTK_WIDGET(row), box, &bounds)) {
+        double value = gtk_adjustment_get_value(scroll), start = top + bounds.origin.y;
+        double least = start + bounds.size.height - gtk_adjustment_get_page_size(scroll);
+        gtk_adjustment_set_value(scroll, MIN(MAX(value, least), start));
+    }
     if (jump->selects && gtk_list_box_row_get_selectable(row)) {
         if (!jump->extends && gtk_list_box_get_selection_mode(GTK_LIST_BOX(box)) == GTK_SELECTION_MULTIPLE) {
             gtk_list_box_unselect_all(GTK_LIST_BOX(box));
