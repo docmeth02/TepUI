@@ -159,7 +159,7 @@ public sealed partial class TepWinUIRenderer
     {
         if (menu.Items.Count == 0) return;
         var item = menu.Items[0];
-        item.Loaded += (_, _) => item.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        item.Loaded += (_, _) => item.DispatcherQueue.Enqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
             if (!item.IsLoaded || Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(item.XamlRoot) is not Microsoft.UI.Xaml.Controls.Primitives.Popup) return;
             menu.Items.FirstOrDefault(i => i is (MenuFlyoutItem or MenuFlyoutSubItem) && i.IsEnabled)?.Focus(FocusState.Programmatic);

@@ -32,7 +32,7 @@ public sealed partial class TepWinUIRenderer
         // The next notch of a wheel comes a moment after the last one has moved the content.
         var rest = scroller.DispatcherQueue.CreateTimer();
         (rest.Interval, rest.IsRepeating) = (TimeSpan.FromMilliseconds(120), false);
-        rest.Tick += (_, _) => GoToStop(scroller, snap);
+        rest.OnTick(() => GoToStop(scroller, snap));
         scroller.ViewChanged += (_, e) =>
         {
             rest.Stop();
@@ -108,14 +108,14 @@ public sealed partial class TepWinUIRenderer
         if (count == 0) return;
         if (scroller.IsLoaded)
         {
-            scroller.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, Show);
+            scroller.DispatcherQueue.Enqueue(DispatcherQueuePriority.Low, Show);
             return;
         }
         scroller.Loaded += OnLoaded;
         void OnLoaded(object sender, RoutedEventArgs e)
         {
             scroller.Loaded -= OnLoaded;
-            scroller.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, Show);
+            scroller.DispatcherQueue.Enqueue(DispatcherQueuePriority.Low, Show);
         }
 
         void Show()
@@ -125,7 +125,7 @@ public sealed partial class TepWinUIRenderer
             if (!VisualStateManager.GoToState(scroller, "MouseIndicator", true)) return;
             var timer = scroller.DispatcherQueue.CreateTimer();
             (timer.Interval, timer.IsRepeating) = (TimeSpan.FromMilliseconds(700), false);
-            timer.Tick += (_, _) => VisualStateManager.GoToState(scroller, "NoIndicator", true);
+            timer.OnTick(() => VisualStateManager.GoToState(scroller, "NoIndicator", true));
             timer.Start();
         }
     }

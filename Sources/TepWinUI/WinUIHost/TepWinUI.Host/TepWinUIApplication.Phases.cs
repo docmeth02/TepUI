@@ -44,7 +44,7 @@ public abstract partial class TepWinUIApplication
             // Between two windows of the app, none is in front for a moment.
             _phaseTimer.Interval = TimeSpan.FromMilliseconds(150);
             _phaseTimer.IsRepeating = false;
-            _phaseTimer.Tick += (_, _) => { ReportPhase(); ReportActive(); };
+            _phaseTimer.OnTick(() => { ReportPhase(); ReportActive(); });
             // Windows calls the hook on this thread, from its message loop.
             SetWinEventHook(EventSystemForeground, EventSystemForeground, 0, PhaseHook, 0, 0, 0);
             SetWinEventHook(EventSystemMinimizeStart, EventSystemMinimizeEnd, 0, PhaseHook, (uint)Environment.ProcessId, 0, 0);

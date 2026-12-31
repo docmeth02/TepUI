@@ -192,7 +192,7 @@ public sealed partial class TepWinUIWindow
     {
         if (_isSelectedTabQueued) return;
         _isSelectedTabQueued = true;
-        DispatcherQueue.TryEnqueue(() =>
+        DispatcherQueue.Enqueue(() =>
         {
             _isSelectedTabQueued = false;
             if (_tabs is not { } strip || strip.ActualWidth == _stripWidth) return;
@@ -209,7 +209,7 @@ public sealed partial class TepWinUIWindow
     {
         if (_isUpdatingTabs || _isTabCheckQueued) return;
         _isTabCheckQueued = true;
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        DispatcherQueue.Enqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
             _isTabCheckQueued = false;
             if (_tabs is not { } strip || _shownTabs is not { } shown) return;
@@ -230,7 +230,7 @@ public sealed partial class TepWinUIWindow
             _wishTimer = DispatcherQueue.CreateTimer();
             _wishTimer.IsRepeating = false;
             _wishTimer.Interval = WishTime;
-            _wishTimer.Tick += (_, _) => UpdateTabs();
+            _wishTimer.OnTick(() => UpdateTabs());
         }
         _wishTimer.Stop();
         _wishTimer.Start();

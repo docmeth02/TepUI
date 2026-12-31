@@ -203,12 +203,12 @@ public sealed partial class TepWinUIRenderer
         {
             Timer = canvas.DispatcherQueue.CreateTimer();
             (Timer.Interval, Timer.IsRepeating) = (TimeSpan.FromMilliseconds(150), false);
-            Timer.Tick += (_, _) =>
+            Timer.OnTick(() =>
             {
                 IsThere = true;
                 Draw?.Invoke();
                 IsThere = false;
-            };
+            });
         }
     }
 

@@ -27,7 +27,7 @@ internal static class TepViewPictures
     public static void AnswerSwift()
     {
         var queue = DispatcherQueue.GetForCurrentThread();
-        TepWinUINativeBridge.SetPictureDrawer(Draw, calls => queue.TryEnqueue(() => calls()));
+        TepWinUINativeBridge.SetPictureDrawer(Draw, calls => queue.Enqueue(() => calls()));
     }
 
     private static (byte[] Rgba, int Width, int Height)? Draw(ulong session, double? width, double? height, double scale)

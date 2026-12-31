@@ -38,8 +38,23 @@ public sealed class CopyApp(string folder) : TepWinUIApplication
             if (File.Exists(PathOf("throw")))
             {
                 timer.Stop();
-                window.RootHost.SizeChanged += (_, _) => throw new InvalidOperationException("Thrown for a check");
-                window.AppWindow.Resize(new(700, 700));
+                static void Fail() => throw new InvalidOperationException("Thrown for a check");
+                static async void FailLater() { await Task.Delay(50); Fail(); }
+                switch (File.ReadAllText(PathOf("throw")))
+                {
+                    case "event":
+                        window.RootHost.SizeChanged += (_, _) => Fail();
+                        window.AppWindow.Resize(new(700, 700));
+                        break;
+                    case "queued": window.DispatcherQueue.Enqueue(Fail); break;
+                    case "timer":
+                        var failing = window.DispatcherQueue.CreateTimer();
+                        failing.Interval = TimeSpan.FromMilliseconds(50);
+                        failing.OnTick(Fail);
+                        failing.Start();
+                        break;
+                    case "async": FailLater(); break;
+                }
             }
             if (!File.Exists(PathOf("close"))) return;
             timer.Stop();

@@ -1064,7 +1064,7 @@ public sealed partial class TepWinUIRenderer
         // Low priority runs after layout and rendering work queued at normal priority, so
         // the sizes a load passes through on its way to settling are mostly overwritten here
         // rather than each sent (and each re-rendering the app) on its own.
-        queue.TryEnqueue(SizePriority, FlushSizes);
+        queue.Enqueue(SizePriority, FlushSizes);
     }
 
     /// <summary>
@@ -1095,7 +1095,7 @@ public sealed partial class TepWinUIRenderer
         if (_sizeFlushQueued && !_flushHurried && _pacer.IsOverdue(_flushQueuedAt, _clock.Elapsed))
         {
             _flushHurried = true;
-            queue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Normal, FlushSizes);
+            queue.Enqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Normal, FlushSizes);
         }
         QueueFlush(queue);
     }
@@ -1110,7 +1110,7 @@ public sealed partial class TepWinUIRenderer
     {
         if (_firstSizesQueued) return;
         _firstSizesQueued = true;
-        queue.TryEnqueue(SizePriority, SendFirstSizes);
+        queue.Enqueue(SizePriority, SendFirstSizes);
     }
 
     /// <summary>
@@ -1212,7 +1212,7 @@ public sealed partial class TepWinUIRenderer
             {
                 _sizeTimer = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().CreateTimer();
                 _sizeTimer.IsRepeating = false;
-                _sizeTimer.Tick += (_, _) => FlushSizes();
+                _sizeTimer.OnTick(() => FlushSizes());
             }
             _sizeTimer.Interval = delay;
             _sizeTimer.Start();
@@ -2580,7 +2580,7 @@ public sealed partial class TepWinUIRenderer
             {
                 if (t.IsCompletedSuccessfully)
                 {
-                    webView.DispatcherQueue.TryEnqueue(() =>
+                    webView.DispatcherQueue.Enqueue(() =>
                     {
                         if (webView.CoreWebView2 is { } core)
                         {

@@ -24,7 +24,7 @@ public sealed partial class TepWinUIRenderer
         search.Loaded += (_, _) => FollowSearchField(handle, search, hasNewText: true);
         search.GotFocus += (_, _) => FollowSearchField(handle, search, hasNewText: false);
         // The focus is on its way to another view, or to another part of the box.
-        search.LostFocus += (_, _) => search.DispatcherQueue.TryEnqueue(() =>
+        search.LostFocus += (_, _) => search.DispatcherQueue.Enqueue(() =>
         {
             if (search.Parent is Grid host && _store.Nodes.TryGetValue(handle, out var node)) FoldSearchField(host, search, node);
         });
@@ -44,7 +44,7 @@ public sealed partial class TepWinUIRenderer
             return;
         }
         // The field gets the text of the box a moment later.
-        search.DispatcherQueue.TryEnqueue(() =>
+        search.DispatcherQueue.Enqueue(() =>
         {
             if (_store.Nodes.TryGetValue(handle, out var now)) ApplyTextSelection(field, now, hasNewText: true);
         });
