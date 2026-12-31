@@ -11379,6 +11379,7 @@ typedef struct {
     GtkWidget *bar;
     AdwTabView *view;
     GtkWidget *add;
+    GtkWidget *sidebar_toggle;
     void *ctx;
     tepui_tabs_wish_fn wish;
     int applying;
@@ -11538,6 +11539,28 @@ static inline void tepui_tabs_free(gpointer data) {
     g_free(t);
 }
 
+static inline void tepui_tabs_on_toggle_sidebar(GtkButton *btn, gpointer data) {
+    (void)btn;
+    tepui_tabs_tell((tepui_tabs *)data, "toggleSidebar", NULL, -1);
+}
+
+/// The button that shows and hides the sidebar of the split view below the tabs; without a title there is none.
+static inline void tepui_tabs_set_sidebar_toggle(GtkWidget *bar, const char *icon_name, const char *title) {
+    tepui_tabs *t = tepui_tabs_of(bar);
+    if (!t) return;
+    gtk_widget_set_visible(t->sidebar_toggle, title != NULL);
+    if (!title) return;
+    gtk_button_set_icon_name(GTK_BUTTON(t->sidebar_toggle), icon_name);
+    gtk_widget_set_tooltip_text(t->sidebar_toggle, title);
+    gtk_accessible_update_property(GTK_ACCESSIBLE(t->sidebar_toggle), GTK_ACCESSIBLE_PROPERTY_LABEL, title, -1);
+}
+
+/// What the button does, or NULL if there is none. For tests.
+static inline const char *tepui_tabs_sidebar_toggle(GtkWidget *bar) {
+    tepui_tabs *t = tepui_tabs_of(bar);
+    return t && gtk_widget_get_mapped(t->sidebar_toggle) ? gtk_widget_get_tooltip_text(t->sidebar_toggle) : NULL;
+}
+
 static inline GtkWidget *tepui_tabs_new(void *ctx, tepui_tabs_wish_fn wish) {
     tepui_tabs *t = g_new0(tepui_tabs, 1);
     t->ctx = ctx;
@@ -11549,6 +11572,11 @@ static inline GtkWidget *tepui_tabs_new(void *ctx, tepui_tabs_wish_fn wish) {
     adw_tab_bar_set_view(bar, t->view);
     // Also one tab says what the window shows.
     adw_tab_bar_set_autohide(bar, FALSE);
+    t->sidebar_toggle = gtk_button_new_from_icon_name("sidebar-show-symbolic");
+    gtk_widget_add_css_class(t->sidebar_toggle, "flat");
+    gtk_widget_set_visible(t->sidebar_toggle, FALSE);
+    adw_tab_bar_set_start_action_widget(bar, t->sidebar_toggle);
+    g_signal_connect(t->sidebar_toggle, "clicked", G_CALLBACK(tepui_tabs_on_toggle_sidebar), t);
     t->add = gtk_button_new_from_icon_name("tab-new-symbolic");
     gtk_widget_add_css_class(t->add, "flat");
     adw_tab_bar_set_end_action_widget(bar, t->add);
@@ -11645,6 +11673,7 @@ static inline void tepui_tabs_end(GtkWidget *bar, const char *selected, gboolean
         if (!g_object_get_data(G_OBJECT(old), "tepui-stays")) adw_tab_view_close_page(t->view, old);
     }
     gtk_widget_set_visible(t->add, can_add);
+    gtk_widget_set_visible(bar, adw_tab_view_get_n_pages(t->view) > 0 || can_add);
     tepui_tabs_mark_fixed(bar);
     t->applying--;
 }
@@ -11687,7 +11716,7 @@ static inline GtkWidget *tepui_tabs_widget_of(GtkWidget *w, AdwTabPage *page) {
 static inline void tepui_tabs_simulate(GtkWidget *bar, int what, int index, int to) {
     tepui_tabs *t = tepui_tabs_of(bar);
     if (!t) return;
-    AdwTabPage *page = what == 3 ? NULL : adw_tab_view_get_nth_page(t->view, index);
+    AdwTabPage *page = what == 3 || what == 5 ? NULL : adw_tab_view_get_nth_page(t->view, index);
     switch (what) {
     case 0: adw_tab_view_set_selected_page(t->view, page); break;
     case 1: adw_tab_view_close_page(t->view, page); break;
@@ -11699,6 +11728,7 @@ static inline void tepui_tabs_simulate(GtkWidget *bar, int what, int index, int 
         g_signal_emit_by_name(t->click, "pressed", 1, place.origin.x + place.size.width / 2.0, place.origin.y + place.size.height / 2.0);
         break;
     }
+    case 5: g_signal_emit_by_name(t->sidebar_toggle, "clicked"); break;
     default: g_signal_emit_by_name(t->add, "clicked");
     }
 }

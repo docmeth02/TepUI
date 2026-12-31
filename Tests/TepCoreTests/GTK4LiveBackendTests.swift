@@ -7554,6 +7554,45 @@ struct GTK4LiveBackendTests {
         reconciler.unmount()
     }
 
+    @Test("Tabs over a split view have a button for its sidebar, unless the app or a narrow window has none")
+    func sidebarButtonOfTabs() async throws {
+        struct Editor: View {
+            @State private var hasButton = true
+            var body: some View {
+                NavigationSplitView {
+                    if hasButton { side } else { side.toolbar(removing: .sidebarToggle) }
+                } detail: { Button("Without") { hasButton = false } }
+                    .windowTabs([WindowTab(id: "a", title: "Alpha")], selection: .constant("a"))
+            }
+            private var side: some View { List { Text("Side") } }
+        }
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Editor())
+        let strip = try #require(backend.liveWidgets.first { $0.value.properties.windowTabs != nil }?.key)
+        let without = try #require(backend.liveWidgets.first { $0.value.properties.title == "Without" }?.key)
+        await backend.withLiveTestWindow(width: 800, height: 300) {
+            @MainActor func after(_ step: () -> Void) async -> String? {
+                step()
+                for _ in 0..<12 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(10))
+                }
+                return backend.liveSidebarToggle(of: strip)
+            }
+            @MainActor func hasSide() -> Bool { backend.liveWidgets.values.contains { $0.properties.text == "Side" } }
+            #expect(await after {} == "Hide Sidebar" && hasSide())
+            #expect(await after { backend.emitWindowTabAction(.toggleSidebar, for: strip) } == "Show Sidebar" && !hasSide())
+            #expect(await after { backend.emitWindowTabAction(.toggleSidebar, for: strip) } == "Hide Sidebar" && hasSide())
+            #expect(await after { backend.isNarrow = true } == nil)
+            #expect(await after { backend.isNarrow = false } == "Hide Sidebar")
+            #expect(await after { backend.emitNativeClick(for: without) } == nil && hasSide())
+        }
+        reconciler.unmount()
+    }
+
     @Test("The tabs of a window show what the app says, and tell it what a person wants")
     func windowTabs() async throws {
         struct Editor: View {
