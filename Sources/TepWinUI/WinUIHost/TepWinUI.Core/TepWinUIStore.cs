@@ -47,6 +47,16 @@ public sealed record TepWinUITextRun(
     public bool IsStandIn => IsSymbol || IsPicture;
 }
 
+/// <summary>An image whose pixels the app gives when asked (<see cref="ITepWinUIEventSink.CopyPixels"/>). Each image has a number of its own.</summary>
+public readonly record struct TepImagePixels(ulong Number, int Width, int Height)
+{
+    internal static TepImagePixels? From(JsonElement el)
+    {
+        if (!el.TryGetProperty("imagePixels", out var values) || values.ValueKind != JsonValueKind.Array || values.GetArrayLength() != 3) return null;
+        return new(values[0].GetUInt64(), values[1].GetInt32(), values[2].GetInt32());
+    }
+}
+
 public sealed record TepWinUIWidgetNode(
     ulong Handle,
     string Kind,
@@ -254,6 +264,7 @@ public sealed record TepWinUIWidgetNode(
     string? CanvasCommandsJson = null,
     IReadOnlyList<string>? CanvasColors = null,
     string? ImageDataBase64 = null,
+    TepImagePixels? ImagePixels = null,
     double? ImagePointWidth = null,
     double? ImagePointHeight = null,
     IReadOnlyList<ulong>? Children = null,
@@ -781,6 +792,7 @@ public sealed class TepWinUIStore
             CanvasCommandsJson: canvasCommandsJson,
             CanvasColors: GetStringList(el, "canvasColors"),
             ImageDataBase64: GetString(el, "imageDataBase64"),
+            ImagePixels: TepImagePixels.From(el),
             ImagePointWidth: GetDouble(el, "imagePointWidth"),
             ImagePointHeight: GetDouble(el, "imagePointHeight"),
             Children: existingChildren,

@@ -144,6 +144,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var canvasCommands: [CanvasDrawCommand]?
         public var imageSource: ImageSource?
         public var imageData: Data?
+        /// In place of `imageData`, for a host that takes pixels (`LargeImageDataTiming.asPixels`).
+        public var imagePixels: CGImage?
         /// The size, in points, that encoded `imageData` is drawn at when its scale is not 1.
         public var imagePointWidth: Double?
         public var imagePointHeight: Double?
@@ -695,6 +697,8 @@ public enum LargeImageDataTiming: Sendable {
     case later
     /// Never: the tree is only measured, not shown.
     case never
+    /// With the widget, and not encoded: `imagePixels`, also for a small image. An animation shows one after the other.
+    case asPixels
 }
 
 /// Rows of a lazily built `ForEach` that have no widgets: the ones before or after the rows that
@@ -982,6 +986,9 @@ public struct AccessibilityActionEntry: Hashable, @unchecked Sendable {
 }
 
 extension WidgetProperties {
+    /// The image as a file, also if the host was given its pixels.
+    public var encodedImageData: Data? { self.imageData ?? self.imagePixels.flatMap { _tepEncodeCGImageToPNG($0) } }
+
     /// Assistive technologies skip what is inside: `.accessibilityElement(children: .ignore)` with
     /// a label. Without one there would be nothing to read.
     public var readsOnlyItsLabel: Bool {

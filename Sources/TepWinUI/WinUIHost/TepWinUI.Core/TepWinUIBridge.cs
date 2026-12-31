@@ -37,6 +37,8 @@ public sealed record TepWinUIWindowState(
 public interface ITepWinUIEventSink
 {
     void SendClick(ulong handle);
+    /// <summary>Fills the buffer with the pixels of an image, as Windows draws them; false if the widget shows another one by now.</summary>
+    bool CopyPixels(ulong handle, ulong number, byte[] pixels, int count) => false;
     /// <summary>A click on a view with a tap gesture, and where it was in the view.</summary>
     void SendTap(ulong handle, double x, double y) => SendClick(handle);
     /// <summary>Several reports of a list with a Set selection; -1 deselects all.</summary>
@@ -288,6 +290,16 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
 
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
     private static extern void tepui_winui_keep_frame(ulong sessionId, double x, double y, double width, double height, int isMaximized);
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int tepui_winui_copy_pixels(ulong sessionId, ulong handle, ulong number, [Out] byte[] pixels, int count);
+
+    public bool CopyPixels(ulong handle, ulong number, byte[] pixels, int count)
+    {
+        if (_disposed || count > pixels.Length) return false;
+        VerifyThread();
+        return tepui_winui_copy_pixels(_sessionId, handle, number, pixels, count) != 0;
+    }
 
     /// <summary>The person starts or stops resizing the window.</summary>
     public void SetResizing(bool isResizing)

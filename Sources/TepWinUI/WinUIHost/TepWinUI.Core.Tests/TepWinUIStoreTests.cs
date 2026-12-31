@@ -376,6 +376,17 @@ public sealed class TepWinUIStoreTests
         Assert.Equal("iVBORw0KGgo=", store.Nodes[23].ImageDataBase64);
     }
 
+    [Theory]
+    [InlineData("[7, 640, 480]", true)]
+    [InlineData("[7, 640]", false)]
+    [InlineData("null", false)]
+    public void ParsesImagePixels(string pixels, bool isImage)
+    {
+        var store = new TepWinUIStore();
+        store.ApplyMutationBatchJson($$"""{ "abiVersion": 1, "mutations": [ { "op": "create", "handle": 1, "widget": { "kind": "image", "imagePixels": {{pixels}} } } ] }""");
+        Assert.Equal(isImage ? new TepImagePixels(7, 640, 480) : null, store.Nodes[1].ImagePixels);
+    }
+
     [Fact]
     public void AnImageKeepsItsDataWhenAnUpdateSaysSo()
     {

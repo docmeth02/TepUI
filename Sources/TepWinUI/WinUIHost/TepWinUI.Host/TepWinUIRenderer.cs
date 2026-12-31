@@ -2274,6 +2274,7 @@ public sealed partial class TepWinUIRenderer
 
                 case Microsoft.UI.Xaml.Controls.Image img:
                     ApplyImageSource(img, node);
+                    if (node.ImagePixels is { } pixels) ShowPixels(img, node.Handle, pixels);
                     if (!node.ImageResizable && node.ImagePointWidth is double pointWidth && node.ImagePointHeight is double pointHeight)
                     {
                         // A raster drawn at a scale above 1 shows at its point size, not one DIP per pixel.

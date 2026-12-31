@@ -436,6 +436,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     /// The commands' colors in the order they are used, as the other colors on the wire.
     public let canvasColors: [String]?
     public let imageDataBase64: String?
+    /// The number of an image, its width and its height, for the host to get its pixels (`tepui_winui_copy_pixels`).
+    public let imagePixels: [UInt64]?
     public let imagePointWidth: Double?
     public let imagePointHeight: Double?
 
@@ -671,7 +673,13 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         let canvasCommands = p.canvasCommands
         self.canvasCommands = canvasCommands
         self.canvasColors = canvasCommands.map { $0.flatMap(Self.colors(of:)).map(WinUI3StyleRenderer.fluentColorSpec) }
+        #if (os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)) && canImport(CoreGraphics)
+        self.imageDataBase64 = p.encodedImageData?.base64EncodedString()
+        self.imagePixels = nil
+        #else
         self.imageDataBase64 = p.imageData?.base64EncodedString()
+        self.imagePixels = p.imagePixels.map { [$0.encodingCache.number, UInt64($0.width), UInt64($0.height)] }
+        #endif
         self.imagePointWidth = p.imagePointWidth
         self.imagePointHeight = p.imagePointHeight
         self.aspectRatio = p.aspectRatio
