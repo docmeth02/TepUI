@@ -3324,6 +3324,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
         var placeholders: Set<WidgetHandle> = []
         /// Whether other rows are on their way because this list asked for them.
         var isWaiting = false
+        /// Whether only a part of the rows that it needs is built so far.
+        var isFilling = false
     }
 
     /// Sections above the view that asked for all their rows, and how high their rows were before.
@@ -3517,9 +3519,14 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
         }
         let geometry = LazyRowsGeometry(hiddenTop: state.top, builtTop: first.top, builtBottom: bottom, heights: heights)
-        guard let needed = geometry.neededRows(in: viewport.rows, span) else { return }
+        guard let needed = geometry.neededRows(in: viewport.rows, span, isFilling: state.isFilling) else {
+            lazyGroups[span.group]?.isFilling = false
+            return
+        }
+        let next = geometry.nextRows(to: needed, in: viewport.rows, span)
+        lazyGroups[span.group]?.isFilling = next != needed
         lazyGroups[span.group]?.isWaiting = true
-        rowsNeededHandlers[placeholder]?(needed)
+        rowsNeededHandlers[placeholder]?(next)
     }
     #endif
 
