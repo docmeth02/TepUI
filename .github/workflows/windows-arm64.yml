@@ -93,7 +93,7 @@ jobs:
           $out = Join-Path $env:RUNNER_TEMP "winui-harness"
           $failed = @()
           # Windows doesn't always let a new program come to the front here. A window that is restored does.
-          Add-Type -Namespace Win -Name Harness -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);'
+          Add-Type -Namespace Win -Name Harness -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process); [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, IntPtr extra);'
           Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
           $env:TEPUI_HARNESS_WAIT_FOR_FRONT = "8" # seconds, until it is there
           function Show-InFront($process) {
@@ -103,7 +103,16 @@ jobs:
             [uint32]$id = 0
             [void][Win.Harness]::GetWindowThreadProcessId([Win.Harness]::GetForegroundWindow(), [ref]$id)
             if ($id -eq $process.Id) { return }
-            "not in front, but process $id ($((Get-Process -Id $id -ErrorAction SilentlyContinue).ProcessName))"
+            $name = (Get-Process -Id $id -ErrorAction SilentlyContinue).ProcessName
+            "not in front, but process $id ($name)"
+            # A new Windows opens its Start menu, and nothing comes in front of that: Escape closes it.
+            if ($name -in "StartMenuExperienceHost", "SearchHost", "ShellExperienceHost") {
+              [Win.Harness]::keybd_event(0x1B, 0, 0, [IntPtr]::Zero)
+              [Win.Harness]::keybd_event(0x1B, 0, 2, [IntPtr]::Zero)
+              Start-Sleep -Milliseconds 700
+              [void][Win.Harness]::GetWindowThreadProcessId([Win.Harness]::GetForegroundWindow(), [ref]$id)
+              if ($id -ne $process.Id -and (Get-Process -Id $id -ErrorAction SilentlyContinue).ProcessName -eq $name) { "Escape did not close it"; Stop-Process -Id $id -Force; Start-Sleep -Milliseconds 500 }
+            }
             try {
               $window = [Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle).GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern)
               $window.SetWindowVisualState("Minimized")
