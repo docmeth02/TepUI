@@ -839,22 +839,9 @@ public enum TepPackagePlanner {
                 description: "Build native Windows \(rid) DLL for \(options.product)"
             ))
         } else {
-            let sdkID = spec.swiftSDKID ?? "tepui-windows-swift-sdk"
-            let swiftExec = (options.swiftToolchain?.isEmpty == false) ? "swiftly" : "swift"
-            let prefix = (options.swiftToolchain?.isEmpty == false) ? ["run", "+\(options.swiftToolchain!)", "swift"] : []
-            commands.append(TepPlannedCommand(
-                executable: swiftExec,
-                arguments: prefix + [
-                    "build",
-                    "--package-path", options.packagePath,
-                    "--scratch-path", scratch,
-                    "-c", options.configuration,
-                    "--swift-sdk", sdkID,
-                    "--product", options.product,
-                ],
-                environment: ["TEPUI_SWIFTUI_SHIM": "1"],
-                description: "Cross-compile \(options.product) for Windows \(rid) using Swift SDK '\(sdkID)'"
-            ))
+            throw TepPackageError.missingRequiredTool(
+                "The app's library for Windows has to be built on Windows. Name it with --swift-dll; docs/Packaging.md has a workflow for CI."
+            )
         }
 
         // 2. Stage prebuilt TepWinUI.Host runtime pack (local dir, local .zip, or downloaded release zip). On Windows it is

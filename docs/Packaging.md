@@ -121,7 +121,7 @@ has TepUI's.
 
 On Linux or a Mac both formats can be made of parts that were built on Windows: `--swift-dll <path>` names the app's library, with
 Swift's runtime and the package's resources beside it, and `--host-pack <folder or zip>` a launcher of the same TepUI, as
-[this workflow](../.github/workflows/winui-host-pack.yml) builds it. Build the
+[this script](../Packaging/windows/host-pack.ps1) builds it. [All packages in CI](#5-all-packages-in-ci) has a workflow to copy. Build the
 library on Windows as well, for instance on a Windows machine of your CI: elsewhere it would need Microsoft's headers, whose terms
 don't say that they allow that.
 
@@ -261,7 +261,99 @@ to the activity:
 On Android the app gets a copy in its cache, which stays for a day. When a `DocumentGroup` saves it, the changes go back to the other
 app's file, if that app allows it. Files that belong to your own app aren't opened this way.
 
-## 5. Release Verification Checklist
+## 5. All packages in CI
+
+Android, Linux and Windows packages can be made on one Linux machine. Only two things need another system: Apple's apps need a Mac,
+and the Swift library of the Windows app is built on Windows. This workflow does it for a tag, for a package called `MyApp` that
+`tepui init` has made.
+
+```yaml
+name: Packages
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  windows-library:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v5
+      - uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f
+        with:
+          swift-version: swift-6.4.2-release
+          swift-build: 6.4.2-RELEASE
+      - name: Build the library, with Swift's runtime and the package's resources beside it
+        shell: pwsh
+        run: |
+          swift build -c release --product MyAppBridge
+          $built = (swift build -c release --show-bin-path).Trim()
+          $runtime = Split-Path (where.exe swiftCore.dll | Select-Object -First 1)
+          New-Item -ItemType Directory library
+          Copy-Item "$built\MyAppBridge.dll", "$runtime\*.dll" library
+          Get-ChildItem $built -Directory | Where-Object Extension -in ".resources", ".bundle" | Copy-Item -Recurse -Destination library
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows-library
+          path: library
+
+  packages:
+    needs: windows-library
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
+        with:
+          name: windows-library
+          path: library
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Swift, its Android SDK, NSIS and tepui
+        run: |
+          sudo apt-get update && sudo apt-get install -y nsis unzip osslsigncode
+          mkdir "$HOME/swift"
+          curl -fsSL https://download.swift.org/swift-6.4.4-release/ubuntu2404/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE-ubuntu24.04.tar.gz |
+            tar -xz -C "$HOME/swift" --strip-components=1
+          export PATH="$HOME/swift/usr/bin:$PATH"
+          swift package resolve
+          swift build --package-path .build/checkouts/TepUI --scratch-path "$HOME/tepui" --product tepui
+          echo "$HOME/swift/usr/bin" >> "$GITHUB_PATH"
+          echo "$HOME/tepui/debug" >> "$GITHUB_PATH"
+          "$HOME/tepui/debug/tepui" sdk install android
+          export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          bash "$(find "$HOME/.swiftpm/swift-sdks" -name setup-android-sdk.sh | head -1)"
+      - name: Package
+        env:
+          TEPUI_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEYSTORE: ${{ secrets.KEYSTORE }}   # the file, as base64
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          base64 -d <<< "$KEYSTORE" > upload.jks
+          tepui package --target android --arch universal --format aab --version "$version" --build-number "$GITHUB_RUN_NUMBER" \
+            --keystore upload.jks --key-alias upload --out dist
+          for format in deb appimage; do
+            tepui package --target linux --arch x86_64 --format $format --container swift:6.4.2-noble --product MyApp \
+              --app-name MyApp --bundle-id org.example.myapp --version "$version" --out dist
+          done
+          tepui package --target windows --arch x86_64 --format nsis --product MyAppBridge --swift-dll library/MyAppBridge.dll \
+            --app-name MyApp --version "$version" --out dist
+      - uses: actions/upload-artifact@v6
+        with:
+          name: packages
+          path: |
+            dist/*.aab
+            dist/*.deb
+            dist/*.AppImage
+            dist/*-Setup.exe
+```
+
+The launcher for Windows comes from TepUI's release of the same version; `--host-pack` names another. To sign the installer, add
+`--sign-cert` and its password. TepUI's CI makes the installer of a new app in this way and opens the app on Windows
+([script](../Tests/WindowsPackages/linux.sh)).
+
+## 6. Release Verification Checklist
 
 Before cutting a release tag, confirm:
 - [ ] `swift test` passes on macOS, Linux (`xvfb-run -a swift test`), and Windows (`--scratch-path C:\tepui\build`).

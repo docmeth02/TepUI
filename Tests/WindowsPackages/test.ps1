@@ -2,7 +2,10 @@
 # Needs Swift, the .NET SDK and NSIS, and the rights of an administrator.
 #
 #   Tests/WindowsPackages/test.ps1 <empty folder with a short path>
-param([Parameter(Mandatory)][string]$Work)
+#   Tests/WindowsPackages/test.ps1 <the folder> <Setup.exe>    # only installs what was made elsewhere, as by linux.sh
+#
+# The first also leaves what linux.sh makes an installer of in the folder "parts": the app without its launcher, and the launcher.
+param([Parameter(Mandatory)][string]$Work, [string]$Setup)
 $ErrorActionPreference = "Stop"
 $PSNativeCommandUseErrorActionPreference = $true
 $repo = (Resolve-Path "$PSScriptRoot/../..").Path
@@ -10,6 +13,7 @@ $name = "Packaged App"
 New-Item -ItemType Directory -Force $Work | Out-Null
 $env:PATH += ";${env:ProgramFiles(x86)}\NSIS"
 
+if (-not $Setup) {
 Push-Location $repo
 swift build --product tepui --scratch-path "$Work\tool"
 $tools = (swift build --scratch-path "$Work\tool" --show-bin-path).Trim()
@@ -24,8 +28,20 @@ $red = [Drawing.Bitmap]::new(32, 32)
 [Drawing.Graphics]::FromImage($red).Clear([Drawing.Color]::Red)
 $red.Save("$set\icon_32.png")
 & $tepui package --target windows --format nsis --app-name $name --version 1.2.3 --url-scheme packagedapp --opens text/plain,.packaged
-$setup = Get-Item "dist\*-Setup.exe"
+$Setup = (Get-Item "dist\*-Setup.exe").FullName
+
+$library = "PackagedAppBridge"
+swift build -c release --product $library
+$built = (swift build -c release --show-bin-path).Trim()
+$runtime = Split-Path (where.exe swiftCore.dll | Select-Object -First 1)
+$parts = New-Item -ItemType Directory -Force "$Work\parts\library"
+Copy-Item "$built\$library.dll", "$runtime\*.dll" $parts
+Get-ChildItem $built -Directory | Where-Object Extension -in ".resources", ".bundle" | Copy-Item -Recurse -Destination $parts
 Pop-Location
+$version = (& $tepui --version) -replace "[^0-9.]"
+& "$repo\Packaging\windows\host-pack.ps1" x64 $version "$Work\parts\host.zip"
+}
+$setup = Get-Item $Setup
 "ok    the installer has $([math]::Round($setup.Length / 1MB)) MB"
 
 Start-Process $setup.FullName -ArgumentList "/S" -Wait

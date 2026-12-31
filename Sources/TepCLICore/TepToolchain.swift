@@ -285,14 +285,13 @@ public enum TepDoctor {
 
         let hasAndroidSDK = sdks.contains { $0.lowercased().contains("android") }
         let hasLinuxSDK = sdks.contains { $0.lowercased().contains("linux") && !$0.lowercased().contains("android") }
-        let hasWindowsSDK = sdks.contains { $0.lowercased().contains("windows") }
 
         checks.append(TepDoctorCheck(
             id: "swift-sdks",
             title: "Swift Cross-Compilation SDKs",
             status: sdks.isEmpty ? .warning : .ok,
             detail: sdks.isEmpty ? "none installed" : sdks.joined(separator: ", "),
-            hint: sdks.isEmpty ? "Run `tepui sdk install android` (or windows / linux)" : nil
+            hint: sdks.isEmpty ? "Run `tepui sdk install android` (or linux)" : nil
         ))
 
         // 3. Android NDK + Gradle + JDK (checks env vars first, then standard SDK locations)
@@ -306,18 +305,17 @@ public enum TepDoctor {
             hint: "Run `tepui sdk install android` and install Android NDK r27+ (or export ANDROID_NDK_HOME)"
         ))
 
-        // 4. Windows cross-packaging (makensis + Windows Swift SDK or native Windows host)
+        // 4. Windows cross-packaging (makensis; the app's library is built on Windows)
         let makensis = runner.run(executable: "makensis", arguments: ["-VERSION"], environment: [:])
         let nsisVersion = makensis.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-        let windowsReady = (host.os == .windows) || hasWindowsSDK
         checks.append(TepDoctorCheck(
             id: "windows",
             title: "Windows Target (x86_64 / arm64 + NSIS)",
-            status: (windowsReady && makensis.succeeded) ? .ok : (windowsReady || makensis.succeeded ? .warning : .missing),
-            detail: "Compiler: \(host.os == .windows ? "native Windows" : (hasWindowsSDK ? "Swift Windows SDK" : "SDK not installed")), makensis: \(makensis.succeeded ? (nsisVersion.isEmpty ? "installed" : nsisVersion) : "missing")",
+            status: makensis.succeeded ? .ok : .warning,
+            detail: "Compiler: \(host.os == .windows ? "native Windows" : "only on Windows (package with --swift-dll)"), makensis: \(makensis.succeeded ? (nsisVersion.isEmpty ? "installed" : nsisVersion) : "missing")",
             hint: host.os == .windows
                 ? "Install NSIS for installers (`winget install NSIS.NSIS`); a ZIP doesn't need it"
-                : "Install NSIS (`brew install makensis` / `apt install nsis`) and run `tepui sdk install windows`"
+                : "Install NSIS (`brew install makensis` / `apt install nsis`). The app's library is built on Windows (docs/Packaging.md)"
         ))
 
         // The launcher, which shows an app on Windows, is a .NET program.
@@ -522,18 +520,6 @@ public enum TepSDKCatalog {
                 "aarch64-swift-linux-musl",
             ],
             notes: "Official Swift 6.4.4 Static Linux SDK (x86_64 + aarch64). GTK4/libadwaita dynamic linking also uses a Linux sysroot or container."
-        ),
-        TepSDKArtifact(
-            id: "windows",
-            targetOS: .windows,
-            version: "6.4.4-tepui",
-            downloadURL: "https://github.com/vindhyadatascience/TepUI/releases/latest/download/tepui-windows-swift-sdk.artifactbundle.tar.gz",
-            sha256: nil,
-            supportedTriples: [
-                "x86_64-unknown-windows-msvc",
-                "aarch64-unknown-windows-msvc",
-            ],
-            notes: "TepUI Windows SE-0387 SDK (xwin CRT/WinSDK + lld-link) for x86_64 & arm64 Windows. Pass --url to install a custom bundle."
         ),
     ]
 

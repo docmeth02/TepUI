@@ -80,7 +80,7 @@ struct TepCLITests {
         let runner = MockRunner(
             outputs: [
                 "swift --version": TepCommandResult(exitCode: 0, stdout: "Apple Swift version 6.4.4\n"),
-                "swift sdk list": TepCommandResult(exitCode: 0, stdout: "swift-6.4.4-RELEASE_android\ntepui-windows-sdk\n"),
+                "swift sdk list": TepCommandResult(exitCode: 0, stdout: "swift-6.4.4-RELEASE_android\n"),
                 "makensis -VERSION": TepCommandResult(exitCode: 0, stdout: "v3.10\n"),
                 "docker --version": TepCommandResult(exitCode: 0, stdout: "Docker version 28.0\n"),
                 "xcodebuild -version": TepCommandResult(exitCode: 0, stdout: "Xcode 26.0\n"),
@@ -112,7 +112,7 @@ struct TepCLITests {
         let data = Data(outLines.joined(separator: "\n").utf8)
         let decoded = try JSONDecoder().decode(TepDoctorReport.self, from: data)
         #expect(decoded.host == TepHostPlatform(os: .macos, arch: .arm64))
-        #expect(decoded.installedSwiftSDKs.count == 2)
+        #expect(decoded.installedSwiftSDKs.count == 1)
         #expect(decoded.checks.allSatisfy { $0.status == .ok })
     }
 
@@ -439,47 +439,7 @@ struct TepCLITests {
         }
     }
 
-    @Test("Windows Swift SE-0387 v4 SDK generator writes valid dual-arch artifactbundle (x86_64 + arm64)")
-    func windowsSwiftSDKBundleGeneration() throws {
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("strata-win-sdk-test-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-
-        let result = try TepWindowsSDKBuilder.generateBundle(
-            config: TepWindowsSDKConfig(
-                bundleID: "tepui-windows-swift-sdk",
-                swiftVersion: "6.4.4",
-                architectures: [.x86_64, .arm64],
-                outputDirectory: tempDir.path
-            )
-        )
-
-        #expect(result.triples == ["x86_64-unknown-windows-msvc", "aarch64-unknown-windows-msvc"])
-        #expect(FileManager.default.fileExists(atPath: "\(result.bundlePath)/info.json"))
-        #expect(FileManager.default.fileExists(atPath: "\(result.bundlePath)/swift-windows/swift-sdk.json"))
-        #expect(FileManager.default.fileExists(atPath: "\(result.bundlePath)/swift-windows/toolset-x86_64.json"))
-        #expect(FileManager.default.fileExists(atPath: "\(result.bundlePath)/swift-windows/toolset-aarch64.json"))
-        #expect(FileManager.default.fileExists(atPath: "\(result.bundlePath)/swift-windows/setup-windows-sdk.sh"))
-
-        // Parse JSON files to guarantee strict schema validity
-        let infoData = try Data(contentsOf: URL(fileURLWithPath: "\(result.bundlePath)/info.json"))
-        let infoObj = try JSONSerialization.jsonObject(with: infoData) as? [String: Any]
-        #expect(infoObj?["schemaVersion"] as? String == "1.0")
-
-        let sdkData = try Data(contentsOf: URL(fileURLWithPath: "\(result.bundlePath)/swift-windows/swift-sdk.json"))
-        let sdkObj = try JSONSerialization.jsonObject(with: sdkData) as? [String: Any]
-        #expect(sdkObj?["schemaVersion"] as? String == "4.0")
-        let triplesDict = sdkObj?["targetTriples"] as? [String: Any]
-        #expect(triplesDict?["x86_64-unknown-windows-msvc"] != nil)
-        #expect(triplesDict?["aarch64-unknown-windows-msvc"] != nil)
-
-        let toolsetData = try Data(contentsOf: URL(fileURLWithPath: "\(result.bundlePath)/swift-windows/toolset-aarch64.json"))
-        let toolsetObj = try JSONSerialization.jsonObject(with: toolsetData) as? [String: Any]
-        let linker = toolsetObj?["linker"] as? [String: Any]
-        #expect(linker?["path"] as? String == "lld-link")
-    }
-
-    @Test("Windows NSIS packager plans cross-compilation, host runtime pack, tepui-app.json, makensis, and Authenticode signing")
+    @Test("Windows NSIS packager plans the library, host runtime pack, tepui-app.json, makensis, and Authenticode signing")
     func windowsNSISPackagingPlanAndScript() throws {
         let macHost = TepHostPlatform(os: .macos, arch: .arm64)
         let plan = try TepPackagePlanner.plan(
@@ -496,7 +456,8 @@ struct TepCLITests {
                 windowsPublisher: "TepUI Project",
                 windowsIconPath: "assets/app.ico",
                 windowsSignCertPath: "certs/codesign.pfx",
-                windowsSignPassword: "secret"
+                windowsSignPassword: "secret",
+                prebuiltSwiftDLL: "parts/TepApp.dll"
             ),
             host: macHost
         )
@@ -518,7 +479,10 @@ struct TepCLITests {
         #expect(nsiFile.contents.contains("!define APP_EXE \"SampleApp.exe\""))
         #expect(nsiFile.contents.contains("Section \"Uninstall\""))
 
-        #expect(plan.commands.contains { $0.executable == "swift" && $0.arguments.contains("--swift-sdk") })
+        #expect(plan.commands.contains { $0.executable == "cp" && $0.arguments.contains("parts/TepApp.dll") })
+        #expect(throws: TepPackageError.self, "without a library that was built on Windows") {
+            try TepPackagePlanner.plan(options: TepPackageOptions(targetOS: .windows, arch: .x86_64, format: .zip, product: "TepApp"), host: macHost)
+        }
         #expect(plan.commands.contains { $0.executable == "unzip" && $0.arguments.contains("/opt/packs/TepWinUI-Host-win-x64.zip") })
         #expect(plan.commands.contains { $0.executable == "makensis" })
         #expect(plan.commands.contains { $0.executable == "osslsigncode" && $0.arguments.contains("certs/codesign.pfx") })
@@ -531,7 +495,8 @@ struct TepCLITests {
                 format: .zip,
                 product: "TepApp",
                 appName: "SampleApp",
-                outputDir: "dist"
+                outputDir: "dist",
+                prebuiltSwiftDLL: "parts/TepApp.dll"
             ),
             host: macHost
         )

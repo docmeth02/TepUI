@@ -371,6 +371,48 @@ jobs:
           path: C:\t\installed.png
           retention-days: 1
           if-no-files-found: ignore
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows-parts
+          path: C:\t\parts
+          retention-days: 1
+
+  windows-package-on-linux:
+    name: The same installer, made on Linux
+    needs: windows-package
+    runs-on: ubuntu-24.04
+    container:
+      image: swift:6.4.2-noble
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: apt-get update && apt-get install -y nsis unzip python3
+      - uses: actions/download-artifact@v7
+        with:
+          name: windows-parts
+          path: parts
+      - name: Package it
+        run: Tests/WindowsPackages/linux.sh parts "$RUNNER_TEMP/package"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows-setup-from-linux
+          path: ${{ runner.temp }}/package/dist/*-Setup.exe
+          retention-days: 1
+
+  windows-package-from-linux:
+    name: The installer made on Linux, on Windows
+    needs: windows-package-on-linux
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
+        with:
+          name: windows-setup-from-linux
+          path: setup
+      - name: Install it, open it, and remove it
+        shell: pwsh
+        run: Tests/WindowsPackages/test.ps1 C:\t (Get-Item setup\*-Setup.exe).FullName
 
   windows-apps:
     name: Small apps on Windows, used through UI Automation
