@@ -1079,7 +1079,7 @@ def screens_of_the_first_half():
     picture.shows("an angular gradient goes around", "angular", (0.95, 0.56, "red"), (0.95, 0.44, "blue"))
     picture.shows("a gradient colors an outline", "lineRing", (0.06, 0.5, "red"), (0.94, 0.5, "blue"), (0.5, 0.5, "white"))
     picture.shows("an angular gradient colors an outline", "sweepRing", (0.95, 0.56, "red"), (0.95, 0.44, "blue"), (0.5, 0.5, "white"))
-    picture.shows("half of an outline is outside of its shape", "edge", (0.29, 0.5, "red"), (0.38, 0.5, "red"), (0.44, 0.5, "white"))
+    picture.shows("half of an outline is outside of its shape", "edge", (-0.1, 0.5, "red"), (0.1, 0.5, "red"), (0.5, 0.5, "white"))
     picture.shows("an elliptical gradient is as wide as its view", "elliptical", (0.5, 0.5, "red"), (0.97, 0.5, "blue"), (0.5, 0.95, "blue"))
     picture.shows("half a sweep leaves its last and first colors", "halfSweep", (0.9, 0.55, "red"), (0.1, 0.45, "blue"), (0.45, 0.1, "blue"), (0.6, 0.1, "red"))
     picture.shows("an inset shape is smaller", "inset", (0.5, 0.5, "red"), (0.08, 0.5, "white"))
