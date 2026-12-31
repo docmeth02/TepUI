@@ -2123,7 +2123,8 @@ public sealed partial class TepWinUIRenderer
                     ApplyMenuButtonStyle(menuBtn, node);
                     if (!string.IsNullOrEmpty(node.Title) || node.SafeChildren.Count < 2)
                     {
-                        menuBtn.Content = node.Title ?? "Menu"; // else slot 1 is a custom label view
+                        // Else slot 1 is a custom label view.
+                        ShowButtonLabel(menuBtn, node.Title is null && node.FluentIcon is null && node.FluentGlyph is null ? node with { Title = "Menu" } : node);
                     }
                     if (node.Options is { Count: > 0 } menuItems)
                     {

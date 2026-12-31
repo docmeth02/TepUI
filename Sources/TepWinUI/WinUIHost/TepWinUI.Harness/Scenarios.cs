@@ -4263,6 +4263,14 @@ public static class Scenarios
         ctx.Expect(copying is { ActualWidth: > 40 } && Top(copying) < Top(Beside(copying, true)) && Beside(copying, true) is { ActualWidth: > 150 }, "controls.progress-label: a bar's label should be above it");
         ctx.Expect(waiting is { ActualWidth: > 40 } && Top(waiting) > Top(Beside(waiting, false)), "controls.progress-label: a spinner's title should be below it");
         ctx.Expect(Beside(Label("On its way"), true) is { ActualWidth: > 200 }, "controls.progress-label: a bar without a value should fill the width");
+        foreach (var (bar, name) in new[] { (Beside(copying, true), "Copying files"), (Beside(waiting, false), "Waiting for others") })
+        {
+            var told = bar is null ? null : FrameworkElementAutomationPeer.CreatePeerForElement(bar)?.GetName();
+            ctx.Expect(told?.EndsWith(name, StringComparison.Ordinal) == true, $"controls.progress-label: a screen reader should be told '{name}', not '{told}'"); // WinUI puts "Busy" before it
+        }
+        // menu.symbol: as a button has it.
+        var sort = ctx.Find<DropDownButton>(b => VisualTreeDump.TextOf(b).Contains("Sort", StringComparison.Ordinal));
+        ctx.Expect(sort is not null && VisualTreeDump.Walk(sort).OfType<FontIcon>().Any() && Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(sort) == "Sort", "menu.symbol: a menu's button should have its symbol and be named by its title");
         var gauge = Label("Load") is { } load ? VisualTreeDump.Walk(VisualTreeHelper.GetParent(load)).OfType<ProgressBar>().FirstOrDefault() : null;
         ctx.Expect(gauge is { ActualWidth: > 200 }, $"controls.gauge: a gauge should fill the width (was {gauge?.ActualWidth:F0})");
         // controls.progress-frame: spinners in a tall frame and in one with a minimum height stay round, in its middle.

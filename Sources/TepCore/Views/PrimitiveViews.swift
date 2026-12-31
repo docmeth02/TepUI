@@ -882,6 +882,8 @@ public struct ProgressView: _ControlView {
     public let value: Double?
     public let total: Double?
     private var customLabel: AnyView?
+    /// The words of `customLabel`.
+    private var labelText = ""
     private var currentValueLabel: AnyView?
     /// Where the value comes from, if from the time.
     var timer: ProgressTimer?
@@ -918,17 +920,21 @@ public struct ProgressView: _ControlView {
     }
 
     nonisolated public init<L: View>(@ViewBuilder label: () -> L) {
+        let label = label()
         self.title = nil
         self.value = nil
         self.total = nil
-        self.customLabel = AnyView(label())
+        self.customLabel = AnyView(label)
+        self.labelText = _labelText(of: label)
     }
 
     nonisolated public init<L: View>(value: Double?, total: Double = 1.0, @ViewBuilder label: () -> L) {
+        let label = label()
         self.title = nil
         self.value = value
         self.total = total
-        self.customLabel = AnyView(label())
+        self.customLabel = AnyView(label)
+        self.labelText = _labelText(of: label)
     }
 
     func _reconcile(
@@ -951,11 +957,18 @@ public struct ProgressView: _ControlView {
             (plain.title, plain.customLabel, plain.currentValueLabel) = (ownLabel == nil ? title : nil, nil, nil)
             let style = modifiers.progressViewStyleName
             let isBar = style == "linear" || (style != "circular" && value != nil)
+            // What names it belongs to the bar or spinner, not to the whole. A screen reader doesn't take it from the text beside it.
+            var modifiers = modifiers
+            let name = modifiers.accessibilityLabel ?? title ?? labelText
+            modifiers.accessibilityLabel = nil
             let id = node.identity.appending(.slot(91))
             let child = reconciler.reconcile(
                 view: VStack(alignment: isBar ? .leading : .center, spacing: isBar ? 4 : 8) {
                     if isBar, let ownLabel { ownLabel }
-                    ModifierView(content: plain) { $0.progressViewStyleName = style }
+                    ModifierView(content: plain) {
+                        $0.progressViewStyleName = style
+                        if !name.isEmpty { $0.accessibilityLabel = name }
+                    }
                     if !isBar, let ownLabel { ownLabel.foregroundColor(.secondary) }
                     if let currentValueLabel { currentValueLabel.font(.caption).foregroundColor(.secondary) }
                 },

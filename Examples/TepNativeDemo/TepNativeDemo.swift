@@ -2770,6 +2770,7 @@ public struct TepControlsDemoView: View {
 
                 HStack(spacing: 12) {
                     ProgressView(value: 0.4) { Text("Copying files") }.frame(width: 160)
+                    Menu("Sort", systemImage: "arrow.up.arrow.down") { Button("By name") {} }
                     ProgressView("Waiting for others")
                     ProgressView("On its way").progressViewStyle(.linear)
                 }
