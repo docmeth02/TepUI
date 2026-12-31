@@ -31,8 +31,8 @@ $red.Save("$set\icon_32.png")
 $Setup = (Get-Item "dist\*-Setup.exe").FullName
 
 $library = "PackagedAppBridge"
-swift build -c release --product $library
-$built = (swift build -c release --show-bin-path).Trim()
+# What tepui package has built.
+$built = (swift build -c release --scratch-path "dist\.tepui-scratch\windows-win-x64" --show-bin-path).Trim()
 $runtime = Split-Path (where.exe swiftCore.dll | Select-Object -First 1)
 $parts = New-Item -ItemType Directory -Force "$Work\parts\library"
 Copy-Item "$built\$library.dll", "$runtime\*.dll" $parts
@@ -41,10 +41,10 @@ Pop-Location
 $version = (& $tepui --version) -replace "[^0-9.]"
 & "$repo\Packaging\windows\host-pack.ps1" x64 $version "$Work\parts\host.zip"
 }
-$setup = Get-Item $Setup
-"ok    the installer has $([math]::Round($setup.Length / 1MB)) MB"
+$installer = Get-Item $Setup
+"ok    the installer has $([math]::Round($installer.Length / 1MB)) MB"
 
-Start-Process $setup.FullName -ArgumentList "/S" -Wait
+Start-Process $installer.FullName -ArgumentList "/S" -Wait
 $key = "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$name"
 $entry = Get-ItemProperty $key
 if ($entry.DisplayVersion -ne "1.2.3") { throw "the installed version is $($entry.DisplayVersion)" }
