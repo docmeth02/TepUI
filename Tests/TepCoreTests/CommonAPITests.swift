@@ -131,12 +131,7 @@ struct CommonAPITests {
         func draggable() -> Int { backend.findWidgets { $0.descriptor.properties.dragPayload != nil }.count }
         backend.drainFlushes()
         reconciler.flushIfNeeded()
-        #if os(Windows)
-        let up = "↑", down = "↓"
-        #else
-        let up = "Move Up", down = "Move Down"
-        #endif
-        #expect(count("Delete") == 2 && count(up) == 2 && count(down) == 2 && draggable() == 2)
+        #expect(count("Delete") == 2 && count("Move Up") == 2 && count("Move Down") == 2 && draggable() == 2)
         model.isLocked = false
         backend.drainFlushes()
         reconciler.flushIfNeeded()

@@ -94,15 +94,6 @@ struct _RowEditButtons: View {
     let onMove: (@MainActor (IndexSet, Int) -> Void)?
 
     var body: some View {
-        #if os(Windows)
-        if let onMove, !row.isMoveDisabled {
-            Button("↑") { move(onMove, to: index - 1) }.disabled(index == 0)
-            Button("↓") { move(onMove, to: index + 2) }.disabled(index + 1 >= count)
-        }
-        if let onDelete, !row.isDeleteDisabled {
-            Button("Delete", role: .destructive) { onDelete(IndexSet(integer: index)) }
-        }
-        #else
         if let onDelete, !row.isDeleteDisabled {
             Button("Delete", systemImage: "trash", role: .destructive) { onDelete(IndexSet(integer: index)) }
                 .labelStyle(.iconOnly).buttonStyle(.borderless)
@@ -113,7 +104,6 @@ struct _RowEditButtons: View {
                 Button("Move Down") { move(onMove, to: index + 2) }.disabled(index + 1 >= count)
             }.labelStyle(.iconOnly).menuIndicator(.hidden).buttonStyle(.borderless).tint(.secondary))
         }
-        #endif
     }
 
     /// In front of the row that is at `place` now.

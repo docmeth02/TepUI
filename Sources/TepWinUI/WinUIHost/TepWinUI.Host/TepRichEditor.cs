@@ -163,7 +163,8 @@ internal sealed class TepRichEditor : RichEditBox
         // Documents count in points, 72 to an inch, and WinUI in 96ths.
         var size = run.FontSize is { } given ? (float)(given * 0.75) : usual.Size;
         if (Math.Abs(now.Size - size) > 0.3) now.Size = size;
-        var name = run.IsMonospaced ? "Cascadia Mono" : usual.Name;
+        // The font that is there: unlike other controls, a document takes one name only.
+        var name = run.IsMonospaced ? "Cascadia Mono" : run.FluentFontFamily is { } family ? TepFonts.SourceOf(family).Split(',')[0] : usual.Name;
         if (now.Name != name) now.Name = name;
         var weight = run.FluentFontWeight is { } heavy ? weightOf(heavy) : usual.Weight;
         if (now.Weight != weight) now.Weight = weight;
