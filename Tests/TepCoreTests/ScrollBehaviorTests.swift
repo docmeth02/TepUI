@@ -79,16 +79,19 @@ struct ScrollBehaviorTests {
     }
 
     @Test("A host that asks learns where to stop from the app's own behavior, as the scroll view is let go")
-    func ownBehaviorIsAsked() throws {
+    func ownBehaviorIsAsked() async throws {
+        final class Log { var count = 0 }
         struct Every70: TepCore.ScrollTargetBehavior {
+            let log: Log
             func updateTarget(_ target: inout TepCore.ScrollTarget, context: TargetContext) {
+                log.count += 1
                 guard context.velocity.dy > 0 else { return }
                 target.rect.origin.y = (target.rect.minY / 70).rounded(.up) * 70 + context.originalTarget.rect.minY
             }
         }
-        let backend = ComposeBackend()
+        let log = Log(), backend = ComposeBackend()
         let reconciler = Reconciler(backend: backend)
-        reconciler.mount(TepCore.ScrollView { TepCore.ScrollView { TepCore.Text("a") } }.scrollTargetBehavior(Every70()))
+        reconciler.mount(TepCore.ScrollView { TepCore.ScrollView { TepCore.Text("a") } }.scrollTargetBehavior(Every70(log: log)))
         let own = backend.liveWidgets.filter { $0.value.properties.scrollSnap == "own" }
         #expect(own.count == 1, "only the outer one")
         let scroller = try #require(own.first?.key)
@@ -109,6 +112,12 @@ struct ScrollBehaviorTests {
         #expect(fast.contains("stopScroll") && fast.contains(#""anchorY":210"#), "\(fast)")
         #expect(try answer(495, speed: 900).contains(#""anchorY":500"#), "not beyond the end")
         #expect(try answer(150, speed: -10).contains(#""anchorY":150"#), "the behavior lets it go on")
+        // A finger that rests, or a slow device that says nothing for a while, isn't the end.
+        #expect(log.count == 3)
+        for handle in content { backend.dispatchPositionChange(handle: handle, origin: CGPoint(x: 0, y: -33)) }
+        reconciler.flushIfNeeded()
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(log.count == 3)
     }
 
     @Test("A page is where most of it shows, and not beyond the end")

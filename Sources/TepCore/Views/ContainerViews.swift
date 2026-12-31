@@ -268,7 +268,7 @@ public struct ScrollView<Content: View>: _BuiltinView {
             props.scrollSnapsByOne = snap.isByOne ? true : nil
         }
         let settling = props.scrollSnap == nil && reconciler.backend.asksWhereScrollsEnd ? environment.scrollSettling : nil
-        if settling != nil { props.scrollSnap = "own" }
+        if let settling { (props.scrollSnap, settling.isAskedByHost) = ("own", true) }
         var environment = environment
         environment.inheritedStyles.scrollSnap = nil
         if environment.scrollSettling != nil { environment.scrollSettling = nil }
