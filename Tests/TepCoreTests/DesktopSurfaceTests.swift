@@ -12,8 +12,8 @@ private struct PlainTextDoc: FileDocument {
         text = String(decoding: configuration.file.regularFileContents ?? Data(), as: UTF8.self)
     }
 
-    func encodeData() throws -> Data {
-        Data(text.utf8)
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: Data(text.utf8))
     }
 }
 

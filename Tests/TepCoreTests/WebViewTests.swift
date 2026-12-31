@@ -15,12 +15,16 @@ struct WebViewTests {
         let backend = MockBackend(autoFlush: true)
         let reconciler = Reconciler(backend: backend)
 
-        let page = WebPage(url: URL(string: "https://example.com/start")!)
+        let page = WebPage()
+        page.load(URL(string: "https://example.com/start")!)
+        var configuration = WebPage.Configuration()
+        configuration.defaultNavigationPreferences.allowsContentJavaScript = false
+        let written = WebPage(configuration: configuration)
+        written.load(html: "<h1>Hello TepUI</h1>", baseURL: URL(string: "https://example.com")!)
         reconciler.mount(
             VStack {
                 WebView(url: URL(string: "https://swift.org")!)
-                    .webViewJavaScriptEnabled(false)
-                WebView(html: "<h1>Hello TepUI</h1>", baseURL: URL(string: "https://example.com")!)
+                WebView(written)
                 WebView(page)
             }
         )
@@ -29,11 +33,11 @@ struct WebViewTests {
         #expect(webWidgets.count == 3)
 
         let staticURLWidget = try #require(webWidgets.first { $0.descriptor.properties.urlString == "https://swift.org" })
-        #expect(staticURLWidget.descriptor.properties.webJavaScriptEnabled == false)
+        #expect(staticURLWidget.descriptor.properties.webJavaScriptEnabled == true)
 
         let htmlWidget = try #require(webWidgets.first { $0.descriptor.properties.webHTML == "<h1>Hello TepUI</h1>" })
         #expect(htmlWidget.descriptor.properties.webBaseURL == "https://example.com")
-        #expect(htmlWidget.descriptor.properties.webJavaScriptEnabled == true)
+        #expect(htmlWidget.descriptor.properties.webJavaScriptEnabled == false)
 
         let pageWidgetHandle = try #require(webWidgets.first { $0.descriptor.properties.urlString == "https://example.com/start" }?.handle)
 

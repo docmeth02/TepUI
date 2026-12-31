@@ -493,8 +493,13 @@ public sealed partial class TepWinUIRenderer
 
     private static void AddPath(Canvas layer, JsonElement command, Brush? fill = null, Brush? stroke = null)
     {
-        if (command.TryGetProperty("path", out var elements) && elements.ValueKind == JsonValueKind.Array &&
-            TepCanvasGeometry.From(elements) is { } geometry) AddPath(layer, geometry, fill, stroke, command);
+        if (!command.TryGetProperty("path", out var elements) || elements.ValueKind != JsonValueKind.Array) return;
+        // WinUI sometimes leaves a hole in one of many rectangles that are one geometry. In a color that nothing shows through, each can be its own.
+        if (fill is SolidColorBrush { Opacity: 1, Color.A: 255 } && stroke is null && TepCanvasGeometry.RectsOf(elements) is { } boxes)
+        {
+            foreach (var box in boxes) layer.Children.Add(new Microsoft.UI.Xaml.Shapes.Path { Data = new RectangleGeometry { Rect = box }, Fill = fill });
+        }
+        else if (TepCanvasGeometry.From(elements) is { } geometry) AddPath(layer, geometry, fill, stroke, command);
     }
 
     /// <summary><paramref name="command"/> has the width, dashes and ends of the outline.</summary>

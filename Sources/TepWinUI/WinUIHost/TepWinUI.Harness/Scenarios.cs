@@ -143,6 +143,8 @@ public static class Scenarios
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_launch_session();
+    [DllImport("TepApp.dll", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_squares_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_fitsbuttons_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -434,6 +436,7 @@ public static class Scenarios
         ["form"] = new Scenario("form", tepui_demo_create_winui_form_session, CheckFormAsync),
         ["fitsbuttons"] = new Scenario("fitsbuttons", tepui_demo_create_winui_fitsbuttons_session, CheckFitsButtonsAsync),
         ["tightstack"] = new Scenario("tightstack", tepui_demo_create_winui_tightstack_session, CheckTightStackAsync),
+        ["squares"] = new Scenario("squares", tepui_demo_create_winui_squares_session, CheckSquaresAsync),
         ["launch"] = new Scenario("launch", tepui_demo_create_winui_launch_session, CheckLaunchAsync),
         ["fitsheight"] = new Scenario("fitsheight", tepui_demo_create_winui_fitsheight_session, CheckFitsHeightAsync),
         ["layoutlabels"] = new Scenario("layoutlabels", tepui_demo_create_winui_layoutlabels_session, CheckLayoutLabelsAsync),
@@ -5895,6 +5898,38 @@ public static class Scenarios
     /// way first, and a row still shortens its texts (docs/conformance/layout.md).
     /// </summary>
     /// <summary>TepLaunchDemoView: a cover that is open from the start, and what is below it.</summary>
+    /// <summary>SquaresDemoView at many sizes: no pixel of the red below shows in a green square.</summary>
+    private static async Task CheckSquaresAsync(HarnessContext ctx)
+    {
+        await Task.Delay(400);
+        var view = Identified(ctx, "squares")!;
+        var (sizes, holes) = (0, new List<string>());
+        for (var step = 0; step < 80; step++)
+        {
+            ctx.Window.AppWindow.Resize(new(500 + step * 3, 400 + step * 2));
+            await Task.Delay(60);
+            var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+            await bitmap.RenderAsync(view);
+            var pixels = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(await bitmap.GetPixelsAsync());
+            var (width, height) = (bitmap.PixelWidth, bitmap.PixelHeight);
+            if (width < 80 || height < 80 || pixels.Length < width * height * 4) continue;
+            sizes++;
+            for (var y = 0; y < height; y++)
+            {
+                for (var x = 0; x < width; x++)
+                {
+                    var (column, row) = ((x + 0.5) * 8 / width, (y + 0.5) * 8 / height);
+                    // Two pixels at the edges of the squares are mixed.
+                    var toEdge = Math.Min(Math.Min(column % 1, 1 - column % 1) * width / 8, Math.Min(row % 1, 1 - row % 1) * height / 8);
+                    if (((int)column + (int)row) % 2 != 0 || toEdge < 2) continue;
+                    if (pixels[(y * width + x) * 4 + 2] > 40) holes.Add($"{x},{y} of {width}x{height}");
+                }
+            }
+        }
+        ctx.Expect(sizes >= 40, $"drawing.canvas: the squares should be looked at in at least 40 sizes ({sizes})");
+        ctx.Expect(holes.Count == 0, $"drawing.canvas: what is below shows in {holes.Count} pixels of squares: {string.Join("; ", holes.Take(5))}");
+    }
+
     private static async Task CheckLaunchAsync(HarnessContext ctx)
     {
         await Task.Delay(500);

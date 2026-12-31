@@ -26,13 +26,13 @@ public struct SymbolEffectOptions: Hashable, Sendable {
     nonisolated public static func `repeat`(_ count: Int?) -> Self { Self().repeat(count) }
     nonisolated public static func `repeat`(_ behavior: RepeatBehavior) -> Self { Self().with { $0.behavior = behavior } }
     nonisolated public static var repeating: Self { Self().repeating }
-    nonisolated public static var nonRepeating: Self { Self().nonRepeating }
+    nonisolated package static var nonRepeating: Self { Self().nonRepeating }
 
     nonisolated public func speed(_ speed: Double) -> Self { with { $0.speed = speed } }
     nonisolated public func `repeat`(_ count: Int?) -> Self { with { $0.behavior = count.map { .periodic($0) } ?? .continuous } }
     nonisolated public func `repeat`(_ behavior: RepeatBehavior) -> Self { with { $0.behavior = behavior } }
     nonisolated public var repeating: Self { `repeat`(.continuous) }
-    nonisolated public var nonRepeating: Self { `repeat`(.periodic(1)) }
+    nonisolated package var nonRepeating: Self { `repeat`(.periodic(1)) }
 
     nonisolated private func with(_ change: (inout Self) -> Void) -> Self {
         var copy = self

@@ -143,7 +143,7 @@ public final class CGDataProvider: Equatable, Hashable, Sendable {
 }
 
 /// Holds a `CGImage`'s encoded form (for example its PNG) once it has been made.
-public final class CGImageEncodingCache: @unchecked Sendable {
+package final class CGImageEncodingCache: @unchecked Sendable {
     nonisolated(unsafe) private static var lastNumber: UInt64 = 0
     private static let numberLock = NSLock()
 
@@ -193,7 +193,7 @@ public final class CGImage: Equatable, Hashable, Sendable {
     public let rgbaData: Data
     /// Encodings derived from the pixels, made at most once: the image is immutable, and views
     /// that show it are rebuilt whenever their parent's body runs.
-    public let encodingCache = CGImageEncodingCache()
+    package let encodingCache = CGImageEncodingCache()
 
     public var isPremultipliedAlpha: Bool {
         alphaInfo == .premultipliedLast || alphaInfo == .premultipliedFirst

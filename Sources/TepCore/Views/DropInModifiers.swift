@@ -312,11 +312,6 @@ public extension View {
         }
     }
 
-    /// Sets the default `TabViewStyle` used by descendant `TabView`s whose style is `.automatic`.
-    nonisolated func tepDefaultTabViewStyle<S: TabViewStyle>(_ style: S) -> _EnvironmentModifierView<Self> {
-        environment(\.defaultTabViewStyle, style._tabViewStyleName)
-    }
-
     nonisolated func bold(_ isActive: Bool = true) -> _ModifierView<Self> {
         _ModifierView(content: self) { $0.isBold = isActive }
     }

@@ -540,7 +540,7 @@ public struct TextField<Label: View>: _ControlView {
     public internal(set) var placeholder: String
     /// The title, if a prompt is shown in its place.
     var promptTitle: String?
-    public let isMultiline: Bool
+    package let isMultiline: Bool
     private let text: Binding<String>
     var selection: Binding<TextSelection?>?
     var onEditingChanged: (@MainActor (Bool) -> Void)?

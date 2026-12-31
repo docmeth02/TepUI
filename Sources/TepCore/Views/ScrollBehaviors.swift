@@ -470,7 +470,7 @@ public extension EnvironmentValues {
     }
 
     /// Whether no scroll bar is to show along any of these axes.
-    func hidesScrollIndicators(along axes: Axis.Set) -> Bool {
+    package func hidesScrollIndicators(along axes: Axis.Set) -> Bool {
         func isHidden(_ visibility: ScrollIndicatorVisibility) -> Bool { visibility == .hidden || visibility == .never }
         return (!axes.contains(.vertical) || isHidden(verticalScrollIndicatorVisibility))
             && (!axes.contains(.horizontal) || isHidden(horizontalScrollIndicatorVisibility))

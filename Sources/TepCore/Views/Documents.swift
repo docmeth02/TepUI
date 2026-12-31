@@ -153,7 +153,7 @@ public struct DocumentGroup<Document, Content: View>: Scene {
     }
 
     @MainActor
-    public func makeRootView() -> AnyView {
+    package func makeRootView() -> AnyView {
         makeRoot()
     }
 }

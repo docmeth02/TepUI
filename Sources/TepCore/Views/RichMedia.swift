@@ -252,12 +252,12 @@ public struct Image: Sendable {
     nonisolated var templateMode: TemplateRenderingMode? = nil
     /// If the app draws it.
     nonisolated private(set) var drawing: Drawing? = nil
-    nonisolated public let accessibilityLabelText: String?
-    nonisolated public let isDecorative: Bool
-    nonisolated public var explicitAspectRatio: Double? = nil
+    nonisolated package let accessibilityLabelText: String?
+    nonisolated package let isDecorative: Bool
+    nonisolated package var explicitAspectRatio: Double? = nil
     /// Pixels per point of `rawData` (`Image(data:scale:)`, `Image(cgImage, scale:)`): a 3x
     /// raster is drawn at a third of its pixel size, as on Apple platforms.
-    nonisolated public var dataScale: Double = 1.0
+    nonisolated package var dataScale: Double = 1.0
     /// Sampling quality for raster images (`Image.interpolation(_:)` or `CGImage.shouldInterpolate`).
     nonisolated public var imageInterpolation: Interpolation? = nil
 

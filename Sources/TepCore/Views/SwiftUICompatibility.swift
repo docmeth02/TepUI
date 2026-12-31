@@ -2528,8 +2528,8 @@ public struct ButtonBorderShape: Equatable, Hashable, Sendable {
 public struct PresentationDetent: Equatable, Hashable, Sendable {
     public let description: String
     /// The part of the screen's height it takes, or else `fixedHeight` points.
-    public private(set) var screenFraction: Double?
-    public private(set) var fixedHeight: Double?
+    package private(set) var screenFraction: Double?
+    package private(set) var fixedHeight: Double?
     var compute: (@MainActor @Sendable (Context) -> CGFloat?)?
 
     public static func == (a: Self, b: Self) -> Bool {
@@ -2733,7 +2733,7 @@ public struct ScrollGeometry: Equatable, Sendable {
 @propertyWrapper
 public struct Namespace: @unchecked Sendable, StatePropertyInstallable {
     public struct ID: Equatable, Hashable, Sendable {
-        public let rawID: UUID
+        package let rawID: UUID
         nonisolated public init() { self.rawID = UUID() }
     }
 

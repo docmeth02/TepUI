@@ -1549,6 +1549,35 @@ public func tepui_demo_create_winui_searchkey_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { SearchKeyDemoView() } } ?? 0
 }
 
+// MARK: - Many squares as one path
+
+public struct SquaresDemoView: View {
+    public init() {}
+
+    public var body: some View {
+        Canvas { context, size in
+            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(red: 1, green: 0, blue: 0)))
+            var squares = Path()
+            for row in 0..<8 {
+                for column in 0..<8 where (row + column) % 2 == 0 {
+                    squares.addRect(CGRect(
+                        x: size.width * CGFloat(column) / 8, y: size.height * CGFloat(row) / 8, width: size.width / 8, height: size.height / 8
+                    ))
+                }
+            }
+            context.fill(squares, with: .color(Color(red: 0, green: 1, blue: 0)))
+        }
+        .accessibilityIdentifier("squares")
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_squares_session")
+public func tepui_demo_create_winui_squares_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { SquaresDemoView() }
+    } ?? 0
+}
+
 // MARK: - A cover at launch
 
 /// A cover that is there from the start, and below it what the check `launch` looks at once it is closed.

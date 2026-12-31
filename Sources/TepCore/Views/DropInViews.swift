@@ -148,8 +148,8 @@ public struct Stepper<LabelView: View>: _ControlView {
     public let title: String
     private let getter: @MainActor () -> Double
     private let setter: @MainActor (Double) -> Void
-    public let rangeLower: Double?
-    public let rangeUpper: Double?
+    package let rangeLower: Double?
+    package let rangeUpper: Double?
     public let step: Double
     nonisolated(unsafe) private let customLabel: LabelView?
     var editingChanged: (@MainActor (Bool) -> Void)?
@@ -1424,7 +1424,7 @@ public struct ContentUnavailableView<Label: View, Description: View, Actions: Vi
 
     public let title: String
     public let systemImage: String
-    public let descriptionText: String?
+    package let descriptionText: String?
     private let customLabel: AnyView?
     private let customDescription: AnyView?
     private let customActions: AnyView?

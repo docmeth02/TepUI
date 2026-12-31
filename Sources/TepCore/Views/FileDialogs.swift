@@ -66,22 +66,16 @@ public protocol FileDocument: Sendable {
     static var readableContentTypes: [UTType] { get }
     static var writableContentTypes: [UTType] { get }
     init(configuration: ReadConfiguration) throws
-    func encodeData() throws -> Data
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper
 }
 
 public extension FileDocument {
     static var writableContentTypes: [UTType] { readableContentTypes }
 
-    func encodeData() throws -> Data {
+    package func encodeData() throws -> Data {
         let type = Self.writableContentTypes.first ?? .data
         let wrapper = try fileWrapper(configuration: WriteConfiguration(contentType: type))
         return wrapper.regularFileContents ?? Data()
-    }
-
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        _ = configuration
-        return FileWrapper(regularFileWithContents: try encodeData())
     }
 }
 

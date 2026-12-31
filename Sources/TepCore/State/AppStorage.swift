@@ -328,7 +328,7 @@ public extension EnvironmentValues {
     }
 
     @MainActor
-    var sceneStorageStore: any PreferencesStore {
+    package var sceneStorageStore: any PreferencesStore {
         get { self[SceneStorageStoreKey.self] ?? InMemoryPreferencesStore.shared }
         set { self[SceneStorageStoreKey.self] = newValue }
     }

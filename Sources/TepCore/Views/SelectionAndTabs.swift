@@ -514,18 +514,13 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
     ) {
         var entries = _extractEntries(from: content)
         for index in entries.indices { entries[index].position = index }
-        let isPages = (modifiers.tabViewStyleName.flatMap { $0 == "automatic" ? nil : $0 } ?? environment.defaultTabViewStyle) == "page"
+        let isPages = modifiers.tabViewStyleName == "page"
         let usesTabbedSelection = selection != nil || isPages || entries.contains(where: \.hasTabItem)
 
         guard usesTabbedSelection, !entries.isEmpty else {
             node.presentedChildren = nil
             var props = WidgetProperties()
             modifiers.applying(to: &props, environment: environment)
-            if props.tabViewStyleName == nil || props.tabViewStyleName == "automatic" {
-                if let envDefault = environment.defaultTabViewStyle, envDefault != "automatic" {
-                    props.tabViewStyleName = envDefault
-                }
-            }
             _ = reconciler.upsertWidget(
                 on: node,
                 descriptor: WidgetDescriptor(kind: .tabView, properties: props)
@@ -545,11 +540,6 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
 
         var props = WidgetProperties()
         modifiers.applying(to: &props, environment: environment)
-        if props.tabViewStyleName == nil || props.tabViewStyleName == "automatic" {
-            if let envDefault = environment.defaultTabViewStyle, envDefault != "automatic" {
-                props.tabViewStyleName = envDefault
-            }
-        }
         // Only where there surely is no sidebar do tabs that belong in one go away.
         if !isPages, props.tabViewStyleName != "tabBarOnly" {
             switch environment.tabDetails.defaultPlacement {

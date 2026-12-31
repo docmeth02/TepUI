@@ -11,33 +11,32 @@ import Observation
 @MainActor
 @Observable
 public final class WebPage {
-    public var url: URL?
-    public var html: String?
-    public var baseURL: URL?
-    public var title: String
-    public var isLoading: Bool
-    public var javaScriptEnabled: Bool
-    public private(set) var navigationGeneration: Int = 0
-
-    public init(
-        url: URL? = nil,
-        html: String? = nil,
-        baseURL: URL? = nil,
-        javaScriptEnabled: Bool = true
-    ) {
-        self.url = url
-        self.html = html
-        self.baseURL = baseURL
-        self.title = url?.host ?? ""
-        self.isLoading = false
-        self.javaScriptEnabled = javaScriptEnabled
+    public struct Configuration: Sendable {
+        public var defaultNavigationPreferences = NavigationPreferences()
+        nonisolated public init() {}
     }
 
-    public func load(_ url: URL) {
+    public struct NavigationPreferences: Sendable {
+        public var allowsContentJavaScript = true
+        nonisolated public init() {}
+    }
+
+    public private(set) var url: URL?
+    public private(set) var title = ""
+    package private(set) var html: String?
+    package private(set) var baseURL: URL?
+    package private(set) var navigationGeneration = 0
+    package let allowsJavaScript: Bool
+
+    public init(configuration: Configuration = Configuration()) {
+        allowsJavaScript = configuration.defaultNavigationPreferences.allowsContentJavaScript
+    }
+
+    public func load(_ url: URL?) {
         self.html = nil
         self.baseURL = nil
         self.url = url
-        self.title = url.host ?? url.absoluteString
+        self.title = url.map { $0.host ?? $0.absoluteString } ?? ""
         self.navigationGeneration += 1
     }
 
@@ -47,7 +46,7 @@ public final class WebPage {
         }
     }
 
-    public func load(html: String, baseURL: URL? = nil) {
+    public func load(html: String, baseURL: URL = URL(string: "about:blank")!) {
         self.url = nil
         self.html = html
         self.baseURL = baseURL
@@ -57,49 +56,22 @@ public final class WebPage {
     public func reload() {
         self.navigationGeneration += 1
     }
-
-    public func stopLoading() {
-        self.isLoading = false
-    }
 }
 
 /// Cross-platform native web browser view (`WKWebView` / `WebView2` / `android.webkit.WebView` / `WebKitGTK`).
 public struct WebView: View {
     private let staticURL: URL?
-    private let staticHTML: String?
-    private let staticBaseURL: URL?
     private let page: WebPage?
-    private var javaScriptEnabledOverride: Bool?
 
     nonisolated public init(url: URL?) {
         self.staticURL = url
-        self.staticHTML = nil
-        self.staticBaseURL = nil
         self.page = nil
-        self.javaScriptEnabledOverride = nil
-    }
-
-    nonisolated public init(html: String, baseURL: URL? = nil) {
-        self.staticURL = nil
-        self.staticHTML = html
-        self.staticBaseURL = baseURL
-        self.page = nil
-        self.javaScriptEnabledOverride = nil
     }
 
     @MainActor
     public init(_ page: WebPage) {
         self.staticURL = nil
-        self.staticHTML = nil
-        self.staticBaseURL = nil
         self.page = page
-        self.javaScriptEnabledOverride = nil
-    }
-
-    nonisolated public func webViewJavaScriptEnabled(_ enabled: Bool) -> WebView {
-        var copy = self
-        copy.javaScriptEnabledOverride = enabled
-        return copy
     }
 
     public var body: some View {
@@ -115,13 +87,13 @@ public struct WebView: View {
             resolvedHTML = page.html
             resolvedBase = page.baseURL?.absoluteString
             resolvedTitle = page.title.isEmpty ? nil : page.title
-            resolvedJS = javaScriptEnabledOverride ?? page.javaScriptEnabled
+            resolvedJS = page.allowsJavaScript
         } else {
             resolvedURL = staticURL?.absoluteString
-            resolvedHTML = staticHTML
-            resolvedBase = staticBaseURL?.absoluteString
+            resolvedHTML = nil
+            resolvedBase = nil
             resolvedTitle = staticURL?.host
-            resolvedJS = javaScriptEnabledOverride ?? true
+            resolvedJS = true
         }
         return _WebViewLeaf(
             urlString: resolvedURL,

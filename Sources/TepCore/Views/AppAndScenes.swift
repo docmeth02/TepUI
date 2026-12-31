@@ -113,7 +113,7 @@ public struct CommandMenu<Content: View> {
         self.content = content()
     }
 
-    public func asDescriptor() -> _CommandMenuDescriptor {
+    package func asDescriptor() -> _CommandMenuDescriptor {
         let entries = _extractEntries(from: content)
         let items = entries.compactMap { entry -> MenuCommandItem? in
             guard !entry.title.isEmpty else { return nil }
@@ -324,9 +324,9 @@ public struct WindowGroup<Content: View>: Scene {
     public let id: String?
     public let title: String?
     public let content: @MainActor () -> Content
-    public var commandMenus: [_CommandMenuDescriptor]
-    public var defaultWindowWidth: Double?
-    public var defaultWindowHeight: Double?
+    package var commandMenus: [_CommandMenuDescriptor]
+    package var defaultWindowWidth: Double?
+    package var defaultWindowHeight: Double?
 
     @_disfavoredOverload
     nonisolated public init(
@@ -377,11 +377,11 @@ public struct Settings<Content: View>: Scene {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    public static var sceneID: String { TepSceneIDs.settings }
+    package static var sceneID: String { TepSceneIDs.settings }
 
     public let content: @MainActor () -> Content
-    public var defaultWindowWidth: Double?
-    public var defaultWindowHeight: Double?
+    package var defaultWindowWidth: Double?
+    package var defaultWindowHeight: Double?
 
     nonisolated public init(@ViewBuilder content: @escaping @MainActor () -> Content) {
         self.content = content
@@ -408,9 +408,9 @@ public struct Window<Content: View>: Scene {
     public let title: String
     public let id: String
     public let content: @MainActor () -> Content
-    public var commandMenus: [_CommandMenuDescriptor]
-    public var defaultWindowWidth: Double?
-    public var defaultWindowHeight: Double?
+    package var commandMenus: [_CommandMenuDescriptor]
+    package var defaultWindowWidth: Double?
+    package var defaultWindowHeight: Double?
 
     @_disfavoredOverload
     nonisolated public init(_ title: String, id: String, @ViewBuilder content: @escaping @MainActor () -> Content) {
@@ -467,7 +467,7 @@ public enum CommandGroupPlacement: String, Equatable, Hashable, Sendable {
     case help
 
     /// The standard menu a group's commands appear in.
-    nonisolated public var menuTitle: String {
+    nonisolated package var menuTitle: String {
         switch self {
         case .appInfo, .appSettings, .appVisibility, .appTermination, .systemServices,
              .newItem, .saveItem, .importExport, .printItem:
@@ -508,7 +508,7 @@ public struct CommandGroup<Content: View> {
         self.content = addition()
     }
 
-    public func asDescriptor() -> _CommandMenuDescriptor {
+    package func asDescriptor() -> _CommandMenuDescriptor {
         let menu = CommandMenu(placement.menuTitle) { content }.asDescriptor()
         return _CommandMenuDescriptor(
             title: menu.title, items: menu.items, placement: placement, content: menu.content, isStandard: false, isReplacement: isReplacement)
@@ -771,7 +771,7 @@ package final class TepHostWindow {
     }
 
     /// For the window's scene, if it has an ID.
-    public internal(set) var sceneID: String?
+    package internal(set) var sceneID: String?
     /// What it was opened with.
     var sceneValue: AnyHashable?
 

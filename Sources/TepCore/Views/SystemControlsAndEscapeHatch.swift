@@ -235,7 +235,7 @@ public struct ShareLink<LabelView: View>: View {
     @Environment(\.shareHandler) private var handler
 
     /// The first item, as text. Empty for one that is made when it is shared.
-    nonisolated public var itemDescription: String { items.first?.text ?? "" }
+    nonisolated package var itemDescription: String { items.first?.text ?? "" }
 
     nonisolated init(_ title: String, _ items: [_SharedItem], _ message: Text?, _ label: LabelView?) {
         self.title = title

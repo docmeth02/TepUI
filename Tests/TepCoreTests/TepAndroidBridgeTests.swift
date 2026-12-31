@@ -328,7 +328,7 @@ struct TepAndroidBridgeTests {
                     TabView {
                         Text("Env").tabItem { Label("Env", systemImage: "doc") }.tag(0)
                     }
-                    .tepDefaultTabViewStyle(.page)
+                    .tabViewStyle(.page)
 
                     Text("Tap me")
                         .onTapGesture { taps += 1 }

@@ -200,10 +200,6 @@ private struct TintColorKey: EnvironmentKey {
     static let defaultValue: _ColorValue? = nil
 }
 
-private struct DefaultTabViewStyleKey: EnvironmentKey {
-    static let defaultValue: String? = nil
-}
-
 public struct EnvironmentValues {
     private var storage = _EnvironmentStorage()
     public var dismiss: DismissAction = DismissAction()
@@ -370,13 +366,6 @@ public struct EnvironmentValues {
     public var tintColor: _ColorValue? {
         get { self[TintColorKey.self] }
         set { self[TintColorKey.self] = newValue }
-    }
-
-    /// App-level default `TabViewStyle` name (`"sidebarAdaptable"`, `"tabBarOnly"`, `"page"`,
-    /// or `nil` / `"automatic"` for each platform's native default).
-    public var defaultTabViewStyle: String? {
-        get { self[DefaultTabViewStyleKey.self] }
-        set { self[DefaultTabViewStyleKey.self] = newValue }
     }
 }
 

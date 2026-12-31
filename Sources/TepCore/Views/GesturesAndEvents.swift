@@ -46,7 +46,7 @@ public struct KeyPress: Equatable, Hashable, Sendable {
 
 public extension KeyEquivalent {
     /// Decodes a backend wire key name (e.g. `"return"`, `"escape"`, `"upArrow"`, `"a"`) into a `KeyEquivalent`.
-    nonisolated static func fromWireName(_ raw: String) -> KeyEquivalent? {
+    nonisolated package static func fromWireName(_ raw: String) -> KeyEquivalent? {
         switch raw {
         case "return", "enter", "\r", "\n": return .return
         case "escape", "esc", "\u{1B}": return .escape

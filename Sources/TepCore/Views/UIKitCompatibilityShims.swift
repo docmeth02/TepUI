@@ -591,7 +591,7 @@ public extension Font {
 // MARK: - UIColor
 
 public final class UIColor: Equatable, Hashable, Sendable {
-    public let colorValue: _ColorValue
+    package let colorValue: _ColorValue
     fileprivate let darkColorValue: _ColorValue?
 
     nonisolated public init(colorValue: _ColorValue, darkColorValue: _ColorValue? = nil) {
@@ -800,7 +800,7 @@ public final class UIImage: Equatable, Hashable, @unchecked Sendable {
     public let renderingMode: RenderingMode
     public let cgImage: CGImage?
     public let systemName: String?
-    public let assetName: String?
+    package let assetName: String?
     internal let encodedData: Data?
 
     private init(
@@ -1142,7 +1142,7 @@ public enum UIAccessibility {
     public static var isSwitchControlRunning: Bool = false
 
     /// Optional hook invoked by `UIAccessibility.post(notification:argument:)`.
-    public static var onPost: (@MainActor (Notification, Any?) -> Void)?
+    package static var onPost: (@MainActor (Notification, Any?) -> Void)?
 
     public static func post(notification: Notification, argument: Any?) {
         onPost?(notification, argument)
@@ -1164,7 +1164,7 @@ public final class UIApplication {
     public static let openNotificationSettingsURLString = "app-settings:notifications"
 
     /// Optional platform URL opener hook (overrides `TepPlatformURLOpener.handler` when set).
-    public var urlOpener: (@MainActor (URL) -> Bool)?
+    package var urlOpener: (@MainActor (URL) -> Bool)?
     public var delegate: (any UIApplicationDelegate)?
     /// Keeps the screen on while the app shows.
     public var isIdleTimerDisabled: Bool {
@@ -1205,23 +1205,23 @@ public final class UIPasteboard {
     public static let general = UIPasteboard()
 
     /// Optional native clipboard bridge hook invoked when `string` is written.
-    public var onWriteString: (@MainActor (String?) -> Void)?
+    package var onWriteString: (@MainActor (String?) -> Void)?
     /// Optional native clipboard bridge hook invoked when `string` is read.
-    public var onReadString: (@MainActor () -> String?)?
+    package var onReadString: (@MainActor () -> String?)?
     /// Writes a text that stays on this device and out of the clipboard's history. Without this hook it is written as any other.
-    public var onWriteLocalString: (@MainActor (String) -> Void)?
+    package var onWriteLocalString: (@MainActor (String) -> Void)?
     /// Tells whether there is text without reading it, where the system tells people of each read.
-    public var onCheckString: (@MainActor () -> Bool)?
+    package var onCheckString: (@MainActor () -> Bool)?
     /// The same for the contents of an image file, which is written together with a text.
-    public var onWriteImage: (@MainActor (Data, String?) -> Void)?
-    public var onReadImage: (@MainActor () -> Data?)?
-    public var onCheckImage: (@MainActor () -> Bool)?
+    package var onWriteImage: (@MainActor (Data, String?) -> Void)?
+    package var onReadImage: (@MainActor () -> Data?)?
+    package var onCheckImage: (@MainActor () -> Bool)?
 
     private var storedURL: URL?
     private var typedValues: [String: Any] = [:]
     /// Has the host take away what was just copied at this time, if nothing else was copied since. Without this
     /// hook the text is read and compared, which a host that tells people of each read shouldn't do.
-    public var onExpire: (@MainActor (Date) -> Void)?
+    package var onExpire: (@MainActor (Date) -> Void)?
     private var expiry: Task<Void, Never>?
 
     init() {}
