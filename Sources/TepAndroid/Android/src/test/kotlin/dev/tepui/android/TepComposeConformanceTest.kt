@@ -6187,6 +6187,113 @@ class TepComposeConformanceTest {
         assertEquals(listOf(1L), bridge.clicks)
     }
 
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+    fun visitedTabPagesStayComposedAndInactiveTabsAreIsolated() {
+        val composed = mutableMapOf<String, Int>()
+        val disposed = mutableMapOf<String, Int>()
+        val typeName = "TestTabCacheProbe"
+        TepNativeViewRegistry.register(typeName) { node, _, _ ->
+            val id = node.nativeViewData["id"] ?: ""
+            androidx.compose.runtime.DisposableEffect(id) {
+                composed[id] = (composed[id] ?: 0) + 1
+                onDispose { disposed[id] = (disposed[id] ?: 0) + 1 }
+            }
+            androidx.compose.material3.Text("Probe $id")
+        }
+        try {
+            val bridge = RecordingBridge()
+            val store = TepStore()
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [
+                  { "op": "create", "handle": 1, "widget": { "kind": "tabView", "options": ["First", "Second"], "selectedIndex": 0 } },
+                  { "op": "create", "handle": 10, "widget": { "kind": "navigationStack", "canGoBack": true } },
+                  { "op": "create", "handle": 11, "widget": { "kind": "vStack" } },
+                  { "op": "create", "handle": 12, "widget": { "kind": "nativeHost", "nativeViewType": "$typeName", "nativeViewData": { "id": "tab0" } } },
+                  { "op": "create", "handle": 13, "widget": { "kind": "button", "title": "Action Zero", "accessibilityIdentifier": "tabAction" } },
+                  { "op": "setChildren", "handle": 11, "children": [12, 13] },
+                  { "op": "setChildren", "handle": 10, "children": [11] },
+                  { "op": "create", "handle": 20, "widget": { "kind": "vStack" } },
+                  { "op": "create", "handle": 21, "widget": { "kind": "nativeHost", "nativeViewType": "$typeName", "nativeViewData": { "id": "tab1" } } },
+                  { "op": "create", "handle": 22, "widget": { "kind": "button", "title": "Action One", "accessibilityIdentifier": "tabAction" } },
+                  { "op": "setChildren", "handle": 20, "children": [21, 22] },
+                  { "op": "setChildren", "handle": 1, "children": [10] },
+                  { "op": "setRoot", "handle": 1 } ] }""",
+            )
+            var dispatcher: androidx.activity.OnBackPressedDispatcher? = null
+            composeRule.setContent {
+                dispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+                MaterialTheme(colorScheme = lightColorScheme()) { TepComposeHost(store = store, bridge = bridge) }
+            }
+            composeRule.waitForIdle()
+
+            assertEquals(1, composed["tab0"])
+            assertEquals(null, disposed["tab0"])
+            composeRule.onNodeWithText("Probe tab0").assertIsDisplayed()
+            composeRule.onNodeWithTag("tabAction").performClick()
+            assertEquals(listOf(13L), bridge.clicks)
+
+            // Switch to tab 1: tab 0 stays composed (NOT disposed), invisible to semantics/clicks/back
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [
+                  { "op": "update", "handle": 1, "widget": { "kind": "tabView", "options": ["First", "Second"], "selectedIndex": 1 } },
+                  { "op": "setChildren", "handle": 1, "children": [20] } ] }""",
+            )
+            composeRule.waitForIdle()
+
+            assertEquals(1, composed["tab0"])
+            assertEquals(null, disposed["tab0"])
+            assertEquals(1, composed["tab1"])
+            composeRule.onNodeWithText("Probe tab1").assertIsDisplayed()
+            composeRule.onNodeWithText("Probe tab0").assertDoesNotExist()
+            composeRule.onNodeWithText("Action Zero").assertDoesNotExist()
+
+            // Clicking the shared tag hits ONLY active tab 1's button
+            bridge.clicks.clear()
+            composeRule.onNodeWithTag("tabAction").performClick()
+            assertEquals(listOf(22L), bridge.clicks)
+
+            // Pressing Back while on tab 1 must NOT invoke inactive tab 0's NavigationStack back handler
+            bridge.clicks.clear()
+            composeRule.runOnUiThread { dispatcher!!.onBackPressed() }
+            composeRule.waitForIdle()
+            assertEquals(emptyList<Long>(), bridge.clicks)
+
+            // Warm return to tab 0: zero recomposition/recreation of tab 0, tab 1 stays composed
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [
+                  { "op": "update", "handle": 1, "widget": { "kind": "tabView", "options": ["First", "Second"], "selectedIndex": 0 } },
+                  { "op": "setChildren", "handle": 1, "children": [10] } ] }""",
+            )
+            composeRule.waitForIdle()
+
+            assertEquals(1, composed["tab0"])
+            assertEquals(null, disposed["tab0"])
+            assertEquals(1, composed["tab1"])
+            assertEquals(null, disposed["tab1"])
+            composeRule.onNodeWithText("Probe tab0").assertIsDisplayed()
+            composeRule.onNodeWithText("Probe tab1").assertDoesNotExist()
+
+            // Back handler works again now that tab 0 is active
+            composeRule.runOnUiThread { dispatcher!!.onBackPressed() }
+            composeRule.waitForIdle()
+            assertEquals(listOf(10L), bridge.clicks)
+
+            // Destroying tab 1 (dynamic tab removal) disposes tab 1's composition immediately
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [
+                  { "op": "destroy", "handle": 22 },
+                  { "op": "destroy", "handle": 21 },
+                  { "op": "destroy", "handle": 20 } ] }""",
+            )
+            composeRule.waitForIdle()
+            assertEquals(1, disposed["tab1"])
+            assertFalse(store.nodes.contains(20L))
+        } finally {
+            TepNativeViewRegistry.unregister(typeName)
+        }
+    }
+
 }
 
 /** The app's own overflow menu. */

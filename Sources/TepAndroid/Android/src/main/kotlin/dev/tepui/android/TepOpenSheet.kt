@@ -121,9 +121,10 @@ internal fun TepOpenSheet(
         snapshotFlow { isUp && state.settledValue == 0 }.collect { if (it) close() }
     }
     var backProgress by remember { mutableFloatStateOf(0f) }
-    BackHandler(enabled = isLocked) {}
+    val pageActive = LocalTepPageActive.current
+    BackHandler(enabled = pageActive && isLocked) {}
     if (LocalOnBackPressedDispatcherOwner.current != null) {
-        PredictiveBackHandler(enabled = !isLocked) { progress ->
+        PredictiveBackHandler(enabled = pageActive && !isLocked) { progress ->
             try {
                 progress.collect { event ->
                     backProgress = event.progress.coerceIn(0f, 1f)

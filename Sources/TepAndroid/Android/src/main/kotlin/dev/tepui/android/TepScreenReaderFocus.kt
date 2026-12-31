@@ -97,8 +97,9 @@ internal fun Modifier.tepAccessibilityFocus(handle: Long, node: TepWidgetNode, b
         }
         onDispose { focus.watchers.remove(handle) }
     }
-    LaunchedEffect(handle, wants, focus) {
-        if (wants == has[0]) return@LaunchedEffect
+    val pageActive = LocalTepPageActive.current
+    LaunchedEffect(handle, wants, focus, pageActive) {
+        if (!pageActive || wants == has[0]) return@LaunchedEffect
         // A view that has just come takes a moment to be known.
         for (attempt in 0 until 10) {
             if (!focus.isInUse) break

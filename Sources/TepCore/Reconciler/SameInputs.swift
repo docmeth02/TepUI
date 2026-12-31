@@ -306,6 +306,221 @@ extension Dictionary: _ComparedInput {
     }
 }
 
+// MARK: - Cached dynamic-property field layout
+
+/// Caches the dynamic-property fields (`@State`, `@Environment`, `DynamicProperty`, etc.)
+/// of each concrete view/modifier type by `ObjectIdentifier`, avoiding `Swift.Mirror` allocation
+/// and per-field dynamic casts on repeated evaluations.
+@MainActor
+enum DynamicPropertyLayout {
+    typealias FieldInstaller = @MainActor (
+        UnsafeRawPointer,
+        ViewNode,
+        inout Int,
+        EnvironmentValues,
+        inout [any EnvironmentPropertyInstallable]
+    ) -> Void
+
+    enum Plan {
+        case none
+        case fields([(offset: Int, install: FieldInstaller)])
+        case mirror
+    }
+
+    private enum Kind {
+        static let `struct` = 0x200
+        static let optional = 0x202
+        static let existential = 0x303
+    }
+
+    private static var plans: [ObjectIdentifier: Plan] = [:]
+
+    static func plan(of type: Any.Type) -> Plan {
+        let key = ObjectIdentifier(type)
+        if let known = plans[key] { return known }
+        let computed = computePlan(of: type)
+        plans[key] = computed
+        return computed
+    }
+
+    static func install<V>(
+        of value: V,
+        into node: ViewNode,
+        slot stateSlot: inout Int,
+        environment: EnvironmentValues,
+        found: inout [any EnvironmentPropertyInstallable]
+    ) {
+        switch plan(of: V.self) {
+        case .none:
+            return
+        case .fields(let fields):
+            withUnsafePointer(to: value) { pointer in
+                let raw = UnsafeRawPointer(pointer)
+                for field in fields {
+                    field.install(raw + field.offset, node, &stateSlot, environment, &found)
+                }
+            }
+        case .mirror:
+            install(in: Mirror(reflecting: value), into: node, slot: &stateSlot, environment: environment, found: &found)
+        }
+    }
+
+    static func install(
+        in mirror: Mirror,
+        into node: ViewNode,
+        slot stateSlot: inout Int,
+        environment: EnvironmentValues,
+        found: inout [any EnvironmentPropertyInstallable]
+    ) {
+        for child in mirror.children {
+            installDynamicValue(child.value, into: node, slot: &stateSlot, environment: environment, found: &found)
+        }
+    }
+
+    private static func computePlan(of type: Any.Type) -> Plan {
+        if type is any CustomReflectable.Type { return .mirror }
+        let kind = unsafeBitCast(type, to: UnsafePointer<Int>.self).pointee
+        guard kind == Kind.struct else { return .mirror }
+
+        let count = fieldCount(type)
+        guard count > 0 else { return .none }
+
+        var fields: [(offset: Int, install: FieldInstaller)] = []
+        for index in 0..<count {
+            var metadata = FieldMetadata()
+            let fType = fieldType(type, index: index, metadata: &metadata)
+            metadata.free?(metadata.name)
+
+            guard let installer = fieldInstaller(for: fType) else { continue }
+            // Weak/unowned references do not use strong-reference layout; fall back to Mirror if one
+            // could hold a dynamic property.
+            guard metadata.isStrong else { return .mirror }
+            fields.append((offset: fieldOffset(type, index: index), install: installer))
+        }
+        return fields.isEmpty ? .none : .fields(fields)
+    }
+
+    fileprivate static func fieldInstaller(for type: Any.Type) -> FieldInstaller? {
+        if let both = type as? any (EnvironmentPropertyInstallable & StatePropertyInstallable).Type {
+            return makeEnvAndState(both)
+        }
+        if let envOnly = type as? any EnvironmentPropertyInstallable.Type {
+            return makeEnvOnly(envOnly)
+        }
+        if let stateOnly = type as? any StatePropertyInstallable.Type {
+            return makeStateOnly(stateOnly)
+        }
+        if let custom = type as? any DynamicProperty.Type {
+            return makeCustomDynamic(custom)
+        }
+
+        let kind = unsafeBitCast(type, to: UnsafePointer<Int>.self).pointee
+        if kind == Kind.optional {
+            return (type as? any _OptionalDynamicProperty.Type)?.optionalFieldInstaller
+        }
+        if kind == Kind.existential {
+            func open<T>(_ existentialType: T.Type) -> FieldInstaller {
+                makeExistential(existentialType)
+            }
+            return _openExistential(type, do: open)
+        }
+        return nil
+    }
+
+    private static func makeEnvAndState<F: EnvironmentPropertyInstallable & StatePropertyInstallable>(_: F.Type) -> FieldInstaller {
+        { ptr, node, stateSlot, environment, found in
+            let value = ptr.assumingMemoryBound(to: F.self).pointee
+            value.installEnvironment(environment)
+            found.append(value)
+            value.installState(into: node, slot: stateSlot)
+            stateSlot += 1
+        }
+    }
+
+    private static func makeEnvOnly<F: EnvironmentPropertyInstallable>(_: F.Type) -> FieldInstaller {
+        { ptr, _, _, environment, found in
+            let value = ptr.assumingMemoryBound(to: F.self).pointee
+            value.installEnvironment(environment)
+            found.append(value)
+        }
+    }
+
+    private static func makeStateOnly<F: StatePropertyInstallable>(_: F.Type) -> FieldInstaller {
+        { ptr, node, stateSlot, _, _ in
+            let value = ptr.assumingMemoryBound(to: F.self).pointee
+            value.installState(into: node, slot: stateSlot)
+            stateSlot += 1
+        }
+    }
+
+    private static func makeCustomDynamic<F: DynamicProperty>(_: F.Type) -> FieldInstaller {
+        { ptr, node, stateSlot, environment, found in
+            var property = ptr.assumingMemoryBound(to: F.self).pointee
+            install(of: property, into: node, slot: &stateSlot, environment: environment, found: &found)
+            property.update()
+        }
+    }
+
+    private static func makeExistential<F>(_: F.Type) -> FieldInstaller {
+        { ptr, node, stateSlot, environment, found in
+            let value = ptr.assumingMemoryBound(to: F.self).pointee
+            installDynamicValue(value, into: node, slot: &stateSlot, environment: environment, found: &found)
+        }
+    }
+
+    private static func installDynamicValue(
+        _ value: Any,
+        into node: ViewNode,
+        slot stateSlot: inout Int,
+        environment: EnvironmentValues,
+        found: inout [any EnvironmentPropertyInstallable]
+    ) {
+        // Install environment first so wrappers like @EnvironmentObject and @AppStorage
+        // can resolve their environment-injected dependencies before subscribing state.
+        let environmentProperty = value as? any EnvironmentPropertyInstallable
+        if let environmentProperty {
+            environmentProperty.installEnvironment(environment)
+            found.append(environmentProperty)
+        }
+        if let stateProp = value as? any StatePropertyInstallable {
+            stateProp.installState(into: node, slot: stateSlot)
+            stateSlot += 1
+        } else if environmentProperty == nil, var property = value as? any DynamicProperty {
+            // An app's own wrapper, made of the ones above. Their storage is shared by reference,
+            // so updating this copy updates the view's.
+            installOpenedDynamic(property, into: node, slot: &stateSlot, environment: environment, found: &found)
+            property.update()
+        }
+    }
+
+    private static func installOpenedDynamic<T: DynamicProperty>(
+        _ property: T,
+        into node: ViewNode,
+        slot stateSlot: inout Int,
+        environment: EnvironmentValues,
+        found: inout [any EnvironmentPropertyInstallable]
+    ) {
+        install(of: property, into: node, slot: &stateSlot, environment: environment, found: &found)
+    }
+}
+
+@MainActor
+private protocol _OptionalDynamicProperty {
+    static var optionalFieldInstaller: DynamicPropertyLayout.FieldInstaller? { get }
+}
+
+extension Optional: _OptionalDynamicProperty {
+    fileprivate static var optionalFieldInstaller: DynamicPropertyLayout.FieldInstaller? {
+        guard let wrappedInstaller = DynamicPropertyLayout.fieldInstaller(for: Wrapped.self) else { return nil }
+        return { ptr, node, stateSlot, environment, found in
+            guard let value = ptr.assumingMemoryBound(to: Self.self).pointee else { return }
+            withUnsafePointer(to: value) { valuePtr in
+                wrappedInstaller(UnsafeRawPointer(valuePtr), node, &stateSlot, environment, &found)
+            }
+        }
+    }
+}
+
 // MARK: - The fields of a type, from the Swift runtime
 
 /// The runtime's `_FieldReflectionMetadata`.

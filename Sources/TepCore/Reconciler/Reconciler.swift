@@ -474,8 +474,8 @@ public final class Reconciler {
                     if !sections.isEmpty { updateDirtyNodes() }
                     target = node.descendant(withID: id)
                 }
-                guard let handle = target?.collectWidgetHandles().first else { continue }
-                for around in sequence(first: target, next: \.?.parent) { tell(around) }
+                guard let target, let handle = target.collectWidgetHandles().first else { continue }
+                for around in sequence(first: target, next: \.parent) { tell(around) }
                 backend.scrollIntoView(handle, anchor: request.anchor, onlyClosest: request.onlyClosest)
             case .edge(let edge):
                 guard let content = node.scrollContentHandle(atEnd: edge == .bottom || edge == .trailing) else { continue }
@@ -1107,32 +1107,24 @@ public final class Reconciler {
     /// Returns the properties that get the environment.
     @discardableResult
     func installDynamicProperties<V>(of view: V, into node: ViewNode, environment: EnvironmentValues) -> [any EnvironmentPropertyInstallable] {
-        var stateSlot = 0, properties: [any EnvironmentPropertyInstallable] = []
-        installDynamicProperties(in: Mirror(reflecting: view), into: node, slot: &stateSlot, environment: environment, found: &properties)
-        return properties
-    }
-
-    private func installDynamicProperties(
-        in mirror: Mirror, into node: ViewNode, slot stateSlot: inout Int, environment: EnvironmentValues,
-        found: inout [any EnvironmentPropertyInstallable]
-    ) {
-        for child in mirror.children {
-            // Install environment first so wrappers like @EnvironmentObject and @AppStorage
-            // can resolve their environment-injected dependencies before subscribing state.
-            let environmentProperty = child.value as? any EnvironmentPropertyInstallable
-            if let environmentProperty {
-                environmentProperty.installEnvironment(environment)
-                found.append(environmentProperty)
+        switch DynamicPropertyLayout.plan(of: V.self) {
+        case .none:
+            return []
+        case .fields(let fields):
+            var stateSlot = 0
+            var properties: [any EnvironmentPropertyInstallable] = []
+            withUnsafePointer(to: view) { pointer in
+                let raw = UnsafeRawPointer(pointer)
+                for field in fields {
+                    field.install(raw + field.offset, node, &stateSlot, environment, &properties)
+                }
             }
-            if let stateProp = child.value as? any StatePropertyInstallable {
-                stateProp.installState(into: node, slot: stateSlot)
-                stateSlot += 1
-            } else if environmentProperty == nil, var property = child.value as? any DynamicProperty {
-                // An app's own wrapper, made of the ones above. Their storage is shared by reference,
-                // so updating this copy updates the view's.
-                installDynamicProperties(in: Mirror(reflecting: property), into: node, slot: &stateSlot, environment: environment, found: &found)
-                property.update()
-            }
+            return properties
+        case .mirror:
+            var stateSlot = 0
+            var properties: [any EnvironmentPropertyInstallable] = []
+            DynamicPropertyLayout.install(in: Mirror(reflecting: view), into: node, slot: &stateSlot, environment: environment, found: &properties)
+            return properties
         }
     }
 
