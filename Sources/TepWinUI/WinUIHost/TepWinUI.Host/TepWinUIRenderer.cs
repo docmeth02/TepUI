@@ -389,6 +389,7 @@ public sealed partial class TepWinUIRenderer
         SyncButtonNames();
         SyncMenus();
         SyncCommandMenus();
+        SyncTray();
         SyncFind();
         SyncBadges();
         SyncLazyRowsAfterLayout();
@@ -1304,7 +1305,7 @@ public sealed partial class TepWinUIRenderer
     {
         var handle = node.Handle;
         if (node.CommandMenuRole == "bar") return CreateCommandMenuHost();
-        if (node.CommandMenuRole == "menu") return new MenuBarItem();
+        if (node.CommandMenuRole is "menu" or "extra") return new MenuBarItem();
         switch (node.Kind)
         {
             case "text":

@@ -80,7 +80,7 @@ public sealed partial class TepWinUIRenderer
         }
         foreach (var handle in childHandles)
         {
-            if (!_elements.TryGetValue(handle, out var element)) continue;
+            if (!_elements.TryGetValue(handle, out var element) || _store.Nodes.TryGetValue(handle, out var node) && node.CommandMenuRole == "extra") continue;
             if (element is MenuBarItem item) bar.Items.Add(item);
             else
             {

@@ -1430,25 +1430,97 @@ public static class Scenarios
     /// <summary>MenuExtraDemoApp: a MenuBarExtra, which is a menu of the window's menu bar here.</summary>
     private static async Task CheckMenuExtraAsync(HarnessContext ctx)
     {
-        MenuBarItem? Extra() => ctx.Find<MenuBar>(_ => true)?.Items.FirstOrDefault(i => i.Title == "Kettle");
-        if (Extra()?.Items.OfType<MenuFlyoutItem>().FirstOrDefault(i => i.Text == "Pour") is { } pour)
+        const uint keyDown = 0x100, keyUp = 0x101;
+        const int enter = 0x0D, escape = 0x1B, right = 0x27, down = 0x28;
+        TepTrayIcon? Icon(string title) => TepTrayIcon.Shown.FirstOrDefault(i => i.Title == title);
+        static bool HasTaskbar() => FindWindowExW(0, 0, "Shell_TrayWnd", null) != 0;
+        // The menu is Windows' own (#32768). It hears the keys that its owner is sent, so this needs no window in front.
+        static nint Menu()
         {
-            (FrameworkElementAutomationPeer.CreatePeerForElement(pour).GetPattern(PatternInterface.Invoke) as IInvokeProvider)?.Invoke();
-            await ctx.ExpectSoonAsync("Poured 1", "commands.menu-extra: its button should act");
+            for (nint at = 0; (at = FindWindowExW(0, at, "#32768", null)) != 0;)
+            {
+                NativeInput.GetWindowThreadProcessId(at, out var process);
+                if (process == Environment.ProcessId && IsWindowVisible(at)) return at;
+            }
+            return 0;
         }
-        else ctx.Expect(false, "commands.menu-extra: the extra should be a menu with its button");
+        async Task UseMenuAsync(string title, params int[] keys)
+        {
+            if (Icon(title) is not { } icon) { ctx.Expect(false, $"commands.menu-extra: no icon '{title}'"); return; }
+            icon.Click(isRight: true);
+            for (var i = 0; i < 40 && Menu() == 0; i++) await Task.Delay(50);
+            ctx.Expect(Menu() != 0, $"commands.menu-extra: a right-click on '{title}' should open its menu");
+            var owner = FindWindowExW(0, 0, "TepUITrayIcons", null);
+            for (nint at = 0; (at = FindWindowExW(0, at, "TepUITrayIcons", null)) != 0;)
+            {
+                NativeInput.GetWindowThreadProcessId(at, out var process);
+                if (process == Environment.ProcessId) owner = at;
+            }
+            foreach (var key in keys)
+            {
+                PostMessageW(owner, keyDown, key, 0);
+                PostMessageW(owner, keyUp, key, 0);
+                await Task.Delay(80);
+            }
+            for (var i = 0; i < 40 && Menu() != 0; i++) await Task.Delay(50);
+            ctx.Expect(Menu() == 0, $"commands.menu-extra: the menu of '{title}' should have closed");
+        }
+
+        ctx.Expect(ctx.Find<MenuBar>(_ => true)?.Items.Select(i => i.Title).SequenceEqual(new[] { "Edit", "Tools", "Window" }) == true, $"commands.menu-extra: the window's menu bar should have all but the extras, not {string.Join(", ", ctx.Find<MenuBar>(_ => true)?.Items.Select(i => i.Title) ?? Array.Empty<string>())}");
+        ctx.Expect(TepTrayIcon.Shown.Count == 2, $"commands.menu-extra: there should be two icons, not {TepTrayIcon.Shown.Count}");
+        if (HasTaskbar()) ctx.Expect(Icon("Kettle")?.IsInTaskbar == true, "commands.menu-extra: Windows should have the icon in its taskbar");
+        else HarnessApp.Log("menuextra: there is no taskbar here");
+        var rows = Icon("Kettle")?.Rows() ?? new List<TepTrayIcon.Row>();
+        var said = string.Join(" ", rows.Select(r => r.IsLine ? "|" : r.Title + (r.IsOn ? "+" : "") + (r.IsEnabled ? "" : "-") + (r.Rows is { } inner ? "(" + string.Join(",", inner.Select(x => x.Title + (x.IsOn ? "+" : ""))) + ")" : "")));
+        ctx.Expect(said == "Pour Hot | Size(Small+,Large) More(Drain & Clean) Off-", $"commands.menu-extra: what is in the menu: {said}");
+
+        await UseMenuAsync("Kettle", down, enter);
+        await ctx.ExpectSoonAsync("Poured 1", "commands.menu-extra: its button should act");
+        await UseMenuAsync("Kettle", down, down, enter);
+        await ctx.ExpectSoonAsync("Hot, size 0", "commands.menu-extra: its toggle should switch");
+        await UseMenuAsync("Kettle", down, down, down, right, down, enter);
+        await ctx.ExpectSoonAsync("Hot, size 1", "commands.menu-extra: its picker should choose");
+        ctx.Expect(Icon("Kettle")!.Rows()[1].IsOn && Icon("Kettle")!.Rows()[3].Rows![1].IsOn, "commands.menu-extra: the menu should show the new choices");
+        await UseMenuAsync("Kettle", escape);
         await ctx.CaptureAsync("extra");
+
+        // It is there for when the window isn't.
+        var window = (Microsoft.UI.Windowing.OverlappedPresenter)ctx.Window!.AppWindow.Presenter;
+        window.Minimize();
+        await Task.Delay(400);
+        await UseMenuAsync("Kettle", down, enter);
+        window.Restore();
+        await Task.Delay(400);
+        await ctx.ExpectSoonAsync("Poured 2", "commands.menu-extra: its button should act while the window is minimized");
+
+        // .menuBarExtraStyle(.window): a click opens the window.
+        var before = TepWinUIApplication.OpenWindows.Count();
+        Icon("Timer")?.Click(isRight: false);
+        for (var i = 0; i < 40 && TepWinUIApplication.OpenWindows.Count() == before; i++) await Task.Delay(50);
+        ctx.Expect(TepWinUIApplication.OpenWindows.Count() == before + 1 && Menu() == 0, "commands.menu-extra: a click on 'Timer' should open its window");
+        await Task.Delay(500);
+        ctx.Expect(TepTrayIcon.Shown.Count == 2, $"commands.menu-extra: another window shouldn't bring more icons ({TepTrayIcon.Shown.Count})");
+        TepWinUIApplication.OpenWindows.FirstOrDefault(w => !ReferenceEquals(w, ctx.Window))?.Close();
+        await Task.Delay(300);
+
         async Task SwitchAsync()
         {
             var toggle = ctx.All().OfType<FrameworkElement>().First(e => FrameworkElementAutomationPeer.CreatePeerForElement(e)?.GetPattern(PatternInterface.Toggle) is IToggleProvider);
             ((IToggleProvider)FrameworkElementAutomationPeer.CreatePeerForElement(toggle).GetPattern(PatternInterface.Toggle)).Toggle();
             await Task.Delay(300);
         }
+        var icon = Icon("Kettle");
         await SwitchAsync();
-        ctx.Expect(Extra() is null, "commands.menu-extra: it should go when it isn't inserted");
+        var gone = System.Diagnostics.Stopwatch.StartNew();
+        while (icon?.IsInTaskbar == true && gone.ElapsedMilliseconds < 5000) await Task.Delay(50);
+        HarnessApp.Log($"menuextra: the taskbar let go of the icon after {gone.ElapsedMilliseconds} ms");
+        ctx.Expect(Icon("Kettle") is null && icon?.IsInTaskbar == false, $"commands.menu-extra: it should go when it isn't inserted (known {Icon("Kettle") is not null}, in the taskbar {icon?.IsInTaskbar})");
         await SwitchAsync();
-        ctx.Expect(Extra() is not null, "commands.menu-extra: and come back");
+        ctx.Expect(Icon("Kettle") is not null, "commands.menu-extra: and come back");
     }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern nint FindWindowExW(nint parent, nint after, string? type, string? title);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(nint window);
 
     /// <summary>PictureModesDemoView: caps, tiles, sharp pixels and templates.</summary>
     private static async Task CheckPictureModesAsync(HarnessContext ctx)
@@ -1697,7 +1769,7 @@ public static class Scenarios
         await ctx.ExpectSoonAsync("Pressed 2", "drawing.turns: a click on a turned button should press it");
     }
 
-    /// <summary>LoneExtraDemoApp: the bar takes no room while there are no menus, and the window's content stays.</summary>
+    /// <summary>LoneExtraDemoApp: an app whose only menu is an extra's has no menu bar, and the window's content stays as the extra comes and goes.</summary>
     private static async Task CheckLoneExtraAsync(HarnessContext ctx)
     {
         MenuBar? Bar() => ctx.Find<MenuBar>(b => b.Visibility == Visibility.Visible && b.ActualHeight > 0);
@@ -1715,20 +1787,20 @@ public static class Scenarios
             ctx.ExpectText("Count 1");
         }
         var top = Top();
-        ctx.Expect(Bar() is { } first && first.Items.Any(i => i.Title == "Kettle") && top >= first.ActualHeight, $"commands.menu-extra: the extra should be above the content ({top})");
+        ctx.Expect(Bar() is null && TepTrayIcon.Shown.Any(i => i.Title == "Kettle"), $"commands.menu-extra: the extra should be an icon, and the window without a menu bar (bar {Bar()?.Items.FirstOrDefault()?.Title}, icons {string.Join(", ", TepTrayIcon.Shown.Select(i => i.Title))})");
         field.Text = "Ada";
         await ctx.InvokeButtonAsync("Count 0");
         await ctx.CaptureAsync("with");
         await SwitchAsync();
-        ctx.Expect(Bar() is null && Top() < top - 30, $"commands.menu-extra: without menus the bar should take no room ({Top()}, {top} with it)");
+        ctx.Expect(Bar() is null && TepTrayIcon.Shown.Count == 0 && Math.Abs(Top() - top) < 1, $"commands.menu-extra: without the extra its icon should go and the content stay in place ({Top()}, {top} with it)");
         ExpectContent("without the extra");
         await ctx.CaptureAsync("without");
         await SwitchAsync();
-        ctx.Expect(Bar() is not null && Math.Abs(Top() - top) < 1, $"commands.menu-extra: with the extra the bar should be back ({Top()}, {top} before)");
+        ctx.Expect(TepTrayIcon.Shown.Count == 1 && Math.Abs(Top() - top) < 1, $"commands.menu-extra: with the extra its icon should be back ({Top()}, {top} before)");
         ExpectContent("with the extra again");
-        var pour = Bar()?.Items.FirstOrDefault(i => i.Title == "Kettle")?.Items.OfType<MenuFlyoutItem>().FirstOrDefault(i => i.Text == "Pour");
-        if (pour is null) { ctx.Expect(false, "commands.menu-extra: the extra that is back should have its button"); return; }
-        (FrameworkElementAutomationPeer.CreatePeerForElement(pour).GetPattern(PatternInterface.Invoke) as IInvokeProvider)?.Invoke();
+        var pour = TepTrayIcon.Shown.FirstOrDefault()?.Rows().FirstOrDefault(r => r.Title == "Pour");
+        ctx.Expect(pour is not null, "commands.menu-extra: the extra that is back should have its button");
+        pour?.Choose?.Invoke();
         await ctx.ExpectSoonAsync("Poured 1", "commands.menu-extra: the button of an extra that is back should act");
     }
 

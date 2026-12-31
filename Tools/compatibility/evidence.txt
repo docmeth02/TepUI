@@ -50,6 +50,7 @@ gtk works test: A menu bar extra is a menu in the main menu
 android none there is no menu bar
 shared works A menu bar extra is a menu of the app
 winui works menuextra: commands.menu-extra: its button should act
+winui works menuextra: commands.menu-extra: Windows should have the icon in its taskbar
 gap winui no icon in the notification area (strata-hzi7)
 [Commands]
 shared works CommandGroup placements go to their standard menus

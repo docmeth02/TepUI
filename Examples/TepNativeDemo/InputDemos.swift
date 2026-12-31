@@ -209,11 +209,14 @@ public func tepui_demo_create_winui_asset_catalog_session() -> UInt64 {
 private struct MenuExtraDemoApp: App {
     @State private var isInserted = true
     @State private var poured = 0
+    @State private var isHot = false
+    @State private var size = 0
 
     var body: some Scene {
         WindowGroup("Extra") {
             VStack {
                 Text(verbatim: "Poured \(poured)")
+                Text(verbatim: "\(isHot ? "Hot" : "Cold"), size \(size)")
                 Toggle("Show the extra", isOn: $isInserted)
             }
             .padding(16)
@@ -222,7 +225,17 @@ private struct MenuExtraDemoApp: App {
         Window("Cups", id: "cups") { Text(verbatim: "Cups") }
         MenuBarExtra("Kettle", systemImage: "cup.and.saucer", isInserted: $isInserted) {
             Button("Pour") { poured += 1 }
+            Toggle("Hot", isOn: $isHot)
+            Divider()
+            Picker("Size", selection: $size) {
+                Text("Small").tag(0)
+                Text("Large").tag(1)
+            }
+            Menu("More") { Button("Drain & Clean") { poured = 0 } }
+            Button("Off") {}.disabled(true)
         }
+        MenuBarExtra("Timer", systemImage: "timer") { Text(verbatim: "Three minutes") }
+            .menuBarExtraStyle(.window)
     }
 }
 

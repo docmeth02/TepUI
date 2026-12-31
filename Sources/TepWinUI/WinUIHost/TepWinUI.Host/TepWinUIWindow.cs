@@ -72,6 +72,7 @@ public sealed partial class TepWinUIWindow : Window
             TepWinUIApplication.TextScaleChanged -= OnTextScaleChanged;
             CloseTabs();
             Renderer.CloseNativeViews();
+            Renderer.RemoveTray();
             LetGoOfText();
         };
 
