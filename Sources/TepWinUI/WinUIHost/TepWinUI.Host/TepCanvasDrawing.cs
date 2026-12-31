@@ -451,7 +451,14 @@ public sealed partial class TepWinUIRenderer
     }
 
     /// <summary>WinUI has no brush whose colors go around a point, so they are drawn as a picture of <paramref name="box"/>.</summary>
-    private static ImageBrush AngularBrush(List<GradientStop> stops, Point center, double angle, Rect box)
+    private static ImageBrush AngularBrush(List<GradientStop> stops, Point center, double angle, Rect box) => PictureBrush(stops, box, at =>
+    {
+        var turn = (Math.Atan2(at.Y - center.Y, at.X - center.X) - angle) / (2 * Math.PI);
+        return turn - Math.Floor(turn);
+    });
+
+    /// <summary>A picture of <paramref name="box"/>; <paramref name="part"/> is how far through the stops the color at a place is, from 0 to just below 1.</summary>
+    private static ImageBrush PictureBrush(List<GradientStop> stops, Rect box, Func<Point, double> part)
     {
         // Two pixels for a point are sharp on most displays; what is large is stretched.
         int Pixels(double length) => (int)Math.Clamp(Math.Ceiling(length * 2), 1, 1024);
@@ -461,11 +468,10 @@ public sealed partial class TepWinUIRenderer
         var pixels = new byte[width * height * 4];
         for (var y = 0; y < height; y++)
         {
-            var down = box.Y + (y + 0.5) * box.Height / height - center.Y;
+            var down = box.Y + (y + 0.5) * box.Height / height;
             for (var x = 0; x < width; x++)
             {
-                var turn = (Math.Atan2(down, box.X + (x + 0.5) * box.Width / width - center.X) - angle) / (2 * Math.PI);
-                around[Math.Min((int)((turn - Math.Floor(turn)) * around.Length), around.Length - 1)].CopyTo(pixels, (y * width + x) * 4);
+                around[Math.Min((int)(part(new(box.X + (x + 0.5) * box.Width / width, down)) * around.Length), around.Length - 1)].CopyTo(pixels, (y * width + x) * 4);
             }
         }
         var bitmap = new WriteableBitmap(width, height);

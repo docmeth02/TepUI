@@ -618,14 +618,12 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
                 internalIndexBacking.set(entries[newIndex].position)
             }
         }
-        #if !os(Windows) // which has no such parts yet
         // A tab that something can be dropped on doesn't open by itself.
         if !isPages, environment.springLoadingBehavior == .enabled {
             for (index, entry) in entries.enumerated() where entry.traits.drop == nil {
                 parts.append((name: "drop:\(index)", view: AnyView(Button("") { select(index) })))
             }
         }
-        #endif
         if !parts.isEmpty { props.tabParts = parts.map(\.name) }
 
         _ = reconciler.upsertWidget(

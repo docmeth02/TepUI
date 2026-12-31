@@ -294,10 +294,6 @@ extension TabContent where Body: TabContent {
 extension TabContent {
     /// Takes what is dropped on the tab's button; for a section, on that of each tab in it.
     public func dropDestination<T: Transferable>(for payloadType: T.Type = T.self, action: @escaping ([T]) -> Void) -> Self {
-        #if os(Windows)
-        _hasNoEffectYet()
-        return self
-        #else
         guard var tab = self as? any _HasTabTraits else { return self }
         nonisolated(unsafe) let action = action
         tab.traits.drop = {
@@ -307,7 +303,6 @@ extension TabContent {
             })
         }
         return tab as? Self ?? self
-        #endif
     }
 }
 

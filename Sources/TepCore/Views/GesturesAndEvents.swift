@@ -506,14 +506,13 @@ public struct GestureModifierView<Content: View, G: Gesture>: _BuiltinView {
         var props = WidgetProperties()
         let isEnabled = mask.contains(.gesture)
         #if os(Windows)
-        if goesFirst, isEnabled { _hasNoEffectYet("highPriorityGesture") }
         props.gestureKind = host.kind
         #else
         // Without one, touches go on to what is around it.
         props.gestureKind = isEnabled ? host.kind : nil
         #endif
         props.doubleValue = host.amount
-        props.gestureGoesFirst = goesFirst ? true : nil
+        props.gestureGoesFirst = goesFirst && isEnabled ? true : nil
         modifiers.applying(to: &props, environment: environment)
         let source = node.positionSource(for: spaces, environment: environment, props: &props)
         let isDisabled = (props.isDisabled ?? false) || !isEnabled
@@ -568,7 +567,7 @@ struct _GestureHost {
         func host(_ leaf: _GestureLeaf) -> _GestureHost {
             switch leaf.kind {
             case .tap: _GestureHost(kind: "tap", amount: leaf.amount)
-            case .longPress: _GestureHost(kind: "longPress")
+            case .longPress: _GestureHost(kind: "longPress", amount: leaf.amount)
             case .drag, .pinch: _GestureHost(kind: dragKind(leaf), amount: leaf.amount)
             }
         }
@@ -620,7 +619,7 @@ struct _GestureHostView<Content: View>: _BuiltinView {
         #else
         props.gestureKind = isEnabled ? host.kind : nil
         #endif
-        props.gestureGoesFirst = goesFirst ? true : nil
+        props.gestureGoesFirst = goesFirst && isEnabled ? true : nil
         props.doubleValue = host.amount
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(

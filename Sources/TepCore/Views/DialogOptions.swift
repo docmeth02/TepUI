@@ -24,9 +24,9 @@ struct _DialogOptions {
         return icon == nil && severity == .critical ? "exclamationmark.triangle.fill" : nil
     }
 
-    /// For hosts whose dialogs show pictures: GNOME's have no icon, and those of Windows only symbols yet.
+    /// For hosts whose dialogs show pictures: GNOME's have no icon.
     var picture: Image? {
-        #if os(Linux) || os(Windows)
+        #if os(Linux)
         return nil
         #else
         return symbolName == nil ? icon : nil
@@ -53,14 +53,9 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Outside of the dialog that it is for. Android shows symbols and pictures, Windows symbols; GNOME's dialogs have no icon.
+    /// Outside of the dialog that it is for. Windows shows it beside the title; GNOME's dialogs have no icon.
     public nonisolated func dialogIcon(_ icon: Image?) -> some View {
-        #if os(Windows)
-        if let icon {
-            if case .systemSymbol = icon.source {} else { _hasNoEffectYet("dialogIcon with a picture") }
-        }
-        #endif
-        return transformEnvironment(\.dialogOptions) { $0.icon = icon }
+        transformEnvironment(\.dialogOptions) { $0.icon = icon }
     }
 
     /// Outside of the dialog that it is for. A critical one has a warning sign, where dialogs have icons.

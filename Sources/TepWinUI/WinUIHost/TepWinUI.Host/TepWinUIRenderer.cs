@@ -1756,6 +1756,8 @@ public sealed partial class TepWinUIRenderer
                     });
                     bool Click(object source, Windows.Foundation.Point at, bool isDoubleTap)
                     {
+                        if (TepFirstGesture.IsOnAt(tapHost)) return false; // that has heard of it already
+                        if (TepFirstGesture.Precedes(tapHost, () => { if (tapHost.Completes(false)) _events.SendTap(handle, at.X, at.Y); })) return false;
                         if (source is ButtonBase || !tapHost.Completes(isDoubleTap)) return false; // nested buttons handle their own taps
                         if (!_isApplyingProperties) _events.SendTap(handle, at.X, at.Y);
                         return tapHost.Count > 1; // then it is no click for a view around this one
@@ -1908,6 +1910,7 @@ public sealed partial class TepWinUIRenderer
         SetOptional(titled, size, node.FontSize);
         SetOptional(titled, weight, node.FluentFontWeight is string name ? ParseFontWeight(name) : null);
         SetOptional(titled, family, node.FluentFontFamily is string its ? TepFonts.Family(its) : null);
+        SetOptional(titled, titled is Control ? Control.FontStretchProperty : TextBlock.FontStretchProperty, node.FluentFontStretch is string stretch ? TepFonts.Stretch(stretch) : null);
         SetOptional(titled, style, node.IsItalic ? FontStyle.Italic : null);
         SetOptional(titled, isScaled, node.IsFontSizeFixed ? false : null);
     }
@@ -2025,6 +2028,7 @@ public sealed partial class TepWinUIRenderer
                 else fe.ClearValue(AutomationProperties.ItemStatusProperty);
                 ApplyTint(fe, node.TintHex);
                 if (node.ReportsSize && !(bool)fe.GetValue(TepModifiedViewPanel.ReportsSizeProperty)) ReportLaidOutSize(fe, node.Handle);
+                if (node.GestureGoesFirst || TepFirstGesture.IsOnAt(fe)) SyncFirstGesture(node, fe);
                 if (fe is TepTapGestureHost clicked && node.GestureKind == "tap") clicked.Count = Math.Max(1, (int)node.DoubleValue);
                 if (fe is TepLongPressHost pressed) pressed.Duration = node.DoubleValue;
                 // Of a row it is all that drags and takes drops: SyncRowDrags, and StyleListRows in lists that number them.
@@ -2073,6 +2077,7 @@ public sealed partial class TepWinUIRenderer
                     SetOptional(tb, TextBlock.FontSizeProperty, node.FontSize);
                     SetOptional(tb, TextBlock.IsTextScaleFactorEnabledProperty, node.IsFontSizeFixed ? false : null);
                     SetOptional(tb, TextBlock.FontFamilyProperty, node.FluentFontFamily is string fam ? TepFonts.Family(fam) : null);
+                    SetOptional(tb, TextBlock.FontStretchProperty, node.FluentFontStretch is string stretch ? TepFonts.Stretch(stretch) : null);
                     // The 1 of Segoe UI Variable is narrower than its other digits.
                     SetOptional(tb, Microsoft.UI.Xaml.Documents.Typography.NumeralAlignmentProperty, node.IsMonospacedDigit ? FontNumeralAlignment.Tabular : null);
                     SetOptional(tb, TextBlock.FontWeightProperty, node.FluentFontWeight is string fw ? ParseFontWeight(fw) : null);

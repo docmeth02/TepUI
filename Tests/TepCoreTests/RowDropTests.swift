@@ -37,7 +37,6 @@ struct RowDropTests {
         return backend.deliverDrop(all[row], items: [text], at: CGPoint(x: 5, y: y))
     }
 
-    #if !os(Windows)
     @Test("A tab takes what is dropped on its button, and a section that for its tabs", arguments: [AdaptableTabBarPlacement.tabBar, .sidebar])
     func tabs(placement: AdaptableTabBarPlacement) throws {
         let shelf = shelf
@@ -57,7 +56,6 @@ struct RowDropTests {
         #expect(try drop("x", on: 0, y: 5) && drop("y", on: 1, y: 5))
         #expect(Set(shelf.places) == ["two x", "more y"])
     }
-    #endif
 
     @Test("What is dropped on the upper half of a row goes before it, and on the lower half after it")
     func between() throws {
@@ -221,13 +219,11 @@ struct RowDropTests {
         let link = try target(.navigationLink)
         try await hold(link) { shows("there") }
         backend.setHover(link, isHovering: false)
-        #if !os(Windows)
         let tabs = try #require(backend.findFirst(kind: .tabView))
         #expect(tabs.descriptor.properties.tabParts == ["drop:0", "drop:1"])
         let second = try #require(tabs.children.last)
         try await hold(second) { shows("second") }
         backend.setHover(second, isHovering: false)
-        #endif
     }
 
     @Test("A button is pressed by holding something over it, but not by passing over it")

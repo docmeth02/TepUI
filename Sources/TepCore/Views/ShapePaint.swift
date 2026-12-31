@@ -168,9 +168,6 @@ public struct ForegroundPaint: Equatable, Hashable, Sendable, Codable {
 extension WidgetProperties {
     /// A gradient of the whole text is one of its parts where some of them have a color or a gradient of their own.
     mutating func moveForegroundPaintToRuns() {
-        #if os(Windows)
-        if self.textRuns?.contains(where: { $0.paint != nil }) == true { _hasNoEffectYet("foregroundStyle") }
-        #else
         guard let paint = self.foregroundPaint, let runs = self.textRuns,
               runs.contains(where: { $0.foregroundColor != nil || $0.link != nil || $0.image != nil }) else { return }
         self.foregroundPaint = nil
@@ -181,7 +178,6 @@ extension WidgetProperties {
             (run.paint, run.foregroundColor) = (paint, color)
             return run
         }
-        #endif
     }
 }
 

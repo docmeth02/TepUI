@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using TepWinUI.Core;
 using Windows.Foundation;
 using Windows.System;
 
@@ -54,7 +55,7 @@ public sealed partial class TepWinUIRenderer
         host.PointerPressed += (_, e) =>
         {
             var at = e.GetCurrentPoint(host);
-            if (isDragging || pressed is not null || !at.Properties.IsLeftButtonPressed) return;
+            if (TepFirstGesture.IsOnAt(host) || isDragging || pressed is not null || !at.Properties.IsLeftButtonPressed) return;
             // Below zero it isn't a distance.
             if (!_store.Nodes.TryGetValue(handle, out var node) || node.DoubleValue > 0) return;
             pressed = e.Pointer.PointerId;
@@ -95,6 +96,39 @@ public sealed partial class TepWinUIRenderer
             Report("ended", Moved(e.Cumulative));
         };
         return host;
+    }
+
+    /// <summary>What <c>.highPriorityGesture</c> hears by itself, before the views inside.</summary>
+    private void SyncFirstGesture(TepWinUIWidgetNode node, FrameworkElement host)
+    {
+        var handle = node.Handle;
+        var first = TepFirstGesture.On(host);
+        first.IsOn = node.GestureGoesFirst && !node.IsDisabled;
+        switch (host)
+        {
+            case TepTapGestureHost tap:
+                first.WaitsForMore = () => tap.Count > 1;
+                first.Tapped = at =>
+                {
+                    if (!tap.Completes(isDoubleTap: false)) return false;
+                    if (!_isApplyingProperties) _events.SendTap(handle, at.X, at.Y);
+                    return true;
+                };
+                break;
+            case TepLongPressHost press:
+                press.First = first.IsOn ? first : null;
+                break;
+            case Grid when node.GestureKind == "drag":
+                first.DragDistance = () => _store.Nodes.TryGetValue(handle, out var its) ? Math.Max(its.DoubleValue, 0) : null;
+                first.Dragged = (phase, from, to) =>
+                {
+                    if (!_isApplyingProperties) _events.SendDrag(handle, phase, from.X, from.Y, to.X, to.Y);
+                };
+                // Else WinUI would begin a manipulation as well. Without a drag among the gestures a finger still scrolls.
+                host.ManipulationMode = node.DoubleValue <= NoDrag ? ManipulationModes.System
+                    : first.IsOn ? ManipulationModes.None : ManipulationModes.TranslateX | ManipulationModes.TranslateY;
+                break;
+        }
     }
 
     /// <summary>

@@ -13,6 +13,8 @@ struct TepWinUIBridgeTests {
         #expect(WinUI3StyleRenderer.fluentFontFamily(for: .default) == "Segoe UI Variable")
         #expect(WinUI3StyleRenderer.fluentFontFamily(for: .monospaced) == "Cascadia Mono")
         #expect(WinUI3StyleRenderer.fluentFontFamily(for: .serif) == "Georgia")
+        #expect(WinUI3StyleRenderer.fluentFontFamily(for: .default, width: .condensed) == "Bahnschrift" && WinUI3StyleRenderer.fluentFontFamily(for: .serif, width: .condensed) == "Georgia")
+        #expect([Font.Width.compressed, .condensed, .standard, .expanded].map { WinUI3StyleRenderer.fluentFontStretch(for: $0) } == ["Condensed", "SemiCondensed", "Normal", "SemiExpanded"])
 
         #expect(WinUI3StyleRenderer.fluentFontWeight(for: .semibold) == "SemiBold")
         #expect(WinUI3StyleRenderer.fluentFontWeight(for: .bold) == "Bold")

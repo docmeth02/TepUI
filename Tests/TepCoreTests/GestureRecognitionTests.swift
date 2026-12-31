@@ -295,9 +295,7 @@ struct GestureRecognitionTests {
             return backend.findWidgets { $0.descriptor.properties.gestureKind != nil }.map(\.descriptor.properties.gestureGoesFirst)
         }
         #expect(isFirst(Text("A").highPriorityGesture(TapGesture())) == [true])
-        #if !os(Windows)
-        #expect(isFirst(Text("A").highPriorityGesture(TapGesture(), isEnabled: false)) == [])
-        #endif
+        #expect(isFirst(Text("A").highPriorityGesture(TapGesture(), isEnabled: false)).allSatisfy { $0 == nil }) // Windows keeps the host
         #expect(isFirst(Text("A").simultaneousGesture(TapGesture())) == [nil])
         #expect(isFirst(Text("A").gesture(DragGesture())) == [nil])
     }

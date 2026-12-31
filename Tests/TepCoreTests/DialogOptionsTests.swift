@@ -34,7 +34,7 @@ struct DialogOptionsTests {
         withExtendedLifetime(second) { #expect(other.findFirst(kind: .alert)?.descriptor.properties.systemImage == "trash") }
     }
 
-    #if !os(Linux) && !os(Windows)
+    #if !os(Linux)
     @Test("A picture is a dialog's icon where symbols are, and stands beside what else it has")
     func picture() throws {
         for isAlert in [true, false] {

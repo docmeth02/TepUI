@@ -119,6 +119,9 @@ private struct FontsDemoView: View {
             Button("press") {}.font(.custom("Tep Blocks", size: 30)).buttonStyle(.plain)
             Text(verbatim: "Hamburg").font(.custom("Georgia", size: 30))
             Text(verbatim: "Hamburg s").font(.custom("No Such Font", size: 30))
+            Text(verbatim: "narrow").font(.system(size: 30)).fontWidth(.condensed)
+            Text(verbatim: "narrower").font(.system(size: 30).width(.compressed))
+            Text("\(Text(verbatim: "narr").fontWidth(.compressed))ow").font(.system(size: 30))
             Canvas { context, _ in context.draw(Text(verbatim: "ab").font(.custom("Tep Blocks", fixedSize: 30)), at: .zero, anchor: .topLeading) }
                 .frame(width: 100, height: 30).accessibilityIdentifier("drawn")
         }
@@ -1384,4 +1387,86 @@ struct TableMenuDemoView: View {
 @_cdecl("tepui_demo_create_winui_tablemenu_session")
 public func tepui_demo_create_winui_tablemenu_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TableMenuDemoView() } } ?? 0
+}
+
+/// Buttons in views with a `highPriorityGesture`: the gesture gets the touch, and the button what the gesture doesn't want.
+private struct FirstGesturesDemoView: View {
+    @State private var said: [String] = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(verbatim: "Did: \(said.joined(separator: ", "))")
+            Button("Tapped") { said.append("button tapped") }
+                .highPriorityGesture(TapGesture().onEnded { said.append("tap") })
+            Button("Twice") { said.append("button twice") }
+                .highPriorityGesture(TapGesture(count: 2).onEnded { said.append("two taps") })
+            Button("Held") { said.append("button held") }
+                .highPriorityGesture(LongPressGesture().onEnded { _ in said.append("long press") })
+            Button("Dragged") { said.append("button dragged") }
+                .highPriorityGesture(DragGesture(minimumDistance: 30).onEnded { said.append("drag \(Int($0.translation.width.rounded()))") })
+            Text(verbatim: "Inner").onTapGesture { said.append("inner tap") }
+                .padding(10)
+                .highPriorityGesture(TapGesture().onEnded { said.append("outer tap") })
+            Button("Off") { said.append("button off") }
+                .highPriorityGesture(TapGesture().onEnded { said.append("tap off") }, isEnabled: false)
+        }
+        .padding(16)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_firstgestures_session")
+public func tepui_demo_create_winui_firstgestures_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { FirstGesturesDemoView() } } ?? 0
+}
+
+/// Parts of a text with a gradient of their own.
+private struct PaintedPartsDemoView: View {
+    var body: some View {
+        let colors = [Color(red: 1, green: 0, blue: 0), Color(red: 0, green: 0, blue: 1)]
+        VStack(alignment: .leading, spacing: 16) {
+            Text("\(Text(verbatim: "■■")) \(Text(verbatim: "■■■■■■").foregroundStyle(LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing)))")
+                .accessibilityIdentifier("linear")
+            Text("\(Text(verbatim: "■■")) \(Text(verbatim: "■■■■■■").foregroundStyle(RadialGradient(colors: colors, center: .leading, startRadius: 0, endRadius: 150)))")
+                .accessibilityIdentifier("radial")
+            Text("\(Text(verbatim: "■■")) \(Text(verbatim: "■■■■■■").foregroundStyle(AngularGradient(colors: colors, center: .center)))")
+                .accessibilityIdentifier("angular")
+            Text("■■\(Text(verbatim: "■■").foregroundStyle(Color(red: 0, green: 1, blue: 0)))■■")
+                .foregroundStyle(LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing))
+                .accessibilityIdentifier("around")
+        }
+        .font(.system(size: 30))
+        .padding(16)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_paintedparts_session")
+public func tepui_demo_create_winui_paintedparts_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { PaintedPartsDemoView() } } ?? 0
+}
+
+/// Tabs that take what is dropped on them, or open when something is held over them.
+private struct TabDropsDemoView: View {
+    @State private var got = "nothing"
+    @State private var tab = "one"
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(verbatim: "Got \(got), on \(tab)")
+            Text(verbatim: "Drag me").padding(10).draggable("a card")
+            TabView(selection: $tab) {
+                Tab("First", systemImage: "house", value: "one") { Text(verbatim: "Page one") }
+                Tab("Second", systemImage: "star", value: "two") { Text(verbatim: "Page two") }
+                Tab("Third", systemImage: "gear", value: "three") { Text(verbatim: "Page three") }
+                    .dropDestination(for: String.self) { items in got = items.joined(separator: " ") }
+            }
+            .springLoadingBehavior(.enabled)
+            .frame(width: 600, height: 300)
+        }
+        .padding(16)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_tabdrops_session")
+public func tepui_demo_create_winui_tabdrops_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TabDropsDemoView() } } ?? 0
 }

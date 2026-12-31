@@ -360,7 +360,7 @@ extension Text {
 
     nonisolated public func fontWidth(_ width: Font.Width?) -> Text {
         #if os(Windows)
-        if let width, width != .standard { _hasNoEffectYet() }
+        if let width, width.value > 0 { _hasNoEffectYet() }
         #endif
         var text = self
         text.style.width = text.style.width ?? width

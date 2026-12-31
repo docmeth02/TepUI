@@ -14,6 +14,17 @@ internal static class TepFonts
     /// <param name="name">A family, or <c>path#family</c> for a file.</param>
     public static FontFamily Family(string name) => new(Sources.GetOrAdd(name, SourceOf));
 
+    public static Windows.UI.Text.FontStretch Stretch(string name) => Enum.Parse<Windows.UI.Text.FontStretch>(name);
+
+    /// <summary>As <c>fluentFontStretch</c> in Swift, for a width of <c>Font.Width</c>.</summary>
+    public static Windows.UI.Text.FontStretch Stretch(double width) => width switch
+    {
+        <= -0.375 => Windows.UI.Text.FontStretch.Condensed,
+        < 0 => Windows.UI.Text.FontStretch.SemiCondensed,
+        > 0 => Windows.UI.Text.FontStretch.SemiExpanded,
+        _ => Windows.UI.Text.FontStretch.Normal,
+    };
+
     /// <summary>
     /// WinUI finds a file only below the app's folder, by its path from there. It shows its default font for
     /// others, and doesn't say so.

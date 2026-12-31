@@ -31,7 +31,11 @@ public sealed record TepWinUITextRun(
     double? ImageWidth = null,
     double? ImageHeight = null,
     bool IsFontSizeFixed = false,
-    string? FluentFontFamily = null)
+    string? FluentFontFamily = null,
+    string? FluentFontStretch = null,
+    // JSON: a gradient, and its colors.
+    string? Paint = null,
+    string? PaintStops = null)
 {
     /// <summary>Whether a symbol is shown in place of <see cref="Text"/>.</summary>
     public bool IsSymbol => !string.IsNullOrEmpty(FluentIcon) || !string.IsNullOrEmpty(FluentGlyph);
@@ -92,6 +96,7 @@ public sealed record TepWinUIWidgetNode(
     string? HorizontalAlignment = null,
     string? VerticalAlignment = null,
     string? GestureKind = null,
+    bool GestureGoesFirst = false,
     bool FillsWhenOpened = false,
     bool MeasuresIdealHeight = false,
     double? PlacedHeight = null,
@@ -153,6 +158,7 @@ public sealed record TepWinUIWidgetNode(
     bool IsFontSizeFixed = false,
     string? FluentFontWeight = null,
     string? FluentFontFamily = null,
+    string? FluentFontStretch = null,
     bool IsMonospacedDigit = false,
     bool IsItalic = false,
     bool LabelsHidden = false,
@@ -559,7 +565,10 @@ public sealed class TepWinUIStore
                 GetDouble(run, "imageWidth"),
                 GetDouble(run, "imageHeight"),
                 GetBool(run, "fontSizeIsFixed") ?? false,
-                GetString(run, "fluentFontFamily"))).ToList();
+                GetString(run, "fluentFontFamily"),
+                GetString(run, "fluentFontStretch"),
+                run.TryGetProperty("paint", out var paint) && paint.ValueKind == JsonValueKind.Object ? paint.GetRawText() : null,
+                run.TryGetProperty("paintStops", out var stops) && stops.ValueKind == JsonValueKind.Array ? stops.GetRawText() : null)).ToList();
         }
 
         string? canvasCommandsJson = null;
@@ -616,6 +625,7 @@ public sealed class TepWinUIStore
             HorizontalAlignment: GetString(el, "horizontalAlignment"),
             VerticalAlignment: GetString(el, "verticalAlignment"),
             GestureKind: GetString(el, "gestureKind"),
+            GestureGoesFirst: GetBool(el, "gestureGoesFirst") ?? false,
             FillsWhenOpened: GetBool(el, "fillsWhenOpened") ?? false,
             MeasuresIdealHeight: GetBool(el, "measuresIdealHeight") ?? false,
             PlacedHeight: GetDouble(el, "placedHeight"),
@@ -676,6 +686,7 @@ public sealed class TepWinUIStore
             IsFontSizeFixed: GetBool(el, "fontSizeIsFixed") ?? false,
             FluentFontWeight: GetString(el, "fluentFontWeight"),
             FluentFontFamily: GetString(el, "fluentFontFamily"),
+            FluentFontStretch: GetString(el, "fluentFontStretch"),
             IsMonospacedDigit: GetBool(el, "isMonospacedDigit") ?? false,
             IsItalic: GetBool(el, "isItalic") ?? false,
             LabelsHidden: GetBool(el, "labelsHidden") ?? false,

@@ -45,6 +45,7 @@ public sealed partial class TepWinUIRenderer
         SetOptional(block, RichTextBlock.FontSizeProperty, node.FontSize);
         SetOptional(block, RichTextBlock.IsTextScaleFactorEnabledProperty, node.IsFontSizeFixed ? false : null);
         SetOptional(block, RichTextBlock.FontFamilyProperty, node.FluentFontFamily is string family ? TepFonts.Family(family) : null);
+        SetOptional(block, RichTextBlock.FontStretchProperty, node.FluentFontStretch is string stretch ? TepFonts.Stretch(stretch) : null);
         SetOptional(block, Typography.NumeralAlignmentProperty, node.IsMonospacedDigit ? FontNumeralAlignment.Tabular : null);
         SetOptional(block, RichTextBlock.FontWeightProperty, node.FluentFontWeight is string weight ? ParseFontWeight(weight) : null);
         block.FontStyle = node.IsItalic ? FontStyle.Italic : FontStyle.Normal;
@@ -110,6 +111,7 @@ public sealed partial class TepWinUIRenderer
         var inlines = emptied();
         inlines.Clear();
         var start = 0;
+        var painted = new List<(Run Part, string Paint, string Stops, TextHighlighter? Highlighter)>();
         foreach (var run in runs)
         {
             if (block is RichTextBlock && PictureIn(run) is { } picture)
@@ -131,16 +133,19 @@ public sealed partial class TepWinUIRenderer
             {
                 inlines.Add(part);
             }
+            TextHighlighter? marked = null;
             if (BrushFrom(run.BackgroundHex) is { } background && part.Text.Length > 0)
             {
                 var highlighter = new TextHighlighter { Background = background };
                 // A highlighter draws its text in the system's highlight color unless given one.
                 highlighter.Foreground = BrushFrom(run.ForegroundHex) ?? usual;
                 highlighter.Ranges.Add(new TextRange { StartIndex = start, Length = part.Text.Length });
-                highlighters.Add(highlighter);
+                highlighters.Add(marked = highlighter);
             }
+            if (run is { Paint: { } paint, PaintStops: { } stops, IsSymbol: false }) painted.Add((part, paint, stops, marked));
             start += part.Text.Length;
         }
+        TepPaintedText.Show(block, painted);
     }
 
     private static Run StyledRun(TepWinUITextRun run, double blockFontSize)
@@ -155,6 +160,7 @@ public sealed partial class TepWinUIRenderer
         if (run.IsItalic is bool italic) part.FontStyle = italic ? FontStyle.Italic : FontStyle.Normal;
         if (run.IsMonospaced) part.FontFamily = new FontFamily("Cascadia Mono");
         if (run.FluentFontFamily is { } family) part.FontFamily = TepFonts.Family(family);
+        if (run.FluentFontStretch is { } stretch) part.FontStretch = TepFonts.Stretch(stretch);
         if (run.IsSymbol)
         {
             // An inline element isn't possible in a TextBlock, but a symbol is a character of an icon font.
