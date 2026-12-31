@@ -10,7 +10,7 @@ private final class Tint { var isBlue = false }
 @MainActor
 struct CanvasSymbolsTests {
     /// Draws each view as 68 x 58 points: 20 x 10 with the room around it. Only that part has a color.
-    private func withPictures(_ body: (_ count: () -> Int) throws -> Void) rethrows {
+    private func withPictures<Result>(_ body: (_ count: () -> Int) throws -> Result) rethrows -> Result {
         let before = _ViewPictures.draw
         defer { _ViewPictures.draw = before }
         var count = 0
@@ -24,7 +24,7 @@ struct CanvasSymbolsTests {
             for y in edge..<height - edge { for x in edge..<width - edge { rgba[(y * width + x) * 4 + 3] = 255 } }
             return _ViewPicture(rgba: rgba, width: width, height: height)
         }
-        try body { count }
+        return try body { count }
     }
 
     private struct Image {
@@ -127,6 +127,38 @@ struct CanvasSymbolsTests {
             #expect(blue.name != first.name && count() == 2)
             reconciler.unmount()
         }
+    }
+
+    @Test("A symbol that is small in its canvas isn't drawn again when that or the window gets another size")
+    func sizes() throws {
+        struct Wide: View {
+            @TepCore.Environment(\.viewportSize) var window
+            var body: some View { Text(verbatim: window.width > 900 ? "wide" : "narrow") }
+        }
+        func counts(_ symbol: some View, _ sizes: [CGSize]) throws -> [Int] {
+            try withPictures { count in
+                let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
+                defer { reconciler.unmount() }
+                reconciler.mount(Canvas { context, _ in
+                    if let symbol = context.resolveSymbol(id: 1) { context.draw(symbol, at: .zero) }
+                } symbols: { symbol.tag(1) })
+                let canvas = try #require(backend.findWidgets { $0.descriptor.properties.gestureKind == "geometry" }.first)
+                return sizes.map {
+                    backend.layOut(canvas.handle, size: $0)
+                    reconciler.setViewportSize($0)
+                    reconciler.flushIfNeeded()
+                    return count()
+                }
+            }
+        }
+        let sizes = [CGSize(width: 800, height: 600), CGSize(width: 810, height: 600), CGSize(width: 820, height: 610)]
+        let small = try counts(Text(verbatim: "small"), sizes)
+        #expect(small[1] == small[0] && small[2] == small[0], "\(small)")
+        // In a room of less than twice its size a text can wrap in another way.
+        let tight = try counts(Text(verbatim: "tight"), [CGSize(width: 800, height: 600), CGSize(width: 35, height: 600)])
+        #expect(tight[1] > tight[0], "\(tight)")
+        let read = try counts(Wide(), [CGSize(width: 850, height: 600), CGSize(width: 950, height: 600)])
+        #expect(read[1] > read[0], "\(read)")
     }
 
     @Test("Without a host that draws views there are no symbols, and an image made of data is a file")

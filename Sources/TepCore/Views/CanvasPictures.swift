@@ -34,6 +34,13 @@ final class _CanvasPictures {
         let look: Look
         let picture: Picture?
         let kept: CanvasPictureFile?
+
+        /// Whether it looks the same in another room. A text that wraps does not, but has more than half of the width:
+        /// two lines after each other are wider than the room.
+        func isFree(of other: CGSize) -> Bool {
+            guard let size = picture?.size else { return false }
+            return size.width * 2 < min(room.width, other.width) && size.height * 2 < min(room.height, other.height)
+        }
     }
 
     /// The widgets of a view. Finding them out takes much less than drawing them.
@@ -116,8 +123,15 @@ final class _CanvasPictures {
         let sharpness = min(max(Int(log2(max(scale, 1)).rounded(.up)), 0), 3), key = Key(id: id, sharpness: sharpness)
         usedSymbols.insert(key)
         let view = entry.buildView(), environment = drawing.environment
-        var known = symbols[key].flatMap { $0.room == drawing.room && $0.environment.isSame(as: environment) ? $0 : nil }
-        if let known, !known.changes.hasAny, SameInputs.areSame(known.view, view) { return known.picture }
+        var known = symbols[key]
+        // The view can have read the size of the window or of a container: its widgets tell.
+        let hasSameSizes = known.map { $0.room == drawing.room && $0.environment.isSame(as: environment) } ?? false
+        if let before = known, !hasSameSizes {
+            var resized = before.environment
+            resized.takeSize(of: environment)
+            if !(before.room == drawing.room || before.isFree(of: drawing.room)) || !resized.isSame(as: environment) { known = nil }
+        }
+        if hasSameSizes, let known, !known.changes.hasAny, SameInputs.areSame(known.view, view) { return known.picture }
 
         let content = AnyView(EnvironmentModifierView(content: view.padding(Self.margin)) { $0 = environment }), changes = Changes()
         let look = withObservationTracking { Look(content) } onChange: { changes.add() }
