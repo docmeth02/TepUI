@@ -1687,6 +1687,23 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun negativePaddingShrinksLayoutFootprintWithoutCrashing() {
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "spacing": 0.0, "horizontalAlignment": "leading" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "color", "width": 100.0, "height": 20.0 } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "group", "gestureKind": "geometry" } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "color", "width": 100.0, "height": 48.0, "padding": { "top": -4.0, "leading": 8.0, "bottom": 0.0, "trailing": 8.0 } } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "text", "text": "BelowNegativePadding" } }""",
+            """{ "op": "setChildren", "handle": 3, "children": [4] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3, 5] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        assertEquals(Triple(3L, 116.0, 44.0), bridge.sizeChanges.last { it.first == 3L })
+        val belowTop = composeRule.onNodeWithText("BelowNegativePadding").getUnclippedBoundsInRoot().top.value
+        assertEquals(64f, belowTop, 1.5f)
+    }
+
+    @Test
     fun aColorWithATapFillsItsStackToo() {
         val (_, bridge) = show(
             """{ "op": "create", "handle": 1, "widget": { "kind": "vStack" } }""",

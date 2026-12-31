@@ -5764,12 +5764,36 @@ private fun Modifier.applyTepWidgetModifiers(
     }
     fun applyPadding(m: Modifier): Modifier {
         val p = padding ?: return m
-        return m.padding(
-            start = p.leading.dp,
-            top = p.top.dp,
-            end = p.trailing.dp,
-            bottom = p.bottom.dp,
-        )
+        if (p.leading >= 0f && p.top >= 0f && p.trailing >= 0f && p.bottom >= 0f) {
+            return m.padding(
+                start = p.leading.dp,
+                top = p.top.dp,
+                end = p.trailing.dp,
+                bottom = p.bottom.dp,
+            )
+        }
+        return m.layout { measurable, constraints ->
+            val startPx = p.leading.dp.roundToPx()
+            val topPx = p.top.dp.roundToPx()
+            val endPx = p.trailing.dp.roundToPx()
+            val bottomPx = p.bottom.dp.roundToPx()
+            val horizontal = startPx + endPx
+            val vertical = topPx + bottomPx
+            val maxW = if (constraints.hasBoundedWidth) (constraints.maxWidth - horizontal).coerceAtLeast(0) else Constraints.Infinity
+            val maxH = if (constraints.hasBoundedHeight) (constraints.maxHeight - vertical).coerceAtLeast(0) else Constraints.Infinity
+            val childConstraints = Constraints(
+                minWidth = (constraints.minWidth - horizontal).coerceIn(0, maxW),
+                maxWidth = maxW,
+                minHeight = (constraints.minHeight - vertical).coerceIn(0, maxH),
+                maxHeight = maxH,
+            )
+            val placeable = measurable.measure(childConstraints)
+            val width = constraints.constrainWidth((placeable.width + horizontal).coerceAtLeast(0))
+            val height = constraints.constrainHeight((placeable.height + vertical).coerceAtLeast(0))
+            layout(width, height) {
+                placeable.placeRelative(startPx, topPx)
+            }
+        }
     }
     val paddingOutsideFixedFrame = padding != null &&
         !paddingInsideFrame &&
