@@ -6056,6 +6056,10 @@ public struct TepMenusWhenOpenedDemoView: View {
                 Button("Row \(row)") {}.contextMenu { Items(name: "\(row) \(suffix)") { chosen = $0 } }
             }
             Button("Swiped") {}.swipeActions { Items(name: "swipe") { chosen = $0 } }
+            Button("Both") {}
+                .swipeActions(edge: .leading) { Items(name: "leading") { chosen = $0 } }
+                .contextMenu { Items(name: "menu") { chosen = $0 } }
+                .swipeActions { Items(name: "trailing") { chosen = $0 } }
             Button("Empty") {}.contextMenu { Nothing() }
             Button("Slides") {}.contextMenu { Slider(value: $level) }
         }

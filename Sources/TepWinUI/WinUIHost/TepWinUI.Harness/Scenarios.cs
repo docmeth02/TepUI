@@ -9122,6 +9122,16 @@ public static class Scenarios
         await CloseAll();
         ctx.Expect(await Ask("Swiped") is [{ Text: "Choose swipe" }], "menu.context.filled: swipe actions should open from a right click");
         await CloseAll();
+        for (var round = 0; round < 2; round++)
+        {
+            await Ask("Both");
+            var both = string.Join(" ", Open().SelectMany(p => VisualTreeDump.Walk(p.Child)).OfType<MenuFlyoutItemBase>().Select(i => i is MenuFlyoutItem { Text: var text } ? text : "|"));
+            ctx.Expect(both == "Choose menu | Choose leading | Choose trailing", $"menu.context.filled: a context menu and swipe actions should open together (round {round}: {both})");
+            if (round == 0) await CloseAll();
+        }
+        await ctx.InvokePopupButtonAsync("Choose trailing");
+        await ctx.ExpectSoonAsync("Chosen: trailing", "menu.context.filled: a swipe action beside a context menu should act");
+        await CloseAll();
         await Ask("Empty");
         ctx.Expect(Open().Count == 0, "menu.context.filled: a menu with nothing in it shouldn't show");
         await Ask("Slides");
