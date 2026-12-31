@@ -1390,6 +1390,7 @@ public extension View {
         ModifierView(content: self) {
             $0.foregroundColor = style.resolvedColorValue
             $0.foregroundPaint = style.gradientPaint
+            if let blend = (style as? AnyShapeStyle)?.blend { $0.blendMode = blend }
         }
     }
 
@@ -3241,8 +3242,10 @@ public struct AnyShapeStyle: ShapeStyle, Sendable {
     public let resolvedColorValue: ColorValue?
     let paint: _ShapePaint?
     let viewStyle: (any _ViewPaintingStyle)?
+    var blend: String?
 
     nonisolated public init<S: ShapeStyle>(_ style: S) {
+        self.blend = (style as? AnyShapeStyle)?.blend
         self.viewStyle = style as? any _ViewPaintingStyle
         self.resolvedColorValue = style.resolvedColorValue
         self.paint = (style as? any _PaintingStyle)?.paint

@@ -346,6 +346,20 @@ struct CommonAPITests {
         #expect(backend.findWidgets { $0.descriptor.kind == .textField }.map { $0.descriptor.properties.isFocused == true } == [false, true])
     }
 
+    @Test("A shape, a background and a view in a style that blends are blended")
+    func blendedStyles() throws {
+        let red: AnyShapeStyle = Color.red.blendMode(.multiply)
+        let gradient: AnyShapeStyle = LinearGradient(colors: [.red, .blue], startPoint: .top, endPoint: .bottom).blendMode(.multiply)
+        let views = [
+            AnyView(Circle().fill(red)), AnyView(Circle().stroke(gradient)), AnyView(Rectangle().fill(.blue).stroke(red)),
+            AnyView(Image(systemName: "star").foregroundStyle(red)), AnyView(Text("A").padding().background(red)),
+        ]
+        for (index, view) in views.enumerated() {
+            let (backend, _) = mounted(view)
+            #expect(backend.findWidgets { $0.descriptor.properties.blendMode == "multiply" }.count == 1, "\(index)")
+        }
+    }
+
     @Test("Bars, sheets, lists and buttons are told their looks")
     func surfaces() throws {
         let (backend, _) = mounted(VStack {

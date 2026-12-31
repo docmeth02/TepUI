@@ -54,7 +54,6 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | | Only | Where | What is missing |
 | --- | --- | --- | --- |
 | `.badgeProminence` |  | Windows | Badges could be drawn weaker or stronger |
-| `.blendMode` | on a style | all | On a view it works |
 | `.dialogIcon` | a picture that isn't a symbol | Windows | Symbols work |
 | `.dropDestination(for:action:)` | on a `Tab` | Windows | On views it works |
 | `.fontWidth` | other widths than `.standard` | Windows | Needs a font with widths, such as Bahnschrift |
@@ -85,6 +84,7 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.accessibilityRotor(_:entries:entryLabel:)` |  | all | TalkBack, Narrator and Orca have nothing like it |
 | `.allowsWindowActivationEvents` | `false` | all | The click that activates a window always reaches the view there |
 | `.backgroundTask` |  | all | It runs what Apple's BGTaskScheduler or a URLSession in the background started. Those exist only there |
+| `.blendMode` | a style on a part of a text | all | A text is drawn as a whole. Views and shapes in such a style work |
 | `.colorEffect(_:isEnabled:)` |  | all | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform |
 | `.contentMargins(for:edges:alignment:)` | an `alignment` | all | A view gets the room for its margins, so there is nothing to align |
 | `.datePickerStyle` | `.wheel`, `.field` and `.stepperField` | all | The platform has one control for a date in a form, and a calendar |

@@ -19,7 +19,7 @@
 .contentMargins(for:edges:alignment:) | none | an `alignment` | A view gets the room for its margins, so there is nothing to align
 .backgroundTask | none | | It runs what Apple's BGTaskScheduler or a URLSession in the background started. Those exist only there
 .badgeProminence @ Windows | todo | | Badges could be drawn weaker or stronger
-.blendMode | todo | on a style | On a view it works
+.blendMode | none | a style on a part of a text | A text is drawn as a whole. Views and shapes in such a style work
 .colorEffect(_:isEnabled:) | none | | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform
 .datePickerStyle | none | `.wheel`, `.field` and `.stepperField` | The platform has one control for a date in a form, and a calendar
 .defersSystemGestures | none | | Desktops have no gestures that begin at the edges of the screen
