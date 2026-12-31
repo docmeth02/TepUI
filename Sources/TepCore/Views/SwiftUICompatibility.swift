@@ -3574,12 +3574,8 @@ public struct EditButton: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        let nodeID = node.nodeID
         let binding = environment.editMode
-        environment.defaultEditModeStorage.observe(nodeID: nodeID) { [weak node] in
-            node?.markDirty()
-        }
-        let editing = binding?.wrappedValue.isEditing == true
+        let editing = reconciler.tracked(node) { binding?.wrappedValue.isEditing } == true
         node.reevaluateSelf = { [weak reconciler, weak node] in
             guard let reconciler, let node else { return }
             self._reconcile(

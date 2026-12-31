@@ -212,6 +212,66 @@ struct CommonAPITests {
         #expect(chosen.one == 7, "a list with one selected row leaves it")
     }
 
+    /// A page that shows its name with its edit mode.
+    private struct EditedPage: View {
+        let name: String
+        @Environment(\.editMode) private var mode
+
+        var body: some View {
+            Text(verbatim: "\(name) \(mode?.wrappedValue.isEditing == true)")
+            EditButton()
+        }
+    }
+
+    private struct EditedPages: View {
+        let container: String
+        @State private var path: [Int] = []
+        @State private var tab = 0
+        @State private var sheet = false
+
+        var body: some View {
+            Button("Next") { (path, tab, sheet) = ([1], 1, true) }
+            Button("Back") { (path, tab, sheet) = ([], 0, false) }
+            switch container {
+            case "stack":
+                NavigationStack(path: $path) {
+                    VStack { EditedPage(name: "first") }.navigationDestination(for: Int.self) { _ in EditedPage(name: "second") }
+                }
+            case "tabs":
+                TabView(selection: $tab) {
+                    EditedPage(name: "first").tabItem { Text("1") }.tag(0)
+                    EditedPage(name: "second").tabItem { Text("2") }.tag(1)
+                }
+            default:
+                VStack { EditedPage(name: "first") }.sheet(isPresented: $sheet) { EditedPage(name: "second") }
+            }
+        }
+    }
+
+    @Test("Each page, tab and sheet has an edit mode of its own, and one that is opened again starts without", arguments: ["stack", "tabs", "sheet"])
+    func editModeOfPages(container: String) throws {
+        // As on iOS, a mode that is set around a stack or tabs isn't that of the pages.
+        let (backend, reconciler) = mounted(EditedPages(container: container).environment(\.editMode, container == "sheet" ? nil : .constant(.active)))
+        defer { reconciler.unmount() }
+        func shows(_ text: String) -> Bool { !backend.findWidgets { $0.descriptor.properties.text == text }.isEmpty }
+        func tap(_ title: String) throws {
+            let button = try #require(backend.findWidgets { $0.descriptor.kind == .button && $0.descriptor.properties.title == title }.last)
+            backend.tap(button.handle)
+            reconciler.flushIfNeeded()
+        }
+        #expect(shows("first false"))
+        try tap("Edit")
+        #expect(shows("first true"))
+        try tap("Next")
+        #expect(shows("second false"))
+        try tap("Edit")
+        #expect(shows("second true"))
+        try tap("Back")
+        #expect(shows("first true"))
+        try tap("Next")
+        #expect(shows(container == "tabs" ? "second true" : "second false"))
+    }
+
     #if !os(Windows)
     @Test("On Android a list that is edited says how many rows are selected, and its bar can let go of them")
     func selectionInBar() throws {

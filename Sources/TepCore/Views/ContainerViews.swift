@@ -621,13 +621,12 @@ extension List {
     private func selectionTitle(
         _ count: Int, on node: ViewNode, _ reconciler: Reconciler, _ environment: EnvironmentValues, _ modifiers: ModifierContext
     ) -> String? {
-        environment.defaultEditModeStorage.observe(nodeID: node.nodeID) { [weak node] in node?.markDirty() }
         node.reevaluateSelf = { [weak reconciler, weak node] in
             guard let reconciler, let node else { return }
             self._reconcile(into: node, reconciler: reconciler, environment: node.environment, modifiers: modifiers)
             reconciler.propagateChildAttachmentUpward(from: node)
         }
-        guard count > 0, environment.editMode?.wrappedValue.isEditing == true else { return nil }
+        guard reconciler.tracked(node, { environment.editMode?.wrappedValue.isEditing }) == true, count > 0 else { return nil }
         return LocalizedStringKey("\(count) selected").stringValue
     }
 }

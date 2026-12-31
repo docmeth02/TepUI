@@ -128,28 +128,28 @@ public enum EditMode: Hashable, Sendable {
     }
 }
 
+@Observable
 final class _EditModeStorage: @unchecked Sendable {
-    var mode: EditMode = .inactive {
-        didSet {
-            guard oldValue != mode else { return }
-            let callbacks = Array(observers.values)
-            for cb in callbacks {
-                MainActor.assumeIsolated { cb() }
-            }
-        }
-    }
-    private var observers: [UInt64: @MainActor () -> Void] = [:]
+    var mode: EditMode = .inactive
 
     nonisolated init() {}
+}
 
-    @MainActor
-    func observe(nodeID: UInt64, onChange: @escaping @MainActor () -> Void) {
-        observers[nodeID] = onChange
-    }
+/// Of the pages in a container.
+private final class _EditModes {
+    var ofPage: [ViewIdentity: _EditModeStorage] = [:]
+}
 
-    @MainActor
-    func removeObserver(nodeID: UInt64) {
-        observers.removeValue(forKey: nodeID)
+extension EnvironmentValues {
+    /// Each page, tab, sheet and popover has an edit mode of its own, whatever the app set around it. It ends with it.
+    @MainActor mutating func startEditMode(of page: ViewIdentity, in container: ViewNode) {
+        let modes = container.stateBackings[123] as? _EditModes ?? _EditModes()
+        container.stateBackings[123] = modes
+        modes.ofPage = modes.ofPage.filter { container.childrenByIdentity[$0.key] != nil }
+        let mode = modes.ofPage[page] ?? _EditModeStorage()
+        modes.ofPage[page] = mode
+        defaultEditModeStorage = mode
+        if self[EditModeKey.self] != nil { editMode = nil }
     }
 }
 
@@ -276,6 +276,7 @@ public struct EnvironmentValues {
             }
             let box = defaultEditModeStorage
             return Binding<EditMode>(
+                origin: _BindingOrigin(source: box),
                 get: { box.mode },
                 set: { box.mode = $0 }
             )

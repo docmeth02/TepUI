@@ -63,6 +63,7 @@ public struct SheetPresentationView<Content: View, SheetContent: View>: _Builtin
                 binding.wrappedValue = false
             }
             let sheetID = node.identity.appending(.slot(1))
+            sheetEnv.startEditMode(of: sheetID, in: node)
             let sheetNode = reconciler.reconcile(
                 view: reconciler.tracked(node) { sheetContent() },
                 existing: node.childrenByIdentity[sheetID],
@@ -134,6 +135,7 @@ public struct SheetItemPresentationView<Content: View, Item: Identifiable, Sheet
                 binding.wrappedValue = nil
             }
             let sheetID = node.identity.appending(.explicit(AnyHashableSendable(currentItem.id)))
+            sheetEnv.startEditMode(of: sheetID, in: node)
             let sheetNode = reconciler.reconcile(
                 view: reconciler.tracked(node) { sheetContent(currentItem) },
                 existing: node.childrenByIdentity[sheetID],
@@ -203,6 +205,7 @@ public struct PopoverPresentationView<Content: View, PopoverContent: View>: _Bui
                 binding.wrappedValue = false
             }
             let popID = node.identity.appending(.slot(1))
+            popEnv.startEditMode(of: popID, in: node)
             let popNode = reconciler.reconcile(
                 view: reconciler.tracked(node) { popoverContent() },
                 existing: node.childrenByIdentity[popID],
@@ -265,6 +268,7 @@ public struct PopoverItemPresentationView<Content: View, Item: Identifiable, Pop
                 binding.wrappedValue = nil
             }
             let popID = node.identity.appending(.explicit(AnyHashableSendable(currentItem.id)))
+            popEnv.startEditMode(of: popID, in: node)
             let popNode = reconciler.reconcile(
                 view: reconciler.tracked(node) { popoverContent(currentItem) },
                 existing: node.childrenByIdentity[popID],

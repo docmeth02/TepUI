@@ -2016,6 +2016,7 @@ struct GTK4LiveBackendTests {
 
         // Click Edit -> enters edit mode, button label flips to Done, reveals the handle and Delete
         backend.emitNativeClick(for: editBtn!)
+        reconciler.flushIfNeeded()
         #expect(backend.liveButtonLabel(for: editBtn!) == "Done")
 
         // Move row 0 ("Alpha") down -> Beta,Alpha,Gamma
@@ -2038,6 +2039,7 @@ struct GTK4LiveBackendTests {
 
         // Click Done -> exits edit mode, Delete buttons vanish
         backend.emitNativeClick(for: editBtn!)
+        reconciler.flushIfNeeded()
         #expect(backend.liveButtonLabel(for: editBtn!) == "Edit")
         let deleteAfter = findFirstWidget(in: backend, root: root) {
             backend.descriptor(for: $0)?.kind == .button &&
