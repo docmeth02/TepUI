@@ -180,6 +180,17 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 Tools/nowarnings.py --check
 
+  speed:
+    name: Speed of the core, by shares of the work that don't depend on the machine
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: swift:6.4.2-noble
+    steps:
+      - uses: actions/checkout@v5
+      - name: No change on a screen of a thousand rows takes a larger share than it should
+        run: swift run -c release --package-path Tools/speed speed --check
+
   linux-apps:
     name: Three small apps on Linux, used by what a screen reader is told
     runs-on: ubuntu-24.04
