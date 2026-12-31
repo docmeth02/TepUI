@@ -577,9 +577,9 @@ extension TepChartRenderer {
         if annotation.view != nil, let own = context.resolveSymbol(id: tag)?.size { size = (own.width, own.height) }
         let plot = layout.plot
         point.x = TepChartAnnotation.fitted(
-            point.x, length: size.width, anchor: anchor.x, annotation.overflow.x, chart: 0...layout.width, plot: plot.minX...plot.maxX)
+            point.x, length: size.width, anchor: anchor.x, annotation.limitsX, chart: 0...layout.width, plot: plot.minX...plot.maxX)
         point.y = TepChartAnnotation.fitted(
-            point.y, length: size.height, anchor: anchor.y, annotation.overflow.y, chart: 0...layout.chartHeight, plot: plot.minY...plot.maxY)
+            point.y, length: size.height, anchor: anchor.y, annotation.limitsY, chart: 0...layout.chartHeight, plot: plot.minY...plot.maxY)
         draw(annotation, tag: tag, at: point, anchor: anchor, into: &context)
     }
 }

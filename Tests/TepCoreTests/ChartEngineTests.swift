@@ -166,25 +166,25 @@ struct ChartEngineTests {
 
     @Test("An annotation that would not fit goes where the app says")
     func annotationOverflow() throws {
-        func place(_ overflow: AnnotationOverflowResolution) throws -> (at: LayoutPoint, layout: TepChartLayout) {
+        func place(_ limits: TepChartAnnotation.Limits) throws -> (at: LayoutPoint, layout: TepChartLayout) {
             var entry = bar(.categorical("A"), .numeric(10))
-            entry.annotations = [TepChartAnnotation(lines: [_DrawnText("a text longer than its bar")], place: .leading, spacing: 200, overflow: overflow)]
+            entry.annotations = [TepChartAnnotation(lines: [_DrawnText("a text longer than its bar")], place: .leading, spacing: 200, limitsX: limits)]
             var context = TepCore.GraphicsContext()
             TepChartRenderer.render(entries: [entry], into: &context, size: size)
             let at = context.commands.compactMap { if case .drawText("a text longer than its bar", let at, _, _, _, _, _) = $0 { at } else { nil } }.first
             return (try #require(at), layout([entry]))
         }
-        let usual = try place(.init()), free = try place(.init(x: .disabled)), inPlot = try place(.init(x: .fit(to: .plot)))
+        let usual = try place(.chart), free = try place(.none), inPlot = try place(.plot)
         #expect(free.at.x < usual.at.x)
         #expect(inPlot.at.x > usual.at.x)
         #expect(abs(inPlot.at.x - usual.at.x - inPlot.layout.plot.minX) < 0.01)
         // One that may cover the marks takes no room above them.
-        func top(_ y: AnnotationOverflowResolutionStrategy) -> Double {
+        func top(makesRoom: Bool) -> Double {
             var entry = bar(.categorical("A"), .numeric(10))
-            entry.annotations = [TepChartAnnotation(lines: Array(repeating: _DrawnText("high"), count: 3), place: .above, spacing: 3, overflow: .init(y: y))]
+            entry.annotations = [TepChartAnnotation(lines: Array(repeating: _DrawnText("high"), count: 3), place: .above, spacing: 3, makesRoom: makesRoom)]
             return layout([entry]).plot.minY
         }
-        #expect(top(.automatic) > top(.fit(to: .chart)) && top(.padScale) == top(.automatic))
+        #expect(top(makesRoom: true) > top(makesRoom: false))
     }
 
     @Test("Only what is more than text becomes a picture")

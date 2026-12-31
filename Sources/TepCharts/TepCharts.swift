@@ -444,6 +444,14 @@ public enum AnnotationOverflowResolutionStrategy: Equatable, Hashable, Sendable 
     case disabled
     case fit(to: AnnotationOverflowResolutionScope)
     case padScale
+
+    var limits: TepChartAnnotation.Limits {
+        switch self {
+        case .disabled: .none
+        case .fit(to: .plot): .plot
+        case .automatic, .padScale, .fit: .chart
+        }
+    }
 }
 
 public struct AnnotationOverflowResolution: Equatable, Hashable, Sendable {
@@ -582,7 +590,11 @@ public extension ChartContent {
         // Text is drawn at once, which takes far less than a picture.
         let view = _isOnlyText(content) ? nil : TepChartView(content)
         guard !lines.isEmpty || view != nil, var last = _tepChartEntries.last else { return AnyChartContent(_tepChartEntries) }
-        last.annotations.append(TepChartAnnotation(lines: lines, view: view, place: place, spacing: Double(spacing ?? 3), alignment: end, overflow: overflowResolution))
+        last.annotations.append(TepChartAnnotation(
+            lines: lines, view: view, place: place, spacing: Double(spacing ?? 3), alignment: end,
+            limitsX: overflowResolution.x.limits, limitsY: overflowResolution.y.limits,
+            makesRoom: overflowResolution.y == .automatic || overflowResolution.y == .padScale
+        ))
         return AnyChartContent(_tepChartEntries.dropLast() + [last])
     }
 }
