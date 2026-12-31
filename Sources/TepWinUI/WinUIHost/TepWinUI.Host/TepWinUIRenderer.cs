@@ -1904,6 +1904,7 @@ public sealed partial class TepWinUIRenderer
             if (element is TepLayoutPanel layout)
             {
                 layout.Heights = node.LayoutHeights;
+                layout.WantedWidth = node.MaxWidth;
                 if (node.LayoutHeights is null) _layoutsWithHeights.Remove(node.Handle);
                 else _layoutsWithHeights.Add(node.Handle);
             }

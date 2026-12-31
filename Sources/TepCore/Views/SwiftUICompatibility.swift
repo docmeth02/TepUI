@@ -721,6 +721,8 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         var isAsking = true
         var isMeasuringWidest = false
         var waitsForAnswer = false
+        // In a row, a layout wants no more width than it can use; a box that fills would get a share of the row.
+        let wantsOwnWidth = offersHeights && node.isInRow && modifiers.frame?.width == nil && modifiers.frame?.maxWidth == nil
         let availW: Double? = {
             if let w = modifiers.widthInFrame, w.isFinite { return w }
             if idealAxes.contains(.horizontal) { return nil }
@@ -748,7 +750,7 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
             let handles = (childNode.children.first ?? childNode).collectWidgetHandles()
             let subviewValues = extracted[idx].containerValues
             let reported = state.measured[ids[idx]]
-            let natural = state.natural[ids[idx]]
+            let natural = wantsOwnWidth ? state.naturalInRow(of: ids[idx]) : state.natural[ids[idx]]
             let measure: (ProposedViewSize) -> CGSize = { subProposal in
                 if isMeasuringWidest, subProposal.width?.isFinite != true, let own = state.answers[ids[idx]]?[_LayoutMeasureState.wide] {
                     let fills = own.width >= CGFloat(_LayoutMeasureState.wide.width ?? 0)
@@ -821,9 +823,8 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         if let placeSubviewsClosure { reconciler.tracked(node) { placeSubviewsClosure(bounds, proposal, subviewsCollection) } }
 
         isAsking = false
-        // In a row, a layout wants no more width than it can use; a box that fills would get a share of the row.
         var widest: Double?
-        if offersHeights, node.isInRow, modifiers.frame?.width == nil, modifiers.frame?.maxWidth == nil {
+        if wantsOwnWidth {
             for id in ids { asked[id, default: []].append(_LayoutMeasureState.wide) }
             if ids.allSatisfy({ state.answers[$0]?[_LayoutMeasureState.wide] != nil }) {
                 isMeasuringWidest = true
@@ -1059,6 +1060,14 @@ final class _LayoutMeasureState {
 
     /// How wide a view is that has all the room it wants. One that fills it answers with this width.
     static let wide = AskedSize(width: 10_000, height: 10_000)
+
+    /// A text that grew wraps while the layout has its old width, which makes it a little narrower than that room, so
+    /// it seems to have all it wants. What it said to all the room there is tells how wide it really is.
+    func naturalInRow(of id: Subview.ID) -> Natural? {
+        guard let natural = natural[id], let own = answers[id]?[Self.wide], own.width < CGFloat(Self.wide.width ?? 0),
+              own.width > natural.size.width + 1.5 else { return natural[id] }
+        return Natural(size: own, limit: nil)
+    }
 
     /// Takes an answer, and tells whether it is news for the layout.
     func isNews(_ size: CGSize, at question: AskedSize, for id: Subview.ID) -> Bool {

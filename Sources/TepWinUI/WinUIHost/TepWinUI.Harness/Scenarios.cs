@@ -454,6 +454,7 @@ public static class Scenarios
         ["rowlooks"] = new Scenario("rowlooks", tepui_demo_create_winui_rowlooks_session, CheckRowLooksAsync),
         ["gridcells"] = new Scenario("gridcells", tepui_demo_create_winui_gridcells_session, CheckGridCellsAsync),
         ["pagelooks"] = new Scenario("pagelooks", tepui_demo_create_winui_pagelooks_session, CheckPageLooksAsync),
+        ["layoutinrow"] = new Scenario("layoutinrow", tepui_demo_create_winui_layoutinrow_session, CheckLayoutInRowAsync),
         ["askedlooks"] = new Scenario("askedlooks", tepui_demo_create_winui_askedlooks_session, CheckAskedLooksAsync),
         ["barlooks"] = new Scenario("barlooks", tepui_demo_create_winui_barlooks_session, CheckBarLooksAsync),
         ["zoompages"] = new Scenario("zoompages", tepui_demo_create_winui_zoompages_session, CheckZoomPagesAsync),
@@ -8762,6 +8763,28 @@ public static class Scenarios
     }
 
     /// <summary>BarLooksDemoView: styles.bar-text, styles.hidden-tab-bar, styles.radio-row, controls.date-picker.</summary>
+    [DllImport("TepApp")]
+    private static extern ulong tepui_demo_create_winui_layoutinrow_session();
+
+    /// <summary>LayoutInRowDemoView: layout.layout-in-row.</summary>
+    private static async Task CheckLayoutInRowAsync(HarnessContext ctx)
+    {
+        foreach (var text in new[] { "row", "much longer", "a", "much longer still" })
+        {
+            await Task.Delay(500);
+            if (ctx.BoundsOfText(text) is not { } first || ctx.BoundsOfText("two") is not { } second || Identified(ctx, "rest") is not { } view)
+            {
+                ctx.Expect(false, $"layout.layout-in-row: '{text}', 'two' and the color should show");
+                return;
+            }
+            var rest = ctx.BoundsOf(view);
+            ctx.Expect(Math.Abs(first.Y - second.Y) < 1.5 && Math.Abs(second.X - first.Right - 10) < 2.5, $"layout.layout-in-row: with '{text}' both texts should be on one line, 10 apart ({first}, {second})");
+            ctx.Expect(Math.Abs(rest.X - second.Right) < 3 && Math.Abs(rest.Right - first.X - 400) < 3, $"layout.layout-in-row: with '{text}' the color should have the rest of the row ({rest} after {second})");
+            await ctx.CaptureAsync(text.Replace(' ', '-'));
+            await ctx.InvokeButtonAsync("Next");
+        }
+    }
+
     [DllImport("TepApp")]
     private static extern ulong tepui_demo_create_winui_askedlooks_session();
 

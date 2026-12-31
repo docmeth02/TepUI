@@ -1232,3 +1232,51 @@ struct TepAskedLooksDemoView: View {
 public func tepui_demo_create_winui_askedlooks_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepAskedLooksDemoView() } } ?? 0
 }
+
+/// A layout of the app in a row is as wide as what it places, however that grows (layout.layout-in-row).
+private struct LayoutInRowDemoView: View {
+    private struct Side: Layout {
+        private func places(_ width: CGFloat, _ subviews: Subviews) -> (size: CGSize, origins: [CGPoint]) {
+            var x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0, widest: CGFloat = 0
+            var origins: [CGPoint] = []
+            for subview in subviews {
+                let size = subview.sizeThatFits(.unspecified)
+                if x > 0, x + size.width > width { (x, y, line) = (0, y + line + 10, 0) }
+                origins.append(CGPoint(x: x, y: y))
+                x += size.width + 10
+                widest = max(widest, x - 10)
+                line = max(line, size.height)
+            }
+            return (CGSize(width: widest, height: y + line), origins)
+        }
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            places(proposal.width ?? .infinity, subviews).size
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            for (subview, origin) in zip(subviews, places(bounds.width, subviews).origins) {
+                subview.place(at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y), anchor: .topLeading, proposal: ProposedViewSize(subview.sizeThatFits(.unspecified)))
+            }
+        }
+    }
+
+    @State private var step = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 0) {
+                Side { Text(verbatim: ["row", "much longer", "a", "much longer still"][step]); Text("two") }
+                Color.green.frame(height: 20).accessibilityIdentifier("rest")
+            }
+            .frame(width: 400)
+            Button("Next") { step = (step + 1) % 4 }
+        }
+        .padding(16)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_layoutinrow_session")
+public func tepui_demo_create_winui_layoutinrow_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { LayoutInRowDemoView() } } ?? 0
+}

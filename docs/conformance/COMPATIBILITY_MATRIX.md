@@ -53,16 +53,10 @@ So that code compiles. An app that uses one says so once in the console of a deb
 
 | | Only | Where | What is missing |
 | --- | --- | --- | --- |
-| `.badgeProminence` |  | Windows | Badges could be drawn weaker or stronger |
 | `.dialogIcon` | a picture that isn't a symbol | Windows | Symbols work |
 | `.dropDestination(for:action:)` | on a `Tab` | Windows | On views it works |
 | `.fontWidth` | other widths than `.standard` | Windows | Needs a font with widths, such as Bahnschrift |
 | `.highPriorityGesture` |  | Windows | A control inside still gets the press first |
-| `.menuActionDismissBehavior` | `.disabled` | Windows | A flyout can be kept from closing |
-| `.multilineTextAlignment(strategy:)` | `.writingDirectionBased` | Windows | Lines are aligned by the layout's direction |
-| `.scrollClipDisabled` |  | Windows | A scroll view always cuts off its content |
-| `.toolbarVisibility` | `.bottomBar` | Windows | The navigation bar, the window's and the tab bar can be hidden |
-| `.windowFullScreenBehavior` |  | Windows | The window can always fill the screen |
 
 **No equivalent**
 
@@ -119,6 +113,7 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.textVariant` |  | all | Texts have one form on these platforms, so there is no shorter one to choose |
 | `.toolbarBackground(_:for:)` | an image as a style | all | Bars there have a color. Those of gradients and materials work |
 | `.typeSelectEquivalent(_:)` |  | all | Lists there don't select a row by typing |
+| `.windowFullScreenBehavior` |  | Windows | A window there has no button for the full screen, only to maximize it, which `.windowResizeBehavior` is for |
 | `.windowIdealPlacement` |  | all | The system decides where a zoomed window goes: it fills the screen |
 | `.windowIdealSize` | `.fitToContent` | all | A zoomed window fills the screen |
 | `.windowLevel` | `.desktop` | all | Apps can't put windows behind all others there |

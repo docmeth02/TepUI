@@ -28,6 +28,21 @@ internal sealed class TepLayoutPanel : TepLayersPanel
         }
     }
 
+    private double? _wantedWidth;
+
+    /// <summary>
+    /// How much width the layout can use, if it said so: it takes that where there is room. Its views alone would keep
+    /// it as narrow as they were last placed.
+    /// </summary>
+    public double? WantedWidth
+    {
+        get => _wantedWidth;
+        set { if (_wantedWidth != value) { _wantedWidth = value; InvalidateMeasure(); } }
+    }
+
+    private double WidthIn(double available, double views) =>
+        _wantedWidth is { } wanted ? Math.Max(views, Math.Min(available, wanted)) : views;
+
     /// <summary>The height this was last offered, rounded; 0 if it is unlimited. Null if the layout doesn't ask.</summary>
     public double? OfferedHeight => double.IsNaN(_offered) ? null : _offered;
 
@@ -36,7 +51,11 @@ internal sealed class TepLayoutPanel : TepLayersPanel
 
     protected override Size MeasureOverride(Size availableSize)
     {
-        if (_heights is not { } heights) return base.MeasureOverride(availableSize);
+        if (_heights is not { } heights)
+        {
+            var size = base.MeasureOverride(availableSize);
+            return new Size(WidthIn(availableSize.Width, size.Width), size.Height);
+        }
         var isUnlimited = double.IsInfinity(availableSize.Height);
         var offered = isUnlimited ? 0 : Math.Max(1, Math.Round(availableSize.Height));
         if (offered != _offered)
@@ -45,6 +64,7 @@ internal sealed class TepLayoutPanel : TepLayersPanel
             OfferChanged?.Invoke();
         }
         var width = base.MeasureOverride(new Size(availableSize.Width, double.PositiveInfinity)).Width;
+        width = WidthIn(availableSize.Width, width);
         return new Size(width, isUnlimited ? heights.For(double.PositiveInfinity) : Math.Min(availableSize.Height, heights.For(offered)));
     }
 

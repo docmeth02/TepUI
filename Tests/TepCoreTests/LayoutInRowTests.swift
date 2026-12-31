@@ -22,7 +22,9 @@ private final class Phone {
             sizes.append((layout, CGSize(width: room, height: 0)))
             for slot in backend.children(of: layout) {
                 guard let properties = backend.liveWidgets[slot]?.properties, let text = only(slot)?.text else { continue }
-                let wide = 8 * Double(text.count), across = min(properties.frame?.width ?? wide, room)
+                let wide = 8 * Double(text.count), offered = min(properties.frame?.width ?? room, room)
+                // Its lines end between words, a little before the end of the room.
+                let across = properties.frame?.width != nil ? offered : wide <= offered ? wide : offered * 0.75
                 func height(_ width: Double) -> Double { (wide / max(width, 1)).rounded(.up) * 20 }
                 sizes.append((slot, CGSize(width: across, height: height(across))))
                 for asked in properties.askedSizes ?? [] {
@@ -103,6 +105,8 @@ struct LayoutInRowTests {
             phone.settle(reconciler)
             let layout = try #require(phone.backend.liveWidgets.first { $0.value.kind == .zStack && $0.value.properties.gestureKind == "geometry" })
             #expect(layout.value.properties.frame?.maxWidth == 8 * Double(text.count + 3) + 10, "\(text)")
+            let slots = phone.backend.children(of: layout.key).compactMap { phone.backend.liveWidgets[$0]?.properties }
+            #expect((slots.first?.frame?.width ?? .infinity) >= 8 * Double(text.count), "'\(text)' has the width for one line")
         }
     }
 }
