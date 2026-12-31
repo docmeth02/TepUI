@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using TepWinUI.Core;
 
@@ -71,6 +72,7 @@ public sealed partial class TepWinUIWindow : Window
             TepWinUIApplication.TextScaleChanged -= OnTextScaleChanged;
             CloseTabs();
             Renderer.CloseNativeViews();
+            LetGoOfText();
         };
 
         if (eventSink is TepWinUINativeBridge nativeBridge)
@@ -86,6 +88,8 @@ public sealed partial class TepWinUIWindow : Window
         // RootHost lives as long as the window, so one subscription follows the system theme
         // across root swaps and reports it to Swift (@Environment(\.colorScheme)).
         RootHost.ActualThemeChanged += (sender, _) => SyncTheme(sender.ActualTheme);
+        RootHost.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden; // else all of the window has a tip with them
+        RootHost.KeyboardAccelerators.Add(Renderer.Find);
         RootHost.Loaded += (_, _) => SyncTheme(RootHost.ActualTheme);
         // The host re-resolves theme brushes it has applied (dividers, secondary text, fills).
         RootHost.ActualThemeChanged += (sender, _) => Renderer.ApplyTheme(sender.ActualTheme);
@@ -173,6 +177,20 @@ public sealed partial class TepWinUIWindow : Window
             timer.Stop();
             CompositionTarget.Rendering -= OnRendering;
         };
+    }
+
+    /// <summary>
+    /// WinUI crashes (0xC0000005, also with a bare TextBox) after an app's last window has closed while text was
+    /// selected in the field with the focus. Not if nothing is selected any more, or the field is gone from the window.
+    /// That it only lost the focus isn't enough.
+    /// </summary>
+    private void LetGoOfText()
+    {
+        // A field in a sheet isn't in RootHost.
+        var focused = RootHost.XamlRoot is { } root ? FocusManager.GetFocusedElement(root) : null;
+        if (focused is TextBox box) box.Select(box.SelectionStart, 0);
+        else if (focused is RichEditBox rich) rich.Document.Selection.Collapse(true);
+        RootHost.Children.Clear();
     }
 
     internal void ReportScenePhase(TepScenePhase phase) => _nativeBridge?.SetScenePhase(phase);
