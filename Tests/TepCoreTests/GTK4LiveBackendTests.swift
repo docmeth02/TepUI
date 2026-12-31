@@ -73,6 +73,8 @@ struct GTK4LiveBackendTests {
         #expect(adwClasses.contains("monospace"))
         #expect(adwClasses.contains("numeric"))
         #expect(adwClasses.contains("dim-label"))
+        // A stack leaves that to its views, which would be dimmed twice otherwise.
+        #expect(!GTK4StyleRenderer.adwaitaCSSClasses(for: semanticFontProps, kind: .hStack).contains("dim-label"))
         let semanticCSS = GTK4StyleRenderer.cssRules(for: semanticFontProps, handle: handle, kind: .text)
         #expect(!semanticCSS.contains("font-size:"))
         #expect(!semanticCSS.contains("color: alpha(@window_fg_color"))
