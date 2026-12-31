@@ -260,6 +260,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let barForegroundHex: String?
     public let hidesTabBar: Bool?
     public let hidesBottomBar: Bool?
+    public let reportsSize: Bool?
     public let scrollShowsOverflow: Bool?
     public let keepsMenuOpen: Bool?
     public let alignsByWriting: Bool?
@@ -707,6 +708,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.barForegroundHex = p.barForeground.map { WinUI3StyleRenderer.fluentColorSpec($0) }
         self.hidesTabBar = p.hidesTabBar
         self.hidesBottomBar = p.hidesBottomBar
+        self.reportsSize = p.reportsSize
         self.scrollShowsOverflow = p.scrollShowsOverflow
         self.keepsMenuOpen = p.keepsMenuOpen
         self.alignsByWriting = p.alignsByWriting

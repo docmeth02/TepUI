@@ -4,7 +4,7 @@ namespace TepWinUI.Core;
 
 /// <summary>The tabs of <c>.windowTabs</c>, as Swift sends them. While <c>MenuOf</c> names a tab, the last child is that tab's menu, not part of the page.</summary>
 public sealed record TepWinUIWindowTabs(
-    IReadOnlyList<TepWinUIWindowTab> Tabs, string? Selected, bool CanAdd, bool CanMove, bool HasMenus = false, string? MenuOf = null)
+    IReadOnlyList<TepWinUIWindowTab> Tabs, string? Selected, bool CanAdd, bool CanMove, bool HasMenus = false, string? MenuOf = null, bool CanTearOff = false)
 {
     internal static TepWinUIWindowTabs? From(JsonElement widget)
     {
@@ -14,7 +14,8 @@ public sealed record TepWinUIWindowTabs(
         return new(tabs.ToList(), strip.TryGetProperty("selected", out var selected) ? selected.GetString() : null,
             strip.GetProperty("canAdd").GetBoolean(), strip.GetProperty("canMove").GetBoolean(),
             strip.TryGetProperty("hasMenus", out var hasMenus) && hasMenus.GetBoolean(),
-            strip.TryGetProperty("menuOf", out var menuOf) ? menuOf.GetString() : null);
+            strip.TryGetProperty("menuOf", out var menuOf) ? menuOf.GetString() : null,
+            strip.TryGetProperty("canTearOff", out var canTearOff) && canTearOff.GetBoolean());
     }
 }
 
