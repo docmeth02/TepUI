@@ -19,6 +19,7 @@ struct TepChartLayout {
     var plot: CGRect
     var viewport: CGRect
     var width: Double
+    var chartHeight = 0.0
     var scrollsX = false
     var scrollsY = false
     var x: TepChartScale
@@ -141,11 +142,12 @@ struct TepChartLayout {
         let titleHeight = 16.0
         width = max(40, Double(size.width))
         let height = max(40, Double(size.height))
+        chartHeight = height
         let left = max(12, yAxis.room(isOpposite: false, isVertical: true) + 4)
         let right = max(14, yAxis.room(isOpposite: true, isVertical: true) + 4)
         // What is written above the highest mark.
         let above = entries.compactMap { entry in
-            entry.annotations.filter { $0.place == .above }.map { $0.height + $0.spacing }.max()
+            entry.annotations.filter(\.takesRoomAbove).map { $0.height + $0.spacing }.max()
         }.max() ?? 0
         let top = max(10, above) + xAxis.room(isOpposite: true, isVertical: false)
             + (configuration.legendIsBelow ? 0 : legend) + (configuration.yAxisLabel == nil ? 0 : titleHeight)
@@ -389,7 +391,7 @@ extension TepChartRenderer {
             // Its text can be far longer than the mark.
             guard !entry.annotations.isEmpty, isSeen(frame.insetBy(dx: -300, dy: -100)) else { return }
             for (number, annotation) in entry.annotations.enumerated() {
-                draw(annotation, tag: TepChartView.tag(ofMark: index, annotation: number), around: frame, chartWidth: layout.width, into: &context)
+                draw(annotation, tag: TepChartView.tag(ofMark: index, annotation: number), around: frame, layout, into: &context)
             }
         }
         /// The mark's own view, or a shape.
@@ -556,7 +558,7 @@ extension TepChartRenderer {
 
     @MainActor
     static func draw(
-        _ annotation: TepChartAnnotation, tag: String, around frame: CGRect, chartWidth: Double, into context: inout TepCore.GraphicsContext
+        _ annotation: TepChartAnnotation, tag: String, around frame: CGRect, _ layout: TepChartLayout, into context: inout TepCore.GraphicsContext
     ) {
         let gap = annotation.spacing
         var (point, anchor): (CGPoint, TepCore.UnitPoint) = switch annotation.place {
@@ -573,9 +575,11 @@ extension TepChartRenderer {
         }
         var size = TepChartAxisLayout.size(annotation.lines)
         if annotation.view != nil, let own = context.resolveSymbol(id: tag)?.size { size = (own.width, own.height) }
-        // Not beyond the top of the chart.
-        point.y = max(point.y, size.height * anchor.y)
-        point.x = min(max(point.x, size.width * anchor.x), max(chartWidth - size.width * (1 - anchor.x), 0))
+        let plot = layout.plot
+        point.x = TepChartAnnotation.fitted(
+            point.x, length: size.width, anchor: anchor.x, annotation.overflow.x, chart: 0...layout.width, plot: plot.minX...plot.maxX)
+        point.y = TepChartAnnotation.fitted(
+            point.y, length: size.height, anchor: anchor.y, annotation.overflow.y, chart: 0...layout.chartHeight, plot: plot.minY...plot.maxY)
         draw(annotation, tag: tag, at: point, anchor: anchor, into: &context)
     }
 }

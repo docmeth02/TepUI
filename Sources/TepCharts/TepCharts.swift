@@ -566,7 +566,6 @@ public extension ChartContent {
         overflowResolution: AnnotationOverflowResolution = .init(),
         @ViewBuilder content: () -> V
     ) -> AnyChartContent {
-        _ = overflowResolution
         let place: TepChartAnnotation.Place = switch position {
         case .automatic, .top, .topLeading, .topTrailing: .above
         case .bottom, .bottomLeading, .bottomTrailing: .below
@@ -583,7 +582,7 @@ public extension ChartContent {
         // Text is drawn at once, which takes far less than a picture.
         let view = _isOnlyText(content) ? nil : TepChartView(content)
         guard !lines.isEmpty || view != nil, var last = _tepChartEntries.last else { return AnyChartContent(_tepChartEntries) }
-        last.annotations.append(TepChartAnnotation(lines: lines, view: view, place: place, spacing: Double(spacing ?? 3), alignment: end))
+        last.annotations.append(TepChartAnnotation(lines: lines, view: view, place: place, spacing: Double(spacing ?? 3), alignment: end, overflow: overflowResolution))
         return AnyChartContent(_tepChartEntries.dropLast() + [last])
     }
 }

@@ -86,6 +86,24 @@ struct TepChartAnnotation: Equatable, Sendable {
     /// 0 for the leading end of the mark, 1 for the trailing end.
     var alignment = 0.5
 
+    /// What happens where it would not fit.
+    var overflow = AnnotationOverflowResolution()
+
+    /// Where it goes along one axis, for a place that is `anchor` of its length from its start.
+    static func fitted(_ place: Double, length: Double, anchor: Double, _ strategy: AnnotationOverflowResolutionStrategy, chart: ClosedRange<Double>, plot: ClosedRange<Double>) -> Double {
+        let limits: ClosedRange<Double>
+        switch strategy {
+        case .disabled: return place
+        case .fit(to: .plot): limits = plot
+        case .automatic, .padScale, .fit: limits = chart
+        }
+        // What is longer than the room begins where that does.
+        return max(min(place, limits.upperBound - length * (1 - anchor)), limits.lowerBound + length * anchor)
+    }
+
+    /// Whether the plot leaves room for it above the highest mark.
+    var takesRoomAbove: Bool { place == .above && (overflow.y == .automatic || overflow.y == .padScale) }
+
     /// About how high it is, before it is drawn.
     var height: Double { view == nil ? TepChartAxisLayout.size(lines).height : max(TepChartAxisLayout.size(lines).height + 8, 24) }
 }
