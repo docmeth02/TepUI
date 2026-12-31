@@ -3776,6 +3776,37 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun aBarSaysHowManyRowsAreSelected() {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        var dispatcher: androidx.activity.OnBackPressedDispatcher? = null
+        val mutations = listOf(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "navigationStack" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "list", "navigationTitle": "Names", "title": "2 selected" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Ada" } }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ ${mutations.joinToString()} ] }""")
+        composeRule.setContent {
+            dispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+            TepComposeHost(store = store, bridge = bridge)
+        }
+        composeRule.onNodeWithText("2 selected").assertIsDisplayed()
+        composeRule.onNodeWithText("Names").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Close").performClick()
+        composeRule.runOnIdle { dispatcher!!.onBackPressed() }
+        composeRule.waitForIdle()
+        assertEquals(listOf(2L to -1, 2L to -1), bridge.selectionChanges)
+        composeRule.runOnIdle {
+            store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ { "op": "update", "handle": 2, "widget": { "kind": "list", "navigationTitle": "Names" } } ] }""")
+        }
+        composeRule.onNodeWithText("Names").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Close").assertDoesNotExist()
+    }
+
+    @Test
     fun aLongPressTakesAsLongAsTheAppSays() {
         val (_, bridge) = show(
             """{ "op": "create", "handle": 1, "widget": { "kind": "text", "text": "Hold" } }""",

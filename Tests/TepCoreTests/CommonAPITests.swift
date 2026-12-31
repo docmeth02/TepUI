@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+@testable import TepAndroid
 @testable import TepCore
 
 private struct Places: PreferenceKey {
@@ -210,6 +211,34 @@ struct CommonAPITests {
         single.selectOption(try #require(single.widgets.values.first { $0.descriptor.kind == .list }).handle, index: -2)
         #expect(chosen.one == 7, "a list with one selected row leaves it")
     }
+
+    #if !os(Windows)
+    @Test("On Android a list that is edited says how many rows are selected, and its bar can let go of them")
+    func selectionInBar() throws {
+        final class Picks { var all: Set<Int> = [1, 2] }
+        struct Screen: View {
+            let picks: Picks
+            @State private var chosen: Set<Int>
+            init(_ picks: Picks) { self.picks = picks; _chosen = State(initialValue: picks.all) }
+            var body: some View {
+                let _ = picks.all = chosen
+                VStack { EditButton(); List(0..<5, id: \.self, selection: $chosen) { Text(verbatim: "row \($0)") } }
+            }
+        }
+        let backend = ComposeBackend(), reconciler = Reconciler(backend: backend), picks = Picks()
+        reconciler.mount(Screen(picks))
+        func title() -> String? { backend.liveWidgets.values.first { $0.kind == .list }?.properties.title }
+        #expect(title() == nil, "only in edit mode")
+        let button = try #require(backend.liveWidgets.first { $0.value.kind == .button }?.key)
+        backend.dispatchClick(handle: button)
+        reconciler.flushIfNeeded()
+        #expect(title() == "2 selected")
+        let list = try #require(backend.liveWidgets.first { $0.value.kind == .list }?.key)
+        backend.dispatchSelectionChange(handle: list, index: -1)
+        reconciler.flushIfNeeded()
+        #expect(title() == nil && picks.all.isEmpty)
+    }
+    #endif
 
     @Test("An item that makes several rows keeps them while it is edited, with one set of buttons")
     func editsItemsOfSeveralRows() throws {

@@ -537,6 +537,9 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
                 return true
             }, isSelected: { value in (value.base as? SelectionValue).map(all.contains) ?? false })
             entries = _extractEntries(from: content)
+            if reconciler.backend.showsSelectionInBar {
+                props.title = selectionTitle(all.count, on: node, reconciler, environment, modifiers)
+            }
             props.selectedIndices = entries.indices.filter { index in
                 (entries[index].tag?.base as? SelectionValue).map(binding.wrappedValue.contains) ?? false
             }
@@ -609,6 +612,23 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
             parent: node
         )
         reconciler.attachChildren([childNode], to: node)
+    }
+}
+
+extension List {
+    /// What the bar says in edit mode. Apps translate it as `%lld selected`.
+    @inline(never)
+    private func selectionTitle(
+        _ count: Int, on node: ViewNode, _ reconciler: Reconciler, _ environment: EnvironmentValues, _ modifiers: ModifierContext
+    ) -> String? {
+        environment.defaultEditModeStorage.observe(nodeID: node.nodeID) { [weak node] in node?.markDirty() }
+        node.reevaluateSelf = { [weak reconciler, weak node] in
+            guard let reconciler, let node else { return }
+            self._reconcile(into: node, reconciler: reconciler, environment: node.environment, modifiers: modifiers)
+            reconciler.propagateChildAttachmentUpward(from: node)
+        }
+        guard count > 0, environment.editMode?.wrappedValue.isEditing == true else { return nil }
+        return LocalizedStringKey("\(count) selected").stringValue
     }
 }
 

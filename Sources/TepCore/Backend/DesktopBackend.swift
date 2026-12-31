@@ -773,6 +773,8 @@ public protocol DesktopBackend: AnyObject {
     var showsProgressTitles: Bool { get }
     /// How far a label's icon is from its title in a row of a `List` or `Form`, unless the app says.
     var rowLabelSpacing: CGFloat? { get }
+    /// Whether the bar of a page says how many rows are selected while a list is edited. The list's `title` is what it says.
+    var showsSelectionInBar: Bool { get }
     /// Whether a stack in a frame needs a group around it that has the frame, as the host's stacks
     /// can't place all their children together in a larger room.
     var boxesFramedStacks: Bool { get }
@@ -865,6 +867,7 @@ public extension DesktopBackend {
     var fillsMenusWhenOpened: Bool { false }
     var showsProgressTitles: Bool { true }
     var rowLabelSpacing: CGFloat? { nil }
+    var showsSelectionInBar: Bool { false }
     var boxesFramedStacks: Bool { false }
     var boxesFramedControls: Bool { false }
     var boxesFixedRatios: Bool { false }

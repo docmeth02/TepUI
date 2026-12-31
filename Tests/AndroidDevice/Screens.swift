@@ -20,6 +20,7 @@ struct Screens: View {
         case "lists": ListsScreen()
         case "picks": PicksScreen()
         case "listDetails": ListDetailsScreen()
+        case "selectionBar": SelectionBarScreen()
         case "places": PlacesScreen()
         case "layers": LayersScreen()
         case "form": FormScreen()
@@ -608,6 +609,24 @@ private struct ListsScreen: View {
             .toolbar { EditButton() }
             .navigationTitle("Names")
             .navigationBarTitleDisplayMode(.large)
+        }
+    }
+}
+
+private struct SelectionBarScreen: View {
+    @State private var trees = ["Oak", "Elm", "Ash"]
+    @State private var picked: Set<String> = []
+
+    var body: some View {
+        NavigationStack {
+            List(selection: $picked) {
+                ForEach(trees, id: \.self) { Text(verbatim: "tree \($0)") }.onDelete { trees.remove(atOffsets: $0) }
+            }
+            .navigationTitle("Forest")
+            .toolbar {
+                EditButton()
+                Button("Fell") { trees.removeAll(where: picked.contains); picked = [] }
+            }
         }
     }
 }
