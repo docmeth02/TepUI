@@ -1095,10 +1095,13 @@ package final class GTK4AdwaitaBackend: TepBackend {
     .tepui-growing-field:focus-within { outline: 2px solid alpha(@accent_color, 0.5); outline-offset: -2px; }
     .tepui-growing-field textview, .tepui-growing-field textview text { background: none; }
     button.tepui-size-mini { padding: 0 6px; min-height: 20px; font-size: 85%; }
-    button.tepui-size-small { padding: 2px 8px; min-height: 22px; }
+    button.tepui-size-small { padding: 2px 6px; min-height: 22px; }
     button.tepui-size-large { padding: 8px 20px; min-height: 28px; }
     button.tepui-size-extraLarge { padding: 12px 28px; min-height: 32px; }
     button.tepui-btn-plain { padding: 0; min-width: 0; min-height: 0; }
+    expander > title > arrow:dir(ltr) { margin-right: 6px; }
+    expander > title > arrow:dir(rtl) { margin-left: 6px; }
+    .dim-label .dim-label { opacity: 1; }
     popover.background > contents, popover.tepui-menu-popover > contents { box-shadow: none; margin: 0; border: 1px solid alpha(currentColor, 0.18); border-radius: 10px; }
     popover.background > arrow { box-shadow: none; }
     popover.tepui-menu-popover > contents { padding: 6px; }
@@ -5499,7 +5502,7 @@ package final class GTK4AdwaitaBackend: TepBackend {
     /// 0 is the size of the content.
     private func sheetSize(for content: WidgetHandle) -> (width: Int32, height: Int32) {
         let sizing = properties(inside: content) { $0.presentationSizing != nil }?.presentationSizing
-        var size: (width: Int32, height: Int32) = (520, 560)
+        var size: (width: Int32, height: Int32) = (520, 620)
         if let sizing { size = (Int32(sizing.width ?? 0), Int32(sizing.height ?? 0)) }
         let detents = properties(inside: content) { $0.presentationDetents != nil }?.presentationDetents ?? []
         if let height = detents.compactMap(\.fixedHeight).max() { size.height = Int32(max(1, min(height, 10_000))) }

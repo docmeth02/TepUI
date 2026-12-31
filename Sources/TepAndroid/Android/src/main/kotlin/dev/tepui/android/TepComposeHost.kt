@@ -1135,12 +1135,14 @@ internal fun TepRenderNode(
                             TepControlLabel(node, store, bridge, Modifier.weight(1f, fill = false))
                             Spacer(Modifier.width(12.dp))
                         }
-                        Switch(
-                            checked = node.isOn,
-                            enabled = !node.isDisabled,
-                            colors = switchColors,
-                            onCheckedChange = null,
-                        )
+                        TepAsLargeAsShown {
+                            Switch(
+                                checked = node.isOn,
+                                enabled = !node.isDisabled,
+                                colors = switchColors,
+                                onCheckedChange = null,
+                            )
+                        }
                     }
                 }
             }
@@ -1891,6 +1893,14 @@ internal fun TepRenderNode(
                         onClick = { expanded = true },
                         enabled = !node.isDisabled,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        content = menuLabelContent,
+                    )
+                } else if (!inToolbar && node.buttonStyle == "plain" && customLabel != null) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(enabled = !node.isDisabled, role = Role.Button) { expanded = true },
+                        verticalAlignment = Alignment.CenterVertically,
                         content = menuLabelContent,
                     )
                 } else if (inToolbar || node.buttonStyle == "borderless" || node.buttonStyle == "plain") {
@@ -3205,8 +3215,9 @@ internal fun TepRenderNode(
                         ) {
                             val escMod = if (isLocked) Modifier else Modifier.tepImmediateEsc(handle, bridge)
                             val size = tepFind(sheetChild, store) { it.bars.sheetWidth != null }?.bars
+                            val hasOwnChrome = store.nodes[sheetChild]?.kind in setOf("navigationStack", "navigationSplitView")
                             val sizing = if (size == null) {
-                                Modifier.widthIn(min = 360.dp, max = 560.dp).heightIn(max = 680.dp)
+                                Modifier.widthIn(min = 360.dp, max = 560.dp).heightIn(max = 688.dp)
                             } else {
                                 Modifier.then(size.sheetWidth?.takeIf { it > 0 }?.let { Modifier.width(it.dp) } ?: Modifier)
                                     .then(size.sheetHeight?.takeIf { it > 0 }?.let { Modifier.height(it.dp) } ?: Modifier)
@@ -3216,11 +3227,11 @@ internal fun TepRenderNode(
                                 color = sheetColor ?: colorScheme.surface,
                                 tonalElevation = 6.dp,
                                 modifier = escMod
-                                    .padding(24.dp)
+                                    .padding(16.dp)
                                     .then(detents?.detentHeights?.maxOrNull()?.let { Modifier.height(it.dp) } ?: Modifier)
                                     .then(sizing),
                             ) {
-                                Box(modifier = Modifier.testTag("tepui.sheet").padding(16.dp)) {
+                                Box(modifier = Modifier.testTag("tepui.sheet").padding(if (hasOwnChrome) 0.dp else 16.dp)) {
                                     CompositionLocalProvider(LocalTepInModal provides true, LocalTepSheetClose provides null, LocalTepOpenSheets provides null) {
                                         TepRenderNode(sheetChild, store, bridge)
                                     }
@@ -3877,8 +3888,8 @@ private fun TepButtonContent(
     val isCompactButton = (node.fontSizeSp != null && node.fontSizeSp <= 13f) ||
         node.fontTextStyle in setOf("caption", "caption2", "footnote")
     val compactButtonPadding = when {
-        node.controlSize == "mini" -> PaddingValues(horizontal = 10.dp, vertical = 2.dp)
-        isCompactButton || node.controlSize == "small" -> PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+        node.controlSize == "mini" -> PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+        isCompactButton || node.controlSize == "small" -> PaddingValues(horizontal = 10.dp, vertical = 4.dp)
         node.controlSize == "large" -> PaddingValues(horizontal = 28.dp, vertical = 12.dp)
         node.controlSize == "extraLarge" -> PaddingValues(horizontal = 32.dp, vertical = 16.dp)
         else -> ButtonDefaults.ContentPadding
@@ -3886,8 +3897,11 @@ private fun TepButtonContent(
     // Material's own minimum is 40 dp. A title keeps its room when the user enlarges text.
     val titleHeight = 20f * LocalDensity.current.fontScale
     val sizedModifier = when {
-        node.controlSize == "mini" && node.children.isEmpty() -> modifier.heightIn(max = (titleHeight + 8f).dp)
-        node.controlSize == "small" && node.children.isEmpty() -> modifier.heightIn(max = (titleHeight + 12f).dp)
+        node.controlSize == "mini" || node.controlSize == "small" -> {
+            val height = (titleHeight + if (node.controlSize == "mini") 8f else 12f).dp
+            // An own label may be higher than a line of text.
+            if (node.children.isEmpty()) modifier.heightIn(max = height) else modifier.heightIn(min = height)
+        }
         node.controlSize == "large" -> modifier.heightIn(min = 48.dp)
         node.controlSize == "extraLarge" -> modifier.heightIn(min = 56.dp)
         else -> modifier

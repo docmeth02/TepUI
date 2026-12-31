@@ -2635,6 +2635,25 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun aSmallButtonIsAsHighAsItsOwnLabel() {
+        fun button(handle: Int, name: String) =
+            """{ "op": "create", "handle": $handle, "widget": { "kind": "button", "buttonStyle": "bordered", "controlSize": "small", "accessibilityIdentifier": "$name" } }"""
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack" } }""",
+            button(2, "low"), button(3, "high"),
+            """{ "op": "create", "handle": 4, "widget": { "kind": "color", "width": 30.0, "height": 10.0 } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "color", "width": 30.0, "height": 60.0 } }""",
+            """{ "op": "setChildren", "handle": 2, "children": [4] }""",
+            """{ "op": "setChildren", "handle": 3, "children": [5] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun height(name: String) = composeRule.onNodeWithTag(name).getUnclippedBoundsInRoot().let { (it.bottom - it.top).value }
+        assertEquals(32f, height("low"), 1f)
+        assertTrue("${height("high")}", height("high") >= 60f)
+    }
+
+    @Test
     fun controlSizeChangesProgressSpinnerSizes() {
         val sizes = listOf("mini", "small", "regular", "large", "extraLarge")
         val creates = sizes.mapIndexed { i, size ->

@@ -17,13 +17,16 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -50,6 +53,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -94,7 +98,7 @@ internal fun TepOpenSheet(
     var isUp by remember { mutableStateOf(false) }
     val close by rememberUpdatedState(onDismiss)
     // As for other sheets, a detent is the height of the content.
-    val more = (if (hasHandle) 48.dp else 0.dp) + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val more = (if (hasHandle) 18.dp else 0.dp) + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     fun pixels(detent: Int) = with(density) { (heights[(detent - 1).coerceIn(heights.indices)].dp + more).toPx() }
 
     LaunchedEffect(room, heights, isLocked, isUp, more) {
@@ -192,7 +196,13 @@ internal fun TepOpenSheet(
                 .then(backPreviewMod)
                 .widthIn(max = BottomSheetDefaults.SheetMaxWidth)
                 .fillMaxWidth()
-                .height(with(density) { pixels(maxOf(state.currentValue, target, 1)).toDp() })
+                // Read here, a drag lays the sheet out again but composes nothing.
+                .layout { measurable, constraints ->
+                    val shown = if (room > 0 && !state.offset.isNaN()) room - state.offset else 0f
+                    val height = (if (shown > 0f) shown.coerceAtLeast(pixels(1)) else pixels(maxOf(state.currentValue, target, 1))).roundToInt()
+                    val sheet = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
+                    layout(sheet.width, sheet.height) { sheet.place(0, 0) }
+                }
                 .nestedScroll(scrolling)
                 .anchoredDraggable(state, Orientation.Vertical)
                 .semantics { if (!isLocked) dismiss { scope.launch { state.animateTo(0) }; true } }
@@ -202,7 +212,17 @@ internal fun TepOpenSheet(
             shadowElevation = 6.dp,
         ) {
             Column(Modifier.navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (hasHandle) BottomSheetDefaults.DragHandle()
+                if (hasHandle) {
+                    Box(
+                        Modifier
+                            .padding(top = 8.dp, bottom = 6.dp)
+                            .size(width = 32.dp, height = 4.dp)
+                            .background(
+                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                                RoundedCornerShape(2.dp),
+                            ),
+                    )
+                }
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) { content() }
             }
         }
