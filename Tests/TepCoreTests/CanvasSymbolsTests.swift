@@ -68,8 +68,8 @@ struct CanvasSymbolsTests {
     }
 
     @Test("What a host without a window couldn't draw is drawn once it can, also in a text")
-    func drawnLater() throws {
-        try withPictures { _ in
+    func drawnLater() {
+        withPictures { _ in
             let draw = _ViewPictures.draw
             _ViewPictures.draw = { _, _, _ in nil }
             let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)

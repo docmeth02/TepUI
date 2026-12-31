@@ -193,6 +193,12 @@ public final class Reconciler {
         flushIfNeeded()
     }
 
+    /// For hosts whose windows have something over their content: the system's bar, a camera. In the window's space.
+    public func setOcclusions(_ places: [CGRect]) {
+        windowSize.setOcclusions(places)
+        flushIfNeeded()
+    }
+
     /// Dynamically updates `@Environment(\.foldingFeature)` when a foldable host transitions
     /// between flat, book, and tabletop postures without losing `@State`.
     /// For hosts that couldn't draw a picture of a view (`_ViewPictures.draw`) before they had a window, and now can.
@@ -433,13 +439,15 @@ public final class Reconciler {
         let target: _ScrollDestination
         let anchor: UnitPoint?
         let isAnimated: Bool
+        /// Not the scroll views around the closest one: a scroll view's own position is only its own.
+        let onlyClosest: Bool
     }
 
     /// Scrolls to something inside `node` after the next update, so a handler can add a row and
     /// scroll to it. Does nothing if the target is not there then.
-    func scroll(to target: _ScrollDestination, anchor: UnitPoint?, in node: ViewNode) {
+    func scroll(to target: _ScrollDestination, anchor: UnitPoint?, in node: ViewNode, onlyClosest: Bool = true) {
         let isAnimated = (TepAnimationContext.shared.currentTransaction ?? transaction).animation != nil
-        scrollRequests.append(ScrollRequest(node: node, target: target, anchor: anchor, isAnimated: isAnimated))
+        scrollRequests.append(ScrollRequest(node: node, target: target, anchor: anchor, isAnimated: isAnimated, onlyClosest: onlyClosest))
         scheduleFlushIfNeeded()
     }
 
@@ -468,7 +476,7 @@ public final class Reconciler {
                 }
                 guard let handle = target?.collectWidgetHandles().first else { continue }
                 for around in sequence(first: target, next: \.?.parent) { tell(around) }
-                backend.scrollIntoView(handle, anchor: request.anchor)
+                backend.scrollIntoView(handle, anchor: request.anchor, onlyClosest: request.onlyClosest)
             case .edge(let edge):
                 guard let content = node.scrollContentHandle(atEnd: edge == .bottom || edge == .trailing) else { continue }
                 let anchor: UnitPoint = switch edge {
@@ -478,11 +486,11 @@ public final class Reconciler {
                 case .trailing: .trailing
                 }
                 tell(node.trackedScrollView)
-                backend.scrollIntoView(content, anchor: anchor)
+                backend.scrollIntoView(content, anchor: anchor, onlyClosest: request.onlyClosest)
             case .point:
                 guard let content = node.scrollContentHandle(atEnd: false) else { continue }
                 tell(node.trackedScrollView)
-                backend.scrollIntoView(content, anchor: request.anchor)
+                backend.scrollIntoView(content, anchor: request.anchor, onlyClosest: request.onlyClosest)
             }
         }
     }

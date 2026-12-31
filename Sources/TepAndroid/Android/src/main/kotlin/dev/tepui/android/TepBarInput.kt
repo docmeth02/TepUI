@@ -24,16 +24,18 @@ private data class TepBarInput(val onHover: (Boolean) -> Unit, val onDrag: (Offs
 
 private class TepBarInputNode(var onHover: (Boolean) -> Unit, var onDrag: (Offset) -> Unit) : Modifier.Node(), PointerInputModifierNode {
     private var isDragging = false
+    private var isHovered = false
 
     override fun sharePointerInputWithSiblings() = true
 
     override fun onPointerEvent(pointerEvent: PointerEvent, pass: PointerEventPass, bounds: IntSize) {
         val change = pointerEvent.changes.firstOrNull() ?: return
-        if (pass != PointerEventPass.Initial || change.type != PointerType.Mouse) return
+        if (pass != PointerEventPass.Initial) return
+        if (!tepIsDesktopPointer(pointerEvent) && !isDragging && !isHovered) return
         when (pointerEvent.type) {
-            PointerEventType.Enter -> onHover(true)
-            PointerEventType.Exit -> onHover(false)
-            PointerEventType.Press -> { isDragging = true; change.consume() }
+            PointerEventType.Enter -> { isHovered = true; onHover(true) }
+            PointerEventType.Exit -> { isHovered = false; onHover(false) }
+            PointerEventType.Press -> if (tepIsDesktopPointer(pointerEvent) || isHovered) { isDragging = true; change.consume() }
             PointerEventType.Move -> if (isDragging) { onDrag(change.positionChange()); change.consume() }
             PointerEventType.Release -> if (isDragging) { isDragging = false; change.consume() }
         }
@@ -41,6 +43,7 @@ private class TepBarInputNode(var onHover: (Boolean) -> Unit, var onDrag: (Offse
 
     override fun onCancelPointerInput() {
         isDragging = false
+        isHovered = false
         onHover(false)
     }
 }

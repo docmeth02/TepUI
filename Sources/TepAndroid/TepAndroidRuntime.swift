@@ -148,6 +148,7 @@ public final class TepAndroidSessionRegistry {
         backend.onFoldingFeatureChanged = { [weak reconciler] feature in
             reconciler?.setFoldingFeature(feature)
         }
+        backend.onOcclusions = { [weak reconciler] in reconciler?.setOcclusions($0) }
         backend.onWindowActive = { [weak reconciler] in reconciler?.setWindowActive($0) }
         backend.onPicturesPossible = { [weak reconciler] in reconciler?.drawPicturesAgain() }
         backend.onAnotherWindow = { [weak window] in window?.openAnother?() }

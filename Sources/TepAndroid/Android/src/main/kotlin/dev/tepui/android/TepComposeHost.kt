@@ -4,8 +4,11 @@ import androidx.compose.runtime.key
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
+import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -17,6 +20,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.foundation.layout.size
 import kotlin.math.abs
@@ -84,6 +88,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -293,6 +298,9 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -362,8 +370,7 @@ private val LocalTepInVerticalScroll = compositionLocalOf { false }
 private val LocalTepHasNoWidth = compositionLocalOf { false }
 private val LocalTepInModal = compositionLocalOf { false }
 
-/** The size of what shows of the closest scrolling container. */
-private val LocalTepScrollViewport = compositionLocalOf<MutableState<IntSize>?> { null }
+private val LocalTepScroller = compositionLocalOf<TepScroller?> { null }
 private val LocalTepSuppressedOffsetHandles = compositionLocalOf<Set<Long>> { emptySet() }
 
 /**
@@ -418,6 +425,7 @@ fun TepComposeHost(
         onDispose { lifecycle.removeObserver(observer) }
     }
     val hostView = LocalView.current
+    TepOcclusions(hostView, bridge)
     val keepsScreenOn = store.keepsScreenOn
     DisposableEffect(hostView, keepsScreenOn) {
         hostView.keepScreenOn = keepsScreenOn
@@ -526,6 +534,25 @@ fun TepComposeHost(
     }
 }
 
+/** Tells the app what covers its content: the bar at the top while it shows, and the cameras. */
+@Composable
+private fun TepOcclusions(view: View, bridge: TepEventBridge) {
+    val density = LocalDensity.current
+    var hasTold by remember { mutableStateOf(false) }
+    val bar = WindowInsets.statusBars.union(WindowInsets.captionBar)
+    val cutout = WindowInsets.displayCutout
+    LaunchedEffect(view, bridge, density) {
+        snapshotFlow {
+            // The cutout's own insets say when to look again.
+            listOf(bar.getTop(density), cutout.getTop(density), cutout.getBottom(density), cutout.getLeft(density, LayoutDirection.Ltr), cutout.getRight(density, LayoutDirection.Ltr))
+        }.map { insets ->
+            val strip = if (insets[0] > 0) listOf(android.graphics.Rect(0, 0, view.rootView.width, insets[0])) else emptyList()
+            (strip + view.rootWindowInsets?.displayCutout?.boundingRects.orEmpty())
+                .flatMap { listOf(it.left, it.top, it.width(), it.height()) }.map { (it / density.density).toDouble() }
+        }.distinctUntilChanged().collect { if (it.isNotEmpty() || hasTold) { hasTold = true; bridge.onOcclusions(it) } }
+    }
+}
+
 /** The dialog around this is as large as the screen: the system's bars are over it, as they are over the app's window. */
 @Composable
 private fun TepDialogBehindSystemBars() {
@@ -594,37 +621,67 @@ private fun TepWindowContent(handle: Long, store: TepStore, bridge: TepEventBrid
     }
 }
 
+/** The closest scrolling container. */
+internal class TepScroller {
+    var horizontal: ScrollableState? = null
+    var vertical: ScrollableState? = null
+    /** What shows of it. */
+    var window: LayoutCoordinates? = null
+}
+
+/** How far to scroll to have [length] from [start] at [anchor] of a window of [page], or without one just in it. */
+private fun tepScrollDistance(start: Float, length: Int, page: Int, anchor: Float?): Float = when {
+    anchor != null -> start + (length - page) * anchor
+    start < 0 || length > page -> start
+    start + length > page -> start + length - page
+    else -> 0f
+}
+
 /** Scrolls the containers around this widget to it when Swift asks for that. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun Modifier.tepScrollTarget(node: TepWidgetNode, store: TepStore): Modifier {
     val request = node.scrollRequest ?: return this
     val requester = remember { BringIntoViewRequester() }
-    var size by remember { mutableStateOf(IntSize.Zero) }
-    val viewport = LocalTepScrollViewport.current
+    var place by remember { mutableStateOf<LayoutCoordinates?>(null, neverEqualPolicy()) }
+    val scroller = LocalTepScroller.current
+    val isMirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
     LaunchedEffect(request.id) {
         try {
             // The widget may be new: wait for its layout.
             withFrameNanos { }
             withFrameNanos { }
             if (!store.takeScroll(request)) return@LaunchedEffect
-            val page = viewport?.value
-            if (request.anchorX == null || request.anchorY == null || page == null) {
+            val window = scroller?.window?.takeIf { it.isAttached }
+            val widget = place?.takeIf { it.isAttached } ?: return@LaunchedEffect
+            if (scroller == null || window == null) {
                 requester.bringIntoView()
-            } else {
-                // Showing a whole page around the widget puts it where the anchor says.
-                requester.bringIntoView(
-                    Rect(
-                        Offset((size.width - page.width) * request.anchorX, (size.height - page.height) * request.anchorY),
-                        Size(page.width.toFloat(), page.height.toFloat()),
-                    ),
-                )
+                return@LaunchedEffect
             }
+            val start = window.localPositionOf(widget, Offset.Zero)
+            val across = tepScrollDistance(start.x, widget.size.width, window.size.width, request.anchorX) * if (isMirrored) -1 else 1
+            val down = tepScrollDistance(start.y, widget.size.height, window.size.height, request.anchorY)
+            coroutineScope {
+                for ((state, distance) in listOf(scroller.horizontal to across, scroller.vertical to down)) {
+                    if (state != null && distance != 0f) launch { if (request.isAnimated) state.animateScrollBy(distance) else state.scrollBy(distance) }
+                }
+            }
+            if (request.onlyClosest) return@LaunchedEffect
+            withFrameNanos { }
+            // Those around it only have to show the same.
+            val (width, height) = widget.size
+            requester.bringIntoView(
+                if (request.anchorX == null || request.anchorY == null) null
+                else Rect(
+                    Offset((width - window.size.width) * request.anchorX, (height - window.size.height) * request.anchorY),
+                    Size(window.size.width.toFloat(), window.size.height.toFloat()),
+                ),
+            )
         } finally {
             if (store.scrollsTo == node.handle) store.scrollsTo = null
         }
     }
-    return this.bringIntoViewRequester(requester).onSizeChanged { size = it }
+    return this.bringIntoViewRequester(requester).onPlaced { place = it }
 }
 
 /** Whether a scroll view is still at its anchor, and how far it could scroll when that was found. */
@@ -748,7 +805,7 @@ private fun TepRevealRow(listState: LazyListState, items: TepListItems, store: T
             else -> 0f
         }
         try {
-            if (wasComposed) listState.animateScrollBy(distance) else listState.scrollBy(distance)
+            if (wasComposed && request.isAnimated) listState.animateScrollBy(distance) else listState.scrollBy(distance)
         } finally {
             if (store.scrollsTo == target) store.scrollsTo = null
         }
@@ -2420,7 +2477,8 @@ internal fun TepRenderNode(
 
         "scrollView" -> {
             val viewport = remember { mutableStateOf(IntSize.Zero) }
-            baseModifier = baseModifier.onSizeChanged { viewport.value = it }
+            val scroller = remember { TepScroller() }
+            baseModifier = baseModifier.onSizeChanged { viewport.value = it }.onPlaced { scroller.window = it }
             if (node.reportsPosition) {
                 val density = LocalDensity.current.density
                 LaunchedEffect(viewport.value) {
@@ -2429,10 +2487,10 @@ internal fun TepRenderNode(
             }
             val scrollModifier = if (node.heightDp == null && !node.fixedSizeVertical) baseModifier.fillMaxHeight() else baseModifier
             val snapTargets = remember { TepSnapTargets() }
-            CompositionLocalProvider(LocalTepScrollViewport provides viewport, LocalTepSnapTargets provides snapTargets.takeIf { node.scrollSnap == "aligned" }, LocalTepScrollBarFlashes provides node.scrollAnchors.barFlashes) {
+            CompositionLocalProvider(LocalTepScroller provides scroller, LocalTepSnapTargets provides snapTargets.takeIf { node.scrollSnap == "aligned" }, LocalTepScrollBarFlashes provides node.scrollAnchors.barFlashes) {
             when (node.scrollAxes) {
             "horizontal" -> {
-                val hScroll = store.kept(handle, "horizontal") { ScrollState(0) }
+                val hScroll = store.kept(handle, "horizontal") { ScrollState(0) }.also { scroller.horizontal = it }
                 TepHoldScroll(hScroll, node.scrollAnchors.startX, node.scrollAnchors.heldX, store.kept(handle, "horizontalAnchor") { TepScrollHold() })
                 val scrollBoxMod = if (node.widthDp == null && !node.fixedSizeHorizontal) {
                     baseModifier.fillMaxWidth()
@@ -2468,9 +2526,9 @@ internal fun TepRenderNode(
                 }
             }
             "both" -> {
-                val vScroll = store.kept(handle, "vertical") { ScrollState(0) }
+                val vScroll = store.kept(handle, "vertical") { ScrollState(0) }.also { scroller.vertical = it }
                 TepHoldScroll(vScroll, node.scrollAnchors.startY, node.scrollAnchors.heldY, store.kept(handle, "verticalAnchor") { TepScrollHold() })
-                val hScroll = store.kept(handle, "horizontal") { ScrollState(0) }
+                val hScroll = store.kept(handle, "horizontal") { ScrollState(0) }.also { scroller.horizontal = it }
                 TepHoldScroll(hScroll, node.scrollAnchors.startX, node.scrollAnchors.heldX, store.kept(handle, "horizontalAnchor") { TepScrollHold() })
                 Box(modifier = scrollModifier) {
                     Box(
@@ -2503,7 +2561,7 @@ internal fun TepRenderNode(
                 }
             }
             else -> {
-                val vScroll = store.kept(handle, "vertical") { ScrollState(0) }
+                val vScroll = store.kept(handle, "vertical") { ScrollState(0) }.also { scroller.vertical = it }
                 TepHoldScroll(vScroll, node.scrollAnchors.startY, node.scrollAnchors.heldY, store.kept(handle, "verticalAnchor") { TepScrollHold() })
                 if (node.bars.showsOverflow) TepUnclippedScroll(
                     vScroll, true, !node.scrollDisabled, tepSnapFling(node, vScroll, true, snapTargets, store, bridge), scrollModifier.fillMaxWidth(),
@@ -2538,7 +2596,7 @@ internal fun TepRenderNode(
         "list" -> {
             val isInsetCard = node.listStyle in setOf("inset", "insetGrouped", "grouped")
             val listState = store.kept(handle, "list") { LazyListState() }
-            val viewport = remember { mutableStateOf(IntSize.Zero) }
+            val scroller = remember(listState) { TepScroller().apply { vertical = listState } }
             val items = TepListItems(node.children, store)
             TepRevealRow(listState, items, store)
             TepHoldList(listState, node.scrollAnchors.startY, node.scrollAnchors.heldY, store.kept(handle, "listAnchor") { TepListHold() })
@@ -2551,7 +2609,7 @@ internal fun TepRenderNode(
             val listContent: @Composable (Modifier) -> Unit = { listMod ->
                 CompositionLocalProvider(
                     LocalTepListKeys provides listKeys,
-                    LocalTepScrollViewport provides viewport,
+                    LocalTepScroller provides scroller,
                     LocalTepInList provides true,
                     LocalTepInHorizontalRow provides false,
                     LocalTepList provides handle,
@@ -2572,7 +2630,7 @@ internal fun TepRenderNode(
                         state = listState,
                         userScrollEnabled = !node.scrollDisabled,
                         modifier = Modifier.fillMaxWidth().padding(end = if (sectionIndex.isEmpty()) 0.dp else tepSectionIndexWidth)
-                            .unboundedHeightToWindow().onSizeChanged { viewport.value = it },
+                            .unboundedHeightToWindow().onPlaced { scroller.window = it },
                         verticalArrangement = Arrangement.spacedBy(if (items.splitsSections) 0.dp else spacing),
                     ) {
                         for (part in items.parts) {
@@ -3420,15 +3478,49 @@ internal fun TepRenderNode(
         val tooltip = rememberTooltipState(isPersistent = true)
         val scope = rememberCoroutineScope()
         TooltipBox(
-            // That is how long it stays once a finger is lifted.
+            // Handle hover for both mice and laptop trackpads (which often report PointerType.Touch on Android),
+            // while keeping the 1.5 s post-release dismiss for touch long-press.
             modifier = Modifier.pointerInput(tooltip) {
+                var opens: Job? = null
                 var goes: Job? = null
+                var isPointerOver = false
+                var wasTouchPress = false
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
-                        if (event.changes.none { it.type == PointerType.Touch }) continue
-                        goes?.cancel()
-                        if (event.changes.none { it.pressed }) goes = scope.launch { delay(1500); tooltip.dismiss() }
+                        when (event.type) {
+                            PointerEventType.Enter -> if (tepIsDesktopPointer(event)) {
+                                isPointerOver = true
+                                goes?.cancel()
+                                opens?.cancel()
+                                opens = scope.launch {
+                                    delay(500)
+                                    if (!tooltip.isVisible) {
+                                        tooltip.show(MutatePriority.UserInput)
+                                    }
+                                }
+                            }
+                            PointerEventType.Exit -> {
+                                isPointerOver = false
+                                opens?.cancel()
+                                goes?.cancel()
+                                tooltip.dismiss()
+                            }
+                            PointerEventType.Press -> {
+                                opens?.cancel()
+                                goes?.cancel()
+                                val isDesktop = tepIsDesktopPointer(event) || isPointerOver
+                                wasTouchPress = !isDesktop
+                                if (isDesktop) tooltip.dismiss()
+                            }
+                            PointerEventType.Release -> {
+                                if (wasTouchPress && event.changes.none { it.pressed }) {
+                                    wasTouchPress = false
+                                    goes?.cancel()
+                                    goes = scope.launch { delay(1500); tooltip.dismiss() }
+                                }
+                            }
+                        }
                     }
                 }
             },
@@ -4485,10 +4577,11 @@ private fun TepWindowTabsHost(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
+                    val tabScrollState = rememberScrollState()
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
+                            .horizontalScroll(tabScrollState)
                             .padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -4503,7 +4596,7 @@ private fun TepWindowTabsHost(
                                     modifier = Modifier
                                         .then(
                                             if (canMove || hasMenus || tearOff != null) {
-                                                Modifier.tepMovableTab(tab.key, tabs, moving, move.takeIf { canMove }, { openMenu(tab.key) }.takeIf { hasMenus }, tearOff)
+                                                Modifier.tepMovableTab(tab.key, tabs, moving, move.takeIf { canMove }, { openMenu(tab.key) }.takeIf { hasMenus }, tearOff, scrolls = tabScrollState.maxValue > 0)
                                             } else {
                                                 Modifier
                                             },
@@ -8083,7 +8176,7 @@ private fun Modifier.tepNotesMouse(keys: TepListKeys?): Modifier = if (keys == n
     awaitPointerEventScope {
         while (true) {
             val event = awaitPointerEvent(PointerEventPass.Initial)
-            if (event.type == PointerEventType.Press) keys.mouse = event.keyboardModifiers.takeIf { event.changes.first().type == PointerType.Mouse }
+            if (event.type == PointerEventType.Press) keys.mouse = event.keyboardModifiers.takeIf { tepIsDesktopPointer(event) }
         }
     }
 }

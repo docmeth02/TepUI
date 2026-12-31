@@ -812,6 +812,8 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
     /// For `scrollIntoView`; absent to scroll as little as it takes. For `stopScroll` the offset.
     public var anchorX: Double?
     public var anchorY: Double?
+    /// For `scrollIntoView`: not the scroll views around the closest one.
+    public var onlyClosest: Bool?
     /// For `openURL`, `copyText`, `share`, `sceneState`, and `openWindow` (scene ID).
     public var text: String?
     /// Optional extra payload for `openWindow`.
@@ -853,8 +855,9 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
             self.handle = handle?.rawValue
             self.widget = nil
             self.children = nil
-        case .scrollIntoView(let handle, let anchor):
+        case .scrollIntoView(let handle, let anchor, let onlyClosest):
             self.op = "scrollIntoView"
+            self.onlyClosest = onlyClosest ? true : nil
             self.handle = handle.rawValue
             self.widget = nil
             self.children = nil
@@ -1035,6 +1038,8 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         case anotherWindow
         /// A picture of a view was wanted before there was a window to draw it in. Now there is one.
         case picturesPossible
+        /// What covers the window's content, in `places`.
+        case occlusions
     }
 
     public let type: EventType
@@ -1056,6 +1061,8 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
     public let deltaX: Double?
     public let deltaY: Double?
     public var files: [WireChosenFile]?
+    /// Left, top, width and height of each.
+    public var places: [Double]?
 
     public init(
         type: EventType,
@@ -1279,6 +1286,11 @@ public extension ComposeBackend {
             onAnotherWindow?()
         case .picturesPossible:
             onPicturesPossible?()
+        case .occlusions:
+            let numbers = event.places ?? []
+            onOcclusions?(stride(from: 0, to: numbers.count - 3, by: 4).map {
+                CGRect(x: numbers[$0], y: numbers[$0 + 1], width: numbers[$0 + 2], height: numbers[$0 + 3])
+            })
         case .windowActive:
             onWindowActive?(event.boolValue ?? true)
         case .hinge:

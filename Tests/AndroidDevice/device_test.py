@@ -2261,6 +2261,7 @@ def screens_of_the_second_half():
     expect("a group opens under what is held over it", "what was inside")
 
     show("arrangements", "Front")
+    expect("a view under the system's bar finds how high that is", "covered [1-9][0-9]*")
     room, behind = bounds(find("room")), bounds(find("back"))
     check("an arrangement gives a view the part that it asks for", abs((behind[1] - room[1]) - (room[3] - room[1]) * 0.25) < 4 and abs(behind[3] - room[3]) < 4, f"{room} {behind}")
     tap("Overlay")
@@ -2356,11 +2357,24 @@ def screens_of_the_second_half():
     show("ownStops", "asked 0 place 0")
     left, top, right, bottom = bounds(find("own tiles"))
     y = (top + bottom) // 2
-    shell(f"input swipe {right - 20} {y} {left + 20} {y} 300")
+    if SDK < 30:
+        shell(f"input swipe {right - 20} {y} {left + 20} {y} 300")
+    else:  # The finger rests on its way, which isn't the end.
+        half = (left + right) // 2
+        shell(f"input motionevent DOWN {right - 20} {y}; input motionevent MOVE {half + 60} {y}; input motionevent MOVE {half} {y}; "
+              f"sleep 0.6; input motionevent MOVE {half - 60} {y}; input motionevent MOVE {left + 20} {y}; input motionevent UP {left + 20} {y}")
     time.sleep(1.5)
     said = next((n.get("text") for n in nodes_at_rest() if (n.get("text") or "").startswith("asked ")), "")
     numbers = [int(n) for n in re.findall(r"\d+", said)]
     check("a scroll view stops where the app's own behavior says", len(numbers) == 2 and numbers[0] == 1 and numbers[1] > 0 and min(numbers[1] % 70, 70 - numbers[1] % 70) <= 1, said)
+
+    show("lowerScroll", "is 400 high")
+    for title, height in (("Lower", 200), ("Higher", 400), ("Slowly lower", 200)):
+        tap(title)
+        expect(f"a scroll view tells its height: {title}", f"is {height} high")
+        time.sleep(1.5)
+        latest.clear()
+        Picture().shows(f"a row goes to the middle as the scroll view changes: {title}", "view", (0.5, 0.46, "red"), (0.5, 0.54, "red"))
 
     show("scrollStops", "middle 0 single 0")
     left, top, right, bottom = bounds(find("middle tiles"))

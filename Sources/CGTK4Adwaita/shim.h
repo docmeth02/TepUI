@@ -11830,6 +11830,8 @@ static inline void tepui_geometry_clamp_set_max_width(GtkWidget *w, int max_widt
 // 17. Scrolling to a widget
 typedef struct {
     gboolean anchored;
+    /// Not the scrolling views around the closest one.
+    gboolean only_closest;
     double x, y;
     int frames;
     int last_y;
@@ -11891,6 +11893,7 @@ static inline gboolean tepui_on_scroll_tick(GtkWidget *w, GdkFrameClock *clock, 
             tepui_adjustment_show(gtk_scrolled_window_get_hadjustment(sw), bounds.origin.x, bounds.size.width, anchored, r->x);
             tepui_adjustment_show(gtk_scrolled_window_get_vadjustment(sw), bounds.origin.y, bounds.size.height, anchored, r->y);
         }
+        if (r->only_closest) break;
         // Scrolling views around this one only have to show it.
         anchored = FALSE;
         target = scroller;
@@ -11901,12 +11904,13 @@ static inline gboolean tepui_on_scroll_tick(GtkWidget *w, GdkFrameClock *clock, 
 }
 
 /// Scrolls the scrolled windows around `w` to show it, once it has been laid out.
-static inline void tepui_scroll_into_view(GtkWidget *w, gboolean anchored, double x, double y) {
+static inline void tepui_scroll_into_view(GtkWidget *w, gboolean anchored, double x, double y, gboolean only_closest) {
     if (!w) return;
     tepui_scroll_request *r = g_new0(tepui_scroll_request, 1);
     r->anchored = anchored;
     r->x = x;
     r->y = y;
+    r->only_closest = only_closest;
     GtkWidget *parent = gtk_widget_get_parent(w);
     r->scroller = parent ? gtk_widget_get_ancestor(parent, GTK_TYPE_SCROLLED_WINDOW) : NULL;
     if (r->scroller) {

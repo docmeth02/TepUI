@@ -11,7 +11,7 @@ public enum ComposeMutation: Equatable, Sendable {
     case destroy(handle: WidgetHandle)
     case setChildren(parent: WidgetHandle, children: [WidgetHandle])
     case setRoot(handle: WidgetHandle?)
-    case scrollIntoView(handle: WidgetHandle, anchor: UnitPoint?)
+    case scrollIntoView(handle: WidgetHandle, anchor: UnitPoint?, onlyClosest: Bool)
     /// The answer to `scrollEnding`: the offset to stop at.
     case stopScroll(handle: WidgetHandle, at: CGPoint)
     case openURL(String)
@@ -153,6 +153,8 @@ public final class ComposeBackend: TepBackend {
     private var positionHandlers: [WidgetHandle: @MainActor (CGPoint) -> Void] = [:]
     var rowsNeededHandlers: [WidgetHandle: @MainActor (Range<Int>) -> Void] = [:]
     private var accessibilityHandlers: [WidgetHandle: @MainActor (Int, Bool) -> Void] = [:]
+    /// What covers the window's content, in its own space.
+    var onOcclusions: (@MainActor ([CGRect]) -> Void)?
     public var onFoldingFeatureChanged: (@MainActor (TepFoldingFeature) -> Void)?
     var onWindowActive: (@MainActor (Bool) -> Void)?
     var onAnotherWindow: (@MainActor () -> Void)?
@@ -212,8 +214,8 @@ public final class ComposeBackend: TepBackend {
         pendingMutations.append(.setRoot(handle: handle))
     }
 
-    public func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?) {
-        pendingMutations.append(.scrollIntoView(handle: handle, anchor: anchor))
+    public func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?, onlyClosest: Bool) {
+        pendingMutations.append(.scrollIntoView(handle: handle, anchor: anchor, onlyClosest: onlyClosest))
     }
 
     /// Has the host open a link in whatever app shows it.

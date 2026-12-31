@@ -143,6 +143,8 @@ struct _SplitWish: Equatable, Sendable {
             if let min { result = Swift.max(result, min * unit) }
             return Swift.min(Swift.max(result, 0), whole)
         }
+
+        func least(of whole: CGFloat) -> CGFloat { min.map { Swift.min(Swift.max($0 * (isRatio ? whole : 1), 0), whole) } ?? 0 }
     }
 
     var horizontal: Length?
@@ -150,10 +152,19 @@ struct _SplitWish: Equatable, Sendable {
 
     subscript(axis: Axis) -> Length? { axis == .horizontal ? horizontal : vertical }
 
-    /// What the secondary view wants goes before what the primary one wants. The other gets the rest.
+    /// If only one view wants something, the other gets the rest. If both do, the one that `goesFirst` gets what it wants, and
+    /// what is left over too; only the least that the other wants goes before that.
     static func lengths(
-        of whole: CGFloat, primary: Length?, secondary: Length?, measuredPrimary: CGFloat? = nil, measuredSecondary: CGFloat? = nil
+        of whole: CGFloat, primary: Length?, secondary: Length?, measuredPrimary: CGFloat? = nil, measuredSecondary: CGFloat? = nil,
+        secondaryGoesFirst: Bool = false
     ) -> (primary: CGFloat, secondary: CGFloat) {
+        if let primary, let secondary {
+            let wanted = (primary.points(of: whole, measured: measuredPrimary), secondary.points(of: whole, measured: measuredSecondary))
+            let (first, second) = secondaryGoesFirst ? (wanted.1, wanted.0) : (wanted.0, wanted.1)
+            let least = (secondaryGoesFirst ? primary : secondary).least(of: whole)
+            let length = min(max(first, whole - second), whole - least)
+            return secondaryGoesFirst ? (whole - length, length) : (length, whole - length)
+        }
         if let secondary {
             let length = secondary.points(of: whole, measured: measuredSecondary)
             return (whole - length, length)
@@ -242,6 +253,8 @@ struct _Arrangement: View {
     @State private var secondaryWish: _SplitWish
     @State private var primarySize: CGSize?
     @State private var secondarySize: CGSize?
+    @State private var primaryPriority: Double
+    @State private var secondaryPriority: Double
 
     init(configuration: ArrangementViewStyleConfiguration, axes: Axis.Set, isOverlay: Bool) {
         (self.configuration, self.axes, self.isOverlay) = (configuration, axes, isOverlay)
@@ -249,6 +262,8 @@ struct _Arrangement: View {
         _secondaryWish = State(initialValue: _SplitWish())
         _primarySize = State(initialValue: nil)
         _secondarySize = State(initialValue: nil)
+        _primaryPriority = State(initialValue: 0)
+        _secondaryPriority = State(initialValue: 0)
     }
 
     private struct Places {
@@ -280,7 +295,8 @@ struct _Arrangement: View {
         let lengths = _SplitWish.lengths(
             of: isRow ? whole.width : whole.height, primary: primaryWish[axis], secondary: secondaryWish[axis],
             measuredPrimary: isRow ? primarySize?.width : primarySize?.height,
-            measuredSecondary: isRow ? secondarySize?.width : secondarySize?.height
+            measuredSecondary: isRow ? secondarySize?.width : secondarySize?.height,
+            secondaryGoesFirst: secondaryPriority > primaryPriority
         )
         let (first, second) = whole.divided(atDistance: lengths.primary, from: isRow ? .minXEdge : .minYEdge)
         return Places(primary: first, secondary: lengths.secondary > 0 ? second : nil, axis: axis)
@@ -292,16 +308,18 @@ struct _Arrangement: View {
             ZStack(alignment: .topLeading) {
                 // The first is behind, and the primary view is over the other.
                 if let place = places.secondary {
-                    part(configuration.secondary, in: place, axis: places.axis, wish: $secondaryWish, size: $secondarySize)
+                    part(configuration.secondary, in: place, axis: places.axis, wish: $secondaryWish, size: $secondarySize, priority: $secondaryPriority)
                 }
-                part(configuration.primary, in: places.primary, axis: places.axis, wish: $primaryWish, size: $primarySize)
+                part(configuration.primary, in: places.primary, axis: places.axis, wish: $primaryWish, size: $primarySize, priority: $primaryPriority)
             }
         }
     }
 
-    private func part(_ view: _StyleContent, in place: CGRect, axis: Axis?, wish: Binding<_SplitWish>, size: Binding<CGSize?>) -> some View {
+    private func part(
+        _ view: _StyleContent, in place: CGRect, axis: Axis?, wish: Binding<_SplitWish>, size: Binding<CGSize?>, priority: Binding<Double>
+    ) -> some View {
         let isFixed = axis.map { wish.wrappedValue[$0]?.isFixed == true } ?? false
-        return view
+        return LayoutPriorityReader(content: view) { priority.wrappedValue = $0 }
             .onPreferenceChange(SplitWishKey.self) { wish.wrappedValue = $0 }
             // Not for an arrangement around this one.
             .transformPreference(SplitWishKey.self) { $0 = _SplitWish() }
@@ -313,9 +331,30 @@ struct _Arrangement: View {
     }
 }
 
+/// Tells the `layoutPriority` of a view.
+private struct LayoutPriorityReader<Content: View>: _BuiltinView {
+    typealias Body = Never
+    var body: Never { fatalError() }
+
+    let content: Content
+    let action: (Double) -> Void
+
+    func _reconcile(into node: ViewNode, reconciler: Reconciler, environment: EnvironmentValues, modifiers: ModifierContext) {
+        let id = node.identity.appending(.slot(0))
+        let child = reconciler.reconcile(
+            view: content, existing: node.childrenByIdentity[id], identity: id, environment: environment, modifiers: modifiers, parent: node
+        )
+        reconciler.replaceChildren(of: node, with: [child])
+        let priority = child.collectWidgetNodes().first?.lastDescriptor?.properties.layoutPriority ?? 0
+        guard priority != node.lastGeometryValue as? Double ?? 0 else { return }
+        node.lastGeometryValue = priority
+        action(priority)
+    }
+}
+
 // MARK: Reserved regions
 
-/// A part of a view that the device takes: here the fold of a display that is partly open.
+/// A part of a view that the device takes: the fold of a display that is partly open, or what covers the content.
 public struct ReservedRegion: Equatable, Hashable, Identifiable, Sendable {
     public struct ID: Hashable, Sendable, CustomStringConvertible {
         let name: String
@@ -324,7 +363,7 @@ public struct ReservedRegion: Equatable, Hashable, Identifiable, Sendable {
 
     public struct Kind: Hashable, Sendable, CustomStringConvertible {
         let name: String
-        /// Something covers the content, such as a camera. Hosts keep a window's content clear of those, so there are none.
+        /// Something covers the content, such as a camera or the system's bar at the top.
         public static let occlusion = Kind(name: "occlusion")
         /// Content is best on either side, such as at a fold.
         public static let division = Kind(name: "division")
@@ -346,12 +385,24 @@ public struct ReservedRegion: Equatable, Hashable, Identifiable, Sendable {
 }
 
 extension GeometryProxy {
-    /// The regions that this view overlaps. On Android the fold of a display that is partly open is one, everywhere
-    /// else there are none.
+    /// The regions that this view overlaps. On Android those are the fold of a display that is partly open, the system's
+    /// bar at the top and the cameras. On desktops nothing covers a window's content.
     public func reservedRegions(
         kind: ReservedRegion.Kind, options: ReservedRegion.QueryOptions = [], layoutDirectionBehavior: LayoutDirectionBehavior = .mirrors
     ) -> [ReservedRegion] {
-        guard kind == .division, let source, source.fold.posture != .flat else { return [] }
+        guard let source else { return [] }
+        if kind == .occlusion {
+            let places = source.occlusions
+            guard !places.isEmpty else { return [] }
+            let origin = frame(in: .global).origin, view = CGRect(origin: .zero, size: size)
+            return places.enumerated().compactMap { index, place in
+                var place = place.offsetBy(dx: -origin.x, dy: -origin.y)
+                guard place.intersects(view) else { return nil }
+                if case .mirrors(in: source.layoutDirection) = layoutDirectionBehavior { place.origin.x = size.width - place.maxX }
+                return ReservedRegion(id: .init(name: "occlusion \(index)"), kind: .occlusion, frame: place, margins: EdgeInsets(), isActive: true)
+            }
+        }
+        guard kind == .division, source.fold.posture != .flat else { return [] }
         let origin = frame(in: .global).origin
         let (start, end) = (CGFloat(source.fold.hingeStart), CGFloat(source.fold.hingeEnd))
         var place = source.fold.posture == .book

@@ -252,6 +252,8 @@ final class _ScrollSettling {
     var environment = EnvironmentValues()
     var scroll: (@MainActor (CGPoint, ScrollGeometry) -> Void)?
     var pause = Duration.milliseconds(120)
+    /// Whether the host asks. It alone knows whether a finger that rests is still there.
+    var isAskedByHost = false
 
     private var geometry: ScrollGeometry?
     private var start: (offset: CGPoint, time: ContinuousClock.Instant)?
@@ -279,6 +281,7 @@ final class _ScrollSettling {
     private func cameToRest() {
         guard let geometry, let start else { return }
         defer { self.start = nil }
+        if isAskedByHost { return }
         let offset = geometry.contentOffset
         if let destination {
             self.destination = nil

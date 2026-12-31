@@ -58,20 +58,18 @@ internal fun resolveTepFoldSnapshot(
     topPx: Int,
     rightPx: Int,
     bottomPx: Int,
-    insetLeftPx: Int,
-    insetTopPx: Int,
     density: Double,
 ): TepFoldSnapshot {
     if ((!isHalfOpened && !isSeparating) || !density.isFinite() || density <= 0.0) {
         return TepFoldSnapshot.FLAT
     }
     return if (isVertical) {
-        val start = maxOf(0.0, (leftPx - insetLeftPx) / density)
-        val end = maxOf(start, (rightPx - insetLeftPx) / density)
+        val start = maxOf(0.0, leftPx / density)
+        val end = maxOf(start, rightPx / density)
         TepFoldSnapshot(TepFoldSnapshot.POSTURE_BOOK, start, end)
     } else {
-        val start = maxOf(0.0, (topPx - insetTopPx) / density)
-        val end = maxOf(start, (bottomPx - insetTopPx) / density)
+        val start = maxOf(0.0, topPx / density)
+        val end = maxOf(start, bottomPx / density)
         TepFoldSnapshot(TepFoldSnapshot.POSTURE_TABLETOP, start, end)
     }
 }
@@ -138,16 +136,6 @@ internal class TepFoldObserver(
     private fun resolveFromActivity(feature: FoldingFeature?): TepFoldSnapshot {
         if (feature == null) return TepFoldSnapshot.FLAT
         val density = activity.resources.displayMetrics.density.toDouble()
-        var insetLeftPx = 0
-        var insetTopPx = 0
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val bars = activity.windowManager.currentWindowMetrics.windowInsets
-                .getInsetsIgnoringVisibility(
-                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout(),
-                )
-            insetLeftPx = bars.left
-            insetTopPx = bars.top
-        }
         val b = feature.bounds
         return resolveTepFoldSnapshot(
             isHalfOpened = feature.state == FoldingFeature.State.HALF_OPENED,
@@ -157,8 +145,6 @@ internal class TepFoldObserver(
             topPx = b.top,
             rightPx = b.right,
             bottomPx = b.bottom,
-            insetLeftPx = insetLeftPx,
-            insetTopPx = insetTopPx,
             density = density,
         )
     }

@@ -18,6 +18,8 @@ public final class PositionSource: Hashable, @unchecked Sendable {
         WindowSize.wasRead = true
         return window.size
     }
+    /// What covers the window's content. The view hears of it when that changes.
+    var occlusions: [CGRect] { window?.occlusions(for: self) ?? [] }
     /// Of the container around the view.
     var containerShape: _ContainerShape?
     /// The fold of the display that the window is on.

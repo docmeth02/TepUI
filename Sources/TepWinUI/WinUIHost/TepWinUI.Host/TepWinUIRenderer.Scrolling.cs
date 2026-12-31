@@ -9,7 +9,7 @@ namespace TepWinUI.Host;
 // ScrollViewReader.scrollTo and .scrollPosition: the app says which widget to show.
 public sealed partial class TepWinUIRenderer
 {
-    private readonly List<(ulong Handle, double? X, double? Y)> _pendingScrolls = new();
+    private readonly List<(ulong Handle, double? X, double? Y, bool OnlyClosest)> _pendingScrolls = new();
 
     /// <summary>Where a scroll view starts and stays (.defaultScrollAnchor), until someone scrolls away.</summary>
     private sealed class ScrollHold
@@ -90,7 +90,7 @@ public sealed partial class TepWinUIRenderer
         if (_pendingScrolls.Count == 0) return;
         var scrolls = _pendingScrolls.ToList();
         _pendingScrolls.Clear();
-        foreach (var (handle, x, y) in scrolls)
+        foreach (var (handle, x, y, onlyClosest) in scrolls)
         {
             if (!_elements.TryGetValue(handle, out var target) || target is not FrameworkElement element) continue;
             if (!element.IsLoaded && element.XamlRoot is null)
@@ -100,20 +100,20 @@ public sealed partial class TepWinUIRenderer
                 void OnLoaded(object sender, RoutedEventArgs e)
                 {
                     element.Loaded -= OnLoaded;
-                    element.DispatcherQueue.Enqueue(() => ScrollTo(element, x, y, animated: false));
+                    element.DispatcherQueue.Enqueue(() => ScrollTo(element, x, y, onlyClosest, animated: false));
                 }
                 continue;
             }
-            ScrollTo(element, x, y, animated: _store.BatchAnimationName is not null);
+            ScrollTo(element, x, y, onlyClosest, animated: _store.BatchAnimationName is not null);
         }
     }
 
-    private void ScrollTo(FrameworkElement element, double? x, double? y, bool animated)
+    private void ScrollTo(FrameworkElement element, double? x, double? y, bool onlyClosest, bool animated)
     {
         element.UpdateLayout();
         if (LazyPanelAround(element) is not { } panel)
         {
-            ScrollIntoView(element, x, y, animated);
+            ScrollIntoView(element, x, y, onlyClosest, animated);
             return;
         }
         // Measures the rows just built, so the space before them has its height before the list
@@ -122,11 +122,11 @@ public sealed partial class TepWinUIRenderer
         {
             LayOutLazyRows(panel, group.FirstOrDefault(p => p.Rows.IsLeading).Element, group.FirstOrDefault(p => !p.Rows.IsLeading).Element, group.First().Rows);
         }
-        ScrollIntoView(element, x, y, animated: false);
+        ScrollIntoView(element, x, y, onlyClosest, animated: false);
         // The list then builds the rows around it, which are not all as tall as estimated.
         element.DispatcherQueue.Enqueue(DispatcherQueuePriority.Low, () =>
         {
-            if (element.XamlRoot is not null) ScrollIntoView(element, x, y, animated: false);
+            if (element.XamlRoot is not null) ScrollIntoView(element, x, y, onlyClosest, animated: false);
         });
     }
 
@@ -141,8 +141,8 @@ public sealed partial class TepWinUIRenderer
         return null;
     }
 
-    /// <summary>Scrolls every scroll view around the element, from the inside out.</summary>
-    private static void ScrollIntoView(FrameworkElement element, double? x, double? y, bool animated)
+    /// <summary>Scrolls the closest scroll view, and those around it if that doesn't show the element yet.</summary>
+    private static void ScrollIntoView(FrameworkElement element, double? x, double? y, bool onlyClosest, bool animated)
     {
         element.UpdateLayout();
         // Where the element is once the scrolling so far has ended.
@@ -159,6 +159,8 @@ public sealed partial class TepWinUIRenderer
             var top = Offset(scroller.VerticalOffset, bounds.Y + pending.Y, bounds.Height, scroller.ViewportHeight, scroller.ScrollableHeight, y);
             pending = new Point(pending.X + scroller.HorizontalOffset - left, pending.Y + scroller.VerticalOffset - top);
             scroller.ChangeView(left, top, null, disableAnimation: !animated);
+            if (onlyClosest) break;
+            (x, y) = (null, null);
         }
         if (!animated) element.UpdateLayout();
 

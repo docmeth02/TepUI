@@ -5,14 +5,22 @@ struct ArrangementsScreen: View {
     @State private var taps = 0
     @State private var isOverlay = false
     @State private var hinge: DeviceHinge?
+    @State private var covered = 0
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
                 Text("behind \(taps), hinge \(hinge.map { "\(Int($0.angle.degrees.rounded()))" } ?? "none")")
+                Text("covered \(covered)")
                 Button(isOverlay ? "Split" : "Overlay") { isOverlay.toggle() }
             }
             if isOverlay { both.arrangementViewStyle(.overlay) } else { both }
+        }
+        .background {
+            Color.clear.onGeometryChange(for: Int.self) { proxy in
+                proxy.reservedRegions(kind: .occlusion).map { Int($0.frame.height.rounded()) }.max() ?? 0
+            } action: { covered = $0 }
+            .ignoresSafeArea()
         }
         .onHingeChange { _, new in hinge = new.hinge }
     }
