@@ -193,6 +193,12 @@ public final class Reconciler {
         flushIfNeeded()
     }
 
+    /// For hosts whose windows have something over their content: the system's bar, a camera. In the window's space.
+    public func setOcclusions(_ places: [CGRect]) {
+        windowSize.setOcclusions(places)
+        flushIfNeeded()
+    }
+
     /// Dynamically updates `@Environment(\.foldingFeature)` when a foldable host transitions
     /// between flat, book, and tabletop postures without losing `@State`.
     /// For hosts that couldn't draw a picture of a view (`_ViewPictures.draw`) before they had a window, and now can.

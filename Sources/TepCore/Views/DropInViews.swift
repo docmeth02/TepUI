@@ -1684,7 +1684,7 @@ public enum TepFoldPosture: String, Equatable, Hashable, Sendable {
     case tabletop
 }
 
-/// Active display folding feature geometry in logical points/dp relative to the window content area.
+/// Active display folding feature geometry in logical points/dp in the space of the window.
 public struct TepFoldingFeature: Equatable, Hashable, Sendable {
     public var posture: TepFoldPosture
     public var hingeStart: Double

@@ -2261,6 +2261,7 @@ def screens_of_the_second_half():
     expect("a group opens under what is held over it", "what was inside")
 
     show("arrangements", "Front")
+    expect("a view under the system's bar finds how high that is", "covered [1-9][0-9]*")
     room, behind = bounds(find("room")), bounds(find("back"))
     check("an arrangement gives a view the part that it asks for", abs((behind[1] - room[1]) - (room[3] - room[1]) * 0.25) < 4 and abs(behind[3] - room[3]) < 4, f"{room} {behind}")
     tap("Overlay")

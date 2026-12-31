@@ -153,6 +153,8 @@ public final class ComposeBackend: TepBackend {
     private var positionHandlers: [WidgetHandle: @MainActor (CGPoint) -> Void] = [:]
     var rowsNeededHandlers: [WidgetHandle: @MainActor (Range<Int>) -> Void] = [:]
     private var accessibilityHandlers: [WidgetHandle: @MainActor (Int, Bool) -> Void] = [:]
+    /// What covers the window's content, in its own space.
+    var onOcclusions: (@MainActor ([CGRect]) -> Void)?
     public var onFoldingFeatureChanged: (@MainActor (TepFoldingFeature) -> Void)?
     var onWindowActive: (@MainActor (Bool) -> Void)?
     var onAnotherWindow: (@MainActor () -> Void)?

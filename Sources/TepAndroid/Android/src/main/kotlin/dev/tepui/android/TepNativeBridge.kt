@@ -86,6 +86,9 @@ interface TepEventBridge {
     /** The angle of the device's hinge, from 0 (closed) to 180. */
     fun onHingeAngle(degrees: Double) {}
 
+    /** Left, top, width and height in dp of all that covers the window's content. */
+    fun onOcclusions(places: List<Double>) {}
+
     /** Updates `@Environment(\.foldingFeature)` when a foldable display changes posture. */
     fun onFoldingFeatureChanged(posture: String, hingeStartDp: Double, hingeEndDp: Double) {}
 }
@@ -613,6 +616,10 @@ class TepJniBridge(
 
     override fun onHingeAngle(degrees: Double) {
         sendEvent(JSONObject().put("type", "hinge").put("handle", 0L).put("doubleValue", degrees))
+    }
+
+    override fun onOcclusions(places: List<Double>) {
+        sendEvent(JSONObject().put("type", "occlusions").put("handle", 0L).put("places", JSONArray(places)))
     }
 
     override fun onFoldingFeatureChanged(posture: String, hingeStartDp: Double, hingeEndDp: Double) {

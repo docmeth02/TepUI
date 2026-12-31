@@ -48,8 +48,6 @@ class TepDesktopWindowAndInputTest {
             topPx = 0,
             rightPx = 1050,
             bottomPx = 2152,
-            insetLeftPx = 0,
-            insetTopPx = 80,
             density = 2.0,
         )
         assertEquals(TepFoldSnapshot.POSTURE_BOOK, book.posture)
@@ -64,12 +62,10 @@ class TepDesktopWindowAndInputTest {
             topPx = 920,
             rightPx = 2208,
             bottomPx = 920,
-            insetLeftPx = 0,
-            insetTopPx = 80,
             density = 2.0,
         )
         assertEquals(TepFoldSnapshot.POSTURE_TABLETOP, tabletop.posture)
-        assertEquals(420.0, tabletop.hingeStartDp, 0.01)
+        assertEquals(460.0, tabletop.hingeStartDp, 0.01)
 
         val flat = resolveTepFoldSnapshot(
             isHalfOpened = false,
@@ -79,8 +75,6 @@ class TepDesktopWindowAndInputTest {
             topPx = 0,
             rightPx = 1038,
             bottomPx = 2152,
-            insetLeftPx = 0,
-            insetTopPx = 0,
             density = 2.0,
         )
         assertEquals(TepFoldSnapshot.FLAT, flat)

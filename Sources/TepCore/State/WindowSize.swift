@@ -3,6 +3,23 @@ import Foundation
 /// The size of a window, shared by the environments of everything in it. They find its new size
 /// here after a resize, so only the views that read it have to be evaluated again.
 final class WindowSize {
+    /// What covers the window's content, such as a camera, in the window's own space.
+    private var occlusions: [CGRect] = []
+    private struct Reader { weak var source: PositionSource? }
+    private var readersOfOcclusions: [ObjectIdentifier: Reader] = [:]
+
+    func occlusions(for source: PositionSource) -> [CGRect] {
+        readersOfOcclusions[ObjectIdentifier(source)] = Reader(source: source)
+        return occlusions
+    }
+
+    @MainActor
+    func setOcclusions(_ places: [CGRect]) {
+        guard occlusions != places else { return }
+        occlusions = places
+        readersOfOcclusions = readersOfOcclusions.filter { $0.value.source != nil }
+        for reader in readersOfOcclusions.values { reader.source?.onChange?() }
+    }
     var size: CGSize
 
     init(_ size: CGSize) {

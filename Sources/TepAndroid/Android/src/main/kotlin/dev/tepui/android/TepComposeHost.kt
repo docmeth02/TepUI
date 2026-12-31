@@ -6,7 +6,9 @@ import android.view.SurfaceView
 import android.view.View
 import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -297,6 +299,8 @@ import java.util.TimeZone
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -421,6 +425,7 @@ fun TepComposeHost(
         onDispose { lifecycle.removeObserver(observer) }
     }
     val hostView = LocalView.current
+    TepOcclusions(hostView, bridge)
     val keepsScreenOn = store.keepsScreenOn
     DisposableEffect(hostView, keepsScreenOn) {
         hostView.keepScreenOn = keepsScreenOn
@@ -526,6 +531,25 @@ fun TepComposeHost(
             }
         }
     }
+    }
+}
+
+/** Tells the app what covers its content: the bar at the top while it shows, and the cameras. */
+@Composable
+private fun TepOcclusions(view: View, bridge: TepEventBridge) {
+    val density = LocalDensity.current
+    var hasTold by remember { mutableStateOf(false) }
+    val bar = WindowInsets.statusBars.union(WindowInsets.captionBar)
+    val cutout = WindowInsets.displayCutout
+    LaunchedEffect(view, bridge, density) {
+        snapshotFlow {
+            // The cutout's own insets say when to look again.
+            listOf(bar.getTop(density), cutout.getTop(density), cutout.getBottom(density), cutout.getLeft(density, LayoutDirection.Ltr), cutout.getRight(density, LayoutDirection.Ltr))
+        }.map { insets ->
+            val strip = if (insets[0] > 0) listOf(android.graphics.Rect(0, 0, view.rootView.width, insets[0])) else emptyList()
+            (strip + view.rootWindowInsets?.displayCutout?.boundingRects.orEmpty())
+                .flatMap { listOf(it.left, it.top, it.width(), it.height()) }.map { (it / density.density).toDouble() }
+        }.distinctUntilChanged().collect { if (it.isNotEmpty() || hasTold) { hasTold = true; bridge.onOcclusions(it) } }
     }
 }
 

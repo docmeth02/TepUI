@@ -1038,6 +1038,8 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         case anotherWindow
         /// A picture of a view was wanted before there was a window to draw it in. Now there is one.
         case picturesPossible
+        /// What covers the window's content, in `places`.
+        case occlusions
     }
 
     public let type: EventType
@@ -1059,6 +1061,8 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
     public let deltaX: Double?
     public let deltaY: Double?
     public var files: [WireChosenFile]?
+    /// Left, top, width and height of each.
+    public var places: [Double]?
 
     public init(
         type: EventType,
@@ -1282,6 +1286,11 @@ public extension ComposeBackend {
             onAnotherWindow?()
         case .picturesPossible:
             onPicturesPossible?()
+        case .occlusions:
+            let numbers = event.places ?? []
+            onOcclusions?(stride(from: 0, to: numbers.count - 3, by: 4).map {
+                CGRect(x: numbers[$0], y: numbers[$0 + 1], width: numbers[$0 + 2], height: numbers[$0 + 3])
+            })
         case .windowActive:
             onWindowActive?(event.boolValue ?? true)
         case .hinge:
