@@ -5,6 +5,21 @@ import TepCore
 
 // Charts that scroll, and charts in which the user picks values.
 
+private extension Binding {
+    /// The value in functions that aren't isolated, as those of `ChartProxy`, which gestures call on the main thread.
+    nonisolated var current: Value {
+        get {
+            nonisolated(unsafe) var value: Value?
+            MainActor.assumeIsolated { value = wrappedValue }
+            return value!
+        }
+        nonmutating set {
+            nonisolated(unsafe) let newValue = newValue
+            MainActor.assumeIsolated { wrappedValue = newValue }
+        }
+    }
+}
+
 // MARK: - Selection
 
 /// Where a chart's selections go. An axis has a value, a range, or both.
@@ -27,13 +42,13 @@ struct ChartSelection {
     static func value<P: Plottable>(_ binding: Binding<P?>) -> (TepChartAxisValue?) -> Void {
         { value in
             guard let value else {
-                if binding.wrappedValue != nil { binding.wrappedValue = nil }
+                if binding.current != nil { binding.current = nil }
                 return
             }
             let new = value.converted(to: P.self)
             // The pointer moves far more often than a whole number or a name changes.
-            guard new?.tepChartAxisValue != binding.wrappedValue?.tepChartAxisValue else { return }
-            binding.wrappedValue = new
+            guard new?.tepChartAxisValue != binding.current?.tepChartAxisValue else { return }
+            binding.current = new
         }
     }
 
@@ -41,11 +56,11 @@ struct ChartSelection {
         { ends in
             // As on Apple platforms, there are no ranges of categories.
             guard let ends, ends.0.numericValue != nil, let one = ends.0.converted(to: P.self), let two = ends.1.converted(to: P.self) else {
-                if binding.wrappedValue != nil { binding.wrappedValue = nil }
+                if binding.current != nil { binding.current = nil }
                 return
             }
             let new = min(one, two)...max(one, two)
-            if new != binding.wrappedValue { binding.wrappedValue = new }
+            if new != binding.current { binding.current = new }
         }
     }
 }
@@ -143,9 +158,9 @@ struct ChartScrolling {
     var behavior: (any ChartScrollTargetBehavior)?
 
     static func position<P: Plottable>(_ binding: Binding<P>) -> Position {
-        Position(value: binding.wrappedValue.tepChartAxisValue) { value in
-            guard let new = value.converted(to: P.self), new.tepChartAxisValue != binding.wrappedValue.tepChartAxisValue else { return }
-            binding.wrappedValue = new
+        Position(value: binding.current.tepChartAxisValue) { value in
+            guard let new = value.converted(to: P.self), new.tepChartAxisValue != binding.current.tepChartAxisValue else { return }
+            binding.current = new
         }
     }
 }

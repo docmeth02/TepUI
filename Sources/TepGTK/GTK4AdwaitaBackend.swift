@@ -7490,7 +7490,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             tepui_text_view_add_style(
                 view, start, end, Double(own?.0 ?? 0) / 100, own == nil ? pangoSize(of: run) : 0,
-                run.weight.map { Int32(GTK4StyleRenderer.cssFontWeight($0)) ?? 0 } ?? run.face?.weight.map(Int32.init) ?? Int32(own?.1 ?? 0),
+                run.weight.map { Int32(GTK4StyleRenderer.cssFontWeight($0)) } ?? run.face?.weight.map(Int32.init) ?? Int32(own?.1 ?? 0),
                 run.isItalic.map { $0 ? 1 : 0 } ?? -1, family, stretch.map { Int32($0.rawValue) } ?? -1, run.isUnderlined == true || run.link != nil ? 1 : 0,
                 run.isStruckThrough == true ? 1 : 0, hasColor ? color : nil, alpha, background, backgroundAlpha, run.tracking ?? 0, run.baselineOffset ?? 0)
         }

@@ -152,7 +152,7 @@ extension DataRepresentation: _ReadingRepresentation {
     }
 }
 
-public struct CodableRepresentation<Item: Codable, Encoder, Decoder>: TransferRepresentation {
+public struct CodableRepresentation<Item: Transferable & Codable, Encoder, Decoder>: TransferRepresentation {
     public let contentType: UTType
     private let decode: @Sendable (Data) throws -> Item?
     private let encode: @Sendable (Item) throws -> Data?

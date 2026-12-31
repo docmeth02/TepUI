@@ -71,6 +71,7 @@ class TepDesktopWindowAndInputTest {
     }
 
     /** Android 9 would show the home screen. Later ones go to the app's other window by themselves. */
+    @Suppress("DEPRECATION") // `taskId` of a task came with API 29
     @Test
     @Config(sdk = [28])
     fun aWindowThatClosesLeavesTheAppsOther() {

@@ -95,7 +95,7 @@ enum _Clipboard {
         #if canImport(Darwin)
         return []
         #else
-        nonisolated(unsafe) let value = value
+        let value = value
         return (try? await T._parts(of: value)) ?? []
         #endif
     }

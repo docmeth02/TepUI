@@ -756,7 +756,10 @@ internal tailrec fun Context.findActivity(): Activity? = when (this) {
 /**
  * Drag-and-drop source supporting both touch long-press and desktop mouse drag (past touch slop, as for a row's handle),
  * exporting cross-window `DRAG_FLAG_GLOBAL | DRAG_FLAG_GLOBAL_URI_READ` transfer flags.
+ *
+ * Compose's newer form finds the start of a drag itself, only after a long press; a mouse drags at once.
  */
+@Suppress("DEPRECATION")
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun Modifier.tepDraggableSource(payload: String, store: TepStore, bridge: TepEventBridge, view: View): Modifier {

@@ -779,16 +779,16 @@ public struct AxisMarks: ChartAxisContent, Sendable {
         preset: AxisMarkPreset = .automatic, position: AxisMarkPosition = .automatic, values: AxisMarkValues = .automatic,
         @ChartAxisContentBuilder content: @escaping (AxisValue) -> A
     ) {
-        nonisolated(unsafe) let content = content
-        self.init(position, values.values, parts: { content(AxisValue($0))._axisParts })
+        nonisolated(unsafe) let parts = { content(AxisValue($0))._axisParts }
+        self.init(position, values.values, parts: { parts($0) })
     }
 
     nonisolated public init<A: ChartAxisContent, Value: Plottable>(
         preset: AxisMarkPreset = .automatic, position: AxisMarkPosition = .automatic, values: [Value],
         @ChartAxisContentBuilder content: @escaping (AxisValue) -> A
     ) {
-        nonisolated(unsafe) let content = content
-        self.init(position, .explicit(values.map(\.tepChartAxisValue)), parts: { content(AxisValue($0))._axisParts })
+        nonisolated(unsafe) let parts = { content(AxisValue($0))._axisParts }
+        self.init(position, .explicit(values.map(\.tepChartAxisValue)), parts: { parts($0) })
     }
 }
 

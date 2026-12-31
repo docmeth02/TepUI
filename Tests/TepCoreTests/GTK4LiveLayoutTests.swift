@@ -1277,7 +1277,8 @@ extension GTK4LiveBackendTests {
         session.pump(ticks: 10)
         func handle(_ matches: (WidgetDescriptor) -> Bool) throws -> WidgetHandle { try unwrapped(backend.liveWidgets.first { matches($0.value) }?.key) }
         func width(_ upper: Double) throws -> Double {
-            try backend.liveSize(of: handle { $0.kind == .stepper && $0.properties.rangeUpper == upper }).width
+            let stepper = try handle { $0.kind == .stepper && $0.properties.rangeUpper == upper }
+            return backend.liveSize(of: stepper).width
         }
         for text in ["Copies", "Pages", "On both sides"] {
             let size = try (backend.liveSize(of: handle { $0.properties.text == text }))

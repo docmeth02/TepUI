@@ -47,8 +47,7 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.autofill.AutofillNode
-import androidx.compose.ui.autofill.AutofillType
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -56,8 +55,6 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalAutofill
-import androidx.compose.ui.platform.LocalAutofillTree
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import android.annotation.SuppressLint
@@ -228,6 +225,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
@@ -908,7 +906,7 @@ internal fun TepRenderNode(
                 ?: resolveMaterialTypography(node.fontTextStyle, MaterialTheme.typography)
             val useExplicitSp = node.fontTextStyle == null && node.fontSizeSp != null
             val isFixedSize = handle in store.fixedFonts
-            val resolvedFontSize = if (useExplicitSp) density.tepSp(node.fontSizeSp!!, isFixedSize).sp else baseTextStyle.fontSize
+            val resolvedFontSize = if (useExplicitSp) density.tepSp(node.fontSizeSp, isFixedSize).sp else baseTextStyle.fontSize
             val letterSpacing = (node.trackingSp ?: baseTextStyle.letterSpacing.takeIf { it.isSp }?.value)?.let { density.tepSp(it, isFixedSize).sp }
             val resolvedLineHeight = node.lineSpacingSp?.let { spacingSp ->
                 val baseSp = if (resolvedFontSize.isSp) resolvedFontSize.value else 16f
@@ -1089,7 +1087,7 @@ internal fun TepRenderNode(
                 node.widthDp == null &&
                 node.maxWidthDp == null &&
                 !node.fillMaxWidth
-            val autofillMod = Modifier.tepAutofill(node.textContentType) { bridge.onTextChanged(handle, it) }
+            val autofillMod = Modifier.tepAutofill(node.textContentType)
             val fieldMod = when {
                 node.widthDp != null -> baseModifier
                 isDesktopStandalone -> baseModifier.widthIn(max = 560.dp).fillMaxWidth()
@@ -1397,7 +1395,7 @@ internal fun TepRenderNode(
                 node.widthDp == null &&
                 node.maxWidthDp == null &&
                 !node.fillMaxWidth
-            val autofillMod = Modifier.tepAutofill(node.textContentType ?: "password") { bridge.onTextChanged(handle, it) }
+            val autofillMod = Modifier.tepAutofill(node.textContentType ?: "password")
             val secureMod = when {
                 node.widthDp != null -> baseModifier
                 isDesktopStandalone -> baseModifier.widthIn(max = 560.dp).fillMaxWidth()
@@ -2138,7 +2136,7 @@ internal fun TepRenderNode(
                                         val isUnavailable = hasWeightedUnavailable && childNode?.kind == "contentUnavailable"
                                         val height = when {
                                             fillsHeight -> Modifier.tepRest()
-                                            !fills && mayGrow && (childNode?.fillMaxHeight == true || containsVerticalExpandingChild(child, store)) -> Modifier.tepRest()
+                                            !fills && mayGrow && (childNode.fillMaxHeight == true || containsVerticalExpandingChild(child, store)) -> Modifier.tepRest()
                                             mayGrow && (child in store.layoutHeights || containsAspectRatioFitChild(child, store)) -> Modifier.tepRest(fills = false)
                                             !fills && isUnavailable -> Modifier.tepRest().fillMaxWidth()
                                             else -> null
@@ -2251,8 +2249,8 @@ internal fun TepRenderNode(
                                         .then(if (fillsHeight) Modifier.fillMaxHeight() else Modifier)
                                     sharesWidth && takesWidth(child) -> Modifier.weight(1f)
                                     child == givesWay || mayGiveWay && (
-                                        (childNode?.layoutPriority ?: 0f) > 0f ||
-                                            childNode?.kind == "text" && childNode.lineLimit == 1 && hasFollowingSibling
+                                        (childNode.layoutPriority ?: 0f) > 0f ||
+                                            childNode.kind == "text" && childNode.lineLimit == 1 && hasFollowingSibling
                                         ) -> Modifier.weight(1f, fill = false)
                                     else -> null
                                 }
@@ -3487,7 +3485,7 @@ private fun TepImageNode(
         ) else null
         val hasSize = node.imagePointWidthDp != null && node.imagePointHeightDp != null && node.imagePointWidthDp > 0f && node.imagePointHeightDp > 0f
         val ownSize = Modifier.sizeUpTo(
-            if (hasSize) node.imagePointWidthDp!! else bitmap.width * points, if (hasSize) node.imagePointHeightDp!! else bitmap.height * points,
+            if (hasSize) node.imagePointWidthDp else bitmap.width * points, if (hasSize) node.imagePointHeightDp else bitmap.height * points,
         )
         if (hasFixedFrame && !node.imageResizable) {
             Box(
@@ -3504,7 +3502,7 @@ private fun TepImageNode(
                 )
             }
         } else if (node.imageResizable && node.imageResizing != null) {
-            val pixel = LocalDensity.current.density * (if (hasSize) node.imagePointWidthDp!! / bitmap.width else points)
+            val pixel = LocalDensity.current.density * (if (hasSize) node.imagePointWidthDp / bitmap.width else points)
             val density = LocalDensity.current.density
             val painter = remember(bitmap, node.imageResizing, pixel, filterQuality) {
                 TepResizedImagePainter(bitmap.asAndroidBitmap(), node.imageResizing, pixel, filterQuality != FilterQuality.None)
@@ -3786,7 +3784,7 @@ private fun TepButtonContent(
             modifier = modifier,
         ) {
             Icon(
-                resolveMaterialIcon(node.materialIcon!!),
+                resolveMaterialIcon(node.materialIcon),
                 contentDescription = node.accessibilityLabel ?: node.materialIcon,
                 tint = if (isDestructive) colorScheme.error else LocalContentColor.current,
             )
@@ -7707,37 +7705,23 @@ private fun Modifier.tepDismissesKeyboardOnScroll(): Modifier {
     return nestedScroll(connection)
 }
 
-/** Lets password managers and Android's autofill fill a field in (.textContentType). */
-@OptIn(ExperimentalComposeUiApi::class)
-@Composable
-private fun Modifier.tepAutofill(contentType: String?, onFill: (String) -> Unit): Modifier {
+/** Lets password managers and Android's autofill fill a field in (.textContentType). The field takes the text itself. */
+private fun Modifier.tepAutofill(contentType: String?): Modifier {
     val type = when (contentType) {
-        "emailAddress" -> AutofillType.EmailAddress
-        "username" -> AutofillType.Username
-        "password" -> AutofillType.Password
-        "newPassword" -> AutofillType.NewPassword
-        "oneTimeCode" -> AutofillType.SmsOtpCode
-        "name" -> AutofillType.PersonFullName
-        "givenName" -> AutofillType.PersonFirstName
-        "familyName" -> AutofillType.PersonLastName
-        "telephoneNumber" -> AutofillType.PhoneNumber
-        "streetAddressLine1" -> AutofillType.AddressStreet
-        "postalCode" -> AutofillType.PostalCode
+        "emailAddress" -> ContentType.EmailAddress
+        "username" -> ContentType.Username
+        "password" -> ContentType.Password
+        "newPassword" -> ContentType.NewPassword
+        "oneTimeCode" -> ContentType.SmsOtpCode
+        "name" -> ContentType.PersonFullName
+        "givenName" -> ContentType.PersonFirstName
+        "familyName" -> ContentType.PersonLastName
+        "telephoneNumber" -> ContentType.PhoneNumber
+        "streetAddressLine1" -> ContentType.AddressStreet
+        "postalCode" -> ContentType.PostalCode
         else -> return this
     }
-    val fill by rememberUpdatedState(onFill)
-    val autofill = LocalAutofill.current
-    val tree = LocalAutofillTree.current
-    val field = remember(type) { AutofillNode(autofillTypes = listOf(type), onFill = { fill(it) }) }
-    DisposableEffect(field) {
-        tree += field
-        onDispose { tree.children.remove(field.id) }
-    }
-    return onGloballyPositioned { field.boundingBox = it.boundsInWindow() }
-        .onFocusChanged { state ->
-            if (field.boundingBox == null) return@onFocusChanged
-            if (state.isFocused) autofill?.requestAutofillForNode(field) else autofill?.cancelAutofillForNode(field)
-        }
+    return semantics { this.contentType = type }
 }
 
 private fun TextUnit.scaledBy(scale: Float): TextUnit = if (this == TextUnit.Unspecified || scale == 1f) this else this * scale
@@ -7824,7 +7808,7 @@ private fun tepTextImages(node: TepWidgetNode, baseSizeSp: Float, typography: Ty
     val density = LocalDensity.current
     val images = HashMap<String, InlineTextContent>()
     node.textRuns.forEachIndexed { index, run ->
-        val sizeSp = run.fontTextStyle?.let { resolveMaterialTypography(it, typography)?.fontSize }?.takeIf { it.isSp }?.value
+        val sizeSp = run.fontTextStyle?.let { resolveMaterialTypography(it, typography).fontSize }?.takeIf { it.isSp }?.value
             ?: run.fontSizeSp ?: baseSizeSp
         val size = density.tepShare(sizeSp, run.isFixedSize, baseSizeSp) * 1.2f
         if (run.materialIcon != null) {
@@ -8120,7 +8104,7 @@ private fun TepListRowBody(
     val keys = LocalTepListKeys.current
     val takesFocus = rowIndex != null && tepHasKeyboard()
     val focuses = if (!takesFocus) Modifier else Modifier
-        .focusProperties { canFocus = !rowNode!!.isDisabled }
+        .focusProperties { canFocus = !rowNode.isDisabled }
         .tepTakesFocusWhenTapped()
         .onKeyEvent {
             val selectsAll = store.focusedRow == handle && it.key == Key.A && it.isCtrlPressed && !it.isShiftPressed && !it.isAltPressed
@@ -8133,7 +8117,7 @@ private fun TepListRowBody(
             if (!it.isFocused || arrow == null) return@onFocusChanged
             keys.arrow = null
             if (!arrow.isShiftPressed) bridge.onSelectionChanged(list, -1) // So does this.
-            if (!arrow.isShiftPressed || !isSelectedRow) bridge.onSelectionChanged(list, rowIndex!!)
+            if (!arrow.isShiftPressed || !isSelectedRow) bridge.onSelectionChanged(list, rowIndex)
         }
     if (takesFocus) DisposableEffect(handle) { onDispose { if (store.focusedRow == handle) store.focusedRow = null } }
     val selects = if (opensOnTap) {
@@ -8187,7 +8171,7 @@ private fun TepListRowBody(
                     Text(childNode.title.orEmpty(), modifier = Modifier.weight(1f))
                 }
                 if (badge != null) {
-                    TepRowBadge(badge, rowNode?.badgeProminence)
+                    TepRowBadge(badge, rowNode.badgeProminence)
                 }
             }
         }
@@ -8195,7 +8179,7 @@ private fun TepListRowBody(
         ListItem(
             modifier = selects,
             headlineContent = { TepRenderNode(child, store, bridge) },
-            trailingContent = badge?.let { b -> { TepRowBadge(b, rowNode?.badgeProminence) } },
+            trailingContent = badge?.let { b -> { TepRowBadge(b, rowNode.badgeProminence) } },
             colors = ListItemDefaults.colors(containerColor = rowColor),
         )
     } else if (badge != null || isInsetCard) {
@@ -8213,7 +8197,7 @@ private fun TepListRowBody(
                 TepRenderNode(child, store, bridge)
             }
             if (badge != null) {
-                TepRowBadge(badge, rowNode?.badgeProminence)
+                TepRowBadge(badge, rowNode.badgeProminence)
             }
         }
     } else {

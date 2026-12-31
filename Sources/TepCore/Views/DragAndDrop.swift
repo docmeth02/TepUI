@@ -690,7 +690,7 @@ struct _Dropped {
 
     @MainActor
     private static func parts<T: Transferable>(of item: T) async -> [_TransferSource] {
-        nonisolated(unsafe) let item = item
+        let item = item
         return ((try? await T._parts(of: item)) ?? []).map { _TransferSource(types: [$0.type], data: $0.data) }
     }
 

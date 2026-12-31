@@ -732,7 +732,7 @@ public final class NSItemProvider: @unchecked Sendable {
 }
 
 /// What `NSItemProvider.loadObject(ofClass:)` can make.
-public protocol _ItemProviderObject {
+public protocol _ItemProviderObject: SendableMetatype {
     static var _itemType: UTType { get }
     init?(_itemData: Data)
 }

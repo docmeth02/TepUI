@@ -4717,7 +4717,7 @@ struct GTK4LiveBackendTests {
             try unwrapped(session.backend.liveWidgets.first { matches($0.value) }?.key)
         }
         func left(_ text: String) throws -> Double {
-            try unwrapped(session.bounds(of: handle { $0.properties.text == text })).origin.x
+            try unwrapped(session.bounds(of: handle { $0.properties.text == text })?.origin.x)
         }
         #expect(try left("second") < left("first") && left("third") < left("fourth"))
         #expect(try session.backend.liveAccessibility(of: handle { $0.properties.text == "Chapter" }).isHeading)
@@ -6398,7 +6398,7 @@ struct GTK4LiveBackendTests {
             session.pump()
             func top(_ text: String) throws -> Double {
                 let label = try unwrapped(session.backend.liveWidgets.first { $0.value.properties.text == text }?.key)
-                return try unwrapped(session.bounds(of: label)).origin.y
+                return try unwrapped(session.bounds(of: label)?.origin.y)
             }
             return try top("b") - top("a")
         }

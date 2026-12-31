@@ -1908,7 +1908,7 @@ struct TepTimersDemoView: View {
                     ticks += 1
                     guard ticks == 5 else { return }
                     box.timer?.invalidate()
-                    Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { _ in MainActor.assumeIsolated { isLaterDone = true } }
+                    _ = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { _ in MainActor.assumeIsolated { isLaterDone = true } }
                 }
             }
             box.timer = timer

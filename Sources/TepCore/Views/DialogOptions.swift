@@ -316,7 +316,7 @@ public struct PresentationSize: Equatable, Hashable, Sendable {
 }
 
 /// A height that an app computes: `.custom(MyDetent.self)`.
-public protocol CustomPresentationDetent {
+public protocol CustomPresentationDetent: SendableMetatype {
     /// nil when the sheet can't have it now.
     @MainActor static func height(in context: Self.Context) -> CGFloat?
 }
@@ -333,8 +333,7 @@ extension PresentationDetent {
     }
 
     public static func custom<D: CustomPresentationDetent>(_ type: D.Type) -> PresentationDetent {
-        nonisolated(unsafe) let type = type
-        return PresentationDetent(description: "custom(\(String(reflecting: type)))", compute: { type.height(in: $0) })
+        PresentationDetent(description: "custom(\(String(reflecting: type)))", compute: { D.height(in: $0) })
     }
 }
 
