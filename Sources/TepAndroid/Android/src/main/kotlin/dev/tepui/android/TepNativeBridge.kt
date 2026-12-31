@@ -236,6 +236,10 @@ class TepJniBridge(
             }
             runCatching {
                 set("HOME", filesDir.absolutePath)
+                // Foundation asks for this one first, then the system, whose answer is /data. So `URL.documentsDirectory`
+                // was a folder where no app can write. An app finds the folder made, as on iOS.
+                set("CFFIXED_USER_HOME", filesDir.absolutePath)
+                File(filesDir, "Documents").mkdirs()
                 set("XDG_DATA_HOME", dataDir.absolutePath)
                 set("XDG_CONFIG_HOME", configDir.absolutePath)
                 set("XDG_CACHE_HOME", cacheDir.absolutePath)
