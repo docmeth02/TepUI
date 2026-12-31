@@ -5454,6 +5454,41 @@ class TepComposeConformanceTest {
         assertTrue(files.all { it.parentFile!!.parentFile == drops && it.readText() == "in it" })
     }
 
+    @Test
+    fun predictiveBackCancelsWithoutPoppingAndCommitsWhenCompleted() {
+        val bridge = RecordingBridge()
+        val store = TepStore()
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [
+              { "op": "create", "handle": 1, "widget": { "kind": "navigationStack", "intValue": 1 } },
+              { "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Detail" } },
+              { "op": "setChildren", "handle": 1, "children": [2] },
+              { "op": "setRoot", "handle": 1 } ] }""",
+        )
+        var dispatcher: androidx.activity.OnBackPressedDispatcher? = null
+        composeRule.setContent {
+            dispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+            MaterialTheme(colorScheme = lightColorScheme()) { TepComposeHost(store = store, bridge = bridge) }
+        }
+        composeRule.waitForIdle()
+        val start = androidx.activity.BackEventCompat(0f, 100f, 0f, androidx.activity.BackEventCompat.EDGE_LEFT)
+        val mid = androidx.activity.BackEventCompat(60f, 100f, 0.5f, androidx.activity.BackEventCompat.EDGE_LEFT)
+        composeRule.runOnUiThread {
+            dispatcher!!.dispatchOnBackStarted(start)
+            dispatcher!!.dispatchOnBackProgressed(mid)
+            dispatcher!!.dispatchOnBackCancelled()
+        }
+        composeRule.waitForIdle()
+        assertEquals(emptyList<Long>(), bridge.clicks)
+        composeRule.runOnUiThread {
+            dispatcher!!.dispatchOnBackStarted(start)
+            dispatcher!!.dispatchOnBackProgressed(mid)
+            dispatcher!!.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf(1L), bridge.clicks)
+    }
+
 }
 
 /** The app's own overflow menu. */

@@ -1,6 +1,7 @@
 package dev.tepui.android
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.AnchoredDraggableState
@@ -27,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +43,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -54,6 +58,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /** The sheets that a window shows over its page, by their handles. Null in a dialog, which has none. */
@@ -114,7 +119,19 @@ internal fun TepOpenSheet(
     LaunchedEffect(state) {
         snapshotFlow { isUp && state.settledValue == 0 }.collect { if (it) close() }
     }
-    BackHandler { if (!isLocked) scope.launch { state.animateTo(0) } }
+    var backProgress by remember { mutableFloatStateOf(0f) }
+    BackHandler(enabled = isLocked) {}
+    PredictiveBackHandler(enabled = !isLocked) { progress ->
+        try {
+            progress.collect { event ->
+                backProgress = event.progress.coerceIn(0f, 1f)
+            }
+            backProgress = 0f
+            scope.launch { state.animateTo(0) }
+        } catch (_: CancellationException) {
+            backProgress = 0f
+        }
+    }
 
     val scrolling = remember(state) {
         object : NestedScrollConnection {
@@ -153,9 +170,22 @@ internal fun TepOpenSheet(
                 },
             )
         }
+        val backPreviewMod = if (backProgress > 0f) {
+            Modifier.graphicsLayer {
+                transformOrigin = TransformOrigin(0.5f, 1f)
+                val scale = 1f - backProgress * 0.04f
+                scaleX = scale
+                scaleY = scale
+                val currentOffset = if (state.offset.isNaN()) room.toFloat() else state.offset
+                translationY = (room - currentOffset).coerceAtLeast(0f) * 0.25f * backProgress
+            }
+        } else {
+            Modifier
+        }
         Surface(
             modifier = Modifier
                 .offset { IntOffset(0, if (state.offset.isNaN()) room else state.offset.roundToInt()) }
+                .then(backPreviewMod)
                 .widthIn(max = BottomSheetDefaults.SheetMaxWidth)
                 .fillMaxWidth()
                 .height(with(density) { pixels(maxOf(state.currentValue, target, 1)).toDp() })

@@ -65,8 +65,9 @@ import android.content.ClipDescription
 import android.content.res.Configuration
 import android.graphics.BitmapFactory
 import android.util.Base64
-import androidx.activity.compose.BackHandler
+import androidx.activity.BackEventCompat
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -288,6 +289,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -3106,21 +3108,41 @@ internal fun TepRenderNode(
                             // The sheet's own way back would go before that of a page in it.
                             properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
                         ) {
-                            BackHandler(enabled = !isLocked) {
-                                scope.launch {
-                                    sheetState.hide()
-                                    bridge.onClick(handle)
+                            var backProgress by remember { mutableFloatStateOf(0f) }
+                            PredictiveBackHandler(enabled = !isLocked) { progress ->
+                                try {
+                                    progress.collect { event ->
+                                        backProgress = event.progress.coerceIn(0f, 1f)
+                                    }
+                                    backProgress = 0f
+                                    scope.launch {
+                                        sheetState.hide()
+                                        bridge.onClick(handle)
+                                    }
+                                } catch (_: CancellationException) {
+                                    backProgress = 0f
                                 }
                             }
                             val escMod = if (isLocked) Modifier else Modifier.tepImmediateEsc(handle, bridge)
                             val heightMod = heights.maxOrNull()?.let { Modifier.fillMaxWidth().height(it.dp) } ?: Modifier
+                            val backPreviewMod = if (backProgress > 0f) {
+                                Modifier.graphicsLayer {
+                                    transformOrigin = TransformOrigin(0.5f, 1f)
+                                    val scale = 1f - backProgress * 0.06f
+                                    scaleX = scale
+                                    scaleY = scale
+                                    translationY = size.height * 0.08f * backProgress
+                                }
+                            } else {
+                                Modifier
+                            }
                             // The lower part of a half open sheet is off the screen.
                             val alignment = when (heights.size) {
                                 0 -> Alignment.TopStart
                                 1 -> Alignment.Center
                                 else -> Alignment.TopCenter
                             }
-                            Box(modifier = escMod.testTag("tepui.sheet").then(heightMod), contentAlignment = alignment) {
+                            Box(modifier = escMod.testTag("tepui.sheet").then(heightMod).then(backPreviewMod), contentAlignment = alignment) {
                                 CompositionLocalProvider(LocalTepInModal provides true, LocalTepSheetClose provides null, LocalTepOpenSheets provides null) {
                                     TepRenderNode(sheetChild, store, bridge)
                                 }
@@ -4651,7 +4673,14 @@ private fun TepGroupNode(
             node.gestureKind == "keyPress" -> {
                 // The last one goes first: that of a view inside, if this one is there from the start, also while it is off.
                 if (node.subtitle == "exitCommand" && LocalOnBackPressedDispatcherOwner.current != null) {
-                    BackHandler(enabled = node.isOn) { bridge.onKeyPress(handle, "escape", 0, 1, null) }
+                    PredictiveBackHandler(enabled = node.isOn) { progress ->
+                        try {
+                            progress.collect {}
+                            bridge.onKeyPress(handle, "escape", 0, 1, null)
+                        } catch (_: CancellationException) {
+                            // Cancelled back gesture does not trigger the exit command.
+                        }
+                    }
                 }
                 modifier.tepKeyPresses(handle, node, keyView, LocalView.current, store, bridge)
             }
@@ -4969,7 +4998,33 @@ private fun TepNavigationPage(
     alignment: Alignment = Alignment.TopStart,
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    BackHandler(enabled = goBack != null) { goBack?.invoke() }
+    var backProgress by remember { mutableFloatStateOf(0f) }
+    var backEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
+    PredictiveBackHandler(enabled = goBack != null) { progress ->
+        try {
+            progress.collect { event ->
+                backProgress = event.progress.coerceIn(0f, 1f)
+                backEdge = event.swipeEdge
+            }
+            backProgress = 0f
+            goBack?.invoke()
+        } catch (_: CancellationException) {
+            backProgress = 0f
+        }
+    }
+    val pageModifier = if (backProgress > 0f) {
+        baseModifier.graphicsLayer {
+            val scale = 1f - backProgress * 0.08f
+            scaleX = scale
+            scaleY = scale
+            val direction = if (backEdge == BackEventCompat.EDGE_RIGHT) -1f else 1f
+            translationX = direction * size.width * 0.06f * backProgress
+            shape = RoundedCornerShape((backProgress * 24f).dp)
+            clip = true
+        }
+    } else {
+        baseModifier
+    }
     val hoistedToolbarHandles = findHoistableToolbars(node.children, store)
     val hoistedParts = if (hoistedToolbarHandles.isNotEmpty()) {
         val leading = mutableListOf<Long>()
@@ -5028,7 +5083,7 @@ private fun TepNavigationPage(
         CompositionLocalProvider(LocalTepHoistedToolbarHandles provides mergedHoisted) {
             Surface(
                 color = colorScheme.surfaceContainerLow,
-                modifier = baseModifier.fillMaxSize(),
+                modifier = pageModifier.fillMaxSize(),
             ) {
                 Column(
                     modifier = Modifier
@@ -5125,7 +5180,7 @@ private fun TepNavigationPage(
     } else {
     val hiding = tepBarHiding(minimizes, title)
     Scaffold(
-        modifier = (titleScrolling?.let { baseModifier.nestedScroll(it.nestedScrollConnection) } ?: baseModifier).then(hiding.modifier),
+        modifier = (titleScrolling?.let { pageModifier.nestedScroll(it.nestedScrollConnection) } ?: pageModifier).then(hiding.modifier),
         containerColor = Color.Transparent,
         topBar = {
             if (hasTopBar) {
