@@ -11,7 +11,7 @@ public sealed class CopyApp(string folder) : TepWinUIApplication
 {
     public static int Run(string key, string folder)
     {
-        RunSingleInstance(key, ["harness"], () => new CopyApp(folder), opensFiles: true);
+        RunSingleInstance(key, new[] { "harness" }, () => new CopyApp(folder), opensFiles: true);
         return 0;
     }
 

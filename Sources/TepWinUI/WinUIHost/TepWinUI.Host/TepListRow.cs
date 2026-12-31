@@ -179,7 +179,7 @@ internal sealed class TepListRow : Grid
             if (at is UIElement { Visibility: Visibility.Collapsed } || AutomationProperties.GetAccessibilityView(at) == AccessibilityView.Raw) return [];
             var name = AutomationProperties.GetName(at);
             if (name.Length == 0 && at is TextBlock or RichTextBlock) name = CreatePeerForElement((UIElement)at)?.GetName() ?? "";
-            return name.Length > 0 ? [name]
+            return name.Length > 0 ? new[] { name }
                 : Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(at)).SelectMany(i => Texts(VisualTreeHelper.GetChild(at, i)));
         }
 

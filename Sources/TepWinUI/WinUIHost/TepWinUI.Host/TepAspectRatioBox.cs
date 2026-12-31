@@ -53,13 +53,13 @@ public sealed class TepAspectRatioBox : Panel
         {
             if (_held == value) return;
             _held = value;
-            if (value is null) Scale(1);
+            if (value is null) ShowScaled(1);
             InvalidateMeasure();
         }
     }
 
     // The visual, not the element: layout and hit testing keep the view's own transform.
-    private void Scale(double scale)
+    private void ShowScaled(double scale)
     {
         if (Child is { } child)
             Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(child).Scale = new System.Numerics.Vector3((float)scale, (float)scale, 1);
@@ -94,7 +94,7 @@ public sealed class TepAspectRatioBox : Panel
         if (Held is { } held && Ratio is not null)
         {
             child.Arrange(new Rect(origin, held));
-            Scale(size.Width / held.Width);
+            ShowScaled(size.Width / held.Width);
             return finalSize;
         }
         child.Arrange(new Rect(origin, size));

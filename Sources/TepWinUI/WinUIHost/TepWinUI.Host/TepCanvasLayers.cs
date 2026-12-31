@@ -67,7 +67,7 @@ internal sealed record TepCanvasLayer(double Opacity, string? BlendMode, IReadOn
     private static IGraphicsEffectSource Tinted(IGraphicsEffectSource source, Color color, double part, double added)
     {
         var opacity = color.A / 255.0;
-        return D2DEffect.Matrix([0, 0, 0, 0, color.R / 255.0, 0, 0, 0, 0, color.G / 255.0, 0, 0, 0, 0, color.B / 255.0, 0, 0, 0, part * opacity, added * opacity], source);
+        return D2DEffect.Matrix(new[] { 0, 0, 0, 0, color.R / 255.0, 0, 0, 0, 0, color.G / 255.0, 0, 0, 0, 0, color.B / 255.0, 0, 0, 0, part * opacity, added * opacity }, source);
     }
 
     private static IGraphicsEffectSource Threshold(Func<IGraphicsEffectSource> picture, double min, double max, Color color)
@@ -75,7 +75,7 @@ internal sealed record TepCanvasLayer(double Opacity, string? BlendMode, IReadOn
         // From nothing to all within one step of 255.
         const double steep = 255;
         IGraphicsEffectSource Step(double part, double added) =>
-            D2DEffect.Matrix([0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, part, added], picture());
+            D2DEffect.Matrix(new double[] { 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, part, added }, picture());
         var kept = Step(steep, 0.5 - steep * min);
         if (max < 1) kept = D2DEffect.Composite(3, kept, Step(-steep, steep * max + 0.5));
         return Tinted(kept, color, 1, 0);
@@ -240,7 +240,7 @@ internal sealed class TepCanvasLayers
     private static IEnumerable<TepCanvasStep> Paths(IEnumerable<TepCanvasStep> steps) => steps.Where(s => s.Path is not null);
 
     private static IGraphicsEffectSource WithOpacity(IGraphicsEffectSource source, double opacity) => opacity == 1 ? source :
-        D2DEffect.Matrix([1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, opacity, 0], source);
+        D2DEffect.Matrix(new double[] { 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, opacity, 0 }, source);
 
     /// <summary>Starts anew at the steps of the layer.</summary>
     private static void Continue(Scope scope)

@@ -21,7 +21,7 @@ internal sealed class TepShrinkHost : Panel
     }
 
     /// <summary>How much smaller the text is now.</summary>
-    public double Scale => _scale.ScaleX;
+    public double ShownScale => _scale.ScaleX;
 
     public double Minimum
     {

@@ -39,8 +39,8 @@ public sealed partial class TepWinUIRenderer
         {
             if (actions[i].StartsWith("named:", StringComparison.Ordinal)) listed.Add((actions[i]["named:".Length..], i, false));
             else if (actions[i] == "escape") listed.Add(("Dismiss", i, false));
-            else if (actions[i] == "adjustable") listed.AddRange([("Increase", i, true), ("Decrease", i, false)]);
-            else if (actions[i] == "scroll") listed.AddRange([("Scroll forward", i, true), ("Scroll back", i, false)]);
+            else if (actions[i] == "adjustable") listed.AddRange(new[] { ("Increase", i, true), ("Decrease", i, false) });
+            else if (actions[i] == "scroll") listed.AddRange(new[] { ("Scroll forward", i, true), ("Scroll back", i, false) });
         }
         var element = host ?? content;
         if (!_spokenActions.TryGetValue(element, out _))
