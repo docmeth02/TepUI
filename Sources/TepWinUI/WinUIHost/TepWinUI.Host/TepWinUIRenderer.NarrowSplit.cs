@@ -27,7 +27,7 @@ public sealed partial class TepWinUIRenderer
         var column = NarrowColumn(nav, node);
         if (column == _narrowSplits.GetValueOrDefault(nav)) return false;
         // The pane's own state is noted while it is still beside the detail.
-        if (nav.PaneDisplayMode == NavigationViewPaneDisplayMode.Left && nav.IsPaneToggleButtonVisible) _foldedPanes[nav] = !nav.IsPaneOpen;
+        NoteFoldedPane(nav);
         if (column is null) _narrowSplits.Remove(nav);
         else _narrowSplits[nav] = column;
         if (node.SplitColumns is { } columns) SetSplitColumns(nav, node, columns, node.SafeChildren);

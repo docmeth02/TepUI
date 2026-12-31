@@ -126,6 +126,8 @@ public sealed partial class TepWinUIRenderer
             _sidebarItems.Remove(nav);
             _foldedPanes.Remove(nav);
             _splitDetailOnly.Remove(nav);
+            _splitHandles.Remove(nav);
+            _foldingPanes.Remove(nav);
             _ownPaneWidths.Remove(nav);
             _narrowSplits.Remove(nav);
             _narrowHosts.Remove(nav);
@@ -920,8 +922,9 @@ public sealed partial class TepWinUIRenderer
             }
         }
 
-        // The sidebar always fills its column; only the detail column centers its content.
+        // The sidebar always fills its column; only the detail column centers its content, also when it is the only one.
         if (parent.Kind == "navigationSplitView" && childHandles.Count > 0 &&
+            parent.SplitColumns?.StartsWith("sidebar", StringComparison.Ordinal) != false &&
             _elements.TryGetValue(childHandles[0], out var sidebar) && sidebar is FrameworkElement sidebarFe)
         {
             sidebarFe.HorizontalAlignment = HorizontalAlignment.Stretch;
@@ -1698,6 +1701,14 @@ public sealed partial class TepWinUIRenderer
                     if (_isApplyingProperties || args.InvokedItemContainer is not NavigationViewItem { Tag: ulong row } item) return;
                     if (item.SelectsOnInvoked) _events.SendClick(row);
                     else ClickSidebarFooter(item, row);
+                };
+                _splitHandles[splitNav] = handle;
+                var hasButton = false;
+                splitNav.Loaded += (_, _) =>
+                {
+                    if (hasButton) return;
+                    hasButton = true;
+                    HideSidebarByButton(splitNav, handle);
                 };
                 splitNav.SizeChanged += (_, _) =>
                 {

@@ -73,6 +73,15 @@ struct DesktopErgonomicsTests {
         #expect(backend.findWidgets(where: { $0.descriptor.properties.text == "Content List Pane" }).count == 1)
         #expect(backend.findWidgets(where: { $0.descriptor.properties.text == "Detail Inspector Pane" }).count == 1)
 
+        // The button of the platform hides the sidebar first, then the column beside it, and shows all again.
+        func texts() -> [Bool] { ["Sidebar Pane", "Content List Pane"].map { text in !backend.findWidgets { $0.descriptor.properties.text == text }.isEmpty } }
+        let split = backend.findWidgets { $0.descriptor.kind == .navigationSplitView }.first!.handle
+        for (isOn, expected) in [(true, [true, true]), (false, [false, true]), (false, [false, false]), (true, [true, true])] {
+            backend.setToggle(split, isOn: isOn)
+            reconciler.flushIfNeeded()
+            #expect(texts() == expected)
+        }
+
         // Switch to .detailOnly -> only detail remains
         let detailBtn = backend.findWidgets(where: { $0.descriptor.properties.title == "Detail Only" }).first!
         backend.tap(detailBtn.handle)

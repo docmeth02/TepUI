@@ -26,6 +26,7 @@ public sealed partial class TepWinUIRenderer
     private readonly Dictionary<NavigationView, ulong> _splitSidebars = new();
     private readonly HashSet<NavigationView> _nativeSidebars = new();
     private readonly Dictionary<NavigationView, bool> _splitDetailOnly = new();
+    private readonly Dictionary<NavigationView, ulong> _splitHandles = new();
 
     /// <summary>Below this width a native sidebar folds to its icon rail, as NavigationView's Auto mode does.</summary>
     private const double SidebarCompactBelowWidth = 1008;
@@ -345,8 +346,8 @@ public sealed partial class TepWinUIRenderer
     }
 
     /// <summary>
-    /// The pane beside the detail: closed when the split shows only its detail; a native sidebar
-    /// folds to its icon rail on a narrow window (with the toggle to open it); a hosted list stays open.
+    /// The pane beside the detail. A native sidebar folds to its icon rail, by its button and on a narrow window. A hosted
+    /// list has no symbols to fold to, so its button hides it. What is left of a hidden sidebar is the button that shows it.
     /// </summary>
     private void ApplySplitPaneMode(NavigationView nav)
     {
@@ -354,23 +355,48 @@ public sealed partial class TepWinUIRenderer
         nav.OpenPaneLength = _ownPaneWidths.TryGetValue(nav, out var own) ? own : PaneWidth(240, nav);
         var detailOnly = _splitDetailOnly.GetValueOrDefault(nav);
         var native = _nativeSidebars.Contains(nav);
+        var toggles = !RemovesSidebarToggle(nav);
         var mode = detailOnly
-            ? NavigationViewPaneDisplayMode.LeftMinimal
+            ? toggles ? NavigationViewPaneDisplayMode.LeftCompact : NavigationViewPaneDisplayMode.LeftMinimal
             : native && nav.ActualWidth > 0 && nav.ActualWidth < SidebarCompactBelowWidth
                 ? NavigationViewPaneDisplayMode.LeftCompact
                 : NavigationViewPaneDisplayMode.Left;
-        var toggles = native && !detailOnly && !RemovesSidebarToggle(nav);
         // A pane that the person folded is folded again when the window is wide or the sidebar is back.
-        var couldFold = nav.PaneDisplayMode == NavigationViewPaneDisplayMode.Left && nav.IsPaneToggleButtonVisible;
-        if (couldFold) _foldedPanes[nav] = !nav.IsPaneOpen;
+        var couldFold = NoteFoldedPane(nav);
+        var folds = native && !detailOnly && toggles;
+        if (folds) _foldingPanes.Add(nav);
+        else _foldingPanes.Remove(nav);
         if (nav.PaneDisplayMode != mode) nav.PaneDisplayMode = mode;
         nav.IsPaneToggleButtonVisible = toggles;
-        if (mode == NavigationViewPaneDisplayMode.LeftMinimal) nav.IsPaneOpen = false;
-        else if (mode == NavigationViewPaneDisplayMode.Left && !toggles) nav.IsPaneOpen = true;
+        if (detailOnly) nav.IsPaneOpen = false;
+        else if (mode == NavigationViewPaneDisplayMode.Left && !folds) nav.IsPaneOpen = true;
         else if (mode == NavigationViewPaneDisplayMode.Left && !couldFold) nav.IsPaneOpen = !_foldedPanes.GetValueOrDefault(nav);
     }
 
     private readonly Dictionary<NavigationView, bool> _foldedPanes = new();
+
+    /// <summary>The panes that their button folds, and doesn't hide.</summary>
+    private readonly HashSet<NavigationView> _foldingPanes = new();
+
+    /// <summary>Whether the pane could be folded until now. Then it is noted whether it is.</summary>
+    private bool NoteFoldedPane(NavigationView nav)
+    {
+        if (nav.PaneDisplayMode != NavigationViewPaneDisplayMode.Left || !_foldingPanes.Contains(nav)) return false;
+        _foldedPanes[nav] = !nav.IsPaneOpen;
+        return true;
+    }
+
+    /// <summary>The button of a pane that doesn't fold hides the sidebar or shows it, as the app then knows.</summary>
+    private void HideSidebarByButton(NavigationView nav, ulong handle)
+    {
+        if (PartOf(nav, "TogglePaneButton") is not Button button) return;
+        button.Click += (_, _) =>
+        {
+            if (_foldingPanes.Contains(nav)) return;
+            _events.SendBoolChanged(handle, _splitDetailOnly.GetValueOrDefault(nav));
+            ApplySplitPaneMode(nav); // WinUI has opened or closed the pane, and the app may leave it as it was
+        };
+    }
 
     /// <summary>The sidebars whose width the app gave.</summary>
     private readonly Dictionary<NavigationView, double> _ownPaneWidths = new();
@@ -392,6 +418,8 @@ public sealed partial class TepWinUIRenderer
     /// <summary>Whether the sidebar has <c>.toolbar(removing: .sidebarToggle)</c>.</summary>
     private bool RemovesSidebarToggle(NavigationView nav)
     {
+        // The split view says it for a hidden sidebar.
+        if (_splitHandles.TryGetValue(nav, out var split) && _store.Nodes.GetValueOrDefault(split)?.RemovesSidebarToggle == true) return true;
         var next = _splitSidebars.TryGetValue(nav, out var sidebar) ? sidebar : (ulong?)null;
         while (next is ulong handle && _store.Nodes.TryGetValue(handle, out var node))
         {
