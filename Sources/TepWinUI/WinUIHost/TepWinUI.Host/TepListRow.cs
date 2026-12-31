@@ -66,6 +66,9 @@ internal sealed class TepListRow : Grid
                 case VirtualKey.Up or VirtualKey.Down:
                     e.Handled = WentOn?.Invoke(e.Key == VirtualKey.Down, IsDown(VirtualKey.Control), IsDown(VirtualKey.Shift)) == true;
                     break;
+                case VirtualKey.Home or VirtualKey.End or VirtualKey.PageUp or VirtualKey.PageDown when !IsDown(VirtualKey.Menu):
+                    e.Handled = WentFar?.Invoke(e.Key, IsDown(VirtualKey.Control), IsDown(VirtualKey.Shift)) == true;
+                    break;
                 case VirtualKey.A when IsDown(VirtualKey.Control) && !IsDown(VirtualKey.Shift) && !IsDown(VirtualKey.Menu):
                     e.Handled = AllChosen?.Invoke() == true;
                     break;
@@ -90,6 +93,9 @@ internal sealed class TepListRow : Grid
     /// the focus goes there. False if there is none.
     /// </summary>
     public Func<bool, bool, bool, bool>? WentOn { get; set; }
+
+    /// <summary>The same for Home and End, to the list's first and last row, and for the page keys, as far as the list shows at once.</summary>
+    public Func<VirtualKey, bool, bool, bool>? WentFar { get; set; }
 
     /// <summary>
     /// A row that can't be chosen by itself, such as a text, but has a surface as the others do. A screen reader goes

@@ -131,7 +131,7 @@ public sealed partial class TepWinUIRenderer
                     _store.Nodes.TryGetValue(view, out var n) ? n.ListRowIndex : null);
             chosen = Range(anchor);
             if (chosen[0] != anchor) chosen.Reverse();
-            if (chosen[0] != anchor && _rowExtents.TryGetValue(list, out var extent) && extent[0] == anchor)
+            if ((chosen[0] != anchor || HasUnbuiltRows(list, anchor, index)) && _rowExtents.TryGetValue(list, out var extent) && extent[0] == anchor)
                 chosen = ListRowRange.Extended(extent, Range(extent[^1]));
             _rowExtents[list] = chosen;
         }
@@ -149,7 +149,97 @@ public sealed partial class TepWinUIRenderer
         view => _store.Nodes.TryGetValue(view, out var n) ? n.SafeChildren : [],
         view => _listRows.TryGetValue(view, out var row) ? row.List == list && row.IsEnabled : _lazyPlaceholders.ContainsKey(view)).ToList();
 
-    private bool GoToNextListRow(ulong row, ulong list, bool down, bool focusOnly, bool extends)
+    /// <summary>Whether some rows between two that are built aren't, as when they are in different sections.</summary>
+    private bool HasUnbuiltRows(ulong list, int from, int to)
+    {
+        var shown = ShownListRows(list);
+        int At(int number) => shown.FindIndex(view => _listRows.ContainsKey(view) && _store.Nodes[view].ListRowIndex == number);
+        var (first, second) = (At(from), At(to));
+        return first >= 0 && second >= 0 && shown.GetRange(Math.Min(first, second), Math.Abs(first - second)).Any(_lazyPlaceholders.ContainsKey);
+    }
+
+    private bool GoToNextListRow(ulong row, ulong list, bool down, bool focusOnly, bool extends) =>
+        NextListRow(row, list, down) is { } next && GoToListRow(next, list, focusOnly, extends);
+
+    private bool GoToListRow(ulong row, ulong list, bool focusOnly, bool extends)
+    {
+        if (!_listRows.TryGetValue(row, out var view)) return false;
+        view.Focus(FocusState.Keyboard);
+        if (!focusOnly) ChooseListRow(row, list, toggles: false, extends);
+        return true;
+    }
+
+    /// <summary>
+    /// To the list's first or last row. Those between needn't be built for it, but with Shift they are selected, so
+    /// they are built a part at a time.
+    /// </summary>
+    private bool GoToEndOfList(ulong row, ulong list, bool down, bool focusOnly, bool extends)
+    {
+        const int part = 200, kept = 20;
+        extends = extends && !focusOnly && _store.Nodes.TryGetValue(list, out var node) && node.SelectsSeveral;
+        var last = (Placeholder: 0ul, First: -1);
+        while (true)
+        {
+            var shown = ShownListRows(list);
+            if (shown.Count == 0) return false;
+            var at = down ? shown.Count - 1 : 0;
+            if (extends)
+            {
+                var from = shown.IndexOf(row);
+                if (from < 0) return false;
+                at = from;
+                for (var i = from; i >= 0 && i < shown.Count && _listRows.ContainsKey(shown[i]); i += down ? 1 : -1) at = i;
+                if (at != from) ChooseListRow(row = shown[at], list, toggles: false, extends: true);
+                at += down ? 1 : -1;
+                if (at < 0 || at >= shown.Count) break;
+            }
+            else if (_listRows.ContainsKey(shown[at]))
+            {
+                row = shown[at];
+                break;
+            }
+            var rows = _lazyPlaceholders[shown[at]].Rows;
+            if (last == (shown[at], rows.First)) return false; // the app didn't build any
+            last = (shown[at], rows.First);
+            var (first, end) = (0, rows.Total);
+            if (rows.Total > ShortSection)
+            {
+                var hiddenEnd = rows.First + rows.Count;
+                (first, end) = extends
+                    ? down ? (rows.First - kept, rows.First + part) : (hiddenEnd - part, hiddenEnd + kept)
+                    : down ? (hiddenEnd - 2 * kept, hiddenEnd) : (0, 2 * kept);
+            }
+            _events.SendRowsNeeded(shown[at], Math.Max(0, first), Math.Min(rows.Total, end));
+        }
+        if (!_listRows.TryGetValue(row, out var view)) return false;
+        view.UpdateLayout(); // a row that was just built can't have the focus before
+        view.Focus(FocusState.Keyboard);
+        if (!focusOnly && !extends) ChooseListRow(row, list, toggles: false, extends: false);
+        return true;
+    }
+
+    /// <summary>To the last row that still shows once the one with the focus is at the list's other edge.</summary>
+    private bool GoToNextListPage(ulong row, ulong list, bool down, bool focusOnly, bool extends)
+    {
+        if (!_listRows.TryGetValue(row, out var start) || ScrollerAround(start) is not { } scroller) return false;
+        var room = scroller.ViewportHeight - start.ActualHeight;
+        var target = row;
+        while (NextListRow(target, list, down) is { } next && _listRows.TryGetValue(target, out var from) && _listRows.TryGetValue(next, out var to))
+        {
+            // From one to the next: rows built meanwhile may have moved both.
+            var step = to.TransformToVisual(from).TransformPoint(default).Y;
+            room -= down ? step + to.ActualHeight - from.ActualHeight : -step;
+            if (room < 0 && target != row) break;
+            target = next;
+            // As it goes: the rows that it began with may not be built any more at the end.
+            if (extends && !focusOnly) ChooseListRow(target, list, toggles: false, extends: true);
+            if (room < 0) break;
+        }
+        return target != row && GoToListRow(target, list, focusOnly, extends);
+    }
+
+    /// <summary>The next row that can be selected, which is built if it isn't yet, or null at the end of the list.</summary>
+    private ulong? NextListRow(ulong row, ulong list, bool down)
     {
         // Rows that can't be selected may come first among those built now.
         for (var built = 0; built < 10; built++)
@@ -157,13 +247,11 @@ public sealed partial class TepWinUIRenderer
             var shown = ShownListRows(list);
             var from = shown.IndexOf(row);
             var to = down ? from + 1 : from - 1;
-            if (from < 0 || to < 0 || to >= shown.Count) return false;
+            if (from < 0 || to < 0 || to >= shown.Count) return null;
             if (_listRows.TryGetValue(shown[to], out var next))
             {
                 if (built > 0) next.UpdateLayout(); // it can't have the focus before
-                next.Focus(FocusState.Keyboard);
-                if (!focusOnly) ChooseListRow(shown[to], list, toggles: false, extends);
-                return true;
+                return shown[to];
             }
             var rows = _lazyPlaceholders[shown[to]].Rows;
             var (first, end) = (0, rows.Total);
@@ -175,7 +263,7 @@ public sealed partial class TepWinUIRenderer
             }
             _events.SendRowsNeeded(shown[to], first, end);
         }
-        return false;
+        return null;
     }
 
     /// <summary>Also the rows not built yet. Those of a long list are built a part at a time, and then as many as before.</summary>
@@ -558,6 +646,9 @@ public sealed partial class TepWinUIRenderer
                 selectable.Opened = child is { Kind: "contextMenu", GestureKind: "tap" } ? () => _events.SendClick(childHandle) : null;
                 selectable.AllChosen = () => ChooseAllListRows(list);
                 selectable.WentOn = (down, focusOnly, extends) => GoToNextListRow(childHandle, list, down, focusOnly, extends);
+                selectable.WentFar = (key, focusOnly, extends) => key is Windows.System.VirtualKey.Home or Windows.System.VirtualKey.End
+                    ? GoToEndOfList(childHandle, list, key == Windows.System.VirtualKey.End, focusOnly, extends)
+                    : GoToNextListPage(childHandle, list, key == Windows.System.VirtualKey.PageDown, focusOnly, extends);
                 selectable.Show(child.ListRowIsSelected, !child.IsDisabled && !isPlain);
                 var insets = child.ListRowInsets ?? (isPlain && child is { Kind: "toggle", ToggleStyle: not ("checkbox" or "button") } ? SwitchRowInsets : DefaultRowInsets);
                 var margin = selectable.Margin;

@@ -3065,8 +3065,8 @@ public static class Scenarios
 
         var watch = System.Diagnostics.Stopwatch.StartNew();
         await ctx.PressKeyAsync(Windows.System.VirtualKey.A, withControl: true);
-        await ExpectAsync("Many 434, ", "Ctrl+A should select every row that can be, built or not");
-        HarnessApp.Log($"listkeyslong: Ctrl+A over 435 rows took {watch.ElapsedMilliseconds} ms with 150 ms of waiting");
+        await ExpectAsync("Many 1034, ", "Ctrl+A should select every row that can be, built or not");
+        HarnessApp.Log($"listkeyslong: Ctrl+A over 1035 rows took {watch.ElapsedMilliseconds} ms with 150 ms of waiting");
         ExpectFocus("A30", "after Ctrl+A");
         ctx.Expect(ctx.TepElements().OfType<TextBlock>().Count(t => t.Text == "Detail") < 150, "lists.keys: after Ctrl+A only the rows near the view should stay built");
 
@@ -3078,6 +3078,50 @@ public static class Scenarios
         for (var i = 0; i < 3; i++) await ctx.PressKeyAsync(up, withShift: true);
         await ExpectAsync("Many 68, ", "and Shift+Up should take the last ones out");
         await ctx.CaptureAsync("long");
+
+        const Windows.System.VirtualKey home = Windows.System.VirtualKey.Home, end = Windows.System.VirtualKey.End,
+            pageUp = Windows.System.VirtualKey.PageUp, pageDown = Windows.System.VirtualKey.PageDown;
+        int Built() => ctx.TepElements().OfType<TextBlock>().Count(t => t.Text == "Detail");
+        async Task GoAsync(Windows.System.VirtualKey key, string row, string why)
+        {
+            await ctx.PressKeyAsync(key);
+            await ExpectAsync($"Many 1, {row}", why);
+            await Task.Delay(500); // the rows around it are built after the list has scrolled
+            ExpectFocus(row, why);
+        }
+        await GoAsync(end, "C1000", "End should reach the last row, which wasn't built");
+        ctx.Expect(Built() < 150, $"lists.keys: after End only the rows near the view should be built, not {Built()}");
+        await ctx.CaptureAsync("end");
+        await GoAsync(home, "A1", "and Home the first");
+
+        // A page: the last row that shows with the first one at the top.
+        await ctx.PressKeyAsync(pageDown);
+        await Task.Delay(500);
+        var paged = Shown()?.Split(' ')[^1] ?? "";
+        ctx.Expect(int.TryParse(paged.TrimStart('A'), out var page) && page is > 3 and < 15, $"lists.keys: Page Down should go on by about what shows, not to '{paged}'");
+        ExpectFocus(paged, "after Page Down");
+        await GoAsync(pageUp, "A1", "and Page Up back");
+        for (var i = 0; i < 12; i++) await ctx.PressKeyAsync(pageDown);
+        await Task.Delay(500);
+        var far = Shown()?.Split(' ')[^1] ?? "";
+        ctx.Expect(far.StartsWith('C') && Row(far)?.FocusState is not (null or FocusState.Unfocused), $"lists.keys: Page Down should go past headers and to rows that weren't built ('{far}')");
+        for (var i = 0; i < 12; i++) await ctx.PressKeyAsync(pageUp);
+        await ExpectAsync("Many 1, A1", "and Page Up all the way back");
+
+        await ctx.PressKeyAsync(pageDown, withShift: true);
+        await ExpectAsync($"Many {page}, ", "Shift+Page Down should select what it goes past");
+        await ctx.PressKeyAsync(home, withShift: true);
+        await ExpectAsync("Many 1, A1", "and Shift+Home take it out again");
+        watch.Restart();
+        await ctx.PressKeyAsync(end, withShift: true);
+        await ExpectAsync("Many 1034, ", "Shift+End should select every row that can be, built or not");
+        HarnessApp.Log($"listkeyslong: Shift+End over 1035 rows took {watch.ElapsedMilliseconds} ms");
+        await Task.Delay(500);
+        ExpectFocus("C1000", "after Shift+End");
+        await ctx.PressKeyAsync(home, withControl: true);
+        await Task.Delay(500);
+        ExpectFocus("A1", "after Ctrl+Home");
+        await ExpectAsync("Many 1034, ", "with Ctrl only the focus should move");
     }
 
     /// <summary>TepListKeysDemoView: the keys that select rows, as in Windows' own lists.</summary>
