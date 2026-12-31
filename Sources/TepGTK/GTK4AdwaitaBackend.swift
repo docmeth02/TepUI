@@ -4393,6 +4393,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
         return Int(tepui_box_child_count(ctrl))
     }
 
+    /// The option of a picker with radio buttons that is marked.
+    public func livePickerSelectedOption(for handle: WidgetHandle) -> Int? {
+        guard pickerKinds[handle] == "inline", let ctrl = pickerControls[handle] else { return nil }
+        return (0..<tepui_box_child_count(ctrl)).first { tepui_check_button_get_active(tepui_box_nth_child(ctrl, $0)) != 0 }.map(Int.init)
+    }
+
     public func emitNativePickerOptionSelect(for handle: WidgetHandle, index: Int) {
         guard liveWidgets[handle]?.kind == .picker,
               let ctrl = pickerControls[handle] ?? nativePointers[handle] else { return }
@@ -8017,13 +8023,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     lastDropdownOptions[handle] = options
                     let rawCtx = callbackContexts[handle].map { Unmanaged.passUnretained($0).toOpaque() }
                     var buttons: [UnsafeMutablePointer<GtkWidget>?] = []
-                    var groupLeader: UnsafeMutablePointer<GtkWidget>?
+                    let noSelection = tepui_picker_box_no_selection(ctrl)
                     for (idx, opt) in options.enumerated() {
                         let btn: UnsafeMutablePointer<GtkWidget>? = opt.withCString { optPtr in
                             tepui_radio_check_button_new(
                                 optPtr,
-                                groupLeader,
-                                idx == selected ? 1 : 0,
+                                noSelection,
+                                idx == props.selectedIndex ? 1 : 0,
                                 { raw, chosen in
                                     guard let raw else { return }
                                     let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
@@ -8035,17 +8041,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
                                 Int32(idx)
                             )
                         }
-                        if groupLeader == nil {
-                            groupLeader = btn
-                        }
                         buttons.append(btn)
                     }
                     buttons.withUnsafeBufferPointer { buf in
                         tepui_box_clear_and_append(ctrl, buf.baseAddress, Int32(buf.count))
                     }
-                } else {
-                    tepui_picker_box_set_active_index(ctrl, Int32(selected))
                 }
+                tepui_picker_box_set_active_index(ctrl, Int32(props.selectedIndex ?? -1))
             } else {
                 if lastDropdownOptions[handle] != options {
                     lastDropdownOptions[handle] = options

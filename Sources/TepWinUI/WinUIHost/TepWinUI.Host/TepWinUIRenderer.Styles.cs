@@ -62,8 +62,9 @@ public sealed partial class TepWinUIRenderer
         {
             radios.ItemsSource = options.ToList();
         }
-        radios.Tag = node.SelectedIndex;
-        if (node.SelectedIndex >= 0 && node.SelectedIndex < options.Count) radios.SelectedIndex = node.SelectedIndex;
+        var selected = node.SelectedIndex < options.Count ? node.SelectedIndex : -1;
+        radios.Tag = selected;
+        radios.SelectedIndex = selected;
     }
 
     // ---- TextField styles -------------------------------------------------------------------

@@ -8251,8 +8251,23 @@ static inline gboolean tepui_widget_is_mapped_live(GtkWidget *w) {
     return (w && gtk_widget_get_mapped(w)) ? TRUE : FALSE;
 }
 
+/// A button for the group of radio buttons in the box that is never shown. It is the active one while no option is selected, and with it a
+/// single option is a radio button as well, not a check box.
+static inline GtkWidget *tepui_picker_box_no_selection(GtkWidget *box) {
+    GtkWidget *none = (GtkWidget *)g_object_get_data(G_OBJECT(box), "tepui-no-selection");
+    if (!none) {
+        none = GTK_WIDGET(g_object_ref_sink(gtk_check_button_new()));
+        g_object_set_data_full(G_OBJECT(box), "tepui-no-selection", none, g_object_unref);
+    }
+    return none;
+}
+
 static inline void tepui_picker_box_set_active_index(GtkWidget *box, int selected_index) {
     if (!box || !GTK_IS_BOX(box)) return;
+    if (selected_index < 0) {
+        gtk_check_button_set_active(GTK_CHECK_BUTTON(tepui_picker_box_no_selection(box)), TRUE);
+        return;
+    }
     int idx = 0;
     GtkWidget *child = gtk_widget_get_first_child(box);
     while (child) {

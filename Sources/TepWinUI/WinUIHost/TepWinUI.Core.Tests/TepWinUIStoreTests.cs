@@ -20,6 +20,19 @@ public sealed class TepWinUIStoreTests
     }
 
     [Fact]
+    public void RadioButtons_CanHaveNoSelection()
+    {
+        var store = new TepWinUIStore();
+        store.ApplyMutationBatchJson("""
+            { "abiVersion": 1, "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "picker", "pickerStyle": "inline", "options": ["Yes", "No"] } },
+                { "op": "create", "handle": 2, "widget": { "kind": "picker", "pickerStyle": "inline", "options": ["Yes", "No"], "selectedIndex": 1 } }] }
+            """);
+        Assert.Equal(-1, store.Nodes[1].SelectedIndex);
+        Assert.Equal(1, store.Nodes[2].SelectedIndex);
+    }
+
+    [Fact]
     public void PreferredColorScheme_IsTheWindowsOrOfASheet()
     {
         var store = new TepWinUIStore();
