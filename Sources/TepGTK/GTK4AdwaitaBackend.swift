@@ -5558,6 +5558,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private func focusPart(of handle: WidgetHandle) -> UnsafeMutablePointer<GtkWidget>? {
         guard let ptr = nativePointers[handle] else { return nil }
         let part = toggleSwitches[handle] ?? stepperSpins[handle] ?? textEditorViews[handle] ?? pickerControls[handle] ?? colorPickerButtons[handle]
+            ?? searchBarEntries[handle]
             ?? (liveWidgets[handle]?.kind == .datePicker ? tepui_date_picker_button(ptr) : nil)
         return part ?? ptr
     }
@@ -8612,7 +8613,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             tepui_accessible_set_description(spoken, hint)
         }
         switch descriptor.kind {
-        case .toggle where toggleSwitches[handle] != nil, .stepper, .picker, .datePicker, .colorPicker, .textField, .secureField, .textEditor:
+        case .toggle where toggleSwitches[handle] != nil, .stepper, .picker, .datePicker, .colorPicker, .textField, .secureField, .textEditor, .searchBar:
             nameControl(handle)
         default:
             if let label = props.accessibilityLabel, !label.isEmpty { tepui_accessible_set_label(ptr, label) }

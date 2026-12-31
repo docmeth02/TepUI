@@ -337,6 +337,8 @@ static inline void tepui_button_set_label(GtkWidget *w, const char *label) {
 
 /// A button with an icon, and beside it a title if there is one.
 static inline void tepui_button_set_icon(GtkWidget *w, const char *icon, const char *label) {
+    // GTK 4.14 goes on naming it by the label that it had.
+    gtk_accessible_reset_relation(GTK_ACCESSIBLE(w), GTK_ACCESSIBLE_RELATION_LABELLED_BY);
     if (!label || !label[0]) { gtk_button_set_icon_name(GTK_BUTTON(w), icon); return; }
     GtkWidget *content = gtk_button_get_child(GTK_BUTTON(w));
     if (!content || !ADW_IS_BUTTON_CONTENT(content)) {
