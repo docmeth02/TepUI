@@ -724,6 +724,7 @@ public final class NSPasteboard {
         nonisolated public static let tiff = PasteboardType(rawValue: "public.tiff")
         nonisolated public static let pdf = PasteboardType(rawValue: "com.adobe.pdf")
         nonisolated public static let URL = PasteboardType(rawValue: "public.url")
+        nonisolated static let concealed = PasteboardType(rawValue: "org.nspasteboard.ConcealedType")
     }
 
     public static let general = NSPasteboard()
@@ -761,6 +762,12 @@ public final class NSPasteboard {
             #endif
         }
         changeCountValue += 1
+        #if !((os(iOS) || os(tvOS) || os(visionOS) || os(watchOS) || targetEnvironment(macCatalyst)) && canImport(UIKit))
+        // The mark that apps on the Mac give passwords, see nspasteboard.org. The systems here have one of their own.
+        if storage[.concealed] != nil, let text = storage[.string], !text.isEmpty {
+            UIPasteboard.general.setItems([[PasteboardType.string.rawValue: text]], options: [.localOnly: true])
+        }
+        #endif
         return true
     }
 
