@@ -420,13 +420,15 @@ enum _NavigationPages {
 
         func page<V: View>(_ view: V, _ identity: ViewIdentity, _ environment: EnvironmentValues) -> ViewNode {
             let existing = node.childrenByIdentity[identity]
-            if let existing, coordinator.coveredPages.remove(existing.nodeID) != nil { uncover(existing) }
+            let wasCovered = existing.map { coordinator.coveredPages.remove($0.nodeID) != nil } ?? false
             var environment = environment
             environment.startEditMode(of: identity, in: node)
-            return reconciler.reconcile(
+            let result = reconciler.reconcile(
                 view: view, existing: existing, identity: identity,
                 environment: environment, modifiers: ModifierContext(), parent: node
             )
+            if wasCovered { uncover(result) }
+            return result
         }
 
         guard depth > 0 else {
@@ -474,32 +476,59 @@ enum _NavigationPages {
         reconciler.replaceChildren(of: node, with: pages)
     }
 
-    static func cover(_ node: ViewNode) {
-        for child in node.children { cover(child) }
+    static func cover(_ root: ViewNode) {
+        root.coveredLifecycleNodes.removeAll(keepingCapacity: true)
+        guard root.hasLifecycleSubtree else { return }
+        collectCover(root, into: &root.coveredLifecycleNodes)
+    }
+
+    private static func collectCover(_ node: ViewNode, into covered: inout [ViewNode]) {
+        guard node.hasLifecycleSubtree else { return }
+        let visibleChildren = node.presentedChildren ?? node.children
+        for child in visibleChildren {
+            collectCover(child, into: &covered)
+        }
+        if !node.seenThrough.isEmpty {
+            for child in node.seenThrough.values {
+                collectCover(child, into: &covered)
+            }
+        }
+        var suspended = false
         if node.lastTaskIDEquals != nil {
             node.activeTask?.cancel()
             node.activeTask = nil
+            suspended = true
         }
         if let onDisappear = node.onDisappear {
-            node.onDisappear = nil // set again when the page is next updated,
-            node.hasAppeared = true // which this makes happen
+            node.onDisappear = nil
+            suspended = true
             node.reconciler?.perform(.disappearance, onDisappear)
+        }
+        if node.hasAppeared {
+            suspended = true
+        }
+        if suspended, node.onUncover != nil {
+            node.needsUncoverAction = true
+            covered.append(node)
         }
     }
 
-    /// Returns whether something in it appears again, which happens as it is evaluated. All else stays as it is.
+    /// Re-runs stored lifecycle hooks (`.onAppear`, `.onDisappear`, `.onOpenURL`, `.task`) on nodes
+    /// suspended during `cover(_:)` without clearing ancestor `evaluatedInputs` or forcing view re-evaluation.
     @discardableResult
-    static func uncover(_ node: ViewNode) -> Bool {
-        var appears = node.hasAppeared || node.lastTaskIDEquals != nil
-        for child in node.children where uncover(child) { appears = true }
-        node.hasAppeared = false
-        node.lastTaskID = nil
-        node.lastTaskIDEquals = nil
-        if appears {
-            node.evaluatedInputs = nil
-            node.keptRows = nil
+    static func uncover(_ root: ViewNode) -> Bool {
+        guard !root.coveredLifecycleNodes.isEmpty else { return false }
+        let nodes = root.coveredLifecycleNodes
+        root.coveredLifecycleNodes.removeAll(keepingCapacity: true)
+        var ran = false
+        for target in nodes {
+            guard target.needsUncoverAction else { continue }
+            target.needsUncoverAction = false
+            guard let reconciler = target.reconciler, reconciler.isMounted(target) else { continue }
+            target.onUncover?()
+            ran = true
         }
-        return appears
+        return ran
     }
 }
 

@@ -3,7 +3,7 @@
 
 // MARK: - Modifier Wrapper Views
 
-public struct _ModifierView<Content: View>: _BuiltinView {
+public struct _ModifierView<Content: View>: _BuiltinView, _ComparedInput {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -16,6 +16,18 @@ public struct _ModifierView<Content: View>: _BuiltinView {
     ) {
         self.content = content
         self.transform = transform
+    }
+
+    func isSameInput(as other: Self) -> Bool {
+        guard SameInputs.areSame(content, other.content) else { return false }
+        if SameInputs.areSame(transform, other.transform) { return true }
+        var lhs = ModifierContext()
+        lhs.listRowIndex = 0
+        transform(&lhs)
+        var rhs = ModifierContext()
+        rhs.listRowIndex = 0
+        other.transform(&rhs)
+        return lhs.isSame(as: rhs)
     }
 
     // These are on their own so that what they need isn't on the stack while the views inside are made.
@@ -91,9 +103,19 @@ public struct _ModifierView<Content: View>: _BuiltinView {
 
         var childEnvironment = environment
         childEnvironment.inheritStyles(set: own, resolved: inner)
+        let existingChild = node.childrenByIdentity[childIdentity]
+        if let existingChild {
+            if let lastMods = existingChild.shownModifiers, inner.isSame(as: lastMods) {
+                inner = lastMods
+            }
+            if childEnvironment.isUnchanged(from: existingChild.environment)
+                || SameInputs.areSame(childEnvironment, existingChild.environment) {
+                childEnvironment = existingChild.environment
+            }
+        }
         let childNode = reconciler.reconcile(
             view: content,
-            existing: node.childrenByIdentity[childIdentity],
+            existing: existingChild,
             identity: childIdentity,
             environment: childEnvironment,
             modifiers: inner,
@@ -150,7 +172,12 @@ public struct _ValueAnimationModifierView<Content: View, Value: Equatable>: _Bui
     }
 }
 
-public struct _EnvironmentModifierView<Content: View>: _BuiltinView {
+@MainActor
+private enum _EnvironmentProbe {
+    static let base = EnvironmentValues()
+}
+
+public struct _EnvironmentModifierView<Content: View>: _BuiltinView, _ComparedInput {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -158,6 +185,20 @@ public struct _EnvironmentModifierView<Content: View>: _BuiltinView {
     let transform: @MainActor (inout EnvironmentValues) -> Void
     /// For `.preferredColorScheme`.
     var preferredScheme: ColorScheme??
+    /// True when `transform` writes values directly without depending on incoming environment state.
+    var isPureSetter = false
+
+    func isSameInput(as other: Self) -> Bool {
+        guard preferredScheme == other.preferredScheme,
+              SameInputs.areSame(content, other.content) else { return false }
+        if SameInputs.areSame(transform, other.transform) { return true }
+        guard isPureSetter, other.isPureSetter else { return false }
+        var lhs = _EnvironmentProbe.base
+        transform(&lhs)
+        var rhs = _EnvironmentProbe.base
+        other.transform(&rhs)
+        return lhs.isUnchanged(from: rhs) || SameInputs.areSame(lhs, rhs)
+    }
 
     func _reconcile(
         into node: ViewNode,
@@ -173,6 +214,10 @@ public struct _EnvironmentModifierView<Content: View>: _BuiltinView {
         }
         let childIdentity = node.identity.appending(.slot(0))
         let existing = node.childrenByIdentity[childIdentity]
+        if let existing,
+           nextEnv.isUnchanged(from: existing.environment) || SameInputs.areSame(nextEnv, existing.environment) {
+            nextEnv = existing.environment
+        }
         let childNode = reconciler.reconcile(
             view: content,
             existing: existing,
@@ -254,6 +299,15 @@ public struct _OnAppearView<Content: View>: _BuiltinView {
             storedIn: Self.self
         )
         reconciler.replaceChildren(of: node, with: [childNode])
+        if !reconciler.isMeasurementProbe {
+            let appearAction = action
+            node.markHasLifecycle()
+            node.onUncover = { [weak node, weak reconciler] in
+                guard let node, let reconciler, reconciler.isMounted(node) else { return }
+                node.hasAppeared = true
+                reconciler.perform(.appearance, appearAction)
+            }
+        }
         if !reconciler.isMeasurementProbe, !environment.isPageCovered, !node.hasAppeared {
             if let unknown = environment.container?.unknown {
                 return unknown.afterFirstSize { [weak node, weak reconciler] in
@@ -282,6 +336,14 @@ public struct _OnDisappearView<Content: View>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         node.onDisappear = reconciler.isMeasurementProbe || environment.isPageCovered ? nil : action
+        if !reconciler.isMeasurementProbe, let disappearAction = action {
+            node.markHasLifecycle()
+            node.onUncover = { [weak node] in
+                node?.onDisappear = disappearAction
+            }
+        } else {
+            node.onUncover = nil
+        }
         let childIdentity = node.identity.appending(.slot(0))
         let existing = node.childrenByIdentity[childIdentity]
         let childNode = reconciler.reconcile(
@@ -323,13 +385,21 @@ public struct _OnOpenURLView<Content: View>: _BuiltinView {
         )
         reconciler.replaceChildren(of: node, with: [childNode])
         if !reconciler.isMeasurementProbe {
-            let key = node.nodeID, window = reconciler.windowActivity
-            TepPlatformIncomingURLCenter.shared.setHandler(forKey: key, in: window, action)
-            node.onDisappear = {
-                TepPlatformIncomingURLCenter.shared.removeHandler(forKey: key, in: window)
+            let key = node.nodeID, window = reconciler.windowActivity, urlAction = action
+            node.markHasLifecycle()
+            let install: @MainActor () -> Void = { [weak node] in
+                TepPlatformIncomingURLCenter.shared.setHandler(forKey: key, in: window, urlAction)
+                node?.onDisappear = {
+                    TepPlatformIncomingURLCenter.shared.removeHandler(forKey: key, in: window)
+                }
+            }
+            node.onUncover = install
+            if !environment.isPageCovered {
+                install()
             }
         } else {
             node.onDisappear = nil
+            node.onUncover = nil
         }
     }
 }
@@ -484,30 +554,30 @@ public extension View {
     }
 
     nonisolated func disabled(_ disabled: Bool) -> _EnvironmentModifierView<Self> {
-        _EnvironmentModifierView(content: self) { env in
+        _EnvironmentModifierView(content: self, transform: { env in
             if disabled {
                 env.isEnabled = false
             }
-        }
+        }, isPureSetter: true)
     }
 
     nonisolated func environment<V>(_ keyPath: WritableKeyPath<EnvironmentValues, V>, _ value: V) -> _EnvironmentModifierView<Self> {
         nonisolated(unsafe) let keyPath = keyPath, value = value
-        return _EnvironmentModifierView(content: self) { env in
+        return _EnvironmentModifierView(content: self, transform: { env in
             // Writing through a key path reads the old value first, which here is the window's.
             if keyPath == \EnvironmentValues.viewportSize, let size = value as? CGSize {
                 env.viewportSize = size
             } else {
                 env[keyPath: keyPath] = value
             }
-        }
+        }, isPureSetter: true)
     }
 
     nonisolated func environment<T: AnyObject>(_ object: T?) -> _EnvironmentModifierView<Self> {
         nonisolated(unsafe) let object = object
-        return _EnvironmentModifierView(content: self) { env in
+        return _EnvironmentModifierView(content: self, transform: { env in
             env[T.self] = object
-        }
+        }, isPureSetter: true)
     }
 
     @_disfavoredOverload
@@ -535,9 +605,9 @@ public extension View {
     }
 
     nonisolated func dynamicTypeSize(_ size: DynamicTypeSize) -> _EnvironmentModifierView<Self> {
-        _EnvironmentModifierView(content: self) { env in
+        _EnvironmentModifierView(content: self, transform: { env in
             env.dynamicTypeSize = size
-        }
+        }, isPureSetter: true)
     }
 
     nonisolated func dynamicTypeSize<T: RangeExpression>(
@@ -590,7 +660,7 @@ public extension View {
     nonisolated func preferredColorScheme(_ colorScheme: ColorScheme?) -> _EnvironmentModifierView<Self> {
         _EnvironmentModifierView(content: self, transform: { env in
             if let colorScheme { env.follow(colorScheme) }
-        }, preferredScheme: .some(colorScheme))
+        }, preferredScheme: .some(colorScheme), isPureSetter: true)
     }
 
     func onChange<V: Equatable>(

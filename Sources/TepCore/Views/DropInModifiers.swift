@@ -249,7 +249,16 @@ public struct _TaskModifierView<Content: View, ID: Equatable>: _BuiltinView {
             storedIn: Self.self
         )
         reconciler.replaceChildren(of: node, with: [childNode])
-        guard !reconciler.isMeasurementProbe, !environment.isPageCovered else { return }
+        guard !reconciler.isMeasurementProbe else { return }
+        node.markHasLifecycle()
+        let capturedID = taskID
+        let capturedPriority = priority
+        let capturedAction = action
+        node.onUncover = { [weak node, weak reconciler] in
+            guard let node, let reconciler, reconciler.isMounted(node) else { return }
+            Self.launch(id: capturedID, priority: capturedPriority, action: capturedAction, in: node)
+        }
+        guard !environment.isPageCovered else { return }
 
         if node.lastTaskIDEquals == nil, let unknown = environment.container?.unknown {
             return unknown.afterFirstSize { [weak node, weak reconciler] in
@@ -263,18 +272,21 @@ public struct _TaskModifierView<Content: View, ID: Equatable>: _BuiltinView {
     private func start(in node: ViewNode) {
         let sameAsPrevious = node.lastTaskIDEquals?(taskID) ?? false
         if !sameAsPrevious {
-            node.activeTask?.cancel()
-            let capturedID = taskID
-            node.lastTaskID = capturedID
-            node.lastTaskIDEquals = { other in
-                guard let typed = other as? ID else { return false }
-                return typed == capturedID
-            }
-            let taskAction = action
-            node.activeTask = Task(priority: priority) { @MainActor in
-                await taskAction()
-                PreferencesChangeHub.shared.noticeDirectWrites()
-            }
+            node.needsUncoverAction = false
+            Self.launch(id: taskID, priority: priority, action: action, in: node)
+        }
+    }
+
+    private static func launch(id capturedID: ID, priority: TaskPriority?, action taskAction: @escaping @MainActor () async -> Void, in node: ViewNode) {
+        node.activeTask?.cancel()
+        node.lastTaskID = capturedID
+        node.lastTaskIDEquals = { other in
+            guard let typed = other as? ID else { return false }
+            return typed == capturedID
+        }
+        node.activeTask = Task(priority: priority) { @MainActor in
+            await taskAction()
+            PreferencesChangeHub.shared.noticeDirectWrites()
         }
     }
 }

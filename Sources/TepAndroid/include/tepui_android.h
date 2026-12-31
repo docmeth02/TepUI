@@ -16,6 +16,9 @@ extern "C" {
 /// diagnostic is written to stderr. `tepui_android_abi_version` and `tepui_android_string_free` may be called
 /// from any thread, but they also load the library if it is not loaded yet.
 
+/// Opt-in lightweight timing diagnostics (`TEPUI_TRACE_EVENTS=1` or Android `setprop log.tag.TepTrace DEBUG`).
+void tepui_android_set_trace_events(int32_t enabled);
+
 /// Returns the wire protocol ABI version (currently 1).
 uint32_t tepui_android_abi_version(void);
 

@@ -152,6 +152,11 @@ enum SameInputs {
             // These conform to nothing that is asked for here, but a class can.
             return kind == Kind.function || kind == Kind.tuple || kind == Kind.existential ? nil : type as? Conformance
         }
+        // `Optional` conditionally conforms to `Equatable` depending on `Wrapped`; never cache a negative
+        // conformance on the shared generic descriptor across different `Wrapped` types.
+        if unsafeBitCast(type, to: UnsafePointer<Int>.self).pointee == Kind.optional {
+            return type as? Conformance
+        }
         let missing = Missing(type: generic, conformance: ObjectIdentifier(conformance))
         if missingConformances.contains(missing) { return nil }
         if let found = type as? Conformance { return found }
@@ -159,12 +164,25 @@ enum SameInputs {
         return nil
     }
 
-    static func isBuiltin(_ type: Any.Type) -> Bool { conforming(type, (any _BuiltinView.Type).self) != nil }
+    private static var builtinCache: [ObjectIdentifier: Bool] = [:]
+    private static var animatableCache: [ObjectIdentifier: Bool] = [:]
+
+    static func isBuiltin(_ type: Any.Type) -> Bool {
+        let key = ObjectIdentifier(type)
+        if let cached = builtinCache[key] { return cached }
+        let result = conforming(type, (any _BuiltinView.Type).self) != nil
+        builtinCache[key] = result
+        return result
+    }
 
     /// Of an app's own generic views only some can be, so a no counts for all types made from the same one only with
     /// the views of TepUI, which are most of what is on a screen.
     static func isAnimatable(_ type: Any.Type) -> Bool {
-        isBuiltin(type) ? conforming(type, (any Animatable.Type).self) != nil : type is any Animatable.Type
+        let key = ObjectIdentifier(type)
+        if let cached = animatableCache[key] { return cached }
+        let result = isBuiltin(type) ? conforming(type, (any Animatable.Type).self) != nil : type is any Animatable.Type
+        animatableCache[key] = result
+        return result
     }
 
     /// The runtime's description of a struct or enum, which all types made from a generic one share.
@@ -218,7 +236,7 @@ enum SameInputs {
             if fields.isEmpty, fieldCount(type) == 0 { return size == 0 ? .nothing : isPlain ? .bytes(size) : .never }
             return fields.isEmpty ? .nothing : .fields(fields)
         case Kind.optional:
-            if isPlain { return .bytes(size) }
+            // Never raw-memcmp POD Optionals: `.none` leaves payload bytes uninitialized on the stack.
             return (type as? any _OptionalInput.Type)?.comparison ?? .never
         case Kind.tuple:
             // The number of elements, their names, and the type and offset of each.

@@ -75,8 +75,28 @@ public final class TepAndroidSessionRegistry {
 
     private var nextID: UInt64 = 1
     private var sessions: [UInt64: Session] = [:]
-    /// Opt-in lightweight timing diagnostics (`TEPUI_TRACE_EVENTS=1`); zero overhead when off.
-    private static let traceEvents: Bool = ProcessInfo.processInfo.environment["TEPUI_TRACE_EVENTS"] == "1"
+    /// Opt-in lightweight timing diagnostics (`TEPUI_TRACE_EVENTS=1` or `tepui_android_set_trace_events(1)`); zero overhead when off.
+    private static let traceEventsEnv: Bool = ProcessInfo.processInfo.environment["TEPUI_TRACE_EVENTS"] == "1"
+    nonisolated(unsafe) private static var traceEventsOverride: Bool = false
+    private static var traceEvents: Bool { traceEventsEnv || traceEventsOverride }
+
+    public nonisolated static func setTraceEvents(_ enabled: Bool) {
+        traceEventsOverride = enabled
+    }
+
+    private static func formatMs(_ d: Duration) -> String {
+        let c = d.components
+        let value = Double(c.seconds) * 1000.0 + Double(c.attoseconds) / 1e15
+        return String(format: "%.2f", value)
+    }
+
+    private static func emitTrace(_ message: String) {
+        #if canImport(Android)
+        TepAndroidRuntimeLog.debug(message)
+        #else
+        try? FileHandle.standardError.write(contentsOf: Data("\(message)\n".utf8))
+        #endif
+    }
     /// The window whose event or update is being handled.
     private var activeID: UInt64?
     var connectsToSystem = false
@@ -368,6 +388,27 @@ public final class TepAndroidSessionRegistry {
 
     func drainBatchData(sessionID: UInt64) -> Data? {
         guard let session = sessions[sessionID] else { return nil }
+        if Self.traceEvents {
+            let clock = ContinuousClock()
+            let t0 = clock.now
+            let evalsBefore = session.reconciler.evaluationCount
+            var tDrain = t0
+            var tFlush = t0
+            within(sessionID) {
+                TepUIThread.drainMainQueue()
+                tDrain = clock.now
+                _SharedApp.update()
+                session.reconciler.flushIfNeeded()
+                tFlush = clock.now
+            }
+            let diffData = try? session.backend.drainEncodedBatchJSON()
+            let tEncode = clock.now
+            let evalsDelta = session.reconciler.evaluationCount - evalsBefore
+            Self.emitTrace(
+                "[TepTrace] op=drain evals=\(evalsDelta) bytes=\(diffData?.count ?? 0) drain=\(Self.formatMs(tDrain - t0))ms flush=\(Self.formatMs(tFlush - tDrain))ms encode=\(Self.formatMs(tEncode - tFlush))ms total=\(Self.formatMs(tEncode - t0))ms"
+            )
+            return diffData
+        }
         within(sessionID) {
             TepUIThread.drainMainQueue()
             _SharedApp.update()
@@ -407,17 +448,9 @@ public final class TepAndroidSessionRegistry {
                 let diffData = try session.backend.drainEncodedBatchJSON()
                 let tEncode = clock.now
                 let evalsDelta = session.reconciler.evaluationCount - evalsBefore
-                func ms(_ d: Duration) -> String {
-                    let c = d.components
-                    let value = Double(c.seconds) * 1000.0 + Double(c.attoseconds) / 1e15
-                    return String(format: "%.2f", value)
-                }
-                let msg = "[TepTrace] evals=\(evalsDelta) bytes=\(diffData.count) apply=\(ms(tApply - t0))ms flush=\(ms(tFlush - tApply))ms encode=\(ms(tEncode - tFlush))ms total=\(ms(tEncode - t0))ms"
-                #if canImport(Android)
-                TepAndroidRuntimeLog.debug(msg)
-                #else
-                try? FileHandle.standardError.write(contentsOf: Data("\(msg)\n".utf8))
-                #endif
+                Self.emitTrace(
+                    "[TepTrace] op=event evals=\(evalsDelta) bytes=\(diffData.count) apply=\(Self.formatMs(tApply - t0))ms flush=\(Self.formatMs(tFlush - tApply))ms encode=\(Self.formatMs(tEncode - tFlush))ms total=\(Self.formatMs(tEncode - t0))ms"
+                )
                 if sessions.values.contains(where: { $0.id != sessionID && $0.backend.hasPendingMutations }) { wakeHosts() }
                 return diffData
             }
@@ -575,6 +608,11 @@ private func allocateCString(_ data: Data) -> UnsafeMutablePointer<CChar> {
     }
     buffer[count] = 0
     return buffer
+}
+
+@_cdecl("tepui_android_set_trace_events")
+public func tepui_android_set_trace_events(_ enabled: Int32) {
+    TepAndroidSessionRegistry.setTraceEvents(enabled != 0)
 }
 
 @_cdecl("tepui_android_abi_version")

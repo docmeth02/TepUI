@@ -6444,6 +6444,68 @@ class TepComposeConformanceTest {
         }
     }
 
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+    fun layoutAnimationToggleAndInactiveTabBarHiderDoNotRecomposeVStacksOrTabBodies() {
+        val recompositions = mutableMapOf<String, Int>()
+        val typeName = "TestAnimAndHiderProbe"
+        TepNativeViewRegistry.register(typeName) { node, _, _ ->
+            val id = node.nativeViewData["id"] ?: ""
+            recompositions[id] = (recompositions[id] ?: 0) + 1
+            androidx.compose.material3.Text("Probe $id")
+        }
+        try {
+            val bridge = RecordingBridge()
+            val store = TepStore()
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [
+                  { "op": "create", "handle": 1, "widget": { "kind": "tabView", "options": ["One", "Two"], "selectedIndex": 0 } },
+                  { "op": "create", "handle": 10, "widget": { "kind": "vStack" } },
+                  { "op": "create", "handle": 11, "widget": { "kind": "nativeHost", "nativeViewType": "$typeName", "nativeViewData": { "id": "tab0" } } },
+                  { "op": "setChildren", "handle": 10, "children": [11] },
+                  { "op": "create", "handle": 20, "widget": { "kind": "vStack" } },
+                  { "op": "create", "handle": 21, "widget": { "kind": "nativeHost", "nativeViewType": "$typeName", "nativeViewData": { "id": "tab1" }, "hidesTabBar": true } },
+                  { "op": "setChildren", "handle": 20, "children": [21] },
+                  { "op": "setChildren", "handle": 1, "children": [10] },
+                  { "op": "setRoot", "handle": 1 } ] }""",
+            )
+            composeRule.setContent {
+                MaterialTheme(colorScheme = lightColorScheme()) { TepComposeHost(store = store, bridge = bridge) }
+            }
+            composeRule.waitForIdle()
+            assertEquals(1, recompositions["tab0"])
+
+            // Trigger an animated batch on an unrelated node, then clear layoutAnimationName
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "animationName": "easeInOut(0.25)", "mutations": [
+                  { "op": "create", "handle": 99, "widget": { "kind": "text", "text": "Unrelated" } } ] }""",
+            )
+            composeRule.waitForIdle()
+            assertEquals("Starting layout animation must not recompose cached VStack tab bodies", 1, recompositions["tab0"])
+
+            // Switch to tab 1 (which has hidesTabBar) and back to tab 0
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [
+                  { "op": "update", "handle": 1, "widget": { "kind": "tabView", "options": ["One", "Two"], "selectedIndex": 1 } },
+                  { "op": "setChildren", "handle": 1, "children": [20] } ] }""",
+            )
+            composeRule.waitForIdle()
+            assertEquals(1, recompositions["tab0"])
+            assertEquals(1, recompositions["tab1"])
+
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [
+                  { "op": "update", "handle": 1, "widget": { "kind": "tabView", "options": ["One", "Two"], "selectedIndex": 0 } },
+                  { "op": "setChildren", "handle": 1, "children": [10] } ] }""",
+            )
+            composeRule.waitForIdle()
+            assertEquals(1, recompositions["tab0"])
+            assertEquals(1, recompositions["tab1"])
+        } finally {
+            TepNativeViewRegistry.unregister(typeName)
+        }
+    }
+
 }
 
 /** The app's own overflow menu. */

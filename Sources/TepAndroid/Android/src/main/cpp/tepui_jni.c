@@ -168,6 +168,7 @@ static char *tepui_jstring_to_utf8(JNIEnv *env, jstring str) {
 #define TEPUI_LOGE(...) __android_log_print(ANDROID_LOG_ERROR, TEPUI_LOG_TAG, __VA_ARGS__)
 
 typedef uint32_t (*tepui_abi_version_fn)(void);
+typedef void (*tepui_set_trace_events_fn)(int32_t);
 typedef char *(*tepui_drain_batch_fn)(uint64_t);
 typedef char *(*tepui_dispatch_event_fn)(uint64_t, const char *);
 typedef char *(*tepui_set_color_scheme_fn)(uint64_t, int32_t);
@@ -189,6 +190,7 @@ typedef void (*tepui_void_fn)(void);
 static void *g_app_lib_handle = NULL;
 static char g_bound_so_name[256] = {0};
 static tepui_abi_version_fn g_fn_abi_version = NULL;
+static tepui_set_trace_events_fn g_fn_set_trace_events = NULL;
 static tepui_drain_batch_fn g_fn_drain_batch = NULL;
 static tepui_dispatch_event_fn g_fn_dispatch_event = NULL;
 static tepui_set_color_scheme_fn g_fn_set_color_scheme = NULL;
@@ -280,6 +282,7 @@ static int tepui_bind_library_name(const char *lib_name) {
     g_app_lib_handle = handle;
     snprintf(g_bound_so_name, sizeof(g_bound_so_name), "%s", so_name);
     g_fn_abi_version = abi_fn;
+    g_fn_set_trace_events = (tepui_set_trace_events_fn)dlsym(handle, "tepui_android_set_trace_events");
     g_fn_drain_batch = drain_fn;
     g_fn_dispatch_event = dispatch_fn;
     g_fn_set_color_scheme = color_scheme_fn;
@@ -298,6 +301,10 @@ static int tepui_bind_library_name(const char *lib_name) {
 
 static uint32_t call_abi_version(void) {
     return g_fn_abi_version ? g_fn_abi_version() : 0;
+}
+
+static void call_set_trace_events(int32_t enabled) {
+    if (g_fn_set_trace_events) g_fn_set_trace_events(enabled);
 }
 
 static char *call_drain_batch(uint64_t session_id) {
@@ -790,6 +797,10 @@ static uint32_t call_abi_version(void) {
     return tepui_android_abi_version();
 }
 
+static void call_set_trace_events(int32_t enabled) {
+    tepui_android_set_trace_events(enabled);
+}
+
 static char *call_drain_batch(uint64_t session_id) {
     return tepui_android_drain_batch(session_id);
 }
@@ -842,6 +853,17 @@ Java_dev_tepui_android_TepJniBridge_nativeAbiVersion(
     (void)env;
     (void)thiz;
     return (jint)call_abi_version();
+}
+
+JNIEXPORT void JNICALL
+Java_dev_tepui_android_TepJniBridge_nativeSetTraceEvents(
+    JNIEnv *env,
+    jobject thiz,
+    jboolean enabled
+) {
+    (void)env;
+    (void)thiz;
+    call_set_trace_events(enabled ? 1 : 0);
 }
 
 JNIEXPORT jstring JNICALL
