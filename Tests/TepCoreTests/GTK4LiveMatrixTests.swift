@@ -279,6 +279,8 @@ extension GTK4LiveBackendTests {
     /// As wide as its views beside each other; `.infinity` for one that takes all there is.
     private struct Beside: Layout {
         var isGreedy = false
+        /// Gives its views the sizes that they said they want.
+        var isExact = false
         func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
             let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
             let own = sizes.map(\.width).reduce(0, +)
@@ -287,7 +289,7 @@ extension GTK4LiveBackendTests {
         func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
             var x = bounds.minX
             for view in subviews {
-                view.place(at: CGPoint(x: x, y: bounds.minY), proposal: .unspecified)
+                view.place(at: CGPoint(x: x, y: bounds.minY), proposal: isExact ? ProposedViewSize(view.sizeThatFits(.unspecified)) : .unspecified)
                 x += view.sizeThatFits(.unspecified).width
             }
         }
@@ -307,6 +309,10 @@ extension GTK4LiveBackendTests {
                     HStack(spacing: 0) {
                         Beside { Text(verbatim: model.text); Color.green.frame(width: 40, height: 20) }
                         Color.blue.frame(height: 20).accessibilityIdentifier("after text")
+                    }
+                    HStack(spacing: 0) {
+                        Beside(isExact: true) { Text(verbatim: model.text); Color.green.frame(width: 40, height: 20) }
+                        Color.blue.frame(height: 20).accessibilityIdentifier("after exact")
                     }
                     HStack(spacing: 0) {
                         Text(verbatim: model.text).fixedSize()
@@ -331,7 +337,9 @@ extension GTK4LiveBackendTests {
             for text in ["one", "a much longer text", "short", "two words"] {
                 model.text = text
                 await shown.rest(30)
-                #expect(abs(start("after text") - start("wanted")) <= 1, "\(text): \(start("after text")) \(start("wanted"))")
+                for id in ["after text", "after exact"] {
+                    #expect(abs(start(id) - start("wanted")) <= 1, "\(id), \(text): \(start(id)) \(start("wanted"))")
+                }
             }
             #expect(start("half") > 100, "\(start("half"))")
         }

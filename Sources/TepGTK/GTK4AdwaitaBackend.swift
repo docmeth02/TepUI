@@ -7033,6 +7033,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 return 0
             }
 
+            // A layout of the app asks how wide the text would like to be, whatever room it has now.
+            if ancProps.measuresIdealHeight == true { return 0 }
+
             if let limit = ancProps.frame?.width ?? ancProps.frame?.maxWidth, limit.isFinite, limit > 0 {
                 if ancProps.paddingInsideFrame == true || ancProps.paddingInsideBackground == true,
                    let pad = ancProps.padding {

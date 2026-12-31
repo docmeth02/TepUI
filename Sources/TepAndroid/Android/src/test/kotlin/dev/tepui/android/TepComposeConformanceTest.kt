@@ -2588,6 +2588,36 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aViewInALayoutTellsItsNewWidthWhenItsTextGrows() {
+        fun text(words: String) = """"handle": 4, "widget": { "kind": "text", "text": "$words" }"""
+        var first: Pair<TepStore, RecordingBridge>? = null
+        for (width in listOf("", """, "width": 30""")) {
+            val (store, bridge) = first ?: show(
+                    """{ "op": "create", "handle": 1, "widget": { "kind": "hStack", "spacing": 0 } }""",
+                    """{ "op": "create", "handle": 2, "widget": { "kind": "zStack", "gestureKind": "geometry", "maxWidth": 30, "alignment": "top_leading" } }""",
+                    """{ "op": "create", "handle": 3, "widget": { "kind": "group", "gestureKind": "geometry", "measuresIdealHeight": true, "askedSizes": [10000, 10000] } }""",
+                    """{ "op": "create", ${text("row")} }""",
+                    """{ "op": "create", "handle": 5, "widget": { "kind": "color", "fillMaxWidth": true, "height": 20 } }""",
+                    """{ "op": "setChildren", "handle": 3, "children": [4] }""",
+                    """{ "op": "setChildren", "handle": 2, "children": [3] }""",
+                    """{ "op": "setChildren", "handle": 1, "children": [2, 5] }""",
+                    """{ "op": "setRoot", "handle": 1 }""",
+                ).also { first = it }
+            fun update(change: String) {
+                store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ { "op": "update", $change } ] }""")
+                composeRule.waitForIdle()
+            }
+            update(""""handle": 3, "widget": { "kind": "group", "gestureKind": "geometry", "measuresIdealHeight": true, "askedSizes": [10000, 10000] $width }""")
+            update(text("row"))
+            val short = bridge.answers[Triple(3L, 10000.0, 10000.0)]!!.first
+            update(text("much longer text"))
+            val long = bridge.answers[Triple(3L, 10000.0, 10000.0)]!!.first
+            assertTrue("$width: $short $long", long > 2 * short)
+        }
+    }
+
+    @Test
     @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
     fun aFullScreenCoverFillsAPhoneAndOnlyTheAppClosesIt() = fullScreenCover(360f)
 
