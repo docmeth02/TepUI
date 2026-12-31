@@ -13,7 +13,7 @@ struct StyleLevelsTests {
         defer { reconciler.unmount() }
         for record in backend.widgets.values {
             if record.descriptor.kind == .shape { return record.descriptor.properties.color }
-            if record.descriptor.kind == .text { return record.descriptor.properties.foregroundColor }
+            if [.text, .image].contains(record.descriptor.kind) { return record.descriptor.properties.foregroundColor }
         }
         return nil
     }
@@ -33,6 +33,13 @@ struct StyleLevelsTests {
         #expect(color(VStack { Rectangle().foregroundStyle(.secondary) }.foregroundStyle(Color.secondary)) == .secondary)
         #expect(color(VStack { Rectangle().foregroundStyle(.secondary) }.tint(.red)) == .secondary)
         #expect(color(Text("a").foregroundStyle(.secondary)) == .secondary)
+    }
+
+    @Test("Of two styles, the circle around a symbol has the second one")
+    func ofFilledCircle() {
+        #expect(color(Image(systemName: "checkmark.circle.fill").foregroundStyle(.white, .green)) == .green)
+        #expect(color(Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)) == .green)
+        #expect(color(Image(systemName: "iphone").foregroundStyle(.red, .clear)) == .red)
     }
 
     @Test("In one style, the levels are weaker ones of it")
