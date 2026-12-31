@@ -18,7 +18,7 @@ GPUView(TriangleRenderer.self, scene: speed, isPaused: !turns) { error in proble
 | iOS | the same | the simulator only |
 | Android | a thread draws on a `SurfaceView` | a phone with Android 17 |
 | Linux | drawn off screen and copied to a `GtkPicture` | a software driver only |
-| Windows | | missing (`strata-7rca`) |
+| Windows | | missing (`strata-fkwz`) |
 
 ## Add it to an app
 
