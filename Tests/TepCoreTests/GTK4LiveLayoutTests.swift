@@ -1416,5 +1416,113 @@ extension GTK4LiveBackendTests {
             #expect(places == [[30, 20], [90, 0], [0, 70], [120, 70]])
         }
     }
+
+    @Test("Labels-hidden switch toggles keep natural switch width and align flush trailing beside spacers")
+    func liveLabelsHiddenTogglesAlignFlushTrailing() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(
+            VStack(spacing: 8) {
+                HStack {
+                    Text(verbatim: "One")
+                    Spacer()
+                    Toggle("", isOn: .constant(false)).labelsHidden().accessibilityIdentifier("t1")
+                }
+                HStack {
+                    Text(verbatim: "A much longer row title")
+                    Spacer()
+                    Toggle("", isOn: .constant(true)).labelsHidden().accessibilityIdentifier("t2")
+                }
+            }
+            .padding(16)
+            .frame(width: 340)
+        )
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 360, height: 180) {
+            for _ in 0..<40 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            let r1 = backend.liveWidgets.first { $0.value.properties.accessibilityIdentifier == "t1" }.map { backend.livePlace(of: $0.key) }
+            let r2 = backend.liveWidgets.first { $0.value.properties.accessibilityIdentifier == "t2" }.map { backend.livePlace(of: $0.key) }
+            guard let r1, let r2 else { Issue.record("missing toggles"); return }
+            #expect(abs(r1.minX - r2.minX) <= 2, "t1=\(r1) t2=\(r2)")
+            #expect(abs(r1.maxX - r2.maxX) <= 2, "t1=\(r1) t2=\(r2)")
+            #expect(r1.width < 80 && r2.width < 80, "expected compact switch width, got t1=\(r1) t2=\(r2)")
+        }
+    }
+
+    @Test("Custom layout top-anchored expanding ViewThatFits stays within container bounds")
+    func liveCustomLayoutExpandingChildStaysWithinBounds() async throws {
+        struct TopOverBar: Layout {
+            func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+                proposal.replacingUnspecifiedDimensions()
+            }
+            func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+                guard subviews.count == 2 else { return }
+                let wanted = subviews[1].sizeThatFits(.init(width: bounds.width, height: nil)).height
+                let barHeight = min(wanted, max(0, bounds.height - 260))
+                let topSize = subviews[0].sizeThatFits(.init(width: bounds.width, height: bounds.height - barHeight))
+                subviews[0].place(at: .init(x: bounds.midX, y: bounds.minY), anchor: .top, proposal: .init(topSize))
+                subviews[1].place(
+                    at: .init(x: bounds.midX, y: bounds.minY + topSize.height),
+                    anchor: .top,
+                    proposal: .init(width: bounds.width, height: barHeight)
+                )
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        let bar = VStack(spacing: 8) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 0) {
+                    Text(verbatim: "Left").accessibilityIdentifier("bar-left")
+                    Spacer(minLength: 8)
+                    Text(verbatim: "Middle")
+                    Spacer(minLength: 8)
+                    Text(verbatim: "Right").accessibilityIdentifier("bar-right")
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+            HStack {
+                Text(verbatim: "Status line")
+                Spacer()
+            }
+            .padding(.vertical, 6)
+            Text(verbatim: "Extra line to force scrolling")
+                .padding(.vertical, 6)
+        }
+        reconciler.mount(
+            HStack(spacing: 0) {
+                TopOverBar {
+                    Color.blue.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    ViewThatFits(in: .vertical) {
+                        bar
+                        ScrollView(.vertical) { bar }
+                    }
+                }
+                Color.gray.frame(width: 200)
+            }
+            .frame(width: 680, height: 320)
+        )
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 720, height: 360) {
+            for _ in 0..<60 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            let left = backend.liveWidgets.first { $0.value.properties.accessibilityIdentifier == "bar-left" }.map { backend.livePlace(of: $0.key) }
+            let right = backend.liveWidgets.first { $0.value.properties.accessibilityIdentifier == "bar-right" }.map { backend.livePlace(of: $0.key) }
+            guard let left, let right else { Issue.record("missing bar endpoints"); return }
+            #expect(left.minX < 80, "leading label shifted too far right: left=\(left) right=\(right)")
+            #expect(right.maxX <= 510, "trailing label overflowed container: left=\(left) right=\(right)")
+            #expect(right.minX > left.maxX + 200, "bar did not span container width: left=\(left) right=\(right)")
+        }
+    }
 }
 #endif
