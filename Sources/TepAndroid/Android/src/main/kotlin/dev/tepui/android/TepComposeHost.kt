@@ -277,6 +277,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -1230,6 +1231,9 @@ internal fun TepRenderNode(
             val focusMod = Modifier.tepTextInputFocus(handle, node.isFocused, bridge)
             val query = node.text.orEmpty()
             val isDesktop = LocalTepWindowWidthDp.current >= 840.dp
+            val centersOverForm = isDesktop && node.children.any { child ->
+                tepFind(child, store, stopAt = "navigationStack") { it.kind == "form" } != null
+            }
             var field by rememberSyncedTextFieldValue(handle, query, node.textSelection)
             // A small field is a button until it is used.
             var isOpen by rememberSaveable(handle) { mutableStateOf(false) }
@@ -1243,8 +1247,15 @@ internal fun TepRenderNode(
                     shape = CircleShape,
                     color = colorScheme.surfaceContainerHigh,
                     modifier = Modifier
+                        .then(if (centersOverForm) Modifier.align(Alignment.CenterHorizontally) else Modifier)
                         .padding(horizontal = 16.dp, vertical = 6.dp)
-                        .then(if (isDesktop) Modifier.widthIn(max = 560.dp) else Modifier)
+                        .then(
+                            when {
+                                centersOverForm -> Modifier.widthIn(max = 648.dp)
+                                isDesktop -> Modifier.widthIn(max = 560.dp)
+                                else -> Modifier
+                            },
+                        )
                         .fillMaxWidth()
                         .heightIn(min = 52.dp),
                 ) {
@@ -5296,6 +5307,16 @@ private fun TepNavigationPage(
                             } else if (deselect != null) {
                                 IconButton(onClick = deselect) { Icon(Icons.Rounded.Close, contentDescription = "Close") }
                             }
+                            if (hoistedParts != null && hoistedParts.leading.isNotEmpty()) {
+                                CompositionLocalProvider(LocalTepInToolbar provides true) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        hoistedParts.leading.forEachKeyed { TepRenderNode(it, store, bridge) }
+                                    }
+                                }
+                            }
                             if (principal.isNotEmpty()) {
                                 CompositionLocalProvider(LocalTepInToolbar provides true) {
                                     Row(
@@ -5322,16 +5343,6 @@ private fun TepNavigationPage(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
-                                    }
-                                }
-                            }
-                            if (hoistedParts != null && hoistedParts.leading.isNotEmpty()) {
-                                CompositionLocalProvider(LocalTepInToolbar provides true) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        hoistedParts.leading.forEachKeyed { TepRenderNode(it, store, bridge) }
                                     }
                                 }
                             }
@@ -5795,15 +5806,7 @@ private fun Modifier.applyTepWidgetModifiers(
             val bottomPx = p.bottom.dp.roundToPx()
             val horizontal = startPx + endPx
             val vertical = topPx + bottomPx
-            val maxW = if (constraints.hasBoundedWidth) (constraints.maxWidth - horizontal).coerceAtLeast(0) else Constraints.Infinity
-            val maxH = if (constraints.hasBoundedHeight) (constraints.maxHeight - vertical).coerceAtLeast(0) else Constraints.Infinity
-            val childConstraints = Constraints(
-                minWidth = (constraints.minWidth - horizontal).coerceIn(0, maxW),
-                maxWidth = maxW,
-                minHeight = (constraints.minHeight - vertical).coerceIn(0, maxH),
-                maxHeight = maxH,
-            )
-            val placeable = measurable.measure(childConstraints)
+            val placeable = measurable.measure(constraints.offset(-horizontal, -vertical))
             val width = constraints.constrainWidth((placeable.width + horizontal).coerceAtLeast(0))
             val height = constraints.constrainHeight((placeable.height + vertical).coerceAtLeast(0))
             layout(width, height) {

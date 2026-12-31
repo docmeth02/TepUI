@@ -71,6 +71,7 @@ var testDependencies: [Target.Dependency] = [
     "DropInSwiftUISample",
 ]
 #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
+testDependencies.append("SwiftUI") // PlatformColorTests imports SwiftUI on non-Apple hosts
 testDependencies.append("Combine") // the Combine shim; Apple hosts use real Combine
 testDependencies.append("os")
 #endif
