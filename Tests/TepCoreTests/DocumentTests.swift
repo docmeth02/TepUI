@@ -300,6 +300,39 @@ struct DocumentTests {
         #expect(screens[0].host.canClose {} && !screens[2].host.canClose {})
     }
 
+    @Test("An app with a launch scene starts with its page, and has a document once one is made or opened")
+    func launchScene() throws {
+        struct Notes: App {
+            var body: some Scene {
+                DocumentGroup(newDocument: Note()) { Text($0.document.text) }
+                DocumentGroupLaunchScene("Write") {
+                    NewDocumentButton("Start")
+                } background: {
+                    Text("Paper")
+                }
+            }
+        }
+        let reconciler = mount(AppSceneView(Notes()))
+        #expect(texts.contains("Write") && texts.contains("Paper") && !texts.contains("New"))
+        // Its label is a view of its own.
+        backend.tap(try #require(backend.widgets.first { $0.value.descriptor.kind == .button && $0.value.descriptor.properties.title == nil }?.key))
+        backend.drainFlushes()
+        reconciler.flushIfNeeded()
+        #expect(texts.contains("New") && !texts.contains("Write"))
+        reconciler.unmount()
+
+        let again = mount(AppSceneView(Notes()))
+        #expect(texts.contains("Write") && !texts.contains("New"))
+        try press("Open...")
+        answer(nil)
+        #expect(texts.contains("Write"))
+        try press("Open...")
+        answer(try file("launch.txt", "Opened"))
+        again.flushIfNeeded()
+        #expect(texts.contains("Opened") && !texts.contains("Write"))
+        again.unmount()
+    }
+
     @Test("A file that can't be read leaves the document as it was")
     func unreadable() throws {
         let url = folder.appendingPathComponent("bad.txt")

@@ -38,6 +38,6 @@ What other platforms have no way to do, or do in their own way:
 - **A click that brings a window forward** also acts on what is under it, as with `.allowsWindowActivationEvents(true)`.
 - **The bar of a window that fills the screen** stays visible (`.windowToolbarFullScreenVisibility`).
 - **No first window at all**: if every scene is `.suppressed`, the app still starts with one, since it runs in that window.
-- `DocumentGroupLaunchScene` is for the document browser of iOS, which other systems don't have. A `DocumentGroup` starts with a new document.
+- A `DocumentGroup` starts with a new document, or with the page of a `DocumentGroupLaunchScene` if the app has one. There is no document browser as on iOS: "Open..." shows the system's file dialog.
 
 Entry points: `tepui_demo_create_winui_scenes_session`, `tepui_demo_create_android_scenes_session`.

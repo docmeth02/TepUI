@@ -60,11 +60,9 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.highPriorityGesture` |  | Windows | A control inside still gets the press first |
 | `.menuActionDismissBehavior` | `.disabled` | Windows | A flyout can be kept from closing |
 | `.multilineTextAlignment(strategy:)` | `.writingDirectionBased` | Windows | Lines are aligned by the layout's direction |
-| `.presentationBackgroundInteraction` |  | Linux, Windows | What is behind a sheet can't be used while it shows |
 | `.scrollClipDisabled` |  | Windows | A scroll view always cuts off its content |
 | `.toolbarVisibility` | `.bottomBar` | Windows | The navigation bar, the window's and the tab bar can be hidden |
 | `.windowFullScreenBehavior` |  | Windows | The window can always fill the screen |
-| `DocumentGroupLaunchScene` |  | all | Android could show it before a document is open |
 
 **No equivalent**
 
@@ -108,6 +106,7 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.navigationSplitViewStyle` | `.prominentDetail` | all | As on a Mac, the sidebar is beside the detail in this style too |
 | `.onContinueUserActivity` |  | all | It is for Handoff, Spotlight and Siri. Links reach `.onOpenURL` |
 | `.paletteSelectionEffect` | other than `.automatic` | all | Palettes are shown as segments, which mark a choice their own way |
+| `.presentationBackgroundInteraction` |  | Linux, Windows | As on a Mac, a sheet belongs to its window, which waits for it. On Android the page behind can be used |
 | `.presentationContentInteraction` | `.scrolls` | Android | Material's sheets grow before their content scrolls |
 | `.presentationDetents(_:selection:)` |  | Linux, Windows | Dialogs there have one height, not steps |
 | `.presentationPlacement` | other than `.center` | all | The system places sheets there |

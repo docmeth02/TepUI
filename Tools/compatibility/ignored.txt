@@ -49,7 +49,7 @@
 .navigationSplitViewStyle | none | `.prominentDetail` | As on a Mac, the sidebar is beside the detail in this style too
 .onContinueUserActivity | none | | It is for Handoff, Spotlight and Siri. Links reach `.onOpenURL`
 .paletteSelectionEffect | none | other than `.automatic` | Palettes are shown as segments, which mark a choice their own way
-.presentationBackgroundInteraction | todo | | What is behind a sheet can't be used while it shows
+.presentationBackgroundInteraction | none | | As on a Mac, a sheet belongs to its window, which waits for it. On Android the page behind can be used
 .presentationContentInteraction | none | `.scrolls` | Material's sheets grow before their content scrolls
 .presentationDetents(_:selection:) | none | | Dialogs there have one height, not steps
 .presentationPlacement | none | other than `.center` | The system places sheets there
@@ -73,5 +73,4 @@
 .windowStyle @ Android | none | `.hiddenTitleBar` and `.plain` | The system draws the bar of a window
 .windowToolbarFullScreenVisibility | none | `.onHover` | Bars stay in windows that fill the screen there
 .windowToolbarLabelStyle | none | | Only a Mac's toolbar lets people choose between icons and words
-DocumentGroupLaunchScene | todo | | Android could show it before a document is open
 HelpLink | none | with an `anchor` of a help book | Only a Mac has help books. One with a link or an action works
