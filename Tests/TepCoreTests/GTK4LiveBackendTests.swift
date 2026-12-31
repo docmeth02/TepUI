@@ -1744,7 +1744,7 @@ struct GTK4LiveBackendTests {
         #expect(backend.liveWidgetTypeName(for: picture) == "GtkPicture")
         #expect(backend.liveImageHasTexture(for: picture) == true)
         #expect(backend.liveImageContentFit(for: picture) == "cover")
-        #expect(backend.liveWidgetTypeName(for: editor) == "GtkScrolledWindow")
+        #expect(backend.liveWidgetTypeName(for: editor) == "TepuiTextEditor")
         #expect(backend.liveTextEditorText(for: editor) == "Initial")
         #expect(backend.liveStepperValue(for: stepper) == 2.0)
         #expect(backend.liveDisclosureExpanded(for: disclosure) == false)
