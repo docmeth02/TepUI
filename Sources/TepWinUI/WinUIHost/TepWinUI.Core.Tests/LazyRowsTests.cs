@@ -50,6 +50,40 @@ public sealed class LazyRowsTests
     }
 
     [Fact]
+    public void RowsComeAFewAtATimeFromTheViewOutwards()
+    {
+        (int, int) Next((int, int) needed, TepLazyRows rows, double top) => Geometry(rows).Next(needed, top, top + 500, rows);
+        // Rows 29 to 39 show, 99 to 109 in the second case, and 499 to 509 after the jump.
+        Assert.Equal((13, 42), Next((13, 56), Rows(0, 40), 1500));
+        Assert.Equal((97, 126), Next((83, 126), Rows(100, 40), 5000));
+        Assert.Equal((497, 512), Next((483, 526), Rows(0, 40), 25000));
+        // Rows 140 to 149 show, just after the built ones.
+        Assert.Equal((125, 165), Needed(Rows(100, 40), 7020));
+        Assert.Equal((125, 152), Next((125, 165), Rows(100, 40), 7020));
+        // Half a page is enough otherwise, but not before all of them are there.
+        Assert.Null(Geometry(Rows(493, 23)).Needed(25000, 25500, Rows(493, 23)));
+        Assert.Equal((483, 526), Geometry(Rows(493, 23)).Needed(25000, 25500, Rows(493, 23), isFilling: true));
+    }
+
+    [Fact]
+    public void FillingEndsWithAllThatIsNeeded()
+    {
+        for (var top = 0.0; top < 50000; top += 777)
+        {
+            var rows = Rows(0, 1);
+            var (count, filling) = (0, false);
+            while (Geometry(rows).Needed(top, top + 500, rows, filling) is { } all)
+            {
+                var (first, end) = Geometry(rows).Next(all, top, top + 500, rows);
+                filling = (first, end) != all;
+                rows = Rows(first, end - first);
+                Assert.True(++count < 20);
+            }
+            Assert.Null(Needed(rows, top));
+        }
+    }
+
+    [Fact]
     public void WhatIsAskedForIsEnough()
     {
         for (var top = 0.0; top < 50000; top += 777)
