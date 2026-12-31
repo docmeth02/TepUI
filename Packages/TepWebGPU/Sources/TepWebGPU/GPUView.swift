@@ -171,7 +171,13 @@ private struct GPUHost: TepNativeViewRepresentable {
     let content: GPUContent, scene: any Sendable, isPaused: Bool
 
     var nativeViewTypeName: String { "TepSurface" }
-    var nativeViewData: [String: String] { ["content": "\(content.id)"] }
+    var nativeViewData: [String: String] {
+        #if os(Windows)
+        ["content": "\(content.id)", "functions": GPUSurface.functions]
+        #else
+        ["content": "\(content.id)"]
+        #endif
+    }
 
     func makeNativeView(context: TepNativeViewContext<Void>) -> AnyObject {
         #if os(Linux)

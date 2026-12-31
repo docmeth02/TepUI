@@ -67,13 +67,13 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.allowsWindowActivationEvents` | `false` | all | The click that activates a window always reaches the view there |
 | `.backgroundTask` |  | all | It runs what Apple's BGTaskScheduler or a URLSession in the background started. Those exist only there |
 | `.blendMode` | a style on a part of a text | all | A text is drawn as a whole. Views and shapes in such a style work |
-| `.colorEffect(_:isEnabled:)` |  | all | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform but Windows |
+| `.colorEffect(_:isEnabled:)` |  | all | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform |
 | `.contentMargins(for:edges:alignment:)` | an `alignment` | all | A view gets the room for its margins, so there is nothing to align |
 | `.datePickerStyle` | `.wheel`, `.field` and `.stepperField` | all | The platform has one control for a date in a form, and a calendar |
 | `.defersSystemGestures` |  | Linux, Windows | Desktops have no gestures that begin at the edges of the screen |
 | `.directTouchSystemGesturesDisabled` |  | all | Apps can't turn off a screen reader's gestures there |
 | `.dismissalConfirmationDialog(_:shouldPresent:actions:message:)` |  | Android | Android closes windows without asking the app |
-| `.distortionEffect` |  | all | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform but Windows |
+| `.distortionEffect` |  | all | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform |
 | `.documentBrowserContextMenu` |  | all | The system's file dialogs take no menus from apps |
 | `.dragPreviewsFormation` |  | all | The system draws one picture for a drag there |
 | `.dropPreviewsFormation` |  | all | The system draws one picture for a drag there |
@@ -86,7 +86,7 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.importsItemProviders` |  | all | It is for the Mac's Services and Continuity Camera |
 | `.indexViewStyle` |  | Linux | Pages have tabs on Linux, not dots |
 | `.keyboardShortcut` | on a `DocumentGroup` | all | Its commands have the shortcuts of the platform |
-| `.layerEffect` |  | all | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform but Windows |
+| `.layerEffect` |  | all | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform |
 | `.listRowSeparatorTint` |  | Windows | Lists on Windows have no lines between their rows |
 | `.listSectionSeparator` | `.visible` | all | Lists there have no lines around sections |
 | `.menuActionDismissBehavior` | `.disabled` | Linux | GNOME's menus close after a choice |

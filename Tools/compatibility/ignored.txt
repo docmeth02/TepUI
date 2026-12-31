@@ -19,12 +19,12 @@
 .contentMargins(for:edges:alignment:) | none | an `alignment` | A view gets the room for its margins, so there is nothing to align
 .backgroundTask | none | | It runs what Apple's BGTaskScheduler or a URLSession in the background started. Those exist only there
 .blendMode | none | a style on a part of a text | A text is drawn as a whole. Views and shapes in such a style work
-.colorEffect(_:isEnabled:) | none | | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform but Windows
+.colorEffect(_:isEnabled:) | none | | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform
 .datePickerStyle | none | `.wheel`, `.field` and `.stepperField` | The platform has one control for a date in a form, and a calendar
 .defersSystemGestures | none | | Desktops have no gestures that begin at the edges of the screen
 .directTouchSystemGesturesDisabled | none | | Apps can't turn off a screen reader's gestures there
 .dismissalConfirmationDialog(_:shouldPresent:actions:message:) | none | | Android closes windows without asking the app
-.distortionEffect | none | | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform but Windows
+.distortionEffect | none | | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform
 .documentBrowserContextMenu | none | | The system's file dialogs take no menus from apps
 .dragPreviewsFormation | none | | The system draws one picture for a drag there
 .dropPreviewsFormation | none | | The system draws one picture for a drag there
@@ -37,7 +37,7 @@
 .importsItemProviders | none | | It is for the Mac's Services and Continuity Camera
 .indexViewStyle | none | | Pages have tabs on Linux, not dots
 .keyboardShortcut | none | on a `DocumentGroup` | Its commands have the shortcuts of the platform
-.layerEffect | none | | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform but Windows
+.layerEffect | none | | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform
 .listRowSeparatorTint | none | | Lists on Windows have no lines between their rows
 .listSectionSeparator | none | `.visible` | Lists there have no lines around sections
 .menuActionDismissBehavior @ Linux | none | `.disabled` | GNOME's menus close after a choice

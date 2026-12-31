@@ -34,6 +34,7 @@ let package = Package(
         .target(name: "CWebGPU", dependencies: links, linkerSettings: [
             .linkedLibrary("android", .when(platforms: [.android])), .linkedLibrary("log", .when(platforms: [.android])),
             .linkedLibrary("m", .when(platforms: [.linux])),
+            .linkedLibrary("ntdll", .when(platforms: [.windows])),
             .linkedFramework("Metal", .when(platforms: [.macOS, .iOS])), .linkedFramework("QuartzCore", .when(platforms: [.macOS, .iOS])),
         ]),
         .target(name: "TepWebGPU", dependencies: [
