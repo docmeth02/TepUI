@@ -3540,6 +3540,39 @@ class TepComposeConformanceTest {
         assertEquals(start - 900, top(), 1f)
     }
 
+    /** Points go from (x, y) to (x + 2y + 30, 5 - y), so the view leans over, stands on its head and is moved. */
+    private val leaningPage = arrayOf(
+        """{ "op": "create", "handle": 1, "widget": { "kind": "zStack", "width": 200, "height": 100, "alignment": "top_leading", "accessibilityIdentifier": "room" } }""",
+        """{ "op": "create", "handle": 2, "widget": { "kind": "group", "gestureKind": "tap", "projection": [1, 0, 0, 2, -1, 0, 30, 45, 1] } }""",
+        """{ "op": "create", "handle": 3, "widget": { "kind": "color", "width": 40, "height": 40, "fillColor": { "r": 1.0, "g": 0.0, "b": 0.0, "a": 1.0 } } }""",
+        """{ "op": "setChildren", "handle": 2, "children": [3] }""", """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+        """{ "op": "setRoot", "handle": 1 }""",
+    )
+
+    @Test
+    fun aFingerFindsAViewWhereItsProjectionShowsIt() {
+        val (_, bridge) = show(*leaningPage)
+        val room = composeRule.onNodeWithTag("room").getUnclippedBoundsInRoot()
+        fun tap(x: Int, y: Int) = composeRule.onRoot().performTouchInput { click(Offset((room.left + x.dp).toPx(), (room.top + y.dp).toPx())) }
+        // (10, 35) of the view is shown at (110, 10); at (10, 10) there is nothing of it any more.
+        tap(10, 10)
+        composeRule.runOnIdle { assertEquals(0, bridge.clicks.size) }
+        tap(110, 10)
+        composeRule.runOnIdle { assertEquals(listOf(2L), bridge.clicks.toList()) }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aLeaningProjectionIsDrawnInItsPlace() {
+        show()
+        val store = TepStore()
+        store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ ${leaningPage.joinToString()} ] }""")
+        val picture = composeRule.runOnIdle { TepPictures.draw(TepPictures.activity!!.get()!!, store, RecordingBridge(), 200.0, 100.0, 1.0) }!!
+        fun isRed(x: Int, y: Int) = picture.getPixel(x, y).let { android.graphics.Color.alpha(it) > 200 && android.graphics.Color.red(it) > 200 }
+        // Its rows go from the left at the bottom, 45, to the right at the top, 5.
+        assertEquals(listOf(true, false, true, false, true), listOf(isRed(110, 10), isRed(50, 10), isRed(60, 38), isRed(110, 38), isRed(85, 25)))
+    }
+
     @Test
     fun ctrlFGoesToTheSearchField() = ctrlF(isMinimized = false)
 
