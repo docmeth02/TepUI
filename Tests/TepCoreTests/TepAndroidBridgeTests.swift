@@ -1607,4 +1607,34 @@ struct TepAndroidBridgeTests {
         let openWin = try #require(decoded.mutations.first { $0.op == "openWindow" })
         #expect(openWin.text == "detail" && openWin.payload == "id=1" && openWin.boolValue == true)
     }
+
+    @Test("tepui_android_set_trace_events toggles trace diagnostics cleanly across drain and dispatch")
+    func traceEventsToggleAndDrainBatchViaCAbi() throws {
+        struct SimpleCounter: View {
+            @State private var count = 0
+            var body: some View {
+                Button("Count: \(count)") { count += 1 }
+            }
+        }
+
+        tepui_android_set_trace_events(1)
+        defer { tepui_android_set_trace_events(0) }
+
+        let sessionID = TepAndroidSessionRegistry.shared.createSession {
+            SimpleCounter()
+        }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        let initialPtr = try #require(tepui_android_drain_batch(sessionID))
+        let initialJSON = String(cString: initialPtr)
+        tepui_android_string_free(initialPtr)
+        let initialBatch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(initialJSON.utf8))
+        let buttonHandle = try #require(initialBatch.mutations.first { $0.widget?.kind == "button" }?.handle)
+
+        let clickJSON = try String(decoding: JSONEncoder().encode(WireInboundEvent(type: .click, handle: buttonHandle)), as: UTF8.self)
+        let diffPtr = try #require(clickJSON.withCString { tepui_android_dispatch_event(sessionID, $0) })
+        let diffJSON = String(cString: diffPtr)
+        tepui_android_string_free(diffPtr)
+        #expect(diffJSON.contains("Count: 1"))
+    }
 }

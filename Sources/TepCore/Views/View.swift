@@ -147,7 +147,7 @@ extension TupleView: _ListedViews {
     }
 }
 
-public struct TupleView<each Content: View>: _BuiltinView {
+public struct TupleView<each Content: View>: _BuiltinView, _ComparedInput {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -163,6 +163,14 @@ public struct TupleView<each Content: View>: _BuiltinView {
 
     nonisolated public init(_ value: repeat each Content) {
         storage = Storage((repeat each value))
+    }
+
+    func isSameInput(as other: Self) -> Bool {
+        if storage === other.storage { return true }
+        for (first, second) in repeat (each value, each other.value) {
+            if !SameInputs.areSame(first, second) { return false }
+        }
+        return true
     }
 
     func _reconcile(
@@ -227,12 +235,20 @@ public struct OptionalView<Content: View>: _BuiltinView {
     }
 }
 
-public enum ConditionalView<TrueContent: View, FalseContent: View>: _BuiltinView {
+public enum ConditionalView<TrueContent: View, FalseContent: View>: _BuiltinView, _ComparedInput {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
     case first(TrueContent)
     case second(FalseContent)
+
+    func isSameInput(as other: Self) -> Bool {
+        switch (self, other) {
+        case (.first(let a), .first(let b)): SameInputs.areSame(a, b)
+        case (.second(let a), .second(let b)): SameInputs.areSame(a, b)
+        default: false
+        }
+    }
 
     func _reconcile(
         into node: ViewNode,

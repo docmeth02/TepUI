@@ -73,11 +73,19 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector2D
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.node.LayoutModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.invalidateMeasurement
+import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -2183,12 +2191,7 @@ internal fun TepRenderNode(
                 }
             } else {
                 val hasWeightedUnavailable = node.children.count { store.nodes[it]?.kind == "contentUnavailable" } > 1
-                val stackAnimMod = if (store.layoutAnimationName != null) {
-                    val dur = parseAnimationDurationMs(store.layoutAnimationName).coerceAtLeast(250)
-                    Modifier.animateContentSize(animationSpec = tween(durationMillis = dur))
-                } else {
-                    Modifier
-                }
+                val stackAnimMod = Modifier.tepAnimateContentSize(store)
                 val columnAlignment = when (node.horizontalAlignment) {
                     "center" -> Alignment.CenterHorizontally
                     "trailing" -> Alignment.End
@@ -3051,8 +3054,7 @@ internal fun TepRenderNode(
                         val takesDrops: @Composable (Int) -> Modifier = { idx ->
                             parts["drop:$idx"]?.let { drop -> store.nodes[drop]?.let { tepDragAndDrop(it, drop, store, bridge) } } ?: Modifier
                         }
-                        val hidesBar = store.tabBarHiders.isNotEmpty() &&
-                            pages.any { page -> tepFind(page, store, stopAt = "tabView") { it.bars.hidesTabBar } != null }
+                        val hidesBar = store.hasTabBarHiderUnder(pages)
                         when (resolveTabChromeMode(maxWidth.value, style, node.bars.prefersTabSidebar)) {
                             TepTabChromeMode.PermanentDrawer -> {
                                 Surface(
@@ -5168,7 +5170,8 @@ private fun tepTabLabelScale(titles: List<String>): Float {
 
 /** For the page that `page` names: on another, the bar is there again. */
 @Composable
-private fun tepBarHiding(minimizes: String?, page: Any?): TepBarHiding = remember(minimizes, page) { TepBarHiding(minimizes) }
+private fun tepBarHiding(minimizes: String?, page: Any?): TepBarHiding =
+    remember(minimizes, if (minimizes == null) null else page) { TepBarHiding(minimizes) }
 
 /** That of the bar and of the system's below it, unless a view around it has made room for that already. */
 @Composable
@@ -7777,14 +7780,11 @@ private fun TepTabPageSlot(
             derivedStateOf { parentActiveState.value && ownActive.value }
         }
     }
-    val across = if (tepFills(page, store, horizontal = true)) Modifier.fillMaxWidth() else Modifier
-    val down = if (tepFills(page, store, horizontal = false)) Modifier.fillMaxHeight() else Modifier
     var slotHasFocus by remember { mutableStateOf(false) }
     LaunchedEffect(isActive, slotHasFocus) {
         if (!isActive && slotHasFocus) focusManager.clearFocus()
     }
-    val slotModifier = across
-        .then(down)
+    val slotModifier = Modifier
         .onFocusChanged { slotHasFocus = it.hasFocus }
         .then(
             if (isActive) {
@@ -7808,7 +7808,94 @@ private fun TepTabPageBody(
     store: TepStore,
     bridge: TepEventBridge,
 ) {
-    TepRenderNode(page, store, bridge)
+    val across = if (tepFills(page, store, horizontal = true)) Modifier.fillMaxWidth() else Modifier
+    val down = if (tepFills(page, store, horizontal = false)) Modifier.fillMaxHeight() else Modifier
+    Box(across.then(down), propagateMinConstraints = true) {
+        TepRenderNode(page, store, bridge)
+    }
+}
+
+/**
+ * Animates a stack's size changes only while [TepStore.layoutAnimationName] is active, without
+ * subscribing the stack to snapshot state during composition (so starting or expiring an animation
+ * never recomposes unchanged stacks across active or cached tabs).
+ */
+private fun Modifier.tepAnimateContentSize(store: TepStore): Modifier =
+    this.then(TepAnimateContentSizeElement(store))
+
+private data class TepAnimateContentSizeElement(
+    val store: TepStore,
+) : ModifierNodeElement<TepAnimateContentSizeNode>() {
+    override fun create(): TepAnimateContentSizeNode = TepAnimateContentSizeNode(store)
+
+    override fun update(node: TepAnimateContentSizeNode) {
+        node.store = store
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "tepAnimateContentSize"
+    }
+}
+
+private class TepAnimateContentSizeNode(
+    var store: TepStore,
+) : Modifier.Node(), LayoutModifierNode {
+    private var lastTargetSize: IntSize? = null
+    private var animatable: Animatable<IntSize, AnimationVector2D>? = null
+    private var animJob: Job? = null
+
+    override fun onReset() {
+        animJob?.cancel()
+        animJob = null
+        animatable = null
+        lastTargetSize = null
+    }
+
+    override fun MeasureScope.measure(
+        measurable: Measurable,
+        constraints: Constraints,
+    ): MeasureResult {
+        val placeable = measurable.measure(constraints)
+        val targetSize = IntSize(placeable.width, placeable.height)
+        val prev = lastTargetSize
+        val currentSize: IntSize
+        if (prev == null) {
+            lastTargetSize = targetSize
+            currentSize = targetSize
+        } else if (prev != targetSize) {
+            lastTargetSize = targetSize
+            val animName = store.layoutAnimationName
+            if (animName != null && isAttached) {
+                val dur = parseAnimationDurationMs(animName).coerceAtLeast(250)
+                val anim = animatable ?: Animatable(prev, IntSize.VectorConverter).also { animatable = it }
+                animJob?.cancel()
+                animJob = coroutineScope.launch {
+                    anim.animateTo(targetSize, animationSpec = tween(durationMillis = dur)) {
+                        invalidateMeasurement()
+                    }
+                    invalidateMeasurement()
+                }
+                currentSize = anim.value
+            } else {
+                animJob?.cancel()
+                animJob = null
+                animatable = null
+                currentSize = targetSize
+            }
+        } else {
+            val anim = animatable
+            currentSize = if (anim != null && anim.isRunning) {
+                anim.value
+            } else {
+                if (anim != null) animatable = null
+                targetSize
+            }
+        }
+        val constrained = constraints.constrain(currentSize)
+        return layout(constrained.width, constrained.height) {
+            placeable.placeRelative(0, 0)
+        }
+    }
 }
 
 private fun tepFillsBoth(handle: Long, store: TepStore): Boolean =

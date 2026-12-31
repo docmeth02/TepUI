@@ -117,6 +117,34 @@ public final class ViewNode {
     /// Closure invoked when this node is unmounted (`.onDisappear`).
     var onDisappear: (@MainActor () -> Void)?
 
+    /// Re-runs or re-arms this node's own lifecycle hook (`.onAppear`, `.onDisappear`, `.onOpenURL`, `.task`)
+    /// when a covered page becomes visible again, without invalidating ancestor `evaluatedInputs`.
+    var onUncover: (@MainActor () -> Void)?
+
+    /// True while a lifecycle hook on this node was suspended by `_NavigationPages.cover` and awaits `uncover`.
+    var needsUncoverAction: Bool = false
+
+    /// Whether this node or any descendant has a lifecycle hook that `cover` needs to suspend.
+    var hasLifecycleSubtree: Bool = false
+
+    /// Lifecycle nodes suspended during `_NavigationPages.cover`, stored on the covered page root for O(L) `uncover`.
+    var coveredLifecycleNodes: [ViewNode] = []
+
+    /// True on the root `ViewNode` of a mounted, currently inactive `TabView` page.
+    var isInactiveTabRoot: Bool = false
+
+    /// Dirty descendants inside this inactive tab, held while hidden and resumed when the tab becomes active.
+    var deferredDirtyNodes: [UInt64: Transaction] = [:]
+
+    /// Marks this node and its ancestors as containing a lifecycle hook so `cover` can skip hook-free subtrees.
+    func markHasLifecycle() {
+        var cursor: ViewNode? = self
+        while let current = cursor, !current.hasLifecycleSubtree {
+            current.hasLifecycleSubtree = true
+            cursor = current.parent
+        }
+    }
+
     /// Subscription teardown callbacks invoked on unmount (e.g., `ObservableObjectPublisher`).
     var cleanupActions: [@MainActor () -> Void] = []
 
