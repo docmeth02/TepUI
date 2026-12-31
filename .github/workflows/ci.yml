@@ -493,15 +493,15 @@ jobs:
           retention-days: 1
 
   android-device:
-    name: Android emulator, real Swift library (x86_64, release, API ${{ matrix.api }})
+    name: Android emulator, real Swift library (x86_64, release, API ${{ matrix.api }}${{ matrix.half && format(', half {0}', matrix.half) }})
     needs: android-apps
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
-        # The newest Android it targets and the oldest it supports.
-        api: [36, 28]
+        # The newest Android it targets, in two halves, as all else is done long before; and the oldest it supports.
+        include: [{ api: 36, half: 1 }, { api: 36, half: 2 }, { api: 28 }]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v7
@@ -520,14 +520,28 @@ jobs:
       - name: Drive them
         shell: bash
         run: |
+          mkdir -p "$RUNNER_TEMP/device-test"
           Tests/AndroidDevice/emulator.sh "system-images;android-${{ matrix.api }};google_apis;x86_64" \
-            Tests/AndroidDevice/all.sh "$RUNNER_TEMP"/test-app/*.apk "$RUNNER_TEMP/device-test/api${{ matrix.api }}" | tee "$RUNNER_TEMP/device.log"
-          # On Android 9 the screens with text fields are left out.
-          [ ${{ matrix.api }} = 28 ] || python3 Tools/compatibility/scorecard.py verify --device "$RUNNER_TEMP/device.log"
+            Tests/AndroidDevice/all.sh "$RUNNER_TEMP"/test-app/*.apk "$RUNNER_TEMP/device-test/api${{ matrix.api }}" ${{ matrix.half }} | tee "$RUNNER_TEMP/device-test/checks.log"
       - name: Upload screenshots of failures and the log
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: android-device-test-api${{ matrix.api }}
+          name: android-device-test-api${{ matrix.api }}${{ matrix.half && format('-{0}', matrix.half) }}
           path: ${{ runner.temp }}/device-test
           if-no-files-found: ignore
+
+  android-device-checks:
+    name: The checks that the scorecard names for Android devices passed
+    needs: android-device
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      # Not of Android 9, where the screens with text fields are left out.
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: android-device-test-api36-*
+          path: ${{ runner.temp }}/logs
+      - run: |
+          cat "$RUNNER_TEMP"/logs/*/checks.log > "$RUNNER_TEMP/checks.log"
+          python3 Tools/compatibility/scorecard.py verify --device "$RUNNER_TEMP/checks.log"
