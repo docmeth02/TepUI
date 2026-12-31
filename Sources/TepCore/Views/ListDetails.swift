@@ -199,7 +199,7 @@ public extension ForEach {
         _ data: Binding<Items>, id: KeyPath<Items.Element, ItemID>, editActions: EditActions<Items>,
         @ViewBuilder content: @escaping (Binding<Items.Element>) -> Row
     ) where Data == CollectionOfOne<Int>, ID == Int, Content == _EditableRows<Items, ItemID, Row> {
-        nonisolated(unsafe) let rows = editableRows(data, id: id, editActions, row: content)
+        let rows = editableRows(data, id: id, editActions, row: content)
         self.init(CollectionOfOne(0), id: \.self) { _ in rows }
     }
 

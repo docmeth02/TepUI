@@ -80,7 +80,7 @@ struct TabEditingTests {
         let tabs = try #require(backend.widgets.first { $0.value.descriptor.kind == .tabView }?.key)
         backend.selectOption(tabs, index: 1)
         reconciler.flushIfNeeded()
-        model.customization[section: "lists"].tabOrder.map { _ in Issue.record("no order yet") }
+        #expect(model.customization[section: "lists"].tabOrder == nil)
         model.customization.setTabOrder(["three", "one", "two"], in: "lists")
         reconciler.flushIfNeeded()
         #expect(titles(backend) == ["Home", "Three", "Fixed", "One", "Two", "Four", "Five"])

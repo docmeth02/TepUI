@@ -221,7 +221,7 @@ public enum TableColumnBuilder<RowValue> {
 
 /// Columns made from data.
 public struct TableColumnForEach<Data: RandomAccessCollection, ID: Hashable, RowValue> {
-    nonisolated(unsafe) let columns: [TableColumn<RowValue>]
+    let columns: [TableColumn<RowValue>]
 
     nonisolated public init(
         _ data: Data, id: KeyPath<Data.Element, ID>, @TableColumnBuilder<RowValue> content: (Data.Element) -> [TableColumn<RowValue>]

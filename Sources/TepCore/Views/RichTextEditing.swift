@@ -300,7 +300,7 @@ public enum AttributedTextFormatting {
         ) -> TupleDefinition<F.Scope, F, repeat each D> { .init(definition: first, repeat each definition) }
         public static func buildLimitedAvailability<D: AttributedTextFormattingDefinition>(_ definition: D) -> AnyDefinition<Scope> where Scope == D.Scope { .init(definition) }
         public static func buildIf<D: AttributedTextFormattingDefinition>(_ definition: D?) -> AnyDefinition<Scope> where Scope == D.Scope {
-            definition.map(AnyDefinition.init) ?? .init(EmptyDefinition())
+            definition.map { AnyDefinition($0) } ?? .init(EmptyDefinition())
         }
         public static func buildEither<D: AttributedTextFormattingDefinition>(first: D) -> AnyDefinition<Scope> where Scope == D.Scope { .init(first) }
         public static func buildEither<D: AttributedTextFormattingDefinition>(second: D) -> AnyDefinition<Scope> where Scope == D.Scope { .init(second) }
@@ -348,7 +348,7 @@ struct RichText {
         props.textRuns = Text(shown).styledPieces.map(TextRun.init)
         props.showsTextRuns = true
         guard let selection else { return }
-        nonisolated(unsafe) let (text, now) = (text, selection)
+        let (text, now) = (text, selection)
         let offsets = now.wrappedValue.range == nil ? nil : now.wrappedValue.offsets(in: text.wrappedValue)
         props.textSelection = _TextSelectionLink(offsets: offsets) { offsets in
             let current = text.wrappedValue

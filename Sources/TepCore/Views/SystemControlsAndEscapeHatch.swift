@@ -230,7 +230,7 @@ public extension EnvironmentValues {
 
 public struct ShareLink<LabelView: View>: View {
     public let title: String
-    nonisolated(unsafe) private let items: [_SharedItem]
+    private let items: [_SharedItem]
     nonisolated(unsafe) private let customLabel: LabelView?
     @Environment(\.shareHandler) private var handler
 

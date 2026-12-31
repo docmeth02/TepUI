@@ -66,7 +66,7 @@ struct TextDetailsTests {
         let reconciler = Reconciler(backend: backend)
         reconciler.mount(Root())
         func offered() -> [String] { backend.findWidgets { $0.descriptor.properties.text?.hasPrefix("try ") == true }.compactMap(\.descriptor.properties.text).sorted() }
-        func field() throws -> MockBackend.WidgetRecord { try #require(backend.findFirst(kind: .textField)) }
+        func field() throws -> MockBackend.WidgetRecord { try unwrapped(backend.findFirst(kind: .textField)) }
         #expect(offered().isEmpty)
         backend.setFocused(try field().handle, isFocused: true)
         reconciler.flushIfNeeded()

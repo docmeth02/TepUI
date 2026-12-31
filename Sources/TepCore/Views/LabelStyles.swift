@@ -2,12 +2,12 @@
 
 public struct LabelStyleConfiguration {
     public struct Title: View {
-        nonisolated(unsafe) let content: AnyView
+        let content: AnyView
         public var body: some View { content }
     }
 
     public struct Icon: View {
-        nonisolated(unsafe) let content: AnyView
+        let content: AnyView
         public var body: some View { content }
     }
 

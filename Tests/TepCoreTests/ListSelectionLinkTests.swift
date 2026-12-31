@@ -67,7 +67,7 @@ struct ListSelectionLinkTests {
             backend.widgets.values.first { $0.descriptor.properties.text == text }?.descriptor.properties
         }
         func select(_ text: String) throws {
-            let index = try #require(row(text)?.listRowIndex)
+            let index = try unwrapped(row(text)?.listRowIndex)
             func holds(_ handle: WidgetHandle) -> Bool {
                 guard let widget = backend.widgets[handle] else { return false }
                 return widget.descriptor.properties.text == text || widget.children.contains(where: holds)

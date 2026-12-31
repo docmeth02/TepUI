@@ -194,7 +194,7 @@ struct RowDropTests {
         let reconciler = mount(TabView {
             Tab("One", systemImage: "star") {
                 NavigationStack {
-                    DisclosureGroup("More") { Text("inside").dropDestination(for: String.self) { _, _ in true } }
+                    DisclosureGroup("More") { Text("inside").dropDestination(for: String.self) { (_, _: CGPoint) in true } }
                     NavigationLink("Go") { Text("there") }
                 }
             }

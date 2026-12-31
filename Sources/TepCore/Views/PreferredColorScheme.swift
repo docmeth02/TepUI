@@ -57,7 +57,7 @@ final class _AppColorScheme {
 }
 
 private struct ColorSchemeWishesKey: EnvironmentKey {
-    nonisolated(unsafe) static let defaultValue: _ColorSchemeWishes? = nil
+    static let defaultValue: _ColorSchemeWishes? = nil
 }
 
 extension EnvironmentValues {

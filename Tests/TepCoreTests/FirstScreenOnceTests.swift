@@ -49,7 +49,7 @@ struct FirstScreenOnceTests {
     }
 
     struct Level<Value>: View {
-        var value: Value
+        nonisolated(unsafe) var value: Value
         var body: some View { Text(verbatim: "\(value)") }
     }
 
@@ -65,7 +65,7 @@ struct FirstScreenOnceTests {
 }
 
 extension FirstScreenOnceTests.Level: Animatable where Value: VectorArithmetic {
-    var animatableData: Value {
+    nonisolated var animatableData: Value {
         get { value }
         set { value = newValue }
     }

@@ -158,7 +158,7 @@ public struct TupleView<each Content: View>: _BuiltinView {
         init(_ value: (repeat each Content)) { self.value = value }
     }
 
-    nonisolated(unsafe) private let storage: Storage
+    private let storage: Storage
     nonisolated public var value: (repeat each Content) { storage.value }
 
     nonisolated public init(_ value: repeat each Content) {
@@ -367,14 +367,16 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
         id: KeyPath<C.Element, ID>,
         @ViewBuilder content: @escaping (Binding<C.Element>) -> Content
     ) where Data == [_IndexedBindingElement<C.Index, ID>] {
-        let snapshot = data.wrappedValue
+        let snapshot = data.current
         self.data = snapshot.indices.map { idx in
             _IndexedBindingElement(index: idx, id: snapshot[idx][keyPath: id])
         }
         self.idProvider = { $0.id }
+        // Used on the main thread only, as all of a view.
+        nonisolated(unsafe) let id = id, content = content
         self.content = { entry in
-            let itemID = entry.id
-            let fallbackIndex = entry.index
+            nonisolated(unsafe) let itemID = entry.id
+            nonisolated(unsafe) let fallbackIndex = entry.index
             let elementBinding = Binding<C.Element>(
                 get: {
                     let current = data.wrappedValue
@@ -487,7 +489,7 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
         // As when another row is selected.
         let sameIDs = old == new ? lastIDs : nil
         let isMoving = _LazyRows.isMoving(node)
-        if let list, sameIDs == nil, !isMoving { list.forget(lastIDs.map { $0[old].map(AnyHashable.init) }, in: node) }
+        if let list, sameIDs == nil, !isMoving { list.forget(lastIDs.map { $0[old].map { AnyHashable($0) } }, in: node) }
         var newChildren: [ViewNode] = []
         newChildren.reserveCapacity(new.count)
         var timesSeen: [ID: Int] = [:]

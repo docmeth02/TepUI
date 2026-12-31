@@ -137,7 +137,7 @@ struct _SharedStyles: _ComparedInput {
     }
 
     private var storage: Storage?
-    nonisolated(unsafe) private static let empty = _InheritedStyles()
+    private static let empty = _InheritedStyles()
 
     subscript<T>(dynamicMember keyPath: WritableKeyPath<_InheritedStyles, T>) -> T {
         get { (storage?.values ?? Self.empty)[keyPath: keyPath] }

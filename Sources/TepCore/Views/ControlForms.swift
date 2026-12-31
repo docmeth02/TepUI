@@ -855,7 +855,7 @@ extension ContentUnavailableView where Label == TepCore.Label<Text, Image>, Desc
 /// A stepper's own label, and a field with its value.
 public struct _LabelAndField<LabelView: View>: View {
     nonisolated(unsafe) let label: LabelView
-    nonisolated(unsafe) let field: TextField<Text>
+    let field: TextField<Text>
 
     public var body: some View {
         HStack {

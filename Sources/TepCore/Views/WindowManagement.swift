@@ -509,7 +509,7 @@ extension PresentedWindowContent: _ValueWindowContent {
         return AnyView(Self(value: { value }, content: content))
     }
 
-    var firstValue: AnyHashable? { start.value.map(AnyHashable.init) }
+    var firstValue: AnyHashable? { start.value.map { AnyHashable($0) } }
 }
 
 public extension WindowGroup {
@@ -583,7 +583,7 @@ final class _OpenWindows {
 }
 
 private struct OpenWindowsKey: EnvironmentKey {
-    nonisolated(unsafe) static let defaultValue: _OpenWindows? = nil
+    static let defaultValue: _OpenWindows? = nil
 }
 
 public extension EnvironmentValues {

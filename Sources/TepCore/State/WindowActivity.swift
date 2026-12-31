@@ -31,7 +31,7 @@ final class _WindowActivity: @unchecked Sendable {
 }
 
 private struct WindowActivityKey: EnvironmentKey {
-    nonisolated(unsafe) static let defaultValue: _WindowActivity? = nil
+    static let defaultValue: _WindowActivity? = nil
 }
 
 private struct ScenePhaseKey: EnvironmentKey {

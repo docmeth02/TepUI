@@ -469,7 +469,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         rowEnvironment.selectingColumn = nil
         let selected: AnyHashable? = switch selectionMode {
         case .none: nil
-        case .single(let binding): binding.wrappedValue.map(AnyHashable.init)
+        case .single(let binding): binding.wrappedValue.map { AnyHashable($0) }
         case .multiple(let binding): AnyHashable(binding.wrappedValue)
         }
         let last = node.stateBackings[102] as? LastSelection

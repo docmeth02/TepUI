@@ -37,7 +37,7 @@ struct LinksAndWireTests {
             let reconciler = Reconciler(backend: backend)
             defer { reconciler.unmount() }
             reconciler.mount(view.environment(\.openURL, OpenURLAction { opened.urls.append($0); return .handled }))
-            let link = try #require(backend.findWidgets { $0.descriptor.kind == .link || $0.descriptor.kind == .button }.first)
+            let link = try unwrapped(backend.findWidgets { $0.descriptor.kind == .link || $0.descriptor.kind == .button }.first)
             backend.tap(link.handle)
             #expect(Set(opened.urls.map(\.absoluteString)).isSubset(of: ["https://a.example"]))
             let texts = [link.descriptor.properties.title].compactMap { $0 } + backend.findWidgets { $0.descriptor.kind == .text }.compactMap(\.descriptor.properties.text)

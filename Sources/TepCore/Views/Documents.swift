@@ -5,8 +5,16 @@ import UniformTypeIdentifiers
 @_exported import TepUniformTypeIdentifiers
 #endif
 
+/// Whether what a closure is told comes at once, while its caller still runs.
+@MainActor
+private final class _Moment {
+    var isNow: Bool
+    init(isNow: Bool = true) { self.isNow = isNow }
+}
+
 /// A document kept as an object, for `DocumentGroup` and `.fileExporter`.
-public protocol ReferenceFileDocument: ObservableObject {
+@preconcurrency
+public protocol ReferenceFileDocument: ObservableObject, Sendable {
     associatedtype Snapshot
     typealias ReadConfiguration = FileDocumentReadConfiguration
     typealias WriteConfiguration = FileDocumentWriteConfiguration
@@ -377,12 +385,12 @@ private struct _DocumentGroupHostView<Document>: View {
         } else if restoreDraft() {
         } else if access.make != nil, firstPage == nil {
             session.hasAsked = true
-            var isNow = true
+            let now = _Moment()
             make(source) {
                 start($0)
-                if !isNow { version += 1 }
+                if !now.isNow { version += 1 }
             }
-            isNow = false
+            now.isNow = false
         }
     }
 
@@ -415,7 +423,7 @@ private struct _DocumentGroupHostView<Document>: View {
         guard isEditable, let (id, draft) = drafts?.take() else { return false }
         session.draftID = id
         session.hasAsked = true
-        var isNow = true
+        let now = _Moment()
         access.read(draft.content, UTType(draft.details.type) ?? access.readable().first ?? .data) { result in
             do {
                 let new: Placed = try result.get()
@@ -429,9 +437,9 @@ private struct _DocumentGroupHostView<Document>: View {
                 if access.make != nil { make(nil) { start($0); version += 1 } }
                 Task { fail(error) }
             }
-            if !isNow { version += 1 }
+            if !now.isNow { version += 1 }
         }
-        isNow = false
+        now.isNow = false
         return true
     }
 
@@ -475,10 +483,10 @@ private struct _DocumentGroupHostView<Document>: View {
         commands.onSave = { save() }
         commands.onSaveAs = { save(elsewhere: true) }
         window.onCloses = { proceed in
-            var canClose = false, isNow = true
-            afterSaving { if isNow { canClose = true } else { proceed() } }
-            isNow = false
-            return canClose
+            let now = _Moment(), answer = _Moment(isNow: false)
+            afterSaving { if now.isNow { answer.isNow = true } else { proceed() } }
+            now.isNow = false
+            return answer.isNow
         }
         TepPlatformIncomingURLCenter.shared.setDocumentWindow(_DocumentWindow(
             id: ObjectIdentifier(session),

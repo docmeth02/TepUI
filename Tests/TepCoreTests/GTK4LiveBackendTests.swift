@@ -1899,7 +1899,7 @@ struct GTK4LiveBackendTests {
                             longPresses += 1
                         }
                     Text("Drop zone")
-                        .dropDestination(for: String.self) { _, _ in true }
+                        .dropDestination(for: String.self) { (_, _: CGPoint) in true }
                         .onKeyPress { _ in
                             keyHits += 1
                             return .handled
@@ -4380,7 +4380,7 @@ struct GTK4LiveBackendTests {
         let reconciler = Reconciler(backend: backend)
         defer { reconciler.unmount() }
         reconciler.mount(VStack { Card() })
-        func view(_ matches: (WidgetDescriptor) -> Bool) throws -> WidgetHandle { try #require(backend.liveWidgets.first { matches($0.value) }?.key) }
+        func view(_ matches: (WidgetDescriptor) -> Bool) throws -> WidgetHandle { try unwrapped(backend.liveWidgets.first { matches($0.value) }?.key) }
         func check(_ label: String, skips: Bool, _ stage: String) throws {
             #expect(backend.liveAccessibilityLabel(for: try view { $0.properties.accessibilityChildren == .combine }) == label)
             #expect(backend.liveAccessibility(of: try view { $0.properties.text == "Basil" }).isHidden == skips)
@@ -4714,10 +4714,10 @@ struct GTK4LiveBackendTests {
         session.mountAndPresent(VStack { Probe() })
         session.pump(ticks: 10)
         func handle(_ matches: (WidgetDescriptor) -> Bool) throws -> WidgetHandle {
-            try #require(session.backend.liveWidgets.first { matches($0.value) }?.key)
+            try unwrapped(session.backend.liveWidgets.first { matches($0.value) }?.key)
         }
         func left(_ text: String) throws -> Double {
-            try #require(session.bounds(of: handle { $0.properties.text == text })).origin.x
+            try unwrapped(session.bounds(of: handle { $0.properties.text == text })).origin.x
         }
         #expect(try left("second") < left("first") && left("third") < left("fourth"))
         #expect(try session.backend.liveAccessibility(of: handle { $0.properties.text == "Chapter" }).isHeading)
@@ -6318,7 +6318,7 @@ struct GTK4LiveBackendTests {
             }.alternatingRowBackgrounds(behavior))
             reconciler.flushIfNeeded()
             let rows = backend.liveWidgets.filter { $0.value.kind == .tableRow }.keys.sorted { $0.rawValue < $1.rawValue }
-            let tinted = try rows.map { try tepui_widget_has_css_class_named(#require(backend.nativePointers[$0]), "tepui-alternate") != 0 }
+            let tinted = try rows.map { try tepui_widget_has_css_class_named(unwrapped(backend.nativePointers[$0]), "tepui-alternate") != 0 }
             #expect(tinted == (behavior == .enabled ? [false, true, false, true] : [false, false, false, false]))
             let list = try #require(backend.liveWidgets.first { $0.value.kind == .list }?.key)
             #expect(try (tepui_widget_has_css_class_named(#require(backend.nativePointers[list]), "tepui-alternating") != 0) == (behavior == .enabled))
@@ -6326,7 +6326,7 @@ struct GTK4LiveBackendTests {
 
         /// The colors beside the texts, from top to bottom, without repetitions.
         func stripes(_ view: some View) throws -> Set<[UInt8]> {
-            let image = try #require(ImageRenderer(content: view.frame(width: 200, height: 200)).cgImage)
+            let image = try unwrapped(ImageRenderer(content: view.frame(width: 200, height: 200)).cgImage)
             return Set((20..<150).map { y in
                 let start = (y * image.width + 150) * 4
                 return Array(image.rgbaData[start..<(start + 4)])
@@ -6397,8 +6397,8 @@ struct GTK4LiveBackendTests {
             session.reconciler.update(Root(inList: inList, spacing: spacing))
             session.pump()
             func top(_ text: String) throws -> Double {
-                let label = try #require(session.backend.liveWidgets.first { $0.value.properties.text == text }?.key)
-                return try #require(session.bounds(of: label)).origin.y
+                let label = try unwrapped(session.backend.liveWidgets.first { $0.value.properties.text == text }?.key)
+                return try unwrapped(session.bounds(of: label)).origin.y
             }
             return try top("b") - top("a")
         }
@@ -6438,7 +6438,7 @@ struct GTK4LiveBackendTests {
             }
         }
         func find(_ matches: (WidgetDescriptor) -> Bool) throws -> WidgetHandle {
-            try #require(backend.liveWidgets.first { matches($0.value) }?.key)
+            try unwrapped(backend.liveWidgets.first { matches($0.value) }?.key)
         }
         let text = try find { $0.properties.text == "text 0" }, stack = try find { $0.kind == .hStack }
         let inner = try find { $0.properties.title == "inner" }, asked = try find { $0.properties.text == "asked" }
@@ -6884,7 +6884,7 @@ struct GTK4LiveBackendTests {
         let model = Model()
         session.mountAndPresent(Root(model: model))
         session.pump(ticks: 30)
-        func handle(_ kind: WidgetKind) throws -> WidgetHandle { try #require(backend.liveWidgets.first { $0.value.kind == kind }?.key) }
+        func handle(_ kind: WidgetKind) throws -> WidgetHandle { try unwrapped(backend.liveWidgets.first { $0.value.kind == kind }?.key) }
         let alert = try handle(.alert)
         let field = try handle(.textField), toggle = try handle(.toggle)
         #expect(backend.liveAlertShows(field, in: alert) && backend.liveAlertShows(toggle, in: alert))

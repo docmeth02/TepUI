@@ -80,7 +80,7 @@ public struct _TextSelectionLink: Equatable, Hashable, Sendable {
 @MainActor
 func _selectionLink(_ selection: Binding<TextSelection?>?, text: Binding<String>) -> _TextSelectionLink? {
     guard let selection else { return nil }
-    nonisolated(unsafe) let unsafeSelection = selection, unsafeText = text
+    let unsafeSelection = selection, unsafeText = text
     return _TextSelectionLink(selection.wrappedValue, in: text.wrappedValue) { offsets in
         let now = TextSelection(offsets: offsets, in: unsafeText.wrappedValue)
         if unsafeSelection.wrappedValue != now { unsafeSelection.wrappedValue = now }
@@ -182,7 +182,7 @@ private struct _TextSuggestionsView<Content: View, Suggestions: View>: View {
             content: field, isPresented: Binding(get: { isOpen }, set: { if !$0 { suggesting.shown.set(false) } }), isSuggestions: true
         ) { list }
         .onAppear {
-            suggesting.shown.changed = { [weak suggesting] in isShown = suggesting?.shown.isShown ?? false }
+            suggesting.shown.changed = { [weak shown = suggesting] in isShown = shown?.shown.isShown ?? false }
         }
     }
 }

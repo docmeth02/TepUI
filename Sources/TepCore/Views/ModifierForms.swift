@@ -14,7 +14,7 @@ public struct _StyledBackground<Content: View, S: Shape, Style: ShapeStyle>: _Bu
     nonisolated(unsafe) let content: Content
     /// Nil for all of the view.
     nonisolated(unsafe) let shape: S?
-    nonisolated(unsafe) let style: Style
+    let style: Style
     var fillStyle = FillStyle()
 
     private var isColor: Bool {
@@ -255,7 +255,7 @@ extension ToolbarItem {
 }
 
 extension MenuStyle where Self == MenuStyleDescriptor {
-    nonisolated public static var borderedButton: MenuStyleDescriptor { .button }
+    nonisolated public static var borderedButton: MenuStyleDescriptor { MenuStyleDescriptor(name: "button") }
 }
 
 private struct IsLuminanceReducedKey: EnvironmentKey {
@@ -438,7 +438,7 @@ extension View {
         _fileExporter(
             isPresented: isPresented, contentTypes: contentTypes, defaultFilename: defaultFilename,
             write: item.map { item in
-                nonisolated(unsafe) let item = item
+                let item = item
                 return { type, done in
                 #if canImport(Darwin)
                 done(.failure(CocoaError(.featureUnsupported))) // Apple's own Transferable, which SwiftUI exports
@@ -467,7 +467,7 @@ extension View {
         _filesExporter(
             isPresented: isPresented, contentTypes: contentTypes,
             files: items.map { item in
-                nonisolated(unsafe) let item = item
+                let item = item
                 return { type in
                     #if canImport(Darwin)
                     throw CocoaError(.featureUnsupported) // Apple's own Transferable, which SwiftUI exports

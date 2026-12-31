@@ -256,9 +256,9 @@ private struct ScrollPhaseChangeView<Content: View>: View {
                     action(.idle, last.phase, ScrollPhaseChangeContext(geometry: geometry, velocity: velocity))
                 }
                 last.stop?.cancel()
-                last.stop = Task { @MainActor [weak last] in
+                last.stop = Task { @MainActor [weak waiting = last] in
                     try? await Task.sleep(for: .milliseconds(150))
-                    guard !Task.isCancelled, let last else { return }
+                    guard !Task.isCancelled, let last = waiting else { return }
                     if last.own?.limit == .distantFuture { last.own = nil }
                     guard last.phase != .idle, let geometry = last.geometry else { return }
                     let phase = last.phase
@@ -285,15 +285,15 @@ public extension View {
     }
 }
 
+@MainActor
+private final class _LastValue<Value> { var value: Value? }
+
 private struct ScrollGeometryChangeView<Content: View, Value: Equatable>: View {
     let content: Content
     let transform: (ScrollGeometry) -> Value
     let action: @MainActor (Value, Value) -> Void
 
-    @MainActor
-    private final class Last { var value: Value? }
-
-    @State private var last = Last()
+    @State private var last = _LastValue<Value>()
 
     var body: some View {
         let last = last, transform = transform, action = action

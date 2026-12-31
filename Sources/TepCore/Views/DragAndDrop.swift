@@ -464,12 +464,14 @@ extension _DraggableView: _SeveralWrapping {
 extension View {
     /// Lets people drag the view, which stands for this item.
     public func draggable<T: Transferable>(_ payload: @autoclosure @escaping () -> T) -> some View {
-        _DraggableView(content: self, item: payload, plain: T.self == String.self || T.self == URL.self ? { _DragCenter.text(of: payload()) } : nil)
+        nonisolated(unsafe) let payload = payload
+        return _DraggableView(content: self, item: { payload() }, plain: T.self == String.self || T.self == URL.self ? { @MainActor in _DragCenter.text(of: payload()) } : nil)
     }
 
     /// `preview` is under the finger or the pointer while it is dragged.
     public func draggable<V: View, T: Transferable>(_ payload: @autoclosure @escaping () -> T, @ViewBuilder preview: () -> V) -> some View {
-        _PreviewedDraggableView(_DraggableView(content: self, item: payload), preview: AnyView(preview()))
+        nonisolated(unsafe) let payload = payload
+        return _PreviewedDraggableView(_DraggableView(content: self, item: { payload() }), preview: AnyView(preview()))
     }
 
     public func draggable<Item: Transferable & Identifiable>(_ item: @autoclosure @escaping () -> Item) -> some View where Item.ID: Sendable {
@@ -532,11 +534,15 @@ extension View {
         _DraggableView(content: self, item: { item() }, itemID: { ($0 as? Item).map { AnyHashable(id($0)) } }, namespace: namespace)
     }
 
-    public func onDrag(_ data: @escaping () -> NSItemProvider) -> some View { _DraggableView(content: self, item: data) }
+    public func onDrag(_ data: @escaping () -> NSItemProvider) -> some View {
+        nonisolated(unsafe) let data = data
+        return _DraggableView(content: self, item: { data() })
+    }
 
     /// `preview` is under the finger or the pointer while it is dragged.
     public func onDrag<V: View>(_ data: @escaping () -> NSItemProvider, @ViewBuilder preview: () -> V) -> some View {
-        _PreviewedDraggableView(_DraggableView(content: self, item: data), preview: AnyView(preview()))
+        nonisolated(unsafe) let data = data
+        return _PreviewedDraggableView(_DraggableView(content: self, item: { data() }), preview: AnyView(preview()))
     }
 
     // MARK: Containers

@@ -76,7 +76,7 @@ struct AssetImageTests {
         let flat = Image("flat", bundle: assets.bundle)
         #expect(shown(flat)?.imagePointWidth == 5)
         // Also where it isn't a view of its own.
-        var context = GraphicsContext()
+        let context = GraphicsContext()
         context.draw(flat, at: CGPoint(x: 10, y: 10))
         guard case .drawImage(_, let at, let size, _)? = context.commands.first else { throw CancellationError() }
         #expect(at == LayoutPoint(x: 7.5, y: 7.5) && size == LayoutSize(width: 5, height: 5))

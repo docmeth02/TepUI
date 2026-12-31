@@ -1792,7 +1792,7 @@ public extension View {
     /// Behind each of the rows that this view is.
     nonisolated func listRowBackground<V: View>(_ view: V?) -> some View {
         // Also without one, so that the row stays the same view when it changes.
-        nonisolated(unsafe) let background = view.map { AnyView($0) } ?? AnyView(EmptyView())
+        let background = view.map { AnyView($0) } ?? AnyView(EmptyView())
         return transformEnvironment(\.rowBackground) { $0 = background }
     }
 
@@ -2386,7 +2386,7 @@ private struct IsFocusedEnvironmentKey: EnvironmentKey {
 
 public struct ButtonStyleConfiguration {
     public struct Label: View {
-        nonisolated(unsafe) let content: AnyView
+        let content: AnyView
         public var body: some View { content }
     }
 

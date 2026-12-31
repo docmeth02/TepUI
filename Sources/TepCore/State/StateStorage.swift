@@ -407,7 +407,8 @@ protocol LastingState: AnyObject {
 
 @MainActor
 final class StateBacking<Value>: LastingState {
-    var value: Value
+    /// Unsafe only for the initializer, which is called from anywhere.
+    nonisolated(unsafe) var value: Value
     var onDidSet: (@MainActor () -> Void)?
     /// The views that read this through a binding. Those between them and the one it belongs to can be left alone.
     private var readers: [ObjectIdentifier: WeakNode] = [:]
@@ -430,7 +431,7 @@ final class StateBacking<Value>: LastingState {
         }
     }
 
-    init(initialValue: Value) {
+    nonisolated init(initialValue: Value) {
         self.value = initialValue
     }
 
@@ -459,7 +460,7 @@ final class StateBacking<Value>: LastingState {
 final class StateLocation<Value> {
     var backing: StateBacking<Value>
 
-    init(initialValue: Value) {
+    nonisolated init(initialValue: Value) {
         self.backing = StateBacking(initialValue: initialValue)
     }
 }
@@ -469,11 +470,11 @@ final class StateLocation<Value> {
 public struct State<Value>: StatePropertyInstallable {
     private let location: StateLocation<Value>
 
-    public init(wrappedValue: Value) {
+    nonisolated public init(wrappedValue: Value) {
         self.location = StateLocation(initialValue: wrappedValue)
     }
 
-    public init(initialValue: Value) {
+    nonisolated public init(initialValue: Value) {
         self.location = StateLocation(initialValue: initialValue)
     }
 
@@ -522,16 +523,16 @@ public struct Binding<Value> {
     let getter: @MainActor () -> Value
     private let setter: @MainActor (Value) -> Void
     /// Nil if it isn't known, as for one with an app's own closures.
-    let origin: _BindingOrigin?
+    nonisolated(unsafe) let origin: _BindingOrigin?
 
-    public init(
+    nonisolated public init(
         get: @escaping @MainActor () -> Value,
         set: @escaping @MainActor (Value) -> Void
     ) {
         self.init(origin: nil, get: get, set: set)
     }
 
-    init(origin: _BindingOrigin?, get: @escaping @MainActor () -> Value, set: @escaping @MainActor (Value) -> Void) {
+    nonisolated init(origin: _BindingOrigin?, get: @escaping @MainActor () -> Value, set: @escaping @MainActor (Value) -> Void) {
         self.origin = origin
         self.getter = get
         self.setter = set
@@ -541,8 +542,9 @@ public struct Binding<Value> {
         self = projectedValue
     }
 
-    public static func constant(_ value: Value) -> Binding<Value> {
-        Binding(get: { value }, set: { _ in })
+    nonisolated public static func constant(_ value: Value) -> Binding<Value> {
+        nonisolated(unsafe) let value = value
+        return Binding(get: { value }, set: { _ in })
     }
 
     public var wrappedValue: Value {
@@ -551,6 +553,13 @@ public struct Binding<Value> {
             return reconciler.tracked(node, getter)
         }
         nonmutating set { setter(newValue) }
+    }
+
+    /// The value for initializers of views, which aren't isolated but run on the main thread.
+    nonisolated var current: Value {
+        nonisolated(unsafe) var value: Value?
+        MainActor.assumeIsolated { value = wrappedValue }
+        return value!
     }
 
     public var projectedValue: Binding<Value> {
@@ -609,7 +618,9 @@ public struct Bindable<Value> {
 
 @MainActor
 final class EnvironmentLocation {
-    var values: EnvironmentValues = EnvironmentValues()
+    nonisolated(unsafe) var values: EnvironmentValues
+
+    nonisolated init() { values = EnvironmentValues() }
 
     /// While a view's body is evaluated: for each value it reads, whether that still is the same.
     static var reads: [@MainActor () -> Bool]?
@@ -619,13 +630,16 @@ final class EnvironmentLocation {
 @MainActor @preconcurrency
 public struct Environment<Value>: EnvironmentPropertyInstallable {
     private let resolver: @MainActor (EnvironmentValues) -> Value
-    private let location = EnvironmentLocation()
+    private let location: EnvironmentLocation
 
-    public init(_ keyPath: KeyPath<EnvironmentValues, Value>) {
+    nonisolated public init(_ keyPath: KeyPath<EnvironmentValues, Value>) {
+        nonisolated(unsafe) let keyPath = keyPath
+        self.location = EnvironmentLocation()
         self.resolver = { $0[keyPath: keyPath] }
     }
 
     public init(_ objectType: Value.Type) where Value: AnyObject {
+        self.location = EnvironmentLocation()
         self.resolver = { values in
             guard let object = values[objectType] else {
                 fatalError("No object of type \(Value.self) found in EnvironmentValues. Inject it via .environment(_:).")
@@ -635,6 +649,7 @@ public struct Environment<Value>: EnvironmentPropertyInstallable {
     }
 
     public init<T: AnyObject>(_ objectType: T.Type) where Value == T? {
+        self.location = EnvironmentLocation()
         self.resolver = { values in
             values[objectType]
         }

@@ -67,7 +67,7 @@ public struct CommandMenuDescriptor: Equatable, Sendable {
     public let placement: CommandGroupPlacement?
     /// The menu's views (Buttons, Dividers, Toggles, nested Menus), rendered as the menu's items
     /// so their actions and `.keyboardShortcut`s run as they do anywhere else.
-    nonisolated(unsafe) public let content: AnyView?
+    public let content: AnyView?
 
     /// Whether it is TepUI's own, which an app's `CommandGroup(replacing:)` takes the place of.
     let isStandard: Bool
@@ -993,7 +993,7 @@ public struct _CommandMenuHost: _BuiltinView {
     public var body: Never { fatalError() }
 
     public let menus: [CommandMenuDescriptor]
-    nonisolated(unsafe) public let content: AnyView
+    public let content: AnyView
 
     nonisolated static func merged(_ menus: [CommandMenuDescriptor]) -> [(title: String, contents: [AnyView])] {
         var order: [String] = []
@@ -1056,7 +1056,7 @@ struct _CommandMenuView: _BuiltinView {
     var body: Never { fatalError() }
 
     let title: String
-    nonisolated(unsafe) let contents: [AnyView]
+    let contents: [AnyView]
 
     func _reconcile(
         into node: ViewNode,

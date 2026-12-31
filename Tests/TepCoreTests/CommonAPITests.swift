@@ -199,7 +199,7 @@ struct CommonAPITests {
 
         // A mouse: a click selects its row alone, and one with Shift up to a row, which is told as -3 less its index.
         func index(_ text: String) throws -> Int {
-            try #require(backend.findWidgets { $0.descriptor.properties.text == text }.first?.descriptor.properties.listRowIndex)
+            try unwrapped(backend.findWidgets { $0.descriptor.properties.text == text }.first?.descriptor.properties.listRowIndex)
         }
         for index in try [-1, index("4"), -3 - index("0")] { backend.selectOption(list.handle, index: index) }
         #expect(chosen.several == [0, 2, 3, 4], "not the row that can't be selected")

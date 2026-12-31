@@ -394,7 +394,7 @@ struct TepWinUIBridgeTests {
             }
         }
         func drained(_ session: UInt64) throws -> String {
-            let batch = try #require(tepui_winui_drain_batch(session))
+            let batch = try unwrapped(tepui_winui_drain_batch(session))
             defer { tepui_winui_string_free(batch) }
             return String(cString: batch)
         }
@@ -425,7 +425,7 @@ struct TepWinUIBridgeTests {
         let sessionID = TepWinUISessionRegistry.shared.createSession { PhaseView() }
         defer { tepui_winui_destroy_session(sessionID) }
         func text(_ pointer: UnsafeMutablePointer<CChar>?) throws -> String {
-            let pointer = try #require(pointer)
+            let pointer = try unwrapped(pointer)
             defer { tepui_winui_string_free(pointer) }
             return String(cString: pointer)
         }

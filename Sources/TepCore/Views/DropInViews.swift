@@ -1425,7 +1425,7 @@ public struct ContentUnavailableView<Label: View, Description: View, Actions: Vi
     public let title: String
     public let systemImage: String
     public let descriptionText: String?
-    nonisolated(unsafe) private let customLabel: AnyView?
+    private let customLabel: AnyView?
     private let customDescription: AnyView?
     private let customActions: AnyView?
 
@@ -1578,7 +1578,7 @@ public struct GeometryReader<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    nonisolated(unsafe) private let content: @MainActor (GeometryProxy) -> Content
+    private let content: @MainActor (GeometryProxy) -> Content
 
     nonisolated public init(@ViewBuilder content: @escaping @MainActor (GeometryProxy) -> Content) {
         self.content = content

@@ -296,7 +296,7 @@ struct OwnTransitionTests {
             }
         }
         let stage = Stage(Tabs())
-        func handle(_ text: String) throws -> WidgetHandle { try #require(stage.backend.findWidgets { $0.descriptor.properties.text == text }.first).handle }
+        func handle(_ text: String) throws -> WidgetHandle { try unwrapped(stage.backend.findWidgets { $0.descriptor.properties.text == text }.first?.handle) }
         stage.backend.places[try handle("one")] = CGRect(x: 10, y: 20, width: 40, height: 10)
         stage.tap("Other")
         // Until it was laid out nobody knows how far that is.
@@ -333,7 +333,7 @@ struct OwnTransitionTests {
             }
         }
         let stage = Stage(Pages())
-        func handle(_ text: String) throws -> WidgetHandle { try #require(stage.backend.findWidgets { $0.descriptor.properties.text == text }.first).handle }
+        func handle(_ text: String) throws -> WidgetHandle { try unwrapped(stage.backend.findWidgets { $0.descriptor.properties.text == text }.first?.handle) }
         stage.backend.places[try handle("photo")] = CGRect(x: 10, y: 20, width: 40, height: 10)
         stage.tap("Open")
         #expect(stage.text("zooms")?.opacity == 0)

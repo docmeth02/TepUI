@@ -39,7 +39,7 @@ struct CanvasSymbolsTests {
 
     @Test("A symbol is found by its tag, and drawn where the app puts it")
     func places() throws {
-        try withPictures { count in
+        withPictures { count in
             var sizes: [CGSize?] = []
             let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
             reconciler.mount(Canvas { context, _ in

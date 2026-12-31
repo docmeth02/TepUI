@@ -206,8 +206,8 @@ public struct GlassProminentButtonStyle: PrimitiveButtonStyle {
 
 /// The title and a field with the value.
 public struct _FormattedStepperLabel: View {
-    nonisolated(unsafe) let title: Text
-    nonisolated(unsafe) let field: TextField<Text>
+    let title: Text
+    let field: TextField<Text>
 
     public var body: some View {
         HStack {

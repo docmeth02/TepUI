@@ -2,7 +2,7 @@
 
 public struct PrimitiveButtonStyleConfiguration {
     public struct Label: View {
-        nonisolated(unsafe) let content: AnyView
+        let content: AnyView
         public var body: some View { content }
     }
 

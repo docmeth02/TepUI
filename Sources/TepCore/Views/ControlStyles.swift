@@ -71,7 +71,7 @@ protocol _NamedStyle {
 
 /// A part of a control that a style gets.
 public struct _StyleContent: View {
-    nonisolated(unsafe) let view: AnyView?
+    let view: AnyView?
 
     nonisolated init<V: View>(_ view: V?) { self.view = view.map { AnyView($0) } }
 
@@ -362,6 +362,7 @@ public struct DatePickerStyleConfiguration {
     public let maximumDate: Date?
     public let displayedComponents: DatePickerComponents
     let title: String
+    var date: Binding<Date> { _selection }
 }
 
 @MainActor @preconcurrency

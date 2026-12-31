@@ -163,7 +163,7 @@ public extension View {
     func defaultFocus<Value: Hashable>(
         _ binding: FocusState<Value>.Binding, _ value: Value, priority: DefaultFocusEvaluationPriority = .automatic
     ) -> some View {
-        nonisolated(unsafe) let content = self, binding = binding, value = value
+        let content = self, binding = binding, value = value
         return _DeferredView { content.focusOnAppear(binding, value) }
     }
 

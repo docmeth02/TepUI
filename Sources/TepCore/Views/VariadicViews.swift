@@ -37,7 +37,7 @@ public struct _VariadicView_Children: RandomAccessCollection, View {
         public var body: some View { subview }
     }
 
-    nonisolated(unsafe) let subviews: SubviewsCollection
+    let subviews: SubviewsCollection
 
     nonisolated public var startIndex: Int { subviews.startIndex }
     nonisolated public var endIndex: Int { subviews.endIndex }

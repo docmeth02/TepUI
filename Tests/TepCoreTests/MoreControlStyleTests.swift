@@ -162,7 +162,7 @@ struct MoreControlStyleTests {
 
     @Test("A part of an image is repeated without the rest of it")
     func tiledParts() {
-        var context = GraphicsContext()
+        let context = GraphicsContext()
         let part = CGRect(x: 0.5, y: 0, width: 0.5, height: 1)
         context.fill(Path(CGRect(x: 0, y: 0, width: 16, height: 16)), with: .tiledImage(TepCore.Image("tile"), sourceRect: part))
         var places: [LayoutPoint] = [], cuts = 0

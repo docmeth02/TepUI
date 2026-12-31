@@ -43,7 +43,7 @@ struct DesktopErgonomicsTests {
             let reconciler = Reconciler(backend: backend)
             reconciler.mount(Split(removes: removes))
             func split() throws -> MockBackend.WidgetRecord {
-                try #require(backend.widgets.values.first { $0.descriptor.kind == .navigationSplitView })
+                try unwrapped(backend.widgets.values.first { $0.descriptor.kind == .navigationSplitView })
             }
             func showsSidebar() -> Bool { backend.widgets.values.contains { $0.descriptor.properties.text == "Plants" } }
             #expect(try split().descriptor.properties.removesSidebarToggle == (removes ? true : nil))

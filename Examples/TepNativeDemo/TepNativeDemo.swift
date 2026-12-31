@@ -1947,7 +1947,7 @@ private struct TepKeysDemoView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(verbatim: "Keys: inner \(inner), outer \(outer), cancelled \(cancelled), arrows \(arrows)")
             VStack { Button("Within") {} }
-                .onExitCommand(perform: isInnerOn ? { inner += 1 } : nil)
+                .onExitCommand(perform: isInnerOn ? { @MainActor in inner += 1 } : nil)
             Button("Inner off") { isInnerOn = false }
             Button("Outer off") { isOuterOn = false }
             Button("Give up") { cancelled += 1 }.keyboardShortcut(.cancelAction).disabled(isOuterOn)
@@ -1976,7 +1976,7 @@ private struct TepKeysDemoView: View {
             Text(verbatim: "Fields: \(typed), \(secret.count) secret")
             Text(verbatim: "Heard:\(heard)")
         }
-        .onExitCommand(perform: isOuterOn ? { outer += 1 } : nil)
+        .onExitCommand(perform: isOuterOn ? { @MainActor in outer += 1 } : nil)
         .sheet(isPresented: $showsSheet) {
             ScrollView {
                 VStack {

@@ -166,7 +166,7 @@ public struct DatePicker: _ControlView {
     nonisolated public init(_ configuration: DatePickerStyleConfiguration) {
         let range: ClosedRange<Date>? = configuration.minimumDate == nil && configuration.maximumDate == nil
             ? nil : (configuration.minimumDate ?? .distantPast)...(configuration.maximumDate ?? .distantFuture)
-        self.init(configuration.title, selection: configuration.$selection, in: range, displayedComponents: configuration.displayedComponents)
+        self.init(configuration.title, selection: configuration.date, in: range, displayedComponents: configuration.displayedComponents)
     }
 
     func _reconcile(

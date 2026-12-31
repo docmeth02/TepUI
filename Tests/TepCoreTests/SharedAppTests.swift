@@ -80,7 +80,7 @@ extension SharedAppTests {
     private struct Atlas: App {
         @State private var visits = 0
         var body: some Scene {
-            WindowGroup("Maps", id: "maps", for: Int.self) { $map in
+            WindowGroup("Maps", id: "maps", for: Int.self) { @MainActor $map in
                 MapPage(map: map, visits: $visits)
             } defaultValue: { 1 }
             Window("Legend", id: "legend") { MapPage(map: 0, visits: $visits) }

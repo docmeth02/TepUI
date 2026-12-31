@@ -611,7 +611,7 @@ public struct NavigationLink<LabelView: View, Destination: View>: _BuiltinView {
         self.label = label()
         // Captured once into the main-actor push closure; SwiftUI only requires Hashable.
         nonisolated(unsafe) let value = value
-        self.target = .value(value.map(AnyHashable.init)) { coordinator in
+        self.target = .value(value.map { AnyHashable($0) }) { coordinator in
             if let value {
                 coordinator.push(value: value)
             }
@@ -627,7 +627,7 @@ public struct NavigationLink<LabelView: View, Destination: View>: _BuiltinView {
         self.label = nil
         // Captured once into the main-actor push closure; SwiftUI only requires Hashable.
         nonisolated(unsafe) let value = value
-        self.target = .value(value.map(AnyHashable.init)) { coordinator in
+        self.target = .value(value.map { AnyHashable($0) }) { coordinator in
             if let value {
                 coordinator.push(value: value)
             }

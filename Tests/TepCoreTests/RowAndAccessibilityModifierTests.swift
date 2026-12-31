@@ -115,7 +115,8 @@ struct RowAndAccessibilityModifierTests {
         reconciler.mount(Screen(model: model))
         func latest() throws -> SensoryFeedbackRequest? {
             reconciler.flushIfNeeded()
-            return try #require(backend.findFirst(kind: .text)).descriptor.properties.sensoryFeedback
+            let record = try unwrapped(backend.findFirst(kind: .text))
+            return record.descriptor.properties.sensoryFeedback
         }
         #expect(try latest() == nil)
         model.count = 1

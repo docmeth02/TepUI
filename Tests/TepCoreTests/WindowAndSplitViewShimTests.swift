@@ -604,11 +604,11 @@ struct WindowAndSplitViewShimTests {
             UIPasteboard.general.onWriteLocalString = nil
             UIAccessibility.onPost = nil
         }
-        var systemText: String?
-        TepWinUISessionRegistry.shared.systemClipboardText = { systemText }
-        var systemImage: Data?
-        TepWinUISessionRegistry.shared.systemClipboardImage = { systemImage }
-        TepWinUISessionRegistry.shared.systemClipboardHasImage = { systemImage != nil }
+        @MainActor final class Outside { var text: String?; var image: Data? }
+        let system = Outside()
+        TepWinUISessionRegistry.shared.systemClipboardText = { system.text }
+        TepWinUISessionRegistry.shared.systemClipboardImage = { system.image }
+        TepWinUISessionRegistry.shared.systemClipboardHasImage = { system.image != nil }
 
         struct ResponsiveView: View {
             @Environment(\.horizontalSizeClass) var hClass
@@ -659,7 +659,7 @@ struct WindowAndSplitViewShimTests {
         #expect(TepWinUISessionRegistry.shared.popWindowCommandJSON()?.contains("from-appkit") == true)
         #endif
         // What another program copied since is what pasting gives, unless a copy is still on its way.
-        systemText = "from-elsewhere"
+        system.text = "from-elsewhere"
         #expect(UIPasteboard.general.string == "from-elsewhere")
         UIPasteboard.general.string = "newest"
         #expect(UIPasteboard.general.string == "newest")
@@ -678,7 +678,7 @@ struct WindowAndSplitViewShimTests {
             try JSONDecoder().decode(Copy.self, from: Data(#require(TepWinUISessionRegistry.shared.popWindowCommandJSON()).utf8))
         }
         let (ours, theirs) = (Data([0x89, 0x50, 0x4E, 0x47, 1]), Data([0x89, 0x50, 0x4E, 0x47, 2]))
-        (systemText, systemImage) = ("from-elsewhere", theirs)
+        (system.text, system.image) = ("from-elsewhere", theirs)
         #expect(UIPasteboard.general.hasImages && UIPasteboard.general.imageData == theirs)
         UIPasteboard.general.setImage(ours, text: nil)
         #expect(UIPasteboard.general.imageData == ours && UIPasteboard.general.string == nil)
@@ -1095,7 +1095,7 @@ struct WindowAndSplitViewShimTests {
         reconciler.mount(AppSceneView(TestApp()))
 
         func saveButtonDisabled() throws -> Bool {
-            let handle = try #require(buttonHandle(titled: "Save Document", in: backend))
+            let handle = try unwrapped(buttonHandle(titled: "Save Document", in: backend))
             return backend.widgets[handle]?.descriptor.properties.isDisabled == true
         }
 

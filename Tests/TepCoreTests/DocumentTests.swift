@@ -20,7 +20,7 @@ private struct Note: FileDocument {
     }
 }
 
-private final class Drawing: ReferenceFileDocument {
+private final class Drawing: ReferenceFileDocument, @unchecked Sendable {
     static let readableContentTypes: [UTType] = [.plainText]
     @TepCore.Published var text = "Blank"
     init() {}

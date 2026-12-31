@@ -16,7 +16,7 @@ extension EnvironmentValues {
 
 /// Builds a view on the main actor, for modifiers that are called elsewhere.
 struct _DeferredView<Content: View>: View {
-    nonisolated(unsafe) let make: @MainActor () -> Content
+    let make: @MainActor () -> Content
 
     nonisolated init(@ViewBuilder _ make: @escaping @MainActor () -> Content) { self.make = make }
 

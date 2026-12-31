@@ -194,7 +194,7 @@ public struct MeshGradient: View, ShapeStyle, Hashable, Sendable {
     }
 
     /// Its points go from 0 to 1 across `frame`. The background has all of `area`.
-    func draw(in context: GraphicsContext, _ frame: CGRect, over area: CGRect) {
+    nonisolated func draw(in context: GraphicsContext, _ frame: CGRect, over area: CGRect) {
         var context = context
         if background.value.opacity > 0 { context.fill(Path(area), with: .color(background)) }
         guard let mesh = CanvasMesh(

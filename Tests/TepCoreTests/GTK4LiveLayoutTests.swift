@@ -1198,7 +1198,7 @@ extension GTK4LiveBackendTests {
         session.pump(ticks: 10)
         func height(_ text: String) throws -> Double {
             let handle = try #require(session.backend.liveWidgets.first { $0.value.properties.text == text }?.key)
-            return try #require(session.backend.liveSize(of: handle)).height
+            return session.backend.liveSize(of: handle).height
         }
         let line = try height("one")
         #expect(try abs(height("three") - 3 * line) <= 2 && abs(height("two") - 2 * line) <= 2 && abs(height("in") - 2 * line) <= 2, "\(line)")
@@ -1224,7 +1224,7 @@ extension GTK4LiveBackendTests {
         session.pump(ticks: 20)
         let heights = try (0...7).map { index in
             let handle = try #require(session.backend.liveWidgets.first { $0.value.properties.placeholder == "\(index)" }?.key)
-            return try #require(session.backend.liveSize(of: handle)).height
+            return session.backend.liveSize(of: handle).height
         }
         let one = heights[1], line = (heights[2] - one) / 2
         #expect(abs(heights[0] - one) <= 3 && line > 12 && line < 30, "\(heights)")
@@ -1275,7 +1275,7 @@ extension GTK4LiveBackendTests {
         guard backend.isLiveDisplayActive else { return }
         session.mountAndPresent(Steppers())
         session.pump(ticks: 10)
-        func handle(_ matches: (WidgetDescriptor) -> Bool) throws -> WidgetHandle { try #require(backend.liveWidgets.first { matches($0.value) }?.key) }
+        func handle(_ matches: (WidgetDescriptor) -> Bool) throws -> WidgetHandle { try unwrapped(backend.liveWidgets.first { matches($0.value) }?.key) }
         func width(_ upper: Double) throws -> Double {
             try backend.liveSize(of: handle { $0.kind == .stepper && $0.properties.rangeUpper == upper }).width
         }

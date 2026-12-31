@@ -269,7 +269,7 @@ struct GestureRecognitionTests {
         reconciler.mount(Screen(log: log))
         defer { reconciler.unmount() }
         func button(_ title: String) throws -> MockBackend.WidgetRecord {
-            try #require(backend.findWidgets { $0.descriptor.kind == .button && $0.descriptor.properties.title == title }.first)
+            try unwrapped(backend.findWidgets { $0.descriptor.kind == .button && $0.descriptor.properties.title == title }.first)
         }
         let inside = try button("Inside").handle
         var seen: [String] = []

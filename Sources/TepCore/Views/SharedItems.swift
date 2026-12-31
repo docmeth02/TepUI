@@ -11,7 +11,7 @@ enum _SharedItem {
         case let url as URL: self = .text(url.absoluteString)
         case let text as String: self = .text(text)
         default:
-            nonisolated(unsafe) let item = item
+            let item = item
             self = .exported(fileType: Self.fileType(of: item)) { try await _exportedForSharing(item, takesFiles: $0) }
         }
     }

@@ -154,8 +154,11 @@ struct FocusAndCommandsTests {
         let reconciler = Reconciler(backend: backend)
         reconciler.mount(Root())
         reconciler.flushIfNeeded()
-        func field(_ name: String) throws -> MockBackend.WidgetRecord { try #require(backend.findWidgets { $0.descriptor.properties.placeholder == name }.first) }
-        func isFocused(_ name: String) throws -> Bool? { try field(name).descriptor.properties.isFocused }
+        func field(_ name: String) throws -> MockBackend.WidgetRecord { try unwrapped(backend.findWidgets { $0.descriptor.properties.placeholder == name }.first) }
+        func isFocused(_ name: String) throws -> Bool? {
+            let record = try field(name)
+            return record.descriptor.properties.isFocused
+        }
         func tap(_ title: String) throws {
             backend.tap(try #require(backend.findWidgets { $0.descriptor.properties.title == title }.first?.handle))
             reconciler.flushIfNeeded()

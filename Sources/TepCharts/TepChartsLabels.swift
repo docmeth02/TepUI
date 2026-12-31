@@ -169,7 +169,7 @@ extension Chart {
 /// The same for the charts in any view.
 extension View {
     private func labeledCharts(_ label: ChartLabel) -> EnvironmentModifierView<Self> {
-        nonisolated(unsafe) let label = label
+        let label = label
         return transformEnvironment(\.chartEdits) { $0.labels.append(label) }
     }
 

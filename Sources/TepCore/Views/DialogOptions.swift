@@ -333,7 +333,8 @@ extension PresentationDetent {
     }
 
     public static func custom<D: CustomPresentationDetent>(_ type: D.Type) -> PresentationDetent {
-        PresentationDetent(description: "custom(\(String(reflecting: type)))", compute: { type.height(in: $0) })
+        nonisolated(unsafe) let type = type
+        return PresentationDetent(description: "custom(\(String(reflecting: type)))", compute: { type.height(in: $0) })
     }
 }
 
