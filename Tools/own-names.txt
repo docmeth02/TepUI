@@ -82,6 +82,8 @@ TepCore View.onSecondaryDrag
 TepCore View.windowTabs
 TepCore WindowTab
 TepGTK GTK4AppHost
+TepGTK TepGTKNativeControls
+TepGTK TepGTKWidget
 TepMapKit MKError
 TepMapKit MapTileSource
 TepMapKit View.mapTileSource
