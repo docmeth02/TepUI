@@ -341,6 +341,9 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_columnwidths_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_firstcanvas_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_spacerpriority_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -467,6 +470,7 @@ public static class Scenarios
         ["nativecontrols"] = new Scenario("nativecontrols", tepui_demo_create_winui_native_controls_session, CheckNativeControlsAsync),
         ["keptrows"] = new Scenario("keptrows", tepui_demo_create_winui_kept_rows_session, CheckKeptRowsAsync),
         ["paint"] = new Scenario("paint", tepui_demo_create_winui_paint_session, CheckPaintAsync),
+        ["firstcanvas"] = new Scenario("firstcanvas", tepui_demo_create_winui_firstcanvas_session, CheckFirstCanvasAsync),
         ["columnwidths"] = new Scenario("columnwidths", tepui_demo_create_winui_columnwidths_session, CheckColumnWidthsAsync),
         ["tabtearoff"] = new Scenario("tabtearoff", tepui_demo_create_winui_windowtabs_session, CheckTabTearOffAsync),
         ["windowtabs"] = new Scenario("windowtabs", tepui_demo_create_winui_windowtabs_session, CheckWindowTabsAsync),
@@ -6763,6 +6767,27 @@ public static class Scenarios
         await Check("ellipse", (80, 30, "red"), (80, 2, "blue"), (4, 30, "blue"), (118, 30, "mixed"), (80, 16, "mixed"));
         await Check("hole", (10, 10, "red"), (40, 30, "none"), (70, 50, "red"));
         await ctx.CaptureAsync("paint");
+    }
+
+    /// <summary>FirstCanvasDemoView: the views that a canvas draws show on the first page too. Only looks, as a change would have them drawn again.</summary>
+    private static async Task CheckFirstCanvasAsync(HarnessContext ctx)
+    {
+        await Task.Delay(500);
+        if (Identified(ctx, "canvas") is not { } canvas) { ctx.Expect(false, "drawing.first-page: no canvas"); return; }
+        var page = (FrameworkElement)ctx.Window.Content;
+        var scale = page.XamlRoot.RasterizationScale;
+        var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+        await bitmap.RenderAsync(page);
+        var pixels = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(await bitmap.GetPixelsAsync());
+        string At(double x, double y)
+        {
+            var at = canvas.TransformToVisual(page).TransformPoint(new Windows.Foundation.Point(x, y));
+            var i = ((int)(at.Y * scale) * bitmap.PixelWidth + (int)(at.X * scale)) * 4;
+            return $"{pixels[i + 2]} {pixels[i + 1]} {pixels[i]}";
+        }
+        ctx.Expect(At(30, 30) == "255 0 0", $"drawing.first-page: the first view should be red, not {At(30, 30)}");
+        ctx.Expect(At(90, 30) == "0 0 255", $"drawing.first-page: the second view should be blue, not {At(90, 30)}");
+        ctx.Expect(At(60, 30) == At(60, 5), $"drawing.first-page: nothing is between them ({At(60, 30)}, {At(60, 5)})");
     }
 
     /// <summary>ColumnWidthsDemoView: a containerRelativeFrame goes by the column of a split view, or the navigation stack, that it is in.</summary>

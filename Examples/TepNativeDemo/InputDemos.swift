@@ -1309,3 +1309,23 @@ struct ColumnWidthsDemoView: View {
 public func tepui_demo_create_winui_columnwidths_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { ColumnWidthsDemoView() } } ?? 0
 }
+
+/// A canvas that draws views on an app's very first page, which is made before there is a window. Nothing here changes later.
+struct FirstCanvasDemoView: View {
+    var body: some View {
+        Canvas { context, _ in
+            if let red = context.resolveSymbol(id: "red") { context.draw(red, at: CGPoint(x: 30, y: 30)) }
+            if let blue = context.resolveSymbol(id: "blue") { context.draw(blue, at: CGPoint(x: 90, y: 30)) }
+        } symbols: {
+            Color(red: 1, green: 0, blue: 0).frame(width: 40, height: 40).tag("red")
+            Circle().fill(Color(red: 0, green: 0, blue: 1)).frame(width: 40, height: 40).tag("blue")
+        }
+        .frame(width: 120, height: 60)
+        .accessibilityIdentifier("canvas")
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_firstcanvas_session")
+public func tepui_demo_create_winui_firstcanvas_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { FirstCanvasDemoView() } } ?? 0
+}
