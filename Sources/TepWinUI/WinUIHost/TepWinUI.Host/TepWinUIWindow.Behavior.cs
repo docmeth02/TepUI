@@ -285,7 +285,7 @@ public sealed partial class TepWinUIWindow
                 _nativeBridge?.SetResizing(says);
             }
             // After this message, which can come while the app is being asked something.
-            if (message == WM_SETTINGCHANGE) DispatcherQueue.TryEnqueue(TepWinUIApplication.SyncAccessibility);
+            if (message == WM_SETTINGCHANGE) DispatcherQueue.Enqueue(TepWinUIApplication.SyncAccessibility);
             return DefSubclassProc(hwnd, message, wParam, lParam);
         };
         var handle = Handle;
@@ -303,7 +303,7 @@ public sealed partial class TepWinUIWindow
     {
         if (_isFitQueued) return;
         _isFitQueued = true;
-        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+        DispatcherQueue.Enqueue(DispatcherQueuePriority.Low, () =>
         {
             _isFitQueued = false;
             if (_state.FitsContent) FitContent();

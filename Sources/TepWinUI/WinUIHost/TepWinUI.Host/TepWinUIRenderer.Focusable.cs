@@ -39,7 +39,7 @@ public sealed partial class TepWinUIRenderer
             GiveUpFocus(view);
             _focused.Remove(view);
             // Nothing is passed on while an update is applied.
-            if (!HasFocus(view)) view.DispatcherQueue.TryEnqueue(() => _events.SendFocusChanged(node.Handle, false));
+            if (!HasFocus(view)) view.DispatcherQueue.Enqueue(() => _events.SendFocusChanged(node.Handle, false));
         }
         (view.IsTabStop, view.UseSystemFocusVisuals) = (canHaveFocus, canHaveFocus && !node.HidesFocusEffect);
         if (canHaveFocus) SyncFocus(view, node.IsFocused);
@@ -111,7 +111,7 @@ public sealed partial class TepWinUIRenderer
             view.Focus(FocusState.Pointer);
             isPressed = true;
         }), handledEventsToo: true);
-        PointerEventHandler ended = (_, _) => view.DispatcherQueue.TryEnqueue(() => isPressed = false);
+        PointerEventHandler ended = (_, _) => view.DispatcherQueue.Enqueue(() => isPressed = false);
         view.AddHandler(UIElement.PointerReleasedEvent, ended, handledEventsToo: true);
         view.AddHandler(UIElement.PointerCanceledEvent, ended, handledEventsToo: true);
         // When the button came up elsewhere.

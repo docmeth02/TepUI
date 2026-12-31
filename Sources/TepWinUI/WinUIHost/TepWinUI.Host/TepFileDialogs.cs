@@ -30,7 +30,7 @@ internal static class TepFileDialogs
             {
                 result = new TepWinUIFileAnswer(request.Id, [], error.Message);
             }
-            caller.TryEnqueue(() => answer(result));
+            caller.Enqueue(() => answer(result));
         })
         {
             IsBackground = true,

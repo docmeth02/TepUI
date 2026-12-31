@@ -63,7 +63,7 @@ public sealed partial class TepWinUIRenderer
         Queue();
 
         // Out of the layout pass, which the view cannot be moved in.
-        void Queue() => scroller.DispatcherQueue.TryEnqueue(() =>
+        void Queue() => scroller.DispatcherQueue.Enqueue(() =>
         {
             if (hold.Start is { } start)
             {
@@ -100,7 +100,7 @@ public sealed partial class TepWinUIRenderer
                 void OnLoaded(object sender, RoutedEventArgs e)
                 {
                     element.Loaded -= OnLoaded;
-                    element.DispatcherQueue.TryEnqueue(() => ScrollTo(element, x, y, animated: false));
+                    element.DispatcherQueue.Enqueue(() => ScrollTo(element, x, y, animated: false));
                 }
                 continue;
             }
@@ -124,7 +124,7 @@ public sealed partial class TepWinUIRenderer
         }
         ScrollIntoView(element, x, y, animated: false);
         // The list then builds the rows around it, which are not all as tall as estimated.
-        element.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+        element.DispatcherQueue.Enqueue(DispatcherQueuePriority.Low, () =>
         {
             if (element.XamlRoot is not null) ScrollIntoView(element, x, y, animated: false);
         });

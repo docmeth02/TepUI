@@ -270,7 +270,7 @@ public sealed partial class TepWinUIRenderer
                 _events.SendClick(handle); // Escape → isPresented = false
             }
             // Another presentation may have been waiting for this one to close.
-            dialog.DispatcherQueue.TryEnqueue(SyncPresentations);
+            dialog.DispatcherQueue.Enqueue(SyncPresentations);
         };
 
         state.Dialog = dialog;

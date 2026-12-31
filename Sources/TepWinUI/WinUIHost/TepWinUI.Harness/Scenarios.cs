@@ -5841,15 +5841,20 @@ public static class Scenarios
                 "scenes.start-while-closing: only one of two starts should open a window");
             ctx.Expect(!Said(third, "early") && !Said(fourth, "early"), "scenes.start-while-closing: the new copy should wait until the old one has ended");
 
-            // app.unhandled-error: what ends the app is on record. In a copy of its own.
-            using var failing = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
-                Environment.ProcessPath!, ["--copy", $"Failing{Environment.ProcessId}", folder]) { RedirectStandardError = true })!;
-            var record = failing.StandardError.ReadToEndAsync();
-            await WaitAsync(() => Said(failing, "window"));
-            File.WriteAllText(Path.Combine(folder, $"{failing.Id}.throw"), "");
-            if (!await WaitAsync(() => failing.HasExited)) failing.Kill();
-            ctx.Expect((await record).Contains("Thrown for a check") && (await record).Contains(nameof(CopyApp)),
-                $"app.unhandled-error: an error that ends the app should say what and where, not '{await record}'");
+            // app.unhandled-error: what ends the app is on record. In copies of their own.
+            foreach (var kind in new[] { "event", "queued", "timer", "async" })
+            {
+                using var failing = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                    Environment.ProcessPath!, ["--copy", $"Failing{kind}{Environment.ProcessId}", folder]) { RedirectStandardError = true })!;
+                var record = failing.StandardError.ReadToEndAsync();
+                await WaitAsync(() => Said(failing, "window"));
+                File.WriteAllText(Path.Combine(folder, $"{failing.Id}.throw"), kind);
+                var hasEnded = await WaitAsync(() => failing.HasExited);
+                if (!hasEnded) failing.Kill();
+                ctx.Expect(hasEnded, $"app.unhandled-error: an error should end the app ({kind})");
+                ctx.Expect((await record).Split("Thrown for a check").Length == 2 && (await record).Contains(nameof(CopyApp)),
+                    $"app.unhandled-error: an error that ends the app should say once what and where ({kind}), not '{await record}'");
+            }
         }
         finally
         {

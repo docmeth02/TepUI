@@ -149,7 +149,7 @@ public sealed partial class TepWinUIRenderer
         var ofApp = Application.Current.RequestedTheme == ApplicationTheme.Dark ? ElementTheme.Dark : ElementTheme.Light;
         if (first && theme == ofApp && _ownThemes.Count == 0) return;
         // Let the theme change reach the probes before reading them back.
-        Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()?.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, ReapplyThemeBrushes);
+        Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()?.Enqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, ReapplyThemeBrushes);
     }
 
     private void ReapplyThemeBrushes()

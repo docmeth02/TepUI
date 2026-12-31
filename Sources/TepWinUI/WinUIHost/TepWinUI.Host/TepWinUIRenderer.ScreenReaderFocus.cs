@@ -42,8 +42,8 @@ public sealed partial class TepWinUIRenderer
                 known.Wants = known.Has;
                 _events.SendAccessibilityAction(handle, known.Index, known.Has);
             }
-            view.GotFocus += (_, _) => view.DispatcherQueue.TryEnqueue(Tell);
-            view.LostFocus += (_, _) => view.DispatcherQueue.TryEnqueue(Tell);
+            view.GotFocus += (_, _) => view.DispatcherQueue.Enqueue(Tell);
+            view.LostFocus += (_, _) => view.DispatcherQueue.Enqueue(Tell);
         }
         focus.Index = index;
         var wants = node.AccessibilityActions![index] == "focus:true";
@@ -55,7 +55,7 @@ public sealed partial class TepWinUIRenderer
             return;
         }
         // After the update, when all views have come, and what is around this one is in the window.
-        view.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        view.DispatcherQueue.Enqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
             if (!focus.Wants || focus.Has) return;
             if (TepWinUIApplication.HasScreenReader && FocusForReading(view)) return;

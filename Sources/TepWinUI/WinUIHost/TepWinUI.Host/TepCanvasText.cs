@@ -26,7 +26,7 @@ internal static class TepCanvasText
         if (_settings is not null) return;
         _settings = new Windows.UI.ViewManagement.UISettings();
         var queue = DispatcherQueue.GetForCurrentThread();
-        _settings.TextScaleFactorChanged += (_, _) => queue.TryEnqueue(AnswerSwift);
+        _settings.TextScaleFactorChanged += (_, _) => queue.Enqueue(AnswerSwift);
     }
 
     /// <summary>How far above the baseline its runs are. A block has them all on one, so there is one for each of these.</summary>

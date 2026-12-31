@@ -34,7 +34,7 @@ internal readonly record struct TepPictureSource(string? Location, string? Data)
             return;
         }
         var queue = DispatcherQueue.GetForCurrentThread();
-        reading.ContinueWith(done => { if (done.Result is { } pixels) queue.TryEnqueue(() => then(pixels)); }, TaskScheduler.Default);
+        reading.ContinueWith(done => { if (done.Result is { } pixels) queue.Enqueue(() => then(pixels)); }, TaskScheduler.Default);
     }
 
     private async Task<TepPixels?> DecodeAsync()
@@ -325,7 +325,7 @@ internal sealed class TepDrawnPicture : Panel
             {
                 _rest = DispatcherQueue.CreateTimer();
                 (_rest.Interval, _rest.IsRepeating) = (TimeSpan.FromMilliseconds(120), false);
-                _rest.Tick += (_, _) => DrawAgain();
+                _rest.OnTick(() => DrawAgain());
             }
             _rest.Start(); // from the beginning
             IsStretched = true;

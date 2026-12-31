@@ -55,7 +55,7 @@ public sealed partial class TepWinUIRenderer
     private void QueueSelectionReport(ulong handle, Control field, Control? owner = null)
     {
         if (!_fieldSelections.TryGetValue(field, out var selection) || !selection.IsAsked || selection.IsQueued) return;
-        selection.IsQueued = field.DispatcherQueue.TryEnqueue(() =>
+        selection.IsQueued = field.DispatcherQueue.Enqueue(() =>
         {
             selection.IsQueued = false;
             if (!selection.IsAsked || field is TepRichEditor { IsComposing: true }) return;
@@ -76,7 +76,7 @@ public sealed partial class TepWinUIRenderer
         }
         editor.TextChanged += (_, _) => Report();
         editor.SelectionChanged += (_, _) => QueueSelectionReport(handle, editor);
-        editor.TextCompositionEnded += (_, _) => editor.DispatcherQueue.TryEnqueue(() =>
+        editor.TextCompositionEnded += (_, _) => editor.DispatcherQueue.Enqueue(() =>
         {
             Report();
             QueueSelectionReport(handle, editor);

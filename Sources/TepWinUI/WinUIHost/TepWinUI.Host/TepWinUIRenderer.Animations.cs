@@ -87,7 +87,7 @@ public sealed partial class TepWinUIRenderer
         var generation = ++_batchAnimationGeneration;
         var wait = duration + TimeSpan.FromMilliseconds(150);
         var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
-        _ = Task.Delay(wait).ContinueWith(_ => queue?.TryEnqueue(() =>
+        _ = Task.Delay(wait).ContinueWith(_ => queue?.Enqueue(() =>
         {
             if (generation != _batchAnimationGeneration) return; // a newer animated batch owns them
             foreach (var element in survivors)

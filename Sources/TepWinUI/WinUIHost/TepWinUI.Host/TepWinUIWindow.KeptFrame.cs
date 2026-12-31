@@ -40,7 +40,7 @@ public sealed partial class TepWinUIWindow
             if (_isShowing) return;
             _isShowing = true;
             // Maximizing shows it too, before the program has given it a size: after the code that opens it.
-            _ = DispatcherQueue.TryEnqueue(() =>
+            _ = DispatcherQueue.Enqueue(() =>
             {
                 _wasShown = true;
                 _lastFrame = CurrentFrame(); // what the app chose isn't kept: a later version of it can choose another
@@ -53,7 +53,7 @@ public sealed partial class TepWinUIWindow
             _frameTimer = DispatcherQueue.CreateTimer();
             _frameTimer.Interval = TimeSpan.FromMilliseconds(400);
             _frameTimer.IsRepeating = false;
-            _frameTimer.Tick += (_, _) => KeepFrame();
+            _frameTimer.OnTick(() => KeepFrame());
         }
         _frameTimer.Start(); // again from the start, while it is moved
     }
