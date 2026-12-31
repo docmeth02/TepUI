@@ -115,14 +115,20 @@ internal fun Modifier.tepTap(handle: Long, count: Int, bridge: TepEventBridge, g
         .semantics { onClick { report(null); true } }
 }
 
-/** `.highPriorityGesture(LongPressGesture())`: what is inside loses the touch once it was long enough. */
-internal fun Modifier.tepFirstLongPress(handle: Long, bridge: TepEventBridge): Modifier =
-    pointerInput(handle) {
+/** Whether a long press takes another time than 0.5 s. That is the default, for which people choose the time in the settings. */
+internal fun tepHasOwnTime(seconds: Double) = seconds > 0 && seconds != 0.5
+
+/**
+ * A long press of `seconds`. With the `Initial` pass that of `.highPriorityGesture(LongPressGesture())`: what is inside
+ * loses the touch once it was long enough.
+ */
+internal fun Modifier.tepLongPress(handle: Long, seconds: Double, pass: PointerEventPass, bridge: TepEventBridge): Modifier =
+    pointerInput(handle, seconds, pass) {
         awaitEachGesture {
-            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            awaitFirstDown(requireUnconsumed = pass == PointerEventPass.Main, pass = pass)
             var ended = false
-            withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                waitForUpOrCancellation(PointerEventPass.Initial)
+            withTimeoutOrNull(if (tepHasOwnTime(seconds)) (seconds * 1000).toLong() else viewConfiguration.longPressTimeoutMillis) {
+                waitForUpOrCancellation(pass)
                 ended = true
             }
             if (ended) return@awaitEachGesture

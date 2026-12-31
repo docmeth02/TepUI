@@ -2880,6 +2880,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private func syncGestureOrder(of handle: WidgetHandle, _ ptr: UnsafeMutablePointer<GtkWidget>) {
         guard let descriptor = liveWidgets[handle], descriptor.kind == .group else { return }
         tepui_widget_set_gestures_go_first(ptr, descriptor.properties.gestureGoesFirst == true ? 1 : 0)
+        if descriptor.properties.gestureKind == "longPress" { tepui_widget_set_long_press_time(ptr, descriptor.properties.doubleValue ?? 0) }
     }
     #endif
 

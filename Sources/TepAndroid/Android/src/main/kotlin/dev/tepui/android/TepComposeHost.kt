@@ -4831,7 +4831,9 @@ private fun TepGroupNode(
                 }
             }
             node.gestureKind == "magnification" -> modifier.tepMagnification(handle, bridge, node.gestureGoesFirst)
-            node.gestureKind == "longPress" && node.gestureGoesFirst -> modifier.tepPresses(node, handle, bridge).tepFirstLongPress(handle, bridge)
+            node.gestureKind == "longPress" && node.gestureGoesFirst -> modifier.tepPresses(node, handle, bridge).tepLongPress(handle, node.doubleValue, PointerEventPass.Initial, bridge)
+            node.gestureKind == "longPress" && tepHasOwnTime(node.doubleValue) ->
+                modifier.tepPresses(node, handle, bridge).tepLongPress(handle, node.doubleValue, PointerEventPass.Main, bridge)
             node.gestureKind == "longPress" -> modifier.tepPresses(node, handle, bridge).combinedClickable(
                 onClick = {},
                 onLongClick = { bridge.onLongPress(handle) },

@@ -3776,6 +3776,23 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun aLongPressTakesAsLongAsTheAppSays() {
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "text", "text": "Hold" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "group", "gestureKind": "longPress", "doubleValue": 2 } }""",
+            """{ "op": "setChildren", "handle": 2, "children": [1] }""",
+            """{ "op": "setRoot", "handle": 2 }""",
+        )
+        val text = composeRule.onNodeWithText("Hold")
+        text.performTouchInput { down(center); advanceEventTime(1200); up() }
+        composeRule.waitForIdle()
+        assertEquals(emptyList<Long>(), bridge.longPresses)
+        text.performTouchInput { down(center); advanceEventTime(2200); up() }
+        composeRule.waitForIdle()
+        assertEquals(listOf(2L), bridge.longPresses)
+    }
+
+    @Test
     fun screenReadersGetTheActions() {
         val (_, bridge) = show(
             """{ "op": "create", "handle": 1, "widget": { "kind": "text", "text": "Row", "accessibilityActions": ["named:Delete", "default", "adjustable", "escape", "scroll"] } }""",
