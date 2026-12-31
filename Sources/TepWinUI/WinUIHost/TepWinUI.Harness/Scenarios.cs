@@ -267,6 +267,9 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_listkeyslong_session();
 
+    [DllImport("TepApp")]
+    private static extern ulong tepui_demo_create_winui_changingpicker_session();
+
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_dragitems_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -507,6 +510,7 @@ public static class Scenarios
         ["stackframes"] = new Scenario("stackframes", tepui_demo_create_winui_stackframes_session, CheckStackFramesAsync),
         ["spokenactions"] = new Scenario("spokenactions", tepui_demo_create_winui_spokenactions_session, CheckSpokenActionsAsync),
         ["sliders"] = new Scenario("sliders", tepui_demo_create_winui_sliders_session, CheckSlidersAsync),
+        ["changingpicker"] = new Scenario("changingpicker", tepui_demo_create_winui_changingpicker_session, CheckChangingPickerAsync),
         ["listkeyslong"] = new Scenario("listkeyslong", tepui_demo_create_winui_listkeyslong_session, CheckListKeysLongAsync),
         ["listkeys"] = new Scenario("listkeys", tepui_demo_create_winui_listkeys_session, CheckListKeysAsync),
         ["movingrows"] = new Scenario("movingrows", tepui_demo_create_winui_movingrows_session, CheckMovingRowsAsync),
@@ -3025,6 +3029,42 @@ public static class Scenarios
         await mouse.LeftAsync(down: false);
         await ctx.ExpectSoonAsync("Held ()[]", "controls.slider: one drag should have one beginning and one end");
         ctx.Expect(part.Value > 0.51 && part.Value < 1, $"controls.slider: the thumb should have followed the pointer (at {part.Value})");
+    }
+
+    /// <summary>TepChangingPickerDemoView: the choices of a picker change while its list is open.</summary>
+    private static async Task CheckChangingPickerAsync(HarnessContext ctx)
+    {
+        var combo = ctx.Find<ComboBox>(_ => true);
+        if (combo is null)
+        {
+            ctx.Expect(false, "picker.changing: expected a ComboBox");
+            return;
+        }
+        ComboBoxItem[] Rows() => ctx.AllIncludingPopups().OfType<ComboBoxItem>().Where(row => row.IsLoaded).ToArray();
+        void Expect(string rows, string? highlighted, string text, string why)
+        {
+            var shown = string.Join(",", Rows().Select(VisualTreeDump.TextOf));
+            var focus = Rows().Where(row => row.FocusState != FocusState.Unfocused).Select(VisualTreeDump.TextOf).FirstOrDefault();
+            ctx.Expect(combo.IsDropDownOpen && shown == rows && focus == highlighted, $"picker.changing: {why}: open with '{rows}' at '{highlighted}', not {combo.IsDropDownOpen} with '{shown}' at '{focus}'");
+            ctx.ExpectText(text);
+            ctx.Expect(combo.SelectedItem as string == "Paris", $"picker.changing: {why}: the box should show Paris, not '{combo.SelectedItem}'");
+        }
+        combo.IsDropDownOpen = true;
+        await Task.Delay(500);
+        Rows().FirstOrDefault(row => VisualTreeDump.TextOf(row) == "Oslo")?.Focus(FocusState.Keyboard);
+        Expect("Oslo,Paris,Quito", "Oslo", "Chosen Paris of 3", "at first");
+        await ctx.InvokeButtonAsync("Add First");
+        await Task.Delay(300);
+        Expect("Accra,Oslo,Paris,Quito", "Oslo", "Chosen Paris of 4", "with one more above");
+        await ctx.CaptureAsync("open");
+        await ctx.InvokeButtonAsync("Remove Last");
+        await Task.Delay(300);
+        Expect("Accra,Oslo,Paris", "Oslo", "Chosen Paris of 3", "with the last one gone");
+        combo.IsDropDownOpen = false;
+        await Task.Delay(300);
+        var box = VisualTreeDump.Walk(combo).OfType<TextBlock>().FirstOrDefault(t => t.Text == "Paris");
+        ctx.Expect(box is { ActualWidth: > 20 }, "picker.changing: closed, the box should show Paris again");
+        await ctx.CaptureAsync("closed");
     }
 
     /// <summary>TepListKeysLongDemoView: the same keys past headers and rows that aren't built yet.</summary>

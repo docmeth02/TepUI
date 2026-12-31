@@ -184,6 +184,27 @@ public sealed partial class TepWinUIRenderer
     /// A Menu's button style. AccentButtonStyle has a push button's template, without the arrow, so a
     /// prominent one keeps its own and takes the accent colors, in each of its states.
     /// </summary>
+    /// <summary>
+    /// Changes only what differs between the first and the last that stay. In an open list WinUI then highlights the
+    /// selected one, so the one that was highlighted gets that back, if it is still there.
+    /// </summary>
+    private static void SetChoices(ComboBox combo, IReadOnlyList<string> choices)
+    {
+        var items = combo.Items;
+        if (items.Count == choices.Count && items.SequenceEqual(choices)) return;
+        ComboBoxItem? Row(int index) => combo.ContainerFromIndex(index) as ComboBoxItem;
+        var highlighted = combo.IsDropDownOpen ? Enumerable.Range(0, items.Count).Select(Row).FirstOrDefault(row => row is not null && row.FocusState != FocusState.Unfocused) : null;
+        var (state, text) = (highlighted?.FocusState ?? FocusState.Unfocused, highlighted?.Content as string);
+        var (start, end, newEnd) = (0, items.Count, choices.Count);
+        while (start < end && start < newEnd && items[start] as string == choices[start]) start++;
+        while (end > start && newEnd > start && items[end - 1] as string == choices[newEnd - 1]) (end, newEnd) = (end - 1, newEnd - 1);
+        while (end > start) items.RemoveAt(--end);
+        for (var i = start; i < newEnd; i++) items.Insert(i, choices[i]);
+        if (text is null || items.IndexOf(text) is not (>= 0 and var index)) return;
+        combo.UpdateLayout();
+        Row(index)?.Focus(state);
+    }
+
     private void ApplyMenuButtonStyle(DropDownButton button, TepWinUIWidgetNode node)
     {
         var plain = node.FluentButtonStyle == PlainButtonStyleKey;

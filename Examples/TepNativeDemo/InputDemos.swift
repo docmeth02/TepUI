@@ -1548,3 +1548,26 @@ private struct SearchKeyDemoView: View {
 public func tepui_demo_create_winui_searchkey_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { SearchKeyDemoView() } } ?? 0
 }
+
+/// A picker whose choices the app changes while its list may be open.
+private struct TepChangingPickerDemoView: View {
+    @State private var choices = ["Oslo", "Paris", "Quito"]
+    @State private var chosen = "Paris"
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Picker("City", selection: $chosen) {
+                ForEach(choices, id: \.self) { Text($0).tag($0) }
+            }
+            Button("Add First") { choices.insert("Accra", at: 0) }
+            Button("Remove Last") { choices.removeLast() }
+            Text(verbatim: "Chosen \(chosen) of \(choices.count)")
+        }
+        .padding()
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_changingpicker_session")
+public func tepui_demo_create_winui_changingpicker_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepChangingPickerDemoView() } } ?? 0
+}
