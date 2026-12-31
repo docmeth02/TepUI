@@ -389,16 +389,18 @@ public final class TepWinUISessionRegistry {
     /// An empty text empties the clipboard.
     package func enqueueClipboardCopy(_ text: String, isLocal: Bool = false) {
         guard hostCommandsEnabled else { return }
-        pendingWindowCommands.append(AuxiliaryWindowCommand(
-            action: "copyClipboard",
-            clipboardText: text,
-            clipboardIsLocal: isLocal ? true : nil
-        ))
+        copy(AuxiliaryWindowCommand(action: "copyClipboard", clipboardText: text, clipboardIsLocal: isLocal ? true : nil))
+    }
+
+    /// What was copied right before would only come into the history of the clipboard, also if it turns out to be a secret now.
+    private func copy(_ command: AuxiliaryWindowCommand) {
+        pendingWindowCommands.removeAll { $0.action == command.action }
+        pendingWindowCommands.append(command)
     }
 
     package func enqueueClipboardCopy(image: Data, text: String?) {
         guard hostCommandsEnabled else { return }
-        pendingWindowCommands.append(AuxiliaryWindowCommand(action: "copyClipboard", clipboardText: text, clipboardImage: image))
+        copy(AuxiliaryWindowCommand(action: "copyClipboard", clipboardText: text, clipboardImage: image))
     }
 
     package func enqueueAnnouncement(_ text: String) {

@@ -192,6 +192,20 @@ struct UIKitAppKitShimsTests {
         #expect(NSPasteboard.general.setString("mac-clip", forType: .string) == true)
         #expect(InMemoryClipboard.shared.getString() == "mac-clip")
         #expect(NSPasteboard.general.string(forType: .string) == "mac-clip")
+
+        // Marked as a secret, a text stays out of the history of the clipboard.
+        var secrets: [String] = []
+        let previous = UIPasteboard.general.onWriteLocalString
+        UIPasteboard.general.onWriteLocalString = { secrets.append($0) }
+        defer { UIPasteboard.general.onWriteLocalString = previous }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString("secret", forType: .string)
+        #expect(secrets.isEmpty)
+        NSPasteboard.general.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
+        #expect(secrets == ["secret"])
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString("open", forType: .string)
+        #expect(secrets == ["secret"])
     }
     #endif
 
