@@ -3,6 +3,7 @@
 
     use.py linux <Fieldbook|Errands|Budget> <its program> [--out DIR]
     use.py android <Fieldbook|Errands|Budget> <its .apk> [--out DIR]
+    use.py windows <Fieldbook|Errands|Budget> <TepUI's launcher, with a tepui-app.json beside it> [--out DIR]
 
 The steps are the same everywhere. Each platform has a driver, which is a file here with a class Driver.
 """
@@ -52,8 +53,9 @@ class App:
             self.driver.choose(picker, option)
 
     def more(self, name):
-        """In the menu of a bar."""
-        self.tap("More")
+        """In the menu of a bar, or in the bar itself where there is room."""
+        if not self.driver.find(name):
+            self.tap("More")
         self.tap(name)
 
     def menu(self, row, name):
