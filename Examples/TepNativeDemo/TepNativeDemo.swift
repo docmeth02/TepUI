@@ -3465,6 +3465,10 @@ public struct TepLayoutHeightsDemoView: View {
                         VStack(spacing: 0) {
                             Text("Name 2")
                             Color.purple.aspectRatio(1, contentMode: .fit).accessibilityLabel("Square 2")
+                                // A gauge is drawn for the height that the square had, which says nothing about the least it can have.
+                                .overlay(alignment: .leading) {
+                                    GeometryReader { room in Color.yellow.frame(width: 6, height: room.size.height) }
+                                }
                         }
                         Text("Buttons 2")
                     }
@@ -3527,6 +3531,14 @@ public struct TepTightStackDemoView: View {
             HStack(spacing: 8) {
                 Text("Whole line")
                 Button {} label: { Text("Whole button").font(.title) }
+                Menu { Button("One") {} } label: { Text("Plain menu") }.buttonStyle(.plain)
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        Button {} label: { Label("Short", systemImage: "star").frame(maxWidth: .infinity) }.buttonStyle(.bordered)
+                        Button {} label: { Label("A longer button in a scrolled row", systemImage: "star").frame(maxWidth: .infinity) }.buttonStyle(.bordered)
+                    }
+                }
+                .frame(width: 150)
             }
             HStack(alignment: .top, spacing: 16) {
                 VStack(spacing: 4) {

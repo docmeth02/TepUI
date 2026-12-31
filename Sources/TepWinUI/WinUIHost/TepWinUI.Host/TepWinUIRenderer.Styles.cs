@@ -193,6 +193,10 @@ public sealed partial class TepWinUIRenderer
             prominent ? ThemeBrush("AccentButton" + part) : plain && isFilled ? new SolidColorBrush(Microsoft.UI.Colors.Transparent) : null;
         SetOptional(button, Control.BackgroundProperty, Normal("Background", true));
         SetOptional(button, Control.BorderBrushProperty, Normal("BorderBrush", true));
+        // Only its label, like a plain button. The room of the edges would take that of its neighbors.
+        SetOptional(button, Control.PaddingProperty, plain ? new Thickness(0) : null);
+        SetOptional(button, Control.BorderThicknessProperty, plain ? new Thickness(0) : null);
+        SetOptional(button, FrameworkElement.MinWidthProperty, plain ? 0.0 : null);
         if (node.ForegroundHex is null) SetOptional(button, Control.ForegroundProperty, Normal("Foreground", false));
         foreach (var state in new[] { "", "PointerOver", "Pressed", "Disabled" })
         {

@@ -26,6 +26,9 @@ public sealed partial class TepStackLayoutPanel
             FontIcon or TepShrinkHost => natural,
             // A ViewThatFits has to be offered the lower height to choose another view.
             TepProposalHost => 0,
+            // What is in a GeometryReader is made for the size it had, and an overlay takes the size of its view.
+            TepReaderHost => 0,
+            TepModifiedViewPanel modified => modified.View is { } alone ? Around(alone, natural) : 0,
             TepLayoutPanel { Heights: { } heights } => heights.Least,
             ButtonBase { Content: FrameworkElement content } => Around(content, natural),
             ButtonBase or TepSelectorBar or ComboBox or ToggleSwitch or Slider or PasswordBox or TextBox { AcceptsReturn: false } => natural,

@@ -159,6 +159,9 @@ public sealed partial class TepStackLayoutPanel : Panel
     // length when the stack is over-full).
     private readonly Dictionary<UIElement, double> _fixedLengths = new();
 
+    // The own lengths of the flexible children, if the last measure had no limit along the axis, as in a ScrollView.
+    private readonly Dictionary<UIElement, double> _ownLengths = new();
+
     private bool IsVertical => _orientation == Orientation.Vertical;
     private double Main(Size s) => IsVertical ? s.Height : s.Width;
     private double Cross(Size s) => IsVertical ? s.Width : s.Height;
@@ -260,6 +263,7 @@ public sealed partial class TepStackLayoutPanel : Panel
         }
 
         double flexibleMain = 0;
+        _ownLengths.Clear();
         if (bounded)
         {
             flexibleMain = ShareOut(mainAvailable - fixedMain - spacingTotal, flexible,
@@ -270,7 +274,8 @@ public sealed partial class TepStackLayoutPanel : Panel
             if (!bounded)
             {
                 child.Measure(MakeSize(double.PositiveInfinity, crossAvailable));
-                flexibleMain += Math.Max(Main(child.DesiredSize), GetMinLength(child));
+                _ownLengths[child] = Math.Max(Main(child.DesiredSize), GetMinLength(child));
+                flexibleMain += _ownLengths[child];
             }
             cross = Math.Max(cross, Cross(child.DesiredSize));
         }
@@ -327,7 +332,11 @@ public sealed partial class TepStackLayoutPanel : Panel
             if (GetFlexible(child)) flexible.Add(child);
             else fixedMain += FixedLength(child);
         }
-        var shares = ShareOut(finalMain - fixedMain - spacingTotal, flexible);
+        // Without a limit each child is as long as it wants to be. In equal parts of that, the longest would be cut.
+        var flexibleSpace = finalMain - fixedMain - spacingTotal;
+        var shares = flexible.All(_ownLengths.ContainsKey) && flexibleSpace <= flexible.Sum(c => _ownLengths[c]) + 0.5
+            ? flexible.ToDictionary(c => c, c => _ownLengths[c])
+            : ShareOut(flexibleSpace, flexible);
 
         // Negative in a VStack too low for its lines: the frame's alignment places it as it does a shorter one,
         // so a centered stack reaches past both ends.
