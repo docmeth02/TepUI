@@ -80,10 +80,19 @@ package enum GTK4StyleRenderer {
             classes.append("numeric")
         }
         if let fg = properties.foregroundColor,
-           isDefaultSecondaryForeground(fg, kind: kind) {
+           isDefaultSecondaryForeground(fg, kind: kind), !isLayout(kind) {
             classes.append("dim-label") // "dimmed" is new in libadwaita 1.7
         }
         return classes
+    }
+
+    /// What only arranges its views. They have the color themselves, and the opacity of the class for it would dim them once more, with
+    /// everything between them that has a color of its own.
+    private static func isLayout(_ kind: WidgetKind?) -> Bool {
+        switch kind {
+        case .vStack, .hStack, .zStack, .group, .grid, .gridRow, .lazyVGrid, .lazyHGrid, .scrollView: true
+        default: false
+        }
     }
 
     private static func isDefaultSecondaryForeground(_ fg: ColorValue, kind: WidgetKind?) -> Bool {
