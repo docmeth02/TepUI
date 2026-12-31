@@ -409,6 +409,51 @@ final class SwiftDataTests {
         try #expect(ModelContext(container).fetch(FetchDescriptor<Trip>()).map(\.name) == ["Zed"])
     }
 
+    private static var listsMade = 0
+
+    private struct PlainList: TepCore.View {
+        @Query(sort: \Trip.name) private var trips: [Trip]
+        var body: some TepCore.View {
+            SwiftDataTests.listsMade += 1
+            return TepCore.Text(verbatim: trips.map(\.name).joined(separator: " "))
+        }
+    }
+
+    private struct Around: TepCore.View {
+        let containers: [ModelContainer]
+        @TepCore.State private var count = 0
+        var body: some TepCore.View {
+            TepCore.VStack {
+                TepCore.Button("next") { count += 1 }
+                PlainList().modelContainer(containers[count / 2])
+            }
+        }
+    }
+
+    @Test("A view with a @Query is left alone when only what is around it changes, and follows another container")
+    func unchangedQuery() async throws {
+        let containers = try ["A", "B"].map { name in
+            let container = try ModelContainer(for: Trip.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+            container.mainContext.insert(Trip(code: name, name: name))
+            return container
+        }
+        let backend = MockBackend(), reconciler = Reconciler(backend: backend)
+        live.append(reconciler)
+        reconciler.mount(Around(containers: containers))
+        let next = try #require(backend.findFirst(kind: .button))
+        Self.listsMade = 0
+        backend.tap(next.handle)
+        reconciler.flushIfNeeded()
+        #expect(texts(backend) == ["A"] && Self.listsMade == 0)
+        containers[0].mainContext.insert(Trip(code: "C", name: "C"))
+        try await Task.sleep(for: .milliseconds(20))
+        reconciler.flushIfNeeded()
+        #expect(texts(backend) == ["A C"])
+        backend.tap(next.handle)
+        reconciler.flushIfNeeded()
+        #expect(texts(backend) == ["B"])
+    }
+
     @Test("A scene's model container reaches its windows")
     func sceneContainer() throws {
         struct Demo: TepCore.App {

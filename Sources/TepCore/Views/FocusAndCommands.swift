@@ -470,7 +470,8 @@ public final class _HeldModifierKeys {
 }
 
 @propertyWrapper
-private struct _HeldKeys: StatePropertyInstallable {
+private struct _HeldKeys: StatePropertyInstallable, _ComparedInput {
+    func isSameInput(as other: Self) -> Bool { true }
     @MainActor var wrappedValue: EventModifiers { _HeldModifierKeys.shared.keys }
     func installState(into node: ViewNode, slot: Int) { _HeldModifierKeys.shared.addReader(node) }
 }

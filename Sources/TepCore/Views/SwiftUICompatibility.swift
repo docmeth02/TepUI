@@ -270,7 +270,7 @@ public struct ModifiedContent<Content: View, Modifier: ViewModifier>: _BuiltinVi
 @propertyWrapper
 @MainActor @preconcurrency
 public struct ScaledMetric<Value: BinaryFloatingPoint>: EnvironmentPropertyInstallable {
-    private let value: Value
+    let value: Value
     private let size = Environment(\.dynamicTypeSize)
 
     public init(wrappedValue: Value, relativeTo: Font.TextStyle = .body) { value = wrappedValue }

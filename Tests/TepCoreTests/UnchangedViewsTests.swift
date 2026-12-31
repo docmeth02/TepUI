@@ -7,8 +7,32 @@ import Observation
 
 private struct Sometimes<Value> { var value: Value }
 extension Sometimes: Equatable where Value: Equatable {}
-private struct Reader<Value> { var value: Value }
-extension Reader: TepCore.DynamicProperty where Value: Equatable {}
+
+/// An app's own property wrapper.
+@propertyWrapper
+private struct Own: TepCore.DynamicProperty {
+    @State private var count = 0
+    @Environment(\.colorScheme) private var scheme
+    var step = 1
+    var wrappedValue: String { "\(count) \(scheme)" }
+    var projectedValue: () -> Void { { count += step } }
+}
+
+private struct OwnLeaf: View {
+    @Own var own: String
+    var body: some View { ran("own"); return Button("own \(own)", action: $own) }
+}
+
+private struct OldBindingLeaf: View {
+    @Binding var name: String
+    var body: some View { ran("old binding"); return Text(verbatim: "bound \(name)") }
+}
+
+private struct OldHolder: View {
+    @ObservedObject var model: OldModel
+    let ownName: String
+    var body: some View { VStack { Text(verbatim: ownName); OldBindingLeaf(name: $model.name) } }
+}
 
 /// Counts how often the bodies of these tests run.
 @MainActor private var bodies: [String: Int] = [:]
@@ -545,7 +569,7 @@ struct UnchangedViewsTests {
         let test = mounted(VStack { Top(model: Model(), old: OldModel()) })
         try press("next", test)
         #expect(texts(test.backend) == ["1", "name a", "name a", "name own 1"])
-        #expect(bodies["between"] == 5, "\(bodies)")
+        #expect(bodies["between"] == 4, "\(bodies)")
         try press("write", test)
         #expect(texts(test.backend) == ["1", "name a+", "name a+", "name own 1"])
     }
@@ -867,14 +891,52 @@ struct UnchangedViewsTests {
         #expect(known.count { $0.type == SameInputs.genericType(of: Box<Int8>.self) } == 2)
     }
 
+    @Test("A view with an app's own property wrapper is left alone, and follows what the wrapper is made of")
+    func ownWrapper() throws {
+        let test = mounted(Parent { value, _ in
+            OwnLeaf(own: Own(step: value < 3 ? 1 : 10)).environment(\.colorScheme, value == 2 ? .dark : .light)
+        })
+        for (tap, title, count) in [("next", "own 0 light", 1), ("own 0 light", "own 1 light", 2), ("next", "own 1 dark", 3), ("next", "own 1 light", 4)] {
+            try press(tap, test)
+            #expect(test.backend.findWidgets { $0.descriptor.properties.title == title }.count == 1 && bodies["own"] == count, "\(tap): \(bodies)")
+        }
+        try press("own 1 light", test) // with the new step
+        #expect(test.backend.findWidgets { $0.descriptor.properties.title == "own 11 light" }.count == 1)
+    }
+
+    @Test("A view with a binding of an observable object is left alone, and follows the object")
+    func objectBinding() throws {
+        let models = [OldModel(), OldModel()]
+        models[1].name = "other"
+        let test = mounted(Parent { value, _ in OldHolder(model: models[value / 2], ownName: "value \(value)") })
+        try press("next", test)
+        #expect(texts(test.backend) == ["value 1", "bound a"] && bodies["old binding"] == 1)
+        models[0].name = "b"
+        test.reconciler.flushIfNeeded()
+        #expect(texts(test.backend) == ["value 1", "bound b"] && bodies["old binding"] == 2)
+        try press("next", test)
+        #expect(texts(test.backend) == ["value 2", "bound other"] && bodies["old binding"] == 3)
+        models[1].name = "c"
+        test.reconciler.flushIfNeeded()
+        #expect(texts(test.backend) == ["value 2", "bound c"])
+    }
+
+    @Test("Enums without a == are the same by their case and what is in it")
+    func enums() {
+        enum Kind { case none, name(String), pair(Int, note: String?), action(() -> Void), again(String) }
+        func same(_ first: Kind, _ second: Kind) -> Bool { SameInputs.areSame(first, second) }
+        #expect(same(.none, .none) && same(.name("a"), .name("a")) && same(.pair(1, note: "b"), .pair(1, note: "b")))
+        #expect(!same(.none, .name("a")) && !same(.name("a"), .name("b")) && !same(.name("a"), .again("a")) && !same(.pair(1, note: nil), .pair(1, note: "b")))
+        let object = OldModel()
+        #expect(!same(.action { object.name = "a" }, .action { object.name = "b" }))
+    }
+
     @Test("Types that conform only sometimes are compared, also after one that doesn't")
     func conditionalConformances() {
         struct Plain { var a = 1 }
         #expect(SameInputs.areSame(["a": Plain()], ["a": Plain()]) && !SameInputs.areSame(["a": Plain()], ["a": Plain(a: 2)]))
         _ = SameInputs.comparison(of: Sometimes<Plain>.self)
         #expect(SameInputs.areSame(Sometimes(value: "a"), Sometimes(value: "a")) && !SameInputs.areSame(Sometimes(value: "a"), Sometimes(value: "b")))
-        _ = SameInputs.comparison(of: Reader<Plain>.self)
-        #expect(!SameInputs.areSame(Reader(value: "a"), Reader(value: "a")))
         // They don't share their storage.
         var first: [String: Int] = [:], second: [String: Int] = [:]
         for index in 0..<20 { first["\(index)"] = index; second["\(19 - index)"] = 19 - index }

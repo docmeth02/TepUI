@@ -185,9 +185,9 @@ enum SameInputs {
     private static func findComparison(of type: Any.Type) -> Comparison {
         // An array of what has a == is quicker to compare with that.
         if let own = conforming(type, (any _ComparedInput.Type).self), !(type is any _ArrayInput.Type && type is any Equatable.Type) { return comparison(ofOwn: own) }
-        // An app's own wrapper can read anything in its update().
-        // Missing one would leave a view out of date, so each type is asked, as a wrapper can conform for some values only.
-        if type is any DynamicProperty.Type { return .never }
+        // One of TepUI's own that doesn't say. An app's own wrapper is compared by its fields, as SwiftUI does: what update()
+        // or its value read elsewhere makes no view another one.
+        if type is any StatePropertyInstallable.Type || type is any EnvironmentPropertyInstallable.Type { return .never }
         if type is AnyObject.Type { return .bytes(MemoryLayout<UInt>.size) }
 
         let metadata = unsafeBitCast(type, to: UnsafeRawPointer.self)
@@ -238,8 +238,21 @@ enum SameInputs {
         case Kind.opaque:
             // A reference, for example to the elements of an array.
             return isPlain || size == MemoryLayout<UInt>.size ? .bytes(size) : .never
+        case Kind.enum where !isPlain:
+            func openEnum<T>(_ type: T.Type) -> Comparison { comparison(ofEnum: type) }
+            return _openExistential(type, do: openEnum)
         default:
             return isPlain ? .bytes(size) : .never
+        }
+    }
+
+    /// Enums without a `==` that hold values: by the case and what is in it.
+    private static func comparison<T>(ofEnum type: T.Type) -> Comparison {
+        .values { first, second in
+            let first = first.assumingMemoryBound(to: T.self).pointee, second = second.assumingMemoryBound(to: T.self).pointee
+            guard let name = enumCaseName(first), let other = enumCaseName(second), strcmp(name, other) == 0 else { return false }
+            guard let value = Mirror(reflecting: first).children.first?.value else { return true }
+            return Mirror(reflecting: second).children.first.map { areSame(anything: value, $0.value) } ?? false
         }
     }
 
@@ -316,6 +329,9 @@ private struct FieldMetadata {
     var isVar = false
 }
 
+@_silgen_name("swift_EnumCaseName")
+private func enumCaseName<T>(_: T) -> UnsafePointer<CChar>?
+
 @_silgen_name("swift_reflectionMirror_recursiveCount")
 private func fieldCount(_: Any.Type) -> Int
 
@@ -352,6 +368,19 @@ extension Environment: _ComparedInput {
 }
 extension EnvironmentObject: _ComparedInput {
     func isSameInput(as other: Self) -> Bool { true }
+}
+extension ScaledMetric: _ComparedInput {
+    func isSameInput(as other: Self) -> Bool { value == other.value }
+}
+extension FocusedObject: _ComparedInput {
+    func isSameInput(as other: Self) -> Bool { true }
+}
+// Who reads one isn't told of a change that can't be seen.
+extension FocusedValue: _ComparedInput {
+    func isSameInput(as other: Self) -> Bool { keyPath == other.keyPath && Value.self is any Equatable.Type }
+}
+extension FocusedBinding: _ComparedInput {
+    func isSameInput(as other: Self) -> Bool { keyPath == other.keyPath && Value.self is any Equatable.Type }
 }
 extension ObservedObject: _ComparedInput {
     func isSameInput(as other: Self) -> Bool { wrappedValue === other.wrappedValue }

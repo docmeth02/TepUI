@@ -153,7 +153,7 @@ public struct FocusedValueModifierView<Content: View, Value>: _BuiltinView {
 
 @propertyWrapper
 public struct FocusedValue<Value> {
-    nonisolated(unsafe) private let keyPath: KeyPath<FocusedValues, Value?>
+    nonisolated(unsafe) let keyPath: KeyPath<FocusedValues, Value?>
     nonisolated public init(_ keyPath: KeyPath<FocusedValues, Value?>) {
         self.keyPath = keyPath
     }
@@ -165,7 +165,7 @@ public struct FocusedValue<Value> {
 
 @propertyWrapper
 public struct FocusedBinding<Value> {
-    nonisolated(unsafe) private let keyPath: KeyPath<FocusedValues, Binding<Value>?>
+    nonisolated(unsafe) let keyPath: KeyPath<FocusedValues, Binding<Value>?>
     nonisolated public init(_ keyPath: KeyPath<FocusedValues, Binding<Value>?>) {
         self.keyPath = keyPath
     }
