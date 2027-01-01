@@ -1857,6 +1857,10 @@ public static class Scenarios
     /// <summary>FieldFontsDemoView: text fields and editors with a font of their own, or of a view around them.</summary>
     private static async Task CheckFieldFontsAsync(HarnessContext ctx)
     {
+        // controls.field-alignment: .multilineTextAlignment says where the text of a field is.
+        TextAlignment? Lies(string id) => Identified(ctx, id) switch { TextBox box => box.TextAlignment, RichEditBox rich => rich.TextAlignment, _ => null };
+        ctx.Expect(Lies("aligned") == TextAlignment.Right && Lies("usual") is not (null or TextAlignment.Right),
+            $"controls.field-alignment: the text should be at the right in one field and not in the other ({Lies("aligned")}, {Lies("usual")})");
         string FontOf(string id) => Identified(ctx, id) is Control field
             ? $"{field.FontSize} {field.FontWeight.Weight} {field.FontStyle} {field.FontFamily.Source.Split(',')[0]}" : "missing";
         void Has(string id, string font) => ctx.Expect(FontOf(id) == font, $"controls.field-font: '{id}' should have {font}, not {FontOf(id)}");
@@ -2300,6 +2304,20 @@ public static class Scenarios
         ctx.Expect(after.sep is not null && after.sep != before.sep, $"theme.switch: .separator should change ({before.sep:F2} -> {after.sep:F2})");
         ctx.Expect(after.divider is not null && after.divider != before.divider, $"theme.switch: Divider should change ({before.divider:F2} -> {after.divider:F2})");
         Cards("in the other theme");
+        // A sheet has the colors of the part that opens it.
+        foreach (var (name, theme) in new[] { ("Dark", ElementTheme.Dark), ("Light", ElementTheme.Light) })
+        {
+            await ctx.InvokeButtonAsync($"{name} button");
+            for (var wait = 0; wait < 30 && !ctx.PopupHasText($"{name} sheet"); wait++) await Task.Delay(50);
+            await Task.Delay(300);
+            var words = ctx.AllIncludingPopups().OfType<TextBlock>().FirstOrDefault(t => t.Text == $"{name} sheet");
+            var color = ColorOf(words?.Foreground);
+            ctx.Expect(words?.ActualTheme == theme && ctx.OpenDialog()?.ActualTheme == theme && color is { } c && (theme == ElementTheme.Dark ? Luma(c) > 0.5 : Luma(c) < 0.5),
+                $"theme.part: the sheet of the {name} card should be {theme} with its text (is {ctx.OpenDialog()?.ActualTheme}, {words?.ActualTheme}, {color})");
+            await ctx.CaptureAsync($"theme-sheet-{name.ToLowerInvariant()}");
+            await ctx.InvokePopupButtonAsync($"Close {name}");
+            await Task.Delay(500);
+        }
         ctx.Expect(ctx.TextBlockWith("Primary text")?.ActualTheme == ctx.Root.ActualTheme, "theme.part: the text beside the cards should have the window's theme");
         await ctx.CaptureAsync("theme-switched");
         host.ClearValue(FrameworkElement.RequestedThemeProperty);
@@ -3144,6 +3162,30 @@ public static class Scenarios
     /// <summary>TepListKeysLongDemoView: the same keys past headers and rows that aren't built yet.</summary>
     private static async Task CheckListKeysLongAsync(HarnessContext ctx)
     {
+        // a11y.list: for a screen reader the rows are in a list, which knows all of them, also those not built.
+        {
+            var (top, second) = (RowPeer("A1"), RowPeer("B1"));
+            AutomationPeer? RowPeer(string words)
+            {
+                var row = ctx.All().OfType<TepListRow>().FirstOrDefault(r => VisualTreeDump.Walk(r).OfType<TextBlock>().Any(t => t.Text == words));
+                return row is null ? null : FrameworkElementAutomationPeer.CreatePeerForElement(row);
+            }
+            string Place(AutomationPeer? peer) => peer is null ? "not built" : $"{peer.GetAutomationControlType()} {peer.GetPositionInSet()} of {peer.GetSizeOfSet()}";
+            ctx.Expect(Place(top) == "ListItem 1 of 1035", $"a11y.list: the first row should be 1 of 1035, not {Place(top)}");
+            if (second is not null) ctx.Expect(Place(second) == "ListItem 31 of 1035", $"a11y.list: the first row of the second section should be 31 of 1035, not {Place(second)}");
+            var list = ctx.All().OfType<TepListPanel>().FirstOrDefault();
+            var listPeer = list is null ? null : FrameworkElementAutomationPeer.CreatePeerForElement(list);
+            var choice = listPeer?.GetPattern(PatternInterface.Selection) as Microsoft.UI.Xaml.Automation.Provider.ISelectionProvider;
+            ctx.Expect(listPeer?.GetAutomationControlType() == AutomationControlType.List && choice is { CanSelectMultiple: true }, "a11y.list: the rows should be in a list in which several can be chosen");
+            var item = top?.GetPattern(PatternInterface.SelectionItem) as Microsoft.UI.Xaml.Automation.Provider.ISelectionItemProvider;
+            ctx.Expect(item?.SelectionContainer is not null, "a11y.list: a row should know its list");
+            item?.AddToSelection();
+            await Task.Delay(300);
+            ctx.Expect(choice?.GetSelection().Length == 1, $"a11y.list: the list should say which row is chosen ({choice?.GetSelection().Length})");
+            item?.RemoveFromSelection();
+            await Task.Delay(300);
+            ctx.Expect(choice?.GetSelection().Length == 0, "a11y.list: and that none is");
+        }
         const Windows.System.VirtualKey up = Windows.System.VirtualKey.Up, down = Windows.System.VirtualKey.Down;
         Grid? Row(string text)
         {

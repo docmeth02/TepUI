@@ -130,6 +130,10 @@ internal sealed class TepListRow : Grid
         }
     }
 
+    /// <summary>Counted from 1 through the whole list, with the rows that aren't built.</summary>
+    public int Position { get; set; }
+    public bool IsSelected => _isSelected;
+
     public void Show(bool isSelected, bool isEnabled)
     {
         IsEnabled = IsTabStop = isEnabled;
@@ -193,7 +197,10 @@ internal sealed class TepListRow : Grid
             pattern == PatternInterface.SelectionItem && !owner.IsPlain ? this : base.GetPatternCore(pattern);
 
         public bool IsSelected => owner._isSelected;
-        public IRawElementProviderSimple? SelectionContainer => null;
+        public IRawElementProviderSimple? SelectionContainer =>
+            TepListPanel.Around(owner) is { } list ? ProviderFromPeer(CreatePeerForElement(list)) : null;
+        protected override int GetPositionInSetCore() => owner.IsPlain || owner.Position == 0 ? base.GetPositionInSetCore() : owner.Position;
+        protected override int GetSizeOfSetCore() => owner.IsPlain || TepListPanel.Around(owner) is not { RowCount: > 0 } list ? base.GetSizeOfSetCore() : list.RowCount;
         public void Select() => owner.Choose(toggles: false, extends: false);
         public void AddToSelection() { if (!owner._isSelected) owner.Choose(toggles: true, extends: false); }
         public void RemoveFromSelection() { if (owner._isSelected) owner.Choose(toggles: true, extends: false); }

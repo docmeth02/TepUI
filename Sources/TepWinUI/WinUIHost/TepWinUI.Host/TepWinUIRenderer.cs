@@ -2250,6 +2250,7 @@ public sealed partial class TepWinUIRenderer
                     }
                     ApplyTextSelection(textBox, node, hasNewText: newText is not null);
                     textBox.PlaceholderText = node.Placeholder ?? string.Empty;
+                    SetOptional(textBox, TextBox.TextAlignmentProperty, AlignmentOfLines(node));
                     break;
 
                 case TepRichEditor editor:

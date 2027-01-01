@@ -529,6 +529,7 @@ private struct FieldFontsDemoView: View {
             .font(hasFonts ? .system(size: 20, weight: .semibold).italic() : nil)
             TextField("Blocks", text: $text).font(hasFonts ? .custom("Tep Blocks", size: 20) : nil).accessibilityIdentifier("blocks")
             TextField("Usual", text: $text).accessibilityIdentifier("usual")
+            TextField("Aligned", text: $text).multilineTextAlignment(.trailing).accessibilityIdentifier("aligned")
             List { TextField("Row", text: $text).accessibilityIdentifier("row") }
                 .frame(height: 60)
                 .searchable(text: $text, prompt: "Search")

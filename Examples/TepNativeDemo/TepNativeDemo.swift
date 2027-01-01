@@ -1340,6 +1340,8 @@ public func tepui_demo_create_android_navigation_session() -> UInt64 {
 /// styles, background levels, materials and the separator. Cases `theme.*` in
 /// docs/conformance/theme.md.
 public struct TepThemeDemoView: View {
+    @State private var sheet: String?
+
     public init() {}
 
     public var body: some View {
@@ -1366,7 +1368,14 @@ public struct TepThemeDemoView: View {
         VStack(alignment: .leading, spacing: 4) {
             Text("\(name) card")
             Text("\(name) details").foregroundStyle(.secondary)
-            Button("\(name) button") {}
+            Button("\(name) button") { sheet = name }
+                .sheet(isPresented: Binding { sheet == name } set: { sheet = $0 ? name : nil }) {
+                    VStack {
+                        Text("\(name) sheet")
+                        Button("Close \(name)") { sheet = nil }
+                    }
+                    .padding(24)
+                }
         }
         .padding(8)
         .background(.background)
