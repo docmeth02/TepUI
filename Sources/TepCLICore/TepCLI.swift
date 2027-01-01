@@ -316,7 +316,7 @@ public struct TepCLI {
             product: product,
             appName: appName,
             bundleID: value(forFlag: "--bundle-id", in: arguments) ?? "dev.tepui.\(appName.lowercased())",
-            version: value(forFlag: "--version", in: arguments) ?? "0.2.0",
+            version: value(forFlag: "--version", in: arguments) ?? "1.0.0",
             outputDir: value(forFlag: "--out", in: arguments) ?? "dist",
             projectDir: androidProject?.directory ?? givenProject,
             packagePath: packagePath,
@@ -672,7 +672,7 @@ public struct TepCLI {
                                Flags: --arch <arm64|x86_64|universal>
                                       --format <app|dmg|ipa|apk|aab|deb|appimage|flatpak|nsis|zip>
                                       --product <name> --app-name <Name> --bundle-id <id>
-                                      --version <1.2.0> --build-number <n>
+                                      --version <1.0.0> --build-number <n>
                                       --url-scheme <name> (links that open the app; macOS, Linux, Windows nsis)
                                       --opens <text/plain,image/png> (files that open in it; the same)
                                       --project <android-gradle-dir> --out <dir>

@@ -93,7 +93,7 @@ public struct TepPackageOptions: Equatable, Sendable {
         product: String = "TepApp",
         appName: String = "TepApp",
         bundleID: String = "dev.tepui.app",
-        version: String = "0.2.0",
+        version: String = "1.0.0",
         outputDir: String = "dist",
         projectDir: String? = nil,
         packagePath: String = ".",
