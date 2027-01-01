@@ -46,10 +46,10 @@ struct UserNotificationsTests {
         for _ in 0..<20 { await Task.yield() }
         #expect(delegate.opened == ["messages"])
 
-        // In front, the delegate can keep it from being shown. The windows of other tests may not be in front.
-        let window = ObjectIdentifier(delegate)
-        TepAppLifecycle.shared.windowChanged(window, to: .active)
-        defer { TepAppLifecycle.shared.windowClosed(window) }
+        // In front, the delegate can keep it from being shown.
+        let isInFront = center.isInFront
+        center.isInFront = { true }
+        defer { center.isInFront = isInFront }
         delegate.options = []
         TepPlatformNotifications.show = show
         try await center.add(request("b"))

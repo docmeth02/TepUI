@@ -153,6 +153,9 @@ public final class UNUserNotificationCenter {
         UNNotificationSettings(TepPlatformNotifications.show != nil ? .authorized : .denied)
     }
 
+    /// Tests say so themselves, as the phase of the app is shared with all others.
+    var isInFront: @MainActor () -> Bool = { TepAppLifecycle.shared.phase == .active }
+
     /// Replaces the one with the same identifier.
     public func add(_ request: UNNotificationRequest) async throws {
         guard let show = TepPlatformNotifications.show else { throw UNError(code: .notificationsNotAllowed) }
@@ -161,7 +164,7 @@ public final class UNUserNotificationCenter {
         let content = request.content
         // In front, the delegate decides about each part. A sound comes only with a notification.
         var options: UNNotificationPresentationOptions = [.badge, .sound, .list, .banner]
-        if TepAppLifecycle.shared.phase == .active {
+        if isInFront() {
             options = await delegate?.userNotificationCenter(self, willPresent: notification) ?? []
         }
         if options.contains(.badge), let badge = content.badge { TepPlatformDock.setBadge?(badge > 0 ? String(badge) : nil) }
