@@ -58,7 +58,7 @@ struct SignedModifiers: View {
             Text("Small").textScale(.secondary, isEnabled: count > 0)
             Text("Open").onTapGesture { openURL(URL(string: "https://example.com")!, prefersInApp: true) }
             #if !os(iOS)
-            Button("Window") { Task { try await openWindow(id: "a", sharingBehavior: .requested) } }
+            Button("Window") { Task { try? await openWindow(id: "a", sharingBehavior: .requested) } }
             #endif
             Text("\(fonts.resolved(.body))")
         }
@@ -183,7 +183,7 @@ func signedValues(path: NavigationPath, edges: EdgeInsets, position: ScrollPosit
     var number = 4.0
     number.scale(by: 2)
     number = number.scaled(by: 2)
-    _ = number.interpolate(towards: 2, amount: 0.5)
+    number.interpolate(towards: 2, amount: 0.5)
     _ = GraphicsContext.BlendMode.multiply.rawValue
 }
 

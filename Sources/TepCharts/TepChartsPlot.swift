@@ -110,8 +110,8 @@ struct TepChartLayout {
         }
 
         let hasUpright = bars.values.contains { !$0.isHorizontal }, hasHorizontal = bars.values.contains(where: \.isHorizontal)
-        x = TepChartScale(values: xValues, fixed: configuration.xDomain, order: configuration.xCategories, includesZero: xHasZero || configuration.xIncludesZero, rounds: hasHorizontal, type: configuration.xScale.type)
-        y = TepChartScale(values: yValues, fixed: configuration.yDomain, order: configuration.yCategories, includesZero: yHasZero || configuration.yIncludesZero, rounds: !(hasHorizontal && !hasUpright), type: configuration.yScale.type)
+        x = TepChartScale(values: xValues, fixed: configuration.xDomain, order: configuration.xCategories, includesZero: xHasZero || configuration.xIncludesZero, rounds: hasHorizontal, type: configuration.xScale.type, edit: configuration.xScale.edit)
+        y = TepChartScale(values: yValues, fixed: configuration.yDomain, order: configuration.yCategories, includesZero: yHasZero || configuration.yIncludesZero, rounds: !(hasHorizontal && !hasUpright), type: configuration.yScale.type, edit: configuration.yScale.edit)
         // Room for half of the first and the last bar, where they are at a number.
         if hasUpright, configuration.xDomain == nil, !x.isCategorical, !entries.contains(where: { $0.kind == .bar && ($0.xUnit != nil || $0.xSpan != nil) }) {
             x.widen(by: Self.gap(between: xValues) / 2)

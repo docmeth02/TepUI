@@ -15,33 +15,13 @@ public protocol TableRowContent<TableRowValue> {
 /// A row for one value. It is a view only so that `ForEach` and `Section` can hold it.
 public struct TableRow<Value: Identifiable>: View, TableRowContent {
     nonisolated(unsafe) let value: Value
-    nonisolated(unsafe) var extras = _TableRowExtras()
 
     nonisolated public init(_ value: Value) {
         self.value = value
     }
 
     public var body: some View { EmptyView() }
-    public var _tableRows: [_TableRowEntry<Value>] { [_TableRowEntry(value: value, extras: extras)] }
-
-    public func itemProvider(_ action: (() -> NSItemProvider?)?) -> Self {
-        var row = self
-        if let action { row.extras.item = { action() } }
-        return row
-    }
-
-    public func draggable<T: Transferable>(_ payload: @autoclosure @escaping () -> T) -> Self {
-        var row = self
-        row.extras.item = { payload() }
-        return row
-    }
-
-    public func contextMenu<M: View>(@ViewBuilder menuItems: () -> M) -> Self {
-        let menu = menuItems()
-        var row = self
-        row.extras.menu = { cell in AnyView(cell.contextMenu { menu }) }
-        return row
-    }
+    public var _tableRows: [_TableRowEntry<Value>] { [_TableRowEntry(value: value)] }
 }
 
 extension ForEach: TableRowContent where Content: TableRowContent {

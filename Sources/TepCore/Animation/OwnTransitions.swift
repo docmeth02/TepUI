@@ -123,7 +123,9 @@ extension AnyTransition {
 
 public extension AnyTransition {
     nonisolated init<T: Transition>(_ transition: T) {
-        if let name = transition._name {
+        if let timed = transition as? any _TimedTransitionProtocol {
+            self = timed.erased
+        } else if let name = transition._name {
             self.init(name: name)
         } else {
             nonisolated(unsafe) let transition = transition

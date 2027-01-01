@@ -403,3 +403,68 @@ extension VectorArithmetic {
 
     nonisolated public func interpolated(towards other: Self, amount: Double) -> Self { self + (other - self).scaled(by: amount) }
 }
+
+extension Binding: @MainActor Identifiable where Value: Identifiable {
+    public var id: Value.ID { wrappedValue.id }
+}
+
+extension Color.Resolved {
+    nonisolated public var cgColor: CGColor { CGColor(srgbRed: CGFloat(red), green: CGFloat(green), blue: CGFloat(blue), alpha: CGFloat(opacity)) }
+}
+
+private func middle<S: Sequence>(_ values: S) -> CGFloat? where S.Element == CGFloat? {
+    let known = values.compactMap { $0 }
+    return known.isEmpty ? nil : known.reduce(0, +) / CGFloat(known.count)
+}
+
+/// The middle of the places that views inside give for a guide.
+extension HorizontalAlignment {
+    nonisolated public func combineExplicit<S: Sequence>(_ values: S) -> CGFloat? where S.Element == CGFloat? { middle(values) }
+}
+
+extension VerticalAlignment {
+    nonisolated public func combineExplicit<S: Sequence>(_ values: S) -> CGFloat? where S.Element == CGFloat? { middle(values) }
+}
+
+extension EnvironmentValues {
+    public var contentTransition: ContentTransition {
+        get { symbolReplacement ?? textTransition ?? .identity }
+        set {
+            symbolReplacement = newValue.replacesSymbols ? newValue : nil
+            textTransition = newValue.replacesSymbols || newValue == .identity ? nil : newValue
+        }
+    }
+
+    /// Of a gradient, its first color.
+    public var backgroundStyle: AnyShapeStyle? {
+        get { backgroundStyleColor.map { AnyShapeStyle(Color($0)) } }
+        set { backgroundStyleColor = newValue?._resolvedColorValue }
+    }
+
+    /// Nothing is shown in more than the standard range.
+    public var allowedDynamicRange: Image.DynamicRange? {
+        get { .standard }
+        set {}
+    }
+}
+
+extension Image {
+    nonisolated public func symbolRenderingMode(_ mode: SymbolRenderingMode?) -> Image {
+        _hasNoEffectYet()
+        return self
+    }
+}
+
+extension TabSection {
+    nonisolated public func defaultSectionExpansion(_ expansion: TabSectionExpansion) -> Self {
+        if expansion == .collapsed { _hasNoEffectYet() }
+        return self
+    }
+}
+
+extension View {
+    /// Of the texts inside.
+    nonisolated public func textScale(_ scale: Text.Scale, isEnabled: Bool = true) -> some View {
+        transformEnvironment(\.inheritedStyles) { if isEnabled { $0.isSecondaryTextScale = scale.isSecondary } }
+    }
+}

@@ -62,15 +62,17 @@ extension Font {
         public let isBold: Bool
         public let isItalic: Bool
         public let isMonospaced: Bool
-        public var isLowercaseSmallCaps: Bool { false }
-        public var isUppercaseSmallCaps: Bool { false }
+        public let isLowercaseSmallCaps: Bool
+        public let isUppercaseSmallCaps: Bool
+        public var isSmallCaps: Bool { isLowercaseSmallCaps && isUppercaseSmallCaps }
     }
 
     public func resolve(in context: Context) -> Resolved {
         Resolved(
             pointSize: CGFloat(isFixedSize ? pointSize : pointSize * context.textScale), weight: fontWeight, width: fontWidth ?? .standard,
-            leading: .standard, isBold: [.semibold, .bold, .heavy, .black].contains(fontWeight), isItalic: isItalic,
-            isMonospaced: design == .monospaced
+            leading: leading ?? .standard, isBold: [.semibold, .bold, .heavy, .black].contains(fontWeight), isItalic: isItalic,
+            isMonospaced: design == .monospaced, isLowercaseSmallCaps: capitals == .lowercase || capitals == .all,
+            isUppercaseSmallCaps: capitals == .uppercase || capitals == .all
         )
     }
 }

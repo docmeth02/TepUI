@@ -224,6 +224,9 @@ extension View {
         focusedValue(\FocusedValues[object: _FocusedObjectKey<T>()], object)
     }
 
+    /// The same as `focusedValue`: what a window's views offer counts while it is in front.
+    public nonisolated func focusedSceneValue<T: AnyObject & Observable>(_ object: T?) -> some View { focusedValue(object) }
+
     /// Shortcuts are the same in every language.
     public nonisolated func keyboardShortcut(
         _ key: KeyEquivalent, modifiers: EventModifiers = .command, localization: KeyboardShortcut.Localization

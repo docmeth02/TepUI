@@ -691,6 +691,10 @@ public struct Bindable<Value> {
     }
 }
 
+extension Bindable: @MainActor Identifiable where Value: Identifiable {
+    public var id: Value.ID { wrappedValue.id }
+}
+
 // MARK: - @Environment
 
 @MainActor

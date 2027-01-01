@@ -5727,7 +5727,7 @@ package final class GTK4AdwaitaBackend: TepBackend {
             guard let view = liveWidgets[child], view.properties.accessibilityHidden != true else { continue }
             if let kind = view.properties.gestureKind, kind != "geometry" { return nil }
             switch view.kind {
-            case .text, .image, .divider, .spacer, .color, .shape, .linearGradient, .radialGradient, .progress, .gauge,
+            case .text, .image, .divider, .spacer, .color, .shape, .linearGradient, .radialGradient, .progress, .gauge, .canvas,
                  .vStack, .hStack, .zStack, .grid, .gridRow, .group: break
             default: return nil
             }

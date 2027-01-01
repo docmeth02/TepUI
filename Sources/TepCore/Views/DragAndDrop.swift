@@ -539,6 +539,12 @@ extension View {
         return _DraggableView(content: self, item: { data() })
     }
 
+    /// The view can be dragged as the item, if there is one.
+    public func itemProvider(_ action: (() -> NSItemProvider?)?) -> some View {
+        nonisolated(unsafe) let action = action
+        return _DraggableView(content: self, item: { action?() })
+    }
+
     /// `preview` is under the finger or the pointer while it is dragged.
     public func onDrag<V: View>(_ data: @escaping () -> NSItemProvider, @ViewBuilder preview: () -> V) -> some View {
         nonisolated(unsafe) let data = data

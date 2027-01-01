@@ -76,11 +76,6 @@ extension CGPoint {
     }
 }
 
-extension Capsule {
-    /// Corners are round here in either style.
-    nonisolated public init(style: RoundedCornerStyle) { self.init() }
-}
-
 extension Shape where Self == Capsule {
     nonisolated public static func capsule(style: RoundedCornerStyle) -> Capsule { Capsule(style: style) }
 }

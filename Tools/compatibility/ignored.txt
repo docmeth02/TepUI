@@ -29,6 +29,7 @@
 .contentMargins(for:edges:alignment:) | none | an `alignment` | A view gets the room for its margins, so there is nothing to align
 .contentShape(_:_:eoFill:) | none | shapes other than `Rectangle()` | Gestures there go by the bounds of a view, which is what `Rectangle()` asks for. With a round shape the corners count too
 .datePickerStyle | none | `.wheel`, `.field` and `.stepperField` | The platform has one control for a date in a form, and a calendar
+.defaultSectionExpansion | none | `.collapsed` | The sections of a sidebar stay open on these platforms: their lists have no arrow beside a title
 .defersSystemGestures | none | | Desktops have no gestures that begin at the edges of the screen
 .dialogPreventsAppTermination | none | | Only a Mac waits for dialogs before it quits an app
 .directTouchSystemGesturesDisabled | none | | Apps can't turn off a screen reader's gestures there

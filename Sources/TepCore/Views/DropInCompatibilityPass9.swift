@@ -379,6 +379,10 @@ public struct SubviewsCollection: RandomAccessCollection, _BuiltinView {
         elements[position]
     }
 
+    nonisolated public subscript(bounds: Range<Int>) -> SubviewsCollectionSlice {
+        SubviewsCollectionSlice(all: self, startIndex: bounds.lowerBound, endIndex: bounds.upperBound)
+    }
+
     func _reconcile(
         into node: ViewNode,
         reconciler: Reconciler,
@@ -401,6 +405,17 @@ public struct SubviewsCollection: RandomAccessCollection, _BuiltinView {
         }
         reconciler.replaceChildren(of: node, with: children)
     }
+}
+
+/// Some of the views, which can be shown as they are.
+public struct SubviewsCollectionSlice: RandomAccessCollection, View {
+    let all: SubviewsCollection
+    nonisolated public let startIndex: Int
+    nonisolated public let endIndex: Int
+
+    nonisolated public subscript(position: Int) -> Subview { all[position] }
+    nonisolated public subscript(bounds: Range<Int>) -> SubviewsCollectionSlice { all[bounds] }
+    public var body: some View { SubviewsCollection(Array(self)) }
 }
 
 public struct SectionConfiguration: Identifiable {
@@ -2094,7 +2109,20 @@ public struct _CombinedTransition<First: Transition, Second: Transition>: Transi
     }
 }
 
+protocol _TimedTransitionProtocol { nonisolated var erased: AnyTransition { get } }
+
+/// One that is animated in its own way, and not with the update.
+public struct _TimedTransition<Base: Transition>: Transition, _TimedTransitionProtocol {
+    nonisolated(unsafe) let base: Base
+    let animation: Animation?
+    nonisolated init(base: Base, animation: Animation?) { (self.base, self.animation) = (base, animation) }
+    nonisolated public var _name: String? { base._name }
+    nonisolated var erased: AnyTransition { AnyTransition(base).animation(animation) }
+    public func body(content: Content, phase: TransitionPhase) -> some View { base.apply(content: content, phase: phase) }
+}
+
 public extension Transition {
+    nonisolated func animation(_ animation: Animation?) -> some Transition { _TimedTransition(base: self, animation: animation) }
     nonisolated func combined<T: Transition>(with other: T) -> some Transition { _CombinedTransition(first: self, second: other) }
 }
 
@@ -2160,7 +2188,8 @@ public extension Transition where Self == SymbolEffectTransition {
         SymbolEffectTransition(.automatic)
     }
 
-    nonisolated static func symbolEffect(_ effect: _TransitionSymbolEffect) -> SymbolEffectTransition {
+    /// The options are for effects that repeat, which one that ends with the view doesn't.
+    nonisolated static func symbolEffect(_ effect: _TransitionSymbolEffect, options: SymbolEffectOptions = .default) -> SymbolEffectTransition {
         SymbolEffectTransition(effect)
     }
 }
@@ -3414,6 +3443,9 @@ public struct AccessibilityActionKind: Equatable, Hashable, Sendable {
     nonisolated public static let `default` = AccessibilityActionKind(named: "default")
     nonisolated public static let escape = AccessibilityActionKind(named: "escape")
     nonisolated public static let magicTap = AccessibilityActionKind(named: "magicTap")
+    /// These two are in a screen reader's list of actions, by name.
+    nonisolated public static let delete = AccessibilityActionKind(named: Text("Delete"))
+    nonisolated public static let showMenu = AccessibilityActionKind(named: Text("Show Menu"))
 }
 
 public extension View {

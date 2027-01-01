@@ -411,7 +411,7 @@ public protocol LayoutValueKey {
     static var defaultValue: Self.Value { get }
 }
 
-public struct LayoutSubview: @unchecked Sendable {
+public struct LayoutSubview: Equatable, @unchecked Sendable {
     public let id: Int
     public var priority: Double = 0
     public var spacing: ViewSpacing = ViewSpacing()
@@ -442,6 +442,9 @@ public struct LayoutSubview: @unchecked Sendable {
         self.measureHandler = measure
         self.placeHandler = place
     }
+
+    /// The same place in the layout.
+    public static func == (a: Self, b: Self) -> Bool { a.id == b.id }
 
     public subscript<K: LayoutValueKey>(key: K.Type) -> K.Value {
         get { (values[ObjectIdentifier(key)] as? K.Value) ?? K.defaultValue }
@@ -500,14 +503,15 @@ public struct ViewDimensions: Equatable, Sendable {
     public subscript(explicit guide: VerticalAlignment) -> CGFloat? { guides?.value(of: guide, in: self) }
 }
 
-public struct LayoutSubviews: RandomAccessCollection, Sendable {
+public struct LayoutSubviews: RandomAccessCollection, Equatable, Sendable {
     public typealias Element = LayoutSubview
     public typealias Index = Int
 
     private let items: [LayoutSubview]
+    public var layoutDirection: LayoutDirection
 
-    nonisolated public init(_ items: [LayoutSubview] = []) {
-        self.items = items
+    nonisolated public init(_ items: [LayoutSubview] = [], layoutDirection: LayoutDirection = .leftToRight) {
+        (self.items, self.layoutDirection) = (items, layoutDirection)
     }
 
     public var startIndex: Int { items.startIndex }
@@ -843,7 +847,7 @@ public struct _AnyLayoutContainer<Content: View>: _BuiltinView {
             layoutProxies.append(proxy)
         }
 
-        let subviewsCollection = LayoutSubviews(layoutProxies)
+        let subviewsCollection = LayoutSubviews(layoutProxies, layoutDirection: environment.layoutDirection)
         // What the layout reads of the app's objects lays out again when it changes.
         func answer(to proposal: ProposedViewSize) -> CGSize {
             sizeThatFitsClosure.map { fits in reconciler.tracked(node) { fits(proposal, subviewsCollection) } }
@@ -1370,7 +1374,7 @@ public struct ZStackLayout: Layout, Sendable {
     }
 }
 
-public struct AnyLayout {
+public struct AnyLayout: @unchecked Sendable {
     private let fastPath: _LayoutContainerFastPath?
     private let _sizeThatFits: (ProposedViewSize, LayoutSubviews) -> CGSize
     private let _placeSubviews: (CGRect, ProposedViewSize, LayoutSubviews) -> Void
@@ -2476,6 +2480,8 @@ public struct ToggleStyleConfiguration {
 
     public let label: Label
     @Binding public var isOn: Bool
+    /// Whether some of the toggle's sources are on, and others off.
+    public var isMixed = false
 
     nonisolated public init(label: Label, isOn: Binding<Bool>) {
         self.label = label
@@ -2767,6 +2773,8 @@ public struct ScrollGeometry: Equatable, Sendable {
     public var contentInsets: EdgeInsets
     public var containerSize: CGSize
     public var visibleRect: CGRect
+    /// The part of the content that lies in the scroll view, also where bars cover it.
+    public var bounds: CGRect { CGRect(origin: contentOffset, size: containerSize) }
 
     nonisolated public init(
         contentOffset: CGPoint = .zero,
@@ -3155,8 +3163,7 @@ public extension View {
 
     /// How a symbol or text inside gives way to another one. A text does so only under an animation.
     nonisolated func contentTransition(_ transition: ContentTransition) -> some View {
-        transformEnvironment(\.symbolReplacement) { $0 = transition.replacesSymbols ? transition : nil }
-            .transformEnvironment(\.textTransition) { $0 = transition.replacesSymbols || transition == .identity ? nil : transition }
+        transformEnvironment(\.contentTransition) { $0 = transition }
     }
 
     nonisolated func listSectionSeparator(_ visibility: Visibility, edges: VerticalEdge.Set = .all) -> Self {
@@ -3371,6 +3378,8 @@ public struct SearchFieldPlacement: Equatable, Hashable, Sendable {
 
     nonisolated public static let automatic = SearchFieldPlacement(name: "automatic")
     nonisolated public static let toolbar = SearchFieldPlacement(name: "toolbar")
+    /// Fields in a bar have one place in it.
+    nonisolated public static let toolbarPrincipal = toolbar
     nonisolated public static let sidebar = SearchFieldPlacement(name: "sidebar")
     nonisolated public static let navigationBarDrawer = SearchFieldPlacement(name: "navigationBarDrawer")
     nonisolated public static func navigationBarDrawer(
@@ -3488,11 +3497,13 @@ public struct PreviewDevice: RawRepresentable, Equatable, Hashable, Sendable, Ex
     }
 }
 
-public enum InterfaceOrientation: String, Equatable, Hashable, Sendable, CaseIterable {
+public enum InterfaceOrientation: String, Equatable, Hashable, Sendable, CaseIterable, Identifiable {
     case portrait
     case portraitUpsideDown
     case landscapeLeft
     case landscapeRight
+
+    public var id: Self { self }
 }
 
 public extension View {

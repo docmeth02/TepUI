@@ -129,6 +129,7 @@ extension Text: _BuiltinView {
             pieces[0].style = TextStyle()
         }
         props.text = pieces.count == 1 ? pieces[0].text : pieces.map(\.text).joined()
+        style.isSecondaryScale = style.isSecondaryScale ?? environment.inheritedStyles.isSecondaryTextScale
         var modifiers = modifiers
         style.apply(to: &modifiers, environment: environment)
         if modifiers.accessibilityLabel == nil { modifiers.accessibilityLabel = spokenLabel }
@@ -459,6 +460,8 @@ public struct Toggle<LabelView: View>: _ControlView {
 
     public let title: String
     private let isOn: Binding<Bool>
+    /// The values that it stands for, if there are several.
+    var sources: [Binding<Bool>] = []
     nonisolated(unsafe) private let customLabel: LabelView?
 
     @_disfavoredOverload
@@ -489,8 +492,10 @@ public struct Toggle<LabelView: View>: _ControlView {
             bodyModifiers.toggleStyleName = nil
             reconciler.releaseWidget(of: node)
             let styledID = node.identity.appending(.slot(1))
+            var configuration = ToggleStyleConfiguration(label: .init(content: label), isOn: isOn)
+            configuration.isMixed = Set(sources.map(\.wrappedValue)).count > 1
             let styledNode = reconciler.reconcile(
-                view: style.body(ToggleStyleConfiguration(label: .init(content: label), isOn: isOn)),
+                view: style.body(configuration),
                 existing: node.childrenByIdentity[styledID], identity: styledID,
                 environment: bodyEnvironment, modifiers: bodyModifiers, parent: node
             )

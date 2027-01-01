@@ -158,6 +158,29 @@ public struct TableColumn<RowValue> {
         self.keyPathComparator = KeyPathComparator(sendable(keyPath), comparator: comparator)
     }
 
+    /// A column that the comparator sorts, whatever its cells show.
+    nonisolated public init<Content: View>(
+        _ text: Text, sortUsing comparator: KeyPathComparator<RowValue>, @ViewBuilder content: @escaping @MainActor (RowValue) -> Content
+    ) {
+        self.title = text.content
+        self.cellView = { row in AnyView(content(row)) }
+        self.keyPathComparator = comparator
+    }
+
+    nonisolated public init<Content: View>(
+        _ titleKey: LocalizedStringKey, sortUsing comparator: KeyPathComparator<RowValue>,
+        @ViewBuilder content: @escaping @MainActor (RowValue) -> Content
+    ) {
+        self.init(Text(titleKey), sortUsing: comparator, content: content)
+    }
+
+    @_disfavoredOverload
+    nonisolated public init<S: StringProtocol, Content: View>(
+        _ title: S, sortUsing comparator: KeyPathComparator<RowValue>, @ViewBuilder content: @escaping @MainActor (RowValue) -> Content
+    ) {
+        self.init(Text(title), sortUsing: comparator, content: content)
+    }
+
     @_disfavoredOverload
     nonisolated public init(_ title: String, value keyPath: KeyPath<RowValue, String>) {
         // KeyPaths are immutable; this one is shared by the main-actor cell closure and the
@@ -339,19 +362,20 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
 
         // selectionChanged carries a row index into the whole (sorted) table: single selection
         // selects it, multiple selection toggles it.
+        func canSelect(_ index: Int) -> Bool { shownRows.indices.contains(index) && !shownRows[index].extras.isSelectionDisabled }
         let tableSelectionHandler: (@MainActor (Int) -> Void)?
         switch selectionMode {
         case .none:
             tableSelectionHandler = nil
         case .single(let binding):
             tableSelectionHandler = { index in
-                if orderedRows.indices.contains(index) {
+                if canSelect(index) {
                     binding.wrappedValue = orderedRows[index].id
                 }
             }
         case .multiple(let binding):
             tableSelectionHandler = { index in
-                guard orderedRows.indices.contains(index) else { return }
+                guard canSelect(index) else { return }
                 let rowID = orderedRows[index].id
                 var next = binding.wrappedValue
                 if next.contains(rowID) {
@@ -382,7 +406,7 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
                 window.size = size
                 node.markDirty()
             case "select":
-                guard let index = Int(parts[1]), orderedRows.indices.contains(index) else { return }
+                guard let index = Int(parts[1]), canSelect(index) else { return }
                 switch selection {
                 case .none: break
                 case .single(let binding): binding.wrappedValue = orderedRows[index].id
@@ -474,7 +498,7 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
                 outline: isOutline ? (shown.depth, shown.isOpen, shown.toggle) : nil,
                 columns: shownColumns,
                 isSelected: isRowSelected,
-                onSelect: onSelect,
+                onSelect: shown.extras.isSelectionDisabled ? nil : onSelect,
                 menu: menu?.row(AnyHashable(row.id), selection: selected, isEditing: false)
             )
             let rowNode = reconciler.reconcile(
@@ -541,6 +565,10 @@ private struct _TableRowView<RowValue>: _BuiltinView {
             action: onSelect
         )
 
+        let hover = extras.hover == nil ? nil : node.stateBackings[124] as? _TableRowHover ?? _TableRowHover()
+        node.stateBackings[124] = hover
+        hover?.action = extras.hover
+
         var cellNodes: [ViewNode] = []
         cellNodes.reserveCapacity(columns.count)
         let last = (node.stateBackings[tableCellsSlot] as? ShownCells)?.views ?? []
@@ -553,9 +581,10 @@ private struct _TableRowView<RowValue>: _BuiltinView {
                 if idx == 0, let outline {
                     cell = AnyView(_TableOutlineCell(depth: outline.depth, isOpen: outline.isOpen, toggle: outline.toggle, cell: cell))
                 }
-                guard extras.menu != nil || menu != nil else { return cell }
+                guard extras.menu != nil || menu != nil || hover != nil else { return cell }
                 // Also beside what the cell shows.
                 cell = AnyView(cell.frame(maxWidth: .infinity, alignment: .leading))
+                if let hover { cell = AnyView(cell.onHover { hover.tell($0) }) }
                 return extras.menu?(cell) ?? menu.map { AnyView($0.around(cell)) } ?? cell
             }
             cells.append(view)

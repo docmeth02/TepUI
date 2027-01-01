@@ -77,6 +77,7 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.contentMargins(for:edges:alignment:)` | an `alignment` | all | A view gets the room for its margins, so there is nothing to align |
 | `.contentShape(_:_:eoFill:)` | shapes other than `Rectangle()` | all | Gestures there go by the bounds of a view, which is what `Rectangle()` asks for. With a round shape the corners count too |
 | `.datePickerStyle` | `.wheel`, `.field` and `.stepperField` | all | The platform has one control for a date in a form, and a calendar |
+| `.defaultSectionExpansion` | `.collapsed` | all | The sections of a sidebar stay open on these platforms: their lists have no arrow beside a title |
 | `.defersSystemGestures` |  | Linux, Windows | Desktops have no gestures that begin at the edges of the screen |
 | `.dialogPreventsAppTermination` |  | all | Only a Mac waits for dialogs before it quits an app |
 | `.directTouchSystemGesturesDisabled` |  | all | Apps can't turn off a screen reader's gestures there |

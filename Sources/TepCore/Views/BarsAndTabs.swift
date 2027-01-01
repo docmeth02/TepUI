@@ -419,8 +419,14 @@ public struct ToolbarOverflowMenu<Content: View>: ToolbarContent {
 public struct ToolbarTitleMenu<Content: View>: ToolbarContent {
     let content: Content
     public init(@ViewBuilder content: () -> Content) { self.content = content() }
+    /// A menu without items, which isn't shown.
+    public init() where Content == EmptyView { content = EmptyView() }
 
     public var body: some View {
+        if !(content is EmptyView) { item }
+    }
+
+    private var item: some View {
         ToolbarItem(placement: ._titleMenu) {
             Menu { content } label: { Image(systemName: "chevron.down").accessibilityLabel("Title menu") }.menuIndicator(.hidden)
         }
@@ -559,6 +565,8 @@ extension CustomizableToolbarContent {
 extension ToolbarContent {
     /// Where a bar is too narrow, its last items go into a menu first, and the primary action stays longest.
     public func visibilityPriority(_ priority: ToolbarItemVisibilityPriority) -> Self { self }
+    /// Bars put nothing around an item but the space between two.
+    public func contentMarginsRemoved(_ removed: Bool = true) -> Self { self }
     /// Bars are always horizontal here.
     public func axisBehavior(_ behavior: ToolbarItemAxisBehavior) -> Self { self }
 }
@@ -575,7 +583,8 @@ public struct ToolbarCustomizationOptions: OptionSet, Sendable {
     nonisolated public static let alwaysAvailable = ToolbarCustomizationOptions(rawValue: 1)
 }
 
-public struct ToolbarItemVisibilityPriority: Hashable, Sendable {
+public struct ToolbarItemVisibilityPriority: Hashable, Comparable, Sendable {
+    public static func < (a: Self, b: Self) -> Bool { a.value < b.value }
     private let value: Double
     private init(_ value: Double) { self.value = value }
     nonisolated public static let automatic = ToolbarItemVisibilityPriority(0)

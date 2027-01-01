@@ -117,8 +117,13 @@ public enum ToolbarItemPlacement: String, Equatable, Hashable, Sendable {
     nonisolated public static let largeTitle: ToolbarItemPlacement = .principal
     nonisolated public static let title: ToolbarItemPlacement = .principal
     nonisolated public static let subtitle: ToolbarItemPlacement = .principal
+    nonisolated public static let largeSubtitle: ToolbarItemPlacement = .principal
+    /// A bar has one row, so what is for one below it is with the other items.
+    nonisolated public static func accessoryBar<ID: Hashable>(id: ID) -> ToolbarItemPlacement { .automatic }
     nonisolated public static let topBarLeading: ToolbarItemPlacement = .navigationBarLeading
     nonisolated public static let topBarTrailing: ToolbarItemPlacement = .navigationBarTrailing
+    /// Items here don't move into a menu when there is little room.
+    nonisolated public static let topBarPinnedTrailing: ToolbarItemPlacement = .navigationBarTrailing
 }
 
 public struct ToolbarItem<Content: View>: _BuiltinView {
