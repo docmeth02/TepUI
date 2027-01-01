@@ -199,7 +199,7 @@ public sealed partial class TepWinUIRenderer
             var timer = field.DispatcherQueue.CreateTimer();
             timer.Interval = TimeSpan.FromMilliseconds(500);
             timer.IsRepeating = false;
-            timer.Tick += (_, _) =>
+            timer.OnTick(() =>
             {
                 if (!field.IsLoaded) return;
                 if (field is TextBox box)
@@ -210,7 +210,7 @@ public sealed partial class TepWinUIRenderer
                 }
                 else if (field is PasswordBox password) password.Password = whole;
                 ReportText(handle, field, whole);
-            };
+            });
             _halfText.Add(field, timer);
             timer.Start();
             return;

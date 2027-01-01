@@ -54,7 +54,7 @@ internal static class TepNotifications
             // Before registering, as otherwise each click would start another copy of the app.
             manager.NotificationInvoked += (_, args) =>
             {
-                if (args.Arguments.TryGetValue(IdKey, out var id)) queue.TryEnqueue(() => _open?.Invoke(id));
+                if (args.Arguments.TryGetValue(IdKey, out var id)) queue.Enqueue(() => _open?.Invoke(id));
             };
             manager.Register();
             AppDomain.CurrentDomain.ProcessExit += (_, _) => manager.Unregister();
