@@ -3,7 +3,7 @@
 // MARK: - Text
 
 // Conforms to View in an extension, as in SwiftUI, so that apps can extend it outside the main actor.
-public struct Text: Sendable {
+public struct Text: Equatable, Sendable {
     public enum DateStyle: String, Codable, Hashable, Sendable {
         case time
         case date
@@ -14,7 +14,7 @@ public struct Text: Sendable {
 
     nonisolated public let content: String
     /// What it shows, if not just `content`.
-    indirect enum Source: Sendable {
+    indirect enum Source: Equatable, Sendable {
         case localized(LocalizedText)
         case pieces([TextPiece])
         case joined([Text])
@@ -129,6 +129,7 @@ extension Text: _BuiltinView {
             pieces[0].style = TextStyle()
         }
         props.text = pieces.count == 1 ? pieces[0].text : pieces.map(\.text).joined()
+        style.isSecondaryScale = style.isSecondaryScale ?? environment.inheritedStyles.isSecondaryTextScale
         var modifiers = modifiers
         style.apply(to: &modifiers, environment: environment)
         if modifiers.accessibilityLabel == nil { modifiers.accessibilityLabel = spokenLabel }
@@ -145,6 +146,7 @@ extension Text: _BuiltinView {
         drawn.backgroundColor = style.backgroundColor
         drawn.baselineOffset = style.baselineOffset ?? modifiers.baselineOffset ?? environment.inheritedStyles.baselineOffset
         drawn.link = style.link
+        drawn.language = style.language ?? environment.typesettingLanguage
         if let renderer = environment.textRenderer, style.image == nil {
             let pieces = pieces.map { TextPiece(text: $0.text, style: $0.style.filled(from: style)) }
             return reconcile(drawnBy: renderer, pieces, props, into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
@@ -458,6 +460,8 @@ public struct Toggle<LabelView: View>: _ControlView {
 
     public let title: String
     private let isOn: Binding<Bool>
+    /// The values that it stands for, if there are several.
+    var sources: [Binding<Bool>] = []
     nonisolated(unsafe) private let customLabel: LabelView?
 
     @_disfavoredOverload
@@ -488,8 +492,10 @@ public struct Toggle<LabelView: View>: _ControlView {
             bodyModifiers.toggleStyleName = nil
             reconciler.releaseWidget(of: node)
             let styledID = node.identity.appending(.slot(1))
+            var configuration = ToggleStyleConfiguration(label: .init(content: label), isOn: isOn)
+            configuration.isMixed = Set(sources.map(\.wrappedValue)).count > 1
             let styledNode = reconciler.reconcile(
-                view: style.body(ToggleStyleConfiguration(label: .init(content: label), isOn: isOn)),
+                view: style.body(configuration),
                 existing: node.childrenByIdentity[styledID], identity: styledID,
                 environment: bodyEnvironment, modifiers: bodyModifiers, parent: node
             )
@@ -887,6 +893,13 @@ public struct ProgressView: _ControlView {
     private var currentValueLabel: AnyView?
     /// Where the value comes from, if from the time.
     var timer: ProgressTimer?
+    /// Foundation's progress tells nobody of its changes on other systems, so it is asked until it is finished.
+    private var progress: Progress?
+
+    nonisolated public init(_ progress: Progress) {
+        self.init()
+        self.progress = progress
+    }
 
     nonisolated public init<L: View, C: View>(
         value: Double?, total: Double = 1.0, @ViewBuilder label: () -> L, @ViewBuilder currentValueLabel: () -> C
@@ -943,8 +956,9 @@ public struct ProgressView: _ControlView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        let now = Date(), value = timer?.value(at: now) ?? value
-        node.refresh(at: timer?.nextChange(after: now))
+        let now = Date()
+        let value = timer?.value(at: now) ?? progress.map { $0.isIndeterminate ? nil : $0.fractionCompleted } ?? value
+        node.refresh(at: progress.map { $0.isFinished || $0.isCancelled ? nil : now.addingTimeInterval(0.1) } ?? timer?.nextChange(after: now))
         let label = customLabel.map { _StyleContent($0) } ?? title.map { _StyleContent(Text(verbatim: $0)) }
         let fraction = value.map { min(max($0 / (total ?? 1), 0), 1) }
         if reconciler.showsStyled(on: node, environment: environment, modifiers: modifiers, configuration: ProgressViewStyleConfiguration(

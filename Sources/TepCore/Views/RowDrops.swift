@@ -231,6 +231,8 @@ struct _TableRowExtras {
     var menu: (@MainActor (AnyView) -> AnyView)?
     var drop: _DropActions?
     var insert: (index: Int, insert: _RowInsert)?
+    var isSelectionDisabled = false
+    var hover: (@MainActor (Bool) -> Void)?
 
     @MainActor
     func apply(to modifiers: inout ModifierContext, node: ViewNode, environment: EnvironmentValues) {
@@ -246,6 +248,19 @@ struct _TableRowExtras {
         node.stateBackings[111] = row
         (row.own, row.insert, row.index) = (drop, insert?.insert, insert?.index ?? 0)
         modifiers.rowDrop = row
+    }
+}
+
+/// Whether the pointer is over a row. The cells tell, one by one.
+@MainActor
+final class _TableRowHover {
+    var action: (@MainActor (Bool) -> Void)?
+    private var cells = 0
+
+    func tell(_ isOver: Bool) {
+        let was = cells > 0
+        cells = max(0, cells + (isOver ? 1 : -1))
+        if was != (cells > 0) { action?(cells > 0) }
     }
 }
 
@@ -267,6 +282,37 @@ public struct _ModifiedTableRows<Content: TableRowContent>: View, TableRowConten
 }
 
 extension TableRowContent {
+    /// The row can't be chosen by a click or a key. What the app itself selects stays selected.
+    public func selectionDisabled(_ isDisabled: Bool = true) -> _ModifiedTableRows<Self> {
+        _ModifiedTableRows(content: self) { $0.isSelectionDisabled = $0.isSelectionDisabled || isDisabled }
+    }
+
+    public func onHover(perform action: @escaping (Bool) -> Void) -> _ModifiedTableRows<Self> {
+        nonisolated(unsafe) let action = action
+        return _ModifiedTableRows(content: self) { $0.hover = { action($0) } }
+    }
+
+    public func contextMenu<M: View>(@ViewBuilder menuItems: () -> M) -> _ModifiedTableRows<Self> {
+        nonisolated(unsafe) let menu = menuItems()
+        return _ModifiedTableRows(content: self) { $0.menu = { cell in AnyView(cell.contextMenu { menu }) } }
+    }
+
+    public func contextMenu<M: View, P: View>(@ViewBuilder menuItems: () -> M, @ViewBuilder preview: () -> P) -> _ModifiedTableRows<Self> {
+        nonisolated(unsafe) let menu = menuItems(), preview = preview()
+        return _ModifiedTableRows(content: self) { $0.menu = { cell in AnyView(cell.contextMenu { menu } preview: { preview }) } }
+    }
+
+    /// The row can be dragged as the item.
+    public func draggable<T: Transferable>(_ payload: @autoclosure @escaping () -> T) -> _ModifiedTableRows<Self> {
+        nonisolated(unsafe) let payload = payload
+        return _ModifiedTableRows(content: self) { $0.item = { payload() } }
+    }
+
+    public func itemProvider(_ action: (() -> NSItemProvider?)?) -> _ModifiedTableRows<Self> {
+        nonisolated(unsafe) let action = action
+        return _ModifiedTableRows(content: self) { if let action { $0.item = { action() } } }
+    }
+
     /// Takes items of this type that are dropped on the row.
     public func dropDestination<T: Transferable>(
         for payloadType: T.Type = T.self, action: @escaping (_ items: [T]) -> Void

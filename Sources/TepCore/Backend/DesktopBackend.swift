@@ -97,7 +97,10 @@ public struct EventModifiers: OptionSet, Equatable, Hashable, Sendable {
     public static let control = EventModifiers(rawValue: 1 << 1)
     public static let option = EventModifiers(rawValue: 1 << 2)
     public static let command = EventModifiers(rawValue: 1 << 3)
-    public static let all: EventModifiers = [.shift, .control, .option, .command]
+    /// In the shortcuts of no other system.
+    public static let capsLock = EventModifiers(rawValue: 1 << 4)
+    public static let numericPad = EventModifiers(rawValue: 1 << 5)
+    public static let all: EventModifiers = [.shift, .control, .option, .command, .capsLock, .numericPad]
 }
 
 /// Equatable snapshot of a widget's visual and semantic properties.
@@ -264,6 +267,8 @@ package struct WidgetProperties: Equatable, Hashable, Sendable {
         public var sheetCornerRadius: Double?
         /// How high a sheet can be for the page behind it to be used: a part of the screen if at most 1, or points.
         public var sheetOpenThrough: Double?
+        /// A popover around this stays one where there is little room.
+        public var keepsPopover: Bool?
         /// The height the sheet has now, in the same way.
         public var sheetDetent: Double?
         public var hidesSheetHandle: Bool?
@@ -342,6 +347,8 @@ package struct WidgetProperties: Equatable, Hashable, Sendable {
         public var submitLabel: SubmitLabel?
         public var isTextSelectable: Bool?
         public var interactiveDismissDisabled: Bool?
+        /// On a `.sheet`: a `.dismissalConfirmationDialog` inside asks before user dismissal.
+        public var confirmsDismissal: Bool?
         public var scrollDismissesKeyboard: ScrollDismissesKeyboardMode?
         public var textContentType: String?
         public var listRowBackground: _ColorValue?
@@ -1016,4 +1023,16 @@ package extension WidgetDescriptor {
         if properties.accessibilityLabel == nil { descriptor.properties.accessibilityLabel = title }
         return descriptor
     }
+}
+
+extension WidgetProperties.Values {
+    /// What there is between lines beyond their natural height, in points: `.lineSpacing` and the font's `leading`.
+    package var extraLineSpacing: Double? {
+        let points = max(0, lineSpacing ?? 0) + (font?.extraLeading ?? 0)
+        return points == 0 ? nil : points
+    }
+}
+
+extension WidgetProperties {
+    package var extraLineSpacing: Double? { storage.values.extraLineSpacing }
 }

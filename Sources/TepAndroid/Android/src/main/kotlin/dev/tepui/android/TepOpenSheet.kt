@@ -17,13 +17,16 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -50,6 +53,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -77,6 +81,7 @@ internal fun TepOpenSheet(
     heights: List<Float>,
     openThrough: Float,
     isLocked: Boolean,
+    confirmsDismissal: Boolean = false,
     hasHandle: Boolean,
     shape: Shape,
     color: Color,
@@ -93,8 +98,10 @@ internal fun TepOpenSheet(
     var room by remember { mutableIntStateOf(0) }
     var isUp by remember { mutableStateOf(false) }
     val close by rememberUpdatedState(onDismiss)
+    val confirms by rememberUpdatedState(confirmsDismissal)
+    val restoreDetent by rememberUpdatedState(detent?.plus(1) ?: 1)
     // As for other sheets, a detent is the height of the content.
-    val more = (if (hasHandle) 48.dp else 0.dp) + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val more = (if (hasHandle) 18.dp else 0.dp) + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     fun pixels(detent: Int) = with(density) { (heights[(detent - 1).coerceIn(heights.indices)].dp + more).toPx() }
 
     LaunchedEffect(room, heights, isLocked, isUp, more) {
@@ -118,24 +125,23 @@ internal fun TepOpenSheet(
         snapshotFlow { if (isUp) state.settledValue else 0 }.collect { if (it > 0) tellDetent(it - 1) }
     }
     LaunchedEffect(state) {
-        snapshotFlow { isUp && state.settledValue == 0 }.collect { if (it) close() }
-    }
-    var backProgress by remember { mutableFloatStateOf(0f) }
-    val pageActive = LocalTepPageActive.current
-    BackHandler(enabled = pageActive && isLocked) {}
-    if (LocalOnBackPressedDispatcherOwner.current != null) {
-        PredictiveBackHandler(enabled = pageActive && !isLocked) { progress ->
-            try {
-                progress.collect { event ->
-                    backProgress = event.progress.coerceIn(0f, 1f)
-                }
-                backProgress = 0f
-                scope.launch { state.animateTo(0) }
-            } catch (_: CancellationException) {
-                backProgress = 0f
+        snapshotFlow { isUp && state.settledValue == 0 }.collect {
+            if (it) {
+                close()
+                if (confirms) state.animateTo(restoreDetent)
             }
         }
     }
+    var backProgress by remember { mutableFloatStateOf(0f) }
+    TepOpenSheetBackHandlers(
+        isLocked = isLocked,
+        onProgress = { backProgress = it },
+        onCancel = { backProgress = 0f },
+        onCommit = {
+            backProgress = 0f
+            if (confirms) close() else scope.launch { state.animateTo(0) }
+        },
+    )
 
     val scrolling = remember(state) {
         object : NestedScrollConnection {
@@ -169,7 +175,11 @@ internal fun TepOpenSheet(
                 Modifier.fillMaxSize().background(BottomSheetDefaults.ScrimColor).pointerInput(isLocked, heights, openThrough) {
                     detectTapGestures {
                         val open = heights.indexOfLast { it <= openThrough + 1 } + 1
-                        if (open > 0 || !isLocked) scope.launch { state.animateTo(open) }
+                        if (open > 0) {
+                            scope.launch { state.animateTo(open) }
+                        } else if (!isLocked) {
+                            if (confirms) close() else scope.launch { state.animateTo(0) }
+                        }
                     }
                 },
             )
@@ -192,7 +202,13 @@ internal fun TepOpenSheet(
                 .then(backPreviewMod)
                 .widthIn(max = BottomSheetDefaults.SheetMaxWidth)
                 .fillMaxWidth()
-                .height(with(density) { pixels(maxOf(state.currentValue, target, 1)).toDp() })
+                // Read here, a drag lays the sheet out again but composes nothing.
+                .layout { measurable, constraints ->
+                    val shown = if (room > 0 && !state.offset.isNaN()) room - state.offset else 0f
+                    val height = (if (shown > 0f) shown.coerceAtLeast(pixels(1)) else pixels(maxOf(state.currentValue, target, 1))).roundToInt()
+                    val sheet = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
+                    layout(sheet.width, sheet.height) { sheet.place(0, 0) }
+                }
                 .nestedScroll(scrolling)
                 .anchoredDraggable(state, Orientation.Vertical)
                 .semantics { if (!isLocked) dismiss { scope.launch { state.animateTo(0) }; true } }
@@ -202,8 +218,41 @@ internal fun TepOpenSheet(
             shadowElevation = 6.dp,
         ) {
             Column(Modifier.navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (hasHandle) BottomSheetDefaults.DragHandle()
+                if (hasHandle) {
+                    Box(
+                        Modifier
+                            .padding(top = 8.dp, bottom = 6.dp)
+                            .size(width = 32.dp, height = 4.dp)
+                            .background(
+                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                                RoundedCornerShape(2.dp),
+                            ),
+                    )
+                }
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) { content() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TepOpenSheetBackHandlers(
+    isLocked: Boolean,
+    onProgress: (Float) -> Unit,
+    onCancel: () -> Unit,
+    onCommit: () -> Unit,
+) {
+    val pageActive = LocalTepPageActive.current.value
+    BackHandler(enabled = pageActive && isLocked) {}
+    if (LocalOnBackPressedDispatcherOwner.current != null) {
+        PredictiveBackHandler(enabled = pageActive && !isLocked) { progress ->
+            try {
+                progress.collect { event ->
+                    onProgress(event.progress.coerceIn(0f, 1f))
+                }
+                onCommit()
+            } catch (_: CancellationException) {
+                onCancel()
             }
         }
     }

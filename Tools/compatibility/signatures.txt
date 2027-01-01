@@ -1,0 +1,248 @@
+# What of Apple's SwiftUI and Charts is left out, and why. Read by signatures.py: a pattern of names, a bar, the reason.
+# The first pattern that fits counts.
+
+# Kits of Apple's platforms
+NSHosting* | Puts SwiftUI in AppKit views; elsewhere a native screen hosts a TepUI view with the host of its platform
+UIHosting* | Puts SwiftUI in UIKit views; elsewhere a native screen hosts a TepUI view with the host of its platform
+NSGestureRecognizerRepresentable* | AppKit's gesture recognizers aren't there
+UISceneSessionActivationRequest* | UIKit's scenes aren't there
+NSUserActivity* | Handoff is between Apple's devices
+NSWindow.* | AppKit's own windows; `openWindow` opens one
+NSControl.* | AppKit's own controls
+NSApplication.* | AppKit's own application
+NSUnderlineStyle.* | AppKit's and UIKit's own type
+NSAnimationContext.* | AppKit's own animations
+UIView.* | UIKit's own views
+UI*.init(_:) | UIKit's own types, made from SwiftUI's
+*RepresentableContext.animate* | AppKit's and UIKit's own animations
+*.touchBar* | Only on Macs that had one
+TouchBar* | Only on Macs that had one
+FetchRequest* | Core Data; SwiftData's `@Query` is there
+FetchedResults* | Core Data; SwiftData's `@Query` is there
+SectionedFetch* | Core Data; SwiftData's `@Query` is there
+*Widget* | Widgets run in the system's process and need another kit on each platform
+BackgroundTask* | The system starts the app for these
+
+# Headsets
+*mmersi* | Headsets only
+Remote* | Headsets only
+CompositorContent* | Headsets only
+AnyCompositorContent* | Headsets only
+SurroundingsEffect* | Headsets only
+World* | Headsets only
+SpatialEvent* | Headsets only
+Chirality* | Which hand it was; headsets only
+ExternalNonInteractiveAccessory* | A scene on another display that iOS manages
+CameraCaptureAccessory* | A scene of iOS's camera
+SceneAccessory* | A scene that iOS manages
+
+# Later
+*.chart3D* | 3D charts come with 0.2.0
+*.chartZ* | 3D charts come with 0.2.0
+Chart3D* | 3D charts come with 0.2.0
+SurfacePlot* | 3D charts come with 0.2.0
+BasicChart3D* | 3D charts come with 0.2.0
+*Mark.init(x:y:z:) | 3D charts come with 0.2.0
+Shader* | Shaders come with 0.2.0
+
+# What the compiler or the previews make
+Preview* | Previews are Xcode's
+Tuple* | A type that a builder makes; nobody writes it
+BuilderConditional* | A type that a builder makes; nobody writes it
+LimitedAvailabilityConfiguration* | A type that a builder makes; nobody writes it
+*Builder.build* | Ours build the same content in another way
+ModifiedContent* | Ours return other types from modifiers; `some View` hides both
+DebugReplaceableView* | A type that Xcode makes
+DocumentBaseBox* | A type that document scenes make
+*TableRowModifier* | A type that a modifier of rows makes
+ForEachSubviewCollection* | What `ForEach(subviews:)` goes through; ours takes the views as they are
+ForEachSectionCollection* | What `ForEach(sections:)` goes through; ours takes the sections as they are
+IndexedIdentifierCollection* | What `ForEach` with bindings goes through; ours takes the binding as it is
+EditableCollectionContent* | A type that a list with `editActions` makes
+Group*OfContent* | A type that `Group(subviews:)` makes
+OutlineSubgroupChildren* | A type that an outline makes
+Default*Label | A type that an initializer without a label makes
+Vectorized*PlotContent* | A type that a plot makes
+Function*PlotContent* | A type that a plot makes
+AnimatableIgnored* | A macro that `@Animatable` reads; ours looks at the properties as they are
+*AnimatableData: * | A type inside of a shape
+*.Entries: Sendable | The dates of a schedule stay where the view is
+
+# Ours has it in another place, so that the same code compiles
+*.rawValue | From the enumeration's own type
+*: Sendable | Holds what stays on the main actor, or is a type that nobody names
+AccessibilityTraits.* | Members of every option set
+AccessibilityTechnologies.* | Members of every option set
+TableColumnCustomizationBehavior.* | Members of every option set
+AnyLayout.* | A view calls it; nobody else calls its parts
+GridLayout* | Made by name and called; nobody calls its parts
+*StyleConfiguration.* | The parts of a style's configuration have other type names; `configuration.label` and the others are the same
+AttributeScopes.SwiftUIAttributes* | `text.font`, `text.swiftUI.font` and the others work; the types behind them have other names
+AttributeScopes.swiftUI | Asked for by coding a text with a scope
+AttributedString.* | From Foundation where it has it
+TabContent.* | On `Tab` and `TabSection`
+TableColumnContent* | A column's modifiers are on `TableColumn`
+TableColumnForEach.* | Only the table reads it
+TableRowContent.tableRowBody | Only the table reads it
+Never.* | Nobody calls it
+DisclosureTableRow.tableRowBody | Only the table reads it
+OutlineGroup.tableRowBody | Only the table reads it
+TableForEachContent* | A type that rows from data make
+TableHeaderRowContent* | A type that a section of rows makes
+TableOutlineGroupContent* | A type that rows with children make
+DynamicTableRowContent* | `ForEach` in rows has `onInsert` and `dropDestination` itself
+DynamicViewContent.* | On `ForEach` itself
+ToolbarContentBuilder* | The builder of views takes bars' items too
+ToolbarContent.* | Items are views, whose modifiers they have
+CustomizableToolbarContent.* | Items are views, whose modifiers they have
+TabContentBuilder.* | A type inside of the builder
+FillShapeView* | `Circle().fill(…).stroke(…)` works; the type has another name
+StrokeShapeView* | `Circle().stroke(…).fill(…)` works; the type has another name
+StrokeBorderShapeView* | `strokeBorder` works; the type has another name
+ShapeView.* | On the types that `fill` and `stroke` return
+HierarchicalShapeStyleModifier* | `.secondary` of a style works; the type has another name
+DefaultGlassEffectShape* | `.glassEffect()` works without naming it
+*.layoutDirectionBehavior | Shapes are drawn as given in either direction
+*.role | What a shape in another shape is; nobody reads it
+Capsule.path(in:) | From `Shape`
+Circle.* | From `Shape`
+Ellipse.* | From `Shape`
+Rectangle.* | From `Shape`
+RoundedRectangle.* | From `Shape`
+ContainerRelativeShape.* | From `Shape`
+Path.path(in:) | From `Shape`
+AnyShape.sizeThatFits(_:) | From `Shape`
+InsettableShape.strokeBorder* | From `Shape`
+*Transition.properties | What an animation of a transition asks; from `Transition`
+SymbolEffectTransition* | `.transition(.symbolEffect(…))` works
+EnvironmentObject.Wrapper* | `$model.name` works; the type has another name
+ObservedObject.Wrapper* | `$model.name` works; the type has another name
+FocusedObject.Wrapper* | `$model.name` works; the type has another name
+State(* | The property wrapper and its macro are one here
+State.init* | The property wrapper and its macro are one here
+Entry() | From a macro package
+Animatable() | From a macro package
+*TimelineSchedule.Entries* | A schedule's dates have another type
+TimelineView.Context* | The same members in a type without parameters
+SubviewsCollection.index* | From the collection
+*Bins.index* | From the collection
+Text.speech* | From `View`
+Text.accessibilityTextContentType(_:) | From `View`
+*.content | The closure that made the view; nobody reads it
+Canvas.* | What the canvas was made with; nobody reads it
+Animation.* | Inside of an animation of the app's own; `CustomAnimation` has it
+Layout.spacing(subviews:cache:) | An app's layout can have it; TepUI's stacks ask only views
+Layout.callAsFunction(_:) | With a builder instead of a parameter
+Layout.explicitAlignment* | An app's layout can have it, but it isn't asked: guides of a layout come from its frame
+*ScrollTargetBehavior.properties(context:) | From the protocol
+Scene.documentLaunch* | On `DocumentGroup`
+Scene.documentBrowserContextMenu(_:) | On `DocumentGroup`
+Scene.menuBarExtraStyle(_:) | On `MenuBarExtra`
+*.primitivePlottable | Plotted through `Plottable`
+*.init(primitivePlottable:) | Plotted through `Plottable`
+ImageRenderer.* | `cgImage`, `nsImage`, `uiImage` and `render` are in the host's part of TepUI
+Image.symbol*Mode(_:) | From `View`, or returns an image in another extension
+WiggleSymbolEffect.custom(angle:) | From an extension with another kind of number
+PointerStyle.* | With other type names inside; `.frameResize(position:directions:)` works
+FrameResize* | `.frameResize(position: .bottom, directions: .all)` works; the types have other names
+SensoryFeedback.Weight* | The same cases in a type of another name
+SectionConfiguration.Actions* | The view that shows a section's actions has another type
+AnyAxisMark* | An alias
+AnyAxisContent* | An alias
+AxisContent* | An alias
+AxisMark* | An alias
+InterpolationMethod* | An alias; the same methods
+View.task(* | The compiler fills in file and line; the name and the priority are there
+KeyframeTrackContentBuilder.Conditional | Ours build the same content in another way
+AccessibilityRotorContentBuilder* | The builder of views takes them
+AccessibilityAttachmentModifier* | The type that accessibility modifiers return
+AutomaticTextEditorStyle.Body | A type that nobody names
+ToolbarDefaultItemKind.* | In an extension of its own
+ToolbarPlacement.* | Kinds of bars that only some systems have
+ToolbarItem.id | An item with an identity has its own type
+ToolbarItem: Identifiable | An item with an identity has its own type
+
+# Can't be, or isn't worth its weight
+*.ctFont | Core Text's own type
+Path.cgPath | Core Graphics' own type; `Path` itself has `forEach`, `contains` and the operations
+GraphicsContext.withCGContext* | Core Graphics' own type
+Text.LineStyle.init(nsUnderlineStyle:) | AppKit's own type
+AXChartDescriptorRepresentable* | A chart tells screen readers its values by itself
+GraphicsContext.Filter.alphaMultiply(_:) | No platform's canvas has it
+GraphicsContext.Filter.projectionTransform(_:) | No platform's canvas has it; `context.transform` does it
+GraphicsContext.Filter.* | Shaders come with 0.2.0
+GraphicsContext.Shading.backdrop | A canvas can't read what is behind it
+GraphicsContext.Shading.shader* | Shaders come with 0.2.0
+Color.ResolvedHDR* | Nothing is shown brighter than white
+Color.*HDR* | Nothing is shown brighter than white
+Color.exposureAdjust(_:) | Nothing is shown brighter than white
+Color.headroom(_:) | Nothing is shown brighter than white
+Color.transferRepresentation | Only what drags a color reads it
+Image.transferRepresentation | Only what drags an image reads it
+View.lineHeight(_:) | Hosts take the space between lines (`lineSpacing`), not the height of one
+EnvironmentValues.lineHeight | Hosts take the space between lines (`lineSpacing`), not the height of one
+View.writingDirection(strategy:) | Hosts go by the first strong letter of a text
+Text.WritingDirectionStrategy* | Hosts go by the first strong letter of a text
+Text.LayoutKey* | `TextRenderer` gets the layout; a view beside the text doesn't
+VisualEffect.blendMode(_:) | A view that moves with its place is blended by `.blendMode` around it
+VisualEffect.colorEffect* | Shaders come with 0.2.0
+VisualEffect.distortionEffect* | Shaders come with 0.2.0
+VisualEffect.layerEffect* | Shaders come with 0.2.0
+VisualEffect.* | On what the closure gets, which has the same methods
+ButtonBorderShape* | `.clipShape(.buttonBorder)` works; the shape's kinds aren't shapes themselves
+ShapeStyle.in(_:) | Gradients fill the shape they are in
+ShapeStyle.resolve(in:) | On `Color` and on an app's own styles
+ShapeStyle.materialActiveAppearance(_:) | Hosts dim a window that isn't in front as their platform does
+*exportableToServices* | The Services menu is a Mac's
+View.importableFromServices* | The Services menu is a Mac's
+View.exportsItemProviders* | Continuity Camera and services are a Mac's
+View.onCommand* | AppKit's selectors; `onCopyCommand`, `onDeleteCommand` and the others are there
+View.sceneAccessory* | Another display that iOS manages
+View.overlayArrangement* | Read by arrangements of the system's own
+EnvironmentValues.overlayArrangementZIndex | Read by arrangements of the system's own
+EnvironmentValues.splitArrangementAxis | Read by arrangements of the system's own
+Subview.ContainerSizingOptions* | Read by arrangements of the system's own
+EnvironmentValues.accessibilityReduceHighlightingEffects | No other platform has the setting
+EnvironmentValues.contentTransitionAddsDrawingGroup | How Apple draws a text that changes
+EnvironmentValues.isUserAuthenticationEnabled | A lock of Apple's document apps
+EnvironmentValues.managedObjectContext | Core Data; SwiftData's `modelContext` is there
+EnvironmentValues.remoteDeviceIdentifier | Headsets only
+EnvironmentValues.worldTrackingLimitations | Headsets only
+EnvironmentValues.scrollDismissesKeyboardMode | Set by its modifier; nobody reads it
+EnvironmentValues.toolbarVerticalEdge | Bars at the side are iPad's
+EnvironmentValues.symbol*Mode | Set by its modifier; nobody reads it
+RedactionReasons.invalidated | Said of widgets
+GeometryProxy.containerCornerInsets | No other platform tells how round a window is
+ContainerBackgroundPlacement.navigationSplitView | The panes of a split view have the platform's own background
+DocumentGroupLaunchScene* | Pictures of the launch screen; its title and buttons are there
+DocumentLaunchView* | Pictures of the launch screen; its title and buttons are there
+NewDocumentButton* | Without a picture of the new document's source
+AlertScene* | With the item's or the data's own binding: `isPresented` is there
+Picker.init(*currentValueLabel:) | Hosts show the chosen option; without the label it is there
+Picker.init(_:image:sources:selection:content:) | An asset as the title of a picker with several sources
+MenuBarExtra* | Without an image, a status item has nothing to show elsewhere
+Bindable.init(projectedValue:) | `@Bindable` gets the object itself
+*.init(_:) | Between SwiftUI's and AppKit's or UIKit's own types
+*.transferRepresentation | Read by the system when a value is dragged
+AttributedTextFormatting* | A formatting definition gets the attributes; its container has another type
+AttributedTextSelection* | One range at a time: no other platform's editor selects several
+TextSelection* | One range at a time: no other platform's editor selects several
+SystemFormatStyle.* | When a clock text changes next is the text's own business
+LocalizedStringKey.StringInterpolation.appendInterpolation(accessibilityName:) | The name of a color in words
+D*Session.ID.matches(_:) | A drag between apps has no identity elsewhere
+PrimitiveButtonStyle.glass* | From `ButtonStyle` names; `.buttonStyle(.glass)` works
+Anchor: Hashable | Asked for by nobody who gets one from a preference
+ControlActiveState: CaseIterable | Nobody lists them
+FocusedValues: Equatable | Nobody compares them
+Shape.textInputBorder | Fields have the platform's own border
+HorizontalDirection* | Arrow keys have `MoveCommandDirection`
+EdgeInsets.* | Nobody calls it
+
+# Charts
+*Plot.init(* | Edges in points: a `BarMark`, `RectangleMark` or `RuleMark` in a `ForEach` has them
+AnnotationContext* | An annotation gets no size of its mark
+ChartContent.mask* | No marks as a mask for others; `.clipShape` of the plot is there
+ChartContent.accessibilityIdentifier(_:) | A chart is one element for tests; its marks aren't
+VectorizedChartContent.* | A chart is one element for tests; its marks aren't
+*.compositingLayer* | Marks are drawn one over the other
+PositionScaleRange* | The plot's own size, with or without padding

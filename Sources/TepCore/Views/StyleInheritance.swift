@@ -29,6 +29,7 @@ struct _InheritedStyles {
     /// They change the fonts that are set inside too.
     var fontWidth: Font.Width?
     var fontDesign: Font.Design?
+    var isSecondaryTextScale: Bool?
     var isBold: Bool?
     var isItalic: Bool?
     var isMonospacedDigit: Bool?
@@ -215,6 +216,10 @@ extension ModifierContext {
         if let value = own.shiftY, let outer = outer.shiftY { self.shiftY = value + outer }
         if let value = own.offsetY, let outer = outer.offsetY { self.offsetY = value + outer }
         if let value = own.colorEffects, let outer = outer.colorEffects { self.colorEffects = value + outer }
+        // An app names a view of its own from outside, whatever that says of itself.
+        if own.accessibilityLabel != nil, let outer = outer.accessibilityLabel { self.accessibilityLabel = outer }
+        if own.accessibilityValue != nil, let outer = outer.accessibilityValue { self.accessibilityValue = outer }
+        if own.accessibilityHint != nil, let outer = outer.accessibilityHint { self.accessibilityHint = outer }
     }
 }
 

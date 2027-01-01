@@ -56,3 +56,40 @@ struct OwnCharts: View {
         }
     }
 }
+
+/// Scales, labels and ticks in the forms that Apple's framework has.
+@available(macOS 15, iOS 18, *)
+struct ScaledCharts: View {
+    struct Reading: Identifiable { let id: Int; let name: String; let low: Double; let high: Double; let width: CGFloat; let day: Date }
+    let readings: [Reading]
+
+    var body: some View {
+        Chart(readings) { reading in
+            PointMark(x: .value("Day", reading.day, unit: .day), y: .value("High", reading.high))
+                .foregroundStyle(by: .value("Name", reading.name)).symbol(by: .value("Name", reading.name))
+                .cornerRadius(4, style: .circular)
+                .accessibilityLabel(reading.name).accessibilityValue(Text("\(Int(reading.high)) degrees"))
+                .annotation(position: .top, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) { Text(reading.name) }
+        }
+        .chartForegroundStyleScale(domain: ["Oslo", "Rome"], range: [Color.blue, Color.red])
+        .chartSymbolScale(domain: ["Oslo", "Rome"]) { (name: String) in name == "Oslo" ? BasicChartSymbolShape.circle : .square }
+        .chartYScale(domain: .automatic(dataType: Double.self) { $0.append(40) })
+        .chartXAxis {
+            AxisMarks(preset: .aligned, values: .stride(by: .day)) { value in
+                AxisGridLine()
+                AxisTick(length: .label(extendPastBy: 4))
+                AxisValueLabel(anchor: .topLeading, collisionResolution: .greedy(priority: 1, minimumSpacing: 8), orientation: .vertical) { Text("\(value.index)") }
+            }
+        }
+        .chartYAxis { AxisMarks(values: .automatic(minimumStride: 5.0, desiredCount: 4)) }
+        .chartOverlay { proxy in
+            if let style = proxy.foregroundStyle(for: "Oslo") { Rectangle().fill(style).frame(width: 4, height: 4) }
+        }
+        Chart {
+            BarPlot(readings, x: .value("Range", \.low, \.high), y: .value("Name", \.name), height: .fixed(\.width))
+                .foregroundStyle(by: .value("High", \.high))
+            Plot { RuleMark(x: .value("Limit", 30.0)) }.accessibilityHidden(true)
+        }
+        .chartForegroundStyleScale(range: Gradient(colors: [.blue, .red]))
+    }
+}

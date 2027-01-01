@@ -36,6 +36,7 @@ extension CustomHoverEffect {
 /// No effect, which the system's have as their body.
 public struct EmptyHoverEffect: CustomHoverEffect {
     nonisolated init() {}
+    /// Is no effect itself.
     public func body(content: Content) -> EmptyHoverEffect { self }
 }
 

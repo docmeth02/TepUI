@@ -121,7 +121,7 @@ extension EnvironmentValues {
         let page = node.scrollContainer ?? _ScrollContainer(isHorizontal: false)
         node.scrollContainer = page
         page.onFirstUse = { [weak node] in node?.markDirty() }
-        pageContainer = page
+        if pageContainer !== page { pageContainer = page }
         if scrollContainer != nil { scrollContainer = nil }
         return page
     }

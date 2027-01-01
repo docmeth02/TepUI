@@ -318,10 +318,11 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
         controller.hasMiddleColumn = hasMiddleColumn
         defer { controller.hasMounted = true }
         let goBack: @MainActor () -> Void = { [weak controller] in controller?.goBack() }
-        // Hides the sidebar only, and the column beside it when it is first.
+        // As on a Mac, it is for the sidebar only: in three columns the one beside it stays, and the next press shows all.
         let showSidebarColumn: @MainActor (Bool) -> Void = { [weak controller, hasMiddleColumn] shows in
             guard let controller else { return }
-            controller.setVisibility(shows ? .all : hasMiddleColumn && controller.currentVisibility != .doubleColumn ? .doubleColumn : .detailOnly)
+            let hidden: NavigationSplitViewVisibility = hasMiddleColumn ? .doubleColumn : .detailOnly
+            controller.setVisibility(shows || controller.currentVisibility == hidden ? .all : hidden)
         }
         TepSidebarRegistry.shared.register(controller)
 
@@ -761,9 +762,18 @@ public struct _SearchableModifierView<Content: View>: _BuiltinView {
 
 // MARK: - .refreshable, .swipeActions, and View-Based .background
 
-public enum HorizontalEdge: String, Equatable, Hashable, Sendable {
+public enum HorizontalEdge: String, CaseIterable, Equatable, Hashable, Codable, Sendable {
     case leading
     case trailing
+
+    public struct Set: OptionSet, Hashable, Sendable {
+        public let rawValue: Int8
+        nonisolated public init(rawValue: Int8) { self.rawValue = rawValue }
+        nonisolated public init(_ edge: HorizontalEdge) { rawValue = edge == .leading ? 1 : 2 }
+        nonisolated public static let leading = Set(.leading)
+        nonisolated public static let trailing = Set(.trailing)
+        nonisolated public static let all: Set = [.leading, .trailing]
+    }
 }
 
 /// The newest action behind one that stays the same, so that a new closure doesn't update every view that can refresh.
@@ -831,6 +841,7 @@ public struct _SwipeActionsModifierView<Content: View, Actions: View>: _BuiltinV
     let edge: HorizontalEdge
     let allowsFullSwipe: Bool
     let actions: Actions
+    var onPresentationChanged: ((Bool) -> Void)?
 
     func _collectSelectionEntries() -> [_SelectionEntry] {
         _extractEntries(from: content)
@@ -848,9 +859,19 @@ public struct _SwipeActionsModifierView<Content: View, Actions: View>: _BuiltinV
         modifiers.applying(to: &props, environment: environment)
         let buttons = _FilledWhenOpened(actions, on: node, reconciler)
         if buttons.isWaiting { props.fillsWhenOpened = true }
+        // For this widget, hosts say with it that the actions come into view or go: under the mouse, after a swipe or in a menu.
+        var showing: (@MainActor (Bool) -> Void)?
+        if let onPresentationChanged {
+            showing = { [weak node] isShown in
+                guard let node, (node.previousObservedValue as? Bool ?? false) != isShown else { return }
+                node.previousObservedValue = isShown
+                onPresentationChanged(isShown)
+            }
+        }
         _ = reconciler.upsertWidget(
             on: node,
-            descriptor: WidgetDescriptor(kind: .swipeActions, properties: props)
+            descriptor: WidgetDescriptor(kind: .swipeActions, properties: props),
+            hoverChanged: showing
         )
 
         let baseID = node.identity.appending(.slot(0))
@@ -919,6 +940,15 @@ public extension View {
             allowsFullSwipe: allowsFullSwipe,
             actions: content()
         )
+    }
+
+    /// `onPresentationChanged` is told when the actions come into view and go again.
+    func swipeActions<T: View>(
+        edge: HorizontalEdge = .trailing, allowsFullSwipe: Bool = true, @ViewBuilder content: () -> T,
+        onPresentationChanged: @escaping (Bool) -> Void
+    ) -> some View {
+        _SwipeActionsModifierView(
+            content: self, edge: edge, allowsFullSwipe: allowsFullSwipe, actions: content(), onPresentationChanged: onPresentationChanged)
     }
 
     func background<V: View>(

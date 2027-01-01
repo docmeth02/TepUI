@@ -175,6 +175,7 @@ package enum GTK4StyleRenderer {
                 declarations.append("font-weight: \(cssFontWeight(font.fontWeight));")
             }
             if let width = font.fontWidth { declarations.append("font-stretch: \(stretch(width));") }
+            if let caps = font.capitals { declarations.append("font-variant-caps: \(caps.rawValue);") }
             if let face = font.face {
                 declarations.append("font-family: \"\(GTK4Fonts.family(of: face).filter { !"\"\\\n;{}".contains($0) })\";")
                 if font.fontWeight == .regular, let weight = face.weight { declarations.append("font-weight: \(weight);") }
@@ -191,10 +192,10 @@ package enum GTK4StyleRenderer {
         if properties.isItalic == true || properties.font?.isItalic == true {
             declarations.append("font-style: italic;")
         }
-        if let lineSpacing = properties.lineSpacing, lineSpacing > 0 {
-            let basePt = max(properties.font?.pointSize ?? 11.0, 1.0)
-            let ratio = (basePt + lineSpacing) / basePt
-            declarations.append(String(format: "line-height: %.2f;", ratio))
+        if let spacing = properties.extraLineSpacing {
+            // A number is a share of the font's own line height, which is about 1.2 times its size.
+            let natural = max(properties.font?.pointSize ?? 14, 1) * 1.2
+            declarations.append(String(format: "line-height: %.3f;", max(0.5, (natural + spacing) / natural)))
         }
         if let tracking = properties.tracking, abs(tracking) > 0.001, kind != .text {
             declarations.append(String(format: "letter-spacing: %.2fpx;", tracking))
@@ -1095,10 +1096,13 @@ package final class GTK4AdwaitaBackend: TepBackend {
     .tepui-growing-field:focus-within { outline: 2px solid alpha(@accent_color, 0.5); outline-offset: -2px; }
     .tepui-growing-field textview, .tepui-growing-field textview text { background: none; }
     button.tepui-size-mini { padding: 0 6px; min-height: 20px; font-size: 85%; }
-    button.tepui-size-small { padding: 2px 8px; min-height: 22px; }
+    button.tepui-size-small { padding: 2px 6px; min-height: 22px; }
     button.tepui-size-large { padding: 8px 20px; min-height: 28px; }
     button.tepui-size-extraLarge { padding: 12px 28px; min-height: 32px; }
     button.tepui-btn-plain { padding: 0; min-width: 0; min-height: 0; }
+    expander > title > arrow:dir(ltr) { margin-right: 6px; }
+    expander > title > arrow:dir(rtl) { margin-left: 6px; }
+    .dim-label .dim-label { opacity: 1; }
     popover.background > contents, popover.tepui-menu-popover > contents { box-shadow: none; margin: 0; border: 1px solid alpha(currentColor, 0.18); border-radius: 10px; }
     popover.background > arrow { box-shadow: none; }
     popover.tepui-menu-popover > contents { padding: 6px; }
@@ -1388,6 +1392,7 @@ package final class GTK4AdwaitaBackend: TepBackend {
     private var dressedTabs: Set<WidgetHandle> = []
     private var presentedDialogs: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var presentedDialogClosedSignals: [WidgetHandle: gulong] = [:]
+    private var presentedDialogCloseAttemptSignals: [WidgetHandle: gulong] = [:]
     private var presentedAlertResponseSignals: [WidgetHandle: gulong] = [:]
     private var presentedAlertButtonMap: [WidgetHandle: [String: WidgetHandle]] = [:]
     private var presentedAlertOrderedLabels: [WidgetHandle: [(id: String, label: String)]] = [:]
@@ -1685,6 +1690,7 @@ package final class GTK4AdwaitaBackend: TepBackend {
             }
             tepui_detach_shortcut_controller(ptr)
             tepui_detach_hover_controller(ptr)
+            tepui_swipe_actions_set_shown(ptr, nil, nil)
             tepui_detach_focus_controller(ptr)
             tepui_detach_long_press(ptr)
             tepui_detach_key_controller(ptr)
@@ -2106,6 +2112,7 @@ package final class GTK4AdwaitaBackend: TepBackend {
             tepui_widget_set_align(parentPtr, 0, 0)
             let strip: [UnsafeMutablePointer<GtkWidget>?] = [windowTabStrips[parent]]
             (strip + childPtrs).withUnsafeBufferPointer { tepui_box_clear_and_append(parentPtr, $0.baseAddress, Int32($0.count)) }
+            syncWindowTabSidebarToggle(forTabsHost: parent)
         case .group:
             let boxPtr = tepui_geometry_clamp_get_box(parentPtr) ?? parentPtr
             let isGeometry = descriptor.properties.gestureKind == "geometry"
@@ -2384,6 +2391,7 @@ package final class GTK4AdwaitaBackend: TepBackend {
             if let sw = descriptor.properties.sidebarWidth, sw > 0 {
                 tepui_split_view_set_sidebar_width(parentPtr, sw)
             }
+            syncAncestorWindowTabSidebarToggle(from: parent)
             let splitOwnsWindowChrome = managesWindowChrome && rootContainsNavigationChrome()
             let showWinButtons: Int32 = splitOwnsWindowChrome ? 1 : 0
             // Each side is at both edges of a narrow window.
@@ -3185,7 +3193,8 @@ package final class GTK4AdwaitaBackend: TepBackend {
             let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()
             let properties = liveWidgets[handle]?.properties
             tepui_widget_set_tracks_pointer(ptr, properties?.gestureKind == "hover" && properties?.doubleValue == 1 ? 1 : 0)
-            tepui_attach_hover_controller(ptr, { raw, hovering in
+            let attach = liveWidgets[handle]?.kind == .swipeActions ? tepui_swipe_actions_set_shown : tepui_attach_hover_controller
+            attach(ptr, { raw, hovering in
                 guard let raw else { return }
                 let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
                 MainActor.assumeIsolated {
@@ -3196,6 +3205,7 @@ package final class GTK4AdwaitaBackend: TepBackend {
             }, rawCtx)
         } else {
             tepui_detach_hover_controller(ptr)
+            if liveWidgets[handle]?.kind == .swipeActions { tepui_swipe_actions_set_shown(ptr, nil, nil) }
         }
         #endif
     }
@@ -3863,9 +3873,59 @@ package final class GTK4AdwaitaBackend: TepBackend {
             tepui_tabs_put(strip, Int32(index), tab.key, tab.title, tab.isClosable ? 1 : 0)
         }
         tepui_tabs_end(strip, tabs.selected, tabs.canAdd ? 1 : 0, tabs.hasMenus ? 1 : 0, tabs.canTearOff ? 1 : 0)
+        syncWindowTabSidebarToggle(forTabsHost: handle)
+    }
+
+    private func hostedSplitView(under handle: WidgetHandle, depth: Int = 0) -> WidgetHandle? {
+        guard depth < 128 else { return nil }
+        for child in childMap[handle] ?? [] {
+            guard let kind = liveWidgets[child]?.kind else { continue }
+            if kind == .navigationSplitView { return child }
+            switch kind {
+            case .sheet, .popover, .alert, .confirmationDialog, .contextMenu, .swipeActions:
+                if let base = childMap[child]?.first, let found = hostedSplitView(under: base, depth: depth + 1) {
+                    return found
+                }
+            case .group, .vStack, .hStack, .zStack, .toolbar:
+                if let found = hostedSplitView(under: child, depth: depth + 1) { return found }
+            default:
+                break
+            }
+        }
+        return nil
+    }
+
+    private func syncWindowTabSidebarToggle(forTabsHost handle: WidgetHandle) {
+        guard let strip = windowTabStrips[handle] else { return }
+        // In a narrow window each column has all of it, and a button to go back.
+        guard !isNarrow, let props = hostedSplitView(under: handle).flatMap({ liveWidgets[$0]?.properties }),
+              props.removesSidebarToggle != true else { return tepui_tabs_set_sidebar_toggle(strip, nil, nil) }
+        tepui_tabs_set_sidebar_toggle(
+            strip, Self.freedesktopIconName(for: "sidebar.left"), props.columnVisibility == "detailOnly" ? "Show Sidebar" : "Hide Sidebar"
+        )
+    }
+
+    private func syncAncestorWindowTabSidebarToggle(from handle: WidgetHandle) {
+        var current = parentMap[handle]
+        var hops = 0
+        while let node = current, hops < 128 {
+            if liveWidgets[node]?.properties.windowTabs != nil {
+                syncWindowTabSidebarToggle(forTabsHost: node)
+                return
+            }
+            current = parentMap[node]
+            hops += 1
+        }
     }
 
     private func handleWindowTabWish(_ wish: String, of handle: WidgetHandle) {
+        if wish == "toggleSidebar" {
+            if let split = hostedSplitView(under: handle) {
+                let isDetailOnly = liveWidgets[split]?.properties.columnVisibility == "detailOnly"
+                boolHandlers[split]?(isDetailOnly)
+            }
+            return
+        }
         if wish == "add" { handleNativeClick(handle) } else { textHandlers[handle]?(wish) }
         if wish.hasPrefix("menu "), let menu = childMap[handle]?.last, liveWidgets[menu]?.kind == .contextMenu {
             tepui_tabs_open_menu(windowTabStrips[handle], nativePointers[menu])
@@ -3888,7 +3948,11 @@ package final class GTK4AdwaitaBackend: TepBackend {
         return (titles + (canAdd != 0 ? ["+"] : [])).joined(separator: " ") + ", \(tepui_tabs_count_fixed(strip)) fixed"
     }
 
-    enum WindowTabAction { case choose(Int), close(Int), move(Int, to: Int), add, openMenu(Int) }
+    func liveSidebarToggle(of handle: WidgetHandle) -> String? {
+        windowTabStrips[handle].flatMap { tepui_tabs_sidebar_toggle($0) }.map { String(cString: $0) }
+    }
+
+    enum WindowTabAction { case choose(Int), close(Int), move(Int, to: Int), add, openMenu(Int), toggleSidebar }
 
     func emitWindowTabAction(_ action: WindowTabAction, for handle: WidgetHandle) {
         guard let strip = windowTabStrips[handle] else { return }
@@ -3898,6 +3962,7 @@ package final class GTK4AdwaitaBackend: TepBackend {
         case .move(let index, let to): tepui_tabs_simulate(strip, 2, Int32(index), Int32(to))
         case .add: tepui_tabs_simulate(strip, 3, 0, 0)
         case .openMenu(let index): tepui_tabs_simulate(strip, 4, Int32(index), 0)
+        case .toggleSidebar: tepui_tabs_simulate(strip, 5, 0, 0)
         }
     }
     #endif
@@ -4313,17 +4378,20 @@ package final class GTK4AdwaitaBackend: TepBackend {
     /// Simulates native user dismissal (Escape / close) of an active `AdwDialog` (`.sheet`).
     public func emitNativeDialogClose(for handle: WidgetHandle) {
         guard let dialog = presentedDialogs[handle] else { return }
-        tepui_adw_dialog_simulate_close(dialog)
-        if let stillOpen = presentedDialogs[handle],
-           let hostPtr = nativePointers[handle],
-           tepui_widget_has_realized_root(hostPtr) == 0 {
+        if let hostPtr = nativePointers[handle], tepui_widget_has_realized_root(hostPtr) == 0 {
+            if tepui_adw_dialog_can_close(dialog) == 0 {
+                handleNativeSheetCloseAttempt(handle)
+                return
+            }
             // Headless libadwaita 1.5 floating dialogs (no realized parent window) do not run a
             // frame clock; force-close and fire the native close callback synchronously.
-            tepui_adw_dialog_force_close(stillOpen)
+            tepui_adw_dialog_force_close(dialog)
             if presentedDialogs[handle] != nil {
                 finishNativePresentationClosed(handle)
             }
+            return
         }
+        tepui_adw_dialog_simulate_close(dialog)
     }
 
     /// Returns whether a `.popover` or `.contextMenu`'s `GtkPopover` is currently visible.
@@ -5499,7 +5567,7 @@ package final class GTK4AdwaitaBackend: TepBackend {
     /// 0 is the size of the content.
     private func sheetSize(for content: WidgetHandle) -> (width: Int32, height: Int32) {
         let sizing = properties(inside: content) { $0.presentationSizing != nil }?.presentationSizing
-        var size: (width: Int32, height: Int32) = (520, 560)
+        var size: (width: Int32, height: Int32) = (520, 620)
         if let sizing { size = (Int32(sizing.width ?? 0), Int32(sizing.height ?? 0)) }
         let detents = properties(inside: content) { $0.presentationDetents != nil }?.presentationDetents ?? []
         if let height = detents.compactMap(\.fixedHeight).max() { size.height = Int32(max(1, min(height, 10_000))) }
@@ -5512,15 +5580,29 @@ package final class GTK4AdwaitaBackend: TepBackend {
         "frameResize": "nwse-resize", "zoomIn": "zoom-in", "zoomOut": "zoom-out", "rectSelection": "crosshair",
     ]
 
-    /// Whether Escape and the close button close a sheet: not with `.interactiveDismissDisabled`, nor a `.fullScreenCover`.
+    private func sheetIsLocked(_ sheet: WidgetHandle) -> Bool {
+        guard let content = childMap[sheet]?.dropFirst().first else { return false }
+        return liveWidgets[sheet]?.properties.coversWindow == true
+            || properties(inside: content) { $0.interactiveDismissDisabled == true } != nil
+    }
+
+    /// Whether Escape and the close button close a sheet: not with `.interactiveDismissDisabled`,
+    /// `.fullScreenCover`, or an active `.dismissalConfirmationDialog` (which intercepts `close-attempt`).
     private func syncSheetClosing(for sheet: WidgetHandle) {
         guard let dialog = presentedDialogs[sheet], let content = childMap[sheet]?.dropFirst().first else { return }
-        let isLocked = liveWidgets[sheet]?.properties.coversWindow == true
-            || properties(inside: content) { $0.interactiveDismissDisabled == true } != nil
-        tepui_adw_dialog_set_can_close(dialog, isLocked ? 0 : 1)
+        let isLocked = sheetIsLocked(sheet)
+        let confirms = liveWidgets[sheet]?.properties.confirmsDismissal == true
+        tepui_adw_dialog_set_can_close(dialog, (isLocked || confirms) ? 0 : 1)
         setSurfaceClass(
             self.handle(inside: content) { $0.sheetBackground != nil || $0.sheetCornerRadius != nil }, "sheet", on: dialog, of: sheet
         )
+    }
+
+    private func handleNativeSheetCloseAttempt(_ handle: WidgetHandle) {
+        guard !programmaticallyClosingPresentations.contains(handle),
+              liveWidgets[handle]?.properties.confirmsDismissal == true,
+              !sheetIsLocked(handle) else { return }
+        actions[handle]?()
     }
 
     /// What a row's view says of the row is in the view's CSS, for the row's class. The line above
@@ -5663,7 +5745,7 @@ package final class GTK4AdwaitaBackend: TepBackend {
             guard let view = liveWidgets[child], view.properties.accessibilityHidden != true else { continue }
             if let kind = view.properties.gestureKind, kind != "geometry" { return nil }
             switch view.kind {
-            case .text, .image, .divider, .spacer, .color, .shape, .linearGradient, .radialGradient, .progress, .gauge,
+            case .text, .image, .divider, .spacer, .color, .shape, .linearGradient, .radialGradient, .progress, .gauge, .canvas,
                  .vStack, .hStack, .zStack, .grid, .gridRow, .group: break
             default: return nil
             }
@@ -6364,6 +6446,9 @@ package final class GTK4AdwaitaBackend: TepBackend {
     private func finishNativePresentationClosed(_ handle: WidgetHandle) {
         if let dialog = presentedDialogs.removeValue(forKey: handle) {
             if let sig = presentedDialogClosedSignals.removeValue(forKey: handle) {
+                tepui_disconnect_handler(dialog, sig)
+            }
+            if let sig = presentedDialogCloseAttemptSignals.removeValue(forKey: handle) {
                 tepui_disconnect_handler(dialog, sig)
             }
             if let sig = presentedAlertResponseSignals.removeValue(forKey: handle) {
@@ -7328,6 +7413,9 @@ package final class GTK4AdwaitaBackend: TepBackend {
         if let sig = presentedDialogClosedSignals.removeValue(forKey: handle) {
             tepui_disconnect_handler(dialog, sig)
         }
+        if let sig = presentedDialogCloseAttemptSignals.removeValue(forKey: handle) {
+            tepui_disconnect_handler(dialog, sig)
+        }
         if let sig = presentedAlertResponseSignals.removeValue(forKey: handle) {
             tepui_disconnect_handler(dialog, sig)
         }
@@ -7390,6 +7478,14 @@ package final class GTK4AdwaitaBackend: TepBackend {
                     }
                 }, rawCtx)
                 presentedDialogClosedSignals[handle] = closedSig
+                let attemptSig = tepui_adw_dialog_connect_close_attempt(dialog, { raw in
+                    guard let raw else { return }
+                    let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                    MainActor.assumeIsolated {
+                        box.backend?.handleNativeSheetCloseAttempt(box.handle)
+                    }
+                }, rawCtx)
+                presentedDialogCloseAttemptSignals[handle] = attemptSig
             }
             presentedDialogs[handle] = dialog
             syncSheetClosing(for: handle)
@@ -7677,6 +7773,8 @@ package final class GTK4AdwaitaBackend: TepBackend {
             if run.isSerif == true { attributes.append("face='serif'") }
             if let face = run.face { attributes += GTK4Fonts.attributes(of: face, hasWeight: run.weight != nil) }
             if let width = run.fontWidth { attributes.append("stretch='\(pangoStretch(width))'") }
+            if let language = run.language { attributes.append("lang='\(Self.escapedForMarkup(language))'") }
+            if let caps = run.smallCaps { attributes.append("font_variant='\(caps.rawValue)'") }
             if run.isUnderlined == true { attributes.append("underline='single'") }
             if run.isStruckThrough == true { attributes.append("strikethrough='true'") }
             if let tracking = run.tracking { attributes.append("letter_spacing='\(points(tracking))'") }
@@ -8317,6 +8415,7 @@ package final class GTK4AdwaitaBackend: TepBackend {
             tepui_proposal_set_gives_way(ptr, Int32(props.doubleValue ?? 0))
             tepui_widget_set_told_height(ptr, 2)
         case .navigationSplitView:
+            syncAncestorWindowTabSidebarToggle(from: handle)
             guard isNarrow else { break }
             showColumns(ofSplitView: handle)
             refreshAncestorNavigationChrome(from: handle)

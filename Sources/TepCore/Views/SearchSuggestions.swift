@@ -30,6 +30,11 @@ public extension View {
         return transformEnvironment(\.searchSuggestions) { $0 = suggestions }
     }
 
+    /// Whether the suggestions of a `.searchable` inside are shown. Hosts show them only below the field, which is `.content`.
+    func searchSuggestions(_ visibility: Visibility, for placements: SearchSuggestionsPlacement.Set) -> some View {
+        transformEnvironment(\.searchSuggestions) { if visibility == .hidden, placements.contains(.content) { $0 = nil } }
+    }
+
     /// Choosing this suggestion searches for `completion`.
     func searchCompletion(_ completion: String) -> some View {
         _SearchCompletion(content: self, completion: completion)

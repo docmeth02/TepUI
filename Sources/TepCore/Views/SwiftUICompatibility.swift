@@ -51,13 +51,30 @@ extension RadialGradient: ShapeStyle {
 }
 
 public struct AnyGradient: ShapeStyle, Equatable, Hashable, Sendable {
-    public let color: Color
+    /// Its first one, if it was made of a gradient.
+    let color: Color
+    var gradient: Gradient?
 
-    nonisolated public init(color: Color) {
+    nonisolated init(color: Color) {
         self.color = color
     }
 
+    nonisolated public init(_ gradient: Gradient) {
+        self.gradient = gradient
+        color = gradient.stops.first?.color ?? .clear
+    }
+
+    nonisolated public func colorSpace(_ space: Gradient.ColorSpace) -> AnyGradient {
+        var copy = self
+        copy.gradient?.space = space
+        return copy
+    }
+
     nonisolated public var _resolvedColorValue: _ColorValue? { color.value }
+}
+
+extension Gradient {
+    nonisolated public func colorSpace(_ space: ColorSpace) -> AnyGradient { AnyGradient(self).colorSpace(space) }
 }
 
 public struct HierarchicalShapeStyle: ShapeStyle, Equatable, Hashable, Sendable {
@@ -370,6 +387,11 @@ public struct ContentShapeKinds: OptionSet, Equatable, Hashable, Sendable {
 
 // MARK: - Custom Layout Protocol & LayoutSubviews
 
+extension ViewSpacing {
+    /// All views have the same distance here.
+    nonisolated public func union(_ other: ViewSpacing, edges: Edge.Set = .all) -> ViewSpacing { self }
+}
+
 public struct ViewSpacing: Equatable, Hashable, Sendable {
     public static let zero = ViewSpacing()
     nonisolated public init() {}
@@ -389,7 +411,7 @@ public protocol LayoutValueKey {
     static var defaultValue: Self.Value { get }
 }
 
-public struct LayoutSubview: @unchecked Sendable {
+public struct LayoutSubview: Equatable, @unchecked Sendable {
     public let id: Int
     public var priority: Double = 0
     public var spacing: ViewSpacing = ViewSpacing()
@@ -420,6 +442,9 @@ public struct LayoutSubview: @unchecked Sendable {
         self.measureHandler = measure
         self.placeHandler = place
     }
+
+    /// The same place in the layout.
+    public static func == (a: Self, b: Self) -> Bool { a.id == b.id }
 
     public subscript<K: LayoutValueKey>(key: K.Type) -> K.Value {
         get { (values[ObjectIdentifier(key)] as? K.Value) ?? K.defaultValue }
@@ -478,14 +503,15 @@ public struct ViewDimensions: Equatable, Sendable {
     public subscript(explicit guide: VerticalAlignment) -> CGFloat? { guides?.value(of: guide, in: self) }
 }
 
-public struct LayoutSubviews: RandomAccessCollection, Sendable {
+public struct LayoutSubviews: RandomAccessCollection, Equatable, Sendable {
     public typealias Element = LayoutSubview
     public typealias Index = Int
 
     private let items: [LayoutSubview]
+    public var layoutDirection: LayoutDirection
 
-    nonisolated public init(_ items: [LayoutSubview] = []) {
-        self.items = items
+    nonisolated public init(_ items: [LayoutSubview] = [], layoutDirection: LayoutDirection = .leftToRight) {
+        (self.items, self.layoutDirection) = (items, layoutDirection)
     }
 
     public var startIndex: Int { items.startIndex }
@@ -821,7 +847,7 @@ public struct _AnyLayoutContainer<Content: View>: _BuiltinView {
             layoutProxies.append(proxy)
         }
 
-        let subviewsCollection = LayoutSubviews(layoutProxies)
+        let subviewsCollection = LayoutSubviews(layoutProxies, layoutDirection: environment.layoutDirection)
         // What the layout reads of the app's objects lays out again when it changes.
         func answer(to proposal: ProposedViewSize) -> CGSize {
             sizeThatFitsClosure.map { fits in reconciler.tracked(node) { fits(proposal, subviewsCollection) } }
@@ -1348,7 +1374,7 @@ public struct ZStackLayout: Layout, Sendable {
     }
 }
 
-public struct AnyLayout {
+public struct AnyLayout: @unchecked Sendable {
     private let fastPath: _LayoutContainerFastPath?
     private let _sizeThatFits: (ProposedViewSize, LayoutSubviews) -> CGSize
     private let _placeSubviews: (CGRect, ProposedViewSize, LayoutSubviews) -> Void
@@ -1432,16 +1458,16 @@ public extension View {
 
     nonisolated func tint(_ color: Color?) -> _EnvironmentModifierView<_ModifierView<Self>> {
         let value = color?.value
-        return _EnvironmentModifierView(content: _ModifierView(content: self) { $0.tintColor = value }) { env in
+        return _EnvironmentModifierView(content: _ModifierView(content: self) { $0.tintColor = value }, transform: { env in
             env.tintColor = value
-        }
+        }, isPureSetter: true)
     }
 
     nonisolated func tint<S: ShapeStyle>(_ style: S?) -> _EnvironmentModifierView<_ModifierView<Self>> {
         let value = style?._resolvedColorValue
-        return _EnvironmentModifierView(content: _ModifierView(content: self) { $0.tintColor = value }) { env in
+        return _EnvironmentModifierView(content: _ModifierView(content: self) { $0.tintColor = value }, transform: { env in
             env.tintColor = value
-        }
+        }, isPureSetter: true)
     }
 
     nonisolated func background<S: ShapeStyle>(_ style: S, ignoresSafeAreaEdges edges: Edge.Set = .all) -> _StyledBackground<Self, Rectangle, S> {
@@ -1494,12 +1520,11 @@ public extension View {
     /// Gestures already cover a view's whole bounds, which is what `Rectangle()` asks for. Other
     /// shapes are not told apart from it.
     nonisolated func contentShape<S: Shape>(_ shape: S, eoFill: Bool = false) -> Self {
-        _ = (shape, eoFill)
-        return self
+        contentShape(.interaction, shape, eoFill: eoFill)
     }
 
     nonisolated func contentShape<S: Shape>(_ kind: ContentShapeKinds, _ shape: S, eoFill: Bool = false) -> Self {
-        _ = (kind, shape, eoFill)
+        if !(shape is Rectangle) { _hasNoEffectYet() }
         return self
     }
 
@@ -1610,6 +1635,7 @@ public extension View {
 
     nonisolated func handlesExternalEvents(preferring: Set<String>, allowing: Set<String>) -> Self {
         _ = (preferring, allowing)
+        _hasNoEffectYet()
         return self
     }
 
@@ -1622,6 +1648,7 @@ public extension View {
     #if canImport(Darwin)
     func userActivity(_ activityType: String, isActive: Bool = true, _ update: @escaping (NSUserActivity) -> Void) -> Self {
         _ = (activityType, isActive, update)
+        _hasNoEffectYet()
         return self
     }
 
@@ -1631,6 +1658,7 @@ public extension View {
         _ update: @escaping (P, NSUserActivity) -> Void
     ) -> Self {
         _ = (activityType, element, update)
+        _hasNoEffectYet()
         return self
     }
 
@@ -1645,6 +1673,7 @@ public extension View {
     #else
     func userActivity(_ activityType: String, isActive: Bool = true, _ update: @escaping (TepUserActivity) -> Void) -> Self {
         _ = (activityType, isActive, update)
+        _hasNoEffectYet()
         return self
     }
 
@@ -1654,6 +1683,7 @@ public extension View {
         _ update: @escaping (P, TepUserActivity) -> Void
     ) -> Self {
         _ = (activityType, element, update)
+        _hasNoEffectYet()
         return self
     }
 
@@ -1667,8 +1697,8 @@ public extension View {
     }
     #endif
 
-    nonisolated func keyboardShortcut(_ shortcut: KeyboardShortcut?) -> _ModifierView<Self> {
-        _ModifierView(content: self) {
+    nonisolated func keyboardShortcut(_ shortcut: KeyboardShortcut?) -> some View {
+        _ModifierView(content: transformEnvironment(\.keyboardShortcut) { $0 = shortcut }) {
             if let shortcut {
                 $0.keyboardShortcut = KeyboardShortcutDescriptor(
                     key: String(shortcut.key.character),
@@ -1751,6 +1781,12 @@ public extension View {
         }
     }
 
+    /// `alignment` is where the view is in the larger place, if it doesn't fill it.
+    nonisolated func ignoresSafeArea(_ regions: SafeAreaRegions = .all, edges: Edge.Set = .all, alignment: Alignment?) -> some View {
+        frame(maxWidth: alignment == nil ? nil : .infinity, maxHeight: alignment == nil ? nil : .infinity, alignment: alignment ?? .center)
+            .ignoresSafeArea(regions, edges: edges)
+    }
+
     nonisolated func navigationSplitViewColumnWidth(_ width: CGFloat) -> _ModifierView<Self> {
         _ModifierView(content: self) { $0.sidebarWidth = Double(width) }
     }
@@ -1809,8 +1845,13 @@ public extension View {
     }
 
     /// A screen reader offers the action by name. On Android and Linux.
-    func accessibilityAction(named name: String, _ handler: @escaping @MainActor () -> Void) -> _ModifierView<Self> {
-        _accessibilityAction(.named, name: name) { _ in handler() }
+    func accessibilityAction(named nameKey: LocalizedStringKey, _ handler: @escaping @MainActor () -> Void) -> _ModifierView<Self> {
+        _accessibilityAction(.named, name: nameKey.stringValue) { _ in handler() }
+    }
+
+    @_disfavoredOverload
+    func accessibilityAction<S: StringProtocol>(named name: S, _ handler: @escaping @MainActor () -> Void) -> _ModifierView<Self> {
+        _accessibilityAction(.named, name: String(name)) { _ in handler() }
     }
 
     func accessibilityAction(named name: Text, _ handler: @escaping @MainActor () -> Void) -> _ModifierView<Self> {
@@ -1866,6 +1907,9 @@ public extension View {
     func onOpenURL(perform action: @escaping @MainActor (URL) -> Void) -> _OnOpenURLView<Self> {
         _OnOpenURLView(content: self, action: action)
     }
+
+    /// Links always open in the app that the system has for them.
+    func onOpenURL(prefersInApp: Bool) -> some View { self }
 
     func onSubmit(of triggers: SubmitTriggers, _ action: @escaping @MainActor () -> Void) -> some View {
         transformEnvironment(\.inheritedStyles.submitActions) { $0 = [_SubmitAction(triggers: triggers, action: action)] + ($0 ?? []) }
@@ -2001,6 +2045,9 @@ public enum CoordinateSpace: Equatable, Hashable, Sendable {
     public static func named<T: Hashable & Sendable>(_ name: T) -> CoordinateSpace {
         .named(_AnyHashableSendable(name))
     }
+
+    public var isGlobal: Bool { self == .global }
+    public var isLocal: Bool { self == .local }
 }
 
 public enum ControlSize: String, Comparable, Hashable, Sendable, CaseIterable {
@@ -2017,6 +2064,7 @@ public enum WindowResizability: String, Equatable, Hashable, Sendable {
 public extension Scene {
     func handlesExternalEvents(matching conditions: Set<String>) -> Self {
         _ = conditions
+        _hasNoEffectYet()
         return self
     }
 }
@@ -2128,8 +2176,13 @@ public struct DragGesture: Gesture, Sendable {
         public var translation: CGSize {
             CGSize(width: location.x - startLocation.x, height: location.y - startLocation.y)
         }
-        public var predictedEndLocation: CGPoint { location }
-        public var predictedEndTranslation: CGSize { translation }
+        /// In points per second.
+        public internal(set) var velocity = CGSize.zero
+        /// Where it would come to rest, slowing down like something that was thrown: as SwiftUI says, a quarter of a second on.
+        public var predictedEndLocation: CGPoint { CGPoint(x: location.x + velocity.width / 4, y: location.y + velocity.height / 4) }
+        public var predictedEndTranslation: CGSize {
+            CGSize(width: translation.width + velocity.width / 4, height: translation.height + velocity.height / 4)
+        }
 
         nonisolated package init(
             time: Date = Date(),
@@ -2149,7 +2202,10 @@ public struct DragGesture: Gesture, Sendable {
     public var minimumDistance: CGFloat
     public var coordinateSpace: CoordinateSpace
 
-    nonisolated public init(minimumDistance: CGFloat = 10, coordinateSpace: CoordinateSpace = .local) {
+    var inputKinds = GestureInputKinds.all
+
+    nonisolated public init(minimumDistance: CGFloat = 10, coordinateSpace: CoordinateSpace = .local, inputKinds: GestureInputKinds = .all) {
+        self.inputKinds = inputKinds
         self.minimumDistance = minimumDistance
         self.coordinateSpace = coordinateSpace
     }
@@ -2159,7 +2215,8 @@ public struct TapGesture: Gesture, Sendable {
     public typealias Value = Void
     public typealias Body = Never
     public var count: Int
-    nonisolated public init(count: Int = 1) { self.count = count }
+    var inputKinds = GestureInputKinds.all
+    nonisolated public init(count: Int = 1, inputKinds: GestureInputKinds = .all) { (self.count, self.inputKinds) = (count, inputKinds) }
 }
 
 public struct MagnifyGesture: Gesture, Sendable {
@@ -2188,7 +2245,8 @@ public struct MagnifyGesture: Gesture, Sendable {
 
     public var minimumScaleDelta: CGFloat
 
-    nonisolated public init(minimumScaleDelta: CGFloat = 0.01) {
+    /// Two fingers on a screen or a touchpad are all that hosts report.
+    nonisolated public init(minimumScaleDelta: CGFloat = 0.01, inputKinds: GestureInputKinds = .all) {
         self.minimumScaleDelta = minimumScaleDelta
     }
 }
@@ -2227,11 +2285,12 @@ public struct SafeAreaRegions: OptionSet, Equatable, Hashable, Sendable {
     public static let all: SafeAreaRegions = [.container, .keyboard]
 }
 
-public enum VerticalEdge: Int8, Equatable, Hashable, Sendable {
+public enum VerticalEdge: Int8, CaseIterable, Equatable, Hashable, Codable, Sendable {
     case top, bottom
     public struct Set: OptionSet, Equatable, Hashable, Sendable {
         public let rawValue: Int8
         nonisolated public init(rawValue: Int8) { self.rawValue = rawValue }
+        nonisolated public init(_ edge: VerticalEdge) { rawValue = 1 << edge.rawValue }
         public static let top = VerticalEdge.Set(rawValue: 1 << 0)
         public static let bottom = VerticalEdge.Set(rawValue: 1 << 1)
         public static let all: VerticalEdge.Set = [.top, .bottom]
@@ -2426,6 +2485,8 @@ public struct ToggleStyleConfiguration {
 
     public let label: Label
     @Binding public var isOn: Bool
+    /// Whether some of the toggle's sources are on, and others off.
+    public var isMixed = false
 
     nonisolated public init(label: Label, isOn: Binding<Bool>) {
         self.label = label
@@ -2625,6 +2686,8 @@ public struct UITextContentType: RawRepresentable, Equatable, Hashable, Sendable
 }
 
 public struct ScrollPosition: Equatable, Sendable {
+    /// The view that was scrolled to, by the app or the user.
+    public var viewID: (any Hashable & Sendable)? { id.map { $0.base.base as! any Hashable & Sendable } }
     public var edge: Edge?
     public var point: CGPoint?
     public var isPositionedByUser: Bool
@@ -2715,6 +2778,8 @@ public struct ScrollGeometry: Equatable, Sendable {
     public var contentInsets: EdgeInsets
     public var containerSize: CGSize
     public var visibleRect: CGRect
+    /// The part of the content that lies in the scroll view, also where bars cover it.
+    public var bounds: CGRect { CGRect(origin: contentOffset, size: containerSize) }
 
     nonisolated public init(
         contentOffset: CGPoint = .zero,
@@ -3096,16 +3161,14 @@ public extension View {
         return _ModifierView(content: self) { $0.presentationSizing = size }
     }
 
-    nonisolated func symbolRenderingMode(_ mode: SymbolRenderingMode?) -> Self {
-        _ = mode
+    nonisolated func symbolRenderingMode(_ mode: SymbolRenderingMode?) -> some View {
         _hasNoEffectYet()
-        return self
+        return transformEnvironment(\.symbolRenderingMode) { $0 = mode }
     }
 
     /// How a symbol or text inside gives way to another one. A text does so only under an animation.
     nonisolated func contentTransition(_ transition: ContentTransition) -> some View {
-        transformEnvironment(\.symbolReplacement) { $0 = transition.replacesSymbols ? transition : nil }
-            .transformEnvironment(\.textTransition) { $0 = transition.replacesSymbols || transition == .identity ? nil : transition }
+        transformEnvironment(\.contentTransition) { $0 = transition }
     }
 
     nonisolated func listSectionSeparator(_ visibility: Visibility, edges: VerticalEdge.Set = .all) -> Self {
@@ -3221,6 +3284,7 @@ public extension View {
         in namespace: Namespace.ID
     ) -> Self {
         _ = (id, namespace)
+        _hasNoEffectYet()
         return self
     }
 
@@ -3229,11 +3293,13 @@ public extension View {
         namespace: Namespace.ID
     ) -> Self {
         _ = (id, namespace)
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func glassEffectTransition(_ transition: GlassEffectTransition) -> Self {
         _ = transition
+        _hasNoEffectYet()
         return self
     }
 
@@ -3285,6 +3351,10 @@ public struct SymbolVariants: Equatable, Hashable, Sendable {
         self.name = name
     }
 
+    nonisolated public func contains(_ other: SymbolVariants) -> Bool {
+        other == .none || Set(name.split(separator: ".")).isSuperset(of: other.name.split(separator: "."))
+    }
+
     nonisolated public static let none = SymbolVariants(name: "none")
     nonisolated public static let circle = SymbolVariants(name: "circle")
     nonisolated public static let square = SymbolVariants(name: "square")
@@ -3313,6 +3383,8 @@ public struct SearchFieldPlacement: Equatable, Hashable, Sendable {
 
     nonisolated public static let automatic = SearchFieldPlacement(name: "automatic")
     nonisolated public static let toolbar = SearchFieldPlacement(name: "toolbar")
+    /// Fields in a bar have one place in it.
+    nonisolated public static let toolbarPrincipal = toolbar
     nonisolated public static let sidebar = SearchFieldPlacement(name: "sidebar")
     nonisolated public static let navigationBarDrawer = SearchFieldPlacement(name: "navigationBarDrawer")
     nonisolated public static func navigationBarDrawer(
@@ -3430,11 +3502,13 @@ public struct PreviewDevice: RawRepresentable, Equatable, Hashable, Sendable, Ex
     }
 }
 
-public enum InterfaceOrientation: String, Equatable, Hashable, Sendable, CaseIterable {
+public enum InterfaceOrientation: String, Equatable, Hashable, Sendable, CaseIterable, Identifiable {
     case portrait
     case portraitUpsideDown
     case landscapeLeft
     case landscapeRight
+
+    public var id: Self { self }
 }
 
 public extension View {
@@ -3530,26 +3604,31 @@ public extension View {
         }
     }
 
+    /// Only for Xcode's previews, as in SwiftUI.
     nonisolated func previewLayout(_ value: PreviewLayout) -> Self {
         _ = value
         return self
     }
 
+    /// Only for Xcode's previews, as in SwiftUI.
     nonisolated func previewDevice(_ value: PreviewDevice?) -> Self {
         _ = value
         return self
     }
 
+    /// Only for Xcode's previews, as in SwiftUI.
     nonisolated func previewContext<C: PreviewContext>(_ value: C) -> Self {
         _ = value
         return self
     }
 
+    /// Only for Xcode's previews, as in SwiftUI.
     nonisolated func previewDisplayName(_ value: String?) -> Self {
         _ = value
         return self
     }
 
+    /// Only for Xcode's previews, as in SwiftUI.
     nonisolated func previewInterfaceOrientation(_ value: InterfaceOrientation) -> Self {
         _ = value
         return self

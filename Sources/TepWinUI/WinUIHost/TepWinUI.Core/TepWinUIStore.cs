@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using System.Text.Json;
 
 namespace TepWinUI.Core;
@@ -36,7 +37,10 @@ public sealed record TepWinUITextRun(
     // JSON: a gradient, and its colors.
     string? Paint = null,
     string? PaintStops = null,
-    double BaselineOffset = 0)
+    double BaselineOffset = 0,
+    // By its name in CSS.
+    string? SmallCaps = null,
+    string? Language = null)
 {
     /// <summary>Whether a symbol is shown in place of <see cref="Text"/>.</summary>
     public bool IsSymbol => !string.IsNullOrEmpty(FluentIcon) || !string.IsNullOrEmpty(FluentGlyph);
@@ -172,6 +176,7 @@ public sealed record TepWinUIWidgetNode(
     string? FluentFontWeight = null,
     string? FluentFontFamily = null,
     string? FluentFontStretch = null,
+    string? SmallCaps = null,
     bool IsMonospacedDigit = false,
     bool IsItalic = false,
     bool LabelsHidden = false,
@@ -254,6 +259,7 @@ public sealed record TepWinUIWidgetNode(
     int SelectedIndex = 0,
     bool IsPresented = false,
     bool CoversWindow = false,
+    bool ConfirmsDismissal = false,
     /// <summary>An alert that code showed, not a view: it doesn't wait for an open sheet.</summary>
     bool IsAboveSheets = false,
     /// <summary>What the views of a sheet ask for, <c>dark</c> or <c>light</c>.</summary>
@@ -421,7 +427,29 @@ public sealed class TepWinUIStore
     /// <summary>Raised before a batch's first mutation (BatchAnimationName is already set).</summary>
     public event Action? BatchStarting;
 
+    private readonly Queue<string> _batches = new();
+    private bool _isApplying;
+
+    /// <summary>
+    /// Applies a batch, and those that came meanwhile after it. WinUI can run queued work while a view is made, which
+    /// brings the next batch: the rest of this one would then take back what that has changed.
+    /// </summary>
     public void ApplyMutationBatchJson(string json)
+    {
+        _batches.Enqueue(json);
+        if (_isApplying) return;
+        _isApplying = true;
+        ExceptionDispatchInfo? failure = null;
+        while (_batches.TryDequeue(out var batch))
+        {
+            try { ApplyBatch(batch); }
+            catch (Exception e) { failure ??= ExceptionDispatchInfo.Capture(e); }
+        }
+        _isApplying = false;
+        failure?.Throw();
+    }
+
+    private void ApplyBatch(string json)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
@@ -588,7 +616,9 @@ public sealed class TepWinUIStore
                 GetString(run, "fluentFontStretch"),
                 run.TryGetProperty("paint", out var paint) && paint.ValueKind == JsonValueKind.Object ? paint.GetRawText() : null,
                 run.TryGetProperty("paintStops", out var stops) && stops.ValueKind == JsonValueKind.Array ? stops.GetRawText() : null,
-                GetDouble(run, "baselineOffset") ?? 0)).ToList();
+                GetDouble(run, "baselineOffset") ?? 0,
+                GetString(run, "smallCaps"),
+                GetString(run, "language"))).ToList();
         }
 
         string? canvasCommandsJson = null;
@@ -709,6 +739,7 @@ public sealed class TepWinUIStore
             FluentFontWeight: GetString(el, "fluentFontWeight"),
             FluentFontFamily: GetString(el, "fluentFontFamily"),
             FluentFontStretch: GetString(el, "fluentFontStretch"),
+            SmallCaps: GetString(el, "smallCaps"),
             IsMonospacedDigit: GetBool(el, "isMonospacedDigit") ?? false,
             IsItalic: GetBool(el, "isItalic") ?? false,
             LabelsHidden: GetBool(el, "labelsHidden") ?? false,
@@ -792,6 +823,7 @@ public sealed class TepWinUIStore
             SelectedIndex: GetInt(el, "selectedIndex") ?? (GetString(el, "pickerStyle") == "inline" ? -1 : 0),
             IsPresented: GetBool(el, "isPresented") ?? false,
             CoversWindow: GetBool(el, "coversWindow") ?? false,
+            ConfirmsDismissal: GetBool(el, "confirmsDismissal") ?? false,
             IsAboveSheets: GetBool(el, "isAboveSheets") ?? false,
             PreferredColorScheme: GetString(el, "preferredColorScheme"),
             AlertTitle: GetString(el, "alertTitle"),

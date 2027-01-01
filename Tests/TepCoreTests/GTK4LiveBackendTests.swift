@@ -178,7 +178,7 @@ struct GTK4LiveBackendTests {
         spacedProps.font = Font(pointSize: 16)
         spacedProps.lineSpacing = 8
         let spacedCSS = GTK4StyleRenderer.cssRules(for: spacedProps, handle: WidgetHandle(rawValue: 105), kind: .text)
-        #expect(spacedCSS.contains("line-height: 1.50;"))
+        #expect(spacedCSS.contains("line-height: 1.417;"))
 
         var combinedShapeProps = WidgetProperties()
         combinedShapeProps.shapeKind = "roundedRectangle"
@@ -460,6 +460,42 @@ struct GTK4LiveBackendTests {
         // Edit live GtkSearchEntry -> changed -> Swift @Binding -> live GtkLabel
         backend.emitNativeTextEdit(for: searchHandle, text: "alpha")
         #expect(backend.liveLabelText(for: statusLabel) == "Env: prod | Search: alpha")
+    }
+
+    @Test("A control that goes back until the app has saved the choice tells it once, not a second time for going back")
+    func liveGTK4ChoiceIsToldOnce() throws {
+        final class Told { var switched: [Bool] = [], picked: [String] = [] }
+        struct SavingView: View {
+            let told: Told
+            @State private var isSaving = false
+
+            var body: some View {
+                VStack {
+                    Toggle(isSaving ? "Saving" : "Allow", isOn: Binding(get: { false }, set: { told.switched.append($0); isSaving.toggle() }))
+                        .toggleStyle(.switch)
+                    Picker(isSaving ? "Saving" : "Env", selection: Binding(get: { "dev" }, set: { told.picked.append($0); isSaving.toggle() })) {
+                        Text("Dev").tag("dev")
+                        Text("Prod").tag("prod")
+                    }
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let told = Told()
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(SavingView(told: told))
+        let controls = backend.children(of: try #require(backend.currentRoot))
+
+        for round in 1...3 {
+            backend.emitNativeSwitchToggle(for: controls[0], isOn: true)
+            #expect(told.switched == Array(repeating: true, count: round))
+            #expect(backend.liveSwitchIsActive(for: controls[0]) == false)
+            backend.emitNativeDropDownSelect(for: controls[1], index: 1)
+            #expect(told.picked == Array(repeating: "prod", count: round))
+            #expect(backend.liveDropDownSelected(for: controls[1]) == 0)
+        }
     }
 
     @Test("Live AdwStyleManager notify::dark syncs @Environment(\\.colorScheme) into a live GtkLabel")
@@ -1170,6 +1206,83 @@ struct GTK4LiveBackendTests {
         #expect(backend.livePresentationTypeName(for: contextHost) == "GtkPopover")
         #expect(backend.livePopoverHasChild(for: contextHost) == true)
         #expect(backend.livePopoverIsVisible(for: contextHost) == true)
+    }
+
+    @Test("Live GTK4 sheet dismissalConfirmationDialog intercepts close-attempt and keeps sheet open until confirmed")
+    func liveGTK4SheetDismissalConfirmationDialog() async throws {
+        struct DraftSheetView: View {
+            @State private var showSheet = true
+            @State private var hasChanges = true
+            @State private var status = "editing"
+
+            var body: some View {
+                VStack {
+                    Text(verbatim: "Status: \(status)")
+                }
+                .sheet(isPresented: $showSheet) {
+                    VStack {
+                        Text("Draft Editor")
+                    }
+                    .dismissalConfirmationDialog(Text(verbatim: "Discard draft?"), shouldPresent: hasChanges) {
+                        Button("Discard", role: .destructive) { status = "discarded" }
+                        Button("Stay", role: .cancel) {}
+                    }
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(DraftSheetView())
+        reconciler.flushIfNeeded()
+
+        guard let root = backend.currentRoot,
+              let sheetHost = findFirstWidget(in: backend, root: root, matching: { backend.descriptor(for: $0)?.kind == .sheet }),
+              let statusLabel = findFirstWidget(in: backend, root: root, matching: {
+                  backend.descriptor(for: $0)?.kind == .text && (backend.descriptor(for: $0)?.properties.text?.hasPrefix("Status:") == true)
+              }) else {
+            Issue.record("Missing sheet host or status label")
+            return
+        }
+
+        await backend.withLiveTestWindow(width: 800, height: 600, hostsDialogs: true) {
+            for _ in 0..<500 where backend.liveDialogWidth(of: sheetHost) == 0 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try? await Task.sleep(for: .milliseconds(5))
+            }
+            #expect(backend.liveDialogWidth(of: sheetHost) > 0)
+            #expect(backend.livePresentationIsDialogOpen(for: sheetHost) == true)
+            #expect(backend.descriptor(for: sheetHost)?.properties.confirmsDismissal == true)
+            #expect(backend.liveDialogCanClose(of: sheetHost) == false)
+
+            // Native user close attempt fires libadwaita "close-attempt", opening the confirmation dialog while keeping the sheet open.
+            backend.emitNativeDialogClose(for: sheetHost)
+            reconciler.flushIfNeeded()
+            #expect(backend.livePresentationIsDialogOpen(for: sheetHost) == true)
+            let confirmHost = findFirstWidget(in: backend, root: sheetHost) {
+                backend.descriptor(for: $0)?.kind == .confirmationDialog
+            }
+            #expect(confirmHost != nil)
+            #expect(backend.livePresentationIsDialogOpen(for: confirmHost!) == true)
+
+            // Choosing Cancel closes the confirmation dialog while keeping the sheet open.
+            backend.emitNativeAlertChoice(for: confirmHost!, label: "Stay")
+            reconciler.flushIfNeeded()
+            #expect(backend.livePresentationIsDialogOpen(for: confirmHost!) == false)
+            #expect(backend.livePresentationIsDialogOpen(for: sheetHost) == true)
+            #expect(backend.liveLabelText(for: statusLabel) == "Status: editing")
+
+            // Attempting again and choosing Discard runs the action and closes the sheet.
+            backend.emitNativeDialogClose(for: sheetHost)
+            reconciler.flushIfNeeded()
+            #expect(backend.livePresentationIsDialogOpen(for: confirmHost!) == true)
+            backend.emitNativeAlertChoice(for: confirmHost!, label: "Discard")
+            reconciler.flushIfNeeded()
+            #expect(backend.livePresentationIsDialogOpen(for: sheetHost) == false)
+            #expect(backend.liveLabelText(for: statusLabel) == "Status: discarded")
+        }
     }
 
     @Test("Live GTK4 layout: axis-aware Spacer, stack alignment, label wrap/lineLimit, TextField hexpand, fill align, and overflow clip")
@@ -4820,7 +4933,7 @@ struct GTK4LiveBackendTests {
 
         let shapeWidget = allWidgets.first { $0.kind == .shape }
         #expect(shapeWidget != nil)
-        #expect(shapeWidget?.properties.gradientStops?.count == 2)
+        #expect(shapeWidget?.properties.gradientStops?.count == 9)
         #expect(shapeWidget?.properties.gradientStart == UnitPoint.top)
         #expect(shapeWidget?.properties.gradientEnd == UnitPoint.bottom)
 
@@ -5225,11 +5338,13 @@ struct GTK4LiveBackendTests {
     func filledWhenOpened() async throws {
         struct Rows: View {
             @State private var action = "none"
+            @State private var isSwiped = false
             var body: some View {
                 VStack {
                     Text(verbatim: "did \(action)")
+                    Text(verbatim: "swiped \(isSwiped)")
                     Text(verbatim: "row")
-                        .swipeActions { Button("Toss") { action = "toss" } }
+                        .swipeActions { Button("Toss") { action = "toss" } } onPresentationChanged: { isSwiped = $0 }
                         .contextMenu { Button("Copy") { action = "copy" }; Button("Paste") { action = "paste" } }
                 }
             }
@@ -5267,6 +5382,7 @@ struct GTK4LiveBackendTests {
             if let toss { backend.emitNativeClick(for: toss) }
             await settle()
             #expect(did("toss"))
+            #expect(backend.liveWidgets.contains { $0.value.properties.text == "swiped true" })
         }
         reconciler.unmount()
     }
@@ -6272,7 +6388,9 @@ struct GTK4LiveBackendTests {
             backend.scrollLive(scroller, to: 175)
             await settle()
             #expect(seen.visible == [2, 3], "\(seen.visible)")
-            #expect(abs(opacity(1) - 0.25) < 0.02 && opacity(2) == 1 && abs(opacity(4) - 0.25) < 0.02, "\((0..<6).map(opacity))")
+            // A quarter of both is in view.
+            let quarter = UnitCurve.easeInOut.value(at: 0.25)
+            #expect(abs(opacity(1) - quarter) < 0.02 && opacity(2) == 1 && abs(opacity(4) - quarter) < 0.02, "\((0..<6).map(opacity))")
         }
     }
 
@@ -7554,6 +7672,45 @@ struct GTK4LiveBackendTests {
         reconciler.unmount()
     }
 
+    @Test("Tabs over a split view have a button for its sidebar, unless the app or a narrow window has none")
+    func sidebarButtonOfTabs() async throws {
+        struct Editor: View {
+            @State private var hasButton = true
+            var body: some View {
+                NavigationSplitView {
+                    if hasButton { side } else { side.toolbar(removing: .sidebarToggle) }
+                } detail: { Button("Without") { hasButton = false } }
+                    .windowTabs([WindowTab(id: "a", title: "Alpha")], selection: .constant("a"))
+            }
+            private var side: some View { List { Text("Side") } }
+        }
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Editor())
+        let strip = try #require(backend.liveWidgets.first { $0.value.properties.windowTabs != nil }?.key)
+        let without = try #require(backend.liveWidgets.first { $0.value.properties.title == "Without" }?.key)
+        await backend.withLiveTestWindow(width: 800, height: 300) {
+            @MainActor func after(_ step: () -> Void) async -> String? {
+                step()
+                for _ in 0..<12 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(10))
+                }
+                return backend.liveSidebarToggle(of: strip)
+            }
+            @MainActor func hasSide() -> Bool { backend.liveWidgets.values.contains { $0.properties.text == "Side" } }
+            #expect(await after {} == "Hide Sidebar" && hasSide())
+            #expect(await after { backend.emitWindowTabAction(.toggleSidebar, for: strip) } == "Show Sidebar" && !hasSide())
+            #expect(await after { backend.emitWindowTabAction(.toggleSidebar, for: strip) } == "Hide Sidebar" && hasSide())
+            #expect(await after { backend.isNarrow = true } == nil)
+            #expect(await after { backend.isNarrow = false } == "Hide Sidebar")
+            #expect(await after { backend.emitNativeClick(for: without) } == nil && hasSide())
+        }
+        reconciler.unmount()
+    }
+
     @Test("The tabs of a window show what the app says, and tell it what a person wants")
     func windowTabs() async throws {
         struct Editor: View {
@@ -7724,7 +7881,8 @@ struct GTK4LiveBackendTests {
         #expect(backdrops?["background"] == backdrops?["text"] && backdrops?["overlay"] == backdrops?["text"])
     }
 
-    /// The colors are the ones that Apple's SwiftUI draws at these places.
+    /// The colors are the ones that SwiftUI draws at these places on macOS 27. Hosts mix in a straight line between nine of
+    /// its colors, which near the ends is a little off.
     @Test("Gradients fill and outline shapes, and shapes may leave their frame")
     func shapePaints() throws {
         let backend = GTK4AdwaitaBackend()
@@ -7739,17 +7897,17 @@ struct GTK4LiveBackendTests {
                 return [Int(image.rgbaData[at]), Int(image.rgbaData[at + 2]), Int(image.rgbaData[at + 3])]
             }
         }
-        func isNear(_ a: [[Int]], _ b: [[Int]]) -> Bool { a.count == b.count && zip(a, b).allSatisfy { zip($0, $1).allSatisfy { abs($0 - $1) <= 6 } } }
+        func isNear(_ a: [[Int]], _ b: [[Int]]) -> Bool { a.count == b.count && zip(a, b).allSatisfy { zip($0, $1).allSatisfy { abs($0 - $1) <= 18 } } }
         func check() throws {
             let half = try look(AngularGradient(colors: colors, center: .center, startAngle: .zero, endAngle: .degrees(180)), (90, 32), (50, 55), (10, 28), (46, 5), (54, 5))
-            #expect(isNear(half, [[253, 2, 255], [128, 128, 255], [0, 255, 255], [0, 255, 255], [255, 0, 255]]), "\(half)")
+            #expect(isNear(half, [[250, 26, 255], [142, 161, 255], [0, 255, 255], [0, 255, 255], [255, 0, 255]]), "\(half)")
             let ellipse = try look(EllipticalGradient(colors: colors), (50, 30), (75, 30), (50, 45), (99, 59))
-            #expect(isNear(ellipse, [[253, 2, 255], [128, 128, 255], [128, 128, 255], [0, 255, 255]]), "\(ellipse)")
+            #expect(isNear(ellipse, [[250, 25, 255], [137, 164, 255], [137, 166, 255], [0, 255, 255]]), "\(ellipse)")
             let across = LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing)
             let line = try look(Rectangle().stroke(across, lineWidth: 10), (2, 30), (50, 3), (97, 30), (50, 30))
-            #expect(isNear(line, [[250, 5, 255], [127, 128, 255], [6, 249, 255], [0, 0, 0]]), "\(line)")
+            #expect(isNear(line, [[250, 31, 255], [139, 163, 255], [12, 250, 255], [0, 0, 0]]), "\(line)")
             let ring = try look(Circle().stroke(AngularGradient(colors: colors, center: .center), lineWidth: 10), (78, 32), (50, 58), (78, 27), (50, 30))
-            #expect(isNear([ring[0], ring[1], ring[2]], [[251, 4, 255], [191, 64, 255], [5, 250, 255]]) && ring[3][2] == 0, "\(ring)")
+            #expect(isNear([ring[0], ring[1], ring[2]], [[252, 21, 255], [198, 108, 255], [7, 253, 255]]) && ring[3][2] == 0, "\(ring)")
             let hole = Path { $0.addRect(CGRect(x: 0, y: 0, width: 100, height: 60)); $0.addRect(CGRect(x: 40, y: 20, width: 20, height: 20)) }
             #expect(try look(hole.fill(red, style: FillStyle(eoFill: true)), (10, 10), (50, 30)) == [[255, 0, 255], [0, 0, 0]])
             #expect(try look(Rectangle().inset(by: 10).fill(red), (5, 30), (12, 30)) == [[0, 0, 0], [255, 0, 255]])

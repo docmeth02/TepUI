@@ -16,7 +16,7 @@ struct DynamicColorTests {
         environment.colorScheme = .dark
         #expect(both.resolve(in: environment).blue == 1 && both.resolve(in: environment).red == 0)
         #expect(both.opacity(0.5).opacity(0.5).resolve(in: environment).opacity == 0.25)
-        #expect(both.mix(with: .white, by: 0.5).resolve(in: environment) == Color(red: 0.5, green: 0.5, blue: 1).resolve(in: environment))
+        #expect(both.mix(with: .white, by: 0.5, in: .device).resolve(in: environment) == Color(red: 0.5, green: 0.5, blue: 1).resolve(in: environment))
         #expect(both != Color(light) && Color(light.inDarkTheme(light)) == Color(light))
     }
 

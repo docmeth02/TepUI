@@ -435,7 +435,7 @@ public sealed partial class TepWinUIRenderer
             if (handles.Count > 0 && !handles.All(h => HasMenuItem(h, 0)))
             {
                 _filledMenus.Remove(node.Handle);
-                if (changed || current is not Flyout) SetMenuFlyout(owner, isMenu, ViewsFlyout(handles));
+                if (changed || current is not Flyout) SetMenuFlyout(owner, isMenu, TellingOfSwipeActions(ViewsFlyout(handles), node.Handle));
                 continue;
             }
             if (handles.Count == 0)
@@ -456,6 +456,7 @@ public sealed partial class TepWinUIRenderer
                     _keepsMenuOpen = false;
                 };
                 if (isMenu) menu.Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft;
+                TellingOfSwipeActions(menu, node.Handle);
                 SetMenuFlyout(owner, isMenu, menu);
             }
             _filledMenus[node.Handle] = (menu, signature);
@@ -496,6 +497,21 @@ public sealed partial class TepWinUIRenderer
             else actions.Insert(0, items);
         }
         return [menu, .. actions];
+    }
+
+    /// <summary>Says when the menu shows the actions of a .swipeActions, and when they are gone again.</summary>
+    private T TellingOfSwipeActions<T>(T flyout, ulong outermost) where T : Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase
+    {
+        void Tell(bool isShown)
+        {
+            List<ulong> swipes = [];
+            for (var node = _store.Nodes.GetValueOrDefault(outermost); node is not null; node = MenuOfSameView(node))
+                if (node.Kind == "swipeActions") swipes.Add(node.Handle);
+            foreach (var each in swipes) _events.SendHoverChanged(each, isShown);
+        }
+        flyout.Opened += (_, _) => Tell(true);
+        flyout.Closed += (_, _) => Tell(false);
+        return flyout;
     }
 
     // The one around each .contextMenu or .swipeActions that is inside another one.

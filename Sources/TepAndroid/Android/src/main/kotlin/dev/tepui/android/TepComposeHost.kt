@@ -74,11 +74,19 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.LayoutModifierNode
+import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -248,6 +256,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.BaselineShift
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.foundation.text.InlineTextContent
@@ -321,7 +330,48 @@ private val TepTabBarHeight = 64.dp
 private val LocalTepTitleMenu = compositionLocalOf<MutableState<Boolean>?> { null }
 
 internal val LocalTepInToolbar = compositionLocalOf { false }
-internal val LocalTepPageActive = compositionLocalOf { true }
+
+/** Constant active state for pages outside a `TabView`. */
+internal object TepAlwaysActiveState : State<Boolean> {
+    override val value: Boolean = true
+}
+
+/**
+ * Per-page active state provided as a stable `State<Boolean>` via `staticCompositionLocalOf` so
+ * flipping a visited tab between active and inactive NEVER invalidates the tab's subtree; only
+ * tiny leaf guards (`TepPagePredictiveBackHandler`, `TepActiveOnly`, `TepOpenSheetBackHandlers`,
+ * and `Modifier.tepAccessibilityFocus`) observe `.value`.
+ */
+internal val LocalTepPageActive = staticCompositionLocalOf<State<Boolean>> { TepAlwaysActiveState }
+
+@Composable
+private fun TepActiveOnly(content: @Composable () -> Unit) {
+    if (LocalTepPageActive.current.value) {
+        content()
+    }
+}
+
+@Composable
+private fun TepPagePredictiveBackHandler(
+    enabled: Boolean,
+    onProgress: (Float, Int) -> Unit,
+    onCancel: () -> Unit,
+    onCommit: () -> Unit,
+) {
+    val pageActive = LocalTepPageActive.current.value
+    if (LocalOnBackPressedDispatcherOwner.current != null) {
+        PredictiveBackHandler(enabled = pageActive && enabled) { progress ->
+            try {
+                progress.collect { event ->
+                    onProgress(event.progress.coerceIn(0f, 1f), event.swipeEdge)
+                }
+                onCommit()
+            } catch (_: CancellationException) {
+                onCancel()
+            }
+        }
+    }
+}
 
 /** The room that `children` are in: a child with a larger fixed frame sticks out of it by the alignment. */
 private data class TepRoom(val children: List<Long>, val alignment: Alignment)
@@ -976,15 +1026,16 @@ internal fun TepRenderNode(
             val resolvedFontSize = if (useExplicitSp) density.tepSp(node.fontSizeSp, isFixedSize).sp else baseTextStyle.fontSize
             val letterSpacing = (node.trackingSp ?: baseTextStyle.letterSpacing.takeIf { it.isSp }?.value)?.let { density.tepSp(it, isFixedSize).sp }
             val resolvedLineHeight = node.lineSpacingSp?.let { spacingSp ->
-                val baseSp = if (resolvedFontSize.isSp) resolvedFontSize.value else 16f
-                (baseSp + spacingSp + 4f).sp
+                val usual = baseTextStyle.lineHeight.takeIf { it.isSp && !useExplicitSp }?.value
+                // The height of Roboto's lines is 1.17 times its size.
+                ((usual ?: (1.17f * if (resolvedFontSize.isSp) resolvedFontSize.value else 16f)) + spacingSp).sp
             } ?: if (useExplicitSp) TextUnit.Unspecified else baseTextStyle.lineHeight
             val resolvedWeight = resolveComposeFontWeight(node.fontWeightName, node.isBold)
                 ?: if (node.fontTextStyle != null) baseTextStyle.fontWeight else null
             val composedStyle = baseTextStyle.merge(
                 TextStyle(
                     shadow = glyphShadow,
-                    fontFeatureSettings = if (node.isMonospacedDigit) "tnum" else null,
+                    fontFeatureSettings = tepFontFeatures(node.isMonospacedDigit, node.bars.smallCaps),
                     textGeometricTransform = tepFontTransform(node.isMonospaced, node.isSerif, node.fontWidth),
                 ),
             )
@@ -1135,12 +1186,14 @@ internal fun TepRenderNode(
                             TepControlLabel(node, store, bridge, Modifier.weight(1f, fill = false))
                             Spacer(Modifier.width(12.dp))
                         }
-                        Switch(
-                            checked = node.isOn,
-                            enabled = !node.isDisabled,
-                            colors = switchColors,
-                            onCheckedChange = null,
-                        )
+                        TepAsLargeAsShown {
+                            Switch(
+                                checked = node.isOn,
+                                enabled = !node.isDisabled,
+                                colors = switchColors,
+                                onCheckedChange = null,
+                            )
+                        }
                     }
                 }
             }
@@ -1893,6 +1946,14 @@ internal fun TepRenderNode(
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         content = menuLabelContent,
                     )
+                } else if (!inToolbar && node.buttonStyle == "plain" && customLabel != null) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(enabled = !node.isDisabled, role = Role.Button) { expanded = true },
+                        verticalAlignment = Alignment.CenterVertically,
+                        content = menuLabelContent,
+                    )
                 } else if (inToolbar || node.buttonStyle == "borderless" || node.buttonStyle == "plain") {
                     TextButton(
                         onClick = { expanded = true },
@@ -2156,12 +2217,7 @@ internal fun TepRenderNode(
                 }
             } else {
                 val hasWeightedUnavailable = node.children.count { store.nodes[it]?.kind == "contentUnavailable" } > 1
-                val stackAnimMod = if (store.layoutAnimationName != null) {
-                    val dur = parseAnimationDurationMs(store.layoutAnimationName).coerceAtLeast(250)
-                    Modifier.animateContentSize(animationSpec = tween(durationMillis = dur))
-                } else {
-                    Modifier
-                }
+                val stackAnimMod = Modifier.tepAnimateContentSize(store)
                 val columnAlignment = when (node.horizontalAlignment) {
                     "center" -> Alignment.CenterHorizontally
                     "trailing" -> Alignment.End
@@ -3024,7 +3080,7 @@ internal fun TepRenderNode(
                         val takesDrops: @Composable (Int) -> Modifier = { idx ->
                             parts["drop:$idx"]?.let { drop -> store.nodes[drop]?.let { tepDragAndDrop(it, drop, store, bridge) } } ?: Modifier
                         }
-                        val hidesBar = pages.any { page -> tepFind(page, store, stopAt = "tabView") { it.bars.hidesTabBar } != null }
+                        val hidesBar = store.hasTabBarHiderUnder(pages)
                         when (resolveTabChromeMode(maxWidth.value, style, node.bars.prefersTabSidebar)) {
                             TepTabChromeMode.PermanentDrawer -> {
                                 Surface(
@@ -3150,13 +3206,14 @@ internal fun TepRenderNode(
                 if (baseChild != null) {
                     TepRenderNode(baseChild, store, bridge)
                 }
-                if (LocalTepPageActive.current && node.isPresented && sheetChild != null) MaterialTheme(tepPreferredColors(store.sheetSchemes[handle])) {
+                if (node.isPresented && sheetChild != null) TepActiveOnly { MaterialTheme(tepPreferredColors(store.sheetSchemes[handle])) {
                   val colorScheme = MaterialTheme.colorScheme
                   if (store.windowCovers.containsKey(handle)) {
                     TepFullScreen(close = null) { TepWindowContent(sheetChild, store, bridge) }
                   } else {
                     val detents = tepFind(sheetChild, store) { it.detentFractions.isNotEmpty() || it.detentHeights.isNotEmpty() }
                     val isLocked = tepFind(sheetChild, store) { it.interactiveDismissDisabled } != null
+                    val confirmsDismissal = store.sheetDismissConfirmers.containsKey(handle)
                     val sheetColor = tepFind(sheetChild, store) { it.sheetBackground != null }?.sheetBackground?.resolve(colorScheme)
                     val sheetRadius = tepFind(sheetChild, store) { it.sheetCornerRadius != null }?.sheetCornerRadius
                     val screenHeight = LocalConfiguration.current.screenHeightDp
@@ -3175,12 +3232,13 @@ internal fun TepRenderNode(
                     if (wantsDetents && openSheets != null && heights.isNotEmpty()) {
                         val limit = if ((openThrough ?: 0f) <= 1f) (openThrough ?: 0f) * screenHeight else openThrough!!
                         val chosen = chooser?.let { store.sheetDetents[it] }
-                        DisposableEffect(handle, sheetChild, named, limit, isLocked, sheetColor, sheetRadius, colorScheme, chosen, hasHandle) {
+                        DisposableEffect(handle, sheetChild, named, limit, isLocked, confirmsDismissal, sheetColor, sheetRadius, colorScheme, chosen, hasHandle) {
                             openSheets[handle] = { MaterialTheme(colorScheme) {
                                 TepOpenSheet(
                                     heights = heights.map { it.toFloat() },
                                     openThrough = limit,
                                     isLocked = isLocked,
+                                    confirmsDismissal = confirmsDismissal,
                                     hasHandle = hasHandle,
                                     detent = chosen?.let { at -> named.indexOfFirst { abs(it.second - at) < 0.001 }.takeIf { it >= 0 } },
                                     onDetent = { at -> if (chooser != null) named.getOrNull(at)?.let { bridge.onDoubleChanged(chooser, it.second) } },
@@ -3205,8 +3263,9 @@ internal fun TepRenderNode(
                         ) {
                             val escMod = if (isLocked) Modifier else Modifier.tepImmediateEsc(handle, bridge)
                             val size = tepFind(sheetChild, store) { it.bars.sheetWidth != null }?.bars
+                            val hasOwnChrome = store.nodes[sheetChild]?.kind in setOf("navigationStack", "navigationSplitView")
                             val sizing = if (size == null) {
-                                Modifier.widthIn(min = 360.dp, max = 560.dp).heightIn(max = 680.dp)
+                                Modifier.widthIn(min = 360.dp, max = 560.dp).heightIn(max = 688.dp)
                             } else {
                                 Modifier.then(size.sheetWidth?.takeIf { it > 0 }?.let { Modifier.width(it.dp) } ?: Modifier)
                                     .then(size.sheetHeight?.takeIf { it > 0 }?.let { Modifier.height(it.dp) } ?: Modifier)
@@ -3216,11 +3275,11 @@ internal fun TepRenderNode(
                                 color = sheetColor ?: colorScheme.surface,
                                 tonalElevation = 6.dp,
                                 modifier = escMod
-                                    .padding(24.dp)
+                                    .padding(16.dp)
                                     .then(detents?.detentHeights?.maxOrNull()?.let { Modifier.height(it.dp) } ?: Modifier)
                                     .then(sizing),
                             ) {
-                                Box(modifier = Modifier.testTag("tepui.sheet").padding(16.dp)) {
+                                Box(modifier = Modifier.testTag("tepui.sheet").padding(if (hasOwnChrome) 0.dp else 16.dp)) {
                                     CompositionLocalProvider(LocalTepInModal provides true, LocalTepSheetClose provides null, LocalTepOpenSheets provides null) {
                                         TepRenderNode(sheetChild, store, bridge)
                                     }
@@ -3237,7 +3296,17 @@ internal fun TepRenderNode(
                         }
                     } else {
                         val locked by rememberUpdatedState(isLocked)
-                        val mayChange = remember { { value: SheetValue -> value != SheetValue.Hidden || !locked } }
+                        val confirms by rememberUpdatedState(confirmsDismissal)
+                        val mayChange = remember(handle) {
+                            { value: SheetValue ->
+                                if (value == SheetValue.Hidden && confirms && !locked) {
+                                    bridge.onClick(handle)
+                                    false
+                                } else {
+                                    value != SheetValue.Hidden || !locked
+                                }
+                            }
+                        }
                         val sheetState = rememberModalBottomSheetState(
                             skipPartiallyExpanded = heights.size < 2,
                             confirmValueChange = mayChange,
@@ -3256,7 +3325,7 @@ internal fun TepRenderNode(
                             Modifier
                         }
                         ModalBottomSheet(
-                            onDismissRequest = { if (!isLocked) bridge.onClick(handle) },
+                            onDismissRequest = { if (!locked) bridge.onClick(handle) },
                             // Below the status bar, so that a bar in the sheet doesn't make room for it.
                             modifier = Modifier.statusBarsPadding().then(backPreviewMod),
                             sheetState = sheetState,
@@ -3267,15 +3336,19 @@ internal fun TepRenderNode(
                             properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
                         ) {
                             if (LocalOnBackPressedDispatcherOwner.current != null) {
-                                PredictiveBackHandler(enabled = !isLocked) { progress ->
+                                PredictiveBackHandler(enabled = !locked) { progress ->
                                     try {
                                         progress.collect { event ->
                                             backProgress = event.progress.coerceIn(0f, 1f)
                                         }
                                         backProgress = 0f
-                                        scope.launch {
-                                            sheetState.hide()
+                                        if (confirms) {
                                             bridge.onClick(handle)
+                                        } else {
+                                            scope.launch {
+                                                sheetState.hide()
+                                                bridge.onClick(handle)
+                                            }
                                         }
                                     } catch (_: CancellationException) {
                                         backProgress = 0f
@@ -3294,7 +3367,7 @@ internal fun TepRenderNode(
                         }
                     }
                   }
-                }
+                } }
             }
         }
 
@@ -3311,12 +3384,12 @@ internal fun TepRenderNode(
                 if (baseChild != null) {
                     TepRenderNode(baseChild, store, bridge)
                 }
-                if (LocalTepPageActive.current && node.isPresented && popoverChild != null) {
+                if (node.isPresented && popoverChild != null) TepActiveOnly {
                     if (suggests) {
                         TepSuggestions {
                             CompositionLocalProvider(LocalTepMarkedSuggestion provides marked.value) { TepRenderNode(popoverChild, store, bridge) }
                         }
-                    } else if (isWideWindow) {
+                    } else if (isWideWindow || tepFind(popoverChild, store) { it.bars.keepsPopover } != null) {
                         DropdownMenu(
                             expanded = true,
                             onDismissRequest = { bridge.onClick(handle) },
@@ -3356,7 +3429,7 @@ internal fun TepRenderNode(
                 if (baseChild != null) {
                     TepRenderNode(baseChild, store, bridge)
                 }
-                if (LocalTepPageActive.current && node.isPresented) {
+                if (node.isPresented) TepActiveOnly {
                     AlertDialog(
                         onDismissRequest = { bridge.onClick(handle) },
                         // From Android 15 on the system leaves it to the app to make room for the keyboard.
@@ -3403,7 +3476,7 @@ internal fun TepRenderNode(
                 if (baseChild != null) {
                     TepRenderNode(baseChild, store, bridge)
                 }
-                if (LocalTepPageActive.current && node.isPresented) {
+                if (node.isPresented) TepActiveOnly {
                     @Composable
                     fun ConfirmationDialogBody(modifier: Modifier) {
                         Column(
@@ -3877,8 +3950,8 @@ private fun TepButtonContent(
     val isCompactButton = (node.fontSizeSp != null && node.fontSizeSp <= 13f) ||
         node.fontTextStyle in setOf("caption", "caption2", "footnote")
     val compactButtonPadding = when {
-        node.controlSize == "mini" -> PaddingValues(horizontal = 10.dp, vertical = 2.dp)
-        isCompactButton || node.controlSize == "small" -> PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+        node.controlSize == "mini" -> PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+        isCompactButton || node.controlSize == "small" -> PaddingValues(horizontal = 10.dp, vertical = 4.dp)
         node.controlSize == "large" -> PaddingValues(horizontal = 28.dp, vertical = 12.dp)
         node.controlSize == "extraLarge" -> PaddingValues(horizontal = 32.dp, vertical = 16.dp)
         else -> ButtonDefaults.ContentPadding
@@ -3886,8 +3959,11 @@ private fun TepButtonContent(
     // Material's own minimum is 40 dp. A title keeps its room when the user enlarges text.
     val titleHeight = 20f * LocalDensity.current.fontScale
     val sizedModifier = when {
-        node.controlSize == "mini" && node.children.isEmpty() -> modifier.heightIn(max = (titleHeight + 8f).dp)
-        node.controlSize == "small" && node.children.isEmpty() -> modifier.heightIn(max = (titleHeight + 12f).dp)
+        node.controlSize == "mini" || node.controlSize == "small" -> {
+            val height = (titleHeight + if (node.controlSize == "mini") 8f else 12f).dp
+            // An own label may be higher than a line of text.
+            if (node.children.isEmpty()) modifier.heightIn(max = height) else modifier.heightIn(min = height)
+        }
         node.controlSize == "large" -> modifier.heightIn(min = 48.dp)
         node.controlSize == "extraLarge" -> modifier.heightIn(min = 56.dp)
         else -> modifier
@@ -4620,6 +4696,7 @@ private fun TepWindowTabsHost(
                                             },
                                         )
                                         .pointerSecondaryClick(enabled = hasMenus) { openMenu(tab.key) }
+                                        .pointerHoverIcon(PointerIcon.Hand)
                                         .height(48.dp)
                                         .widthIn(min = 84.dp)
                                         .drawBehind {
@@ -4647,6 +4724,7 @@ private fun TepWindowTabsHost(
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxHeight()
+                                                .widthIn(min = 48.dp)
                                                 .selectable(
                                                     selected = isSelected,
                                                     enabled = !node.isDisabled,
@@ -4674,50 +4752,82 @@ private fun TepWindowTabsHost(
                                             )
                                         }
                                         if (tab.isClosable) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(48.dp)
-                                                    .clip(CircleShape)
-                                                    .semantics {
-                                                        role = Role.Button
-                                                        contentDescription = "Close ${tab.title}"
-                                                    }
-                                                    .clickable(enabled = !node.isDisabled) {
-                                                        bridge.onTextChanged(handle, "close ${tab.key}")
-                                                    },
-                                                contentAlignment = Alignment.Center,
+                                            val closeTooltip = rememberTooltipState()
+                                            TooltipBox(
+                                                positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                                                tooltip = { PlainTooltip { Text("Close tab") } },
+                                                state = closeTooltip,
                                             ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.Close,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(14.dp),
-                                                )
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(48.dp)
+                                                        .clip(CircleShape)
+                                                        .pointerHoverIcon(PointerIcon.Hand)
+                                                        .semantics {
+                                                            role = Role.Button
+                                                            contentDescription = "Close ${tab.title}"
+                                                        }
+                                                        .clickable(enabled = !node.isDisabled) {
+                                                            bridge.onTextChanged(handle, "close ${tab.key}")
+                                                        },
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Close,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(14.dp),
+                                                    )
+                                                }
                                             }
                                         }
                                     }
                                     val items = menu?.let { store.nodes[it]?.children?.drop(1) }.orEmpty()
                                     if (menuShown == tab.key && windowTabs.menuOf == tab.key && items.isNotEmpty()) {
                                         DropdownMenu(expanded = true, onDismissRequest = { menuShown = null }) {
-                                            TepMenuItems(itemHandles = items, store = store, bridge = bridge, onDismiss = { menuShown = null })
+                                            val menuFocus = remember(tab.key) { FocusRequester() }
+                                            LaunchedEffect(tab.key) { runCatching { menuFocus.requestFocus() } }
+                                            Column(
+                                                modifier = Modifier
+                                                    .focusRequester(menuFocus)
+                                                    .focusable()
+                                                    .onPreviewKeyEvent { keyEvent ->
+                                                        if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.Escape) {
+                                                            menuShown = null
+                                                            true
+                                                        } else {
+                                                            false
+                                                        }
+                                                    },
+                                            ) {
+                                                TepMenuItems(itemHandles = items, store = store, bridge = bridge, onDismiss = { menuShown = null })
+                                            }
                                         }
                                     }
                                 }
                             }
                         } }
                         if (windowTabs.canAdd) {
-                            IconButton(
-                                onClick = { if (!node.isDisabled) bridge.onClick(handle) },
-                                enabled = !node.isDisabled,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .semantics { contentDescription = "New Tab" },
+                            val addTooltip = rememberTooltipState()
+                            TooltipBox(
+                                positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                                tooltip = { PlainTooltip { Text("New tab") } },
+                                state = addTooltip,
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Add,
-                                    contentDescription = null,
-                                    tint = colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
-                                )
+                                IconButton(
+                                    onClick = { if (!node.isDisabled) bridge.onClick(handle) },
+                                    enabled = !node.isDisabled,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .pointerHoverIcon(PointerIcon.Hand)
+                                        .semantics { contentDescription = "New Tab" },
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Add,
+                                        contentDescription = null,
+                                        tint = colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -5142,7 +5252,8 @@ private fun tepTabLabelScale(titles: List<String>): Float {
 
 /** For the page that `page` names: on another, the bar is there again. */
 @Composable
-private fun tepBarHiding(minimizes: String?, page: Any?): TepBarHiding = remember(minimizes, page) { TepBarHiding(minimizes) }
+private fun tepBarHiding(minimizes: String?, page: Any?): TepBarHiding =
+    remember(minimizes, if (minimizes == null) null else page) { TepBarHiding(minimizes) }
 
 /** That of the bar and of the system's below it, unless a view around it has made room for that already. */
 @Composable
@@ -5186,21 +5297,18 @@ private fun TepNavigationPage(
     val colorScheme = MaterialTheme.colorScheme
     var backProgress by remember { mutableFloatStateOf(0f) }
     var backEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
-    val pageActive = LocalTepPageActive.current
-    if (LocalOnBackPressedDispatcherOwner.current != null) {
-        PredictiveBackHandler(enabled = pageActive && goBack != null) { progress ->
-            try {
-                progress.collect { event ->
-                    backProgress = event.progress.coerceIn(0f, 1f)
-                    backEdge = event.swipeEdge
-                }
-                backProgress = 0f
-                goBack?.invoke()
-            } catch (_: CancellationException) {
-                backProgress = 0f
-            }
-        }
-    }
+    TepPagePredictiveBackHandler(
+        enabled = goBack != null,
+        onProgress = { progress, edge ->
+            backProgress = progress
+            backEdge = edge
+        },
+        onCancel = { backProgress = 0f },
+        onCommit = {
+            backProgress = 0f
+            goBack?.invoke()
+        },
+    )
     val pageModifier = if (backProgress > 0f) {
         baseModifier.graphicsLayer {
             val scale = 1f - backProgress * 0.08f
@@ -5238,45 +5346,29 @@ private fun TepNavigationPage(
         null
     }
     val pageTitle = resolveNavigationTitle(node, store)
+    val navHints = collectNavigationBarHints(node.children, store)
     // While rows of a list are selected in edit mode, the bar says how many, and its first button lets go of them.
-    val selecting = node.children.firstNotNullOfOrNull { child ->
-        tepFind(child, store, stopAt = "navigationStack") { it.kind == "list" && !it.title.isNullOrEmpty() }
-    }
+    val selecting = navHints.selectingList
     val title = selecting?.title ?: pageTitle
     val deselect = selecting?.let { list -> { bridge.onSelectionChanged(list.handle, -1) } }
-    if (LocalOnBackPressedDispatcherOwner.current != null) BackHandler(enabled = deselect != null) { deselect?.invoke() }
-    val isBarHidden = node.children.firstNotNullOfOrNull { child ->
-        tepFind(child, store, stopAt = "navigationStack") { it.navigationBarHidden != null }
-    }?.navigationBarHidden == true
+    if (deselect != null) TepActiveOnly { if (LocalOnBackPressedDispatcherOwner.current != null) BackHandler { deselect() } }
+    val isBarHidden = navHints.navigationBarHidden == true
     // The system's Back still works: without it, it would leave the app.
-    val hidesBack = node.children.firstNotNullOfOrNull { child ->
-        tepFind(child, store, stopAt = "navigationStack") { it.hidesBackButton != null }
-    }?.hidesBackButton == true
+    val hidesBack = navHints.hidesBackButton == true
     val backButton = goBack.takeIf { !hidesBack && selecting == null }
-    val titleScrolling = if (node.children.firstNotNullOfOrNull { child ->
-            tepFind(child, store, stopAt = "navigationStack") { it.hasLargeTitle != null }
-        }?.hasLargeTitle == true
-    ) {
+    val titleScrolling = if (navHints.hasLargeTitle == true) {
         key(pageTitle) { TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState()) }
     } else {
         null
     }
-    val subtitle = node.children.firstNotNullOfOrNull { child -> tepFind(child, store, stopAt = "navigationStack") { !it.navigationSubtitle.isNullOrEmpty() } }
-        ?.navigationSubtitle.takeIf { selecting == null }
-    val barColor = if (selecting != null) colorScheme.surfaceContainerHighest else node.children.firstNotNullOfOrNull { child -> tepFind(child, store, stopAt = "navigationStack") { it.barBackground != null } }
-        ?.barBackground?.resolve(colorScheme) ?: Color.Transparent
-    val barText = if (selecting != null) null else node.children.firstNotNullOfOrNull { child -> tepFind(child, store, stopAt = "navigationStack") { it.bars.foreground != null } }
-        ?.bars?.foreground
+    val subtitle = navHints.navigationSubtitle.takeIf { selecting == null }
+    val barColor = if (selecting != null) colorScheme.surfaceContainerHighest else navHints.barBackground?.resolve(colorScheme) ?: Color.Transparent
+    val barText = navHints.barForeground.takeIf { selecting == null }
     // A scheme is for bars with a color: on the window's own, light text could be on a light bar.
-    val barScheme = if (barColor == Color.Transparent || selecting != null) null else node.children.firstNotNullOfOrNull { child ->
-        tepFind(child, store, stopAt = "navigationStack") { it.bars.colorScheme != null }
-    }?.bars?.colorScheme
-    val titleAlignment = node.children.firstNotNullOfOrNull { child -> tepFind(child, store, stopAt = "navigationStack") { it.bars.titleAlignment != null } }
-        ?.bars?.titleAlignment
-    val minimizes = node.children.firstNotNullOfOrNull { child -> tepFind(child, store, stopAt = "navigationStack") { it.bars.barMinimizes != null } }
-        ?.bars?.barMinimizes
-    val bottomMinimizes = node.children.firstNotNullOfOrNull { child -> tepFind(child, store, stopAt = "navigationStack") { it.bars.bottomBarMinimizes != null } }
-        ?.bars?.bottomBarMinimizes
+    val barScheme = navHints.barColorScheme.takeIf { barColor != Color.Transparent && selecting == null }
+    val titleAlignment = navHints.titleAlignment
+    val minimizes = navHints.barMinimizes
+    val bottomMinimizes = navHints.bottomBarMinimizes
     val titleMenu = if (selecting != null) emptyList() else hoistedParts?.titleMenu.orEmpty()
     val principal = if (selecting != null) emptyList() else hoistedParts?.principal.orEmpty()
     val sheetClose = LocalTepSheetClose.current.takeIf { goBack == null && hoistedParts?.leading.isNullOrEmpty() }
@@ -5583,6 +5675,7 @@ private fun tepControlStyle(node: TepWidgetNode, usual: TextStyle): TextStyle {
         fontWeight = resolveComposeFontWeight(node.fontWeightName, node.isBold) ?: own.fontWeight,
         fontStyle = if (node.isItalic) FontStyle.Italic else own.fontStyle,
         fontFamily = tepFontFamily(node.isMonospaced, node.isSerif, node.fontWidth, node.fontFace) ?: own.fontFamily,
+        fontFeatureSettings = tepFontFeatures(node.isMonospacedDigit, node.bars.smallCaps),
     )
 }
 
@@ -6791,6 +6884,16 @@ private fun TepSwipeActionsNode(
     // At rest there is nothing behind the row, which shows the ground of its list.
     val swiped by remember(leading, trailing) { derivedStateOf { if (offset.value > 0) leading else if (offset.value < 0) trailing else null } }
     val isRightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
+    sides.forEach { side ->
+        key(side.handle) {
+            val isShown = hasActions(side) && (isHovered || swiped?.handle == side.handle)
+            var wasShown by remember { mutableStateOf(false) }
+            LaunchedEffect(isShown) {
+                if (isShown != wasShown) bridge.onHoverChanged(side.handle, isShown)
+                wasShown = isShown
+            }
+        }
+    }
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -7732,8 +7835,7 @@ private fun TepTabPages(
     modifier: Modifier,
     alignment: Alignment = Alignment.Center,
 ) {
-    val parentActive = LocalTepPageActive.current
-    val focusManager = LocalFocusManager.current
+    val parentActiveState = LocalTepPageActive.current
     val retained = remember(tabHandle) { mutableListOf<Long>() }
     retained.removeAll { it in excludedHandles || !store.nodes.contains(it) }
     for (page in pages) {
@@ -7745,30 +7847,13 @@ private fun TepTabPages(
     Layout(
         content = {
             ordered.forEachKeyed { page ->
-                val isActive = page in activeSet
-                val across = if (tepFills(page, store, horizontal = true)) Modifier.fillMaxWidth() else Modifier
-                val down = if (tepFills(page, store, horizontal = false)) Modifier.fillMaxHeight() else Modifier
-                var slotHasFocus by remember { mutableStateOf(false) }
-                LaunchedEffect(isActive, slotHasFocus) {
-                    if (!isActive && slotHasFocus) focusManager.clearFocus()
-                }
-                val slotModifier = across
-                    .then(down)
-                    .onFocusChanged { slotHasFocus = it.hasFocus }
-                    .then(
-                        if (isActive) {
-                            Modifier
-                        } else {
-                            Modifier
-                                .clearAndSetSemantics { hideFromAccessibility() }
-                                .focusProperties { canFocus = false }
-                        },
-                    )
-                CompositionLocalProvider(LocalTepPageActive provides (parentActive && isActive)) {
-                    Box(slotModifier, propagateMinConstraints = true) {
-                        TepRenderNode(page, store, bridge)
-                    }
-                }
+                TepTabPageSlot(
+                    page = page,
+                    isActive = page in activeSet,
+                    parentActiveState = parentActiveState,
+                    store = store,
+                    bridge = bridge,
+                )
             }
         },
         modifier = modifier,
@@ -7793,6 +7878,154 @@ private fun TepTabPages(
                 p.placeRelative(pos)
             }
         }
+    }
+}
+
+@Composable
+private fun TepTabPageSlot(
+    page: Long,
+    isActive: Boolean,
+    parentActiveState: State<Boolean>,
+    store: TepStore,
+    bridge: TepEventBridge,
+) {
+    val focusManager = LocalFocusManager.current
+    val ownActive = rememberUpdatedState(isActive)
+    val effectiveActive = remember(parentActiveState) {
+        if (parentActiveState === TepAlwaysActiveState) {
+            ownActive
+        } else {
+            derivedStateOf { parentActiveState.value && ownActive.value }
+        }
+    }
+    var slotHasFocus by remember { mutableStateOf(false) }
+    LaunchedEffect(isActive, slotHasFocus) {
+        if (!isActive && slotHasFocus) focusManager.clearFocus()
+    }
+    val slotModifier = Modifier
+        .onFocusChanged { slotHasFocus = it.hasFocus }
+        .then(
+            if (isActive) {
+                Modifier
+            } else {
+                Modifier
+                    .clearAndSetSemantics { hideFromAccessibility() }
+                    .focusProperties { canFocus = false }
+            },
+        )
+    CompositionLocalProvider(LocalTepPageActive provides effectiveActive) {
+        Box(slotModifier, propagateMinConstraints = true) {
+            TepTabPageBody(page, store, bridge)
+        }
+    }
+}
+
+@Composable
+private fun TepTabPageBody(
+    page: Long,
+    store: TepStore,
+    bridge: TepEventBridge,
+) {
+    val across = if (tepFills(page, store, horizontal = true)) Modifier.fillMaxWidth() else Modifier
+    val down = if (tepFills(page, store, horizontal = false)) Modifier.fillMaxHeight() else Modifier
+    Box(across.then(down), propagateMinConstraints = true) {
+        TepRenderNode(page, store, bridge)
+    }
+}
+
+/**
+ * Animates a stack's size changes only while [TepStore.layoutAnimationName] is active, without
+ * subscribing the stack to snapshot state during composition (so starting or expiring an animation
+ * never recomposes unchanged stacks across active or cached tabs).
+ */
+private fun Modifier.tepAnimateContentSize(store: TepStore): Modifier =
+    this.then(TepAnimateContentSizeElement(store))
+
+private data class TepAnimateContentSizeElement(
+    val store: TepStore,
+) : ModifierNodeElement<TepAnimateContentSizeNode>() {
+    override fun create(): TepAnimateContentSizeNode = TepAnimateContentSizeNode(store)
+
+    override fun update(node: TepAnimateContentSizeNode) {
+        node.store = store
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "tepAnimateContentSize"
+    }
+}
+
+private class TepAnimateContentSizeNode(
+    var store: TepStore,
+) : Modifier.Node(), LayoutModifierNode, DrawModifierNode {
+    private class Size(var from: IntSize, var target: IntSize)
+
+    /** One for each kind of measuring: a stack is often measured twice a frame, first with as much room as it likes. */
+    private val sizes = arrayOfNulls<Size>(16)
+
+    /** The `layoutAnimationEnd` of the update that it was last animated for: each starts it once. */
+    private var startedFor = 0L
+    private var progress = Animatable(1f)
+    private var job: Job? = null
+    private var isAnimating = false
+
+    override fun onReset() {
+        job?.cancel()
+        isAnimating = false
+        sizes.fill(null)
+    }
+
+    private fun shown(size: Size): IntSize {
+        if (!isAnimating) return size.target
+        val done = progress.value
+        fun between(from: Int, to: Int) = (from + (to - from) * done).roundToInt()
+        return IntSize(between(size.from.width, size.target.width), between(size.from.height, size.target.height))
+    }
+
+    private fun start(name: String) {
+        for (size in sizes) if (size != null) size.from = shown(size)
+        job?.cancel()
+        isAnimating = true
+        val next = Animatable(0f)
+        progress = next
+        job = coroutineScope.launch {
+            next.animateTo(1f, tween(parseAnimationDurationMs(name).coerceAtLeast(250)))
+            isAnimating = false
+            invalidateDraw()
+        }
+    }
+
+    /** While it grows or shrinks, what doesn't fit yet is cut off. */
+    override fun ContentDrawScope.draw() {
+        if (isAnimating) clipRect { this@draw.drawContent() } else drawContent()
+    }
+
+    override fun MeasureScope.measure(
+        measurable: Measurable,
+        constraints: Constraints,
+    ): MeasureResult {
+        val placeable = measurable.measure(constraints)
+        val target = IntSize(placeable.width, placeable.height)
+        val kind = (if (constraints.hasFixedWidth) 1 else 0) + (if (constraints.hasFixedHeight) 2 else 0) +
+            (if (constraints.hasBoundedWidth) 4 else 0) + (if (constraints.hasBoundedHeight) 8 else 0)
+        val size = sizes[kind] ?: Size(target, target).also { sizes[kind] = it }
+        // What the stack around it decides isn't the stack's own to animate.
+        val widthChanges = !constraints.hasFixedWidth && size.target.width != target.width
+        val heightChanges = !constraints.hasFixedHeight && size.target.height != target.height
+        if (widthChanges || heightChanges) {
+            val name = store.layoutAnimationName
+            if (name != null && isAttached && startedFor != store.layoutAnimationEnd) {
+                startedFor = store.layoutAnimationEnd
+                start(name)
+            }
+        }
+        size.target = target
+        size.from = IntSize(
+            if (constraints.hasFixedWidth) target.width else size.from.width,
+            if (constraints.hasFixedHeight) target.height else size.from.height,
+        )
+        val current = constraints.constrain(shown(size))
+        return layout(current.width, current.height) { placeable.placeRelative(0, 0) }
     }
 }
 
@@ -7883,6 +8116,46 @@ private fun containsAspectRatioFitChild(handle: Long, store: TepStore, depth: In
         }
         else -> false
     }
+}
+
+/** What views of a page say about its bars: of each, what the first one says. */
+private class TepNavigationBarHints {
+    var selectingList: TepWidgetNode? = null
+    var navigationBarHidden: Boolean? = null
+    var hidesBackButton: Boolean? = null
+    var hasLargeTitle: Boolean? = null
+    var navigationSubtitle: String? = null
+    var barBackground: TepColor? = null
+    var barForeground: TepColor? = null
+    var barColorScheme: String? = null
+    var titleAlignment: String? = null
+    var barMinimizes: String? = null
+    var bottomBarMinimizes: String? = null
+}
+
+/** All of them in one walk. It goes as far as [tepFind]. */
+private fun collectNavigationBarHints(children: List<Long>, store: TepStore): TepNavigationBarHints {
+    val hints = TepNavigationBarHints()
+    fun visit(handle: Long, depth: Int) {
+        val node = store.nodes[handle] ?: return
+        if (node.kind == "navigationStack" || node.opacity <= 0.001f) return
+        if (hints.selectingList == null && node.kind == "list" && !node.title.isNullOrEmpty()) hints.selectingList = node
+        if (hints.navigationBarHidden == null && node.navigationBarHidden != null) hints.navigationBarHidden = node.navigationBarHidden
+        if (hints.hidesBackButton == null && node.hidesBackButton != null) hints.hidesBackButton = node.hidesBackButton
+        if (hints.hasLargeTitle == null && node.hasLargeTitle != null) hints.hasLargeTitle = node.hasLargeTitle
+        if (hints.navigationSubtitle == null && !node.navigationSubtitle.isNullOrEmpty()) hints.navigationSubtitle = node.navigationSubtitle
+        if (hints.barBackground == null && node.barBackground != null) hints.barBackground = node.barBackground
+        if (hints.barForeground == null && node.bars.foreground != null) hints.barForeground = node.bars.foreground
+        if (hints.barColorScheme == null && node.bars.colorScheme != null) hints.barColorScheme = node.bars.colorScheme
+        if (hints.titleAlignment == null && node.bars.titleAlignment != null) hints.titleAlignment = node.bars.titleAlignment
+        if (hints.barMinimizes == null && node.bars.barMinimizes != null) hints.barMinimizes = node.bars.barMinimizes
+        if (hints.bottomBarMinimizes == null && node.bars.bottomBarMinimizes != null) hints.bottomBarMinimizes = node.bars.bottomBarMinimizes
+        if (depth > 8) return
+        val inside = if (node.kind == "sheet" || node.kind == "popover") node.children.take(1) else node.children
+        for (child in inside) visit(child, depth + 1)
+    }
+    for (child in children) visit(child, 0)
+    return hints
 }
 
 /** The first node at or inside `handle` that matches. What a sheet shows is not inside what it is on. */
@@ -8003,6 +8276,8 @@ private fun tepSpanStyle(run: TepTextRun, baseSizeSp: Float, colorScheme: ColorS
         fontStyle = run.isItalic?.let { if (it) FontStyle.Italic else FontStyle.Normal },
         fontFamily = tepFontFamily(run.isMonospaced, run.isSerif, run.fontWidth, run.face),
         textGeometricTransform = tepFontTransform(run.isMonospaced, run.isSerif, run.fontWidth),
+        fontFeatureSettings = tepFontFeatures(false, run.smallCaps),
+        localeList = run.language?.let { LocaleList(it) },
         letterSpacing = run.trackingSp?.sp ?: TextUnit.Unspecified,
         baselineShift = run.baselineOffsetSp?.let { BaselineShift(it / (sizeSp ?: baseSizeSp)) },
         background = run.background?.resolve(colorScheme) ?: Color.Unspecified,
@@ -8354,7 +8629,23 @@ private fun TepListRowBody(
         }
     if (takesFocus) DisposableEffect(handle) { onDispose { if (store.focusedRow == handle) store.focusedRow = null } }
     val selects = if (opensOnTap) {
-        focuses.selectable(selected = isSelectedRow, enabled = !rowNode.isDisabled) { bridge.onClick(handle) }
+        if (rowIndex != null) {
+            focuses.tepNotesMouse(keys).selectable(selected = isSelectedRow, enabled = !rowNode.isDisabled) {
+                val mouse = keys?.mouse
+                keys?.mouse = null
+                if (mouse?.isShiftPressed == true) {
+                    bridge.onSelectionChanged(list, -3 - rowIndex)
+                    return@selectable
+                }
+                if (mouse?.isCtrlPressed == true || mouse?.isMetaPressed == true) {
+                    bridge.onSelectionChanged(list, rowIndex)
+                    return@selectable
+                }
+                bridge.onClick(handle)
+            }
+        } else {
+            focuses.selectable(selected = isSelectedRow, enabled = !rowNode.isDisabled) { bridge.onClick(handle) }
+        }
     } else if (rowIndex == null) {
         Modifier
     } else {

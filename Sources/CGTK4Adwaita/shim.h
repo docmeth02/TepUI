@@ -356,7 +356,27 @@ static inline const char *tepui_button_get_label(GtkWidget *w) {
     return lbl ? lbl : "";
 }
 
+/// While an app is told about a choice, it can change the control again. GTK tells about that as well, but only after the app has
+/// returned, when nothing shows any more that it wasn't the user. So the value from the app is kept with the control until then.
+static inline void tepui_note_own_choice(GtkWidget *w, guint value) {
+    gboolean is_telling = g_object_get_data(G_OBJECT(w), "tepui-telling-choice") != NULL;
+    g_object_set_data(G_OBJECT(w), "tepui-own-choice", is_telling ? GUINT_TO_POINTER(value + 1) : NULL);
+}
+
+/// Whether to tell the app about the value that the control has now. After telling, `tepui_end_telling_choice` has to follow.
+static inline gboolean tepui_begin_telling_choice(GObject *control, guint value) {
+    gpointer own = g_object_steal_data(control, "tepui-own-choice");
+    if (own == GUINT_TO_POINTER(value + 1)) return FALSE;
+    g_object_set_data(control, "tepui-telling-choice", GUINT_TO_POINTER(1));
+    return TRUE;
+}
+
+static inline void tepui_end_telling_choice(GObject *control) {
+    g_object_set_data(control, "tepui-telling-choice", NULL);
+}
+
 static inline void tepui_switch_set_active(GtkWidget *w, gboolean active) {
+    if (gtk_switch_get_active(GTK_SWITCH(w)) != active) tepui_note_own_choice(w, active ? 1 : 0);
     gtk_switch_set_active(GTK_SWITCH(w), active);
 }
 
@@ -1006,6 +1026,7 @@ static inline void tepui_dropdown_set_options(GtkWidget *w, const char *const *o
 }
 
 static inline void tepui_dropdown_set_selected(GtkWidget *w, guint index) {
+    if (gtk_drop_down_get_selected(GTK_DROP_DOWN(w)) != index) tepui_note_own_choice(w, index);
     gtk_drop_down_set_selected(GTK_DROP_DOWN(w), index);
 }
 
@@ -2718,7 +2739,9 @@ static inline void tepui_on_switch_notify_active(GObject *object, GParamSpec *ps
     tepui_bool_closure *c = (tepui_bool_closure *)user_data;
     if (c && c->fn) {
         gboolean active = gtk_switch_get_active(GTK_SWITCH(object));
+        if (!tepui_begin_telling_choice(object, active ? 1 : 0)) return;
         c->fn(c->ctx, active);
+        tepui_end_telling_choice(object);
     }
 }
 
@@ -2832,8 +2855,12 @@ static inline void tepui_on_dropdown_notify_selected(GObject *object, GParamSpec
     tepui_int_closure *c = (tepui_int_closure *)user_data;
     if (c && c->fn) {
         guint selected = gtk_drop_down_get_selected(GTK_DROP_DOWN(object));
-        if (selected != GTK_INVALID_LIST_POSITION) {
+        // Without its options, it has nothing to tell, also not what the app has chosen of them.
+        if (selected == GTK_INVALID_LIST_POSITION) {
+            g_object_set_data(object, "tepui-own-choice", NULL);
+        } else if (tepui_begin_telling_choice(object, selected)) {
             c->fn(c->ctx, (int)selected);
+            tepui_end_telling_choice(object);
         }
     }
 }
@@ -4924,6 +4951,22 @@ static inline gulong tepui_adw_dialog_connect_closed(GtkWidget *dialog, tepui_vo
     return g_signal_connect_data(
         G_OBJECT(dialog),
         "closed",
+        G_CALLBACK(tepui_on_dialog_closed),
+        c,
+        tepui_free_closure,
+        (GConnectFlags)0
+    );
+}
+
+static inline gulong tepui_adw_dialog_connect_close_attempt(GtkWidget *dialog, tepui_void_fn fn, void *ctx) {
+    if (!dialog || !fn) return 0;
+    tepui_void_closure *c = (tepui_void_closure *)malloc(sizeof(tepui_void_closure));
+    if (!c) return 0;
+    c->fn = fn;
+    c->ctx = ctx;
+    return g_signal_connect_data(
+        G_OBJECT(dialog),
+        "close-attempt",
         G_CALLBACK(tepui_on_dialog_closed),
         c,
         tepui_free_closure,
@@ -10166,6 +10209,19 @@ static inline void tepui_test_swipe_enter(GtkWidget *outer_box) {
     if (rev) gtk_revealer_set_reveal_child(GTK_REVEALER(rev), TRUE);
 }
 
+// Tells when the actions are shown and when they go.
+static inline void tepui_swipe_actions_set_shown(GtkWidget *outer_box, tepui_bool_fn fn, void *ctx) {
+    if (!outer_box) return;
+    g_object_set_data(G_OBJECT(outer_box), "tepui-shown-fn", (gpointer)fn);
+    g_object_set_data(G_OBJECT(outer_box), "tepui-shown-ctx", ctx);
+}
+
+static inline void tepui_swipe_actions_shown(GObject *rev, GParamSpec *pspec, gpointer outer_box) {
+    (void)pspec;
+    tepui_bool_fn fn = (tepui_bool_fn)g_object_get_data(G_OBJECT(outer_box), "tepui-shown-fn");
+    if (fn) fn(g_object_get_data(G_OBJECT(outer_box), "tepui-shown-ctx"), gtk_revealer_get_reveal_child(GTK_REVEALER(rev)));
+}
+
 static inline void tepui_swipe_actions_configure(
     GtkWidget *outer_box,
     GtkWidget *content,
@@ -10179,6 +10235,7 @@ static inline void tepui_swipe_actions_configure(
         gtk_revealer_set_transition_duration(GTK_REVEALER(rev), 160);
         gtk_revealer_set_reveal_child(GTK_REVEALER(rev), FALSE);
         g_object_set_data(G_OBJECT(outer_box), "tepui-swipe-revealer", rev);
+        g_signal_connect_object(rev, "notify::reveal-child", G_CALLBACK(tepui_swipe_actions_shown), outer_box, 0);
         GtkEventController *motion = gtk_event_controller_motion_new();
         g_signal_connect(motion, "enter", G_CALLBACK(tepui_swipe_motion_enter), rev);
         g_signal_connect(motion, "leave", G_CALLBACK(tepui_swipe_motion_leave), rev);
@@ -11379,6 +11436,7 @@ typedef struct {
     GtkWidget *bar;
     AdwTabView *view;
     GtkWidget *add;
+    GtkWidget *sidebar_toggle;
     void *ctx;
     tepui_tabs_wish_fn wish;
     int applying;
@@ -11538,6 +11596,28 @@ static inline void tepui_tabs_free(gpointer data) {
     g_free(t);
 }
 
+static inline void tepui_tabs_on_toggle_sidebar(GtkButton *btn, gpointer data) {
+    (void)btn;
+    tepui_tabs_tell((tepui_tabs *)data, "toggleSidebar", NULL, -1);
+}
+
+/// The button that shows and hides the sidebar of the split view below the tabs; without a title there is none.
+static inline void tepui_tabs_set_sidebar_toggle(GtkWidget *bar, const char *icon_name, const char *title) {
+    tepui_tabs *t = tepui_tabs_of(bar);
+    if (!t) return;
+    gtk_widget_set_visible(t->sidebar_toggle, title != NULL);
+    if (!title) return;
+    gtk_button_set_icon_name(GTK_BUTTON(t->sidebar_toggle), icon_name);
+    gtk_widget_set_tooltip_text(t->sidebar_toggle, title);
+    gtk_accessible_update_property(GTK_ACCESSIBLE(t->sidebar_toggle), GTK_ACCESSIBLE_PROPERTY_LABEL, title, -1);
+}
+
+/// What the button does, or NULL if there is none. For tests.
+static inline const char *tepui_tabs_sidebar_toggle(GtkWidget *bar) {
+    tepui_tabs *t = tepui_tabs_of(bar);
+    return t && gtk_widget_get_mapped(t->sidebar_toggle) ? gtk_widget_get_tooltip_text(t->sidebar_toggle) : NULL;
+}
+
 static inline GtkWidget *tepui_tabs_new(void *ctx, tepui_tabs_wish_fn wish) {
     tepui_tabs *t = g_new0(tepui_tabs, 1);
     t->ctx = ctx;
@@ -11549,6 +11629,11 @@ static inline GtkWidget *tepui_tabs_new(void *ctx, tepui_tabs_wish_fn wish) {
     adw_tab_bar_set_view(bar, t->view);
     // Also one tab says what the window shows.
     adw_tab_bar_set_autohide(bar, FALSE);
+    t->sidebar_toggle = gtk_button_new_from_icon_name("sidebar-show-symbolic");
+    gtk_widget_add_css_class(t->sidebar_toggle, "flat");
+    gtk_widget_set_visible(t->sidebar_toggle, FALSE);
+    adw_tab_bar_set_start_action_widget(bar, t->sidebar_toggle);
+    g_signal_connect(t->sidebar_toggle, "clicked", G_CALLBACK(tepui_tabs_on_toggle_sidebar), t);
     t->add = gtk_button_new_from_icon_name("tab-new-symbolic");
     gtk_widget_add_css_class(t->add, "flat");
     adw_tab_bar_set_end_action_widget(bar, t->add);
@@ -11645,6 +11730,7 @@ static inline void tepui_tabs_end(GtkWidget *bar, const char *selected, gboolean
         if (!g_object_get_data(G_OBJECT(old), "tepui-stays")) adw_tab_view_close_page(t->view, old);
     }
     gtk_widget_set_visible(t->add, can_add);
+    gtk_widget_set_visible(bar, adw_tab_view_get_n_pages(t->view) > 0 || can_add);
     tepui_tabs_mark_fixed(bar);
     t->applying--;
 }
@@ -11687,7 +11773,7 @@ static inline GtkWidget *tepui_tabs_widget_of(GtkWidget *w, AdwTabPage *page) {
 static inline void tepui_tabs_simulate(GtkWidget *bar, int what, int index, int to) {
     tepui_tabs *t = tepui_tabs_of(bar);
     if (!t) return;
-    AdwTabPage *page = what == 3 ? NULL : adw_tab_view_get_nth_page(t->view, index);
+    AdwTabPage *page = what == 3 || what == 5 ? NULL : adw_tab_view_get_nth_page(t->view, index);
     switch (what) {
     case 0: adw_tab_view_set_selected_page(t->view, page); break;
     case 1: adw_tab_view_close_page(t->view, page); break;
@@ -11699,6 +11785,7 @@ static inline void tepui_tabs_simulate(GtkWidget *bar, int what, int index, int 
         g_signal_emit_by_name(t->click, "pressed", 1, place.origin.x + place.size.width / 2.0, place.origin.y + place.size.height / 2.0);
         break;
     }
+    case 5: g_signal_emit_by_name(t->sidebar_toggle, "clicked"); break;
     default: g_signal_emit_by_name(t->add, "clicked");
     }
 }

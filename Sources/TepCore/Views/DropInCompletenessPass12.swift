@@ -20,9 +20,13 @@ final class _GestureStateBox<Value>: @unchecked Sendable {
     var value: Value
     let initialValue: Value
     let resetTransaction: Transaction
+    let willReset: ((Value, inout Transaction) -> Void)?
     weak var ownerNode: ViewNode?
 
-    nonisolated init(initialValue: Value, resetTransaction: Transaction = Transaction()) {
+    nonisolated init(
+        initialValue: Value, resetTransaction: Transaction = Transaction(), willReset: ((Value, inout Transaction) -> Void)? = nil
+    ) {
+        self.willReset = willReset
         self.value = initialValue
         self.initialValue = initialValue
         self.resetTransaction = resetTransaction
@@ -36,8 +40,12 @@ final class _GestureStateBox<Value>: @unchecked Sendable {
 
     @MainActor
     func resetAndNotify() {
-        value = initialValue
-        notifyChanged()
+        var transaction = resetTransaction
+        willReset?(value, &transaction)
+        withTransaction(transaction) {
+            value = initialValue
+            notifyChanged()
+        }
     }
 
     nonisolated func reset() {
@@ -75,16 +83,14 @@ public struct GestureState<Value>: @unchecked Sendable, StatePropertyInstallable
         wrappedValue: Value,
         reset: @escaping (Value, inout Transaction) -> Void
     ) {
-        _ = reset
-        self.ref = BoxRef(_GestureStateBox(initialValue: wrappedValue))
+        self.ref = BoxRef(_GestureStateBox(initialValue: wrappedValue, willReset: reset))
     }
 
     nonisolated public init(
         initialValue: Value,
         reset: @escaping (Value, inout Transaction) -> Void
     ) {
-        _ = reset
-        self.ref = BoxRef(_GestureStateBox(initialValue: initialValue))
+        self.ref = BoxRef(_GestureStateBox(initialValue: initialValue, willReset: reset))
     }
 
     nonisolated public var wrappedValue: Value {
@@ -112,6 +118,11 @@ public extension GestureState where Value: ExpressibleByNilLiteral {
     nonisolated init(resetTransaction: Transaction = Transaction()) {
         self.ref = BoxRef(_GestureStateBox(initialValue: nil, resetTransaction: resetTransaction))
     }
+
+    /// `reset` is asked how the value goes back to nil once the gesture is over.
+    nonisolated init(reset: @escaping (Value, inout Transaction) -> Void) {
+        self.ref = BoxRef(_GestureStateBox(initialValue: nil, willReset: reset))
+    }
 }
 
 public struct LongPressGesture: Gesture, Equatable, Hashable, Sendable {
@@ -121,7 +132,10 @@ public struct LongPressGesture: Gesture, Equatable, Hashable, Sendable {
     public var minimumDuration: Double
     public var maximumDistance: CGFloat
 
-    nonisolated public init(minimumDuration: Double = 0.5, maximumDistance: CGFloat = 10) {
+    var inputKinds = GestureInputKinds.all
+
+    nonisolated public init(minimumDuration: Double = 0.5, maximumDistance: CGFloat = 10, inputKinds: GestureInputKinds = .all) {
+        self.inputKinds = inputKinds
         self.minimumDuration = minimumDuration
         self.maximumDistance = maximumDistance
     }
@@ -140,7 +154,10 @@ public struct SpatialTapGesture: Gesture, Equatable, Sendable {
     public var count: Int
     public var coordinateSpace: CoordinateSpace
 
-    nonisolated public init(count: Int = 1, coordinateSpace: CoordinateSpace = .local) {
+    var inputKinds = GestureInputKinds.all
+
+    nonisolated public init(count: Int = 1, coordinateSpace: CoordinateSpace = .local, inputKinds: GestureInputKinds = .all) {
+        self.inputKinds = inputKinds
         self.count = count
         self.coordinateSpace = coordinateSpace
     }
@@ -172,7 +189,8 @@ public struct RotateGesture: Gesture, Equatable, Sendable {
 
     public var minimumAngleDelta: Angle
 
-    nonisolated public init(minimumAngleDelta: Angle = .degrees(1)) {
+    /// Two fingers on a screen or a touchpad are all that hosts report.
+    nonisolated public init(minimumAngleDelta: Angle = .degrees(1), inputKinds: GestureInputKinds = .all) {
         self.minimumAngleDelta = minimumAngleDelta
     }
 }
@@ -196,9 +214,9 @@ public struct GestureStateGesture<Base: Gesture, State>: Gesture {
 
     @MainActor
     public func _applyUpdate(_ value: Base.Value) {
-        var tx = state.box.resetTransaction
-        body(value, &state.box.value, &tx)
-        state.box.notifyChanged()
+        var transaction = Transaction()
+        body(value, &state.box.value, &transaction)
+        withTransaction(transaction) { state.box.notifyChanged() }
     }
 
     @MainActor
@@ -258,6 +276,14 @@ public struct ExclusiveGesture<First: Gesture, Second: Gesture>: Gesture {
         self.second = second
     }
 }
+
+extension SimultaneousGesture.Value: Equatable where First.Value: Equatable, Second.Value: Equatable {}
+extension SimultaneousGesture.Value: Hashable where First.Value: Hashable, Second.Value: Hashable {}
+extension SimultaneousGesture.Value: Sendable where First.Value: Sendable, Second.Value: Sendable {}
+extension SequenceGesture.Value: Equatable where First.Value: Equatable, Second.Value: Equatable {}
+extension SequenceGesture.Value: Sendable where First.Value: Sendable, Second.Value: Sendable {}
+extension ExclusiveGesture.Value: Equatable where First.Value: Equatable, Second.Value: Equatable {}
+extension ExclusiveGesture.Value: Sendable where First.Value: Sendable, Second.Value: Sendable {}
 
 public extension Gesture {
     nonisolated func updating<State>(
@@ -536,6 +562,7 @@ public extension WindowToolbarStyle where Self == ExpandedWindowToolbarStyle {
 }
 
 public extension View {
+    /// Each view has its own effect, as pointers here are over one view.
     nonisolated func hoverEffectGroup() -> Self { self }
 
     func importsItemProviders(
@@ -584,6 +611,7 @@ public extension View {
 
     nonisolated func windowToolbarStyle<S: WindowToolbarStyle>(_ style: S) -> Self {
         _ = style
+        _hasNoEffectYet()
         return self
     }
 }
@@ -591,6 +619,7 @@ public extension View {
 public extension Scene {
     func windowToolbarStyle<S: WindowToolbarStyle>(_ style: S) -> Self {
         _ = style
+        _hasNoEffectYet()
         return self
     }
 }
@@ -759,9 +788,16 @@ public enum DropOperation: Equatable, Hashable, Sendable {
 
 public struct DropProposal: Equatable, Hashable, Sendable {
     public let operation: DropOperation
+    /// For what came from another app, if that is something else.
+    public let operationOutsideApplication: DropOperation?
 
     nonisolated public init(operation: DropOperation) {
         self.operation = operation
+        operationOutsideApplication = nil
+    }
+
+    nonisolated public init(withinApplication: DropOperation, outsideApplication: DropOperation) {
+        (operation, operationOutsideApplication) = (withinApplication, outsideApplication)
     }
 }
 

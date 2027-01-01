@@ -191,7 +191,7 @@ struct SwiftUIDropInPass9Tests {
         #expect(abs(srgb.value.opacity - 0.8) < 0.001)
 
         let mixed = Color(red: 0, green: 0, blue: 0, opacity: 1)
-            .mix(with: Color(red: 1, green: 0.5, blue: 0, opacity: 1), by: 0.5)
+            .mix(with: Color(red: 1, green: 0.5, blue: 0, opacity: 1), by: 0.5, in: .device)
         #expect(abs(mixed.value.red - 0.5) < 0.001)
         #expect(abs(mixed.value.green - 0.25) < 0.001)
 

@@ -156,10 +156,11 @@ extension View {
         topLeading: ScrollTransitionConfiguration, bottomTrailing: ScrollTransitionConfiguration, axis: Axis? = nil,
         transition: @escaping @Sendable (EmptyVisualEffect, ScrollTransitionPhase) -> some VisualEffect
     ) -> _VisualEffectModifierView<Self> {
-        let first = topLeading.name != "identity", last = bottomTrailing.name != "identity"
-        return scrollTransition(first ? topLeading : bottomTrailing, axis: axis) { content, phase in
-            transition(content, phase == .topLeading && !first || phase == .bottomTrailing && !last ? .identity : phase)
-        }
+        let effect: @Sendable (ScrollTransitionPhase) -> any VisualEffect = { transition(EmptyVisualEffect(), $0) }
+        return _VisualEffectModifierView(
+            content: self, evaluate: { _ in effect(.identity) },
+            scrollEffect: _ScrollEffect(effect: effect, topLeading: topLeading, bottomTrailing: bottomTrailing, axis: axis)
+        )
     }
 }
 
@@ -187,6 +188,7 @@ extension View {
     }
 
     /// The name is for debuggers.
+    @_disfavoredOverload
     public func task(
         name: String?, priority: TaskPriority = .userInitiated, _ action: @escaping @MainActor () async -> Void
     ) -> some View {
@@ -222,12 +224,44 @@ extension View {
         focusedValue(\FocusedValues[object: _FocusedObjectKey<T>()], object)
     }
 
+    /// The same as `focusedValue`: what a window's views offer counts while it is in front.
+    public nonisolated func focusedSceneValue<T: AnyObject & Observable>(_ object: T?) -> some View { focusedValue(object) }
+
     /// Shortcuts are the same in every language.
     public nonisolated func keyboardShortcut(
         _ key: KeyEquivalent, modifiers: EventModifiers = .command, localization: KeyboardShortcut.Localization
     ) -> some View {
         keyboardShortcut(key, modifiers: modifiers)
     }
+}
+
+/// One modifier, then another.
+public struct _JoinedModifiers<First: ViewModifier, Second: ViewModifier>: ViewModifier {
+    nonisolated(unsafe) let first: First
+    nonisolated(unsafe) let second: Second
+    public func body(content: Content) -> some View { content.modifier(first).modifier(second) }
+}
+
+private struct ModifierInTransaction<Base: ViewModifier>: ViewModifier {
+    let base: Base
+    let transform: (inout Transaction) -> Void
+    func body(content: Content) -> some View { content.transaction(transform) { $0.modifier(base) } }
+}
+
+extension ViewModifier {
+    nonisolated public func concat<T: ViewModifier>(_ modifier: T) -> _JoinedModifiers<Self, T> { _JoinedModifiers(first: self, second: modifier) }
+
+    /// For what the modifier changes, not for its content.
+    public func animation(_ animation: Animation?) -> some ViewModifier { transaction { if !$0.disablesAnimations { $0.animation = animation } } }
+    public func transaction(_ transform: @escaping (inout Transaction) -> Void) -> some ViewModifier {
+        ModifierInTransaction(base: self, transform: transform)
+    }
+}
+
+extension View {
+    /// Moves a view away from what is in the corners of its container, such as the buttons of a window on iPadOS. Nothing
+    /// is over an app's views there on the other systems.
+    nonisolated public func containerCornerOffset(_ edges: Edge.Set, sizeToFit: Bool = false) -> some View { self }
 }
 
 extension FocusedValue where Value: AnyObject & Observable {

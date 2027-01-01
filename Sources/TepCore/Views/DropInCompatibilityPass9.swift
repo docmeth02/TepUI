@@ -44,6 +44,12 @@ public struct ContainerValues: @unchecked Sendable {
     private var storage: [ObjectIdentifier: Any] = [:]
     internal var layoutValues: [ObjectIdentifier: Any] = [:]
     internal var traits: [ObjectIdentifier: Any] = [:]
+    var tags: [AnyHashable] = []
+    var isSectionAction = false
+
+    /// What `.tag` gave the view, if that was of this type.
+    public func tag<V: Hashable>(for type: V.Type) -> V? { tags.lazy.compactMap { $0.base as? V }.first }
+    public func hasTag<V: Hashable>(_ tag: V) -> Bool { self.tag(for: V.self) == tag }
 
     nonisolated public init() {}
 
@@ -156,15 +162,8 @@ public extension Color {
         by fraction: Double,
         in colorSpace: Gradient.ColorSpace = .perceptual
     ) -> Color {
-        _ = colorSpace
-        let t = min(max(fraction, 0.0), 1.0)
-        let inv = 1.0 - t
-        return Color(.mixing(value, rhs.value) { a, b in
-            .rgba(
-                red: a.red * inv + b.red * t, green: a.green * inv + b.green * t,
-                blue: a.blue * inv + b.blue * t, opacity: a.opacity * inv + b.opacity * t
-            )
-        })
+        let part = min(max(fraction, 0), 1)
+        return Color(.mixing(value, rhs.value) { $0.mixed(with: $1, part, in: colorSpace) })
     }
 }
 
@@ -294,7 +293,7 @@ public struct Subview: _BuiltinView, Identifiable {
         let path: [IdentityComponent]
     }
 
-    public let id: ID
+    public private(set) var id: ID
     public internal(set) var containerValues: ContainerValues
     private let content: AnyView
     var wrapped: any View { content.content }
@@ -308,6 +307,13 @@ public struct Subview: _BuiltinView, Identifiable {
         self.containerValues = containerValues
         self.isSpacer = isSpacer ?? (view is Spacer)
         self.content = AnyView(view)
+    }
+
+    /// The same one in another place.
+    init(id: ID, _ other: Subview) {
+        self = other
+        self.id = id
+        sectionPart = nil
     }
 
     /// The ID of the `ForEach` element that it is, by which a list knows its rows.
@@ -373,6 +379,10 @@ public struct SubviewsCollection: RandomAccessCollection, _BuiltinView {
         elements[position]
     }
 
+    nonisolated public subscript(bounds: Range<Int>) -> SubviewsCollectionSlice {
+        SubviewsCollectionSlice(all: self, startIndex: bounds.lowerBound, endIndex: bounds.upperBound)
+    }
+
     func _reconcile(
         into node: ViewNode,
         reconciler: Reconciler,
@@ -397,6 +407,17 @@ public struct SubviewsCollection: RandomAccessCollection, _BuiltinView {
     }
 }
 
+/// Some of the views, which can be shown as they are.
+public struct SubviewsCollectionSlice: RandomAccessCollection, View {
+    let all: SubviewsCollection
+    nonisolated public let startIndex: Int
+    nonisolated public let endIndex: Int
+
+    nonisolated public subscript(position: Int) -> Subview { all[position] }
+    nonisolated public subscript(bounds: Range<Int>) -> SubviewsCollectionSlice { all[bounds] }
+    public var body: some View { SubviewsCollection(Array(self)) }
+}
+
 public struct SectionConfiguration: Identifiable {
     public struct ID: Hashable, Sendable {
         let path: [IdentityComponent]
@@ -406,6 +427,8 @@ public struct SectionConfiguration: Identifiable {
     public let header: SubviewsCollection
     public let content: SubviewsCollection
     public let footer: SubviewsCollection
+    /// What `.sectionActions` gave the section.
+    public let actions: SubviewsCollection
     public let containerValues: ContainerValues
     /// Whether these are views that aren't in a `Section`.
     var isOnlyRows: Bool { id.path.last == .slot(-1) }
@@ -415,8 +438,10 @@ public struct SectionConfiguration: Identifiable {
         header: SubviewsCollection = SubviewsCollection(),
         content: SubviewsCollection = SubviewsCollection(),
         footer: SubviewsCollection = SubviewsCollection(),
+        actions: SubviewsCollection = SubviewsCollection(),
         containerValues: ContainerValues = ContainerValues()
     ) {
+        self.actions = actions
         self.id = ID(path: id)
         self.header = header
         self.content = content
@@ -489,6 +514,11 @@ func _collectSubviews<V: View>(
         return
     }
     if view is EmptyView {
+        return
+    }
+    // One that was found before keeps what is known of it.
+    if let known = view as? Subview {
+        result.append(Subview(id: Subview.ID(path: nextID.next()), known))
         return
     }
     if !(view is any _SubviewContainerExtractable), _SubviewOwner.isSeveral(V.self), let owner = _SubviewOwner.current {
@@ -625,12 +655,15 @@ func _extractSectionCollection<V: View>(from view: V) -> SectionCollection {
         let section = first.sectionPart?.section
         let own = rest.prefix { $0.sectionPart?.section == section }
         rest = rest.dropFirst(own.count)
-        func part(_ kind: SubviewSectionPart.Kind) -> SubviewsCollection { SubviewsCollection(own.filter { $0.sectionPart?.kind == kind }) }
+        func part(_ kind: SubviewSectionPart.Kind, actions: Bool = false) -> SubviewsCollection {
+            SubviewsCollection(own.filter { $0.sectionPart?.kind == kind && $0.containerValues.isSectionAction == actions })
+        }
         // Views between sections are one of their own, known by the section before.
         sections.append(section == nil
             ? SectionConfiguration(id: (sections.last?.id.path ?? []) + [.slot(-1)], content: SubviewsCollection(Array(own)))
             : SectionConfiguration(
-                id: section!, header: part(.header), content: part(.content), footer: part(.footer), containerValues: first.sectionPart!.values
+                id: section!, header: part(.header), content: part(.content), footer: part(.footer), actions: part(.content, actions: true),
+                containerValues: first.sectionPart!.values
             ))
     }
     return SectionCollection(sections)
@@ -646,6 +679,13 @@ extension TupleView: _SubviewContainerExtractable {
         for child in repeat each value {
             _collectSubviews(from: child, into: &result, nextID: &nextID, inheritedValues: inheritedValues)
         }
+    }
+}
+
+extension SubviewsCollection: _SubviewContainerExtractable {
+    func _extractSubviews(into result: inout [Subview], nextID: inout _PlaceCounter, inheritedValues: ContainerValues) {
+        let place = nextID.next()
+        for subview in elements { result.append(Subview(id: Subview.ID(path: place + subview.id.path), subview)) }
     }
 }
 
@@ -817,9 +857,18 @@ public struct AccessibilityCustomContentKey: Hashable, Sendable {
     public let label: String
     public let id: String
 
+    @_disfavoredOverload
     nonisolated public init(_ label: String, id: String? = nil) {
         self.label = label
         self.id = id ?? label
+    }
+
+    nonisolated public init(_ labelKey: LocalizedStringKey, id: String) {
+        self.init(Text(labelKey), id: id)
+    }
+
+    nonisolated public init(_ labelKey: LocalizedStringKey) {
+        self.init(Text(labelKey))
     }
 
     nonisolated public init(_ label: Text, id: String? = nil) {
@@ -949,6 +998,7 @@ public extension View {
         in namespace: Namespace.ID
     ) -> Self {
         _ = (role, id, namespace)
+        _hasNoEffectYet()
         return self
     }
 
@@ -957,6 +1007,7 @@ public extension View {
         in namespace: Namespace.ID
     ) -> Self {
         _ = (id, namespace)
+        _hasNoEffectYet()
         return self
     }
 
@@ -993,6 +1044,7 @@ public extension View {
 
     nonisolated func accessibilityIgnoresInvertColors(_ active: Bool = true) -> Self {
         _ = active
+        _hasNoEffectYet()
         return self
     }
 
@@ -1049,26 +1101,31 @@ public extension View {
 
     nonisolated func speechSpellsOutCharacters(_ value: Bool = true) -> Self {
         _ = value
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func speechAdjustedPitch(_ value: Double) -> Self {
         _ = value
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func speechAlwaysIncludesPunctuation(_ value: Bool = true) -> Self {
         _ = value
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func speechAnnouncementsQueued(_ value: Bool = true) -> Self {
         _ = value
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func accessibilityTextContentType(_ value: AccessibilityTextContentType) -> Self {
         _ = value
+        _hasNoEffectYet()
         return self
     }
 
@@ -1142,18 +1199,28 @@ public struct EmptyMatchedTransitionSourceConfiguration: MatchedTransitionSource
 
 /// What is set here has no effect: the page grows out of the source as it is.
 public extension MatchedTransitionSourceConfiguration {
+    /// The page grows out of the source as it is.
     nonisolated func shadow(
         color: Color = Color(.sRGBLinear, white: 0, opacity: 0.33), radius: CGFloat, x: CGFloat = 0, y: CGFloat = 0
     ) -> some MatchedTransitionSourceConfiguration { self }
+    /// The page grows out of the source as it is.
     nonisolated func clipShape<S: Shape>(_ shape: S) -> some MatchedTransitionSourceConfiguration { self }
+    /// The page grows out of the source as it is.
     nonisolated func background<S: ShapeStyle>(_ style: S) -> some MatchedTransitionSourceConfiguration { self }
 }
 
 public extension View {
     nonisolated func backgroundExtensionEffect() -> Self {
-        self
+        _hasNoEffectYet()
+        return self
     }
 
+    nonisolated func backgroundExtensionEffect(isEnabled: Bool) -> Self {
+        _hasNoEffectYet()
+        return self
+    }
+
+    /// Nothing blurs or fades at the edges of scroll views here, so there is nothing to style.
     nonisolated func scrollEdgeEffectStyle(_ style: ScrollEdgeEffectStyle?, for edges: Edge.Set) -> Self {
         _ = (style, edges)
         return self
@@ -1165,6 +1232,7 @@ public extension View {
 
     nonisolated func toolbarRole(_ role: ToolbarRole) -> Self {
         _ = role
+        _hasNoEffectYet()
         return self
     }
 
@@ -1344,9 +1412,17 @@ public extension Font {
         nonisolated public static let expanded = Width(0.25)
     }
 
-    nonisolated func smallCaps() -> Font { self }
-    nonisolated func lowercaseSmallCaps() -> Font { self }
-    nonisolated func uppercaseSmallCaps() -> Font { self }
+    nonisolated func smallCaps() -> Font { with(.all) }
+    nonisolated func lowercaseSmallCaps() -> Font { with(.lowercase) }
+    nonisolated func uppercaseSmallCaps() -> Font { with(.uppercase) }
+    nonisolated private func with(_ caps: SmallCaps) -> Font {
+        var copy = self
+        copy.capitals = capitals == nil || capitals == caps ? caps : .all
+        return copy
+    }
+    nonisolated func smallCaps(_ isOn: Bool) -> Font { isOn ? smallCaps() : self }
+    nonisolated func lowercaseSmallCaps(_ isOn: Bool) -> Font { isOn ? lowercaseSmallCaps() : self }
+    nonisolated func uppercaseSmallCaps(_ isOn: Bool) -> Font { isOn ? uppercaseSmallCaps() : self }
     nonisolated func width(_ width: Font.Width) -> Font {
         var copy = self
         copy.fontWidth = width
@@ -1722,44 +1798,87 @@ public enum ScrollTransitionPhase: Equatable, Hashable, Sendable {
 }
 
 public struct ScrollTransitionConfiguration: Sendable {
-    public let name: String
+    /// None for `.identity`.
+    enum Kind: Sendable { case none, interactive(UnitCurve), animated }
+    let kind: Kind
+    private(set) var animation: Animation?
+    private(set) var threshold = Threshold.visible
 
-    nonisolated public init(_ name: String) {
-        self.name = name
+    nonisolated public static let interactive = interactive()
+    nonisolated public static let animated = animated()
+    nonisolated public static let identity = ScrollTransitionConfiguration(kind: .none)
+
+    /// The effect follows the scrolling.
+    nonisolated public static func interactive(timingCurve: UnitCurve = .easeInOut) -> ScrollTransitionConfiguration {
+        ScrollTransitionConfiguration(kind: .interactive(timingCurve))
     }
 
-    nonisolated public static let interactive = ScrollTransitionConfiguration("interactive")
-    nonisolated public static let animated = ScrollTransitionConfiguration("animated")
-    nonisolated public static let identity = ScrollTransitionConfiguration("identity")
-
-    nonisolated public static func interactive(timingCurve: UnitCurve) -> ScrollTransitionConfiguration {
-        _ = timingCurve
-        return .interactive
-    }
-
+    /// The effect comes and goes at once, half of the view being visible unless `threshold` says otherwise.
     nonisolated public static func animated(_ animation: Animation = .default) -> ScrollTransitionConfiguration {
-        _ = animation
-        return .animated
+        ScrollTransitionConfiguration(kind: .animated, animation: animation, threshold: .visible(0.5))
     }
 
     nonisolated public func animation(_ animation: Animation) -> ScrollTransitionConfiguration {
-        _ = animation
-        return self
+        var copy = self
+        copy.animation = animation
+        return copy
     }
 
     nonisolated public func threshold(_ threshold: Threshold) -> ScrollTransitionConfiguration {
-        _ = threshold
-        return self
+        var copy = self
+        copy.threshold = threshold
+        return copy
     }
 
+    /// How far a view has to be in the scroll view to have no effect, from the edge where it comes in.
     public struct Threshold: Sendable {
-        nonisolated public static let visible = Threshold()
+        /// Shares of the view's own length and of the scroll view's, and points.
+        var own = 0.0, room = 0.0, points = 0.0
+
+        nonisolated public static let visible = Threshold(own: 1)
         nonisolated public static let hidden = Threshold()
-        nonisolated public static let centered = Threshold()
-        nonisolated public static func visible(_ amount: Double) -> Threshold {
-            _ = amount
-            return Threshold()
+        nonisolated public static var centered: Threshold { Threshold(own: 0.5, room: 0.5) }
+        nonisolated public static func visible(_ amount: Double) -> Threshold { Threshold(own: amount) }
+
+        nonisolated public func interpolated(towards other: Threshold, amount: Double) -> Threshold {
+            func between(_ a: Double, _ b: Double) -> Double { a + (b - a) * amount }
+            return Threshold(own: between(own, other.own), room: between(room, other.room), points: between(points, other.points))
         }
+
+        nonisolated public func inset(by distance: Double) -> Threshold {
+            Threshold(own: own, room: room, points: points + distance)
+        }
+    }
+
+    /// How much of the effect is gone (0...1) with `shown` points of a view inside. As measured on macOS 27.
+    func progress(shown: Double, own: Double, room: Double) -> Double {
+        let needed = threshold.own * own + threshold.room * room + threshold.points
+        let part = needed > 0 ? min(1, max(0, shown / needed)) : 0
+        return switch kind {
+        case .none: 1
+        case .interactive(let curve): curve.value(at: part)
+        case .animated: part < 1 ? 0 : 1
+        }
+    }
+}
+
+/// What `.scrollTransition` does with a view that comes in or leaves.
+struct _ScrollEffect: Sendable {
+    let effect: @Sendable (ScrollTransitionPhase) -> any VisualEffect
+    let topLeading: ScrollTransitionConfiguration
+    let bottomTrailing: ScrollTransitionConfiguration
+    /// If it isn't the scroll view's.
+    let axis: Axis?
+
+    @MainActor
+    func at(_ frame: CGRect, in container: _ScrollContainer, _ size: CGSize) -> (phase: ScrollTransitionPhase, effect: any VisualEffect) {
+        let isHorizontal = axis.map { $0 == .horizontal } ?? container.isHorizontal
+        let (start, own, room) = isHorizontal ? (frame.minX, frame.width, size.width) : (frame.minY, frame.height, size.height)
+        let first = topLeading.progress(shown: start + own, own: own, room: room)
+        let last = bottomTrailing.progress(shown: room - start, own: own, room: room)
+        guard own > 0, min(first, last) < 1 else { return (.identity, effect(.identity)) }
+        let phase = first < last ? ScrollTransitionPhase.topLeading : .bottomTrailing
+        return (phase, EmptyVisualEffect(from: effect(.identity), to: effect(phase), part: 1 - min(first, last)))
     }
 }
 
@@ -1769,20 +1888,20 @@ public struct _VisualEffectModifierView<Content: View>: _BuiltinView {
 
     nonisolated(unsafe) let content: Content
     let evaluate: @Sendable (GeometryProxy) -> any VisualEffect
-    /// For `.scrollTransition`: the effect at a phase, and the axis if it isn't the scroll view's.
-    var scrollEffect: (@Sendable (ScrollTransitionPhase) -> any VisualEffect)?
-    var scrollAxis: Axis?
+    var scrollEffect: _ScrollEffect?
 
-    /// Fades between the effects with how much of the view is hidden.
-    private func effect(in container: _ScrollContainer?, _ proxy: GeometryProxy) -> any VisualEffect {
-        guard let scrollEffect else { return evaluate(proxy) }
+    /// The effect, and the animation it comes with.
+    private func effect(in container: _ScrollContainer?, _ proxy: GeometryProxy, _ node: ViewNode) -> (any VisualEffect, Animation?) {
+        guard let scrollEffect else { return (evaluate(proxy), nil) }
         container?.use()
         let frame = proxy.frame(in: .named(_ScrollContainer.space))
-        guard let container, let size = container.size, proxy.source?.isComplete == true else { return scrollEffect(.identity) }
-        let isHorizontal = scrollAxis.map { $0 == .horizontal } ?? container.isHorizontal
-        let hidden = _ScrollContainer.hiddenPart(of: frame, in: size, isHorizontal: isHorizontal)
-        guard hidden != 0 else { return scrollEffect(.identity) }
-        return EmptyVisualEffect(from: scrollEffect(.identity), to: scrollEffect(hidden < 0 ? .topLeading : .bottomTrailing), part: abs(hidden))
+        guard let container, let size = container.size, proxy.source?.isComplete == true else { return (scrollEffect.effect(.identity), nil) }
+        let (phase, effect) = scrollEffect.at(frame, in: container, size)
+        let before = node.previousObservedValue as? ScrollTransitionPhase
+        node.previousObservedValue = phase
+        guard let before, before != phase else { return (effect, nil) }
+        let edge = phase == .identity ? before : phase
+        return (effect, (edge == .topLeading ? scrollEffect.topLeading : scrollEffect.bottomTrailing).animation)
     }
 
     func _reconcile(
@@ -1799,7 +1918,7 @@ public struct _VisualEffectModifierView<Content: View>: _BuiltinView {
         source.onFirstUse = { [weak node] in node?.markDirty() }
         source.isBuilding = true
         let proxy = GeometryProxy(size: node.laidOutSize ?? environment.viewportSize, source: source)
-        let resolved = reconciler.tracked(node) { effect(in: environment.scrollContainer, proxy) }
+        let (resolved, animation) = reconciler.tracked(node) { effect(in: environment.scrollContainer, proxy, node) }
         source.isBuilding = false
 
         var props = WidgetProperties()
@@ -1828,16 +1947,23 @@ public struct _VisualEffectModifierView<Content: View>: _BuiltinView {
         effects.rotationY = resolved._recordedRotationY
         if !resolved._recordedColorEffects.isEmpty { effects.colorEffects = resolved._recordedColorEffects }
 
+        var transaction = reconciler.transaction
+        if let animation, !transaction.disablesAnimations {
+            effects.animationName = animation.name
+            transaction.animation = animation
+        }
         let childID = node.identity.appending(.slot(0))
-        let child = reconciler.reconcile(
-            view: content,
-            existing: node.childrenByIdentity[childID],
-            identity: childID,
-            environment: environment,
-            modifiers: effects,
-            parent: node
-        )
-        reconciler.attachChildren([child], to: node)
+        reconciler.updating(with: transaction) {
+            let child = reconciler.reconcile(
+                view: content,
+                existing: node.childrenByIdentity[childID],
+                identity: childID,
+                environment: environment,
+                modifiers: effects,
+                parent: node
+            )
+            reconciler.attachChildren([child], to: node)
+        }
 
         node.reevaluateSelf = { [weak reconciler, weak node] in
             guard let reconciler, let node else { return }
@@ -1864,17 +1990,13 @@ public extension View {
         }
     }
 
-    /// The effect grows as the view leaves the visible part of the `ScrollView` around it, whatever
-    /// the configuration, except `.identity`.
+    /// Changes the view as it comes into the visible part of the `ScrollView` around it, and as it leaves.
     nonisolated func scrollTransition(
         _ configuration: ScrollTransitionConfiguration = .interactive,
         axis: Axis? = nil,
         transition: @escaping @Sendable (EmptyVisualEffect, ScrollTransitionPhase) -> some VisualEffect
     ) -> _VisualEffectModifierView<Self> {
-        var view = _VisualEffectModifierView(content: self) { _ in transition(EmptyVisualEffect(), .identity) }
-        if configuration.name != "identity" { view.scrollEffect = { transition(EmptyVisualEffect(), $0) } }
-        view.scrollAxis = axis
-        return view
+        scrollTransition(topLeading: configuration, bottomTrailing: configuration, axis: axis, transition: transition)
     }
 
     /// The views directly in this stack are where a `.viewAligned` scroll view stops.
@@ -1996,7 +2118,20 @@ public struct _CombinedTransition<First: Transition, Second: Transition>: Transi
     }
 }
 
+protocol _TimedTransitionProtocol { nonisolated var erased: AnyTransition { get } }
+
+/// One that is animated in its own way, and not with the update.
+public struct _TimedTransition<Base: Transition>: Transition, _TimedTransitionProtocol {
+    nonisolated(unsafe) let base: Base
+    let animation: Animation?
+    nonisolated init(base: Base, animation: Animation?) { (self.base, self.animation) = (base, animation) }
+    nonisolated public var _name: String? { base._name }
+    nonisolated var erased: AnyTransition { AnyTransition(base).animation(animation) }
+    public func body(content: Content, phase: TransitionPhase) -> some View { base.apply(content: content, phase: phase) }
+}
+
 public extension Transition {
+    nonisolated func animation(_ animation: Animation?) -> some Transition { _TimedTransition(base: self, animation: animation) }
     nonisolated func combined<T: Transition>(with other: T) -> some Transition { _CombinedTransition(first: self, second: other) }
 }
 
@@ -2062,7 +2197,8 @@ public extension Transition where Self == SymbolEffectTransition {
         SymbolEffectTransition(.automatic)
     }
 
-    nonisolated static func symbolEffect(_ effect: _TransitionSymbolEffect) -> SymbolEffectTransition {
+    /// The options are for effects that repeat, which one that ends with the view doesn't.
+    nonisolated static func symbolEffect(_ effect: _TransitionSymbolEffect, options: SymbolEffectOptions = .default) -> SymbolEffectTransition {
         SymbolEffectTransition(effect)
     }
 }
@@ -2115,6 +2251,15 @@ public extension Label where Title == Text, Icon == Image {
     @_disfavoredOverload
     nonisolated init(_ title: LocalizedStringResource, systemImage: String) {
         self.init(String(localized: title), systemImage: systemImage)
+    }
+
+    nonisolated init(_ titleKey: LocalizedStringKey, image: String) {
+        self.init(title: { Text(titleKey) }, icon: { Image(image) })
+    }
+
+    @_disfavoredOverload
+    nonisolated init<S: StringProtocol>(_ title: S, image: String) {
+        self.init(title: { Text(title) }, icon: { Image(image) })
     }
 
     @_disfavoredOverload
@@ -2496,6 +2641,36 @@ public struct KeyframeTrackContentBuilder<Value> {
     ) -> _ConditionalKeyframeTrackContent<First, Second> where First.Value == Value, Second.Value == Value {
         .second(second)
     }
+
+    nonisolated public static func buildArray<K: KeyframeTrackContent>(_ components: [K]) -> _RepeatedKeyframeTrackContent<K> where K.Value == Value {
+        _RepeatedKeyframeTrackContent(parts: components)
+    }
+
+    nonisolated public static func buildBlock() -> _RepeatedKeyframeTrackContent<LinearKeyframe<Value>> { _RepeatedKeyframeTrackContent(parts: []) }
+}
+
+public struct _RepeatedKeyframeTrackContent<Part: KeyframeTrackContent>: KeyframeTrackContent {
+    let parts: [Part]
+    nonisolated public func _add(to segments: inout [_KeyframeSegment<Part.Value>]) { for part in parts { part._add(to: &segments) } }
+}
+
+public enum _ConditionalKeyframes<First: Keyframes, Second: Keyframes>: Keyframes where First.Value == Second.Value {
+    case first(First)
+    case second(Second)
+
+    nonisolated public var _duration: Double {
+        switch self {
+        case .first(let keyframes): keyframes._duration
+        case .second(let keyframes): keyframes._duration
+        }
+    }
+
+    nonisolated public func _apply(at time: Double, to value: inout First.Value) {
+        switch self {
+        case .first(let keyframes): keyframes._apply(at: time, to: &value)
+        case .second(let keyframes): keyframes._apply(at: time, to: &value)
+        }
+    }
 }
 
 public protocol Keyframes<Value> {
@@ -2612,6 +2787,28 @@ public struct KeyframesBuilder<Value> {
     ) -> _CombinedKeyframes<K0, K1> where K0.Value == Value, K1.Value == Value {
         _CombinedKeyframes(accumulated, next)
     }
+
+    nonisolated public static func buildEither<First: KeyframeTrackContent, Second: KeyframeTrackContent>(
+        first: First
+    ) -> _ConditionalKeyframeTrackContent<First, Second> where First.Value == Value, Second.Value == Value { .first(first) }
+
+    nonisolated public static func buildEither<First: KeyframeTrackContent, Second: KeyframeTrackContent>(
+        second: Second
+    ) -> _ConditionalKeyframeTrackContent<First, Second> where First.Value == Value, Second.Value == Value { .second(second) }
+
+    nonisolated public static func buildEither<First: Keyframes, Second: Keyframes>(
+        first: First
+    ) -> _ConditionalKeyframes<First, Second> where First.Value == Value, Second.Value == Value { .first(first) }
+
+    nonisolated public static func buildEither<First: Keyframes, Second: Keyframes>(
+        second: Second
+    ) -> _ConditionalKeyframes<First, Second> where First.Value == Value, Second.Value == Value { .second(second) }
+
+    nonisolated public static func buildArray<K: KeyframeTrackContent>(_ components: [K]) -> _RepeatedKeyframeTrackContent<K> where K.Value == Value {
+        _RepeatedKeyframeTrackContent(parts: components)
+    }
+
+    nonisolated public static func buildBlock() -> _RepeatedKeyframeTrackContent<LinearKeyframe<Value>> { _RepeatedKeyframeTrackContent(parts: []) }
 }
 
 @MainActor
@@ -2825,6 +3022,7 @@ public extension DynamicProperty {
 }
 
 public extension View {
+    /// A search hides no toolbar here, so there is nothing to keep.
     nonisolated func searchPresentationToolbarBehavior(
         _ behavior: SearchPresentationToolbarBehavior
     ) -> Self {
@@ -2843,19 +3041,16 @@ public extension View {
         return _ModifierView(content: self) { $0.sheetOpenThrough = openThrough }
     }
 
-    nonisolated func presentationCompactAdaptation(
-        _ adaptation: PresentationAdaptation
-    ) -> Self {
-        _ = adaptation
-        return self
+    /// In a narrow window Android shows a popover as a sheet, unless this is `.none` or `.popover`.
+    nonisolated func presentationCompactAdaptation(_ adaptation: PresentationAdaptation) -> some View {
+        if adaptation == .fullScreenCover { _hasNoEffectYet("presentationCompactAdaptation(_:)") }
+        return _ModifierView(content: self) { if adaptation == .none || adaptation == .popover { $0.keepsPopover = true } }
     }
 
     nonisolated func presentationCompactAdaptation(
-        horizontal horizontalAdaptation: PresentationAdaptation,
-        vertical verticalAdaptation: PresentationAdaptation
-    ) -> Self {
-        _ = (horizontalAdaptation, verticalAdaptation)
-        return self
+        horizontal horizontalAdaptation: PresentationAdaptation, vertical verticalAdaptation: PresentationAdaptation
+    ) -> some View {
+        presentationCompactAdaptation(horizontalAdaptation)
     }
 }
 
@@ -2875,6 +3070,20 @@ public struct RectangleCornerRadii: Equatable, Hashable, Sendable {
         self.bottomLeading = bottomLeading
         self.bottomTrailing = bottomTrailing
         self.topTrailing = topTrailing
+    }
+
+    nonisolated private static func path(_ corner: Edge.Corner) -> WritableKeyPath<Self, CGFloat> {
+        switch corner {
+        case .topLeading: \.topLeading
+        case .topTrailing: \.topTrailing
+        case .bottomLeading: \.bottomLeading
+        case .bottomTrailing: \.bottomTrailing
+        }
+    }
+
+    nonisolated public subscript(corner: Edge.Corner) -> CGFloat {
+        get { self[keyPath: Self.path(corner)] }
+        set { self[keyPath: Self.path(corner)] = newValue }
     }
 }
 
@@ -3252,6 +3461,9 @@ public struct AccessibilityActionKind: Equatable, Hashable, Sendable {
     nonisolated public static let `default` = AccessibilityActionKind(named: "default")
     nonisolated public static let escape = AccessibilityActionKind(named: "escape")
     nonisolated public static let magicTap = AccessibilityActionKind(named: "magicTap")
+    /// These two are in a screen reader's list of actions, by name.
+    nonisolated public static let delete = AccessibilityActionKind(named: Text("Delete"))
+    nonisolated public static let showMenu = AccessibilityActionKind(named: Text("Show Menu"))
 }
 
 public extension View {

@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.graphics.Color
 import org.json.JSONArray
 import org.json.JSONObject
@@ -32,6 +33,8 @@ data class TepTextRun(
     val face: TepFontFace? = null,
     /** Below 0 for narrow letters: -0.5, -0.25, 0 and 0.25 have names in Swift. */
     val fontWidth: Float = 0f,
+    /** By its name in CSS. */
+    val smallCaps: String? = null,
     val foreground: TepColor? = null,
     val background: TepColor? = null,
     val isUnderlined: Boolean = false,
@@ -39,6 +42,7 @@ data class TepTextRun(
     val trackingSp: Float? = null,
     val baselineOffsetSp: Float? = null,
     val link: String? = null,
+    val language: String? = null,
     /** What is shown in place of the text. */
     val materialIcon: String? = null,
     val imageName: String? = null,
@@ -391,6 +395,8 @@ data class TepScrollRequest(
  */
 class TepNodes {
     private val states = HashMap<Long, MutableState<TepWidgetNode?>>()
+    private val liveHandles = HashSet<Long>()
+    private var destroyVersion by mutableIntStateOf(0)
 
     /** How many there are. Read by who goes through them all, and by nobody else. */
     var size by mutableIntStateOf(0)
@@ -403,18 +409,33 @@ class TepNodes {
     operator fun get(handle: Long?): TepWidgetNode? =
         handle?.let { states.getOrPut(it) { mutableStateOf(null) }.value }
 
-    /** Whether [handle] currently has a live node, without creating an empty state slot if absent. */
-    fun contains(handle: Long): Boolean = states[handle]?.value != null
+    /**
+     * Whether [handle] currently has a live node, without creating an empty state slot if absent
+     * or subscribing callers to property updates on the node itself.
+     */
+    fun contains(handle: Long): Boolean {
+        destroyVersion
+        return handle in liveHandles
+    }
 
     operator fun set(handle: Long, node: TepWidgetNode) {
         val state = states.getOrPut(handle) { mutableStateOf(null) }
-        if (state.value == null) size += 1
-        state.value = node
+        val previous = state.value
+        if (previous == null) {
+            liveHandles.add(handle)
+            size += 1
+            state.value = node
+        } else {
+            state.value = node // which tells nobody of an equal one
+        }
     }
 
     fun remove(handle: Long) {
         val state = states.remove(handle) ?: return
-        if (state.value != null) size -= 1
+        if (liveHandles.remove(handle)) {
+            size -= 1
+            destroyVersion += 1
+        }
         state.value = null
     }
 }
@@ -431,11 +452,17 @@ class TepStore {
     /** The views with `.toolbar(.hidden, for: .windowToolbar)`. */
     internal val menuBarHiders = mutableStateMapOf<Long, Unit>()
 
+    /** The views with `.toolbar(.hidden, for: .tabBar)`. */
+    internal val tabBarHiders = mutableStateMapOf<Long, Unit>()
+
     /** The split views, and views in them, with `.toolbar(removing: .sidebarToggle)`. */
     internal val sidebarToggleRemovers = mutableStateMapOf<Long, Unit>()
 
     /** The sheets that fill their window and that only the app closes (`.fullScreenCover`). */
     internal val windowCovers = mutableStateMapOf<Long, Unit>()
+
+    /** The sheets with an active `.dismissalConfirmationDialog` that asks before user dismissal. */
+    internal val sheetDismissConfirmers = mutableStateMapOf<Long, Unit>()
 
     /** `dark` or `light` for the sheets whose content asks for it, and for parts of the window with their own. */
     internal val sheetSchemes = mutableStateMapOf<Long, String>()
@@ -465,6 +492,32 @@ class TepStore {
     /** Handles that currently have at least one side-table flag entry set. */
     private val flaggedHandles = HashSet<Long>()
 
+    /** Non-snapshot child -> parent handle index for O(depth) ancestor queries without node subscriptions. */
+    private val parentOf = HashMap<Long, Long>()
+
+    /** Whether any mounted node under [pages] (without crossing a nested `tabView`) hides the tab bar. */
+    internal fun hasTabBarHiderUnder(pages: List<Long>): Boolean {
+        if (tabBarHiders.isEmpty() || pages.isEmpty()) return false
+        val pageSet = if (pages.size == 1) null else pages.toSet()
+        val singlePage = if (pages.size == 1) pages[0] else -1L
+        for (hider in tabBarHiders.keys) {
+            var cur: Long? = hider
+            var depth = 0
+            while (cur != null && depth < 256) {
+                if (pageSet != null) {
+                    if (cur in pageSet) return true
+                } else if (cur == singlePage) {
+                    return true
+                }
+                val next = parentOf[cur] ?: break
+                if (Snapshot.withoutReadObservation { nodes[next]?.kind == "tabView" }) break
+                cur = next
+                depth += 1
+            }
+        }
+        return false
+    }
+
     private fun clearFlags(handle: Long) {
         if (!flaggedHandles.remove(handle)) return
         nativeControls.remove(handle)
@@ -475,8 +528,10 @@ class TepStore {
         hiddenBars.remove(handle)
         minLines.remove(handle)
         menuBarHiders.remove(handle)
+        tabBarHiders.remove(handle)
         sidebarToggleRemovers.remove(handle)
         windowCovers.remove(handle)
+        sheetDismissConfirmers.remove(handle)
         fixedFonts.remove(handle)
         tapFocusTakers.remove(handle)
         sheetHandleHiders.remove(handle)
@@ -494,9 +549,12 @@ class TepStore {
 
     var lastBatchAnimationName by mutableStateOf<String?>(null)
 
-    /** The same, until it is over: the batches after it hold the frames of what TepCore animates. */
-    var layoutAnimationName by mutableStateOf<String?>(null)
-    private var layoutAnimationEnd = 0L
+    /** The same, until it is over: read lazily in layout so starting/ending animations never recomposes stacks. */
+    var layoutAnimationName: String? = null
+
+    /** When that is; each animated update has its own. */
+    var layoutAnimationEnd = 0L
+        private set
 
     /** The widget last scrolled to, for lists, which may first have to compose its row. */
     var scrollTarget by mutableStateOf<Pair<Long, TepScrollRequest>?>(null)
@@ -584,108 +642,153 @@ class TepStore {
     fun applyMutationBatchJson(json: String) {
         if (json.isBlank()) return
         val batch = JSONObject(json)
-        onFramesWanted?.invoke(batch.optBoolean("wantsFrames"))
-        lastBatchAnimationName = batch.optStringOrNull("animationName")
-        val now = System.nanoTime() / 1_000_000
-        lastBatchAnimationName?.let {
-            layoutAnimationName = it
-            layoutAnimationEnd = now + parseAnimationDurationMs(it).coerceAtLeast(250)
-        } ?: run { if (now >= layoutAnimationEnd) layoutAnimationName = null }
-        val mutations = batch.optJSONArray("mutations") ?: return
-        changes += mutations.length()
-        for (i in 0 until mutations.length()) {
-            val item = mutations.getJSONObject(i)
-            when (item.optString("op")) {
-                "create" -> {
-                    val handle = item.getLong("handle")
-                    val payload = item.getJSONObject("widget")
-                    nodes[handle] = parseWidget(handle, payload, existingChildren = emptyList())
-                    lastBatchAnimationName?.let { createdWith[handle] = it }
-                }
-                "update" -> {
-                    val handle = item.getLong("handle")
-                    val payload = item.getJSONObject("widget")
-                    val previous = nodes[handle]
-                    val next = parseWidget(handle, payload, existingChildren = previous?.children ?: emptyList())
-                    nodes[handle] = next.copy(
-                        scrollRequest = previous?.scrollRequest,
-                        // Not sent again.
-                        imageDataBase64 = if (item.optBoolean("boolValue")) previous?.imageDataBase64 else next.imageDataBase64,
-                    )
-                }
-                "destroy" -> {
-                    val handle = item.getLong("handle")
-                    nodes.remove(handle)
-                    clearFlags(handle)
-                    keptStates.remove(handle)
-                    createdWith.remove(handle)
-                }
-                "setChildren" -> {
-                    val parent = item.getLong("handle")
-                    val arr = item.optJSONArray("children")
-                    val childList = buildList {
-                        if (arr != null) {
-                            for (j in 0 until arr.length()) {
-                                add(arr.getLong(j))
+        val wantsFrames = batch.optBoolean("wantsFrames")
+        val nextAnimName = batch.optStringOrNull("animationName")
+        val mutations = batch.optJSONArray("mutations")
+        var pendingCommands: MutableList<TepHostCommand>? = null
+        fun enqueueCommand(command: TepHostCommand) {
+            val list = pendingCommands ?: mutableListOf<TepHostCommand>().also { pendingCommands = it }
+            list.add(command)
+        }
+
+        Snapshot.withMutableSnapshot {
+            if (lastBatchAnimationName != nextAnimName) {
+                lastBatchAnimationName = nextAnimName
+            }
+            val now = System.nanoTime() / 1_000_000
+            nextAnimName?.let {
+                if (layoutAnimationName != it) layoutAnimationName = it
+                layoutAnimationEnd = now + parseAnimationDurationMs(it).coerceAtLeast(250)
+            } ?: run {
+                if (now >= layoutAnimationEnd && layoutAnimationName != null) layoutAnimationName = null
+            }
+            if (mutations != null) {
+                changes += mutations.length()
+                for (i in 0 until mutations.length()) {
+                    val item = mutations.getJSONObject(i)
+                    when (item.optString("op")) {
+                        "create" -> {
+                            val handle = item.getLong("handle")
+                            val payload = item.getJSONObject("widget")
+                            nodes[handle] = parseWidget(handle, payload, existingChildren = emptyList())
+                            nextAnimName?.let { createdWith[handle] = it }
+                        }
+                        "update" -> {
+                            val handle = item.getLong("handle")
+                            val payload = item.getJSONObject("widget")
+                            val previous = nodes[handle]
+                            val parsed = parseWidget(handle, payload, existingChildren = previous?.children ?: emptyList())
+                            val keepImage = item.optBoolean("boolValue")
+                            val prevScroll = previous?.scrollRequest
+                            val next = if (prevScroll != null || (keepImage && previous?.imageDataBase64 != null)) {
+                                parsed.copy(
+                                    scrollRequest = prevScroll,
+                                    // Not sent again.
+                                    imageDataBase64 = if (keepImage) previous.imageDataBase64 else parsed.imageDataBase64,
+                                )
+                            } else {
+                                parsed
+                            }
+                            nodes[handle] = next
+                        }
+                        "destroy" -> {
+                            val handle = item.getLong("handle")
+                            val oldChildren = Snapshot.withoutReadObservation { nodes[handle]?.children }
+                            if (oldChildren != null) {
+                                for (child in oldChildren) {
+                                    if (parentOf[child] == handle) parentOf.remove(child)
+                                }
+                            }
+                            parentOf.remove(handle)
+                            nodes.remove(handle)
+                            clearFlags(handle)
+                            keptStates.remove(handle)
+                            createdWith.remove(handle)
+                        }
+                        "setChildren" -> {
+                            val parent = item.getLong("handle")
+                            val arr = item.optJSONArray("children")
+                            val len = arr?.length() ?: 0
+                            val childList = if (len == 0) emptyList() else List(len) { j -> arr!!.getLong(j) }
+                            nodes[parent]?.let { existing ->
+                                if (existing.children != childList) {
+                                    for (oldChild in existing.children) {
+                                        if (parentOf[oldChild] == parent) parentOf.remove(oldChild)
+                                    }
+                                    for (newChild in childList) {
+                                        parentOf[newChild] = parent
+                                    }
+                                    nodes[parent] = existing.copy(children = childList)
+                                }
                             }
                         }
-                    }
-                    nodes[parent]?.let { existing ->
-                        nodes[parent] = existing.copy(children = childList)
-                    }
-                }
-                "stopScroll" -> scrollStop = Offset(item.getDouble("anchorX").toFloat(), item.getDouble("anchorY").toFloat())
-                "scrollIntoView" -> {
-                    val handle = item.getLong("handle")
-                    nodes[handle]?.let { existing ->
-                        fun anchor(name: String) = if (item.has(name)) item.getDouble(name).toFloat() else null
-                        val request = TepScrollRequest(
-                            ++scrollCount, anchor("anchorX"), anchor("anchorY"), lastBatchAnimationName != null, item.optBoolean("onlyClosest"),
-                        )
-                        // One that has not been carried out by now has no visible target.
-                        openScrolls.removeAll { it < scrollCount - 8 }
-                        openScrolls.add(request.id)
-                        nodes[handle] = existing.copy(scrollRequest = request)
-                        scrollTarget = handle to request
-                        scrollsTo = handle
-                    }
-                }
-                "openURL" -> send(TepHostCommand.OpenUrl(item.getString("text")))
-                "sceneState" -> sceneState = item.getString("text").ifEmpty { null }
-                "requestFiles" -> send(TepHostCommand.RequestFiles(TepFileRequest(item.getJSONObject("files"))))
+                        "stopScroll" -> scrollStop = Offset(item.getDouble("anchorX").toFloat(), item.getDouble("anchorY").toFloat())
+                        "scrollIntoView" -> {
+                            val handle = item.getLong("handle")
+                            nodes[handle]?.let { existing ->
+                                fun anchor(name: String) = if (item.has(name)) item.getDouble(name).toFloat() else null
+                                val request = TepScrollRequest(
+                                    ++scrollCount, anchor("anchorX"), anchor("anchorY"), nextAnimName != null, item.optBoolean("onlyClosest"),
+                                )
+                                // One that has not been carried out by now has no visible target.
+                                openScrolls.removeAll { it < scrollCount - 8 }
+                                openScrolls.add(request.id)
+                                nodes[handle] = existing.copy(scrollRequest = request)
+                                scrollTarget = handle to request
+                                scrollsTo = handle
+                            }
+                        }
+                        "openURL" -> enqueueCommand(TepHostCommand.OpenUrl(item.getString("text")))
+                        "sceneState" -> sceneState = item.getString("text").ifEmpty { null }
+                        "requestFiles" -> enqueueCommand(TepHostCommand.RequestFiles(TepFileRequest(item.getJSONObject("files"))))
 
-                "keyHandled" -> keyWasHandled = true
-                "dragBegins" -> dragAnswer = TepDragAnswer(
-                    item.optStringOrNull("text"),
-                    item.optJSONObject("dragPicture")?.let {
-                        TepDragPicture(it.getString("image"), it.getDouble("width").toFloat(), it.getDouble("height").toFloat())
-                    },
-                )
-                "copyText" -> send(TepHostCommand.CopyText(item.getString("text"), item.optStringOrNull("payload")))
-                "copyLocalText" -> send(TepHostCommand.CopyText(item.getString("text"), isLocal = true))
-                "expireClipboard" -> send(TepHostCommand.ExpireClipboard(item.getString("text").toLong()))
-                "share" -> send(TepHostCommand.Share(item.getString("text"), item.optJSONArray("shared")?.let { files -> List(files.length()) { files.getString(it) } }.orEmpty()))
-                "openWindow" -> send(
-                    TepHostCommand.OpenWindow(
-                        sceneId = item.optString("text", ""),
-                        payload = item.optStringOrNull("payload"),
-                        isNew = item.optBoolean("boolValue", false),
-                    ),
-                )
-                "keepScreenOn" -> keepsScreenOn = item.optBoolean("boolValue", false)
-                "preferredColorScheme" -> preferredColorScheme = item.optStringOrNull("text")
-                "pageTitle" -> pageTitle = item.optStringOrNull("text")
-                "announce" -> send(TepHostCommand.Announce(item.getString("text")))
-                "haptic" -> send(TepHostCommand.Vibrate(item.getString("text")))
-                "sound" -> send(TepHostCommand.Sound(TepSoundRequest(item.getJSONObject("sound"))))
-                "finish" -> send(TepHostCommand.Finish)
-                "present" -> send(TepHostCommand.Present)
-                "setFullscreen" -> send(TepHostCommand.SetFullscreen(item.optBoolean("boolValue", false)))
-                "setRoot" -> {
-                    rootHandle = if (item.isNull("handle")) null else item.getLong("handle")
+                        "keyHandled" -> keyWasHandled = true
+                        "dragBegins" -> dragAnswer = TepDragAnswer(
+                            item.optStringOrNull("text"),
+                            item.optJSONObject("dragPicture")?.let {
+                                TepDragPicture(it.getString("image"), it.getDouble("width").toFloat(), it.getDouble("height").toFloat())
+                            },
+                        )
+                        "copyText" -> enqueueCommand(TepHostCommand.CopyText(item.getString("text"), item.optStringOrNull("payload")))
+                        "copyLocalText" -> enqueueCommand(TepHostCommand.CopyText(item.getString("text"), isLocal = true))
+                        "expireClipboard" -> enqueueCommand(TepHostCommand.ExpireClipboard(item.getString("text").toLong()))
+                        "share" -> enqueueCommand(TepHostCommand.Share(item.getString("text"), item.optJSONArray("shared")?.let { files -> List(files.length()) { files.getString(it) } }.orEmpty()))
+                        "openWindow" -> enqueueCommand(
+                            TepHostCommand.OpenWindow(
+                                sceneId = item.optString("text", ""),
+                                payload = item.optStringOrNull("payload"),
+                                isNew = item.optBoolean("boolValue", false),
+                            ),
+                        )
+                        "keepScreenOn" -> {
+                            val nextKeep = item.optBoolean("boolValue", false)
+                            if (keepsScreenOn != nextKeep) keepsScreenOn = nextKeep
+                        }
+                        "preferredColorScheme" -> {
+                            val nextScheme = item.optStringOrNull("text")
+                            if (preferredColorScheme != nextScheme) preferredColorScheme = nextScheme
+                        }
+                        "pageTitle" -> {
+                            val nextTitle = item.optStringOrNull("text")
+                            if (pageTitle != nextTitle) pageTitle = nextTitle
+                        }
+                        "announce" -> enqueueCommand(TepHostCommand.Announce(item.getString("text")))
+                        "haptic" -> enqueueCommand(TepHostCommand.Vibrate(item.getString("text")))
+                        "sound" -> enqueueCommand(TepHostCommand.Sound(TepSoundRequest(item.getJSONObject("sound"))))
+                        "finish" -> enqueueCommand(TepHostCommand.Finish)
+                        "present" -> enqueueCommand(TepHostCommand.Present)
+                        "setFullscreen" -> enqueueCommand(TepHostCommand.SetFullscreen(item.optBoolean("boolValue", false)))
+                        "setRoot" -> {
+                            val nextRoot = if (item.isNull("handle")) null else item.getLong("handle")
+                            if (rootHandle != nextRoot) rootHandle = nextRoot
+                        }
+                    }
                 }
             }
         }
+
+        onFramesWanted?.invoke(wantsFrames)
+        pendingCommands?.forEach(::send)
     }
 
     private fun parseInsets(obj: JSONObject): TepInsets = TepInsets(
@@ -974,8 +1077,10 @@ class TepStore {
         var hiddenSystemBars = 0
         var minLinesVal = 0
         var hidesWindowToolbar = false
+        var hidesTabBarFlag = false
         var removesSidebarToggle = false
         var coversWindow = false
+        var confirmsDismissal = false
         var fontSizeIsFixed = false
         var takesFocusOnClick = false
         var hidesSheetHandle = false
@@ -1061,7 +1166,11 @@ class TepStore {
                 "barForeground" -> bars = bars.copy(foreground = parseColor(obj.optJSONObject(key)))
                 "barColorScheme" -> bars = bars.copy(colorScheme = obj.presentStringOrNull(key))
                 "hasRadiosInRow" -> bars = bars.copy(hasRadiosInRow = obj.optBoolean(key, false))
-                "hidesTabBar" -> bars = bars.copy(hidesTabBar = obj.optBoolean(key, false))
+                "hidesTabBar" -> {
+                    val hides = obj.optBoolean(key, false)
+                    hidesTabBarFlag = hides
+                    bars = bars.copy(hidesTabBar = hides)
+                }
                 "keepsMenuOpen" -> bars = bars.copy(keepsMenuOpen = obj.optBoolean(key, false))
                 "showsCalendar" -> bars = bars.copy(showsCalendar = obj.optBoolean(key, false))
                 "zoomID" -> bars = bars.copy(zoomID = obj.presentStringOrNull(key))
@@ -1073,6 +1182,7 @@ class TepStore {
                 "sheetWidth" -> bars = bars.copy(sheetWidth = obj.optDouble(key).toFloat())
                 "sheetHeight" -> bars = bars.copy(sheetHeight = obj.optDouble(key).toFloat())
                 "bottomBarMinimizes" -> bars = bars.copy(bottomBarMinimizes = obj.presentStringOrNull(key))
+                "keepsPopover" -> bars = bars.copy(keepsPopover = obj.optBoolean(key, false))
                 "scrollShowsOverflow" -> bars = bars.copy(showsOverflow = obj.optBoolean(key, false))
                 "gestureKind" -> gestureKind = obj.presentStringOrNull(key)
                 "fillsWhenOpened" -> fillsWhenOpened = obj.optBoolean(key, false)
@@ -1112,6 +1222,7 @@ class TepStore {
                 "fontFace" -> parsedFontFace = TepFontFace(obj.optJSONObject(key))
                 "isSerif" -> isSerifFlag = obj.optBoolean(key, false)
                 "fontWidth" -> fontWidth = obj.optDouble(key, 0.0).toFloat()
+                "smallCaps" -> bars = bars.copy(smallCaps = obj.optStringOrNull(key))
                 "isMonospacedDigit" -> isMonospacedDigit = obj.optBoolean(key, false)
                 "textRuns" -> textRuns = parseTextRuns(obj.optJSONArray(key))
                 "lineLimit" -> lineLimit = obj.optInt(key)
@@ -1289,6 +1400,7 @@ class TepStore {
                 "hidesWindowToolbar" -> hidesWindowToolbar = obj.optBoolean(key, false)
                 "removesSidebarToggle" -> removesSidebarToggle = obj.optBoolean(key, false)
                 "coversWindow" -> coversWindow = obj.optBoolean(key, false)
+                "confirmsDismissal" -> confirmsDismissal = obj.optBoolean(key, false)
                 "fontSizeIsFixed" -> fontSizeIsFixed = obj.optBoolean(key, false)
                 "takesFocusOnClick" -> takesFocusOnClick = obj.optBoolean(key, false)
                 "hidesSheetHandle" -> hidesSheetHandle = obj.optBoolean(key, false)
@@ -1303,22 +1415,38 @@ class TepStore {
         }
         val hasAnyFlag = nativeControl != null || preferredScheme != null || layoutHeightsArr != null ||
             computedSlotHeights != null || !sheetDetent.isNaN() || hiddenSystemBars > 0 || minLinesVal > 1 ||
-            hidesWindowToolbar || removesSidebarToggle || coversWindow || fontSizeIsFixed ||
+            hidesWindowToolbar || hidesTabBarFlag || removesSidebarToggle || coversWindow || confirmsDismissal || fontSizeIsFixed ||
             takesFocusOnClick || hidesSheetHandle
         if (hasAnyFlag || handle in flaggedHandles) {
-            if (nativeControl != null) nativeControls[handle] = nativeControl else nativeControls.remove(handle)
-            if (preferredScheme != null) sheetSchemes[handle] = preferredScheme else sheetSchemes.remove(handle)
-            if (layoutHeightsArr != null) layoutHeights[handle] = tepLayoutHeights(layoutHeightsArr) else layoutHeights.remove(handle)
-            if (computedSlotHeights != null) slotHeights[handle] = computedSlotHeights else slotHeights.remove(handle)
-            if (!sheetDetent.isNaN()) sheetDetents[handle] = sheetDetent.toFloat() else sheetDetents.remove(handle)
-            if (hiddenSystemBars > 0) hiddenBars[handle] = hiddenSystemBars else hiddenBars.remove(handle)
-            if (minLinesVal > 1) minLines[handle] = minLinesVal else minLines.remove(handle)
-            if (hidesWindowToolbar) menuBarHiders[handle] = Unit else menuBarHiders.remove(handle)
-            if (removesSidebarToggle) sidebarToggleRemovers[handle] = Unit else sidebarToggleRemovers.remove(handle)
-            if (coversWindow) windowCovers[handle] = Unit else windowCovers.remove(handle)
-            if (fontSizeIsFixed) fixedFonts[handle] = Unit else fixedFonts.remove(handle)
-            if (takesFocusOnClick) tapFocusTakers[handle] = Unit else tapFocusTakers.remove(handle)
-            if (hidesSheetHandle) sheetHandleHiders[handle] = Unit else sheetHandleHiders.remove(handle)
+            fun <T> syncValue(map: MutableMap<Long, T>, value: T?) {
+                if (value != null) {
+                    if (map[handle] != value) map[handle] = value
+                } else if (handle in map) {
+                    map.remove(handle)
+                }
+            }
+            fun syncFlag(map: MutableMap<Long, Unit>, active: Boolean) {
+                if (active) {
+                    if (handle !in map) map[handle] = Unit
+                } else if (handle in map) {
+                    map.remove(handle)
+                }
+            }
+            syncValue(nativeControls, nativeControl)
+            syncValue(sheetSchemes, preferredScheme)
+            syncValue(layoutHeights, layoutHeightsArr?.let(::tepLayoutHeights))
+            syncValue(slotHeights, computedSlotHeights)
+            syncValue(sheetDetents, if (!sheetDetent.isNaN()) sheetDetent.toFloat() else null)
+            syncValue(hiddenBars, if (hiddenSystemBars > 0) hiddenSystemBars else null)
+            syncValue(minLines, if (minLinesVal > 1) minLinesVal else null)
+            syncFlag(menuBarHiders, hidesWindowToolbar)
+            syncFlag(tabBarHiders, hidesTabBarFlag)
+            syncFlag(sidebarToggleRemovers, removesSidebarToggle)
+            syncFlag(windowCovers, coversWindow)
+            syncFlag(sheetDismissConfirmers, confirmsDismissal)
+            syncFlag(fixedFonts, fontSizeIsFixed)
+            syncFlag(tapFocusTakers, takesFocusOnClick)
+            syncFlag(sheetHandleHiders, hidesSheetHandle)
             if (hasAnyFlag) flaggedHandles.add(handle) else flaggedHandles.remove(handle)
         }
 
@@ -1581,6 +1709,7 @@ class TepStore {
                 isSerif = run.optBoolean("isSerif", false),
                 face = TepFontFace(run.optJSONObject("fontFace")),
                 fontWidth = run.optDouble("fontWidth", 0.0).toFloat(),
+                smallCaps = run.optStringOrNull("smallCaps"),
                 foreground = parseColor(run.optJSONObject("foreground")),
                 background = parseColor(run.optJSONObject("background")),
                 isUnderlined = run.optBoolean("isUnderlined", false),
@@ -1588,6 +1717,7 @@ class TepStore {
                 trackingSp = number("tracking"),
                 baselineOffsetSp = number("baselineOffset"),
                 link = run.optStringOrNull("link"),
+                language = run.optStringOrNull("language"),
                 materialIcon = run.optStringOrNull("materialIcon"),
                 imageName = run.optStringOrNull("imageName"),
                 imageWidth = number("imageWidth"),
@@ -1695,6 +1825,10 @@ data class TepBars(
     val bottomBarMinimizes: String? = null,
     /** Of a scroll view: what is beyond its edges shows too. */
     val showsOverflow: Boolean = false,
+    /** Of what is in a popover: also a narrow window shows it as one, and not as a sheet. */
+    val keepsPopover: Boolean = false,
+    /** Of a text, by its name in CSS. */
+    val smallCaps: String? = null,
 ) {
     constructor(obj: JSONObject, foreground: TepColor?) : this(
         obj.optStringOrNull("pageDots"), obj.strings("tabSections"), obj.strings("tabParts"), obj.optBoolean("prefersTabSidebar"),

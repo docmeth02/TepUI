@@ -5,7 +5,7 @@ import TepCore
 
 /// Which values of an axis have marks.
 package enum TepChartAxisValues: Equatable, Sendable {
-    case automatic(count: Int?)
+    case automatic(count: Int?, minimumStride: Double = 0)
     case stride(Double)
     case dates(Calendar.Component, count: Int)
     case explicit([_TepChartAxisValue])
@@ -21,7 +21,7 @@ package struct TepChartTick: Equatable, Sendable {
 /// What is drawn at a value of an axis.
 public indirect enum _TepChartAxisPart: Sendable {
     case gridLine(centered: Bool?, stroke: TepCore.StrokeStyle?, color: TepCore.Color?)
-    case tick(centered: Bool?, length: Double?, stroke: TepCore.StrokeStyle?, color: TepCore.Color?)
+    case tick(centered: Bool?, length: _TepChartTickLength, stroke: TepCore.StrokeStyle?, color: TepCore.Color?)
     case label(_TepChartAxisLabel)
     case moved(_TepChartAxisPart, by: CGSize)
 
@@ -33,6 +33,23 @@ public indirect enum _TepChartAxisPart: Sendable {
     }
 }
 
+public enum _TepChartTickLength: Sendable {
+    case points(Double)
+    /// To the end of its label or of the longest one, and further.
+    case label(past: Double)
+    case longestLabel(past: Double)
+
+    /// What is between the plot and the labels.
+    var besideLabel: Double { if case .points(let points) = self { points } else { 0 } }
+    func reach(label: Double, longest: Double) -> Double {
+        switch self {
+        case .points(let points): points
+        case .label(let past): label + past
+        case .longestLabel(let past): longest + past
+        }
+    }
+}
+
 public struct _TepChartAxisLabel: Sendable {
     /// The lines that the app gave, or nil for the value in the usual form.
     package var lines: [_DrawnText]?
@@ -41,6 +58,11 @@ public struct _TepChartAxisLabel: Sendable {
     var isCentered: Bool?
     var spacing: Double?
     var allowsOverlap = false
+    var minimumSpacing = 0.0
+    /// Which part of the label is at the value.
+    var anchor: TepCore.UnitPoint?
+    /// 1 reads downwards, -1 upwards.
+    var quarterTurns = 0
     var color: TepCore.Color?
     var size: Double?
 
@@ -118,7 +140,7 @@ struct TepChartScale {
     var type = ScaleType.linear
 
     /// `rounds` widens the domain to round numbers, unless `fixed` is given.
-    init(values: [_TepChartAxisValue], fixed: ClosedRange<Double>?, order: [String]?, includesZero: Bool, rounds: Bool, type: ScaleType = .linear) {
+    init(values: [_TepChartAxisValue], fixed: ClosedRange<Double>?, order: [String]?, includesZero: Bool, rounds: Bool, type: ScaleType = .linear, edit: TepChartDomainEdit? = nil) {
         self.type = type
         let isLog = type == .log
         var numbers: [Double] = []
@@ -131,6 +153,13 @@ struct TepChartScale {
         }
         if let order { categories = order + categories.filter { !order.contains($0) } }
         if includesZero, !isDate, !isLog { numbers.append(0) }
+        if let edit {
+            if !categories.isEmpty {
+                categories = edit.values(categories.map { .categorical($0) }).map(\.labelText)
+            } else if let low = numbers.min(), let high = numbers.max() {
+                numbers = edit.values([low, high].map { isDate ? .date(Date(timeIntervalSince1970: $0)) : .numeric($0) }).compactMap(\.numericValue)
+            }
+        }
         var low = fixed?.lowerBound ?? numbers.min() ?? 0, high = fixed?.upperBound ?? numbers.max() ?? 1
         if isLog {
             if high <= 0 { high = 1 }
@@ -188,11 +217,11 @@ struct TepChartScale {
     var length: Double { isCategorical ? Double(categories.count) : domain.upperBound - domain.lowerBound }
 
     /// 1, 2 or 5 times a power of ten that divides the range in about `count` parts.
-    static func step(from low: Double, to high: Double, count: Int) -> Double {
-        let raw = (high - low) / Double(max(1, count))
+    static func step(from low: Double, to high: Double, count: Int, minimum: Double = 0) -> Double {
+        let raw = max((high - low) / Double(max(1, count)), minimum)
         guard raw > 0, raw.isFinite else { return 1 }
         let power = pow(10, log10(raw).rounded(.down))
-        return [1.0, 2, 5, 10].map { $0 * power }.min { abs(log($0 / raw)) < abs(log($1 / raw)) } ?? raw
+        return [1.0, 2, 5, 10].map { $0 * power }.filter { $0 >= minimum * 0.999_999 }.min { abs(log($0 / raw)) < abs(log($1 / raw)) } ?? raw
     }
 
     /// The values with a mark, and the part of a date in which they differ.
@@ -207,7 +236,7 @@ struct TepChartScale {
             return (dates(unit, max(1, count), calendar), unit)
         case .stride(let step):
             return isCategorical ? (categories.map { .categorical($0) }, nil) : (multiples(of: abs(step)), nil)
-        case .automatic(let count):
+        case .automatic(let count, let minimum):
             if isCategorical {
                 let every = max(1, Int((Double(categories.count) / (Double(max(1, count ?? 8)) * zoom)).rounded(.up)))
                 return (stride(from: 0, to: categories.count, by: every).map { .categorical(categories[$0]) }, nil)
@@ -218,7 +247,7 @@ struct TepChartScale {
                 let every = max(1, ((last - first) / Double(wanted)).rounded(.up))
                 return (stride(from: first, through: last, by: every).map { .numeric(pow(10, $0)) }, nil)
             }
-            guard isDate else { return (multiples(of: Self.step(from: low, to: high, count: wanted)), nil) }
+            guard isDate else { return (multiples(of: Self.step(from: low, to: high, count: wanted, minimum: minimum)), nil) }
             let steps: [(Calendar.Component, Int, Double)] = [
                 (.second, 1, 1), (.second, 5, 5), (.second, 15, 15), (.second, 30, 30),
                 (.minute, 1, 60), (.minute, 5, 300), (.minute, 15, 900), (.minute, 30, 1800),
@@ -332,6 +361,12 @@ struct TepChartAxisLayout {
         }
     }
 
+    /// As it is shown, which may be on its side.
+    static func size(of label: _TepChartAxisLabel, in mark: Mark) -> (width: Double, height: Double) {
+        let size = size(lines(of: label, in: mark))
+        return label.quarterTurns == 0 ? size : (size.height, size.width)
+    }
+
     static func lines(of label: _TepChartAxisLabel, in mark: Mark) -> [_DrawnText] {
         let lines = label.lines ?? [_DrawnText(label.format?(mark.tick.value) ?? mark.label)]
         return lines.map { line in
@@ -346,20 +381,22 @@ struct TepChartAxisLayout {
     func room(isOpposite: Bool, isVertical: Bool) -> Double {
         var room = 0.0
         for (side, marks) in marks where side == isOpposite {
-            var tickLength = 0.0, label = 0.0
+            var tickLength = 0.0, label = 0.0, past = 0.0
             for mark in marks {
                 for part in mark.parts {
                     switch part.plain.part {
                     case .gridLine, .moved: break
-                    case .tick(_, let length, _, _): tickLength = max(tickLength, length ?? 4)
+                    case .tick(_, let length, _, _):
+                        tickLength = max(tickLength, length.besideLabel)
+                        past = max(past, length.reach(label: 0, longest: 0) - length.besideLabel)
                     case .label(let own):
-                        let size = Self.size(Self.lines(of: own, in: mark))
+                        let size = Self.size(of: own, in: mark)
                         guard size.width > 0 else { continue }
                         label = max(label, (isVertical ? size.width : size.height) + (own.spacing ?? 4))
                     }
                 }
             }
-            room = max(room, tickLength + label)
+            room = max(room, tickLength + label + past)
         }
         return room
     }
@@ -376,6 +413,15 @@ struct TepChartAxisLayout {
             // Away from the plot.
             let away = isOpposite == isVertical ? 1.0 : -1.0
             var ends: [Double] = []
+            /// From the plot to the end of a mark's label.
+            func reach(_ mark: Mark) -> Double {
+                mark.parts.map { part in
+                    guard case .label(let label) = part.plain.part else { return 0 }
+                    let size = Self.size(of: label, in: mark)
+                    return size.width > 0 ? (isVertical ? size.width : size.height) + (label.spacing ?? 4) : 0
+                }.max() ?? 0
+            }
+            let longest = marks.map(reach).max() ?? 0
             for (index, mark) in marks.enumerated() {
                 guard let place = places[index] else { continue }
                 // Far outside of what is drawn. A long label or one that overlaps can still reach into it.
@@ -398,7 +444,7 @@ struct TepChartAxisLayout {
                     context.stroke(path, with: .color(color ?? gridColor), style: stroke ?? TepCore.StrokeStyle(lineWidth: 1))
                 }
                 var tickLength = 0.0
-                for case .tick(_, let length, _, _) in mark.parts.map(\.plain.part) { tickLength = max(tickLength, length ?? 4) }
+                for case .tick(_, let length, _, _) in mark.parts.map(\.plain.part) { tickLength = max(tickLength, length.besideLabel) }
                 for part in mark.parts {
                     let (part, offset) = part.plain
                     if offset != .zero { context.translateBy(x: offset.width, y: offset.height) }
@@ -411,27 +457,37 @@ struct TepChartAxisLayout {
                         isVertical ? line(plot.minX, plot.maxX, at: place, stroke, color) : line(plot.minY, plot.maxY, at: place, stroke, color)
                     case .tick(let isCentered, let length, let stroke, let color):
                         guard hasLabels else { continue }
-                        line(edge, edge + away * (length ?? 4), at: moved(isCentered ?? false), stroke, color)
+                        line(edge, edge + away * length.reach(label: reach(mark), longest: longest), at: moved(isCentered ?? false), stroke, color)
                     case .label(let label):
                         guard hasLabels else { continue }
-                        let lines = Self.lines(of: label, in: mark), size = Self.size(lines)
+                        let lines = Self.lines(of: label, in: mark), size = Self.size(of: label, in: mark)
                         var place = moved(label.isCentered ?? scale.isCategorical)
                         guard size.width > 0 else { continue }
                         let half = (isVertical ? size.height : size.width) / 2
                         let limits = isVertical ? plot.minY...plot.maxY : plot.minX...plot.maxX
                         // A centered label of the last mark would be outside of the plot.
                         guard place >= limits.lowerBound - 1, place <= limits.upperBound + 1 else { continue }
-                        if !isVertical {
+                        if let anchor = label.anchor {
+                            // Beside the line, or in the middle of it.
+                            let part = isVertical ? anchor.y : anchor.x
+                            place += (0.5 - part) * 2 * (half + 4)
+                        } else if !isVertical {
                             // Not cut off at the end of the chart.
                             place = min(place, max(limits.upperBound + (window == nil ? 12 : 0) - half, limits.lowerBound))
                             // What scrolls ends at the plot.
                             if window != nil { place = max(place, limits.lowerBound + half) }
                         }
                         // One that would lie on the one before is left out.
-                        if !label.allowsOverlap, ends.contains(where: { abs($0 - place) < half * 2 }) { continue }
+                        if !label.allowsOverlap, ends.contains(where: { abs($0 - place) < half * 2 + label.minimumSpacing }) { continue }
                         ends.append(place)
                         let gap = edge + away * (tickLength + (label.spacing ?? 4))
-                        if isVertical {
+                        if label.quarterTurns != 0 {
+                            var turned = context
+                            turned.translateBy(
+                                x: isVertical ? gap + away * size.width / 2 : place, y: isVertical ? place : gap + away * size.height / 2)
+                            turned.rotate(by: .degrees(90 * Double(label.quarterTurns)))
+                            Self.draw(lines, at: .zero, anchor: .center, into: &turned)
+                        } else if isVertical {
                             Self.draw(lines, at: CGPoint(x: gap, y: place), anchor: isOpposite ? .leading : .trailing, into: &context)
                         } else {
                             Self.draw(lines, at: CGPoint(x: place, y: gap), anchor: isOpposite ? .bottom : .top, into: &context)

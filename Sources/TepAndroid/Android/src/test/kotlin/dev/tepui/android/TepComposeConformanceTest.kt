@@ -52,6 +52,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.getAlignmentLinePosition
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -2635,6 +2636,25 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun aSmallButtonIsAsHighAsItsOwnLabel() {
+        fun button(handle: Int, name: String) =
+            """{ "op": "create", "handle": $handle, "widget": { "kind": "button", "buttonStyle": "bordered", "controlSize": "small", "accessibilityIdentifier": "$name" } }"""
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack" } }""",
+            button(2, "low"), button(3, "high"),
+            """{ "op": "create", "handle": 4, "widget": { "kind": "color", "width": 30.0, "height": 10.0 } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "color", "width": 30.0, "height": 60.0 } }""",
+            """{ "op": "setChildren", "handle": 2, "children": [4] }""",
+            """{ "op": "setChildren", "handle": 3, "children": [5] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun height(name: String) = composeRule.onNodeWithTag(name).getUnclippedBoundsInRoot().let { (it.bottom - it.top).value }
+        assertEquals(32f, height("low"), 1f)
+        assertTrue("${height("high")}", height("high") >= 60f)
+    }
+
+    @Test
     fun controlSizeChangesProgressSpinnerSizes() {
         val sizes = listOf("mini", "small", "regular", "large", "extraLarge")
         val creates = sizes.mapIndexed { i, size ->
@@ -3476,6 +3496,7 @@ class TepComposeConformanceTest {
         composeRule.waitForIdle()
         val button = composeRule.onNodeWithText("Toss").assertIsDisplayed().getUnclippedBoundsInRoot()
         assertTrue("the button only has its own room: $button", button.right - button.left < 200.dp)
+        assertEquals("both quick swipes and this one show the actions", listOf(true, false, true, false, true), bridge.hoverChanges.filter { it.first == 4L }.map { it.second })
     }
 
     @Test
@@ -6359,6 +6380,281 @@ class TepComposeConformanceTest {
         } finally {
             TepNativeViewRegistry.unregister(typeName)
         }
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+    fun tabSwitchesDoNotRecomposeTabBodyContentOrSiblingNavigationPages() {
+        val recompositions = mutableMapOf<String, Int>()
+        val typeName = "TestTabRecomposeCounter"
+        TepNativeViewRegistry.register(typeName) { node, _, _ ->
+            val id = node.nativeViewData["id"] ?: ""
+            recompositions[id] = (recompositions[id] ?: 0) + 1
+            androidx.compose.material3.Text("Body $id")
+        }
+        try {
+            val bridge = RecordingBridge()
+            val store = TepStore()
+            // Each tab has a NavigationStack (which hosts a PredictiveBackHandler) AND a non-presented
+            // alert AND a sibling nativeHost probe inside the tab body.
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [
+                  { "op": "create", "handle": 1, "widget": { "kind": "tabView", "options": ["One", "Two"], "selectedIndex": 0 } },
+                  { "op": "create", "handle": 10, "widget": { "kind": "navigationStack", "canGoBack": true } },
+                  { "op": "create", "handle": 11, "widget": { "kind": "alert", "isPresented": false, "alertTitle": "Hidden Alert" } },
+                  { "op": "create", "handle": 12, "widget": { "kind": "vStack" } },
+                  { "op": "create", "handle": 13, "widget": { "kind": "nativeHost", "nativeViewType": "$typeName", "nativeViewData": { "id": "tab0" } } },
+                  { "op": "setChildren", "handle": 12, "children": [13] },
+                  { "op": "setChildren", "handle": 11, "children": [12] },
+                  { "op": "setChildren", "handle": 10, "children": [11] },
+                  { "op": "create", "handle": 20, "widget": { "kind": "navigationStack", "canGoBack": false } },
+                  { "op": "create", "handle": 21, "widget": { "kind": "sheet", "isPresented": false } },
+                  { "op": "create", "handle": 22, "widget": { "kind": "vStack" } },
+                  { "op": "create", "handle": 23, "widget": { "kind": "nativeHost", "nativeViewType": "$typeName", "nativeViewData": { "id": "tab1" } } },
+                  { "op": "setChildren", "handle": 22, "children": [23] },
+                  { "op": "setChildren", "handle": 21, "children": [22] },
+                  { "op": "setChildren", "handle": 20, "children": [21] },
+                  { "op": "setChildren", "handle": 1, "children": [10] },
+                  { "op": "setRoot", "handle": 1 } ] }""",
+            )
+            composeRule.setContent {
+                MaterialTheme(colorScheme = lightColorScheme()) { TepComposeHost(store = store, bridge = bridge) }
+            }
+            composeRule.waitForIdle()
+
+            val initialTab0 = recompositions["tab0"] ?: 0
+            assertTrue("Expected tab0 composed once initially, got $initialTab0", initialTab0 == 1)
+
+            // Cold visit to tab 1: tab 0 goes inactive and MUST NOT recompose its body
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [
+                  { "op": "update", "handle": 1, "widget": { "kind": "tabView", "options": ["One", "Two"], "selectedIndex": 1 } },
+                  { "op": "setChildren", "handle": 1, "children": [20] } ] }""",
+            )
+            composeRule.waitForIdle()
+
+            assertEquals("Outgoing tab 0 body must not recompose when deactivated", initialTab0, recompositions["tab0"])
+            val initialTab1 = recompositions["tab1"] ?: 0
+            assertTrue("Expected tab1 composed once on first visit, got $initialTab1", initialTab1 == 1)
+
+            // Warm return to tab 0: NEITHER outgoing tab 1 NOR incoming tab 0 body may recompose
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [
+                  { "op": "update", "handle": 1, "widget": { "kind": "tabView", "options": ["One", "Two"], "selectedIndex": 0 } },
+                  { "op": "setChildren", "handle": 1, "children": [10] } ] }""",
+            )
+            composeRule.waitForIdle()
+
+            assertEquals("Incoming warm tab 0 body must not recompose on return", initialTab0, recompositions["tab0"])
+            assertEquals("Outgoing tab 1 body must not recompose when deactivated", initialTab1, recompositions["tab1"])
+
+            // Warm return back to tab 1: still ZERO recompositions in both tab bodies
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [
+                  { "op": "update", "handle": 1, "widget": { "kind": "tabView", "options": ["One", "Two"], "selectedIndex": 1 } },
+                  { "op": "setChildren", "handle": 1, "children": [20] } ] }""",
+            )
+            composeRule.waitForIdle()
+
+            assertEquals("Tab 0 body must remain at 1 composition across repeated warm switches", initialTab0, recompositions["tab0"])
+            assertEquals("Tab 1 body must remain at 1 composition across repeated warm switches", initialTab1, recompositions["tab1"])
+            composeRule.onNodeWithText("Body tab1").assertIsDisplayed()
+            composeRule.onNodeWithText("Body tab0").assertDoesNotExist()
+        } finally {
+            TepNativeViewRegistry.unregister(typeName)
+        }
+    }
+
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // with real fonts
+    fun linesAreFurtherApartThanUsualWithLineSpacing() {
+        fun text(handle: Int, more: String) =
+            """{ "op": "create", "handle": $handle, "widget": { "kind": "text", "text": "A\\nB\\nC", "accessibilityIdentifier": "t$handle"$more } }"""
+        val body = """, "fontTextStyle": "body", "fontSize": 14"""
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack" } }""",
+            text(2, body), text(3, """$body, "lineSpacing": 2"""), text(4, """$body, "lineSpacing": -2"""),
+            text(5, """, "fontSize": 30"""), text(6, """, "fontSize": 30, "lineSpacing": 2"""),
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3, 4, 5, 6] }""", """{ "op": "setRoot", "handle": 1 }""",
+        )
+        val heights = (2..6).associateWith { composeRule.onNodeWithTag("t$it").fetchSemanticsNode().size.height }
+        assertTrue("$heights", heights[3]!! > heights[2]!! && heights[4]!! < heights[2]!! && heights[6]!! > heights[5]!!)
+    }
+
+    @Test
+    fun aPopoverStaysOneInANarrowWindowIfItsContentSaysSo() {
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "popover", "isPresented": true } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Page" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Inside", "keepsPopover": true } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3] }""", """{ "op": "setRoot", "handle": 1 }""",
+        )
+        val inPopup = androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isPopup())
+        composeRule.onNode(androidx.compose.ui.test.hasText("Inside").and(inPopup)).assertExists()
+    }
+
+    @Test
+    fun smallCapitalsAreFeaturesOfTheFont() {
+        assertEquals(null, tepFontFeatures(false, null))
+        assertEquals("tnum, smcp, c2sc", tepFontFeatures(true, "all-small-caps"))
+        assertEquals("c2sc", tepFontFeatures(false, "unicase"))
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+    fun layoutAnimationToggleAndInactiveTabBarHiderDoNotRecomposeVStacksOrTabBodies() {
+        val recompositions = mutableMapOf<String, Int>()
+        val typeName = "TestAnimAndHiderProbe"
+        TepNativeViewRegistry.register(typeName) { node, _, _ ->
+            val id = node.nativeViewData["id"] ?: ""
+            recompositions[id] = (recompositions[id] ?: 0) + 1
+            androidx.compose.material3.Text("Probe $id")
+        }
+        try {
+            val bridge = RecordingBridge()
+            val store = TepStore()
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [
+                  { "op": "create", "handle": 1, "widget": { "kind": "tabView", "options": ["One", "Two"], "selectedIndex": 0 } },
+                  { "op": "create", "handle": 10, "widget": { "kind": "vStack" } },
+                  { "op": "create", "handle": 11, "widget": { "kind": "nativeHost", "nativeViewType": "$typeName", "nativeViewData": { "id": "tab0" } } },
+                  { "op": "setChildren", "handle": 10, "children": [11] },
+                  { "op": "create", "handle": 20, "widget": { "kind": "vStack" } },
+                  { "op": "create", "handle": 21, "widget": { "kind": "nativeHost", "nativeViewType": "$typeName", "nativeViewData": { "id": "tab1" }, "hidesTabBar": true } },
+                  { "op": "setChildren", "handle": 20, "children": [21] },
+                  { "op": "setChildren", "handle": 1, "children": [10] },
+                  { "op": "setRoot", "handle": 1 } ] }""",
+            )
+            composeRule.setContent {
+                MaterialTheme(colorScheme = lightColorScheme()) { TepComposeHost(store = store, bridge = bridge) }
+            }
+            composeRule.waitForIdle()
+            assertEquals(1, recompositions["tab0"])
+
+            // Trigger an animated batch on an unrelated node, then clear layoutAnimationName
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "animationName": "easeInOut(0.25)", "mutations": [
+                  { "op": "create", "handle": 99, "widget": { "kind": "text", "text": "Unrelated" } } ] }""",
+            )
+            composeRule.waitForIdle()
+            assertEquals("Starting layout animation must not recompose cached VStack tab bodies", 1, recompositions["tab0"])
+
+            // Switch to tab 1 (which has hidesTabBar) and back to tab 0
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [
+                  { "op": "update", "handle": 1, "widget": { "kind": "tabView", "options": ["One", "Two"], "selectedIndex": 1 } },
+                  { "op": "setChildren", "handle": 1, "children": [20] } ] }""",
+            )
+            composeRule.waitForIdle()
+            assertEquals(1, recompositions["tab0"])
+            assertEquals(1, recompositions["tab1"])
+
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [
+                  { "op": "update", "handle": 1, "widget": { "kind": "tabView", "options": ["One", "Two"], "selectedIndex": 0 } },
+                  { "op": "setChildren", "handle": 1, "children": [10] } ] }""",
+            )
+            composeRule.waitForIdle()
+            assertEquals(1, recompositions["tab0"])
+            assertEquals(1, recompositions["tab1"])
+        } finally {
+            TepNativeViewRegistry.unregister(typeName)
+        }
+    }
+
+    @Test
+    fun aStackGrowsStepByStepInAnAnimatedUpdateAndAtOnceInOthers() {
+        val store = TepStore()
+        fun child(op: String, height: Int) =
+            """{ "op": "$op", "handle": 3, "widget": { "kind": "color", "fillColor": { "r": 1, "g": 0, "b": 0, "a": 1 }, "width": 100, "height": $height } }"""
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [
+              { "op": "create", "handle": 1, "widget": { "kind": "vStack" } },
+              { "op": "create", "handle": 2, "widget": { "kind": "vStack" } }, ${child("create", 50)},
+              { "op": "create", "handle": 4, "widget": { "kind": "text", "text": "Below" } },
+              { "op": "setChildren", "handle": 2, "children": [3] }, { "op": "setChildren", "handle": 1, "children": [2, 4] },
+              { "op": "setRoot", "handle": 1 } ] }""",
+        )
+        composeRule.setContent { MaterialTheme(colorScheme = lightColorScheme()) { TepComposeHost(store = store, bridge = RecordingBridge()) } }
+        composeRule.waitForIdle()
+        fun below() = composeRule.onNodeWithText("Below").fetchSemanticsNode().boundsInRoot.top
+        val start = below()
+        composeRule.mainClock.autoAdvance = false
+        fun change(height: Int, animation: String): List<Float> {
+            val before = below()
+            composeRule.runOnUiThread {
+                store.applyMutationBatchJson("""{ "abiVersion": 1$animation, "mutations": [ ${child("update", height)} ] }""")
+            }
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            return List(40) { composeRule.mainClock.advanceTimeByFrame(); below() - before }
+        }
+        val steps = change(250, """, "animationName": "easeInOut(0.4)" """)
+        val whole = steps.last()
+        assertTrue("$steps", whole > 150 && steps.zipWithNext().all { (a, b) -> b >= a } && steps.count { it > 0 && it < whole } > 8)
+        composeRule.mainClock.advanceTimeBy(1000)
+        Thread.sleep(450) // the animation's end is told by the clock of the system
+        val jump = change(50, "")
+        assertTrue("$jump", jump.drop(2).all { it == jump.last() } && below() == start)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w800dp-h800dp-mdpi")
+    fun alertDialogRendersSymbolAndCustomBitmapDialogIcons() {
+        // 1x1 red PNG
+        val redPngBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
+        val (store, _) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "alert", "isPresented": true, "alertTitle": "Warn", "alertMessage": "Check icon", "materialIcon": "warning" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Base" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "button", "title": "OK" } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        composeRule.onNodeWithText("Warn").assertIsDisplayed()
+        composeRule.onNodeWithText("Check icon").assertIsDisplayed()
+        assertEquals("warning", store.nodes[1L]?.materialIcon)
+
+        // Replace symbol icon with a non-symbol custom bitmap Image child + suppression toggle.
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [
+              { "op": "update", "handle": 1, "widget": { "kind": "alert", "isPresented": true, "alertTitle": "Custom Icon", "alertMessage": "Bitmap icon" } },
+              { "op": "create", "handle": 4, "widget": { "kind": "image", "imageDataBase64": "$redPngBase64", "accessibilityIdentifier": "customDialogIcon", "width": 48, "height": 48 } },
+              { "op": "create", "handle": 5, "widget": { "kind": "toggle", "title": "Don't ask again", "isOn": false } },
+              { "op": "setChildren", "handle": 1, "children": [2, 3, 4, 5] }
+            ] }""",
+        )
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Custom Icon").assertIsDisplayed()
+        composeRule.onNodeWithText("Don't ask again").assertIsDisplayed()
+        // The custom image appears once in the AlertDialog icon slot (not duplicated in controls).
+        assertEquals(1, composeRule.onAllNodes(hasTestTag("customDialogIcon"), useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1000dp-h800dp-mdpi")
+    fun sheetWithConfirmsDismissalFlagDispatchesDismissAndStaysOpenUntilConfirmed() {
+        val (store, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "sheet", "isPresented": true, "confirmsDismissal": true } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Base" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Unsaved Draft" } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        assertTrue(store.sheetDismissConfirmers.containsKey(1L))
+        composeRule.onNodeWithText("Unsaved Draft").assertIsDisplayed()
+
+        // Escape sends a dismiss click on handle 1; while Swift keeps isPresented=true, the sheet stays open.
+        composeRule.onNodeWithTag("tepui.sheet").performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertTrue("Expected sheet dismiss click on Escape, got: ${bridge.clicks}", bridge.clicks.contains(1L))
+        composeRule.onNodeWithText("Unsaved Draft").assertIsDisplayed()
+
+        // Clearing confirmsDismissal removes the handle from sheetDismissConfirmers.
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [ { "op": "update", "handle": 1, "widget": { "kind": "sheet", "isPresented": true } } ] }""",
+        )
+        composeRule.waitForIdle()
+        assertFalse(store.sheetDismissConfirmers.containsKey(1L))
     }
 
 }

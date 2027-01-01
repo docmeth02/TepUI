@@ -395,6 +395,31 @@ public extension View {
 
     nonisolated func accessibilityCustomContent(
         _ titleKey: LocalizedStringKey,
+        _ valueKey: LocalizedStringKey,
+        importance: AXCustomContent.Importance = .default
+    ) -> some View {
+        accessibilityCustomContent(titleKey.stringValue, valueKey.stringValue, importance: importance)
+    }
+
+    nonisolated func accessibilityCustomContent(
+        _ titleKey: LocalizedStringKey,
+        _ value: Text,
+        importance: AXCustomContent.Importance = .default
+    ) -> some View {
+        accessibilityCustomContent(Text(titleKey), value, importance: importance)
+    }
+
+    nonisolated func accessibilityCustomContent(
+        _ key: AccessibilityCustomContentKey,
+        _ valueKey: LocalizedStringKey,
+        importance: AXCustomContent.Importance = .default
+    ) -> some View {
+        accessibilityCustomContent(key, Text(valueKey), importance: importance)
+    }
+
+    @_disfavoredOverload
+    nonisolated func accessibilityCustomContent(
+        _ titleKey: LocalizedStringKey,
         _ value: String,
         importance: AXCustomContent.Importance = .default
     ) -> some View {

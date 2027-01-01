@@ -47,7 +47,7 @@ struct _RowsBeingEdited<Content: View>: View {
                     if section.isOnlyRows {
                         rows(section.content, isFirst)
                     } else {
-                        Section { rows(section.content, isFirst) } header: { section.header } footer: { section.footer }
+                        Section { rows(SubviewsCollection(section.content.elements + section.actions.elements), isFirst) } header: { section.header } footer: { section.footer }
                     }
                 }
             }
@@ -187,6 +187,9 @@ public extension View {
         _ModifierView(content: self) { if visibility == .hidden { $0.barBackground = nil } }
     }
 
+    nonisolated func navigationSubtitle(_ subtitleKey: LocalizedStringKey) -> _ModifierView<Self> { navigationSubtitle(subtitleKey.stringValue) }
+
+    @_disfavoredOverload
     nonisolated func navigationSubtitle<S: StringProtocol>(_ subtitle: S) -> _ModifierView<Self> {
         let text = String(subtitle)
         return _ModifierView(content: self) { $0.navigationSubtitle = text }

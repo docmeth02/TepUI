@@ -78,6 +78,13 @@ extension Picker {
         self.init(_labelText(of: label()), several: shared(sources, selection).all, content: content())
     }
 
+    nonisolated public init<C: RandomAccessCollection, LabelView: View, ValueLabel: View>(
+        sources: C, selection: KeyPath<C.Element, Binding<SelectionValue>>, @ViewBuilder content: () -> Content,
+        @ViewBuilder label: () -> LabelView, @ViewBuilder currentValueLabel: () -> ValueLabel
+    ) {
+        self.init(sources: sources, selection: selection, content: content, label: label)
+    }
+
     nonisolated public init<C: RandomAccessCollection>(
         _ titleKey: LocalizedStringKey, sources: C, selection: KeyPath<C.Element, Binding<SelectionValue>>,
         @ViewBuilder content: () -> Content
@@ -111,6 +118,14 @@ extension Toggle {
         self.init(isOn: Binding(
             get: { !all.isEmpty && all.allSatisfy(\.wrappedValue) }, set: { new in for one in all { one.wrappedValue = new } }
         ), label: label)
+        self.sources = all
+    }
+}
+
+extension Toggle where LabelView == ToggleStyleConfiguration.Label {
+    /// The toggle that a style is for, in the style that is around that.
+    @MainActor public init(_ configuration: ToggleStyleConfiguration) {
+        self.init(isOn: configuration.$isOn) { configuration.label }
     }
 }
 
@@ -273,12 +288,12 @@ struct _StepButtons<LabelView: View>: View {
                 label
                 Spacer(minLength: 8)
             }
-            button("minus", Text("Decrement"), steps.decrement)
-            button("plus", Text("Increment"), steps.increment)
+            button("minus", Text("Decrement"), steps.decrement, steps.room().down)
+            button("plus", Text("Increment"), steps.increment, steps.room().up)
         }
     }
 
-    private func button(_ image: String, _ name: Text, _ step: (@MainActor () -> Void)?) -> some View {
+    private func button(_ image: String, _ name: Text, _ step: (@MainActor () -> Void)?, _ canStep: Bool) -> some View {
         Button {
             steps.editingChanged(true)
             step?()
@@ -286,7 +301,7 @@ struct _StepButtons<LabelView: View>: View {
         } label: {
             Image(systemName: image)
         }
-        .disabled(step == nil)
+        .disabled(step == nil || !canStep)
         .accessibilityLabel(name)
     }
 }
@@ -295,6 +310,8 @@ struct _StepActions {
     let increment: (@MainActor () -> Void)?
     let decrement: (@MainActor () -> Void)?
     let editingChanged: @MainActor (Bool) -> Void
+    /// Whether the value isn't at its limits yet.
+    var room: @MainActor () -> (down: Bool, up: Bool) = { (true, true) }
 }
 
 // The steps aren't marked as on the main actor, though they run there: the compiler can't make sense
@@ -365,18 +382,27 @@ extension Stepper {
             self.init(value: number, in: bounds as? ClosedRange<Double>, step: step, label: { label })
             self.editingChanged = editingChanged
         } else {
-            nonisolated(unsafe) let bounds = bounds, step = step
-            func move(_ way: V.Stride) -> @MainActor () -> Void {
-                nonisolated(unsafe) let way = way
-                return {
-                    let next = value.wrappedValue.advanced(by: way)
-                    value.wrappedValue = bounds.map { min(max(next, $0.lowerBound), $0.upperBound) } ?? next
-                }
-            }
-            var back = step
-            back.negate()
-            self.init(label, steps: _StepActions(increment: move(step), decrement: move(back), editingChanged: editingChanged))
+            self.init(buttonsFor: value, bounds, step, label, editingChanged)
         }
+    }
+
+    nonisolated fileprivate init<V: Strideable>(
+        buttonsFor value: Binding<V>, _ bounds: ClosedRange<V>?, _ step: V.Stride, _ label: LabelView,
+        _ editingChanged: @escaping @MainActor (Bool) -> Void
+    ) {
+        nonisolated(unsafe) let bounds = bounds, step = step
+        func move(_ way: V.Stride) -> @MainActor () -> Void {
+            nonisolated(unsafe) let way = way
+            return {
+                let next = value.wrappedValue.advanced(by: way)
+                value.wrappedValue = bounds.map { min(max(next, $0.lowerBound), $0.upperBound) } ?? next
+            }
+        }
+        var back = step
+        back.negate()
+        self.init(label, steps: _StepActions(
+            increment: move(step), decrement: move(back), editingChanged: editingChanged,
+            room: { bounds.map { (value.wrappedValue > $0.lowerBound, value.wrappedValue < $0.upperBound) } ?? (true, true) }))
     }
 }
 
@@ -696,6 +722,28 @@ extension ShareLink where LabelView == Text {
         self.init(titleKey.stringValue, [shared(item)], message, nil)
     }
 
+    nonisolated public init<I: Transferable>(_ title: Text, item: I, subject: Text? = nil, message: Text? = nil) {
+        self.init(title.content, [shared(item)], message, nil)
+    }
+
+    nonisolated public init<I: Transferable, PreviewImage, PreviewIcon>(
+        _ title: Text, item: I, subject: Text? = nil, message: Text? = nil, preview: SharePreview<PreviewImage, PreviewIcon>
+    ) {
+        self.init(title.content, [shared(item)], message, nil)
+    }
+
+    nonisolated public init<D: RandomAccessCollection>(
+        _ title: Text, items: D, subject: Text? = nil, message: Text? = nil
+    ) where D.Element: Transferable {
+        self.init(title.content, items.map { shared($0) }, message, nil)
+    }
+
+    nonisolated public init<D: RandomAccessCollection, PreviewImage, PreviewIcon>(
+        _ title: Text, items: D, subject: Text? = nil, message: Text? = nil, preview: (D.Element) -> SharePreview<PreviewImage, PreviewIcon>
+    ) where D.Element: Transferable {
+        self.init(title.content, items.map { shared($0) }, message, nil)
+    }
+
     @_disfavoredOverload
     nonisolated public init<S: StringProtocol, I: Transferable>(_ title: S, item: I, subject: Text? = nil, message: Text? = nil) {
         self.init(String(title), [shared(item)], message, nil)
@@ -865,22 +913,51 @@ public struct _LabelAndField<LabelView: View>: View {
     }
 }
 
+extension Stepper where LabelView == _LabelAndField<Text> {
+    public init<F: ParseableFormatStyle>(
+        _ titleKey: LocalizedStringKey, value: Binding<F.FormatInput>, step: F.FormatInput.Stride = 1, format: F,
+        onEditingChanged: @escaping @MainActor (Bool) -> Void = { _ in }
+    ) where F.FormatInput: Strideable, F.FormatOutput == String {
+        self.init(value: value, step: step, format: format, label: { Text(titleKey) }, onEditingChanged: onEditingChanged)
+    }
+
+    public init<F: ParseableFormatStyle>(
+        _ titleKey: LocalizedStringKey, value: Binding<F.FormatInput>, in bounds: ClosedRange<F.FormatInput>, step: F.FormatInput.Stride = 1, format: F,
+        onEditingChanged: @escaping @MainActor (Bool) -> Void = { _ in }
+    ) where F.FormatInput: Strideable, F.FormatOutput == String {
+        self.init(value: value, in: bounds, step: step, format: format, label: { Text(titleKey) }, onEditingChanged: onEditingChanged)
+    }
+
+    @_disfavoredOverload
+    public init<F: ParseableFormatStyle, S: StringProtocol>(
+        _ title: S, value: Binding<F.FormatInput>, step: F.FormatInput.Stride = 1, format: F,
+        onEditingChanged: @escaping @MainActor (Bool) -> Void = { _ in }
+    ) where F.FormatInput: Strideable, F.FormatOutput == String {
+        self.init(value: value, step: step, format: format, label: { Text(title) }, onEditingChanged: onEditingChanged)
+    }
+
+    @_disfavoredOverload
+    public init<F: ParseableFormatStyle, S: StringProtocol>(
+        _ title: S, value: Binding<F.FormatInput>, in bounds: ClosedRange<F.FormatInput>, step: F.FormatInput.Stride = 1, format: F,
+        onEditingChanged: @escaping @MainActor (Bool) -> Void = { _ in }
+    ) where F.FormatInput: Strideable, F.FormatOutput == String {
+        self.init(value: value, in: bounds, step: step, format: format, label: { Text(title) }, onEditingChanged: onEditingChanged)
+    }
+}
+
 extension Stepper {
     public init<F: ParseableFormatStyle, L: View>(
         value: Binding<F.FormatInput>, step: F.FormatInput.Stride = 1, format: F, @ViewBuilder label: () -> L,
         onEditingChanged: @escaping @MainActor (Bool) -> Void = { _ in }
     ) where F.FormatInput: Strideable, F.FormatOutput == String, LabelView == _LabelAndField<L> {
-        self.init(value: value, step: step, label: {
-            _LabelAndField(label: label(), field: TextField("", value: value, format: format))
-        }, onEditingChanged: onEditingChanged)
+        // The native controls of Linux and Windows have a field of their own, which knows no formats.
+        self.init(buttonsFor: value, nil, step, _LabelAndField(label: label(), field: TextField("", value: value, format: format)), onEditingChanged)
     }
 
     public init<F: ParseableFormatStyle, L: View>(
         value: Binding<F.FormatInput>, in bounds: ClosedRange<F.FormatInput>, step: F.FormatInput.Stride = 1, format: F,
         @ViewBuilder label: () -> L, onEditingChanged: @escaping @MainActor (Bool) -> Void = { _ in }
     ) where F.FormatInput: Strideable, F.FormatOutput == String, LabelView == _LabelAndField<L> {
-        self.init(value: value, in: bounds, step: step, label: {
-            _LabelAndField(label: label(), field: TextField("", value: value, format: format))
-        }, onEditingChanged: onEditingChanged)
+        self.init(buttonsFor: value, bounds, step, _LabelAndField(label: label(), field: TextField("", value: value, format: format)), onEditingChanged)
     }
 }

@@ -18,6 +18,8 @@ struct TextStyle: Hashable, Sendable {
     var tracking: Double?
     var baselineOffset: Double?
     var link: String?
+    /// Which shapes of letters it has, such as "ja" for those of Japan.
+    var language: String?
     /// Shown in place of the text.
     var image: ImageSource?
     var imageSize: LayoutSize?
@@ -50,6 +52,7 @@ struct TextStyle: Hashable, Sendable {
         style.isSecondaryScale = style.isSecondaryScale ?? outer.isSecondaryScale
         style.baselineOffset = style.baselineOffset ?? outer.baselineOffset
         style.link = style.link ?? outer.link
+        style.language = style.language ?? outer.language
         if let marks = outer.marks { style.marks = style.marks?.filled(from: marks) ?? marks }
         return style
     }
@@ -91,7 +94,7 @@ struct TextStyle: Hashable, Sendable {
 
     /// Whether some of it can only be drawn for a part of a text.
     var needsRun: Bool {
-        link != nil || isUnderlined == true || isStruckThrough == true || backgroundColor != nil || (baselineOffset ?? 0) != 0
+        link != nil || language != nil || isUnderlined == true || isStruckThrough == true || backgroundColor != nil || (baselineOffset ?? 0) != 0
     }
 }
 
@@ -140,6 +143,7 @@ package struct TextRun: Equatable, Hashable, Sendable {
     public var isMonospaced: Bool?
     public var isSerif: Bool?
     public var fontWidth: Font.Width?
+    package var smallCaps: Font.SmallCaps?
     public var face: FontFace?
     public var foregroundColor: _ColorValue?
     /// A gradient in place of that color, over the box around all parts that have the same.
@@ -150,6 +154,7 @@ package struct TextRun: Equatable, Hashable, Sendable {
     public var tracking: Double?
     public var baselineOffset: Double?
     public var link: String?
+    package var language: String?
     /// A symbol, or an image of the app by its name or path, that is shown in place of `text`.
     public var image: ImageSource?
     /// How large the image is in points, if a pixel of it isn't one.
@@ -169,6 +174,7 @@ package struct TextRun: Equatable, Hashable, Sendable {
         isSerif = design == .serif ? true : nil
         if design == .rounded { _hasNoEffectYet("fontDesign") }
         fontWidth = style.width ?? style.font?.fontWidth
+        smallCaps = style.font?.capitals
         if var font = style.font, font.name != nil {
             font.fontWeight = weight ?? font.fontWeight
             font.isItalic = isItalic ?? font.isItalic
@@ -182,6 +188,7 @@ package struct TextRun: Equatable, Hashable, Sendable {
         tracking = style.tracking
         baselineOffset = style.baselineOffset
         link = style.link
+        language = style.language
         image = style.image
         imageSize = style.imageSize
     }

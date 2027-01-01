@@ -14,15 +14,53 @@ public enum UserInterfaceSizeClass: String, Equatable, Hashable, Sendable {
 }
 
 public struct DismissAction: @unchecked Sendable {
-    private let action: @MainActor () -> Void
+    private let action: (@MainActor () -> Void)?
+    var hasAction: Bool { action != nil }
 
-    public init(_ action: @escaping @MainActor () -> Void = {}) {
+    public init(_ action: (@MainActor () -> Void)? = nil) {
         self.action = action
     }
 
     @MainActor
     public func callAsFunction() {
-        action()
+        action?()
+    }
+}
+
+/// Stable wrapper that keeps a single `DismissAction` closure identity across reconciles while
+/// always invoking the latest dismiss handler, so `SameInputs` can reuse presented subtrees.
+@MainActor
+final class _DismissBox {
+    var dismiss: @MainActor () -> Void
+    lazy var action = DismissAction { [weak self] in self?.dismiss() }
+    lazy var closure: @MainActor () -> Void = { [weak self] in self?.dismiss() }
+
+    init(_ dismiss: @escaping @MainActor () -> Void) {
+        self.dismiss = dismiss
+    }
+}
+
+extension ViewNode {
+    @MainActor
+    func cachedDismiss(_ body: @escaping @MainActor () -> Void) -> DismissAction {
+        if let box = stateBackings[190] as? _DismissBox {
+            box.dismiss = body
+            return box.action
+        }
+        let box = _DismissBox(body)
+        stateBackings[190] = box
+        return box.action
+    }
+
+    @MainActor
+    func cachedAutoDismiss(_ body: @escaping @MainActor () -> Void) -> @MainActor () -> Void {
+        if let box = stateBackings[190] as? _DismissBox {
+            box.dismiss = body
+            return box.closure
+        }
+        let box = _DismissBox(body)
+        stateBackings[190] = box
+        return box.closure
     }
 }
 
@@ -52,6 +90,23 @@ public struct OpenWindowAction: @unchecked Sendable {
         open(id, AnyHashable(value))
     }
 
+    /// Whether the window is to show what the others of the app show, as on visionOS. It always does.
+    public struct SharingBehavior: Sendable {
+        public static let requested = SharingBehavior()
+        public static let required = SharingBehavior()
+    }
+
+    @MainActor
+    public func callAsFunction(id: String, sharingBehavior: SharingBehavior) async throws { open(id, nil) }
+
+    @MainActor
+    public func callAsFunction<D: Codable & Hashable>(value: D, sharingBehavior: SharingBehavior) async throws { open(nil, AnyHashable(value)) }
+
+    @MainActor
+    public func callAsFunction<D: Codable & Hashable>(id: String, value: D, sharingBehavior: SharingBehavior) async throws {
+        open(id, AnyHashable(value))
+    }
+
     @MainActor
     private func open(_ id: String?, _ value: AnyHashable?) {
         Self.titleBar = titleBar
@@ -71,6 +126,8 @@ public struct OpenURLAction: @unchecked Sendable {
         public static let systemAction = Result(outcome: .system(nil))
         /// Leaves another URL to the system.
         public static func systemAction(_ url: URL) -> Result { Result(outcome: .system(url)) }
+        /// The system decides in which app a link opens; TepUI has no browser within the app.
+        public static func systemAction(_ url: URL? = nil, prefersInApp: Bool) -> Result { Result(outcome: .system(url)) }
     }
 
     private let handler: @MainActor (URL) -> Result
@@ -88,6 +145,10 @@ public struct OpenURLAction: @unchecked Sendable {
     public func callAsFunction(_ url: URL) {
         callAsFunction(url) { _ in }
     }
+
+    /// The system decides in which app a link opens; TepUI has no browser within the app.
+    @MainActor
+    public func callAsFunction(_ url: URL, prefersInApp: Bool) { callAsFunction(url) }
 
     /// `completion` gets whether the URL was opened.
     @MainActor
@@ -258,7 +319,7 @@ public struct EnvironmentValues {
     public var presentationMode: Binding<PresentationMode> {
         let action = dismiss
         return Binding<PresentationMode>(
-            get: { PresentationMode(isPresented: true, dismiss: { action() }) },
+            get: { PresentationMode(isPresented: action.hasAction, dismiss: { action() }) },
             set: { _ in }
         )
     }
@@ -300,8 +361,10 @@ public struct EnvironmentValues {
         set {
             let key = ObjectIdentifier(objectType)
             if let newValue {
-                storage.objects[key] = newValue
-            } else {
+                if storage.objects[key] !== newValue {
+                    storage.objects[key] = newValue
+                }
+            } else if storage.objects[key] != nil {
                 storage.objects.removeValue(forKey: key)
             }
         }
@@ -513,13 +576,36 @@ public struct Binding<Value> {
     let getter: @MainActor () -> Value
     private let setter: @MainActor (Value) -> Void
     /// Nil if it isn't known, as for one with an app's own closures.
-    nonisolated(unsafe) let origin: _BindingOrigin?
+    nonisolated(unsafe) private(set) var origin: _BindingOrigin?
+    private final class Kept: Sendable {
+        let transaction: Transaction
+        init(_ transaction: Transaction) { self.transaction = transaction }
+    }
+    private var kept: Kept?
+
+    /// With which changes through this binding are made.
+    nonisolated public var transaction: Transaction {
+        get { kept?.transaction ?? Transaction() }
+        set {
+            kept = Kept(newValue)
+            // It isn't the same as a binding without it.
+            origin = nil
+        }
+    }
 
     nonisolated public init(
         get: @escaping @MainActor () -> Value,
         set: @escaping @MainActor (Value) -> Void
     ) {
         self.init(origin: nil, get: get, set: set)
+    }
+
+    /// `set` is also told of the transaction in which the value changes.
+    nonisolated public init(
+        get: @escaping @MainActor () -> Value,
+        set: @escaping @MainActor (Value, Transaction) -> Void
+    ) {
+        self.init(origin: nil, get: get, set: { set($0, TepAnimationContext.shared.currentTransaction ?? Transaction()) })
     }
 
     nonisolated init(origin: _BindingOrigin?, get: @escaping @MainActor () -> Value, set: @escaping @MainActor (Value) -> Void) {
@@ -542,7 +628,10 @@ public struct Binding<Value> {
             guard let node = Reconciler.bindingReader, let reconciler = node.reconciler else { return getter() }
             return reconciler.tracked(node, getter)
         }
-        nonmutating set { setter(newValue) }
+        nonmutating set {
+            guard let kept else { return setter(newValue) }
+            withTransaction(kept.transaction) { setter(newValue) }
+        }
     }
 
     /// The value for initializers of views, which aren't isolated but run on the main thread.
@@ -558,14 +647,14 @@ public struct Binding<Value> {
 
     public subscript<Subject>(dynamicMember keyPath: WritableKeyPath<Value, Subject>) -> Binding<Subject> {
         let getParent = getter
-        let setParent = setter
+        let parent = self
         return Binding<Subject>(
             origin: origin?.appending(keyPath),
             get: { getParent()[keyPath: keyPath] },
             set: { newValue in
                 var copy = getParent()
                 copy[keyPath: keyPath] = newValue
-                setParent(copy)
+                parent.wrappedValue = copy
             }
         )
     }
@@ -602,6 +691,10 @@ public struct Bindable<Value> {
             set: { object[keyPath: keyPath] = $0 }
         )
     }
+}
+
+extension Bindable: @MainActor Identifiable where Value: Identifiable {
+    public var id: Value.ID { wrappedValue.id }
 }
 
 // MARK: - @Environment

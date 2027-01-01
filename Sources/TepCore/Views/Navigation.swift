@@ -1,6 +1,8 @@
 // SwiftUI-compatible NavigationPath, interactive NavigationStack (push/pop + path binding),
 // NavigationLink (destination & value forms), and .navigationDestination(for: / isPresented:).
 
+import Foundation
+
 // MARK: - NavigationPath
 
 /// Type-erased navigation stack path matching SwiftUI's `NavigationPath`.
@@ -33,6 +35,51 @@ public struct NavigationPath: Equatable {
         guard k > 0 else { return }
         let removeCount = min(k, entries.count)
         entries.removeLast(removeCount)
+    }
+}
+
+extension NavigationPath {
+    /// The path as it can be saved. Nil if a value in it isn't `Codable`.
+    public var codable: CodableRepresentation? {
+        entries.allSatisfy { $0.value.base is any Codable } ? CodableRepresentation(entries: entries) : nil
+    }
+
+    public init(_ codable: CodableRepresentation) { entries = codable.entries }
+
+    /// The type and the value of each entry, both as text, from the last to the first: as SwiftUI writes them.
+    public struct CodableRepresentation: Codable, Equatable {
+        let entries: [Entry]
+
+        init(entries: [Entry]) { self.entries = entries }
+
+        public init(from decoder: any Decoder) throws {
+            func entry<V: Codable & Hashable>(_ type: V.Type, _ text: String) throws -> Entry {
+                Entry(typeID: ObjectIdentifier(type), value: AnyHashable(try JSONDecoder().decode(type, from: Data(text.utf8))))
+            }
+            var list = try decoder.unkeyedContainer(), entries: [Entry] = []
+            while !list.isAtEnd {
+                let name = try list.decode(String.self), text = try list.decode(String.self)
+                guard let type = Self.basicTypes[name] ?? _typeByName(name) as? any (Codable & Hashable).Type else {
+                    throw DecodingError.dataCorruptedError(in: list, debugDescription: "There is no type \(name) to show in a navigation stack.")
+                }
+                entries.append(try entry(type, text))
+            }
+            self.entries = entries.reversed()
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var list = encoder.unkeyedContainer()
+            for entry in entries.reversed() {
+                guard let value = entry.value.base as? any Encodable else { continue }
+                let type = type(of: entry.value.base)
+                try list.encode(Self.basicTypes.first { $0.value == type }?.key ?? _mangledTypeName(type) ?? String(reflecting: type))
+                try list.encode(String(decoding: JSONEncoder().encode(value), as: UTF8.self))
+            }
+        }
+
+        private static var basicTypes: [String: any (Codable & Hashable).Type] {
+            ["Swift.String": String.self, "Swift.Int": Int.self, "Foundation.UUID": UUID.self, "Foundation.URL": URL.self]
+        }
     }
 }
 
@@ -80,6 +127,9 @@ final class NavigationCoordinator {
 
     /// Invalidates the owning `NavigationStack` node when internal stack state changes.
     var onStackChanged: (@MainActor () -> Void)?
+
+    /// Stable dismiss action so pushed pages keep an identical `EnvironmentValues.dismiss` across reconciles.
+    private(set) lazy var dismissAction = DismissAction { [weak self] in self?.pop() }
 
     var depth: Int { (externalCount?() ?? 0) + entries.count }
 
@@ -237,18 +287,32 @@ public struct NavigationStack<Root: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    private enum PathMode {
+    private enum PathMode: _ComparedInput {
         case internalStack
         case navigationPath(Binding<NavigationPath>)
         case typedArray(
+            origin: _BindingOrigin?,
             count: @MainActor () -> Int,
             top: @MainActor () -> (ObjectIdentifier, AnyHashable)?,
             append: @MainActor (ObjectIdentifier, AnyHashable) -> Bool,
             pop: @MainActor () -> Void
         )
+
+        func isSameInput(as other: PathMode) -> Bool {
+            switch (self, other) {
+            case (.internalStack, .internalStack):
+                return true
+            case (.navigationPath(let first), .navigationPath(let second)):
+                return first.isSameInput(as: second)
+            case (.typedArray(let firstOrigin, _, _, _, _), .typedArray(let secondOrigin, _, _, _, _)):
+                return firstOrigin != nil && firstOrigin == secondOrigin
+            default:
+                return false
+            }
+        }
     }
 
-    private let pathMode: PathMode
+    nonisolated(unsafe) private let pathMode: PathMode
     nonisolated(unsafe) public let root: Root
 
     nonisolated public init(@ViewBuilder root: () -> Root) {
@@ -263,6 +327,7 @@ public struct NavigationStack<Root: View>: _BuiltinView {
 
     nonisolated public init<Data: Hashable>(path: Binding<[Data]>, @ViewBuilder root: () -> Root) {
         self.pathMode = .typedArray(
+            origin: path.origin,
             count: { path.wrappedValue.count },
             top: {
                 guard let last = path.wrappedValue.last else { return nil }
@@ -322,7 +387,7 @@ public struct NavigationStack<Root: View>: _BuiltinView {
             coordinator.externalPop = {
                 pathBinding.wrappedValue.removeLast()
             }
-        case .typedArray(let count, let top, let append, let pop):
+        case .typedArray(_, let count, let top, let append, let pop):
             coordinator.externalCount = count
             coordinator.externalTop = top
             coordinator.externalAppend = append
@@ -402,13 +467,15 @@ enum _NavigationPages {
 
         func page<V: View>(_ view: V, _ identity: ViewIdentity, _ environment: EnvironmentValues) -> ViewNode {
             let existing = node.childrenByIdentity[identity]
-            if let existing, coordinator.coveredPages.remove(existing.nodeID) != nil { uncover(existing) }
+            let wasCovered = existing.map { coordinator.coveredPages.remove($0.nodeID) != nil } ?? false
             var environment = environment
             environment.startEditMode(of: identity, in: node)
-            return reconciler.reconcile(
+            let result = reconciler.reconcile(
                 view: view, existing: existing, identity: identity,
                 environment: environment, modifiers: ModifierContext(), parent: node
             )
+            if wasCovered { uncover(result) }
+            return result
         }
 
         guard depth > 0 else {
@@ -443,7 +510,7 @@ enum _NavigationPages {
 
         if let resolved = coordinator.resolveTopDestination() {
             var pageEnvironment = environment
-            pageEnvironment.dismiss = DismissAction { coordinator.pop() }
+            pageEnvironment.dismiss = coordinator.dismissAction
             let identity = node.identity.appending(.explicit(resolved.identityKey))
             let top = page(wrapPushed(resolved.view), identity, pageEnvironment)
             coordinator.pageDepths = coordinator.pageDepths.filter { $0.value < depth }
@@ -456,32 +523,59 @@ enum _NavigationPages {
         reconciler.replaceChildren(of: node, with: pages)
     }
 
-    static func cover(_ node: ViewNode) {
-        for child in node.children { cover(child) }
+    static func cover(_ root: ViewNode) {
+        root.coveredLifecycleNodes.removeAll(keepingCapacity: true)
+        guard root.hasLifecycleSubtree else { return }
+        collectCover(root, into: &root.coveredLifecycleNodes)
+    }
+
+    private static func collectCover(_ node: ViewNode, into covered: inout [ViewNode]) {
+        guard node.hasLifecycleSubtree else { return }
+        let visibleChildren = node.presentedChildren ?? node.children
+        for child in visibleChildren {
+            collectCover(child, into: &covered)
+        }
+        if !node.seenThrough.isEmpty {
+            for child in node.seenThrough.values {
+                collectCover(child, into: &covered)
+            }
+        }
+        var suspended = false
         if node.lastTaskIDEquals != nil {
             node.activeTask?.cancel()
             node.activeTask = nil
+            suspended = true
         }
         if let onDisappear = node.onDisappear {
-            node.onDisappear = nil // set again when the page is next updated,
-            node.hasAppeared = true // which this makes happen
+            node.onDisappear = nil
+            suspended = true
             node.reconciler?.perform(.disappearance, onDisappear)
+        }
+        if node.hasAppeared {
+            suspended = true
+        }
+        if suspended, node.onUncover != nil {
+            node.needsUncoverAction = true
+            covered.append(node)
         }
     }
 
-    /// Returns whether something in it appears again, which happens as it is evaluated. All else stays as it is.
+    /// Re-runs stored lifecycle hooks (`.onAppear`, `.onDisappear`, `.onOpenURL`, `.task`) on nodes
+    /// suspended during `cover(_:)` without clearing ancestor `evaluatedInputs` or forcing view re-evaluation.
     @discardableResult
-    static func uncover(_ node: ViewNode) -> Bool {
-        var appears = node.hasAppeared || node.lastTaskIDEquals != nil
-        for child in node.children where uncover(child) { appears = true }
-        node.hasAppeared = false
-        node.lastTaskID = nil
-        node.lastTaskIDEquals = nil
-        if appears {
-            node.evaluatedInputs = nil
-            node.keptRows = nil
+    static func uncover(_ root: ViewNode) -> Bool {
+        guard !root.coveredLifecycleNodes.isEmpty else { return false }
+        let nodes = root.coveredLifecycleNodes
+        root.coveredLifecycleNodes.removeAll(keepingCapacity: true)
+        var ran = false
+        for target in nodes {
+            guard target.needsUncoverAction else { continue }
+            target.needsUncoverAction = false
+            guard let reconciler = target.reconciler, reconciler.isMounted(target) else { continue }
+            target.onUncover?()
+            ran = true
         }
-        return appears
+        return ran
     }
 }
 
@@ -827,7 +921,7 @@ public struct _NavigationDestinationPresentedView<Content: View, Destination: Vi
         if isShown, environment.navigationCoordinator == nil {
             var destEnv = environment
             let binding = isPresented
-            destEnv.dismiss = DismissAction {
+            destEnv.dismiss = node.cachedDismiss {
                 binding.wrappedValue = false
             }
             let destID = node.identity.appending(.slot(1))

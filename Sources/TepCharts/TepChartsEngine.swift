@@ -258,8 +258,7 @@ package enum TepChartRenderer {
     }
 
     static func layout(entries: [_TepChartMarkEntry], configuration: _TepChartConfiguration, size: CGSize) -> TepChartLayout {
-        let groups = Set(entries.compactMap { $0.foregroundGroup ?? $0.series })
-        let hasLegend = configuration.showLegend ?? (groups.count > 1) && !groups.isEmpty
+        let colors = TepChartColors(entries, configuration), hasLegend = colors.showsLegend(configuration) && !colors.groups.isEmpty
         return TepChartLayout(entries: entries, configuration: configuration, size: size, legend: hasLegend ? 22 : 0)
     }
 
@@ -288,27 +287,30 @@ struct TepChartColors {
 
     init(_ entries: [_TepChartMarkEntry], _ configuration: _TepChartConfiguration) {
         byGroup = configuration.foregroundStyleMapping
-        let palette = TepChartRenderer.defaultPalette
+        let styles = configuration.styles, colors = styles.colors.isEmpty ? TepChartRenderer.defaultPalette : styles.colors
+        var seen = Set<String>(), names: [String] = []
         for entry in entries {
-            guard let group = entry.foregroundGroup ?? entry.series, !groups.contains(group) else { continue }
-            groups.append(group)
-            if let key = entry.foregroundKey, let color = configuration.styles.color?.value(key) { byGroup[group] = color }
-            if let number = entry.foregroundKey?.numericValue { numbers[group] = number }
-            if byGroup[group] == nil, entry.foregroundKey?.numericValue == nil {
-                let colors = configuration.styles.colors.isEmpty ? palette : configuration.styles.colors
-                byGroup[group] = colors[(groups.count - numbers.count - 1) % colors.count]
-            }
+            guard let group = entry.foregroundGroup ?? entry.series, seen.insert(group).inserted else { continue }
+            if let key = entry.foregroundKey, let color = styles.color?.value(key) { byGroup[group] = color }
+            if let number = entry.foregroundKey?.numericValue { numbers[group] = number } else { names.append(group) }
         }
+        names = styles.colorDomain.all(names)
+        for (index, name) in names.enumerated() where byGroup[name] == nil {
+            byGroup[name] = styles.color?.value(.categorical(name)) ?? colors[index % colors.count]
+        }
+        groups = names
         // Numbers have a color by how large they are, and dates by how late.
         if let low = numbers.values.min(), let high = numbers.values.max() {
             let isDate = entries.contains { if case .date? = $0.foregroundKey { true } else { false } }
-            let from = isDate ? low : min(0, low), length = max(high, from) - from
             for (group, number) in numbers where byGroup[group] == nil {
-                byGroup[group] = configuration.styles.color(at: length > 0 ? (number - from) / length : 1)
+                byGroup[group] = styles.color(at: styles.colorDomain.part(number, of: low...high, isDate: isDate))
             }
-            groups.sort { (numbers[$0] ?? -.infinity) < (numbers[$1] ?? -.infinity) }
+            groups += numbers.sorted { $0.value < $1.value }.map(\.key)
         }
     }
+
+    /// The color of a value, if it is one of the chart's.
+    func color(_ value: _TepChartAxisValue) -> TepCore.Color? { byGroup[value.labelText] }
 
     func color(_ entry: _TepChartMarkEntry, _ index: Int) -> TepCore.Color {
         if let color = entry.color ?? (entry.foregroundGroup ?? entry.series).flatMap({ byGroup[$0] }) { return color }
@@ -352,5 +354,6 @@ package struct TepChartCanvasView: TepCore.View {
         } symbols: {
             TepChartRenderer.pictures(entries)
         }
+        .speaking(entries)
     }
 }

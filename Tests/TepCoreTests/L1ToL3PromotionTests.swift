@@ -39,7 +39,7 @@ struct L1ToL3PromotionTests {
 
     @Test("layoutPriority, ignoresSafeArea, progressViewStyle, blur, and glassEffect propagate across wire protocols & GTK CSS")
     @MainActor
-    func modifierWireAndGTKPropagation() {
+    func modifierWireAndGTKPropagation() throws {
         let backend = MockBackend()
         let reconciler = Reconciler(backend: backend)
 
@@ -72,7 +72,7 @@ struct L1ToL3PromotionTests {
         #expect(winPayload.glassEffect == true)
 
         // Android wire payload
-        let andPayload = WireWidgetPayload(descriptor: progress!.descriptor)
+        let andPayload = try wired(progress!.descriptor)
         #expect(andPayload.progressViewStyle == "linear")
         #expect(andPayload.layoutPriority == 2.0)
         #expect(andPayload.ignoresSafeArea == true)

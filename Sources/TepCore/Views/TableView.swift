@@ -10,18 +10,31 @@ import Foundation
 
 /// Which columns of a `Table(…, columnCustomization:)` the user has shown or hidden, keyed by each
 /// column's `.customizationID`. Store it in `@State` (or `@SceneStorage`) to keep the choice.
-public struct TableColumnCustomization<RowValue>: Equatable, Sendable {
-    private var visibilityByID: [String: Visibility] = [:]
+public struct TableColumnCustomization<RowValue>: Equatable, Sendable, Codable {
+    /// Whether the columns are shown that people chose for.
+    private var shown: [String: Bool] = [:]
 
     nonisolated public init() {}
 
     /// The column's visibility as customized; `.automatic` means the column's default.
     public subscript(visibility id: String) -> Visibility {
-        get { visibilityByID[id] ?? .automatic }
-        set { visibilityByID[id] = newValue == .automatic ? nil : newValue }
+        get { shown[id].map { $0 ? .visible : .hidden } ?? .automatic }
+        set { shown[id] = newValue == .automatic ? nil : newValue == .visible }
     }
 
-    public mutating func resetVisibility() { visibilityByID = [:] }
+    public mutating func resetVisibility() { shown = [:] }
+    /// Columns stay in the order that the app gives them.
+    public mutating func resetOrder() {}
+}
+
+/// What people can do with the columns of a table.
+public struct TableColumnCustomizationBehavior: OptionSet, Hashable, Sendable {
+    public let rawValue: Int
+    nonisolated public init(rawValue: Int) { self.rawValue = rawValue }
+    nonisolated public static let reorder = TableColumnCustomizationBehavior(rawValue: 1)
+    nonisolated public static let resize = TableColumnCustomizationBehavior(rawValue: 2)
+    nonisolated public static let visibility = TableColumnCustomizationBehavior(rawValue: 4)
+    nonisolated public static let all: TableColumnCustomizationBehavior = [.reorder, .resize, .visibility]
 }
 
 /// A column the user can show or hide (sent to backends for their column menu).
@@ -68,6 +81,15 @@ public struct TableColumn<RowValue> {
     nonisolated public func customizationID(_ id: String) -> TableColumn {
         var column = self
         column.customizationID = id
+        return column
+    }
+
+    var disabledCustomization: TableColumnCustomizationBehavior = []
+
+    /// Columns can't be moved. Without `.visibility` this one isn't in the menu that shows and hides columns.
+    nonisolated public func disabledCustomizationBehavior(_ behavior: TableColumnCustomizationBehavior) -> TableColumn {
+        var column = self
+        column.disabledCustomization = behavior
         return column
     }
 
@@ -134,6 +156,29 @@ public struct TableColumn<RowValue> {
         self.title = title
         self.cellView = { row in AnyView(content(row)) }
         self.keyPathComparator = KeyPathComparator(sendable(keyPath), comparator: comparator)
+    }
+
+    /// A column that the comparator sorts, whatever its cells show.
+    nonisolated public init<Content: View>(
+        _ text: Text, sortUsing comparator: KeyPathComparator<RowValue>, @ViewBuilder content: @escaping @MainActor (RowValue) -> Content
+    ) {
+        self.title = text.content
+        self.cellView = { row in AnyView(content(row)) }
+        self.keyPathComparator = comparator
+    }
+
+    nonisolated public init<Content: View>(
+        _ titleKey: LocalizedStringKey, sortUsing comparator: KeyPathComparator<RowValue>,
+        @ViewBuilder content: @escaping @MainActor (RowValue) -> Content
+    ) {
+        self.init(Text(titleKey), sortUsing: comparator, content: content)
+    }
+
+    @_disfavoredOverload
+    nonisolated public init<S: StringProtocol, Content: View>(
+        _ title: S, sortUsing comparator: KeyPathComparator<RowValue>, @ViewBuilder content: @escaping @MainActor (RowValue) -> Content
+    ) {
+        self.init(Text(title), sortUsing: comparator, content: content)
     }
 
     @_disfavoredOverload
@@ -292,7 +337,7 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
         props.tableColumnWidths = shownColumns.map { $0.width ?? 0 }
         props.tableColumnMinWidths = shownColumns.map { $0.minWidth ?? 0 }
         if columnCustomization != nil {
-            props.tableColumnStates = columns.compactMap { column in
+            props.tableColumnStates = columns.filter { !$0.disabledCustomization.contains(.visibility) }.compactMap { column in
                 column.customizationID.map {
                     TableColumnState(id: $0, title: column.title, isVisible: column.isVisible(in: customization))
                 }
@@ -317,19 +362,20 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
 
         // selectionChanged carries a row index into the whole (sorted) table: single selection
         // selects it, multiple selection toggles it.
+        func canSelect(_ index: Int) -> Bool { shownRows.indices.contains(index) && !shownRows[index].extras.isSelectionDisabled }
         let tableSelectionHandler: (@MainActor (Int) -> Void)?
         switch selectionMode {
         case .none:
             tableSelectionHandler = nil
         case .single(let binding):
             tableSelectionHandler = { index in
-                if orderedRows.indices.contains(index) {
+                if canSelect(index) {
                     binding.wrappedValue = orderedRows[index].id
                 }
             }
         case .multiple(let binding):
             tableSelectionHandler = { index in
-                guard orderedRows.indices.contains(index) else { return }
+                guard canSelect(index) else { return }
                 let rowID = orderedRows[index].id
                 var next = binding.wrappedValue
                 if next.contains(rowID) {
@@ -360,7 +406,7 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
                 window.size = size
                 node.markDirty()
             case "select":
-                guard let index = Int(parts[1]), orderedRows.indices.contains(index) else { return }
+                guard let index = Int(parts[1]), canSelect(index) else { return }
                 switch selection {
                 case .none: break
                 case .single(let binding): binding.wrappedValue = orderedRows[index].id
@@ -452,7 +498,7 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
                 outline: isOutline ? (shown.depth, shown.isOpen, shown.toggle) : nil,
                 columns: shownColumns,
                 isSelected: isRowSelected,
-                onSelect: onSelect,
+                onSelect: shown.extras.isSelectionDisabled ? nil : onSelect,
                 menu: menu?.row(AnyHashable(row.id), selection: selected, isEditing: false)
             )
             let rowNode = reconciler.reconcile(
@@ -519,6 +565,10 @@ private struct _TableRowView<RowValue>: _BuiltinView {
             action: onSelect
         )
 
+        let hover = extras.hover == nil ? nil : node.stateBackings[124] as? _TableRowHover ?? _TableRowHover()
+        node.stateBackings[124] = hover
+        hover?.action = extras.hover
+
         var cellNodes: [ViewNode] = []
         cellNodes.reserveCapacity(columns.count)
         let last = (node.stateBackings[tableCellsSlot] as? ShownCells)?.views ?? []
@@ -531,9 +581,10 @@ private struct _TableRowView<RowValue>: _BuiltinView {
                 if idx == 0, let outline {
                     cell = AnyView(_TableOutlineCell(depth: outline.depth, isOpen: outline.isOpen, toggle: outline.toggle, cell: cell))
                 }
-                guard extras.menu != nil || menu != nil else { return cell }
+                guard extras.menu != nil || menu != nil || hover != nil else { return cell }
                 // Also beside what the cell shows.
                 cell = AnyView(cell.frame(maxWidth: .infinity, alignment: .leading))
+                if let hover { cell = AnyView(cell.onHover { hover.tell($0) }) }
                 return extras.menu?(cell) ?? menu.map { AnyView($0.around(cell)) } ?? cell
             }
             cells.append(view)

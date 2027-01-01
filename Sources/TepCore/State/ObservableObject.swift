@@ -204,6 +204,7 @@ private final class EnvironmentObjectLocation<ObjectType: AnyObject> {
 @propertyWrapper
 @MainActor
 public struct EnvironmentObject<ObjectType: TepCombine.ObservableObject>: StatePropertyInstallable, EnvironmentPropertyInstallable {
+    public typealias Wrapper = ObservedObjectWrapper<ObjectType>
     private let location = EnvironmentObjectLocation<ObjectType>()
 
     public init() {}

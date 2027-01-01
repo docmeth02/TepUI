@@ -133,6 +133,26 @@ public struct Gauge<LabelView: View>: _ControlView {
     private var currentValueLabel: _StyleContent?
     private var minimumValueLabel: _StyleContent?
     private var maximumValueLabel: _StyleContent?
+    private var markedValueLabels: _StyleContent?
+
+    nonisolated public init<V: BinaryFloatingPoint, C: View, M: View>(
+        value: V, in bounds: ClosedRange<V> = 0...1, @ViewBuilder label: () -> LabelView, @ViewBuilder currentValueLabel: () -> C,
+        @ViewBuilder markedValueLabels: () -> M
+    ) {
+        self.init(value: value, in: bounds, label: label, currentValueLabel: currentValueLabel)
+        self.markedValueLabels = _StyleContent(markedValueLabels())
+    }
+
+    nonisolated public init<V: BinaryFloatingPoint, C: View, B: View, M: View>(
+        value: V, in bounds: ClosedRange<V> = 0...1, @ViewBuilder label: () -> LabelView, @ViewBuilder currentValueLabel: () -> C,
+        @ViewBuilder minimumValueLabel: () -> B, @ViewBuilder maximumValueLabel: () -> B, @ViewBuilder markedValueLabels: () -> M
+    ) {
+        self.init(
+            value: value, in: bounds, label: label, currentValueLabel: currentValueLabel, minimumValueLabel: minimumValueLabel,
+            maximumValueLabel: maximumValueLabel
+        )
+        self.markedValueLabels = _StyleContent(markedValueLabels())
+    }
 
     nonisolated public init<V: BinaryFloatingPoint, C: View>(
         value: V, in bounds: ClosedRange<V> = 0...1, @ViewBuilder label: () -> LabelView, @ViewBuilder currentValueLabel: () -> C
@@ -180,7 +200,8 @@ public struct Gauge<LabelView: View>: _ControlView {
         let range = bounds.upperBound - bounds.lowerBound
         let configuration = GaugeStyleConfiguration(
             value: range > 0 ? min(max((value - bounds.lowerBound) / range, 0), 1) : 0, label: _StyleContent(labelView),
-            currentValueLabel: currentValueLabel, minimumValueLabel: minimumValueLabel, maximumValueLabel: maximumValueLabel)
+            currentValueLabel: currentValueLabel, minimumValueLabel: minimumValueLabel, maximumValueLabel: maximumValueLabel,
+            markedValueLabels: markedValueLabels)
         if reconciler.showsStyled(on: node, environment: environment, modifiers: modifiers, configuration: configuration) { return }
         if !(labelView is EmptyView) || currentValueLabel != nil {
             let id = node.identity.appending(.slot(91))

@@ -37,6 +37,12 @@ extension Scene {
         _WatchingScene(content: self) { AnyView($0.onChange(of: value, perform: action)) }
     }
 
+    public func transformEnvironment<V>(
+        _ keyPath: WritableKeyPath<EnvironmentValues, V>, transform: @escaping @MainActor (inout V) -> Void
+    ) -> some Scene {
+        _EnvironmentScene(content: self) { transform(&$0[keyPath: keyPath]) }
+    }
+
     public func environmentObject<T: ObservableObject>(_ object: T) -> some Scene {
         _EnvironmentScene(content: self, wrap: { AnyView($0.environmentObject(object)) })
     }
@@ -90,7 +96,32 @@ extension BackgroundTask where Request == Void, Response == Void {
     public static func urlSession(_ identifier: String) -> BackgroundTask { BackgroundTask(name: identifier) }
 }
 
+extension BackgroundTask where Request == String, Response == Void {
+    public static var urlSession: BackgroundTask { BackgroundTask(name: "") }
+    public static func urlSession(matching: @escaping @Sendable (String) -> Bool) -> BackgroundTask { BackgroundTask(name: "") }
+}
+
 extension WindowGroup {
+    nonisolated public init(makeContent: @escaping @MainActor () -> Content) { self.init(nil, id: nil, content: makeContent) }
+    nonisolated public init(id: String, makeContent: @escaping @MainActor () -> Content) { self.init(nil, id: id, content: makeContent) }
+
+    nonisolated public init(_ title: Text, id: String? = nil, @ViewBuilder content: @escaping @MainActor () -> Content) {
+        self.init(title.content, id: id, content: content)
+    }
+
+    nonisolated public init<D: Codable & Hashable, C: View>(
+        _ title: Text, id: String? = nil, for type: D.Type, @ViewBuilder content: @escaping @MainActor (Binding<D?>) -> C
+    ) where Content == PresentedWindowContent<D, C> {
+        self.init(title.content, id: id, for: type, content: content)
+    }
+
+    nonisolated public init<D: Codable & Hashable, C: View>(
+        _ title: Text, id: String? = nil, for type: D.Type = D.self,
+        @ViewBuilder content: @escaping @MainActor (Binding<D>) -> C, defaultValue: @escaping () -> D
+    ) where Content == PresentedWindowContent<D, C> {
+        self.init(title.content, id: id, for: type, content: content, defaultValue: defaultValue)
+    }
+
     @_disfavoredOverload
     nonisolated public init(_ titleKey: LocalizedStringKey, id: String? = nil, makeContent: @escaping @MainActor () -> Content) {
         self.init(titleKey, id: id, content: makeContent)
@@ -149,6 +180,12 @@ extension SortComparator where Self == String.StandardComparator {
 }
 
 extension TableColumn {
+    nonisolated public init<C: SortComparator>(
+        _ text: Text, value keyPath: KeyPath<RowValue, String>, comparator: C
+    ) where C.Compared == String {
+        self.init(text.content, value: keyPath, comparator: comparator)
+    }
+
     nonisolated public init<C: SortComparator>(
         _ titleKey: LocalizedStringKey, value keyPath: KeyPath<RowValue, String>, comparator: C
     ) where C.Compared == String {

@@ -46,6 +46,7 @@ public sealed partial class TepWinUIRenderer
         SetOptional(block, RichTextBlock.IsTextScaleFactorEnabledProperty, node.IsFontSizeFixed ? false : null);
         SetOptional(block, RichTextBlock.FontFamilyProperty, node.FluentFontFamily is string family ? TepFonts.Family(family) : null);
         SetOptional(block, RichTextBlock.FontStretchProperty, node.FluentFontStretch is string stretch ? TepFonts.Stretch(stretch) : null);
+        SetOptional(block, Typography.CapitalsProperty, node.SmallCaps is string caps ? TepFonts.Capitals(caps) : null);
         SetOptional(block, Typography.NumeralAlignmentProperty, node.IsMonospacedDigit ? FontNumeralAlignment.Tabular : null);
         SetOptional(block, RichTextBlock.FontWeightProperty, node.FluentFontWeight is string weight ? ParseFontWeight(weight) : null);
         block.FontStyle = node.IsItalic ? FontStyle.Italic : FontStyle.Normal;
@@ -53,7 +54,7 @@ public sealed partial class TepWinUIRenderer
         block.TextTrimming = node.FixedSizeHorizontal ? TextTrimming.None : TextTrimming.CharacterEllipsis;
         SetOptional(block, RichTextBlock.MaxLinesProperty, node.LineLimit);
         // Lines are at least this high, and higher with a tall image in them.
-        SetOptional(block, RichTextBlock.LineHeightProperty, node.LineSpacing is > 0 ? block.FontSize + node.LineSpacing : null);
+        SetOptional(block, RichTextBlock.LineHeightProperty, TepFonts.LineHeight(block.FontSize, node.LineSpacing));
         block.CharacterSpacing = node.Tracking is double tracking && block.FontSize > 0 ? (int)Math.Round(tracking / block.FontSize * 1000) : 0;
         SetOptional(block, RichTextBlock.TextAlignmentProperty, AlignmentOfLines(node));
         SetOptional(block, RichTextBlock.ForegroundProperty, BrushFrom(node.ForegroundHex));
@@ -195,6 +196,8 @@ public sealed partial class TepWinUIRenderer
         if (run.IsMonospaced) part.FontFamily = new FontFamily("Cascadia Mono");
         if (run.FluentFontFamily is { } family) part.FontFamily = TepFonts.Family(family);
         if (run.FluentFontStretch is { } stretch) part.FontStretch = TepFonts.Stretch(stretch);
+        if (run.Language is { } language) part.Language = language;
+        if (run.SmallCaps is { } caps) Typography.SetCapitals(part, TepFonts.Capitals(caps));
         if (run.IsSymbol)
         {
             // An inline element isn't possible in a TextBlock, but a symbol is a character of an icon font.

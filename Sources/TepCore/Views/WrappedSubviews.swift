@@ -108,6 +108,17 @@ extension _ExplicitIDView: _SeveralWrapping {
 
 extension _TaggedView: _SeveralWrapping {
     func around(_ subview: Subview) -> some View { _TaggedView<Subview, TagValue>(content: subview, tagValue: tagValue) }
+    var _holdsSeveral: Bool { _SubviewOwner.current != nil }
+
+    func _extractSubviews(into result: inout [Subview], nextID: inout _PlaceCounter, inheritedValues: ContainerValues) {
+        var inside: [Subview] = []
+        _collectSubviews(from: content, into: &inside, nextID: &nextID, inheritedValues: inheritedValues)
+        result += inside.map {
+            var subview = $0.inside(around($0), isSpacer: $0.isSpacer)
+            subview.containerValues.tags.append(AnyHashable(tagValue))
+            return subview
+        }
+    }
 }
 
 extension _BackgroundModifierView: _SeveralWrapping {
@@ -230,7 +241,7 @@ extension _SwipeActionsModifierView: _SeveralWrapping {
 
 extension _VisualEffectModifierView: _SeveralWrapping {
     func around(_ subview: Subview) -> some View {
-        _VisualEffectModifierView<Subview>(content: subview, evaluate: evaluate, scrollEffect: scrollEffect, scrollAxis: scrollAxis)
+        _VisualEffectModifierView<Subview>(content: subview, evaluate: evaluate, scrollEffect: scrollEffect)
     }
 }
 

@@ -6,6 +6,9 @@ int gpu_window_width(void *_Nonnull window);
 int gpu_window_height(void *_Nonnull window);
 void gpu_window_release(void *_Nonnull window);
 void gpu_log(const char *_Nonnull text);
+#elif defined(_WIN32)
+/// An app with windows may have nowhere to write to, which ends a program that writes with FileHandle.
+void gpu_log(const char *_Nonnull text);
 #elif defined(__linux__)
 /// A GtkPicture that calls `tick` before every frame that the window draws, while it is shown.
 /// `release` gets `data` when the picture goes.

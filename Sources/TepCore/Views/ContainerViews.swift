@@ -583,6 +583,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
             }
         }
 
+        rowEnvironment.outlinesAreRows = true
         rowEnvironment.selectionMenu = nil
         rowEnvironment.rowMenu = nil
         if let menu = environment.selectionMenu {

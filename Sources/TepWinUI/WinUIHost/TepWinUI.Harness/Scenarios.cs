@@ -1703,6 +1703,19 @@ public static class Scenarios
         await ctx.InvokePopupButtonAsync("Close it");
         await Task.Delay(600);
         ctx.Expect(!Shows("Held sheet") && Shows("Dismissed 2"), "present.held: the app should be able to close a held sheet");
+
+        // present.sheet-question: Escape asks first, and only the answer closes the sheet.
+        await ctx.InvokeButtonAsync("Open asking sheet");
+        await Task.Delay(500);
+        foreach (var (answer, closes) in new[] { ("Keep editing", false), ("Discard", true) })
+        {
+            await EscapeAsync();
+            ctx.Expect(Shows("Asking sheet"), $"present.sheet-question: Escape should not close the sheet before the answer {answer}");
+            await ctx.InvokePopupButtonAsync(answer);
+            await Task.Delay(600);
+            ctx.Expect(Shows("Asking sheet") != closes, $"present.sheet-question: {answer} should {(closes ? "close" : "keep")} the sheet");
+        }
+        ctx.Expect(Shows("Dismissed 3"), "present.sheet-question: onDismiss should have run once more");
         if (ctx.OpenDialog() is { } left) left.Hide();
     }
 
@@ -1926,6 +1939,13 @@ public static class Scenarios
             var ink = Enumerable.Range(0, pixels.Length / 4).Count(i => pixels[i * 4 + 3] > 200) / Math.Pow(ctx.Window.Content.XamlRoot.RasterizationScale, 2);
             ctx.Expect(Math.Abs(ink - 60 * 30) < 150, $"theme.custom-font: in a canvas ({ink})");
         }
+
+        // theme.leading: a little more or less than the usual height of lines, which WinUI rounds.
+        double Height(string first) => ctx.Find<TextBlock>(t => t.Text.StartsWith(first + "\n") || t.Text.StartsWith(first + "\r"))?.ActualHeight ?? 0;
+        var (natural, loose, tight, spaced) = (Height("usual"), Height("loose"), Height("tight"), Height("spaced"));
+        ctx.Expect(natural > 0 && loose - natural is > 1 and < 7 && natural - tight is > 1 and < 7 && Math.Abs(spaced - loose) < 0.1,
+            $"theme.leading: two lines are {natural} high, loose {loose}, tight {tight} and with spacing {spaced}");
+        ctx.Expect(ctx.TextBlockWith("Capitals") is { } capitals && Microsoft.UI.Xaml.Documents.Typography.GetCapitals(capitals) == FontCapitals.AllSmallCaps, "theme.small-caps: not asked for");
 
         // WinUI finds files in the app's folder only.
         var inside = System.IO.Path.Combine(AppContext.BaseDirectory, "My fonts", "50% #1.ttf");
@@ -5593,6 +5613,30 @@ public static class Scenarios
         await ctx.InvokeButtonAsync("Open page");
         await Task.Delay(400);
         ctx.Expect(Page() is { IsOpen: true } again && !ReferenceEquals(again, page) && again.Note.Text == "", "native.page.close: opened again, it should be a new page");
+
+        // native.page.own: what is in the app's own panel or control stays as the app has it.
+        TepWinUINativeViews.Register("Plan", _ => new Canvas { Children = { new TextBlock { Text = "Kitchen" } } }, (_, _) => { });
+        TepWinUINativeViews.Register("Room", _ => new Grid { Children = { new TextBox { Text = "Hall" } } }, (_, _) => { });
+        TepWinUINativeViews.Register("Name", _ => new TextBox { Text = "Attic" }, (_, _) => { });
+        var ownStore = new TepWinUIStore();
+        var own = new TepWinUIWindow("Own", ownStore, new SentMessages());
+        ownStore.ApplyMutationBatchJson("""
+            { "abiVersion": 1, "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "vStack" } },
+                { "op": "create", "handle": 2, "widget": { "kind": "nativeHost", "nativeViewType": "Plan" } },
+                { "op": "create", "handle": 3, "widget": { "kind": "nativeHost", "nativeViewType": "Room" } },
+                { "op": "create", "handle": 4, "widget": { "kind": "nativeHost", "nativeViewType": "Name" } },
+                { "op": "setChildren", "handle": 2, "children": [] },
+                { "op": "setChildren", "handle": 3, "children": [] },
+                { "op": "setChildren", "handle": 1, "children": [2, 3, 4] },
+                { "op": "setRoot", "handle": 1 }] }
+            """);
+        own.Renderer.TryGetElement(1, out var ownRoot);
+        own.Activate();
+        await Task.Delay(500);
+        var ownTexts = ownRoot is null ? "" : string.Join(", ", VisualTreeDump.Walk(ownRoot).Select(x => x is TextBox box ? box.Text : (x as TextBlock)?.Text).Where(t => t is "Kitchen" or "Hall" or "Attic").Distinct());
+        ctx.Expect(ownTexts == "Kitchen, Hall, Attic", $"native.page.own: the app's own controls should keep what is in them (was '{ownTexts}')");
+        own.Close();
 
         // native.page.windows: one registration serves another window, and closing that one closes its page.
         var (store, sent) = (new TepWinUIStore(), new SentMessages());

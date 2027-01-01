@@ -67,24 +67,63 @@ public enum BadgeProminence: String, Equatable, Hashable, Sendable {
     case decreased
 }
 
-public enum SensoryFeedback: Equatable, Hashable, Sendable {
-    case success
-    case warning
-    case error
-    case selection
-    case increase
-    case decrease
-    case start
-    case stop
-    case alignment
-    case levelChange
-    case impact(weight: ImpactWeight = .medium, intensity: Double = 1.0)
+public struct SensoryFeedback: Hashable, Sendable {
+    package enum Kind: Hashable, Sendable {
+        case success, warning, error, selection, increase, decrease, start, stop, alignment, levelChange
+        case impact(ImpactWeight, intensity: Double)
+    }
+
+    package let kind: Kind
+
+    public static let success = SensoryFeedback(kind: .success)
+    public static let warning = SensoryFeedback(kind: .warning)
+    public static let error = SensoryFeedback(kind: .error)
+    public static let selection = SensoryFeedback(kind: .selection)
+    public static let increase = SensoryFeedback(kind: .increase)
+    public static let decrease = SensoryFeedback(kind: .decrease)
+    public static let start = SensoryFeedback(kind: .start)
+    public static let stop = SensoryFeedback(kind: .stop)
+    public static let alignment = SensoryFeedback(kind: .alignment)
+    public static let levelChange = SensoryFeedback(kind: .levelChange)
+    public static let pathComplete = SensoryFeedback(kind: .success)
+    public static let impact = SensoryFeedback.impact()
+
+    public static func impact(weight: ImpactWeight = .medium, intensity: Double = 1.0) -> SensoryFeedback {
+        SensoryFeedback(kind: .impact(weight, intensity: intensity))
+    }
+
+    /// Something was pressed, and hasn't been let go of yet.
+    public static func press(_ feedback: PressFeedback) -> SensoryFeedback { .impact(weight: feedback == .buttonIconOnly || feedback == .slider ? .light : .medium) }
+    public static func release(_ feedback: ReleaseFeedback) -> SensoryFeedback { .impact(weight: .light) }
+    public static func selection(_ feedback: SelectionFeedback) -> SensoryFeedback { .selection }
 
     public enum ImpactWeight: String, Equatable, Hashable, Sendable {
         case light, medium, heavy, soft, rigid
     }
 
     public typealias Weight = ImpactWeight
+
+    public struct PressFeedback: Hashable, Sendable {
+        private let name: String
+        public static let button = PressFeedback(name: "button")
+        public static let buttonIconOnly = PressFeedback(name: "buttonIconOnly")
+        public static let slider = PressFeedback(name: "slider")
+        public static let tab = PressFeedback(name: "tab")
+        public static let toggle = PressFeedback(name: "toggle")
+    }
+
+    public struct ReleaseFeedback: Hashable, Sendable {
+        private let name: String
+        public static let slider = ReleaseFeedback(name: "slider")
+    }
+
+    public struct SelectionFeedback: Hashable, Sendable {
+        private let name: String
+        public static let on = SelectionFeedback(name: "on")
+        public static let off = SelectionFeedback(name: "off")
+        public static let minimum = SelectionFeedback(name: "minimum")
+        public static let maximum = SelectionFeedback(name: "maximum")
+    }
 }
 
 public extension Image {
@@ -253,11 +292,13 @@ public extension View {
         return _ModifierView(content: self) { $0.blurRadius = max(0, Double(radius)) }
     }
 
+    /// Hosts give a view's opacity, blend mode and effects to all of it together already.
     nonisolated func compositingGroup() -> Self {
         self
     }
 
-    nonisolated func drawingGroup(opaque: Bool = false, colorMode: Int = 0) -> Self {
+    /// Changes how a view is drawn, not what it looks like. Hosts draw with the graphics processor already.
+    nonisolated func drawingGroup(opaque: Bool = false, colorMode: ColorRenderingMode = .nonLinear) -> Self {
         _ = (opaque, colorMode)
         return self
     }
@@ -282,6 +323,10 @@ public extension View {
         _SensoryFeedbackView(content: self, trigger: trigger, feedback: feedback)
     }
 
+    func sensoryFeedback<T: Equatable>(trigger: T, _ feedback: @escaping @MainActor () -> SensoryFeedback?) -> some View {
+        _SensoryFeedbackView(content: self, trigger: trigger, feedback: { _, _ in feedback() })
+    }
+
     /// `.disabled`: a menu stays open when one of these buttons or toggles in it is chosen.
     nonisolated func menuActionDismissBehavior(_ behavior: MenuActionDismissBehavior) -> some View {
         #if os(Linux)
@@ -296,6 +341,10 @@ public extension View {
     }
 
     /// Outside of the file modifiers it is for. Android's dialogs always use their own words.
+    nonisolated func fileDialogConfirmationLabel(_ label: Text?) -> some View {
+        transformEnvironment(\.fileDialogLabels) { if let label { $0.confirmation = label.content } }
+    }
+
     @_disfavoredOverload
     nonisolated func fileDialogConfirmationLabel(_ label: String) -> some View {
         transformEnvironment(\.fileDialogLabels) { $0.confirmation = label }
@@ -305,6 +354,10 @@ public extension View {
     @_disfavoredOverload
     nonisolated func fileDialogMessage(_ message: String) -> some View {
         transformEnvironment(\.fileDialogLabels) { $0.message = message }
+    }
+
+    nonisolated func fileDialogMessage(_ message: Text?) -> some View {
+        transformEnvironment(\.fileDialogLabels) { if let message { $0.message = message.content } }
     }
 
     nonisolated func accessibilityInputLabels(_ inputLabels: [String]) -> Self {

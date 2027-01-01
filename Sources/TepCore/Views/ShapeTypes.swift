@@ -331,6 +331,34 @@ public struct ConcentricRectangle: RoundedRectangularShape, _EnvironmentShape {
         )
     }
 
+    nonisolated public init(uniformTopCorners: Style = .concentric, bottomLeadingCorner: Style = .concentric, bottomTrailingCorner: Style = .concentric) {
+        self.init(
+            topLeadingCorner: uniformTopCorners, topTrailingCorner: uniformTopCorners,
+            bottomLeadingCorner: bottomLeadingCorner, bottomTrailingCorner: bottomTrailingCorner
+        )
+    }
+
+    nonisolated public init(uniformBottomCorners: Style = .concentric, topLeadingCorner: Style = .concentric, topTrailingCorner: Style = .concentric) {
+        self.init(
+            topLeadingCorner: topLeadingCorner, topTrailingCorner: topTrailingCorner,
+            bottomLeadingCorner: uniformBottomCorners, bottomTrailingCorner: uniformBottomCorners
+        )
+    }
+
+    nonisolated public init(uniformLeadingCorners: Style = .concentric, topTrailingCorner: Style = .concentric, bottomTrailingCorner: Style = .concentric) {
+        self.init(
+            topLeadingCorner: uniformLeadingCorners, topTrailingCorner: topTrailingCorner,
+            bottomLeadingCorner: uniformLeadingCorners, bottomTrailingCorner: bottomTrailingCorner
+        )
+    }
+
+    nonisolated public init(uniformTrailingCorners: Style = .concentric, topLeadingCorner: Style = .concentric, bottomLeadingCorner: Style = .concentric) {
+        self.init(
+            topLeadingCorner: topLeadingCorner, topTrailingCorner: uniformTrailingCorners,
+            bottomLeadingCorner: bottomLeadingCorner, bottomTrailingCorner: uniformTrailingCorners
+        )
+    }
+
     nonisolated public var _shapeKind: String { "custom" }
     nonisolated public func corners(in size: CGSize?) -> Corners? { styles }
 

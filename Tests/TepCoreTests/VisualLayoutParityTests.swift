@@ -97,7 +97,7 @@ struct VisualLayoutParityTests {
         #expect(winPayload.fixedSizeVertical == false)
 
         // 3. Android Compose wire JSON payload
-        let androidPayload = WireWidgetPayload(descriptor: descriptor)
+        let androidPayload = try wired(descriptor)
         #expect(androidPayload.offsetX == 10)
         #expect(androidPayload.offsetY == -6)
         #expect(androidPayload.rotationDegrees == 30)

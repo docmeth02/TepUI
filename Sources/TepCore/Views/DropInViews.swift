@@ -890,6 +890,18 @@ public protocol Shape: View, Animatable {
     nonisolated func path(in rect: CGRect) -> Path
 }
 
+extension Shape {
+    /// All that is offered. A shape of the app's own isn't asked when views are laid out.
+    nonisolated public func sizeThatFits(_ proposal: ProposedViewSize) -> CGSize { proposal.replacingUnspecifiedDimensions() }
+}
+
+extension Circle {
+    nonisolated public func sizeThatFits(_ proposal: ProposedViewSize) -> CGSize {
+        let size = proposal.replacingUnspecifiedDimensions(), side = min(size.width, size.height)
+        return CGSize(width: side, height: side)
+    }
+}
+
 public struct _FilledShapeView<S: Shape>: _BuiltinView, Animatable {
     public typealias Body = Never
     public var body: Never { fatalError() }
@@ -1094,7 +1106,7 @@ public extension Shape {
 
     func fill<S: ShapeStyle>(_ content: S) -> _FilledShapeView<Self> {
         if let linear = content as? LinearGradient {
-            let stops = linear.gradient.paintStops
+            let stops = linear.gradient.mixedStops
             return _FilledShapeView(
                 shape: self,
                 fillColor: stops.first?.color ?? .primary,
@@ -1105,7 +1117,7 @@ public extension Shape {
             )
         }
         if let radial = content as? RadialGradient {
-            let stops = radial.gradient.paintStops
+            let stops = radial.gradient.mixedStops
             var view = _FilledShapeView(
                 shape: self,
                 fillColor: stops.first?.color ?? .primary,
@@ -1176,6 +1188,7 @@ public struct RoundedRectangle: Shape, _BuiltinView, Equatable, Sendable {
     public var body: Never { fatalError() }
     nonisolated public let cornerRadius: Double
     nonisolated public let style: RoundedCornerStyle
+    nonisolated public var cornerSize: CGSize { CGSize(width: cornerRadius, height: cornerRadius) }
     nonisolated public var _shapeKind: String { "roundedRectangle" }
     nonisolated public var _shapeCornerRadius: Double? { cornerRadius }
 
@@ -1237,8 +1250,10 @@ public struct Capsule: Shape, _BuiltinView, Equatable, Sendable {
     public var body: Never { fatalError() }
     nonisolated public var _shapeKind: String { "capsule" }
     nonisolated public var _shapeCornerRadius: Double? { 9999 }
+    /// Corners are round here in either style.
+    nonisolated public let style: RoundedCornerStyle
 
-    nonisolated public init() {}
+    nonisolated public init(style: RoundedCornerStyle = .continuous) { self.style = style }
 
     func _reconcile(
         into node: ViewNode,

@@ -36,10 +36,17 @@ public struct KeyEquivalent: Equatable, Hashable, Sendable, ExpressibleByExtende
 public struct KeyboardShortcut: Equatable, Hashable, Sendable {
     public let key: KeyEquivalent
     public let modifiers: EventModifiers
+    /// Shortcuts are the same in every language.
+    public var localization = Localization.automatic
 
     nonisolated public init(_ key: KeyEquivalent, modifiers: EventModifiers = .command) {
         self.key = key
         self.modifiers = modifiers
+    }
+
+    nonisolated public init(_ key: KeyEquivalent, modifiers: EventModifiers = .command, localization: Localization) {
+        self.init(key, modifiers: modifiers)
+        self.localization = localization
     }
 
     public static let defaultAction = KeyboardShortcut(.return, modifiers: [])
@@ -112,6 +119,8 @@ public struct CommandMenu<Content: View> {
         self.title = title
         self.content = content()
     }
+
+    nonisolated public init(_ name: Text, @ViewBuilder content: () -> Content) { self.init(name.content, content: content) }
 
     package func asDescriptor() -> _CommandMenuDescriptor {
         let entries = _extractEntries(from: content)
@@ -420,6 +429,10 @@ public struct Window<Content: View>: Scene {
         self.commandMenus = []
         self.defaultWindowWidth = nil
         self.defaultWindowHeight = nil
+    }
+
+    nonisolated public init(_ title: Text, id: String, @ViewBuilder content: @escaping @MainActor () -> Content) {
+        self.init(title.content, id: id, content: content)
     }
 
     public func commands(_ menus: [_CommandMenuDescriptor]) -> Window<Content> {
@@ -1371,6 +1384,7 @@ private final class _AppSceneWindowState {
     private var windowActions: [String?: WindowActions] = [:]
     private lazy var openSettings = OpenSettingsAction { [weak self] in self?.open(id: TepSceneIDs.settings) }
     private lazy var documentOpener = _DocumentWindowOpener { [weak self] in self?.openDocument($0, of: $1) ?? false }
+    lazy var closeMainDismiss = DismissAction { [weak self] in self?.closeMain() }
 
     private func actions(in hostWindow: TepHostWindow?, window: String?) -> WindowActions {
         if let known = windowActions[window], known.hostWindow === hostWindow { return known }
@@ -1772,7 +1786,7 @@ package struct AppSceneView<A: App>: _BuiltinView {
             let value = wanted.value(as: scene.valueType)
             collected.show(scene, value: value)
             environment.hostWindow?.sceneValue = value
-            sceneEnv.dismiss = DismissAction { [weak windowState] in windowState?.closeMain() }
+            sceneEnv.dismiss = windowState.closeMainDismiss
         } else if isStarting {
             environment.hostWindow?.sceneValue = collected.primaryID.flatMap { collected.auxiliaryByID[$0]?.firstValue?() }
         }

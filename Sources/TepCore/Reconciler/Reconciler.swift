@@ -403,6 +403,31 @@ package final class Reconciler {
         syncRootWidget()
     }
 
+    /// Returns the enclosing inactive tab root if `node` lives inside a hidden `TabView` page.
+    private func inactiveTabRoot(of node: ViewNode) -> ViewNode? {
+        var cursor: ViewNode? = node
+        while let current = cursor {
+            if current.isInactiveTabRoot { return current }
+            cursor = current.parent
+        }
+        return nil
+    }
+
+    /// Re-enqueues any dirty descendant nodes deferred while `tabRoot` was hidden.
+    func resumeDeferredDirtyNodes(from tabRoot: ViewNode) {
+        guard !tabRoot.deferredDirtyNodes.isEmpty else { return }
+        let deferred = tabRoot.deferredDirtyNodes
+        tabRoot.deferredDirtyNodes.removeAll(keepingCapacity: true)
+        for (id, transaction) in deferred {
+            guard let node = nodesByID[id] else { continue }
+            node.isDirty = true
+            addDirty(node, onlyForLayout: node.needsOnlyLayout)
+            if transaction.animation != nil || transaction.disablesAnimations {
+                dirtyTransactions[id] = transaction
+            }
+        }
+    }
+
     private func evaluateDirtyNodes() {
         let sortedIDs = dirtyNodes.keys.sorted()
         var readers: [UInt64: ViewNode] = [:]
@@ -410,6 +435,11 @@ package final class Reconciler {
             let transaction = dirtyTransactions.removeValue(forKey: id) ?? Transaction()
             guard let node = dirtyNodes.removeValue(forKey: id) else { continue }
             guard nodesByID[id] != nil else { continue } // Already unmounted
+            if let tabRoot = inactiveTabRoot(of: node) {
+                node.isDirty = true
+                tabRoot.deferredDirtyNodes[id] = transaction
+                continue
+            }
             node.isDirty = false
             // A dirty one around it has just evaluated it.
             if node.lastEvaluation > node.dirtySince { continue }
@@ -1458,6 +1488,20 @@ package final class Reconciler {
     }
 
     func replaceChildren(of node: ViewNode, with newChildren: [ViewNode]) {
+        if node.children.count == newChildren.count {
+            if newChildren.count == 1, node.children[0] === newChildren[0] {
+                return
+            }
+            if newChildren.isEmpty {
+                return
+            }
+            var same = true
+            for idx in 0..<newChildren.count where node.children[idx] !== newChildren[idx] {
+                same = false
+                break
+            }
+            if same { return }
+        }
         let newIdentitySet = Set(newChildren.map(\.identity))
         for oldChild in node.children where !newIdentitySet.contains(oldChild.identity) {
             if !letLeave(oldChild, from: node) { unmountNode(oldChild) }
@@ -1525,6 +1569,11 @@ package final class Reconciler {
             node.onDisappear = nil
             perform(.disappearance, onDisappear)
         }
+        node.onUncover = nil
+        node.needsUncoverAction = false
+        node.coveredLifecycleNodes.removeAll()
+        node.deferredDirtyNodes.removeAll()
+        node.isInactiveTabRoot = false
         let cleanups = node.cleanupActions
         node.cleanupActions.removeAll()
         for cleanup in cleanups {
@@ -1645,6 +1694,7 @@ package struct ModifierContext {
         public var sheetBackground: _ColorValue?
         public var sheetCornerRadius: Double?
         var sheetOpenThrough: Double?
+        var keepsPopover: Bool?
         public var hidesScrollBackground: Bool?
         var projection: ProjectionTransform?
         public var rotationX: Double?
@@ -1833,6 +1883,7 @@ package struct ModifierContext {
             if let barColorScheme { properties.barColorScheme = barColorScheme }
             if let sheetBackground { properties.sheetBackground = sheetBackground }
             if let sheetCornerRadius { properties.sheetCornerRadius = sheetCornerRadius }
+            if let keepsPopover { properties.keepsPopover = keepsPopover }
             if let sheetOpenThrough { properties.sheetOpenThrough = sheetOpenThrough }
             if let hidesScrollBackground { properties.hidesScrollBackground = hidesScrollBackground }
             if let projection { properties.projection = projection }

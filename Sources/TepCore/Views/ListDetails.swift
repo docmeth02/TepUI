@@ -109,6 +109,8 @@ public extension View {
         return self
     }
 
+    nonisolated func typeSelectEquivalent(_ stringKey: LocalizedStringKey) -> Self { typeSelectEquivalent(Text(stringKey)) }
+
     @_disfavoredOverload
     nonisolated func typeSelectEquivalent<S: StringProtocol>(_ string: S) -> Self { typeSelectEquivalent(Text(verbatim: String(string))) }
 
@@ -120,6 +122,15 @@ public extension View {
     nonisolated func sectionActions<Actions: View>(@ViewBuilder content: () -> Actions) -> Self {
         _hasNoEffectYet()
         return self
+    }
+}
+
+extension _RowsAndActions: _SubviewContainerExtractable {
+    func _extractSubviews(into result: inout [Subview], nextID: inout _PlaceCounter, inheritedValues: ContainerValues) {
+        _collectSubviews(from: rows, into: &result, nextID: &nextID, inheritedValues: inheritedValues)
+        var values = inheritedValues
+        values.isSectionAction = true
+        _collectSubviews(from: actions, into: &result, nextID: &nextID, inheritedValues: values)
     }
 }
 
@@ -222,6 +233,20 @@ public extension List {
         @ViewBuilder rowContent: @escaping (Binding<Items.Element>) -> Row
     ) where SelectionValue == Never, Content == _EditableRows<Items, ID, Row> {
         self.init { editableRows(data, id: id, editActions, row: rowContent) }
+    }
+
+    nonisolated init<Items: MutableCollection & RandomAccessCollection & RangeReplaceableCollection, ID: Hashable, Row: View>(
+        _ data: Binding<Items>, id: KeyPath<Items.Element, ID>, editActions: EditActions<Items>, selection: Binding<SelectionValue?>,
+        @ViewBuilder rowContent: @escaping (Binding<Items.Element>) -> Row
+    ) where Content == _EditableRows<Items, ID, Row> {
+        self.init(selection: selection) { editableRows(data, id: id, editActions, row: rowContent) }
+    }
+
+    nonisolated init<Items: MutableCollection & RandomAccessCollection & RangeReplaceableCollection, ID: Hashable, Row: View>(
+        _ data: Binding<Items>, id: KeyPath<Items.Element, ID>, editActions: EditActions<Items>, selection: Binding<Set<SelectionValue>>,
+        @ViewBuilder rowContent: @escaping (Binding<Items.Element>) -> Row
+    ) where Content == _EditableRows<Items, ID, Row> {
+        self.init(selection: selection) { editableRows(data, id: id, editActions, row: rowContent) }
     }
 
     nonisolated init<Items: MutableCollection & RandomAccessCollection & RangeReplaceableCollection, Row: View>(

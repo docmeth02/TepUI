@@ -157,7 +157,7 @@ final class GPUContent: @unchecked Sendable {
 }
 
 func logGPU(_ text: String) {
-    #if os(Android)
+    #if os(Android) || os(Windows)
     gpu_log(text)
     #else
     FileHandle.standardError.write(Data("TepWebGPU: \(text)\n".utf8))

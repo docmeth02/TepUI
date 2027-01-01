@@ -256,15 +256,15 @@ struct _ShapePaint: Hashable, Sendable {
 protocol _PaintingStyle { nonisolated var paint: _ShapePaint? { get } }
 
 extension LinearGradient: _PaintingStyle {
-    nonisolated var paint: _ShapePaint? { _ShapePaint(kind: .linear, stops: gradient.paintStops, start: startPoint, end: endPoint) }
+    nonisolated var paint: _ShapePaint? { _ShapePaint(kind: .linear, stops: gradient.mixedStops, start: startPoint, end: endPoint) }
 }
 
 extension RadialGradient: _PaintingStyle {
-    nonisolated var paint: _ShapePaint? { _ShapePaint(kind: .radial, stops: gradient.paintStops, start: center, from: startRadius, to: endRadius) }
+    nonisolated var paint: _ShapePaint? { _ShapePaint(kind: .radial, stops: gradient.mixedStops, start: center, from: startRadius, to: endRadius) }
 }
 
 extension AngularGradient: _PaintingStyle {
-    nonisolated var paint: _ShapePaint? { _ShapePaint(kind: .angular, stops: gradient.paintStops, start: center, from: startAngle.degrees, to: endAngle.degrees) }
+    nonisolated var paint: _ShapePaint? { _ShapePaint(kind: .angular, stops: gradient.mixedStops, start: center, from: startAngle.degrees, to: endAngle.degrees) }
 }
 
 extension _OpacityShapeStyle: _PaintingStyle {
@@ -302,7 +302,7 @@ public struct EllipticalGradient: View, ShapeStyle, Equatable, Sendable {
 
 extension EllipticalGradient: _PaintingStyle {
     nonisolated var paint: _ShapePaint? {
-        _ShapePaint(kind: .elliptical, stops: gradient.paintStops, start: center, from: Double(startRadiusFraction), to: Double(endRadiusFraction))
+        _ShapePaint(kind: .elliptical, stops: gradient.mixedStops, start: center, from: Double(startRadiusFraction), to: Double(endRadiusFraction))
     }
 }
 

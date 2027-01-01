@@ -80,6 +80,14 @@ struct TepChartMarkDetails: Equatable, Sendable {
     var shadow: Shadow?
     var blur = 0.0
 
+    /// What a screen reader says instead of the mark's values.
+    struct Spoken: Equatable, Sendable {
+        var label: String?
+        var value: String?
+        var isHidden = false
+    }
+    var spoken = Spoken()
+
     /// `context` with the effects of the mark, which fills `path`.
     func applied(to context: TepCore.GraphicsContext, _ path: TepCore.Path? = nil) -> TepCore.GraphicsContext {
         guard shadow != nil || blur > 0 || clip != nil else { return context }

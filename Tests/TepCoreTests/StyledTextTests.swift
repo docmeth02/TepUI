@@ -129,7 +129,7 @@ struct StyledTextTests {
     @Test("Android and Windows get the parts")
     func wire() throws {
         let descriptor = WidgetDescriptor(kind: .text, properties: try shown(Text("a [b](https://example.com)").bold()).properties)
-        let android = try #require(WireWidgetPayload(descriptor: descriptor).textRuns)
+        let android = try #require(wired(descriptor).textRuns)
         #expect(android.map(\.text) == ["a ", "b"] && android[1].link == "https://example.com")
         let windows = try #require(WinUIWidgetPayload(descriptor: descriptor).textRuns)
         #expect(windows.map(\.link) == [nil, "https://example.com"])

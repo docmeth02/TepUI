@@ -126,6 +126,8 @@ public struct AnyChartContent: _PrimitiveChartContent, Sendable {
     nonisolated package init(_ entries: [_TepChartMarkEntry]) {
         self._tepChartEntries = entries
     }
+    nonisolated public init<C: ChartContent>(erasing content: C) { self.init(content) }
+
     nonisolated public init<C: ChartContent>(_ content: C) {
         self._tepChartEntries = content._tepChartEntries
     }
@@ -417,6 +419,20 @@ public struct PointMark: _PrimitiveChartContent, Sendable {
     nonisolated public init<X: Plottable, Y: Plottable>(x: PlottableValue<X>, y: PlottableValue<Y>) {
         _tepChartEntries = [.mark(.point, x: x, y: y)]
     }
+
+    /// `y` is in points from the upper edge of the plot; without one the points are in its middle.
+    nonisolated public init<X: Plottable>(x: PlottableValue<X>, y: CGFloat? = nil) {
+        var entry = _TepChartMarkEntry.mark(.point, x: x, y: nil as PlottableValue<Double>?)
+        entry.details.edges = .init(yStart: y)
+        _tepChartEntries = [entry]
+    }
+
+    /// `x` is in points from the left edge of the plot; without one the points are in its middle.
+    nonisolated public init<Y: Plottable>(x: CGFloat? = nil, y: PlottableValue<Y>) {
+        var entry = _TepChartMarkEntry.mark(.point, x: nil as PlottableValue<Double>?, y: y)
+        entry.details.edges = .init(xStart: x)
+        _tepChartEntries = [entry]
+    }
 }
 
 public struct RuleMark: _PrimitiveChartContent, Sendable {
@@ -456,7 +472,7 @@ public struct SectorMark: _PrimitiveChartContent, Sendable {
     nonisolated public init<A: Plottable>(
         angle: PlottableValue<A>, innerRadius: MarkDimension = .automatic, outerRadius: MarkDimension = .automatic, angularInset: CGFloat? = nil
     ) {
-        var entry = _TepChartMarkEntry(kind: .sector, angle: angle.axisValue.numericValue ?? 0, angularInset: Double(angularInset ?? 0))
+        var entry = _TepChartMarkEntry(kind: .sector, yLabel: angle.label, angle: angle.axisValue.numericValue ?? 0, angularInset: Double(angularInset ?? 0))
         (entry.thickness, entry.height) = (innerRadius.thickness, outerRadius.thickness)
         _tepChartEntries = [entry]
     }
@@ -464,38 +480,32 @@ public struct SectorMark: _PrimitiveChartContent, Sendable {
 
 // MARK: - ChartContent Modifiers
 
-public enum AnnotationOverflowResolutionScope: String, Equatable, Hashable, Sendable {
-    case automatic
-    case chart
-    case plot
-}
-
-public enum AnnotationOverflowResolutionStrategy: Equatable, Hashable, Sendable {
-    case automatic
-    case disabled
-    case fit(to: AnnotationOverflowResolutionScope)
-    case padScale
-
-    var limits: TepChartAnnotation.Limits {
-        switch self {
-        case .disabled: .none
-        case .fit(to: .plot): .plot
-        case .automatic, .padScale, .fit: .chart
-        }
+/// What becomes of an annotation that would reach out of the chart.
+public struct AnnotationOverflowResolution: Sendable {
+    public struct Boundary: Sendable {
+        let limits: TepChartAnnotation.Limits
+        public static let automatic = Boundary(limits: .chart)
+        public static let chart = Boundary(limits: .chart)
+        public static let plot = Boundary(limits: .plot)
     }
-}
 
-public struct AnnotationOverflowResolution: Equatable, Hashable, Sendable {
-    public var x: AnnotationOverflowResolutionStrategy
-    public var y: AnnotationOverflowResolutionStrategy
-
-    nonisolated public init(
-        x: AnnotationOverflowResolutionStrategy = .automatic,
-        y: AnnotationOverflowResolutionStrategy = .automatic
-    ) {
-        self.x = x
-        self.y = y
+    public struct Strategy: Sendable {
+        let limits: TepChartAnnotation.Limits
+        /// The plot gets smaller so that there is room.
+        var pads = false
+        public static let automatic = Strategy(limits: .chart, pads: true)
+        /// It is moved until it is in the chart.
+        public static let fit = Strategy(limits: .chart)
+        public static func fit(to boundary: Boundary) -> Strategy { Strategy(limits: boundary.limits) }
+        public static let padScale = Strategy(limits: .chart, pads: true)
+        public static let disabled = Strategy(limits: .none)
     }
+
+    public static let automatic = AnnotationOverflowResolution()
+
+    let x: Strategy
+    let y: Strategy
+    nonisolated public init(x: Strategy = .automatic, y: Strategy = .automatic) { (self.x, self.y) = (x, y) }
 }
 
 public extension ChartContent {
@@ -581,7 +591,8 @@ public extension ChartContent {
         })
     }
 
-    nonisolated func cornerRadius(_ radius: CGFloat) -> AnyChartContent {
+    /// `style` makes no difference: corners are parts of circles.
+    nonisolated func cornerRadius(_ radius: CGFloat, style: RoundedCornerStyle = .continuous) -> AnyChartContent {
         AnyChartContent(_tepChartEntries.map { entry in
             var copy = entry
             copy.cornerRadius = Double(radius)
@@ -624,7 +635,7 @@ public extension ChartContent {
         last.annotations.append(TepChartAnnotation(
             lines: lines, view: view, place: place, spacing: Double(spacing ?? 3), alignment: end,
             limitsX: overflowResolution.x.limits, limitsY: overflowResolution.y.limits,
-            makesRoom: overflowResolution.y == .automatic || overflowResolution.y == .padScale
+            makesRoom: overflowResolution.y.pads
         ))
         return AnyChartContent(_tepChartEntries.dropLast() + [last])
     }
@@ -667,6 +678,8 @@ public struct AnyChartAxisContent: ChartAxisContent, Sendable {
         _axisParts = []
     }
 
+    nonisolated public init(erasing content: some ChartAxisContent) { self.init(content) }
+
     nonisolated public init(_ content: some ChartAxisContent) {
         _axisMarks = content._axisMarks
         _axisParts = content._axisParts
@@ -699,6 +712,13 @@ public struct AxisMarkValues: Equatable, Sendable {
         desiredCount: Int? = nil, roundLowerBound: Bool? = nil, roundUpperBound: Bool? = nil
     ) -> AxisMarkValues {
         AxisMarkValues(desiredCount: desiredCount)
+    }
+
+    /// The values are at least `minimumStride` apart.
+    nonisolated public static func automatic<P: BinaryFloatingPoint>(
+        minimumStride: P, desiredCount: Int? = nil, roundLowerBound: Bool? = nil, roundUpperBound: Bool? = nil
+    ) -> AxisMarkValues {
+        AxisMarkValues(.automatic(count: desiredCount, minimumStride: Double(minimumStride)))
     }
 
     nonisolated public static func stride<P: Plottable>(
@@ -744,10 +764,17 @@ extension _TepChartAxisValue {
     nonisolated func converted<T>(to type: T.Type) -> T? { (type as? any Plottable.Type)?.at(self) as? T }
 }
 
-public enum AxisValueLabelCollisionResolution: String, Equatable, Hashable, Sendable {
-    case automatic
-    case greedy
-    case disabled
+public struct AxisValueLabelCollisionResolution: Sendable {
+    var allowsOverlap = false
+    var minimumSpacing: Double?
+
+    public static var automatic: Self { Self() }
+    public static var greedy: Self { Self() }
+    /// Of labels with an equal `priority`, the first stays. Here all are equal.
+    public static func greedy(priority: Double = 0, minimumSpacing: CGFloat? = nil) -> Self { Self(minimumSpacing: minimumSpacing.map { Double($0) }) }
+    /// As measured on macOS, labels lie on each other in full.
+    public static var truncate: Self { Self(allowsOverlap: true) }
+    public static var disabled: Self { Self(allowsOverlap: true) }
 }
 
 public enum AxisValueLabelOrientation: String, Equatable, Hashable, Sendable {
@@ -778,18 +805,32 @@ public struct AxisGridLine: ChartAxisContent, Sendable {
 
 public struct AxisTick: ChartAxisContent, Sendable {
     private let centered: Bool?
-    private let length: CGFloat?
+    private let length: Length
     private let stroke: StrokeStyle?
     private var color: Color?
 
-    nonisolated public init(centered: Bool? = nil, length: CGFloat? = nil, stroke: StrokeStyle? = nil) {
+    public struct Length: Sendable {
+        let length: _TepChartTickLength
+        public static var automatic: Length { Length(length: .points(4)) }
+        /// Beside the label, as far as that reaches.
+        public static var label: Length { label() }
+        public static func label(extendPastBy: CGFloat = 0) -> Length { Length(length: .label(past: Double(extendPastBy))) }
+        public static var longestLabel: Length { longestLabel() }
+        public static func longestLabel(extendPastBy: CGFloat = 0) -> Length { Length(length: .longestLabel(past: Double(extendPastBy))) }
+    }
+
+    nonisolated public init(centered: Bool? = nil, length: Length = .automatic, stroke: StrokeStyle? = nil) {
         self.centered = centered
         self.length = length
         self.stroke = stroke
     }
 
+    nonisolated public init(centered: Bool? = nil, length: CGFloat, stroke: StrokeStyle? = nil) {
+        self.init(centered: centered, length: Length(length: .points(Double(length))), stroke: stroke)
+    }
+
     nonisolated public var _axisParts: [_TepChartAxisPart] {
-        [.tick(centered: centered, length: length.map { Double($0) }, stroke: stroke, color: color)]
+        [.tick(centered: centered, length: length.length, stroke: stroke, color: color)]
     }
 
     nonisolated public func foregroundStyle(_ style: some ShapeStyle) -> AxisTick {
@@ -811,42 +852,56 @@ public struct AxisValueLabel: ChartAxisContent, Sendable {
         orientation: AxisValueLabelOrientation = .automatic, horizontalSpacing: CGFloat? = nil, verticalSpacing: CGFloat? = nil
     ) {
         label.isCentered = centered
-        label.allowsOverlap = collisionResolution == .disabled
+        label.anchor = anchor
+        label.allowsOverlap = collisionResolution.allowsOverlap
+        label.minimumSpacing = collisionResolution.minimumSpacing ?? 0
+        label.quarterTurns = orientation == .vertical ? 1 : orientation == .verticalReversed ? -1 : 0
         label.spacing = (horizontalSpacing ?? verticalSpacing).map { Double($0) }
     }
 
     @_disfavoredOverload
-    nonisolated public init<S: StringProtocol>(_ text: S) { label.lines = [_DrawnText(String(text))] }
+    nonisolated public init<S: StringProtocol>(
+        _ title: S, centered: Bool? = nil, anchor: UnitPoint? = nil, multiLabelAlignment: Alignment? = nil,
+        collisionResolution: AxisValueLabelCollisionResolution = .automatic, offsetsMarks: Bool? = nil,
+        orientation: AxisValueLabelOrientation = .automatic, horizontalSpacing: CGFloat? = nil, verticalSpacing: CGFloat? = nil
+    ) {
+        self.init(
+            centered: centered, anchor: anchor, collisionResolution: collisionResolution, orientation: orientation,
+            horizontalSpacing: horizontalSpacing, verticalSpacing: verticalSpacing)
+        label.lines = [_DrawnText(String(title))]
+    }
 
-    nonisolated public init(_ key: LocalizedStringKey) { label.lines = [_DrawnText(key.stringValue)] }
+    nonisolated public init(
+        _ titleKey: LocalizedStringKey, centered: Bool? = nil, anchor: UnitPoint? = nil, multiLabelAlignment: Alignment? = nil,
+        collisionResolution: AxisValueLabelCollisionResolution = .automatic, offsetsMarks: Bool? = nil,
+        orientation: AxisValueLabelOrientation = .automatic, horizontalSpacing: CGFloat? = nil, verticalSpacing: CGFloat? = nil
+    ) {
+        self.init(
+            centered: centered, anchor: anchor, collisionResolution: collisionResolution, orientation: orientation,
+            horizontalSpacing: horizontalSpacing, verticalSpacing: verticalSpacing)
+        label.lines = [_DrawnText(titleKey.stringValue)]
+    }
 
     nonisolated public init<V: View>(
-        centered: Bool? = nil,
-        anchor: UnitPoint? = nil,
-        multiLabelAlignment: Alignment? = nil,
-        collisionResolution: AxisValueLabelCollisionResolution = .automatic,
-        offsetsMarks: Bool? = nil,
-        horizontalSpacing: CGFloat? = nil,
-        verticalSpacing: CGFloat? = nil,
-        orientation: AxisValueLabelOrientation = .automatic,
+        centered: Bool? = nil, anchor: UnitPoint? = nil, multiLabelAlignment: Alignment? = nil,
+        collisionResolution: AxisValueLabelCollisionResolution = .automatic, offsetsMarks: Bool? = nil,
+        orientation: AxisValueLabelOrientation = .automatic, horizontalSpacing: CGFloat? = nil, verticalSpacing: CGFloat? = nil,
         @ViewBuilder content: () -> V
     ) {
-        self.init(centered: centered, collisionResolution: collisionResolution, horizontalSpacing: horizontalSpacing, verticalSpacing: verticalSpacing)
+        self.init(
+            centered: centered, anchor: anchor, collisionResolution: collisionResolution, orientation: orientation,
+            horizontalSpacing: horizontalSpacing, verticalSpacing: verticalSpacing)
         label.lines = _drawnText(in: content())
     }
 
     nonisolated public init<F: FormatStyle & Sendable>(
-        format: F,
-        centered: Bool? = nil,
-        anchor: UnitPoint? = nil,
-        multiLabelAlignment: Alignment? = nil,
-        collisionResolution: AxisValueLabelCollisionResolution = .automatic,
-        offsetsMarks: Bool? = nil,
-        horizontalSpacing: CGFloat? = nil,
-        verticalSpacing: CGFloat? = nil,
-        orientation: AxisValueLabelOrientation = .automatic
+        format: F, centered: Bool? = nil, anchor: UnitPoint? = nil, multiLabelAlignment: Alignment? = nil,
+        collisionResolution: AxisValueLabelCollisionResolution = .automatic, offsetsMarks: Bool? = nil,
+        orientation: AxisValueLabelOrientation = .automatic, horizontalSpacing: CGFloat? = nil, verticalSpacing: CGFloat? = nil
     ) where F.FormatOutput == String {
-        self.init(centered: centered, collisionResolution: collisionResolution, horizontalSpacing: horizontalSpacing, verticalSpacing: verticalSpacing)
+        self.init(
+            centered: centered, anchor: anchor, collisionResolution: collisionResolution, orientation: orientation,
+            horizontalSpacing: horizontalSpacing, verticalSpacing: verticalSpacing)
         label.format = { $0.converted(to: F.FormatInput.self).map(format.format) }
     }
 
@@ -912,6 +967,20 @@ public struct AxisMarks: ChartAxisContent, Sendable {
         self.init(position, values.values, parts: { parts($0) })
     }
 
+    nonisolated public init<A: ChartAxisContent>(
+        preset: AxisMarkPreset = .automatic, position: AxisMarkPosition = .automatic, values: AxisMarkValues = .automatic,
+        @ChartAxisContentBuilder content: @escaping () -> A
+    ) {
+        self.init(preset: preset, position: position, values: values) { _ in content() }
+    }
+
+    nonisolated public init<A: ChartAxisContent, Value: Plottable>(
+        preset: AxisMarkPreset = .automatic, position: AxisMarkPosition = .automatic, values: [Value],
+        @ChartAxisContentBuilder content: @escaping () -> A
+    ) {
+        self.init(preset: preset, position: position, values: values) { _ in content() }
+    }
+
     nonisolated public init<A: ChartAxisContent, Value: Plottable>(
         preset: AxisMarkPreset = .automatic, position: AxisMarkPosition = .automatic, values: [Value],
         @ChartAxisContentBuilder content: @escaping (AxisValue) -> A
@@ -933,6 +1002,8 @@ public struct ChartProxy: Sendable {
     /// The sum of the sectors.
     private var total = 0.0
     nonisolated(unsafe) private var selection = ChartSelection()
+    /// For the looks of values.
+    var styled: (entries: [_TepChartMarkEntry], configuration: _TepChartConfiguration)?
 
     nonisolated public init(
         plotSize: CGSize = CGSize(width: 300, height: 200),
@@ -1146,14 +1217,16 @@ public struct Chart<Content: ChartContent>: View {
             } else {
                 GeometryReader { geometry in
                     let layout = TepChartRenderer.layout(entries: entries, configuration: configuration, size: geometry.size)
-                    let proxy = ChartProxy(
+                    var proxy = ChartProxy(
                         layout, entries, in: geometry.frame(in: .global), scrolled: scrolls ? scrolled : .zero, select: selection)
+                    let _ = proxy.styled = (entries, configuration)
                     ZStack(alignment: .topLeading) {
                         Self.layers(layers.filter(\.isBehind), proxy, geometry.size)
                         if scrolls {
                             TepCore.Canvas { context, size in
                                 TepChartRenderer.draw(.fixed, of: layout, entries: entries, configuration: configuration, size: size, into: &context)
                             }
+                            .speaking(entries)
                             ChartScrollArea(
                                 entries: entries, configuration: configuration, layout: layout, size: geometry.size,
                                 scrolling: outer.scrolling, selection: selection,
@@ -1251,11 +1324,6 @@ public struct Chart<Content: ChartContent>: View {
 
     public func chartForegroundStyleScale<P: Plottable, S: ShapeStyle>(_ mapping: KeyValuePairs<P, S>) -> Chart<Content> {
         let colors = _chartColors(mapping.map { ($0.key, $0.value) })
-        return edited { $0.foregroundStyleMapping.merge(colors) { $1 } }
-    }
-
-    public func chartForegroundStyleScale<P: Plottable, S: ShapeStyle>(domain: [P], range: [S]) -> Chart<Content> {
-        let colors = _chartColors(Array(zip(domain, range)))
         return edited { $0.foregroundStyleMapping.merge(colors) { $1 } }
     }
 
@@ -1363,11 +1431,6 @@ public extension View {
 
     func chartForegroundStyleScale<P: Plottable, S: ShapeStyle>(_ mapping: KeyValuePairs<P, S>) -> _EnvironmentModifierView<Self> {
         let colors = _chartColors(mapping.map { ($0.key, $0.value) })
-        return editedCharts { $0.foregroundStyleMapping.merge(colors) { $1 } }
-    }
-
-    func chartForegroundStyleScale<P: Plottable, S: ShapeStyle>(domain: [P], range: [S]) -> _EnvironmentModifierView<Self> {
-        let colors = _chartColors(Array(zip(domain, range)))
         return editedCharts { $0.foregroundStyleMapping.merge(colors) { $1 } }
     }
 

@@ -147,6 +147,7 @@ public final class NSColor: Equatable, Hashable, Sendable {
     nonisolated public var blueComponent: CGFloat { CGFloat(colorValue.blue) }
     nonisolated public var alphaComponent: CGFloat { CGFloat(colorValue.opacity) }
 
+    /// Colors are in sRGB here, whatever they were made in.
     nonisolated public func usingColorSpace(_ space: NSColorSpace) -> NSColor? {
         _ = space
         return self

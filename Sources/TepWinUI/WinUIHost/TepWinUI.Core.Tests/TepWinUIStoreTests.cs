@@ -432,7 +432,9 @@ public sealed class TepWinUIStoreTests
                 "nativeControl": "Microsoft.UI.Xaml.Controls.TextBlock",
                 "text": "Spaced Copy",
                 "fontSize": 16.0,
-                "lineSpacing": 8.0
+                "lineSpacing": 8.0,
+                "smallCaps": "small-caps",
+                "textRuns": [{ "text": "Spaced Copy", "smallCaps": "unicase", "language": "ja" }]
               }
             }
           ]
@@ -442,6 +444,8 @@ public sealed class TepWinUIStoreTests
         store.ApplyMutationBatchJson(batch);
 
         Assert.Equal(8.0, store.Nodes[30].LineSpacing);
+        Assert.Equal("small-caps", store.Nodes[30].SmallCaps);
+        Assert.Equal(("unicase", "ja"), (store.Nodes[30].TextRuns![0].SmallCaps, store.Nodes[30].TextRuns![0].Language));
     }
 
     [Fact]
@@ -603,5 +607,37 @@ public sealed class TepWinUIStoreTests
         Assert.Equal(new TepWinUITextRun("bold ", 20, "Bold", true, Tracking: 1.5), runs[1]);
         Assert.Equal(new TepWinUITextRun("link", BackgroundHex: "#FFFFFF00", IsUnderlined: true, Link: "https://example.com"), runs[2]);
         Assert.Null(store.Nodes[2].TextRuns);
+    }
+
+    /// <summary>WinUI can run queued work while a view is made, so that the next batch comes in the middle of one.</summary>
+    [Fact]
+    public void ABatchThatComesWhileOneIsAppliedWaitsForItsEnd()
+    {
+        static string Label(ulong handle) => $$"""{ "op": "create", "handle": {{handle}}, "widget": { "kind": "text", "nativeControl": "TextBlock", "title": "{{handle}}" } }""";
+        static string Rows(string children) => $$"""{ "op": "setChildren", "handle": 1, "children": [{{children}}] }""";
+        static string Batch(params string[] mutations) => $$"""{ "abiVersion": 1, "mutations": [{{string.Join(", ", mutations)}}] }""";
+
+        var store = new TepWinUIStore();
+        store.ApplyMutationBatchJson(Batch("""{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "nativeControl": "StackPanel" } }"""));
+        var done = 0;
+        store.BatchApplied += () => done++;
+        store.NodeCreated += node =>
+        {
+            if (node.Handle == 2) store.ApplyMutationBatchJson(Batch(Label(3), Rows("2, 3")));
+        };
+        store.ApplyMutationBatchJson(Batch(Label(2), Rows("2")));
+
+        Assert.Equal([2UL, 3UL], store.Nodes[1].SafeChildren);
+        Assert.Equal(2, done);
+    }
+
+    [Fact]
+    public void ABatchThatFailsDoesNotHoldUpTheNext()
+    {
+        const string text = """{ "abiVersion": 1, "mutations": [{ "op": "create", "handle": 5, "widget": { "kind": "text", "nativeControl": "TextBlock" } }] }""";
+        var store = new TepWinUIStore();
+        Assert.ThrowsAny<Exception>(() => store.ApplyMutationBatchJson("""{ "mutations": [{ "op": "create" }] }"""));
+        store.ApplyMutationBatchJson(text);
+        Assert.True(store.Nodes.ContainsKey(5));
     }
 }

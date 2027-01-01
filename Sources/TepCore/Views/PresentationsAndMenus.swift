@@ -2,7 +2,7 @@
 // .sheet(isPresented:), .sheet(item:), .popover(isPresented:/item:),
 // interactive .alert (with action buttons & message), .confirmationDialog, and .contextMenu.
 
-public enum Visibility: String, Equatable, Hashable, Sendable {
+public enum Visibility: String, CaseIterable, Equatable, Hashable, Sendable {
     case automatic
     case visible
     case hidden
@@ -29,10 +29,12 @@ public struct _SheetPresentationView<Content: View, SheetContent: View>: _Builti
         let nowPresented = isPresented.wrappedValue
         let wasPresented = (node.previousObservedValue as? Bool) ?? false
         node.previousObservedValue = nowPresented
+        let dismissGuard = node.dismissGuard(isPresented: nowPresented, in: reconciler)
 
         var props = WidgetProperties()
         props.isPresented = nowPresented
         if coversWindow { props.coversWindow = true }
+        if dismissGuard.hasQuestions { props.confirmsDismissal = true }
         var sheetEnv = environment
         props.preferredColorScheme = node.presentedColorScheme(&sheetEnv)?.rawValue
         modifiers.applying(to: &props, environment: environment)
@@ -40,8 +42,8 @@ public struct _SheetPresentationView<Content: View, SheetContent: View>: _Builti
             on: node,
             descriptor: WidgetDescriptor(kind: .sheet, properties: props),
             // A native dismissal (Escape, click outside, swipe down) clicks the
-            // presentation itself, which turns it off as SwiftUI does.
-            action: { [isPresented] in isPresented.wrappedValue = false }
+            // presentation itself, which asks any dismissalConfirmationDialog first.
+            action: { [isPresented, dismissGuard] in dismissGuard.dismiss { isPresented.wrappedValue = false } }
         )
 
         var children: [ViewNode] = []
@@ -59,7 +61,8 @@ public struct _SheetPresentationView<Content: View, SheetContent: View>: _Builti
         if nowPresented {
             let binding = isPresented
             sheetEnv.enterPresentation()
-            sheetEnv.dismiss = DismissAction {
+            sheetEnv.sheetDismissGuard = dismissGuard
+            sheetEnv.dismiss = node.cachedDismiss {
                 binding.wrappedValue = false
             }
             let sheetID = node.identity.appending(.slot(1))
@@ -101,10 +104,12 @@ public struct _SheetItemPresentationView<Content: View, Item: Identifiable, Shee
         let wasPresented = (node.previousObservedValue as? Bool) ?? false
         let nowPresented = currentItem != nil
         node.previousObservedValue = nowPresented
+        let dismissGuard = node.dismissGuard(isPresented: nowPresented, in: reconciler)
 
         var props = WidgetProperties()
         props.isPresented = nowPresented
         if coversWindow { props.coversWindow = true }
+        if dismissGuard.hasQuestions { props.confirmsDismissal = true }
         var sheetEnv = environment
         props.preferredColorScheme = node.presentedColorScheme(&sheetEnv)?.rawValue
         modifiers.applying(to: &props, environment: environment)
@@ -112,8 +117,8 @@ public struct _SheetItemPresentationView<Content: View, Item: Identifiable, Shee
             on: node,
             descriptor: WidgetDescriptor(kind: .sheet, properties: props),
             // A native dismissal (Escape, click outside, swipe down) clicks the
-            // presentation itself, which turns it off as SwiftUI does.
-            action: { [item] in item.wrappedValue = nil }
+            // presentation itself, which asks any dismissalConfirmationDialog first.
+            action: { [item, dismissGuard] in dismissGuard.dismiss { item.wrappedValue = nil } }
         )
 
         var children: [ViewNode] = []
@@ -131,7 +136,8 @@ public struct _SheetItemPresentationView<Content: View, Item: Identifiable, Shee
         if let currentItem {
             let binding = item
             sheetEnv.enterPresentation()
-            sheetEnv.dismiss = DismissAction {
+            sheetEnv.sheetDismissGuard = dismissGuard
+            sheetEnv.dismiss = node.cachedDismiss {
                 binding.wrappedValue = nil
             }
             let sheetID = node.identity.appending(.explicit(_AnyHashableSendable(currentItem.id)))
@@ -201,7 +207,7 @@ public struct _PopoverPresentationView<Content: View, PopoverContent: View>: _Bu
             let binding = isPresented
             popEnv.enterPresentation()
             popEnv.colorSchemeWishes = nil
-            popEnv.dismiss = DismissAction {
+            popEnv.dismiss = node.cachedDismiss {
                 binding.wrappedValue = false
             }
             let popID = node.identity.appending(.slot(1))
@@ -264,7 +270,7 @@ public struct _PopoverItemPresentationView<Content: View, Item: Identifiable, Po
             let binding = item
             popEnv.enterPresentation()
             popEnv.colorSchemeWishes = nil
-            popEnv.dismiss = DismissAction {
+            popEnv.dismiss = node.cachedDismiss {
                 binding.wrappedValue = nil
             }
             let popID = node.identity.appending(.explicit(_AnyHashableSendable(currentItem.id)))
@@ -347,8 +353,8 @@ public struct _AlertPresentationView<Content: View, Actions: View, Message: View
             var alertEnv = environment
             let binding = isPresented
             alertEnv.enterPresentation()
-            alertEnv.dismiss = DismissAction { binding.wrappedValue = false }
-            alertEnv.autoDismissOnButtonAction = { binding.wrappedValue = false }
+            alertEnv.dismiss = node.cachedDismiss { binding.wrappedValue = false }
+            alertEnv.autoDismissOnButtonAction = node.cachedAutoDismiss { binding.wrappedValue = false }
             alertEnv.dialogOptions = _DialogOptions()
 
             let actionsID = node.identity.appending(.slot(1))
@@ -451,8 +457,8 @@ public struct _ConfirmationDialogPresentationView<Content: View, Actions: View, 
             var dialogEnv = environment
             let binding = isPresented
             dialogEnv.enterPresentation()
-            dialogEnv.dismiss = DismissAction { binding.wrappedValue = false }
-            dialogEnv.autoDismissOnButtonAction = { binding.wrappedValue = false }
+            dialogEnv.dismiss = node.cachedDismiss { binding.wrappedValue = false }
+            dialogEnv.autoDismissOnButtonAction = node.cachedAutoDismiss { binding.wrappedValue = false }
             dialogEnv.dialogOptions = _DialogOptions()
 
             let actionsID = node.identity.appending(.slot(1))

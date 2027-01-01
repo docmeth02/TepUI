@@ -105,6 +105,74 @@ struct DialogOptionsTests {
         withExtendedLifetime(second) { #expect(quiet.canClose {}) }
     }
 
+    @Test("A sheet asks before user dismissal, keeps open on cancel, and closes on confirm")
+    func sheetClosing() throws {
+        let window = TepHostWindow(setTitle: { _ in }, present: {})
+        defer { window.didClose() }
+        var isPresented = true, asks = true, discarded = false, dismissedCount = 0
+        let shown = Binding(get: { isPresented }, set: { isPresented = $0 })
+        let (backend, reconciler) = mounted(
+            Text("Base").sheet(isPresented: shown, onDismiss: { dismissedCount += 1 }) {
+                Text("Draft").dismissalConfirmationDialog(Text(verbatim: "Discard draft?"), shouldPresent: asks) {
+                    Button("Discard", role: .destructive) { discarded = true }
+                    Button("Keep Editing", role: .cancel) {}
+                }
+            },
+            window: window
+        )
+        try withExtendedLifetime(reconciler) {
+            reconciler.flushIfNeeded()
+            let sheet = try #require(backend.findFirst(kind: .sheet))
+            #expect(sheet.descriptor.properties.isPresented == true)
+            #expect(sheet.descriptor.properties.confirmsDismissal == true)
+            let android = try wired(sheet.descriptor)
+            #expect(android.confirmsDismissal == true && WinUIWidgetPayload(descriptor: sheet.descriptor).confirmsDismissal == true)
+            // The guard belongs to the sheet, not the outer window.
+            #expect(window.canClose {})
+
+            // Native user dismissal asks instead of closing the sheet.
+            backend.tap(sheet.handle)
+            reconciler.flushIfNeeded()
+            #expect(isPresented)
+            #expect(backend.findFirst(kind: .confirmationDialog)?.descriptor.properties.isPresented == true)
+
+            // Cancelling leaves the sheet open.
+            let keepBtn = try #require(backend.findWidgets { $0.descriptor.kind == .button && $0.descriptor.properties.title == "Keep Editing" }.first)
+            backend.tap(keepBtn.handle)
+            reconciler.flushIfNeeded()
+            #expect(isPresented && !discarded && dismissedCount == 0)
+
+            // Attempting to dismiss again and confirming runs the action and closes the sheet.
+            backend.tap(sheet.handle)
+            reconciler.flushIfNeeded()
+            let discardBtn = try #require(backend.findWidgets { $0.descriptor.kind == .button && $0.descriptor.properties.title == "Discard" }.first)
+            backend.tap(discardBtn.handle)
+            reconciler.flushIfNeeded()
+            #expect(!isPresented && discarded && dismissedCount == 1)
+        }
+
+        // With shouldPresent == false, user dismissal closes the sheet immediately.
+        struct DraftItem: Identifiable { let id: Int }
+        var item: DraftItem? = DraftItem(id: 1)
+        let itemBinding = Binding(get: { item }, set: { item = $0 })
+        let (backend2, reconciler2) = mounted(
+            Text("Base").sheet(item: itemBinding) { _ in
+                Text("Clean").dismissalConfirmationDialog(Text(verbatim: "Discard?"), shouldPresent: false) {
+                    Button("Discard") {}
+                }
+            },
+            window: window
+        )
+        try withExtendedLifetime(reconciler2) {
+            reconciler2.flushIfNeeded()
+            let sheet = try #require(backend2.findFirst(kind: .sheet))
+            #expect(sheet.descriptor.properties.confirmsDismissal != true)
+            backend2.tap(sheet.handle)
+            reconciler2.flushIfNeeded()
+            #expect(item == nil)
+        }
+    }
+
     @Test("On Windows the host asks a window's session, and is told when it can close after all")
     func closingOnWindows() throws {
         let registry = TepWinUISessionRegistry.shared
