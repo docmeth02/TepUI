@@ -3573,9 +3573,9 @@ public static class Scenarios
             await target.RenderAsync(text);
             var pixels = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(await target.GetPixelsAsync());
             var row = target.PixelHeight * 6 / 10;
-            // From left to right, what is in a color: its place and how much of it is red and blue.
+            // From left to right, what is in a color: its place and how much of it is red and blue. Mixed as people see them, those two have some green between them.
             var painted = Enumerable.Range(0, target.PixelWidth).Select(x => (X: x, At: (row * target.PixelWidth + x) * 4))
-                .Where(p => pixels[p.At + 3] > 250 && pixels[p.At + 1] < 40 && pixels[p.At] + pixels[p.At + 2] > 200)
+                .Where(p => pixels[p.At + 3] > 250 && pixels[p.At + 1] < 120 && pixels[p.At] + pixels[p.At + 2] > 200)
                 .Select(p => (p.X, Red: pixels[p.At + 2] / 255.0, Blue: pixels[p.At] / 255.0)).ToList();
             var log = painted.Count == 0 ? "none" : $"{painted.Count} of {target.PixelWidth}, {painted[0]} to {painted[^1]}";
             if (id == "around")
