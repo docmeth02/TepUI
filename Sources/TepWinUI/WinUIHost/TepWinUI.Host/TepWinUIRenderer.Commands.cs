@@ -82,7 +82,7 @@ public sealed partial class TepWinUIRenderer
         }
         foreach (var handle in childHandles)
         {
-            if (!_elements.TryGetValue(handle, out var element)) continue;
+            if (!_elements.TryGetValue(handle, out var element) || _store.Nodes.TryGetValue(handle, out var node) && node.CommandMenuRole == "extra") continue;
             if (element is MenuBarItem item) bar.Items.Add(item);
             else
             {
@@ -90,6 +90,7 @@ public sealed partial class TepWinUIRenderer
                 host.Children.Add(element);
             }
         }
+        bar.Visibility = bar.Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>
@@ -160,7 +161,7 @@ public sealed partial class TepWinUIRenderer
     {
         if (menu.Items.Count == 0) return;
         var item = menu.Items[0];
-        item.Loaded += (_, _) => item.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        item.Loaded += (_, _) => item.DispatcherQueue.Enqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
             if (!item.IsLoaded || Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(item.XamlRoot) is not Microsoft.UI.Xaml.Controls.Primitives.Popup) return;
             menu.Items.FirstOrDefault(i => i is (MenuFlyoutItem or MenuFlyoutSubItem) && i.IsEnabled)?.Focus(FocusState.Programmatic);
@@ -266,7 +267,7 @@ public sealed partial class TepWinUIRenderer
                 case "link":
                 {
                     var item = new MenuFlyoutItem { Text = MenuItemTitle(node), IsEnabled = !node.IsDisabled, Icon = MenuItemIcon(node, 0) };
-                    item.Click += (_, _) => _events.SendClick(h); // a link's goes to the view's openURL
+                    item.Click += (_, _) => Choose(h, () => _events.SendClick(h)); // a link's goes to the view's openURL
                     ApplyKeyboardAccelerator(item, node.AcceleratorKey, node.AcceleratorModifiers);
                     ShowShortcutOnly(item);
                     if (node.ButtonRole == "destructive" && item.IsEnabled) item.Foreground = ThemeBrush("SystemFillColorCriticalBrush", OwnThemeOf(h));
@@ -276,7 +277,7 @@ public sealed partial class TepWinUIRenderer
                 case "toggle":
                 {
                     var item = new ToggleMenuFlyoutItem { Text = MenuItemTitle(node), IsChecked = node.IsOn, IsEnabled = !node.IsDisabled, Icon = MenuItemIcon(node, 0) };
-                    item.Click += (_, _) => _events.SendBoolChanged(h, item.IsChecked);
+                    item.Click += (_, _) => Choose(h, () => _events.SendBoolChanged(h, item.IsChecked));
                     ApplyKeyboardAccelerator(item, node.AcceleratorKey, node.AcceleratorModifiers);
                     ShowShortcutOnly(item);
                     AddMenuItem(items, item, node);
@@ -295,7 +296,7 @@ public sealed partial class TepWinUIRenderer
                     {
                         var index = i;
                         var choice = new RadioMenuFlyoutItem { Text = node.Options![i], GroupName = $"picker{h}", IsChecked = i == node.SelectedIndex, IsEnabled = !node.IsDisabled };
-                        choice.Click += (_, _) => _events.SendSelectionChanged(h, index);
+                        choice.Click += (_, _) => Choose(h, () => _events.SendSelectionChanged(h, index));
                         target.Add(choice);
                     }
                     break;
@@ -338,6 +339,18 @@ public sealed partial class TepWinUIRenderer
                     break;
             }
         }
+    }
+
+    // Whether the item that was just chosen keeps its menu open.
+    private bool _keepsMenuOpen;
+
+    /// <summary>WinUI closes the menu once the item's Click is over: <c>.menuActionDismissBehavior(.disabled)</c> cancels that.</summary>
+    private void Choose(ulong handle, Action send)
+    {
+        _keepsMenuOpen = _store.Nodes.TryGetValue(handle, out var node) && node.KeepsMenuOpen;
+        // An item of the menu bar, or one run by its shortcut, closes no menu of ours.
+        if (_keepsMenuOpen) Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().Enqueue(() => _keepsMenuOpen = false);
+        send();
     }
 
     // Views on menu items aren't in the window: what they present shows from the menu's owner.
@@ -400,20 +413,31 @@ public sealed partial class TepWinUIRenderer
     /// </summary>
     private void SyncMenus()
     {
+        _menuAround.Clear();
+        foreach (var node in _store.Nodes.Values)
+            if (MenuOfSameView(node) is { } inner) _menuAround[inner.Handle] = node.Handle;
         foreach (var node in _store.Nodes.Values)
         {
             var isMenu = node.Kind == "menu" && node.CommandMenuRole is null;
             if (!isMenu && node.Kind is not ("contextMenu" or "swipeActions")) continue;
             if (!TryGetContentElement(node.Handle, out var element) || element is not FrameworkElement owner) continue;
-            var changed = _changedMenus.Remove(node.Handle);
+            var changed = _changedMenus.Contains(node.Handle);
             if (isMenu && node.Options is { Count: > 0 }) continue;
-            var handles = (isMenu ? MenuParts(node).Items : node.SafeChildren.Skip(1)).ToList();
             var current = isMenu ? (owner as DropDownButton)?.Flyout : owner.ContextFlyout;
+            if (_menuAround.ContainsKey(node.Handle))
+            {
+                _filledMenus.Remove(node.Handle);
+                if (current is not null) SetMenuFlyout(owner, isMenu, null);
+                continue;
+            }
+            List<List<ulong>> groups = [isMenu ? MenuParts(node).Items.ToList() : node.SafeChildren.Skip(1).ToList()];
+            if (!isMenu && MenuOfSameView(node) is not null) groups = GroupsOfRightClick(node, out changed);
+            var handles = groups.SelectMany(g => g).ToList();
 
             if (handles.Count > 0 && !handles.All(h => HasMenuItem(h, 0)))
             {
                 _filledMenus.Remove(node.Handle);
-                if (changed || current is not Flyout) SetMenuFlyout(owner, isMenu, ViewsFlyout(handles));
+                if (changed || current is not Flyout) SetMenuFlyout(owner, isMenu, TellingOfSwipeActions(ViewsFlyout(handles), node.Handle));
                 continue;
             }
             if (handles.Count == 0)
@@ -428,19 +452,82 @@ public sealed partial class TepWinUIRenderer
             if (menu is null)
             {
                 menu = new MenuFlyout();
+                menu.Closing += (_, e) =>
+                {
+                    e.Cancel = _keepsMenuOpen;
+                    _keepsMenuOpen = false;
+                };
                 if (isMenu) menu.Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft;
+                TellingOfSwipeActions(menu, node.Handle);
                 SetMenuFlyout(owner, isMenu, menu);
             }
             _filledMenus[node.Handle] = (menu, signature);
             MenuFills++;
             menu.Items.Clear();
             _menuBeingFilled = owner;
-            AddMenuItems(menu.Items, handles, depth: 0);
+            foreach (var group in groups)
+            {
+                if (menu.Items.Count > 0 && menu.Items[^1] is not MenuFlyoutSeparator) menu.Items.Add(new MenuFlyoutSeparator());
+                AddMenuItems(menu.Items, group, depth: 0);
+            }
             _menuBeingFilled = null;
             while (menu.Items.Count > 0 && menu.Items[^1] is MenuFlyoutSeparator) menu.Items.RemoveAt(menu.Items.Count - 1);
             if (!isMenu && menu.Items.Count == 0) SetMenuFlyout(owner, isMenu, null);
         }
         _changedMenus.Clear();
+    }
+
+    /// <summary>
+    /// The .contextMenu or .swipeActions right inside another one. A right-click opens a single menu, so the outer one
+    /// has the items of both.
+    /// </summary>
+    private TepWinUIWidgetNode? MenuOfSameView(TepWinUIWidgetNode node) =>
+        node.Kind is "contextMenu" or "swipeActions" && node.SafeChildren.Count > 0 && _store.Nodes.TryGetValue(node.SafeChildren[0], out var inner) &&
+        inner.Kind is "contextMenu" or "swipeActions" ? inner : null;
+
+    /// <summary>The items of the .contextMenu, of which the innermost counts, and then those of each .swipeActions.</summary>
+    private List<List<ulong>> GroupsOfRightClick(TepWinUIWidgetNode outermost, out bool changed)
+    {
+        List<ulong> menu = [];
+        List<List<ulong>> actions = [];
+        changed = false;
+        for (var node = outermost; node is not null; node = MenuOfSameView(node))
+        {
+            changed |= _changedMenus.Contains(node.Handle);
+            var items = node.SafeChildren.Skip(1).ToList();
+            if (node.Kind == "contextMenu") menu = items;
+            else actions.Insert(0, items);
+        }
+        return [menu, .. actions];
+    }
+
+    /// <summary>Says when the menu shows the actions of a .swipeActions, and when they are gone again.</summary>
+    private T TellingOfSwipeActions<T>(T flyout, ulong outermost) where T : Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase
+    {
+        void Tell(bool isShown)
+        {
+            List<ulong> swipes = [];
+            for (var node = _store.Nodes.GetValueOrDefault(outermost); node is not null; node = MenuOfSameView(node))
+                if (node.Kind == "swipeActions") swipes.Add(node.Handle);
+            foreach (var each in swipes) _events.SendHoverChanged(each, isShown);
+        }
+        flyout.Opened += (_, _) => Tell(true);
+        flyout.Closed += (_, _) => Tell(false);
+        return flyout;
+    }
+
+    // The one around each .contextMenu or .swipeActions that is inside another one.
+    private readonly Dictionary<ulong, ulong> _menuAround = new();
+
+    /// <summary>Has all items made that a right-click on the view shows, and says whether any weren't, and which node has the menu.</summary>
+    private (bool Any, ulong Owner) FillRightClick(ulong handle)
+    {
+        while (_menuAround.TryGetValue(handle, out var outer)) handle = outer;
+        List<ulong> unfilled = [];
+        for (var node = _store.Nodes.GetValueOrDefault(handle); node is not null; node = MenuOfSameView(node))
+            if (node.FillsWhenOpened) unfilled.Add(node.Handle);
+        foreach (var each in unfilled) _events.SendBoolChanged(each, true); // the items are there when this returns
+        return (unfilled.Count > 0, handle);
     }
 
     /// <summary>Holds the content of a .contextMenu or .swipeActions; what is in the menu is made when it first opens.</summary>
@@ -450,22 +537,23 @@ public sealed partial class TepWinUIRenderer
         _contextHosts.AddOrUpdate(host, handle);
         host.ContextRequested += (_, e) =>
         {
-            if (e.Handled || !_store.Nodes.TryGetValue(handle, out var node) || !node.FillsWhenOpened) return;
-            // WinUI looked for the menu before this, so the first time it doesn't show it itself.
-            e.Handled = OpenContextMenu(host, handle, e.TryGetPosition(host, out var at) ? at : null);
+            if (e.Handled || FillRightClick(handle) is not (true, var owner)) return;
+            // WinUI looked for the menu of this view before this, so the first time it doesn't show it itself. One around
+            // it that has the menu is still to come.
+            if (owner != handle || host.ContextFlyout is not { } menu) return;
+            if (e.TryGetPosition(host, out var at)) menu.ShowAt(host, new() { Position = at });
+            else menu.ShowAt(host);
+            e.Handled = true;
         };
         return host;
     }
 
     private readonly ConditionalWeakTable<FrameworkElement, object> _contextHosts = new();
 
-    private bool OpenContextMenu(FrameworkElement host, ulong handle, Windows.Foundation.Point? at)
+    private bool OpenContextMenu(FrameworkElement host, ulong handle, Windows.Foundation.Point at)
     {
-        // The items are there when this returns.
-        if (_store.Nodes.TryGetValue(handle, out var node) && node.FillsWhenOpened) _events.SendBoolChanged(handle, true);
-        if (host.ContextFlyout is not { } menu) return false;
-        if (at is { } position) menu.ShowAt(host, new() { Position = position });
-        else menu.ShowAt(host);
+        if (FillRightClick(handle).Owner != handle || host.ContextFlyout is not { } menu) return false;
+        menu.ShowAt(host, new() { Position = at });
         return true;
     }
 
@@ -481,7 +569,8 @@ public sealed partial class TepWinUIRenderer
             if (around is not FrameworkElement host || !_contextHosts.TryGetValue(host, out var handle)) continue;
             // The place is that in the window.
             var at = text.XamlRoot.Content.TransformToVisual(host).TransformPoint(new(e.CursorLeft, e.CursorTop));
-            e.Handled = OpenContextMenu(host, (ulong)handle, at);
+            if (!OpenContextMenu(host, (ulong)handle, at)) continue;
+            e.Handled = true;
             return;
         }
     }

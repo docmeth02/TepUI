@@ -7,8 +7,32 @@ import Observation
 
 private struct Sometimes<Value> { var value: Value }
 extension Sometimes: Equatable where Value: Equatable {}
-private struct Reader<Value> { var value: Value }
-extension Reader: TepCore.DynamicProperty where Value: Equatable {}
+
+/// An app's own property wrapper.
+@propertyWrapper
+private struct Own: TepCore.DynamicProperty {
+    @State private var count = 0
+    @Environment(\.colorScheme) private var scheme
+    var step = 1
+    var wrappedValue: String { "\(count) \(scheme)" }
+    var projectedValue: () -> Void { { count += step } }
+}
+
+private struct OwnLeaf: View {
+    @Own var own: String
+    var body: some View { ran("own"); return Button("own \(own)", action: $own) }
+}
+
+private struct OldBindingLeaf: View {
+    @Binding var name: String
+    var body: some View { ran("old binding"); return Text(verbatim: "bound \(name)") }
+}
+
+private struct OldHolder: View {
+    @ObservedObject var model: OldModel
+    let ownName: String
+    var body: some View { VStack { Text(verbatim: ownName); OldBindingLeaf(name: $model.name) } }
+}
 
 /// Counts how often the bodies of these tests run.
 @MainActor private var bodies: [String: Int] = [:]
@@ -177,6 +201,77 @@ struct UnchangedViewsTests {
         #expect(test.reconciler.evaluationCount - before < 15)
         #expect(test.backend.findWidgets { $0.descriptor.properties.frame?.width == 101 }.count == 1)
         #expect(texts(test.backend).filter { $0.hasPrefix("row") }.count == 20)
+    }
+
+    @Test("Nor the rows of a list that can be edited, until it is")
+    func editableRows() throws {
+        struct Screen: View {
+            @State private var mode = EditMode.inactive
+            @State private var width = 100.0
+            var body: some View {
+                VStack {
+                    Button("wider") { width += 1 }
+                    Button("edit") { mode = mode.isEditing ? .inactive : .active }
+                    List {
+                        ForEach(0..<5, id: \.self) { row in HStack { Text(verbatim: "a"); Text(verbatim: "b"); Leaf(name: "row \(row)") } }.onDelete { _ in }.onMove { _, _ in }
+                        ForEach(0..<2, id: \.self) { number in Section("S") { Leaf(name: "in section \(number)") } }.onDelete { _ in }
+                    }
+                    .frame(width: width)
+                }
+                .environment(\.editMode, $mode)
+            }
+        }
+        let test = mounted(Screen())
+        try press("wider", test)
+        #expect(bodies.values.allSatisfy { $0 == 1 } && bodies.count == 7, "\(bodies)")
+        try press("edit", test)
+        try press("edit", test)
+        bodies = [:]
+        let before = test.reconciler.evaluationCount
+        try press("wider", test)
+        #expect(bodies.isEmpty, "\(bodies)")
+        #expect(test.reconciler.evaluationCount - before < 50, " \(test.reconciler.evaluationCount - before)")
+    }
+
+    @Test("A stack that is left alone still shows what changes in it by itself")
+    func keptStack() throws {
+        struct Own: View {
+            @State private var presses = 0
+            var body: some View { ran("own"); return Button("own") { presses += 1 }.overlay { Text(verbatim: "pressed \(presses)") } }
+        }
+        struct Reader: View {
+            let model: Model
+            var body: some View { ran("reader"); return Text(verbatim: "model \(model.name)") }
+        }
+        let model = Model()
+        let test = mounted(Parent { value, _ in
+            Text(verbatim: "\(value)")
+            VStack {
+                HStack { Own(); Reader(model: model) }.padding(3)
+                GeometryReader { proxy in Text(verbatim: "width \(Int(proxy.size.width))") }
+                ZStack { ForEach(0..<20, id: \.self) { Text(verbatim: "row \($0)") } }
+            }
+        })
+        func pressNext() throws {
+            let (before, ranBefore) = (test.reconciler.evaluationCount, bodies)
+            try press("next", test)
+            #expect(bodies == ranBefore)
+            #expect(test.reconciler.evaluationCount - before < 15, "\(test.reconciler.evaluationCount - before)")
+        }
+        try pressNext()
+        try press("own", test)
+        #expect(texts(test.backend).contains("pressed 1"))
+        try pressNext()
+        model.name = "b"
+        test.reconciler.flushIfNeeded()
+        #expect(texts(test.backend).contains("model b"))
+        try pressNext()
+        let reader = try #require(test.backend.findWidgets { $0.descriptor.properties.gestureKind == "geometry" }.first)
+        test.backend.layOut(reader.handle, size: CGSize(width: 120, height: 50))
+        test.reconciler.flushIfNeeded()
+        try pressNext()
+        let shown = texts(test.backend)
+        #expect(["4", "pressed 1", "model b", "width 120", "row 19"].allSatisfy(shown.contains), "\(shown)")
     }
 
     @Test("Nor when a modifier around it changes by itself")
@@ -545,7 +640,7 @@ struct UnchangedViewsTests {
         let test = mounted(VStack { Top(model: Model(), old: OldModel()) })
         try press("next", test)
         #expect(texts(test.backend) == ["1", "name a", "name a", "name own 1"])
-        #expect(bodies["between"] == 5, "\(bodies)")
+        #expect(bodies["between"] == 4, "\(bodies)")
         try press("write", test)
         #expect(texts(test.backend) == ["1", "name a+", "name a+", "name own 1"])
     }
@@ -867,14 +962,52 @@ struct UnchangedViewsTests {
         #expect(known.count { $0.type == SameInputs.genericType(of: Box<Int8>.self) } == 2)
     }
 
+    @Test("A view with an app's own property wrapper is left alone, and follows what the wrapper is made of")
+    func ownWrapper() throws {
+        let test = mounted(Parent { value, _ in
+            OwnLeaf(own: Own(step: value < 3 ? 1 : 10)).environment(\.colorScheme, value == 2 ? .dark : .light)
+        })
+        for (tap, title, count) in [("next", "own 0 light", 1), ("own 0 light", "own 1 light", 2), ("next", "own 1 dark", 3), ("next", "own 1 light", 4)] {
+            try press(tap, test)
+            #expect(test.backend.findWidgets { $0.descriptor.properties.title == title }.count == 1 && bodies["own"] == count, "\(tap): \(bodies)")
+        }
+        try press("own 1 light", test) // with the new step
+        #expect(test.backend.findWidgets { $0.descriptor.properties.title == "own 11 light" }.count == 1)
+    }
+
+    @Test("A view with a binding of an observable object is left alone, and follows the object")
+    func objectBinding() throws {
+        let models = [OldModel(), OldModel()]
+        models[1].name = "other"
+        let test = mounted(Parent { value, _ in OldHolder(model: models[value / 2], ownName: "value \(value)") })
+        try press("next", test)
+        #expect(texts(test.backend) == ["value 1", "bound a"] && bodies["old binding"] == 1)
+        models[0].name = "b"
+        test.reconciler.flushIfNeeded()
+        #expect(texts(test.backend) == ["value 1", "bound b"] && bodies["old binding"] == 2)
+        try press("next", test)
+        #expect(texts(test.backend) == ["value 2", "bound other"] && bodies["old binding"] == 3)
+        models[1].name = "c"
+        test.reconciler.flushIfNeeded()
+        #expect(texts(test.backend) == ["value 2", "bound c"])
+    }
+
+    @Test("Enums without a == are the same by their case and what is in it")
+    func enums() {
+        enum Kind { case none, name(String), pair(Int, note: String?), action(() -> Void), again(String) }
+        func same(_ first: Kind, _ second: Kind) -> Bool { SameInputs.areSame(first, second) }
+        #expect(same(.none, .none) && same(.name("a"), .name("a")) && same(.pair(1, note: "b"), .pair(1, note: "b")))
+        #expect(!same(.none, .name("a")) && !same(.name("a"), .name("b")) && !same(.name("a"), .again("a")) && !same(.pair(1, note: nil), .pair(1, note: "b")))
+        let object = OldModel()
+        #expect(!same(.action { object.name = "a" }, .action { object.name = "b" }))
+    }
+
     @Test("Types that conform only sometimes are compared, also after one that doesn't")
     func conditionalConformances() {
         struct Plain { var a = 1 }
         #expect(SameInputs.areSame(["a": Plain()], ["a": Plain()]) && !SameInputs.areSame(["a": Plain()], ["a": Plain(a: 2)]))
         _ = SameInputs.comparison(of: Sometimes<Plain>.self)
         #expect(SameInputs.areSame(Sometimes(value: "a"), Sometimes(value: "a")) && !SameInputs.areSame(Sometimes(value: "a"), Sometimes(value: "b")))
-        _ = SameInputs.comparison(of: Reader<Plain>.self)
-        #expect(!SameInputs.areSame(Reader(value: "a"), Reader(value: "a")))
         // They don't share their storage.
         var first: [String: Int] = [:], second: [String: Int] = [:]
         for index in 0..<20 { first["\(index)"] = index; second["\(19 - index)"] = 19 - index }

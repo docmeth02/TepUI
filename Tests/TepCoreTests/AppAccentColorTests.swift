@@ -34,13 +34,14 @@ struct AppAccentColorTests {
         let empty = FileManager.default.temporaryDirectory.appendingPathComponent("tep-no-accent-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: empty) }
-        #expect(TepAssetCatalog.resolveColorAppearances(named: "NoSuchAccent", bundle: try #require(Bundle(path: empty.path))) == nil)
+        let without = try #require(Bundle(path: empty.path))
+        #expect(TepAssetCatalog.resolveColorAppearances(named: "NoSuchAccent", bundle: without) == nil)
     }
 
     @Test("accentColor follows the host's accent brush, keeping its opacity")
     func accentIsAThemeBrush() {
         #expect(WinUI3StyleRenderer.fluentColorSpec(.accentColor) == "theme:AccentFillColorDefaultBrush")
-        var faint = ColorValue.accentColor
+        var faint = _ColorValue.accentColor
         faint.opacity = 0.1
         #expect(WinUI3StyleRenderer.fluentColorSpec(faint) == "theme:AccentFillColorDefaultBrush@0.1000")
     }

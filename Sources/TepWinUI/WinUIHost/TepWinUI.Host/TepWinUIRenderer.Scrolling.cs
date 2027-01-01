@@ -9,7 +9,7 @@ namespace TepWinUI.Host;
 // ScrollViewReader.scrollTo and .scrollPosition: the app says which widget to show.
 public sealed partial class TepWinUIRenderer
 {
-    private readonly List<(ulong Handle, double? X, double? Y)> _pendingScrolls = new();
+    private readonly List<(ulong Handle, double? X, double? Y, bool OnlyClosest)> _pendingScrolls = new();
     private int _scrollsAskedFor;
     /// <summary>The number of the newest scroll that each scroll view has done: an older one that had to wait doesn't undo it.</summary>
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<ScrollViewer, System.Runtime.CompilerServices.StrongBox<int>> _newestScrolls = new();
@@ -66,7 +66,7 @@ public sealed partial class TepWinUIRenderer
         Queue();
 
         // Out of the layout pass, which the view cannot be moved in.
-        void Queue() => scroller.DispatcherQueue.TryEnqueue(() =>
+        void Queue() => scroller.DispatcherQueue.Enqueue(() =>
         {
             if (hold.Start is { } start)
             {
@@ -93,7 +93,7 @@ public sealed partial class TepWinUIRenderer
         if (_pendingScrolls.Count == 0) return;
         var scrolls = _pendingScrolls.ToList();
         _pendingScrolls.Clear();
-        foreach (var (handle, x, y) in scrolls)
+        foreach (var (handle, x, y, onlyClosest) in scrolls)
         {
             if (!_elements.TryGetValue(handle, out var target) || target is not FrameworkElement element) continue;
             var number = ++_scrollsAskedFor;
@@ -104,21 +104,20 @@ public sealed partial class TepWinUIRenderer
                 void OnLoaded(object sender, RoutedEventArgs e)
                 {
                     element.Loaded -= OnLoaded;
-                    element.DispatcherQueue.TryEnqueue(() => ScrollTo(element, number, x, y, animated: false));
+                    element.DispatcherQueue.Enqueue(() => ScrollTo(element, number, x, y, onlyClosest, animated: false));
                 }
                 continue;
             }
-            ScrollTo(element, number, x, y, animated: _store.BatchAnimationName is not null);
+            ScrollTo(element, number, x, y, onlyClosest, animated: _store.BatchAnimationName is not null);
         }
     }
 
-    private void ScrollTo(FrameworkElement element, int number, double? x, double? y, bool animated)
+    private void ScrollTo(FrameworkElement element, int number, double? x, double? y, bool onlyClosest, bool animated)
     {
-        if (!IsNewestScroll(element, number)) return;
         element.UpdateLayout();
         if (LazyPanelAround(element) is not { } panel)
         {
-            ScrollIntoView(element, x, y, animated);
+            ScrollIntoView(element, number, x, y, onlyClosest, animated);
             return;
         }
         // Measures the rows just built, so the space before them has its height before the list
@@ -127,24 +126,12 @@ public sealed partial class TepWinUIRenderer
         {
             LayOutLazyRows(panel, group.FirstOrDefault(p => p.Rows.IsLeading).Element, group.FirstOrDefault(p => !p.Rows.IsLeading).Element, group.First().Rows);
         }
-        ScrollIntoView(element, x, y, animated: false);
+        ScrollIntoView(element, number, x, y, onlyClosest, animated: false);
         // The list then builds the rows around it, which are not all as tall as estimated.
-        element.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+        element.DispatcherQueue.Enqueue(DispatcherQueuePriority.Low, () =>
         {
-            if (element.XamlRoot is not null && IsNewestScroll(element, number)) ScrollIntoView(element, x, y, animated: false);
+            if (element.XamlRoot is not null) ScrollIntoView(element, number, x, y, onlyClosest, animated: false);
         });
-    }
-
-    /// <summary>Whether nothing that was asked for later has scrolled the view around the element. Remembers this one, then.</summary>
-    private bool IsNewestScroll(FrameworkElement element, int number)
-    {
-        var around = VisualTreeHelper.GetParent(element);
-        while (around is not null and not ScrollViewer) around = VisualTreeHelper.GetParent(around);
-        if (around is not ScrollViewer scroller) return true;
-        var newest = _newestScrolls.GetOrCreateValue(scroller);
-        if (newest.Value > number) return false;
-        newest.Value = number;
-        return true;
     }
 
     /// <summary>The panel of a lazily built list that the element is in, if any.</summary>
@@ -158,8 +145,11 @@ public sealed partial class TepWinUIRenderer
         return null;
     }
 
-    /// <summary>Scrolls every scroll view around the element, from the inside out.</summary>
-    private void ScrollIntoView(FrameworkElement element, double? x, double? y, bool animated)
+    /// <summary>
+    /// Scrolls the closest scroll view, and those around it if that doesn't show the element yet, except for those that something asked for later
+    /// has scrolled already.
+    /// </summary>
+    private void ScrollIntoView(FrameworkElement element, int number, double? x, double? y, bool onlyClosest, bool animated)
     {
         element.UpdateLayout();
         // Where the element is once the scrolling so far has ended.
@@ -167,6 +157,14 @@ public sealed partial class TepWinUIRenderer
         for (var at = VisualTreeHelper.GetParent(element); at is not null; at = VisualTreeHelper.GetParent(at))
         {
             if (at is not ScrollViewer { Content: UIElement content } scroller || VisualTreeHelper.GetParent(content) is not UIElement viewport) continue;
+            var newest = _newestScrolls.GetOrCreateValue(scroller);
+            if (newest.Value > number)
+            {
+                if (onlyClosest) break;
+                (x, y) = (null, null); // the anchor is for the closest one
+                continue;
+            }
+            newest.Value = number;
             // A view's padding is its element's margin.
             var pad = element.Margin;
             var bounds = element.TransformToVisual(viewport).TransformBounds(new Rect(
@@ -181,12 +179,16 @@ public sealed partial class TepWinUIRenderer
             var top = Offset(scroller.VerticalOffset, bounds.Y + pending.Y + shownY - scroller.VerticalOffset, bounds.Height, scroller.ViewportHeight, scroller.ScrollableHeight, y);
             pending = new Point(pending.X + shownX - left, pending.Y + shownY - top);
             var isMoving = scroller.ChangeView(left, top, null, disableAnimation: !animated);
-            if (!_scrollHolds.TryGetValue(scroller, out var hold) || scroller.ViewportHeight <= 0) continue;
-            // At once: content that grows before the view has moved would pull it back.
-            hold.Start = null;
-            hold.IsAtX = hold.X is not { } atX || Math.Abs(left - scroller.ScrollableWidth * atX) <= 2;
-            hold.IsAtY = hold.Y is not { } atY || Math.Abs(top - scroller.ScrollableHeight * atY) <= 2;
-            hold.IsMoving = isMoving;
+            if (_scrollHolds.TryGetValue(scroller, out var hold) && scroller.ViewportHeight > 0)
+            {
+                // At once: content that grows before the view has moved would pull it back.
+                hold.Start = null;
+                hold.IsAtX = hold.X is not { } atX || Math.Abs(left - scroller.ScrollableWidth * atX) <= 2;
+                hold.IsAtY = hold.Y is not { } atY || Math.Abs(top - scroller.ScrollableHeight * atY) <= 2;
+                hold.IsMoving = isMoving;
+            }
+            if (onlyClosest) break;
+            (x, y) = (null, null);
         }
         if (!animated) element.UpdateLayout();
 

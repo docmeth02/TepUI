@@ -44,6 +44,7 @@ final class ScrollToTests {
         try tap(backend)
         #expect(scrolledTo(backend) == ["message 3"])
         #expect(backend.scrolls.first?.anchor == .bottom)
+        #expect(backend.scrolls.first?.onlyClosest == false, "a reader shows the row, wherever it is")
     }
 
     @Test("scrollTo builds a far row of a lazy list first, and ignores unknown ids")
@@ -94,6 +95,7 @@ final class ScrollToTests {
         try tap(backend)
         #expect(scrolledTo(backend) == ["row 4", "row 0"])
         #expect(backend.scrolls.map(\.anchor) == [.bottom, .top])
+        #expect(backend.scrolls.map(\.onlyClosest) == [true, true], "what is around the list stays where it is")
     }
 
     @Test("scrollPosition scrolls when the app sets it, also twice to the same place")
@@ -113,6 +115,7 @@ final class ScrollToTests {
         #expect(backend.scrolls.isEmpty)
         try tap(backend)
         #expect(scrolledTo(backend) == ["a2", "b1"])
+        #expect(backend.scrolls.map(\.onlyClosest) == [true, true])
         try tap(backend)
         #expect(scrolledTo(backend) == ["a2", "b1", "b1"])
     }
@@ -136,7 +139,7 @@ final class ScrollToTests {
             return node.stateBackings[104] as? _ScrollTargets ?? node.children.lazy.compactMap { targets(in: $0) }.first
         }
         let targets = try #require(targets(in: live.last?.rootNode))
-        host.report = { targets.onScroll?(AnyHashableSendable(2)) }
+        host.report = { targets.onScroll?(_AnyHashableSendable(2)) }
         try tap(backend)
         #expect(scrolledTo(backend) == ["row 1"])
         // Where the user scrolled is known, and isn't scrolled to.

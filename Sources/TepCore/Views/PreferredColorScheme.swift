@@ -22,8 +22,42 @@ final class _ColorSchemeWishes {
     }
 }
 
+/// What `.preferredColorScheme` sets.
+public struct PreferredColorSchemeKey: PreferenceKey {
+    public static var defaultValue: ColorScheme? { nil }
+    public static func reduce(value: inout ColorScheme?, nextValue: () -> ColorScheme?) { value = value ?? nextValue() }
+}
+
+/// The scheme that the app asks for in all its windows, with `NSApp.appearance`. A view's `.preferredColorScheme` goes first.
+@MainActor
+final class _AppColorScheme {
+    static let shared = _AppColorScheme()
+
+    private struct Window { weak var reconciler: Reconciler? }
+    private var windows: [Window] = []
+
+    var asked: ColorScheme? {
+        didSet {
+            guard asked != oldValue else { return }
+            for window in windows {
+                window.reconciler?.tellPreferredColorScheme()
+                window.reconciler?.applyColorScheme()
+            }
+        }
+    }
+
+    /// What it asks for, or the system's.
+    var shown: ColorScheme { asked ?? windows.last { $0.reconciler != nil }?.reconciler?.systemColorScheme ?? .light }
+
+    func add(_ reconciler: Reconciler) {
+        windows.removeAll { $0.reconciler == nil || $0.reconciler === reconciler }
+        windows.append(Window(reconciler: reconciler))
+        if asked != nil { reconciler.tellPreferredColorScheme() }
+    }
+}
+
 private struct ColorSchemeWishesKey: EnvironmentKey {
-    nonisolated(unsafe) static let defaultValue: _ColorSchemeWishes? = nil
+    static let defaultValue: _ColorSchemeWishes? = nil
 }
 
 extension EnvironmentValues {
@@ -54,6 +88,7 @@ extension ViewNode {
         }
         stateBackings[Self.wishesSlot] = wishes
         environment.colorSchemeWishes = wishes
+        if environment._documentCommands != nil { environment._documentCommands = nil }
         guard let scheme = wishes.scheme else { return environment.ownColorScheme }
         environment.follow(scheme)
         return scheme
@@ -77,13 +112,13 @@ extension Reconciler {
     }
 
     func tellPreferredColorScheme() {
-        let window = windowSchemeWishes?.scheme
+        let window = windowSchemeWishes?.scheme ?? _AppColorScheme.shared.asked
         backend.setPreferredColorScheme(window, inFront: presentedSchemes.last?.scheme ?? window)
     }
 
     /// The window's own, or what a view in it asks for.
     func applyColorScheme() {
-        let scheme = windowSchemeWishes?.scheme ?? systemColorScheme
+        let scheme = windowSchemeWishes?.scheme ?? _AppColorScheme.shared.asked ?? systemColorScheme
         // Setting the same one would make it another environment, in which every view is evaluated.
         if rootEnvironment.colorScheme != scheme { rootEnvironment.follow(scheme) }
         guard let rootNode, rootNode.environment.colorScheme != scheme else { return }

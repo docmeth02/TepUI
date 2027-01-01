@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -64,6 +65,10 @@ public sealed partial class TepWinUIWindow
         };
         tabs.AddTabButtonClick += (_, _) => _addTab?.Invoke();
         tabs.TabCloseRequested += (_, e) => Wish("close", e.Tab);
+        tabs.TabDroppedOutside += (_, e) =>
+        {
+            if (IsTornOff(tabs)) Wish("tearOff", e.Tab);
+        };
         tabs.SelectionChanged += (_, _) => QueueTabCheck();
         tabs.TabItemsChanged += (_, _) => QueueTabCheck();
         tabs.SizeChanged += (_, _) => QueueSelectedTab();
@@ -78,6 +83,7 @@ public sealed partial class TepWinUIWindow
         _tabs = tabs;
         GrowTabs();
         _titleBar.Children.Add(tabs);
+        SyncTitleBar();
         SetTitleBar(drag); // all else in the row takes clicks
         foreach (var accelerator in TabAccelerators) RootHost.KeyboardAccelerators.Add(accelerator);
     }
@@ -99,7 +105,7 @@ public sealed partial class TepWinUIWindow
         TitleIcon.Margin = new Thickness(0);
         _titleRow.Children.Insert(0, TitleIcon);
         _titleRow.Visibility = Visibility.Visible;
-        SetTitleBar(_titleBar);
+        SyncTitleBar();
         foreach (var accelerator in TabAccelerators) RootHost.KeyboardAccelerators.Remove(accelerator);
     }
 
@@ -116,6 +122,7 @@ public sealed partial class TepWinUIWindow
         }
         strip.CanReorderTabs = shown.CanMove;
         strip.AllowDropTabs = shown.CanMove;
+        strip.CanDragTabs = shown.CanTearOff;
         var keys = shown.Tabs.Select(t => t.Key).ToHashSet();
         var isShorter = shown.Tabs.Count < strip.TabItems.Count;
         foreach (var gone in strip.TabItems.OfType<TabViewItem>().Where(i => !keys.Contains((string)i.Tag)).ToList()) strip.TabItems.Remove(gone);
@@ -125,7 +132,8 @@ public sealed partial class TepWinUIWindow
             var item = strip.TabItems.OfType<TabViewItem>().FirstOrDefault(i => (string)i.Tag == tab.Key);
             if (item is null)
             {
-                item = new TabViewItem { Tag = tab.Key, HeaderTemplate = TabTitleTemplate };
+                // A drag tells which tab it is by the content. Without one it would always be the first tab.
+                item = new TabViewItem { Tag = tab.Key, HeaderTemplate = TabTitleTemplate, Content = new Border() };
                 item.ContextRequested += ShowTabMenu;
                 strip.TabItems.Insert(index, item);
             }
@@ -141,6 +149,23 @@ public sealed partial class TepWinUIWindow
         if (isShorter) ShareOutWidth(strip);
         _isUpdatingTabs = false;
     }
+
+    /// <summary>
+    /// WinUI calls it dropped outside whenever nothing took the tab: also after Escape, where the button is still down, and
+    /// over the strip itself when its tabs can't be moved.
+    /// </summary>
+    private bool IsTornOff(TabView strip)
+    {
+        if (_tabs != strip || _shownTabs is not { CanTearOff: true } || IsMouseDown() || !GetCursorPos(out var at)) return false;
+        var corner = new Windows.Graphics.PointInt32();
+        ClientToScreen(WinRT.Interop.WindowNative.GetWindowHandle(this), ref corner);
+        var scale = strip.XamlRoot.RasterizationScale;
+        var (x, y) = ((at.X - corner.X) / scale, (at.Y - corner.Y) / scale);
+        return x < 0 || x > strip.XamlRoot.Size.Width || y < 0 || y > strip.TransformToVisual(null).TransformPoint(default).Y + strip.ActualHeight;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool ClientToScreen(nint window, ref Windows.Graphics.PointInt32 at);
 
     /// <summary>By a right click, by a finger that holds the tab, or by the keys for a menu.</summary>
     private void ShowTabMenu(UIElement tab, ContextRequestedEventArgs e)
@@ -191,7 +216,7 @@ public sealed partial class TepWinUIWindow
     {
         if (_isSelectedTabQueued) return;
         _isSelectedTabQueued = true;
-        DispatcherQueue.TryEnqueue(() =>
+        DispatcherQueue.Enqueue(() =>
         {
             _isSelectedTabQueued = false;
             if (_tabs is not { } strip || strip.ActualWidth == _stripWidth) return;
@@ -208,7 +233,7 @@ public sealed partial class TepWinUIWindow
     {
         if (_isUpdatingTabs || _isTabCheckQueued) return;
         _isTabCheckQueued = true;
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        DispatcherQueue.Enqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
             _isTabCheckQueued = false;
             if (_tabs is not { } strip || _shownTabs is not { } shown) return;
@@ -229,7 +254,7 @@ public sealed partial class TepWinUIWindow
             _wishTimer = DispatcherQueue.CreateTimer();
             _wishTimer.IsRepeating = false;
             _wishTimer.Interval = WishTime;
-            _wishTimer.Tick += (_, _) => UpdateTabs();
+            _wishTimer.OnTick(() => UpdateTabs());
         }
         _wishTimer.Stop();
         _wishTimer.Start();

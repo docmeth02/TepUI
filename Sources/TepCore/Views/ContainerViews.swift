@@ -2,6 +2,17 @@
 
 // MARK: - Stacks
 
+extension EnvironmentValues {
+    /// For what is in a stack. The one that `existing` has if it says the same, as that is quick to compare.
+    @inline(never) @MainActor
+    func inStack(_ horizontal: HorizontalAlignment?, _ vertical: VerticalAlignment?, of existing: ViewNode?) -> EnvironmentValues {
+        var next = self
+        if next.stackAlignment != (horizontal, vertical) { next.stackAlignment = (horizontal, vertical) }
+        existing?.keep(ifSame: &next)
+        return next
+    }
+}
+
 public struct VStack<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
@@ -59,15 +70,13 @@ public struct VStack<Content: View>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         guard showStack(on: node, reconciler: reconciler, environment: environment, modifiers: modifiers) else { return }
-        var environment = environment
-        environment.stackAlignment = (alignment, nil)
         let childIdentity = node.identity.appending(.slot(0))
         let existing = node.childrenByIdentity[childIdentity]
         let childNode = reconciler.reconcile(
             view: content,
             existing: existing,
             identity: childIdentity,
-            environment: environment,
+            environment: environment.inStack(alignment, nil, of: existing),
             modifiers: ModifierContext(),
             parent: node,
             storedIn: Self.self
@@ -131,15 +140,13 @@ public struct HStack<Content: View>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         guard showStack(on: node, reconciler: reconciler, environment: environment, modifiers: modifiers) else { return }
-        var environment = environment
-        environment.stackAlignment = (nil, alignment)
         let childIdentity = node.identity.appending(.slot(0))
         let existing = node.childrenByIdentity[childIdentity]
         let childNode = reconciler.reconcile(
             view: content,
             existing: existing,
             identity: childIdentity,
-            environment: environment,
+            environment: environment.inStack(nil, alignment, of: existing),
             modifiers: ModifierContext(),
             parent: node,
             storedIn: Self.self
@@ -197,15 +204,13 @@ public struct ZStack<Content: View>: _BuiltinView {
             on: node,
             descriptor: WidgetDescriptor(kind: .zStack, properties: props)
         )
-        var environment = environment
-        environment.stackAlignment = (alignment.horizontal, alignment.vertical)
         let childIdentity = node.identity.appending(.slot(0))
         let existing = node.childrenByIdentity[childIdentity]
         let childNode = reconciler.reconcile(
             view: content,
             existing: existing,
             identity: childIdentity,
-            environment: environment,
+            environment: environment.inStack(alignment.horizontal, alignment.vertical, of: existing),
             modifiers: ModifierContext(),
             parent: node,
             storedIn: Self.self
@@ -267,8 +272,11 @@ public struct ScrollView<Content: View>: _BuiltinView {
             props.scrollSnapAnchor = snap.anchor
             props.scrollSnapsByOne = snap.isByOne ? true : nil
         }
+        let settling = props.scrollSnap == nil && reconciler.backend.asksWhereScrollsEnd ? environment.scrollSettling : nil
+        if let settling { (props.scrollSnap, settling.isAskedByHost) = ("own", true) }
         var environment = environment
         environment.inheritedStyles.scrollSnap = nil
+        if environment.scrollSettling != nil { environment.scrollSettling = nil }
         _ScrollAnchors.take(modifiers, &environment, into: &props)
         var contentModifiers = ModifierContext()
         contentModifiers.padding = environment.inheritedStyles.contentMargins
@@ -300,8 +308,13 @@ public struct ScrollView<Content: View>: _BuiltinView {
             descriptor: WidgetDescriptor(kind: .scrollView, properties: props),
             geometryChanged: container.isUsed ? sizeChanged : nil
         )
+        if let settling, let handle = node.widgetHandle {
+            reconciler.backend.setScrollEnding({ [weak settling] in settling?.isEnding(at: $0, velocity: $1) }, for: handle)
+        }
         let childIdentity = node.identity.appending(.slot(0))
         let existing = node.childrenByIdentity[childIdentity]
+        existing?.keep(ifSame: &environment)
+        existing?.keep(ifSame: &contentModifiers)
         let childNode = reconciler.reconcile(
             view: content,
             existing: existing,
@@ -469,7 +482,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         rowEnvironment.selectingColumn = nil
         let selected: AnyHashable? = switch selectionMode {
         case .none: nil
-        case .single(let binding): binding.wrappedValue.map(AnyHashable.init)
+        case .single(let binding): binding.wrappedValue.map { AnyHashable($0) }
         case .multiple(let binding): AnyHashable(binding.wrappedValue)
         }
         let last = node.stateBackings[102] as? LastSelection
@@ -494,7 +507,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         rowEnvironment.listOfRows = rowEnvironment.listSelection
         rowEnvironment.listOfSectionRows = rowEnvironment.listSelection
         rowEnvironment.isAmongListRows = true
-        rowEnvironment.listSectionMargins = nil // for sections, not for what they are in
+        if rowEnvironment.listSectionMargins != nil { rowEnvironment.listSectionMargins = nil } // for sections, not for what they are in
         if let spacing = reconciler.backend.rowLabelSpacing, rowEnvironment.labelIconToTitleSpacing == nil {
             rowEnvironment.labelIconToTitleSpacing = spacing
         }
@@ -532,6 +545,9 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
                 return true
             }, isSelected: { value in (value.base as? SelectionValue).map(all.contains) ?? false })
             entries = _extractEntries(from: content)
+            if reconciler.backend.showsSelectionInBar {
+                props.title = selectionTitle(all.count, on: node, reconciler, environment, modifiers)
+            }
             props.selectedIndices = entries.indices.filter { index in
                 (entries[index].tag?.base as? SelectionValue).map(binding.wrappedValue.contains) ?? false
             }
@@ -575,6 +591,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
             }
         }
 
+        rowEnvironment.outlinesAreRows = true
         rowEnvironment.selectionMenu = nil
         rowEnvironment.rowMenu = nil
         if let menu = environment.selectionMenu {
@@ -595,15 +612,33 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         node.laysOutRowsLazily = true
         let childIdentity = node.identity.appending(.slot(0))
         let existing = node.childrenByIdentity[childIdentity]
+        existing?.keep(ifSame: &rowEnvironment)
         let childNode = reconciler.reconcile(
             view: content,
             existing: existing,
             identity: childIdentity,
             environment: rowEnvironment,
             modifiers: ModifierContext(),
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         reconciler.attachChildren([childNode], to: node)
+    }
+}
+
+extension List {
+    /// What the bar says in edit mode. Apps translate it as `%lld selected`.
+    @inline(never)
+    private func selectionTitle(
+        _ count: Int, on node: ViewNode, _ reconciler: Reconciler, _ environment: EnvironmentValues, _ modifiers: ModifierContext
+    ) -> String? {
+        node.reevaluateSelf = { [weak reconciler, weak node] in
+            guard let reconciler, let node else { return }
+            self._reconcile(into: node, reconciler: reconciler, environment: node.environment, modifiers: modifiers)
+            reconciler.propagateChildAttachmentUpward(from: node)
+        }
+        guard reconciler.tracked(node, { environment.editMode?.wrappedValue.isEditing }) == true, count > 0 else { return nil }
+        return LocalizedStringKey("\(count) selected").stringValue
     }
 }
 
@@ -913,17 +948,47 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
             )
             attached.append(headerNode)
         }
+        let sectionEdit: _SectionRowEdit?
+        if let pending = environment.sectionRowEdit, pending.claimedBy == nil || pending.claimedBy === node {
+            pending.claimedBy = node
+            sectionEdit = pending
+        } else {
+            sectionEdit = nil
+        }
+        environment.sectionRowEdit = nil
         if isExpanded {
             let childIdentity = node.identity.appending(.slot(0))
             let existing = node.childrenByIdentity[childIdentity]
-            let childNode = reconciler.reconcile(
-                view: content,
-                existing: existing,
-                identity: childIdentity,
-                environment: environment,
-                modifiers: ModifierContext(),
-                parent: node
-            )
+            let childNode: ViewNode
+            if let sectionEdit {
+                childNode = reconciler.reconcile(
+                    view: _EditableRowHost(
+                        content: content,
+                        isEditing: sectionEdit.isEditing,
+                        index: sectionEdit.index,
+                        count: sectionEdit.count,
+                        onDelete: sectionEdit.onDelete,
+                        onMove: sectionEdit.onMove,
+                        movable: sectionEdit.movable,
+                        sharedEditing: sectionEdit.editing,
+                        delegatesToSection: false
+                    ),
+                    existing: existing,
+                    identity: childIdentity,
+                    environment: environment,
+                    modifiers: ModifierContext(),
+                    parent: node
+                )
+            } else {
+                childNode = reconciler.reconcile(
+                    view: content,
+                    existing: existing,
+                    identity: childIdentity,
+                    environment: environment,
+                    modifiers: ModifierContext(),
+                    parent: node
+                )
+            }
             attached.append(childNode)
         }
         if let footerView {

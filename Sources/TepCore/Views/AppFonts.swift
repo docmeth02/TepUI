@@ -1,7 +1,7 @@
 import Foundation
 
 /// The face of a font that the app names: one of its own files, or a family that the system may have.
-public struct FontFace: Equatable, Hashable, Sendable, Codable {
+package struct FontFace: Equatable, Hashable, Sendable, Codable {
     public var family: String
     /// Nil for a font of the system.
     public var file: String?

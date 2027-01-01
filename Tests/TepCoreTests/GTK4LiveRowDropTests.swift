@@ -48,6 +48,72 @@ private struct YardView: View {
 }
 
 extension GTK4LiveBackendTests {
+    @Test("A tab that is dragged out of its strip goes back, is torn off if the app takes that, or gets another place", arguments: ["back", "off", "place"])
+    func liveTabTearOff(to end: String) async throws {
+        final class Log { var lines: [String] = [] }
+        struct Notes: View {
+            let log: Log
+            let tears: Bool
+            @State private var notes = ["Alpha", "Beta", "Gamma"]
+            @State private var selected = "Alpha"
+            var body: some View {
+                Text("Page").windowTabs(
+                    notes.map { WindowTab(id: $0, title: $0) }, selection: $selected,
+                    move: { note, index in
+                        log.lines.append("\(note) to \(index)")
+                        notes.removeAll { $0 == note }
+                        notes.insert(note, at: index)
+                    },
+                    tearOff: tears ? { @MainActor note in
+                        log.lines.append("\(note) off")
+                        notes.removeAll { $0 == note }
+                    } : nil
+                )
+            }
+        }
+        let mouse = "/usr/bin/xdotool", tears = end == "off"
+        try #require(FileManager.default.isExecutableFile(atPath: mouse), "install xdotool")
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true), log = Log()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Notes(log: log, tears: tears))
+        defer { reconciler.unmount() }
+        let strip = try #require(backend.liveWidgets.first { $0.value.properties.windowTabs != nil }?.key)
+        await backend.withLiveTestWindow(width: 600, height: 300) {
+            /// Drags from the middle of a third of the strip, over the content, and lets go at the last place.
+            @MainActor func drag(_ places: [(Int, Int)]) async -> String {
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: mouse)
+                let way = places.dropFirst().map { "mousemove \($0.0) \($0.1) sleep 0.15" }.joined(separator: " ")
+                process.arguments = "mousemove \(places[0].0) \(places[0].1) sleep 0.1 mousedown 1 sleep 0.1 \(way) sleep 0.2 mouseup 1"
+                    .split(separator: " ").map(String.init)
+                try? process.run()
+                var rounds = 40
+                while rounds > 0 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                    if !process.isRunning { rounds -= 1 }
+                }
+                return backend.liveWindowTabs(of: strip).filter { !"[]".contains($0) }.components(separatedBy: ",")[0]
+            }
+            for _ in 0..<20 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            if end != "place" {
+                let left = await drag([(300, 18), (300, 40), (300, 90), (300, 160), (305, 200)])
+                #expect(left == (tears ? "Alpha Gamma" : "Alpha Beta Gamma"))
+                #expect(log.lines == (tears ? ["Beta off"] : []))
+                return
+            }
+            let moved = await drag([(100, 18), (110, 60), (150, 160), (300, 100), (540, 30), (550, 18), (560, 18), (565, 18), (570, 18)])
+            #expect(moved == "Beta Gamma Alpha")
+            #expect(log.lines == ["Alpha to 2"])
+        }
+    }
+
     @Test("Things are dropped between rows and on rows of a table, and held over a button; a preview is under the mouse")
     func liveRowDrops() async throws {
         let mouse = "/usr/bin/xdotool"
@@ -88,6 +154,118 @@ extension GTK4LiveBackendTests {
             #expect(yard.presses == 0, "only passed over")
             for _ in 0..<4 where yard.presses == 0 { await drag(20, 60, holding: 1.2) }
             #expect(yard.presses == 1)
+        }
+    }
+
+    @Test("Things are dropped on the button of a tab, above the pages and in a sidebar", arguments: [AdaptableTabBarPlacement.tabBar, .sidebar])
+    func liveTabDrops(placement: AdaptableTabBarPlacement) async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend), yard = Yard()
+        reconciler.mount(TabView {
+            Tab("One", systemImage: "star") { Color.green.frame(maxWidth: .infinity, maxHeight: .infinity).draggable("it") }
+            Tab("Two", systemImage: "star") { Text("two") }.dropDestination(for: String.self) { yard.places.append($0.joined()) }
+        }
+        .tabViewStyle(.sidebarAdaptable).defaultAdaptableTabBarPlacement(placement))
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 700, height: 340) {
+            guard let tabs = backend.liveWidgets.first(where: { $0.value.kind == .tabView })?.key, let box = backend.tabSwitcherBoxes[tabs],
+                  let button = tepui_tab_button(box, 1), let root = gtk_widget_get_root(button) else { Issue.record("no tab"); return }
+            var x = 0.0, y = 0.0, width = 0.0, height = 0.0
+            _ = tepui_widget_compute_bounds_in(button, UnsafeMutableRawPointer(root).assumingMemoryBound(to: GtkWidget.self), &x, &y, &width, &height)
+            let (toX, toY) = (Int(x + width / 2), Int(y + height / 2))
+            for _ in 0..<4 where yard.places.isEmpty {
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: "/usr/bin/xdotool")
+                process.arguments = """
+                    mousemove 500 250 mousedown 1 sleep 0.05 mousemove 488 250 sleep 0.1 mousemove \((500 + toX) / 2) \((250 + toY) / 2) sleep 0.1 \
+                    mousemove \(toX) \(toY) sleep 0.1 mousemove \(toX + 1) \(toY) sleep 0.1 mousemove \(toX) \(toY) sleep 0.15 mouseup 1
+                    """.split(separator: " ").map(String.init)
+                try? process.run()
+                var rounds = 30
+                while rounds > 0 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                    if !process.isRunning { rounds -= 1 }
+                }
+            }
+            #expect(yard.places == ["it"], "\(placement) \(toX) \(toY)")
+        }
+    }
+
+    @Test("Something is dropped into a section and a column without rows, and opens a group and a tab that it is held over")
+    func liveEmptyDrops() async throws {
+        struct Places: View {
+            let yard: Yard
+            var body: some View {
+                TabView {
+                    Tab("One", systemImage: "star") {
+                        VStack(spacing: 0) {
+                            Color.green.frame(width: 400, height: 40).draggable("it")
+                            List {
+                                Section("Empty") {
+                                    ForEach([String](), id: \.self) { Text($0) }
+                                        .dropDestination(for: String.self) { yard.places.append("section \($0.joined()) \($1)") }
+                                }
+                            }
+                            .frame(width: 400, height: 100)
+                            LazyVStack {
+                                ForEach([String](), id: \.self) { Text($0) }
+                                    .dropDestination(for: String.self) { yard.places.append("column \($0.joined()) \($1)") }
+                            }
+                            .frame(width: 400, height: 60).accessibilityIdentifier("column")
+                            DisclosureGroup("More") { Text("inside").onAppear { yard.places.append("opened") } }.frame(width: 400)
+                        }
+                    }
+                    Tab("Two", systemImage: "star") { Text("second").onAppear { yard.places.append("second") } }
+                }
+                .springLoadingBehavior(.enabled)
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend), yard = Yard()
+        reconciler.mount(Places(yard: yard))
+        defer { reconciler.unmount() }
+        @MainActor func middle(_ widget: UnsafeMutablePointer<GtkWidget>?) -> (Int, Int)? {
+            guard let widget, let root = gtk_widget_get_root(widget) else { return nil }
+            var x = 0.0, y = 0.0, width = 0.0, height = 0.0
+            _ = tepui_widget_compute_bounds_in(widget, UnsafeMutableRawPointer(root).assumingMemoryBound(to: GtkWidget.self), &x, &y, &width, &height)
+            return (Int(x + width / 2), Int(y + height / 2))
+        }
+        @MainActor func pointer(_ isIt: (WidgetDescriptor) -> Bool) -> UnsafeMutablePointer<GtkWidget>? {
+            backend.liveWidgets.first { isIt($0.value) }.flatMap { backend.nativePointers[$0.key] }
+        }
+        await backend.withLiveTestWindow(width: 500, height: 420) {
+            guard let from = middle(pointer { $0.properties.dragPayload != nil }) else { Issue.record("nothing to drag"); return }
+            @MainActor func drag(to place: (Int, Int)?, holding: Double, until expected: String) async {
+                guard let (x, y) = place else { Issue.record("no place for \(expected)"); return }
+                yard.places = []
+                for _ in 0..<4 where yard.places.isEmpty {
+                    let process = Process()
+                    process.executableURL = URL(fileURLWithPath: "/usr/bin/xdotool")
+                    process.arguments = """
+                        mousemove \(from.0) \(from.1) mousedown 1 sleep 0.05 mousemove \(from.0 + 12) \(from.1) sleep 0.1 \
+                        mousemove \((from.0 + x) / 2) \((from.1 + y) / 2) sleep 0.1 mousemove \(x) \(y) sleep 0.1 mousemove \(x + 1) \(y) \
+                        sleep 0.1 mousemove \(x) \(y) sleep \(holding) mouseup 1
+                        """.split(separator: " ").map(String.init)
+                    try? process.run()
+                    var rounds = 30
+                    while rounds > 0 {
+                        GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                        reconciler.flushIfNeeded()
+                        try? await Task.sleep(for: .milliseconds(17))
+                        if !process.isRunning { rounds -= 1 }
+                    }
+                }
+                #expect(yard.places.first == expected, "at \(x) \(y)")
+            }
+            await drag(to: middle(pointer { $0.kind == .section }), holding: 0.15, until: "section it 0")
+            await drag(to: middle(pointer { $0.properties.accessibilityIdentifier == "column" }), holding: 0.15, until: "column it 0")
+            await drag(to: middle(pointer { $0.kind == .disclosureGroup }), holding: 1.2, until: "opened")
+            let box = backend.liveWidgets.first { $0.value.kind == .tabView }.flatMap { backend.tabSwitcherBoxes[$0.key] }
+            await drag(to: middle(box.flatMap { tepui_tab_button($0, 1) }), holding: 1.2, until: "second")
         }
     }
 

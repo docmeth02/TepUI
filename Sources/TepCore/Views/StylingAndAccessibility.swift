@@ -3,36 +3,64 @@
 
 // MARK: - Gradients
 
-public struct GradientStop: Equatable, Hashable, Sendable, Codable {
-    public var color: ColorValue
-    public var location: Double
+/// A stop of what is painted, with the color as backends get it.
+package struct GradientStop: Equatable, Hashable, Sendable, Codable {
+    package var color: _ColorValue
+    package var location: Double
 
-    @_disfavoredOverload // so .red is a Color
-    nonisolated public init(color: ColorValue, location: Double) {
+    nonisolated package init(color: _ColorValue, location: Double) {
         self.color = color
-        self.location = location
-    }
-
-    nonisolated public init(color: Color, location: Double) {
-        self.color = color.value
         self.location = location
     }
 }
 
 public struct Gradient: Equatable, Hashable, Sendable {
-    public var stops: [GradientStop]
+    public struct Stop: Equatable, Hashable, Sendable {
+        public var color: Color
+        public var location: CGFloat
 
-    nonisolated public init(stops: [GradientStop]) {
+        nonisolated public init(color: Color, location: CGFloat) {
+            self.color = color
+            self.location = location
+        }
+    }
+
+    public var stops: [Stop]
+    var space = ColorSpace.perceptual
+
+    /// The colors for hosts, which mix them in sRGB: with more of them in between where SwiftUI would do it another way.
+    /// They are closer together near the ends, where the two ways differ most: half as far off as eight even parts.
+    nonisolated package var mixedStops: [GradientStop] {
+        let stops = paintStops
+        guard space == .perceptual, let first = stops.first else { return stops }
+        return zip(stops, stops.dropFirst()).reduce(into: [first]) { result, pair in
+            let (a, b) = pair
+            if a.color != b.color, b.location > a.location, a.color.isMixable, b.color.isMixable {
+                result += [0.03, 0.16, 0.5, 0.84, 0.97].map { part in
+                    GradientStop(
+                        color: .mixing(a.color, b.color) { $0.mixed(with: $1, part, in: .perceptual) }, location: a.location + (b.location - a.location) * part
+                    )
+                }
+            }
+            result.append(b)
+        }
+    }
+
+    nonisolated package var paintStops: [GradientStop] {
+        stops.map { GradientStop(color: $0.color.value, location: Double($0.location)) }
+    }
+
+    nonisolated public init(stops: [Stop]) {
         self.stops = stops
     }
 
     nonisolated public init(colors: [Color]) {
         if colors.count <= 1 {
-            self.stops = colors.map { GradientStop(color: $0, location: 0) }
+            self.stops = colors.map { Stop(color: $0, location: 0) }
         } else {
             let denom = Double(colors.count - 1)
             self.stops = colors.enumerated().map { idx, color in
-                GradientStop(color: color, location: Double(idx) / denom)
+                Stop(color: color, location: CGFloat(Double(idx) / denom))
             }
         }
     }
@@ -65,7 +93,7 @@ public struct LinearGradient: _BuiltinView, Equatable, Sendable {
         modifiers: ModifierContext
     ) {
         var props = WidgetProperties()
-        props.gradientStops = gradient.stops
+        props.gradientStops = gradient.mixedStops
         props.gradientStart = startPoint
         props.gradientEnd = endPoint
         modifiers.applying(to: &props, environment: environment)
@@ -106,7 +134,7 @@ public struct RadialGradient: _BuiltinView, Equatable, Sendable {
         modifiers: ModifierContext
     ) {
         var props = WidgetProperties()
-        props.gradientStops = gradient.stops
+        props.gradientStops = gradient.mixedStops
         props.gradientStart = center
         props.rangeLower = startRadius
         props.rangeUpper = endRadius
@@ -120,7 +148,7 @@ public struct RadialGradient: _BuiltinView, Equatable, Sendable {
 
 // MARK: - Shape.stroke
 
-public struct StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
+public struct _StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -129,22 +157,25 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
         get { shape.animatableData }
         set { shape.animatableData = newValue }
     }
-    public let strokeColor: ColorValue
+    public let strokeColor: _ColorValue
     public let lineWidth: Double
-    public let fillColor: ColorValue?
-    public let gradientStops: [GradientStop]?
+    public let fillColor: _ColorValue?
+    package let gradientStops: [GradientStop]?
     public let gradientStart: UnitPoint?
     public let gradientEnd: UnitPoint?
     var paint: _ShapePaint?
     var strokePaint: _ShapePaint?
+    var blend: String?
     var dash: [Double] = []
     var ends: StrokeEnds?
+    /// Whether the line is that of `strokeBorder`.
+    var isInside = false
 
-    public init(
+    package init(
         shape: S,
-        strokeColor: ColorValue,
+        strokeColor: _ColorValue,
         lineWidth: Double,
-        fillColor: ColorValue? = nil,
+        fillColor: _ColorValue? = nil,
         gradientStops: [GradientStop]? = nil,
         gradientStart: UnitPoint? = nil,
         gradientEnd: UnitPoint? = nil
@@ -158,21 +189,23 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
         self.gradientEnd = gradientEnd
     }
 
-    public func fill<ST: ShapeStyle>(_ content: ST) -> StrokedShapeView<S> {
+    public func fill<ST: ShapeStyle>(_ content: ST) -> _StrokedShapeView<S> {
         let linear = content as? LinearGradient
-        var view = StrokedShapeView(
+        var view = _StrokedShapeView(
             shape: shape,
             strokeColor: strokeColor,
             lineWidth: lineWidth,
-            fillColor: linear?.gradient.stops.first?.color ?? content.resolvedColorValue ?? .primary,
-            gradientStops: linear?.gradient.stops,
+            fillColor: linear?.gradient.paintStops.first?.color ?? content._resolvedColorValue ?? .primary,
+            gradientStops: linear?.gradient.mixedStops,
             gradientStart: linear?.startPoint,
             gradientEnd: linear?.endPoint
         )
         if linear == nil { view.paint = (content as? any _PaintingStyle)?.paint }
         view.strokePaint = strokePaint
+        view.blend = blend ?? (content as? AnyShapeStyle)?.blend
         view.dash = dash
         view.ends = ends
+        view.isInside = isInside
         return view
     }
 
@@ -183,22 +216,25 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
         modifiers: ModifierContext
     ) {
         var modifiers = modifiers
+        if let blend, modifiers.blendMode == nil { modifiers.blendMode = blend }
         if fillColor == nil, gradientStops == nil, paint == nil { modifiers.letTouchesThrough() }
         let fillPaint = paint ?? gradientStops.map {
             _ShapePaint(kind: .linear, stops: $0, start: gradientStart ?? .top, end: gradientEnd ?? .bottom)
         }
         let followsContainer = shape is ContainerRelativeShape && environment.containerShape != nil
-        if !(shape is Path), shape.isDrawn(in: modifiers.frame, roundsCircles: reconciler.backend.clipsToCircles) || followsContainer || paint != nil || strokePaint != nil || !dash.isEmpty {
+        let isMirroredPath = shape is Path && shape.isMirrored(in: environment) // drawn at a known size
+        if isMirroredPath || !(shape is Path) && (shape.isDrawn(in: modifiers.frame, roundsCircles: reconciler.backend.clipsToCircles) || followsContainer || paint != nil || strokePaint != nil || !dash.isEmpty
+            || StrokeStyle.needsDrawing(lineWidth, isInside: isInside)) {
             _ShapeDrawing(
                 path: shape.outline(following: environment), fill: fillColor, paint: fillPaint,
-                stroke: strokeColor, strokePaint: strokePaint, lineWidth: lineWidth, dash: dash, ends: ends
+                stroke: strokeColor, strokePaint: strokePaint, lineWidth: lineWidth, isInside: isInside, dash: dash, ends: ends
             )
             .reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
             return
         }
         var props = WidgetProperties()
-        props.shapeKind = shape.shapeKind
-        props.cornerRadius = shape.shapeCornerRadius
+        props.shapeKind = shape._shapeKind
+        props.cornerRadius = shape._shapeCornerRadius
         if let path = shape as? Path {
             var commands: [CanvasDrawCommand] = []
             let box = path.boundingRect
@@ -239,52 +275,53 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
 
 public extension Shape {
     /// The outline alone, in the primary color.
-    func stroke(lineWidth: CGFloat = 1, antialiased: Bool = true) -> StrokedShapeView<Self> { stroke(Color.primary, lineWidth: lineWidth) }
+    func stroke(lineWidth: CGFloat = 1, antialiased: Bool = true) -> _StrokedShapeView<Self> { stroke(Color.primary, lineWidth: lineWidth) }
 
-    func stroke(style: StrokeStyle, antialiased: Bool = true) -> StrokedShapeView<Self> { stroke(Color.primary, style: style) }
+    func stroke(style: StrokeStyle, antialiased: Bool = true) -> _StrokedShapeView<Self> { stroke(Color.primary, style: style) }
 
-    func strokeBorder(lineWidth: CGFloat = 1, antialiased: Bool = true) -> StrokedShapeView<Self> { stroke(Color.primary, lineWidth: lineWidth) }
+    func strokeBorder(lineWidth: CGFloat = 1, antialiased: Bool = true) -> _StrokedShapeView<Self> { strokeBorder(Color.primary, lineWidth: lineWidth) }
 
-    func strokeBorder(style: StrokeStyle, antialiased: Bool = true) -> StrokedShapeView<Self> { stroke(Color.primary, style: style) }
+    func strokeBorder(style: StrokeStyle, antialiased: Bool = true) -> _StrokedShapeView<Self> { strokeBorder(Color.primary, style: style) }
 
-    func stroke<S: ShapeStyle>(_ content: S, lineWidth: CGFloat = 1, antialiased: Bool = true) -> StrokedShapeView<Self> {
+    func stroke<S: ShapeStyle>(_ content: S, lineWidth: CGFloat = 1, antialiased: Bool = true) -> _StrokedShapeView<Self> {
         stroke(content, style: StrokeStyle(lineWidth: lineWidth))
     }
 
-    func stroke<S: ShapeStyle>(_ content: S, style: StrokeStyle, antialiased: Bool = true) -> StrokedShapeView<Self> {
-        var view = StrokedShapeView(
-            shape: self, strokeColor: content.resolvedColorValue ?? .primary, lineWidth: Double(style.lineWidth)
+    func stroke<S: ShapeStyle>(_ content: S, style: StrokeStyle, antialiased: Bool = true) -> _StrokedShapeView<Self> {
+        var view = _StrokedShapeView(
+            shape: self, strokeColor: content._resolvedColorValue ?? .primary, lineWidth: Double(style.lineWidth)
         )
         view.strokePaint = (content as? any _PaintingStyle)?.paint
-        view.dash = style.dash
+        view.blend = (content as? AnyShapeStyle)?.blend
+        view.dash = style.dash.map { Double($0) }
         view.ends = StrokeEnds(style)
         return view
     }
 
-    func strokeBorder<S: ShapeStyle>(_ content: S, lineWidth: CGFloat = 1, antialiased: Bool = true) -> StrokedShapeView<Self> {
-        _ = antialiased
-        return stroke(content, lineWidth: lineWidth)
+    func strokeBorder<S: ShapeStyle>(_ content: S, lineWidth: CGFloat = 1, antialiased: Bool = true) -> _StrokedShapeView<Self> {
+        strokeBorder(content, style: StrokeStyle(lineWidth: lineWidth))
     }
 
-    func strokeBorder<S: ShapeStyle>(_ content: S, style: StrokeStyle, antialiased: Bool = true) -> StrokedShapeView<Self> {
-        _ = antialiased
-        return stroke(content, style: style)
+    func strokeBorder<S: ShapeStyle>(_ content: S, style: StrokeStyle, antialiased: Bool = true) -> _StrokedShapeView<Self> {
+        var view = stroke(content, style: style)
+        view.isInside = true
+        return view
     }
 }
 
 // MARK: - Live Styling, Animation & Accessibility View Modifiers
 
 public extension View {
-    nonisolated func border(_ color: Color, width: Double = 1) -> ModifierView<Self> {
-        ModifierView(content: self) {
+    nonisolated func border(_ color: Color, width: Double = 1) -> _ModifierView<Self> {
+        _ModifierView(content: self) {
             $0.borderColor = color.value
             $0.borderWidth = width
         }
     }
 
-    nonisolated func border<S: ShapeStyle>(_ content: S, width: Double = 1) -> ModifierView<Self> {
-        ModifierView(content: self) {
-            $0.borderColor = content.resolvedColorValue
+    nonisolated func border<S: ShapeStyle>(_ content: S, width: Double = 1) -> _ModifierView<Self> {
+        _ModifierView(content: self) {
+            $0.borderColor = content._resolvedColorValue
             $0.borderWidth = width
         }
     }
@@ -294,8 +331,8 @@ public extension View {
         radius: Double,
         x: Double = 0,
         y: Double = 0
-    ) -> ModifierView<Self> {
-        ModifierView(content: self) {
+    ) -> _ModifierView<Self> {
+        _ModifierView(content: self) {
             $0.shadowColor = color.value
             $0.shadowRadius = radius
             $0.shadowX = x
@@ -303,23 +340,29 @@ public extension View {
         }
     }
 
-    nonisolated func animation<V: Equatable>(_ animation: Animation?, value: V) -> ValueAnimationModifierView<Self, V> {
-        ValueAnimationModifierView(content: self, animation: animation, value: value)
+    nonisolated func animation<V: Equatable>(_ animation: Animation?, value: V) -> _ValueAnimationModifierView<Self, V> {
+        _ValueAnimationModifierView(content: self, animation: animation, value: value)
     }
 
-    nonisolated func accessibilityHint(_ hint: String) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.accessibilityHint = hint }
+    nonisolated func accessibilityHint(_ hintKey: LocalizedStringKey) -> _ModifierView<Self> { accessibilityHint(hintKey.stringValue) }
+
+    @_disfavoredOverload
+    nonisolated func accessibilityHint(_ hint: String) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.accessibilityHint = hint }
     }
 
-    nonisolated func accessibilityValue(_ value: String) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.accessibilityValue = value }
+    nonisolated func accessibilityValue(_ valueKey: LocalizedStringKey) -> _ModifierView<Self> { accessibilityValue(valueKey.stringValue) }
+
+    @_disfavoredOverload
+    nonisolated func accessibilityValue(_ value: String) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.accessibilityValue = value }
     }
 
-    nonisolated func accessibilityHidden(_ hidden: Bool) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.accessibilityHidden = hidden }
+    nonisolated func accessibilityHidden(_ hidden: Bool) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.accessibilityHidden = hidden }
     }
 
-    nonisolated func accessibilityIdentifier(_ identifier: String) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.accessibilityIdentifier = identifier }
+    nonisolated func accessibilityIdentifier(_ identifier: String) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.accessibilityIdentifier = identifier }
     }
 }

@@ -56,11 +56,11 @@ struct DrawnImageTests {
 
     @Test("A canvas draws it in its place, and knows its size")
     func inCanvas() {
-        var context = GraphicsContext()
+        let context = GraphicsContext()
         #expect(context.resolve(Self.bar).size == CGSize(width: 40, height: 20))
         context.draw(Self.bar, at: CGPoint(x: 40, y: 40))
         #expect(!context.commands.isEmpty)
-        var placed = GraphicsContext()
+        let placed = GraphicsContext()
         placed.draw(Self.bar, in: CGRect(x: 20, y: 30, width: 40, height: 20))
         #expect("\(context.commands)" == "\(placed.commands)")
         let raster = Image(decorativeRGBA: Data(repeating: 255, count: 6 * 4 * 4), width: 6, height: 4, scale: 2)

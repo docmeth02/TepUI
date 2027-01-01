@@ -2,7 +2,7 @@
 // .sheet(isPresented:), .sheet(item:), .popover(isPresented:/item:),
 // interactive .alert (with action buttons & message), .confirmationDialog, and .contextMenu.
 
-public enum Visibility: String, Equatable, Hashable, Sendable {
+public enum Visibility: String, CaseIterable, Equatable, Hashable, Sendable {
     case automatic
     case visible
     case hidden
@@ -10,7 +10,7 @@ public enum Visibility: String, Equatable, Hashable, Sendable {
 
 // MARK: - Sheet (Bool & Identifiable Item)
 
-public struct SheetPresentationView<Content: View, SheetContent: View>: _BuiltinView {
+public struct _SheetPresentationView<Content: View, SheetContent: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -29,10 +29,12 @@ public struct SheetPresentationView<Content: View, SheetContent: View>: _Builtin
         let nowPresented = isPresented.wrappedValue
         let wasPresented = (node.previousObservedValue as? Bool) ?? false
         node.previousObservedValue = nowPresented
+        let dismissGuard = node.dismissGuard(isPresented: nowPresented, in: reconciler)
 
         var props = WidgetProperties()
         props.isPresented = nowPresented
         if coversWindow { props.coversWindow = true }
+        if dismissGuard.hasQuestions { props.confirmsDismissal = true }
         var sheetEnv = environment
         props.preferredColorScheme = node.presentedColorScheme(&sheetEnv)?.rawValue
         modifiers.applying(to: &props, environment: environment)
@@ -40,8 +42,8 @@ public struct SheetPresentationView<Content: View, SheetContent: View>: _Builtin
             on: node,
             descriptor: WidgetDescriptor(kind: .sheet, properties: props),
             // A native dismissal (Escape, click outside, swipe down) clicks the
-            // presentation itself, which turns it off as SwiftUI does.
-            action: { [isPresented] in isPresented.wrappedValue = false }
+            // presentation itself, which asks any dismissalConfirmationDialog first.
+            action: { [isPresented, dismissGuard] in dismissGuard.dismiss { isPresented.wrappedValue = false } }
         )
 
         var children: [ViewNode] = []
@@ -52,17 +54,20 @@ public struct SheetPresentationView<Content: View, SheetContent: View>: _Builtin
             identity: baseID,
             environment: environment,
             modifiers: ModifierContext(),
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         children.append(baseNode)
 
         if nowPresented {
             let binding = isPresented
-            sheetEnv.leaveBar()
-            sheetEnv.dismiss = DismissAction {
+            sheetEnv.enterPresentation()
+            sheetEnv.sheetDismissGuard = dismissGuard
+            sheetEnv.dismiss = node.cachedDismiss {
                 binding.wrappedValue = false
             }
             let sheetID = node.identity.appending(.slot(1))
+            sheetEnv.startEditMode(of: sheetID, in: node)
             let sheetNode = reconciler.reconcile(
                 view: reconciler.tracked(node) { sheetContent() },
                 existing: node.childrenByIdentity[sheetID],
@@ -80,7 +85,7 @@ public struct SheetPresentationView<Content: View, SheetContent: View>: _Builtin
     }
 }
 
-public struct SheetItemPresentationView<Content: View, Item: Identifiable, SheetContent: View>: _BuiltinView {
+public struct _SheetItemPresentationView<Content: View, Item: Identifiable, SheetContent: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -100,10 +105,12 @@ public struct SheetItemPresentationView<Content: View, Item: Identifiable, Sheet
         let wasPresented = (node.previousObservedValue as? Bool) ?? false
         let nowPresented = currentItem != nil
         node.previousObservedValue = nowPresented
+        let dismissGuard = node.dismissGuard(isPresented: nowPresented, in: reconciler)
 
         var props = WidgetProperties()
         props.isPresented = nowPresented
         if coversWindow { props.coversWindow = true }
+        if dismissGuard.hasQuestions { props.confirmsDismissal = true }
         var sheetEnv = environment
         props.preferredColorScheme = node.presentedColorScheme(&sheetEnv)?.rawValue
         modifiers.applying(to: &props, environment: environment)
@@ -111,8 +118,8 @@ public struct SheetItemPresentationView<Content: View, Item: Identifiable, Sheet
             on: node,
             descriptor: WidgetDescriptor(kind: .sheet, properties: props),
             // A native dismissal (Escape, click outside, swipe down) clicks the
-            // presentation itself, which turns it off as SwiftUI does.
-            action: { [item] in item.wrappedValue = nil }
+            // presentation itself, which asks any dismissalConfirmationDialog first.
+            action: { [item, dismissGuard] in dismissGuard.dismiss { item.wrappedValue = nil } }
         )
 
         var children: [ViewNode] = []
@@ -123,17 +130,20 @@ public struct SheetItemPresentationView<Content: View, Item: Identifiable, Sheet
             identity: baseID,
             environment: environment,
             modifiers: ModifierContext(),
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         children.append(baseNode)
 
         if let currentItem {
             let binding = item
-            sheetEnv.leaveBar()
-            sheetEnv.dismiss = DismissAction {
+            sheetEnv.enterPresentation()
+            sheetEnv.sheetDismissGuard = dismissGuard
+            sheetEnv.dismiss = node.cachedDismiss {
                 binding.wrappedValue = nil
             }
-            let sheetID = node.identity.appending(.explicit(AnyHashableSendable(currentItem.id)))
+            let sheetID = node.identity.appending(.explicit(_AnyHashableSendable(currentItem.id)))
+            sheetEnv.startEditMode(of: sheetID, in: node)
             let sheetNode = reconciler.reconcile(
                 view: reconciler.tracked(node) { sheetContent(currentItem) },
                 existing: node.childrenByIdentity[sheetID],
@@ -153,7 +163,7 @@ public struct SheetItemPresentationView<Content: View, Item: Identifiable, Sheet
 
 // MARK: - Popover (Bool & Identifiable Item)
 
-public struct PopoverPresentationView<Content: View, PopoverContent: View>: _BuiltinView {
+public struct _PopoverPresentationView<Content: View, PopoverContent: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -190,19 +200,21 @@ public struct PopoverPresentationView<Content: View, PopoverContent: View>: _Bui
             identity: baseID,
             environment: environment,
             modifiers: ModifierContext(),
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         children.append(baseNode)
 
         if nowPresented {
             var popEnv = environment
             let binding = isPresented
-            popEnv.leaveBar()
+            popEnv.enterPresentation()
             popEnv.colorSchemeWishes = nil
-            popEnv.dismiss = DismissAction {
+            popEnv.dismiss = node.cachedDismiss {
                 binding.wrappedValue = false
             }
             let popID = node.identity.appending(.slot(1))
+            popEnv.startEditMode(of: popID, in: node)
             let popNode = reconciler.reconcile(
                 view: reconciler.tracked(node) { popoverContent() },
                 existing: node.childrenByIdentity[popID],
@@ -218,7 +230,7 @@ public struct PopoverPresentationView<Content: View, PopoverContent: View>: _Bui
     }
 }
 
-public struct PopoverItemPresentationView<Content: View, Item: Identifiable, PopoverContent: View>: _BuiltinView {
+public struct _PopoverItemPresentationView<Content: View, Item: Identifiable, PopoverContent: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -252,19 +264,21 @@ public struct PopoverItemPresentationView<Content: View, Item: Identifiable, Pop
             identity: baseID,
             environment: environment,
             modifiers: ModifierContext(),
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         children.append(baseNode)
 
         if let currentItem {
             var popEnv = environment
             let binding = item
-            popEnv.leaveBar()
+            popEnv.enterPresentation()
             popEnv.colorSchemeWishes = nil
-            popEnv.dismiss = DismissAction {
+            popEnv.dismiss = node.cachedDismiss {
                 binding.wrappedValue = nil
             }
-            let popID = node.identity.appending(.explicit(AnyHashableSendable(currentItem.id)))
+            let popID = node.identity.appending(.explicit(_AnyHashableSendable(currentItem.id)))
+            popEnv.startEditMode(of: popID, in: node)
             let popNode = reconciler.reconcile(
                 view: reconciler.tracked(node) { popoverContent(currentItem) },
                 existing: node.childrenByIdentity[popID],
@@ -282,7 +296,7 @@ public struct PopoverItemPresentationView<Content: View, Item: Identifiable, Pop
 
 // MARK: - Interactive Alert & ConfirmationDialog
 
-public struct AlertPresentationView<Content: View, Actions: View, Message: View>: _BuiltinView {
+public struct _AlertPresentationView<Content: View, Actions: View, Message: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -335,16 +349,17 @@ public struct AlertPresentationView<Content: View, Actions: View, Message: View>
             identity: baseID,
             environment: environment,
             modifiers: ModifierContext(),
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         children.append(baseNode)
 
         if nowPresented {
             var alertEnv = environment
             let binding = isPresented
-            alertEnv.leaveBar()
-            alertEnv.dismiss = DismissAction { binding.wrappedValue = false }
-            alertEnv.autoDismissOnButtonAction = { binding.wrappedValue = false }
+            alertEnv.enterPresentation()
+            alertEnv.dismiss = node.cachedDismiss { binding.wrappedValue = false }
+            alertEnv.autoDismissOnButtonAction = node.cachedAutoDismiss { binding.wrappedValue = false }
             alertEnv.dialogOptions = _DialogOptions()
 
             let actionsID = node.identity.appending(.slot(1))
@@ -370,12 +385,12 @@ public struct AlertPresentationView<Content: View, Actions: View, Message: View>
                 )
                 children.append(messageNode)
             }
-            if options.suppression != nil {
+            if options.hasExtras {
                 let toggleID = node.identity.appending(.slot(3))
                 var toggleEnv = alertEnv
                 toggleEnv.autoDismissOnButtonAction = nil
                 children.append(reconciler.reconcile(
-                    view: options.suppressionToggle,
+                    view: options.extras,
                     existing: node.childrenByIdentity[toggleID],
                     identity: toggleID,
                     environment: toggleEnv,
@@ -389,7 +404,7 @@ public struct AlertPresentationView<Content: View, Actions: View, Message: View>
     }
 }
 
-public struct ConfirmationDialogPresentationView<Content: View, Actions: View, Message: View>: _BuiltinView {
+public struct _ConfirmationDialogPresentationView<Content: View, Actions: View, Message: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -439,16 +454,17 @@ public struct ConfirmationDialogPresentationView<Content: View, Actions: View, M
             identity: baseID,
             environment: environment,
             modifiers: ModifierContext(),
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         children.append(baseNode)
 
         if nowPresented {
             var dialogEnv = environment
             let binding = isPresented
-            dialogEnv.leaveBar()
-            dialogEnv.dismiss = DismissAction { binding.wrappedValue = false }
-            dialogEnv.autoDismissOnButtonAction = { binding.wrappedValue = false }
+            dialogEnv.enterPresentation()
+            dialogEnv.dismiss = node.cachedDismiss { binding.wrappedValue = false }
+            dialogEnv.autoDismissOnButtonAction = node.cachedAutoDismiss { binding.wrappedValue = false }
             dialogEnv.dialogOptions = _DialogOptions()
 
             let actionsID = node.identity.appending(.slot(1))
@@ -474,12 +490,12 @@ public struct ConfirmationDialogPresentationView<Content: View, Actions: View, M
                 )
                 children.append(messageNode)
             }
-            if options.suppression != nil {
+            if options.hasExtras {
                 let toggleID = node.identity.appending(.slot(3))
                 var toggleEnv = dialogEnv
                 toggleEnv.autoDismissOnButtonAction = nil
                 children.append(reconciler.reconcile(
-                    view: options.suppressionToggle,
+                    view: options.extras,
                     existing: node.childrenByIdentity[toggleID],
                     identity: toggleID,
                     environment: toggleEnv,
@@ -495,7 +511,7 @@ public struct ConfirmationDialogPresentationView<Content: View, Actions: View, M
 
 // MARK: - Context Menu
 
-public struct ContextMenuPresentationView<Content: View, MenuItems: View>: _BuiltinView {
+public struct _ContextMenuPresentationView<Content: View, MenuItems: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -506,12 +522,12 @@ public struct ContextMenuPresentationView<Content: View, MenuItems: View>: _Buil
     /// What a list reads from its row, which with a menu is this widget and not the one in it.
     private struct RowLook: Equatable {
         var insets: EdgeInsets?
-        var background: ColorValue?
+        var background: _ColorValue?
         var badge: String?
         var hidesAbove: Bool?
         var hidesBelow: Bool?
-        var tintAbove: ColorValue?
-        var tintBelow: ColorValue?
+        var tintAbove: _ColorValue?
+        var tintBelow: _ColorValue?
         /// Of a tagged row, whose tag goes before the id that the menu's own number may stand for.
         var rowIndex: Int?
 
@@ -612,8 +628,8 @@ struct _RowMenu {
     let items: AnyView
     let primaryAction: (@MainActor () -> Void)?
 
-    @MainActor func around<Row: View>(_ row: Row) -> ContextMenuPresentationView<Row, AnyView> {
-        ContextMenuPresentationView(content: row, menuItems: items, primaryAction: primaryAction)
+    @MainActor func around<Row: View>(_ row: Row) -> _ContextMenuPresentationView<Row, AnyView> {
+        _ContextMenuPresentationView(content: row, menuItems: items, primaryAction: primaryAction)
     }
 }
 
@@ -624,8 +640,8 @@ public extension View {
         isPresented: Binding<Bool>,
         onDismiss: (@MainActor () -> Void)? = nil,
         @ViewBuilder content: @escaping @MainActor () -> SheetContent
-    ) -> SheetPresentationView<Self, SheetContent> {
-        SheetPresentationView(
+    ) -> _SheetPresentationView<Self, SheetContent> {
+        _SheetPresentationView(
             content: self,
             isPresented: isPresented,
             onDismiss: onDismiss,
@@ -637,8 +653,8 @@ public extension View {
         item: Binding<Item?>,
         onDismiss: (@MainActor () -> Void)? = nil,
         @ViewBuilder content: @escaping @MainActor (Item) -> SheetContent
-    ) -> SheetItemPresentationView<Self, Item, SheetContent> {
-        SheetItemPresentationView(
+    ) -> _SheetItemPresentationView<Self, Item, SheetContent> {
+        _SheetItemPresentationView(
             content: self,
             item: item,
             onDismiss: onDismiss,
@@ -649,8 +665,8 @@ public extension View {
     func popover<PopoverContent: View>(
         isPresented: Binding<Bool>,
         @ViewBuilder content: @escaping @MainActor () -> PopoverContent
-    ) -> PopoverPresentationView<Self, PopoverContent> {
-        PopoverPresentationView(
+    ) -> _PopoverPresentationView<Self, PopoverContent> {
+        _PopoverPresentationView(
             content: self,
             isPresented: isPresented,
             popoverContent: content
@@ -663,7 +679,7 @@ public extension View {
         attachmentAnchor: PopoverAttachmentAnchor = .rect(.bounds),
         arrowEdge: Edge?,
         @ViewBuilder content: @escaping @MainActor () -> PopoverContent
-    ) -> PopoverPresentationView<Self, PopoverContent> {
+    ) -> _PopoverPresentationView<Self, PopoverContent> {
         popover(isPresented: isPresented, content: content)
     }
 
@@ -671,7 +687,7 @@ public extension View {
         isPresented: Binding<Bool>,
         attachmentAnchor: PopoverAttachmentAnchor,
         @ViewBuilder content: @escaping @MainActor () -> PopoverContent
-    ) -> PopoverPresentationView<Self, PopoverContent> {
+    ) -> _PopoverPresentationView<Self, PopoverContent> {
         popover(isPresented: isPresented, content: content)
     }
 
@@ -680,7 +696,7 @@ public extension View {
         attachmentAnchor: PopoverAttachmentAnchor = .rect(.bounds),
         arrowEdge: Edge?,
         @ViewBuilder content: @escaping @MainActor (Item) -> PopoverContent
-    ) -> PopoverItemPresentationView<Self, Item, PopoverContent> {
+    ) -> _PopoverItemPresentationView<Self, Item, PopoverContent> {
         popover(item: item, content: content)
     }
 
@@ -688,15 +704,15 @@ public extension View {
         item: Binding<Item?>,
         attachmentAnchor: PopoverAttachmentAnchor,
         @ViewBuilder content: @escaping @MainActor (Item) -> PopoverContent
-    ) -> PopoverItemPresentationView<Self, Item, PopoverContent> {
+    ) -> _PopoverItemPresentationView<Self, Item, PopoverContent> {
         popover(item: item, content: content)
     }
 
     func popover<Item: Identifiable, PopoverContent: View>(
         item: Binding<Item?>,
         @ViewBuilder content: @escaping @MainActor (Item) -> PopoverContent
-    ) -> PopoverItemPresentationView<Self, Item, PopoverContent> {
-        PopoverItemPresentationView(
+    ) -> _PopoverItemPresentationView<Self, Item, PopoverContent> {
+        _PopoverItemPresentationView(
             content: self,
             item: item,
             popoverContent: content
@@ -708,8 +724,8 @@ public extension View {
         _ title: String,
         isPresented: Binding<Bool>,
         message: String? = nil
-    ) -> AlertPresentationView<Self, EmptyView, EmptyView> {
-        AlertPresentationView(
+    ) -> _AlertPresentationView<Self, EmptyView, EmptyView> {
+        _AlertPresentationView(
             content: self,
             title: title,
             messageText: message,
@@ -724,8 +740,8 @@ public extension View {
         _ title: String,
         isPresented: Binding<Bool>,
         @ViewBuilder actions: @escaping @MainActor () -> Actions
-    ) -> AlertPresentationView<Self, Actions, EmptyView> {
-        AlertPresentationView(
+    ) -> _AlertPresentationView<Self, Actions, EmptyView> {
+        _AlertPresentationView(
             content: self,
             title: title,
             messageText: nil,
@@ -741,8 +757,8 @@ public extension View {
         isPresented: Binding<Bool>,
         @ViewBuilder actions: @escaping @MainActor () -> Actions,
         @ViewBuilder message: @escaping @MainActor () -> Message
-    ) -> AlertPresentationView<Self, Actions, Message> {
-        AlertPresentationView(
+    ) -> _AlertPresentationView<Self, Actions, Message> {
+        _AlertPresentationView(
             content: self,
             title: title,
             messageText: nil,
@@ -758,13 +774,13 @@ public extension View {
         isPresented: Binding<Bool>,
         presenting data: T?,
         @ViewBuilder actions: @escaping @MainActor (T) -> Actions
-    ) -> AlertPresentationView<Self, OptionalView<Actions>, EmptyView> {
-        AlertPresentationView(
+    ) -> _AlertPresentationView<Self, _OptionalView<Actions>, EmptyView> {
+        _AlertPresentationView(
             content: self,
             title: title,
             messageText: nil,
             isPresented: isPresented,
-            actions: { OptionalView(data.map(actions)) },
+            actions: { _OptionalView(data.map(actions)) },
             message: { EmptyView() }
         )
     }
@@ -776,14 +792,14 @@ public extension View {
         presenting data: T?,
         @ViewBuilder actions: @escaping @MainActor (T) -> Actions,
         @ViewBuilder message: @escaping @MainActor (T) -> Message
-    ) -> AlertPresentationView<Self, OptionalView<Actions>, OptionalView<Message>> {
-        AlertPresentationView(
+    ) -> _AlertPresentationView<Self, _OptionalView<Actions>, _OptionalView<Message>> {
+        _AlertPresentationView(
             content: self,
             title: title,
             messageText: nil,
             isPresented: isPresented,
-            actions: { OptionalView(data.map(actions)) },
-            message: { OptionalView(data.map(message)) }
+            actions: { _OptionalView(data.map(actions)) },
+            message: { _OptionalView(data.map(message)) }
         )
     }
 
@@ -791,7 +807,7 @@ public extension View {
         _ title: Text,
         isPresented: Binding<Bool>,
         message: String? = nil
-    ) -> AlertPresentationView<Self, EmptyView, EmptyView> {
+    ) -> _AlertPresentationView<Self, EmptyView, EmptyView> {
         alert(title.content, isPresented: isPresented, message: message)
     }
 
@@ -799,7 +815,7 @@ public extension View {
         _ title: Text,
         isPresented: Binding<Bool>,
         @ViewBuilder actions: @escaping @MainActor () -> Actions
-    ) -> AlertPresentationView<Self, Actions, EmptyView> {
+    ) -> _AlertPresentationView<Self, Actions, EmptyView> {
         alert(title.content, isPresented: isPresented, actions: actions)
     }
 
@@ -808,7 +824,7 @@ public extension View {
         isPresented: Binding<Bool>,
         @ViewBuilder actions: @escaping @MainActor () -> Actions,
         @ViewBuilder message: @escaping @MainActor () -> Message
-    ) -> AlertPresentationView<Self, Actions, Message> {
+    ) -> _AlertPresentationView<Self, Actions, Message> {
         alert(title.content, isPresented: isPresented, actions: actions, message: message)
     }
 
@@ -817,7 +833,7 @@ public extension View {
         isPresented: Binding<Bool>,
         presenting data: T?,
         @ViewBuilder actions: @escaping @MainActor (T) -> Actions
-    ) -> AlertPresentationView<Self, OptionalView<Actions>, EmptyView> {
+    ) -> _AlertPresentationView<Self, _OptionalView<Actions>, EmptyView> {
         alert(title.content, isPresented: isPresented, presenting: data, actions: actions)
     }
 
@@ -827,7 +843,7 @@ public extension View {
         presenting data: T?,
         @ViewBuilder actions: @escaping @MainActor (T) -> Actions,
         @ViewBuilder message: @escaping @MainActor (T) -> Message
-    ) -> AlertPresentationView<Self, OptionalView<Actions>, OptionalView<Message>> {
+    ) -> _AlertPresentationView<Self, _OptionalView<Actions>, _OptionalView<Message>> {
         alert(title.content, isPresented: isPresented, presenting: data, actions: actions, message: message)
     }
 
@@ -836,7 +852,7 @@ public extension View {
         isPresented: Binding<Bool>,
         titleVisibility: Visibility = .automatic,
         @ViewBuilder actions: @escaping @MainActor () -> Actions
-    ) -> ConfirmationDialogPresentationView<Self, Actions, EmptyView> {
+    ) -> _ConfirmationDialogPresentationView<Self, Actions, EmptyView> {
         confirmationDialog(title.content, isPresented: isPresented, titleVisibility: titleVisibility, actions: actions)
     }
 
@@ -846,7 +862,7 @@ public extension View {
         titleVisibility: Visibility = .automatic,
         @ViewBuilder actions: @escaping @MainActor () -> Actions,
         @ViewBuilder message: @escaping @MainActor () -> Message
-    ) -> ConfirmationDialogPresentationView<Self, Actions, Message> {
+    ) -> _ConfirmationDialogPresentationView<Self, Actions, Message> {
         confirmationDialog(title.content, isPresented: isPresented, titleVisibility: titleVisibility, actions: actions, message: message)
     }
 
@@ -856,7 +872,7 @@ public extension View {
         titleVisibility: Visibility = .automatic,
         presenting data: T?,
         @ViewBuilder actions: @escaping @MainActor (T) -> Actions
-    ) -> ConfirmationDialogPresentationView<Self, OptionalView<Actions>, EmptyView> {
+    ) -> _ConfirmationDialogPresentationView<Self, _OptionalView<Actions>, EmptyView> {
         confirmationDialog(title.content, isPresented: isPresented, titleVisibility: titleVisibility, presenting: data, actions: actions)
     }
 
@@ -867,7 +883,7 @@ public extension View {
         presenting data: T?,
         @ViewBuilder actions: @escaping @MainActor (T) -> Actions,
         @ViewBuilder message: @escaping @MainActor (T) -> Message
-    ) -> ConfirmationDialogPresentationView<Self, OptionalView<Actions>, OptionalView<Message>> {
+    ) -> _ConfirmationDialogPresentationView<Self, _OptionalView<Actions>, _OptionalView<Message>> {
         confirmationDialog(title.content, isPresented: isPresented, titleVisibility: titleVisibility, presenting: data, actions: actions, message: message)
     }
 
@@ -877,8 +893,8 @@ public extension View {
         isPresented: Binding<Bool>,
         titleVisibility: Visibility = .automatic,
         @ViewBuilder actions: @escaping @MainActor () -> Actions
-    ) -> ConfirmationDialogPresentationView<Self, Actions, EmptyView> {
-        ConfirmationDialogPresentationView(
+    ) -> _ConfirmationDialogPresentationView<Self, Actions, EmptyView> {
+        _ConfirmationDialogPresentationView(
             content: self,
             title: title,
             titleVisibility: titleVisibility,
@@ -895,8 +911,8 @@ public extension View {
         titleVisibility: Visibility = .automatic,
         @ViewBuilder actions: @escaping @MainActor () -> Actions,
         @ViewBuilder message: @escaping @MainActor () -> Message
-    ) -> ConfirmationDialogPresentationView<Self, Actions, Message> {
-        ConfirmationDialogPresentationView(
+    ) -> _ConfirmationDialogPresentationView<Self, Actions, Message> {
+        _ConfirmationDialogPresentationView(
             content: self,
             title: title,
             titleVisibility: titleVisibility,
@@ -913,13 +929,13 @@ public extension View {
         titleVisibility: Visibility = .automatic,
         presenting data: T?,
         @ViewBuilder actions: @escaping @MainActor (T) -> Actions
-    ) -> ConfirmationDialogPresentationView<Self, OptionalView<Actions>, EmptyView> {
-        ConfirmationDialogPresentationView(
+    ) -> _ConfirmationDialogPresentationView<Self, _OptionalView<Actions>, EmptyView> {
+        _ConfirmationDialogPresentationView(
             content: self,
             title: title,
             titleVisibility: titleVisibility,
             isPresented: isPresented,
-            actions: { OptionalView(data.map(actions)) },
+            actions: { _OptionalView(data.map(actions)) },
             message: { EmptyView() }
         )
     }
@@ -932,21 +948,21 @@ public extension View {
         presenting data: T?,
         @ViewBuilder actions: @escaping @MainActor (T) -> Actions,
         @ViewBuilder message: @escaping @MainActor (T) -> Message
-    ) -> ConfirmationDialogPresentationView<Self, OptionalView<Actions>, OptionalView<Message>> {
-        ConfirmationDialogPresentationView(
+    ) -> _ConfirmationDialogPresentationView<Self, _OptionalView<Actions>, _OptionalView<Message>> {
+        _ConfirmationDialogPresentationView(
             content: self,
             title: title,
             titleVisibility: titleVisibility,
             isPresented: isPresented,
-            actions: { OptionalView(data.map(actions)) },
-            message: { OptionalView(data.map(message)) }
+            actions: { _OptionalView(data.map(actions)) },
+            message: { _OptionalView(data.map(message)) }
         )
     }
 
     func contextMenu<MenuItems: View>(
         @ViewBuilder menuItems: () -> MenuItems
-    ) -> ContextMenuPresentationView<Self, MenuItems> {
-        ContextMenuPresentationView(content: self, menuItems: menuItems())
+    ) -> _ContextMenuPresentationView<Self, MenuItems> {
+        _ContextMenuPresentationView(content: self, menuItems: menuItems())
     }
 
     /// A menu for the rows of the list or table in this view, which gets the values of the selected rows, or
@@ -956,12 +972,12 @@ public extension View {
         forSelectionType itemType: I.Type = I.self,
         @ViewBuilder menu: @escaping @MainActor (Set<I>) -> M,
         primaryAction: (@MainActor (Set<I>) -> Void)? = nil
-    ) -> EnvironmentModifierView<Self> {
+    ) -> _EnvironmentModifierView<Self> {
         func typed(_ values: Set<AnyHashable>) -> Set<I> { Set(values.compactMap { $0.base as? I }) }
         var action: (@MainActor (Set<AnyHashable>) -> Void)?
         if let primaryAction { action = { primaryAction(typed($0)) } }
         let selectionMenu = _SelectionMenu(accepts: { $0.base is I }, items: { AnyView(menu(typed($0))) }, primaryAction: action)
-        return EnvironmentModifierView(content: self) { $0.selectionMenu = selectionMenu }
+        return _EnvironmentModifierView(content: self) { $0.selectionMenu = selectionMenu }
     }
 }
 

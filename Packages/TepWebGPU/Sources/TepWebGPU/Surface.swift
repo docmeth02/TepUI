@@ -1,16 +1,23 @@
-#if os(Android) || canImport(QuartzCore)
+#if os(Android) || os(Windows) || canImport(QuartzCore)
 import CWebGPU
 import Foundation
 #if canImport(QuartzCore)
 import QuartzCore
 #endif
 
-/// Draws on a window of Android or a layer of Metal, on a thread of its own, at the pace of the screen.
+/// Draws on a window of Android, a layer of Metal or a panel of WinUI, on a thread of its own, at the pace of the screen.
 final class GPUSurface: @unchecked Sendable {
     #if os(Android)
     private let window: UnsafeMutableRawPointer // An ANativeWindow.
     #else
+    #if os(Windows)
+    private let window: UnsafeMutableRawPointer // The ISwapChainPanelNative of a SwapChainPanel.
+    private let wantsConnection: () -> Void
+    private var connection: (() -> Void)?
+    private let connected = DispatchSemaphore(value: 0)
+    #else
     private let window: CAMetalLayer
+    #endif
     private let sizeLock = NSLock()
     private var layerSize = (width: 0, height: 0)
     #endif
@@ -26,11 +33,32 @@ final class GPUSurface: @unchecked Sendable {
 
     private var size: (width: Int, height: Int) { (Int(gpu_window_width(window)), Int(gpu_window_height(window))) }
     #else
+    #if os(Windows)
+    /// `wantsConnection` is called on the drawing thread, and has to see to it that the panel's thread calls `connect`.
+    init(panel: UnsafeMutableRawPointer, content: GPUContent, wantsConnection: @escaping () -> Void) {
+        window = panel
+        self.content = content
+        self.wantsConnection = wantsConnection
+        start()
+    }
+
+    /// WinUI takes what is drawn on only on the panel's thread.
+    func connect() {
+        let connection = sizeLock.withLock {
+            defer { self.connection = nil }
+            return self.connection
+        }
+        guard let connection else { return }
+        connection()
+        connected.signal()
+    }
+    #else
     init(layer: CAMetalLayer, content: GPUContent) {
         window = layer
         self.content = content
         start()
     }
+    #endif
 
     private var size: (width: Int, height: Int) { sizeLock.withLock { layerSize } }
 
@@ -57,6 +85,9 @@ final class GPUSurface: @unchecked Sendable {
     /// Nothing draws on the window any more when this returns.
     func stop() {
         content.setStops(true)
+        #if os(Windows)
+        connected.signal() // The thread may be waiting for this one.
+        #endif
         done.wait()
         #if os(Android)
         gpu_window_release(window)
@@ -68,6 +99,10 @@ final class GPUSurface: @unchecked Sendable {
         var source = WGPUSurfaceSourceAndroidNativeWindow()
         source.chain.sType = WGPUSType_SurfaceSourceAndroidNativeWindow
         source.window = window
+        #elseif os(Windows)
+        var source = WGPUSurfaceSourceSwapChainPanel()
+        source.chain.sType = WGPUSType(rawValue: WGPUSType.RawValue(WGPUSType_SurfaceSourceSwapChainPanel.rawValue))
+        source.panelNative = window
         #else
         var source = WGPUSurfaceSourceMetalLayer()
         source.chain.sType = WGPUSType_SurfaceSourceMetalLayer
@@ -118,6 +153,15 @@ final class GPUSurface: @unchecked Sendable {
                 content.redraw()
                 continue
             }
+            #if os(Windows)
+            if configured.width == 0 {
+                sizeLock.withLock { connection = { configure(size) } }
+                wantsConnection()
+                connected.wait()
+                sizeLock.withLock { connection = nil }
+                if configured.width == 0 { break } // It stops.
+            }
+            #endif
             if size != configured { configure(size) }
             #if canImport(QuartzCore)
             autoreleasepool { present() }
@@ -169,4 +213,33 @@ public func _tepuiSurfaceStop(_ surface: Int64) {
     Unmanaged<GPUSurface>.fromOpaque(pointer).takeRetainedValue().stop()
 }
 #endif
+#endif
+
+#if os(Windows)
+import CWebGPU
+import Foundation
+
+// What TepUI's `TepSurface` calls. An app's library exports only functions of the modules that it links itself, so the view
+// tells their addresses.
+
+private let startSurface: @convention(c) (Int64, UnsafeMutableRawPointer, UnsafeMutableRawPointer?, @convention(c) (UnsafeMutableRawPointer?) -> Void) -> Int64 = { id, panel, context, wantsConnection in
+    guard let content = GPUContent.with(id: Int(id)) else { return 0 }
+    let surface = GPUSurface(panel: panel, content: content) { wantsConnection(context) }
+    return Int64(Int(bitPattern: Unmanaged.passRetained(surface).toOpaque()))
+}
+
+private func surface(_ id: Int64) -> Unmanaged<GPUSurface>? { UnsafeMutableRawPointer(bitPattern: Int(id)).map { Unmanaged.fromOpaque($0) } }
+
+private let connectSurface: @convention(c) (Int64) -> Void = { surface($0)?.takeUnretainedValue().connect() }
+/// In pixels of the screen.
+private let resizeSurface: @convention(c) (Int64, Int32, Int32) -> Void = { surface($0)?.takeUnretainedValue().resize(width: Int($1), height: Int($2)) }
+private let hideSurface: @convention(c) (Int64, Int32) -> Void = { surface($0)?.takeUnretainedValue().content.setHidden($1 != 0) }
+private let stopSurface: @convention(c) (Int64) -> Void = { surface($0)?.takeRetainedValue().stop() }
+
+extension GPUSurface {
+    static let functions = [
+        unsafeBitCast(startSurface, to: Int.self), unsafeBitCast(connectSurface, to: Int.self), unsafeBitCast(resizeSurface, to: Int.self),
+        unsafeBitCast(hideSurface, to: Int.self), unsafeBitCast(stopSurface, to: Int.self),
+    ].map(String.init).joined(separator: " ")
+}
 #endif

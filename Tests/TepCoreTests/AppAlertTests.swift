@@ -214,17 +214,21 @@ struct AppAlertTests {
     func activityControllerWithoutShareSheet() async throws {
         defer { reconciler.unmount() }
         let presenter = Presenter()
-        var log: [Bool] = []
+        var log: [Bool] = [], copied: String?
         for title in ["Copy", "Cancel"] {
             let activity = UIActivityViewController(activityItems: ["Rose " + title], applicationActivities: nil)
-            activity.completionWithItemsHandler = { _, completed, _, _ in log.append(completed) }
+            activity.completionWithItemsHandler = { _, completed, _, _ in
+                log.append(completed)
+                // At once, and not from UIPasteboard, as tests of other suites copy too and have a system's clipboard behind it.
+                if completed { copied = InMemoryClipboard.shared.getString() }
+            }
             presenter.present(activity, animated: true)
             #expect(shown?.alertTitle == "Rose " + title && presenter.presentedViewController === activity)
             backend.tap(try button(title).handle)
             await settle()
             #expect(shown == nil && presenter.presentedViewController == nil)
         }
-        #expect(UIPasteboard.general.string == "Rose Copy" && log == [true, false])
+        #expect(log == [true, false] && copied == "Rose Copy")
 
         presenter.present(UIActivityViewController(activityItems: ["Rose"], applicationActivities: nil), animated: true)
         #expect(shown != nil)

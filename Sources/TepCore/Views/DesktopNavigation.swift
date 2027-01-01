@@ -59,7 +59,7 @@ struct _LeadingColumn: _ComparedInput {
 /// Live sidebar controller bridging `NavigationSplitView`, `SidebarCommands`,
 /// and `UISplitViewController` / `NSSplitViewController` compatibility shims.
 @MainActor
-public final class TepSidebarController {
+package final class TepSidebarController {
     weak var reconciler: Reconciler?
     weak var node: ViewNode?
     var visibilityBinding: Binding<NavigationSplitViewVisibility>?
@@ -140,7 +140,7 @@ public final class TepSidebarController {
 /// Tracks mounted `NavigationSplitView` sidebar controllers so `SidebarCommands`
 /// (`View -> Toggle Sidebar`) and `UI/NSSplitViewController` shims drive the live split view.
 @MainActor
-public final class TepSidebarRegistry {
+package final class TepSidebarRegistry {
     public static let shared = TepSidebarRegistry()
 
     private struct Entry {
@@ -318,7 +318,12 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
         controller.hasMiddleColumn = hasMiddleColumn
         defer { controller.hasMounted = true }
         let goBack: @MainActor () -> Void = { [weak controller] in controller?.goBack() }
-        let showSidebarColumn: @MainActor (Bool) -> Void = { [weak controller] in controller?.setVisibility($0 ? .all : .detailOnly) }
+        // As on a Mac, it is for the sidebar only: in three columns the one beside it stays, and the next press shows all.
+        let showSidebarColumn: @MainActor (Bool) -> Void = { [weak controller, hasMiddleColumn] shows in
+            guard let controller else { return }
+            let hidden: NavigationSplitViewVisibility = hasMiddleColumn ? .doubleColumn : .detailOnly
+            controller.setVisibility(shows || controller.currentVisibility == hidden ? .all : hidden)
+        }
         TepSidebarRegistry.shared.register(controller)
 
         let visibility = controller.currentVisibility
@@ -362,8 +367,9 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
         node.stateBackings[91] = coordinator
         var leadingEnvironment = environment
         leadingEnvironment.navigationCoordinator = coordinator
-        func leading(_ column: NavigationSplitViewColumn) -> EnvironmentValues {
+        func leading(_ column: NavigationSplitViewColumn, _ page: ViewIdentity) -> EnvironmentValues {
             var environment = leadingEnvironment
+            environment.startEditMode(of: page, in: node)
             environment.leadingColumn = _LeadingColumn(column: column, controller: controller, detail: coordinator)
             environment.selectingColumn = environment.leadingColumn
             return environment
@@ -372,10 +378,10 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
         if showSidebar {
             let sidebarID = node.identity.appending(.slot(0))
             let sidebarNode = reconciler.reconcile(
-                view: sidebar,
+                view: _LeadingColumnPage(content: sidebar),
                 existing: node.childrenByIdentity[sidebarID],
                 identity: sidebarID,
-                environment: leading(.sidebar),
+                environment: leading(.sidebar, sidebarID),
                 modifiers: ModifierContext(),
                 parent: node
             )
@@ -390,10 +396,10 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
         if showContent {
             let contentID = node.identity.appending(.slot(1))
             let contentNode = reconciler.reconcile(
-                view: content,
+                view: _LeadingColumnPage(content: content),
                 existing: node.childrenByIdentity[contentID],
                 identity: contentID,
-                environment: leading(.content),
+                environment: leading(.content, contentID),
                 modifiers: ModifierContext(),
                 parent: node
             )
@@ -521,7 +527,7 @@ public struct VSplitView<Content: View>: _BuiltinView {
 
 // MARK: - Inspector Side Panel (.inspector)
 
-public struct InspectorPresentationView<Content: View, InspectorContent: View>: _BuiltinView {
+public struct _InspectorPresentationView<Content: View, InspectorContent: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -580,7 +586,7 @@ public struct InspectorPresentationView<Content: View, InspectorContent: View>: 
 
 // MARK: - Interactive Two-Way .searchable
 
-public struct SearchableModifierView<Content: View>: _BuiltinView {
+public struct _SearchableModifierView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -756,9 +762,18 @@ public struct SearchableModifierView<Content: View>: _BuiltinView {
 
 // MARK: - .refreshable, .swipeActions, and View-Based .background
 
-public enum HorizontalEdge: String, Equatable, Hashable, Sendable {
+public enum HorizontalEdge: String, CaseIterable, Equatable, Hashable, Codable, Sendable {
     case leading
     case trailing
+
+    public struct Set: OptionSet, Hashable, Sendable {
+        public let rawValue: Int8
+        nonisolated public init(rawValue: Int8) { self.rawValue = rawValue }
+        nonisolated public init(_ edge: HorizontalEdge) { rawValue = edge == .leading ? 1 : 2 }
+        nonisolated public static let leading = Set(.leading)
+        nonisolated public static let trailing = Set(.trailing)
+        nonisolated public static let all: Set = [.leading, .trailing]
+    }
 }
 
 /// The newest action behind one that stays the same, so that a new closure doesn't update every view that can refresh.
@@ -772,7 +787,7 @@ private final class KeptAction {
     }()
 }
 
-public struct RefreshableModifierView<Content: View>: _BuiltinView {
+public struct _RefreshableModifierView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -818,7 +833,7 @@ public struct RefreshableModifierView<Content: View>: _BuiltinView {
     }
 }
 
-public struct SwipeActionsModifierView<Content: View, Actions: View>: _BuiltinView, _SelectionEntryProvider {
+public struct _SwipeActionsModifierView<Content: View, Actions: View>: _BuiltinView, _SelectionEntryProvider {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -826,6 +841,7 @@ public struct SwipeActionsModifierView<Content: View, Actions: View>: _BuiltinVi
     let edge: HorizontalEdge
     let allowsFullSwipe: Bool
     let actions: Actions
+    var onPresentationChanged: ((Bool) -> Void)?
 
     func _collectSelectionEntries() -> [_SelectionEntry] {
         _extractEntries(from: content)
@@ -843,9 +859,19 @@ public struct SwipeActionsModifierView<Content: View, Actions: View>: _BuiltinVi
         modifiers.applying(to: &props, environment: environment)
         let buttons = _FilledWhenOpened(actions, on: node, reconciler)
         if buttons.isWaiting { props.fillsWhenOpened = true }
+        // For this widget, hosts say with it that the actions come into view or go: under the mouse, after a swipe or in a menu.
+        var showing: (@MainActor (Bool) -> Void)?
+        if let onPresentationChanged {
+            showing = { [weak node] isShown in
+                guard let node, (node.previousObservedValue as? Bool ?? false) != isShown else { return }
+                node.previousObservedValue = isShown
+                onPresentationChanged(isShown)
+            }
+        }
         _ = reconciler.upsertWidget(
             on: node,
-            descriptor: WidgetDescriptor(kind: .swipeActions, properties: props)
+            descriptor: WidgetDescriptor(kind: .swipeActions, properties: props),
+            hoverChanged: showing
         )
 
         let baseID = node.identity.appending(.slot(0))
@@ -862,7 +888,7 @@ public struct SwipeActionsModifierView<Content: View, Actions: View>: _BuiltinVi
     }
 }
 
-public struct BackgroundModifierView<Content: View, BackgroundContent: View>: View {
+public struct _BackgroundModifierView<Content: View, BackgroundContent: View>: View {
     nonisolated(unsafe) let content: Content
     let alignment: Alignment
     nonisolated(unsafe) let backgroundContent: BackgroundContent
@@ -877,22 +903,10 @@ public struct BackgroundModifierView<Content: View, BackgroundContent: View>: Vi
         if alignment.isCustom {
             _GuidedLayer(base: content, layer: backgroundContent, alignment: alignment, isBehind: true)
         } else {
-            _BackgroundLayers(content: content, alignment: alignment, backgroundContent: backgroundContent)
-        }
-    }
-}
-
-private struct _BackgroundLayers<Content: View, BackgroundContent: View>: View {
-    let content: Content
-    let alignment: Alignment
-    let backgroundContent: BackgroundContent
-    @Environment(\.isGroupedFormRow) private var isGroupedFormRow
-
-    var body: some View {
-        ZStack(alignment: alignment, sizedBy: "last") {
-            backgroundContent
-            // It is still the row, with its title before it.
-            content.environment(\.isGroupedFormRow, isGroupedFormRow)
+            ZStack(alignment: alignment, sizedBy: "last") {
+                backgroundContent
+                content
+            }
         }
     }
 }
@@ -901,8 +915,8 @@ public extension View {
     func inspector<InspectorContent: View>(
         isPresented: Binding<Bool>,
         @ViewBuilder content: @escaping @MainActor () -> InspectorContent
-    ) -> InspectorPresentationView<Self, InspectorContent> {
-        InspectorPresentationView(
+    ) -> _InspectorPresentationView<Self, InspectorContent> {
+        _InspectorPresentationView(
             content: self,
             isPresented: isPresented,
             inspectorContent: content
@@ -911,16 +925,16 @@ public extension View {
 
     func refreshable(
         action: @escaping @MainActor () async -> Void
-    ) -> RefreshableModifierView<Self> {
-        RefreshableModifierView(content: self, action: action)
+    ) -> _RefreshableModifierView<Self> {
+        _RefreshableModifierView(content: self, action: action)
     }
 
     func swipeActions<T: View>(
         edge: HorizontalEdge = .trailing,
         allowsFullSwipe: Bool = true,
         @ViewBuilder content: () -> T
-    ) -> SwipeActionsModifierView<Self, T> {
-        SwipeActionsModifierView(
+    ) -> _SwipeActionsModifierView<Self, T> {
+        _SwipeActionsModifierView(
             content: self,
             edge: edge,
             allowsFullSwipe: allowsFullSwipe,
@@ -928,10 +942,19 @@ public extension View {
         )
     }
 
+    /// `onPresentationChanged` is told when the actions come into view and go again.
+    func swipeActions<T: View>(
+        edge: HorizontalEdge = .trailing, allowsFullSwipe: Bool = true, @ViewBuilder content: () -> T,
+        onPresentationChanged: @escaping (Bool) -> Void
+    ) -> some View {
+        _SwipeActionsModifierView(
+            content: self, edge: edge, allowsFullSwipe: allowsFullSwipe, actions: content(), onPresentationChanged: onPresentationChanged)
+    }
+
     func background<V: View>(
         alignment: Alignment = .center,
         @ViewBuilder content: () -> V
-    ) -> BackgroundModifierView<Self, V> {
-        BackgroundModifierView(content: self, alignment: alignment, backgroundContent: content())
+    ) -> _BackgroundModifierView<Self, V> {
+        _BackgroundModifierView(content: self, alignment: alignment, backgroundContent: content())
     }
 }

@@ -147,7 +147,7 @@ public struct TepCLI {
 
         case "install":
             guard let targetID = rest.first, !targetID.hasPrefix("-") else {
-                writeErr("error: specify an SDK target: android, linux, windows, or all")
+                writeErr("error: specify an SDK target: android, linux, or all")
                 return 2
             }
             let flags = Array(rest.dropFirst())
@@ -166,7 +166,7 @@ public struct TepCLI {
                     urlOverride: urlOverride,
                     checksumOverride: checksumOverride
                 ) else {
-                    writeErr("error: unknown SDK target '\(id)' (expected android, linux, windows, or all)")
+                    writeErr("error: unknown SDK target '\(id)' (expected android, linux, or all)")
                     return 2
                 }
                 allCommands.append(contentsOf: cmds)
@@ -187,28 +187,8 @@ public struct TepCLI {
             }
             return 0
 
-        case "build-windows-sdk":
-            let outDir = value(forFlag: "--out", in: rest) ?? "dist/windows-sdk"
-            let swiftVersion = value(forFlag: "--swift-version", in: rest) ?? TepSDKCatalog.defaultSwiftVersion
-            let resourcesRoot = value(forFlag: "--resources", in: rest)
-            let config = TepWindowsSDKConfig(
-                swiftVersion: swiftVersion,
-                outputDirectory: outDir,
-                swiftWindowsResourcesRoot: resourcesRoot
-            )
-            do {
-                let result = try TepWindowsSDKBuilder.generateBundle(config: config)
-                writeOut("Generated Windows Swift SE-0387 SDK bundle: \(result.bundlePath)")
-                writeOut("  Triples: \(result.triples.joined(separator: ", "))")
-                writeOut("  Files: \(result.writtenFiles.count)")
-                return 0
-            } catch {
-                writeErr("error: failed to generate Windows Swift SDK bundle: \(error)")
-                return 1
-            }
-
         default:
-            writeErr("error: unknown sdk action '\(action)' (expected list, install, or build-windows-sdk)")
+            writeErr("error: unknown sdk action '\(action)' (expected list or install)")
             return 2
         }
     }
@@ -336,7 +316,7 @@ public struct TepCLI {
             product: product,
             appName: appName,
             bundleID: value(forFlag: "--bundle-id", in: arguments) ?? "dev.tepui.\(appName.lowercased())",
-            version: value(forFlag: "--version", in: arguments) ?? "0.2.0",
+            version: value(forFlag: "--version", in: arguments) ?? "1.0.0",
             outputDir: value(forFlag: "--out", in: arguments) ?? "dist",
             projectDir: androidProject?.directory ?? givenProject,
             packagePath: packagePath,
@@ -677,7 +657,7 @@ public struct TepCLI {
       targets                  List all 11 supported target triples (x86_64 + arm64)
       doctor [--json]          Check Swift toolchain, SE-0387 SDKs, NDK, NSIS, Xcode, GTK4
       sdk list                 Show available and installed Swift cross-compilation SDKs
-      sdk install <target>     Install Swift SDK (android | linux | windows | all)
+      sdk install <target>     Install Swift SDK (android | linux | all)
                                Flags: --dry-run, --url <override>, --checksum <sha256>
       build --target <os>      Build or cross-compile for windows, linux, macos, ios,
                                ios-simulator, or android
@@ -692,7 +672,7 @@ public struct TepCLI {
                                Flags: --arch <arm64|x86_64|universal>
                                       --format <app|dmg|ipa|apk|aab|deb|appimage|flatpak|nsis|zip>
                                       --product <name> --app-name <Name> --bundle-id <id>
-                                      --version <1.2.0> --build-number <n>
+                                      --version <1.0.0> --build-number <n>
                                       --url-scheme <name> (links that open the app; macOS, Linux, Windows nsis)
                                       --opens <text/plain,image/png> (files that open in it; the same)
                                       --project <android-gradle-dir> --out <dir>

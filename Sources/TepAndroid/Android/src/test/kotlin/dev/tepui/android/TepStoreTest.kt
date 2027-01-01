@@ -956,11 +956,6 @@ class TepStoreTest {
         assertEquals(TepTabChromeMode.NavigationRail, resolveTabChromeMode(860f, "automatic"))
         assertEquals(TepTabChromeMode.PermanentDrawer, resolveTabChromeMode(1360f, "automatic"))
         assertEquals(TepTabChromeMode.BottomBar, resolveTabChromeMode(1440f, "tabBarOnly"))
-
-        // Window size class sync breakpoints
-        assertEquals(false to true, resolveWindowSizeClasses(360f, 800f))
-        assertEquals(true to true, resolveWindowSizeClasses(860f, 800f))
-        assertEquals(true to false, resolveWindowSizeClasses(832f, 384f))
     }
 
     @Test
@@ -1301,5 +1296,180 @@ class TepStoreTest {
         store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [{ "op": "destroy", "handle": 1 }] }""")
         assertNull(first)
         assertEquals(2, store.nodes.size)
+    }
+
+    @Test
+    fun parseWidgetPreservesDefaultsOrderIndependenceAndFlagLifecycle() {
+        val store = TepStore()
+        // 1. Minimal widget: verify all non-null / non-zero defaults and zero side-table entries
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [
+              { "op": "create", "handle": 1, "widget": { "kind": "text" } }
+            ] }""",
+        )
+        val minimal = store.nodes[1L]!!
+        assertEquals("text", minimal.kind)
+        assertEquals(8f, minimal.spacingDp)
+        assertEquals(1f, minimal.opacity)
+        assertEquals(1f, minimal.minimumScaleFactor)
+        assertEquals(1f, minimal.imageScale)
+        assertEquals(1.0, minimal.rangeUpper, 0.0)
+        assertEquals(1.0, minimal.stepValue, 0.0)
+        assertEquals(1, minimal.gridCellColumns)
+        assertTrue(minimal.isExpanded)
+        assertTrue(minimal.sortAscending)
+        assertTrue(minimal.allowsHitTesting)
+        assertTrue(minimal.webJavaScriptEnabled)
+        assertFalse(minimal.hasDoubleValue)
+        assertFalse(minimal.hasRangeUpper)
+        assertFalse(minimal.hasStepValue)
+        assertFalse(minimal.tracksFocus)
+        assertFalse(minimal.isBold)
+        assertNull(minimal.fontFace)
+        assertEquals(0, minimal.ignoredSafeEdges)
+        assertEquals(TepOwnTraits(), minimal.bars.own)
+
+        // 2. Order-dependent keys in reverse order + null checks + compound sub-objects + side-table flags
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [
+              { "op": "create", "handle": 2, "widget": {
+                "kind": "text",
+                "safeAreaEdges": 5,
+                "ignoresSafeArea": true,
+                "fontWeight": "semibold",
+                "isBold": false,
+                "isSerif": true,
+                "doubleValue": 42.5,
+                "hasDoubleValue": false,
+                "rangeUpper": null,
+                "stepValue": 0.5,
+                "isFocused": false,
+                "scrollAnchorY": 0.75,
+                "scrollBarFlashes": 2,
+                "hidesTabBar": true,
+                "tabParts": ["header"],
+                "barForeground": { "r": 1.0, "g": 0.0, "b": 0.0, "a": 1.0 },
+                "rotationX": 15.0,
+                "hidesSeparatorAbove": true,
+                "sectionIndexLabel": "A",
+                "nativeControl": "customField",
+                "preferredColorScheme": "dark",
+                "fontSizeIsFixed": true,
+                "minLines": 3,
+                "hiddenSystemBars": 2,
+                "sheetDetent": 0.5
+              } }
+            ] }""",
+        )
+        val full = store.nodes[2L]!!
+        assertEquals(5, full.ignoredSafeEdges)
+        assertTrue(full.isBold)
+        assertEquals("semibold", full.fontWeightName)
+        assertEquals(TepFontFace.serif, full.fontFace)
+        assertFalse(full.hasDoubleValue)
+        assertEquals(42.5, full.doubleValue, 0.0)
+        assertFalse(full.hasRangeUpper)
+        assertEquals(1.0, full.rangeUpper, 0.0)
+        assertTrue(full.hasStepValue)
+        assertEquals(0.5, full.stepValue, 0.0)
+        assertTrue(full.tracksFocus)
+        assertFalse(full.isFocused)
+        assertEquals(0.75, full.scrollAnchors.startY)
+        assertEquals(2, full.scrollAnchors.barFlashes)
+        assertTrue(full.bars.hidesTabBar)
+        assertEquals(listOf("header"), full.bars.tabParts)
+        assertNotNull(full.bars.foreground)
+        assertEquals(15f, full.turn.rotationX)
+        assertTrue(full.separators.hidesAbove)
+        assertEquals("A", full.listIndex.label)
+        assertEquals(
+            TepOwnTraits(nativeControl = "customField", colorScheme = "dark", hasFixedFont = true, minLines = 3, hiddenBars = 2, sheetDetent = 0.5f),
+            full.bars.own,
+        )
+
+        // 3. Updating without flags clears all side-table entries cleanly
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [
+              { "op": "update", "handle": 2, "widget": { "kind": "text", "text": "plain" } }
+            ] }""",
+        )
+        assertEquals(TepOwnTraits(), store.nodes[2L]!!.bars.own)
+        assertFalse(2L in store.tabBarHiders)
+    }
+
+    @Test
+    fun applyMutationBatchCommitsAtomicallyAndSkipsNoOpWrites() {
+        val store = TepStore()
+        var applyCount = 0
+        val observer = androidx.compose.runtime.snapshots.Snapshot.registerApplyObserver { _, _ ->
+            applyCount += 1
+        }
+        try {
+            // Multi-mutation batch must produce a single atomic Snapshot apply notification
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [
+                  { "op": "create", "handle": 1, "widget": { "kind": "vStack" } },
+                  { "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Hello", "hidesTabBar": true } },
+                  { "op": "create", "handle": 3, "widget": { "kind": "text", "text": "World" } },
+                  { "op": "setChildren", "handle": 1, "children": [2, 3] },
+                  { "op": "setRoot", "handle": 1 }
+                ] }""",
+            )
+            assertEquals("Multi-mutation batch should commit in a single Snapshot apply", 1, applyCount)
+            assertTrue(2L in store.tabBarHiders)
+            assertTrue(store.nodes.contains(2L))
+
+            // Identical update + identical setChildren must trigger ZERO snapshot applies
+            val node1Before = store.nodes[1L]
+            val node2Before = store.nodes[2L]
+            applyCount = 0
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [
+                  { "op": "update", "handle": 2, "widget": { "kind": "text", "text": "Hello", "hidesTabBar": true } },
+                  { "op": "setChildren", "handle": 1, "children": [2, 3] }
+                ] }""",
+            )
+            assertEquals("No-op update and setChildren should not trigger a snapshot apply", 0, applyCount)
+            assertTrue(node1Before === store.nodes[1L])
+            assertTrue(node2Before === store.nodes[2L])
+
+            // Destroying handle 2 clears tabBarHiders and contains()
+            store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ { "op": "destroy", "handle": 2 } ] }""")
+            assertFalse(2L in store.tabBarHiders)
+            assertFalse(store.nodes.contains(2L))
+        } finally {
+            observer.dispose()
+        }
+    }
+
+    @Test
+    fun hasTabBarHiderUnderTracksHierarchyAndStopsAtNestedTabView() {
+        val store = TepStore()
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [
+              { "op": "create", "handle": 1, "widget": { "kind": "tabView", "options": ["A", "B", "C"], "selectedIndex": 0 } },
+              { "op": "create", "handle": 10, "widget": { "kind": "vStack" } },
+              { "op": "create", "handle": 11, "widget": { "kind": "text", "text": "Plain" } },
+              { "op": "setChildren", "handle": 10, "children": [11] },
+              { "op": "create", "handle": 20, "widget": { "kind": "vStack" } },
+              { "op": "create", "handle": 21, "widget": { "kind": "text", "text": "Hides", "hidesTabBar": true } },
+              { "op": "setChildren", "handle": 20, "children": [21] },
+              { "op": "create", "handle": 30, "widget": { "kind": "vStack" } },
+              { "op": "create", "handle": 31, "widget": { "kind": "tabView", "options": ["Nested"] } },
+              { "op": "create", "handle": 32, "widget": { "kind": "text", "text": "NestedHider", "hidesTabBar": true } },
+              { "op": "setChildren", "handle": 31, "children": [32] },
+              { "op": "setChildren", "handle": 30, "children": [31] },
+              { "op": "setChildren", "handle": 1, "children": [10] },
+              { "op": "setRoot", "handle": 1 }
+            ] }""",
+        )
+
+        assertFalse("Plain tab must not hide bar even when another tab hides it", store.hasTabBarHiderUnder(listOf(10L)))
+        assertTrue("Tab containing hider must report hidesTabBar", store.hasTabBarHiderUnder(listOf(20L)))
+        assertFalse("Hider inside nested tabView must not hide outer tab bar", store.hasTabBarHiderUnder(listOf(30L)))
+
+        // Removing the hider node cleans up parentOf and tabBarHiders
+        store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ { "op": "destroy", "handle": 21 } ] }""")
+        assertFalse(store.hasTabBarHiderUnder(listOf(20L)))
     }
 }

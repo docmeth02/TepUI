@@ -133,6 +133,26 @@ public struct Gauge<LabelView: View>: _ControlView {
     private var currentValueLabel: _StyleContent?
     private var minimumValueLabel: _StyleContent?
     private var maximumValueLabel: _StyleContent?
+    private var markedValueLabels: _StyleContent?
+
+    nonisolated public init<V: BinaryFloatingPoint, C: View, M: View>(
+        value: V, in bounds: ClosedRange<V> = 0...1, @ViewBuilder label: () -> LabelView, @ViewBuilder currentValueLabel: () -> C,
+        @ViewBuilder markedValueLabels: () -> M
+    ) {
+        self.init(value: value, in: bounds, label: label, currentValueLabel: currentValueLabel)
+        self.markedValueLabels = _StyleContent(markedValueLabels())
+    }
+
+    nonisolated public init<V: BinaryFloatingPoint, C: View, B: View, M: View>(
+        value: V, in bounds: ClosedRange<V> = 0...1, @ViewBuilder label: () -> LabelView, @ViewBuilder currentValueLabel: () -> C,
+        @ViewBuilder minimumValueLabel: () -> B, @ViewBuilder maximumValueLabel: () -> B, @ViewBuilder markedValueLabels: () -> M
+    ) {
+        self.init(
+            value: value, in: bounds, label: label, currentValueLabel: currentValueLabel, minimumValueLabel: minimumValueLabel,
+            maximumValueLabel: maximumValueLabel
+        )
+        self.markedValueLabels = _StyleContent(markedValueLabels())
+    }
 
     nonisolated public init<V: BinaryFloatingPoint, C: View>(
         value: V, in bounds: ClosedRange<V> = 0...1, @ViewBuilder label: () -> LabelView, @ViewBuilder currentValueLabel: () -> C
@@ -180,7 +200,8 @@ public struct Gauge<LabelView: View>: _ControlView {
         let range = bounds.upperBound - bounds.lowerBound
         let configuration = GaugeStyleConfiguration(
             value: range > 0 ? min(max((value - bounds.lowerBound) / range, 0), 1) : 0, label: _StyleContent(labelView),
-            currentValueLabel: currentValueLabel, minimumValueLabel: minimumValueLabel, maximumValueLabel: maximumValueLabel)
+            currentValueLabel: currentValueLabel, minimumValueLabel: minimumValueLabel, maximumValueLabel: maximumValueLabel,
+            markedValueLabels: markedValueLabels)
         if reconciler.showsStyled(on: node, environment: environment, modifiers: modifiers, configuration: configuration) { return }
         if !(labelView is EmptyView) || currentValueLabel != nil {
             let id = node.identity.appending(.slot(91))
@@ -230,12 +251,12 @@ public extension EnvironmentValues {
 
 public struct ShareLink<LabelView: View>: View {
     public let title: String
-    nonisolated(unsafe) private let items: [_SharedItem]
+    private let items: [_SharedItem]
     nonisolated(unsafe) private let customLabel: LabelView?
     @Environment(\.shareHandler) private var handler
 
     /// The first item, as text. Empty for one that is made when it is shared.
-    nonisolated public var itemDescription: String { items.first?.text ?? "" }
+    nonisolated package var itemDescription: String { items.first?.text ?? "" }
 
     nonisolated init(_ title: String, _ items: [_SharedItem], _ message: Text?, _ label: LabelView?) {
         self.title = title
@@ -341,8 +362,8 @@ extension View {
     /// `TepGTKNativeControls`, on Windows with `TepWinUINativeControls`, and on Android with `TepNativeControls`. It
     /// runs each time that TepUI has set up the view, also after changes. Which control a view has is not promised:
     /// it can change with a version of TepUI, so check its type.
-    nonisolated public func nativeControl(_ name: String) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.nativeControl = name }
+    nonisolated public func nativeControl(_ name: String) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.nativeControl = name }
     }
 }
 

@@ -96,8 +96,8 @@ public sealed partial class TepWinUIRenderer
             if (existing is not null) host.Children.Remove(existing);
             return;
         }
-        var badge = MakeBadge(text);
-        if (existing is not null && existing.Value == badge.Value) return;
+        var badge = MakeBadge(text, node.BadgeProminence);
+        if (existing is not null && existing.Value == badge.Value && Equals(existing.Tag, badge.Tag)) return;
         if (existing is not null) host.Children.Remove(existing);
         badge.HorizontalAlignment = HorizontalAlignment.Right;
         badge.VerticalAlignment = VerticalAlignment.Center;
@@ -143,7 +143,7 @@ public sealed partial class TepWinUIRenderer
         }
         var origin = caster.TransformToVisual(host).TransformPoint(new Windows.Foundation.Point(0, 0));
         var size = new Vector2((float)caster.ActualWidth, (float)caster.ActualHeight);
-        if (caster != wrapper && ShrinkHostIn(wrapper) is { } shrinking) size *= (float)shrinking.Scale;
+        if (caster != wrapper && ShrinkHostIn(wrapper) is { } shrinking) size *= (float)shrinking.ShownScale;
         sprite.Offset = new Vector3((float)origin.X, (float)origin.Y, 0);
         sprite.Size = size;
         sprite.IsVisible = true;

@@ -78,7 +78,7 @@ struct _AppAlertHost: View {
 
     var body: some View {
         let shown = alerts.current, alert = shown?.alert
-        AlertPresentationView(
+        _AlertPresentationView(
             content: content, title: alert?.title ?? "", messageText: alert?.message,
             isPresented: Binding(get: { shown != nil }, set: { if !$0, let shown { alerts.finish(shown.id, choosing: nil) } }),
             actions: {

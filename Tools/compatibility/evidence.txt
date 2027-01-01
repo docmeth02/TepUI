@@ -32,9 +32,10 @@ shared works Unsaved changes are not lost by opening another file
 shared works Closing the window asks about unsaved changes
 shared works Each document has a window
 gtk works documents.windows
-gap winui shows one document at a time (strata-ogi)
-gap android shows one document at a time (strata-ogi)
-gap winui closing the window doesn't ask to save (strata-ogi)
+winui works drafts: scenes.document-windows: New should open another window
+winui works drafts: scenes.document-drafts: closing the window should ask about the changes
+shared works Each window of an app on Android has a document, and gets it back after the app was ended
+shared works Where menus need a keyboard, a document has a bar with its name and commands, or adds them to the editor's own
 shared works Android: files are asked for
 gtk shown scenes.descriptors-and-media
 winui shown scenes: conformance-aux
@@ -45,10 +46,12 @@ winui shown scenes: conformance-aux
 android works device: openWindow shows a Window
 winui works windows: scenes.windows: the main window stays
 [MenuBarExtra]
+gtk works test: A menu bar extra is an icon in the desktop's bar
 gtk works test: A menu bar extra is a menu in the main menu
-gap gtk no icon in the system's bar, where there is one (strata-3bze)
 android none there is no menu bar
 shared works A menu bar extra is a menu of the app
+winui works menuextra: commands.menu-extra: its button should act
+winui works menuextra: commands.menu-extra: Windows should have the icon in its taskbar
 [Commands]
 shared works CommandGroup placements go to their standard menus
 gtk works commands.invoke
@@ -245,6 +248,7 @@ gtk works test: GTK4: a view reports where it is in its window
 winui works positions: geometry.position.reader: {when}, the reader should say
 android works test: positionsAreReportedWhenAskedForAndWhileScrolling
 [Layout]
+winui works layoutinrow: layout.layout-in-row: with
 shared works Custom Layout executes sizeThatFits
 gtk works test: Custom Layout slot propagates
 winui works layoutlabels: at its natural width no label wraps
@@ -325,7 +329,7 @@ winui works longlists: longlists.steady
 android works test: listComposesAndShowsFarRows
 android works device: a link opens a list
 winui works rowlooks: lists.row-looks: every other row should have a tint, and the last its own color
-gap winui .listRowSeparatorTint and .scrollContentBackground have no effect: rows have no line between them
+gap winui .listRowSeparatorTint has no effect: rows have no line between them
 [ForEach]
 shared works ForEach preserves widget handles and @State
 gtk works test: GTK4: rows that are added, removed and moved
@@ -498,6 +502,7 @@ winui works styles: styles.badge: the Controls tab
 android shown device: a badge is shown
 
 shared works Badges are as prominent
+winui works askedlooks: styles.badge-prominence: increased should be red
 android works device: badgeProminence chooses between a red badge and plain text
 [.sheet]
 shared works Interactive .sheet(item:), .alert actions
@@ -522,7 +527,7 @@ shared works Interactive .sheet(item:), .alert actions
 gtk works present.alert.actions
 winui works presentation: alert: should close after its action
 android works test: presentationConformancePhone360dp
-gap winui .dialogIcon only shows symbols
+winui works dialogs: alert: a picture beside the title
 [.confirmationDialog]
 shared works Interactive .sheet(item:), .alert actions
 gtk works present.confirmation.many-choices
@@ -607,6 +612,8 @@ shared works Truncation is inherited, and detents stay on the content
 gtk works test: GTK4: truncation modes, and a sheet as tall as its detent
 android works device: a sheet opens at the height that the app chose
 android works device: the app hears of the height it is pulled to
+winui works sheetheights: present.sheet.height: a sheet should be as high as .height says
+gap winui .medium, .large and .fraction have no effect: a sheet can't be pulled to another height
 [TextField]
 gtk works test: A field with several lines grows with its text
 shared works Bindings to a model drive a sheet and a text field
@@ -709,6 +716,8 @@ gtk works test: GTK4: an image that is larger than its place
 winui works styles: styles.image-mode: each image should take
 android works test: aLargeImageIsDecodedOffTheMainThreadAndKeepsItsPlace
 winui works pagelooks: styles.symbol-scale: a large symbol
+winui works picturemodes: drawing.resized-images: caps should keep their size
+winui works picturemodes: styles.template-image: a button that is off should have another color
 [AsyncImage]
 android works device: a picture is loaded from its address
 gtk works test: Matrix: a picture from an address
@@ -728,7 +737,7 @@ shared works An app's own shape is drawn from its path
 shared works Rings, dashes and circles in wide frames keep their form
 android works device: an app's own shape is drawn
 android works device: a trimmed ring is part of a circle
-shared works FilledShapeView.stroke and StrokedShapeView.fill
+shared works _FilledShapeView.stroke and _StrokedShapeView.fill
 gtk works test: Colors, shapes and gradients fill the room
 winui works drawing: drawn[1].Stroke
 android works test: overlayShapeFillsPrimaryAndFlexibleVStackKeepsFooterVisible
@@ -834,7 +843,8 @@ gtk works test: A font of 40 units
 shared works A font is found by its family, its full name or its name in PostScript, and the file fits the weight
 gtk works test: The app's own font is used by its name
 android works device: the app's own font is used by its name, in a text, a button and a part of a text
-gap winui Font.custom shows the default font
+winui works fonts: theme.custom-font: a part of a text should be in it
+winui works fieldfonts: controls.field-font: a field should be as high as its font needs
 [.foregroundStyle / .foregroundColor]
 shared works A text has the shadow of its style, unless it has one of its own
 gtk shown test: GTK4StyleRenderer maps theme-dependent semantic colors
@@ -931,6 +941,7 @@ shared works Offsets and opacities add up
 winui shown drawing: Transformed
 android shown test: drawingAndEffectsConformanceLiveRendering
 winui works moved: styles.background.moves: .offset should move
+winui works turns: drawing.turns: turned by 60 degrees, a view should look half as wide
 [.blur / .blendMode / .mask]
 android works device: views are mixed as their blend mode says
 shared works What a view or modifier says reaches the host
@@ -1037,6 +1048,7 @@ shared works A catalog's symbols: namespaces
 shared works The sharpest file is used
 gtk works test: An asset has its size in points
 android works device: an asset has another file in the dark
+winui works assetcatalog: should have its size in points
 [NativeRepresentable Escape Hatch]
 shared works PasteButton, TepClipboard, Gauge
 gtk shown scenes.descriptors-and-media

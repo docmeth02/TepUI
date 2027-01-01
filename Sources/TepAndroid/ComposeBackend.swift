@@ -5,13 +5,15 @@ import TepCore
 ///
 /// Batching diffs at the `TepBackend` boundary eliminates chatty per-property JNI calls
 /// and removes the need for a transpiled Swift-to-Kotlin SwiftUI runtime.
-public enum ComposeMutation: Equatable, Sendable {
+package enum ComposeMutation: Equatable, Sendable {
     case create(handle: WidgetHandle, descriptor: WidgetDescriptor)
     case update(handle: WidgetHandle, descriptor: WidgetDescriptor)
     case destroy(handle: WidgetHandle)
     case setChildren(parent: WidgetHandle, children: [WidgetHandle])
     case setRoot(handle: WidgetHandle?)
-    case scrollIntoView(handle: WidgetHandle, anchor: UnitPoint?)
+    case scrollIntoView(handle: WidgetHandle, anchor: UnitPoint?, onlyClosest: Bool)
+    /// The answer to `scrollEnding`: the offset to stop at.
+    case stopScroll(handle: WidgetHandle, at: CGPoint)
     case openURL(String)
     /// With the file of an image, if that was copied.
     case copyText(String, imageFile: String?)
@@ -46,7 +48,7 @@ public enum ComposeMutation: Equatable, Sendable {
 ///
 /// See `docs/RFC-0002-Android-Compose.md` and `Sources/TepAndroid/Android/TepComposeHost.kt`.
 @MainActor
-public final class ComposeBackend: TepBackend {
+package final class ComposeBackend: TepBackend {
     var fileDialogs: AndroidFileDialogs?
     public let backendName = "AndroidComposeMaterial3"
     public func layout(_ text: CanvasText) -> CanvasTextLayout? { TepAndroidSessionRegistry.shared.canvasTexts.layout(text) }
@@ -143,15 +145,20 @@ public final class ComposeBackend: TepBackend {
     private var hoverHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
     private var longPressHandlers: [WidgetHandle: @MainActor () -> Void] = [:]
     private var textSelectionHandlers: [WidgetHandle: @MainActor (Range<Int>) -> Void] = [:]
-    private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPressEvent) -> KeyPressResult] = [:]
+    private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPress) -> KeyPress.Result] = [:]
     private var gestureHandlers: [WidgetHandle: @MainActor (GestureEvent) -> Void] = [:]
     private var geometryHandlers: [WidgetHandle: @MainActor (CGSize) -> Void] = [:]
+    var scrollEndingHandlers: [WidgetHandle: @MainActor (CGPoint, CGVector) -> CGPoint?] = [:]
     var answerHandlers: [WidgetHandle: @MainActor (AskedSize, CGSize) -> Void] = [:]
     private var positionHandlers: [WidgetHandle: @MainActor (CGPoint) -> Void] = [:]
     var rowsNeededHandlers: [WidgetHandle: @MainActor (Range<Int>) -> Void] = [:]
     private var accessibilityHandlers: [WidgetHandle: @MainActor (Int, Bool) -> Void] = [:]
+    /// What covers the window's content, in its own space.
+    var onOcclusions: (@MainActor ([CGRect]) -> Void)?
     public var onFoldingFeatureChanged: (@MainActor (TepFoldingFeature) -> Void)?
     var onWindowActive: (@MainActor (Bool) -> Void)?
+    var onAnotherWindow: (@MainActor () -> Void)?
+    var onPicturesPossible: (@MainActor () -> Void)?
     private var isApplyingEvents = false
     private var deferredFlushes: [@MainActor () -> Void] = []
 
@@ -190,6 +197,7 @@ public final class ComposeBackend: TepBackend {
         gestureHandlers.removeValue(forKey: handle)
         geometryHandlers.removeValue(forKey: handle)
         answerHandlers.removeValue(forKey: handle)
+        scrollEndingHandlers.removeValue(forKey: handle)
         positionHandlers.removeValue(forKey: handle)
         rowsNeededHandlers.removeValue(forKey: handle)
         accessibilityHandlers.removeValue(forKey: handle)
@@ -206,8 +214,8 @@ public final class ComposeBackend: TepBackend {
         pendingMutations.append(.setRoot(handle: handle))
     }
 
-    public func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?) {
-        pendingMutations.append(.scrollIntoView(handle: handle, anchor: anchor))
+    public func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?, onlyClosest: Bool) {
+        pendingMutations.append(.scrollIntoView(handle: handle, anchor: anchor, onlyClosest: onlyClosest))
     }
 
     /// Has the host open a link in whatever app shows it.
@@ -324,7 +332,7 @@ public final class ComposeBackend: TepBackend {
         longPressHandlers[handle] = action
     }
 
-    public func setKeyPress(_ handler: (@MainActor (KeyPressEvent) -> KeyPressResult)?, for handle: WidgetHandle) {
+    public func setKeyPress(_ handler: (@MainActor (KeyPress) -> KeyPress.Result)?, for handle: WidgetHandle) {
         keyPressHandlers[handle] = handler
     }
 
@@ -369,6 +377,17 @@ public final class ComposeBackend: TepBackend {
 
     public func setSizeAnswered(_ handler: (@MainActor (AskedSize, CGSize) -> Void)?, for handle: WidgetHandle) {
         answerHandlers[handle] = handler
+    }
+
+    public var asksWhereScrollsEnd: Bool { true }
+
+    public func setScrollEnding(_ handler: (@MainActor (CGPoint, CGVector) -> CGPoint?)?, for handle: WidgetHandle) {
+        scrollEndingHandlers[handle] = handler
+    }
+
+    func scrollIsEnding(_ handle: WidgetHandle, at offset: CGPoint, velocity: CGVector) {
+        guard let place = scrollEndingHandlers[handle]?(offset, velocity) else { return }
+        pendingMutations.append(.stopScroll(handle: handle, at: place))
     }
 
     public func measureWidget(_ handle: WidgetHandle, proposal: ProposedViewSize) -> LayoutSize {
@@ -431,6 +450,7 @@ public final class ComposeBackend: TepBackend {
 
     /// As in Material's list items.
     public var rowLabelSpacing: CGFloat? { 16 }
+    public var showsSelectionInBar: Bool { true }
 
     /// While one is on, clicks are its actions, not touches.
     var hasScreenReader = false
@@ -486,7 +506,7 @@ public final class ComposeBackend: TepBackend {
     }
 
     @discardableResult
-    public func dispatchKeyPress(handle: WidgetHandle, event: KeyPressEvent) -> KeyPressResult {
+    public func dispatchKeyPress(handle: WidgetHandle, event: KeyPress) -> KeyPress.Result {
         let result = keyPressHandlers[handle]?(event) ?? .ignored
         if result == .handled { pendingMutations.append(.keyHandled) }
         return result

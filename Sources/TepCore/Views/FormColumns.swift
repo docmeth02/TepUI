@@ -1,7 +1,7 @@
 // `.formStyle(.columns)`: labels in one column, controls in the next, without cards or scrolling.
 
 private struct FormStyleKey: EnvironmentKey {
-    static var defaultValue: FormStyleDescriptor { .automatic }
+    static var defaultValue: _FormStyleDescriptor { _FormStyleDescriptor(name: "automatic") }
 }
 
 private struct IsFormRowKey: EnvironmentKey {
@@ -9,7 +9,7 @@ private struct IsFormRowKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    var formStyle: FormStyleDescriptor {
+    var formStyle: _FormStyleDescriptor {
         get { self[FormStyleKey.self] }
         set { self[FormStyleKey.self] = newValue }
     }
@@ -25,10 +25,6 @@ private struct IsInGroupedFormKey: EnvironmentKey {
     static var defaultValue: Bool { false }
 }
 
-private struct IsGroupedFormRowKey: EnvironmentKey {
-    static var defaultValue: Bool { false }
-}
-
 private struct LabeledControlKey: EnvironmentKey {
     static var defaultValue: ViewIdentity? { nil }
 }
@@ -37,12 +33,6 @@ extension EnvironmentValues {
     var isInGroupedForm: Bool {
         get { self[IsInGroupedFormKey.self] }
         set { self[IsInGroupedFormKey.self] = newValue }
-    }
-
-    /// Whether the next view that shows something is a row of a grouped form.
-    var isGroupedFormRow: Bool {
-        get { self[IsGroupedFormRowKey.self] }
-        set { self[IsGroupedFormRowKey.self] = newValue }
     }
 
     /// The place of the control of the `LabeledContent` that this is in.
@@ -58,7 +48,7 @@ extension EnvironmentValues {
 @MainActor
 enum _LabeledFields {
     static var width: Double? = {
-        #if os(Windows)
+        #if os(Windows) || os(Linux)
         240
         #else
         nil
@@ -85,10 +75,13 @@ enum _LabeledFields {
         typealias Body = Never
         var body: Never { fatalError() }
         let content: AnyView
+        /// Those of the content, if the row was made from it.
+        var own: ModifierContext?
 
         func _reconcile(
             into node: ViewNode, reconciler: Reconciler, environment: EnvironmentValues, modifiers: ModifierContext
         ) {
+            let modifiers = own ?? modifiers
             var environment = environment
             environment.labeledControl = node.identity
             let id = node.identity.appending(.slot(0))
@@ -98,6 +91,64 @@ enum _LabeledFields {
             )
             reconciler.replaceChildren(of: node, with: [child])
         }
+    }
+}
+
+extension _LabeledFields {
+    /// A field that is a whole row of a grouped form: its title goes before it, as in a `LabeledContent`.
+    /// A prompt, or the title in its place, is gone once there is text, and then nothing would say what it is.
+    static func showsTitle(
+        _ title: String?, before field: some View, on node: ViewNode, reconciler: Reconciler,
+        environment: EnvironmentValues, modifiers: ModifierContext
+    ) -> Bool {
+        let id = node.identity.appending(.slot(91))
+        guard width != nil, environment.isInGroupedForm, environment.labeledControl == nil, let title, !title.isEmpty,
+              (modifiers.labelsHidden ?? environment.inheritedStyles.labelsHidden) != true, isRow(node)
+        else {
+            if node.childrenByIdentity[id] != nil { reconciler.replaceChildren(of: node, with: []) } // it had one before
+            return false
+        }
+        var own = modifiers
+        let ofRow = own.takeRowModifiers()
+        if own.accessibilityLabel == nil { own.accessibilityLabel = title }
+        let row = HStack(spacing: 8) {
+            Text(verbatim: title).accessibilityHidden(true)
+            Spacer().layoutPriority(-1)
+            Control(content: AnyView(field), own: own)
+        }
+        reconciler.releaseWidget(of: node)
+        let child = reconciler.reconcile(
+            view: row, existing: node.childrenByIdentity[id], identity: id,
+            environment: environment, modifiers: ofRow, parent: node)
+        reconciler.replaceChildren(of: node, with: [child])
+        return true
+    }
+
+    private static func isRow(_ node: ViewNode) -> Bool {
+        let around = node.parent?.nearestWidgetNode?.lastDescriptor?.kind
+        return around == .form || around == .section
+    }
+}
+
+private extension ModifierContext {
+    /// Takes out what is about the row that a view is, and not about the view.
+    mutating func takeRowModifiers() -> ModifierContext {
+        var row = ModifierContext()
+        func take<Value>(_ part: WritableKeyPath<ModifierContext, Value>) {
+            row[keyPath: part] = self[keyPath: part]
+            self[keyPath: part] = ModifierContext()[keyPath: part]
+        }
+        take(\.listRowBackground)
+        take(\.listRowInsets)
+        take(\.listRowInsetEdges)
+        take(\.hidesSeparatorAbove)
+        take(\.hidesSeparatorBelow)
+        take(\.separatorTintAbove)
+        take(\.separatorTintBelow)
+        take(\.badgeText)
+        take(\.movableRow)
+        take(\.rowDrop)
+        return row
     }
 }
 
@@ -124,7 +175,7 @@ struct _FormColumnsRow: _BuiltinView {
     let control: AnyView
     var modifiers = ModifierContext()
 
-    fileprivate struct Control: _BuiltinView {
+    private struct Control: _BuiltinView {
         typealias Body = Never
         var body: Never { fatalError() }
         let content: AnyView
@@ -201,41 +252,6 @@ extension _FormRow where Self: View {
         if modifiers.accessibilityLabel == nil { modifiers.accessibilityLabel = formLabel }
         let label = Text(verbatim: formLabel).accessibilityHidden(true)
         return _FormColumnsRow(label: AnyView(label), control: AnyView(withoutFormLabel), modifiers: modifiers)
-    }
-}
-
-/// A field shows its title before it in a grouped form, as on a Mac: once something is written in it, nothing else would.
-@MainActor
-protocol _PromptedField: _FormRow {
-    var promptTitle: String? { get }
-}
-
-extension TextField: _PromptedField {}
-extension SecureField: _PromptedField {}
-
-extension Reconciler {
-    @inline(never)
-    func reconcileGroupedFormRow(_ view: any (_FormRow & View), into node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext) {
-        var environment = environment
-        environment.isGroupedFormRow = false
-        guard view is any _PromptedField, let title = view.formLabel, !title.isEmpty, modifiers.labelsHidden != true else {
-            (view as? any _BuiltinView)?._reconcile(into: node, reconciler: self, environment: environment, modifiers: modifiers)
-            return
-        }
-        releaseWidget(of: node)
-        var modifiers = modifiers
-        if modifiers.accessibilityLabel == nil { modifiers.accessibilityLabel = title }
-        let field: any (_FormRow & View) = view.withoutFormLabel
-        let row = _LabeledContentBody(
-            label: Text(verbatim: title).accessibilityHidden(true),
-            content: _FormColumnsRow.Control(content: AnyView(field), modifiers: modifiers)
-        )
-        let id = node.identity.appending(.slot(91))
-        let child = reconcile(
-            view: row, existing: node.childrenByIdentity[id], identity: id,
-            environment: environment, modifiers: ModifierContext(), parent: node
-        )
-        replaceChildren(of: node, with: [child])
     }
 }
 

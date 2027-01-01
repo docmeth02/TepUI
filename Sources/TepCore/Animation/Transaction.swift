@@ -63,7 +63,7 @@ public struct Transaction: Equatable, Hashable, @unchecked Sendable {
 }
 
 @MainActor
-public final class TepAnimationContext {
+package final class TepAnimationContext {
     public static let shared = TepAnimationContext()
     /// That of the `withAnimation` or `withTransaction` that is running now.
     private(set) var currentTransaction: Transaction?
@@ -177,7 +177,9 @@ public extension Binding {
     }
 
     func transaction(_ transaction: Transaction) -> Binding<Value> {
-        Binding(get: { wrappedValue }, set: { value in withTransaction(transaction) { wrappedValue = value } })
+        var copy = self
+        copy.transaction = transaction
+        return copy
     }
 }
 

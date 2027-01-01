@@ -1,7 +1,7 @@
 import Foundation
 
-/// Keeps the unsaved changes of documents while the app is in the background, on systems that may end it there without
-/// asking. The next window without a document of its own shows them again, still unsaved.
+/// Keeps the unsaved changes of documents when the system ends the app, or may do so without asking. The next window
+/// without a document of its own shows them again, still unsaved.
 @MainActor
 public final class _DocumentDrafts {
     struct Draft {
@@ -15,18 +15,62 @@ public final class _DocumentDrafts {
         /// The name of the file in the draft's folder.
         var name: String
         var type: String
-        /// Where the document was opened or saved, if it was.
+        var place: Place
+    }
+
+    /// Where a document was opened or saved, if it was.
+    struct Place: Codable, Equatable {
         var path: String?
         /// What the system calls that place.
         var origin: String?
+        var url: URL? { path.map { URL(fileURLWithPath: $0) } }
+    }
+
+    /// What a window's scene storage has, so that it gets its own document back.
+    struct Window: Codable, Equatable {
+        var draft: String?
+        var place: Place
+        private static let key = "tepui.document"
+
+        init(draft: String?, place: Place) { (self.draft, self.place) = (draft, place) }
+
+        @MainActor init?(in store: any PreferencesStore) {
+            guard let value = store.string(forKey: Self.key),
+                  let window = try? JSONDecoder().decode(Self.self, from: Data(value.utf8)) else { return nil }
+            self = window
+        }
+
+        @MainActor static func keep(_ window: Self?, in store: any PreferencesStore) {
+            guard let value = window.flatMap({ try? JSONEncoder().encode($0) }) else { return store.removeValue(forKey: key) }
+            store.set(String(decoding: value, as: UTF8.self), forKey: key)
+        }
     }
 
     private let folder: URL
     /// Drafts of windows that are open.
     private var used: Set<String> = []
+    /// Whether the system may end the app once it is in the background. If not, the host calls `keepAll()`.
+    let keepsInBackground: Bool
+    private var windows: [ObjectIdentifier: @MainActor () -> Void] = [:]
+    /// Called once there is a window with a document.
+    public var onFirstWindow: (@MainActor () -> Void)?
 
-    public init(folder: URL) {
+    public init(folder: URL, keepsInBackground: Bool = true) {
         self.folder = folder
+        self.keepsInBackground = keepsInBackground
+    }
+
+    func add(_ window: ObjectIdentifier, keep: @escaping @MainActor () -> Void) {
+        windows[window] = keep
+        onFirstWindow?()
+        onFirstWindow = nil
+    }
+
+    func remove(_ window: ObjectIdentifier) { windows[window] = nil }
+
+    /// Before the system ends the app.
+    public func keepAll() {
+        for keep in windows.values { keep() }
     }
 
     func newID() -> String {
@@ -38,18 +82,24 @@ public final class _DocumentDrafts {
     /// The window is gone. Its draft stays for the next one.
     func release(_ id: String) { used.remove(id) }
 
-    /// The latest one that no open window has.
-    func take() -> (id: String, draft: Draft)? {
-        let found = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).compactMap { id -> (String, Draft, Date)? in
+    /// How many no open window has.
+    var countLeft: Int { left.count }
+
+    /// The one with this ID, or the latest one, that no open window has.
+    func take(_ id: String? = nil, orLatest: Bool = true) -> (id: String, draft: Draft)? {
+        guard let latest = left.filter({ orLatest || $0.0 == id }).max(by: { $0.2 < $1.2 }) else { return nil }
+        used.insert(latest.0)
+        return (latest.0, latest.1)
+    }
+
+    private var left: [(String, Draft, Date)] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).compactMap { id -> (String, Draft, Date)? in
             let place = folder.appendingPathComponent(id), about = place.appendingPathComponent("about.json")
             guard !used.contains(id), let data = try? Data(contentsOf: about),
                   let details = try? JSONDecoder().decode(Details.self, from: data) else { return nil }
             let date = (try? FileManager.default.attributesOfItem(atPath: about.path))?[.modificationDate] as? Date
             return (id, Draft(folder: place, content: place.appendingPathComponent(details.name), details: details), date ?? .distantPast)
         }
-        guard let latest = found.max(by: { $0.2 < $1.2 }) else { return nil }
-        used.insert(latest.0)
-        return (latest.0, latest.1)
     }
 
     /// Replaces the earlier draft only when the new one is complete.
@@ -74,7 +124,7 @@ private struct _DocumentDraftsKey: @preconcurrency EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// Nil where the system asks before it ends an app.
+    /// Nil where the app is always asked before it ends.
     @MainActor public var _documentDrafts: _DocumentDrafts? {
         get { self[_DocumentDraftsKey.self] }
         set { self[_DocumentDraftsKey.self] = newValue }

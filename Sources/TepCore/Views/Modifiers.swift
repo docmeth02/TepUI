@@ -3,7 +3,7 @@
 
 // MARK: - Modifier Wrapper Views
 
-public struct ModifierView<Content: View>: _BuiltinView {
+public struct _ModifierView<Content: View>: _BuiltinView, _ComparedInput {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -16,6 +16,19 @@ public struct ModifierView<Content: View>: _BuiltinView {
     ) {
         self.content = content
         self.transform = transform
+    }
+
+    @inline(never)
+    func isSameInput(as other: Self) -> Bool {
+        guard SameInputs.areSame(content, other.content) else { return false }
+        if SameInputs.areSame(transform, other.transform) { return true }
+        var lhs = ModifierContext()
+        lhs.listRowIndex = 0
+        transform(&lhs)
+        var rhs = ModifierContext()
+        rhs.listRowIndex = 0
+        other.transform(&rhs)
+        return lhs.isSame(as: rhs)
     }
 
     // These are on their own so that what they need isn't on the stack while the views inside are made.
@@ -91,9 +104,14 @@ public struct ModifierView<Content: View>: _BuiltinView {
 
         var childEnvironment = environment
         childEnvironment.inheritStyles(set: own, resolved: inner)
+        let existingChild = node.childrenByIdentity[childIdentity]
+        if let existingChild {
+            existingChild.keep(ifSame: &inner)
+            existingChild.keep(ifSame: &childEnvironment)
+        }
         let childNode = reconciler.reconcile(
             view: content,
-            existing: node.childrenByIdentity[childIdentity],
+            existing: existingChild,
             identity: childIdentity,
             environment: childEnvironment,
             modifiers: inner,
@@ -111,7 +129,7 @@ public struct ModifierView<Content: View>: _BuiltinView {
 /// `.animation(_:value:)`: animates the changes of an update in which `value` changed, and
 /// only those. The first render and updates that leave `value` alone are not animated, as in
 /// SwiftUI, so a view with a `.transition` does not play it when it first appears.
-public struct ValueAnimationModifierView<Content: View, Value: Equatable>: _BuiltinView {
+public struct _ValueAnimationModifierView<Content: View, Value: Equatable>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -150,7 +168,12 @@ public struct ValueAnimationModifierView<Content: View, Value: Equatable>: _Buil
     }
 }
 
-public struct EnvironmentModifierView<Content: View>: _BuiltinView {
+@MainActor
+private enum _EnvironmentProbe {
+    static let base = EnvironmentValues()
+}
+
+public struct _EnvironmentModifierView<Content: View>: _BuiltinView, _ComparedInput {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -158,6 +181,20 @@ public struct EnvironmentModifierView<Content: View>: _BuiltinView {
     let transform: @MainActor (inout EnvironmentValues) -> Void
     /// For `.preferredColorScheme`.
     var preferredScheme: ColorScheme??
+    /// True when `transform` writes values directly without depending on incoming environment state.
+    var isPureSetter = false
+
+    func isSameInput(as other: Self) -> Bool {
+        guard preferredScheme == other.preferredScheme,
+              SameInputs.areSame(content, other.content) else { return false }
+        if SameInputs.areSame(transform, other.transform) { return true }
+        guard isPureSetter, other.isPureSetter else { return false }
+        var lhs = _EnvironmentProbe.base
+        transform(&lhs)
+        var rhs = _EnvironmentProbe.base
+        other.transform(&rhs)
+        return lhs.isUnchanged(from: rhs) || SameInputs.areSame(lhs, rhs)
+    }
 
     func _reconcile(
         into node: ViewNode,
@@ -167,9 +204,13 @@ public struct EnvironmentModifierView<Content: View>: _BuiltinView {
     ) {
         var nextEnv = environment
         transform(&nextEnv)
-        if let preferredScheme { node.prefer(preferredScheme, in: environment) }
+        if let preferredScheme {
+            node.prefer(preferredScheme, in: environment)
+            node.preferences[ObjectIdentifier(PreferredColorSchemeKey.self)] = preferredScheme
+        }
         let childIdentity = node.identity.appending(.slot(0))
         let existing = node.childrenByIdentity[childIdentity]
+        existing?.keep(ifSame: &nextEnv)
         let childNode = reconciler.reconcile(
             view: content,
             existing: existing,
@@ -183,7 +224,7 @@ public struct EnvironmentModifierView<Content: View>: _BuiltinView {
     }
 }
 
-public struct ExplicitIDView<Content: View, ID: Hashable>: _BuiltinView {
+public struct _ExplicitIDView<Content: View, ID: Hashable>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -201,10 +242,10 @@ public struct ExplicitIDView<Content: View, ID: Hashable>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        let childIdentity = node.identity.appending(.explicit(AnyHashableSendable(explicitID)))
+        let childIdentity = node.identity.appending(.explicit(_AnyHashableSendable(explicitID)))
         var environment = environment, modifiers = modifiers
         if let targets = environment.scrollTargets.forRows {
-            modifiers.positionSources = (modifiers.positionSources ?? []) + [targets.source(for: AnyHashableSendable(explicitID))]
+            modifiers.positionSources = (modifiers.positionSources ?? []) + [targets.source(for: _AnyHashableSendable(explicitID))]
             environment.scrollTargets.forRows = nil
         }
         let existing = node.childrenByIdentity[childIdentity]
@@ -218,7 +259,7 @@ public struct ExplicitIDView<Content: View, ID: Hashable>: _BuiltinView {
         } else {
             environment.scrollTargets.visibilityForRows = []
             childNode = reconciler.reconcile(
-                view: _VisibilityTarget(content: content, id: AnyHashableSendable(explicitID), observers: visibility),
+                view: _VisibilityTarget(content: content, id: _AnyHashableSendable(explicitID), observers: visibility),
                 existing: existing, identity: childIdentity, environment: environment, modifiers: modifiers, parent: node
             )
         }
@@ -226,7 +267,7 @@ public struct ExplicitIDView<Content: View, ID: Hashable>: _BuiltinView {
     }
 }
 
-public struct OnAppearView<Content: View>: _BuiltinView {
+public struct _OnAppearView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -251,6 +292,15 @@ public struct OnAppearView<Content: View>: _BuiltinView {
             storedIn: Self.self
         )
         reconciler.replaceChildren(of: node, with: [childNode])
+        if !reconciler.isMeasurementProbe {
+            let appearAction = action
+            node.markHasLifecycle()
+            node.onUncover = { [weak node, weak reconciler] in
+                guard let node, let reconciler, reconciler.isMounted(node) else { return }
+                node.hasAppeared = true
+                reconciler.perform(.appearance, appearAction)
+            }
+        }
         if !reconciler.isMeasurementProbe, !environment.isPageCovered, !node.hasAppeared {
             if let unknown = environment.container?.unknown {
                 return unknown.afterFirstSize { [weak node, weak reconciler] in
@@ -265,7 +315,7 @@ public struct OnAppearView<Content: View>: _BuiltinView {
     }
 }
 
-public struct OnDisappearView<Content: View>: _BuiltinView {
+public struct _OnDisappearView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -279,6 +329,14 @@ public struct OnDisappearView<Content: View>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         node.onDisappear = reconciler.isMeasurementProbe || environment.isPageCovered ? nil : action
+        if !reconciler.isMeasurementProbe, let disappearAction = action {
+            node.markHasLifecycle()
+            node.onUncover = { [weak node] in
+                node?.onDisappear = disappearAction
+            }
+        } else {
+            node.onUncover = nil
+        }
         let childIdentity = node.identity.appending(.slot(0))
         let existing = node.childrenByIdentity[childIdentity]
         let childNode = reconciler.reconcile(
@@ -294,7 +352,7 @@ public struct OnDisappearView<Content: View>: _BuiltinView {
     }
 }
 
-public struct OnOpenURLView<Content: View>: _BuiltinView {
+public struct _OnOpenURLView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -320,18 +378,26 @@ public struct OnOpenURLView<Content: View>: _BuiltinView {
         )
         reconciler.replaceChildren(of: node, with: [childNode])
         if !reconciler.isMeasurementProbe {
-            let key = node.nodeID, window = reconciler.windowActivity
-            TepPlatformIncomingURLCenter.shared.setHandler(forKey: key, in: window, action)
-            node.onDisappear = {
-                TepPlatformIncomingURLCenter.shared.removeHandler(forKey: key, in: window)
+            let key = node.nodeID, window = reconciler.windowActivity, urlAction = action
+            node.markHasLifecycle()
+            let install: @MainActor () -> Void = { [weak node] in
+                TepPlatformIncomingURLCenter.shared.setHandler(forKey: key, in: window, urlAction)
+                node?.onDisappear = {
+                    TepPlatformIncomingURLCenter.shared.removeHandler(forKey: key, in: window)
+                }
+            }
+            node.onUncover = install
+            if !environment.isPageCovered {
+                install()
             }
         } else {
             node.onDisappear = nil
+            node.onUncover = nil
         }
     }
 }
 
-public struct OnChangeView<Content: View, Value: Equatable>: _BuiltinView {
+public struct _OnChangeView<Content: View, Value: Equatable>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -415,17 +481,17 @@ extension ModifierContext {
 // MARK: - View Extension Modifiers
 
 public extension View {
-    nonisolated func padding(_ insets: EdgeInsets) -> ModifierView<Self> {
-        ModifierView(content: self) {
+    nonisolated func padding(_ insets: EdgeInsets) -> _ModifierView<Self> {
+        _ModifierView(content: self) {
             $0.addPadding(insets)
         }
     }
 
-    nonisolated func padding(_ edges: Edge.Set = .all, _ length: CGFloat? = nil) -> ModifierView<Self> {
+    nonisolated func padding(_ edges: Edge.Set = .all, _ length: CGFloat? = nil) -> _ModifierView<Self> {
         padding(EdgeInsets(edges: edges, length: length ?? 16))
     }
 
-    nonisolated func padding(_ length: CGFloat) -> ModifierView<Self> {
+    nonisolated func padding(_ length: CGFloat) -> _ModifierView<Self> {
         padding(.all, length)
     }
 
@@ -433,8 +499,8 @@ public extension View {
         width: CGFloat? = nil,
         height: CGFloat? = nil,
         alignment: Alignment = .center
-    ) -> ModifierView<Self> {
-        ModifierView(content: self) {
+    ) -> _ModifierView<Self> {
+        _ModifierView(content: self) {
             $0.frame = FrameConstraints(
                 width: width.map(Double.init),
                 height: height.map(Double.init),
@@ -451,8 +517,8 @@ public extension View {
         idealHeight: CGFloat? = nil,
         maxHeight: CGFloat? = nil,
         alignment: Alignment = .center
-    ) -> ModifierView<Self> {
-        ModifierView(content: self) {
+    ) -> _ModifierView<Self> {
+        _ModifierView(content: self) {
             $0.frame = FrameConstraints(
                 minWidth: minWidth.map(Double.init),
                 idealWidth: idealWidth.map(Double.init),
@@ -465,8 +531,8 @@ public extension View {
         }
     }
 
-    nonisolated func font(_ font: Font?) -> ModifierView<Self> {
-        ModifierView(content: self) { ctx in
+    nonisolated func font(_ font: Font?) -> _ModifierView<Self> {
+        _ModifierView(content: self) { ctx in
             if var resolved = font {
                 if resolved.design == .default, let inheritedDesign = ctx.font?.design, inheritedDesign != .default {
                     resolved.design = inheritedDesign
@@ -478,76 +544,78 @@ public extension View {
         }
     }
 
-    nonisolated func foregroundColor(_ color: Color?) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.foregroundColor = color?.value }
+    nonisolated func foregroundColor(_ color: Color?) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.foregroundColor = color?.value }
     }
 
-    nonisolated func opacity(_ opacity: Double) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.opacity = opacity }
+    nonisolated func opacity(_ opacity: Double) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.opacity = opacity }
     }
 
-    nonisolated func disabled(_ disabled: Bool) -> EnvironmentModifierView<Self> {
-        EnvironmentModifierView(content: self) { env in
+    nonisolated func disabled(_ disabled: Bool) -> _EnvironmentModifierView<Self> {
+        _EnvironmentModifierView(content: self, transform: { env in
             if disabled {
                 env.isEnabled = false
             }
-        }
+        }, isPureSetter: true)
     }
 
-    nonisolated func environment<V>(_ keyPath: WritableKeyPath<EnvironmentValues, V>, _ value: V) -> EnvironmentModifierView<Self> {
+    nonisolated func environment<V>(_ keyPath: WritableKeyPath<EnvironmentValues, V>, _ value: V) -> _EnvironmentModifierView<Self> {
         nonisolated(unsafe) let keyPath = keyPath, value = value
-        return EnvironmentModifierView(content: self) { env in
+        return _EnvironmentModifierView(content: self, transform: { env in
             // Writing through a key path reads the old value first, which here is the window's.
             if keyPath == \EnvironmentValues.viewportSize, let size = value as? CGSize {
                 env.viewportSize = size
             } else {
                 env[keyPath: keyPath] = value
             }
-        }
+        }, isPureSetter: true)
     }
 
-    nonisolated func environment<T: AnyObject>(_ object: T?) -> EnvironmentModifierView<Self> {
+    nonisolated func environment<T: AnyObject>(_ object: T?) -> _EnvironmentModifierView<Self> {
         nonisolated(unsafe) let object = object
-        return EnvironmentModifierView(content: self) { env in
+        return _EnvironmentModifierView(content: self, transform: { env in
             env[T.self] = object
-        }
+        }, isPureSetter: true)
     }
 
     @_disfavoredOverload
-    nonisolated func navigationTitle(_ title: String) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.navigationTitle = title }
+    nonisolated func navigationTitle(_ title: String) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.navigationTitle = title }
     }
 
-    nonisolated func navigationTitle(_ titleKey: LocalizedStringKey) -> ModifierView<Self> {
+    nonisolated func navigationTitle(_ titleKey: LocalizedStringKey) -> _ModifierView<Self> {
         navigationTitle(titleKey.stringValue)
     }
 
-    nonisolated func navigationTitle(_ title: Text) -> ModifierView<Self> {
+    nonisolated func navigationTitle(_ title: Text) -> _ModifierView<Self> {
         navigationTitle(title.content)
     }
 
     nonisolated func accessibilityShowsLargeContentViewer() -> Self {
-        self
+        _hasNoEffectYet()
+        return self
     }
 
     nonisolated func accessibilityShowsLargeContentViewer<V: View>(
         @ViewBuilder _ largeContentView: () -> V
     ) -> Self {
         _ = largeContentView
+        _hasNoEffectYet()
         return self
     }
 
-    nonisolated func dynamicTypeSize(_ size: DynamicTypeSize) -> EnvironmentModifierView<Self> {
-        EnvironmentModifierView(content: self) { env in
+    nonisolated func dynamicTypeSize(_ size: DynamicTypeSize) -> _EnvironmentModifierView<Self> {
+        _EnvironmentModifierView(content: self, transform: { env in
             env.dynamicTypeSize = size
-        }
+        }, isPureSetter: true)
     }
 
     nonisolated func dynamicTypeSize<T: RangeExpression>(
         _ range: T
-    ) -> EnvironmentModifierView<Self> where T.Bound == DynamicTypeSize {
+    ) -> _EnvironmentModifierView<Self> where T.Bound == DynamicTypeSize {
         nonisolated(unsafe) let allowed = range
-        return EnvironmentModifierView(content: self) { env in
+        return _EnvironmentModifierView(content: self) { env in
             let current = env.dynamicTypeSize
             if !allowed.contains(current) {
                 if let clamped = DynamicTypeSize.allCases.last(where: { allowed.contains($0) && $0 < current })
@@ -558,48 +626,48 @@ public extension View {
         }
     }
 
-    nonisolated func keyboardShortcut(_ key: KeyEquivalent, modifiers: EventModifiers = .command) -> ModifierView<Self> {
-        ModifierView(content: self) {
-            $0.keyboardShortcut = KeyboardShortcutDescriptor(key: String(key.character), modifiers: modifiers)
-        }
+    nonisolated func keyboardShortcut(_ key: KeyEquivalent, modifiers: EventModifiers = .command) -> some View {
+        keyboardShortcut(KeyboardShortcut(key, modifiers: modifiers))
     }
 
     @_disfavoredOverload
-    nonisolated func accessibilityLabel(_ label: String) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.accessibilityLabel = label }
+    nonisolated func accessibilityLabel(_ label: String) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.accessibilityLabel = label }
     }
 
-    nonisolated func accessibilityLabel(_ labelKey: LocalizedStringKey) -> ModifierView<Self> {
+    nonisolated func accessibilityLabel(_ labelKey: LocalizedStringKey) -> _ModifierView<Self> {
         accessibilityLabel(labelKey.stringValue)
     }
 
+    nonisolated func help(_ text: Text) -> _ModifierView<Self> { help(text.content) }
+
     @_disfavoredOverload
-    nonisolated func help(_ text: String) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.helpText = text }
+    nonisolated func help(_ text: String) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.helpText = text }
     }
 
-    nonisolated func id<ID: Hashable>(_ id: ID) -> ExplicitIDView<Self, ID> {
-        ExplicitIDView(content: self, explicitID: id)
+    nonisolated func id<ID: Hashable>(_ id: ID) -> _ExplicitIDView<Self, ID> {
+        _ExplicitIDView(content: self, explicitID: id)
     }
 
-    func onAppear(perform action: @escaping @MainActor () -> Void) -> OnAppearView<Self> {
-        OnAppearView(content: self, action: action)
+    func onAppear(perform action: @escaping @MainActor () -> Void) -> _OnAppearView<Self> {
+        _OnAppearView(content: self, action: action)
     }
 
-    func onDisappear(perform action: (@MainActor () -> Void)? = nil) -> OnDisappearView<Self> {
-        OnDisappearView(content: self, action: action)
+    func onDisappear(perform action: (@MainActor () -> Void)? = nil) -> _OnDisappearView<Self> {
+        _OnDisappearView(content: self, action: action)
     }
 
-    nonisolated func preferredColorScheme(_ colorScheme: ColorScheme?) -> EnvironmentModifierView<Self> {
-        EnvironmentModifierView(content: self, transform: { env in
+    nonisolated func preferredColorScheme(_ colorScheme: ColorScheme?) -> _EnvironmentModifierView<Self> {
+        _EnvironmentModifierView(content: self, transform: { env in
             if let colorScheme { env.follow(colorScheme) }
-        }, preferredScheme: .some(colorScheme))
+        }, preferredScheme: .some(colorScheme), isPureSetter: true)
     }
 
     func onChange<V: Equatable>(
         of value: V,
         _ action: @escaping @MainActor (_ oldValue: V, _ newValue: V) -> Void
-    ) -> OnChangeView<Self, V> {
-        OnChangeView(content: self, value: value, action: action)
+    ) -> _OnChangeView<Self, V> {
+        _OnChangeView(content: self, value: value, action: action)
     }
 }

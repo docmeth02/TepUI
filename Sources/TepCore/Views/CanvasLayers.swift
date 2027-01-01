@@ -3,7 +3,7 @@
 import Foundation
 
 /// A picture of its own in a canvas. First come the effects, then the opacity, then the blend mode.
-public struct CanvasLayer: Equatable, Hashable, Sendable, Codable {
+package struct CanvasLayer: Equatable, Hashable, Sendable, Codable {
     public var opacity: Double?
     /// The name of a `GraphicsContext.BlendMode`. None is the normal one.
     public var blendMode: String?
@@ -28,15 +28,15 @@ public struct CanvasLayer: Equatable, Hashable, Sendable, Codable {
 }
 
 /// Lengths are in points of the canvas, whatever its transform is when the layer ends.
-public enum CanvasEffect: Equatable, Hashable, Sendable, Codable {
+package enum CanvasEffect: Equatable, Hashable, Sendable, Codable {
     /// Four rows for red, green, blue and opacity: the parts of the old ones, then what is added.
     case matrix([Double])
     /// The radius is the standard deviation.
     case blur(radius: Double)
     case shadow(CanvasShadow)
-    case threshold(min: Double, max: Double, color: ColorValue)
+    case threshold(min: Double, max: Double, color: _ColorValue)
 
-    nonisolated public internal(set) var color: ColorValue? {
+    nonisolated public internal(set) var color: _ColorValue? {
         get {
             switch self {
             case .shadow(let shadow): shadow.color
@@ -71,8 +71,8 @@ public enum CanvasEffect: Equatable, Hashable, Sendable, Codable {
     }
 }
 
-public struct CanvasShadow: Equatable, Hashable, Sendable, Codable {
-    public var color: ColorValue
+package struct CanvasShadow: Equatable, Hashable, Sendable, Codable {
+    public var color: _ColorValue
     public var radius: Double
     public var x: Double
     public var y: Double

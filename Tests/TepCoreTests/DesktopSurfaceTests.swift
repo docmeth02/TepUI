@@ -12,8 +12,8 @@ private struct PlainTextDoc: FileDocument {
         text = String(decoding: configuration.file.regularFileContents ?? Data(), as: UTF8.self)
     }
 
-    func encodeData() throws -> Data {
-        Data(text.utf8)
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: Data(text.utf8))
     }
 }
 
@@ -232,13 +232,12 @@ struct DesktopSurfaceTests {
 
         struct BigTableView: View {
             let rows: [Record]
-            let window: Range<Int>
             @State private var selectedID: Int?
 
             var body: some View {
                 VStack {
                     Text("Selected: \(selectedID.map(String.init) ?? "none")")
-                    Table(rows, selection: $selectedID, visibleRange: window) {
+                    Table(rows, selection: $selectedID) {
                         TableColumn("ID") { row in Text("#\(row.id)") }
                         TableColumn("Name", value: \.name)
                     }
@@ -248,27 +247,28 @@ struct DesktopSurfaceTests {
 
         let backend = MockBackend()
         let reconciler = Reconciler(backend: backend)
-        reconciler.mount(BigTableView(rows: allRows, window: 0..<25))
+        reconciler.mount(BigTableView(rows: allRows))
 
         let table = backend.findFirst(kind: .table)!
         #expect(table.descriptor.properties.totalRowCount == 10_000)
         #expect(table.descriptor.properties.columnTitles == ["ID", "Name"])
-        // Only 25 rows materialized instead of 10,000!
-        #expect(table.children.count == 25)
-        #expect(backend.findWidgets { $0.descriptor.kind == .tableRow }.count == 25)
+        // Only 50 rows materialized instead of 10,000!
+        #expect(table.children.count == 50)
+        #expect(backend.findWidgets { $0.descriptor.kind == .tableRow }.count == 50)
 
         // Select row index 3 -> updates @State selectedID == 3
         backend.selectOption(table.handle, index: 3)
         let status = backend.findWidgets { $0.descriptor.properties.text?.hasPrefix("Selected:") ?? false }.first!
         #expect(backend.widgets[status.handle]?.descriptor.properties.text == "Selected: 3")
 
-        // Scroll viewport to 500..<525 -> old 25 rows destroyed, new 25 rows mounted!
+        // Scroll to row 500: the rows before are destroyed, new ones mounted!
         backend.resetStats()
-        reconciler.update(BigTableView(rows: allRows, window: 500..<525))
+        backend.enterText(table.handle, text: "window:500")
+        reconciler.flushIfNeeded()
         let updatedTable = backend.findFirst(kind: .table)!
         #expect(updatedTable.descriptor.properties.visibleRowStart == 500)
-        #expect(updatedTable.descriptor.properties.visibleRowEnd == 525)
-        #expect(updatedTable.children.count == 25)
+        #expect(updatedTable.descriptor.properties.visibleRowEnd == 550)
+        #expect(updatedTable.children.count == 50)
         #expect(backend.findWidgets { $0.descriptor.properties.text == "Row-500" }.count == 1)
         #expect(backend.findWidgets { $0.descriptor.properties.text == "Row-0" }.isEmpty)
     }

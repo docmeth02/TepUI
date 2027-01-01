@@ -1,0 +1,154 @@
+name: Windows on ARM64
+
+# Started by hand, as before a release: what the Windows job of ci.yml does, on an ARM64 PC. Each part runs even if one
+# before it failed, so that one run tells everything.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-arm64:
+    name: Windows on ARM64 (Swift 6.4)
+    runs-on: windows-11-arm
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install official Swift 6.4.2 Windows toolchain
+        uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f
+        with:
+          swift-version: "swift-6.4.2-release"
+          swift-build: "6.4.2-RELEASE"
+          build_arch: arm64
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.x"
+      - name: The tools are ARM64 ones
+        run: |
+          $swift = swift --version | Out-String
+          $swift
+          dotnet --info | Select-String "RID|Architecture"
+          Get-PSDrive C | Format-List Used, Free
+          if ($swift -notmatch "aarch64|arm64") { throw "Swift isn't an ARM64 toolchain" }
+          if ((dotnet --info | Out-String) -notmatch "win-arm64") { throw ".NET isn't an ARM64 SDK" }
+      - name: Build
+        id: build
+        run: swift build --build-tests --scratch-path C:\tepui\build
+      - name: Test
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: swift test --skip-build --scratch-path C:\tepui\build
+      - name: Test the WinUI 3 host's core (xUnit)
+        if: ${{ !cancelled() }}
+        run: dotnet test Sources/TepWinUI/WinUIHost/TepWinUI.Core.Tests/TepWinUI.Core.Tests.csproj
+      - name: The app library and .NET together
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 15
+        run: |
+          swift build --scratch-path C:\tepui\build --product TepApp
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $binDir = (swift build --scratch-path C:\tepui\build --show-bin-path).Trim()
+          $env:PATH = "$binDir;$env:PATH"
+          dotnet run --project Sources/TepWinUI/WinUIHost/TepWinUI.IntegrationTest/TepWinUI.IntegrationTest.csproj
+      - name: Build the host, the launcher and the harness
+        id: host
+        if: ${{ !cancelled() }}
+        run: |
+          foreach ($project in "Host", "Launcher", "Harness") {
+            dotnet build "Sources/TepWinUI/WinUIHost/TepWinUI.$project/TepWinUI.$project.csproj" -p:Platform=ARM64 -p:Configuration=Debug
+            if ($LASTEXITCODE -ne 0) { throw "TepWinUI.$project failed" }
+          }
+      # The checks with real keys and a real mouse need their window in front. Only on this machine, which
+      # nobody else uses: whatever is in front there is named and minimized. The setup window of a new Windows ("Microsoft
+      # account", WWAHost) comes back from that, so it is closed.
+      - name: What is in front
+        if: ${{ !cancelled() }}
+        run: |
+          Add-Type -Namespace Win -Name Front -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int how); [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowTextW(IntPtr window, System.Text.StringBuilder text, int length);'
+          foreach ($round in 1..3) {
+            $window = [Win.Front]::GetForegroundWindow()
+            if ($window -eq [IntPtr]::Zero) { "nothing is in front"; break }
+            [uint32]$id = 0
+            [void][Win.Front]::GetWindowThreadProcessId($window, [ref]$id)
+            $title = [System.Text.StringBuilder]::new(200)
+            [void][Win.Front]::GetWindowTextW($window, $title, 200)
+            "in front: '$title' of $((Get-Process -Id $id -ErrorAction SilentlyContinue).ProcessName)"
+            if ((Get-Process -Id $id -ErrorAction SilentlyContinue).ProcessName -in "WWAHost", "SearchHost") { Stop-Process -Id $id -Force }
+            else { [void][Win.Front]::ShowWindow($window, 6) }
+            Start-Sleep -Milliseconds 500
+          }
+      - name: The window checks of ci.yml
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.host.outcome == 'success' }}
+        timeout-minutes: 45
+        run: |
+          $binDir = (swift build --scratch-path C:\tepui\build --show-bin-path).Trim()
+          $env:PATH = "$binDir;$env:PATH"
+          $exe = Get-ChildItem "Sources/TepWinUI/WinUIHost/TepWinUI.Harness/bin/ARM64" -Recurse -Filter TepWinUI.Harness.exe | Select-Object -First 1
+          $list = [regex]::Match((Get-Content -Raw .github/workflows/ci.yml), '(?s)foreach \(\$scenario in (.*?)\) \{').Groups[1].Value
+          $scenarios = [regex]::Matches($list, '"(\w+)"') | ForEach-Object { $_.Groups[1].Value }
+          if ($scenarios.Count -lt 100) { throw "found only $($scenarios.Count) checks in ci.yml" }
+          $out = Join-Path $env:RUNNER_TEMP "winui-harness"
+          $failed = @()
+          # Windows doesn't always let a new program come to the front here. A window that is restored does.
+          Add-Type -Namespace Win -Name Harness -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process); [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, IntPtr extra);'
+          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+          $env:TEPUI_HARNESS_WAIT_FOR_FRONT = "8" # seconds, until it is there
+          function Show-InFront($process) {
+            foreach ($i in 1..60) { $process.Refresh(); if ($process.HasExited -or $process.MainWindowHandle -ne 0) { break }; Start-Sleep -Milliseconds 100 }
+            Start-Sleep -Milliseconds 1500
+            if ($process.HasExited) { return }
+            [uint32]$id = 0
+            [void][Win.Harness]::GetWindowThreadProcessId([Win.Harness]::GetForegroundWindow(), [ref]$id)
+            if ($id -eq $process.Id) { return }
+            $name = (Get-Process -Id $id -ErrorAction SilentlyContinue).ProcessName
+            "not in front, but process $id ($name)"
+            # A new Windows opens its Start menu, and nothing comes in front of that: Escape closes it.
+            if ($name -in "StartMenuExperienceHost", "SearchHost", "ShellExperienceHost") {
+              [Win.Harness]::keybd_event(0x1B, 0, 0, [IntPtr]::Zero)
+              [Win.Harness]::keybd_event(0x1B, 0, 2, [IntPtr]::Zero)
+              Start-Sleep -Milliseconds 700
+              [void][Win.Harness]::GetWindowThreadProcessId([Win.Harness]::GetForegroundWindow(), [ref]$id)
+              if ($id -ne $process.Id -and (Get-Process -Id $id -ErrorAction SilentlyContinue).ProcessName -eq $name) { "Escape did not close it"; Stop-Process -Id $id -Force; Start-Sleep -Milliseconds 500 }
+            }
+            if ($name -eq "WindowsTerminal") {
+              $terminal = (Get-Process -Id $id -ErrorAction SilentlyContinue).MainWindowHandle
+              if ($terminal) { try { [Windows.Automation.AutomationElement]::FromHandle($terminal).GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern).SetWindowVisualState("Minimized") } catch { "could not minimize it: $_" } }
+            }
+            try {
+              $window = [Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle).GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern)
+              $window.SetWindowVisualState("Minimized")
+              Start-Sleep -Milliseconds 600
+              $window.SetWindowVisualState("Normal")
+            } catch { "could not restore it: $_" }
+            Start-Sleep -Milliseconds 300
+            [void][Win.Harness]::GetWindowThreadProcessId([Win.Harness]::GetForegroundWindow(), [ref]$id)
+            "restored, in front: $($id -eq $process.Id)"
+          }
+          function Invoke-Check($scenario) {
+            $p = Start-Process $exe.FullName -ArgumentList "--scenario", $scenario, "--out", $out -PassThru -NoNewWindow
+            $null = $p.Handle # else there is no exit code
+            Show-InFront $p | Out-Host
+            if (-not $p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; return "timeout" }
+            if ($p.ExitCode -ne 0) { return "exit $($p.ExitCode)" }
+          }
+          foreach ($scenario in $scenarios) {
+            $log = Join-Path $out "$scenario.log"
+            $result = Invoke-Check $scenario
+            # Another program's window came to the front while it ran: once more. Any other failure counts.
+            if ($result -and (Select-String -Path $log -Pattern "not in the foreground" -Quiet)) {
+              "$scenario lost the front, once more"
+              $result = Invoke-Check $scenario
+            }
+            if ($result) { $failed += "$scenario ($result)" }
+            Get-Content $log -ErrorAction SilentlyContinue
+          }
+          if ($failed) { throw "$($failed.Count) of $($scenarios.Count) failed: $($failed -join ', ')" }
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: winui-harness-arm64
+          path: ${{ runner.temp }}/winui-harness
+          if-no-files-found: ignore

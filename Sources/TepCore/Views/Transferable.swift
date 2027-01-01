@@ -7,7 +7,8 @@ public protocol TransferRepresentation<Item> {
     associatedtype Item
 }
 
-public protocol Transferable {
+@preconcurrency
+public protocol Transferable: Sendable {
     associatedtype Representation: TransferRepresentation
     @TransferRepresentationBuilder<Self>
     static var transferRepresentation: Representation { get }
@@ -151,7 +152,7 @@ extension DataRepresentation: _ReadingRepresentation {
     }
 }
 
-public struct CodableRepresentation<Item: Codable, Encoder, Decoder>: TransferRepresentation {
+public struct CodableRepresentation<Item: Transferable & Codable, Encoder, Decoder>: TransferRepresentation {
     public let contentType: UTType
     private let decode: @Sendable (Data) throws -> Item?
     private let encode: @Sendable (Item) throws -> Data?

@@ -87,7 +87,7 @@ public sealed partial class TepWinUIRenderer
         var generation = ++_batchAnimationGeneration;
         var wait = duration + TimeSpan.FromMilliseconds(150);
         var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
-        _ = Task.Delay(wait).ContinueWith(_ => queue?.TryEnqueue(() =>
+        _ = Task.Delay(wait).ContinueWith(_ => queue?.Enqueue(() =>
         {
             if (generation != _batchAnimationGeneration) return; // a newer animated batch owns them
             foreach (var element in survivors)
@@ -149,7 +149,7 @@ public sealed partial class TepWinUIRenderer
             {
                 if (_store.Nodes.TryGetValue(handle, out var n) && n.DragPayload is { } payload)
                 {
-                    var from = args.GetPosition(element);
+                    var from = element.FromLeft(args.GetPosition(element));
                     if (_events.BeginDrag(payload, from.X, from.Y) is not { } text)
                     {
                         args.Cancel = true;
@@ -170,36 +170,42 @@ public sealed partial class TepWinUIRenderer
             element.ClearValue(UIElement.AllowDropProperty);
         if (!node.AcceptsDrop) return;
         TakePointerEverywhere(element);
+        TakeDrops(element, () => handle);
+    }
+
+    /// <summary>Tells the view of <paramref name="its"/> handle, or none for now, what is dropped on the element.</summary>
+    private void TakeDrops(FrameworkElement element, Func<ulong> its)
+    {
         if (!_dropTargets.Add(element)) return;
         // The mouse pointer says that a row of a list is moved, and everything else copied.
         DataPackageOperation Accept(DragEventArgs args) => args.AcceptedOperation =
             _events.DropIsRefused ? DataPackageOperation.None
-            : _store.Nodes.TryGetValue(handle, out var n) && n.IsMovable && args.AllowedOperations.HasFlag(DataPackageOperation.Move)
+            : _store.Nodes.TryGetValue(its(), out var n) && n.IsMovable && args.AllowedOperations.HasFlag(DataPackageOperation.Move)
                 ? DataPackageOperation.Move : DataPackageOperation.Copy;
         Windows.Foundation.Point over = default;
         element.DragEnter += (_, args) =>
         {
-            over = args.GetPosition(element);
-            _events.SendPointerMoved(handle, over.X, over.Y);
-            ShowDropPlace(element, handle, Accept(args), over.Y);
+            over = element.FromLeft(args.GetPosition(element));
+            _events.SendPointerMoved(its(), over.X, over.Y);
+            ShowDropPlace(element, its(), Accept(args), over.Y);
         };
         element.DragOver += (_, args) =>
         {
             // It comes again and again while the pointer rests.
-            var at = args.GetPosition(element);
-            if (at != over) _events.SendDropMoved(handle, at.X, at.Y);
+            var at = element.FromLeft(args.GetPosition(element));
+            if (at != over) _events.SendDropMoved(its(), at.X, at.Y);
             over = at;
-            ShowDropPlace(element, handle, Accept(args), at.Y);
+            ShowDropPlace(element, its(), Accept(args), at.Y);
         };
         element.DragLeave += (_, _) =>
         {
             HideDropPlace(element);
-            _events.SendHoverChanged(handle, false);
+            _events.SendHoverChanged(its(), false);
         };
         element.Drop += async (_, args) =>
         {
             HideDropPlace(element);
-            var at = args.GetPosition(element);
+            var at = element.FromLeft(args.GetPosition(element));
             var deferral = args.GetDeferral();
             try
             {
@@ -211,7 +217,7 @@ public sealed partial class TepWinUIRenderer
                     items.Add((await data.GetWebLinkAsync()).AbsoluteUri);
                 if (data.Contains(StandardDataFormats.Text) && items.Count == 0)
                     items.Add(await data.GetTextAsync());
-                DeliverDrop(handle, items, at.X, at.Y);
+                DeliverDrop(its(), items, at.X, at.Y);
             }
             finally
             {
@@ -339,7 +345,7 @@ public sealed partial class TepWinUIRenderer
         // The app says from the row's height whether it goes before or after.
         if (_store.Nodes.GetValueOrDefault(handle)?.RowDrop is not null
             && (_listRows.GetValueOrDefault(handle) ?? _elements.GetValueOrDefault(handle)) is FrameworkElement row)
-            _events.SendLayoutChanged([(handle, row.ActualWidth, row.ActualHeight)], [], []);
+            _events.SendLayoutChanged(new[] { (handle, row.ActualWidth, row.ActualHeight) }, [], []);
         _events.SendDrop(handle, items, x, y);
         _events.SendHoverChanged(handle, false);
     }

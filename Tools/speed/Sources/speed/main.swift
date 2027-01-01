@@ -1,5 +1,6 @@
 // How long the core takes for a change on a screen with many rows, without a host: see Tools/speed/README.md.
-import TepCore
+import Foundation
+@testable import TepCore
 
 struct Item: Identifiable, Equatable {
     let id: Int
@@ -61,15 +62,51 @@ func median(of count: Int, _ work: () -> Void) -> Double {
     return Double(times[count / 2].components.attoseconds) / 1e15 + Double(times[count / 2].components.seconds) * 1000
 }
 
+func rounded(_ value: Double) -> Double { (value * 100).rounded() / 100 }
+
+/// Work that has nothing to do with TepUI, of the kind that it does: objects, strings and dictionaries. Tells how fast the machine is.
+@MainActor
+func yardstick() {
+    final class Node { var children: [Node] = []; let name: String; init(_ name: String) { self.name = name } }
+    var nodes: [String: Node] = [:]
+    let root = Node("root")
+    for number in 0..<20_000 {
+        let node = Node("node \(number)")
+        nodes[node.name] = node
+        root.children.append(node)
+    }
+    guard root.children.allSatisfy({ nodes[$0.name] === $0 }) else { fatalError() }
+}
+
+/// What `--check` found too slow.
+var failures: [String] = []
+let checks = CommandLine.arguments.contains("--check")
+let machine = checks ? median(of: 15, yardstick) : 0
+/// Of a VStack, the first kind: a change is compared with it.
+var opening = 0.0
+
 @MainActor
 func measure(_ kind: Kind) {
-    func say(_ what: String, _ time: Double) { print("\(kind.rawValue), \(what): \((time * 100).rounded() / 100) ms") }
+    func say(_ what: String, _ time: Double) {
+        guard checks else { return print("\(kind.rawValue), \(what): \(rounded(time)) ms") }
+        // About twice what it was when these were set. Lower them when something gets faster.
+        let (share, limit): (Double, Double) = if what == "open" {
+            (time / machine, kind == .table ? 1 : 20)
+        } else {
+            (time / opening * 100, kind == .stack || kind == .list || kind == .lazy ? 2.5 : kind == .capturing ? 5 : 9)
+        }
+        let line = "\(kind.rawValue), \(what): \(rounded(share)) \(what == "open" ? "yardsticks" : "% of opening a VStack"), at most \(limit)"
+        print(line)
+        if share > limit { failures.append(line) }
+    }
 
-    say("open", median(of: 5) {
+    let open = median(of: checks ? 15 : 5) {
         let reconciler = Reconciler(backend: MockBackend(autoFlush: true))
         reconciler.mount(Screen(kind: kind))
         reconciler.unmount()
-    })
+    }
+    if kind == .stack { opening = open }
+    say("open", open)
     let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
     reconciler.mount(Screen(kind: kind))
     for title in ["change a row", "add a row", "remove the first row", "pick another row"] {
@@ -84,5 +121,10 @@ func measure(_ kind: Kind) {
 }
 
 // `speed List` measures the kinds of screens that begin with it.
-let wanted = CommandLine.arguments.dropFirst().joined(separator: " ")
+// `speed --check` measures all, and fails if one takes a larger share than it should: that doesn't depend on the machine as times do.
+let wanted = checks ? "" : CommandLine.arguments.dropFirst().joined(separator: " ")
 Kind.allCases.filter { $0.rawValue.hasPrefix(wanted) }.forEach(measure)
+if !failures.isEmpty {
+    print("\nTOO SLOW:\n" + failures.joined(separator: "\n"))
+    exit(1)
+}

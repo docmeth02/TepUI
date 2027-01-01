@@ -39,7 +39,7 @@ struct CounterView: View {
                             id: "inc",
                             title: "Increment",
                             systemImage: "plus",
-                            shortcut: KeyboardShortcutDescriptor(key: "+", modifiers: .command),
+                            shortcut: KeyboardShortcut("+"),
                             helpText: "Increase counter by step"
                         ) {
                             model.count += step
@@ -47,7 +47,7 @@ struct CounterView: View {
                         AdaptiveAction(
                             id: "reset",
                             title: "Reset",
-                            shortcut: KeyboardShortcutDescriptor(key: "r", modifiers: .command)
+                            shortcut: KeyboardShortcut("r")
                         ) {
                             model.count = 0
                         },

@@ -25,8 +25,8 @@ struct ViewIdentityTests {
     func madeAtOnce() {
         // The last three print alike and are different ids.
         let ids: [IdentityComponent] = [
-            .slot(1), .branch(true), .explicit(AnyHashableSendable("1")), .explicit(AnyHashableSendable(1)),
-            .explicit(AnyHashableSendable(Substring("1"))), .explicit(AnyHashableSendable(Character("1"))),
+            .slot(1), .branch(true), .explicit(_AnyHashableSendable("1")), .explicit(_AnyHashableSendable(1)),
+            .explicit(_AnyHashableSendable(Substring("1"))), .explicit(_AnyHashableSendable(Character("1"))),
         ]
         var paths: [ViewIdentity] = []
         for first in ids {
@@ -79,7 +79,7 @@ struct ViewIdentityTests {
             func hash(into hasher: inout Hasher) { count.hashes += 1 }
         }
         let count = Count()
-        let row = ViewIdentity.root.appending(.explicit(AnyHashableSendable(Key(count: count))))
+        let row = ViewIdentity.root.appending(.explicit(_AnyHashableSendable(Key(count: count))))
         let hashes = count.hashes
         let below = (0..<50).reduce(row) { $0.appending(.slot($1)) }
         #expect(Set([below, below.appending(.slot(1)), row]).contains(below))

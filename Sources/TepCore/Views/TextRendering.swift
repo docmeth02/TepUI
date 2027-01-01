@@ -11,7 +11,7 @@ struct TextMarks: Hashable, @unchecked Sendable {
 
     subscript<T: TextAttribute>(_ type: T.Type) -> T? {
         get { values[ObjectIdentifier(type)]?.base as? T }
-        set { values[ObjectIdentifier(type)] = newValue.map(AnyHashable.init) }
+        set { values[ObjectIdentifier(type)] = newValue.map { AnyHashable($0) } }
     }
 
     func filled(from outer: TextMarks) -> TextMarks {

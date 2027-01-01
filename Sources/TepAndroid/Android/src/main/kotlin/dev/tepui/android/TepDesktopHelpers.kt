@@ -62,8 +62,10 @@ import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
+import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -92,10 +94,6 @@ internal fun resolveTabChromeMode(widthDp: Float, tabViewStyle: String?, prefers
         widthDp >= 600f -> TepTabChromeMode.NavigationRail
         else -> TepTabChromeMode.BottomBar
     }
-}
-
-internal fun resolveWindowSizeClasses(widthDp: Float, heightDp: Float): Pair<Boolean, Boolean> {
-    return (widthDp >= 600f) to (heightDp >= 480f)
 }
 
 /**
@@ -282,7 +280,7 @@ internal fun findDismissableModalHandle(store: TepStore): Long? {
     fun dfs(handle: Long) {
         if (!visited.add(handle)) return
         val node = store.nodes[handle] ?: return
-        if (node.isPresented && node.kind in setOf("alert", "confirmationDialog", "popover", "sheet") && handle !in store.windowCovers) {
+        if (node.isPresented && node.kind in setOf("alert", "confirmationDialog", "popover", "sheet") && !node.bars.own.coversWindow) {
             found = handle
         }
         node.children.forEach(::dfs)
@@ -430,9 +428,46 @@ fun buildAndroidKeyboardShortcutGroups(store: TepStore): List<KeyboardShortcutGr
 }
 
 /**
- * Detects secondary-button (right-click) pointer clicks without stealing secondary-button drags
- * or stylus/eraser barrel-button drags. Opens only when released within touch slop and unconsumed.
+ * Whether a pointer event comes from a desktop pointer (mouse or laptop trackpad) rather than a direct touchscreen finger.
+ * Real Android computers with built-in trackpads often report `MotionEvent.TOOL_TYPE_FINGER` (`PointerType.Touch`)
+ * while setting pointer buttons (`BUTTON_PRIMARY`/`SECONDARY`/`TERTIARY`) or emitting hover/scroll events.
  */
+internal fun tepIsDesktopPointer(
+    pointerTypes: List<PointerType>,
+    buttons: androidx.compose.ui.input.pointer.PointerButtons,
+    eventType: PointerEventType,
+): Boolean {
+    if (pointerTypes.any { it == PointerType.Stylus || it == PointerType.Eraser }) return false
+    return pointerTypes.any { it == PointerType.Mouse } ||
+        buttons.isPrimaryPressed ||
+        buttons.isSecondaryPressed ||
+        buttons.isTertiaryPressed ||
+        eventType == PointerEventType.Enter ||
+        eventType == PointerEventType.Exit ||
+        eventType == PointerEventType.Scroll
+}
+
+internal fun tepIsDesktopPointer(event: PointerEvent): Boolean = tepIsDesktopPointer(
+    event.changes.map { it.type }, event.buttons,
+    // A finger that is down also enters and leaves.
+    if (event.changes.any { it.pressed }) PointerEventType.Move else event.type,
+)
+
+/** Whether a mouse or trackpad is over a view. */
+internal class TepHover {
+    var isOver = false
+}
+
+internal fun Modifier.tepNotesHover(hover: TepHover): Modifier = pointerInput(hover) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            if (event.type == PointerEventType.Enter && tepIsDesktopPointer(event)) hover.isOver = true
+            if (event.type == PointerEventType.Exit) hover.isOver = false
+        }
+    }
+}
+
 /**
  * Holding a finger down opens a menu, whatever is under it. Taps still reach what is inside; only
  * lifting the finger after holding it doesn't count as one.
@@ -443,7 +478,7 @@ internal fun Modifier.opensMenu(enabled: Boolean, onHold: (Offset) -> Unit): Mod
     pointerInput(Unit) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            if (down.type == PointerType.Mouse) return@awaitEachGesture
+            if (tepIsDesktopPointer(currentEvent)) return@awaitEachGesture
             val ended = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                 while (true) {
                     val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
@@ -760,19 +795,23 @@ internal tailrec fun Context.findActivity(): Activity? = when (this) {
 /**
  * Drag-and-drop source supporting both touch long-press and desktop mouse drag (past touch slop, as for a row's handle),
  * exporting cross-window `DRAG_FLAG_GLOBAL | DRAG_FLAG_GLOBAL_URI_READ` transfer flags.
+ *
+ * Compose's newer form finds the start of a drag itself, only after a long press; a mouse drags at once.
  */
+@Suppress("DEPRECATION")
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun Modifier.tepDraggableSource(payload: String, store: TepStore, bridge: TepEventBridge, view: View): Modifier {
     // Without a picture of our own Compose shows the view through a recording, which stays old when only something inside changes.
     val layer = rememberGraphicsLayer()
+    val hover = remember { TepHover() }
     return drawWithContent {
         layer.record { this@drawWithContent.drawContent() }
         drawLayer(layer)
-    }.dragAndDropSource(drawDragDecoration = { drawLayer(layer) }, block = {
+    }.tepNotesHover(hover).dragAndDropSource(drawDragDecoration = { drawLayer(layer) }, block = {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
-            val isAtOnce = down.type == PointerType.Mouse || store.isRowHandleDown
+            val isAtOnce = tepIsDesktopPointer(currentEvent) || hover.isOver || store.isRowHandleDown
             val touchSlop = viewConfiguration.touchSlop
             val longPressTimeoutMs = viewConfiguration.longPressTimeoutMillis
             var shouldStart = false

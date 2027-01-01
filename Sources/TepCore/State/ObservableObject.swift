@@ -24,7 +24,11 @@ public struct ObservedObjectWrapper<ObjectType: TepCombine.ObservableObject> {
     ) -> Binding<Subject> {
         let target = root
         return Binding(
-            get: { target[keyPath: keyPath] },
+            origin: _BindingOrigin(source: target, path: [keyPath]),
+            get: {
+                if let node = Reconciler.reader { ObjectReads.of(node).add(target, for: node) }
+                return target[keyPath: keyPath]
+            },
             set: { target[keyPath: keyPath] = $0 }
         )
     }
@@ -63,6 +67,33 @@ final class ObjectSubscriptionBox {
         node.cleanupActions.append {
             cancel()
         }
+    }
+}
+
+/// The objects that a view reads through bindings. Those between it and the one that has the object can be left alone.
+@MainActor
+private final class ObjectReads {
+    private struct Read { weak var object: AnyObject?; let subscription: ObjectSubscriptionBox }
+    private static let slot = -0x0B1EC7
+    private var reads: [ObjectIdentifier: Read] = [:]
+
+    static func of(_ node: ViewNode) -> ObjectReads {
+        if let known = node.stateBackings[slot] as? ObjectReads { return known }
+        let new = ObjectReads()
+        node.stateBackings[slot] = new
+        return new
+    }
+
+    func add<T: TepCombine.ObservableObject>(_ object: T, for node: ViewNode) {
+        // Another object can be where one was that is gone.
+        if let read = reads[ObjectIdentifier(object)], read.object === object { return }
+        for (id, read) in reads where read.object == nil {
+            read.subscription.cancel()
+            reads[id] = nil
+        }
+        let subscription = ObjectSubscriptionBox()
+        subscription.subscribe(to: object, node: node)
+        reads[ObjectIdentifier(object)] = Read(object: object, subscription: subscription)
     }
 }
 
@@ -173,6 +204,7 @@ private final class EnvironmentObjectLocation<ObjectType: AnyObject> {
 @propertyWrapper
 @MainActor
 public struct EnvironmentObject<ObjectType: TepCombine.ObservableObject>: StatePropertyInstallable, EnvironmentPropertyInstallable {
+    public typealias Wrapper = ObservedObjectWrapper<ObjectType>
     private let location = EnvironmentObjectLocation<ObjectType>()
 
     public init() {}
@@ -209,9 +241,9 @@ public struct EnvironmentObject<ObjectType: TepCombine.ObservableObject>: StateP
 }
 
 public extension View {
-    func environmentObject<T: TepCombine.ObservableObject>(_ object: T) -> EnvironmentModifierView<Self> {
-        EnvironmentModifierView(content: self) { env in
+    func environmentObject<T: TepCombine.ObservableObject>(_ object: T) -> _EnvironmentModifierView<Self> {
+        _EnvironmentModifierView(content: self, transform: { env in
             env[T.self] = object
-        }
+        }, isPureSetter: true)
     }
 }

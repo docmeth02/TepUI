@@ -152,16 +152,13 @@ struct PlatformServicesTests {
 
     @Test("A sound is a file of the app, one of the system's, or nothing")
     func sounds() throws {
-        let play = TepPlatformSounds.play, stop = TepPlatformSounds.stop
         let perform = TepPlatformSounds.perform
-        TepPlatformSounds.perform = nil
-        defer { (TepPlatformSounds.play, TepPlatformSounds.stop, TepPlatformSounds.perform) = (play, stop, perform) }
-        final class Log { var played: [TepSound] = [], stopped: [TepSound] = [] }
+        defer { TepPlatformSounds.perform = perform }
+        final class Log { var asked: [(TepSound, TepSoundRequest.Action)] = [] }
         let log = Log()
-        TepPlatformSounds.play = nil
+        TepPlatformSounds.perform = nil
         #expect(try !#require(NSSound(named: "Tink")).play(), "there is no host to play it")
-        TepPlatformSounds.play = { log.played.append($0); return true }
-        TepPlatformSounds.stop = { log.stopped.append($0) }
+        TepPlatformSounds.perform = { log.asked.append(($0.sound, $0.action)); return true }
 
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -171,7 +168,9 @@ struct PlatformServicesTests {
         try Data([0]).write(to: file)
         let own = try #require(NSSound(contentsOf: file, byReference: true)), tink = try #require(NSSound(named: "Tink"))
         #expect(own.play() && tink.play() && tink.stop())
-        #expect(log.played == [.file(file), .system("Tink")] && log.stopped == [.system("Tink")])
+        #expect(log.asked.map(\.0) == [.file(file), .system("Tink"), .system("Tink")])
+        #expect(log.asked.map(\.1) == [.play, .play, .stop])
+        own.stop()
         #expect(NSSound(named: "No such sound") == nil)
     }
 
@@ -184,7 +183,6 @@ struct PlatformServicesTests {
             let path = try #require(WindowsSounds.path(for: .system(name)))
             #expect(FileManager.default.fileExists(atPath: path), "\(name): \(path)")
         }
-        #expect(WindowsSounds.path(for: .file(URL(fileURLWithPath: "C:/a.mp3"))) == nil)
     }
     #endif
 

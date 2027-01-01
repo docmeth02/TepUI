@@ -21,7 +21,18 @@ internal sealed class TepRichEditor : RichEditBox
     {
         // The control gives all of its text the theme's color as it loads and when the theme changes.
         Loaded += (_, _) => LooksLost?.Invoke();
-        ActualThemeChanged += (_, _) => DispatcherQueue.TryEnqueue(() => LooksLost?.Invoke());
+        ActualThemeChanged += (_, _) => DispatcherQueue.Enqueue(() => LooksLost?.Invoke());
+        // The document takes over a new font of the control's at the next layout, and the parts are styled on top of it.
+        var font = Font;
+        foreach (var part in new[] { FontSizeProperty, FontWeightProperty, FontStyleProperty, FontFamilyProperty })
+        {
+            RegisterPropertyChangedCallback(part, (_, _) =>
+            {
+                if (Font == font) return;
+                font = Font;
+                DispatcherQueue.Enqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => LooksLost?.Invoke());
+            });
+        }
         // Ctrl+B would change the looks without the app knowing.
         DisabledFormattingAccelerators = DisabledFormattingAccelerators.All;
         Paste += async (_, e) =>
@@ -66,6 +77,8 @@ internal sealed class TepRichEditor : RichEditBox
             return text.Replace('\r', '\n').Replace('\v', '\n');
         }
     }
+
+    private (double, ushort, Windows.UI.Text.FontStyle, string) Font => (FontSize, FontWeight.Weight, FontStyle, FontFamily.Source);
 
     public (int Start, int End) Selected
     {
@@ -130,10 +143,10 @@ internal sealed class TepRichEditor : RichEditBox
             foreach (var run in runs)
             {
                 var end = Math.Min(start + run.Text.Length, text.Length);
-                if (start < end) Style(Document.GetRange(start, end).CharacterFormat, run, usual, colorOf, weightOf, linkColor);
+                if (start < end) ApplyRun(Document.GetRange(start, end).CharacterFormat, run, usual, colorOf, weightOf, linkColor);
                 start = end;
             }
-            if (runs.Count == 0 && text.Length > 0) Style(Document.GetRange(0, text.Length).CharacterFormat, new(text), usual, colorOf, weightOf, linkColor);
+            if (runs.Count == 0 && text.Length > 0) ApplyRun(Document.GetRange(0, text.Length).CharacterFormat, new(text), usual, colorOf, weightOf, linkColor);
         }
         finally
         {
@@ -144,17 +157,18 @@ internal sealed class TepRichEditor : RichEditBox
 
     private Color _linkColor;
 
-    private static void Style(
+    private static void ApplyRun(
         ITextCharacterFormat now, TepWinUITextRun run, ITextCharacterFormat usual, Func<string?, Color?> colorOf, Func<string, ushort> weightOf, Color linkColor)
     {
         // Documents count in points, 72 to an inch, and WinUI in 96ths.
         var size = run.FontSize is { } given ? (float)(given * 0.75) : usual.Size;
         if (Math.Abs(now.Size - size) > 0.3) now.Size = size;
-        var name = run.FontFamily is { Length: > 0 } own ? own : run.IsMonospaced ? "Cascadia Mono" : usual.Name;
+        // The font that is there: unlike other controls, a document takes one name only.
+        var name = run.IsMonospaced ? "Cascadia Mono" : run.FluentFontFamily is { } family ? TepFonts.SourceOf(family).Split(',')[0] : usual.Name;
         if (now.Name != name) now.Name = name;
         var weight = run.FluentFontWeight is { } heavy ? weightOf(heavy) : usual.Weight;
         if (now.Weight != weight) now.Weight = weight;
-        var italic = run.IsItalic == true ? FormatEffect.On : FormatEffect.Off;
+        var italic = (run.IsItalic ?? usual.Italic == FormatEffect.On) ? FormatEffect.On : FormatEffect.Off;
         if (now.Italic != italic) now.Italic = italic;
         var underline = run.IsUnderlined || run.Link is not null ? UnderlineType.Single : UnderlineType.None;
         if (now.Underline != underline) now.Underline = underline;

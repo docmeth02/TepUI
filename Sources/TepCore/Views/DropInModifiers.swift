@@ -3,35 +3,35 @@
 
 // MARK: - Control Style Descriptors (SwiftUI Dot-Syntax Compatible)
 
-public struct ButtonStyleDescriptor: Equatable, Hashable, Sendable {
+public struct _ButtonStyleDescriptor: Equatable, Hashable, Sendable {
     public let name: String
-    public static let automatic = ButtonStyleDescriptor(name: "automatic")
-    public static let bordered = ButtonStyleDescriptor(name: "bordered")
-    public static let borderedProminent = ButtonStyleDescriptor(name: "borderedProminent")
-    public static let borderless = ButtonStyleDescriptor(name: "borderless")
-    public static let plain = ButtonStyleDescriptor(name: "plain")
-    public static let glass = ButtonStyleDescriptor(name: "glass")
-    public static let glassProminent = ButtonStyleDescriptor(name: "glassProminent")
+    public static let automatic = _ButtonStyleDescriptor(name: "automatic")
+    public static let bordered = _ButtonStyleDescriptor(name: "bordered")
+    public static let borderedProminent = _ButtonStyleDescriptor(name: "borderedProminent")
+    public static let borderless = _ButtonStyleDescriptor(name: "borderless")
+    public static let plain = _ButtonStyleDescriptor(name: "plain")
+    public static let glass = _ButtonStyleDescriptor(name: "glass")
+    public static let glassProminent = _ButtonStyleDescriptor(name: "glassProminent")
 }
 
 // MARK: - TabViewStyle (SwiftUI Drop-In + Adaptive Presentation)
 
 public protocol TabViewStyle: Sendable {
-    nonisolated var tabViewStyleName: String { get }
+    nonisolated var _tabViewStyleName: String { get }
 }
 
 public struct DefaultTabViewStyle: TabViewStyle, Equatable, Hashable, Sendable {
-    nonisolated public var tabViewStyleName: String { "automatic" }
+    nonisolated public var _tabViewStyleName: String { "automatic" }
     nonisolated public init() {}
 }
 
 public struct SidebarAdaptableTabViewStyle: TabViewStyle, Equatable, Hashable, Sendable {
-    nonisolated public var tabViewStyleName: String { "sidebarAdaptable" }
+    nonisolated public var _tabViewStyleName: String { "sidebarAdaptable" }
     nonisolated public init() {}
 }
 
 public struct TabBarOnlyTabViewStyle: TabViewStyle, Equatable, Hashable, Sendable {
-    nonisolated public var tabViewStyleName: String { "tabBarOnly" }
+    nonisolated public var _tabViewStyleName: String { "tabBarOnly" }
     nonisolated public init() {}
 }
 
@@ -43,7 +43,7 @@ public struct PageTabViewStyle: TabViewStyle, Equatable, Hashable, Sendable {
     }
 
     nonisolated public let indexDisplayMode: IndexDisplayMode
-    nonisolated public var tabViewStyleName: String { "page" }
+    nonisolated public var _tabViewStyleName: String { "page" }
 
     nonisolated public init(indexDisplayMode: IndexDisplayMode = .automatic) {
         self.indexDisplayMode = indexDisplayMode
@@ -117,8 +117,13 @@ public enum ToolbarItemPlacement: String, Equatable, Hashable, Sendable {
     nonisolated public static let largeTitle: ToolbarItemPlacement = .principal
     nonisolated public static let title: ToolbarItemPlacement = .principal
     nonisolated public static let subtitle: ToolbarItemPlacement = .principal
+    nonisolated public static let largeSubtitle: ToolbarItemPlacement = .principal
+    /// A bar has one row, so what is for one below it is with the other items.
+    nonisolated public static func accessoryBar<ID: Hashable>(id: ID) -> ToolbarItemPlacement { .automatic }
     nonisolated public static let topBarLeading: ToolbarItemPlacement = .navigationBarLeading
     nonisolated public static let topBarTrailing: ToolbarItemPlacement = .navigationBarTrailing
+    /// Items here don't move into a menu when there is little room.
+    nonisolated public static let topBarPinnedTrailing: ToolbarItemPlacement = .navigationBarTrailing
 }
 
 public struct ToolbarItem<Content: View>: _BuiltinView {
@@ -178,7 +183,7 @@ func _reconcileToolbarItem<Content: View>(
     reconciler.attachChildren([child], to: node)
 }
 
-public struct ToolbarModifierView<Content: View, ToolbarContent: View>: _BuiltinView {
+public struct _ToolbarModifierView<Content: View, ToolbarContent: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -204,7 +209,8 @@ public struct ToolbarModifierView<Content: View, ToolbarContent: View>: _Builtin
             identity: contentID,
             environment: environment,
             modifiers: ModifierContext(),
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         // Views placed directly in .toolbar { } (not in a ToolbarItem) are .automatic items.
         var barModifiers = ModifierContext()
@@ -216,7 +222,8 @@ public struct ToolbarModifierView<Content: View, ToolbarContent: View>: _Builtin
             identity: barID,
             environment: environment,
             modifiers: barModifiers,
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         reconciler.attachChildren([contentNode, barNode], to: node)
     }
@@ -224,7 +231,7 @@ public struct ToolbarModifierView<Content: View, ToolbarContent: View>: _Builtin
 
 // MARK: - Structured Concurrency .task Modifier
 
-public struct TaskModifierView<Content: View, ID: Equatable>: _BuiltinView {
+public struct _TaskModifierView<Content: View, ID: Equatable>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -250,7 +257,16 @@ public struct TaskModifierView<Content: View, ID: Equatable>: _BuiltinView {
             storedIn: Self.self
         )
         reconciler.replaceChildren(of: node, with: [childNode])
-        guard !reconciler.isMeasurementProbe, !environment.isPageCovered else { return }
+        guard !reconciler.isMeasurementProbe else { return }
+        node.markHasLifecycle()
+        let capturedID = taskID
+        let capturedPriority = priority
+        let capturedAction = action
+        node.onUncover = { [weak node, weak reconciler] in
+            guard let node, let reconciler, reconciler.isMounted(node) else { return }
+            Self.launch(id: capturedID, priority: capturedPriority, action: capturedAction, in: node)
+        }
+        guard !environment.isPageCovered else { return }
 
         if node.lastTaskIDEquals == nil, let unknown = environment.container?.unknown {
             return unknown.afterFirstSize { [weak node, weak reconciler] in
@@ -264,41 +280,38 @@ public struct TaskModifierView<Content: View, ID: Equatable>: _BuiltinView {
     private func start(in node: ViewNode) {
         let sameAsPrevious = node.lastTaskIDEquals?(taskID) ?? false
         if !sameAsPrevious {
-            node.activeTask?.cancel()
-            let capturedID = taskID
-            node.lastTaskID = capturedID
-            node.lastTaskIDEquals = { other in
-                guard let typed = other as? ID else { return false }
-                return typed == capturedID
-            }
-            let taskAction = action
-            node.activeTask = Task(priority: priority) { @MainActor in
-                await taskAction()
-                PreferencesChangeHub.shared.noticeDirectWrites()
-            }
+            node.needsUncoverAction = false
+            Self.launch(id: taskID, priority: priority, action: action, in: node)
+        }
+    }
+
+    private static func launch(id capturedID: ID, priority: TaskPriority?, action taskAction: @escaping @MainActor () async -> Void, in node: ViewNode) {
+        node.activeTask?.cancel()
+        node.lastTaskID = capturedID
+        node.lastTaskIDEquals = { other in
+            guard let typed = other as? ID else { return false }
+            return typed == capturedID
+        }
+        node.activeTask = Task(priority: priority) { @MainActor in
+            await taskAction()
+            PreferencesChangeHub.shared.noticeDirectWrites()
         }
     }
 }
 
 // MARK: - Overlay Wrapper
 
-public struct OverlayModifierView<Content: View, OverlayContent: View>: View {
+public struct _OverlayModifierView<Content: View, OverlayContent: View>: View {
     let content: Content
     let alignment: Alignment
     let overlayContent: OverlayContent
-    @Environment(\.isGroupedFormRow) private var isGroupedFormRow
-
-    init(content: Content, alignment: Alignment, overlayContent: OverlayContent) {
-        (self.content, self.alignment, self.overlayContent) = (content, alignment, overlayContent)
-    }
 
     public var body: some View {
         if alignment.isCustom {
             _GuidedLayer(base: content, layer: overlayContent, alignment: alignment, isBehind: false)
         } else {
             ZStack(alignment: alignment, sizedBy: "first") {
-                // It is still the row, with its title before it.
-                content.environment(\.isGroupedFormRow, isGroupedFormRow)
+                content
                 overlayContent
             }
         }
@@ -308,60 +321,55 @@ public struct OverlayModifierView<Content: View, OverlayContent: View>: View {
 // MARK: - View Extension Drop-In Modifiers
 
 public extension View {
-    nonisolated func buttonStyle(_ style: ButtonStyleDescriptor) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.buttonStyleName = style.name }
+    nonisolated func buttonStyle(_ style: _ButtonStyleDescriptor) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.buttonStyleName = style.name }
     }
 
-    nonisolated func tabViewStyle<S: TabViewStyle>(_ style: S) -> ModifierView<Self> {
-        ModifierView(content: self) {
-            $0.tabViewStyleName = style.tabViewStyleName
+    nonisolated func tabViewStyle<S: TabViewStyle>(_ style: S) -> _ModifierView<Self> {
+        _ModifierView(content: self) {
+            $0.tabViewStyleName = style._tabViewStyleName
             $0.pageDots = (style as? PageTabViewStyle)?.indexDisplayMode.rawValue
         }
     }
 
-    /// Sets the default `TabViewStyle` used by descendant `TabView`s whose style is `.automatic`.
-    nonisolated func tepDefaultTabViewStyle<S: TabViewStyle>(_ style: S) -> EnvironmentModifierView<Self> {
-        environment(\.defaultTabViewStyle, style.tabViewStyleName)
+    nonisolated func bold(_ isActive: Bool = true) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.isBold = isActive }
     }
 
-    nonisolated func bold(_ isActive: Bool = true) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.isBold = isActive }
-    }
-
-    nonisolated func italic(_ isActive: Bool = true) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.isItalic = isActive }
+    nonisolated func italic(_ isActive: Bool = true) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.isItalic = isActive }
     }
 
     nonisolated func monospacedDigit() -> some View {
-        ModifierView(content: self) { $0.isMonospacedDigit = true }
+        _ModifierView(content: self) { $0.isMonospacedDigit = true }
     }
 
-    nonisolated func lineLimit(_ number: Int?) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.lineLimit = number ?? 0 } // lifts the limit of a container
+    nonisolated func lineLimit(_ number: Int?) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.lineLimit = number ?? 0 } // lifts the limit of a container
     }
 
-    nonisolated func lineLimit(_ number: Int, reservesSpace: Bool) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.lineLimit = reservesSpace ? LineLimit.both(least: number, greatest: number) : number }
+    nonisolated func lineLimit(_ number: Int, reservesSpace: Bool) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.lineLimit = reservesSpace ? LineLimit.both(least: number, greatest: number) : number }
     }
 
-    nonisolated func lineLimit(_ limit: ClosedRange<Int>) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.lineLimit = LineLimit.both(least: limit.lowerBound, greatest: limit.upperBound) }
+    nonisolated func lineLimit(_ limit: ClosedRange<Int>) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.lineLimit = LineLimit.both(least: limit.lowerBound, greatest: limit.upperBound) }
     }
 
-    nonisolated func lineLimit(_ limit: PartialRangeFrom<Int>) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.lineLimit = LineLimit.both(least: limit.lowerBound, greatest: nil) }
+    nonisolated func lineLimit(_ limit: PartialRangeFrom<Int>) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.lineLimit = LineLimit.both(least: limit.lowerBound, greatest: nil) }
     }
 
-    nonisolated func lineLimit(_ limit: PartialRangeThrough<Int>) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.lineLimit = limit.upperBound }
+    nonisolated func lineLimit(_ limit: PartialRangeThrough<Int>) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.lineLimit = limit.upperBound }
     }
 
-    nonisolated func multilineTextAlignment(_ alignment: TextAlignment) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.textAlignment = alignment }
+    nonisolated func multilineTextAlignment(_ alignment: TextAlignment) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.textAlignment = alignment }
     }
 
-    nonisolated func cornerRadius(_ radius: CGFloat, antialiased: Bool = true) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.cornerRadius = Double(radius) }
+    nonisolated func cornerRadius(_ radius: CGFloat, antialiased: Bool = true) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.cornerRadius = Double(radius) }
     }
 
     nonisolated func clipShape<S: Shape>(_ shape: S, style: FillStyle = FillStyle()) -> _ClipShapeView<Self, S> {
@@ -371,49 +379,49 @@ public extension View {
     func overlay<Overlay: View>(
         alignment: Alignment = .center,
         @ViewBuilder content: () -> Overlay
-    ) -> OverlayModifierView<Self, Overlay> {
-        OverlayModifierView(content: self, alignment: alignment, overlayContent: content())
+    ) -> _OverlayModifierView<Self, Overlay> {
+        _OverlayModifierView(content: self, alignment: alignment, overlayContent: content())
     }
 
     func toolbar<ToolbarContent: View>(
         @ViewBuilder content: () -> ToolbarContent
-    ) -> ToolbarModifierView<Self, ToolbarContent> {
-        ToolbarModifierView(content: self, toolbarContent: content())
+    ) -> _ToolbarModifierView<Self, ToolbarContent> {
+        _ToolbarModifierView(content: self, toolbarContent: content())
     }
 
-    func task(_ action: @escaping @MainActor () async -> Void) -> TaskModifierView<Self, Int> {
-        TaskModifierView(content: self, taskID: 0, action: action)
+    func task(_ action: @escaping @MainActor () async -> Void) -> _TaskModifierView<Self, Int> {
+        _TaskModifierView(content: self, taskID: 0, action: action)
     }
 
-    func task(priority: TaskPriority, _ action: @escaping @MainActor () async -> Void) -> TaskModifierView<Self, Int> {
-        TaskModifierView(content: self, taskID: 0, priority: priority, action: action)
+    func task(priority: TaskPriority, _ action: @escaping @MainActor () async -> Void) -> _TaskModifierView<Self, Int> {
+        _TaskModifierView(content: self, taskID: 0, priority: priority, action: action)
     }
 
     func task<ID: Equatable>(
         id value: ID,
         priority: TaskPriority,
         _ action: @escaping @MainActor () async -> Void
-    ) -> TaskModifierView<Self, ID> {
-        TaskModifierView(content: self, taskID: value, priority: priority, action: action)
+    ) -> _TaskModifierView<Self, ID> {
+        _TaskModifierView(content: self, taskID: value, priority: priority, action: action)
     }
 
     func task<ID: Equatable>(
         id value: ID,
         _ action: @escaping @MainActor () async -> Void
-    ) -> TaskModifierView<Self, ID> {
-        TaskModifierView(content: self, taskID: value, action: action)
+    ) -> _TaskModifierView<Self, ID> {
+        _TaskModifierView(content: self, taskID: value, action: action)
     }
 
-    nonisolated func badge(_ count: Int) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.badgeText = count > 0 ? String(count) : nil }
+    nonisolated func badge(_ count: Int) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.badgeText = count > 0 ? String(count) : nil }
     }
 
     @_disfavoredOverload
-    nonisolated func badge(_ label: String?) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.badgeText = label }
+    nonisolated func badge(_ label: String?) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.badgeText = label }
     }
 
-    nonisolated func badge(_ label: Text?) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.badgeText = label?.content }
+    nonisolated func badge(_ label: Text?) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.badgeText = label?.content }
     }
 }

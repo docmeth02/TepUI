@@ -28,6 +28,17 @@ struct ArrangementTests {
         #expect(primary(ratio(max: 0.4)) == 320 && primary(ratio(min: 0.7)) == 560)
         #expect(primary(ratio(0.3), ratio(min: 0.8)) == 160 && primary(ratio(0.3), ratio(max: 0.5)) == 400)
         #expect(size() == nil)
+        // Both want something, at a width of 600.
+        func both(_ first: _SplitWish.Length?, _ second: _SplitWish.Length?, secondaryGoesFirst: Bool = false) -> Int {
+            Int(_SplitWish.lengths(of: 600, primary: first, secondary: second, secondaryGoesFirst: secondaryGoesFirst).primary.rounded())
+        }
+        #expect(both(size(400), size(400)) == 400 && both(size(400), size(400), secondaryGoesFirst: true) == 200)
+        #expect(both(size(100), size(100)) == 500 && both(size(100), size(100), secondaryGoesFirst: true) == 100)
+        #expect(both(size(100), size(400)) == 200 && both(ratio(0.2), ratio(0.3)) == 420 && both(ratio(0.7), ratio(0.7)) == 420)
+        #expect(both(size(min: 400), size(min: 400)) == 200 && both(size(min: 400), size(min: 400), secondaryGoesFirst: true) == 400)
+        #expect(both(size(500), size(min: 200)) == 400 && both(size(200), size(min: 450)) == 150 && both(size(300), size(max: 100)) == 500)
+        #expect(both(size(500, min: 250), size(400), secondaryGoesFirst: true) == 250)
+        #expect(both(size(100), nil, secondaryGoesFirst: true) == 100 && both(nil, size(100)) == 500)
     }
 
     @Test("The size classes and the shape of the room say how views are split")
@@ -82,6 +93,45 @@ struct ArrangementTests {
 
         let full = Stage(ArrangementView { Text("map").splitArrangementLayoutRatio(1) } secondary: { Text("list") })
         #expect(full.place("map") == [0, 0, 800, 600] && full.place("list") == nil)
+    }
+
+    @Test("Of two views that want too much, the one with the higher layout priority gets it")
+    func priorities() {
+        func stage(_ first: Double, _ second: Double) -> [Double]? {
+            Stage(ArrangementView { Text("map").splitArrangementLayoutSize(idealWidth: 600).layoutPriority(first) } secondary: {
+                Text("list").splitArrangementLayoutSize(idealWidth: 600).layoutPriority(second)
+            }).place("map")
+        }
+        #expect(stage(0, 0) == [0, 0, 600, 600] && stage(0, 1) == [0, 0, 200, 600] && stage(2, 1) == [0, 0, 600, 600])
+    }
+
+    @Test("A view finds what covers it: the system's bar and the camera")
+    func occlusions() {
+        struct Reader: View {
+            var body: some View {
+                GeometryReader { proxy in
+                    Text(proxy.reservedRegions(kind: .occlusion).map { "\(Int($0.frame.minX)) \(Int($0.frame.minY)) \(Int($0.frame.width)) \(Int($0.frame.height))." }.joined() + "!")
+                }
+            }
+        }
+        final class Log { var lines: [String] = [] }
+        let log = Log(), stage = Stage(VStack {
+            Reader()
+            Text("other").onGeometryChange(for: Int.self) { $0.reservedRegions(kind: .occlusion).count } action: { log.lines.append("\($0)") }
+        })
+        func text() -> String? { stage.backend.findWidgets { $0.descriptor.properties.text?.hasSuffix("!") == true }.first?.descriptor.properties.text }
+        #expect(text() == "!")
+        for box in stage.backend.findWidgets(where: { $0.descriptor.properties.gestureKind == "geometry" }) {
+            stage.backend.layOut(box.handle, size: CGSize(width: 800, height: 600))
+        }
+        let before = stage.reconciler.evaluationCount
+        stage.reconciler.setOcclusions([CGRect(x: 0, y: 0, width: 800, height: 40), CGRect(x: 350, y: 0, width: 100, height: 50), CGRect(x: 900, y: 0, width: 10, height: 10)])
+        #expect(text() == "0 0 800 40.350 0 100 50.!")
+        #expect(stage.reconciler.evaluationCount - before <= 4, "only who asked looks again")
+        stage.reconciler.setOcclusions([])
+        #expect(text() == "!")
+        stage.backend.drainFlushes()
+        #expect(log.lines == ["0", "2", "0"])
     }
 
     @Test("A fold comes between the views, and an overlay parts at it")

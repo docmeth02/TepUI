@@ -5,7 +5,7 @@ import TepCore
 
 /// A document app in a page, whose unsaved text has to outlive the end of the process.
 struct DraftsScreen: View {
-    var body: some View { AppSceneView(LetterApp()) }
+    var body: some View { _SharedApp.view { LetterApp() } }
 }
 
 private struct LetterApp: App {

@@ -24,13 +24,19 @@ get() {
     mkdir -p .wgpu
     curl -fsSL -o ".wgpu/$1.zip" "https://github.com/gfx-rs/wgpu-native/releases/download/v$VERSION/wgpu-$1-release.zip"
     echo "$(sum "$1")  .wgpu/$1.zip" | if command -v sha256sum >/dev/null; then sha256sum -c -; else shasum -a 256 -c -; fi
-    unzip -qo ".wgpu/$1.zip" -d ".wgpu/$1.part"
+    mkdir -p ".wgpu/$1.part"
+    # Git Bash may have no unzip, but the tar of Windows reads zip files.
+    if command -v unzip >/dev/null; then unzip -qo ".wgpu/$1.zip" -d ".wgpu/$1.part"; else "$SYSTEMROOT/System32/tar.exe" -xf ".wgpu/$1.zip" -C ".wgpu/$1.part"; fi
     mv ".wgpu/$1.part" ".wgpu/$1"
     rm ".wgpu/$1.zip"
 }
 
 if [ $# = 0 ]; then
-    if [ "$(uname)" = Darwin ]; then set -- apple android-aarch64 android-x86_64; else set -- "linux-$(uname -m)" android-aarch64 android-x86_64; fi
+    case $(uname) in
+    Darwin) set -- apple android-aarch64 android-x86_64 ;;
+    MINGW* | MSYS*) set -- windows-x86_64 ;;
+    *) set -- "linux-$(uname -m)" android-aarch64 android-x86_64 ;;
+    esac
 fi
 BUNDLE=Binaries/wgpu.artifactbundle
 for NAME in "$@"; do

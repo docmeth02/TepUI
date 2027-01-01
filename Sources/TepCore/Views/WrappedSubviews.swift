@@ -68,8 +68,8 @@ struct _AroundPlaceholder<Value: View, Content: View, Result: View>: View, _Seve
     func around(_ subview: Subview) -> some View { _AroundPlaceholder<Value, Subview, Result>(content: subview, make: make) }
 }
 
-extension ModifierView: _SeveralWrapping {
-    func around(_ subview: Subview) -> some View { ModifierView<Subview>(content: subview, transform: transform) }
+extension _ModifierView: _SeveralWrapping {
+    func around(_ subview: Subview) -> some View { _ModifierView<Subview>(content: subview, transform: transform) }
     var keepsSpacers: Bool {
         var own = ModifierContext()
         transform(&own)
@@ -77,8 +77,8 @@ extension ModifierView: _SeveralWrapping {
     }
 }
 
-extension EnvironmentModifierView: _SeveralWrapping {
-    func around(_ subview: Subview) -> some View { EnvironmentModifierView<Subview>(content: subview, transform: transform) }
+extension _EnvironmentModifierView: _SeveralWrapping {
+    func around(_ subview: Subview) -> some View { _EnvironmentModifierView<Subview>(content: subview, transform: transform) }
 
     func _extractSubviews(into result: inout [Subview], nextID: inout _PlaceCounter, inheritedValues: ContainerValues) {
         var inside: [Subview] = []
@@ -90,8 +90,8 @@ extension EnvironmentModifierView: _SeveralWrapping {
     }
 }
 
-extension ValueAnimationModifierView: _SeveralWrapping {
-    func around(_ subview: Subview) -> some View { ValueAnimationModifierView<Subview, Value>(content: subview, animation: animation, value: value) }
+extension _ValueAnimationModifierView: _SeveralWrapping {
+    func around(_ subview: Subview) -> some View { _ValueAnimationModifierView<Subview, Value>(content: subview, animation: animation, value: value) }
 }
 
 extension _TransactionView: _SeveralWrapping {
@@ -102,24 +102,35 @@ extension _TransitionView: _SeveralWrapping {
     func around(_ subview: Subview) -> some View { _TransitionView<Subview>(content: subview, transition: transition) }
 }
 
-extension ExplicitIDView: _SeveralWrapping {
-    func around(_ subview: Subview) -> some View { ExplicitIDView<Subview, ID>(content: subview, explicitID: explicitID) }
+extension _ExplicitIDView: _SeveralWrapping {
+    func around(_ subview: Subview) -> some View { _ExplicitIDView<Subview, ID>(content: subview, explicitID: explicitID) }
 }
 
-extension TaggedView: _SeveralWrapping {
-    func around(_ subview: Subview) -> some View { TaggedView<Subview, TagValue>(content: subview, tagValue: tagValue) }
+extension _TaggedView: _SeveralWrapping {
+    func around(_ subview: Subview) -> some View { _TaggedView<Subview, TagValue>(content: subview, tagValue: tagValue) }
+    var _holdsSeveral: Bool { _SubviewOwner.current != nil }
+
+    func _extractSubviews(into result: inout [Subview], nextID: inout _PlaceCounter, inheritedValues: ContainerValues) {
+        var inside: [Subview] = []
+        _collectSubviews(from: content, into: &inside, nextID: &nextID, inheritedValues: inheritedValues)
+        result += inside.map {
+            var subview = $0.inside(around($0), isSpacer: $0.isSpacer)
+            subview.containerValues.tags.append(AnyHashable(tagValue))
+            return subview
+        }
+    }
 }
 
-extension BackgroundModifierView: _SeveralWrapping {
+extension _BackgroundModifierView: _SeveralWrapping {
     func around(_ subview: Subview) -> some View {
-        BackgroundModifierView<Subview, BackgroundContent>(content: subview, alignment: alignment, backgroundContent: backgroundContent)
+        _BackgroundModifierView<Subview, BackgroundContent>(content: subview, alignment: alignment, backgroundContent: backgroundContent)
     }
     var keepsSpacers: Bool { false }
 }
 
-extension OverlayModifierView: _SeveralWrapping {
+extension _OverlayModifierView: _SeveralWrapping {
     func around(_ subview: Subview) -> some View {
-        OverlayModifierView<Subview, OverlayContent>(content: subview, alignment: alignment, overlayContent: overlayContent)
+        _OverlayModifierView<Subview, OverlayContent>(content: subview, alignment: alignment, overlayContent: overlayContent)
     }
     var keepsSpacers: Bool { false }
 }
@@ -133,8 +144,8 @@ extension _ClipShapeView: _SeveralWrapping {
     func around(_ subview: Subview) -> some View { _ClipShapeView<Subview, S>(content: subview, shape: shape) }
 }
 
-extension CoordinateSpaceView: _SeveralWrapping {
-    func around(_ subview: Subview) -> some View { CoordinateSpaceView<Subview>(content: subview, name: name) }
+extension _CoordinateSpaceView: _SeveralWrapping {
+    func around(_ subview: Subview) -> some View { _CoordinateSpaceView<Subview>(content: subview, name: name) }
 }
 
 extension _ContainerRelativeFrameView: _SeveralWrapping {
@@ -142,52 +153,52 @@ extension _ContainerRelativeFrameView: _SeveralWrapping {
     var keepsSpacers: Bool { false }
 }
 
-extension TapGestureModifierView: _SeveralWrapping {
+extension _TapGestureModifierView: _SeveralWrapping {
     func around(_ subview: Subview) -> some View {
-        TapGestureModifierView<Subview>(content: subview, count: count, coordinateSpace: coordinateSpace, action: action)
+        _TapGestureModifierView<Subview>(content: subview, count: count, coordinateSpace: coordinateSpace, action: action)
     }
 }
 
-extension LongPressGestureModifierView: _SeveralWrapping {
+extension _LongPressGestureModifierView: _SeveralWrapping {
     func around(_ subview: Subview) -> some View {
-        LongPressGestureModifierView<Subview>(content: subview, minimumDuration: minimumDuration, pressing: pressing, action: action)
+        _LongPressGestureModifierView<Subview>(content: subview, minimumDuration: minimumDuration, pressing: pressing, action: action)
     }
 }
 
-extension HoverModifierView: _SeveralWrapping {
-    func around(_ subview: Subview) -> some View { HoverModifierView<Subview>(content: subview, coordinateSpace: coordinateSpace, action: action) }
+extension _HoverModifierView: _SeveralWrapping {
+    func around(_ subview: Subview) -> some View { _HoverModifierView<Subview>(content: subview, coordinateSpace: coordinateSpace, action: action) }
 }
 
-extension GestureModifierView: _SeveralWrapping {
-    func around(_ subview: Subview) -> some View { GestureModifierView<Subview, G>(content: subview, gesture: gesture, mask: mask, goesFirst: goesFirst) }
+extension _GestureModifierView: _SeveralWrapping {
+    func around(_ subview: Subview) -> some View { _GestureModifierView<Subview, G>(content: subview, gesture: gesture, mask: mask, goesFirst: goesFirst) }
 }
 
-extension KeyPressModifierView: _SeveralWrapping {
+extension _KeyPressModifierView: _SeveralWrapping {
     func around(_ subview: Subview) -> some View {
-        KeyPressModifierView<Subview>(content: subview, action: action, isEditCommand: isEditCommand, phases: phases)
+        _KeyPressModifierView<Subview>(content: subview, action: action, isEditCommand: isEditCommand, phases: phases)
     }
 }
 
-extension DropDestinationModifierView: _SeveralWrapping {
-    func around(_ subview: Subview) -> some View { DropDestinationModifierView<Subview>(content: subview, isEnabled: isEnabled, actions: actions) }
+extension _DropDestinationModifierView: _SeveralWrapping {
+    func around(_ subview: Subview) -> some View { _DropDestinationModifierView<Subview>(content: subview, isEnabled: isEnabled, actions: actions) }
 }
 
-extension ContextMenuPresentationView: _SeveralWrapping {
+extension _ContextMenuPresentationView: _SeveralWrapping {
     func around(_ subview: Subview) -> some View {
-        ContextMenuPresentationView<Subview, MenuItems>(content: subview, menuItems: menuItems, primaryAction: primaryAction)
+        _ContextMenuPresentationView<Subview, MenuItems>(content: subview, menuItems: menuItems, primaryAction: primaryAction)
     }
 }
 
-extension FocusedModifierView: _SeveralWrapping {
-    func around(_ subview: Subview) -> some View { FocusedModifierView<Subview>(content: subview, isFocused: isFocused, onFocusChange: onFocusChange) }
+extension _FocusedModifierView: _SeveralWrapping {
+    func around(_ subview: Subview) -> some View { _FocusedModifierView<Subview>(content: subview, isFocused: isFocused, onFocusChange: onFocusChange) }
 }
 
 extension _FocusableView: _SeveralWrapping {
     func around(_ subview: Subview) -> some View { _FocusableView<Subview>(content: subview, isFocusable: isFocusable, changed: changed) }
 }
 
-extension OnPreferenceChangeModifierView: _SeveralWrapping {
-    func around(_ subview: Subview) -> some View { OnPreferenceChangeModifierView<Subview, Key>(content: subview, action: action) }
+extension _OnPreferenceChangeModifierView: _SeveralWrapping {
+    func around(_ subview: Subview) -> some View { _OnPreferenceChangeModifierView<Subview, Key>(content: subview, action: action) }
 }
 
 extension _TransformPreferenceView: _SeveralWrapping {
@@ -200,37 +211,37 @@ extension _AnchorPreferenceView: _SeveralWrapping {
     }
 }
 
-extension BackgroundPreferenceValueModifierView: _SeveralWrapping {
+extension _BackgroundPreferenceValueModifierView: _SeveralWrapping {
     func around(_ subview: Subview) -> some View {
-        var view = BackgroundPreferenceValueModifierView<Subview, Key, Background>(content: subview, transform: transform)
+        var view = _BackgroundPreferenceValueModifierView<Subview, Key, Background>(content: subview, transform: transform)
         view.alignment = alignment
         return view
     }
     var keepsSpacers: Bool { false }
 }
 
-extension OverlayPreferenceValueModifierView: _SeveralWrapping {
+extension _OverlayPreferenceValueModifierView: _SeveralWrapping {
     func around(_ subview: Subview) -> some View {
-        var view = OverlayPreferenceValueModifierView<Subview, Key, Overlay>(content: subview, transform: transform)
+        var view = _OverlayPreferenceValueModifierView<Subview, Key, Overlay>(content: subview, transform: transform)
         view.alignment = alignment
         return view
     }
     var keepsSpacers: Bool { false }
 }
 
-extension RefreshableModifierView: _SeveralWrapping {
-    func around(_ subview: Subview) -> some View { RefreshableModifierView<Subview>(content: subview, action: action) }
+extension _RefreshableModifierView: _SeveralWrapping {
+    func around(_ subview: Subview) -> some View { _RefreshableModifierView<Subview>(content: subview, action: action) }
 }
 
-extension SwipeActionsModifierView: _SeveralWrapping {
+extension _SwipeActionsModifierView: _SeveralWrapping {
     func around(_ subview: Subview) -> some View {
-        SwipeActionsModifierView<Subview, Actions>(content: subview, edge: edge, allowsFullSwipe: allowsFullSwipe, actions: actions)
+        _SwipeActionsModifierView<Subview, Actions>(content: subview, edge: edge, allowsFullSwipe: allowsFullSwipe, actions: actions)
     }
 }
 
 extension _VisualEffectModifierView: _SeveralWrapping {
     func around(_ subview: Subview) -> some View {
-        _VisualEffectModifierView<Subview>(content: subview, evaluate: evaluate, scrollEffect: scrollEffect, scrollAxis: scrollAxis)
+        _VisualEffectModifierView<Subview>(content: subview, evaluate: evaluate, scrollEffect: scrollEffect)
     }
 }
 
@@ -298,61 +309,61 @@ extension _SensoryFeedbackView: _SeveralWrapping {
     static var isAtFirstOnly: Bool { true }
 }
 
-extension SheetPresentationView: _SeveralWrapping {
+extension _SheetPresentationView: _SeveralWrapping {
     func around(_ subview: Subview) -> some View {
-        SheetPresentationView<Subview, SheetContent>(content: subview, isPresented: isPresented, onDismiss: onDismiss, sheetContent: sheetContent)
+        _SheetPresentationView<Subview, SheetContent>(content: subview, isPresented: isPresented, onDismiss: onDismiss, sheetContent: sheetContent)
     }
     static var isAtFirstOnly: Bool { true }
 }
 
-extension SheetItemPresentationView: _SeveralWrapping {
+extension _SheetItemPresentationView: _SeveralWrapping {
     func around(_ subview: Subview) -> some View {
-        SheetItemPresentationView<Subview, Item, SheetContent>(content: subview, item: item, onDismiss: onDismiss, sheetContent: sheetContent)
+        _SheetItemPresentationView<Subview, Item, SheetContent>(content: subview, item: item, onDismiss: onDismiss, sheetContent: sheetContent)
     }
     static var isAtFirstOnly: Bool { true }
 }
 
-extension PopoverPresentationView: _SeveralWrapping {
+extension _PopoverPresentationView: _SeveralWrapping {
     func around(_ subview: Subview) -> some View {
-        PopoverPresentationView<Subview, PopoverContent>(
+        _PopoverPresentationView<Subview, PopoverContent>(
             content: subview, isPresented: isPresented, isSuggestions: isSuggestions, popoverContent: popoverContent
         )
     }
     static var isAtFirstOnly: Bool { true }
 }
 
-extension PopoverItemPresentationView: _SeveralWrapping {
+extension _PopoverItemPresentationView: _SeveralWrapping {
     func around(_ subview: Subview) -> some View {
-        PopoverItemPresentationView<Subview, Item, PopoverContent>(content: subview, item: item, popoverContent: popoverContent)
+        _PopoverItemPresentationView<Subview, Item, PopoverContent>(content: subview, item: item, popoverContent: popoverContent)
     }
     static var isAtFirstOnly: Bool { true }
 }
 
-extension AlertPresentationView: _SeveralWrapping {
+extension _AlertPresentationView: _SeveralWrapping {
     func around(_ subview: Subview) -> some View {
-        AlertPresentationView<Subview, Actions, Message>(
+        _AlertPresentationView<Subview, Actions, Message>(
             content: subview, title: title, messageText: messageText, isPresented: isPresented, actions: actions, message: message
         )
     }
     static var isAtFirstOnly: Bool { true }
 }
 
-extension ConfirmationDialogPresentationView: _SeveralWrapping {
+extension _ConfirmationDialogPresentationView: _SeveralWrapping {
     func around(_ subview: Subview) -> some View {
-        ConfirmationDialogPresentationView<Subview, Actions, Message>(
+        _ConfirmationDialogPresentationView<Subview, Actions, Message>(
             content: subview, title: title, titleVisibility: titleVisibility, isPresented: isPresented, actions: actions, message: message
         )
     }
     static var isAtFirstOnly: Bool { true }
 }
 
-extension ToolbarModifierView: _SeveralWrapping {
-    func around(_ subview: Subview) -> some View { ToolbarModifierView<Subview, ToolbarContent>(content: subview, toolbarContent: toolbarContent) }
+extension _ToolbarModifierView: _SeveralWrapping {
+    func around(_ subview: Subview) -> some View { _ToolbarModifierView<Subview, ToolbarContent>(content: subview, toolbarContent: toolbarContent) }
     static var isAtFirstOnly: Bool { true }
 }
 
-extension PreferenceValueModifierView: _SeveralWrapping {
-    func around(_ subview: Subview) -> some View { PreferenceValueModifierView<Subview, Key>(content: subview, value: value) }
+extension _PreferenceValueModifierView: _SeveralWrapping {
+    func around(_ subview: Subview) -> some View { _PreferenceValueModifierView<Subview, Key>(content: subview, value: value) }
     static var isAtFirstOnly: Bool { true }
 }
 
@@ -362,24 +373,24 @@ extension AnyView: _SubviewContainerExtractable {
 
 // MARK: - Once
 
-extension OnAppearView: _OnceForSeveral {
-    var alone: some View { OnAppearView<EmptyView>(content: EmptyView(), action: action) }
+extension _OnAppearView: _OnceForSeveral {
+    var alone: some View { _OnAppearView<EmptyView>(content: EmptyView(), action: action) }
 }
 
-extension OnDisappearView: _OnceForSeveral {
-    var alone: some View { OnDisappearView<EmptyView>(content: EmptyView(), action: action) }
+extension _OnDisappearView: _OnceForSeveral {
+    var alone: some View { _OnDisappearView<EmptyView>(content: EmptyView(), action: action) }
 }
 
-extension OnOpenURLView: _OnceForSeveral {
-    var alone: some View { OnOpenURLView<EmptyView>(content: EmptyView(), action: action) }
+extension _OnOpenURLView: _OnceForSeveral {
+    var alone: some View { _OnOpenURLView<EmptyView>(content: EmptyView(), action: action) }
 }
 
-extension OnChangeView: _OnceForSeveral {
-    var alone: some View { OnChangeView<EmptyView, Value>(content: EmptyView(), value: value, initial: initial, action: action) }
+extension _OnChangeView: _OnceForSeveral {
+    var alone: some View { _OnChangeView<EmptyView, Value>(content: EmptyView(), value: value, initial: initial, action: action) }
 }
 
-extension TaskModifierView: _OnceForSeveral {
-    var alone: some View { TaskModifierView<EmptyView, ID>(content: EmptyView(), taskID: taskID, priority: priority, action: action) }
+extension _TaskModifierView: _OnceForSeveral {
+    var alone: some View { _TaskModifierView<EmptyView, ID>(content: EmptyView(), taskID: taskID, priority: priority, action: action) }
 }
 
 // MARK: - An app's own modifiers

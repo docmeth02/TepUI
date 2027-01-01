@@ -61,11 +61,11 @@ extension Optional: _PerhapsEmpty where Wrapped: View {
     fileprivate var isEmptyContent: Bool { map { _FilledWhenOpened.isEmpty($0) } ?? true }
 }
 
-extension OptionalView: _PerhapsEmpty {
+extension _OptionalView: _PerhapsEmpty {
     fileprivate var isEmptyContent: Bool { content.map { _FilledWhenOpened.isEmpty($0) } ?? true }
 }
 
-extension ConditionalView: _PerhapsEmpty {
+extension _ConditionalView: _PerhapsEmpty {
     fileprivate var isEmptyContent: Bool {
         switch self {
         case .first(let content): _FilledWhenOpened.isEmpty(content)

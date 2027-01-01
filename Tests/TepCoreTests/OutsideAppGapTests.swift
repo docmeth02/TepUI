@@ -200,11 +200,11 @@ struct OutsideAppGapTests {
 
     @Test("scaleEffect takes a size, and a shape can be only an outline")
     func shapes() throws {
-        let (backend, reconciler) = mount(Capsule().stroke(lineWidth: 3).scaleEffect(CGSize(width: 2, height: 0.5)))
+        let (backend, reconciler) = mount(Capsule().stroke(lineWidth: 2).scaleEffect(CGSize(width: 2, height: 0.5)))
         defer { reconciler.unmount() }
         let shape = try #require(backend.widgets.values.first { $0.descriptor.kind == .shape }).descriptor.properties
         #expect(shape.scaleX == 2 && shape.scaleY == 0.5)
-        #expect(shape.strokeWidth == 3)
+        #expect(shape.strokeWidth == 2)
     }
 
     @Test("A scroll anchor is for the nearest scroll view, not for those inside it")

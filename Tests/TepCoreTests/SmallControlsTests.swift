@@ -58,6 +58,41 @@ struct SmallControlsTests {
         #expect(scale(.rightToLeft) == -1 && scale(.leftToRight) != -1)
     }
 
+    /// Measured on iOS 27.
+    @Test("From right to left a view is turned the other way, about the place on the other side")
+    func mirroredTransforms() throws {
+        func turned(_ view: some View) throws -> WidgetProperties {
+            try #require(widgets(of: view.environment(\.layoutDirection, .rightToLeft)).first { $0.properties.transformAnchor != nil }).properties
+        }
+        #expect(try turned(Text(verbatim: "x").rotationEffect(.degrees(20), anchor: .topLeading)).rotationDegrees == -20)
+        #expect(try turned(Text(verbatim: "x").rotationEffect(.degrees(20), anchor: .topLeading)).transformAnchor == .topTrailing)
+        #expect(try turned(Text(verbatim: "x").rotation3DEffect(.degrees(40), axis: (x: 0, y: 1, z: 0), anchor: .leading)).rotationY == -40)
+        let moved = try turned(Text(verbatim: "x").transformEffect(CGAffineTransform(translationX: 30, y: 0)))
+        #expect(moved.offsetX == 30, "toward the trailing edge, as all offsets")
+        let gradient = LinearGradient(colors: [.red, .blue], startPoint: .leading, endPoint: .topTrailing)
+        let colors = try #require(widgets(of: gradient.environment(\.layoutDirection, .rightToLeft)).first { $0.kind == .linearGradient }).properties
+        #expect(colors.gradientStart == .trailing && colors.gradientEnd == .topLeading)
+        let matrix = ProjectionTransform(CGAffineTransform(a: 1, b: 2, c: 3, d: 4, tx: 5, ty: 6))
+        let shown = try #require(try turned(Text(verbatim: "x").projectionEffect(matrix)).projection).affine
+        #expect([shown.a, shown.b, shown.c, shown.d, shown.tx, shown.ty] == [1, -2, -3, 4, -5, 6])
+    }
+
+    /// What iOS 27 says of its own.
+    @Test("Shapes say whether they are mirrored from right to left, and changed ones do as what they are made of")
+    func mirroredShapes() {
+        let path = Path(CGRect(x: 1, y: 2, width: 3, height: 4))
+        #expect(path.path(in: CGRect(x: 0, y: 0, width: 50, height: 50)) == path && path.layoutDirectionBehavior == .mirrors)
+        #expect(UnevenRoundedRectangle(topLeadingRadius: 3).layoutDirectionBehavior == .mirrors && AnyShape(Circle()).layoutDirectionBehavior == .mirrors)
+        #expect(Circle().layoutDirectionBehavior == .fixed && Rectangle().inset(by: 1).layoutDirectionBehavior == .fixed)
+        #expect(Circle().trim(from: 0, to: 0.5).rotation(.zero).offset(x: 1).scale(2).layoutDirectionBehavior == .fixed)
+        var environment = EnvironmentValues()
+        environment.layoutDirection = .rightToLeft
+        let proxy = GeometryProxy(size: CGSize(width: 10, height: 10))
+        let all = CGRect(x: 0, y: 0, width: 10, height: 10)
+        #expect(path.outline(following: environment)(all, proxy).boundingRect == CGRect(x: 6, y: 2, width: 3, height: 4))
+        #expect(path.outline(following: environment, isMirroredByHost: true)(all, proxy).boundingRect == path.boundingRect)
+    }
+
     private struct Sized: EnvironmentalModifier {
         struct Padded: ViewModifier {
             let amount: CGFloat

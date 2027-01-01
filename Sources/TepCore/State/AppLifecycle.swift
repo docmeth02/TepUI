@@ -3,7 +3,7 @@ import Foundation
 /// The phase of the whole app, from those of its windows, and the notifications UIKit and AppKit
 /// post when it changes. Each window's host reports through ``Reconciler/setScenePhase(_:)``.
 @MainActor
-public final class TepAppLifecycle {
+package final class TepAppLifecycle {
     public static let shared = TepAppLifecycle()
 
     private var phases: [ObjectIdentifier: ScenePhase] = [:]

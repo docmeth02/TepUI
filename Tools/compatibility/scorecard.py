@@ -332,6 +332,55 @@ def ignored():
     return result
 
 
+def silent():
+    """Functions that only return `self` and neither tell so nor have a comment that says why nothing is needed."""
+    found = []
+    for path in sorted((ROOT / "Sources/TepCore").rglob("*.swift")):
+        text = path.read_text()
+        for m in re.finditer(r"\{\s*(?:_ = [^\n]*\n\s*)?(?:return )?self\s*\}", text):
+            start = text.rfind("func ", 0, m.start())
+            if start < 0 or re.search(r"[{}]", text[start:m.start()]):
+                continue
+            above = text[:text.rfind("\n", 0, start) + 1].splitlines()
+            while above and above[-1].strip().startswith("@"):
+                above.pop()
+            if not above or not above[-1].strip().startswith("///"):
+                found.append(f"{path.name}:{text.count(chr(10), 0, start) + 1} {re.match(r'func (.[^(<]*)', text[start:])[1]}")
+    return found
+
+
+def ignored_tables():
+    """What is accepted but ignored, with the reasons of ignored.txt: what no platform has, and what is still to be done."""
+    reasons, used = {}, set()
+    for line in (HERE / "ignored.txt").read_text().splitlines():
+        if line and line[0] != "#":
+            name, *rest = (part.strip() for part in line.split("|"))
+            reasons[name] = rest
+    if quiet := silent():
+        sys.exit("These do nothing and don't say so. Call _hasNoEffectYet() and give the reason in ignored.txt, or say in a "
+                 "comment (///) why there is nothing to do:\n  " + "\n  ".join(quiet))
+    rows, missing = {"none": collections.defaultdict(list), "todo": collections.defaultdict(list)}, []
+    where_of = collections.defaultdict(set)
+    for (name, _), where in ignored().items():
+        where_of[name] |= where
+    for name, where in sorted(where_of.items(), key=lambda item: item[0].lower()):
+        for w in (w for w in WHERE if w in where):
+            key = next((k for k in (f"{name} @ {WHERE[w]}", name) if k in reasons), None)
+            if key is None or reasons[key][0] not in rows:
+                missing.append(f"{name} on {WHERE[w]}")
+                continue
+            used.add(key)
+            rows[reasons[key][0]][(name, *reasons[key][1:])].append(WHERE[w])
+    if missing or used != set(reasons):
+        sys.exit(f"ignored.txt: no reason for {missing}, and not ignored any more: {sorted(set(reasons) - used)}")
+    out = ["", "### Accepted, but ignored", "",
+           "So that code compiles. An app that uses one says so once in the console of a debug build. The names are read from the code, the reasons from `ignored.txt`."]
+    for kind, title in (("todo", "Possible, and not done yet"), ("none", "No equivalent")):
+        out += ["", f"**{title}**", "", "| | Only | Where | Why |" if kind == "none" else "| | Only | Where | What is missing |", "| --- | --- | --- | --- |"]
+        out += [f"| `{name}` | {only} | {'all' if len(where) == 3 else ', '.join(where)} | {why} |" for (name, only, why), where in rows[kind].items()]
+    return out + [""]
+
+
 def render():
     data, all_symbols = evidence(), surface()
     entries, counts = all_symbols["entries"], summary()
@@ -356,15 +405,7 @@ def render():
     gaps = [(e["symbol"], g) for e in entries for g in data.get(e["symbol"], empty)["gaps"]]
     out += ["## Known gaps", "", "| | Where | What |", "| --- | --- | --- |"]
     out += [f"| `{symbol}` | {'all' if where == 'all' else WHERE[where]} | {text} |" for symbol, (where, text) in gaps]
-    out += ["", "### Accepted, but ignored", "",
-            "So that code compiles. An app that uses one says so once in the console of a debug build. Those with a * are only ignored for some "
-            "values. This list is read from the code.", ""]
-    names = collections.defaultdict(list)
-    for (name, is_partial), where in sorted(ignored().items(), key=lambda item: item[0][0].lower()):
-        names[tuple(w for w in WHERE if w in where)].append(f"`{name}`" + "*" * is_partial)
-    for where in sorted((w for w in names if w), key=len, reverse=True):
-        out += [f"- **{'Everywhere' if len(where) == 3 else ' and '.join(WHERE[w] for w in where)}**: {', '.join(names[where])}"]
-    out.append("")
+    out += ignored_tables()
     path = HERE / "corpus-results.json"
     if path.exists():
         results = json.loads(path.read_text())

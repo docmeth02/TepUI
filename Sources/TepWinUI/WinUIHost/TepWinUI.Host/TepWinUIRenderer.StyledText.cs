@@ -35,7 +35,7 @@ public sealed partial class TepWinUIRenderer
     }
 
     /// <summary>
-    /// A text with images among its words. A TextBlock takes no elements in its lines, but this does.
+    /// A text with images or raised parts among its words. A TextBlock takes no elements in its lines, but this does.
     /// The same settings as for a TextBlock, which are other properties here.
     /// </summary>
     private void ApplyPicturedText(RichTextBlock block, TepWinUIWidgetNode node)
@@ -44,7 +44,9 @@ public sealed partial class TepWinUIRenderer
         if (node.IsTextSelectable) TepTripleClick.Follow(block);
         SetOptional(block, RichTextBlock.FontSizeProperty, node.FontSize);
         SetOptional(block, RichTextBlock.IsTextScaleFactorEnabledProperty, node.IsFontSizeFixed ? false : null);
-        SetOptional(block, RichTextBlock.FontFamilyProperty, node.FluentFontFamily is string family ? new FontFamily(family) : null);
+        SetOptional(block, RichTextBlock.FontFamilyProperty, node.FluentFontFamily is string family ? TepFonts.Family(family) : null);
+        SetOptional(block, RichTextBlock.FontStretchProperty, node.FluentFontStretch is string stretch ? TepFonts.Stretch(stretch) : null);
+        SetOptional(block, Typography.CapitalsProperty, node.SmallCaps is string caps ? TepFonts.Capitals(caps) : null);
         SetOptional(block, Typography.NumeralAlignmentProperty, node.IsMonospacedDigit ? FontNumeralAlignment.Tabular : null);
         SetOptional(block, RichTextBlock.FontWeightProperty, node.FluentFontWeight is string weight ? ParseFontWeight(weight) : null);
         block.FontStyle = node.IsItalic ? FontStyle.Italic : FontStyle.Normal;
@@ -52,15 +54,9 @@ public sealed partial class TepWinUIRenderer
         block.TextTrimming = node.FixedSizeHorizontal ? TextTrimming.None : TextTrimming.CharacterEllipsis;
         SetOptional(block, RichTextBlock.MaxLinesProperty, node.LineLimit);
         // Lines are at least this high, and higher with a tall image in them.
-        SetOptional(block, RichTextBlock.LineHeightProperty, node.LineSpacing is > 0 ? block.FontSize + node.LineSpacing : null);
+        SetOptional(block, RichTextBlock.LineHeightProperty, TepFonts.LineHeight(block.FontSize, node.FluentFontFamily, node.LineSpacing));
         block.CharacterSpacing = node.Tracking is double tracking && block.FontSize > 0 ? (int)Math.Round(tracking / block.FontSize * 1000) : 0;
-        SetOptional(block, RichTextBlock.TextAlignmentProperty, node.TextAlignment switch
-        {
-            null => null,
-            "center" => TextAlignment.Center,
-            "trailing" => TextAlignment.Right,
-            _ => TextAlignment.Left,
-        });
+        SetOptional(block, RichTextBlock.TextAlignmentProperty, AlignmentOfLines(node));
         SetOptional(block, RichTextBlock.ForegroundProperty, BrushFrom(node.ForegroundHex));
         ShowRuns(block, node, node.TextRuns!, block.FontSize, block.Foreground, block.TextHighlighters, () =>
         {
@@ -82,9 +78,13 @@ public sealed partial class TepWinUIRenderer
         return new InlineUIContainer { Child = image };
     }
 
-    /// <summary>Whether the text needs the other kind of element, as it got its first image or lost its last.</summary>
-    private static bool IsOtherText(TepWinUIWidgetNode node, UIElement element) =>
-        node.Kind == "text" && (element is RichTextBlock && !node.HasPicturesInText || element is TextBlock && node.HasPicturesInText);
+    /// <summary>
+    /// Whether the text needs the other kind of element, as it got its first image or lost its last, or an image because
+    /// it got caps, tiles or sharp pixels.
+    /// </summary>
+    private static bool IsOfOtherKind(TepWinUIWidgetNode node, UIElement element) =>
+        node.Kind == "text" && (element is RichTextBlock && !node.HasElementsInText || element is TextBlock && node.HasElementsInText) ||
+        node.Kind == "image" && (element is Image && IsDrawnPicture(node) || element is TepDrawnPicture && !IsDrawnPicture(node));
 
     private void ReplaceElement(TepWinUIWidgetNode node)
     {
@@ -100,7 +100,7 @@ public sealed partial class TepWinUIRenderer
         IList<TextHighlighter> highlighters, Func<InlineCollection> emptied)
     {
         // What stands for symbols and images means nothing when read out.
-        if (string.IsNullOrEmpty(node.AutomationName) && runs.Any(run => run.IsStandIn))
+        if (string.IsNullOrEmpty(node.AutomationName) && runs.Any(run => run.IsStandIn) || node.HasRaisedParts)
             SetOptional(block, Microsoft.UI.Xaml.Automation.AutomationProperties.NameProperty, node.SpokenText);
 
         // Parts made anew would take the keyboard focus off a link and drop the selection.
@@ -112,6 +112,7 @@ public sealed partial class TepWinUIRenderer
         var inlines = emptied();
         inlines.Clear();
         var start = 0;
+        var painted = new List<(Run Part, string Paint, string Stops, TextHighlighter? Highlighter)>();
         foreach (var run in runs)
         {
             if (block is RichTextBlock && PictureIn(run) is { } picture)
@@ -119,20 +120,14 @@ public sealed partial class TepWinUIRenderer
                 inlines.Add(picture); // no character for the highlighters
                 continue;
             }
+            if (block is RichTextBlock && run.BaselineOffset != 0)
+            {
+                foreach (var raised in RaisedParts(run, node.Handle, fontSize, usual)) inlines.Add(raised);
+                continue;
+            }
             var part = StyledRun(run, fontSize);
-            if (run.Link is { } address)
-            {
-                // The view decides what a press does (openURL), so there is no NavigateUri.
-                var link = new Hyperlink { UnderlineStyle = UnderlineStyle.Single };
-                var handle = node.Handle;
-                link.Click += (_, _) => _events.SendTextChanged(handle, address);
-                link.Inlines.Add(part);
-                inlines.Add(link);
-            }
-            else
-            {
-                inlines.Add(part);
-            }
+            inlines.Add(run.Link is { } address ? LinkTo(address, part, node.Handle) : part);
+            TextHighlighter? marked = null;
             // A highlighter leaves out the opacity of a brush, so the color has to carry it.
             if (TryParseColor(run.BackgroundHex, out var background) && part.Text.Length > 0)
             {
@@ -140,9 +135,52 @@ public sealed partial class TepWinUIRenderer
                 // A highlighter draws its text in the system's highlight color unless given one.
                 highlighter.Foreground = BrushFrom(run.ForegroundHex) ?? usual;
                 highlighter.Ranges.Add(new TextRange { StartIndex = start, Length = part.Text.Length });
-                highlighters.Add(highlighter);
+                highlighters.Add(marked = highlighter);
             }
+            if (run is { Paint: { } paint, PaintStops: { } stops, IsSymbol: false }) painted.Add((part, paint, stops, marked));
             start += part.Text.Length;
+        }
+        TepPaintedText.Show(block, painted);
+    }
+
+    private Hyperlink LinkTo(string address, Run part, ulong handle)
+    {
+        // The view decides what a press does (openURL), so there is no NavigateUri.
+        var link = new Hyperlink { UnderlineStyle = UnderlineStyle.Single };
+        link.Click += (_, _) => _events.SendTextChanged(handle, address);
+        link.Inlines.Add(part);
+        return link;
+    }
+
+    /// <summary>
+    /// A part above or below the line: WinUI has all characters of a line on it, but an element stands where its margin
+    /// says. Each word is one, so that lines break between them. They can't be selected, and a gradient is its first color.
+    /// </summary>
+    private IEnumerable<Inline> RaisedParts(TepWinUITextRun run, ulong handle, double fontSize, Brush usual)
+    {
+        var words = run.Link is null ? System.Text.RegularExpressions.Regex.Split(run.Text, @"(\s+)") : [run.Text];
+        foreach (var word in words.Where(word => word.Length > 0))
+        {
+            var part = StyledRun(run with { Text = word }, fontSize);
+            if (string.IsNullOrWhiteSpace(word))
+            {
+                yield return part;
+                continue;
+            }
+            var block = new TextBlock { FontSize = fontSize, Foreground = usual };
+            block.Inlines.Add(run.Link is { } address ? LinkTo(address, part, handle) : part);
+            if (TryParseColor(run.BackgroundHex, out var background))
+            {
+                var highlighter = new TextHighlighter { Background = new SolidColorBrush(background), Foreground = part.Foreground };
+                highlighter.Ranges.Add(new TextRange { StartIndex = 0, Length = word.Length });
+                block.TextHighlighters.Add(highlighter);
+            }
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(block, run.Link is null
+                ? Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw : Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Content);
+            block.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+            // An element stands on the line with its lower edge, but a TextBlock with its own line, whatever its margin is.
+            var below = run.BaselineOffset - (block.DesiredSize.Height - block.BaselineOffset);
+            yield return new InlineUIContainer { Child = new Border { Child = block, Margin = new Thickness(0, 0, 0, below) } };
         }
     }
 
@@ -156,9 +194,11 @@ public sealed partial class TepWinUIRenderer
         }
         if (run.FluentFontWeight is { } weight) part.FontWeight = ParseFontWeight(weight);
         if (run.IsItalic is bool italic) part.FontStyle = italic ? FontStyle.Italic : FontStyle.Normal;
-        var usual = run.IsMonospaced ? "Cascadia Mono" : "Segoe UI Variable";
-        if (run.FontFamily is { Length: > 0 } own) part.FontFamily = new FontFamily($"{own}, {usual}");
-        else if (run.IsMonospaced) part.FontFamily = new FontFamily(usual);
+        if (run.IsMonospaced) part.FontFamily = new FontFamily("Cascadia Mono");
+        if (run.FluentFontFamily is { } family) part.FontFamily = TepFonts.Family(family);
+        if (run.FluentFontStretch is { } stretch) part.FontStretch = TepFonts.Stretch(stretch);
+        if (run.Language is { } language) part.Language = language;
+        if (run.SmallCaps is { } caps) Typography.SetCapitals(part, TepFonts.Capitals(caps));
         if (run.IsSymbol)
         {
             // An inline element isn't possible in a TextBlock, but a symbol is a character of an icon font.

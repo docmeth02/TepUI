@@ -99,6 +99,57 @@ struct ReorderingTests {
         #expect(model.log == [#"["a"] 2 before("c")"#, #"["a"] 2 before("d")"#, #"["a"] 2 end"#, #"["d"] 2 before("c")"#])
     }
 
+    private struct Columns: View {
+        let model: Model, form: Int
+        @ViewBuilder private func items(_ shelf: Shelf) -> some View {
+            ForEach(shelf.items) { Text($0.id) }.reorderable(collectionID: shelf.id)
+        }
+        private var all: some View {
+            ForEach(model.shelves) { shelf in
+                switch form {
+                case 0: VStack { items(shelf) }.frame(minHeight: 200).accessibilityIdentifier("shelf \(shelf.id)")
+                case 1: LazyVStack { items(shelf) }.accessibilityIdentifier("shelf \(shelf.id)")
+                case 2: LazyVGrid(columns: [GridItem()]) { items(shelf) }.accessibilityIdentifier("shelf \(shelf.id)")
+                default: Section("Shelf \(shelf.id)") { items(shelf) }
+                }
+            }
+        }
+        var body: some View {
+            Group { if form == 3 { List { all } } else { HStack { all } } }
+                .reorderContainer(for: Item.self, in: Int.self) { difference in
+                    model.log.append("\(difference.sources) \(difference.destination.collectionID) \(difference.destination.position)")
+                    for place in model.shelves.indices {
+                        model.shelves[place].items.removeAll { difference.sources.contains($0.id) }
+                        if model.shelves[place].id == difference.destination.collectionID {
+                            model.shelves[place].items += difference.sources.map(Item.init(id:))
+                        }
+                    }
+                }
+        }
+    }
+
+    @Test("An empty collection takes items on the view that it is in", arguments: 0..<4)
+    func emptyCollection(form: Int) throws {
+        let model = Model(), backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
+        model.shelves[1].items = []
+        reconciler.mount(Columns(model: model, form: form))
+        backend.drainFlushes()
+        func targets() -> [WidgetHandle] {
+            backend.widgets.values.filter { $0.descriptor.properties.acceptsDrop == true && $0.descriptor.properties.text == nil }.map(\.handle)
+        }
+        let target = try #require(targets().first)
+        #expect(targets().count == 1)
+        let shelf = try #require(backend.widgets[target]).descriptor.properties
+        #expect(form == 3 ? shelf.title == "Shelf 2" : shelf.accessibilityIdentifier == "shelf 2")
+        #expect(!backend.deliverDrop(target, items: ["something else"]))
+        let payload = try #require(try text("a", in: backend).descriptor.properties.dragPayload)
+        #expect(backend.deliverDrop(target, items: [payload]))
+        reconciler.flushIfNeeded()
+        backend.drainFlushes()
+        #expect(model.log == [#"["a"] 2 end"#] && model.shelves[1].items.map(\.id) == ["a"])
+        #expect(targets().isEmpty)
+    }
+
     @Test("Rows with onMove can be dragged, and the selected ones move together")
     func list() throws {
         let model = Model(), backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)

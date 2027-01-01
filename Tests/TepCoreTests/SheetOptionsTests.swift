@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import TepCore
+import TepWinUI
 
 @Suite("What a sheet's content says about the sheet")
 @MainActor
@@ -66,6 +67,43 @@ struct LineRoomTests {
         #expect(texts.map(\.text) == ["a", "b", "c", "d", "limit 4"])
         #expect(texts.map(\.lineLimit) == [3, 3, nil, 4, 4])
         #expect(texts.map(\.minLines) == [3, nil, 2, 2, 2])
+    }
+
+    @Test("On Windows a sheet is told the largest of its heights in points", arguments: [
+        ([.medium, .height(120), .height(300)], 300), ([.medium, .large, .fraction(0.3)], nil),
+    ] as [(Set<TepCore.PresentationDetent>, Double?)])
+    func largestHeight(_ detents: Set<TepCore.PresentationDetent>, _ height: Double?) throws {
+        let backend = MockBackend(), reconciler = Reconciler(backend: backend)
+        reconciler.mount(TepCore.Text(verbatim: "a").presentationDetents(detents))
+        let text = try #require(backend.findFirst(kind: .text))
+        #expect(WinUIWidgetPayload(descriptor: text.descriptor).sheetHeight == height)
+    }
+
+    @Test("On Windows a sheet is told whether only the app closes it")
+    func held() throws {
+        func isHeld(_ view: some TepCore.View) throws -> Bool? {
+            let backend = MockBackend(), reconciler = Reconciler(backend: backend)
+            reconciler.mount(view)
+            return WinUIWidgetPayload(descriptor: try #require(backend.findFirst(kind: .text)).descriptor).interactiveDismissDisabled
+        }
+        let text = TepCore.Text(verbatim: "a")
+        #expect(try isHeld(text.interactiveDismissDisabled()) == true)
+        #expect(try isHeld(text.interactiveDismissDisabled(false)) == nil)
+        #expect(try isHeld(text) == nil)
+    }
+
+    @Test("On Windows a sheet is told its size, and what of it is the content's")
+    func sizes() throws {
+        func size(_ view: some TepCore.View) throws -> String? {
+            let backend = MockBackend(), reconciler = Reconciler(backend: backend)
+            reconciler.mount(view)
+            return WinUIWidgetPayload(descriptor: try #require(backend.findFirst(kind: .text)).descriptor).sheetSize
+        }
+        let text = TepCore.Text(verbatim: "a")
+        #expect(try size(text.presentationSizing(.page)) == "840.0,760.0")
+        #expect(try size(text.presentationSizing(.form.fitted(horizontal: false, vertical: true))) == "520.0,")
+        #expect(try size(text.presentationSizing(.fitted)) == ",")
+        #expect(try size(text) == nil)
     }
 
     @Test("Return submits in a field with several lines only if there is an action")

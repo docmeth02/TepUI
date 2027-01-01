@@ -3,7 +3,7 @@ import Foundation
 /// Declarative-to-imperative reconciler driving any `DesktopBackend` (WinUI 3, GTK4+libadwaita,
 /// or `MockBackend`) from standard SwiftUI `View` hierarchies.
 @MainActor
-public final class Reconciler {
+package final class Reconciler {
     public let backend: any DesktopBackend
 
     public private(set) var rootNode: ViewNode?
@@ -93,9 +93,9 @@ public final class Reconciler {
     }
 
     /// Where a widget can have a color that is another one with another tint or theme.
-    private static let colorProperties: [WritableKeyPath<WidgetProperties.Values, ColorValue?>] = [
+    private static let colorProperties: [WritableKeyPath<WidgetProperties.Values, _ColorValue?>] = [
         \.color, \.strokeColor, \.foregroundColor, \.backgroundColor, \.borderColor, \.tintColor, \.shadowColor,
-        \.barBackground, \.sheetBackground, \.listRowBackground, \.separatorTintAbove, \.separatorTintBelow,
+        \.barBackground, \.barForeground, \.sheetBackground, \.listRowBackground, \.separatorTintAbove, \.separatorTintBelow,
     ]
 
     /// Dynamically updates the active OS `ColorScheme` (light/dark) and re-reconciles the live tree
@@ -153,26 +153,6 @@ public final class Reconciler {
         }
     }
 
-    /// Dynamically updates `@Environment(\.horizontalSizeClass)` and
-    /// `@Environment(\.verticalSizeClass)` when the host window resizes or rotates,
-    /// re-reconciling the live tree in place without losing `@State`.
-    public func setSizeClasses(
-        horizontal: UserInterfaceSizeClass,
-        vertical: UserInterfaceSizeClass
-    ) {
-        guard rootEnvironment.horizontalSizeClass != horizontal
-                || rootEnvironment.verticalSizeClass != vertical else {
-            return
-        }
-        rootEnvironment.horizontalSizeClass = horizontal
-        rootEnvironment.verticalSizeClass = vertical
-        if let rootNode {
-            rootNode.environment = rootEnvironment
-            rootNode.markDirty()
-            flushIfNeeded()
-        }
-    }
-
     /// Dynamically updates `@Environment(\.viewportSize)` along with adaptive horizontal/vertical
     /// size classes and `TepPlatformWindowBridge.shared.frame` whenever the host window resizes,
     /// keeping `GeometryReader`, `.containerRelativeFrame`, and `AdaptiveShell` in sync without
@@ -180,7 +160,7 @@ public final class Reconciler {
     public func setViewportSize(_ size: CGSize) {
         guard size.width > 0, size.height > 0 else { return }
         let horizontal: UserInterfaceSizeClass = size.width < 600 ? .compact : .regular
-        let vertical: UserInterfaceSizeClass = size.height < 500 ? .compact : .regular
+        let vertical: UserInterfaceSizeClass = size.height < 480 ? .compact : .regular
         let sizeChanged = abs(rootEnvironment.viewportSize.width - size.width) > 0.5
             || abs(rootEnvironment.viewportSize.height - size.height) > 0.5
         let classChanged = rootEnvironment.horizontalSizeClass != horizontal
@@ -213,8 +193,24 @@ public final class Reconciler {
         flushIfNeeded()
     }
 
+    /// For hosts whose windows have something over their content: the system's bar, a camera. In the window's space.
+    public func setOcclusions(_ places: [CGRect]) {
+        windowSize.setOcclusions(places)
+        flushIfNeeded()
+    }
+
     /// Dynamically updates `@Environment(\.foldingFeature)` when a foldable host transitions
     /// between flat, book, and tabletop postures without losing `@State`.
+    /// For hosts that couldn't draw a picture of a view (`_ViewPictures.draw`) before they had a window, and now can.
+    public func drawPicturesAgain() {
+        rootEnvironment.pictureRound += 1
+        if let rootNode {
+            rootNode.environment = rootEnvironment
+            rootNode.markDirty()
+            flushIfNeeded()
+        }
+    }
+
     public func setFoldingFeature(_ feature: TepFoldingFeature) {
         guard rootEnvironment.foldingFeature != feature else { return }
         rootEnvironment.foldingFeature = feature
@@ -247,6 +243,7 @@ public final class Reconciler {
         }
         syncRootWidget()
         isFlushing = prevFlushing
+        _AppColorScheme.shared.add(self)
         // A view can have asked for another scheme while there was no root to give it to.
         applyColorScheme()
         if !isFlushing {
@@ -406,6 +403,31 @@ public final class Reconciler {
         syncRootWidget()
     }
 
+    /// Returns the enclosing inactive tab root if `node` lives inside a hidden `TabView` page.
+    private func inactiveTabRoot(of node: ViewNode) -> ViewNode? {
+        var cursor: ViewNode? = node
+        while let current = cursor {
+            if current.isInactiveTabRoot { return current }
+            cursor = current.parent
+        }
+        return nil
+    }
+
+    /// Re-enqueues any dirty descendant nodes deferred while `tabRoot` was hidden.
+    func resumeDeferredDirtyNodes(from tabRoot: ViewNode) {
+        guard !tabRoot.deferredDirtyNodes.isEmpty else { return }
+        let deferred = tabRoot.deferredDirtyNodes
+        tabRoot.deferredDirtyNodes.removeAll(keepingCapacity: true)
+        for (id, transaction) in deferred {
+            guard let node = nodesByID[id] else { continue }
+            node.isDirty = true
+            addDirty(node, onlyForLayout: node.needsOnlyLayout)
+            if transaction.animation != nil || transaction.disablesAnimations {
+                dirtyTransactions[id] = transaction
+            }
+        }
+    }
+
     private func evaluateDirtyNodes() {
         let sortedIDs = dirtyNodes.keys.sorted()
         var readers: [UInt64: ViewNode] = [:]
@@ -413,6 +435,11 @@ public final class Reconciler {
             let transaction = dirtyTransactions.removeValue(forKey: id) ?? Transaction()
             guard let node = dirtyNodes.removeValue(forKey: id) else { continue }
             guard nodesByID[id] != nil else { continue } // Already unmounted
+            if let tabRoot = inactiveTabRoot(of: node) {
+                node.isDirty = true
+                tabRoot.deferredDirtyNodes[id] = transaction
+                continue
+            }
             node.isDirty = false
             // A dirty one around it has just evaluated it.
             if node.lastEvaluation > node.dirtySince { continue }
@@ -442,13 +469,15 @@ public final class Reconciler {
         let target: _ScrollDestination
         let anchor: UnitPoint?
         let isAnimated: Bool
+        /// Not the scroll views around the closest one: a scroll view's own position is only its own.
+        let onlyClosest: Bool
     }
 
     /// Scrolls to something inside `node` after the next update, so a handler can add a row and
     /// scroll to it. Does nothing if the target is not there then.
-    func scroll(to target: _ScrollDestination, anchor: UnitPoint?, in node: ViewNode) {
+    func scroll(to target: _ScrollDestination, anchor: UnitPoint?, in node: ViewNode, onlyClosest: Bool = true) {
         let isAnimated = (TepAnimationContext.shared.currentTransaction ?? transaction).animation != nil
-        scrollRequests.append(ScrollRequest(node: node, target: target, anchor: anchor, isAnimated: isAnimated))
+        scrollRequests.append(ScrollRequest(node: node, target: target, anchor: anchor, isAnimated: isAnimated, onlyClosest: onlyClosest))
         scheduleFlushIfNeeded()
     }
 
@@ -475,9 +504,9 @@ public final class Reconciler {
                     if !sections.isEmpty { updateDirtyNodes() }
                     target = node.descendant(withID: id)
                 }
-                guard let handle = target?.collectWidgetHandles().first else { continue }
-                for around in sequence(first: target, next: \.?.parent) { tell(around) }
-                backend.scrollIntoView(handle, anchor: request.anchor)
+                guard let target, let handle = target.collectWidgetHandles().first else { continue }
+                for around in sequence(first: target, next: \.parent) { tell(around) }
+                backend.scrollIntoView(handle, anchor: request.anchor, onlyClosest: request.onlyClosest)
             case .edge(let edge):
                 guard let content = node.scrollContentHandle(atEnd: edge == .bottom || edge == .trailing) else { continue }
                 let anchor: UnitPoint = switch edge {
@@ -487,11 +516,11 @@ public final class Reconciler {
                 case .trailing: .trailing
                 }
                 tell(node.trackedScrollView)
-                backend.scrollIntoView(content, anchor: anchor)
+                backend.scrollIntoView(content, anchor: anchor, onlyClosest: request.onlyClosest)
             case .point:
                 guard let content = node.scrollContentHandle(atEnd: false) else { continue }
                 tell(node.trackedScrollView)
-                backend.scrollIntoView(content, anchor: request.anchor)
+                backend.scrollIntoView(content, anchor: request.anchor, onlyClosest: request.onlyClosest)
             }
         }
     }
@@ -671,8 +700,6 @@ public final class Reconciler {
             return showFrameOnly(on: node, environment: environment, modifiers: modifiers)
         }
         if environment.isFormRow, showsFormRow(view, on: node, environment: environment, modifiers: modifiers) { return }
-        if environment.isGroupedFormRow, !environment.isFormRow,
-           showsGroupedFormRow(view, on: node, environment: environment, modifiers: modifiers) { return }
         if boxesFrame(ofControl: view, on: node, environment: environment, modifiers: modifiers) { return }
         view._reconcile(into: node, reconciler: self, environment: environment, modifiers: modifiers)
     }
@@ -691,13 +718,6 @@ public final class Reconciler {
     private func showsFormRow(_ view: any _BuiltinView, on node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext) -> Bool {
         guard let row = view as? any (_FormRow & View) else { return false }
         row.formRow(modifiers)._reconcile(into: node, reconciler: self, environment: environment, modifiers: modifiers)
-        return true
-    }
-
-    @inline(never)
-    private func showsGroupedFormRow(_ view: any _BuiltinView, on node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext) -> Bool {
-        guard let row = view as? any (_FormRow & View) else { return false }
-        reconcileGroupedFormRow(row, into: node, environment: environment, modifiers: modifiers)
         return true
     }
 
@@ -741,13 +761,17 @@ public final class Reconciler {
         node.parent = parent
         if isShownAgain, node === existing, isUnchanged(node, in: environment, with: modifiers) { return node }
         if node.evaluatedInputs != nil {
-            switch reuse(view, on: node, isShownAgain: isShownAgain, environment: environment, modifiers: modifiers) {
-            case .all: return node
-            case .body:
-                isViewShownAgain = true
-                showLastBody(of: V.self, on: node, environment: environment, modifiers: modifiers)
-                return node
-            case .nothing: break
+            if node.evaluatedInputs is _AnyShownBuiltin {
+                if showsSameBuiltin(view, on: node), isUnchanged(node, in: environment, with: modifiers) { return node }
+            } else {
+                switch reuse(view, on: node, isShownAgain: isShownAgain, environment: environment, modifiers: modifiers) {
+                case .all: return node
+                case .body:
+                    isViewShownAgain = true
+                    showLastBody(of: V.self, on: node, environment: environment, modifiers: modifiers)
+                    return node
+                case .nothing: break
+                }
             }
         }
         if node.keptRows != nil, showsSameRows(view, on: node, environment: environment, modifiers: modifiers) { return node }
@@ -799,9 +823,24 @@ public final class Reconciler {
         return last
     }
 
+    @inline(never)
+    private func showsSameBuiltin<V: View>(_ view: V, on node: ViewNode) -> Bool {
+        guard !evaluatesAll, !isMeasurementProbe, !node.isDirty, let last = node.evaluatedInputs as? _ShownBuiltin<V> else { return false }
+        return SameInputs.areSame(view, last.view)
+    }
+
+    @inline(never)
+    private func keepBuiltin<V: View>(_ view: V, on node: ViewNode) {
+        guard view is any _CacheableBuiltinView, !isMeasurementProbe, !asksOnlyForSize,
+              node.dataMotion == nil, node.passage == nil, node.leaving.isEmpty, node.seenThrough.isEmpty,
+              !SameInputs.isAnimatable(V.self), !SameInputs.comparison(of: V.self).isNever else { return }
+        node.evaluatedInputs = _ShownBuiltin(view)
+    }
+
     /// Whether `node` shows the same as `view` would, where all that is around it is as it was.
     func isShowing<V: View>(_ view: V, on node: ViewNode) -> Bool {
-        node.viewTypeID == ObjectIdentifier(V.self) && unchangedInputs(of: node, view: view, isShownAgain: false) != nil
+        node.viewTypeID == ObjectIdentifier(V.self)
+            && (unchangedInputs(of: node, view: view, isShownAgain: false) != nil || showsSameBuiltin(view, on: node))
     }
 
     @inline(never)
@@ -871,8 +910,8 @@ public final class Reconciler {
 
     /// What is in a row isn't one.
     @inline(never)
-    private func reconcileListRow(_ view: any _BuiltinView, into node: ViewNode, modifiers: ModifierContext) {
-        var environment = node.environment
+    private func reconcileListRow(_ view: any _BuiltinView, into node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext) {
+        var environment = environment
         environment.isAmongListRows = (view as? any _RowsWrapper)?._holdsRows == true
         reconcileBuiltin(view, into: node, environment: environment, modifiers: modifiers)
     }
@@ -909,18 +948,18 @@ public final class Reconciler {
         defer { endReadingWindowSize(node, outerWasRead) }
         if environment.rowBackground != nil, showsRowBackground(target, on: node, environment: environment, modifiers: modifiers) { return }
         let view = animator.shown(target, on: node)
-        if let builtin = view as? any _BuiltinView {
+        if SameInputs.isBuiltin(V.self), let builtin = view as? any _BuiltinView {
             if environment.isAmongListRows {
-                node.environment = environment
-                reconcileListRow(builtin, into: node, modifiers: modifiers)
+                reconcileListRow(builtin, into: node, environment: environment, modifiers: modifiers)
             } else {
                 reconcileBuiltin(builtin, into: node, environment: environment, modifiers: modifiers)
             }
+            keepBuiltin(view, on: node)
             // Keep reevaluation closure up to date in case a modifier/parent triggers refresh.
             node.reevaluateSelf = { [weak self, weak node] in
                 guard let self, let node else { return }
                 if node.environment.isAmongListRows {
-                    self.reconcileListRow(builtin, into: node, modifiers: modifiers)
+                    self.reconcileListRow(builtin, into: node, environment: node.environment, modifiers: modifiers)
                 } else {
                     self.reconcileBuiltin(builtin, into: node, environment: node.environment, modifiers: modifiers)
                 }
@@ -970,7 +1009,7 @@ public final class Reconciler {
         let inputs = evaluate(view, on: node, environment: environment, modifiers: modifiers)
         showBody(inputs, of: node, environment: environment, modifiers: modifiers)
         // One that is animated isn't shown as it was made.
-        node.evaluatedInputs = view is any Animatable ? nil : inputs
+        node.evaluatedInputs = SameInputs.isAnimatable(V.self) ? nil : inputs
     }
 
     /// On its own, as what this has on the stack is gone again before the views in the body come.
@@ -1134,32 +1173,24 @@ public final class Reconciler {
     /// Returns the properties that get the environment.
     @discardableResult
     func installDynamicProperties<V>(of view: V, into node: ViewNode, environment: EnvironmentValues) -> [any EnvironmentPropertyInstallable] {
-        var stateSlot = 0, properties: [any EnvironmentPropertyInstallable] = []
-        installDynamicProperties(in: Mirror(reflecting: view), into: node, slot: &stateSlot, environment: environment, found: &properties)
-        return properties
-    }
-
-    private func installDynamicProperties(
-        in mirror: Mirror, into node: ViewNode, slot stateSlot: inout Int, environment: EnvironmentValues,
-        found: inout [any EnvironmentPropertyInstallable]
-    ) {
-        for child in mirror.children {
-            // Install environment first so wrappers like @EnvironmentObject and @AppStorage
-            // can resolve their environment-injected dependencies before subscribing state.
-            let environmentProperty = child.value as? any EnvironmentPropertyInstallable
-            if let environmentProperty {
-                environmentProperty.installEnvironment(environment)
-                found.append(environmentProperty)
+        switch DynamicPropertyLayout.plan(of: V.self) {
+        case .none:
+            return []
+        case .fields(let fields):
+            var stateSlot = 0
+            var properties: [any EnvironmentPropertyInstallable] = []
+            withUnsafePointer(to: view) { pointer in
+                let raw = UnsafeRawPointer(pointer)
+                for field in fields {
+                    field.install(raw + field.offset, node, &stateSlot, environment, &properties)
+                }
             }
-            if let stateProp = child.value as? any StatePropertyInstallable {
-                stateProp.installState(into: node, slot: stateSlot)
-                stateSlot += 1
-            } else if environmentProperty == nil, var property = child.value as? any DynamicProperty {
-                // An app's own wrapper, made of the ones above. Their storage is shared by reference,
-                // so updating this copy updates the view's.
-                installDynamicProperties(in: Mirror(reflecting: property), into: node, slot: &stateSlot, environment: environment, found: &found)
-                property.update()
-            }
+            return properties
+        case .mirror:
+            var stateSlot = 0
+            var properties: [any EnvironmentPropertyInstallable] = []
+            DynamicPropertyLayout.install(in: Mirror(reflecting: view), into: node, slot: &stateSlot, environment: environment, found: &properties)
+            return properties
         }
     }
 
@@ -1176,7 +1207,7 @@ public final class Reconciler {
         selectionChanged: (@MainActor (Int) -> Void)? = nil,
         hoverChanged: (@MainActor (Bool) -> Void)? = nil,
         longPress: (@MainActor () -> Void)? = nil,
-        keyPress: (@MainActor (KeyPressEvent) -> KeyPressResult)? = nil,
+        keyPress: (@MainActor (KeyPress) -> KeyPress.Result)? = nil,
         dropReceived: (@MainActor ([String]) -> Bool)? = nil,
         gestureEvent: (@MainActor (GestureEvent) -> Void)? = nil,
         geometryChanged: (@MainActor (CGSize) -> Void)? = nil,
@@ -1194,6 +1225,7 @@ public final class Reconciler {
             descriptor.properties.minLines = LineLimit.least(limit)
         }
         if let direction = node.environment.ownLayoutDirection { descriptor.properties.layoutDirection = direction }
+        if mirrorsDrawing(in: node.environment) { descriptor.properties.mirror() }
         if descriptor.kind != .sheet, let scheme = node.environment.ownColorScheme, node.widgetAround?.environment.ownColorScheme != scheme {
             descriptor.properties.preferredColorScheme = scheme.rawValue
         }
@@ -1229,7 +1261,7 @@ public final class Reconciler {
         if descriptor.properties.badgeText != nil { descriptor.properties.badgeProminence = node.environment.badgeProminence?.rawValue }
         if let style = node.environment.backgroundStyleColor {
             // `.background` as a style means the one that was set.
-            func styled(_ color: ColorValue?) -> ColorValue? {
+            func styled(_ color: _ColorValue?) -> _ColorValue? {
                 guard let color, color.semantic == .background else { return color }
                 var style = style
                 style.opacity *= color.opacity
@@ -1246,11 +1278,16 @@ public final class Reconciler {
                 descriptor.properties[dynamicMember: property] = color.resolved(tint: tint, scheme, levels: levels)
             }
         }
-        if let runs = descriptor.properties.textRuns, runs.contains(where: { $0.foregroundColor?.needsPlace == true || $0.backgroundColor?.needsPlace == true }) {
+        if let runs = descriptor.properties.textRuns, runs.contains(where: { $0.foregroundColor?.needsPlace == true || $0.backgroundColor?.needsPlace == true || $0.paint != nil }) {
             descriptor.properties.textRuns = runs.map { run in
                 var run = run
                 run.foregroundColor = run.foregroundColor?.resolved(tint: tint, scheme, levels: levels)
                 run.backgroundColor = run.backgroundColor?.resolved(tint: tint, scheme, levels: levels)
+                if let paint = run.paint {
+                    run.paint = paint.resolved(tint: tint, scheme, levels: levels)
+                    // Hosts may cut the gradient out with the text.
+                    run.foregroundColor?.opacity = 1
+                }
                 return run
             }
         }
@@ -1263,10 +1300,9 @@ public final class Reconciler {
                 descriptor.properties.shadowY = shadow.y
             }
         }
-        if var painted = descriptor.properties.foregroundPaint {
+        if let painted = descriptor.properties.foregroundPaint {
             if descriptor.kind == .text || (descriptor.kind == .image && descriptor.properties.systemImage != nil) {
-                for index in painted.paint.stops.indices { painted.paint.stops[index].color = painted.paint.stops[index].color.resolved(tint: tint, scheme, levels: levels) }
-                descriptor.properties.foregroundPaint = painted
+                descriptor.properties.foregroundPaint = painted.resolved(tint: tint, scheme, levels: levels)
                 // Hosts may cut the gradient out with the text.
                 descriptor.properties.foregroundColor?.opacity = 1
             } else {
@@ -1276,6 +1312,7 @@ public final class Reconciler {
         if let commands = descriptor.properties.canvasCommands, commands.contains(where: \.needsPlace) {
             descriptor.properties.canvasCommands = commands.map { $0.resolved(tint: tint, scheme, levels: levels) }
         }
+        if _EmptyDrops.on(node) != nil { descriptor.properties.acceptsDrop = true }
         let hadActions = node.lastDescriptor?.properties.accessibilityActions != nil
         let hadTextSelection = node.lastDescriptor?.properties.textSelection != nil
         let hadPosition = node.lastDescriptor?.properties.positionSources != nil
@@ -1296,6 +1333,8 @@ public final class Reconciler {
         } else {
             if backend.showsTransitionFrames {
                 if let entrance = entrance(of: node, descriptor) { animator.start(entrance, of: node) }
+                // For the hosts that let it grow by themselves.
+                if transaction.disablesAnimations { descriptor.properties.zoomPageID = nil }
             } else if descriptor.properties.transitionName != nil, descriptor.properties.animationName == nil,
                       !transaction.disablesAnimations {
                 descriptor.properties.animationName = transaction.animation?.name
@@ -1304,7 +1343,7 @@ public final class Reconciler {
             node.widgetHandle = handle
             node.handlers = 0
             node.lastDescriptor = descriptor
-            if let id = descriptor.properties.matchedGeometryID { matchedViews.add(id, handle) }
+            matchedViews.add(descriptor.properties, handle)
             if descriptor.changesPageTitle(from: nil) { mayChangePageTitle = true }
         }
 
@@ -1360,6 +1399,12 @@ public final class Reconciler {
             geometryChanged = {
                 row.size = $0
                 ownGeometry?($0)
+            }
+        }
+        if _EmptyDrops.on(node) != nil {
+            let own = dropReceived
+            dropReceived = { [weak self, weak node] items in
+                own?(items) ?? false || node.flatMap(_EmptyDrops.on)?.receive(items, at: self?.backend.eventLocation ?? .zero) ?? false
             }
         }
         tell(9, batching(dropReceived)) { backend.setDropReceived($0, for: $1) }
@@ -1450,7 +1495,7 @@ public final class Reconciler {
             if index >= several { return handlesAsOne(of: child) }
             let handles = child.collectWidgetHandles()
             // Only the first view is inside it; the others are beside it (ViewNode).
-            return index == 0 && containerNode.isAttachedPresentation ? Array(handles.prefix(1)) : handles
+            return index == 0 && containerNode.attachesFirstChildOnly ? Array(handles.prefix(1)) : handles
         }
         // An overlay or background stack is sized by a child's place in it.
         if let stack = containerNode.lastDescriptor, stack.kind == .zStack, stack.properties.stackSizedBy == nil {
@@ -1472,7 +1517,7 @@ public final class Reconciler {
             if current.widgetHandle != nil {
                 syncNativeChildren(of: current)
                 // A view added beside an attached one belongs to the container further up.
-                if !current.isAttachedPresentation { return }
+                if !current.attachesFirstChildOnly { return }
             }
             cursor = current.parent
         }
@@ -1480,6 +1525,7 @@ public final class Reconciler {
     }
 
     func replaceChildren(of node: ViewNode, with newChildren: [ViewNode]) {
+        if node.childrenByIdentity.count == newChildren.count, node.children.elementsEqual(newChildren, by: ===) { return }
         let newIdentitySet = Set(newChildren.map(\.identity))
         for oldChild in node.children where !newIdentitySet.contains(oldChild.identity) {
             if !letLeave(oldChild, from: node) { unmountNode(oldChild) }
@@ -1547,6 +1593,11 @@ public final class Reconciler {
             node.onDisappear = nil
             perform(.disappearance, onDisappear)
         }
+        node.onUncover = nil
+        node.needsUncoverAction = false
+        node.coveredLifecycleNodes.removeAll()
+        node.deferredDirtyNodes.removeAll()
+        node.isInactiveTabRoot = false
         let cleanups = node.cleanupActions
         node.cleanupActions.removeAll()
         for cleanup in cleanups {
@@ -1563,7 +1614,7 @@ public final class Reconciler {
         }
         if let handle = node.widgetHandle {
             if node.lastDescriptor?.changesPageTitle(from: nil) == true { mayChangePageTitle = true }
-            if let id = node.lastDescriptor?.properties.matchedGeometryID { matchedViews.remove(id, handle, at: animator.time, in: backend) }
+            if let last = node.lastDescriptor { matchedViews.remove(last.properties, handle, at: animator.time, in: backend) }
             backend.destroyWidget(handle)
             node.widgetHandle = nil
             node.lastDescriptor = nil
@@ -1586,12 +1637,45 @@ public final class Reconciler {
     }
 }
 
+extension Reconciler {
+    /// Whether the host is to get turns and gradients mirrored, from right to left. What is drawn on a canvas, as shapes are,
+    /// is mirrored here for all hosts.
+    func mirrorsDrawing(in environment: EnvironmentValues) -> Bool {
+        !backend.mirrorsTransforms && environment.layoutDirection == .rightToLeft
+    }
+}
+
+extension WidgetProperties {
+    /// As iOS does from right to left: a view turns the other way, about the place on the other side. Offsets are
+    /// toward the trailing edge anyway.
+    @inline(never)
+    mutating func mirror() {
+        if let start = self.gradientStart { self.gradientStart = UnitPoint(x: 1 - start.x, y: start.y) }
+        if let end = self.gradientEnd { self.gradientEnd = UnitPoint(x: 1 - end.x, y: end.y) }
+        if let paint = self.foregroundPaint { self.foregroundPaint = paint.mirrored }
+        if let runs = self.textRuns, runs.contains(where: { $0.paint != nil }) {
+            self.textRuns = runs.map { run in
+                var run = run
+                run.paint = run.paint?.mirrored
+                return run
+            }
+        }
+        if let angle = self.rotationDegrees { self.rotationDegrees = -angle }
+        if let angle = self.rotationY { self.rotationY = -angle }
+        if let anchor = self.transformAnchor { self.transformAnchor = UnitPoint(x: 1 - anchor.x, y: anchor.y) }
+        if var matrix = self.projection {
+            (matrix.m12, matrix.m13, matrix.m21, matrix.m31) = (-matrix.m12, -matrix.m13, -matrix.m21, -matrix.m31)
+            self.projection = matrix
+        }
+    }
+}
+
 /// Accumulated modifier properties passed down to the next concrete widget node.
 ///
 /// Like `WidgetProperties`, it keeps its `Values` in a shared, copy-on-write box: every view on the way
 /// down has one or two of these on the stack, and a Windows thread has 1 MB of that.
 @dynamicMemberLookup
-public struct ModifierContext {
+package struct ModifierContext {
     public struct Values {
         public var padding: EdgeInsets?
         public var paddingInsideBackground: Bool?
@@ -1602,16 +1686,16 @@ public struct ModifierContext {
         /// A text's own, which counts more than those from around it.
         var fontWidth: Font.Width?
         var fontDesign: Font.Design?
-        public var foregroundColor: ColorValue? { didSet { (foregroundPaint, foregroundLevels) = (nil, nil) } }
+        public var foregroundColor: _ColorValue? { didSet { (foregroundPaint, foregroundLevels) = (nil, nil) } }
         /// If the style has several levels. Set after the color.
-        var foregroundLevels: [ColorValue]?
+        var foregroundLevels: [_ColorValue]?
         /// Set after its first color.
         var foregroundPaint: _ShapePaint?
-        public var backgroundColor: ColorValue?
-        public var tintColor: ColorValue?
-        public var borderColor: ColorValue?
+        public var backgroundColor: _ColorValue?
+        public var tintColor: _ColorValue?
+        public var borderColor: _ColorValue?
         public var borderWidth: Double?
-        public var shadowColor: ColorValue?
+        public var shadowColor: _ColorValue?
         public var shadowRadius: Double?
         public var shadowX: Double?
         public var shadowY: Double?
@@ -1659,12 +1743,15 @@ public struct ModifierContext {
         public var interactiveDismissDisabled: Bool?
         public var scrollDismissesKeyboard: ScrollDismissesKeyboardMode?
         public var textContentType: String?
-        public var listRowBackground: ColorValue?
+        public var listRowBackground: _ColorValue?
         public var navigationSubtitle: String?
-        public var barBackground: ColorValue?
-        public var sheetBackground: ColorValue?
+        public var barBackground: _ColorValue?
+        var barForeground: _ColorValue?
+        var barColorScheme: String?
+        public var sheetBackground: _ColorValue?
         public var sheetCornerRadius: Double?
         var sheetOpenThrough: Double?
+        var keepsPopover: Bool?
         public var hidesScrollBackground: Bool?
         var projection: ProjectionTransform?
         public var rotationX: Double?
@@ -1694,7 +1781,10 @@ public struct ModifierContext {
         public var tabViewStyleName: String?
         public var pageDots: String?
         var barMinimizes: String?
+        var bottomBarMinimizes: String?
         var titleAlignment: String?
+        var hidesTabBar: Bool?
+        var hidesBottomBar: Bool?
         public var searchText: String?
         public var searchPrompt: String?
         public var badgeText: String?
@@ -1748,8 +1838,8 @@ public struct ModifierContext {
         var listRowInsetEdges: Edge.Set = []
         public var hidesSeparatorAbove: Bool?
         public var hidesSeparatorBelow: Bool?
-        var separatorTintAbove: ColorValue?
-        var separatorTintBelow: ColorValue?
+        var separatorTintAbove: _ColorValue?
+        var separatorTintBelow: _ColorValue?
         var sectionIndexLabel: String?
         public var accessibilityTraits: AccessibilityTraits?
         var removedAccessibilityTraits: AccessibilityTraits = []
@@ -1759,6 +1849,10 @@ public struct ModifierContext {
         public var accessibilityChildren: AccessibilityChildBehavior?
         public var accessibilityActions: [AccessibilityActionEntry]?
         public var matchedGeometryID: String?
+        var zoomSourceID: String?
+        var zoomPageID: String?
+        var keepsSideGestures: Bool?
+        var isFocusSection: Bool?
 
         public init() {}
 
@@ -1777,11 +1871,12 @@ public struct ModifierContext {
                 resolvedFont?.design = design
             }
             if let resolvedFont {
+                if resolvedFont.design == .rounded { _hasNoEffectYet("fontDesign") }
                 properties.font = resolvedFont
                 if resolvedFont.hasMonospacedDigits { properties.isMonospacedDigit = true }
             }
             let resolvedTint = tintColor ?? environment.tintColor
-            func applyActiveTint(_ color: ColorValue) -> ColorValue {
+            func applyActiveTint(_ color: _ColorValue) -> _ColorValue {
                 guard color.semantic == .accent, let active = resolvedTint, active.semantic != .accent else {
                     return color
                 }
@@ -1841,8 +1936,11 @@ public struct ModifierContext {
             if let isScrollTargetLayout { properties.isScrollTargetLayout = isScrollTargetLayout }
             if let navigationSubtitle { properties.navigationSubtitle = navigationSubtitle }
             if let barBackground { properties.barBackground = barBackground }
+            if let barForeground { properties.barForeground = barForeground }
+            if let barColorScheme { properties.barColorScheme = barColorScheme }
             if let sheetBackground { properties.sheetBackground = sheetBackground }
             if let sheetCornerRadius { properties.sheetCornerRadius = sheetCornerRadius }
+            if let keepsPopover { properties.keepsPopover = keepsPopover }
             if let sheetOpenThrough { properties.sheetOpenThrough = sheetOpenThrough }
             if let hidesScrollBackground { properties.hidesScrollBackground = hidesScrollBackground }
             if let projection { properties.projection = projection }
@@ -1866,7 +1964,10 @@ public struct ModifierContext {
             if let alternatesRows { properties.alternatesRows = alternatesRows }
             if let pageDots { properties.pageDots = pageDots }
             if let barMinimizes { properties.barMinimizes = barMinimizes }
+            if let bottomBarMinimizes { properties.bottomBarMinimizes = bottomBarMinimizes }
             if let titleAlignment { properties.titleAlignment = titleAlignment }
+            if let hidesTabBar { properties.hidesTabBar = hidesTabBar }
+            if let hidesBottomBar { properties.hidesBottomBar = hidesBottomBar }
             if let tabViewStyleName { properties.tabViewStyleName = tabViewStyleName }
             if let searchText { properties.searchText = searchText }
             if let searchPrompt { properties.searchPrompt = searchPrompt }
@@ -1952,6 +2053,10 @@ public struct ModifierContext {
             }
             if let accessibilityChildren { properties.accessibilityChildren = accessibilityChildren }
             if let matchedGeometryID { properties.matchedGeometryID = matchedGeometryID }
+            if let zoomSourceID { properties.zoomSourceID = zoomSourceID }
+            if let zoomPageID { properties.zoomPageID = zoomPageID }
+            if let keepsSideGestures { properties.keepsSideGestures = keepsSideGestures }
+            if let isFocusSection { properties.isFocusSection = isFocusSection }
         }
     }
 
@@ -1961,7 +2066,7 @@ public struct ModifierContext {
     }
 
     private var storage: Storage?
-    nonisolated(unsafe) private static let empty = Values()
+    private static let empty = Values()
 
     public init() {}
     init(_ values: Values) { storage = Storage(values) }

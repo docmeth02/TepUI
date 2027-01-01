@@ -10,6 +10,7 @@ public sealed partial class TepWinUIRenderer
     private sealed record NavigationHeader(Grid Row, Button Back, TepTitleRow Title)
     {
         public string? Bar { get; set; }
+        public string? Text { get; set; }
     }
 
     // ---- NavigationSplitView columns -------------------------------------------------------
@@ -25,11 +26,12 @@ public sealed partial class TepWinUIRenderer
     private readonly Dictionary<NavigationView, ulong> _splitSidebars = new();
     private readonly HashSet<NavigationView> _nativeSidebars = new();
     private readonly Dictionary<NavigationView, bool> _splitDetailOnly = new();
+    private readonly Dictionary<NavigationView, ulong> _splitHandles = new();
 
     /// <summary>Below this width a native sidebar folds to its icon rail, as NavigationView's Auto mode does.</summary>
     private const double SidebarCompactBelowWidth = 1008;
 
-    private sealed record SidebarRow(ulong Handle, string Title, TepWinUIWidgetNode? Symbol, bool IsSelected, string? Badge, bool IsDisabled = false);
+    private sealed record SidebarRow(ulong Handle, string Title, TepWinUIWidgetNode? Symbol, bool IsSelected, string? Badge, bool IsDisabled = false, string? BadgeProminence = null);
     private sealed record SidebarHeader(string Title);
 
     /// <summary>
@@ -105,7 +107,7 @@ public sealed partial class TepWinUIRenderer
         // A symbol alone still has the name that assistive technologies read.
         if (texts.Count == 0 && symbol is not null && (NonEmpty(node.AutomationName) ?? NonEmpty(node.TooltipText)) is { } name) texts.Add(name);
         return texts.Count == 1
-            ? new SidebarRow(node.Handle, texts[0], symbol, node.IsSelected, badge, node.IsDisabled)
+            ? new SidebarRow(node.Handle, texts[0], symbol, node.IsSelected, badge, node.IsDisabled, node.BadgeProminence)
             : null;
     }
 
@@ -162,7 +164,7 @@ public sealed partial class TepWinUIRenderer
     private void ClickSidebarFooter(NavigationViewItem item, ulong row)
     {
         if (!_sidebarFooterClicks.Add(row)) return;
-        item.DispatcherQueue.TryEnqueue(() =>
+        item.DispatcherQueue.Enqueue(() =>
         {
             _sidebarFooterClicks.Remove(row);
             if (TryGetContentElement(row, out var element) && element is DropDownButton menu) menu.Flyout?.ShowAt(item);
@@ -200,7 +202,7 @@ public sealed partial class TepWinUIRenderer
         }
         var badge = item.InfoBadge is { } b ? (b.Value >= 0 ? b.Value.ToString() : "•") : null;
         var wantedBadge = row.Badge is null ? null : (int.TryParse(row.Badge, out var n) ? n.ToString() : "•");
-        if (badge != wantedBadge) item.InfoBadge = row.Badge is null ? null : MakeBadge(row.Badge);
+        if (badge != wantedBadge || row.Badge is not null && !Equals(item.InfoBadge?.Tag, row.BadgeProminence)) item.InfoBadge = row.Badge is null ? null : MakeBadge(row.Badge, row.BadgeProminence);
         item.IsEnabled = !row.IsDisabled;
     }
 
@@ -344,8 +346,8 @@ public sealed partial class TepWinUIRenderer
     }
 
     /// <summary>
-    /// The pane beside the detail: closed when the split shows only its detail; a native sidebar
-    /// folds to its icon rail on a narrow window (with the toggle to open it); a hosted list stays open.
+    /// The pane beside the detail. A native sidebar folds to its icon rail, by its button and on a narrow window. A hosted
+    /// list has no symbols to fold to, so its button hides it. What is left of a hidden sidebar is the button that shows it.
     /// </summary>
     private void ApplySplitPaneMode(NavigationView nav)
     {
@@ -353,20 +355,22 @@ public sealed partial class TepWinUIRenderer
         nav.OpenPaneLength = _ownPaneWidths.TryGetValue(nav, out var own) ? own : PaneWidth(240, nav);
         var detailOnly = _splitDetailOnly.GetValueOrDefault(nav);
         var native = _nativeSidebars.Contains(nav);
+        var toggles = !RemovesSidebarToggle(nav);
         var mode = detailOnly
-            ? NavigationViewPaneDisplayMode.LeftMinimal
+            ? toggles ? NavigationViewPaneDisplayMode.LeftCompact : NavigationViewPaneDisplayMode.LeftMinimal
             : native && nav.ActualWidth > 0 && nav.ActualWidth < SidebarCompactBelowWidth
                 ? NavigationViewPaneDisplayMode.LeftCompact
                 : NavigationViewPaneDisplayMode.Left;
         ShareOutPane(nav, fills: !native && nav.PaneCustomContent is not null);
-        var toggles = native && !detailOnly && !RemovesSidebarToggle(nav);
         // A pane that the person folded is folded again when the window is wide or the sidebar is back.
-        var couldFold = nav.PaneDisplayMode == NavigationViewPaneDisplayMode.Left && nav.IsPaneToggleButtonVisible;
-        if (couldFold) _foldedPanes[nav] = !nav.IsPaneOpen;
+        var couldFold = NoteFoldedPane(nav);
+        var folds = native && !detailOnly && toggles;
+        if (folds) _foldingPanes.Add(nav);
+        else _foldingPanes.Remove(nav);
         if (nav.PaneDisplayMode != mode) nav.PaneDisplayMode = mode;
         nav.IsPaneToggleButtonVisible = toggles;
-        if (mode == NavigationViewPaneDisplayMode.LeftMinimal) nav.IsPaneOpen = false;
-        else if (mode == NavigationViewPaneDisplayMode.Left && !toggles) nav.IsPaneOpen = true;
+        if (detailOnly) nav.IsPaneOpen = false;
+        else if (mode == NavigationViewPaneDisplayMode.Left && !folds) nav.IsPaneOpen = true;
         else if (mode == NavigationViewPaneDisplayMode.Left && !couldFold) nav.IsPaneOpen = !_foldedPanes.GetValueOrDefault(nav);
     }
 
@@ -388,6 +392,29 @@ public sealed partial class TepWinUIRenderer
 
     private readonly Dictionary<NavigationView, bool> _foldedPanes = new();
 
+    /// <summary>The panes that their button folds, and doesn't hide.</summary>
+    private readonly HashSet<NavigationView> _foldingPanes = new();
+
+    /// <summary>Whether the pane could be folded until now. Then it is noted whether it is.</summary>
+    private bool NoteFoldedPane(NavigationView nav)
+    {
+        if (nav.PaneDisplayMode != NavigationViewPaneDisplayMode.Left || !_foldingPanes.Contains(nav)) return false;
+        _foldedPanes[nav] = !nav.IsPaneOpen;
+        return true;
+    }
+
+    /// <summary>The button of a pane that doesn't fold hides the sidebar or shows it, as the app then knows.</summary>
+    private void HideSidebarByButton(NavigationView nav, ulong handle)
+    {
+        if (PartOf(nav, "TogglePaneButton") is not Button button) return;
+        button.Click += (_, _) =>
+        {
+            if (_foldingPanes.Contains(nav)) return;
+            _events.SendBoolChanged(handle, _splitDetailOnly.GetValueOrDefault(nav));
+            ApplySplitPaneMode(nav); // WinUI has opened or closed the pane, and the app may leave it as it was
+        };
+    }
+
     /// <summary>The sidebars whose width the app gave.</summary>
     private readonly Dictionary<NavigationView, double> _ownPaneWidths = new();
 
@@ -408,6 +435,8 @@ public sealed partial class TepWinUIRenderer
     /// <summary>Whether the sidebar has <c>.toolbar(removing: .sidebarToggle)</c>.</summary>
     private bool RemovesSidebarToggle(NavigationView nav)
     {
+        // The split view says it for a hidden sidebar.
+        if (_splitHandles.TryGetValue(nav, out var split) && _store.Nodes.GetValueOrDefault(split)?.RemovesSidebarToggle == true) return true;
         var next = _splitSidebars.TryGetValue(nav, out var sidebar) ? sidebar : (ulong?)null;
         while (next is ulong handle && _store.Nodes.TryGetValue(handle, out var node))
         {
@@ -588,6 +617,7 @@ public sealed partial class TepWinUIRenderer
         }
 
         SyncColumnBacks();
+        SyncTabBars();
         var liveSplits = new HashSet<NavigationView>();
         foreach (var node in _store.Nodes.Values)
         {
@@ -606,9 +636,12 @@ public sealed partial class TepWinUIRenderer
                         header.Bar = stackParts.Bar;
                         SetHeaderRoom(header, 0);
                     }
+                    SetHeaderText(header, stackParts);
                     var goesBack = (node.CanGoBack || _columnBacks.ContainsKey(node.Handle)) && !stackParts.HidesBack;
                     header.Back.Visibility = goesBack ? Visibility.Visible : Visibility.Collapsed;
                     header.Row.Visibility = title is not null || goesBack ? Visibility.Visible : Visibility.Collapsed;
+                    // A title has room above its letters, the button has none of its own. At the top of a sheet there is more.
+                    if (header.Bar is null && header.Row.Margin.Top <= 8) header.Row.Margin = new Thickness(16, goesBack ? 8 : 0, 16, 8);
                     break;
                 }
                 case "navigationSplitView" when TryGetContentElement(node.Handle, out var el) && el is NavigationView nav:
@@ -634,6 +667,7 @@ public sealed partial class TepWinUIRenderer
                         var goesBack = _columnBacks.ContainsKey(node.Handle) && !parts.HidesBack;
                         alone.Back.Visibility = goesBack ? Visibility.Visible : Visibility.Collapsed;
                         alone.Row.Visibility = goesBack || detailTitle is not null ? Visibility.Visible : Visibility.Collapsed;
+                        if (alone.Bar is null) alone.Row.Margin = new Thickness(16, goesBack ? 8 : 0, 16, 8);
                         detailTitle = null;
                         parts = PlainTitle;
                     }

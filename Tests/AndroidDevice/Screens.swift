@@ -20,6 +20,7 @@ struct Screens: View {
         case "lists": ListsScreen()
         case "picks": PicksScreen()
         case "listDetails": ListDetailsScreen()
+        case "selectionBar": SelectionBarScreen()
         case "places": PlacesScreen()
         case "layers": LayersScreen()
         case "form": FormScreen()
@@ -39,7 +40,7 @@ struct Screens: View {
         case "clocks": ClocksScreen()
         case "gradients": GradientsScreen()
         case "columns": ColumnsScreen()
-        case "menus": AppSceneView(GardenApp())
+        case "menus": _SharedApp.view { GardenApp() }
         case "paths": PathsScreen()
         case "tree": TreeScreen()
         case "system": SystemScreen()
@@ -48,13 +49,17 @@ struct Screens: View {
         case "drawing": DrawingScreen()
         case "charts": ChartsScreen()
         case "chartLabels": ChartLabelsScreen()
+        case "chartMarks": ChartMarksScreen()
         case "boxes": BoxesScreen()
         case "tableOutline": TableOutlineScreen()
         case "listSections": ListSectionsScreen()
         case "listIndex": ListIndexScreen()
+        case "ownStops": OwnStopsScreen()
         case "scrollStops": ScrollStopsScreen()
+        case "lowerScroll": LowerScrollScreen()
         case "containerShapes": ContainerShapesScreen()
         case "rowDrops": RowDropsScreen()
+        case "emptyDrops": EmptyDropsScreen()
         case "projection": ProjectionScreen()
         case "arrangements": ArrangementsScreen()
         case "timers": TimersScreen()
@@ -89,6 +94,9 @@ struct Screens: View {
         case "canvasSymbols": CanvasSymbolsScreen()
         case "narrow": NarrowScreen()
         case "phoneBars": PhoneBarsScreen()
+        case "besideTabs": BesideTabsScreen()
+        case "zoom": ZoomScreen()
+        case "barColors": BarColorsScreen()
         case "back": BackScreen()
         case "quickTyping": QuickTypingScreen()
         case "returnKey": ReturnKeyScreen()
@@ -605,6 +613,24 @@ private struct ListsScreen: View {
     }
 }
 
+private struct SelectionBarScreen: View {
+    @State private var trees = ["Oak", "Elm", "Ash"]
+    @State private var picked: Set<String> = []
+
+    var body: some View {
+        NavigationStack {
+            List(selection: $picked) {
+                ForEach(trees, id: \.self) { Text(verbatim: "tree \($0)") }.onDelete { trees.remove(atOffsets: $0) }
+            }
+            .navigationTitle("Forest")
+            .toolbar {
+                EditButton()
+                Button("Fell") { trees.removeAll(where: picked.contains); picked = [] }
+            }
+        }
+    }
+}
+
 private struct ListDetailsScreen: View {
     private struct Item: Identifiable { let id: Int; var name: String }
     @State private var items = ["Oak", "Elm", "Ash"].enumerated().map { Item(id: $0.offset, name: $0.element) }
@@ -809,11 +835,13 @@ private struct ServicesScreen: View {
     @State private var note = "draft"
     @State private var keys = ""
     @State private var aloneKeys = ""
+    @State private var around = ""
     @FocusState private var hasKeys: Bool
 
     var body: some View {
         VStack {
             Text(verbatim: "keys\(keys)")
+            Text(verbatim: "around\(around)")
             FocusReader()
             Text(verbatim: "note \(note)")
             TextField("Note", text: $note).textFieldStyle(.plain)
@@ -825,6 +853,7 @@ private struct ServicesScreen: View {
             ShareLink("Send it", item: "words to share")
             Button("Explained") {}.help("what it is for")
         }
+        .onKeyPress(keys: [.downArrow, "k"]) { around += $0.key == "k" ? " k" : " down"; return .ignored }
     }
 }
 
@@ -1046,7 +1075,7 @@ private struct ClocksScreen: View {
             Text(.currentDate, format: .stopwatch(startingAt: start.addingTimeInterval(-3600), maxPrecision: .seconds(1)))
             Text(start.addingTimeInterval(-90_061), style: .relative)
             Text(.currentDate, format: .offset(to: start.addingTimeInterval(-40_000_000)))
-            Text(.currentDate, format: .reference(to: start.addingTimeInterval(-7300)))
+            Text(.currentDate, format: .reference(to: start.addingTimeInterval(-7300), thresholdField: .year))
             ProgressView(timerInterval: start...start.addingTimeInterval(60)).frame(width: 200)
         }
         .environment(\.locale, Locale(identifier: "en_US"))
@@ -1119,10 +1148,10 @@ private struct Triangle: Shape {
     }
 }
 
-/// Stops at every 250 points.
+/// Stops at every 250 points. A slow emulator tells of a finger so rarely that it has no speed as it lifts.
 private struct Steps: ScrollTargetBehavior {
     func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
-        let up: FloatingPointRoundingRule = context.velocity.dx > 0 ? .up : .down
+        let up: FloatingPointRoundingRule = context.velocity.dx < 0 ? .down : .up
         target.rect.origin.x = (target.rect.minX / 250).rounded(up) * 250
     }
 }
@@ -1185,9 +1214,11 @@ private struct DrawingScreen: View {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("drawing-assets")
         let set = folder.appendingPathComponent("Assets.xcassets/logo.imageset")
         try? FileManager.default.createDirectory(at: set, withIntermediateDirectories: true)
-        for (name, color) in [("light", [255, 0, 0, 255] as [UInt8]), ("dark", [0, 0, 255, 255])] {
-            try? TepRasterImageEncoder.encodePNG(rgba: Data((0..<3600).flatMap { _ in color }), width: 60, height: 60)?
-                .write(to: set.appendingPathComponent("\(name).png"))
+        for (name, picture) in [
+            ("light", "iVBORw0KGgoAAAANSUhEUgAAADwAAAA8CAIAAAC1nk4lAAAARUlEQVR42u3OAQkAAAjAsPcvrS0EYbAAa+qdpKWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaUvLK+AAsPHtrsiAAAAAElFTkSuQmCC"),
+            ("dark", "iVBORw0KGgoAAAANSUhEUgAAADwAAAA8CAIAAAC1nk4lAAAARUlEQVR42u3OAQkAAAjAsPcvrS0EYbAAq+YhaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaekDC6n8AsMCkLnYAAAAAElFTkSuQmCC"),
+        ] {
+            try? Data(base64Encoded: picture)?.write(to: set.appendingPathComponent("\(name).png"))
         }
         try? Data("""
             {"images": [{"idiom": "universal", "scale": "3x", "filename": "light.png"},
@@ -1279,6 +1310,7 @@ private struct DrawingScreen: View {
             HStack {
                 Rectangle().stroke(LinearGradient(colors: [red, blue], startPoint: .leading, endPoint: .trailing), lineWidth: 8).swatch("lineRing")
                 Rectangle().stroke(AngularGradient(colors: [red, blue], center: .center), lineWidth: 8).swatch("sweepRing")
+                Rectangle().stroke(red, lineWidth: 8).frame(width: 20, height: 20).frame(width: 60, height: 40).swatch("edge")
                 EllipticalGradient(colors: [red, blue]).swatch("elliptical")
                 AngularGradient(colors: [red, blue], center: .center, startAngle: .zero, endAngle: .degrees(180)).swatch("halfSweep")
             }
@@ -1364,7 +1396,7 @@ private struct OwnStylesScreen: View {
                 Gauge(value: 0.7) { Text("Heat") } currentValueLabel: { Text("71") }.gaugeStyle(.accessoryCircularCapacity).tint(.red)
             }
             HStack(spacing: 20) {
-                ForEach([LineCap.butt, .round, .square], id: \.self) { cap in
+                ForEach([CGLineCap.butt, .round, .square], id: \.self) { cap in
                     Path { $0.move(to: CGPoint(x: 20, y: 10)); $0.addLine(to: CGPoint(x: 40, y: 10)) }
                         .stroke(Color.red, style: StrokeStyle(lineWidth: 12, lineCap: cap))
                         .frame(width: 60, height: 20).background(Color.white)

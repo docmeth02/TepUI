@@ -37,7 +37,7 @@ public sealed partial class TepWinUIRenderer
         HidePartsOf(added);
         // A control's own parts (a selector bar's items) are elements of their own to UI
         // Automation, and a new control only has them after its first layout.
-        added[0].DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => HidePartsOf(added));
+        added[0].DispatcherQueue.Enqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => HidePartsOf(added));
     }
 
     private void HidePartsOf(List<UIElement> elements)

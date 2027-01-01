@@ -66,22 +66,16 @@ public protocol FileDocument: Sendable {
     static var readableContentTypes: [UTType] { get }
     static var writableContentTypes: [UTType] { get }
     init(configuration: ReadConfiguration) throws
-    func encodeData() throws -> Data
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper
 }
 
 public extension FileDocument {
     static var writableContentTypes: [UTType] { readableContentTypes }
 
-    func encodeData() throws -> Data {
+    package func encodeData() throws -> Data {
         let type = Self.writableContentTypes.first ?? .data
         let wrapper = try fileWrapper(configuration: WriteConfiguration(contentType: type))
         return wrapper.regularFileContents ?? Data()
-    }
-
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        _ = configuration
-        return FileWrapper(regularFileWithContents: try encodeData())
     }
 }
 
@@ -376,7 +370,7 @@ public extension View {
         _fileExporter(
             isPresented: isPresented, contentTypes: contentTypes.isEmpty ? D.writableContentTypes : contentTypes,
             defaultFilename: defaultFilename,
-            write: document.map { document in { type, done in
+            write: document.map { document in { @MainActor type, done in
                 done(Result { try document.fileWrapper(configuration: .init(contentType: type)).regularFileContents })
             } },
             onCompletion: onCompletion, onCancellation: onCancellation)
@@ -404,7 +398,7 @@ public extension View {
         _fileExporter(
             isPresented: isPresented, contentTypes: contentTypes.isEmpty ? D.writableContentTypes : contentTypes,
             defaultFilename: defaultFilename,
-            write: document.map { document in { type, done in
+            write: document.map { document in { @MainActor type, done in
                 done(Result {
                     try document.fileWrapper(snapshot: document.snapshot(contentType: type), configuration: .init(contentType: type)).regularFileContents
                 })
@@ -414,13 +408,13 @@ public extension View {
 
     #if compiler(>=6.4)
     @available(macOS 27, iOS 27, tvOS 27, watchOS 27, visionOS 27, *)
-    public func fileExporter<D: WritableDocument>(
+    func fileExporter<D: WritableDocument>(
         isPresented: Binding<Bool>, document: D?, contentType: UTType? = nil, defaultFilename: String? = nil,
         onCompletion: @escaping @MainActor (Result<URL, any Error>) -> Void, onCancellation: (@MainActor () -> Void)? = nil
     ) -> some View where D.Writer.Destination == URL {
         _fileExporter(
             isPresented: isPresented, contentTypes: contentType.map { [$0] } ?? D.writableContentTypes, defaultFilename: defaultFilename,
-            write: document.map { document in { type, done in
+            write: document.map { document in { @MainActor type, done in
                 Task { @MainActor in
                     do { done(.success(try await _writtenData(of: document, as: type))) } catch { done(.failure(error)) }
                 }

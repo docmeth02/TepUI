@@ -26,13 +26,13 @@ public struct SymbolEffectOptions: Hashable, Sendable {
     nonisolated public static func `repeat`(_ count: Int?) -> Self { Self().repeat(count) }
     nonisolated public static func `repeat`(_ behavior: RepeatBehavior) -> Self { Self().with { $0.behavior = behavior } }
     nonisolated public static var repeating: Self { Self().repeating }
-    nonisolated public static var nonRepeating: Self { Self().nonRepeating }
+    nonisolated package static var nonRepeating: Self { Self().nonRepeating }
 
     nonisolated public func speed(_ speed: Double) -> Self { with { $0.speed = speed } }
     nonisolated public func `repeat`(_ count: Int?) -> Self { with { $0.behavior = count.map { .periodic($0) } ?? .continuous } }
     nonisolated public func `repeat`(_ behavior: RepeatBehavior) -> Self { with { $0.behavior = behavior } }
     nonisolated public var repeating: Self { `repeat`(.continuous) }
-    nonisolated public var nonRepeating: Self { `repeat`(.periodic(1)) }
+    nonisolated package var nonRepeating: Self { `repeat`(.periodic(1)) }
 
     nonisolated private func with(_ change: (inout Self) -> Void) -> Self {
         var copy = self
@@ -41,7 +41,7 @@ public struct SymbolEffectOptions: Hashable, Sendable {
     }
 }
 
-public struct SymbolEffectDescriptor: Hashable, Sendable {
+public struct _SymbolEffectDescriptor: Hashable, Sendable {
     enum Kind: Hashable { case bounce, pulse, variableColor, scale, appear, disappear, wiggle, breathe, rotate, drawOn, drawOff }
     enum Direction: Hashable { case up, down, left, right, forward, backward, clockwise, counterClockwise, angle(Double) }
     var kind: Kind
@@ -112,7 +112,7 @@ struct _SymbolLook: Equatable {
     }
 }
 
-extension SymbolEffectDescriptor {
+extension _SymbolEffectDescriptor {
     /// Effects that stay as they are while they are active, instead of moving.
     var isState: Bool {
         switch kind {
@@ -217,7 +217,7 @@ struct _SymbolEffectUse: Equatable {
         case value(any Equatable)
         case active(Bool)
     }
-    let effect: SymbolEffectDescriptor
+    let effect: _SymbolEffectDescriptor
     let options: SymbolEffectOptions
     let trigger: Trigger
 
@@ -412,7 +412,7 @@ extension Image {
 public extension View {
     /// Runs the effect of the symbols inside each time `value` changes.
     nonisolated func symbolEffect<U: Equatable>(
-        _ effect: SymbolEffectDescriptor, options: SymbolEffectOptions = .default, value: U
+        _ effect: _SymbolEffectDescriptor, options: SymbolEffectOptions = .default, value: U
     ) -> some View {
         nonisolated(unsafe) let use = _SymbolEffectUse(effect: effect, options: options, trigger: .value(value))
         return transformEnvironment(\.symbolEffects) { $0.append(use) }
@@ -420,7 +420,7 @@ public extension View {
 
     /// Runs the effect of the symbols inside while `isActive`.
     nonisolated func symbolEffect(
-        _ effect: SymbolEffectDescriptor, options: SymbolEffectOptions = .default, isActive: Bool = true
+        _ effect: _SymbolEffectDescriptor, options: SymbolEffectOptions = .default, isActive: Bool = true
     ) -> some View {
         nonisolated(unsafe) let use = _SymbolEffectUse(effect: effect, options: options, trigger: .active(isActive))
         return transformEnvironment(\.symbolEffects) { $0.append(use) }

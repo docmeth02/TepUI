@@ -26,14 +26,14 @@ public class TabOrderTests
         var store = new TepWinUIStore();
         store.ApplyMutationBatchJson("""
         { "mutations": [
-          { "op": "create", "handle": 1, "widget": { "kind": "group", "windowTabs": { "canAdd": true, "canMove": false, "selected": "b",
+          { "op": "create", "handle": 1, "widget": { "kind": "group", "windowTabs": { "canAdd": true, "canMove": false, "canTearOff": true, "selected": "b",
             "tabs": [ { "key": "a", "title": "A", "isClosable": false }, { "key": "b", "title": "B", "isClosable": true } ] } } },
           { "op": "create", "handle": 2, "widget": { "kind": "group" } }
         ] }
         """);
         var tabs = store.Nodes[1].WindowTabs!;
         Assert.Equal(new[] { new TepWinUIWindowTab("a", "A", false), new TepWinUIWindowTab("b", "B", true) }, tabs.Tabs);
-        Assert.True(tabs is { Selected: "b", CanAdd: true, CanMove: false });
+        Assert.True(tabs is { Selected: "b", CanAdd: true, CanMove: false, CanTearOff: true });
         Assert.Null(store.Nodes[2].WindowTabs);
     }
 }

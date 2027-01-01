@@ -29,7 +29,7 @@ enum _LazyRows {
         /// Whether the update at hand is only for other rows: the data and all around it are as they were.
         var isMoving = false
         /// The views with a state that waits, by the id of their row.
-        var waiting: [AnyHashableSendable: [ViewIdentity]] = [:]
+        var waiting: [_AnyHashableSendable: [ViewIdentity]] = [:]
 
         init(_ first: Int) { (self.first, rows) = (first, 0..<first) }
     }
@@ -96,6 +96,7 @@ enum _LazyRows {
     /// Moves the rows to build so that `index` is in the middle.
     static func reveal(_ index: Int, in node: ViewNode) {
         guard let window = node.stateBackings[stateSlot] as? Window else { return }
+        node.keptRows = nil
         window.isShort = false
         if window.isAcross {
             window.rows = 0..<max(window.rows.upperBound, index + window.first / 2)
@@ -117,12 +118,12 @@ enum _LazyRows {
     static func unmountRows(
         notIn rows: [ViewNode],
         of node: ViewNode,
-        ids: () -> Set<AnyHashableSendable>,
+        ids: () -> Set<_AnyHashableSendable>,
         reconciler: Reconciler
     ) {
         guard let window = node.stateBackings[stateSlot] as? Window else { return }
         let depth = node.identity.depth
-        func id(of row: ViewNode) -> AnyHashableSendable? {
+        func id(of row: ViewNode) -> _AnyHashableSendable? {
             guard case .explicit(let id) = row.identity.component(below: depth) else { return nil }
             return id
         }
@@ -139,6 +140,7 @@ enum _LazyRows {
                 others.append(row)
                 continue
             }
+            node.childrenByIdentity[row.identity] = nil
             let views = reconciler.unmountKeepingState(row)
             if !views.isEmpty { window.waiting[id, default: []] += views }
         }
@@ -185,6 +187,7 @@ enum _LazyRows {
                     guard let node, !needed.isEmpty, needed != window.rows else { return }
                     window.isShort = false
                     window.rows = needed
+                    node.keptRows = nil
                     node.markForLayout()
                 }
             )

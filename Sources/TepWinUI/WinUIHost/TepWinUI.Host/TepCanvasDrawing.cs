@@ -203,12 +203,12 @@ public sealed partial class TepWinUIRenderer
         {
             Timer = canvas.DispatcherQueue.CreateTimer();
             (Timer.Interval, Timer.IsRepeating) = (TimeSpan.FromMilliseconds(150), false);
-            Timer.Tick += (_, _) =>
+            Timer.OnTick(() =>
             {
                 IsThere = true;
                 Draw?.Invoke();
                 IsThere = false;
-            };
+            });
         }
     }
 
@@ -273,15 +273,18 @@ public sealed partial class TepWinUIRenderer
             standIn.Unloaded += (_, _) => { if (_standIns.Remove((layer, standIn))) layer.Children.Remove(standIn); };
         }
 
-        /// <summary>Opened comes when the file is read, and on a slow machine its pixels are drawn a frame later or more.</summary>
+        /// <summary>
+        /// Opened comes when the file is read, and its pixels are drawn some frames later, which WinUI doesn't tell. On a
+        /// slow or busy machine those are more than a few, so they stay for a while too: they look the same.
+        /// </summary>
         public void RemoveStandIns()
         {
             if (_standIns.Count == 0) return;
-            var frames = 0;
+            var (frames, opened) = (0, Environment.TickCount64);
             CompositionTarget.Rendering += AfterFrame;
             void AfterFrame(object? sender, object e)
             {
-                if (++frames < 4) return;
+                if (++frames < 4 || Environment.TickCount64 - opened < 250) return;
                 CompositionTarget.Rendering -= AfterFrame;
                 var all = _standIns.ToList();
                 _standIns.Clear();
@@ -451,7 +454,14 @@ public sealed partial class TepWinUIRenderer
     }
 
     /// <summary>WinUI has no brush whose colors go around a point, so they are drawn as a picture of <paramref name="box"/>.</summary>
-    private static ImageBrush AngularBrush(List<GradientStop> stops, Point center, double angle, Rect box)
+    private static ImageBrush AngularBrush(List<GradientStop> stops, Point center, double angle, Rect box) => PictureBrush(stops, box, at =>
+    {
+        var turn = (Math.Atan2(at.Y - center.Y, at.X - center.X) - angle) / (2 * Math.PI);
+        return turn - Math.Floor(turn);
+    });
+
+    /// <summary>A picture of <paramref name="box"/>; <paramref name="part"/> is how far through the stops the color at a place is, from 0 to just below 1.</summary>
+    private static ImageBrush PictureBrush(List<GradientStop> stops, Rect box, Func<Point, double> part)
     {
         // Two pixels for a point are sharp on most displays; what is large is stretched.
         int Pixels(double length) => (int)Math.Clamp(Math.Ceiling(length * 2), 1, 1024);
@@ -461,11 +471,10 @@ public sealed partial class TepWinUIRenderer
         var pixels = new byte[width * height * 4];
         for (var y = 0; y < height; y++)
         {
-            var down = box.Y + (y + 0.5) * box.Height / height - center.Y;
+            var down = box.Y + (y + 0.5) * box.Height / height;
             for (var x = 0; x < width; x++)
             {
-                var turn = (Math.Atan2(down, box.X + (x + 0.5) * box.Width / width - center.X) - angle) / (2 * Math.PI);
-                around[Math.Min((int)((turn - Math.Floor(turn)) * around.Length), around.Length - 1)].CopyTo(pixels, (y * width + x) * 4);
+                around[Math.Min((int)(part(new(box.X + (x + 0.5) * box.Width / width, down)) * around.Length), around.Length - 1)].CopyTo(pixels, (y * width + x) * 4);
             }
         }
         var bitmap = new WriteableBitmap(width, height);
@@ -487,8 +496,13 @@ public sealed partial class TepWinUIRenderer
 
     private static void AddPath(Canvas layer, JsonElement command, Brush? fill = null, Brush? stroke = null)
     {
-        if (command.TryGetProperty("path", out var elements) && elements.ValueKind == JsonValueKind.Array &&
-            TepCanvasGeometry.From(elements) is { } geometry) AddPath(layer, geometry, fill, stroke, command);
+        if (!command.TryGetProperty("path", out var elements) || elements.ValueKind != JsonValueKind.Array) return;
+        // WinUI sometimes leaves a hole in one of many rectangles that are one geometry. In a color that nothing shows through, each can be its own.
+        if (fill is SolidColorBrush { Opacity: 1, Color.A: 255 } && stroke is null && TepCanvasGeometry.RectsOf(elements) is { } boxes)
+        {
+            foreach (var box in boxes) layer.Children.Add(new Microsoft.UI.Xaml.Shapes.Path { Data = new RectangleGeometry { Rect = box }, Fill = fill });
+        }
+        else if (TepCanvasGeometry.From(elements) is { } geometry) AddPath(layer, geometry, fill, stroke, command);
     }
 
     /// <summary><paramref name="command"/> has the width, dashes and ends of the outline.</summary>

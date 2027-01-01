@@ -4,8 +4,7 @@ import Testing
 @Suite("formStyle(.columns)") @MainActor
 struct FormColumnsTests {
     private struct Settings: View {
-        var style = FormStyleDescriptor.columns
-        var showsSheet = false
+        var style = _FormStyleDescriptor.columns
         var body: some View {
             Form {
                 TextField("Name", text: .constant("Ada"))
@@ -18,7 +17,6 @@ struct FormColumnsTests {
                 ForEach([1, 2], id: \.self) { Text("note \($0)") }
                 HStack { TextField("Inside", text: .constant("")) }
             }
-            .sheet(isPresented: .constant(showsSheet)) { TextField("Sheet", text: .constant(""), prompt: Text("in a sheet")) }
             .formStyle(style)
         }
     }
@@ -57,31 +55,9 @@ struct FormColumnsTests {
     func grouped() {
         let backend = MockBackend(autoFlush: true)
         let reconciler = Reconciler(backend: backend)
-        reconciler.mount(Settings(style: .grouped, showsSheet: true))
+        reconciler.mount(Settings(style: .grouped))
         #expect(backend.findFirst(kind: .form) != nil && backend.findFirst(kind: .grid) == nil)
-        // A field has its title before it, with a prompt or without.
-        let texts = backend.widgets.values.compactMap(\.descriptor.properties.text)
-        #expect(texts.contains("Mail") && texts.contains("Name") && !texts.contains("Inside") && !texts.contains("Sheet"))
-        #expect(backend.widgets.values.contains { $0.descriptor.properties.placeholder == "in a sheet" })
-        let mail = backend.widgets.values.map(\.descriptor).first { $0.kind == .textField && $0.properties.placeholder == "you@example.com" }
-        #expect(mail?.properties.isDisabled == true && mail?.properties.accessibilityLabel == "Mail")
         withExtendedLifetime(reconciler) {}
-    }
-
-    @Test("A field with something behind or over it is still a row of a grouped form")
-    func layeredFields() {
-        func texts<V: View>(_ view: V) -> [String] {
-            let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
-            reconciler.mount(view)
-            defer { reconciler.unmount() }
-            return backend.widgets.values.compactMap(\.descriptor.properties.text).filter { !$0.isEmpty }.sorted()
-        }
-        let field = TextField("Mail", text: .constant(""), prompt: Text(verbatim: "you@example.com"))
-        #expect(texts(Form { field.background { EmptyView() } }) == ["Mail"])
-        #expect(texts(Form { field.overlay { EmptyView() } }) == ["Mail"])
-        #expect(texts(Form { field.background { TextField("Behind", text: .constant(""), prompt: Text(verbatim: "none")) } }) == ["Mail"])
-        #expect(texts(Form { HStack { field }.background { EmptyView() } }) == [])
-        #expect(texts(VStack { field.background { EmptyView() } }) == [])
     }
 
     @Test("Text fields after a label in a grouped form have one width where a field has a box")
@@ -109,5 +85,102 @@ struct FormColumnsTests {
         #expect(widths(VStack { Fields() }) == ["alone": nil, "secret": nil, "own": 60, "inside": nil, "no label": nil])
         _LabeledFields.width = nil
         #expect(widths(Form { Fields() }) == ["alone": nil, "secret": nil, "own": 60, "inside": nil, "no label": nil])
+    }
+
+    @Test("The title of a field without a prompt goes before it as a row of a grouped form, where it would be in the field")
+    func titlesOfFieldsWithoutPrompts() {
+        /// The texts, the prompts in the fields and the names of those.
+        func shown(_ view: some View) -> [[String]] {
+            let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
+            reconciler.mount(view)
+            defer { reconciler.unmount() }
+            let fields = backend.widgets.values.map(\.descriptor).filter { $0.kind == .textField || $0.kind == .secureField }.map(\.properties)
+            return [backend.widgets.values.compactMap(\.descriptor.properties.text).filter { !$0.isEmpty }.sorted(),
+                    fields.compactMap(\.placeholder).filter { !$0.isEmpty }.sorted(), fields.compactMap(\.accessibilityLabel).sorted()]
+        }
+        struct Fields: View {
+            var body: some View {
+                TextField("Name", text: .constant(""))
+                SecureField("Code", text: .constant(""))
+                HStack { TextField("Inside", text: .constant("")) }
+            }
+        }
+        let usual = _LabeledFields.width
+        defer { _LabeledFields.width = usual }
+        _LabeledFields.width = 200
+        #expect(shown(Form { Fields() }) == [["Code", "Name"], ["Inside"], ["Code", "Name"]])
+        #expect(shown(Form { Fields() }.sheet(isPresented: .constant(true)) { TextField("Sheet", text: .constant("")) })[1] == ["Inside", "Sheet"])
+        #expect(shown(VStack { Fields() }) == [[], ["Code", "Inside", "Name"], []])
+        _LabeledFields.width = nil
+        #expect(shown(Form { Fields() }) == [[], ["Code", "Inside", "Name"], []])
+    }
+
+    @Test("A field with a prompt keeps its title: for assistive technologies, and before it as a row of a grouped form")
+    func titlesOfFieldsWithPrompts() throws {
+        struct Fields: View {
+            @State private var hidden = false
+            var body: some View {
+                Section("Names") {
+                    TextField("First", text: .constant("Ada"), prompt: Text("your first name")).disabled(true)
+                        .listRowBackground(Color.red).listRowInsets(EdgeInsets(top: 1, leading: 2, bottom: 3, trailing: 4))
+                    SecureField("Code", text: .constant(""), prompt: Text("six letters"))
+                }
+                TextField("Mail", text: .constant(""), prompt: Text("you@example.com")).accessibilityLabel("Your mail")
+                HStack { TextField("Inside", text: .constant(""), prompt: Text("in a row")) }
+                TextField("City", text: .constant(""), prompt: Text("where")).labelsHidden()
+                TextField("Plain", text: .constant("")).labelsHidden()
+                TextField("", text: .constant(""), prompt: Text("untitled"))
+                TextField("Later", text: .constant(""), prompt: Text("when")).labelsVisibility(hidden ? .hidden : .visible)
+                LabeledContent("Year") { TextField("Number", text: .constant(""), prompt: Text("2000")) }
+                Button("Hide") { hidden.toggle() }
+            }
+        }
+        func shown(_ backend: MockBackend) -> (texts: Set<String>, names: [String: String?]) {
+            let widgets = backend.widgets.values.map(\.descriptor)
+            let fields = widgets.filter { $0.kind == .textField || $0.kind == .secureField }.map(\.properties)
+            return (Set(widgets.filter { $0.kind == .text }.compactMap(\.properties.text)),
+                    Dictionary(uniqueKeysWithValues: fields.map { ($0.placeholder ?? "", $0.accessibilityLabel) }))
+        }
+        let names = [
+            "your first name": "First", "six letters": "Code", "you@example.com": "Your mail", "in a row": "Inside",
+            "where": "City", "Plain": nil, "untitled": nil, "when": "Later", "2000": "Number",
+        ]
+        let usual = _LabeledFields.width
+        defer { _LabeledFields.width = usual }
+        for width in [nil, 200.0] {
+            _LabeledFields.width = width
+            let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
+            reconciler.mount(Form { Fields() })
+            #expect(shown(backend).names == names)
+            #expect(shown(backend).texts == (width == nil ? ["Year"] : ["First", "Code", "Mail", "Later", "Year"]))
+            let first = try #require(backend.widgets.values.first { $0.descriptor.properties.placeholder == "your first name" })
+            #expect(first.descriptor.properties.isDisabled == true && first.descriptor.properties.text == "Ada")
+            #expect(first.descriptor.properties.frame?.maxWidth == width)
+            // What is about the row is on the row.
+            let section = try #require(backend.widgets.values.first { $0.descriptor.kind == .section })
+            let row = try #require(section.children.first.flatMap { backend.widgets[$0] }).descriptor
+            #expect(row.kind == (width == nil ? .textField : .hStack))
+            #expect(row.properties.listRowBackground != nil && row.properties.listRowInsets?.trailing == 4)
+            #expect(width == nil || (first.descriptor.properties.listRowBackground == nil && first.descriptor.properties.listRowInsets == nil))
+            let hide = try #require(backend.widgets.first { $0.value.descriptor.kind == .button }?.key)
+            backend.tap(hide)
+            #expect(shown(backend).names == names && !shown(backend).texts.contains("Later"))
+            backend.tap(hide)
+            #expect(shown(backend).names == names && shown(backend).texts.contains("Later") == (width != nil))
+            // A field without a title is as it was, and so are all in a form that hides labels.
+            let untitled = try #require(backend.widgets.values.first { $0.descriptor.properties.placeholder == "untitled" })
+            #expect(untitled.descriptor.properties.frame?.maxWidth == nil)
+            reconciler.unmount()
+            let other = MockBackend(autoFlush: true), hiding = Reconciler(backend: other)
+            hiding.mount(Form { Fields() }.labelsHidden())
+            #expect(shown(other).names == names && shown(other).texts == (width == nil ? ["Year"] : ["Later", "Year"]))
+            hiding.unmount()
+        }
+        _LabeledFields.width = 200
+        let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
+        reconciler.mount(VStack { Fields() })
+        #expect(shown(backend).names == names)
+        #expect(shown(backend).texts == ["Names", "Year"]) // the section's heading is a text there
+        reconciler.unmount()
     }
 }

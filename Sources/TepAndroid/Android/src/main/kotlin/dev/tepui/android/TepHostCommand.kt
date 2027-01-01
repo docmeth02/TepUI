@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PersistableBundle
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -76,12 +77,24 @@ internal fun View.tepVibrate(kind: String) {
     )
 }
 
+internal fun openUrlIntent(context: Context, url: String): Intent {
+    val intent = when (url.lowercase()) {
+        "app-settings:" -> Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", context.packageName, null),
+        )
+        "app-settings:notifications" -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        else -> Intent(Intent.ACTION_VIEW, Uri.parse(url))
+    }
+    if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    return intent
+}
+
 internal fun TepHostCommand.run(context: Context) {
     when (this) {
         is TepHostCommand.OpenUrl -> runCatching {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-            if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(intent)
+            context.startActivity(openUrlIntent(context, url))
         }.onFailure { Log.w("TepUI", "No app opens this kind of link", it) }
         is TepHostCommand.CopyText -> {
             TepClipboardExpiry.cancel()
@@ -103,13 +116,21 @@ internal fun TepHostCommand.run(context: Context) {
         // Android would rather have regions that say what changes in them, but an app that posts a text has none.
         is TepHostCommand.Announce -> @Suppress("DEPRECATION") context.findActivity()?.window?.decorView?.announceForAccessibility(text)
         is TepHostCommand.Vibrate -> context.findActivity()?.window?.decorView?.tepVibrate(kind)
-        is TepHostCommand.Finish -> context.findActivity()?.finishAndRemoveTask()
+        is TepHostCommand.Finish -> context.findActivity()?.let { activity ->
+            // Android 9 would show the home screen, though the app has another window.
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && activity.hasWindowFocus()) activity.appTask { it != activity.taskId }?.moveToFront()
+            activity.finishAndRemoveTask()
+        }
         is TepHostCommand.Present -> context.findActivity()?.let { activity ->
-            activity.getSystemService(ActivityManager::class.java)?.appTasks
-                ?.firstOrNull { it.taskInfo.id == activity.taskId }?.moveToFront()
+            activity.appTask { it == activity.taskId }?.moveToFront()
         }
         is TepHostCommand.SetFullscreen -> {
             context.findActivity()?.let { TepFullscreenController.setFullscreen(it, enabled) }
         }
     }
 }
+
+/** One of the app's windows. */
+@Suppress("DEPRECATION")
+private fun Activity.appTask(matches: (Int) -> Boolean) =
+    getSystemService(ActivityManager::class.java)?.appTasks?.firstOrNull { task -> task.taskInfo?.let { matches(it.id) } == true }

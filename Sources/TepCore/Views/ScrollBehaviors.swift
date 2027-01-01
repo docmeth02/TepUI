@@ -10,18 +10,18 @@ final class _TargetVisibility {
     /// The view of a row has it as state, so it goes when the row does.
     @MainActor
     final class Row {
-        let id: AnyHashableSendable
+        let id: _AnyHashableSendable
         var frame: CGRect?
-        init(id: AnyHashableSendable) { self.id = id }
+        init(id: _AnyHashableSendable) { self.id = id }
     }
 
     private struct WeakRow { weak var row: Row? }
 
     var threshold = 0.5
-    var action: (@MainActor ([AnyHashableSendable]) -> Void)?
+    var action: (@MainActor ([_AnyHashableSendable]) -> Void)?
     weak var container: _ScrollContainer?
     private var rows: [ObjectIdentifier: WeakRow] = [:]
-    private var visible: [AnyHashableSendable] = []
+    private var visible: [_AnyHashableSendable] = []
     private var isScheduled = false
 
     func moved(_ row: Row, to frame: CGRect) {
@@ -41,7 +41,7 @@ final class _TargetVisibility {
         rows = rows.filter { $0.value.row != nil }
         guard let container, let size = container.size else { return }
         let isHorizontal = container.isHorizontal
-        let shown = rows.values.compactMap { entry -> (id: AnyHashableSendable, along: CGFloat, across: CGFloat)? in
+        let shown = rows.values.compactMap { entry -> (id: _AnyHashableSendable, along: CGFloat, across: CGFloat)? in
             guard let row = entry.row, let frame = row.frame,
                   Self.shownPart(of: frame, in: size, isHorizontal: isHorizontal) >= max(threshold, 1e-6) else { return nil }
             return isHorizontal ? (row.id, frame.minX, frame.minY) : (row.id, frame.minY, frame.minX)
@@ -63,11 +63,11 @@ final class _TargetVisibility {
 /// A row of a target layout that tells where it is.
 struct _VisibilityTarget<Content: View>: View {
     let content: Content
-    let id: AnyHashableSendable
+    let id: _AnyHashableSendable
     let observers: [_TargetVisibility]
     @State private var row: _TargetVisibility.Row
 
-    init(content: Content, id: AnyHashableSendable, observers: [_TargetVisibility]) {
+    init(content: Content, id: _AnyHashableSendable, observers: [_TargetVisibility]) {
         self.content = content
         self.id = id
         self.observers = observers
@@ -85,7 +85,7 @@ struct _VisibilityTarget<Content: View>: View {
 private struct TargetVisibilityView<Content: View>: View {
     let content: Content
     let threshold: Double
-    let action: @MainActor ([AnyHashableSendable]) -> Void
+    let action: @MainActor ([_AnyHashableSendable]) -> Void
     @State private var visibility = _TargetVisibility()
 
     var body: some View {
@@ -122,6 +122,7 @@ public struct ScrollTarget: Hashable {
 
 @dynamicMemberLookup
 public struct ScrollTargetBehaviorContext {
+    /// What showed when the scrolling began.
     public let originalTarget: ScrollTarget
     /// In points per second.
     public let velocity: CGVector
@@ -244,13 +245,15 @@ struct _ScrollSnap: Equatable {
     var isByOne = false
 }
 
-/// Asks a behavior of the app's own where to go once a scroll view has come to rest.
+/// Asks a behavior of the app's own where to go: as a scroll view is let go if the host asks then, else once it rests.
 @MainActor
 final class _ScrollSettling {
     var behavior: (any ScrollTargetBehavior)?
     var environment = EnvironmentValues()
     var scroll: (@MainActor (CGPoint, ScrollGeometry) -> Void)?
     var pause = Duration.milliseconds(120)
+    /// Whether the host asks. It alone knows whether a finger that rests is still there.
+    var isAskedByHost = false
 
     private var geometry: ScrollGeometry?
     private var start: (offset: CGPoint, time: ContinuousClock.Instant)?
@@ -276,8 +279,9 @@ final class _ScrollSettling {
     }
 
     private func cameToRest() {
-        guard let behavior, let geometry, let start else { return }
-        self.start = nil
+        guard let geometry, let start else { return }
+        defer { self.start = nil }
+        if isAskedByHost { return }
         let offset = geometry.contentOffset
         if let destination {
             self.destination = nil
@@ -285,6 +289,22 @@ final class _ScrollSettling {
         }
         let time = start.time.duration(to: .now) - pause
         let seconds = max(0.016, Double(time.components.seconds) + Double(time.components.attoseconds) / 1e18)
+        let velocity = CGVector(dx: (offset.x - start.offset.x) / seconds, dy: (offset.y - start.offset.y) / seconds)
+        guard let wanted = place(for: offset, velocity: velocity, geometry) else { return }
+        guard abs(wanted.x - offset.x) >= 1 || abs(wanted.y - offset.y) >= 1 else { return }
+        destination = wanted
+        scroll?(wanted, geometry)
+    }
+
+    /// The scroll view was let go and would stop at `offset`: where to stop instead.
+    func isEnding(at offset: CGPoint, velocity: CGVector) -> CGPoint? {
+        guard let geometry else { return nil }
+        destination = place(for: offset, velocity: velocity, geometry)
+        return destination
+    }
+
+    private func place(for offset: CGPoint, velocity: CGVector, _ geometry: ScrollGeometry) -> CGPoint? {
+        guard let behavior else { return nil }
         let room = CGSize(
             width: max(0, geometry.contentSize.width - geometry.containerSize.width),
             height: max(0, geometry.contentSize.height - geometry.containerSize.height)
@@ -292,18 +312,14 @@ final class _ScrollSettling {
         var axes: Axis.Set = []
         if room.width > 0.5 { axes.insert(.horizontal) }
         if room.height > 0.5 { axes.insert(.vertical) }
-        let original = ScrollTarget(rect: CGRect(origin: offset, size: geometry.containerSize))
-        var target = original
+        let original = ScrollTarget(rect: CGRect(origin: start?.offset ?? geometry.contentOffset, size: geometry.containerSize))
+        var target = ScrollTarget(rect: CGRect(origin: offset, size: geometry.containerSize))
         behavior.updateTarget(&target, context: ScrollTargetBehaviorContext(
             originalTarget: original,
-            velocity: CGVector(dx: (offset.x - start.offset.x) / seconds, dy: (offset.y - start.offset.y) / seconds),
-            contentSize: geometry.contentSize, containerSize: geometry.containerSize, axes: axes, environment: environment
+            velocity: velocity, contentSize: geometry.contentSize, containerSize: geometry.containerSize, axes: axes, environment: environment
         ))
-        guard target.rect.minX.isFinite, target.rect.minY.isFinite else { return }
-        let wanted = CGPoint(x: min(room.width, max(0, target.rect.minX)), y: min(room.height, max(0, target.rect.minY)))
-        guard abs(wanted.x - offset.x) >= 1 || abs(wanted.y - offset.y) >= 1 else { return }
-        destination = wanted
-        scroll?(wanted, geometry)
+        guard target.rect.minX.isFinite, target.rect.minY.isFinite else { return nil }
+        return CGPoint(x: min(room.width, max(0, target.rect.minX)), y: min(room.height, max(0, target.rect.minY)))
     }
 }
 
@@ -328,6 +344,7 @@ struct _ScrollTargetBehaviorView<Content: View>: _BuiltinView {
                 guard let reconciler, let node else { return }
                 reconciler.scroll(to: point, geometry, in: node)
             }
+            environment.scrollSettling = settling
             environment.scrollGeometrySinks.append { [weak settling] in settling?.geometryChanged($0) }
         }
         let childID = node.identity.appending(.slot(0))
@@ -363,7 +380,7 @@ public extension View {
             nil
         }
         return _ScrollTargetBehaviorView(
-            content: ModifierView(content: self) { $0.scrollSnap = .some(snap) }, behavior: snap == nil ? own : nil
+            content: _ModifierView(content: self) { $0.scrollSnap = .some(snap) }, behavior: snap == nil ? own : nil
         )
     }
 }
@@ -382,9 +399,9 @@ public struct ScrollAnchorRole: Hashable, Sendable {
 
 public extension View {
     /// The anchor for one role, whatever `defaultScrollAnchor(_:)` says. Without one for `.sizeChanges`, content that
-    /// starts at an anchor stays there while it grows, until someone scrolls away. Lists don't follow `.alignment`.
-    nonisolated func defaultScrollAnchor(_ anchor: UnitPoint?, for role: ScrollAnchorRole) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.scrollAnchorRoles = [role: anchor].merging($0.scrollAnchorRoles ?? [:]) { new, _ in new } }
+    /// starts at an anchor stays there while it grows, until someone scrolls away. Lists don't follow `.alignment`, on Apple's platforms either.
+    nonisolated func defaultScrollAnchor(_ anchor: UnitPoint?, for role: ScrollAnchorRole) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.scrollAnchorRoles = [role: anchor].merging($0.scrollAnchorRoles ?? [:]) { new, _ in new } }
     }
 }
 
@@ -453,7 +470,7 @@ public extension EnvironmentValues {
     }
 
     /// Whether no scroll bar is to show along any of these axes.
-    func hidesScrollIndicators(along axes: Axis.Set) -> Bool {
+    package func hidesScrollIndicators(along axes: Axis.Set) -> Bool {
         func isHidden(_ visibility: ScrollIndicatorVisibility) -> Bool { visibility == .hidden || visibility == .never }
         return (!axes.contains(.vertical) || isHidden(verticalScrollIndicatorVisibility))
             && (!axes.contains(.horizontal) || isHidden(horizontalScrollIndicatorVisibility))
@@ -556,12 +573,9 @@ public extension View {
     }
 
     /// Whether a drag in a scroll view that scrolls both ways keeps to the direction it starts in. It doesn't unless
-    /// `lock` is `.directional`, as on an iPhone. On Linux nothing locks.
+    /// `lock` is `.directional`, as on an iPhone. On Linux that is about touchpads.
     nonisolated func scrollGestureAxisLock(_ lock: ScrollGestureAxisLock) -> some View {
-        #if os(Linux)
-        if lock == .directional { _hasNoEffectYet() }
-        #endif
-        return environment(\.scrollGestureAxisLock, lock)
+        environment(\.scrollGestureAxisLock, lock)
     }
 }
 

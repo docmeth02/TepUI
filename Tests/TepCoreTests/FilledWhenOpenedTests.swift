@@ -33,6 +33,17 @@ struct FilledWhenOpenedTests {
         backend.findWidgets { $0.descriptor.kind == .button }.compactMap(\.descriptor.properties.title).sorted()
     }
 
+    @Test("Swipe actions tell when they come into view and go")
+    func presentation() throws {
+        final class Seen { var changes: [Bool] = [] }
+        let seen = Seen()
+        let (backend, reconciler) = mount(Text("row").swipeActions { Button("Delete") {} } onPresentationChanged: { seen.changes.append($0) })
+        let swipe = try #require(backend.findWidgets { $0.descriptor.kind == .swipeActions }.first)
+        for isShown in [false, true, true, false] { backend.setHover(swipe.handle, isHovering: isShown) }
+        #expect(seen.changes == [true, false])
+        reconciler.unmount()
+    }
+
     @Test("Their content is made for the row that is opened, stays, and follows the app")
     func opening() throws {
         let (backend, reconciler) = mount(Rows())

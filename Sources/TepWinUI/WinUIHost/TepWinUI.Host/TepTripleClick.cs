@@ -40,7 +40,7 @@ internal static class TepTripleClick
             if (clicks != 3) return;
             clicks = 0;
             // The text does its own selecting first.
-            text.DispatcherQueue.TryEnqueue(() => SelectParagraph(text));
+            text.DispatcherQueue.Enqueue(() => SelectParagraph(text));
         }), handledEventsToo: true);
     }
 

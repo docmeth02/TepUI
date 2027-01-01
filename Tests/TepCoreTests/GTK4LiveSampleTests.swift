@@ -5,9 +5,8 @@ import Testing
 @testable import TepCore
 @testable import TepGTK
 
-@Suite("A small app on Linux", .serialized)
-@MainActor
-struct GTK4LiveSampleTests {
+// Tests with a window are all in one suite, which runs them one by one: the screen has one mouse and one focus.
+extension GTK4LiveBackendTests {
     @Test("Columns with a spacer on top stand on the bottom of a row")
     func liveColumnsStandOnBottom() async throws {
         let backend = GTK4AdwaitaBackend()
@@ -47,7 +46,8 @@ struct GTK4LiveSampleTests {
         var body: some View {
             List {
                 Label("a", systemImage: "star").badge(count).accessibilityIdentifier("label")
-                Text("b").badge(count).accessibilityIdentifier("text")
+                Text("b").badge(count).badgeProminence(count == 7 ? .increased : .decreased).accessibilityIdentifier("text")
+                Button("Less") { count = 5 }.accessibilityIdentifier("less")
                 Button("Clear", systemImage: "plus") { count = 0 }.accessibilityIdentifier("clear")
             }
         }
@@ -74,9 +74,63 @@ struct GTK4LiveSampleTests {
             guard let label = handle("label"), let text = handle("text"), let clear = handle("clear") else { Issue.record("no rows"); return }
             #expect(backend.liveRowBadge(of: label) == "7" && backend.liveRowBadge(of: text) == "7" && backend.liveRowBadge(of: clear) == "")
             #expect(backend.liveSize(of: clear).width > 0)
+            @MainActor func looks(_ row: WidgetHandle) -> [Bool] {
+                ["dim-label", "tepui-loud-badge", "tepui-quiet-badge"].map { backend.liveRowBadge(of: row, hasClass: $0) }
+            }
+            #expect(looks(label) == [true, false, false] && looks(text) == [false, true, false], "badgeProminence")
+            if let less = handle("less") { backend.emitNativeClick(for: less) }
+            await settle()
+            #expect(backend.liveRowBadge(of: text) == "5" && looks(label) == [true, false, false] && looks(text) == [false, false, true])
             backend.emitNativeClick(for: clear)
             await settle()
             #expect(backend.liveRowBadge(of: label) == "" && backend.liveRowBadge(of: text) == "")
+        }
+    }
+
+    /// The item is above or below the view that hides its bar.
+    private struct BottomBars: View {
+        @State var hides = [false, false]
+        var body: some View {
+            HStack {
+                NavigationStack {
+                    Button("First") { hides[0].toggle() }.accessibilityIdentifier("first")
+                        .toolbar { ToolbarItem(placement: .bottomBar) { Text("a") } }
+                        .toolbar(hides[0] ? .hidden : .automatic, for: .bottomBar)
+                }
+                NavigationStack {
+                    Button("Second") { hides[1].toggle() }.accessibilityIdentifier("second")
+                        .toolbar(hides[1] ? .hidden : .automatic, for: .bottomBar)
+                        .navigationTitle("Two")
+                        .toolbar { ToolbarItem(placement: .bottomBar) { Text("b") } }
+                }
+            }
+        }
+    }
+
+    @Test("toolbar(.hidden, for: .bottomBar) takes away the bar of its page, and no other's")
+    func liveHiddenBottomBars() async throws {
+        let backend = GTK4AdwaitaBackend()
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(BottomBars())
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 600, height: 300) {
+            @MainActor func press(_ name: String?) async -> [Int?] {
+                if let button = backend.liveWidgets.first(where: { name != nil && $0.value.properties.accessibilityIdentifier == name })?.key {
+                    backend.emitNativeClick(for: button)
+                }
+                for _ in 0..<8 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+                let bars = backend.liveWidgets.filter { $0.value.kind == .toolbar }.keys.sorted { $0.rawValue < $1.rawValue }
+                return bars.map { backend.liveToolbarBottomCount(for: $0) }
+            }
+            #expect(await press(nil) == [1, 1])
+            #expect(await press("first") == [0, 1])
+            #expect(await press("second") == [0, 0])
+            #expect(await press("first") == [1, 0])
+            #expect(await press("second") == [1, 1])
         }
     }
 
@@ -491,6 +545,34 @@ extension GTK4LiveBackendTests {
 }
 
 extension GTK4LiveBackendTests {
+    @Test("The main menu's button hides while the app has no menus")
+    func mainMenuHides() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        backend.managesWindowChrome = true
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(AppSceneView(ChangingExtraApp()))
+        defer { reconciler.unmount() }
+        let host = try #require(backend.liveWidgets.first { $0.value.properties.hostsCommandMenus == true }?.key)
+        let button = try #require(backend.liveWidgets.first { $0.value.properties.title == "Switch" }?.key)
+        await backend.withLiveTestWindow(width: 600, height: 300) {
+            @MainActor func pump() async {
+                for _ in 0..<20 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(5))
+                }
+            }
+            await pump()
+            #expect(backend.liveMainMenuIsShown(for: host) == true)
+            for isShown in [false, true] {
+                backend.emitNativeClick(for: button)
+                await pump()
+                #expect(backend.liveMainMenuIsShown(for: host) == isShown)
+                #expect((backend.liveMainMenuCount(for: host) != 0) == isShown)
+            }
+        }
+    }
+
     @Test("What appears in a reader appears once GTK has laid it out, with that width")
     func liveReaderAppears() async throws {
         final class Log { var widths: [Int] = [] }

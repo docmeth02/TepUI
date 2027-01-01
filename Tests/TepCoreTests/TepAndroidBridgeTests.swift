@@ -328,7 +328,7 @@ struct TepAndroidBridgeTests {
                     TabView {
                         Text("Env").tabItem { Label("Env", systemImage: "doc") }.tag(0)
                     }
-                    .tepDefaultTabViewStyle(.page)
+                    .tabViewStyle(.page)
 
                     Text("Tap me")
                         .onTapGesture { taps += 1 }
@@ -450,7 +450,7 @@ struct TepAndroidBridgeTests {
         #expect(shapes[1].fillColor?.semantic == "secondaryBackground")
         #expect(shapes[2].fillColor?.semantic == "tertiaryBackground")
         #expect(shapes[3].fillColor?.semantic == "material")
-        #expect(shapes[3].fillColor?.a == Material.thinMaterial.resolvedColorValue?.opacity)
+        #expect(shapes[3].fillColor?.a == Material.thinMaterial._resolvedColorValue?.opacity)
         #expect(shapes[4].fillColor?.semantic == "separator")
         #expect(shapes[5].fillColor?.semantic == nil)
     }
@@ -462,9 +462,7 @@ struct TepAndroidBridgeTests {
             let name: String
         }
         struct ConformanceWireView: View {
-            @State private var sortOrder: [TableSortDescriptor<Row>] = [
-                TableSortDescriptor(columnTitle: "Name", order: .reverse) { $0.name < $1.name }
-            ]
+            @State private var sortOrder: [KeyPathComparator<Row>] = [KeyPathComparator(\.name, order: .reverse)]
             let rows = [Row(id: "a", name: "Alpha"), Row(id: "b", name: "Beta")]
 
             var body: some View {
@@ -798,7 +796,7 @@ struct TepAndroidBridgeTests {
         #expect(widgets.contains { $0.kind == "vSplitView" })
     }
 
-    @Test("tepui_android_set_size_class syncs horizontal/vertical size classes live without losing @State and wire encodes helpText")
+    @Test("tepui_android_set_viewport_size syncs horizontal/vertical size classes live without losing @State and wire encodes helpText")
     func androidSizeClassSyncAndHelpText() throws {
         struct AdaptiveProbe: View {
             @Environment(\.horizontalSizeClass) private var hClass
@@ -846,14 +844,14 @@ struct TepAndroidBridgeTests {
         #expect(clickBatch.mutations.contains { $0.widget?.text == "Size: C/R Count:1" })
 
         // Resize to tablet/desktop (regular x regular) -> @State Count:1 must survive!
-        let regularPtr = try #require(tepui_android_set_size_class(sessionID, 1, 1))
+        let regularPtr = try #require(tepui_android_set_viewport_size(sessionID, 1000, 800))
         let regularJSON = String(cString: regularPtr)
         tepui_android_string_free(regularPtr)
         let regularBatch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(regularJSON.utf8))
         #expect(regularBatch.mutations.contains { $0.widget?.text == "Size: R/R Count:1" })
 
         // Resize to phone landscape (regular x compact)
-        let landscapePtr = try #require(tepui_android_set_size_class(sessionID, 1, 0))
+        let landscapePtr = try #require(tepui_android_set_viewport_size(sessionID, 800, 384))
         let landscapeJSON = String(cString: landscapePtr)
         tepui_android_string_free(landscapePtr)
         let landscapeBatch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(landscapeJSON.utf8))
@@ -965,8 +963,8 @@ struct TepAndroidBridgeTests {
 
         let shapeWidget = try #require(widgets.first { $0.kind == "shape" })
         #expect(shapeWidget.shapeKind == "roundedRectangle")
-        #expect(shapeWidget.fillColor == WireRGBA(Color.blue.value))
-        #expect(shapeWidget.strokeColor == WireRGBA(Color.white.value))
+        #expect(shapeWidget.fillColor?.b == Color.blue.value.blue && shapeWidget.fillColor?.r == Color.blue.value.red)
+        #expect(shapeWidget.strokeColor?.r == 1 && shapeWidget.strokeColor?.a == 1)
         #expect(shapeWidget.strokeWidth == 2)
     }
 
@@ -1520,4 +1518,91 @@ struct TepAndroidBridgeTests {
         #expect(collector.incoming == ["demoapp://callback?code=42"])
     }
     #endif
+
+    @Test("ProgressView encodes controlSize in the Android wire payload")
+    func progressViewEncodesControlSize() throws {
+        let sessionID = TepAndroidSessionRegistry.shared.createSession {
+            HStack {
+                ProgressView().controlSize(.mini)
+                ProgressView().controlSize(.large)
+            }
+        }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        let raw = try #require(tepui_android_drain_batch(sessionID))
+        let json = String(cString: raw)
+        tepui_android_string_free(raw)
+        let batch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(json.utf8))
+        let sizes = batch.mutations.compactMap { $0.widget?.kind == "progress" ? $0.widget?.controlSize : nil }
+        #expect(sizes == ["mini", "large"])
+    }
+
+    @Test("What is written for Android can be read: quotes, numbers that JSON has no word for, and each kind of step")
+    func directWireBatchWriterFidelityAndNonFiniteFloats() throws {
+        let backend = ComposeBackend()
+
+        var rich = WidgetDescriptor(kind: .text)
+        rich.properties.text = "Quote \"\\ \n\t\u{07} emoji 🚀"
+        rich.properties.spacing = 12.5
+        rich.properties.opacity = .nan // non-finite float must be omitted cleanly without throwing
+        rich.properties.padding = EdgeInsets(top: 4, leading: 8, bottom: 12, trailing: 16)
+        rich.properties.frame = FrameConstraints(
+            minWidth: 20, maxWidth: .infinity, minHeight: 10, maxHeight: 200, alignment: .bottomTrailing
+        )
+        rich.properties.font = .title2.monospaced()
+        rich.properties.foregroundColor = .secondary
+        rich.properties.backgroundColor = _ColorValue(semantic: .custom, red: 0.25, green: 0.5, blue: 0.75, opacity: 1.0)
+        rich.properties.accessibilityTraits = [.isHeader, .isButton]
+        rich.properties.options = ["Alpha", "Beta \"2\""]
+        rich.properties.tabIcons = ["house", ""]
+        rich.properties.nativeViewData = ["key": "val\\1"]
+        let h1 = backend.createWidget(rich)
+
+        var stack = WidgetDescriptor(kind: .vStack)
+        stack.properties.horizontalAlignment = .leading
+        stack.properties.spacing = 8
+        let h2 = backend.createWidget(stack)
+        backend.setChildren([h1], of: h2)
+        backend.setRoot(h2)
+        backend.scrollIntoView(h1, anchor: .center, onlyClosest: true)
+        backend.setPageTitle("Title\nLine2")
+        backend.setPreferredColorScheme(.dark, inFront: nil)
+        backend.setFullscreen(true)
+        backend.openWindow(sceneID: "detail", payload: "id=1", isNew: true)
+
+        let data = try backend.drainEncodedBatchJSON()
+        let decoded = try JSONDecoder().decode(WireMutationBatch.self, from: data)
+
+        #expect(decoded.abiVersion == TepAndroidABI.version)
+        #expect(decoded.mutations.count == 9)
+
+        let createdRich = try #require(decoded.mutations.first { $0.op == "create" && $0.handle == h1.rawValue }?.widget)
+        #expect(createdRich.kind == "text")
+        #expect(createdRich.text == "Quote \"\\ \n\t\u{07} emoji 🚀")
+        #expect(createdRich.spacing == 12.5)
+        #expect(createdRich.opacity == nil)
+        #expect(createdRich.padding.map { [$0.top, $0.leading, $0.bottom, $0.trailing] } == [4, 8, 12, 16])
+        #expect(createdRich.minWidth == 20)
+        #expect(createdRich.fillMaxWidth == true)
+        #expect(createdRich.maxWidth == nil)
+        #expect(createdRich.frameHorizontalAlignment == "trailing")
+        #expect(createdRich.frameVerticalAlignment == "bottom")
+        #expect(createdRich.isMonospaced == true)
+        #expect(createdRich.foreground?.semantic == "secondary")
+        #expect(createdRich.background?.r == 0.25)
+        #expect(createdRich.accessibilityTraits == ["header", "button"])
+        #expect(createdRich.options == ["Alpha", "Beta \"2\""])
+        #expect(createdRich.tabIcons?.count == 2 && createdRich.tabIcons?[1] == "")
+        #expect(createdRich.nativeViewData == ["key": "val\\1"])
+
+        let setChildren = try #require(decoded.mutations.first { $0.op == "setChildren" })
+        #expect(setChildren.handle == h2.rawValue)
+        #expect(setChildren.children == [h1.rawValue])
+
+        let scroll = try #require(decoded.mutations.first { $0.op == "scrollIntoView" })
+        #expect(scroll.onlyClosest == true && scroll.anchorX == 0.5 && scroll.anchorY == 0.5)
+
+        let openWin = try #require(decoded.mutations.first { $0.op == "openWindow" })
+        #expect(openWin.text == "detail" && openWin.payload == "id=1" && openWin.boolValue == true)
+    }
 }

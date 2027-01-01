@@ -5,9 +5,20 @@ import Foundation
 
 // MARK: - KeyPress Types
 
-public struct KeyPressEvent: Equatable, Hashable, Sendable {
-    public typealias Result = KeyPressResult
-    public typealias Phases = KeyPressPhases
+public struct KeyPress: Equatable, Hashable, Sendable {
+    public enum Result: Equatable, Hashable, Sendable {
+        case handled
+        case ignored
+    }
+
+    public struct Phases: OptionSet, Equatable, Hashable, Sendable {
+        public let rawValue: Int
+        nonisolated public init(rawValue: Int) { self.rawValue = rawValue }
+        public static let down = Phases(rawValue: 1 << 0)
+        public static let `repeat` = Phases(rawValue: 1 << 1)
+        public static let up = Phases(rawValue: 1 << 2)
+        public static let all: Phases = [.down, .repeat, .up]
+    }
 
     public let key: KeyEquivalent
     public let characters: String
@@ -35,7 +46,7 @@ public struct KeyPressEvent: Equatable, Hashable, Sendable {
 
 public extension KeyEquivalent {
     /// Decodes a backend wire key name (e.g. `"return"`, `"escape"`, `"upArrow"`, `"a"`) into a `KeyEquivalent`.
-    nonisolated static func fromWireName(_ raw: String) -> KeyEquivalent? {
+    nonisolated package static func fromWireName(_ raw: String) -> KeyEquivalent? {
         switch raw {
         case "return", "enter", "\r", "\n": return .return
         case "escape", "esc", "\u{1B}": return .escape
@@ -58,22 +69,6 @@ public extension KeyEquivalent {
     }
 }
 
-public typealias KeyPress = KeyPressEvent
-
-public enum KeyPressResult: Equatable, Hashable, Sendable {
-    case handled
-    case ignored
-}
-
-public struct KeyPressPhases: OptionSet, Equatable, Hashable, Sendable {
-    public let rawValue: Int
-    nonisolated public init(rawValue: Int) { self.rawValue = rawValue }
-    public static let down = KeyPressPhases(rawValue: 1 << 0)
-    public static let `repeat` = KeyPressPhases(rawValue: 1 << 1)
-    public static let up = KeyPressPhases(rawValue: 1 << 2)
-    public static let all: KeyPressPhases = [.down, .repeat, .up]
-}
-
 public enum HoverPhase: Equatable, Sendable {
     case active(CGPoint)
     case ended
@@ -81,7 +76,7 @@ public enum HoverPhase: Equatable, Sendable {
 
 // MARK: - Gesture & Interaction Wrapper Views
 
-public struct TapGestureModifierView<Content: View>: _BuiltinView {
+public struct _TapGestureModifierView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -125,7 +120,21 @@ public struct TapGestureModifierView<Content: View>: _BuiltinView {
     }
 }
 
-public struct LongPressGestureModifierView<Content: View>: _BuiltinView {
+private struct _PressOfKinds<Content: View>: View {
+    let content: Content
+    let gesture: LongPressGesture
+    let action: @MainActor () -> Void
+    let changed: (@MainActor (Bool) -> Void)?
+    @GestureState private var isPressing = false
+
+    var body: some View {
+        content
+            .gesture(gesture.updating($isPressing) { now, isPressing, _ in isPressing = now }.onEnded { _ in action() })
+            .onChange(of: isPressing) { changed?(isPressing) }
+    }
+}
+
+public struct _LongPressGestureModifierView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -141,7 +150,7 @@ public struct LongPressGestureModifierView<Content: View>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         var props = WidgetProperties()
-        props.doubleValue = minimumDuration
+        props.doubleValue = max(minimumDuration, 0.01) // 0 is that of a host that isn't told
         props.gestureKind = "longPress"
         modifiers.applying(to: &props, environment: environment)
 
@@ -166,7 +175,7 @@ public struct LongPressGestureModifierView<Content: View>: _BuiltinView {
     }
 }
 
-public struct HoverModifierView<Content: View>: _BuiltinView {
+public struct _HoverModifierView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -213,7 +222,7 @@ public struct HoverModifierView<Content: View>: _BuiltinView {
 /// `.onGeometryChange`: a transparent host whose laid-out size the backend reports. The
 /// transform runs on each reported size and the action sees the value when it changes,
 /// including the first one, as in SwiftUI.
-public struct GeometryChangeModifierView<Content: View, Value: Equatable>: _BuiltinView {
+public struct _GeometryChangeModifierView<Content: View, Value: Equatable>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -301,17 +310,17 @@ public struct GeometryChangeModifierView<Content: View, Value: Equatable>: _Buil
     }
 }
 
-public struct KeyPressModifierView<Content: View>: _BuiltinView {
+public struct _KeyPressModifierView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
     let content: Content
-    let action: @MainActor (KeyPressEvent) -> KeyPressResult
+    let action: @MainActor (KeyPress) -> KeyPress.Result
     /// Copy, cut and paste: a text field inside gets the keys first.
     var isEditCommand = false
     /// Whether there is a way out of the view, which on Android the system's Back takes too. Nil for other keys.
     var exits: Bool?
-    var phases: KeyPressPhases = [.down, .repeat]
+    var phases: KeyPress.Phases = [.down, .repeat]
 
     func _reconcile(
         into node: ViewNode,
@@ -329,7 +338,7 @@ public struct KeyPressModifierView<Content: View>: _BuiltinView {
         ownModifiers.applying(to: &props, environment: environment)
 
         let phases = phases, action = action
-        let keyAction: @MainActor (KeyPressEvent) -> KeyPressResult = { phases.contains($0.phase) ? action($0) : .ignored }
+        let keyAction: @MainActor (KeyPress) -> KeyPress.Result = { phases.contains($0.phase) ? action($0) : .ignored }
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .group, properties: props),
@@ -354,95 +363,114 @@ public extension View {
     func onTapGesture(
         count: Int = 1,
         perform action: @escaping @MainActor () -> Void
-    ) -> TapGestureModifierView<Self> {
-        TapGestureModifierView(content: self, count: max(1, count)) { _ in action() }
+    ) -> _TapGestureModifierView<Self> {
+        _TapGestureModifierView(content: self, count: max(1, count)) { _ in action() }
     }
 
     func onTapGesture(
         count: Int = 1,
         coordinateSpace: CoordinateSpace = .local,
         perform action: @escaping @MainActor (CGPoint) -> Void
-    ) -> TapGestureModifierView<Self> {
-        TapGestureModifierView(content: self, count: max(1, count), coordinateSpace: coordinateSpace, action: action)
+    ) -> _TapGestureModifierView<Self> {
+        _TapGestureModifierView(content: self, count: max(1, count), coordinateSpace: coordinateSpace, action: action)
+    }
+
+    /// For taps of some kinds of input only, such as a pencil.
+    func onTapGesture(
+        count: Int = 1, coordinateSpace: CoordinateSpace = .local, inputKinds: GestureInputKinds,
+        perform action: @escaping @MainActor (CGPoint) -> Void
+    ) -> some View {
+        gesture(SpatialTapGesture(count: max(1, count), coordinateSpace: coordinateSpace, inputKinds: inputKinds).onEnded { action($0.location) })
+    }
+
+    /// For presses of some kinds of input only.
+    func onLongPressGesture(
+        minimumDuration: Double = 0.5, maximumDistance: CGFloat = 10, inputKinds: GestureInputKinds,
+        perform action: @escaping @MainActor () -> Void, onPressingChanged: (@MainActor (Bool) -> Void)? = nil
+    ) -> some View {
+        _PressOfKinds(
+            content: self, gesture: LongPressGesture(minimumDuration: minimumDuration, maximumDistance: maximumDistance, inputKinds: inputKinds),
+            action: action, changed: onPressingChanged
+        )
     }
 
     /// The host decides how far a finger may move.
     func onLongPressGesture(
         minimumDuration: Double = 0.5, maximumDistance: CGFloat = 10,
         perform action: @escaping @MainActor () -> Void, onPressingChanged: (@MainActor (Bool) -> Void)? = nil
-    ) -> LongPressGestureModifierView<Self> {
-        LongPressGestureModifierView(content: self, minimumDuration: minimumDuration, pressing: onPressingChanged, action: action)
+    ) -> _LongPressGestureModifierView<Self> {
+        _LongPressGestureModifierView(content: self, minimumDuration: minimumDuration, pressing: onPressingChanged, action: action)
     }
 
     @_disfavoredOverload
     func onLongPressGesture(
         minimumDuration: Double = 0.5, maximumDistance: CGFloat = 10,
         pressing: (@MainActor (Bool) -> Void)? = nil, perform action: @escaping @MainActor () -> Void
-    ) -> LongPressGestureModifierView<Self> {
-        LongPressGestureModifierView(content: self, minimumDuration: minimumDuration, pressing: pressing, action: action)
+    ) -> _LongPressGestureModifierView<Self> {
+        _LongPressGestureModifierView(content: self, minimumDuration: minimumDuration, pressing: pressing, action: action)
     }
 
     func onHover(
         perform action: @escaping @MainActor (Bool) -> Void
-    ) -> HoverModifierView<Self> {
-        HoverModifierView(content: self) { isHovering, _ in action(isHovering) }
+    ) -> _HoverModifierView<Self> {
+        _HoverModifierView(content: self) { isHovering, _ in action(isHovering) }
     }
 
     func onContinuousHover(
         coordinateSpace: CoordinateSpace = .local,
         perform action: @escaping @MainActor (HoverPhase) -> Void
-    ) -> HoverModifierView<Self> {
-        HoverModifierView(content: self, coordinateSpace: coordinateSpace) { isHovering, location in
+    ) -> _HoverModifierView<Self> {
+        _HoverModifierView(content: self, coordinateSpace: coordinateSpace) { isHovering, location in
             action(isHovering ? .active(location) : .ended)
         }
     }
 
     func onKeyPress(
-        action: @escaping @MainActor (KeyPressEvent) -> KeyPressResult
-    ) -> KeyPressModifierView<Self> {
-        KeyPressModifierView(content: self, action: action)
+        action: @escaping @MainActor (KeyPress) -> KeyPress.Result
+    ) -> _KeyPressModifierView<Self> {
+        _KeyPressModifierView(content: self, action: action)
     }
 
     func onKeyPress(
         _ key: KeyEquivalent,
-        action: @escaping @MainActor () -> KeyPressResult
-    ) -> KeyPressModifierView<Self> {
-        KeyPressModifierView(content: self) { event in
+        action: @escaping @MainActor () -> KeyPress.Result
+    ) -> _KeyPressModifierView<Self> {
+        _KeyPressModifierView(content: self) { event in
             event.key == key ? action() : .ignored
         }
     }
 
     func onKeyPress(
         _ key: KeyEquivalent,
-        phases: KeyPressPhases,
-        action: @escaping @MainActor (KeyPressEvent) -> KeyPressResult
-    ) -> KeyPressModifierView<Self> {
-        KeyPressModifierView(content: self, action: { $0.key == key ? action($0) : .ignored }, phases: phases)
+        phases: KeyPress.Phases,
+        action: @escaping @MainActor (KeyPress) -> KeyPress.Result
+    ) -> _KeyPressModifierView<Self> {
+        _KeyPressModifierView(content: self, action: { $0.key == key ? action($0) : .ignored }, phases: phases)
     }
 
     func onKeyPress(
         keys: Set<KeyEquivalent>,
-        phases: KeyPressPhases = [.down, .repeat],
-        action: @escaping @MainActor (KeyPressEvent) -> KeyPressResult
-    ) -> KeyPressModifierView<Self> {
-        KeyPressModifierView(content: self, action: { keys.contains($0.key) ? action($0) : .ignored }, phases: phases)
+        phases: KeyPress.Phases = [.down, .repeat],
+        action: @escaping @MainActor (KeyPress) -> KeyPress.Result
+    ) -> _KeyPressModifierView<Self> {
+        _KeyPressModifierView(content: self, action: { keys.contains($0.key) ? action($0) : .ignored }, phases: phases)
     }
 
     func onKeyPress(
         characters: CharacterSet,
-        phases: KeyPressPhases = [.down, .repeat],
-        action: @escaping @MainActor (KeyPressEvent) -> KeyPressResult
-    ) -> KeyPressModifierView<Self> {
-        KeyPressModifierView(content: self, action: { event in
+        phases: KeyPress.Phases = [.down, .repeat],
+        action: @escaping @MainActor (KeyPress) -> KeyPress.Result
+    ) -> _KeyPressModifierView<Self> {
+        _KeyPressModifierView(content: self, action: { event in
             event.characters.unicodeScalars.contains { characters.contains($0) } ? action(event) : .ignored
         }, phases: phases)
     }
 
     func onKeyPress(
-        phases: KeyPressPhases,
-        action: @escaping @MainActor (KeyPressEvent) -> KeyPressResult
-    ) -> KeyPressModifierView<Self> {
-        KeyPressModifierView(content: self, action: action, phases: phases)
+        phases: KeyPress.Phases,
+        action: @escaping @MainActor (KeyPress) -> KeyPress.Result
+    ) -> _KeyPressModifierView<Self> {
+        _KeyPressModifierView(content: self, action: action, phases: phases)
     }
 }
 
@@ -465,7 +493,7 @@ private func + (a: CGPoint, b: CGPoint) -> CGPoint { CGPoint(x: a.x + b.x, y: a.
 /// Reconcilable wrapper produced by `.gesture(_:)`, `.simultaneousGesture(_:)`, and
 /// `.highPriorityGesture(_:)`, attaching live `DragGesture`, `MagnificationGesture`,
 /// `MagnifyGesture`, `TapGesture`, and `LongPressGesture` dispatch onto a native `.group` host.
-public struct GestureModifierView<Content: View, G: Gesture>: _BuiltinView {
+public struct _GestureModifierView<Content: View, G: Gesture>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -506,14 +534,13 @@ public struct GestureModifierView<Content: View, G: Gesture>: _BuiltinView {
         var props = WidgetProperties()
         let isEnabled = mask.contains(.gesture)
         #if os(Windows)
-        if goesFirst, isEnabled { _hasNoEffectYet("highPriorityGesture") }
         props.gestureKind = host.kind
         #else
         // Without one, touches go on to what is around it.
         props.gestureKind = isEnabled ? host.kind : nil
         #endif
         props.doubleValue = host.amount
-        props.gestureGoesFirst = goesFirst ? true : nil
+        props.gestureGoesFirst = goesFirst && isEnabled ? true : nil
         modifiers.applying(to: &props, environment: environment)
         let source = node.positionSource(for: spaces, environment: environment, props: &props)
         let isDisabled = (props.isDisabled ?? false) || !isEnabled
@@ -568,11 +595,11 @@ struct _GestureHost {
         func host(_ leaf: _GestureLeaf) -> _GestureHost {
             switch leaf.kind {
             case .tap: _GestureHost(kind: "tap", amount: leaf.amount)
-            case .longPress: _GestureHost(kind: "longPress")
+            case .longPress: _GestureHost(kind: "longPress", amount: leaf.amount)
             case .drag, .pinch: _GestureHost(kind: dragKind(leaf), amount: leaf.amount)
             }
         }
-        if let leaf = touches.first, touches.count == 1, leaf.kind != .longPress || leaf.amount == 0.5 {
+        if let leaf = touches.first, touches.count == 1, !leaf.needsTouches, leaf.kind != .longPress || leaf.amount == 0.5 {
             hosts.append(host(leaf))
         } else if !touches.isEmpty {
             // From touch down. Below zero: a scroll view around it can have the touch for this many seconds.
@@ -620,7 +647,7 @@ struct _GestureHostView<Content: View>: _BuiltinView {
         #else
         props.gestureKind = isEnabled ? host.kind : nil
         #endif
-        props.gestureGoesFirst = goesFirst ? true : nil
+        props.gestureGoesFirst = goesFirst && isEnabled ? true : nil
         props.doubleValue = host.amount
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
@@ -636,7 +663,7 @@ struct _GestureHostView<Content: View>: _BuiltinView {
 }
 
 /// Reconcilable wrapper for `.onSecondaryDrag(...)` (right-click drag / stylus barrel drag).
-public struct SecondaryDragModifierView<Content: View>: _BuiltinView {
+public struct _SecondaryDragModifierView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -696,7 +723,7 @@ public struct SecondaryDragModifierView<Content: View>: _BuiltinView {
 }
 
 /// Reconcilable wrapper for `.onScrollWheel(...)` (mouse wheel / trackpad scroll on interactive surfaces).
-public struct ScrollWheelModifierView<Content: View>: _BuiltinView {
+public struct _ScrollWheelModifierView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -748,8 +775,8 @@ public extension View {
         onChanged: @escaping @MainActor (DragGesture.Value) -> Void = { _ in },
         onEnded: @escaping @MainActor (DragGesture.Value) -> Void,
         onCancelled: (@MainActor () -> Void)? = nil
-    ) -> SecondaryDragModifierView<Self> {
-        SecondaryDragModifierView(
+    ) -> _SecondaryDragModifierView<Self> {
+        _SecondaryDragModifierView(
             content: self,
             minimumDistance: minimumDistance,
             onChanged: onChanged,
@@ -759,12 +786,12 @@ public extension View {
     }
 
     /// Observes unmodified mouse-wheel or trackpad scroll deltas on an interactive surface, in notches of a wheel.
-    func onScrollWheel(_ action: @escaping @MainActor (CGSize) -> Void) -> ScrollWheelModifierView<Self> {
-        ScrollWheelModifierView(content: self) { turned, _ in action(turned) }
+    func onScrollWheel(_ action: @escaping @MainActor (CGSize) -> Void) -> _ScrollWheelModifierView<Self> {
+        _ScrollWheelModifierView(content: self) { turned, _ in action(turned) }
     }
 
     /// The same with the pointer's place in the view.
     package func _onScrollWheel(at action: @escaping @MainActor (CGSize, CGPoint) -> Void) -> some View {
-        ScrollWheelModifierView(content: self, action: action)
+        _ScrollWheelModifierView(content: self, action: action)
     }
 }

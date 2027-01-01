@@ -27,7 +27,7 @@ public struct ProposedViewSize: Equatable, Hashable, Sendable {
         self.init(width: size.width, height: size.height)
     }
 
-    public init(_ size: LayoutSize) {
+    package init(_ size: LayoutSize) {
         self.init(width: CGFloat(size.width), height: CGFloat(size.height))
     }
 
@@ -59,7 +59,7 @@ final class _HeightReads: @unchecked Sendable {
 }
 
 /// A size with a height that a custom `Layout` asked one of its views about, in whole points.
-public struct AskedSize: Hashable, Sendable {
+package struct AskedSize: Hashable, Sendable {
     /// Nil for no width.
     public var width: Double?
     public var height: Double
@@ -70,7 +70,7 @@ public struct AskedSize: Hashable, Sendable {
 }
 
 /// How high a custom `Layout` is that asked for the height it is offered.
-public struct LayoutHeights: Equatable, Hashable, Sendable {
+package struct LayoutHeights: Equatable, Hashable, Sendable {
     /// Its answers to a height of 0, to none, and to an infinite one.
     public var least: Double
     public var ideal: Double
@@ -84,7 +84,7 @@ public struct LayoutHeights: Equatable, Hashable, Sendable {
     }
 }
 
-public struct LayoutSize: Equatable, Hashable, Sendable, Codable {
+package struct LayoutSize: Equatable, Hashable, Sendable, Codable {
     public var width: Double
     public var height: Double
 
@@ -96,7 +96,7 @@ public struct LayoutSize: Equatable, Hashable, Sendable, Codable {
     }
 }
 
-public struct LayoutPoint: Equatable, Hashable, Sendable, Codable {
+package struct LayoutPoint: Equatable, Hashable, Sendable, Codable {
     public var x: Double
     public var y: Double
 
@@ -108,7 +108,7 @@ public struct LayoutPoint: Equatable, Hashable, Sendable, Codable {
     }
 }
 
-public struct LayoutRect: Equatable, Hashable, Sendable, Codable {
+package struct LayoutRect: Equatable, Hashable, Sendable, Codable {
     public var origin: LayoutPoint
     public var size: LayoutSize
 
@@ -130,7 +130,7 @@ public struct LayoutRect: Equatable, Hashable, Sendable, Codable {
     public var maxY: Double { origin.y + size.height }
 }
 
-public struct UnitPoint: Equatable, Hashable, Sendable {
+public struct UnitPoint: Equatable, Hashable, Codable, Sendable {
     public var x: Double
     public var y: Double
 
@@ -151,7 +151,7 @@ public struct UnitPoint: Equatable, Hashable, Sendable {
     public static let bottomTrailing = UnitPoint(x: 1, y: 1)
 }
 
-public enum Axis: String, Equatable, Hashable, Sendable {
+public enum Axis: String, CaseIterable, Equatable, Hashable, Sendable {
     case horizontal
     case vertical
 
@@ -173,6 +173,7 @@ public enum Edge: Int8, CaseIterable, Equatable, Hashable, Sendable {
     public struct Set: OptionSet, Equatable, Hashable, Sendable {
         public let rawValue: Int8
         public init(rawValue: Int8) { self.rawValue = rawValue }
+        public init(_ edge: Edge) { rawValue = 1 << edge.rawValue }
 
         public static let top = Edge.Set(rawValue: 1 << 0)
         public static let leading = Edge.Set(rawValue: 1 << 1)
@@ -260,7 +261,7 @@ public struct HorizontalAlignment: Equatable, Hashable, Sendable {
     public static let listRowSeparatorTrailing = HorizontalAlignment(.listRowSeparatorTrailing)
 }
 
-public enum TextAlignment: String, Equatable, Hashable, Sendable {
+public enum TextAlignment: String, CaseIterable, Equatable, Hashable, Sendable {
     case leading
     case center
     case trailing
@@ -341,7 +342,7 @@ public struct Alignment: Equatable, Hashable, Sendable {
     public static let bottomTrailing = Alignment(horizontal: .trailing, vertical: .bottom)
 }
 
-public struct FrameConstraints: Equatable, Hashable, Sendable {
+package struct FrameConstraints: Equatable, Hashable, Sendable {
     public var width: Double?
     public var height: Double?
     public var minWidth: Double?
@@ -376,7 +377,7 @@ public struct FrameConstraints: Equatable, Hashable, Sendable {
 }
 
 public struct Font: Equatable, Hashable, Sendable {
-    public enum TextStyle: String, Equatable, Hashable, Sendable, CaseIterable {
+    public enum TextStyle: String, Equatable, Hashable, Codable, Sendable, CaseIterable {
         case largeTitle
         case title
         case title2
@@ -414,6 +415,11 @@ public struct Font: Equatable, Hashable, Sendable {
     package var isFixedSize = false
     /// Digits of equal width. Views show it as their own `isMonospacedDigit`.
     var hasMonospacedDigits = false
+    package var capitals: SmallCaps?
+    var leading: Leading?
+
+    /// By their names in CSS.
+    package enum SmallCaps: String, Sendable { case lowercase = "small-caps", uppercase = "unicase", all = "all-small-caps" }
 
     public init(
         style: TextStyle? = nil,
@@ -513,12 +519,23 @@ public struct Font: Equatable, Hashable, Sendable {
     }
 
     public func leading(_ leading: Leading) -> Font {
-        _ = leading
-        return self
+        var copy = self
+        copy.leading = leading
+        return copy
+    }
+
+    /// The points that `leading` puts between lines, as measured on macOS: a font with a size in points has none.
+    var extraLeading: Double {
+        guard style != nil else { return 0 }
+        return switch leading {
+        case .tight: -2
+        case .loose: 2
+        case .standard, nil: 0
+        }
     }
 }
 
-public struct ColorValue: Equatable, Hashable, Sendable, Codable {
+public struct _ColorValue: Equatable, Hashable, Sendable, Codable {
     public enum Semantic: String, Equatable, Hashable, Sendable, Codable {
         case primary
         case secondary
@@ -566,27 +583,27 @@ public struct ColorValue: Equatable, Hashable, Sendable, Codable {
     /// that either. Of a `Text`'s own style it is below 0: that one is of the first style only, as in SwiftUI.
     var level: Int8 = 0
     /// What it is in a dark theme, if that is another color. Hosts never see it either.
-    private var darkOne: [ColorValue] = []
+    private var darkOne: [_ColorValue] = []
 
-    var dark: ColorValue? {
+    var dark: _ColorValue? {
         get { darkOne.first }
         set { darkOne = newValue.map { [$0] } ?? [] }
     }
 
     /// Itself with another color for a dark theme.
-    func inDarkTheme(_ dark: ColorValue?) -> ColorValue {
+    func inDarkTheme(_ dark: _ColorValue?) -> _ColorValue {
         var color = self
         color.dark = dark == self ? nil : dark
         return color
     }
 
     /// What `mix` makes of two colors, for each theme.
-    static func mixing(_ a: ColorValue, _ b: ColorValue, _ mix: (ColorValue, ColorValue) -> ColorValue) -> ColorValue {
+    static func mixing(_ a: _ColorValue, _ b: _ColorValue, _ mix: (_ColorValue, _ColorValue) -> _ColorValue) -> _ColorValue {
         let light = mix(a, b)
         return a.dark == nil && b.dark == nil ? light : light.inDarkTheme(mix(a.dark ?? a, b.dark ?? b))
     }
 
-    private func with(opacity: Double) -> ColorValue {
+    private func with(opacity: Double) -> _ColorValue {
         var color = self
         color.opacity = opacity
         return color
@@ -596,7 +613,7 @@ public struct ColorValue: Equatable, Hashable, Sendable, Codable {
     var needsPlace: Bool { isTint || level != 0 || !darkOne.isEmpty }
 
     /// The real color where the tint, the theme and the levels of the style around are these.
-    func resolved(tint: ColorValue?, _ scheme: ColorScheme, levels: [ColorValue] = []) -> ColorValue {
+    func resolved(tint: _ColorValue?, _ scheme: ColorScheme, levels: [_ColorValue] = []) -> _ColorValue {
         guard needsPlace else { return self }
         if level != 0 { return leveled(levels).resolved(tint: tint, scheme) }
         var color = tinted(tint)
@@ -608,7 +625,7 @@ public struct ColorValue: Equatable, Hashable, Sendable, Codable {
     }
 
     /// Itself, or the one of `levels` that it stands for. One style has the others as weaker ones of itself.
-    func leveled(_ levels: [ColorValue]) -> ColorValue {
+    func leveled(_ levels: [_ColorValue]) -> _ColorValue {
         guard level != 0 else { return self }
         var plain = self
         plain.level = 0
@@ -621,21 +638,21 @@ public struct ColorValue: Equatable, Hashable, Sendable, Codable {
     }
 
     /// The levels where this is the style: those around it if it is one of them or a label color.
-    func levels(in outer: [ColorValue]) -> [ColorValue] {
+    func levels(in outer: [_ColorValue]) -> [_ColorValue] {
         if level != 0 { return outer }
         return [.primary, .secondary, .tertiary].contains(self) ? [] : [self]
     }
 
     private enum CodingKeys: String, CodingKey { case semantic, red, green, blue, opacity }
 
-    static let tint: ColorValue = {
+    static let tint: _ColorValue = {
         var color = accentColor
         color.isTint = true
         return color
     }()
 
     /// Itself, or `tint` if it stands for that.
-    func tinted(_ tint: ColorValue?) -> ColorValue {
+    func tinted(_ tint: _ColorValue?) -> _ColorValue {
         guard isTint else { return self }
         var color = tint ?? .accentColor
         color.isTint = false
@@ -651,33 +668,33 @@ public struct ColorValue: Equatable, Hashable, Sendable, Codable {
         self.opacity = opacity
     }
 
-    public static let primary = ColorValue(semantic: .primary)
-    public static let secondary = ColorValue(semantic: .secondary, opacity: 0.7)
-    public static let tertiary = ColorValue(semantic: .tertiary, opacity: 0.45)
-    public static let accentColor = ColorValue(semantic: .accent, red: 0.0, green: 0.478, blue: 1.0)
-    public static let clear = ColorValue(semantic: .clear, opacity: 0)
-    public static let red = ColorValue(semantic: .red, red: 0.9, green: 0.2, blue: 0.2)
-    public static let green = ColorValue(semantic: .green, red: 0.2, green: 0.75, blue: 0.35)
-    public static let blue = ColorValue(semantic: .blue, red: 0.1, green: 0.45, blue: 0.95)
-    public static let orange = ColorValue(semantic: .orange, red: 0.95, green: 0.55, blue: 0.1)
-    public static let yellow = ColorValue(semantic: .yellow, red: 0.95, green: 0.8, blue: 0.1)
-    public static let purple = ColorValue(semantic: .purple, red: 0.6, green: 0.3, blue: 0.85)
-    public static let teal = ColorValue(semantic: .teal, red: 0.19, green: 0.69, blue: 0.78)
-    public static let indigo = ColorValue(semantic: .indigo, red: 0.35, green: 0.34, blue: 0.84)
-    public static let mint = ColorValue(semantic: .mint, red: 0.0, green: 0.78, blue: 0.75)
-    public static let cyan = ColorValue(semantic: .cyan, red: 0.2, green: 0.68, blue: 0.9)
-    public static let pink = ColorValue(semantic: .pink, red: 1.0, green: 0.18, blue: 0.33)
-    public static let brown = ColorValue(semantic: .brown, red: 0.64, green: 0.52, blue: 0.37)
-    public static let gray = ColorValue(semantic: .gray, red: 0.55, green: 0.55, blue: 0.58)
-    public static let white = ColorValue(semantic: .white, red: 1, green: 1, blue: 1)
-    public static let black = ColorValue(semantic: .black, red: 0, green: 0, blue: 0)
+    public static let primary = _ColorValue(semantic: .primary)
+    public static let secondary = _ColorValue(semantic: .secondary, opacity: 0.7)
+    public static let tertiary = _ColorValue(semantic: .tertiary, opacity: 0.45)
+    public static let accentColor = _ColorValue(semantic: .accent, red: 0.0, green: 0.478, blue: 1.0)
+    public static let clear = _ColorValue(semantic: .clear, opacity: 0)
+    public static let red = _ColorValue(semantic: .red, red: 0.9, green: 0.2, blue: 0.2)
+    public static let green = _ColorValue(semantic: .green, red: 0.2, green: 0.75, blue: 0.35)
+    public static let blue = _ColorValue(semantic: .blue, red: 0.1, green: 0.45, blue: 0.95)
+    public static let orange = _ColorValue(semantic: .orange, red: 0.95, green: 0.55, blue: 0.1)
+    public static let yellow = _ColorValue(semantic: .yellow, red: 0.95, green: 0.8, blue: 0.1)
+    public static let purple = _ColorValue(semantic: .purple, red: 0.6, green: 0.3, blue: 0.85)
+    public static let teal = _ColorValue(semantic: .teal, red: 0.19, green: 0.69, blue: 0.78)
+    public static let indigo = _ColorValue(semantic: .indigo, red: 0.35, green: 0.34, blue: 0.84)
+    public static let mint = _ColorValue(semantic: .mint, red: 0.0, green: 0.78, blue: 0.75)
+    public static let cyan = _ColorValue(semantic: .cyan, red: 0.2, green: 0.68, blue: 0.9)
+    public static let pink = _ColorValue(semantic: .pink, red: 1.0, green: 0.18, blue: 0.33)
+    public static let brown = _ColorValue(semantic: .brown, red: 0.64, green: 0.52, blue: 0.37)
+    public static let gray = _ColorValue(semantic: .gray, red: 0.55, green: 0.55, blue: 0.58)
+    public static let white = _ColorValue(semantic: .white, red: 1, green: 1, blue: 1)
+    public static let black = _ColorValue(semantic: .black, red: 0, green: 0, blue: 0)
 
-    public static func rgba(red: Double, green: Double, blue: Double, opacity: Double = 1) -> ColorValue {
-        ColorValue(semantic: .custom, red: red, green: green, blue: blue, opacity: opacity)
+    public static func rgba(red: Double, green: Double, blue: Double, opacity: Double = 1) -> _ColorValue {
+        _ColorValue(semantic: .custom, red: red, green: green, blue: blue, opacity: opacity)
     }
 
     /// Parses `#RRGGBB` or `#AARRGGBB` hex color strings (used by `ColorPicker` round-trips).
-    public static func fromHex(_ hex: String) -> ColorValue? {
+    public static func fromHex(_ hex: String) -> _ColorValue? {
         var cleaned = hex.trimmingCharacters(in: .whitespacesAndNewlines)
         if cleaned.hasPrefix("#") {
             cleaned.removeFirst()

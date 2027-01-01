@@ -8,7 +8,7 @@ func pangoStretch(_ width: Font.Width) -> String { GTK4StyleRenderer.stretch(wid
 /// Measures and draws the texts of canvases with Pango.
 enum GTK4CanvasText {
     /// The text with its styles. Without colors it is as large.
-    static func markup(_ text: CanvasText, color: ((ColorValue) -> (Double, Double, Double, Double))? = nil) -> String {
+    static func markup(_ text: CanvasText, color: ((_ColorValue) -> (Double, Double, Double, Double))? = nil) -> String {
         text.runs.map { run in
             func units(_ value: Double) -> Int { Int((value * 1024).rounded()) }
             // Pango has points here, 72 to an inch, and a label's context 96 dots to an inch unless told otherwise.

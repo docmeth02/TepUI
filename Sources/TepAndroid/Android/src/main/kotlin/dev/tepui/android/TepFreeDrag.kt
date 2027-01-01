@@ -43,7 +43,7 @@ internal fun Modifier.tepFreeDrag(horizontal: ScrollState, vertical: ScrollState
             gliding?.second?.cancel()
             // The finger stops both; Compose does it only for one of them.
             for (state in listOf(horizontal, vertical)) if (state.isScrollInProgress) scope.launch { state.stopScroll() }
-            if (down.type == PointerType.Mouse) return@awaitEachGesture
+            if (tepIsDesktopPointer(currentEvent)) return@awaitEachGesture
             val speeds = VelocityTracker()
             speeds.addPosition(down.uptimeMillis, down.position)
             var moved = Offset.Zero

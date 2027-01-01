@@ -27,7 +27,7 @@ internal static class TepViewPictures
     public static void AnswerSwift()
     {
         var queue = DispatcherQueue.GetForCurrentThread();
-        TepWinUINativeBridge.SetPictureDrawer(Draw, calls => queue.TryEnqueue(() => calls()));
+        TepWinUINativeBridge.SetPictureDrawer(Draw, calls => queue.Enqueue(() => calls()));
     }
 
     private static (byte[] Rgba, int Width, int Height)? Draw(ulong session, double? width, double? height, double scale)
@@ -45,6 +45,8 @@ internal static class TepViewPictures
 
     /// <summary>The images that a picture still waits for. Null while none is drawn.</summary>
     private static HashSet<ImageSource>? _loading;
+
+    internal static bool IsDrawing => _loading is not null;
 
     /// <summary>An image that is about to be shown. XAML loads it on its own time, and a picture has to wait for it.</summary>
     internal static void Expect(ImageSource source)

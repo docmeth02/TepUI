@@ -1,6 +1,8 @@
 // SwiftUI-compatible NavigationPath, interactive NavigationStack (push/pop + path binding),
 // NavigationLink (destination & value forms), and .navigationDestination(for: / isPresented:).
 
+import Foundation
+
 // MARK: - NavigationPath
 
 /// Type-erased navigation stack path matching SwiftUI's `NavigationPath`.
@@ -33,6 +35,51 @@ public struct NavigationPath: Equatable {
         guard k > 0 else { return }
         let removeCount = min(k, entries.count)
         entries.removeLast(removeCount)
+    }
+}
+
+extension NavigationPath {
+    /// The path as it can be saved. Nil if a value in it isn't `Codable`.
+    public var codable: CodableRepresentation? {
+        entries.allSatisfy { $0.value.base is any Codable } ? CodableRepresentation(entries: entries) : nil
+    }
+
+    public init(_ codable: CodableRepresentation) { entries = codable.entries }
+
+    /// The type and the value of each entry, both as text, from the last to the first: as SwiftUI writes them.
+    public struct CodableRepresentation: Codable, Equatable {
+        let entries: [Entry]
+
+        init(entries: [Entry]) { self.entries = entries }
+
+        public init(from decoder: any Decoder) throws {
+            func entry<V: Codable & Hashable>(_ type: V.Type, _ text: String) throws -> Entry {
+                Entry(typeID: ObjectIdentifier(type), value: AnyHashable(try JSONDecoder().decode(type, from: Data(text.utf8))))
+            }
+            var list = try decoder.unkeyedContainer(), entries: [Entry] = []
+            while !list.isAtEnd {
+                let name = try list.decode(String.self), text = try list.decode(String.self)
+                guard let type = Self.basicTypes[name] ?? _typeByName(name) as? any (Codable & Hashable).Type else {
+                    throw DecodingError.dataCorruptedError(in: list, debugDescription: "There is no type \(name) to show in a navigation stack.")
+                }
+                entries.append(try entry(type, text))
+            }
+            self.entries = entries.reversed()
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var list = encoder.unkeyedContainer()
+            for entry in entries.reversed() {
+                guard let value = entry.value.base as? any Encodable else { continue }
+                let type = type(of: entry.value.base)
+                try list.encode(Self.basicTypes.first { $0.value == type }?.key ?? _mangledTypeName(type) ?? String(reflecting: type))
+                try list.encode(String(decoding: JSONEncoder().encode(value), as: UTF8.self))
+            }
+        }
+
+        private static var basicTypes: [String: any (Codable & Hashable).Type] {
+            ["Swift.String": String.self, "Swift.Int": Int.self, "Foundation.UUID": UUID.self, "Foundation.URL": URL.self]
+        }
     }
 }
 
@@ -80,6 +127,9 @@ final class NavigationCoordinator {
 
     /// Invalidates the owning `NavigationStack` node when internal stack state changes.
     var onStackChanged: (@MainActor () -> Void)?
+
+    /// Stable dismiss action so pushed pages keep an identical `EnvironmentValues.dismiss` across reconciles.
+    private(set) lazy var dismissAction = DismissAction { [weak self] in self?.pop() }
 
     var depth: Int { (externalCount?() ?? 0) + entries.count }
 
@@ -215,18 +265,18 @@ final class NavigationCoordinator {
         }
     }
 
-    func resolveTopDestination() -> (identityKey: AnyHashableSendable, view: AnyView)? {
+    func resolveTopDestination() -> (identityKey: _AnyHashableSendable, view: AnyView)? {
         let prefix: String, typeID: ObjectIdentifier, value: AnyHashable
         switch topEntry {
         case .destination(let page):
-            return (AnyHashableSendable("dest-\(page.id)"), page.build())
+            return (_AnyHashableSendable("dest-\(page.id)"), page.build())
         case .value(let type, let hashable):
             (prefix, typeID, value) = ("val", type, hashable)
         case nil:
             guard let (type, hashable) = externalTop?() else { return nil }
             (prefix, typeID, value) = ("path", type, hashable)
         }
-        let key = AnyHashableSendable("\(prefix)-\(depth)-\(value.hashValue)")
+        let key = _AnyHashableSendable("\(prefix)-\(depth)-\(value.hashValue)")
         return (key, destinationFactories[typeID]?(value) ?? AnyView(Text(String(describing: value.base))))
     }
 }
@@ -237,18 +287,32 @@ public struct NavigationStack<Root: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    private enum PathMode {
+    private enum PathMode: _ComparedInput {
         case internalStack
         case navigationPath(Binding<NavigationPath>)
         case typedArray(
+            origin: _BindingOrigin?,
             count: @MainActor () -> Int,
             top: @MainActor () -> (ObjectIdentifier, AnyHashable)?,
             append: @MainActor (ObjectIdentifier, AnyHashable) -> Bool,
             pop: @MainActor () -> Void
         )
+
+        func isSameInput(as other: PathMode) -> Bool {
+            switch (self, other) {
+            case (.internalStack, .internalStack):
+                return true
+            case (.navigationPath(let first), .navigationPath(let second)):
+                return first.isSameInput(as: second)
+            case (.typedArray(let firstOrigin, _, _, _, _), .typedArray(let secondOrigin, _, _, _, _)):
+                return firstOrigin != nil && firstOrigin == secondOrigin
+            default:
+                return false
+            }
+        }
     }
 
-    private let pathMode: PathMode
+    nonisolated(unsafe) private let pathMode: PathMode
     nonisolated(unsafe) public let root: Root
 
     nonisolated public init(@ViewBuilder root: () -> Root) {
@@ -263,6 +327,7 @@ public struct NavigationStack<Root: View>: _BuiltinView {
 
     nonisolated public init<Data: Hashable>(path: Binding<[Data]>, @ViewBuilder root: () -> Root) {
         self.pathMode = .typedArray(
+            origin: path.origin,
             count: { path.wrappedValue.count },
             top: {
                 guard let last = path.wrappedValue.last else { return nil }
@@ -322,7 +387,7 @@ public struct NavigationStack<Root: View>: _BuiltinView {
             coordinator.externalPop = {
                 pathBinding.wrappedValue.removeLast()
             }
-        case .typedArray(let count, let top, let append, let pop):
+        case .typedArray(_, let count, let top, let append, let pop):
             coordinator.externalCount = count
             coordinator.externalTop = top
             coordinator.externalAppend = append
@@ -330,14 +395,18 @@ public struct NavigationStack<Root: View>: _BuiltinView {
         }
 
         var navEnv = environment
-        navEnv.navigationCoordinator = coordinator
-        navEnv.listSelection = nil // links inside a stack push, even in a selecting List's row
+        if navEnv.navigationCoordinator !== coordinator { navEnv.navigationCoordinator = coordinator }
+        let page = navEnv.enterPage(of: node)
+        if navEnv.listSelection != nil { navEnv.listSelection = nil } // links inside a stack push, even in a selecting List's row
+        let documentCommands = environment._documentCommands
+        if documentCommands != nil { navEnv._documentCommands = nil }
 
         coordinator.removeUnsupported()
         let currentDepth = coordinator.depth
         var props = WidgetProperties()
         props.canGoBack = currentDepth > 0
         props.navigationDepth = currentDepth
+        if page.isUsed { props.reportsSize = true }
         modifiers.applying(to: &props, environment: environment)
 
         let backAction: (@MainActor () -> Void)? = if currentDepth > 0 {
@@ -348,12 +417,20 @@ public struct NavigationStack<Root: View>: _BuiltinView {
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .navigationStack, properties: props),
-            action: backAction
+            action: backAction,
+            geometryChanged: page.sizeChanged
         )
 
-        _NavigationPages.reconcile(
-            root: root, coordinator: coordinator, into: node, reconciler: reconciler, environment: navEnv
-        ) { $0 }
+        if let documentCommands {
+            _NavigationPages.reconcile(
+                root: _DocumentBarContent(commands: documentCommands.items, content: root).preference(key: _IsInOwnBar.self, value: true),
+                coordinator: coordinator, into: node, reconciler: reconciler, environment: navEnv
+            ) { $0 }
+        } else {
+            _NavigationPages.reconcile(
+                root: root, coordinator: coordinator, into: node, reconciler: reconciler, environment: navEnv
+            ) { $0 }
+        }
         reconciler.syncNativeChildren(of: node)
     }
 }
@@ -388,17 +465,23 @@ enum _NavigationPages {
         let depth = coordinator.depth
         let rootID = node.identity.appending(.slot(0))
 
-        func page<V: View>(_ view: V, _ identity: ViewIdentity, _ environment: EnvironmentValues) -> ViewNode {
+        func page<V: View>(_ view: V, _ identity: ViewIdentity, _ environment: EnvironmentValues, storedIn container: Any.Type? = nil) -> ViewNode {
             let existing = node.childrenByIdentity[identity]
-            if let existing, coordinator.coveredPages.remove(existing.nodeID) != nil { uncover(existing) }
-            return reconciler.reconcile(
+            let wasCovered = existing.map { coordinator.coveredPages.remove($0.nodeID) != nil } ?? false
+            var environment = environment
+            environment.startEditMode(of: identity, in: node)
+            existing?.keep(ifSame: &environment)
+            let result = reconciler.reconcile(
                 view: view, existing: existing, identity: identity,
-                environment: environment, modifiers: ModifierContext(), parent: node
+                environment: environment, modifiers: ModifierContext(), parent: node,
+                storedIn: container
             )
+            if wasCovered { uncover(result) }
+            return result
         }
 
         guard depth > 0 else {
-            let rootNode = page(root, rootID, environment)
+            let rootNode = page(root, rootID, environment, storedIn: NavigationStack<Root>.self)
             coordinator.pageDepths = [:]
             node.presentedChildren = nil
             reconciler.replaceChildren(of: node, with: [rootNode])
@@ -410,6 +493,7 @@ enum _NavigationPages {
         coordinator.isUpdatingPages = true
         var rootEnvironment = environment
         rootEnvironment.isPageCovered = true
+        rootEnvironment.startEditMode(of: rootID, in: node)
         let covered = node.childrenByIdentity[rootID]
         if let covered, coordinator.coveredPages.insert(covered.nodeID).inserted { cover(covered) }
         let rootNode = reconciler.reconcile(
@@ -428,7 +512,7 @@ enum _NavigationPages {
 
         if let resolved = coordinator.resolveTopDestination() {
             var pageEnvironment = environment
-            pageEnvironment.dismiss = DismissAction { coordinator.pop() }
+            pageEnvironment.dismiss = coordinator.dismissAction
             let identity = node.identity.appending(.explicit(resolved.identityKey))
             let top = page(wrapPushed(resolved.view), identity, pageEnvironment)
             coordinator.pageDepths = coordinator.pageDepths.filter { $0.value < depth }
@@ -441,26 +525,59 @@ enum _NavigationPages {
         reconciler.replaceChildren(of: node, with: pages)
     }
 
-    static func cover(_ node: ViewNode) {
-        for child in node.children { cover(child) }
+    static func cover(_ root: ViewNode) {
+        root.coveredLifecycleNodes.removeAll(keepingCapacity: true)
+        guard root.hasLifecycleSubtree else { return }
+        collectCover(root, into: &root.coveredLifecycleNodes)
+    }
+
+    private static func collectCover(_ node: ViewNode, into covered: inout [ViewNode]) {
+        guard node.hasLifecycleSubtree else { return }
+        let visibleChildren = node.presentedChildren ?? node.children
+        for child in visibleChildren {
+            collectCover(child, into: &covered)
+        }
+        if !node.seenThrough.isEmpty {
+            for child in node.seenThrough.values {
+                collectCover(child, into: &covered)
+            }
+        }
+        var suspended = false
         if node.lastTaskIDEquals != nil {
             node.activeTask?.cancel()
             node.activeTask = nil
+            suspended = true
         }
         if let onDisappear = node.onDisappear {
-            node.onDisappear = nil // set again when the page is next updated
+            node.onDisappear = nil
+            suspended = true
             node.reconciler?.perform(.disappearance, onDisappear)
+        }
+        if node.hasAppeared {
+            suspended = true
+        }
+        if suspended, node.onUncover != nil {
+            node.needsUncoverAction = true
+            covered.append(node)
         }
     }
 
-    static func uncover(_ node: ViewNode) {
-        for child in node.children { uncover(child) }
-        node.hasAppeared = false
-        node.evaluatedInputs = nil // what is in it appears again
-        if node.lastTaskIDEquals != nil {
-            node.lastTaskID = nil
-            node.lastTaskIDEquals = nil
+    /// Re-runs stored lifecycle hooks (`.onAppear`, `.onDisappear`, `.onOpenURL`, `.task`) on nodes
+    /// suspended during `cover(_:)` without clearing ancestor `evaluatedInputs` or forcing view re-evaluation.
+    @discardableResult
+    static func uncover(_ root: ViewNode) -> Bool {
+        guard !root.coveredLifecycleNodes.isEmpty else { return false }
+        let nodes = root.coveredLifecycleNodes
+        root.coveredLifecycleNodes.removeAll(keepingCapacity: true)
+        var ran = false
+        for target in nodes {
+            guard target.needsUncoverAction else { continue }
+            target.needsUncoverAction = false
+            guard let reconciler = target.reconciler, reconciler.isMounted(target) else { continue }
+            target.onUncover?()
+            ran = true
         }
+        return ran
     }
 }
 
@@ -485,11 +602,50 @@ struct _ColumnNavigation<Content: View>: _BuiltinView {
         columnEnvironment.navigationCoordinator = coordinator
         columnEnvironment.leadingColumn = nil
         columnEnvironment.selectingColumn = nil
+        let page = columnEnvironment.enterColumn(of: node, reconciler)
+        defer { if page.isUsed { reconciler.syncNativeChildren(of: node) } }
         _NavigationPages.reconcile(
             root: content, coordinator: coordinator, into: node, reconciler: reconciler, environment: columnEnvironment
         ) { [coordinator] page in
             AnyView(_PushedPage(content: page, depth: coordinator.depth) { coordinator.pop() })
         }
+    }
+}
+
+private extension EnvironmentValues {
+    /// A column has no widget that knows its size, so it gets one once something in it asks.
+    @MainActor mutating func enterColumn(of node: ViewNode, _ reconciler: Reconciler) -> _ScrollContainer {
+        let page = enterPage(of: node)
+        if _documentCommands != nil { _documentCommands = nil }
+        if page.isUsed {
+            var props = WidgetProperties()
+            props.frame = FrameConstraints(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            props.reportsSize = true
+            _ = reconciler.upsertWidget(
+                on: node, descriptor: WidgetDescriptor(kind: .group, properties: props), geometryChanged: page.sizeChanged)
+        }
+        return page
+    }
+}
+
+/// The sidebar or the middle column of a `NavigationSplitView`.
+struct _LeadingColumnPage<Content: View>: _BuiltinView {
+    typealias Body = Never
+    var body: Never { fatalError() }
+
+    nonisolated(unsafe) let content: Content
+
+    func _reconcile(
+        into node: ViewNode, reconciler: Reconciler, environment: EnvironmentValues, modifiers: ModifierContext
+    ) {
+        var environment = environment
+        let page = environment.enterColumn(of: node, reconciler)
+        let id = node.identity.appending(.slot(0))
+        let child = reconciler.reconcile(
+            view: content, existing: node.childrenByIdentity[id], identity: id,
+            environment: environment, modifiers: modifiers, parent: node
+        )
+        if page.isUsed { reconciler.attachChildren([child], to: node) } else { reconciler.replaceChildren(of: node, with: [child]) }
     }
 }
 
@@ -594,7 +750,7 @@ public struct NavigationLink<LabelView: View, Destination: View>: _BuiltinView {
         self.label = label()
         // Captured once into the main-actor push closure; SwiftUI only requires Hashable.
         nonisolated(unsafe) let value = value
-        self.target = .value(value.map(AnyHashable.init)) { coordinator in
+        self.target = .value(value.map { AnyHashable($0) }) { coordinator in
             if let value {
                 coordinator.push(value: value)
             }
@@ -610,7 +766,7 @@ public struct NavigationLink<LabelView: View, Destination: View>: _BuiltinView {
         self.label = nil
         // Captured once into the main-actor push closure; SwiftUI only requires Hashable.
         nonisolated(unsafe) let value = value
-        self.target = .value(value.map(AnyHashable.init)) { coordinator in
+        self.target = .value(value.map { AnyHashable($0) }) { coordinator in
             if let value {
                 coordinator.push(value: value)
             }
@@ -676,10 +832,13 @@ public struct NavigationLink<LabelView: View, Destination: View>: _BuiltinView {
             }
         }
 
+        let spring = environment.springLoading(on: node, &props, action)
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .navigationLink, properties: props),
-            action: action
+            action: action,
+            hoverChanged: spring?.heldOver,
+            dropReceived: spring?.dropped
         )
 
         if let label {
@@ -699,7 +858,7 @@ public struct NavigationLink<LabelView: View, Destination: View>: _BuiltinView {
 
 // MARK: - .navigationDestination Modifiers
 
-public struct NavigationDestinationForTypeView<Content: View, Data: Hashable, Destination: View>: _BuiltinView {
+public struct _NavigationDestinationForTypeView<Content: View, Data: Hashable, Destination: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -725,13 +884,14 @@ public struct NavigationDestinationForTypeView<Content: View, Data: Hashable, De
             identity: childID,
             environment: environment,
             modifiers: modifiers,
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         reconciler.replaceChildren(of: node, with: [childNode])
     }
 }
 
-public struct NavigationDestinationPresentedView<Content: View, Destination: View>: _BuiltinView {
+public struct _NavigationDestinationPresentedView<Content: View, Destination: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -764,7 +924,7 @@ public struct NavigationDestinationPresentedView<Content: View, Destination: Vie
         if isShown, environment.navigationCoordinator == nil {
             var destEnv = environment
             let binding = isPresented
-            destEnv.dismiss = DismissAction {
+            destEnv.dismiss = node.cachedDismiss {
                 binding.wrappedValue = false
             }
             let destID = node.identity.appending(.slot(1))
@@ -785,7 +945,8 @@ public struct NavigationDestinationPresentedView<Content: View, Destination: Vie
                 identity: childID,
                 environment: environment,
                 modifiers: modifiers,
-                parent: node
+                parent: node,
+                storedIn: Self.self
             )
             reconciler.replaceChildren(of: node, with: [childNode])
         }
@@ -796,15 +957,15 @@ public extension View {
     func navigationDestination<D: Hashable, C: View>(
         for data: D.Type,
         @ViewBuilder destination: @escaping @MainActor (D) -> C
-    ) -> NavigationDestinationForTypeView<Self, D, C> {
-        NavigationDestinationForTypeView(content: self, dataType: data, destination: destination)
+    ) -> _NavigationDestinationForTypeView<Self, D, C> {
+        _NavigationDestinationForTypeView(content: self, dataType: data, destination: destination)
     }
 
     func navigationDestination<V: View>(
         isPresented: Binding<Bool>,
         @ViewBuilder destination: @escaping @MainActor () -> V
-    ) -> NavigationDestinationPresentedView<Self, V> {
-        NavigationDestinationPresentedView(
+    ) -> _NavigationDestinationPresentedView<Self, V> {
+        _NavigationDestinationPresentedView(
             content: self,
             isPresented: isPresented,
             destination: destination

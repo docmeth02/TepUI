@@ -1,0 +1,97 @@
+# Why something is accepted but ignored: name | none or todo | for which values | why, or what is planned
+#   none  the platform has nothing like it, so there is nothing to do
+#   todo  it can be done there, and isn't yet
+# The names are those that scorecard.py finds in the code. It fails if one has no line here, or a line has no name.
+# "name @ Platform" is for one platform, if the reason differs.
+
+.accessibilityActivationPoint | none | | Screen readers there press the view itself, not a point in it
+.accessibilityChartDescriptor | none | | No screen reader there plays or explores charts; the marks' labels are read
+.accessibilityDirectTouch | none | | Only the person can let touches through a screen reader there
+.accessibilityDragPoint | none | | Screen readers there have no drag and drop; `.accessibilityAction` does the same job
+.accessibilityDropPoint | none | | Screen readers there have no drag and drop; `.accessibilityAction` does the same job
+.accessibilityFocused | none | | GTK can't move the screen reader's focus
+.accessibilityIgnoresInvertColors | none | | Inverted colors there are the whole screen's, and an app can't leave a view out
+.accessibilityInputLabels(_:) | none | | Voice control there goes by a view's one label
+.accessibilityLabeledPair | none | | `LabeledContent` and controls with a label are told of as one. Elsewhere, `.accessibilityLabel` gives the control the words
+.accessibilityLinkedGroup | none | | Screen readers there have no jump between views that belong together
+.accessibilityRespondsToUserInteraction | none | `false` | What a view does decides whether switches and keys stop at it
+.accessibilityRotor | none | | TalkBack, Narrator and Orca have nothing like it
+.accessibilityRotor(_:entries:entryID:entryLabel:) | none | | TalkBack, Narrator and Orca have nothing like it
+.accessibilityRotor(_:entries:entryLabel:) | none | | TalkBack, Narrator and Orca have nothing like it
+.accessibilityShowsLargeContentViewer | none | | It is for titles of bars, which stay small on an iPhone. There they grow with the person's text size
+.accessibilityTextContentType | none | | Screen readers there have no reading styles for kinds of text
+.allowsWindowActivationEvents | none | `false` | The click that activates a window always reaches the view there
+.antialiased | none | | The hosts smooth the edges of all images
+.backgroundExtensionEffect | none | | Sidebars and inspectors there stand beside the content, not over it
+.backgroundTask | none | | It runs what Apple's BGTaskScheduler or a URLSession in the background started. Those exist only there
+.blendMode | none | a style on a part of a text | A text is drawn as a whole. Views and shapes in such a style work
+.colorEffect(_:isEnabled:) | none | | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform
+.contentMargins(for:edges:alignment:) | none | an `alignment` | A view gets the room for its margins, so there is nothing to align
+.contentShape(_:_:eoFill:) | none | shapes other than `Rectangle()` | Gestures there go by the bounds of a view, which is what `Rectangle()` asks for. With a round shape the corners count too
+.datePickerStyle | none | `.wheel`, `.field` and `.stepperField` | The platform has one control for a date in a form, and a calendar
+.defaultSectionExpansion | none | `.collapsed` | The sections of a sidebar stay open on these platforms: their lists have no arrow beside a title
+.defersSystemGestures | none | | Desktops have no gestures that begin at the edges of the screen
+.dialogPreventsAppTermination | none | | Only a Mac waits for dialogs before it quits an app
+.directTouchSystemGesturesDisabled | none | | Apps can't turn off a screen reader's gestures there
+.dismissalConfirmationDialog(_:shouldPresent:actions:message:) | none | on a window | On a sheet it asks; Android closes windows without asking the app
+.distortionEffect | none | | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform
+.documentBrowserContextMenu | none | | The system's file dialogs take no menus from apps
+.dragPreviewsFormation | none | | The system draws one picture for a drag there
+.dropPreviewsFormation | none | | The system draws one picture for a drag there
+.exportsItemProviders | none | | It is for the Mac's Services and Continuity Camera
+.fileDialogBrowserOptions | none | `.includeHiddenFiles` | The person chooses that in the dialog
+.fileDialogURLEnabled | none | | File dialogs there filter only by type
+.fileExporterFilenameLabel | none | | File dialogs there have words of their own beside the name
+.focusSection | none | | GTK and WinUI move the focus by where the views are
+.fontDesign | none | `.rounded` | No system there has a rounded font; put one into the app and use `Font.custom`
+.fontWidth @ Windows | none | `.expanded` | The system's fonts have no wider letters; narrow ones are those of Bahnschrift
+.glassEffectID | none | | Glass there is a still material, which doesn't flow from one shape into another
+.glassEffectTransition | none | | Glass there is a still material, which doesn't flow from one shape into another
+.glassEffectUnion | none | | Glass there is a still material, which doesn't flow from one shape into another
+.handlesExternalEvents | none | | It chooses a window for Handoff, Spotlight and Siri. Links reach `.onOpenURL`
+.importsItemProviders | none | | It is for the Mac's Services and Continuity Camera
+.indexViewStyle | none | | Pages have tabs on Linux, not dots
+.keyboardShortcut | none | on a `DocumentGroup` | Its commands have the shortcuts of the platform
+.layerEffect | none | | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform
+.listRowSeparatorTint | none | | Lists on Windows have no lines between their rows
+.listSectionSeparator | none | `.visible` | Lists there have no lines around sections
+.menuActionDismissBehavior @ Linux | none | `.disabled` | GNOME's menus close after a choice
+.navigationDocument | none | | Title bars there don't show the icon of a file, or share it
+.navigationSplitViewStyle | none | `.prominentDetail` | As on a Mac, the sidebar is beside the detail in this style too
+.onContinueUserActivity | none | | It is for Handoff, Spotlight and Siri. Links reach `.onOpenURL`
+.paletteSelectionEffect | none | other than `.automatic` | Palettes are shown as segments, which mark a choice their own way
+.presentationBackgroundInteraction | none | | As on a Mac, a sheet belongs to its window, which waits for it. On Android the page behind can be used
+.presentationCompactAdaptation | none | `.fullScreenCover` | In a narrow window Android shows a popover as a sheet, or as a popover with `.none` or `.popover`
+.presentationContentInteraction | none | `.scrolls` | Material's sheets grow before their content scrolls
+.presentationDetents(_:selection:) | none | | Dialogs there have one height, not steps
+.presentationPlacement | none | other than `.center` | The system places sheets there
+.presentationPreventsAppTermination | none | | Only a Mac waits for dialogs before it quits an app
+.presentedWindowStyle @ Android | none | `.hiddenTitleBar` and `.plain` | The system draws the bar of a window
+.presentedWindowToolbarStyle | none | | Title bars there have one look
+.sectionActions(content:) | none | on other views than a `Section` | On a `Section` it works
+.speechAdjustedPitch | none | | The person sets up the voice of a screen reader
+.speechAlwaysIncludesPunctuation | none | | The person sets up how much punctuation a screen reader speaks
+.speechAnnouncementsQueued | none | | Screen readers there choose the order of what they announce
+.speechSpellsOutCharacters | none | | Letters with spaces between them in `.accessibilityLabel` are spelled out everywhere
+.symbolColorRenderingMode | none | | Symbols there come from fonts, which have no gradients
+.symbolRenderingMode | none | | Symbols there come from fonts, and have one layer with one color
+.symbolVariableValueMode | none | | Symbols there come from fonts, and have one layer
+.textVariant | none | | Texts have one form on these platforms, so there is no shorter one to choose
+.toolbarBackground(_:for:) | none | an image as a style | Bars there have a color. Those of gradients and materials work
+.toolbarContainerBehavior | none | | It is about how Apple's floating bars share their glass
+.toolbarRole | none | | Bars there have one arrangement, that of the platform
+.toolbarVerticalBehavior | none | | It is about bars at the side of an iPhone held sideways
+.toolbarVerticalCompressionBehavior | none | | It is about bars at the side of an iPhone held sideways
+.typeSelectEquivalent(_:) | none | | Lists there don't select a row by typing
+.userActivity | none | | It is for Handoff, Spotlight and Siri
+.windowFullScreenBehavior @ Windows | none | | A window there has no button for the full screen, only to maximize it, which `.windowResizeBehavior` is for
+.windowIdealPlacement | none | | The system decides where a zoomed window goes: it fills the screen
+.windowIdealSize | none | `.fitToContent` | A zoomed window fills the screen
+.windowLevel | none | `.desktop` | Apps can't put windows behind all others there
+.windowResizability(_:) | none | on a view | On a scene, where SwiftUI has it, it works on Linux and Windows
+.windowResizeAnchor | none | | The system decides which edges stay in place
+.windowStyle @ Android | none | `.hiddenTitleBar` and `.plain` | The system draws the bar of a window
+.windowToolbarFullScreenVisibility | none | `.onHover` | Bars stay in windows that fill the screen there
+.windowToolbarLabelStyle | none | | Only a Mac's toolbar lets people choose between icons and words
+.windowToolbarStyle | none | | Windows there have one kind of title bar, with the toolbar in it
+HelpLink | none | with an `anchor` of a help book | Only a Mac has help books. One with a link or an action works

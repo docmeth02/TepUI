@@ -3,7 +3,7 @@
 import Foundation
 
 /// What a slider has besides its value and range.
-public struct SliderDetails: Equatable, Hashable, Sendable, Codable {
+package struct SliderDetails: Equatable, Hashable, Sendable, Codable {
     public struct Tick: Equatable, Hashable, Sendable, Codable {
         public var value: Double
         public var label: String?

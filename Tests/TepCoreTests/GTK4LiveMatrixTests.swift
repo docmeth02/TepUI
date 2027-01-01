@@ -134,6 +134,24 @@ extension GTK4LiveBackendTests {
         }
     }
 
+    @Test("A graphical date picker has its calendar in place")
+    func calendarInPlace() async throws {
+        let picker = DatePicker("Day", selection: .constant(Date(timeIntervalSince1970: 1_735_732_800)), displayedComponents: .date)
+        var heights: [CGFloat] = []
+        for isGraphical in [false, true] {
+            try await showing(VStack { isGraphical ? AnyView(picker.datePickerStyle(.graphical)) : AnyView(picker) }) { shown in
+                guard let handle = shown.backend.liveWidgets.first(where: { $0.value.kind == .datePicker })?.key,
+                      let root = shown.backend.nativePointers[handle], let button = tepui_date_picker_button(root),
+                      let calendar = g_object_get_data(UnsafeMutableRawPointer(root).assumingMemoryBound(to: GObject.self), "tepui-dp-calendar")
+                else { Issue.record("no picker"); return }
+                #expect((gtk_widget_get_mapped(calendar.assumingMemoryBound(to: GtkWidget.self)) != 0) == isGraphical)
+                #expect((gtk_widget_get_mapped(button) != 0) == !isGraphical)
+                heights.append(shown.backend.liveSize(of: handle).height)
+            }
+        }
+        #expect(heights.isEmpty || heights[1] > heights[0] + 100, "\(heights)")
+    }
+
     @Test("Matrix: a picture from an address and a view without a safe area")
     func matrixPictures() async throws {
         let file = FileManager.default.temporaryDirectory.appending(path: "matrix-\(UUID().uuidString).png")
@@ -178,6 +196,152 @@ extension GTK4LiveBackendTests {
             }
             await shown.rest(40)
             #expect(passed && red(150) && red(132) && !red(50))
+        }
+    }
+
+    @Test("Matrix: a page with a zoom grows out of its source")
+    func matrixZoom() async throws {
+        struct Pages: View {
+            @Namespace private var space
+            @State private var path: [Int] = []
+            var body: some View {
+                NavigationStack(path: $path) {
+                    VStack(spacing: 0) {
+                        Button("Open") { withAnimation(.linear(duration: 0.6)) { path = [1] } }
+                        Color.white.frame(width: 40, height: 40).matchedTransitionSource(id: "it", in: space)
+                    }
+                    .navigationDestination(for: Int.self) { _ in
+                        Color(red: 1, green: 0, blue: 0).accessibilityIdentifier("page").navigationTransition(.zoom(sourceID: "it", in: space))
+                    }
+                }
+                .frame(width: 200, height: 300).accessibilityIdentifier("stack")
+            }
+        }
+        try await showing(VStack { Pages() }) { shown in
+            guard let button = shown.backend.liveWidgets.first(where: { $0.value.kind == .button })?.key else { return }
+            // How much of the stack is red, over its height.
+            @MainActor func share() -> Int { (0..<30).filter { shown.color("stack", 0.5, (Double($0) + 0.5) / 30) == [255, 0, 0] }.count }
+            shown.backend.emitNativeClick(for: button)
+            var seen: [Int] = []
+            for _ in 0..<100 { await shown.rest(1); seen.append(share()) }
+            let whole = seen.last ?? 0
+            #expect(whole >= 22, "\(seen)")
+            #expect(seen.contains { $0 > 2 && $0 < whole / 2 } && seen.contains { $0 > whole / 2 && $0 < whole - 1 }, "\(seen)")
+        }
+    }
+
+    @Test("Matrix: a paragraph starts at the side where its own writing does")
+    func matrixWritingDirection() async throws {
+        @MainActor func lines(_ id: String, _ long: String, _ short: String) -> some View {
+            Text(verbatim: long + "\n" + short).font(.system(size: 20)).foregroundStyle(.black).multilineTextAlignment(strategy: .writingDirectionBased)
+                .background(Color.white).accessibilityIdentifier(id)
+        }
+        try await showing(VStack(spacing: 10) {
+            lines("arabic", "\u{627}\u{628}\u{62C}\u{62F} \u{647}\u{648}\u{632} \u{62D}\u{637}\u{64A} \u{643}\u{644}\u{645}\u{646}", "\u{628}\u{628}")
+            lines("latin", "A longer line of text", "mm")
+        }) { shown in
+            await shown.rest(10)
+            // The ink of the second line in the left and in the right third.
+            @MainActor func ink(_ id: String) -> [Bool] {
+                [0.0, 0.67].map { side in
+                    (0..<40).contains { x in (0..<16).contains { y in
+                        shown.color(id, side + Double(x) / 122, 0.52 + Double(y) / 34).first.map { $0 < 128 } == true
+                    } }
+                }
+            }
+            #expect(ink("arabic") == [false, true], "\(ink("arabic"))")
+            #expect(ink("latin") == [true, false], "\(ink("latin"))")
+        }
+    }
+
+    @Test("Matrix: a swipe keeps to the direction it starts in, if the app asks for that")
+    func matrixAxisLock() async throws {
+        for locks in [true, false] {
+            try await showing(ScrollView([.horizontal, .vertical]) { red.frame(width: 3000, height: 3000) }.scrollGestureAxisLock(locks ? .directional : .disabled)) { shown in
+                await shown.rest()
+                guard let scroll = shown.backend.liveWidgets.first(where: { $0.value.kind == .scrollView })?.key,
+                      let view = shown.backend.nativePointers[scroll] else { Issue.record("no scroll view"); return }
+                @MainActor func place() -> [Double] { [0, 1].map { gtk_adjustment_get_value(tepui_scrolled_adjustment(view, $0)) } }
+                tepui_axis_lock_test_swipe(view, 1, 3, 20)
+                tepui_axis_lock_test_swipe(view, 0, 30, 10)
+                #expect(place() == (locks ? [0, 30] : [33, 30]), "down")
+                tepui_axis_lock_test_swipe(view, 1, 20, 3)
+                tepui_axis_lock_test_swipe(view, 0, 10, 30)
+                #expect(place() == (locks ? [30, 30] : [63, 63]), "across")
+                // The app itself scrolls where it likes once the swipe is over.
+                try? await Task.sleep(for: .milliseconds(250))
+                gtk_adjustment_set_value(tepui_scrolled_adjustment(view, 1), 500)
+                #expect(place()[1] == 500)
+            }
+        }
+    }
+
+    /// As wide as its views beside each other; `.infinity` for one that takes all there is.
+    private struct Beside: Layout {
+        var isGreedy = false
+        /// Gives its views the sizes that they said they want.
+        var isExact = false
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+            let own = sizes.map(\.width).reduce(0, +)
+            return CGSize(width: isGreedy ? proposal.width ?? own : own, height: sizes.map(\.height).max() ?? 0)
+        }
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            var x = bounds.minX
+            for view in subviews {
+                view.place(at: CGPoint(x: x, y: bounds.minY), proposal: isExact ? ProposedViewSize(view.sizeThatFits(.unspecified)) : .unspecified)
+                x += view.sizeThatFits(.unspecified).width
+            }
+        }
+    }
+
+    @Test("Matrix: a layout of the app takes the width of its answer in a row")
+    func matrixLayoutInRow() async throws {
+        final class Model: TepCore.ObservableObject { @TepCore.Published var text = "one" }
+        struct Screen: View {
+            @TepCore.ObservedObject var model: Model
+            var body: some View {
+                VStack(spacing: 0) {
+                    HStack(spacing: 0) {
+                        Beside { Color.red.frame(width: 30, height: 20); Color.green.frame(width: 40, height: 20) }
+                        Color.blue.frame(height: 20).accessibilityIdentifier("rest")
+                    }
+                    HStack(spacing: 0) {
+                        Beside { Text(verbatim: model.text); Color.green.frame(width: 40, height: 20) }
+                        Color.blue.frame(height: 20).accessibilityIdentifier("after text")
+                    }
+                    HStack(spacing: 0) {
+                        Beside(isExact: true) { Text(verbatim: model.text); Color.green.frame(width: 40, height: 20) }
+                        Color.blue.frame(height: 20).accessibilityIdentifier("after exact")
+                    }
+                    HStack(spacing: 0) {
+                        Text(verbatim: model.text).fixedSize()
+                        Color.green.frame(width: 40, height: 20)
+                        Color.blue.frame(height: 20).accessibilityIdentifier("wanted")
+                    }
+                    HStack(spacing: 0) {
+                        Beside(isGreedy: true) { Color.red.frame(width: 30, height: 20) }
+                        Color.blue.frame(height: 20).accessibilityIdentifier("half")
+                    }
+                }
+            }
+        }
+        let model = Model()
+        try await showing(Screen(model: model)) { shown in
+            @MainActor func start(_ id: String) -> Double {
+                guard let view = shown.backend.liveWidgets.first(where: { $0.value.properties.accessibilityIdentifier == id }) else { return -1 }
+                return Double(shown.backend.livePlace(of: view.key).minX)
+            }
+            await shown.rest(30)
+            #expect(abs(start("rest") - 70) <= 1, "\(start("rest"))")
+            for text in ["one", "a much longer text", "short", "two words"] {
+                model.text = text
+                await shown.rest(30)
+                for id in ["after text", "after exact"] {
+                    #expect(abs(start(id) - start("wanted")) <= 1, "\(id), \(text): \(start(id)) \(start("wanted"))")
+                }
+            }
+            #expect(start("half") > 100, "\(start("half"))")
         }
     }
 
@@ -242,7 +406,8 @@ extension GTK4LiveBackendTests {
             func near(_ color: [Int], _ other: [Int], by: Int = 12) -> Bool { color.count == 3 && zip(color, other).allSatisfy { abs($0 - $1) <= by } }
             #expect(near(color("half"), [255, 128, 128]), "\(color("half"))")
             #expect(near(color("border", 0.04), [0, 0, 255]) && near(color("border"), [255, 0, 0]))
-            #expect(near(color("radial"), [255, 0, 0], by: 30) && near(color("radial", 0.03, 0.05), [0, 0, 255]))
+            // Blue comes in fast: a twentieth of the way from red it is at 45.
+            #expect(near(color("radial"), [255, 0, 0], by: 50) && near(color("radial", 0.03, 0.05), [0, 0, 255]))
             #expect(color("shadow", 0.5, 0.9)[0] < 150 && near(color("shadow", 0.05, 0.9), [255, 255, 255]), "\(color("shadow", 0.5, 0.9))")
             #expect(near(color("offset", 0.8), [255, 0, 0]) && near(color("offset", 0.4), [255, 255, 255]))
             #expect(near(color("scale", 0.25), [255, 0, 0]) && near(color("scale", 0.1), [255, 255, 255]))
@@ -260,6 +425,23 @@ extension GTK4LiveBackendTests {
             // A material lets something of what is behind it through, but not its colors as they are.
             let (left, right) = (color("material", 0.1), color("material", 0.9))
             #expect(left != right && !near(left, [255, 0, 0], by: 60) && !near(right, [0, 0, 255], by: 60), "\(left) \(right)")
+        }
+    }
+
+    @Test("The line of stroke is half outside of the shape, and that of strokeBorder inside")
+    func liveStrokePlaces() async throws {
+        let red = Color(red: 1, green: 0, blue: 0), white = Color(red: 1, green: 1, blue: 1), gray = Color(red: 0.5, green: 0.5, blue: 0.5)
+        try await showing(VStack(spacing: 0) {
+            VStack { Rectangle().stroke(red, lineWidth: 10).frame(width: 40, height: 40) }.padding(20).background(white).accessibilityIdentifier("stroke")
+            VStack { Circle().stroke(red, lineWidth: 10).frame(width: 40, height: 40) }.padding(20).background(white).accessibilityIdentifier("ring")
+            VStack { Rectangle().strokeBorder(red, lineWidth: 10).frame(width: 40, height: 40) }.padding(20).background(gray).accessibilityIdentifier("border")
+        }) { shown in
+            // Just outside of the shape, just inside, and past the line, of a view 80 wide with the shape's edge at 20.
+            @MainActor func colors(_ name: String) -> [[Int]] { [17, 23, 27].map { shown.color(name, $0 / 80, 0.5) } }
+            #expect(colors("stroke") == [[255, 0, 0], [255, 0, 0], [255, 255, 255]], "\(colors("stroke"))")
+            #expect(colors("ring") == [[255, 0, 0], [255, 0, 0], [255, 255, 255]], "\(colors("ring"))")
+            let border = colors("border")
+            #expect(border[1] == [255, 0, 0] && border[2] == [255, 0, 0] && border[0] != [255, 0, 0], "\(border)")
         }
     }
 }

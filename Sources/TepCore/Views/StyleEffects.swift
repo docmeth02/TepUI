@@ -4,7 +4,7 @@ import Foundation
 
 extension _ShapePaint {
     /// One color.
-    nonisolated init(color: ColorValue) {
+    nonisolated init(color: _ColorValue) {
         self.init(kind: .linear, stops: [GradientStop(color: color, location: 0)], start: .top, end: .bottom)
     }
 
@@ -75,15 +75,61 @@ extension ShapeStyle {
     }
 }
 
+extension AnyGradient {
+    /// Its colors without a direction.
+    nonisolated var plain: Gradient {
+        if let gradient { return gradient }
+        return Gradient(stops: (paint?.stops ?? []).map { Gradient.Stop(color: Color($0.color), location: CGFloat($0.location)) })
+    }
+}
+
+extension _ColorValue {
+    /// Whether its parts say what it looks like, and not only the host knows.
+    nonisolated var isMixable: Bool {
+        !isTint && level == 0 && ![.primary, .secondary, .tertiary, .accent, .background, .secondaryBackground, .tertiaryBackground, .material, .separator]
+            .contains(semantic)
+    }
+
+    /// As SwiftUI mixes colors, measured on macOS 27: in Oklab, and less of a color that is more clear.
+    nonisolated func mixed(with other: _ColorValue, _ part: Double, in space: Gradient.ColorSpace) -> _ColorValue {
+        let opacity = opacity + (other.opacity - opacity) * part
+        guard opacity > 0 else { return .rgba(red: red, green: green, blue: blue, opacity: 0) }
+        let share = other.opacity * part / opacity
+        func mix(_ a: Double, _ b: Double) -> Double { a + (b - a) * share }
+        guard space == .perceptual else {
+            return .rgba(red: mix(red, other.red), green: mix(green, other.green), blue: mix(blue, other.blue), opacity: opacity)
+        }
+        func lab(_ color: _ColorValue) -> (Double, Double, Double) {
+            let r = Color.linear(color.red), g = Color.linear(color.green), b = Color.linear(color.blue)
+            let l = cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+            let m = cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+            let s = cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+            return (
+                0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s, 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+                0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
+            )
+        }
+        let from = lab(self), to = lab(other)
+        let light = mix(from.0, to.0), a = mix(from.1, to.1), b = mix(from.2, to.2)
+        func cube(_ x: Double) -> Double { x * x * x }
+        let l = cube(light + 0.3963377774 * a + 0.2158037573 * b), m = cube(light - 0.1055613458 * a - 0.0638541728 * b)
+        let s = cube(light - 0.0894841775 * a - 1.2914855480 * b)
+        func shown(_ value: Double) -> Double { min(max(Color.encoded(value), 0), 1) }
+        return .rgba(
+            red: shown(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s), green: shown(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+            blue: shown(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s), opacity: opacity
+        )
+    }
+}
+
 extension AnyGradient: _PaintingStyle {
     /// Measured on macOS 27: a color is lighter at the top, down to 70 % of the height. One that is already
     /// light is darker at the bottom instead, from 30 %.
     nonisolated var paint: _ShapePaint? {
+        if let gradient { return _ShapePaint(kind: .linear, stops: gradient.mixedStops, start: .top, end: .bottom) }
         let value = color.value
         // The host knows these.
-        let isNamed = [.primary, .secondary, .tertiary, .accent, .background, .secondaryBackground, .tertiaryBackground, .material, .separator]
-            .contains(value.semantic)
-        guard !value.isTint, !isNamed else {
+        guard value.isMixable else {
             var paint = _ShapePaint(color: value)
             paint.hasSheen = true
             return paint

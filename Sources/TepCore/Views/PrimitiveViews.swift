@@ -3,7 +3,7 @@
 // MARK: - Text
 
 // Conforms to View in an extension, as in SwiftUI, so that apps can extend it outside the main actor.
-public struct Text: Sendable {
+public struct Text: Equatable, Sendable {
     public enum DateStyle: String, Codable, Hashable, Sendable {
         case time
         case date
@@ -14,7 +14,7 @@ public struct Text: Sendable {
 
     nonisolated public let content: String
     /// What it shows, if not just `content`.
-    indirect enum Source: Sendable {
+    indirect enum Source: Equatable, Sendable {
         case localized(LocalizedText)
         case pieces([TextPiece])
         case joined([Text])
@@ -129,6 +129,7 @@ extension Text: _BuiltinView {
             pieces[0].style = TextStyle()
         }
         props.text = pieces.count == 1 ? pieces[0].text : pieces.map(\.text).joined()
+        style.isSecondaryScale = style.isSecondaryScale ?? environment.inheritedStyles.isSecondaryTextScale
         var modifiers = modifiers
         style.apply(to: &modifiers, environment: environment)
         if modifiers.accessibilityLabel == nil { modifiers.accessibilityLabel = spokenLabel }
@@ -145,6 +146,7 @@ extension Text: _BuiltinView {
         drawn.backgroundColor = style.backgroundColor
         drawn.baselineOffset = style.baselineOffset ?? modifiers.baselineOffset ?? environment.inheritedStyles.baselineOffset
         drawn.link = style.link
+        drawn.language = style.language ?? environment.typesettingLanguage
         if let renderer = environment.textRenderer, style.image == nil {
             let pieces = pieces.map { TextPiece(text: $0.text, style: $0.style.filled(from: style)) }
             return reconcile(drawnBy: renderer, pieces, props, into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
@@ -163,6 +165,7 @@ extension Text: _BuiltinView {
                 props.textRuns?[0].image = image
                 props.textRuns?[0].imageSize = style.imageSize
             }
+            props.moveForegroundPaintToRuns()
         }
         var linkPressed: (@MainActor (String) -> Void)?
         if props.textRuns?.contains(where: { $0.link != nil }) == true {
@@ -413,25 +416,14 @@ public struct Button<LabelView: View>: _ControlView {
                 repeating.pressChanged(isPressed)
             }
         }
-        var heldOver: (@MainActor (Bool) -> Void)?, dropped: (@MainActor ([String]) -> Bool)?
-        if environment.springLoadingBehavior == .enabled, clicked != nil {
-            let spring = node.stateBackings[112] as? _SpringLoading ?? _SpringLoading()
-            node.stateBackings[112] = spring
-            spring.action = clicked
-            props.acceptsDrop = true
-            heldOver = { isOver in spring.hover(isOver) }
-            dropped = { _ in
-                _DragCenter.current?.operation = .cancel
-                return false
-            }
-        }
+        let spring = environment.springLoading(on: node, &props, clicked)
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .button, properties: props),
             action: clicked,
             boolChanged: pressChanged,
-            hoverChanged: heldOver,
-            dropReceived: dropped
+            hoverChanged: spring?.heldOver,
+            dropReceived: spring?.dropped
         )
         if let styled {
             var labelEnvironment = environment
@@ -453,7 +445,8 @@ public struct Button<LabelView: View>: _ControlView {
                 identity: childID,
                 environment: environment,
                 modifiers: ModifierContext(),
-                parent: node
+                parent: node,
+                storedIn: Self.self
             )
             reconciler.attachChildren([childNode], to: node)
         }
@@ -468,6 +461,8 @@ public struct Toggle<LabelView: View>: _ControlView {
 
     public let title: String
     private let isOn: Binding<Bool>
+    /// The values that it stands for, if there are several.
+    var sources: [Binding<Bool>] = []
     nonisolated(unsafe) private let customLabel: LabelView?
 
     @_disfavoredOverload
@@ -498,8 +493,10 @@ public struct Toggle<LabelView: View>: _ControlView {
             bodyModifiers.toggleStyleName = nil
             reconciler.releaseWidget(of: node)
             let styledID = node.identity.appending(.slot(1))
+            var configuration = ToggleStyleConfiguration(label: .init(content: label), isOn: isOn)
+            configuration.isMixed = Set(sources.map(\.wrappedValue)).count > 1
             let styledNode = reconciler.reconcile(
-                view: style.body(ToggleStyleConfiguration(label: .init(content: label), isOn: isOn)),
+                view: style.body(configuration),
                 existing: node.childrenByIdentity[styledID], identity: styledID,
                 environment: bodyEnvironment, modifiers: bodyModifiers, parent: node
             )
@@ -550,7 +547,7 @@ public struct TextField<Label: View>: _ControlView {
     public internal(set) var placeholder: String
     /// The title, if a prompt is shown in its place.
     var promptTitle: String?
-    public let isMultiline: Bool
+    package let isMultiline: Bool
     private let text: Binding<String>
     var selection: Binding<TextSelection?>?
     var onEditingChanged: (@MainActor (Bool) -> Void)?
@@ -693,6 +690,9 @@ public struct TextField<Label: View>: _ControlView {
             return secure._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: outer?.added(to: modifiers) ?? modifiers)
         }
         let modifiers = outer?.added(to: modifiers) ?? modifiers
+        var untitled = withoutFormLabel
+        untitled.promptTitle = nil
+        if _LabeledFields.showsTitle(formLabel, before: untitled, on: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
         let split = _FieldModifiers(modifiers)
         if reconciler.showsStyled(
             on: node, environment: environment, modifiers: split.rest,
@@ -708,6 +708,7 @@ public struct TextField<Label: View>: _ControlView {
         }
         props.textSelection = _selectionLink(selection, text: text)
         modifiers.applying(to: &props, environment: environment)
+        if props.accessibilityLabel == nil { props.accessibilityLabel = promptTitle.flatMap { $0.isEmpty ? nil : $0 } }
         _LabeledFields.limit(&props, of: node, in: environment)
         if let promptTitle, !promptTitle.isEmpty, props.accessibilityLabel == nil { props.accessibilityLabel = promptTitle }
         let binding = text
@@ -888,9 +889,18 @@ public struct ProgressView: _ControlView {
     public let value: Double?
     public let total: Double?
     private var customLabel: AnyView?
+    /// The words of `customLabel`.
+    private var labelText = ""
     private var currentValueLabel: AnyView?
     /// Where the value comes from, if from the time.
     var timer: ProgressTimer?
+    /// Foundation's progress tells nobody of its changes on other systems, so it is asked until it is finished.
+    private var progress: Progress?
+
+    nonisolated public init(_ progress: Progress) {
+        self.init()
+        self.progress = progress
+    }
 
     nonisolated public init<L: View, C: View>(
         value: Double?, total: Double = 1.0, @ViewBuilder label: () -> L, @ViewBuilder currentValueLabel: () -> C
@@ -924,17 +934,21 @@ public struct ProgressView: _ControlView {
     }
 
     nonisolated public init<L: View>(@ViewBuilder label: () -> L) {
+        let label = label()
         self.title = nil
         self.value = nil
         self.total = nil
-        self.customLabel = AnyView(label())
+        self.customLabel = AnyView(label)
+        self.labelText = _labelText(of: label)
     }
 
     nonisolated public init<L: View>(value: Double?, total: Double = 1.0, @ViewBuilder label: () -> L) {
+        let label = label()
         self.title = nil
         self.value = value
         self.total = total
-        self.customLabel = AnyView(label())
+        self.customLabel = AnyView(label)
+        self.labelText = _labelText(of: label)
     }
 
     func _reconcile(
@@ -943,8 +957,9 @@ public struct ProgressView: _ControlView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        let now = Date(), value = timer?.value(at: now) ?? value
-        node.refresh(at: timer?.nextChange(after: now))
+        let now = Date()
+        let value = timer?.value(at: now) ?? progress.map { $0.isIndeterminate ? nil : $0.fractionCompleted } ?? value
+        node.refresh(at: progress.map { $0.isFinished || $0.isCancelled ? nil : now.addingTimeInterval(0.1) } ?? timer?.nextChange(after: now))
         let label = customLabel.map { _StyleContent($0) } ?? title.map { _StyleContent(Text(verbatim: $0)) }
         let fraction = value.map { min(max($0 / (total ?? 1), 0), 1) }
         if reconciler.showsStyled(on: node, environment: environment, modifiers: modifiers, configuration: ProgressViewStyleConfiguration(
@@ -957,11 +972,18 @@ public struct ProgressView: _ControlView {
             (plain.title, plain.customLabel, plain.currentValueLabel) = (ownLabel == nil ? title : nil, nil, nil)
             let style = modifiers.progressViewStyleName
             let isBar = style == "linear" || (style != "circular" && value != nil)
+            // What names it belongs to the bar or spinner, not to the whole. A screen reader doesn't take it from the text beside it.
+            var modifiers = modifiers
+            let name = modifiers.accessibilityLabel ?? title ?? labelText
+            modifiers.accessibilityLabel = nil
             let id = node.identity.appending(.slot(91))
             let child = reconciler.reconcile(
                 view: VStack(alignment: isBar ? .leading : .center, spacing: isBar ? 4 : 8) {
                     if isBar, let ownLabel { ownLabel }
-                    ModifierView(content: plain) { $0.progressViewStyleName = style }
+                    _ModifierView(content: plain) {
+                        $0.progressViewStyleName = style
+                        if !name.isEmpty { $0.accessibilityLabel = name }
+                    }
                     if !isBar, let ownLabel { ownLabel.foregroundColor(.secondary) }
                     if let currentValueLabel { currentValueLabel.font(.caption).foregroundColor(.secondary) }
                 },
@@ -1072,11 +1094,11 @@ public struct ImageResource: Hashable, @unchecked Sendable {
 }
 
 public struct Color: Equatable, Hashable, Sendable {
-    public let value: ColorValue
+    public let value: _ColorValue
 
     /// After the ones for a platform's colors, or `Color(.red)` could mean either.
     @_disfavoredOverload
-    nonisolated public init(_ value: ColorValue) {
+    nonisolated public init(_ value: _ColorValue) {
         self.value = value
     }
 
@@ -1138,7 +1160,7 @@ public struct Color: Equatable, Hashable, Sendable {
         if let both = TepAssetCatalog.resolveAdaptiveColor(named: name, bundle: bundle) {
             self.value = both.light.inDarkTheme(both.dark)
         } else {
-            self.value = ColorValue.accentColor
+            self.value = _ColorValue.accentColor
         }
     }
 
@@ -1148,33 +1170,33 @@ public struct Color: Equatable, Hashable, Sendable {
     }
 
     /// Returns a copy of this `Color` with its opacity multiplied by `opacity`.
-    /// Declared directly on `Color` so `Color.black.opacity(0.2)` returns `Color`, not `ModifierView<Color>`.
+    /// Declared directly on `Color` so `Color.black.opacity(0.2)` returns `Color`, not `_ModifierView<Color>`.
     nonisolated public func opacity(_ opacity: Double) -> Color {
         var next = value
         next.opacity = value.opacity * opacity
         return Color(next)
     }
 
-    public static let primary = Color(ColorValue.primary)
-    public static let secondary = Color(ColorValue.secondary)
-    public static let tertiary = Color(ColorValue.tertiary)
-    public static let accentColor = Color(ColorValue.accentColor)
-    public static let clear = Color(ColorValue.clear)
-    public static let red = Color(ColorValue.red)
-    public static let green = Color(ColorValue.green)
-    public static let blue = Color(ColorValue.blue)
-    public static let orange = Color(ColorValue.orange)
-    public static let yellow = Color(ColorValue.yellow)
-    public static let purple = Color(ColorValue.purple)
-    public static let teal = Color(ColorValue.teal)
-    public static let indigo = Color(ColorValue.indigo)
-    public static let mint = Color(ColorValue.mint)
-    public static let cyan = Color(ColorValue.cyan)
-    public static let pink = Color(ColorValue.pink)
-    public static let brown = Color(ColorValue.brown)
-    public static let gray = Color(ColorValue.gray)
-    public static let white = Color(ColorValue.white)
-    public static let black = Color(ColorValue.black)
+    public static let primary = Color(_ColorValue.primary)
+    public static let secondary = Color(_ColorValue.secondary)
+    public static let tertiary = Color(_ColorValue.tertiary)
+    public static let accentColor = Color(_ColorValue.accentColor)
+    public static let clear = Color(_ColorValue.clear)
+    public static let red = Color(_ColorValue.red)
+    public static let green = Color(_ColorValue.green)
+    public static let blue = Color(_ColorValue.blue)
+    public static let orange = Color(_ColorValue.orange)
+    public static let yellow = Color(_ColorValue.yellow)
+    public static let purple = Color(_ColorValue.purple)
+    public static let teal = Color(_ColorValue.teal)
+    public static let indigo = Color(_ColorValue.indigo)
+    public static let mint = Color(_ColorValue.mint)
+    public static let cyan = Color(_ColorValue.cyan)
+    public static let pink = Color(_ColorValue.pink)
+    public static let brown = Color(_ColorValue.brown)
+    public static let gray = Color(_ColorValue.gray)
+    public static let white = Color(_ColorValue.white)
+    public static let black = Color(_ColorValue.black)
 }
 
 extension Color: _BuiltinView {

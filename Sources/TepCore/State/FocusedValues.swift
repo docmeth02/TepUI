@@ -20,7 +20,7 @@ public struct FocusedValues {
 /// `.focusedValue` counts only while the focus is in its view.) With several windows, only what is in the one in
 /// front counts, as people use the menus of that one.
 @MainActor
-public final class FocusedValuesStore {
+package final class FocusedValuesStore {
     public static let shared = FocusedValuesStore()
 
     private struct Offer {
@@ -112,7 +112,7 @@ extension Binding: _HoldsValue {
     fileprivate var heldValue: Any { wrappedValue }
 }
 
-public struct FocusedValueModifierView<Content: View, Value>: _BuiltinView {
+public struct _FocusedValueModifierView<Content: View, Value>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -153,7 +153,7 @@ public struct FocusedValueModifierView<Content: View, Value>: _BuiltinView {
 
 @propertyWrapper
 public struct FocusedValue<Value> {
-    nonisolated(unsafe) private let keyPath: KeyPath<FocusedValues, Value?>
+    nonisolated(unsafe) let keyPath: KeyPath<FocusedValues, Value?>
     nonisolated public init(_ keyPath: KeyPath<FocusedValues, Value?>) {
         self.keyPath = keyPath
     }
@@ -165,7 +165,7 @@ public struct FocusedValue<Value> {
 
 @propertyWrapper
 public struct FocusedBinding<Value> {
-    nonisolated(unsafe) private let keyPath: KeyPath<FocusedValues, Binding<Value>?>
+    nonisolated(unsafe) let keyPath: KeyPath<FocusedValues, Binding<Value>?>
     nonisolated public init(_ keyPath: KeyPath<FocusedValues, Binding<Value>?>) {
         self.keyPath = keyPath
     }

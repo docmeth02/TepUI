@@ -1,5 +1,10 @@
 package dev.tepui.android
 
+import androidx.compose.runtime.Stable
+import androidx.compose.ui.geometry.Offset
+import androidx.window.layout.WindowMetricsCalculator
+import android.content.res.Configuration
+import android.app.Activity
 import android.view.Surface
 import android.content.ClipboardManager
 import android.content.Context
@@ -7,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Choreographer
 import android.system.Os
+import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -15,6 +21,7 @@ fun interface TepUrlOpenListener {
     fun onOpenUrl(url: String)
 }
 
+@Stable
 interface TepEventBridge {
     fun onClick(handle: Long)
     fun onBoolChanged(handle: Long, value: Boolean)
@@ -37,6 +44,8 @@ interface TepEventBridge {
     fun onTextSelectionChanged(handle: Long, start: Int, end: Int) {}
     fun onAccessibilityAction(handle: Long, index: Int, increments: Boolean = false) {}
     fun onLongPress(handle: Long) {}
+    /** A scroll view was let go and would stop at `end`, in points: where it should stop, or null to go on. */
+    fun whereToStop(handle: Long, end: Offset, velocity: Offset): Offset? = null
     /** `phase` is 1 for a key that goes down, 2 when it repeats and 4 when it is let go; `typed` is what it types. */
     fun onKeyPress(handle: Long, key: String, modifiers: Int = 0, phase: Int = 1, typed: String? = null) {}
     fun onModifierKeysChanged(modifiers: Int) {}
@@ -63,9 +72,10 @@ interface TepEventBridge {
     /** The answer to a [TepFileRequest]; without files or an error, the person cancelled. */
     fun onFilesChosen(id: Long, files: List<TepChosenFile>, error: String? = null) {}
     fun onSoundFinished(id: Long, isWhole: Boolean) {}
+    /** There is a window now to draw the pictures in that Swift wanted before. */
+    fun onPicturesPossible() {}
     /** Sends a message from a view of [TepNativeViewRegistry] to `nativeViewSent` of the Swift view. */
     fun sendToSwift(handle: Long, message: String) = onTextChanged(handle, message)
-    fun setSizeClasses(horizontalRegular: Boolean, verticalRegular: Boolean) {}
     fun setViewportSize(widthDp: Double, heightDp: Double) {}
 
     /** What the person has set up to use the device more easily: the numbers of Swift's `AccessibilitySettings`, added up. */
@@ -74,8 +84,13 @@ interface TepEventBridge {
     fun setScenePhase(phase: TepScenePhase) {}
     /** Whether the window is the one of the screen's that people work in. */
     fun onWindowActive(isActive: Boolean) {}
+    /** The person wants another window of the app. */
+    fun onAnotherWindow() {}
     /** The angle of the device's hinge, from 0 (closed) to 180. */
     fun onHingeAngle(degrees: Double) {}
+
+    /** Left, top, width and height in dp of all that covers the window's content. */
+    fun onOcclusions(places: List<Double>) {}
 
     /** Updates `@Environment(\.foldingFeature)` when a foldable display changes posture. */
     fun onFoldingFeatureChanged(posture: String, hingeStartDp: Double, hingeEndDp: Double) {}
@@ -112,14 +127,25 @@ class TepJniBridge(
         private external fun nativeRestoreScene(values: String)
 
         @JvmStatic
-        private external fun nativePrepareWindow(scene: String?, value: String?, opensWindows: Boolean)
+        private external fun nativePrepareWindow(
+            scene: String?, value: String?, opensWindows: Boolean, width: Double, height: Double, isDark: Boolean, accessibility: Int,
+        )
 
         /**
          * What the session created next shows: a scene and its value, from [TepMultiWindowLauncher.scene], or the app's
-         * first window. [opensWindows]: whether the app can have several. [TepActivity] does this.
+         * first window. [opensWindows]: whether the app can have several. The size, the theme and the settings of
+         * [activity] are told along with it, so that the first screen is made once. [TepActivity] does this.
          */
-        fun prepareWindow(scene: Pair<String, String?>?, opensWindows: Boolean) =
-            nativePrepareWindow(scene?.first, scene?.second, opensWindows)
+        fun prepareWindow(scene: Pair<String, String?>?, opensWindows: Boolean, activity: Activity) {
+            val window = WindowMetricsCalculator.getOrCreate().computeCurrentWindowMetrics(activity).bounds
+            val configuration = activity.resources.configuration
+            val density = activity.resources.displayMetrics.density.toDouble()
+            nativePrepareWindow(
+                scene?.first, scene?.second, opensWindows, window.width() / density, window.height() / density,
+                configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES,
+                tepAccessibilitySettings(activity),
+            )
+        }
 
         /**
          * Gives the session created next the `@SceneStorage` values that [TepStore.sceneState] had
@@ -154,7 +180,11 @@ class TepJniBridge(
         /** Called by `tepui_jni.c`, for `ImageRenderer`: the size and the pixels of what the session shows. */
         @JvmStatic
         fun drawPicture(sessionId: Long, width: Double, height: Double, scale: Double): ByteArray? {
-            val activity = TepPictures.activity?.get() ?: return null
+            val activity = TepPictures.activity?.get()?.takeIf { it.window?.peekDecorView()?.isAttachedToWindow == true }
+            if (activity == null) {
+                TepPictures.isMissed = true
+                return null
+            }
             val store = TepStore()
             val bridge = TepJniBridge(sessionId, store)
             bridge.syncInitialTree()
@@ -209,6 +239,10 @@ class TepJniBridge(
             }
             runCatching {
                 set("HOME", filesDir.absolutePath)
+                // Foundation asks for this one first, then the system, whose answer is /data. So `URL.documentsDirectory`
+                // was a folder where no app can write. An app finds the folder made, as on iOS.
+                set("CFFIXED_USER_HOME", filesDir.absolutePath)
+                File(filesDir, "Documents").mkdirs()
                 set("XDG_DATA_HOME", dataDir.absolutePath)
                 set("XDG_CONFIG_HOME", configDir.absolutePath)
                 set("XDG_CACHE_HOME", cacheDir.absolutePath)
@@ -335,6 +369,10 @@ class TepJniBridge(
 
     @Volatile
     private var isDestroyed: Boolean = false
+    private val traceEvents: Boolean by lazy {
+        runCatching { Os.getenv("TEPUI_TRACE_EVENTS") == "1" }.getOrDefault(false) ||
+            runCatching { Log.isLoggable("TepTrace", Log.DEBUG) }.getOrDefault(false)
+    }
     private var wakeupHandler: Handler? = null
     private var wakeup: Runnable? = null
     private val mainLooperHandler: Handler by lazy { Handler(Looper.getMainLooper()) }
@@ -378,7 +416,6 @@ class TepJniBridge(
     external fun nativeDrainBatch(sessionId: Long): String?
     external fun nativeDispatchEvent(sessionId: Long, eventJson: String): String?
     external fun nativeSetColorScheme(sessionId: Long, isDark: Boolean): String?
-    external fun nativeSetSizeClass(sessionId: Long, horizontalRegular: Boolean, verticalRegular: Boolean): String?
     external fun nativeSetViewportSize(sessionId: Long, width: Double, height: Double): String?
     external fun nativeDeliverOpenUrl(sessionId: Long, url: String): String?
     external fun nativeSetAccessibility(sessionId: Long, settings: Int): String?
@@ -402,6 +439,23 @@ class TepJniBridge(
      */
     fun drainPending() {
         if (isDestroyed) return
+        if (traceEvents) {
+            val t0 = System.nanoTime()
+            val diffJson = nativeDrainBatch(sessionId) ?: return
+            val t1 = System.nanoTime()
+            store.applyMutationBatchJson(diffJson)
+            val t2 = System.nanoTime()
+            Log.d(
+                "TepTrace",
+                "drain jni=%.2fms store=%.2fms total=%.2fms bytes=%d".format(
+                    (t1 - t0) / 1e6,
+                    (t2 - t1) / 1e6,
+                    (t2 - t0) / 1e6,
+                    diffJson.length,
+                ),
+            )
+            return
+        }
         nativeDrainBatch(sessionId)?.let(store::applyMutationBatchJson)
     }
 
@@ -412,16 +466,6 @@ class TepJniBridge(
     fun setColorScheme(isDark: Boolean) {
         if (isDestroyed) return
         nativeSetColorScheme(sessionId, isDark)?.let(store::applyMutationBatchJson)
-    }
-
-    /**
-     * Syncs the host window's adaptive size classes into Swift's
-     * `@Environment(\.horizontalSizeClass)` and `@Environment(\.verticalSizeClass)`
-     * and applies any resulting widget mutations to [store].
-     */
-    override fun setSizeClasses(horizontalRegular: Boolean, verticalRegular: Boolean) {
-        if (isDestroyed) return
-        nativeSetSizeClass(sessionId, horizontalRegular, verticalRegular)?.let(store::applyMutationBatchJson)
     }
 
     override fun setViewportSize(widthDp: Double, heightDp: Double) {
@@ -564,6 +608,15 @@ class TepJniBridge(
         sendEvent(JSONObject().put("type", "hoverChanged").put("handle", handle).put("boolValue", isHovering))
     }
 
+    override fun whereToStop(handle: Long, end: Offset, velocity: Offset): Offset? {
+        store.scrollStop = null
+        sendEvent(
+            JSONObject().put("type", "scrollEnding").put("handle", handle).put("x", end.x.toDouble()).put("y", end.y.toDouble())
+                .put("deltaX", velocity.x.toDouble()).put("deltaY", velocity.y.toDouble()),
+        )
+        return store.scrollStop
+    }
+
     override fun onLongPress(handle: Long) {
         sendEvent(JSONObject().put("type", "longPress").put("handle", handle))
     }
@@ -581,12 +634,20 @@ class TepJniBridge(
         sendEvent(JSONObject().put("type", "soundFinished").put("handle", id).put("boolValue", isWhole))
     }
 
+    override fun onPicturesPossible() = sendEvent(JSONObject().put("type", "picturesPossible").put("handle", 0L))
+
+    override fun onAnotherWindow() = sendEvent(JSONObject().put("type", "anotherWindow").put("handle", 0L))
+
     override fun onWindowActive(isActive: Boolean) {
         sendEvent(JSONObject().put("type", "windowActive").put("handle", 0L).put("boolValue", isActive))
     }
 
     override fun onHingeAngle(degrees: Double) {
         sendEvent(JSONObject().put("type", "hinge").put("handle", 0L).put("doubleValue", degrees))
+    }
+
+    override fun onOcclusions(places: List<Double>) {
+        sendEvent(JSONObject().put("type", "occlusions").put("handle", 0L).put("places", JSONArray(places)))
     }
 
     override fun onFoldingFeatureChanged(posture: String, hingeStartDp: Double, hingeEndDp: Double) {
@@ -739,8 +800,7 @@ class TepJniBridge(
         pendingPositionEvents.clear()
         pendingRowEvents.clear()
         pendingAnswers.clear()
-        val diffJson = nativeDispatchEvent(sessionId, batch.toString()) ?: return
-        store.applyMutationBatchJson(diffJson)
+        dispatch(batch.toString()) { "${batch.length()} events" }
     }
 
     fun destroy() {
@@ -757,9 +817,18 @@ class TepJniBridge(
         nativeDestroySession(sessionId)
     }
 
+    private inline fun dispatch(payload: String, what: () -> String) {
+        val start = System.nanoTime()
+        val diffJson = nativeDispatchEvent(sessionId, payload) ?: return
+        val answered = System.nanoTime()
+        store.applyMutationBatchJson(diffJson)
+        if (!traceEvents) return
+        val end = System.nanoTime()
+        Log.d("TepTrace", "%s: swift %.2f ms, store %.2f ms, %d characters".format(what(), (answered - start) / 1e6, (end - answered) / 1e6, diffJson.length))
+    }
+
     private fun sendEvent(event: JSONObject) {
         if (isDestroyed) return
-        val diffJson = nativeDispatchEvent(sessionId, event.toString()) ?: return
-        store.applyMutationBatchJson(diffJson)
+        dispatch(event.toString()) { event.optString("type") }
     }
 }

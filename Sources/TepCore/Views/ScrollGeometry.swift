@@ -63,6 +63,12 @@ final class _ScrollContainer {
         return size
     }
 
+    /// Takes the size of a page once somebody asks for it.
+    var sizeChanged: (@MainActor (CGSize) -> Void)? {
+        guard isUsed else { return nil }
+        return { [weak self] in self?.size = $0 }
+    }
+
     func use() {
         guard !isUsed else { return }
         isUsed = true
@@ -86,6 +92,38 @@ extension EnvironmentValues {
     var scrollContainer: _ScrollContainer? {
         get { self[ScrollContainerKey.self] }
         set { self[ScrollContainerKey.self] = newValue }
+    }
+
+    /// For the next scroll view, on hosts that ask where it should stop.
+    var scrollSettling: _ScrollSettling? {
+        get { self[ScrollSettlingKey.self] }
+        set { self[ScrollSettlingKey.self] = newValue }
+    }
+}
+
+private struct ScrollSettlingKey: EnvironmentKey {
+    static var defaultValue: _ScrollSettling? { nil }
+}
+
+private struct PageContainerKey: EnvironmentKey {
+    static var defaultValue: _ScrollContainer? { nil }
+}
+
+extension EnvironmentValues {
+    /// The navigation stack, or the detail column of a split view, that a view is in. For `containerRelativeFrame`.
+    var pageContainer: _ScrollContainer? {
+        get { self[PageContainerKey.self] }
+        set { self[PageContainerKey.self] = newValue }
+    }
+
+    /// For what is in the stack or column of `node`. Its widget has to report the size once that is used.
+    @MainActor mutating func enterPage(of node: ViewNode) -> _ScrollContainer {
+        let page = node.scrollContainer ?? _ScrollContainer(isHorizontal: false)
+        node.scrollContainer = page
+        page.onFirstUse = { [weak node] in node?.markDirty() }
+        if pageContainer !== page { pageContainer = page }
+        if scrollContainer != nil { scrollContainer = nil }
+        return page
     }
 }
 
@@ -140,8 +178,8 @@ struct _TrackedScrollView<Content: View>: View {
 
     var body: some View {
         let tracker = tracker, space = tracker.space
-        ScrollView<GeometryChangeModifierView<Content, CGRect>>(scrollView.axes, showsIndicators: scrollView.showsIndicators) {
-            GeometryChangeModifierView(content: scrollView.content, transform: { $0.frame(in: .named(space)) }) { _, frame in
+        ScrollView<_GeometryChangeModifierView<Content, CGRect>>(scrollView.axes, showsIndicators: scrollView.showsIndicators) {
+            _GeometryChangeModifierView(content: scrollView.content, transform: { $0.frame(in: .named(space)) }) { _, frame in
                 tracker.content = frame
                 report()
             }
@@ -228,9 +266,9 @@ private struct ScrollPhaseChangeView<Content: View>: View {
                     action(.idle, last.phase, ScrollPhaseChangeContext(geometry: geometry, velocity: velocity))
                 }
                 last.stop?.cancel()
-                last.stop = Task { @MainActor [weak last] in
+                last.stop = Task { @MainActor [weak waiting = last] in
                     try? await Task.sleep(for: .milliseconds(150))
-                    guard !Task.isCancelled, let last else { return }
+                    guard !Task.isCancelled, let last = waiting else { return }
                     if last.own?.limit == .distantFuture { last.own = nil }
                     guard last.phase != .idle, let geometry = last.geometry else { return }
                     let phase = last.phase
@@ -257,15 +295,15 @@ public extension View {
     }
 }
 
+@MainActor
+private final class _LastValue<Value> { var value: Value? }
+
 private struct ScrollGeometryChangeView<Content: View, Value: Equatable>: View {
     let content: Content
     let transform: (ScrollGeometry) -> Value
     let action: @MainActor (Value, Value) -> Void
 
-    @MainActor
-    private final class Last { var value: Value? }
-
-    @State private var last = Last()
+    @State private var last = _LastValue<Value>()
 
     var body: some View {
         let last = last, transform = transform, action = action

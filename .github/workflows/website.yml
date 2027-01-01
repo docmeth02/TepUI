@@ -1,7 +1,7 @@
 name: Website
 
-# Puts website/ on GitHub Pages, with the guides as DocC under /docs. Does nothing until Pages is on for the repository
-# (Settings > Pages > Source: GitHub Actions); then start it once by hand. The domain is set there too.
+# Puts website/ on GitHub Pages, with the guides as DocC under /docs. A fork without Pages skips it. The domain is set
+# in the repository's settings, under Pages.
 on:
   push:
     branches: [main]
@@ -11,9 +11,22 @@ on:
 concurrency: website
 
 jobs:
-  publish:
+  build:
     if: github.event.repository.has_pages
-    runs-on: macos-26
+    runs-on: ubuntu-24.04
+    container: swift:6.4.2-noble  # has docc
+    steps:
+      - uses: actions/checkout@v5
+      - run: apt-get update && apt-get install -y python3
+      - run: python3 Tools/docs/build.py website/docs
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: website
+
+  # In a job of its own: right after the upload GitHub often doesn't find the site yet.
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
     permissions:
       pages: write
       id-token: write
@@ -21,10 +34,5 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - run: python3 Tools/docs/build.py website/docs
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: website
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

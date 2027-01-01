@@ -14,20 +14,62 @@ public enum UserInterfaceSizeClass: String, Equatable, Hashable, Sendable {
 }
 
 public struct DismissAction: @unchecked Sendable {
-    private let action: @MainActor () -> Void
+    private let action: (@MainActor () -> Void)?
+    var hasAction: Bool { action != nil }
 
-    public init(_ action: @escaping @MainActor () -> Void = {}) {
+    public init(_ action: (@MainActor () -> Void)? = nil) {
         self.action = action
     }
 
     @MainActor
     public func callAsFunction() {
-        action()
+        action?()
+    }
+}
+
+/// Stable wrapper that keeps a single `DismissAction` closure identity across reconciles while
+/// always invoking the latest dismiss handler, so `SameInputs` can reuse presented subtrees.
+@MainActor
+final class _DismissBox {
+    var dismiss: @MainActor () -> Void
+    lazy var action = DismissAction { [weak self] in self?.dismiss() }
+    lazy var closure: @MainActor () -> Void = { [weak self] in self?.dismiss() }
+
+    init(_ dismiss: @escaping @MainActor () -> Void) {
+        self.dismiss = dismiss
+    }
+}
+
+extension ViewNode {
+    @MainActor
+    func cachedDismiss(_ body: @escaping @MainActor () -> Void) -> DismissAction {
+        if let box = stateBackings[190] as? _DismissBox {
+            box.dismiss = body
+            return box.action
+        }
+        let box = _DismissBox(body)
+        stateBackings[190] = box
+        return box.action
+    }
+
+    @MainActor
+    func cachedAutoDismiss(_ body: @escaping @MainActor () -> Void) -> @MainActor () -> Void {
+        if let box = stateBackings[190] as? _DismissBox {
+            box.dismiss = body
+            return box.closure
+        }
+        let box = _DismissBox(body)
+        stateBackings[190] = box
+        return box.closure
     }
 }
 
 public struct OpenWindowAction: @unchecked Sendable {
     private let handler: @MainActor (_ id: String?, _ value: AnyHashable?) -> Void
+    /// Of `.presentedWindowStyle`, for a scene that doesn't say.
+    var titleBar: TepWindowTraits.TitleBar?
+    /// Set while a window is opened.
+    @MainActor private(set) static var titleBar: TepWindowTraits.TitleBar?
 
     public init(_ handler: @escaping @MainActor (_ id: String?, _ value: AnyHashable?) -> Void = { _, _ in }) {
         self.handler = handler
@@ -35,17 +77,41 @@ public struct OpenWindowAction: @unchecked Sendable {
 
     @MainActor
     public func callAsFunction(id: String) {
-        handler(id, nil)
+        open(id, nil)
     }
 
     @MainActor
     public func callAsFunction<D: Hashable>(value: D) {
-        handler(nil, AnyHashable(value))
+        open(nil, AnyHashable(value))
     }
 
     @MainActor
     public func callAsFunction<D: Hashable>(id: String, value: D) {
-        handler(id, AnyHashable(value))
+        open(id, AnyHashable(value))
+    }
+
+    /// Whether the window is to show what the others of the app show, as on visionOS. It always does.
+    public struct SharingBehavior: Sendable {
+        public static let requested = SharingBehavior()
+        public static let required = SharingBehavior()
+    }
+
+    @MainActor
+    public func callAsFunction(id: String, sharingBehavior: SharingBehavior) async throws { open(id, nil) }
+
+    @MainActor
+    public func callAsFunction<D: Codable & Hashable>(value: D, sharingBehavior: SharingBehavior) async throws { open(nil, AnyHashable(value)) }
+
+    @MainActor
+    public func callAsFunction<D: Codable & Hashable>(id: String, value: D, sharingBehavior: SharingBehavior) async throws {
+        open(id, AnyHashable(value))
+    }
+
+    @MainActor
+    private func open(_ id: String?, _ value: AnyHashable?) {
+        Self.titleBar = titleBar
+        defer { Self.titleBar = nil }
+        handler(id, value)
     }
 }
 
@@ -60,6 +126,8 @@ public struct OpenURLAction: @unchecked Sendable {
         public static let systemAction = Result(outcome: .system(nil))
         /// Leaves another URL to the system.
         public static func systemAction(_ url: URL) -> Result { Result(outcome: .system(url)) }
+        /// The system decides in which app a link opens; TepUI has no browser within the app.
+        public static func systemAction(_ url: URL? = nil, prefersInApp: Bool) -> Result { Result(outcome: .system(url)) }
     }
 
     private let handler: @MainActor (URL) -> Result
@@ -77,6 +145,10 @@ public struct OpenURLAction: @unchecked Sendable {
     public func callAsFunction(_ url: URL) {
         callAsFunction(url) { _ in }
     }
+
+    /// The system decides in which app a link opens; TepUI has no browser within the app.
+    @MainActor
+    public func callAsFunction(_ url: URL, prefersInApp: Bool) { callAsFunction(url) }
 
     /// `completion` gets whether the URL was opened.
     @MainActor
@@ -117,28 +189,28 @@ public enum EditMode: Hashable, Sendable {
     }
 }
 
+@Observable
 final class _EditModeStorage: @unchecked Sendable {
-    var mode: EditMode = .inactive {
-        didSet {
-            guard oldValue != mode else { return }
-            let callbacks = Array(observers.values)
-            for cb in callbacks {
-                MainActor.assumeIsolated { cb() }
-            }
-        }
-    }
-    private var observers: [UInt64: @MainActor () -> Void] = [:]
+    var mode: EditMode = .inactive
 
     nonisolated init() {}
+}
 
-    @MainActor
-    func observe(nodeID: UInt64, onChange: @escaping @MainActor () -> Void) {
-        observers[nodeID] = onChange
-    }
+/// Of the pages in a container.
+private final class _EditModes {
+    var ofPage: [ViewIdentity: _EditModeStorage] = [:]
+}
 
-    @MainActor
-    func removeObserver(nodeID: UInt64) {
-        observers.removeValue(forKey: nodeID)
+extension EnvironmentValues {
+    /// Each page, tab, sheet and popover has an edit mode of its own, whatever the app set around it. It ends with it.
+    @MainActor mutating func startEditMode(of page: ViewIdentity, in container: ViewNode) {
+        let modes = container.stateBackings[123] as? _EditModes ?? _EditModes()
+        container.stateBackings[123] = modes
+        modes.ofPage = modes.ofPage.filter { container.childrenByIdentity[$0.key] != nil }
+        let mode = modes.ofPage[page] ?? _EditModeStorage()
+        modes.ofPage[page] = mode
+        defaultEditModeStorage = mode
+        if self[EditModeKey.self] != nil { editMode = nil }
     }
 }
 
@@ -178,19 +250,15 @@ private struct ForegroundPaintKey: EnvironmentKey {
 }
 
 private struct ForegroundLevelsKey: EnvironmentKey {
-    static var defaultValue: [ColorValue] { [] }
+    static var defaultValue: [_ColorValue] { [] }
 }
 
 private struct ForegroundStyleKey: EnvironmentKey {
-    static let defaultValue: ColorValue? = nil
+    static let defaultValue: _ColorValue? = nil
 }
 
 private struct TintColorKey: EnvironmentKey {
-    static let defaultValue: ColorValue? = nil
-}
-
-private struct DefaultTabViewStyleKey: EnvironmentKey {
-    static let defaultValue: String? = nil
+    static let defaultValue: _ColorValue? = nil
 }
 
 public struct EnvironmentValues {
@@ -228,7 +296,7 @@ public struct EnvironmentValues {
     /// Styles a container passes to the controls and text inside it.
     var inheritedStyles = _SharedStyles()
     /// The window this is in, if the host has windows.
-    public var hostWindow: TepHostWindow? = nil
+    package var hostWindow: TepHostWindow? = nil
     /// Shows a document in a window of its own. False if there can't be one.
     var openDocumentWindow: _DocumentWindowOpener? = nil
     /// A direction that a view set for what is in it, if it isn't the app's.
@@ -253,7 +321,7 @@ public struct EnvironmentValues {
     public var presentationMode: Binding<PresentationMode> {
         let action = dismiss
         return Binding<PresentationMode>(
-            get: { PresentationMode(isPresented: true, dismiss: { action() }) },
+            get: { PresentationMode(isPresented: action.hasAction, dismiss: { action() }) },
             set: { _ in }
         )
     }
@@ -267,6 +335,7 @@ public struct EnvironmentValues {
             }
             let box = defaultEditModeStorage
             return Binding<EditMode>(
+                origin: _BindingOrigin(source: box),
                 get: { box.mode },
                 set: { box.mode = $0 }
             )
@@ -294,8 +363,10 @@ public struct EnvironmentValues {
         set {
             let key = ObjectIdentifier(objectType)
             if let newValue {
-                storage.objects[key] = newValue
-            } else {
+                if storage.objects[key] !== newValue {
+                    storage.objects[key] = newValue
+                }
+            } else if storage.objects[key] != nil {
                 storage.objects.removeValue(forKey: key)
             }
         }
@@ -335,7 +406,7 @@ public struct EnvironmentValues {
         set { self[VerticalSizeClassKey.self] = newValue }
     }
 
-    public var foregroundColor: ColorValue? {
+    public var foregroundColor: _ColorValue? {
         get { self[ForegroundStyleKey.self] }
         set {
             self[ForegroundStyleKey.self] = newValue
@@ -346,7 +417,7 @@ public struct EnvironmentValues {
     }
 
     /// What `.primary`, `.secondary` and so on stand for here, if a style is set.
-    var foregroundLevels: [ColorValue] {
+    var foregroundLevels: [_ColorValue] {
         get { self[ForegroundLevelsKey.self] }
         set { self[ForegroundLevelsKey.self] = newValue }
     }
@@ -357,16 +428,9 @@ public struct EnvironmentValues {
         set { self[ForegroundPaintKey.self] = newValue }
     }
 
-    public var tintColor: ColorValue? {
+    public var tintColor: _ColorValue? {
         get { self[TintColorKey.self] }
         set { self[TintColorKey.self] = newValue }
-    }
-
-    /// App-level default `TabViewStyle` name (`"sidebarAdaptable"`, `"tabBarOnly"`, `"page"`,
-    /// or `nil` / `"automatic"` for each platform's native default).
-    public var defaultTabViewStyle: String? {
-        get { self[DefaultTabViewStyleKey.self] }
-        set { self[DefaultTabViewStyleKey.self] = newValue }
     }
 }
 
@@ -398,7 +462,8 @@ protocol LastingState: AnyObject {
 
 @MainActor
 final class StateBacking<Value>: LastingState {
-    var value: Value
+    /// Unsafe only for the initializer, which is called from anywhere.
+    nonisolated(unsafe) var value: Value
     var onDidSet: (@MainActor () -> Void)?
     /// The views that read this through a binding. Those between them and the one it belongs to can be left alone.
     private var readers: [ObjectIdentifier: WeakNode] = [:]
@@ -421,7 +486,7 @@ final class StateBacking<Value>: LastingState {
         }
     }
 
-    init(initialValue: Value) {
+    nonisolated init(initialValue: Value) {
         self.value = initialValue
     }
 
@@ -450,7 +515,7 @@ final class StateBacking<Value>: LastingState {
 final class StateLocation<Value> {
     var backing: StateBacking<Value>
 
-    init(initialValue: Value) {
+    nonisolated init(initialValue: Value) {
         self.backing = StateBacking(initialValue: initialValue)
     }
 }
@@ -460,11 +525,11 @@ final class StateLocation<Value> {
 public struct State<Value>: StatePropertyInstallable {
     private let location: StateLocation<Value>
 
-    public init(wrappedValue: Value) {
+    nonisolated public init(wrappedValue: Value) {
         self.location = StateLocation(initialValue: wrappedValue)
     }
 
-    public init(initialValue: Value) {
+    nonisolated public init(initialValue: Value) {
         self.location = StateLocation(initialValue: initialValue)
     }
 
@@ -513,18 +578,42 @@ public struct Binding<Value> {
     let getter: @MainActor () -> Value
     private let setter: @MainActor (Value) -> Void
     /// Nil if it isn't known, as for one with an app's own closures.
-    let origin: _BindingOrigin?
-    /// Whether nothing can change the value.
-    private(set) var isConstant = false
+    nonisolated(unsafe) private(set) var origin: _BindingOrigin?
+    private final class Kept: Sendable {
+        let transaction: Transaction
+        init(_ transaction: Transaction) { self.transaction = transaction }
+    }
+    private var kept: Kept?
 
-    public init(
+    /// Whether nothing can change the value.
+    nonisolated private(set) var isConstant = false
+
+    /// With which changes through this binding are made.
+    nonisolated public var transaction: Transaction {
+        get { kept?.transaction ?? Transaction() }
+        set {
+            kept = Kept(newValue)
+            // It isn't the same as a binding without it.
+            origin = nil
+        }
+    }
+
+    nonisolated public init(
         get: @escaping @MainActor () -> Value,
         set: @escaping @MainActor (Value) -> Void
     ) {
         self.init(origin: nil, get: get, set: set)
     }
 
-    init(origin: _BindingOrigin?, get: @escaping @MainActor () -> Value, set: @escaping @MainActor (Value) -> Void) {
+    /// `set` is also told of the transaction in which the value changes.
+    nonisolated public init(
+        get: @escaping @MainActor () -> Value,
+        set: @escaping @MainActor (Value, Transaction) -> Void
+    ) {
+        self.init(origin: nil, get: get, set: { set($0, TepAnimationContext.shared.currentTransaction ?? Transaction()) })
+    }
+
+    nonisolated init(origin: _BindingOrigin?, get: @escaping @MainActor () -> Value, set: @escaping @MainActor (Value) -> Void) {
         self.origin = origin
         self.getter = get
         self.setter = set
@@ -534,7 +623,8 @@ public struct Binding<Value> {
         self = projectedValue
     }
 
-    public static func constant(_ value: Value) -> Binding<Value> {
+    nonisolated public static func constant(_ value: Value) -> Binding<Value> {
+        nonisolated(unsafe) let value = value
         var binding = Binding(get: { value }, set: { _ in })
         binding.isConstant = true
         return binding
@@ -545,7 +635,17 @@ public struct Binding<Value> {
             guard let node = Reconciler.bindingReader, let reconciler = node.reconciler else { return getter() }
             return reconciler.tracked(node, getter)
         }
-        nonmutating set { setter(newValue) }
+        nonmutating set {
+            guard let kept else { return setter(newValue) }
+            withTransaction(kept.transaction) { setter(newValue) }
+        }
+    }
+
+    /// The value for initializers of views, which aren't isolated but run on the main thread.
+    nonisolated var current: Value {
+        nonisolated(unsafe) var value: Value?
+        MainActor.assumeIsolated { value = wrappedValue }
+        return value!
     }
 
     public var projectedValue: Binding<Value> {
@@ -554,14 +654,14 @@ public struct Binding<Value> {
 
     public subscript<Subject>(dynamicMember keyPath: WritableKeyPath<Value, Subject>) -> Binding<Subject> {
         let getParent = getter
-        let setParent = setter
+        let parent = self
         return Binding<Subject>(
             origin: origin?.appending(keyPath),
             get: { getParent()[keyPath: keyPath] },
             set: { newValue in
                 var copy = getParent()
                 copy[keyPath: keyPath] = newValue
-                setParent(copy)
+                parent.wrappedValue = copy
             }
         )
     }
@@ -600,11 +700,17 @@ public struct Bindable<Value> {
     }
 }
 
+extension Bindable: @MainActor Identifiable where Value: Identifiable {
+    public var id: Value.ID { wrappedValue.id }
+}
+
 // MARK: - @Environment
 
 @MainActor
 final class EnvironmentLocation {
-    var values: EnvironmentValues = EnvironmentValues()
+    nonisolated(unsafe) var values: EnvironmentValues
+
+    nonisolated init() { values = EnvironmentValues() }
 
     /// While a view's body is evaluated: for each value it reads, whether that still is the same.
     static var reads: [@MainActor () -> Bool]?
@@ -614,13 +720,16 @@ final class EnvironmentLocation {
 @MainActor @preconcurrency
 public struct Environment<Value>: EnvironmentPropertyInstallable {
     private let resolver: @MainActor (EnvironmentValues) -> Value
-    private let location = EnvironmentLocation()
+    private let location: EnvironmentLocation
 
-    public init(_ keyPath: KeyPath<EnvironmentValues, Value>) {
+    nonisolated public init(_ keyPath: KeyPath<EnvironmentValues, Value>) {
+        nonisolated(unsafe) let keyPath = keyPath
+        self.location = EnvironmentLocation()
         self.resolver = { $0[keyPath: keyPath] }
     }
 
     public init(_ objectType: Value.Type) where Value: AnyObject {
+        self.location = EnvironmentLocation()
         self.resolver = { values in
             guard let object = values[objectType] else {
                 fatalError("No object of type \(Value.self) found in EnvironmentValues. Inject it via .environment(_:).")
@@ -630,6 +739,7 @@ public struct Environment<Value>: EnvironmentPropertyInstallable {
     }
 
     public init<T: AnyObject>(_ objectType: T.Type) where Value == T? {
+        self.location = EnvironmentLocation()
         self.resolver = { values in
             values[objectType]
         }

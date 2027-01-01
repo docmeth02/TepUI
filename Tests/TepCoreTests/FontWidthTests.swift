@@ -44,7 +44,7 @@ struct FontWidthTests {
         let runs = try #require(try text(Text("a \(Text("b").fontWidth(.condensed)) \(Text("c").fontDesign(.serif))")).textRuns)
         #expect(runs.first { $0.text == "b" }?.fontWidth == .condensed && runs.first { $0.text == "c" }?.isSerif == true)
         #expect(runs.first?.fontWidth == nil && runs.first?.isSerif == nil)
-        let wire = WireTextRun(runs.first { $0.text == "b" }!)
+        let wire = try #require(wired(WidgetDescriptor(kind: .text, properties: text(Text("\(Text("b").fontWidth(.condensed)) c")))).textRuns?.first)
         #expect(wire.fontWidth == -0.25 && wire.isSerif == nil)
         for (width, name) in [(Font.Width.compressed, "extra-condensed"), (.condensed, "condensed"), (.standard, "normal"), (.expanded, "expanded")] {
             let css = GTK4StyleRenderer.cssRules(for: try text(Text("a").fontWidth(width)), handle: WidgetHandle(rawValue: 1), kind: .text)

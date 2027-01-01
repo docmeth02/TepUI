@@ -171,11 +171,10 @@ typedef uint32_t (*tepui_abi_version_fn)(void);
 typedef char *(*tepui_drain_batch_fn)(uint64_t);
 typedef char *(*tepui_dispatch_event_fn)(uint64_t, const char *);
 typedef char *(*tepui_set_color_scheme_fn)(uint64_t, int32_t);
-typedef char *(*tepui_set_size_class_fn)(uint64_t, int32_t, int32_t);
 typedef char *(*tepui_set_viewport_size_fn)(uint64_t, double, double);
 typedef char *(*tepui_set_scene_phase_fn)(uint64_t, int32_t);
 typedef void (*tepui_restore_scene_fn)(const char *);
-typedef void (*tepui_prepare_window_fn)(const char *, const char *, int32_t);
+typedef void (*tepui_prepare_window_fn)(const char *, const char *, int32_t, double, double, int32_t, int32_t);
 typedef void (*tepui_set_clipboard_reader_fn)(tepui_android_clipboard_reader_t);
 typedef void (*tepui_set_text_measurer_fn)(tepui_android_text_measurer_t);
 typedef void (*tepui_set_picture_drawer_fn)(tepui_android_picture_drawer_t);
@@ -193,7 +192,6 @@ static tepui_abi_version_fn g_fn_abi_version = NULL;
 static tepui_drain_batch_fn g_fn_drain_batch = NULL;
 static tepui_dispatch_event_fn g_fn_dispatch_event = NULL;
 static tepui_set_color_scheme_fn g_fn_set_color_scheme = NULL;
-static tepui_set_size_class_fn g_fn_set_size_class = NULL;
 static tepui_set_viewport_size_fn g_fn_set_viewport_size = NULL;
 static tepui_set_scene_phase_fn g_fn_set_scene_phase = NULL;
 static tepui_set_scene_phase_fn g_fn_set_accessibility = NULL;
@@ -261,8 +259,6 @@ static int tepui_bind_library_name(const char *lib_name) {
         (tepui_dispatch_event_fn)dlsym(handle, "tepui_android_dispatch_event");
     tepui_set_color_scheme_fn color_scheme_fn =
         (tepui_set_color_scheme_fn)dlsym(handle, "tepui_android_set_color_scheme");
-    tepui_set_size_class_fn size_class_fn =
-        (tepui_set_size_class_fn)dlsym(handle, "tepui_android_set_size_class");
     tepui_set_viewport_size_fn viewport_size_fn =
         (tepui_set_viewport_size_fn)dlsym(handle, "tepui_android_set_viewport_size");
     tepui_destroy_session_fn destroy_fn =
@@ -287,7 +283,6 @@ static int tepui_bind_library_name(const char *lib_name) {
     g_fn_drain_batch = drain_fn;
     g_fn_dispatch_event = dispatch_fn;
     g_fn_set_color_scheme = color_scheme_fn;
-    g_fn_set_size_class = size_class_fn;
     g_fn_set_viewport_size = viewport_size_fn;
     g_fn_set_scene_phase = (tepui_set_scene_phase_fn)dlsym(handle, "tepui_android_set_scene_phase");
     g_fn_set_accessibility = (tepui_set_scene_phase_fn)dlsym(handle, "tepui_android_set_accessibility");
@@ -317,10 +312,6 @@ static char *call_set_color_scheme(uint64_t session_id, int32_t is_dark) {
     return g_fn_set_color_scheme ? g_fn_set_color_scheme(session_id, is_dark) : NULL;
 }
 
-static char *call_set_size_class(uint64_t session_id, int32_t horizontal_regular, int32_t vertical_regular) {
-    return g_fn_set_size_class ? g_fn_set_size_class(session_id, horizontal_regular, vertical_regular) : NULL;
-}
-
 static char *call_set_viewport_size(uint64_t session_id, double width, double height) {
     return g_fn_set_viewport_size ? g_fn_set_viewport_size(session_id, width, height) : NULL;
 }
@@ -337,8 +328,10 @@ static void call_restore_scene(const char *values) {
     if (g_fn_restore_scene) g_fn_restore_scene(values);
 }
 
-static void call_prepare_window(const char *scene, const char *value, int32_t opens_windows) {
-    if (g_fn_prepare_window) g_fn_prepare_window(scene, value, opens_windows);
+static void call_prepare_window(
+    const char *scene, const char *value, int32_t opens_windows, double width, double height, int32_t is_dark, int32_t accessibility
+) {
+    if (g_fn_prepare_window) g_fn_prepare_window(scene, value, opens_windows, width, height, is_dark, accessibility);
 }
 
 static void call_destroy_session(uint64_t session_id) {
@@ -809,10 +802,6 @@ static char *call_set_color_scheme(uint64_t session_id, int32_t is_dark) {
     return tepui_android_set_color_scheme(session_id, is_dark);
 }
 
-static char *call_set_size_class(uint64_t session_id, int32_t horizontal_regular, int32_t vertical_regular) {
-    return tepui_android_set_size_class(session_id, horizontal_regular, vertical_regular);
-}
-
 static char *call_set_viewport_size(uint64_t session_id, double width, double height) {
     return tepui_android_set_viewport_size(session_id, width, height);
 }
@@ -829,8 +818,10 @@ static void call_restore_scene(const char *values) {
     tepui_android_restore_scene(values);
 }
 
-static void call_prepare_window(const char *scene, const char *value, int32_t opens_windows) {
-    tepui_android_prepare_window(scene, value, opens_windows);
+static void call_prepare_window(
+    const char *scene, const char *value, int32_t opens_windows, double width, double height, int32_t is_dark, int32_t accessibility
+) {
+    tepui_android_prepare_window(scene, value, opens_windows, width, height, is_dark, accessibility);
 }
 
 static void call_destroy_session(uint64_t session_id) {
@@ -904,28 +895,6 @@ Java_dev_tepui_android_TepJniBridge_nativeSetColorScheme(
 ) {
     (void)thiz;
     char *diff_json = call_set_color_scheme((uint64_t)session_id, is_dark ? 1 : 0);
-    if (!diff_json) {
-        return NULL;
-    }
-    jstring result = tepui_utf8_to_jstring(env, diff_json);
-    call_string_free(diff_json);
-    return result;
-}
-
-JNIEXPORT jstring JNICALL
-Java_dev_tepui_android_TepJniBridge_nativeSetSizeClass(
-    JNIEnv *env,
-    jobject thiz,
-    jlong session_id,
-    jboolean horizontal_regular,
-    jboolean vertical_regular
-) {
-    (void)thiz;
-    char *diff_json = call_set_size_class(
-        (uint64_t)session_id,
-        horizontal_regular ? 1 : 0,
-        vertical_regular ? 1 : 0
-    );
     if (!diff_json) {
         return NULL;
     }
@@ -1031,12 +1000,16 @@ Java_dev_tepui_android_TepJniBridge_nativePrepareWindow(
     jclass clazz,
     jstring scene,
     jstring value,
-    jboolean opens_windows
+    jboolean opens_windows,
+    jdouble width,
+    jdouble height,
+    jboolean is_dark,
+    jint accessibility
 ) {
     (void)clazz;
     char *scene_utf8 = scene ? tepui_jstring_to_utf8(env, scene) : NULL;
     char *value_utf8 = value ? tepui_jstring_to_utf8(env, value) : NULL;
-    call_prepare_window(scene_utf8, value_utf8, opens_windows ? 1 : 0);
+    call_prepare_window(scene_utf8, value_utf8, opens_windows ? 1 : 0, width, height, is_dark ? 1 : 0, accessibility);
     free(scene_utf8);
     free(value_utf8);
 }

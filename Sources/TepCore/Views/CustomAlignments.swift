@@ -177,7 +177,7 @@ struct _GuidedFrame<Content: View>: View {
     var body: some View {
         let alignment = frame.alignment
         let distance = outer.distance(to: guides, alignment)
-        ModifierView(content: ZStack(alignment: .topLeading) {
+        _ModifierView(content: ZStack(alignment: .topLeading) {
             _GuideReader(content: content, horizontal: alignment.horizontal, vertical: alignment.vertical) { $0(&guides) }
                 .offset(x: distance.width, y: distance.height)
         }) {
@@ -186,6 +186,77 @@ struct _GuidedFrame<Content: View>: View {
             $0.frame = frame
         }
         .onGeometryChange(for: CGSize.self, of: { $0.size }) { outer.size = $0 }
+    }
+}
+
+/// What the rows of a grid with an alignment of the app's have to know.
+struct _GridGuides {
+    let alignment: Alignment
+    /// The guides of the cells, by their row and their place in it.
+    let measured: [Cell: _GuidedChild]
+    let update: @MainActor (Cell, (inout _GuidedChild) -> Void) -> Void
+
+    struct Cell: Hashable { let row: String, column: Int }
+
+    func shift(of cell: Cell) -> CGFloat {
+        guard alignment.horizontal.isCustom, let own = measured[cell]?.guide(alignment.horizontal) else { return 0 }
+        return measured.lazy.filter { $0.key.column == cell.column }.compactMap { $0.value.guide(alignment.horizontal) }.reduce(own, max) - own
+    }
+}
+
+private struct _GridGuidesKey: EnvironmentKey { static var defaultValue: _GridGuides? { nil } }
+
+extension EnvironmentValues {
+    var gridGuides: _GridGuides? {
+        get { self[_GridGuidesKey.self] }
+        set { self[_GridGuidesKey.self] = newValue }
+    }
+}
+
+struct _GuidedGrid<Content: View>: View {
+    let grid: Grid<Content>
+    @State private var measured: [_GridGuides.Cell: _GuidedChild] = [:]
+
+    init(grid: Grid<Content>) { self.grid = grid }
+
+    var body: some View {
+        grid.environment(\.gridGuides, _GridGuides(alignment: grid.alignment, measured: measured) { cell, change in
+            change(&measured[cell, default: _GuidedChild()])
+        })
+    }
+}
+
+/// The cells of a row, each moved by what its guide is short of the longest in the row, and in its column. A cell that
+/// spans several columns counts as one.
+struct _GuidedCells<Content: View>: View {
+    let content: Content
+    let vertical: VerticalAlignment?
+    let grid: _GridGuides?
+    @State private var row = UUID().uuidString
+    @State private var measured: [Subview.ID: _GuidedChild] = [:]
+
+    init(content: Content, vertical: VerticalAlignment?, grid: _GridGuides?) { (self.content, self.vertical, self.grid) = (content, vertical, grid) }
+
+    private struct Placed: Identifiable {
+        let cell: Subview, column: Int
+        var id: Subview.ID { cell.id }
+    }
+
+    var body: some View {
+        let cells = Array(_extractSubviewsCollection(from: content)).enumerated().map { Placed(cell: $1, column: $0) }
+        let guides = vertical.map { vertical in cells.map { measured[$0.id]?.guide(vertical) } } ?? cells.map { _ in nil }
+        let lowest = guides.compactMap { $0 }.max() ?? 0
+        let horizontal = grid?.alignment.horizontal.isCustom == true ? grid?.alignment.horizontal : nil
+        ForEach(cells) { cell in
+            let place = _GridGuides.Cell(row: row, column: cell.column)
+            _GuideReader(content: cell.cell, horizontal: horizontal, vertical: vertical) { change in
+                change(&measured[cell.id, default: _GuidedChild()])
+                if horizontal != nil { grid?.update(place, change) }
+            }
+            .padding(EdgeInsets(top: guides[cell.column].map { lowest - $0 } ?? 0, leading: grid?.shift(of: place) ?? 0))
+            .environment(\.gridGuides, nil)
+        }
+        .onDisappear { for cell in cells { grid?.update(_GridGuides.Cell(row: row, column: cell.column)) { $0 = _GuidedChild() } } }
     }
 }
 

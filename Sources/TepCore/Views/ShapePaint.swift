@@ -3,7 +3,7 @@
 import Foundation
 
 /// A gradient at its place in a canvas.
-public struct CanvasPaint: Equatable, Hashable, Sendable, Codable {
+package struct CanvasPaint: Equatable, Hashable, Sendable, Codable {
     public enum Kind: String, Equatable, Hashable, Sendable, Codable {
         /// Only the first stop.
         case color
@@ -26,7 +26,7 @@ public struct CanvasPaint: Equatable, Hashable, Sendable, Codable {
 
     nonisolated init(kind: Kind, stops: [GradientStop]) { (self.kind, self.stops) = (kind, stops) }
 
-    nonisolated static func color(_ color: ColorValue) -> CanvasPaint { CanvasPaint(kind: .color, stops: [GradientStop(color: color, location: 0)]) }
+    nonisolated static func color(_ color: _ColorValue) -> CanvasPaint { CanvasPaint(kind: .color, stops: [GradientStop(color: color, location: 0)]) }
 
     nonisolated static func linear(_ stops: [GradientStop], from start: LayoutPoint, to end: LayoutPoint) -> CanvasPaint {
         var paint = CanvasPaint(kind: .linear, stops: stops)
@@ -96,7 +96,7 @@ public struct CanvasPaint: Equatable, Hashable, Sendable, Codable {
         return paint
     }
 
-    nonisolated func color(at location: Double) -> ColorValue {
+    nonisolated func color(at location: Double) -> _ColorValue {
         guard let first = stops.first, let last = stops.last else { return .primary }
         guard location > first.location else { return first.color }
         for (a, b) in zip(stops, stops.dropFirst()) where location <= b.location {
@@ -110,7 +110,7 @@ public struct CanvasPaint: Equatable, Hashable, Sendable, Codable {
     }
 }
 
-public struct CanvasStroke: Equatable, Hashable, Sendable, Codable {
+package struct CanvasStroke: Equatable, Hashable, Sendable, Codable {
     public var lineWidth: Double
     public var dash: [Double]
     public var ends: StrokeEnds?
@@ -137,7 +137,7 @@ extension CanvasDrawCommand {
 }
 
 /// A gradient over a text or a symbol, whose size only the host knows.
-public struct ForegroundPaint: Equatable, Hashable, Sendable, Codable {
+package struct ForegroundPaint: Equatable, Hashable, Sendable, Codable {
     /// `start` and `end` are parts of the size. The radius is in points.
     public var paint: CanvasPaint
     /// The radius is a part of the width, and across it is one of the height.
@@ -149,6 +149,19 @@ public struct ForegroundPaint: Equatable, Hashable, Sendable, Codable {
         isElliptical = style.kind == .elliptical
     }
 
+    /// As from right to left.
+    var mirrored: ForegroundPaint {
+        var copy = self
+        (copy.paint.start.x, copy.paint.end.x) = (1 - paint.start.x, 1 - paint.end.x)
+        return copy
+    }
+
+    func resolved(tint: _ColorValue?, _ scheme: ColorScheme, levels: [_ColorValue]) -> ForegroundPaint {
+        var copy = self
+        for index in paint.stops.indices { copy.paint.stops[index].color = paint.stops[index].color.resolved(tint: tint, scheme, levels: levels) }
+        return copy
+    }
+
     public func placed(in size: CGSize) -> CanvasPaint {
         let width = Double(size.width), height = Double(size.height)
         var placed = paint
@@ -156,6 +169,35 @@ public struct ForegroundPaint: Equatable, Hashable, Sendable, Codable {
         placed.end = LayoutPoint(x: paint.end.x * width, y: paint.end.y * height)
         if isElliptical { (placed.radius, placed.yScale) = (paint.radius * width, height / max(width, 0.001)) }
         return placed
+    }
+}
+
+extension WidgetProperties {
+    /// A gradient of the whole text is one of its parts where some of them have a color or a gradient of their own.
+    mutating func moveForegroundPaintToRuns() {
+        guard let paint = self.foregroundPaint, let runs = self.textRuns,
+              runs.contains(where: { $0.foregroundColor != nil || $0.link != nil || $0.image != nil }) else { return }
+        self.foregroundPaint = nil
+        let color = self.foregroundColor
+        self.textRuns = runs.map { run in
+            guard run.foregroundColor == nil, run.link == nil, run.image == nil else { return run }
+            var run = run
+            (run.paint, run.foregroundColor) = (paint, color)
+            return run
+        }
+    }
+}
+
+extension WidgetProperties {
+    /// For hosts that paint the parts of a text only: one in a gradient is one part, if it has none.
+    package var runsInTheirPaint: [TextRun]? {
+        guard let paint = self.foregroundPaint, let text = self.text, !text.isEmpty else { return self.textRuns }
+        return (self.textRuns ?? [TextRun(TextPiece(text: text))]).map { run in
+            guard run.paint == nil, run.foregroundColor == nil, run.link == nil, run.image == nil else { return run }
+            var run = run
+            run.paint = paint
+            return run
+        }
     }
 }
 
@@ -170,11 +212,11 @@ extension Shape {
     ) -> Bool {
         guard let paint = modifiers.foregroundColor == nil ? environment.foregroundPaint : modifiers.foregroundPaint else { return false }
         let first = paint.stops.first?.color ?? .primary
-        var view: FilledShapeView<Self>
+        var view: _FilledShapeView<Self>
         if paint.kind == .linear, paint.isPlain {
-            view = FilledShapeView(shape: self, fillColor: first, gradientStops: paint.stops, gradientStart: paint.start, gradientEnd: paint.end)
+            view = _FilledShapeView(shape: self, fillColor: first, gradientStops: paint.stops, gradientStart: paint.start, gradientEnd: paint.end)
         } else {
-            view = FilledShapeView(shape: self, fillColor: first)
+            view = _FilledShapeView(shape: self, fillColor: first)
             view.paint = paint
         }
         view._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
@@ -195,6 +237,13 @@ struct _ShapePaint: Hashable, Sendable {
     var shadows: [ShadowStyle] = []
     /// Lighter at the top, for a color that only the host knows.
     var hasSheen = false
+
+    /// As from right to left. Angles go on with the clock, as on iOS.
+    nonisolated var mirrored: _ShapePaint {
+        var paint = self
+        (paint.start.x, paint.end.x) = (1 - start.x, 1 - end.x)
+        return paint
+    }
 
     nonisolated func placed(in size: CGSize) -> CanvasPaint {
         let width = Double(size.width), height = Double(size.height)
@@ -234,18 +283,18 @@ struct _ShapePaint: Hashable, Sendable {
 protocol _PaintingStyle { nonisolated var paint: _ShapePaint? { get } }
 
 extension LinearGradient: _PaintingStyle {
-    nonisolated var paint: _ShapePaint? { _ShapePaint(kind: .linear, stops: gradient.stops, start: startPoint, end: endPoint) }
+    nonisolated var paint: _ShapePaint? { _ShapePaint(kind: .linear, stops: gradient.mixedStops, start: startPoint, end: endPoint) }
 }
 
 extension RadialGradient: _PaintingStyle {
-    nonisolated var paint: _ShapePaint? { _ShapePaint(kind: .radial, stops: gradient.stops, start: center, from: startRadius, to: endRadius) }
+    nonisolated var paint: _ShapePaint? { _ShapePaint(kind: .radial, stops: gradient.mixedStops, start: center, from: startRadius, to: endRadius) }
 }
 
 extension AngularGradient: _PaintingStyle {
-    nonisolated var paint: _ShapePaint? { _ShapePaint(kind: .angular, stops: gradient.stops, start: center, from: startAngle.degrees, to: endAngle.degrees) }
+    nonisolated var paint: _ShapePaint? { _ShapePaint(kind: .angular, stops: gradient.mixedStops, start: center, from: startAngle.degrees, to: endAngle.degrees) }
 }
 
-extension OpacityShapeStyle: _PaintingStyle {
+extension _OpacityShapeStyle: _PaintingStyle {
     nonisolated var paint: _ShapePaint? { (base as? any _PaintingStyle)?.paint?.opacity(opacityValue) }
 }
 
@@ -269,18 +318,18 @@ public struct EllipticalGradient: View, ShapeStyle, Equatable, Sendable {
         self.init(gradient: Gradient(colors: colors), center: center, startRadiusFraction: startRadiusFraction, endRadiusFraction: endRadiusFraction)
     }
 
-    nonisolated public init(stops: [GradientStop], center: UnitPoint = .center, startRadiusFraction: CGFloat = 0, endRadiusFraction: CGFloat = 0.5) {
+    nonisolated public init(stops: [Gradient.Stop], center: UnitPoint = .center, startRadiusFraction: CGFloat = 0, endRadiusFraction: CGFloat = 0.5) {
         self.init(gradient: Gradient(stops: stops), center: center, startRadiusFraction: startRadiusFraction, endRadiusFraction: endRadiusFraction)
     }
 
-    nonisolated public var resolvedColorValue: ColorValue? { gradient.stops.first?.color }
+    nonisolated public var _resolvedColorValue: _ColorValue? { gradient.paintStops.first?.color }
 
     public var body: some View { Rectangle().fill(self) }
 }
 
 extension EllipticalGradient: _PaintingStyle {
     nonisolated var paint: _ShapePaint? {
-        _ShapePaint(kind: .elliptical, stops: gradient.stops, start: center, from: Double(startRadiusFraction), to: Double(endRadiusFraction))
+        _ShapePaint(kind: .elliptical, stops: gradient.mixedStops, start: center, from: Double(startRadiusFraction), to: Double(endRadiusFraction))
     }
 }
 

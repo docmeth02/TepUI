@@ -1,7 +1,7 @@
 import Foundation
 
 /// Text as a `Canvas` draws it, with all of its style said. A host measures and draws it the same way.
-public struct CanvasText: Equatable, Hashable, Sendable, Codable {
+package struct CanvasText: Equatable, Hashable, Sendable, Codable {
     public struct Run: Equatable, Hashable, Sendable, Codable {
         public var text: String
         public var size: Double
@@ -19,10 +19,10 @@ public struct CanvasText: Equatable, Hashable, Sendable, Codable {
         public var isStruckThrough: Bool?
         public var tracking: Double?
         public var baselineOffset: Double?
-        public var color: ColorValue
-        public var background: ColorValue?
+        public var color: _ColorValue
+        public var background: _ColorValue?
 
-        public init(text: String, size: Double, weight: Int = 400, color: ColorValue = .primary) {
+        public init(text: String, size: Double, weight: Int = 400, color: _ColorValue = .primary) {
             (self.text, self.size, self.weight, self.color) = (text, size, weight, color)
         }
     }
@@ -49,7 +49,7 @@ public struct CanvasText: Equatable, Hashable, Sendable, Codable {
 }
 
 /// Where a host puts the lines and the characters of a `CanvasText`.
-public struct CanvasTextLayout: Equatable, Sendable {
+package struct CanvasTextLayout: Equatable, Sendable {
     public struct Line: Equatable, Sendable {
         /// The characters in it, counted from the start of the text.
         public var characters: Range<Int>
@@ -151,11 +151,11 @@ extension Font.Weight {
 
 extension CanvasText {
     /// - Parameter outer: the style of what the text is in.
-    init(_ text: Text, in outer: TextStyle = TextStyle(), color: ColorValue? = nil, opacity: Double = 1) {
+    init(_ text: Text, in outer: TextStyle = TextStyle(), color: _ColorValue? = nil, opacity: Double = 1) {
         self.init(text.pieces(for: nil, at: Date()), in: text.style.filled(from: outer), color: color, opacity: opacity)
     }
 
-    init(_ pieces: [TextPiece], in style: TextStyle, color: ColorValue? = nil, opacity: Double = 1, size: (Font) -> Double = \.pointSize) {
+    init(_ pieces: [TextPiece], in style: TextStyle, color: _ColorValue? = nil, opacity: Double = 1, size: (Font) -> Double = \.pointSize) {
         runs = pieces.map { piece in
             let run = TextRun(TextPiece(text: piece.text, style: piece.style.filled(from: style)))
             var own = run.foregroundColor ?? color ?? Color.primary.value, background = run.backgroundColor

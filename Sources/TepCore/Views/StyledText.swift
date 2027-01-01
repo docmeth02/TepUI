@@ -9,15 +9,17 @@ struct TextStyle: Hashable, Sendable {
     var isBold: Bool?
     var isItalic: Bool?
     var isMonospacedDigit: Bool?
-    var color: ColorValue? { didSet { paint = nil } }
-    /// The gradient whose first color is `color`. Set after it. A part of a text has only the color.
+    var color: _ColorValue? { didSet { paint = nil } }
+    /// The gradient whose first color is `color`. Set after it.
     var paint: _ShapePaint?
-    var backgroundColor: ColorValue?
+    var backgroundColor: _ColorValue?
     var isUnderlined: Bool?
     var isStruckThrough: Bool?
     var tracking: Double?
     var baselineOffset: Double?
     var link: String?
+    /// Which shapes of letters it has, such as "ja" for those of Japan.
+    var language: String?
     /// Shown in place of the text.
     var image: ImageSource?
     var imageSize: LayoutSize?
@@ -50,12 +52,13 @@ struct TextStyle: Hashable, Sendable {
         style.isSecondaryScale = style.isSecondaryScale ?? outer.isSecondaryScale
         style.baselineOffset = style.baselineOffset ?? outer.baselineOffset
         style.link = style.link ?? outer.link
+        style.language = style.language ?? outer.language
         if let marks = outer.marks { style.marks = style.marks?.filled(from: marks) ?? marks }
         return style
     }
 
     /// Takes a color from further out if there is none, or if this is a level of that one.
-    mutating func fillColor(from outer: ColorValue?, _ outerPaint: _ShapePaint?) {
+    mutating func fillColor(from outer: _ColorValue?, _ outerPaint: _ShapePaint?) {
         guard let own = color else { return (color, paint) = (outer, outerPaint) }
         if own.level != 0, let outer, outer.level == 0 { color = own.leveled(outer.levels(in: [])) }
     }
@@ -91,7 +94,7 @@ struct TextStyle: Hashable, Sendable {
 
     /// Whether some of it can only be drawn for a part of a text.
     var needsRun: Bool {
-        link != nil || isUnderlined == true || isStruckThrough == true || backgroundColor != nil || (baselineOffset ?? 0) != 0
+        link != nil || language != nil || isUnderlined == true || isStruckThrough == true || backgroundColor != nil || (baselineOffset ?? 0) != 0
     }
 }
 
@@ -129,7 +132,7 @@ struct TextPiece: Hashable, Sendable {
 
 /// A part of a text widget with a style of its own. What is nil is as in the rest of the widget.
 /// A press on a `link` is reported as a changed text, which is the link.
-public struct TextRun: Equatable, Hashable, Sendable {
+package struct TextRun: Equatable, Hashable, Sendable {
     public var text: String
     public var textStyle: Font.TextStyle?
     public var pointSize: Double?
@@ -140,14 +143,18 @@ public struct TextRun: Equatable, Hashable, Sendable {
     public var isMonospaced: Bool?
     public var isSerif: Bool?
     public var fontWidth: Font.Width?
+    package var smallCaps: Font.SmallCaps?
     public var face: FontFace?
-    public var foregroundColor: ColorValue?
-    public var backgroundColor: ColorValue?
+    public var foregroundColor: _ColorValue?
+    /// A gradient in place of that color, over the box around all parts that have the same.
+    public var paint: ForegroundPaint?
+    public var backgroundColor: _ColorValue?
     public var isUnderlined: Bool?
     public var isStruckThrough: Bool?
     public var tracking: Double?
     public var baselineOffset: Double?
     public var link: String?
+    package var language: String?
     /// A symbol, or an image of the app by its name or path, that is shown in place of `text`.
     public var image: ImageSource?
     /// How large the image is in points, if a pixel of it isn't one.
@@ -165,19 +172,23 @@ public struct TextRun: Equatable, Hashable, Sendable {
         let design = style.design ?? style.font?.design
         isMonospaced = design == .monospaced ? true : nil
         isSerif = design == .serif ? true : nil
+        if design == .rounded { _hasNoEffectYet("fontDesign") }
         fontWidth = style.width ?? style.font?.fontWidth
+        smallCaps = style.font?.capitals
         if var font = style.font, font.name != nil {
             font.fontWeight = weight ?? font.fontWeight
             font.isItalic = isItalic ?? font.isItalic
             face = font.face
         }
         foregroundColor = style.color
+        if style.image == nil, style.link == nil { paint = ForegroundPaint(style.paint) }
         backgroundColor = style.backgroundColor
         isUnderlined = style.isUnderlined
         isStruckThrough = style.isStruckThrough
         tracking = style.tracking
         baselineOffset = style.baselineOffset
         link = style.link
+        language = style.language
         image = style.image
         imageSize = style.imageSize
     }
@@ -262,9 +273,10 @@ public extension Text {
     nonisolated func foregroundColor(_ color: Color?) -> Text { styled { $0.fillColor(from: color?.value, nil) } }
 
     @MainActor func foregroundStyle<S: ShapeStyle>(_ style: S) -> Text {
-        var color = style.resolvedColorValue
+        var color = style._resolvedColorValue
         if let level = color?.level { color?.level = -abs(level) }
         let paint = style.gradientPaint
+        if (style as? AnyShapeStyle)?.blend != nil { _hasNoEffectYet("blendMode") }
         return styled { $0.fillColor(from: color, paint) }
     }
 
@@ -300,13 +312,13 @@ public extension Text {
 
 public extension View {
     /// Underlines the texts in this view.
-    nonisolated func underline(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.isUnderlined = isActive }
+    nonisolated func underline(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.isUnderlined = isActive }
     }
 
     /// Strikes the texts in this view through.
-    nonisolated func strikethrough(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.isStruckThrough = isActive }
+    nonisolated func strikethrough(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.isStruckThrough = isActive }
     }
 
     nonisolated func monospaced(_ isActive: Bool = true) -> some View { fontDesign(isActive ? .monospaced : nil) }

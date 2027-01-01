@@ -20,7 +20,7 @@ struct _ShapeContainer<Content: View>: View {
         let source = source
         // Its size is always known.
         source.onSizeUse = {}
-        return CoordinateSpaceView(
+        return _CoordinateSpaceView(
             content: content.environment(\.containerShape, shape).onGeometryChange(for: CGSize.self, of: { $0.size }) { size in
                 source.size = size
                 source.notifyReaders()
@@ -61,13 +61,15 @@ extension EnvironmentValues {
 extension Shape {
     /// The outline for drawing. A shape that follows a container is drawn again when it moves in it.
     @MainActor
-    func outline(following environment: EnvironmentValues) -> @MainActor (CGRect, GeometryProxy) -> Path {
-        { rect, proxy in
+    func outline(following environment: EnvironmentValues, isMirroredByHost: Bool = false) -> @MainActor (CGRect, GeometryProxy) -> Path {
+        let isMirrored = isMirrored(in: environment) != isMirroredByHost
+        return { rect, proxy in
             var environment = environment
             if environment.containerShape != nil, (self as? any _EnvironmentShape)?.followsContainer == true {
                 environment.containerBounds = proxy.bounds(of: .named(_ShapeContainer<EmptyView>.space))
             }
-            return outline(in: rect, environment)
+            let outline = outline(in: rect, environment)
+            return isMirrored ? outline.applying(CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: rect.minX + rect.maxX, ty: 0)) : outline
         }
     }
 }

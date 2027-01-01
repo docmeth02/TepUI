@@ -2,7 +2,7 @@ import Foundation
 
 /// Retained imperative node representing one mounted `View` in the live reconciler graph.
 @MainActor
-public final class ViewNode {
+package final class ViewNode {
     public let nodeID: UInt64
     public let identity: ViewIdentity
     public let viewTypeID: ObjectIdentifier
@@ -75,6 +75,9 @@ public final class ViewNode {
     var transitionPhase: TransitionPhase?
     /// For a `TimelineView`.
     var timeline: _TimelineDates?
+    /// Whether this node's widget holds only the first widget of its first child (e.g. an edit-mode row wrapper).
+    var wrapsFirstChildOnly = false
+
     /// Whether this widget's children were attached before.
     var hasShownChildren = false
 
@@ -86,7 +89,7 @@ public final class ViewNode {
 
     /// For a `ForEach` that built only some rows: makes it build the one with this id at its next
     /// update, if there is one.
-    var revealRow: ((AnyHashableSendable) -> Bool)?
+    var revealRow: ((_AnyHashableSendable) -> Bool)?
     /// Of the `ForEach` of a short section that waits with one row: has it build the others.
     var revealAllRows: (() -> Void)?
 
@@ -116,6 +119,47 @@ public final class ViewNode {
 
     /// Closure invoked when this node is unmounted (`.onDisappear`).
     var onDisappear: (@MainActor () -> Void)?
+
+    /// Re-runs or re-arms this node's own lifecycle hook (`.onAppear`, `.onDisappear`, `.onOpenURL`, `.task`)
+    /// when a covered page becomes visible again, without invalidating ancestor `evaluatedInputs`.
+    var onUncover: (@MainActor () -> Void)?
+
+    /// True while a lifecycle hook on this node was suspended by `_NavigationPages.cover` and awaits `uncover`.
+    var needsUncoverAction: Bool = false
+
+    /// Whether this node or any descendant has a lifecycle hook that `cover` needs to suspend.
+    var hasLifecycleSubtree: Bool = false
+
+    /// Lifecycle nodes suspended during `_NavigationPages.cover`, stored on the covered page root for O(L) `uncover`.
+    var coveredLifecycleNodes: [ViewNode] = []
+
+    /// True on the root `ViewNode` of a mounted, currently inactive `TabView` page.
+    var isInactiveTabRoot: Bool = false
+
+    /// Dirty descendants inside this inactive tab, held while hidden and resumed when the tab becomes active.
+    var deferredDirtyNodes: [UInt64: Transaction] = [:]
+
+    // What was there last time is used again if the new one is the same, as copies of one storage compare at once.
+    // These are on their own so that they take nothing of the stack while the views inside are made.
+
+    @inline(never)
+    func keep(ifSame next: inout EnvironmentValues) {
+        if next.isUnchanged(from: environment) || SameInputs.areSame(next, environment) { next = environment }
+    }
+
+    @inline(never)
+    func keep(ifSame next: inout ModifierContext) {
+        if let shownModifiers, next.isSame(as: shownModifiers) { next = shownModifiers }
+    }
+
+    /// Marks this node and its ancestors as containing a lifecycle hook so `cover` can skip hook-free subtrees.
+    func markHasLifecycle() {
+        var cursor: ViewNode? = self
+        while let current = cursor, !current.hasLifecycleSubtree {
+            current.hasLifecycleSubtree = true
+            cursor = current.parent
+        }
+    }
 
     /// Subscription teardown callbacks invoked on unmount (e.g., `ObservableObjectPublisher`).
     var cleanupActions: [@MainActor () -> Void] = []
@@ -185,7 +229,7 @@ public final class ViewNode {
     }
 
     /// Collects the immediate native `WidgetHandle`s rendered by this node or its transparent descendants
-    /// (e.g., composite user `View`s, `TupleView`, `Group`, `ForEach`, `ConditionalView`).
+    /// (e.g., composite user `View`s, `TupleView`, `Group`, `ForEach`, `_ConditionalView`).
     func collectWidgetHandles() -> [WidgetHandle] {
         collectWidgetNodes().compactMap(\.widgetHandle)
     }
@@ -200,10 +244,14 @@ public final class ViewNode {
         }
     }
 
+    /// Whether this widget attaches only the first widget of its first child, leaving any remaining
+    /// widgets of that child beside this widget in the enclosing container.
+    var attachesFirstChildOnly: Bool { isAttachedPresentation || wrapsFirstChildOnly }
+
     /// `Group { A; B; C }.alert(…)`: the alert's widget holds A, and B and C stay beside it as
     /// ordinary views of whatever contains the group (a form's sections, a stack's rows).
     private var viewsBesideAttached: [ViewNode] {
-        guard isAttachedPresentation, let attached = children.first else { return [] }
+        guard attachesFirstChildOnly, let attached = children.first else { return [] }
         return Array(attached.collectWidgetNodes().dropFirst())
     }
 

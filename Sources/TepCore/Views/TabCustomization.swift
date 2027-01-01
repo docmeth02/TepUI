@@ -8,8 +8,8 @@ public struct AdaptableTabBarPlacement: Hashable, Sendable {
     public static let sidebar = AdaptableTabBarPlacement(name: "sidebar")
 }
 
-/// What people may change about a tab. TepUI's sidebars have no way to edit tabs yet, so there is
-/// nothing to restrict.
+/// What people may change about a tab with the sidebar's Edit button. As on Apple's platforms they move the tabs inside
+/// a section, not whole sections or the tabs outside one.
 public struct TabCustomizationBehavior: Equatable, Sendable {
     private let name: String
     public static let automatic = TabCustomizationBehavior(name: "automatic")
@@ -91,6 +91,8 @@ public struct TabViewCustomization: Equatable, Sendable, Codable {
 }
 
 /// What the modifiers of a `Tab` or `TabSection` say about showing it.
+protocol _HasTabTraits { nonisolated var traits: _TabTraits { get set } }
+
 struct _TabTraits: Sendable {
     var customizationID: String?
     /// People can't change it in a sidebar.
@@ -98,6 +100,8 @@ struct _TabTraits: Sendable {
     var isHidden = false
     var placement = TabPlacement.automatic
     var defaults: [AdaptableTabBarPlacement: Visibility] = [:]
+    /// An unseen view that takes what is dropped on the tab's button.
+    var drop: (@Sendable @MainActor () -> AnyView)?
 
     mutating func setBehavior(_ behavior: TabCustomizationBehavior, for placements: [AdaptableTabBarPlacement]) {
         if placements.isEmpty || placements.contains(.sidebar) || placements.contains(.automatic) { isFixedInSidebar = behavior == .disabled }
@@ -126,39 +130,46 @@ struct _TabTraits: Sendable {
         result.isHidden = isHidden || tab.isHidden
         if tab.placement == .automatic { result.placement = placement }
         result.defaults = defaults.merging(tab.defaults) { $1 }
+        result.drop = tab.drop ?? drop
         return result
     }
 }
 
-public extension Tab {
-    /// A tab that is `.sidebarOnly` isn't in a tab bar. Tab bars show all others, so none needs to be pinned.
-    nonisolated func tabPlacement(_ placement: TabPlacement) -> Self {
-        with { $0.placement = placement }
+/// A modifier around a tab, which leaves the tab what it is.
+@MainActor
+protocol _AroundTab {
+    func changingTab(_ change: (inout _TabTraits) -> Void) -> Self
+}
+
+extension _ModifierView: _AroundTab where Content: TabContent {
+    func changingTab(_ change: (inout _TabTraits) -> Void) -> Self { Self(content: content.with(change), transform: transform) }
+}
+
+extension _EnvironmentModifierView: _AroundTab where Content: TabContent {
+    func changingTab(_ change: (inout _TabTraits) -> Void) -> Self { Self(content: content.with(change), transform: transform) }
+}
+
+extension TabContent {
+    func with(_ change: (inout _TabTraits) -> Void) -> Self {
+        if let around = self as? any _AroundTab { return around.changingTab(change) as? Self ?? self }
+        guard var tab = self as? any _HasTabTraits else { return self }
+        change(&tab.traits)
+        return tab as? Self ?? self
     }
 
-    nonisolated func customizationID(_ id: String) -> Self {
-        with { $0.customizationID = id }
-    }
+    /// Tabs that are `.sidebarOnly` aren't in a tab bar. Tab bars show all others, so none needs to be pinned.
+    public func tabPlacement(_ placement: TabPlacement) -> Self { with { $0.placement = placement } }
+    public func customizationID(_ id: String) -> Self { with { $0.customizationID = id } }
 
-    nonisolated func customizationBehavior(
-        _ behavior: TabCustomizationBehavior, for placements: AdaptableTabBarPlacement...
-    ) -> Self {
+    public func customizationBehavior(_ behavior: TabCustomizationBehavior, for placements: AdaptableTabBarPlacement...) -> Self {
         with { $0.setBehavior(behavior, for: placements) }
     }
 
-    nonisolated func defaultVisibility(_ visibility: Visibility, for placements: AdaptableTabBarPlacement...) -> Self {
+    public func defaultVisibility(_ visibility: Visibility, for placements: AdaptableTabBarPlacement...) -> Self {
         with { $0.setDefault(visibility, for: placements) }
     }
 
-    nonisolated func hidden(_ hidden: Bool = true) -> Self {
-        with { $0.isHidden = hidden }
-    }
-
-    nonisolated private func with(_ change: (inout _TabTraits) -> Void) -> Self {
-        var copy = self
-        change(&copy.traits)
-        return copy
-    }
+    public func hidden(_ hidden: Bool = true) -> Self { with { $0.isHidden = hidden } }
 }
 
 public extension TabSection {
@@ -166,35 +177,6 @@ public extension TabSection {
     nonisolated func sectionActions<Actions: View>(@ViewBuilder content: () -> Actions) -> Self {
         var copy = self
         copy.actions = AnyView(content())
-        return copy
-    }
-
-    /// Tabs that are `.sidebarOnly` aren't in a tab bar. Tab bars show all others, so none needs to be pinned.
-    nonisolated func tabPlacement(_ placement: TabPlacement) -> Self {
-        with { $0.placement = placement }
-    }
-
-    nonisolated func customizationID(_ id: String) -> Self {
-        with { $0.customizationID = id }
-    }
-
-    nonisolated func customizationBehavior(
-        _ behavior: TabCustomizationBehavior, for placements: AdaptableTabBarPlacement...
-    ) -> Self {
-        with { $0.setBehavior(behavior, for: placements) }
-    }
-
-    nonisolated func defaultVisibility(_ visibility: Visibility, for placements: AdaptableTabBarPlacement...) -> Self {
-        with { $0.setDefault(visibility, for: placements) }
-    }
-
-    nonisolated func hidden(_ hidden: Bool = true) -> Self {
-        with { $0.isHidden = hidden }
-    }
-
-    nonisolated private func with(_ change: (inout _TabTraits) -> Void) -> Self {
-        var copy = self
-        change(&copy.traits)
         return copy
     }
 }

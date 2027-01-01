@@ -51,7 +51,7 @@ extension TupleView: _LabelDescriptorProvider {
     }
 }
 
-extension ModifierView: _LabelDescriptorProvider {
+extension _ModifierView: _LabelDescriptorProvider {
     nonisolated func _extractLabel() -> _ExtractedLabel {
         if let provider = content as? any _LabelDescriptorProvider {
             return provider._extractLabel()
@@ -60,7 +60,7 @@ extension ModifierView: _LabelDescriptorProvider {
     }
 }
 
-extension EnvironmentModifierView: _LabelDescriptorProvider {
+extension _EnvironmentModifierView: _LabelDescriptorProvider {
     nonisolated func _extractLabel() -> _ExtractedLabel {
         if let provider = content as? any _LabelDescriptorProvider {
             return provider._extractLabel()
@@ -69,7 +69,7 @@ extension EnvironmentModifierView: _LabelDescriptorProvider {
     }
 }
 
-extension OptionalView: _LabelDescriptorProvider {
+extension _OptionalView: _LabelDescriptorProvider {
     func _extractLabel() -> _ExtractedLabel {
         if let content, let provider = content as? any _LabelDescriptorProvider {
             return provider._extractLabel()
@@ -124,9 +124,9 @@ protocol _SectionWrapper {
     var wrapped: any View { get }
 }
 
-extension TaskModifierView: _SectionWrapper { var wrapped: any View { content } }
-extension OnAppearView: _SectionWrapper { var wrapped: any View { content } }
-extension OnChangeView: _SectionWrapper { var wrapped: any View { content } }
+extension _TaskModifierView: _SectionWrapper { var wrapped: any View { content } }
+extension _OnAppearView: _SectionWrapper { var wrapped: any View { content } }
+extension _OnChangeView: _SectionWrapper { var wrapped: any View { content } }
 
 @MainActor
 protocol _SelectionEntryProvider {
@@ -163,9 +163,9 @@ func _extractEntries<V: View>(from view: V) -> [_SelectionEntry] {
     return [entry]
 }
 
-// MARK: - TaggedView (.tag) & TabItemView (.tabItem)
+// MARK: - _TaggedView (.tag) & _TabItemView (.tabItem)
 
-public struct TaggedView<Content: View, TagValue: Hashable>: _BuiltinView, _SelectionEntryProvider, _LabelDescriptorProvider {
+public struct _TaggedView<Content: View, TagValue: Hashable>: _BuiltinView, _SelectionEntryProvider, _LabelDescriptorProvider {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -277,13 +277,14 @@ public struct TaggedView<Content: View, TagValue: Hashable>: _BuiltinView, _Sele
             identity: childID,
             environment: environment,
             modifiers: modifiers,
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         reconciler.replaceChildren(of: node, with: [childNode])
     }
 }
 
-public struct TabItemView<Content: View, LabelContent: View>: _BuiltinView, _SelectionEntryProvider {
+public struct _TabItemView<Content: View, LabelContent: View>: _BuiltinView, _SelectionEntryProvider {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -328,19 +329,20 @@ public struct TabItemView<Content: View, LabelContent: View>: _BuiltinView, _Sel
             identity: childID,
             environment: environment,
             modifiers: modifiers,
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         reconciler.replaceChildren(of: node, with: [childNode])
     }
 }
 
 public extension View {
-    nonisolated func tag<V: Hashable>(_ tag: V) -> TaggedView<Self, V> {
-        TaggedView(content: self, tagValue: tag)
+    nonisolated func tag<V: Hashable>(_ tag: V) -> _TaggedView<Self, V> {
+        _TaggedView(content: self, tagValue: tag)
     }
 
-    func tabItem<V: View>(@ViewBuilder _ label: () -> V) -> TabItemView<Self, V> {
-        TabItemView(content: self, labelContent: label())
+    func tabItem<V: View>(@ViewBuilder _ label: () -> V) -> _TabItemView<Self, V> {
+        _TabItemView(content: self, labelContent: label())
     }
 }
 
@@ -360,11 +362,11 @@ extension TupleView: _SelectionEntryProvider {
     }
 }
 
-extension OnDeleteModifierView: _SelectionEntryProvider {
+extension _OnDeleteModifierView: _SelectionEntryProvider {
     func _collectSelectionEntries() -> [_SelectionEntry] { _extractEntries(from: content) }
 }
 
-extension OnMoveModifierView: _SelectionEntryProvider {
+extension _OnMoveModifierView: _SelectionEntryProvider {
     func _collectSelectionEntries() -> [_SelectionEntry] { _extractEntries(from: content) }
 }
 
@@ -374,14 +376,14 @@ extension Group: _SelectionEntryProvider {
     }
 }
 
-extension OptionalView: _SelectionEntryProvider {
+extension _OptionalView: _SelectionEntryProvider {
     func _collectSelectionEntries() -> [_SelectionEntry] {
         guard let content else { return [] }
         return _extractEntries(from: content)
     }
 }
 
-extension ConditionalView: _SelectionEntryProvider {
+extension _ConditionalView: _SelectionEntryProvider {
     func _collectSelectionEntries() -> [_SelectionEntry] {
         switch self {
         case .first(let content):
@@ -392,7 +394,7 @@ extension ConditionalView: _SelectionEntryProvider {
     }
 }
 
-extension ModifierView: _SelectionEntryProvider {
+extension _ModifierView: _SelectionEntryProvider {
     func _collectSelectionEntries() -> [_SelectionEntry] {
         let modTransform = transform
         var probe = ModifierContext()
@@ -412,16 +414,18 @@ extension ModifierView: _SelectionEntryProvider {
             if probe.listRowIndex == nil { updated.isDisabled = true } // .selectionDisabled
             let innerBuild = entry.buildView
             updated.buildView = {
-                AnyView(ModifierView<AnyView>(content: innerBuild(), transform: modTransform))
+                AnyView(_ModifierView<AnyView>(content: innerBuild(), transform: modTransform))
             }
             return updated
         }
     }
 }
 
-extension EnvironmentModifierView: _SelectionEntryProvider {
+extension _EnvironmentModifierView: _SelectionEntryProvider {
     func _collectSelectionEntries() -> [_SelectionEntry] {
         let envTransform = transform
+        let scheme = preferredScheme
+        let pure = isPureSetter
         var probe = EnvironmentValues()
         envTransform(&probe)
         let isEnabled = probe.isEnabled
@@ -433,7 +437,12 @@ extension EnvironmentModifierView: _SelectionEntryProvider {
             }
             let innerBuild = entry.buildView
             updated.buildView = {
-                AnyView(EnvironmentModifierView<AnyView>(content: innerBuild(), transform: envTransform))
+                AnyView(_EnvironmentModifierView<AnyView>(
+                    content: innerBuild(),
+                    transform: envTransform,
+                    preferredScheme: scheme,
+                    isPureSetter: pure
+                ))
             }
             return updated
         }
@@ -482,15 +491,15 @@ public enum TabContentBuilder<TabValue: Hashable> {
         TupleView(repeat each content)
     }
 
-    public static func buildOptional<Content: View>(_ content: Content?) -> OptionalView<Content> { OptionalView(content) }
+    public static func buildOptional<Content: View>(_ content: Content?) -> _OptionalView<Content> { _OptionalView(content) }
 
     public static func buildEither<TrueContent: View, FalseContent: View>(
         first content: TrueContent
-    ) -> ConditionalView<TrueContent, FalseContent> { .first(content) }
+    ) -> _ConditionalView<TrueContent, FalseContent> { .first(content) }
 
     public static func buildEither<TrueContent: View, FalseContent: View>(
         second content: FalseContent
-    ) -> ConditionalView<TrueContent, FalseContent> { .second(content) }
+    ) -> _ConditionalView<TrueContent, FalseContent> { .second(content) }
 
     public static func buildLimitedAvailability<Content: View>(_ content: Content) -> Content { content }
 
@@ -525,18 +534,13 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
     ) {
         var entries = _extractEntries(from: content)
         for index in entries.indices { entries[index].position = index }
-        let isPages = (modifiers.tabViewStyleName.flatMap { $0 == "automatic" ? nil : $0 } ?? environment.defaultTabViewStyle) == "page"
+        let isPages = modifiers.tabViewStyleName == "page"
         let usesTabbedSelection = selection != nil || isPages || entries.contains(where: \.hasTabItem)
 
         guard usesTabbedSelection, !entries.isEmpty else {
             node.presentedChildren = nil
             var props = WidgetProperties()
             modifiers.applying(to: &props, environment: environment)
-            if props.tabViewStyleName == nil || props.tabViewStyleName == "automatic" {
-                if let envDefault = environment.defaultTabViewStyle, envDefault != "automatic" {
-                    props.tabViewStyleName = envDefault
-                }
-            }
             _ = reconciler.upsertWidget(
                 on: node,
                 descriptor: WidgetDescriptor(kind: .tabView, properties: props)
@@ -556,11 +560,6 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
 
         var props = WidgetProperties()
         modifiers.applying(to: &props, environment: environment)
-        if props.tabViewStyleName == nil || props.tabViewStyleName == "automatic" {
-            if let envDefault = environment.defaultTabViewStyle, envDefault != "automatic" {
-                props.tabViewStyleName = envDefault
-            }
-        }
         // Only where there surely is no sidebar do tabs that belong in one go away.
         if !isPages, props.tabViewStyleName != "tabBarOnly" {
             switch environment.tabDetails.defaultPlacement {
@@ -612,76 +611,134 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
             props.tabBadges = extractedBadges
         }
         props.selectedIndex = activeIndex
-        let parts = isPages || isTabBar ? [] : _sidebarParts(
+        var parts = isPages || isTabBar ? [] : _sidebarParts(
             of: entries, all: all, environment.tabDetails, environment.tabViewCustomization, properties: &props
         )
+        if !isPages {
+            for (index, entry) in entries.enumerated() { if let drop = entry.traits.drop { parts.append((name: "drop:\(index)", view: drop())) } }
+        }
+        let selectionBinding = selection
+        let select: @MainActor (Int) -> Void = { newIndex in
+            guard newIndex >= 0 && newIndex < entries.count else { return }
+            if let selectionBinding {
+                if let typedTag = entries[newIndex].tag?.base as? SelectionValue {
+                    selectionBinding.wrappedValue = typedTag
+                }
+            } else {
+                internalIndexBacking.set(entries[newIndex].position)
+            }
+        }
+        // A tab that something can be dropped on doesn't open by itself.
+        if !isPages, environment.springLoadingBehavior == .enabled {
+            for (index, entry) in entries.enumerated() where entry.traits.drop == nil {
+                parts.append((name: "drop:\(index)", view: AnyView(Button("") { select(index) })))
+            }
+        }
         if !parts.isEmpty { props.tabParts = parts.map(\.name) }
 
-        let selectionBinding = selection
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .tabView, properties: props),
-            selectionChanged: { newIndex in
-                guard newIndex >= 0 && newIndex < entries.count else { return }
-                if let selectionBinding {
-                    if let typedTag = entries[newIndex].tag?.base as? SelectionValue {
-                        selectionBinding.wrappedValue = typedTag
-                    }
-                } else {
-                    internalIndexBacking.set(entries[newIndex].position)
-                }
-            }
+            selectionChanged: select
         )
 
         // Tabs are built when first shown and then stay mounted, so each keeps its state (its
         // navigation path, what was typed) while another one shows.
         let tabIDs = entries.map { entry in
             let key = entry.tag.map { "tab-\($0.hashValue)-\(entry.position)" } ?? "tab-\(entry.position)"
-            return node.identity.appending(.explicit(AnyHashableSendable(key)))
+            return node.identity.appending(.explicit(_AnyHashableSendable(key)))
         }
         let selectedEntry = entries[activeIndex]
         let activeID = tabIDs[activeIndex]
+        var switchedFromPreviousTab = false
         if let shown = node.presentedChildren?.first, shown.identity != activeID {
             _NavigationPages.cover(shown)
-            if let returning = node.childrenByIdentity[activeID] { _NavigationPages.uncover(returning) }
+            shown.isInactiveTabRoot = true
+            switchedFromPreviousTab = true
         }
         var pageEnvironment = environment
+        pageEnvironment.startEditMode(of: activeID, in: node)
         let accessory = environment.tabAccessory
-        pageEnvironment.tabAccessory = nil
-        pageEnvironment.tabDetails = _TabDetails()
-        pageEnvironment.tabBarPlacement = isPages ? .pageIndicator : _tabBarPlacement(isTabBar: isTabBar)
-        pageEnvironment.isTabViewSidebarAvailable = !isPages && !isTabBar
+        if accessory != nil { pageEnvironment.tabAccessory = nil }
+        if !environment.tabDetails.isEmpty { pageEnvironment.tabDetails = _TabDetails() }
+        let nextPlacement: TabBarPlacement = isPages ? .pageIndicator : _tabBarPlacement(isTabBar: isTabBar)
+        if pageEnvironment.tabBarPlacement != nextPlacement { pageEnvironment.tabBarPlacement = nextPlacement }
+        let nextSidebarAvailable = !isPages && !isTabBar
+        if pageEnvironment.isTabViewSidebarAvailable != nextSidebarAvailable {
+            pageEnvironment.isTabViewSidebarAvailable = nextSidebarAvailable
+        }
         let searching = node.stateBackings[110] as? StateBacking<_SearchTabVisits> ?? StateBacking(initialValue: _SearchTabVisits())
         node.stateBackings[110] = searching
-        pageEnvironment.searchActivation = searching.value.show(
+        let nextSearchActivation = searching.value.show(
             tab: activeIndex, activates: selectedEntry.isSearchTab && environment.tabDetails.searchActivation == .searchTabSelection
         )
-        let activeNode = reconciler.reconcile(
-            view: reconciler.tracked(node) { () -> AnyView in
-                let page = selectedEntry.buildView()
-                return accessory.map { AnyView(_TabPage(page: page, accessory: $0)) } ?? page
-            },
-            existing: node.childrenByIdentity[activeID],
-            identity: activeID,
-            environment: pageEnvironment,
-            modifiers: ModifierContext(),
-            parent: node
-        )
+        if pageEnvironment.searchActivation != nextSearchActivation {
+            pageEnvironment.searchActivation = nextSearchActivation
+        }
+        let pageCache: _TabPageCache
+        if let existingCache = node.stateBackings[191] as? _TabPageCache {
+            pageCache = existingCache
+        } else {
+            let created = _TabPageCache()
+            node.stateBackings[191] = created
+            pageCache = created
+        }
+        let pageView = reconciler.tracked(node) { () -> AnyView in
+            let page = selectedEntry.buildView()
+            return accessory.map { AnyView(_TabPage(page: page, accessory: $0)) } ?? page
+        }
+        let existingActive = node.childrenByIdentity[activeID]
+        if let existingActive {
+            existingActive.isInactiveTabRoot = false
+            reconciler.resumeDeferredDirtyNodes(from: existingActive)
+            existingActive.keep(ifSame: &pageEnvironment)
+        }
+        let activeNode: ViewNode
+        if let existingActive,
+           let cachedView = pageCache.views[activeID],
+           reconciler.isUnchanged(existingActive, in: pageEnvironment, with: ModifierContext()),
+           SameInputs.areSame(pageView, cachedView) {
+            activeNode = existingActive
+        } else {
+            activeNode = reconciler.reconcile(
+                view: pageView,
+                existing: existingActive,
+                identity: activeID,
+                environment: pageEnvironment,
+                modifiers: ModifierContext(),
+                parent: node
+            )
+            pageCache.views[activeID] = pageView
+        }
+        activeNode.isInactiveTabRoot = false
+        if switchedFromPreviousTab {
+            _NavigationPages.uncover(activeNode)
+        }
         var partEnvironment = environment
-        partEnvironment.tabAccessory = nil
-        partEnvironment.tabDetails = _TabDetails()
-        partEnvironment.tabBarPlacement = .sidebar
+        if accessory != nil { partEnvironment.tabAccessory = nil }
+        if !environment.tabDetails.isEmpty { partEnvironment.tabDetails = _TabDetails() }
+        if partEnvironment.tabBarPlacement != .sidebar { partEnvironment.tabBarPlacement = .sidebar }
         let partNodes = parts.map { part in
-            let id = node.identity.appending(.explicit(AnyHashableSendable("part-\(part.name)")))
+            let id = node.identity.appending(.explicit(_AnyHashableSendable("part-\(part.name)")))
             return reconciler.reconcile(
                 view: part.view, existing: node.childrenByIdentity[id], identity: id,
                 environment: partEnvironment, modifiers: ModifierContext(), parent: node
             )
         }
-        let others = node.children.filter { $0.identity != activeID && tabIDs.contains($0.identity) }
+        let tabIDSet = Set(tabIDs)
+        if pageCache.views.count > tabIDSet.count {
+            pageCache.views = pageCache.views.filter { tabIDSet.contains($0.key) }
+        }
+        let others = node.children.filter { $0.identity != activeID && tabIDSet.contains($0.identity) }
+        for other in others { other.isInactiveTabRoot = true }
         node.presentedChildren = [activeNode] + partNodes
         reconciler.attachChildren(others + [activeNode] + partNodes, to: node)
     }
+}
+
+@MainActor
+private final class _TabPageCache {
+    var views: [ViewIdentity: AnyView] = [:]
 }
 
 // MARK: - Interactive @ViewBuilder Picker
@@ -803,13 +860,15 @@ public struct TabRole: Equatable, Hashable, Sendable {
     nonisolated public init(_ rawValue: String) { self.rawValue = rawValue }
 
     nonisolated public static let search = TabRole("search")
+    /// Apple's tab bar sets it apart. Others show it as any tab.
+    nonisolated public static let prominent = TabRole("prominent")
 }
 
 /// SwiftUI iOS 18 declarative tab content (`Tab("Home", systemImage: "house") { ... }`,
 /// `Tab("Home", systemImage: "house", value: AppTab.home) { ... }`, `Tab(role: .search) { ... }`).
 /// Conforms to `_SelectionEntryProvider` so `TabView` renders it directly as a native tab
 /// across Android Compose Material 3, WinUI 3, and GTK4/libadwaita.
-public struct Tab<Value: Hashable, Content: View, LabelView: View>: _BuiltinView, _SelectionEntryProvider {
+public struct Tab<Value: Hashable, Content: View, LabelView: View>: _BuiltinView, _SelectionEntryProvider, _HasTabTraits {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -1027,13 +1086,14 @@ public struct Tab<Value: Hashable, Content: View, LabelView: View>: _BuiltinView
             identity: childID,
             environment: environment,
             modifiers: modifiers,
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         reconciler.replaceChildren(of: node, with: [childNode])
     }
 }
 
-public struct TabSection<Header: View, Content: View, Footer: View, SelectionValue: Hashable>: _BuiltinView, _SelectionEntryProvider {
+public struct TabSection<Header: View, Content: View, Footer: View, SelectionValue: Hashable>: _BuiltinView, _SelectionEntryProvider, _HasTabTraits {
     public typealias Body = Never
     public var body: Never { fatalError() }
 

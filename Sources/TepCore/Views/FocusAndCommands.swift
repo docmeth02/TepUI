@@ -95,7 +95,7 @@ enum _Clipboard {
         #if canImport(Darwin)
         return []
         #else
-        nonisolated(unsafe) let value = value
+        let value = value
         return (try? await T._parts(of: value)) ?? []
         #endif
     }
@@ -167,7 +167,7 @@ extension View {
     /// Handles Control (Command on a Mac keyboard) with `letter` while the focus is in this view. A text
     /// field in it that has the focus keeps the keys for its own text.
     fileprivate func editCommand(_ letter: Character, _ action: @escaping @MainActor () -> Bool) -> some View {
-        KeyPressModifierView(content: self, action: { event in
+        _KeyPressModifierView(content: self, action: { event in
             guard event.key.character.lowercased() == String(letter),
                   !event.modifiers.isDisjoint(with: [.control, .command]),
                   event.modifiers.isDisjoint(with: [.shift, .option]) else { return .ignored }
@@ -322,7 +322,7 @@ struct _FocusCandidateView<Content: View>: _BuiltinView {
         }
         candidate.node = node
         candidate.prefersFocus = prefersFocus
-        let focused = FocusedModifierView(content: content, isFocused: candidate.hasFocus) { [weak node] isFocused in
+        let focused = _FocusedModifierView(content: content, isFocused: candidate.hasFocus) { [weak node] isFocused in
             guard candidate.hasFocus != isFocused else { return }
             candidate.hasFocus = isFocused
             // The host has to be told anew if this gets the focus back.
@@ -470,7 +470,8 @@ public final class _HeldModifierKeys {
 }
 
 @propertyWrapper
-private struct _HeldKeys: StatePropertyInstallable {
+private struct _HeldKeys: StatePropertyInstallable, _ComparedInput {
+    func isSameInput(as other: Self) -> Bool { true }
     @MainActor var wrappedValue: EventModifiers { _HeldModifierKeys.shared.keys }
     func installState(into node: ViewNode, slot: Int) { _HeldModifierKeys.shared.addReader(node) }
 }

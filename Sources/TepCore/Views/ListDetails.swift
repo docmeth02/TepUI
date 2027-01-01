@@ -60,11 +60,11 @@ public extension View {
     }
 
     /// The color of the lines above and below a row, where the list's style has lines.
-    nonisolated func listRowSeparatorTint(_ color: Color?, edges: VerticalEdge.Set = .all) -> ModifierView<Self> {
+    nonisolated func listRowSeparatorTint(_ color: Color?, edges: VerticalEdge.Set = .all) -> _ModifierView<Self> {
         #if os(Windows)
         _hasNoEffectYet()
         #endif
-        return ModifierView(content: self) {
+        return _ModifierView(content: self) {
             if edges.contains(.top) { $0.separatorTintAbove = $0.separatorTintAbove ?? color?.value }
             if edges.contains(.bottom) { $0.separatorTintBelow = $0.separatorTintBelow ?? color?.value }
         }
@@ -97,17 +97,19 @@ public extension View {
     }
 
     /// What stands for a section in the index at the side of its list.
-    nonisolated func sectionIndexLabel(_ label: Text?) -> ModifierView<Self> { sectionIndexLabel(label?.content) }
+    nonisolated func sectionIndexLabel(_ label: Text?) -> _ModifierView<Self> { sectionIndexLabel(label?.content) }
     @_disfavoredOverload
-    nonisolated func sectionIndexLabel<S: StringProtocol>(_ label: S?) -> ModifierView<Self> {
+    nonisolated func sectionIndexLabel<S: StringProtocol>(_ label: S?) -> _ModifierView<Self> {
         let label = label.map { String($0) }
-        return ModifierView(content: self) { if $0.sectionIndexLabel == nil { $0.sectionIndexLabel = label } }
+        return _ModifierView(content: self) { if $0.sectionIndexLabel == nil { $0.sectionIndexLabel = label } }
     }
 
     nonisolated func typeSelectEquivalent(_ text: Text?) -> Self {
         if text != nil { _hasNoEffectYet() }
         return self
     }
+
+    nonisolated func typeSelectEquivalent(_ stringKey: LocalizedStringKey) -> Self { typeSelectEquivalent(Text(stringKey)) }
 
     @_disfavoredOverload
     nonisolated func typeSelectEquivalent<S: StringProtocol>(_ string: S) -> Self { typeSelectEquivalent(Text(verbatim: String(string))) }
@@ -120,6 +122,15 @@ public extension View {
     nonisolated func sectionActions<Actions: View>(@ViewBuilder content: () -> Actions) -> Self {
         _hasNoEffectYet()
         return self
+    }
+}
+
+extension _RowsAndActions: _SubviewContainerExtractable {
+    func _extractSubviews(into result: inout [Subview], nextID: inout _PlaceCounter, inheritedValues: ContainerValues) {
+        _collectSubviews(from: rows, into: &result, nextID: &nextID, inheritedValues: inheritedValues)
+        var values = inheritedValues
+        values.isSectionAction = true
+        _collectSubviews(from: actions, into: &result, nextID: &nextID, inheritedValues: values)
     }
 }
 
@@ -152,10 +163,10 @@ public protocol DynamicViewContent<Data>: View {
 }
 
 extension ForEach: DynamicViewContent {}
-extension OnDeleteModifierView: DynamicViewContent where Content: DynamicViewContent {
+extension _OnDeleteModifierView: DynamicViewContent where Content: DynamicViewContent {
     public var data: Content.Data { content.data }
 }
-extension OnMoveModifierView: DynamicViewContent where Content: DynamicViewContent {
+extension _OnMoveModifierView: DynamicViewContent where Content: DynamicViewContent {
     public var data: Content.Data { content.data }
 }
 
@@ -169,7 +180,7 @@ public struct EditActions<Data>: OptionSet, Sendable {
 }
 
 public typealias _EditableRows<Items: MutableCollection & RandomAccessCollection, ID: Hashable, Row: View> =
-    OnMoveModifierView<OnDeleteModifierView<ForEach<[_IndexedBindingElement<Items.Index, ID>], ID, Row>>>
+    _OnMoveModifierView<_OnDeleteModifierView<ForEach<[_IndexedBindingElement<Items.Index, ID>], ID, Row>>>
 
 nonisolated private func editableRows<Items: MutableCollection & RandomAccessCollection & RangeReplaceableCollection, ID: Hashable, Row: View>(
     _ items: Binding<Items>, id: KeyPath<Items.Element, ID>, _ actions: EditActions<Items>, row: @escaping (Binding<Items.Element>) -> Row
@@ -188,8 +199,8 @@ nonisolated private func editableRows<Items: MutableCollection & RandomAccessCol
         for place in others where place >= destination { moved.append(all[place]) }
         items.wrappedValue = moved
     }
-    return OnMoveModifierView(
-        content: OnDeleteModifierView(content: ForEach(items, id: id, content: row), action: actions.contains(.delete) ? delete : nil),
+    return _OnMoveModifierView(
+        content: _OnDeleteModifierView(content: ForEach(items, id: id, content: row), action: actions.contains(.delete) ? delete : nil),
         action: actions.contains(.move) ? move : nil)
 }
 
@@ -199,7 +210,7 @@ public extension ForEach {
         _ data: Binding<Items>, id: KeyPath<Items.Element, ItemID>, editActions: EditActions<Items>,
         @ViewBuilder content: @escaping (Binding<Items.Element>) -> Row
     ) where Data == CollectionOfOne<Int>, ID == Int, Content == _EditableRows<Items, ItemID, Row> {
-        nonisolated(unsafe) let rows = editableRows(data, id: id, editActions, row: content)
+        let rows = editableRows(data, id: id, editActions, row: content)
         self.init(CollectionOfOne(0), id: \.self) { _ in rows }
     }
 
@@ -222,6 +233,20 @@ public extension List {
         @ViewBuilder rowContent: @escaping (Binding<Items.Element>) -> Row
     ) where SelectionValue == Never, Content == _EditableRows<Items, ID, Row> {
         self.init { editableRows(data, id: id, editActions, row: rowContent) }
+    }
+
+    nonisolated init<Items: MutableCollection & RandomAccessCollection & RangeReplaceableCollection, ID: Hashable, Row: View>(
+        _ data: Binding<Items>, id: KeyPath<Items.Element, ID>, editActions: EditActions<Items>, selection: Binding<SelectionValue?>,
+        @ViewBuilder rowContent: @escaping (Binding<Items.Element>) -> Row
+    ) where Content == _EditableRows<Items, ID, Row> {
+        self.init(selection: selection) { editableRows(data, id: id, editActions, row: rowContent) }
+    }
+
+    nonisolated init<Items: MutableCollection & RandomAccessCollection & RangeReplaceableCollection, ID: Hashable, Row: View>(
+        _ data: Binding<Items>, id: KeyPath<Items.Element, ID>, editActions: EditActions<Items>, selection: Binding<Set<SelectionValue>>,
+        @ViewBuilder rowContent: @escaping (Binding<Items.Element>) -> Row
+    ) where Content == _EditableRows<Items, ID, Row> {
+        self.init(selection: selection) { editableRows(data, id: id, editActions, row: rowContent) }
     }
 
     nonisolated init<Items: MutableCollection & RandomAccessCollection & RangeReplaceableCollection, Row: View>(

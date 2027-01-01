@@ -135,6 +135,20 @@ struct LazyRowsTests {
         #expect(rows(backend) == Array(0..<33) + [100])
     }
 
+    @Test("Rows that were left out when fewer were needed are made anew")
+    func rowsComeBack() throws {
+        let (backend, reconciler) = mount(LongList())
+        defer { reconciler.unmount() }
+        func need(_ range: Range<Int>) throws { backend.needRows(try #require(placeholders(backend).first).handle, range) }
+        for range in [500..<560, 520..<540, 500..<560, 940..<1000, 960..<1000, 940..<1000] {
+            try need(range)
+            #expect(rows(backend) == Array(range))
+            let list = try #require(backend.findFirst(kind: .list))
+            let shown = list.children.filter { backend.widgets[$0]?.descriptor.properties.text != nil }
+            #expect(shown.count == range.count, "\(range): \(shown.count)")
+        }
+    }
+
     @Test("The rows the host asks for replace the others, and rows in both stay")
     func buildsNeededRows() throws {
         let (backend, reconciler) = mount(LongList())
@@ -185,6 +199,57 @@ struct LazyRowsTests {
         backend.needRows(try #require(placeholders(backend).first).handle, 20..<60)
         try tap("Change")
         #expect(texts() == Set((20..<60).map { "\($0)!" }) && picked() == ["36!"])
+    }
+
+    private struct EditedRows: View {
+        @State private var items = Array(0..<1000)
+        @State private var mode = EditMode.inactive
+        @State private var note = 0
+        @State private var sections = 1
+        var body: some View {
+            VStack {
+                Button("Note \(note)") { note += 1 }
+                Button("Edit") { mode = mode.isEditing ? .inactive : .active }
+                Button("Drop") { items.removeAll { $0 == 41 } }
+                Button("Section") { sections += 1 }
+                List {
+                    ForEach(items, id: \.self) { Text(verbatim: "\($0)") }.onDelete { _ in }
+                    ForEach(1..<sections, id: \.self) { section in
+                        Section("s") { ForEach(0..<1000, id: \.self) { Text(verbatim: "\(section * 10_000 + $0)") } }
+                    }
+                }
+            }
+            .environment(\.editMode, $mode)
+        }
+    }
+
+    @Test("Rows that can be edited are left alone after scrolling, until they or their list change")
+    func editedRows() throws {
+        let (backend, reconciler) = mount(EditedRows())
+        defer { reconciler.unmount() }
+        func tap(_ title: String) throws {
+            backend.tap(try #require(backend.widgets.values.first { $0.descriptor.properties.title?.hasPrefix(title) == true }).handle)
+            reconciler.flushIfNeeded()
+        }
+        func deleteButtons() -> Int { backend.widgets.values.count { $0.descriptor.properties.accessibilityLabel?.hasPrefix("Delete") == true || $0.descriptor.properties.title == "Delete" } }
+        backend.needRows(try #require(placeholders(backend).first).handle, 30..<70)
+        let before = reconciler.evaluationCount
+        try tap("Note")
+        #expect(reconciler.evaluationCount - before < 15, "\(reconciler.evaluationCount - before)")
+        #expect(rows(backend) == Array(30..<70))
+        try tap("Drop")
+        #expect(rows(backend) == Array(30..<41) + Array(42..<71))
+        #expect(deleteButtons() == 0)
+        try tap("Edit")
+        #expect(deleteButtons() == 40)
+        try tap("Note")
+        #expect(deleteButtons() == 40)
+        try tap("Edit")
+        #expect(deleteButtons() == 0 && rows(backend).count == 40)
+        // A section that comes later doesn't build all of its rows either.
+        try tap("Section")
+        let added = rows(backend).count { $0 >= 10_000 }
+        #expect(added > 0 && added < 100, "\(added)")
     }
 
     @Test("Rows of several widgets are counted as such")

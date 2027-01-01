@@ -2,7 +2,10 @@
 # Needs Swift, the .NET SDK and NSIS, and the rights of an administrator.
 #
 #   Tests/WindowsPackages/test.ps1 <empty folder with a short path>
-param([Parameter(Mandatory)][string]$Work)
+#   Tests/WindowsPackages/test.ps1 <the folder> <Setup.exe>    # only installs what was made elsewhere, as by linux.sh
+#
+# The first also leaves what linux.sh makes an installer of in the folder "parts": the app without its launcher, and the launcher.
+param([Parameter(Mandatory)][string]$Work, [string]$Setup)
 $ErrorActionPreference = "Stop"
 $PSNativeCommandUseErrorActionPreference = $true
 $repo = (Resolve-Path "$PSScriptRoot/../..").Path
@@ -10,6 +13,7 @@ $name = "Packaged App"
 New-Item -ItemType Directory -Force $Work | Out-Null
 $env:PATH += ";${env:ProgramFiles(x86)}\NSIS"
 
+if (-not $Setup) {
 Push-Location $repo
 swift build --product tepui --scratch-path "$Work\tool"
 $tools = (swift build --scratch-path "$Work\tool" --show-bin-path).Trim()
@@ -17,17 +21,45 @@ $tepui = "$tools\tepui.exe"
 & $tepui init $name --dir "$Work\app" --tepui-path $repo
 Pop-Location
 Push-Location "$Work\app"
+# An icon of 32 x 32 red pixels, as a catalog has it.
+$set = New-Item -ItemType Directory -Force "Assets.xcassets\AppIcon.appiconset"
+Add-Type -AssemblyName System.Drawing
+$red = [Drawing.Bitmap]::new(32, 32)
+[Drawing.Graphics]::FromImage($red).Clear([Drawing.Color]::Red)
+$red.Save("$set\icon_32.png")
 & $tepui package --target windows --format nsis --app-name $name --version 1.2.3 --url-scheme packagedapp --opens text/plain,.packaged
-$setup = Get-Item "dist\*-Setup.exe"
-Pop-Location
-"ok    the installer has $([math]::Round($setup.Length / 1MB)) MB"
+$Setup = (Get-Item "dist\*-Setup.exe").FullName
 
-Start-Process $setup.FullName -ArgumentList "/S" -Wait
+$library = "PackagedAppBridge"
+# What tepui package has built.
+$built = (swift build -c release --scratch-path "dist\.tepui-scratch\windows-win-x64" --show-bin-path).Trim()
+$runtime = Split-Path (where.exe swiftCore.dll | Select-Object -First 1)
+$parts = New-Item -ItemType Directory -Force "$Work\parts\library"
+Copy-Item "$built\$library.dll", "$runtime\*.dll" $parts
+Get-ChildItem $built -Directory | Where-Object Extension -in ".resources", ".bundle" | Copy-Item -Recurse -Destination $parts
+Pop-Location
+$version = (& $tepui --version) -replace "[^0-9.]"
+& "$repo\Packaging\windows\host-pack.ps1" x64 $version "$Work\parts\host.zip"
+}
+$installer = Get-Item $Setup
+"ok    the installer has $([math]::Round($installer.Length / 1MB)) MB"
+
+Start-Process $installer.FullName -ArgumentList "/S" -Wait
 $key = "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$name"
 $entry = Get-ItemProperty $key
 if ($entry.DisplayVersion -ne "1.2.3") { throw "the installed version is $($entry.DisplayVersion)" }
 $folder = $entry.InstallLocation
 "ok    it is installed in $folder"
+
+$exe = Get-Item $entry.DisplayIcon
+if ($exe.Name -ne "$name.exe") { throw "the program is called $($exe.Name)" }
+$about = $exe.VersionInfo
+if ($about.FileDescription -ne $name -or $about.ProductVersion -ne "1.2.3") { throw "the program says it is $($about.FileDescription) $($about.ProductVersion)" }
+Add-Type -AssemblyName System.Drawing
+$icon = [Drawing.Icon]::ExtractAssociatedIcon($exe.FullName).ToBitmap()
+if ($icon.GetPixel(16, 16).ToArgb() -ne [Drawing.Color]::Red.ToArgb()) { throw "the program has another icon: $($icon.GetPixel(16, 16))" }
+foreach ($unused in "onnxruntime.dll", "DirectML.dll") { if (Test-Path "$folder\$unused") { throw "$unused is in it, which nothing uses" } }
+"ok    the program has the app's name, version and icon"
 
 # What the app needs has to be in its folder or in Windows.
 $path = $env:PATH

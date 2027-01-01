@@ -122,7 +122,9 @@ extension TepAssetCatalog {
 }
 
 extension Image {
-    public typealias Orientation = ImageOrientation
+    public enum Orientation: UInt8, CaseIterable, Hashable, Sendable {
+        case up, upMirrored, down, downMirrored, left, leftMirrored, right, rightMirrored
+    }
 
     public enum TemplateRenderingMode: Hashable, Sendable {
         /// Its shape, in the foreground style.

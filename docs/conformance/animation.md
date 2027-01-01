@@ -12,6 +12,7 @@ Platform-neutral cases using `TepMotionDemoView` (`Examples/TepNativeDemo`).
 | `motion.drag-preview` | `.draggable(_:preview:)`, `.onDrag(_:preview:)` (`TepRowDropsDemoView`) | The preview is under the pointer instead of the view itself. | harness `rowdrops` (the picture, and its color on the screen during a drag) | TepCore test `RowDropTests` | not checked |
 | `motion.spring-loading` | `Button(…).springLoadingBehavior(.enabled)` (`TepRowDropsDemoView`) | Holding something that is dragged over the button presses it once. Passing over it doesn't, and a drop on it does nothing. | harness `rowdrops` | TepCore test `GTK4LiveRowDropTests` | device test `RowDropsScreen` |
 | `motion.drag-items` | `.draggable(item)`, `.draggable(containerItemID:)` in a `.dragContainer(for:)` with `.dragContainerSelection`; `.dropDestination(for: Card.self) { items, session in … }`, `.onDragSessionUpdated`, `.onDropSessionUpdated`, `.dropConfiguration` | Items of the app's own types arrive as themselves, the selected ones together. An item that its container has no answer for can't be dragged. Sessions tell where the drag is over a view and how it ended. A forbidden drop does nothing. | harness `dragitems` (real mouse) | test `liveDragSessions` (real mouse) | `device_test.py` (screen `dragItems`) |
+| `motion.tab-drops` | `Tab(…) { … }.dropDestination(for: String.self) { items in … }`, `TabView { … }.springLoadingBehavior(.enabled)` (`TabDropsDemoView`) | The tab takes what is dropped on it and does not open; another tab opens when something is held over it. | harness `tabdrops`, with the mouse | not checked | not checked |
 
 Entry points: `tepui_demo_create_winui_motion_session`, `tepui_demo_create_android_motion_session`.
 
@@ -61,10 +62,10 @@ Drag and drop:
 
 - **Other apps** get a text: a `String` or `URL` as it is, of other items their description. What they drop is read as the wanted type if its representation can read text or the file.
 - **`preview:`:** `draggable(_:preview:)` and `onDrag(_:preview:)` show the app's own view under the finger or the pointer.
-- **Between rows:** `dropDestination(for:action:)` and `onInsert(of:perform:)` on a `ForEach` in a list or a table tell the place: the upper half of a row is before it, the lower half after it. While there are no rows there is nothing to drop on; put a `dropDestination` on the list for that. A `TableRow` can have `draggable`, `itemProvider`, `dropDestination` and `contextMenu`; its menu opens from what is in the cells.
-- **`springLoadingBehavior(.enabled)`:** a button is pressed when something is held over it for 0.7 seconds. Other views don't open by themselves.
+- **Between rows:** `dropDestination(for:action:)` and `onInsert(of:perform:)` on a `ForEach` in a list or a table tell the place: the upper half of a row is before it, the lower half after it. While there are no rows, the section, list, table or stack around it takes the drop, with the frame around that; so does an empty `reorderable()` collection. A `TableRow` can have `draggable`, `itemProvider`, `dropDestination` and `contextMenu`; its menu opens from what is in the cells.
+- **`springLoadingBehavior(.enabled)`:** when something is held for 0.7 seconds over a button or a link, that is pressed; over a closed `DisclosureGroup`, that opens; over a tab, that is shown (not a tab with a `dropDestination`).
 - **`WindowDragGesture`:** moves the window on Linux and Windows. On Windows the window follows the mouse until the button is up, and Escape puts it back; it doesn't snap to the edges of the screen as with its title bar. The same goes for `windowBackgroundDragBehavior`. On Android an app can't move its window.
-- **Not there yet:** how the pictures of several items lie together, and drops on the buttons of a tab bar.
+- **Not there yet:** how the pictures of several items lie together, and drops on the buttons of a tab bar (on Windows those work).
 - **`reorderable()`:** an item dropped on a child with a `dropDestination` of its own is combined with it, wherever on the child it falls; without one it takes the child's place.
 
 WinUI notes:

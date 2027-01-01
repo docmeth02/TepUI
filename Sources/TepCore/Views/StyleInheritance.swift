@@ -25,9 +25,13 @@ struct _InheritedStyles {
     var textFieldStyleName: String?
     var hasCapsuleFields = false
     var pickerStyleName: String?
+    var hasRadiosInRow: Bool?
+    var keepsMenuOpen: Bool?
+    var showsCalendar: Bool?
     /// They change the fonts that are set inside too.
     var fontWidth: Font.Width?
     var fontDesign: Font.Design?
+    var isSecondaryTextScale: Bool?
     var isBold: Bool?
     var isItalic: Bool?
     var isMonospacedDigit: Bool?
@@ -42,6 +46,7 @@ struct _InheritedStyles {
     var textCase: Text.Case??
     var labelsHidden: Bool?
     var textAlignment: TextAlignment?
+    var alignsByWriting: Bool?
     var labelStyle: _LabelStyleBox?
     var allowsHitTesting: Bool?
     var autocorrectionDisabled: Bool?
@@ -71,6 +76,7 @@ struct _InheritedStyles {
         applyToContent(of: &descriptor)
         switch descriptor.kind {
         case .button:
+            if let keepsMenuOpen { descriptor.properties.keepsMenuOpen = keepsMenuOpen }
             if let buttonStyleName, descriptor.properties.buttonStyleName == nil { descriptor.properties.buttonStyleName = buttonStyleName }
             if let controlSize, descriptor.properties.controlSize == nil { descriptor.properties.controlSize = controlSize }
         case .menu:
@@ -80,9 +86,11 @@ struct _InheritedStyles {
                 if let buttonStyleName, descriptor.properties.buttonStyleName == nil { descriptor.properties.buttonStyleName = buttonStyleName }
             }
         case .toggle:
+            if let keepsMenuOpen { descriptor.properties.keepsMenuOpen = keepsMenuOpen }
             if let style = toggleStyleName ?? (isInToolbar ? "button" : nil), descriptor.properties.toggleStyleName == nil { descriptor.properties.toggleStyleName = style }
             if let labelsHidden, descriptor.properties.labelsHidden == nil { descriptor.properties.labelsHidden = labelsHidden }
         case .stepper, .datePicker, .slider, .colorPicker:
+            if descriptor.kind == .datePicker, let showsCalendar { descriptor.properties.showsCalendar = showsCalendar }
             if let labelsHidden, descriptor.properties.labelsHidden == nil { descriptor.properties.labelsHidden = labelsHidden }
         case .textField:
             if let textFieldStyleName, descriptor.properties.textFieldStyleName == nil { descriptor.properties.textFieldStyleName = textFieldStyleName }
@@ -102,6 +110,7 @@ struct _InheritedStyles {
             if let scrollDisabled, descriptor.properties.scrollDisabled == nil { descriptor.properties.scrollDisabled = scrollDisabled }
         case .picker:
             if let pickerStyleName, descriptor.properties.pickerStyleName == nil { descriptor.properties.pickerStyleName = pickerStyleName }
+            if let hasRadiosInRow { descriptor.properties.hasRadiosInRow = hasRadiosInRow }
             if let isHidden = labelsHidden ?? (isInToolbar ? true : nil), descriptor.properties.labelsHidden == nil { descriptor.properties.labelsHidden = isHidden }
         case .text:
             if let isBold, descriptor.properties.isBold == nil { descriptor.properties.isBold = isBold }
@@ -114,6 +123,7 @@ struct _InheritedStyles {
             if let lineSpacing, descriptor.properties.lineSpacing == nil { descriptor.properties.lineSpacing = lineSpacing }
             if let tracking, descriptor.properties.tracking == nil { descriptor.properties.tracking = tracking }
             if let textAlignment, descriptor.properties.textAlignment == nil { descriptor.properties.textAlignment = textAlignment }
+            if let alignsByWriting { descriptor.properties.alignsByWriting = alignsByWriting }
         default:
             break
         }
@@ -130,7 +140,7 @@ struct _SharedStyles: _ComparedInput {
     }
 
     private var storage: Storage?
-    nonisolated(unsafe) private static let empty = _InheritedStyles()
+    private static let empty = _InheritedStyles()
 
     subscript<T>(dynamicMember keyPath: WritableKeyPath<_InheritedStyles, T>) -> T {
         get { (storage?.values ?? Self.empty)[keyPath: keyPath] }
@@ -208,6 +218,10 @@ extension ModifierContext {
         if let value = own.shiftY, let outer = outer.shiftY { self.shiftY = value + outer }
         if let value = own.offsetY, let outer = outer.offsetY { self.offsetY = value + outer }
         if let value = own.colorEffects, let outer = outer.colorEffects { self.colorEffects = value + outer }
+        // An app names a view of its own from outside, whatever that says of itself.
+        if own.accessibilityLabel != nil, let outer = outer.accessibilityLabel { self.accessibilityLabel = outer }
+        if own.accessibilityValue != nil, let outer = outer.accessibilityValue { self.accessibilityValue = outer }
+        if own.accessibilityHint != nil, let outer = outer.accessibilityHint { self.accessibilityHint = outer }
     }
 }
 
@@ -326,6 +340,10 @@ extension ModifierContext {
         move(\.transitionName)
         move(\.transitionTiming)
         move(\.matchedGeometryID)
+        move(\.zoomSourceID)
+        move(\.zoomPageID)
+        move(\.keepsSideGestures)
+        move(\.isFocusSection)
         move(\.sidebarWidth)
         move(\.helpText)
         move(\.pointerStyle)

@@ -54,8 +54,8 @@ struct ControlFormsTests {
             }
         }
         let (backend, reconciler) = mounted(Root())
-        func picker() throws -> MockBackend.WidgetRecord { try #require(backend.findFirst(kind: .picker)) }
-        func toggle() throws -> MockBackend.WidgetRecord { try #require(backend.findFirst(kind: .toggle)) }
+        func picker() throws -> MockBackend.WidgetRecord { try unwrapped(backend.findFirst(kind: .picker)) }
+        func toggle() throws -> MockBackend.WidgetRecord { try unwrapped(backend.findFirst(kind: .toggle)) }
         #expect(try picker().descriptor.properties.selectedIndex == nil)
         #expect(try toggle().descriptor.properties.isOn == false)
         backend.selectOption(try picker().handle, index: 1)
@@ -221,7 +221,7 @@ struct ControlFormsTests {
             backend.tap(try #require(found.last).handle)
             reconciler.flushIfNeeded()
         }
-        func stack() throws -> MockBackend.WidgetRecord { try #require(backend.findFirst(kind: .navigationStack)) }
+        func stack() throws -> MockBackend.WidgetRecord { try unwrapped(backend.findFirst(kind: .navigationStack)) }
         func back() throws {
             backend.tap(try stack().handle)
             reconciler.flushIfNeeded()

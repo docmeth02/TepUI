@@ -1,5 +1,5 @@
-using System.Text.Json;
 using System.Runtime.ExceptionServices;
+using System.Text.Json;
 
 namespace TepWinUI.Core;
 
@@ -31,8 +31,16 @@ public sealed record TepWinUITextRun(
     string? ImageName = null,
     double? ImageWidth = null,
     double? ImageHeight = null,
-    string? FontFamily = null,
-    bool IsFontSizeFixed = false)
+    bool IsFontSizeFixed = false,
+    string? FluentFontFamily = null,
+    string? FluentFontStretch = null,
+    // JSON: a gradient, and its colors.
+    string? Paint = null,
+    string? PaintStops = null,
+    double BaselineOffset = 0,
+    // By its name in CSS.
+    string? SmallCaps = null,
+    string? Language = null)
 {
     /// <summary>Whether a symbol is shown in place of <see cref="Text"/>.</summary>
     public bool IsSymbol => !string.IsNullOrEmpty(FluentIcon) || !string.IsNullOrEmpty(FluentGlyph);
@@ -104,8 +112,10 @@ public sealed record TepWinUIWidgetNode(
     string? HorizontalAlignment = null,
     string? VerticalAlignment = null,
     string? GestureKind = null,
+    bool GestureGoesFirst = false,
     bool FillsWhenOpened = false,
     bool MeasuresIdealHeight = false,
+    bool IgnoresChildMinSize = false,
     double? PlacedHeight = null,
     TepAskedSizes? AskedSizes = null,
     TepLayoutHeights? LayoutHeights = null,
@@ -122,6 +132,8 @@ public sealed record TepWinUIWidgetNode(
     string? FrameVerticalAlignment = null,
     string? ToolbarPlacement = null,
     string? CommandMenuRole = null,
+    string? ExtraGlyph = null,
+    bool ExtraOpensWindow = false,
     string? AnimationName = null,
     string? TransitionName = null,
     string? DragPayload = null,
@@ -139,6 +151,9 @@ public sealed record TepWinUIWidgetNode(
     string? ImageName = null,
     bool ImageResizable = false,
     string? ImageContentMode = null,
+    TepImageResizing? ImageResizing = null,
+    bool ImageIsSharp = false,
+    bool IsTemplateImage = false,
     double? Width = null,
     double? Height = null,
     double? MinWidth = null,
@@ -162,6 +177,8 @@ public sealed record TepWinUIWidgetNode(
     bool IsFontSizeFixed = false,
     string? FluentFontWeight = null,
     string? FluentFontFamily = null,
+    string? FluentFontStretch = null,
+    string? SmallCaps = null,
     bool IsMonospacedDigit = false,
     bool IsItalic = false,
     bool LabelsHidden = false,
@@ -244,6 +261,7 @@ public sealed record TepWinUIWidgetNode(
     int SelectedIndex = 0,
     bool IsPresented = false,
     bool CoversWindow = false,
+    bool ConfirmsDismissal = false,
     /// <summary>An alert that code showed, not a view: it doesn't wait for an open sheet.</summary>
     bool IsAboveSheets = false,
     /// <summary>What the views of a sheet ask for, <c>dark</c> or <c>light</c>.</summary>
@@ -267,6 +285,8 @@ public sealed record TepWinUIWidgetNode(
     bool FixedSizeHorizontal = false,
     bool FixedSizeVertical = false,
     double? RotationDegrees = null,
+    double? RotationX = null,
+    double? RotationY = null,
     double? AnchorX = null,
     double? AnchorY = null,
     double? ScaleX = null,
@@ -307,8 +327,23 @@ public sealed record TepWinUIWidgetNode(
     string? NavigationSubtitle = null,
     bool? HidesBackButton = null,
     string? BarBackgroundHex = null,
+    string? BarColorScheme = null,
+    string? BarForegroundHex = null,
+    bool HidesTabBar = false,
+    bool HidesBottomBar = false,
+    bool ReportsSize = false,
+    bool ScrollShowsOverflow = false,
+    bool KeepsMenuOpen = false,
+    bool AlignsByWriting = false,
+    string? BadgeProminence = null,
+    bool HasRadiosInRow = false,
+    bool ShowsCalendar = false,
+    bool HidesScrollBackground = false,
     string? SheetBackgroundHex = null,
     double? SheetCornerRadius = null,
+    double? SheetHeight = null,
+    string? SheetSize = null,
+    bool InteractiveDismissDisabled = false,
     string? ButtonBorderShape = null,
     string? ListRowBackgroundHex = null,
     bool AlternatesRows = false,
@@ -322,13 +357,21 @@ public sealed record TepWinUIWidgetNode(
     double? ContentColumnWidth = null,
     string? StackSizedBy = null,
     string? WindowSceneID = null,
-    string? MatchedGeometryID = null
+    string? MatchedGeometryID = null,
+    // What a page with .navigationTransition(.zoom) grows out of has the first, the page the second.
+    string? ZoomSourceID = null,
+    string? ZoomPageID = null
 )
 {
     public IReadOnlyList<ulong> SafeChildren => Children ?? Array.Empty<ulong>();
 
-    /// <summary>Whether there are images among its words.</summary>
-    public bool HasPicturesInText => TextRuns?.Any(run => run.IsPicture) == true;
+    /// <summary>Whether something is among its words that isn't on the line as they are: images, and parts that are raised or lowered.</summary>
+    public bool HasElementsInText => TextRuns?.Any(run => run.IsPicture) == true || HasRaisedParts;
+
+    /// <summary>How far above its line all of the text is; below 0 for one under it.</summary>
+    public double Raise => TextRuns is { Count: > 0 } runs && !HasRaisedParts ? runs[0].BaselineOffset : 0;
+
+    public bool HasRaisedParts => TextRuns is { Count: > 1 } runs && runs.Any(run => run.BaselineOffset != runs[0].BaselineOffset);
 
     /// <summary>The text as it is read out: without the stand-ins of its symbols and images, unless there is nothing else.</summary>
     public string? SpokenText
@@ -367,7 +410,7 @@ public sealed class TepWinUIStore
     /// Scroll to show a widget: its anchor point (0–1 on each axis) goes to the same point of the
     /// visible area; without one, scroll as little as it takes.
     /// </summary>
-    public event Action<ulong, double?, double?>? ScrollRequested;
+    public event Action<ulong, double?, double?, bool>? ScrollRequested;
 
     /// <summary>What the window's views ask for, <c>dark</c> or <c>light</c>, or null for the system's.</summary>
     public string? PreferredColorScheme { get; private set; }
@@ -401,16 +444,8 @@ public sealed class TepWinUIStore
         ExceptionDispatchInfo? failure = null;
         while (_batches.TryDequeue(out var batch))
         {
-            try
-            {
-                ApplyBatch(batch);
-            }
-            catch (Exception e)
-            {
-                // In queued work nobody else tells of it, and what comes after it in the batch never gets into the window.
-                Console.Error.WriteLine($"[TepWinUI] Changes of the window were lost: {e}");
-                failure ??= ExceptionDispatchInfo.Capture(e);
-            }
+            try { ApplyBatch(batch); }
+            catch (Exception e) { failure ??= ExceptionDispatchInfo.Capture(e); }
         }
         _isApplying = false;
         failure?.Throw();
@@ -458,6 +493,7 @@ public sealed class TepWinUIStore
                         ? prev.SafeChildren
                         : Array.Empty<ulong>();
                     var widget = ParseWidget(handle, item.GetProperty("widget"), existingChildren);
+                    if (GetBool(item, "keepsImageData") == true) widget = widget with { ImageDataBase64 = prev?.ImageDataBase64 };
                     _nodes[handle] = widget;
                     NodeUpdated?.Invoke(widget);
                     break;
@@ -504,7 +540,9 @@ public sealed class TepWinUIStore
                     PreferredColorSchemeChanged?.Invoke(PreferredColorScheme);
                     break;
                 case "scrollIntoView":
-                    ScrollRequested?.Invoke(item.GetProperty("handle").GetUInt64(), GetDouble(item, "anchorX"), GetDouble(item, "anchorY"));
+                    ScrollRequested?.Invoke(
+                        item.GetProperty("handle").GetUInt64(), GetDouble(item, "anchorX"), GetDouble(item, "anchorY"),
+                        item.TryGetProperty("onlyClosest", out var only) && only.GetBoolean());
                     break;
             }
         }
@@ -575,8 +613,14 @@ public sealed class TepWinUIStore
                 GetString(run, "imageName"),
                 GetDouble(run, "imageWidth"),
                 GetDouble(run, "imageHeight"),
-                GetString(run, "fontFamily"),
-                GetBool(run, "fontSizeIsFixed") ?? false)).ToList();
+                GetBool(run, "fontSizeIsFixed") ?? false,
+                GetString(run, "fluentFontFamily"),
+                GetString(run, "fluentFontStretch"),
+                run.TryGetProperty("paint", out var paint) && paint.ValueKind == JsonValueKind.Object ? paint.GetRawText() : null,
+                run.TryGetProperty("paintStops", out var stops) && stops.ValueKind == JsonValueKind.Array ? stops.GetRawText() : null,
+                GetDouble(run, "baselineOffset") ?? 0,
+                GetString(run, "smallCaps"),
+                GetString(run, "language"))).ToList();
         }
 
         string? canvasCommandsJson = null;
@@ -634,8 +678,10 @@ public sealed class TepWinUIStore
             HorizontalAlignment: GetString(el, "horizontalAlignment"),
             VerticalAlignment: GetString(el, "verticalAlignment"),
             GestureKind: GetString(el, "gestureKind"),
+            GestureGoesFirst: GetBool(el, "gestureGoesFirst") ?? false,
             FillsWhenOpened: GetBool(el, "fillsWhenOpened") ?? false,
             MeasuresIdealHeight: GetBool(el, "measuresIdealHeight") ?? false,
+            IgnoresChildMinSize: GetBool(el, "ignoresChildMinSize") ?? false,
             PlacedHeight: GetDouble(el, "placedHeight"),
             AskedSizes: TepAskedSizes.Parse(el),
             LayoutHeights: TepLayoutHeights.Parse(el),
@@ -652,6 +698,8 @@ public sealed class TepWinUIStore
             FrameVerticalAlignment: GetString(el, "frameVerticalAlignment"),
             ToolbarPlacement: GetString(el, "toolbarPlacement"),
             CommandMenuRole: GetString(el, "commandMenuRole"),
+            ExtraGlyph: GetString(el, "extraGlyph"),
+            ExtraOpensWindow: GetBool(el, "extraOpensWindow") ?? false,
             AnimationName: GetString(el, "animationName"),
             TransitionName: GetString(el, "transitionName"),
             DragPayload: GetString(el, "dragPayload"),
@@ -669,6 +717,9 @@ public sealed class TepWinUIStore
             ImageName: GetString(el, "imageName"),
             ImageResizable: GetBool(el, "imageResizable") ?? false,
             ImageContentMode: GetString(el, "imageContentMode"),
+            ImageResizing: TepImageResizing.Parse(el),
+            ImageIsSharp: GetBool(el, "imageIsSharp") ?? false,
+            IsTemplateImage: GetBool(el, "isTemplateImage") ?? false,
             Width: GetDouble(el, "width"),
             Height: GetDouble(el, "height"),
             MinWidth: GetDouble(el, "minWidth"),
@@ -691,6 +742,8 @@ public sealed class TepWinUIStore
             IsFontSizeFixed: GetBool(el, "fontSizeIsFixed") ?? false,
             FluentFontWeight: GetString(el, "fluentFontWeight"),
             FluentFontFamily: GetString(el, "fluentFontFamily"),
+            FluentFontStretch: GetString(el, "fluentFontStretch"),
+            SmallCaps: GetString(el, "smallCaps"),
             IsMonospacedDigit: GetBool(el, "isMonospacedDigit") ?? false,
             IsItalic: GetBool(el, "isItalic") ?? false,
             LabelsHidden: GetBool(el, "labelsHidden") ?? false,
@@ -774,6 +827,7 @@ public sealed class TepWinUIStore
             SelectedIndex: GetInt(el, "selectedIndex") ?? (GetString(el, "pickerStyle") == "inline" ? -1 : 0),
             IsPresented: GetBool(el, "isPresented") ?? false,
             CoversWindow: GetBool(el, "coversWindow") ?? false,
+            ConfirmsDismissal: GetBool(el, "confirmsDismissal") ?? false,
             IsAboveSheets: GetBool(el, "isAboveSheets") ?? false,
             PreferredColorScheme: GetString(el, "preferredColorScheme"),
             AlertTitle: GetString(el, "alertTitle"),
@@ -796,6 +850,8 @@ public sealed class TepWinUIStore
             FixedSizeHorizontal: GetBool(el, "fixedSizeHorizontal") ?? false,
             FixedSizeVertical: GetBool(el, "fixedSizeVertical") ?? false,
             RotationDegrees: GetDouble(el, "rotationDegrees"),
+            RotationX: GetDouble(el, "rotationX"),
+            RotationY: GetDouble(el, "rotationY"),
             AnchorX: GetDouble(el, "anchorX"),
             AnchorY: GetDouble(el, "anchorY"),
             ScaleX: GetDouble(el, "scaleX"),
@@ -835,8 +891,23 @@ public sealed class TepWinUIStore
             NavigationSubtitle: GetString(el, "navigationSubtitle"),
             HidesBackButton: GetBool(el, "hidesBackButton"),
             BarBackgroundHex: GetString(el, "barBackgroundHex"),
+            BarColorScheme: GetString(el, "barColorScheme"),
+            BarForegroundHex: GetString(el, "barForegroundHex"),
+            HidesTabBar: GetBool(el, "hidesTabBar") ?? false,
+            HidesBottomBar: GetBool(el, "hidesBottomBar") ?? false,
+            ReportsSize: GetBool(el, "reportsSize") ?? false,
+            ScrollShowsOverflow: GetBool(el, "scrollShowsOverflow") ?? false,
+            KeepsMenuOpen: GetBool(el, "keepsMenuOpen") ?? false,
+            AlignsByWriting: GetBool(el, "alignsByWriting") ?? false,
+            BadgeProminence: GetString(el, "badgeProminence"),
+            HasRadiosInRow: GetBool(el, "hasRadiosInRow") ?? false,
+            ShowsCalendar: GetBool(el, "showsCalendar") ?? false,
+            HidesScrollBackground: GetBool(el, "hidesScrollBackground") ?? false,
             SheetBackgroundHex: GetString(el, "sheetBackgroundHex"),
             SheetCornerRadius: GetDouble(el, "sheetCornerRadius"),
+            SheetHeight: GetDouble(el, "sheetHeight"),
+            SheetSize: GetString(el, "sheetSize"),
+            InteractiveDismissDisabled: GetBool(el, "interactiveDismissDisabled") ?? false,
             ButtonBorderShape: GetString(el, "buttonBorderShape"),
             ListRowBackgroundHex: GetString(el, "listRowBackgroundHex"),
             AlternatesRows: GetBool(el, "alternatesRows") ?? false,
@@ -849,7 +920,9 @@ public sealed class TepWinUIStore
             ContentColumnWidth: GetDouble(el, "contentColumnWidth"),
             StackSizedBy: GetString(el, "stackSizedBy"),
             WindowSceneID: GetString(el, "windowSceneID"),
-            MatchedGeometryID: GetString(el, "matchedGeometryID")
+            MatchedGeometryID: GetString(el, "matchedGeometryID"),
+            ZoomSourceID: GetString(el, "zoomSourceID"),
+            ZoomPageID: GetString(el, "zoomPageID")
         );
     }
 

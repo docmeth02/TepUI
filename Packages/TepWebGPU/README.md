@@ -2,7 +2,7 @@
 
 `GPUView` shows what your own renderer draws with [WebGPU](https://www.w3.org/TR/webgpu/), among the other views. The
 renderer is Swift and its shaders are WGSL, the same on every platform. [wgpu-native](https://github.com/gfx-rs/wgpu-native)
-runs them with Metal, or with Vulkan. Use it for what a SwiftUI app would draw with `MTKView`. `Canvas` needs no package.
+runs them with Metal, Vulkan or Direct3D 12. Use it for what a SwiftUI app would draw with `MTKView`. `Canvas` needs no package.
 
 ```swift
 import SwiftUI
@@ -18,7 +18,7 @@ GPUView(TriangleRenderer.self, scene: speed, isPaused: !turns) { error in proble
 | iOS | the same | the simulator only |
 | Android | a thread draws on a `SurfaceView` | a phone with Android 17 |
 | Linux | drawn off screen and copied to a `GtkPicture` | a software driver only |
-| Windows | | missing (`strata-7rca`) |
+| Windows | Direct3D 12 in a `SwapChainPanel`, 60 frames a second at 3840 x 2160 | AMD Radeon 740M |
 
 ## Add it to an app
 
@@ -26,7 +26,7 @@ It is a package of its own, so that apps without it don't download wgpu-native. 
 finds no package in a folder of a repository that it downloads:
 
 ```bash
-TepUI/Packages/TepWebGPU/setup.sh     # downloads wgpu-native for this computer and for Android, with curl and unzip
+TepUI/Packages/TepWebGPU/setup.sh     # downloads wgpu-native for this computer and for Android, with curl and unzip (on Windows in Git Bash)
 ```
 
 ```swift

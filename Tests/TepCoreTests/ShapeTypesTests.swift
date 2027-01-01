@@ -24,7 +24,7 @@ struct ShapeTypesTests {
 
     @Test("AnyShape keeps the native box of a shape that has one")
     func anyShape() {
-        #expect(AnyShape(Capsule()).shapeKind == "capsule" && AnyShape(RoundedRectangle(cornerRadius: 7)).shapeCornerRadius == 7)
+        #expect(AnyShape(Capsule())._shapeKind == "capsule" && AnyShape(RoundedRectangle(cornerRadius: 7))._shapeCornerRadius == 7)
         #expect(AnyShape(UnevenRoundedRectangle(topLeadingRadius: 9)).isDrawn(in: nil) && AnyShape(AnyShape(Path(frame))).isDrawn(in: nil))
     }
 
@@ -75,6 +75,25 @@ struct ShapeTypesTests {
         #expect((from.animatableData + circle) == from.animatableData)
     }
 
+    #if !os(Windows)
+    @Test("A part of a text has a gradient of its own, and the text's goes to the parts without a color")
+    func partPaints() throws {
+        func runs(_ view: some View) throws -> WidgetProperties {
+            let backend = MockBackend(autoFlush: true)
+            Reconciler(backend: backend).mount(view)
+            return try #require(backend.findFirst(kind: .text)?.descriptor.properties)
+        }
+        let gradient = LinearGradient(colors: [.red, .blue], startPoint: .leading, endPoint: .trailing)
+        let part = try #require(try runs(Text("a \(Text("b").foregroundStyle(gradient)) c")).textRuns)
+        #expect(part.map { $0.paint == nil } == [true, false, true])
+        let whole = try runs(Text("a \(Text("b").foregroundStyle(.red)) c").foregroundStyle(gradient))
+        #expect(whole.foregroundPaint == nil && whole.textRuns?.map { $0.paint == nil } == [false, true, false])
+        #expect(whole.textRuns?.first?.paint == whole.textRuns?.last?.paint)
+        let bold = try runs(Text("a \(Text("b").bold())").foregroundStyle(gradient))
+        #expect(bold.foregroundPaint != nil && bold.textRuns?.contains { $0.paint != nil } == false)
+    }
+    #endif
+
     @Test("A gradient as the foreground reaches texts, symbols and bare shapes, until another style")
     func foregroundGradients() throws {
         struct Line: Shape { func path(in rect: CGRect) -> Path { Path(CGRect(x: 0, y: 0, width: rect.width, height: 2)) } }
@@ -100,7 +119,7 @@ struct ShapeTypesTests {
             backend.findWidgets { $0.descriptor.properties.text == text }.first?.descriptor.properties.foregroundPaint
         }
         let linear = try #require(paint("inherits"))
-        #expect(linear.paint.kind == .linear && linear.paint.stops.map(\.color) == [.red, .blue])
+        #expect(linear.paint.kind == .linear && linear.paint.stops.first?.color == .red && linear.paint.stops.last?.color == .blue)
         #expect(linear.placed(in: CGSize(width: 80, height: 20)).end == LayoutPoint(x: 80, y: 10))
         #expect(paint("own") == linear && paint("label") == linear)
         #expect(paint("green") == nil && paint("plain") == nil && paint("sweeps")?.paint.kind == .angular)
@@ -108,7 +127,7 @@ struct ShapeTypesTests {
         // A host cuts the gradient out with the text, whose color must not be clear then.
         #expect(backend.findWidgets { $0.descriptor.properties.text == "tinted" }.first?.descriptor.properties.foregroundColor?.opacity == 1)
         let circle = try #require(backend.findWidgets { $0.descriptor.properties.shapeKind == "circle" }.first?.descriptor.properties)
-        #expect(circle.gradientStops?.count == 2 && circle.gradientEnd == .trailing && circle.foregroundPaint == nil)
+        #expect(circle.gradientStops?.count == 7 && circle.gradientEnd == .trailing && circle.foregroundPaint == nil)
         let drawn = backend.findWidgets { $0.descriptor.properties.canvasCommands?.isEmpty == false }.compactMap(\.descriptor.properties.canvasCommands)
         #expect(drawn.count == 2 && drawn.allSatisfy { if case .fillLinearGradient = $0[0] { true } else { false } })
     }
@@ -163,9 +182,9 @@ struct ShapeTypesTests {
 
     @Test("A partial sweep fills the rest with its last and first colors, half each")
     func angularStops() {
-        let red = ColorValue(semantic: .custom, red: 1, green: 0, blue: 0), blue = ColorValue(semantic: .custom, red: 0, green: 0, blue: 1)
+        let red = _ColorValue(semantic: .custom, red: 1, green: 0, blue: 0), blue = _ColorValue(semantic: .custom, red: 0, green: 0, blue: 1)
         let stops = [GradientStop(color: red, location: 0), GradientStop(color: blue, location: 1)]
-        func color(_ degrees: Double, from start: Double, to end: Double) -> ColorValue {
+        func color(_ degrees: Double, from start: Double, to end: Double) -> _ColorValue {
             let paint = CanvasPaint.angular(stops, center: LayoutPoint(x: 0, y: 0), from: .degrees(start), to: .degrees(end))
             let around = (degrees - paint.angle * 180 / .pi) / 360
             return paint.color(at: around - around.rounded(.down))
@@ -201,5 +220,36 @@ struct ShapeTypesTests {
         #expect(paint(EllipticalGradient(colors: colors))! == (.radial, false))
         #expect(paint(Rectangle().fill(style: FillStyle(eoFill: true)))! == (.color, false))
         #expect(commands(Rectangle().offset(x: 20).fill(across)).first == .translate(x: 0, y: 0), "its canvas is as large as its outline")
+    }
+
+    @Test("The line of stroke is half outside of the shape, and that of strokeBorder inside, as on macOS")
+    func strokePlaces() throws {
+        func box(_ view: some View) throws -> CGRect {
+            let backend = MockBackend(autoFlush: true)
+            let reconciler = Reconciler(backend: backend)
+            reconciler.mount(view)
+            let readers = backend.findWidgets { $0.descriptor.properties.gestureKind == "geometry" }
+            let reader = try #require(readers.first)
+            backend.layOut(reader.handle, size: CGSize(width: 40, height: 40))
+            reconciler.flushIfNeeded()
+            let canvas = try #require(backend.findFirst(kind: .canvas))
+            var place = CGPoint(x: -(canvas.descriptor.properties.frame?.width ?? 0) / 2 + 20, y: 0), result = CGRect.null
+            for command in canvas.descriptor.properties.canvasCommands ?? [] {
+                if case .translate(let x, _) = command { place.x += x }
+                if case .stroke(let path, _, let width, _, _) = command {
+                    var outline = Path()
+                    outline.elements = path
+                    let line = outline.boundingRect.insetBy(dx: -width / 2, dy: 0)
+                    result = CGRect(x: line.minX, y: 0, width: line.width, height: 0)
+                }
+            }
+            return result.offsetBy(dx: place.x, dy: 0)
+        }
+        #expect(try box(Rectangle().stroke(.red, lineWidth: 10)) == CGRect(x: -5, y: 0, width: 50, height: 0))
+        #expect(try box(Rectangle().strokeBorder(.red, style: StrokeStyle(lineWidth: 10, dash: [4]))) == CGRect(x: 0, y: 0, width: 40, height: 0))
+        // Thin ones are a native box, where that has their corners.
+        let backend = MockBackend(autoFlush: true)
+        Reconciler(backend: backend).mount(VStack { Rectangle().stroke(.red); Rectangle().strokeBorder(.red, lineWidth: 10) })
+        #expect(backend.findWidgets { $0.descriptor.kind == .shape }.count == 2)
     }
 }

@@ -203,6 +203,10 @@ struct _TabDetails {
     var defaultPlacement = AdaptableTabBarPlacement.automatic
     var minimizes: String?
     var searchActivation = TabSearchActivation.automatic
+
+    var isEmpty: Bool {
+        parts.isEmpty && defaultPlacement == .automatic && minimizes == nil && searchActivation == .automatic
+    }
 }
 
 /// What a sidebar shows besides its tabs, and in `properties` the titles above them.
@@ -292,17 +296,24 @@ extension TabContent where Body: TabContent {
 }
 
 extension TabContent {
-    /// Nothing can be dropped on the buttons of a tab bar yet.
+    /// Takes what is dropped on the tab's button; for a section, on that of each tab in it.
     public func dropDestination<T: Transferable>(for payloadType: T.Type = T.self, action: @escaping ([T]) -> Void) -> Self {
-        _hasNoEffectYet()
-        return self
+        nonisolated(unsafe) let action = action
+        return with {
+            $0.drop = {
+                AnyView(Color.clear.frame(width: 0, height: 0).dropDestination(for: T.self) { items, _ in
+                    action(items)
+                    return true
+                })
+            }
+        }
     }
 }
 
 extension Tab: TabContent { public typealias TabValue = Value }
 extension ForEach: TabContent where Content: TabContent { public typealias TabValue = Content.TabValue }
-extension ModifierView: TabContent where Content: TabContent { public typealias TabValue = Content.TabValue }
-extension EnvironmentModifierView: TabContent where Content: TabContent { public typealias TabValue = Content.TabValue }
+extension _ModifierView: TabContent where Content: TabContent { public typealias TabValue = Content.TabValue }
+extension _EnvironmentModifierView: TabContent where Content: TabContent { public typealias TabValue = Content.TabValue }
 
 /// Several tabs, as a `@TabContentBuilder` makes them.
 public struct _TabGroup<TabValue: Hashable, Content: View>: TabContent, _SelectionEntryProvider {
@@ -408,8 +419,14 @@ public struct ToolbarOverflowMenu<Content: View>: ToolbarContent {
 public struct ToolbarTitleMenu<Content: View>: ToolbarContent {
     let content: Content
     public init(@ViewBuilder content: () -> Content) { self.content = content() }
+    /// A menu without items, which isn't shown.
+    public init() where Content == EmptyView { content = EmptyView() }
 
     public var body: some View {
+        if !(content is EmptyView) { item }
+    }
+
+    private var item: some View {
         ToolbarItem(placement: ._titleMenu) {
             Menu { content } label: { Image(systemName: "chevron.down").accessibilityLabel("Title menu") }.menuIndicator(.hidden)
         }
@@ -454,7 +471,7 @@ extension View {
 
     /// Where the title of this page is in its bar.
     public nonisolated func toolbarTitleAlignment(_ alignment: ToolbarTitleAlignment) -> some View {
-        ModifierView(content: self) { $0.titleAlignment = alignment == .automatic ? nil : alignment.name }
+        _ModifierView(content: self) { $0.titleAlignment = alignment == .automatic ? nil : alignment.name }
             .environment(\.toolbarTitleAlignment, alignment)
     }
 
@@ -464,25 +481,45 @@ extension View {
     }
 
     /// Only a Mac shows the icon of a file beside the title, and only Apple's title bars share it.
-    public nonisolated func navigationDocument(_ url: URL) -> some View { self }
-    public nonisolated func navigationDocument<D: Transferable>(_ document: D) -> some View { self }
-    public nonisolated func navigationDocument<D: Transferable, I1, I2>(_ document: D, preview: SharePreview<I1, I2>) -> some View { self }
+    public nonisolated func navigationDocument(_ url: URL) -> some View {
+        _hasNoEffectYet()
+        return self
+    }
+    public nonisolated func navigationDocument<D: Transferable>(_ document: D) -> some View {
+        _hasNoEffectYet()
+        return self
+    }
+    public nonisolated func navigationDocument<D: Transferable, I1, I2>(_ document: D, preview: SharePreview<I1, I2>) -> some View {
+        _hasNoEffectYet()
+        return self
+    }
 
-    public nonisolated func toolbarContainerBehavior(_ behavior: ToolbarContainerBehavior) -> some View { self }
-    public nonisolated func toolbarVerticalBehavior(_ behavior: ToolbarVerticalBehavior) -> some View { self }
-    public nonisolated func toolbarVerticalCompressionBehavior(_ behavior: ToolbarVerticalCompressionBehavior) -> some View { self }
+    public nonisolated func toolbarContainerBehavior(_ behavior: ToolbarContainerBehavior) -> some View {
+        _hasNoEffectYet()
+        return self
+    }
+    public nonisolated func toolbarVerticalBehavior(_ behavior: ToolbarVerticalBehavior) -> some View {
+        _hasNoEffectYet()
+        return self
+    }
+    public nonisolated func toolbarVerticalCompressionBehavior(_ behavior: ToolbarVerticalCompressionBehavior) -> some View {
+        _hasNoEffectYet()
+        return self
+    }
 
-    /// Only the navigation bar of a phone goes away, as on an iPhone. For its tab bar there is `tabBarMinimizeBehavior`.
+    /// The bars of a phone go away, as on an iPhone. A window of a desktop has room for them.
     public nonisolated func toolbarMinimizationBehavior(_ behavior: ToolbarMinimizationBehavior, for bars: ToolbarPlacement...) -> some View {
         let isForTitle = bars.isEmpty || bars.contains(.automatic) || bars.contains(.navigationBar)
-        #if os(Android)
-        if !isForTitle, behavior.edge != nil { _hasNoEffectYet() }
-        #endif
-        return ModifierView(content: self) { if isForTitle { $0.barMinimizes = behavior.edge } }
+        return _ModifierView(content: self) {
+            if isForTitle { $0.barMinimizes = behavior.edge }
+            if bars.contains(.bottomBar) { $0.bottomBarMinimizes = behavior.edge }
+        }
+        .transformEnvironment(\.tabDetails) { if bars.contains(.tabBar) { $0.minimizes = behavior.edge } }
     }
 
     /// Bars come back when content is scrolled the other way, and content gets their room.
     public nonisolated func toolbarMinimizationRestoration(_ restoration: ToolbarMinimizationRestoration, for bars: ToolbarPlacement...) -> some View { self }
+    /// Content always gets the room of a bar that went away.
     public nonisolated func toolbarMinimizationSafeAreaAdjustment(
         _ adjustment: ToolbarMinimizationSafeAreaAdjustment, for bars: ToolbarPlacement...
     ) -> some View { self }
@@ -497,27 +534,40 @@ extension ToolbarSpacer: CustomizableToolbarContent {}
 extension ToolbarOverflowMenu: CustomizableToolbarContent {}
 extension ToolbarTitleMenu: CustomizableToolbarContent {}
 extension TupleView: CustomizableToolbarContent {}
-extension OptionalView: CustomizableToolbarContent {}
-extension ConditionalView: CustomizableToolbarContent {}
+extension _OptionalView: CustomizableToolbarContent {}
+extension _ConditionalView: CustomizableToolbarContent {}
 extension EmptyView: CustomizableToolbarContent {}
 extension Group: CustomizableToolbarContent {}
 
+extension ToolbarContent {
+    /// Items have no background in common on the other systems.
+    public func sharedBackgroundVisibility(_ visibility: Visibility) -> Self { self }
+    public func hidden(_ hidden: Bool = true) -> some ToolbarContent { _OptionalView(hidden ? nil : self) }
+}
+
 extension CustomizableToolbarContent {
+    public func hidden(_ hidden: Bool = true) -> some CustomizableToolbarContent { _OptionalView(hidden ? nil : self) }
+
+    /// People can't rearrange the items of a toolbar here, so there is nothing to allow or forbid.
     public func customizationBehavior(_ behavior: ToolbarCustomizationBehavior) -> Self { self }
 
     /// An item that is hidden until a person adds it isn't shown, unless it should always be available.
     public func defaultCustomization(
         _ defaultVisibility: Visibility = .automatic, options: ToolbarCustomizationOptions = []
     ) -> some CustomizableToolbarContent {
-        OptionalView(defaultVisibility != .hidden || options.contains(.alwaysAvailable) ? self : nil)
+        _OptionalView(defaultVisibility != .hidden || options.contains(.alwaysAvailable) ? self : nil)
     }
 
+    /// The item is shown, as without this.
     public func defaultCustomization() -> some CustomizableToolbarContent { self }
 }
 
 extension ToolbarContent {
     /// Where a bar is too narrow, its last items go into a menu first, and the primary action stays longest.
     public func visibilityPriority(_ priority: ToolbarItemVisibilityPriority) -> Self { self }
+    /// Bars put nothing around an item but the space between two.
+    public func contentMarginsRemoved(_ removed: Bool = true) -> Self { self }
+    /// Bars are always horizontal here.
     public func axisBehavior(_ behavior: ToolbarItemAxisBehavior) -> Self { self }
 }
 
@@ -533,7 +583,8 @@ public struct ToolbarCustomizationOptions: OptionSet, Sendable {
     nonisolated public static let alwaysAvailable = ToolbarCustomizationOptions(rawValue: 1)
 }
 
-public struct ToolbarItemVisibilityPriority: Hashable, Sendable {
+public struct ToolbarItemVisibilityPriority: Hashable, Comparable, Sendable {
+    public static func < (a: Self, b: Self) -> Bool { a.value < b.value }
     private let value: Double
     private init(_ value: Double) { self.value = value }
     nonisolated public static let automatic = ToolbarItemVisibilityPriority(0)
@@ -600,18 +651,24 @@ public struct ToolbarVerticalCompressionBehavior: Hashable, Sendable {
 
 // MARK: Navigation transitions
 
-/// How a page comes. Hosts use the platform's own way.
+nonisolated func _zoomKey(_ id: some Hashable, _ namespace: Namespace.ID) -> String {
+    "zoom:\(namespace.rawID.uuidString):\(String(describing: id))"
+}
+
+/// How a page comes. `.zoom` lets it grow out of the view with the `.matchedTransitionSource`, and with `.crossFade` it
+/// fades in; going back, the page below is there at once. `.automatic` is the platform's own way.
 public protocol NavigationTransition: Sendable {}
 
 public struct AutomaticNavigationTransition: NavigationTransition { nonisolated public init() {} }
 public struct CrossFadeNavigationTransition: NavigationTransition { nonisolated public init() {} }
 
 public struct ZoomNavigationTransition: NavigationTransition {
-    nonisolated init() {}
+    let key: String
 }
 
 public struct AnyNavigationTransition: NavigationTransition {
-    nonisolated public init(_ transition: some NavigationTransition) {}
+    let transition: any NavigationTransition
+    nonisolated public init(_ transition: some NavigationTransition) { self.transition = transition }
 }
 
 extension NavigationTransition where Self == AutomaticNavigationTransition {
@@ -623,5 +680,7 @@ extension NavigationTransition where Self == CrossFadeNavigationTransition {
 }
 
 extension NavigationTransition where Self == ZoomNavigationTransition {
-    nonisolated public static func zoom(sourceID: some Hashable, in namespace: Namespace.ID) -> Self { Self() }
+    nonisolated public static func zoom(sourceID: some Hashable, in namespace: Namespace.ID) -> Self {
+        Self(key: _zoomKey(sourceID, namespace))
+    }
 }

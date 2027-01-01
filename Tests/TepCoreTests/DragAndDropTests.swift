@@ -269,4 +269,26 @@ struct DragAndDropTests {
         #expect(backend.deliverDrop(all[1], items: [token]))
         #expect(desk.names == ["file"])
     }
+
+    @Test("DropInfo inspects dropped payload types and filters itemProviders by requested type")
+    func dropInfoInspectsPayloadTypes() {
+        let textProvider = NSItemProvider(object: "hello" as NSString)
+        let urlProvider = NSItemProvider()
+        urlProvider.registerDataRepresentation(forTypeIdentifier: UTType.url.identifier, visibility: .all) { done in
+            done(Data("https://example.com".utf8), nil)
+            return nil
+        }
+        let info = DropInfo(location: .zero, types: [], providers: [textProvider, urlProvider])
+
+        #expect(info.hasItemsConforming(to: [UTType.plainText]))
+        #expect(info.hasItemsConforming(to: [UTType.url]))
+        #expect(!info.hasItemsConforming(to: [UTType.png]))
+
+        let onlyURL = info.itemProviders(for: [UTType.url])
+        #expect(onlyURL.count == 1 && onlyURL.first === urlProvider)
+
+        let textOnlyInfo = DropInfo(location: .zero, types: [UTType.plainText.identifier], providers: [])
+        #expect(textOnlyInfo.hasItemsConforming(to: [UTType.text]))
+        #expect(!textOnlyInfo.hasItemsConforming(to: [UTType.png]))
+    }
 }

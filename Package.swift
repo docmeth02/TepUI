@@ -72,6 +72,7 @@ var testDependencies: [Target.Dependency] = [
     "DropInSwiftUISample",
 ]
 #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
+testDependencies.append("SwiftUI") // PlatformColorTests imports SwiftUI on non-Apple hosts
 testDependencies.append("Combine") // the Combine shim; Apple hosts use real Combine
 testDependencies.append("os")
 #endif
@@ -248,6 +249,7 @@ var packageTargets: [Target] = [
             "TepCore",
             "TepWinUI",
             "TepAndroid",
+            .target(name: "TepCharts", condition: .when(platforms: [.windows])),
             .target(name: "DropInSwiftUISample", condition: .when(platforms: [.android, .windows, .linux])),
         ],
         path: "Examples/TepNativeDemo"

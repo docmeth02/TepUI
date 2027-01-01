@@ -5,7 +5,7 @@ import Foundation
 /// Whether the screen stays on while the app shows. Apps ask with `UIApplication.isIdleTimerDisabled`, or with
 /// `ProcessInfo.beginActivity(options: .idleDisplaySleepDisabled, reason:)` as on the Mac.
 @MainActor
-public enum TepPlatformScreen {
+package enum TepPlatformScreen {
     /// Set by a host; told at once if the screen is to stay on already.
     public static var onKeepsOnChanged: (@MainActor (Bool) -> Void)? {
         didSet { if keepsOn { onKeepsOnChanged?(true) } }
@@ -27,7 +27,7 @@ public enum TepPlatformScreen {
 /// Whether the computer stays awake while the app runs, though its screen may turn off. Apps ask with
 /// `ProcessInfo.beginActivity(options: .idleSystemSleepDisabled, reason:)`, which `.userInitiated` contains.
 @MainActor
-public enum TepPlatformSleep {
+package enum TepPlatformSleep {
     /// Set by a host; told at once if the computer is to stay awake already.
     public static var onStaysAwakeChanged: (@MainActor (Bool) -> Void)? {
         didSet { if staysAwake { onStaysAwakeChanged?(true) } }
@@ -104,7 +104,7 @@ public extension ProcessInfo {
 
 /// For hosts: whether the app may quit.
 @MainActor
-public enum TepAppTermination {
+package enum TepAppTermination {
     static var proceed: (@MainActor () -> Void)?
 
     /// Asks the app's `NSApplicationDelegate`. If the answer is no, the app stays. An app that answers

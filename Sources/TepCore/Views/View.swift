@@ -49,8 +49,8 @@ extension Never: View {
 }
 
 extension Optional: View, _BuiltinView where Wrapped: View {
-    public var body: OptionalView<Wrapped> {
-        OptionalView(self)
+    public var body: _OptionalView<Wrapped> {
+        _OptionalView(self)
     }
 
     func _reconcile(
@@ -94,19 +94,19 @@ public enum ViewBuilder {
         TupleView(repeat each content)
     }
 
-    public static func buildOptional<Content: View>(_ content: Content?) -> OptionalView<Content> {
-        OptionalView(content)
+    public static func buildOptional<Content: View>(_ content: Content?) -> _OptionalView<Content> {
+        _OptionalView(content)
     }
 
     public static func buildEither<TrueContent: View, FalseContent: View>(
         first content: TrueContent
-    ) -> ConditionalView<TrueContent, FalseContent> {
+    ) -> _ConditionalView<TrueContent, FalseContent> {
         .first(content)
     }
 
     public static func buildEither<TrueContent: View, FalseContent: View>(
         second content: FalseContent
-    ) -> ConditionalView<TrueContent, FalseContent> {
+    ) -> _ConditionalView<TrueContent, FalseContent> {
         .second(content)
     }
 
@@ -147,7 +147,7 @@ extension TupleView: _ListedViews {
     }
 }
 
-public struct TupleView<each Content: View>: _BuiltinView {
+public struct TupleView<each Content: View>: _BuiltinView, _ComparedInput {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -158,11 +158,19 @@ public struct TupleView<each Content: View>: _BuiltinView {
         init(_ value: (repeat each Content)) { self.value = value }
     }
 
-    nonisolated(unsafe) private let storage: Storage
+    private let storage: Storage
     nonisolated public var value: (repeat each Content) { storage.value }
 
     nonisolated public init(_ value: repeat each Content) {
         storage = Storage((repeat each value))
+    }
+
+    func isSameInput(as other: Self) -> Bool {
+        if storage === other.storage { return true }
+        for (first, second) in repeat (each value, each other.value) {
+            if !SameInputs.areSame(first, second) { return false }
+        }
+        return true
     }
 
     func _reconcile(
@@ -192,7 +200,7 @@ public struct TupleView<each Content: View>: _BuiltinView {
     }
 }
 
-public struct OptionalView<Content: View>: _BuiltinView {
+public struct _OptionalView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -227,12 +235,20 @@ public struct OptionalView<Content: View>: _BuiltinView {
     }
 }
 
-public enum ConditionalView<TrueContent: View, FalseContent: View>: _BuiltinView {
+public enum _ConditionalView<TrueContent: View, FalseContent: View>: _BuiltinView, _ComparedInput {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
     case first(TrueContent)
     case second(FalseContent)
+
+    func isSameInput(as other: Self) -> Bool {
+        switch (self, other) {
+        case (.first(let a), .first(let b)): SameInputs.areSame(a, b)
+        case (.second(let a), .second(let b)): SameInputs.areSame(a, b)
+        default: false
+        }
+    }
 
     func _reconcile(
         into node: ViewNode,
@@ -329,7 +345,7 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
         let replaced = Set(ids[old])
         guard Set(rows.map(\.id)).count == rows.count else { return false }
         return rows.allSatisfy {
-            replaced.contains($0.id) || node.childrenByIdentity[node.identity.appending(.explicit(AnyHashableSendable($0.id)))] == nil
+            replaced.contains($0.id) || node.childrenByIdentity[node.identity.appending(.explicit(_AnyHashableSendable($0.id)))] == nil
         }
     }
 
@@ -367,14 +383,16 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
         id: KeyPath<C.Element, ID>,
         @ViewBuilder content: @escaping (Binding<C.Element>) -> Content
     ) where Data == [_IndexedBindingElement<C.Index, ID>] {
-        let snapshot = data.wrappedValue
+        let snapshot = data.current
         self.data = snapshot.indices.map { idx in
             _IndexedBindingElement(index: idx, id: snapshot[idx][keyPath: id])
         }
         self.idProvider = { $0.id }
+        // Used on the main thread only, as all of a view.
+        nonisolated(unsafe) let id = id, content = content
         self.content = { entry in
-            let itemID = entry.id
-            let fallbackIndex = entry.index
+            nonisolated(unsafe) let itemID = entry.id
+            nonisolated(unsafe) let fallbackIndex = entry.index
             let elementBinding = Binding<C.Element>(
                 get: {
                     let current = data.wrappedValue
@@ -418,14 +436,12 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
         let movable = movableRows(on: node, environment: environment)
         let drops = environment.rowInsert == nil ? nil : node.stateBackings[110] as? _RowDrops ?? _RowDrops()
         node.stateBackings[110] = drops
+        if drops != nil || environment.reorderContainer != nil || node.stateBackings[122] != nil {
+            takeFirstDrops(on: node, movable, environment)
+        }
         let isEditing: Bool
         if hasEditActions {
-            let nodeID = node.nodeID
-            let storage = environment.defaultEditModeStorage
-            storage.observe(nodeID: nodeID) { [weak node] in
-                node?.markDirty()
-            }
-            isEditing = environment.editMode?.wrappedValue.isEditing == true
+            isEditing = reconciler.tracked(node) { environment.editMode?.wrappedValue.isEditing } == true
             node.reevaluateSelf = { [weak reconciler, weak node] in
                 guard let reconciler, let node else { return }
                 self._reconcile(
@@ -441,15 +457,15 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
         }
 
         var childEnv = environment
-        childEnv.listOnDelete = nil
-        childEnv.listOnMove = nil
-        childEnv.reorderCollection = nil // for the items of this one
-        childEnv.rowInsert = nil
+        if childEnv.listOnDelete != nil { childEnv.listOnDelete = nil }
+        if childEnv.listOnMove != nil { childEnv.listOnMove = nil }
+        if childEnv.reorderCollection != nil { childEnv.reorderCollection = nil } // for the items of this one
+        if childEnv.rowInsert != nil { childEnv.rowInsert = nil }
 
         let total = data.count
         let built = _LazyRows.builtRows(of: total, in: node, reconciler: reconciler)
         node.revealRow = built.count == total ? nil : { [weak node, data, idProvider] id in
-            guard let node, let row = data.firstIndex(where: { AnyHashableSendable(idProvider($0)) == id }) else { return false }
+            guard let node, let row = data.firstIndex(where: { _AnyHashableSendable(idProvider($0)) == id }) else { return false }
             _LazyRows.reveal(data.distance(from: data.startIndex, to: row), in: node)
             return true
         }
@@ -484,7 +500,7 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
         // As when another row is selected.
         let sameIDs = old == new ? lastIDs : nil
         let isMoving = _LazyRows.isMoving(node)
-        if let list, sameIDs == nil, !isMoving { list.forget(lastIDs.map { $0[old].map(AnyHashable.init) }, in: node) }
+        if let list, sameIDs == nil, !isMoving { list.forget(lastIDs.map { $0[old].map { AnyHashable($0) } }, in: node) }
         var newChildren: [ViewNode] = []
         newChildren.reserveCapacity(new.count)
         var timesSeen: [ID: Int] = [:]
@@ -494,7 +510,7 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
                 newChildren.append(node.children[idx])
                 continue
             }
-            var childIdentity = node.identity.appending(.explicit(AnyHashableSendable(id)))
+            var childIdentity = node.identity.appending(.explicit(_AnyHashableSendable(id)))
             // Rows with the same id are an app bug, but each still needs a node of its own.
             if let repeats = timesSeen[id] {
                 childIdentity = childIdentity.appending(.slot(repeats))
@@ -516,7 +532,7 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
                 childEnv.listOfRows = nil // what is in the row isn't a row
             }
             if let targets = environment.scrollTargets.forRows {
-                modifiers.positionSources = (modifiers.positionSources ?? []) + [targets.source(for: AnyHashableSendable(id))]
+                modifiers.positionSources = (modifiers.positionSources ?? []) + [targets.source(for: _AnyHashableSendable(id))]
                 childEnv.scrollTargets.forRows = nil
             }
             if let row = movable?.row(for: AnyHashable(id)) {
@@ -528,24 +544,49 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
             if !visibility.isEmpty { childEnv.scrollTargets.visibilityForRows = [] }
             let menu = environment.rowMenu?(AnyHashable(id))
             if menu != nil { childEnv.rowMenu = nil }
-            if isEditing && hasEditActions {
+            existing?.keep(ifSame: &childEnv)
+            existing?.keep(ifSame: &modifiers)
+            if hasEditActions {
                 let rowIdx = idx
-                let editing = _RowEditing()
-                childEnv.rowEditing = editing
-                let editableRow = _RowsBeingEdited(
+                let editableRow = _EditableRowHost(
                     content: rowContent,
-                    buttons: _RowEditButtons(row: editing, index: rowIdx, count: total, onDelete: onDelete, onMove: onMove),
-                    movable: modifiers.movableRow, editing: editing
+                    isEditing: isEditing,
+                    index: rowIdx,
+                    count: total,
+                    onDelete: onDelete,
+                    onMove: onMove,
+                    movable: menu == nil ? modifiers.movableRow : nil,
+                    sharedEditing: nil,
+                    delegatesToSection: true
                 )
-                (modifiers.movableRow, modifiers.dragPayload) = (nil, nil)
-                childNode = reconciler.reconcile(
-                    view: editableRow,
-                    existing: existing,
-                    identity: childIdentity,
-                    environment: childEnv,
-                    modifiers: modifiers,
-                    parent: node
-                )
+                if let menu {
+                    childNode = reconciler.reconcile(
+                        view: menu.around(editableRow),
+                        existing: existing,
+                        identity: childIdentity,
+                        environment: childEnv,
+                        modifiers: modifiers,
+                        parent: node
+                    )
+                } else if !visibility.isEmpty {
+                    childNode = reconciler.reconcile(
+                        view: _VisibilityTarget(content: editableRow, id: _AnyHashableSendable(id), observers: visibility),
+                        existing: existing,
+                        identity: childIdentity,
+                        environment: childEnv,
+                        modifiers: modifiers,
+                        parent: node
+                    )
+                } else {
+                    childNode = reconciler.reconcile(
+                        view: editableRow,
+                        existing: existing,
+                        identity: childIdentity,
+                        environment: childEnv,
+                        modifiers: modifiers,
+                        parent: node
+                    )
+                }
             } else if menu != nil, environment.isAmongListRows, let group = rowContent as? any (_TaggedByLabel & View) {
                 childEnv.rowMenu = environment.rowMenu // that of its label is about it, and the rows in it have their own
                 childNode = reconciler.reconcile(
@@ -567,7 +608,7 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
                 )
             } else if !visibility.isEmpty {
                 childNode = reconciler.reconcile(
-                    view: _VisibilityTarget(content: rowContent, id: AnyHashableSendable(id), observers: visibility),
+                    view: _VisibilityTarget(content: rowContent, id: _AnyHashableSendable(id), observers: visibility),
                     existing: existing,
                     identity: childIdentity,
                     environment: childEnv,
@@ -591,16 +632,34 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
             node.keptRows = _KeptRows(self, ids: ids)
             return reconciler.replaceChildren(of: node, in: old, with: newChildren)
         }
-        node.keptRows = isPlain ? _KeptRows(self, ids: timesSeen.count == rows.count ? rows.map(\.id) : nil) : nil
+        // Others than plain rows stay as they are only all together.
+        node.keptRows = isPlain || (movable == nil && drops == nil && environment.rowMenu == nil)
+            ? _KeptRows(self, ids: isPlain && timesSeen.count == rows.count ? rows.map(\.id) : nil) : nil
         _LazyRows.unmountRows(
             notIn: newChildren,
             of: node,
-            ids: { Set(data.map { AnyHashableSendable(idProvider($0)) }) },
+            ids: { Set(data.map { _AnyHashableSendable(idProvider($0)) }) },
             reconciler: reconciler
         )
         movable?.keep(Set(rows.map { AnyHashable($0.id) }))
         newChildren = _LazyRows.addingPlaceholders(to: newChildren, built: built, total: total, in: node, reconciler: reconciler)
         reconciler.replaceChildren(of: node, with: newChildren)
+    }
+}
+
+extension ForEach {
+    @inline(never)
+    private func takeFirstDrops(on node: ViewNode, _ movable: _ReorderCollection?, _ environment: EnvironmentValues) {
+        guard data.isEmpty else { return _EmptyDrops.set(nil, for: node) }
+        if let insert = environment.rowInsert {
+            let row = _RowDrop()
+            row.insert = insert
+            _EmptyDrops.set({ row.receive($0, at: $1) }, for: node)
+        } else if environment.reorderContainer != nil, let movable {
+            _EmptyDrops.set({ movable.receiveFirst($0, at: $1) }, for: node)
+        } else {
+            _EmptyDrops.set(nil, for: node)
+        }
     }
 }
 
@@ -617,6 +676,8 @@ public struct AnyView: _BuiltinView, _ComparedInput {
 
     func isSameInput(as other: AnyView) -> Bool { SameInputs.areSame(anything: wrapped, other.wrapped) }
 
+    nonisolated public init<V: View>(erasing view: V) { self.init(view) }
+
     nonisolated public init<V: View>(_ view: V) {
         self.wrappedTypeID = ObjectIdentifier(V.self)
         self.wrapped = view
@@ -630,7 +691,8 @@ public struct AnyView: _BuiltinView, _ComparedInput {
                 identity: childIdentity,
                 environment: environment,
                 modifiers: modifiers,
-                parent: parentNode
+                parent: parentNode,
+                storedIn: AnyView.self
             )
         }
     }
@@ -649,7 +711,7 @@ public struct AnyView: _BuiltinView, _ComparedInput {
 
     func _extractSubviews(into result: inout [Subview], nextID: inout _PlaceCounter, inheritedValues: ContainerValues) {
         // Another type is another view.
-        var inner = nextID.inner(.explicit(AnyHashableSendable(wrappedTypeID)))
+        var inner = nextID.inner(.explicit(_AnyHashableSendable(wrappedTypeID)))
         _collectSubviews(from: wrapped, into: &result, nextID: &inner, inheritedValues: inheritedValues)
     }
 }

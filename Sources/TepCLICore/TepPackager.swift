@@ -93,7 +93,7 @@ public struct TepPackageOptions: Equatable, Sendable {
         product: String = "TepApp",
         appName: String = "TepApp",
         bundleID: String = "dev.tepui.app",
-        version: String = "0.2.0",
+        version: String = "1.0.0",
         outputDir: String = "dist",
         projectDir: String? = nil,
         packagePath: String = ".",
@@ -839,22 +839,9 @@ public enum TepPackagePlanner {
                 description: "Build native Windows \(rid) DLL for \(options.product)"
             ))
         } else {
-            let sdkID = spec.swiftSDKID ?? "tepui-windows-swift-sdk"
-            let swiftExec = (options.swiftToolchain?.isEmpty == false) ? "swiftly" : "swift"
-            let prefix = (options.swiftToolchain?.isEmpty == false) ? ["run", "+\(options.swiftToolchain!)", "swift"] : []
-            commands.append(TepPlannedCommand(
-                executable: swiftExec,
-                arguments: prefix + [
-                    "build",
-                    "--package-path", options.packagePath,
-                    "--scratch-path", scratch,
-                    "-c", options.configuration,
-                    "--swift-sdk", sdkID,
-                    "--product", options.product,
-                ],
-                environment: ["TEPUI_SWIFTUI_SHIM": "1"],
-                description: "Cross-compile \(options.product) for Windows \(rid) using Swift SDK '\(sdkID)'"
-            ))
+            throw TepPackageError.missingRequiredTool(
+                "The app's library for Windows has to be built on Windows. Name it with --swift-dll; docs/Packaging.md has a workflow for CI."
+            )
         }
 
         // 2. Stage prebuilt TepWinUI.Host runtime pack (local dir, local .zip, or downloaded release zip). On Windows it is
@@ -962,6 +949,7 @@ public enum TepPackagePlanner {
                 arch: spec.arch,
                 stageDirectory: whole(stageDir),
                 outputInstallerPath: whole(unsignedInstaller),
+                launcherExecutable: "\(options.appName).exe",
                 iconPath: options.windowsIconPath.flatMap { $0.isEmpty ? nil : whole($0) },
                 urlScheme: options.urlScheme,
                 fileExtensions: Set(options.opens.flatMap { TepWindowsRuntimePack.extensions(for: $0) ?? [] }).sorted()
@@ -1332,6 +1320,7 @@ public enum TepPackager {
             log("==> Staged \(dllName) into \(stageDir)")
         }
         try TepWindowsProject.checkLauncher(in: stageDir)
+        try TepWindowsProject.nameLauncher(in: stageDir, options: options, log: log)
         let products = (builtDLL ?? options.prebuiltSwiftDLL).map { URL(fileURLWithPath: $0).deletingLastPathComponent().path }
         try TepWindowsProject.stageNeeds(ofLibraryIn: products, into: stageDir, runner: runner, log: log)
     }

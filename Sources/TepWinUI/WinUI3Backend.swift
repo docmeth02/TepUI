@@ -7,9 +7,10 @@ import TepCore
 /// 2. **Single-hop C-ABI / P/Invoke bridge** driving `Sources/TepWinUI/WinUIHost` (Windows App SDK
 ///    `Microsoft.UI.Xaml` controls + `MicaBackdrop` + `DispatcherQueue`, zero .NET engine duplication).
 @MainActor
-public final class WinUI3Backend: TepBackend {
+package final class WinUI3Backend: TepBackend {
     public let backendName = "WinUI3"
     public let largeImageData = LargeImageDataTiming.asPixels
+    public let mirrorsTransforms = true
     public let reportsLaidOutSizes = true
     public let reportsPositions = true
     public let buildsRowsLazily = true
@@ -104,6 +105,8 @@ public final class WinUI3Backend: TepBackend {
     private var childMap: [WidgetHandle: [WidgetHandle]] = [:]
     private var rootHandle: WidgetHandle?
     private var pendingMutations: [WinUIMutation] = []
+    /// The data of each image as the host has it, which isn't sent again while other things about the image change.
+    private var sentImageData: [WidgetHandle: Data] = [:]
     /// Whether there are changes the host has not collected.
     var hasPendingMutations: Bool { !pendingMutations.isEmpty }
 
@@ -122,7 +125,7 @@ public final class WinUI3Backend: TepBackend {
     private var selectionHandlers: [WidgetHandle: @MainActor (Int) -> Void] = [:]
     private var longPressHandlers: [WidgetHandle: @MainActor () -> Void] = [:]
     private var accessibilityHandlers: [WidgetHandle: @MainActor (Int, Bool) -> Void] = [:]
-    private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPressEvent) -> KeyPressResult] = [:]
+    private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPress) -> KeyPress.Result] = [:]
     private var wasKeyHandled = false
     private var gestureHandlers: [WidgetHandle: @MainActor (GestureEvent) -> Void] = [:]
 
@@ -192,8 +195,8 @@ public final class WinUI3Backend: TepBackend {
         #endif
     }
 
-    public func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?) {
-        pendingMutations.append(.scrollIntoView(handle: handle, anchor: anchor))
+    public func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?, onlyClosest: Bool) {
+        pendingMutations.append(.scrollIntoView(handle: handle, anchor: anchor, onlyClosest: onlyClosest))
     }
 
     /// The host looks after that of a sheet, which has it as a property, by itself.
@@ -265,7 +268,7 @@ public final class WinUI3Backend: TepBackend {
         accessibilityHandlers[handle] = handler
     }
 
-    public func setKeyPress(_ handler: (@MainActor (KeyPressEvent) -> KeyPressResult)?, for handle: WidgetHandle) {
+    public func setKeyPress(_ handler: (@MainActor (KeyPress) -> KeyPress.Result)?, for handle: WidgetHandle) {
         keyPressHandlers[handle] = handler
     }
 
@@ -310,11 +313,49 @@ public final class WinUI3Backend: TepBackend {
         return batch
     }
 
+    /// The host reads an image from its file to give it caps, tiles or sharp pixels, or the foreground color.
+    private func withFile(_ descriptor: WidgetDescriptor) -> WidgetDescriptor {
+        let properties = descriptor.properties
+        let isDrawn = properties.isOn == true && (properties.imageResizing != nil || properties.imageInterpolation == "none")
+        guard properties.imagePixels != nil, isDrawn || properties.isTemplateImage == true else { return descriptor }
+        var descriptor = descriptor
+        descriptor.properties.imageData = properties.encodedImageData
+        descriptor.properties.imagePixels = nil
+        return descriptor
+    }
+
+    private func encoded(_ mutation: WinUIMutation) -> WinUIMutationOp {
+        var mutation = mutation
+        switch mutation {
+        case .create(let handle, let descriptor): mutation = .create(handle: handle, descriptor: withFile(descriptor))
+        case .update(let handle, let descriptor): mutation = .update(handle: handle, descriptor: withFile(descriptor))
+        default: break
+        }
+        switch mutation {
+        case .create(let handle, let descriptor):
+            sentImageData[handle] = descriptor.properties.imageData
+        case .update(let handle, var descriptor):
+            let data = descriptor.properties.imageData
+            guard let data, data == sentImageData[handle] else {
+                sentImageData[handle] = data
+                break
+            }
+            descriptor.properties.imageData = nil
+            var op = WinUIMutationOp(mutation: .update(handle: handle, descriptor: descriptor))
+            op.keepsImageData = true
+            return op
+        case .destroy(let handle):
+            sentImageData[handle] = nil
+        default: break
+        }
+        return WinUIMutationOp(mutation: mutation)
+    }
+
     public func drainEncodedBatchJSON() throws -> Data {
         defer { wasKeyHandled = false }
         let batch = WinUIMutationBatch(
             abiVersion: TepWinUIABI.version,
-            mutations: drainMutationBatch().map(WinUIMutationOp.init),
+            mutations: drainMutationBatch().map(encoded),
             animationName: TepAnimationContext.shared.takePendingBatchAnimation()?.name,
             keyWasHandled: wasKeyHandled ? true : nil
         )
@@ -411,9 +452,9 @@ public final class WinUI3Backend: TepBackend {
             if let keyName = event.textValue,
                let key = KeyEquivalent.fromWireName(keyName) {
                 let modifiers = EventModifiers(rawValue: event.intValue ?? 0)
-                let pressEvent = KeyPressEvent(
+                let pressEvent = KeyPress(
                     key: key, characters: String(key.character), modifiers: modifiers,
-                    phase: event.keyPhase.map(KeyPressPhases.init(rawValue:)) ?? .down, isFromTextInput: event.isFromTextInput ?? false
+                    phase: event.keyPhase.map(KeyPress.Phases.init(rawValue:)) ?? .down, isFromTextInput: event.isFromTextInput ?? false
                 )
                 wasKeyHandled = keyPressHandlers[handle]?(pressEvent) == .handled
             }
@@ -460,6 +501,7 @@ public final class WinUI3Backend: TepBackend {
 
     public var fillsWhenOpened: Bool { true }
     public var showsProgressTitles: Bool { false }
+    public var boxesFramedControls: Bool { true }
     public var showsTransitionFrames: Bool { true }
 
     /// Writes the pixels of the image that a widget shows as the host draws them: blue, green, red and alpha, which the

@@ -146,6 +146,11 @@ public sealed partial class TepWinUIRenderer
         }
     }
 
+    /// <summary>Whether something in a sheet or popover has .interactiveDismissDisabled(), so that only the app closes it.</summary>
+    private bool StaysOpen(ulong handle) =>
+        _store.Nodes.TryGetValue(handle, out var node) &&
+        node.SafeChildren.Skip(1).Any(child => FirstInPresentation(child, n => n.InteractiveDismissDisabled ? "held" : null, 0) is not null);
+
     private void PresentPopover(TepWinUIWidgetNode node, PresentationState state, FrameworkElement host)
     {
         // Runs after every batch while it is open: a view taken out and put back would lose the
@@ -167,6 +172,7 @@ public sealed partial class TepWinUIRenderer
             return;
         }
         var flyout = new Flyout { Content = state.Body };
+        flyout.Closing += (_, args) => args.Cancel = !state.ClosingFromSwift && StaysOpen(handle);
         flyout.Closed += (_, _) =>
         {
             state.Flyout = null;
@@ -210,7 +216,20 @@ public sealed partial class TepWinUIRenderer
             // Only the app closes a cover. Its Cancel button and .onExitCommand get Escape before the dialog does.
             dialog.Closing += (_, args) => args.Cancel = !state.ClosingFromSwift;
         }
+        else if (node.Kind == "sheet")
+        {
+            dialog.Closing += (_, args) =>
+            {
+                if (state.ClosingFromSwift || state.ClosedByButton) return;
+                args.Cancel = StaysOpen(handle);
+                // A question in the sheet (.dismissalConfirmationDialog) comes first. With the answer, the app closes the sheet.
+                if (args.Cancel || _store.Nodes.GetValueOrDefault(handle) is not { ConfirmsDismissal: true }) return;
+                args.Cancel = true;
+                _events.SendClick(handle);
+            };
+        }
         FillDialog(node, state, dialog);
+        HideFocusFrameUntilUsed(dialog);
         // An open sheet, and the layer of a nested dialog, follow the window's size.
         var root = host.XamlRoot;
         var layer = nested ? new Popup { XamlRoot = root } : null;
@@ -260,7 +279,7 @@ public sealed partial class TepWinUIRenderer
                 _events.SendClick(handle); // Escape → isPresented = false
             }
             // Another presentation may have been waiting for this one to close.
-            dialog.DispatcherQueue.TryEnqueue(SyncPresentations);
+            dialog.DispatcherQueue.Enqueue(SyncPresentations);
         };
 
         state.Dialog = dialog;
@@ -321,7 +340,6 @@ public sealed partial class TepWinUIRenderer
         state.PrimaryButton = state.SecondaryButton = state.CloseButton = null;
         string primary = "", secondary = "", close = "";
 
-        SetDialogTitle(dialog, node);
         if (!string.IsNullOrEmpty(node.AlertMessage))
         {
             state.Message.Text = node.AlertMessage;
@@ -334,7 +352,10 @@ public sealed partial class TepWinUIRenderer
             : new List<ulong>();
         var buttons = new List<TepWinUIWidgetNode>();
         var others = new List<ulong>();
-        foreach (var h in contentHandles)
+        // The picture of .dialogIcon is a child of the dialog itself, where what the app puts in is in a view of its own.
+        var icon = contentHandles.LastOrDefault(h => _store.Nodes.TryGetValue(h, out var n) && n is { Kind: "image", FluentIcon: null, FluentGlyph: null, AccessibilityHidden: true });
+        SetDialogTitle(dialog, node, icon != 0 && _elements.TryGetValue(icon, out var picture) ? picture as FrameworkElement : null);
+        foreach (var h in contentHandles.Where(h => h != icon))
         {
             CollectActions(h, node.AlertMessage, buttons, others, 0);
         }
@@ -381,31 +402,47 @@ public sealed partial class TepWinUIRenderer
     }
 
     /// <summary>The title, beside the symbol of <c>.dialogIcon</c> or <c>.dialogSeverity(.critical)</c>.</summary>
-    private static void SetDialogTitle(ContentDialog dialog, TepWinUIWidgetNode node)
+    private void SetDialogTitle(ContentDialog dialog, TepWinUIWidgetNode node, FrameworkElement? picture)
     {
+        if (picture is not null)
+        {
+            if (dialog.Title is not Grid shown || !shown.Children.Contains(picture))
+            {
+                DetachFromParent(picture);
+                picture.VerticalAlignment = VerticalAlignment.Top;
+                dialog.Title = TitleRow(picture, new TextBlock { TextWrapping = TextWrapping.Wrap });
+            }
+            ((TextBlock)((Grid)dialog.Title).Children[1]).Text = node.AlertTitle ?? string.Empty;
+            AutomationProperties.SetName(dialog, node.AlertTitle ?? string.Empty);
+            return;
+        }
         if (string.IsNullOrEmpty(node.FluentIcon) && string.IsNullOrEmpty(node.FluentGlyph))
         {
             dialog.Title = node.AlertTitle;
             dialog.ClearValue(AutomationProperties.NameProperty);
             return;
         }
-        if (dialog.Title is not Grid { Children: [FontIcon icon, TextBlock title] } row)
+        if (dialog.Title is not Grid { Children: [FontIcon icon, TextBlock title] })
         {
             icon = new FontIcon { FontSize = 20, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 4, 0, 0) };
             AutomationProperties.SetAccessibilityView(icon, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
             title = new TextBlock { TextWrapping = TextWrapping.Wrap };
+            dialog.Title = TitleRow(icon, title);
+        }
+        SetSymbol(icon, node.FluentIcon, node.FluentGlyph);
+        title.Text = node.AlertTitle ?? string.Empty;
+        AutomationProperties.SetName(dialog, title.Text); // only a title that is a string names the dialog
+
+        static Grid TitleRow(FrameworkElement icon, TextBlock title)
+        {
             Grid.SetColumn(title, 1);
-            row = new Grid
+            return new Grid
             {
                 ColumnSpacing = 12,
                 ColumnDefinitions = { new ColumnDefinition { Width = GridLength.Auto }, new ColumnDefinition() },
                 Children = { icon, title },
             };
-            dialog.Title = row;
         }
-        SetSymbol(icon, node.FluentIcon, node.FluentGlyph);
-        title.Text = node.AlertTitle ?? string.Empty;
-        AutomationProperties.SetName(dialog, title.Text); // only a title that is a string names the dialog
     }
 
     /// <summary>Whether every title fits: a dialog's own buttons share its width equally and never wrap.</summary>
@@ -493,7 +530,7 @@ public sealed partial class TepWinUIRenderer
             case Panel panel:
                 panel.Children.Remove(element);
                 break;
-            case ContentControl cc when cc.Content == element:
+            case ContentControl cc when cc.Content as UIElement == element:
                 cc.Content = null;
                 break;
             case Border border when border.Child == element:

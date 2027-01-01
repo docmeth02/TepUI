@@ -23,4 +23,11 @@ struct CGColorTests {
         let color = Color(cgColor: CGColor(gray: 0.5, alpha: 1)).value
         #expect(abs(color.red - color.blue) < 0.01 && color.opacity == 1 && color.red > 0.3 && color.red < 0.7)
     }
+
+    @Test("Only a color that is the same everywhere is one of Core Graphics")
+    func ofColor() {
+        let components = Color(red: 1, green: 0.5, blue: 0).opacity(0.5).cgColor?.components
+        #expect(components?.map { ($0 * 100).rounded() } == [100, 50, 0, 50])
+        #expect(Color.white.cgColor != nil && Color.accentColor.cgColor == nil && Color.primary.cgColor == nil && Color.red.cgColor == nil)
+    }
 }

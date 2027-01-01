@@ -124,7 +124,8 @@ struct AppLifecycleTests {
         }
         let registry = TepAndroidSessionRegistry.shared
         func items(_ json: String?) throws -> [Batch.Item] {
-            try JSONDecoder().decode(Batch.self, from: Data(#require(json).utf8)).mutations
+            let batch = try JSONDecoder().decode(Batch.self, from: Data(unwrapped(json).utf8))
+            return batch.mutations
         }
         func start() throws -> (id: UInt64, items: [Batch.Item]) {
             let id = registry.createSession { Draft { _ in } }

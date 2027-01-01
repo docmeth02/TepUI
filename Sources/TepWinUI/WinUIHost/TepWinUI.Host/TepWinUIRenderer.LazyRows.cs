@@ -98,7 +98,7 @@ public sealed partial class TepWinUIRenderer
     private void QueueLazyRows(FrameworkElement element)
     {
         if (_lazyRowsQueued) return;
-        _lazyRowsQueued = element.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, SyncLazyRows);
+        _lazyRowsQueued = element.DispatcherQueue.Enqueue(DispatcherQueuePriority.Low, SyncLazyRows);
     }
 
     private void SyncLazyRows()

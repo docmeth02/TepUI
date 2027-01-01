@@ -64,7 +64,7 @@ SwiftUI View Value Tree (ephemeral structs)
    - `@Observable` reads during `body` evaluation are captured inside `Observation.withObservationTracking`, subscribing only the reading `ViewNode` to re-render when tracked properties change.
    - Dirty nodes are coalesced and flushed in top-down tree order via the backend's frame/main-loop scheduler (`scheduleFlush`).
 5. **Avoid Heavy Existential Dispatch on Hot Paths (Windows Safety):**
-   - Prefer generic concrete types (`TupleView`, `ConditionalView`, `ModifiedContent`, `ForEach`) over `AnyView` type erasure. Beyond matching Apple SwiftUI's structural identity rules, this avoids known Swift-on-Windows existential witness-table pitfalls and improves performance.
+   - Prefer generic concrete types (`TupleView`, `_ConditionalView`, `ModifiedContent`, `ForEach`) over `AnyView` type erasure. Beyond matching Apple SwiftUI's structural identity rules, this avoids known Swift-on-Windows existential witness-table pitfalls and improves performance.
 
 ---
 

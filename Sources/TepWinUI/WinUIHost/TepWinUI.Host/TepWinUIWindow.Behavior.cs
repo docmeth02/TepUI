@@ -14,40 +14,6 @@ namespace TepWinUI.Host;
 /// <summary>What the window's scene and the views in it say about the window.</summary>
 public sealed partial class TepWinUIWindow
 {
-    /// <summary>
-    /// WinUI focuses the first control of a new window as if someone had come to it with the keyboard, with the
-    /// thick frame. The focus stays there, and the frame shows from the first key on.
-    /// </summary>
-    private static void HideFocusFrameUntilUsed(UIElement content)
-    {
-        PointerEventHandler? press = null;
-        press = (_, _) => Stop();
-        content.PreviewKeyDown += OnKey;
-        content.AddHandler(UIElement.PointerPressedEvent, press, handledEventsToo: true);
-        content.GotFocus += OnGotFocus;
-
-        void OnGotFocus(object sender, RoutedEventArgs e)
-        {
-            // Not Programmatic: WinUI makes that Keyboard again unless a pointer was used last.
-            if (e.OriginalSource is UIElement { FocusState: FocusState.Keyboard, UseSystemFocusVisuals: true } first)
-            {
-                first.Focus(FocusState.Pointer);
-            }
-        }
-        void OnKey(object sender, KeyRoutedEventArgs e)
-        {
-            if (e.Key is VirtualKey.Shift or VirtualKey.Control or VirtualKey.Menu or VirtualKey.LeftWindows or VirtualKey.RightWindows) return;
-            Stop();
-            if (FocusManager.GetFocusedElement(content.XamlRoot) is UIElement { FocusState: FocusState.Pointer } first) first.Focus(FocusState.Keyboard);
-        }
-        void Stop()
-        {
-            content.PreviewKeyDown -= OnKey;
-            content.RemoveHandler(UIElement.PointerPressedEvent, press);
-            content.GotFocus -= OnGotFocus;
-        }
-    }
-
     /// <summary>Tells which modifier keys are held while people work in this window. It leaves the keys to the views.</summary>
     private void FollowModifierKeys(ITepWinUIEventSink events)
     {
@@ -111,6 +77,7 @@ public sealed partial class TepWinUIWindow
             _ = EnableMenuItem(GetSystemMenu(Handle, false), SC_CLOSE, state.CanClose ? 0u : MF_GRAYED);
         }
         if (old.StaysAboveMainWindow != state.StaysAboveMainWindow) StayAbove(state.StaysAboveMainWindow && main != this ? main : null);
+        if (old.TitleBar != state.TitleBar) ChangeTitleBar(old);
         if (old.MovesByBackground != state.MovesByBackground)
         {
             if (state.MovesByBackground) RootHost.PointerPressed += MoveByBackground;
@@ -153,6 +120,44 @@ public sealed partial class TepWinUIWindow
         _owner?._owned.Remove(this);
         _owner = null;
     }
+
+    // MARK: Without a title bar
+
+    private void ChangeTitleBar(TepWinUIWindowState old)
+    {
+        if (old.TitleBar == "hidden") RootHost.PointerPressed -= UseTopEdge;
+        if (_state.TitleBar == "hidden") RootHost.PointerPressed += UseTopEdge;
+        SyncTitleBar();
+        // A size that the app gave the window before is that of its content. One that the person gave it stays.
+        if (_wasShown || _hasKeptFrame || (old.TitleBar is null) == (_state.TitleBar is null)) return;
+        var room = (int)Math.Round(TitleBarHeight * Math.Max(1, GetDpiForWindow(Handle) / 96.0));
+        AppWindow.Resize(new(AppWindow.Size.Width, AppWindow.Size.Height + (_state.TitleBar is null ? room : -room)));
+    }
+
+    private (ulong Time, Point At) _topEdgePress;
+
+    /// <summary>
+    /// Where the title bar would be, what no control takes moves the window, and with a second press maximizes it, as the bar
+    /// does. WinUI tells of no double tap here, as the press is used.
+    /// </summary>
+    private void UseTopEdge(object sender, PointerRoutedEventArgs e)
+    {
+        var point = e.GetCurrentPoint(RootHost);
+        if (e.Handled || !IsContentUnderTitleBar || point.Position.Y >= TitleBarHeight || !point.Properties.IsLeftButtonPressed) return;
+        var (time, at) = _topEdgePress;
+        var isSecond = point.Timestamp - time < GetDoubleClickTime() * 1000UL && Math.Abs(point.Position.X - at.X) < 4 && Math.Abs(point.Position.Y - at.Y) < 4;
+        _topEdgePress = isSecond ? default : (point.Timestamp, point.Position);
+        if (!isSecond) MoveByBackground(sender, e);
+        else if (AppWindow.Presenter is OverlappedPresenter { IsMaximizable: true } presenter)
+        {
+            e.Handled = true;
+            if (presenter.State == OverlappedPresenterState.Maximized) presenter.Restore();
+            else presenter.Maximize();
+        }
+    }
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDoubleClickTime();
 
     // MARK: Moving and resizing
 
@@ -237,6 +242,7 @@ public sealed partial class TepWinUIWindow
     private void WatchResizing()
     {
         var isResizing = false;
+        var hasKeptDrafts = false;
         _resizeProc = (hwnd, message, wParam, lParam, _, _) =>
         {
             var says = message switch { WM_SIZING => true, WM_EXITSIZEMOVE => false, _ => isResizing };
@@ -246,7 +252,10 @@ public sealed partial class TepWinUIWindow
                 _nativeBridge?.SetResizing(says);
             }
             // After this message, which can come while the app is being asked something.
-            if (message == WM_SETTINGCHANGE) DispatcherQueue.TryEnqueue(TepWinUIApplication.SyncAccessibility);
+            if (message == WM_SETTINGCHANGE) DispatcherQueue.Enqueue(TepWinUIApplication.SyncAccessibility);
+            // The app may be gone right after either. The first asks whether the session can end, and other apps can still say no.
+            if (message == WM_QUERYENDSESSION) hasKeptDrafts = _nativeBridge?.KeepDrafts() ?? true;
+            if (message == WM_ENDSESSION && wParam != 0 && !hasKeptDrafts) _nativeBridge?.KeepDrafts();
             return DefSubclassProc(hwnd, message, wParam, lParam);
         };
         var handle = Handle;
@@ -264,7 +273,7 @@ public sealed partial class TepWinUIWindow
     {
         if (_isFitQueued) return;
         _isFitQueued = true;
-        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+        DispatcherQueue.Enqueue(DispatcherQueuePriority.Low, () =>
         {
             _isFitQueued = false;
             if (_state.FitsContent) FitContent();
@@ -313,10 +322,22 @@ public sealed partial class TepWinUIWindow
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest);
         var (outer, size, display, work) = (AppWindow.Size, AppWindow.ClientSize, area.OuterBounds, area.WorkArea);
         var placed = _nativeBridge.Place(
-            (size.Width / scale, size.Height / scale - TitleBarHeight), (display.Width / scale, display.Height / scale),
+            (size.Width / scale, size.Height / scale - RoomForTitleBar), (display.Width / scale, display.Height / scale),
             ((work.X - display.X) / scale, (work.Y - display.Y) / scale, work.Width / scale, work.Height / scale),
-            ((outer.Width - size.Width) / scale, (outer.Height - size.Height) / scale + TitleBarHeight), Measure);
+            ((outer.Width - size.Width) / scale, (outer.Height - size.Height) / scale + RoomForTitleBar), Measure);
         if (takesSize && placed is { Width: > 0, Height: > 0 }) ResizeClient(Math.Min(placed.Width.Value, 10_000), Math.Min(placed.Height.Value, 10_000));
+        if (placed.Beside is var (side, session) && TepWinUIApplication.WindowOf(session) is { } other)
+        {
+            var (at, its) = (other.AppWindow.Position, other.AppWindow.Size);
+            var there = DisplayArea.GetFromWindowId(other.AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
+            var room = (there.X, there.Y, there.Width, there.Height);
+            var (left, top) = WindowPlacement.Beside(
+                (at.X, at.Y, its.Width, its.Height), side, (AppWindow.Size.Width, AppWindow.Size.Height), room,
+                other.RootHost.FlowDirection == FlowDirection.RightToLeft);
+            (left, top, _, _) = WindowPlacement.Fit((left, top, AppWindow.Size.Width, AppWindow.Size.Height), room);
+            AppWindow.Move(new Windows.Graphics.PointInt32(left, top));
+            return;
+        }
         if (placed is { X: null, Y: null }) return;
         int Pixels(double? points, int start, int now) => points is { } p ? start + (int)Math.Round(Math.Clamp(p, -100_000, 100_000) * scale) : now;
         var (x, y, _, _) = WindowPlacement.Fit(
@@ -325,7 +346,7 @@ public sealed partial class TepWinUIWindow
         AppWindow.Move(new Windows.Graphics.PointInt32(x, y));
     }
 
-    private const uint WM_SETTINGCHANGE = 0x001A, WM_SIZING = 0x0214, WM_EXITSIZEMOVE = 0x0232;
+    private const uint WM_QUERYENDSESSION = 0x0011, WM_ENDSESSION = 0x0016, WM_SETTINGCHANGE = 0x001A, WM_SIZING = 0x0214, WM_EXITSIZEMOVE = 0x0232;
     private const uint SC_CLOSE = 0xF060, MF_GRAYED = 1;
     private const int GWLP_HWNDPARENT = -8;
 

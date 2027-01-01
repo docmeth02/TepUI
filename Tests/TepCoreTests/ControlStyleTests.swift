@@ -127,6 +127,19 @@ struct ControlStyleTests {
         #expect(order(ProgressView("Half", value: 1, total: 2), titled: false) == ["Half", "progress"])
     }
 
+    @Test("A bar or spinner beside its label is named after it, or as the app says")
+    func progressNames() {
+        func names(_ view: some View) -> [String?] {
+            let widgets = mount(view) { $0.showsProgressTitles = false }.findWidgets { _ in true }
+            #expect(widgets.allSatisfy { $0.descriptor.kind == .progress || $0.descriptor.properties.accessibilityLabel == nil })
+            return widgets.filter { $0.descriptor.kind == .progress }.map(\.descriptor.properties.accessibilityLabel)
+        }
+        #expect(names(ProgressView("Copying", value: 0.5)) == ["Copying"])
+        #expect(names(ProgressView { Text("Busy") }) == ["Busy"])
+        #expect(names(ProgressView("Copying", value: 0.5).accessibilityLabel("Copying three files")) == ["Copying three files"])
+        #expect(names(ProgressView(value: 0.5)) == [nil])
+    }
+
     @Test("The host's gauge has the labels of its ends and value around it, and a round one is drawn")
     func gauges() {
         let gauge = Gauge(value: 0.5) { Text("Heat") } currentValueLabel: { Text("half") }
@@ -272,12 +285,23 @@ struct ControlStyleTests {
     @Test("A stepper with a format shows its value in a field")
     func stepper() throws {
         let backend = mount(Sized())
-        let stepper = try #require(backend.findFirst(kind: .stepper)).handle
-        backend.setDoubleValue(stepper, value: 13)
+        func button(_ name: String) throws -> MockBackend.WidgetRecord {
+            let found = backend.findWidgets { $0.descriptor.kind == .button && $0.descriptor.properties.accessibilityLabel == name }.first
+            return try #require(found)
+        }
+        // Not the host's stepper, which has a field of its own on Linux and Windows.
+        #expect(backend.findFirst(kind: .stepper) == nil)
+        backend.tap(try button("Increment").handle)
         let field = try #require(backend.findFirst(kind: .textField))
-        #expect(field.descriptor.properties.text == "13")
+        #expect(field.descriptor.properties.text == "13" && field.descriptor.properties.accessibilityLabel == "Size")
+        #expect(backend.findWidgets { $0.descriptor.properties.text == "Size" }.count == 1)
+        let unlabelled = mount(Sized().labelsHidden())
+        #expect(unlabelled.findFirst(kind: .textField) != nil && unlabelled.findWidgets { $0.descriptor.properties.text == "Size" }.isEmpty)
         backend.enterText(field.handle, text: "7")
-        #expect(backend.findFirst(kind: .stepper)?.descriptor.properties.doubleValue == 7)
+        backend.tap(try button("Decrement").handle)
+        #expect(backend.findFirst(kind: .textField)?.descriptor.properties.text == "6")
+        backend.enterText(field.handle, text: "1")
+        #expect(try button("Decrement").descriptor.properties.isDisabled == true && button("Increment").descriptor.properties.isDisabled != true)
     }
 
     @Test("Styles without a body of their own reach the control by name")

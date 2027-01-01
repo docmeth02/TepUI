@@ -23,7 +23,19 @@ public sealed record TepWinUIHostCommand(
     [property: JsonPropertyName("notification")] TepWinUINotification? Notification = null,
     [property: JsonPropertyName("ids")] IReadOnlyList<string>? Ids = null,
     [property: JsonPropertyName("isUrgent")] bool IsUrgent = false,
-    [property: JsonPropertyName("shared")] IReadOnlyList<string>? Shared = null
+    [property: JsonPropertyName("shared")] IReadOnlyList<string>? Shared = null,
+    [property: JsonPropertyName("sound")] TepWinUISound? Sound = null
+);
+
+/// <summary>What to do about a sound: <c>play</c> it from <paramref name="Position"/> (in seconds), <c>stop</c> it, or change its <c>volume</c>.</summary>
+/// <param name="Loops">How often it is played again; for ever below 0.</param>
+public sealed record TepWinUISound(
+    [property: JsonPropertyName("id")] ulong Id,
+    [property: JsonPropertyName("action")] string Action,
+    [property: JsonPropertyName("path")] string? Path = null,
+    [property: JsonPropertyName("volume")] double Volume = 1,
+    [property: JsonPropertyName("loops")] int Loops = 0,
+    [property: JsonPropertyName("position")] double Position = 0
 );
 
 public sealed record TepWinUINotification(
@@ -41,6 +53,7 @@ public sealed record TepWinUIWindowState(
     [property: JsonPropertyName("canResize")] bool CanResize = true,
     [property: JsonPropertyName("staysAboveMainWindow")] bool StaysAboveMainWindow = false,
     [property: JsonPropertyName("movesByBackground")] bool MovesByBackground = false,
+    [property: JsonPropertyName("titleBar")] string? TitleBar = null,
     [property: JsonPropertyName("fitsContent")] bool FitsContent = false
 );
 
@@ -270,6 +283,18 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
     private static extern int tepui_winui_can_close(ulong sessionId);
 
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void tepui_winui_session_ends();
+
+    /// <summary>Has the app keep the unsaved changes of its documents, as Windows is about to end it. False if it can't be reached now.</summary>
+    public bool KeepDrafts()
+    {
+        VerifyThread();
+        if (_disposed || Turns.IsClosedTo(_sessionId)) return false;
+        tepui_winui_session_ends();
+        return true;
+    }
+
     /// <summary>
     /// Whether the window can close now. If not, the app is asking about it, and a <c>close</c>
     /// command follows if the person lets the window go.
@@ -316,10 +341,10 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
 
     /// <summary>
     /// How large the window's scene wants it at first and where on the display its top left corner goes, each null if
-    /// it doesn't say. <paramref name="frame"/> is how much larger the window is than its content, and
+    /// it doesn't say, or the window beside which it goes. <paramref name="frame"/> is how much larger the window is than its content, and
     /// <paramref name="measure"/> gives the size that the content takes of one that is offered; null in it means any.
     /// </summary>
-    public (double? Width, double? Height, double? X, double? Y) Place(
+    public (double? Width, double? Height, double? X, double? Y, (WindowSide Side, ulong SessionId)? Beside) Place(
         (double Width, double Height) size, (double Width, double Height) display,
         (double X, double Y, double Width, double Height) workArea, (double Width, double Height) frame,
         Func<double?, double?, (double Width, double Height)> measure)
@@ -331,7 +356,7 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
             (width, height) = measure(width < 0 ? null : width, height < 0 ? null : height);
         tepui_winui_place(_sessionId, values, Measure);
         double? Said(int index) => double.IsFinite(values[index]) ? values[index] : null;
-        return (Said(0), Said(1), Said(2), Said(3));
+        return (Said(0), Said(1), Said(2), Said(3), Said(4) is { } side && Said(5) is { } other ? ((WindowSide)(int)side, (ulong)other) : null);
     }
 
     /// <summary>How the person left the window: its place in pixels and its size, with its frame, in points.</summary>
@@ -350,6 +375,15 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
             VerifyThread();
             tepui_winui_keep_frame(_sessionId, frame.X, frame.Y, frame.Width, frame.Height, frame.IsMaximized ? 1 : 0);
         }
+    }
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void tepui_winui_sound_ended(ulong id, int isWhole);
+
+    /// <summary>Tells the app that a sound is over, or couldn't be played. Call it on the UI thread.</summary>
+    public static void EndSound(ulong id, bool isWhole)
+    {
+        if (!Turns.Holds(0, () => EndSound(id, isWhole))) tepui_winui_sound_ended(id, isWhole ? 1 : 0);
     }
 
     /// <summary>Tells the app what the person chose for a <c>chooseFiles</c> command. Call it on the UI thread.</summary>
@@ -535,6 +569,13 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
         {
             // An older app library has no pictures.
         }
+    }
+
+    /// <summary>Tells the theme that windows start with, before there is one to tell it to.</summary>
+    public static void SetFirstColorScheme(bool isDark)
+    {
+        if (Turns.Holds(0, () => SetFirstColorScheme(isDark))) return;
+        _ = ConsumeOwnedUtf8(tepui_winui_set_color_scheme(0, isDark ? 1 : 0));
     }
 
     /// <summary>

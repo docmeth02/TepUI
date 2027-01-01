@@ -47,7 +47,7 @@ public abstract partial class TepWinUIApplication
         {
             _textSettings = new();
             var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
-            _textSettings.TextScaleFactorChanged += (_, _) => queue.TryEnqueue(SyncAccessibility);
+            _textSettings.TextScaleFactorChanged += (_, _) => queue.Enqueue(SyncAccessibility);
         }
         return _textSettings.TextScaleFactor;
     }

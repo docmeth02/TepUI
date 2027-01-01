@@ -57,7 +57,7 @@ struct GesturesStylingAndEscapeHatchTests {
             backend.tap(widget.handle)
             backend.longPress(widget.handle)
             backend.setHover(widget.handle, isHovering: true)
-            _ = backend.sendKeyPress(widget.handle, event: KeyPressEvent(key: .return))
+            _ = backend.sendKeyPress(widget.handle, event: KeyPress(key: .return))
             if widget.descriptor.properties.acceptsDrop == true {
                 let accepted = backend.deliverDrop(widget.handle, items: ["fileA.csv", "fileB.csv"])
                 #expect(accepted == true)
@@ -165,7 +165,7 @@ struct GesturesStylingAndEscapeHatchTests {
                 LinearGradient(colors: [.red, .blue], startPoint: .topLeading, endPoint: .bottomTrailing)
                 RadialGradient(colors: [.white, .black], center: .center, startRadius: 4, endRadius: 80)
                 Circle()
-                    .stroke(.green, lineWidth: 3)
+                    .strokeBorder(.green, lineWidth: 3)
                     .border(.orange, width: 2)
                     .shadow(color: .black, radius: 6, x: 1, y: 2)
                     .animation(.easeInOut)
@@ -180,18 +180,18 @@ struct GesturesStylingAndEscapeHatchTests {
         )
 
         let linear = backend.findWidgets(where: { $0.descriptor.kind == .linearGradient }).first
-        #expect(linear?.descriptor.properties.gradientStops?.count == 2)
+        #expect(linear?.descriptor.properties.gradientStops?.count == 7)
         #expect(linear?.descriptor.properties.gradientStart == .topLeading)
         #expect(linear?.descriptor.properties.gradientEnd == .bottomTrailing)
 
         let radial = backend.findWidgets(where: { $0.descriptor.kind == .radialGradient }).first
-        #expect(radial?.descriptor.properties.gradientStops?.count == 2)
+        #expect(radial?.descriptor.properties.gradientStops?.count == 7)
         #expect(radial?.descriptor.properties.rangeUpper == 80)
 
         let shape = backend.findWidgets(where: { $0.descriptor.kind == .shape }).first!
-        #expect(shape.descriptor.properties.strokeColor == ColorValue.green)
+        #expect(shape.descriptor.properties.strokeColor == _ColorValue.green)
         #expect(shape.descriptor.properties.strokeWidth == 3)
-        #expect(shape.descriptor.properties.borderColor == ColorValue.orange)
+        #expect(shape.descriptor.properties.borderColor == _ColorValue.orange)
         #expect(shape.descriptor.properties.borderWidth == 2)
         #expect(shape.descriptor.properties.shadowRadius == 6)
         #expect(shape.descriptor.properties.shadowX == 1)

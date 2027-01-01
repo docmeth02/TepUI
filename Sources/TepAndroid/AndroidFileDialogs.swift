@@ -2,7 +2,7 @@ import Foundation
 import TepCore
 
 /// What the activity should do with files. It answers with a `filesChosen` event of the same `id`.
-public struct WireFileRequest: Codable, Equatable, Sendable {
+package struct WireFileRequest: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable {
         case open
         /// With the system's photo picker, which needs no permission.
@@ -23,11 +23,12 @@ public struct WireFileRequest: Codable, Equatable, Sendable {
     public var allowsMultiple = false
     public var name: String?
     public var path: String?
+    /// Where to write, or the document or folder where the dialog should open.
     public var uri: String?
 }
 
 /// A file that the person chose: the app's own copy, and where it came from or went.
-public struct WireChosenFile: Codable, Equatable, Sendable {
+package struct WireChosenFile: Codable, Equatable, Sendable {
     public let path: String
     public let uri: String
 }
@@ -40,8 +41,8 @@ final class AndroidFileDialogs: FileDialogHandler {
     /// The `id` of files that nobody asked for: another app opened them with this one.
     private static let fromOtherApps: UInt64 = 0
     private var waiting: [UInt64: @MainActor (Result<[URL], any Error>) -> Void] = [:]
-    /// Where the copies belong, by path.
-    private var origins: [String: String] = [:]
+    /// Where the copies belong, by path. For all windows, as a document can move to another one.
+    private static var origins: [String: String] = [:]
 
     /// The app gets a copy of a folder.
     var movesIntoFolders: Bool { false }
@@ -53,7 +54,7 @@ final class AndroidFileDialogs: FileDialogHandler {
     func present(_ request: FileDialogRequest, completion: @escaping @MainActor (Result<[URL], any Error>) -> Void) {
         guard request.mode == .open else { return completion(.failure(CocoaError(.fileWriteUnknown))) }
         // The system has one dialog for folders and another for files.
-        if request.asksForFolders { return ask(completion) { WireFileRequest(id: $0, kind: .folder) } }
+        if request.asksForFolders { return ask(completion) { WireFileRequest(id: $0, kind: .folder, uri: start(request)) } }
         let filter = request.forFiles.typeFilter
         if request.picksPhotos {
             return ask(completion) {
@@ -62,8 +63,25 @@ final class AndroidFileDialogs: FileDialogHandler {
         }
         ask(completion) {
             WireFileRequest(id: $0, kind: .open, mimeTypes: filter.mimeTypes, suffixes: filter.suffixesWithoutMIMEType,
-                            allowsMultiple: request.allowsMultipleSelection)
+                            allowsMultiple: request.allowsMultipleSelection, uri: start(request))
         }
+    }
+
+    /// Android's name of the folder that a dialog should open in: one that the person chose, or that a file of theirs is
+    /// from, or one of the folders that every device has. Other folders are the app's own, which the dialog doesn't show.
+    private func start(_ request: FileDialogRequest) -> String? {
+        guard let folder = request.directory?.standardizedFileURL else { return nil }
+        if let origin = Self.origins[folder.path] ?? Self.origins.first(where: { URL(fileURLWithPath: $0.key).deletingLastPathComponent().path == folder.path })?.value {
+            return origin
+        }
+        let shared: [(FileManager.SearchPathDirectory, String)] = [
+            (.downloadsDirectory, "Download"), (.documentDirectory, "Documents"), (.picturesDirectory, "Pictures"),
+            (.moviesDirectory, "Movies"), (.musicDirectory, "Music"),
+        ]
+        guard let name = shared.first(where: { directory, _ in
+            FileManager.default.urls(for: directory, in: .userDomainMask).first?.standardizedFileURL.path == folder.path
+        })?.1 else { return nil }
+        return "content://com.android.externalstorage.documents/document/primary%3A\(name)"
     }
 
     func save(_ data: Data, _ request: FileDialogRequest, completion: @escaping @MainActor (Result<URL, any Error>) -> Void) {
@@ -76,22 +94,22 @@ final class AndroidFileDialogs: FileDialogHandler {
             ask({ completion($0.flatMap { urls in urls.first.map { .success($0) } ?? .failure(FileDialogError.cancelled) }) }) {
                 WireFileRequest(id: $0, kind: .save, mimeTypes: (type?.preferredMIMEType).map { [$0] } ?? [],
                                 suffixes: (type?.preferredFilenameExtension).map { [$0] } ?? [],
-                                name: request.defaultFilename ?? "Untitled", path: file.path)
+                                name: request.defaultFilename ?? "Untitled", path: file.path, uri: start(request))
             }
         } catch {
             completion(.failure(error))
         }
     }
 
-    func _origin(of url: URL) -> String? { origins[url.path] }
-    func _setOrigin(_ origin: String, of url: URL) { origins[url.path] = origin }
+    func _origin(of url: URL) -> String? { Self.origins[url.path] }
+    func _setOrigin(_ origin: String, of url: URL) { Self.origins[url.path] = origin }
 
     func write(_ data: Data, to url: URL, completion: @escaping @MainActor (Result<Void, any Error>) -> Void) {
         do {
             // Copies from earlier days are gone.
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: url, options: .atomic)
-            guard let origin = origins[url.path] else { return completion(.success(())) }
+            guard let origin = Self.origins[url.path] else { return completion(.success(())) }
             ask({ completion($0.map { _ in }) }) { WireFileRequest(id: $0, kind: .write, path: url.path, uri: origin) }
         } catch {
             completion(.failure(error))
@@ -101,7 +119,7 @@ final class AndroidFileDialogs: FileDialogHandler {
     func answer(_ id: UInt64, files: [WireChosenFile]?, error: String?) {
         if id == Self.fromOtherApps {
             for file in files ?? [] {
-                origins[file.path] = file.uri
+                Self.origins[file.path] = file.uri
                 TepPlatformIncomingURLCenter.shared.deliver(URL(fileURLWithPath: file.path))
             }
             return
@@ -110,7 +128,7 @@ final class AndroidFileDialogs: FileDialogHandler {
         if let error {
             completion(.failure(Self.failure(error)))
         } else if let files, !files.isEmpty {
-            for file in files { origins[file.path] = file.uri }
+            for file in files { Self.origins[file.path] = file.uri }
             completion(.success(files.map { URL(fileURLWithPath: $0.path) }))
         } else {
             completion(.failure(FileDialogError.cancelled))

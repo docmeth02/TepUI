@@ -17,7 +17,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | --- | ---: | ---: | ---: |
 | Shared logic | 167 | 0 | 0 |
 | Linux | 166 | 0 | 0 |
-| Windows | 162 | 1 | 3 |
+| Windows | 166 | 0 | 0 |
 | Android | 165 | 0 | 0 |
 
 On Android most checks use the real Compose toolkit with a stand-in for the Swift side; those marked `device` in `evidence.txt` run a release app with the real Swift library on emulators.
@@ -26,18 +26,13 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 
 | | Where | What |
 | --- | --- | --- |
-| `DocumentGroup` | Windows | shows one document at a time (strata-ogi) |
-| `DocumentGroup` | Android | shows one document at a time (strata-ogi) |
-| `DocumentGroup` | Windows | closing the window doesn't ask to save (strata-ogi) |
-| `MenuBarExtra` | Linux | no icon in the system's bar, where there is one (strata-3bze) |
 | `@FocusedValue` | all | until a view has had the focus, the value of the last one built is there; Apple's is nil |
 | `@FocusedBinding` | all | until a view has had the focus, the value of the last one built is there; Apple's is nil |
 | `Grid` | Windows | .gridCellUnsizedAxes: a text still widens its column |
-| `List` | Windows | .listRowSeparatorTint and .scrollContentBackground have no effect: rows have no line between them |
+| `List` | Windows | .listRowSeparatorTint has no effect: rows have no line between them |
 | `.toolbar` | Windows | .toolbarBackground colors only the title row of a NavigationStack, not its toolbar or a split view |
 | `.sheet` | Windows | .presentationBackground and .presentationCornerRadius have no effect on popovers |
-| `.alert` | Windows | .dialogIcon only shows symbols |
-| `.font / Font` | Windows | Font.custom shows the default font |
+| `.presentationDetents` | Windows | .medium, .large and .fraction have no effect: a sheet can't be pulled to another height |
 | `.blur / .blendMode / .mask` | Linux | .blendMode mixes with the views below in the same ZStack only, and .plusLighter is like .screen |
 | `.blur / .blendMode / .mask` | Windows | .destinationOut and the other blend modes that erase what is below only work within a Canvas |
 | `.accessibilityLabel / Hint / Value / Hidden` | Linux | .accessibilitySortPriority has no effect: Orca reads widgets in their order |
@@ -46,14 +41,108 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 
 ### Accepted, but ignored
 
-So that code compiles. An app that uses one says so once in the console of a debug build. Those with a * are only ignored for some values. This list is read from the code.
+So that code compiles. An app that uses one says so once in the console of a debug build. The names are read from the code, the reasons from `ignored.txt`.
 
-- **Everywhere**: `.accessibilityActivationPoint`*, `.accessibilityChartDescriptor`, `.accessibilityDirectTouch`*, `.accessibilityDragPoint`*, `.accessibilityDropPoint`*, `.accessibilityInputLabels(_:)`, `.accessibilityRespondsToUserInteraction`*, `.accessibilityRotor`, `.accessibilityRotor(_:entries:entryID:entryLabel:)`, `.accessibilityRotor(_:entries:entryLabel:)`, `.allowsWindowActivationEvents`*, `.backgroundTask`, `.blendMode`*, `.bounds`*, `.colorEffect(_:isEnabled:)`*, `.contentMargins(for:edges:alignment:)`*, `.datePickerStyle`*, `.defersSystemGestures`, `.directTouchSystemGesturesDisabled`*, `.distortionEffect`*, `.documentBrowserContextMenu`, `.dragPreviewsFormation`, `.dropDestination(for:action:)`, `.dropPreviewsFormation`, `.exportsItemProviders`, `.fileDialogBrowserOptions`*, `.fileDialogURLEnabled`, `.focusSection`, `.horizontalRadioGroupLayout`, `.importsItemProviders`, `.keyboardShortcut`*, `.layerEffect`*, `.listSectionSeparator`*, `.matchedTransitionSource`, `.menuActionDismissBehavior`, `.multilineTextAlignment(strategy:)`*, `.navigationSplitViewStyle`*, `.navigationTransition`*, `.onContinueUserActivity`, `.paletteSelectionEffect`*, `.presentationContentInteraction`*, `.presentationPlacement`*, `.presentedWindowStyle`, `.presentedWindowToolbarStyle`, `.sectionActions(content:)`, `.sourceRect`*, `.symbolColorRenderingMode`, `.symbolRenderingMode`, `.symbolVariableValueMode`, `.textVariant`*, `.toolbarBackground(_:for:)`*, `.toolbarColorScheme`, `.toolbarForegroundStyle`, `.toolbarVisibility`*, `.typeSelectEquivalent(_:)`*, `.windowIdealPlacement`, `.windowIdealSize`*, `.windowLevel`*, `.windowResizability(_:)`, `.windowResizeAnchor`, `.windowStyle`, `.windowToolbarFullScreenVisibility`*, `.windowToolbarLabelStyle`, `DocumentGroupLaunchScene`, `HelpLink`
-- **Linux and Windows**: `.badgeProminence`, `.presentationBackgroundInteraction`, `.presentationDetents(_:selection:)`
-- **Windows and Android**: `.dismissalConfirmationDialog(_:shouldPresent:actions:message:)`, `.presentationSizing`, `.scrollClipDisabled`*
-- **Linux**: `.accessibilityFocused`*, `.indexViewStyle`, `.scrollGestureAxisLock`*
-- **Windows**: `.dialogIcon`*, `.fontWidth`*, `.highPriorityGesture`*, `.interactiveDismissDisabled`, `.listRowSeparatorTint`, `.renderingMode`, `.resizable`*, `.rotation3DEffect(_:axis:anchor:anchorZ:perspective:)`, `.scrollContentBackground`, `.windowFullScreenBehavior`
-- **Android**: `.fileDialogDefaultDirectory`, `.focusEffectDisabled`, `.toolbarMinimizationBehavior`*
+**Possible, and not done yet**
+
+| | Only | Where | What is missing |
+| --- | --- | --- | --- |
+
+**No equivalent**
+
+| | Only | Where | Why |
+| --- | --- | --- | --- |
+| `.accessibilityActivationPoint` |  | all | Screen readers there press the view itself, not a point in it |
+| `.accessibilityChartDescriptor` |  | all | No screen reader there plays or explores charts; the marks' labels are read |
+| `.accessibilityDirectTouch` |  | all | Only the person can let touches through a screen reader there |
+| `.accessibilityDragPoint` |  | all | Screen readers there have no drag and drop; `.accessibilityAction` does the same job |
+| `.accessibilityDropPoint` |  | all | Screen readers there have no drag and drop; `.accessibilityAction` does the same job |
+| `.accessibilityFocused` |  | Linux | GTK can't move the screen reader's focus |
+| `.accessibilityIgnoresInvertColors` |  | all | Inverted colors there are the whole screen's, and an app can't leave a view out |
+| `.accessibilityInputLabels(_:)` |  | all | Voice control there goes by a view's one label |
+| `.accessibilityLabeledPair` |  | all | `LabeledContent` and controls with a label are told of as one. Elsewhere, `.accessibilityLabel` gives the control the words |
+| `.accessibilityLinkedGroup` |  | all | Screen readers there have no jump between views that belong together |
+| `.accessibilityRespondsToUserInteraction` | `false` | all | What a view does decides whether switches and keys stop at it |
+| `.accessibilityRotor` |  | all | TalkBack, Narrator and Orca have nothing like it |
+| `.accessibilityRotor(_:entries:entryID:entryLabel:)` |  | all | TalkBack, Narrator and Orca have nothing like it |
+| `.accessibilityRotor(_:entries:entryLabel:)` |  | all | TalkBack, Narrator and Orca have nothing like it |
+| `.accessibilityShowsLargeContentViewer` |  | all | It is for titles of bars, which stay small on an iPhone. There they grow with the person's text size |
+| `.accessibilityTextContentType` |  | all | Screen readers there have no reading styles for kinds of text |
+| `.allowsWindowActivationEvents` | `false` | all | The click that activates a window always reaches the view there |
+| `.antialiased` |  | all | The hosts smooth the edges of all images |
+| `.backgroundExtensionEffect` |  | all | Sidebars and inspectors there stand beside the content, not over it |
+| `.backgroundTask` |  | all | It runs what Apple's BGTaskScheduler or a URLSession in the background started. Those exist only there |
+| `.blendMode` | a style on a part of a text | all | A text is drawn as a whole. Views and shapes in such a style work |
+| `.colorEffect(_:isEnabled:)` |  | all | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform |
+| `.contentMargins(for:edges:alignment:)` | an `alignment` | all | A view gets the room for its margins, so there is nothing to align |
+| `.contentShape(_:_:eoFill:)` | shapes other than `Rectangle()` | all | Gestures there go by the bounds of a view, which is what `Rectangle()` asks for. With a round shape the corners count too |
+| `.datePickerStyle` | `.wheel`, `.field` and `.stepperField` | all | The platform has one control for a date in a form, and a calendar |
+| `.defaultSectionExpansion` | `.collapsed` | all | The sections of a sidebar stay open on these platforms: their lists have no arrow beside a title |
+| `.defersSystemGestures` |  | Linux, Windows | Desktops have no gestures that begin at the edges of the screen |
+| `.dialogPreventsAppTermination` |  | all | Only a Mac waits for dialogs before it quits an app |
+| `.directTouchSystemGesturesDisabled` |  | all | Apps can't turn off a screen reader's gestures there |
+| `.dismissalConfirmationDialog(_:shouldPresent:actions:message:)` | on a window | Android | On a sheet it asks; Android closes windows without asking the app |
+| `.distortionEffect` |  | all | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform |
+| `.documentBrowserContextMenu` |  | all | The system's file dialogs take no menus from apps |
+| `.dragPreviewsFormation` |  | all | The system draws one picture for a drag there |
+| `.dropPreviewsFormation` |  | all | The system draws one picture for a drag there |
+| `.exportsItemProviders` |  | all | It is for the Mac's Services and Continuity Camera |
+| `.fileDialogBrowserOptions` | `.includeHiddenFiles` | all | The person chooses that in the dialog |
+| `.fileDialogURLEnabled` |  | all | File dialogs there filter only by type |
+| `.fileExporterFilenameLabel` |  | all | File dialogs there have words of their own beside the name |
+| `.focusSection` |  | Linux, Windows | GTK and WinUI move the focus by where the views are |
+| `.fontDesign` | `.rounded` | all | No system there has a rounded font; put one into the app and use `Font.custom` |
+| `.fontWidth` | `.expanded` | Windows | The system's fonts have no wider letters; narrow ones are those of Bahnschrift |
+| `.glassEffectID` |  | all | Glass there is a still material, which doesn't flow from one shape into another |
+| `.glassEffectTransition` |  | all | Glass there is a still material, which doesn't flow from one shape into another |
+| `.glassEffectUnion` |  | all | Glass there is a still material, which doesn't flow from one shape into another |
+| `.handlesExternalEvents` |  | all | It chooses a window for Handoff, Spotlight and Siri. Links reach `.onOpenURL` |
+| `.importsItemProviders` |  | all | It is for the Mac's Services and Continuity Camera |
+| `.indexViewStyle` |  | Linux | Pages have tabs on Linux, not dots |
+| `.keyboardShortcut` | on a `DocumentGroup` | all | Its commands have the shortcuts of the platform |
+| `.layerEffect` |  | all | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform |
+| `.listRowSeparatorTint` |  | Windows | Lists on Windows have no lines between their rows |
+| `.listSectionSeparator` | `.visible` | all | Lists there have no lines around sections |
+| `.menuActionDismissBehavior` | `.disabled` | Linux | GNOME's menus close after a choice |
+| `.navigationDocument` |  | all | Title bars there don't show the icon of a file, or share it |
+| `.navigationSplitViewStyle` | `.prominentDetail` | all | As on a Mac, the sidebar is beside the detail in this style too |
+| `.onContinueUserActivity` |  | all | It is for Handoff, Spotlight and Siri. Links reach `.onOpenURL` |
+| `.paletteSelectionEffect` | other than `.automatic` | all | Palettes are shown as segments, which mark a choice their own way |
+| `.presentationBackgroundInteraction` |  | Linux, Windows | As on a Mac, a sheet belongs to its window, which waits for it. On Android the page behind can be used |
+| `.presentationCompactAdaptation` | `.fullScreenCover` | all | In a narrow window Android shows a popover as a sheet, or as a popover with `.none` or `.popover` |
+| `.presentationContentInteraction` | `.scrolls` | Android | Material's sheets grow before their content scrolls |
+| `.presentationDetents(_:selection:)` |  | Linux, Windows | Dialogs there have one height, not steps |
+| `.presentationPlacement` | other than `.center` | all | The system places sheets there |
+| `.presentationPreventsAppTermination` |  | all | Only a Mac waits for dialogs before it quits an app |
+| `.presentedWindowStyle` | `.hiddenTitleBar` and `.plain` | Android | The system draws the bar of a window |
+| `.presentedWindowToolbarStyle` |  | all | Title bars there have one look |
+| `.sectionActions(content:)` | on other views than a `Section` | all | On a `Section` it works |
+| `.speechAdjustedPitch` |  | all | The person sets up the voice of a screen reader |
+| `.speechAlwaysIncludesPunctuation` |  | all | The person sets up how much punctuation a screen reader speaks |
+| `.speechAnnouncementsQueued` |  | all | Screen readers there choose the order of what they announce |
+| `.speechSpellsOutCharacters` |  | all | Letters with spaces between them in `.accessibilityLabel` are spelled out everywhere |
+| `.symbolColorRenderingMode` |  | all | Symbols there come from fonts, which have no gradients |
+| `.symbolRenderingMode` |  | all | Symbols there come from fonts, and have one layer with one color |
+| `.symbolVariableValueMode` |  | all | Symbols there come from fonts, and have one layer |
+| `.textVariant` |  | all | Texts have one form on these platforms, so there is no shorter one to choose |
+| `.toolbarBackground(_:for:)` | an image as a style | all | Bars there have a color. Those of gradients and materials work |
+| `.toolbarContainerBehavior` |  | all | It is about how Apple's floating bars share their glass |
+| `.toolbarRole` |  | all | Bars there have one arrangement, that of the platform |
+| `.toolbarVerticalBehavior` |  | all | It is about bars at the side of an iPhone held sideways |
+| `.toolbarVerticalCompressionBehavior` |  | all | It is about bars at the side of an iPhone held sideways |
+| `.typeSelectEquivalent(_:)` |  | all | Lists there don't select a row by typing |
+| `.userActivity` |  | all | It is for Handoff, Spotlight and Siri |
+| `.windowFullScreenBehavior` |  | Windows | A window there has no button for the full screen, only to maximize it, which `.windowResizeBehavior` is for |
+| `.windowIdealPlacement` |  | all | The system decides where a zoomed window goes: it fills the screen |
+| `.windowIdealSize` | `.fitToContent` | all | A zoomed window fills the screen |
+| `.windowLevel` | `.desktop` | all | Apps can't put windows behind all others there |
+| `.windowResizability(_:)` | on a view | all | On a scene, where SwiftUI has it, it works on Linux and Windows |
+| `.windowResizeAnchor` |  | all | The system decides which edges stay in place |
+| `.windowStyle` | `.hiddenTitleBar` and `.plain` | Android | The system draws the bar of a window |
+| `.windowToolbarFullScreenVisibility` | `.onHover` | all | Bars stay in windows that fill the screen there |
+| `.windowToolbarLabelStyle` |  | all | Only a Mac's toolbar lets people choose between icons and words |
+| `.windowToolbarStyle` |  | all | Windows there have one kind of title bar, with the toolbar in it |
+| `HelpLink` | with an `anchor` of a help book | all | Only a Mac has help books. One with a link or an action works |
 
 ## Do existing apps compile?
 
@@ -117,9 +206,9 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `App` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `WindowGroup` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Settings` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `DocumentGroup` | ✅ works | ✅ works | 🟡 shown (gap) | ✅ works (gap) |
+| `DocumentGroup` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Window` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `MenuBarExtra` | ✅ works | ✅ works (gap) | untested | – |
+| `MenuBarExtra` | ✅ works | ✅ works | ✅ works | – |
 | `Commands` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `CommandMenu` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `CommandGroup` | ✅ works | ✅ works | ✅ works | ✅ works |
@@ -226,10 +315,10 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | | Shared logic | Linux | Windows | Android |
 | --- | --- | --- | --- | --- |
 | `.sheet` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
-| `.presentationDetents` | ✅ works | ✅ works | untested | ✅ works |
+| `.presentationDetents` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `.fullScreenCover` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.popover` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.alert` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
+| `.alert` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.confirmationDialog` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.contextMenu` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Menu` | ✅ works | ✅ works | ✅ works | ✅ works |
@@ -285,7 +374,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 
 | | Shared logic | Linux | Windows | Android |
 | --- | --- | --- | --- | --- |
-| `.font / Font` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
+| `.font / Font` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.lineLimit` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.foregroundStyle / .foregroundColor` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.tint` | ✅ works | ✅ works | ✅ works | ✅ works |
@@ -324,7 +413,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `@Environment(\.openURL)` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `@Environment(\.colorScheme)` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `@Environment(\.layoutDirection)` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `Asset Catalog (.xcassets)` | ✅ works | ✅ works | untested | ✅ works |
+| `Asset Catalog (.xcassets)` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `NativeRepresentable Escape Hatch` | ✅ works | ✅ works | ✅ works | ✅ works |
 
 ## Changing this

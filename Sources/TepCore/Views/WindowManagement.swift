@@ -30,7 +30,7 @@ public struct WindowManagerRole: Equatable, Sendable {
 }
 
 /// What a host does for a window, as its scene and the views in it want it.
-public struct TepWindowTraits: Equatable, Sendable {
+package struct TepWindowTraits: Equatable, Sendable {
     /// Whether the person can close it. The app always can.
     public var canClose = true
     public var canMinimize = true
@@ -40,6 +40,13 @@ public struct TepWindowTraits: Equatable, Sendable {
     public var staysAboveMainWindow = false
     /// Whether dragging where nothing else is moves it.
     public var movesByBackground = false
+    public enum TitleBar: Equatable, Sendable {
+        case shown
+        /// The content is as high as the window, with the window's buttons above it.
+        case hidden
+        case absent
+    }
+    public var titleBar = TitleBar.shown
     public init() {}
 }
 
@@ -49,6 +56,7 @@ struct _WindowSceneStyle: Equatable {
     var role = WindowManagerRole.automatic
     var isUtility = false
     var movesByBackground = false
+    var titleBar = TepWindowTraits.TitleBar.shown
 }
 
 private struct _WindowLimitView<Content: View>: View {
@@ -155,6 +163,8 @@ public struct WindowProxy {
     /// Of the scene.
     public let id: String?
     public let phase: ScenePhase
+    /// The one it stands for, as scenes needn't have an ID and can have several windows.
+    weak var window: TepHostWindow?
 }
 
 public struct WindowPlacementContext {
@@ -170,18 +180,21 @@ public struct WindowLayoutRoot {
 }
 
 /// The size counts wherever windows have one, and a point or `UnitPoint` on Windows: on Linux the
-/// desktop decides where a window goes. A place beside another window has no effect yet.
+/// desktop decides where a window goes. So does a place beside another window, but not `.utilityPanel`, which
+/// is near the person.
 public struct WindowPlacement: Equatable {
     public struct Position: Equatable {
         let name: String
-        let window: String?
+        weak var window: TepHostWindow?
+
+        public static func == (a: Position, b: Position) -> Bool { a.name == b.name && a.window === b.window }
 
         public static var utilityPanel: Position { Position(name: "utilityPanel", window: nil) }
-        public static func leading(_ relativeWindow: WindowProxy) -> Position { Position(name: "leading", window: relativeWindow.id) }
-        public static func trailing(_ relativeWindow: WindowProxy) -> Position { Position(name: "trailing", window: relativeWindow.id) }
-        public static func above(_ relativeWindow: WindowProxy) -> Position { Position(name: "above", window: relativeWindow.id) }
-        public static func below(_ relativeWindow: WindowProxy) -> Position { Position(name: "below", window: relativeWindow.id) }
-        public static func replacing(_ relativeWindow: WindowProxy) -> Position { Position(name: "replacing", window: relativeWindow.id) }
+        public static func leading(_ relativeWindow: WindowProxy) -> Position { Position(name: "leading", window: relativeWindow.window) }
+        public static func trailing(_ relativeWindow: WindowProxy) -> Position { Position(name: "trailing", window: relativeWindow.window) }
+        public static func above(_ relativeWindow: WindowProxy) -> Position { Position(name: "above", window: relativeWindow.window) }
+        public static func below(_ relativeWindow: WindowProxy) -> Position { Position(name: "below", window: relativeWindow.window) }
+        public static func replacing(_ relativeWindow: WindowProxy) -> Position { Position(name: "replacing", window: relativeWindow.window) }
     }
 
     enum Place: Equatable {
@@ -314,7 +327,7 @@ public extension Scene {
     }
 
     func commands<C: Commands>(@CommandsBuilder content: () -> C) -> some Scene {
-        _EnvironmentScene(content: self, menus: content().asCommandDescriptors())
+        _EnvironmentScene(content: self, menus: content()._asCommandDescriptors())
     }
 }
 
@@ -351,7 +364,7 @@ extension UtilityWindow: _SceneContentProvider, _SceneTitleProvider {
     func _collectScenes(into collected: inout _CollectedScenes) {
         let content = self.content
         let makeView: @MainActor () -> AnyView = {
-            AnyView(EnvironmentModifierView(content: AnyView(content())) { $0.hostWindow?.sceneStyle.isUtility = true })
+            AnyView(_EnvironmentModifierView(content: AnyView(content())) { $0.hostWindow?.sceneStyle.isUtility = true })
         }
         collected.auxiliaryByID[id] = _AuxiliarySceneRegistration(
             id: id, title: title.isEmpty ? id : title, kind: _AuxiliarySceneRegistration.utilityKind,
@@ -501,7 +514,7 @@ extension PresentedWindowContent: _ValueWindowContent {
         return AnyView(Self(value: { value }, content: content))
     }
 
-    var firstValue: AnyHashable? { start.value.map(AnyHashable.init) }
+    var firstValue: AnyHashable? { start.value.map { AnyHashable($0) } }
 }
 
 public extension WindowGroup {
@@ -575,7 +588,7 @@ final class _OpenWindows {
 }
 
 private struct OpenWindowsKey: EnvironmentKey {
-    nonisolated(unsafe) static let defaultValue: _OpenWindows? = nil
+    static let defaultValue: _OpenWindows? = nil
 }
 
 public extension EnvironmentValues {
@@ -693,7 +706,7 @@ public struct WindowVisibilityToggle<Label: View>: View {
 /// The color that windows have behind their content.
 public struct WindowBackgroundShapeStyle: ShapeStyle, Equatable, Sendable {
     public init() {}
-    public var resolvedColorValue: ColorValue? { BackgroundStyle().resolvedColorValue }
+    public var _resolvedColorValue: _ColorValue? { BackgroundStyle()._resolvedColorValue }
 }
 
 public extension ShapeStyle where Self == WindowBackgroundShapeStyle {

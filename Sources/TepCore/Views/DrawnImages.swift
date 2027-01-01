@@ -31,7 +31,7 @@ extension Image {
         size: CGSize, label: Text? = nil, opaque: Bool = false, colorMode: ColorRenderingMode = .nonLinear,
         renderer: @escaping @MainActor (inout GraphicsContext) -> Void
     ) {
-        nonisolated(unsafe) let renderer = renderer
+        let renderer = renderer
         self.init(drawing: Drawing(size: size, opaque: opaque, colorMode: colorMode) { renderer(&$0) }, label: label)
     }
 

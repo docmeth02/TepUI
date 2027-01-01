@@ -15,14 +15,14 @@ import TepUniformTypeIdentifiers
 public protocol Document: ReadableDocument, WritableDocument {}
 
 @available(macOS 27, iOS 27, tvOS 27, watchOS 27, visionOS 27, *)
-public protocol DocumentReader<Snapshot> {
+public protocol DocumentReader<Snapshot>: SendableMetatype {
     associatedtype Snapshot
     associatedtype Source = URL
     @concurrent func read(from source: sending Source, progress: consuming Subprogress) async throws -> sending Snapshot
 }
 
 @available(macOS 27, iOS 27, tvOS 27, watchOS 27, visionOS 27, *)
-public protocol DocumentWriter<Snapshot> {
+public protocol DocumentWriter<Snapshot>: SendableMetatype {
     associatedtype Snapshot
     associatedtype Destination = URL
     @concurrent func write(
@@ -202,7 +202,8 @@ extension _DocumentAccess where Document: ReadableDocument, Document.Reader.Sour
     typealias Maker = @MainActor (URLDocumentConfiguration, DocumentCreationContext) async throws -> Document
 
     static func making(_ make: @escaping Maker) -> Self {
-        Self(readable: { Document.readableContentTypes }, writable: { [] },
+        let types = Document.readableContentTypes
+        return Self(readable: { types }, writable: { [] },
              read: { url, type, done in
                  let place = URLDocumentConfiguration(fileURL: url)
                  answer(done) {
@@ -229,7 +230,8 @@ extension _DocumentAccess
 where Document: ReadableDocument & WritableDocument, Document.Reader.Source == URL, Document.Writer.Destination == URL {
     static func editing(allowCreating: Bool, _ make: @escaping Maker) -> Self {
         var access = making(make)
-        access.writable = { Document.writableContentTypes }
+        let types = Document.writableContentTypes
+        access.writable = { types }
         access.write = { document, type, _, done in answer(done) { try await _writtenData(of: document, as: type) } }
         if allowCreating {
             access.make = { source, done in

@@ -172,12 +172,19 @@ private final class GTK4WindowManners {
 
     /// Where the size is kept that the person gave the window: Linux tells no place that could be kept too.
     private let store: any PreferencesStore
+    private let restoresFrame: Bool
     private static let frameKey = "tepui.window.frame"
     private var isMaximized = false
 
     /// `main` is what it can stay above.
-    init(_ window: UnsafeMutablePointer<GtkWidget>, of host: TepHostWindow, store: any PreferencesStore, main: @escaping @MainActor () -> UnsafeMutablePointer<GtkWidget>?) {
-        (self.window, self.store) = (window, store)
+    init(
+        _ window: UnsafeMutablePointer<GtkWidget>,
+        of host: TepHostWindow,
+        store: any PreferencesStore,
+        restoresFrame: Bool = true,
+        main: @escaping @MainActor () -> UnsafeMutablePointer<GtkWidget>?
+    ) {
+        (self.window, self.store, self.restoresFrame) = (window, store, restoresFrame)
         host.setFitsContent = { [weak self] in self?.fitsContent = $0 }
         host.setHidden = { hidden in
             if hidden { gtk_widget_set_visible(window, 0) } else { tepui_window_present(window) }
@@ -189,6 +196,7 @@ private final class GTK4WindowManners {
             tepui_window_set_above(window, traits.staysAboveMainWindow ? main() : nil)
             tepui_window_set_moves_by_background(window, traits.movesByBackground ? 1 : 0)
             tepui_window_set_resizable(window, traits.canResize ? 1 : 0)
+            tepui_window_set_title_bar(window, traits.titleBar == .shown ? 0 : traits.titleBar == .hidden ? 1 : 2)
         }
     }
 
@@ -201,7 +209,7 @@ private final class GTK4WindowManners {
         let isByPerson = tepui_window_is_resized_by_person(window) != 0
         if isByPerson { host.isResized() }
         var width: Int32 = 0, height: Int32 = 0, isMaximized: Int32 = 0
-        guard host.keepsFrame, tepui_window_get_frame(window, &width, &height, &isMaximized) != 0,
+        guard restoresFrame, host.keepsFrame, tepui_window_get_frame(window, &width, &height, &isMaximized) != 0,
               isByPerson || (isMaximized == 1) != self.isMaximized else { return }
         self.isMaximized = isMaximized == 1
         store.set("\(width) \(height) \(isMaximized)", forKey: Self.frameKey)
@@ -213,7 +221,9 @@ private final class GTK4WindowManners {
         tepui_display_size(&width, &height)
         let bounds = CGRect(x: 0, y: 0, width: Int(width), height: Int(height))
         // As the person left it, in this launch of the app or an earlier one.
-        let kept = host.keepsFrame ? store.string(forKey: Self.frameKey)?.split(separator: " ").compactMap { Int32($0) } : nil
+        let kept = (restoresFrame && host.keepsFrame)
+            ? store.string(forKey: Self.frameKey)?.split(separator: " ").compactMap { Int32($0) }
+            : nil
         if let kept, kept.count == 3, kept[0] > 0, kept[1] > 0 {
             tepui_window_set_default_size(window, min(kept[0], width), min(kept[1], height))
             isMaximized = kept[2] == 1
@@ -236,7 +246,7 @@ private final class GTK4WindowManners {
 /// Observes `AdwStyleManager`'s `notify::dark` signal and forwards live GNOME / XDG Desktop
 /// Portal dark-mode changes into a `TepCore.Reconciler`, with what is set up for accessibility.
 @MainActor
-public final class GTK4ColorSchemeObserver {
+package final class GTK4ColorSchemeObserver {
     private final class Box {
         weak var reconciler: Reconciler?
         init(_ reconciler: Reconciler) { self.reconciler = reconciler }
@@ -316,7 +326,7 @@ public final class GTK4ColorSchemeObserver {
 /// watcher invokes `tepui_schedule_idle` (`g_idle_add`) to wake GLib with zero polling and
 /// drain the main queue + flush reconciled GTK widgets on the GTK main thread.
 @MainActor
-public final class GTK4MainQueueBridge {
+package final class GTK4MainQueueBridge {
     private final class Box: @unchecked Sendable {
         weak var reconciler: Reconciler?
         var stopped = false
@@ -377,13 +387,16 @@ public final class GTK4AppHost {
     public let title: String
     public let defaultWidth: Int
     public let defaultHeight: Int
+    /// Whether the main window restores and persists its frame across launches.
+    /// Set to `false` when the host launcher received an explicit one-shot `--size` override.
+    public let restoresFrame: Bool
     #if os(Linux) && canImport(CGTK4Adwaita)
     private var mainBackend: GTK4AdwaitaBackend?
     private var otherWindows: GTK4AuxiliaryWindowStore?
     private var mainWindow: UnsafeMutablePointer<GtkWidget>?
 
     /// How a window is now.
-    public struct WindowState: Equatable, Sendable {
+    package struct WindowState: Equatable, Sendable {
         public var isVisible: Bool
         public var canResize: Bool
         /// Whether its buttons for this work. Nil without the button, as on desktops that show none.
@@ -396,7 +409,7 @@ public final class GTK4AppHost {
     }
 
     /// Of the windows there are, by ID. The main one is "". For tests.
-    public var windowStates: [String: WindowState] {
+    package var windowStates: [String: WindowState] {
         var windows = otherWindows?.sessions.mapValues(\.window) ?? [:]
         windows[""] = mainWindow
         return windows.mapValues { window in
@@ -416,11 +429,11 @@ public final class GTK4AppHost {
     }
 
     /// Closes a window as its button does. For tests.
-    public func pressClose(_ id: String) {
+    package func pressClose(_ id: String) {
         if let window = id.isEmpty ? mainWindow : otherWindows?.sessions[id]?.window { tepui_window_press_close(window) }
     }
     /// Of the windows there are, the main one first. For tests.
-    public var backends: [GTK4AdwaitaBackend] {
+    package var backends: [GTK4AdwaitaBackend] {
         [mainBackend].compactMap { $0 } + (otherWindows.map { $0.sessions.sorted { $0.key < $1.key }.map(\.value.backend) } ?? [])
     }
     #endif
@@ -429,18 +442,20 @@ public final class GTK4AppHost {
         applicationID: String = "dev.tepui.app",
         title: String = "TepUI",
         defaultWidth: Int = 960,
-        defaultHeight: Int = 640
+        defaultHeight: Int = 640,
+        restoresFrame: Bool = true
     ) {
         self.applicationID = applicationID
         self.title = title
         self.defaultWidth = defaultWidth
         self.defaultHeight = defaultHeight
+        self.restoresFrame = restoresFrame
     }
 
     /// What the desktop knows this app by. Starting an app whose ID is running brings that one
     /// forward instead, so no two apps may share it: the ID its package gives it, or one from the
     /// executable's name.
-    public static func defaultApplicationID(
+    package static func defaultApplicationID(
         environment: [String: String] = ProcessInfo.processInfo.environment,
         bundleID: String? = Bundle.main.bundleIdentifier,
         executable: String = CommandLine.arguments.first ?? ""
@@ -471,7 +486,7 @@ public final class GTK4AppHost {
     /// Extracts `argv[0]` plus any positional URI arguments (`scheme://...` or RFC 8252
     /// `reverse.dns.scheme:/...`) suitable for forwarding into `GApplication`
     /// (`G_APPLICATION_HANDLES_OPEN`) without confusing GLib with app-specific CLI flags.
-    public static func filterOpenURIArguments(_ arguments: [String]) -> [String] {
+    package static func filterOpenURIArguments(_ arguments: [String]) -> [String] {
         guard let program = arguments.first else { return [] }
         var filtered: [String] = [program]
         for arg in arguments.dropFirst() {
@@ -496,6 +511,21 @@ public final class GTK4AppHost {
     }
 
     #if os(Linux) && canImport(CGTK4Adwaita)
+    /// The changes of documents that the desktop's session ended with.
+    private static var drafts: _DocumentDrafts?
+
+    private func watchedDrafts(_ app: UnsafeMutablePointer<AdwApplication>) -> _DocumentDrafts {
+        let environment = ProcessInfo.processInfo.environment
+        let data = environment["XDG_DATA_HOME"].flatMap { $0.hasPrefix("/") ? URL(fileURLWithPath: $0) : nil }
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".local/share")
+        let drafts = _DocumentDrafts(folder: data.appendingPathComponent("\(applicationID)/drafts"), keepsInBackground: false)
+        Self.drafts = drafts
+        drafts.onFirstWindow = {
+            tepui_app_on_session_end(app) { MainActor.assumeIsolated { GTK4AppHost.drafts?.keepAll() } }
+        }
+        return drafts
+    }
+
     /// Runs the native `AdwApplication` loop and presents `rootView` inside an `AdwApplicationWindow`.
     @discardableResult
     public func run<Root: View>(
@@ -506,6 +536,7 @@ public final class GTK4AppHost {
             return 1
         }
 
+        let drafts = watchedDrafts(app)
         var retainedReconciler: Reconciler?
         var retainedBackend: GTK4AdwaitaBackend?
         var retainedThemeObserver: GTK4ColorSchemeObserver?
@@ -615,6 +646,7 @@ public final class GTK4AppHost {
             initialEnv.clipboard = clipboard
             initialEnv.sceneStorageStore = Self.sceneStorage(applicationID: self.applicationID, window: "main")
             initialEnv.fileDialogHandler = GTK4FileDialogHandler(parentWindow: window)
+            initialEnv._documentDrafts = drafts
             let mainName = GTK4WindowName(self.title, of: window)
             backend.onPageTitleChanged = { mainName.page = $0 }
             let hostWindow = TepHostWindow(
@@ -623,7 +655,15 @@ public final class GTK4AppHost {
             )
             mainHostWindow = hostWindow
             initialEnv.hostWindow = hostWindow
-            let manners = window.map { GTK4WindowManners($0, of: hostWindow, store: initialEnv.sceneStorageStore, main: { nil }) }
+            let manners = window.map {
+                GTK4WindowManners(
+                    $0,
+                    of: hostWindow,
+                    store: initialEnv.sceneStorageStore,
+                    restoresFrame: self.restoresFrame,
+                    main: { nil }
+                )
+            }
             hostWindow.close = { withoutAsking in
                 if withoutAsking { closesWithoutAsking = true }
                 tepui_window_close(window)
@@ -721,8 +761,9 @@ public final class GTK4AppHost {
                     auxManners.contentChanged(stretches: auxBackend.contentStretches)
                 }
                 let auxWakeup = GTK4MainQueueBridge(reconciler: auxReconciler)
-                auxReconciler.mount(request.makeRootView())
+                // Before there are views, which would be evaluated again for it.
                 let auxTheme = GTK4ColorSchemeObserver(reconciler: auxReconciler)
+                auxReconciler.mount(request.makeRootView())
                 let events = GTK4WindowEvents.connect(to: auxWin)
                 var hasAsked = false
                 events.onClose = {
@@ -824,8 +865,9 @@ public final class GTK4AppHost {
 
             let wakeupBridge = GTK4MainQueueBridge(reconciler: reconciler)
             GTK4AdwaitaBackend.registerBundledIconSearchPaths()
-            reconciler.mount(rootView())
+            // Before there are views, which would be evaluated again for it.
             let themeObserver = GTK4ColorSchemeObserver(reconciler: reconciler)
+            reconciler.mount(rootView())
             let events = GTK4WindowEvents.connect(to: window)
             // The other windows are the app's, whose scenes this one keeps: they go with it.
             events.onClose = {
@@ -1003,7 +1045,7 @@ public func tepui_gtk4_bootstrap_launcher() {
 /// The system's clipboard. GTK reads it asynchronously, so its text, HTML and image are kept here, and up to date,
 /// for `getString()` and `getImage()`.
 @MainActor
-public final class GTK4Clipboard: TepClipboard {
+package final class GTK4Clipboard: TepClipboard {
     /// There is one clipboard, however many windows.
     private static var text: String?
     private static var image: Data?
@@ -1088,7 +1130,7 @@ public final class GTK4Clipboard: TepClipboard {
 
 /// Native GTK4 open/save file dialog backed by `GtkFileDialog` (GTK 4.10+).
 @MainActor
-public final class GTK4FileDialogHandler: FileDialogHandler {
+package final class GTK4FileDialogHandler: FileDialogHandler {
     private let parentWindow: UnsafeMutablePointer<GtkWidget>?
 
     public init(parentWindow: UnsafeMutablePointer<GtkWidget>? = nil) {
@@ -1143,7 +1185,7 @@ public final class GTK4FileDialogHandler: FileDialogHandler {
 /// allocation completes, computes real pixel bounds via `gtk_widget_compute_bounds`, dumps the
 /// native widget tree, and captures software Cairo PNG screenshots via `GtkWidgetPaintable`.
 @MainActor
-public final class GTK4HarnessSession {
+package final class GTK4HarnessSession {
     public let backend: GTK4AdwaitaBackend
     public let reconciler: Reconciler
     public let themeObserver: GTK4ColorSchemeObserver

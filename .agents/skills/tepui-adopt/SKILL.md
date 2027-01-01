@@ -187,7 +187,7 @@ Then follow this phased sequence:
    - Host individual TepUI screens directly inside existing Jetpack Compose routes via `TepComposeHost(sessionFactory = "tepui_app_create_android_session")` (or per-screen factory symbols).
    - Migrate screen-by-screen or tab-by-tab until the entire UI runs from one shared SwiftUI codebase, then retire duplicated Skip UI branches.
 5. **Expand to Windows & Linux desktop.**
-   - Wire the same `ContentView()` (or `AppSceneView(MyApp())`) into `TepWinUISessionRegistry` (WinUI 3) and `TepGTK` (GTK4 + libadwaita), adding `NavigationSplitView` / `.commands` / `Table` or `TepAdaptive` where desktop density helps.
+   - Wire the same `ContentView()` (`createSession`) or `MyApp()` (`createAppSession`) into `TepWinUISessionRegistry` (WinUI 3) and `TepGTK` (GTK4 + libadwaita), adding `NavigationSplitView` / `.commands` / `Table` or `TepAdaptive` where desktop density helps.
    - On Windows, subclass `TepWinUIApplication` (overriding `NativeLibraryName` if your DLL is not named `TepApp.dll`) or run `TepWinUI.Launcher.exe --dll MyAppBridge.dll --entry tepui_app_create_winui_session`. `TepWinUIApplication.OpenSessionWindow` automatically wires live window resize (`@Environment(\.viewportSize)` & size classes), theme sync (`@Environment(\.colorScheme)`), native multi-window (`Window` / `Settings` / `openWindow`), `openURL` (`Windows.System.Launcher`), and Windows Clipboard.
 
 ### Replacing Apple-only frameworks
@@ -327,8 +327,8 @@ Rebuilding all of `UIKit` or `AppKit` cross-platform is neither practical nor de
 | `UIFont` / `NSFont` (`Font(_ uiFont:)`, `Font(_ nsFont:)`, `UIFontMetrics`) | **Works out-of-the-box via `TepCore`**. Prefer `Font.system(...)` for new views. |
 | `UIBezierPath` / `NSBezierPath` (`Path(_:)`) & `UIEdgeInsets` / `NSEdgeInsets` (`EdgeInsets(_:)`) | **Works out-of-the-box via `TepCore`**. Prefer SwiftUI `Path` & `EdgeInsets` directly. |
 | `UIPasteboard.general` / `NSPasteboard.general` | **Works out-of-the-box via `TepCore`** (synced with `InMemoryClipboard.shared` and `PasteButton`). Wire native clipboard hooks on host launch. |
-| `UIImpactFeedbackGenerator` / `UINotificationFeedbackGenerator` / `UISelectionFeedbackGenerator` / `NSHapticFeedbackManager` | **Works out-of-the-box via `TepCore`** (dispatches to `TepPlatformHaptics.handler`). Prefer `.sensoryFeedback(_:trigger:)` in SwiftUI views. |
-| `UIApplication.shared.open(_:)` / `NSWorkspace.shared.open(_:)` | **Works out-of-the-box via `TepCore`** (dispatches to `TepPlatformURLOpener.handler`). Prefer `@Environment(\.openURL)` in views. |
+| `UIImpactFeedbackGenerator` / `UINotificationFeedbackGenerator` / `UISelectionFeedbackGenerator` / `NSHapticFeedbackManager` | **Works out-of-the-box via `TepCore`**. Prefer `.sensoryFeedback(_:trigger:)` in SwiftUI views. |
+| `UIApplication.shared.open(_:)` / `NSWorkspace.shared.open(_:)` | **Works out-of-the-box via `TepCore`**. Prefer `@Environment(\.openURL)` in views. |
 | `UIAccessibility` flags & `.post(notification:argument:)` | **Works out-of-the-box via `TepCore`** (hookable via `UIAccessibility.onPost`). Prefer `@Environment(\.accessibilityVoiceOverEnabled)` / `\.accessibilityReduceMotion`. |
 | `NSOpenPanel` / `NSSavePanel` / `UIDocumentPickerViewController` | Replace with SwiftUI `.fileImporter(...)` and `.fileExporter(...)` (works on Apple platforms, Android and Linux; on Windows, set your own `\.fileDialogHandler` until TepUI has one). |
 | `UIActivityViewController` / `NSSharingServicePicker` | Replace with SwiftUI `ShareLink(item:)`. |

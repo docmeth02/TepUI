@@ -37,7 +37,7 @@ struct LinksAndWireTests {
             let reconciler = Reconciler(backend: backend)
             defer { reconciler.unmount() }
             reconciler.mount(view.environment(\.openURL, OpenURLAction { opened.urls.append($0); return .handled }))
-            let link = try #require(backend.findWidgets { $0.descriptor.kind == .link || $0.descriptor.kind == .button }.first)
+            let link = try unwrapped(backend.findWidgets { $0.descriptor.kind == .link || $0.descriptor.kind == .button }.first)
             backend.tap(link.handle)
             #expect(Set(opened.urls.map(\.absoluteString)).isSubset(of: ["https://a.example"]))
             let texts = [link.descriptor.properties.title].compactMap { $0 } + backend.findWidgets { $0.descriptor.kind == .text }.compactMap(\.descriptor.properties.text)
@@ -72,7 +72,7 @@ struct LinksAndWireTests {
             var body: some View {
                 let link = Link(destination: URL(string: "https://a.example")!) { Text(verbatim: "Our site") }
                 Toggle("Bordered", isOn: $isBordered)
-                HStack { link }.buttonStyle(isBordered ? ButtonStyleDescriptor.bordered : .automatic)
+                HStack { link }.buttonStyle(isBordered ? _ButtonStyleDescriptor.bordered : .automatic)
             }
         }
         let backend = MockBackend(autoFlush: true)
@@ -188,7 +188,7 @@ struct LinksAndWireTests {
     func androidPaste() throws {
         let registry = TepAndroidSessionRegistry.shared
         let previous = TepPlatformURLOpener.handler
-        registry.clipboardReader = { onlyCheck in strdup(onlyCheck != 0 ? "" : "from elsewhere") }
+        registry.clipboardReader = { onlyCheck in copied(onlyCheck != 0 ? "" : "from elsewhere") }
         registry.installHostCommands()
         final class Pasted { var texts: [String] = [] }
         let pasted = Pasted()
@@ -238,11 +238,11 @@ struct LinksAndWireTests {
         #expect(try file.pathExtension == "png" && Data(contentsOf: file) == png)
         #expect(!UIPasteboard.general.hasImages, "Android says so")
         registry.clipboardReader = { what in
-            if what == 3 { return strdup("") }
+            if what == 3 { return copied("") }
             guard what == 2 else { return nil }
             let theirs = FileManager.default.temporaryDirectory.appendingPathComponent("tepui-test-\(UUID().uuidString)")
             try? FocusAndCommandsTests.png.write(to: theirs)
-            return strdup(theirs.path)
+            return copied(theirs.path)
         }
         #expect(UIPasteboard.general.hasImages && UIPasteboard.general.imageData == png)
     }
@@ -280,6 +280,18 @@ struct LinksAndWireTests {
         try answer(#"{"type":"filesChosen","handle":\#(open.id)}"#)
         #expect(opened.count == 1)
         #expect(try opened[0].get().map(\.path) == [copy.path])
+
+        // A dialog opens where a chosen file is from, or in one of the folders of every device.
+        let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        for (directory, start) in [
+            (folder, "content://a/1"), (downloads, "content://com.android.externalstorage.documents/document/primary%3ADownload"),
+            (folder.appendingPathComponent("ours"), nil), (nil, nil),
+        ] {
+            var request = FileDialogRequest(mode: .open, allowedContentTypes: [.plainText])
+            request.directory = directory
+            dialogs.present(request) { _ in }
+            #expect(try asked().uri == start)
+        }
 
         var written: [Result<Void, any Error>] = []
         dialogs.write(Data("new".utf8), to: copy) { written.append($0) }

@@ -8,9 +8,9 @@ public protocol _ViewTraitKey {
 
 public extension View {
     /// A value for the `_VariadicView` that this view is a child of.
-    nonisolated func _trait<K: _ViewTraitKey>(_ key: K.Type, _ value: K.Value) -> ContainerValueModifierView<Self> {
+    nonisolated func _trait<K: _ViewTraitKey>(_ key: K.Type, _ value: K.Value) -> _ContainerValueModifierView<Self> {
         nonisolated(unsafe) let value = value
-        return ContainerValueModifierView(content: self) { $0.traits[ObjectIdentifier(key)] = value }
+        return _ContainerValueModifierView(content: self) { $0.traits[ObjectIdentifier(key)] = value }
     }
 }
 
@@ -37,7 +37,7 @@ public struct _VariadicView_Children: RandomAccessCollection, View {
         public var body: some View { subview }
     }
 
-    nonisolated(unsafe) let subviews: SubviewsCollection
+    let subviews: SubviewsCollection
 
     nonisolated public var startIndex: Int { subviews.startIndex }
     nonisolated public var endIndex: Int { subviews.endIndex }

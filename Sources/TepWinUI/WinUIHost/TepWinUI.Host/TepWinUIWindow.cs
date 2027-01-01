@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using TepWinUI.Core;
 
@@ -71,6 +72,8 @@ public sealed partial class TepWinUIWindow : Window
             TepWinUIApplication.TextScaleChanged -= OnTextScaleChanged;
             CloseTabs();
             Renderer.CloseNativeViews();
+            Renderer.RemoveTray();
+            LetGoOfText();
         };
 
         if (eventSink is TepWinUINativeBridge nativeBridge)
@@ -78,7 +81,7 @@ public sealed partial class TepWinUIWindow : Window
             _nativeBridge = nativeBridge;
             nativeBridge.RegisterWakeupCallback(() =>
             {
-                DispatcherQueue.TryEnqueue(() => nativeBridge.DrainPending());
+                DispatcherQueue.Enqueue(() => nativeBridge.DrainPending());
             });
             FollowFrames(nativeBridge);
         }
@@ -86,19 +89,21 @@ public sealed partial class TepWinUIWindow : Window
         // RootHost lives as long as the window, so one subscription follows the system theme
         // across root swaps and reports it to Swift (@Environment(\.colorScheme)).
         RootHost.ActualThemeChanged += (sender, _) => SyncTheme(sender.ActualTheme);
+        RootHost.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden; // else all of the window has a tip with them
+        RootHost.KeyboardAccelerators.Add(Renderer.Find);
         RootHost.Loaded += (_, _) => SyncTheme(RootHost.ActualTheme);
         // The host re-resolves theme brushes it has applied (dividers, secondary text, fills).
         RootHost.ActualThemeChanged += (sender, _) => Renderer.ApplyTheme(sender.ActualTheme);
         RootHost.Loaded += (_, _) => Renderer.ApplyTheme(RootHost.ActualTheme);
         // Report live window dimensions into Swift (@Environment(\.viewportSize) & size classes).
-        RootHost.SizeChanged += (_, e) => Renderer.QueueWindowSize(
-            DispatcherQueue, e.NewSize, size => _nativeBridge?.SetViewportSize(size.Width, size.Height));
+        // The first one waits for the end of the layout pass as well: within it XAML draws no picture of a view
+        // (TepViewPictures), and each one that the app asks for then would hold everything up for seconds.
+        void QueueSize(double width, double height) => Renderer.QueueWindowSize(
+            DispatcherQueue, new Windows.Foundation.Size(width, height), size => _nativeBridge?.SetViewportSize(size.Width, size.Height));
+        RootHost.SizeChanged += (_, e) => QueueSize(e.NewSize.Width, e.NewSize.Height);
         RootHost.Loaded += (_, _) =>
         {
-            if (RootHost.ActualWidth > 0 && RootHost.ActualHeight > 0)
-            {
-                _nativeBridge?.SetViewportSize(RootHost.ActualWidth, RootHost.ActualHeight);
-            }
+            if (RootHost.ActualWidth > 0 && RootHost.ActualHeight > 0) QueueSize(RootHost.ActualWidth, RootHost.ActualHeight);
         };
 
         var frame = new Grid();
@@ -107,10 +112,11 @@ public sealed partial class TepWinUIWindow : Window
         Grid.SetRow(RootHost, 1);
         frame.Children.Add(_titleBar);
         frame.Children.Add(RootHost);
+        frame.Children.Add(_noDragRegion);
         Content = frame;
         Store.PreferredColorSchemeChanged += PreferColorScheme;
         if (Store.PreferredColorScheme is { } scheme) PreferColorScheme(scheme);
-        HideFocusFrameUntilUsed(frame);
+        Renderer.HideFocusFrameUntilUsed(frame);
         FollowModifierKeys(eventSink);
         AttachRootElement(Renderer.CurrentRootElement);
         WatchResizing();
@@ -155,11 +161,11 @@ public sealed partial class TepWinUIWindow : Window
         // Never leave a window hidden, should no frame be reported.
         timer.Interval = TimeSpan.FromSeconds(2);
         timer.IsRepeating = false;
-        timer.Tick += (_, _) =>
+        timer.OnTick(() =>
         {
             WasShownUndrawn = true;
             Uncover();
-        };
+        });
         void OnActivated(object sender, WindowActivatedEventArgs e)
         {
             Activated -= OnActivated;
@@ -172,6 +178,20 @@ public sealed partial class TepWinUIWindow : Window
             timer.Stop();
             CompositionTarget.Rendering -= OnRendering;
         };
+    }
+
+    /// <summary>
+    /// WinUI crashes (0xC0000005, also with a bare TextBox) after an app's last window has closed while text was
+    /// selected in the field with the focus. Not if nothing is selected any more, or the field is gone from the window.
+    /// That it only lost the focus isn't enough.
+    /// </summary>
+    private void LetGoOfText()
+    {
+        // A field in a sheet isn't in RootHost.
+        var focused = RootHost.XamlRoot is { } root ? FocusManager.GetFocusedElement(root) : null;
+        if (focused is TextBox box) box.Select(box.SelectionStart, 0);
+        else if (focused is RichEditBox rich) rich.Document.Selection.Collapse(true);
+        RootHost.Children.Clear();
     }
 
     internal void ReportScenePhase(TepScenePhase phase) => _nativeBridge?.SetScenePhase(phase);
@@ -217,10 +237,39 @@ public sealed partial class TepWinUIWindow : Window
     /// </summary>
     private void SetTitleBarHidden(bool hidden)
     {
+        _isToolbarHidden = hidden;
+        SyncTitleBar();
+    }
+
+    private bool _isToolbarHidden;
+    // Not of no size: Windows would take the whole top edge for the title bar then.
+    private readonly Border _noDragRegion = new() { Width = 1, Height = 1, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+
+    /// <summary><c>.windowStyle(.hiddenTitleBar)</c> or <c>.plain</c>: the content has the title bar's room. Tabs need the bar.</summary>
+    private bool IsContentUnderTitleBar => _state.TitleBar is not null && _tabs is null;
+
+    /// <summary>What the window has above its content.</summary>
+    private double RoomForTitleBar => IsContentUnderTitleBar ? 0 : TitleBarHeight;
+
+    private void SyncTitleBar()
+    {
+        var isUnder = IsContentUnderTitleBar;
+        Renderer.IsUnderTitleBar = isUnder;
+        Grid.SetRow(RootHost, isUnder ? 0 : 1);
+        Grid.SetRowSpan(RootHost, isUnder ? 2 : 1);
+        // Windows would keep every press on a region that drags, and the content's controls would get none.
+        if (isUnder) SetTitleBar(_noDragRegion);
+        else if (_tabs is null) SetTitleBar(_titleBar);
+        ShowTitleBar(!_isToolbarHidden && !isUnder, hasButtons: !_isToolbarHidden && !(isUnder && _state.TitleBar == "absent"));
+    }
+
+    private void ShowTitleBar(bool shows, bool hasButtons)
+    {
+        var hidden = !shows;
         _titleBar.OpacityTransition = hidden ? null : new ScalarTransition { Duration = TimeSpan.FromMilliseconds(350) };
         _titleBar.Opacity = hidden ? 0 : 1;
         _titleBar.IsHitTestVisible = !hidden; // no tabs to click unseen
-        AppWindow.TitleBar.PreferredHeightOption = hidden
+        AppWindow.TitleBar.PreferredHeightOption = !hasButtons
             ? Microsoft.UI.Windowing.TitleBarHeightOption.Collapsed : Microsoft.UI.Windowing.TitleBarHeightOption.Standard;
     }
 
@@ -232,7 +281,7 @@ public sealed partial class TepWinUIWindow : Window
         }
         else
         {
-            DispatcherQueue.TryEnqueue(() => AttachRootElement(element));
+            DispatcherQueue.Enqueue(() => AttachRootElement(element));
         }
     }
 
@@ -257,7 +306,7 @@ public sealed partial class TepWinUIWindow : Window
         _hasOwnTheme = true;
         ((FrameworkElement)Content).RequestedTheme = TepWinUIRenderer.ThemeNamed(scheme);
         // Not in the middle of a batch, which could bring another one.
-        DispatcherQueue.TryEnqueue(() =>
+        DispatcherQueue.Enqueue(() =>
         {
             if (Store.PreferredColorScheme is not null) return;
             _hasOwnTheme = false;
@@ -296,7 +345,7 @@ public sealed partial class TepWinUIWindow : Window
         var (outer, client) = (AppWindow.Size, AppWindow.ClientSize);
         AppWindow.Resize(new Windows.Graphics.SizeInt32(
             (int)Math.Round(width * scale) + outer.Width - client.Width,
-            (int)Math.Round((height + TitleBarHeight) * scale) + outer.Height - client.Height));
+            (int)Math.Round((height + RoomForTitleBar) * scale) + outer.Height - client.Height));
         // Windows places a new window before it has this size, which can put its end off the display.
         var work = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest).WorkArea;
         var frame = (AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);

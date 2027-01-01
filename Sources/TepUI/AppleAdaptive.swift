@@ -16,10 +16,6 @@ import UIKit
 public typealias PlatformIdiom = TepAdaptive.PlatformIdiom
 public typealias PlatformCapabilities = TepAdaptive.PlatformCapabilities
 public typealias AdaptiveDestination<ID: Hashable & Sendable> = TepAdaptive.AdaptiveDestination<ID>
-public typealias AdaptiveAction = TepAdaptive.AdaptiveAction
-public typealias KeyboardShortcutDescriptor = TepCore.KeyboardShortcutDescriptor
-public typealias CommandMenuDescriptor = TepCore.CommandMenuDescriptor
-public typealias MenuCommandItem = TepCore.MenuCommandItem
 
 /// Column specification for Apple-native `AdaptiveTable` (API-identical to `TepAdaptive.AdaptiveColumn`).
 public struct AdaptiveColumn<Row> {
@@ -252,13 +248,33 @@ public struct AdaptiveTable<Row: Identifiable>: SwiftUI.View {
 
 // MARK: - AdaptiveActionBar & Native Menu Bar Commands (Apple Native)
 
-private func swiftUIModifiers(from modifiers: TepCore.EventModifiers) -> SwiftUI.EventModifiers {
-    var result: SwiftUI.EventModifiers = []
-    if modifiers.contains(.shift) { result.insert(.shift) }
-    if modifiers.contains(.control) { result.insert(.control) }
-    if modifiers.contains(.option) { result.insert(.option) }
-    if modifiers.contains(.command) { result.insert(.command) }
-    return result
+/// API-identical to `TepAdaptive.AdaptiveAction`.
+public struct AdaptiveAction: Identifiable {
+    public let id: String
+    public let title: String
+    public let systemImage: String?
+    public let shortcut: SwiftUI.KeyboardShortcut?
+    public let helpText: String?
+    public let isDisabled: Bool
+    public let handler: @MainActor () -> Void
+
+    public init(
+        id: String,
+        title: String,
+        systemImage: String? = nil,
+        shortcut: SwiftUI.KeyboardShortcut? = nil,
+        helpText: String? = nil,
+        isDisabled: Bool = false,
+        handler: @escaping @MainActor () -> Void
+    ) {
+        self.id = id
+        self.title = title
+        self.systemImage = systemImage
+        self.shortcut = shortcut
+        self.helpText = helpText
+        self.isDisabled = isDisabled
+        self.handler = handler
+    }
 }
 
 /// Apple-native `AdaptiveActionBar`, matching `TepAdaptive.AdaptiveActionBar`.
@@ -291,13 +307,9 @@ public struct AdaptiveActionBar: SwiftUI.View {
         }
 
         if capabilities.hasKeyboardShortcuts,
-           let shortcut = action.shortcut,
-           let firstChar = shortcut.key.first {
+           let shortcut = action.shortcut {
             base
-                .keyboardShortcut(
-                    SwiftUI.KeyEquivalent(firstChar),
-                    modifiers: swiftUIModifiers(from: shortcut.modifiers)
-                )
+                .keyboardShortcut(shortcut)
                 .help(capabilities.hasPointerHover ? (action.helpText ?? action.title) : "")
                 .disabled(action.isDisabled)
         } else if capabilities.hasPointerHover {
@@ -324,17 +336,9 @@ public struct AdaptiveCommandMenu: SwiftUI.Commands {
     public var body: some SwiftUI.Commands {
         SwiftUI.CommandMenu(title) {
             SwiftUI.ForEach(actions) { action in
-                if let shortcut = action.shortcut, let firstChar = shortcut.key.first {
-                    SwiftUI.Button(action.title, action: action.handler)
-                        .keyboardShortcut(
-                            SwiftUI.KeyEquivalent(firstChar),
-                            modifiers: swiftUIModifiers(from: shortcut.modifiers)
-                        )
-                        .disabled(action.isDisabled)
-                } else {
-                    SwiftUI.Button(action.title, action: action.handler)
-                        .disabled(action.isDisabled)
-                }
+                SwiftUI.Button(action.title, action: action.handler)
+                    .keyboardShortcut(action.shortcut)
+                    .disabled(action.isDisabled)
             }
         }
     }

@@ -430,7 +430,7 @@ private struct _DraggableView<Content: View>: View {
             source.preview = preview
             payload = source.token()
         }
-        return ModifierView(content: content) { $0.dragPayload = payload }
+        return _ModifierView(content: content) { $0.dragPayload = payload }
     }
 }
 
@@ -445,7 +445,7 @@ private struct _PreviewedDraggableView<Content: View>: View, _SeveralWrapping {
 
     var body: some View {
         var view = draggable
-        view.preview = AnyView(EnvironmentModifierView(content: preview) { [environment] in $0 = environment })
+        view.preview = AnyView(_EnvironmentModifierView(content: preview) { [environment] in $0 = environment })
         return view
     }
 
@@ -464,12 +464,14 @@ extension _DraggableView: _SeveralWrapping {
 extension View {
     /// Lets people drag the view, which stands for this item.
     public func draggable<T: Transferable>(_ payload: @autoclosure @escaping () -> T) -> some View {
-        _DraggableView(content: self, item: payload, plain: T.self == String.self || T.self == URL.self ? { _DragCenter.text(of: payload()) } : nil)
+        nonisolated(unsafe) let payload = payload
+        return _DraggableView(content: self, item: { payload() }, plain: T.self == String.self || T.self == URL.self ? { @MainActor in _DragCenter.text(of: payload()) } : nil)
     }
 
     /// `preview` is under the finger or the pointer while it is dragged.
     public func draggable<V: View, T: Transferable>(_ payload: @autoclosure @escaping () -> T, @ViewBuilder preview: () -> V) -> some View {
-        _PreviewedDraggableView(_DraggableView(content: self, item: payload), preview: AnyView(preview()))
+        nonisolated(unsafe) let payload = payload
+        return _PreviewedDraggableView(_DraggableView(content: self, item: { payload() }), preview: AnyView(preview()))
     }
 
     public func draggable<Item: Transferable & Identifiable>(_ item: @autoclosure @escaping () -> Item) -> some View where Item.ID: Sendable {
@@ -532,11 +534,21 @@ extension View {
         _DraggableView(content: self, item: { item() }, itemID: { ($0 as? Item).map { AnyHashable(id($0)) } }, namespace: namespace)
     }
 
-    public func onDrag(_ data: @escaping () -> NSItemProvider) -> some View { _DraggableView(content: self, item: data) }
+    public func onDrag(_ data: @escaping () -> NSItemProvider) -> some View {
+        nonisolated(unsafe) let data = data
+        return _DraggableView(content: self, item: { data() })
+    }
+
+    /// The view can be dragged as the item, if there is one.
+    public func itemProvider(_ action: (() -> NSItemProvider?)?) -> some View {
+        nonisolated(unsafe) let action = action
+        return _DraggableView(content: self, item: { action?() })
+    }
 
     /// `preview` is under the finger or the pointer while it is dragged.
     public func onDrag<V: View>(_ data: @escaping () -> NSItemProvider, @ViewBuilder preview: () -> V) -> some View {
-        _PreviewedDraggableView(_DraggableView(content: self, item: data), preview: AnyView(preview()))
+        nonisolated(unsafe) let data = data
+        return _PreviewedDraggableView(_DraggableView(content: self, item: { data() }), preview: AnyView(preview()))
     }
 
     // MARK: Containers
@@ -616,7 +628,8 @@ extension View {
         return self
     }
 
-    /// `.enabled`: a button is pressed when something that is dragged is held over it.
+    /// `.enabled`: something that is dragged and held over a button or a link presses it, over a closed `DisclosureGroup`
+    /// opens it, and over a tab shows it.
     public nonisolated func springLoadingBehavior(_ behavior: SpringLoadingBehavior) -> some View {
         environment(\.springLoadingBehavior, behavior)
     }
@@ -683,7 +696,7 @@ struct _Dropped {
 
     @MainActor
     private static func parts<T: Transferable>(of item: T) async -> [_TransferSource] {
-        nonisolated(unsafe) let item = item
+        let item = item
         return ((try? await T._parts(of: item)) ?? []).map { _TransferSource(types: [$0.type], data: $0.data) }
     }
 
@@ -799,7 +812,7 @@ final class _DropState {
     }
 }
 
-public struct DropDestinationModifierView<Content: View>: _BuiltinView {
+public struct _DropDestinationModifierView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -857,8 +870,8 @@ extension View {
         for payloadType: T.Type = T.self,
         action: @escaping @MainActor (_ items: [T], _ location: CGPoint) -> Bool,
         isTargeted: @escaping @MainActor (Bool) -> Void = { _ in }
-    ) -> DropDestinationModifierView<Self> {
-        DropDestinationModifierView(content: self, actions: _DropActions(isTargeted: isTargeted) { dropped, session, finished in
+    ) -> _DropDestinationModifierView<Self> {
+        _DropDestinationModifierView(content: self, actions: _DropActions(isTargeted: isTargeted) { dropped, session, finished in
             if let items = dropped.ready(T.self) {
                 guard !items.isEmpty, action(items, session.location) else { return false }
                 Task { finished() }
@@ -877,8 +890,8 @@ extension View {
     public func dropDestination<T: Transferable>(
         for type: T.Type = T.self, isEnabled: Bool = true,
         action: @escaping @MainActor (_ items: [T], _ session: DropSession) -> Void
-    ) -> DropDestinationModifierView<Self> {
-        DropDestinationModifierView(content: self, isEnabled: isEnabled, actions: _DropActions(wantsSize: true) { dropped, session, finished in
+    ) -> _DropDestinationModifierView<Self> {
+        _DropDestinationModifierView(content: self, isEnabled: isEnabled, actions: _DropActions(wantsSize: true) { dropped, session, finished in
             if let items = dropped.ready(T.self) {
                 guard !items.isEmpty else { return false }
                 action(items, session)
@@ -894,24 +907,24 @@ extension View {
         })
     }
 
-    public func onDrop(of supportedContentTypes: [UTType], delegate: any DropDelegate) -> DropDestinationModifierView<Self> {
+    public func onDrop(of supportedContentTypes: [UTType], delegate: any DropDelegate) -> _DropDestinationModifierView<Self> {
         let asked = _DelegateDrop(delegate: delegate, types: supportedContentTypes)
-        return DropDestinationModifierView(content: self, actions: _DropActions(
+        return _DropDestinationModifierView(content: self, actions: _DropActions(
             isTargeted: nil, updated: { asked.follow($0) }, perform: { asked.perform($0, $1, $2) }
         ))
     }
 
     public func onDrop(
         of supportedContentTypes: [UTType], isTargeted: Binding<Bool>?, perform action: @escaping @MainActor ([NSItemProvider]) -> Bool
-    ) -> DropDestinationModifierView<Self> {
+    ) -> _DropDestinationModifierView<Self> {
         onDrop(of: supportedContentTypes, isTargeted: isTargeted) { providers, _ in action(providers) }
     }
 
     public func onDrop(
         of supportedContentTypes: [UTType], isTargeted: Binding<Bool>?,
         perform action: @escaping @MainActor ([NSItemProvider], CGPoint) -> Bool
-    ) -> DropDestinationModifierView<Self> {
-        DropDestinationModifierView(content: self, actions: _DropActions(isTargeted: { isTargeted?.wrappedValue = $0 }) { dropped, session, finished in
+    ) -> _DropDestinationModifierView<Self> {
+        _DropDestinationModifierView(content: self, actions: _DropActions(isTargeted: { isTargeted?.wrappedValue = $0 }) { dropped, session, finished in
             let providers = dropped.providers(of: supportedContentTypes)
             guard !providers.isEmpty, action(providers, session.location) else { return false }
             Task { finished() }
@@ -926,7 +939,9 @@ private struct _DelegateDrop {
     let types: [UTType]
 
     private func info(_ session: DropSession, _ providers: [NSItemProvider]) -> DropInfo {
-        DropInfo(location: session.location, types: types.map(\.identifier), providers: providers)
+        let payloadTypes = providers.flatMap(\.registeredTypeIdentifiers)
+        let effectiveTypes = payloadTypes.isEmpty ? types.map(\.identifier) : payloadTypes
+        return DropInfo(location: session.location, types: effectiveTypes, providers: providers)
     }
 
     func follow(_ session: DropSession) -> DropOperation? {

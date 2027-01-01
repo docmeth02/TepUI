@@ -4,10 +4,6 @@ import Foundation
 
 // MARK: Gradients and shapes
 
-extension Gradient {
-    public typealias Stop = GradientStop
-}
-
 extension LinearGradient {
     nonisolated public init(stops: [Gradient.Stop], startPoint: UnitPoint, endPoint: UnitPoint) {
         self.init(gradient: Gradient(stops: stops), startPoint: startPoint, endPoint: endPoint)
@@ -92,8 +88,8 @@ extension View {
     }
 
     /// Keeps the person from scrolling what is in this view. The app can still scroll it.
-    public nonisolated func scrollDisabled(_ disabled: Bool) -> ModifierView<Self> {
-        return ModifierView(content: self) { $0.scrollDisabled = disabled }
+    public nonisolated func scrollDisabled(_ disabled: Bool) -> _ModifierView<Self> {
+        return _ModifierView(content: self) { $0.scrollDisabled = disabled }
     }
 
     /// The Delete key; elsewhere than on Windows, whose lists leave Backspace alone, that key too.
@@ -113,7 +109,7 @@ extension View {
     /// On Android the system's Back does it too, as the Menu button does on tvOS. The innermost view goes first.
     /// A key that is held down does it once.
     public func onExitCommand(perform action: (@MainActor () -> Void)?) -> some View {
-        KeyPressModifierView(content: self, action: { event in
+        _KeyPressModifierView(content: self, action: { event in
             guard let action, event.key == .escape else { return .ignored }
             if event.phase != .repeat { action() }
             return .handled
@@ -186,9 +182,9 @@ public struct GlassButtonStyle: PrimitiveButtonStyle {
 
     @ViewBuilder public func makeBody(configuration: Configuration) -> some View {
         if let tint {
-            Button(configuration).buttonStyle(ButtonStyleDescriptor.glass).tint(tint)
+            Button(configuration).buttonStyle(_ButtonStyleDescriptor.glass).tint(tint)
         } else {
-            Button(configuration).buttonStyle(ButtonStyleDescriptor.glass)
+            Button(configuration).buttonStyle(_ButtonStyleDescriptor.glass)
         }
     }
 }
@@ -199,56 +195,5 @@ extension PrimitiveButtonStyle where Self == GlassButtonStyle {
 
 public struct GlassProminentButtonStyle: PrimitiveButtonStyle {
     nonisolated public init() {}
-    public func makeBody(configuration: Configuration) -> some View { Button(configuration).buttonStyle(ButtonStyleDescriptor.glassProminent) }
-}
-
-// MARK: Steppers that show their value
-
-/// The title and a field with the value.
-public struct _FormattedStepperLabel: View {
-    nonisolated(unsafe) let title: Text
-    nonisolated(unsafe) let field: TextField<Text>
-
-    public var body: some View {
-        HStack {
-            title
-            field.frame(width: 72).multilineTextAlignment(.trailing)
-        }
-    }
-}
-
-extension Stepper where LabelView == _FormattedStepperLabel {
-    public init<F: ParseableFormatStyle>(
-        _ titleKey: LocalizedStringKey, value: Binding<Int>, in bounds: ClosedRange<Int>? = nil, step: Int = 1, format: F
-    ) where F.FormatInput == Int, F.FormatOutput == String {
-        self.init(value: value, in: bounds, step: step) {
-            _FormattedStepperLabel(title: Text(titleKey), field: TextField("", value: value, format: format))
-        }
-    }
-
-    public init<F: ParseableFormatStyle>(
-        _ titleKey: LocalizedStringKey, value: Binding<Double>, in bounds: ClosedRange<Double>? = nil, step: Double = 1, format: F
-    ) where F.FormatInput == Double, F.FormatOutput == String {
-        self.init(value: value, in: bounds, step: step) {
-            _FormattedStepperLabel(title: Text(titleKey), field: TextField("", value: value, format: format))
-        }
-    }
-
-    @_disfavoredOverload
-    public init<F: ParseableFormatStyle>(
-        _ title: String, value: Binding<Int>, in bounds: ClosedRange<Int>? = nil, step: Int = 1, format: F
-    ) where F.FormatInput == Int, F.FormatOutput == String {
-        self.init(value: value, in: bounds, step: step) {
-            _FormattedStepperLabel(title: Text(verbatim: title), field: TextField("", value: value, format: format))
-        }
-    }
-
-    @_disfavoredOverload
-    public init<F: ParseableFormatStyle>(
-        _ title: String, value: Binding<Double>, in bounds: ClosedRange<Double>? = nil, step: Double = 1, format: F
-    ) where F.FormatInput == Double, F.FormatOutput == String {
-        self.init(value: value, in: bounds, step: step) {
-            _FormattedStepperLabel(title: Text(verbatim: title), field: TextField("", value: value, format: format))
-        }
-    }
+    public func makeBody(configuration: Configuration) -> some View { Button(configuration).buttonStyle(_ButtonStyleDescriptor.glassProminent) }
 }

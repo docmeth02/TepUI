@@ -55,7 +55,7 @@ public sealed partial class TepWinUIRenderer
     private void QueueSelectionReport(ulong handle, Control field, Control? owner = null)
     {
         if (!_fieldSelections.TryGetValue(field, out var selection) || !selection.IsAsked || selection.IsQueued) return;
-        selection.IsQueued = field.DispatcherQueue.TryEnqueue(() =>
+        selection.IsQueued = field.DispatcherQueue.Enqueue(() =>
         {
             selection.IsQueued = false;
             if (!selection.IsAsked || field is TepRichEditor { IsComposing: true }) return;
@@ -77,7 +77,7 @@ public sealed partial class TepWinUIRenderer
         editor.TextChanged += (_, _) => Report();
         _reportsNow.AddOrUpdate(editor, Report);
         editor.SelectionChanged += (_, _) => QueueSelectionReport(handle, editor);
-        editor.TextCompositionEnded += (_, _) => editor.DispatcherQueue.TryEnqueue(() =>
+        editor.TextCompositionEnded += (_, _) => editor.DispatcherQueue.Enqueue(() =>
         {
             Report();
             QueueSelectionReport(handle, editor);
@@ -104,7 +104,7 @@ public sealed partial class TepWinUIRenderer
 
     private void ApplyRichEditor(TepRichEditor editor, TepWinUIWidgetNode node)
     {
-        ApplyTextFieldStyle(editor, node.TextFieldStyle);
+        ApplyTextFieldStyle(editor, node.TextFieldStyle, node.BackgroundHex, hidesBackground: node.HidesScrollBackground);
         // Without its box, the text begins where it does on the Mac.
         if (node.TextFieldStyle == "plain")
         {

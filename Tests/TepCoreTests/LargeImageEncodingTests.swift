@@ -123,6 +123,21 @@ struct LargeImageEncodingTests {
         #expect(try pixels(of: multiplied, count: 4) == nil)
     }
 
+    @Test("The WinUI host gets the pixels of an image, but the file of one that it draws itself")
+    func winUIGetsFileOfDrawnImage() throws {
+        let image = Image(decorative: try makeImage(width: 20, height: 10, shade: 90), scale: 1)
+        let backend = WinUI3Backend()
+        let reconciler = Reconciler(backend: backend)
+        let views = [image, image.resizable(), image.resizable(resizingMode: .tile), image.renderingMode(.template), image.resizable().interpolation(.none)]
+        for (index, view) in views.enumerated() {
+            reconciler.mount(view)
+            let mutations = try JSONDecoder().decode(WinUIMutationBatch.self, from: backend.drainEncodedBatchJSON()).mutations
+            let sent = try #require(mutations.last { $0.widget?.kind == "image" })
+            #expect((sent.widget?.imagePixels != nil) == (index < 2), "\(index)")
+            #expect((sent.widget?.imageDataBase64 != nil || sent.keepsImageData == true) == (index >= 2), "\(index)")
+        }
+    }
+
     @Test("Measuring a large image in ViewThatFits does not encode it")
     func measuringDoesNotEncode() async throws {
         let image = try makeImage(width: 640, height: 320, shade: 150)

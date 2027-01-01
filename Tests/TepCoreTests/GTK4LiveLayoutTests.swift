@@ -662,6 +662,67 @@ extension GTK4LiveBackendTests {
         }
     }
 
+    @Test("A gradient goes over the parts of a text that have it, and the others keep their colors")
+    func liveGradientParts() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let gradient = LinearGradient(colors: [Color(red: 1, green: 0, blue: 0), Color(red: 0, green: 0, blue: 1)], startPoint: .leading, endPoint: .trailing)
+        let green = Text("███").foregroundStyle(Color(red: 0, green: 1, blue: 0))
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(VStack(spacing: 20) {
+            Text("\(green)\(Text("██████").foregroundStyle(gradient))").accessibilityIdentifier("part")
+            Text("███\(green)███").foregroundStyle(gradient).accessibilityIdentifier("around")
+        }.font(.system(size: 20)))
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 400, height: 200) {
+            for _ in 0..<30 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            /// What is most of the color at these parts of the text's width: r, g, b, or m for red and blue alike.
+            @MainActor func colors(_ name: String, _ places: [Double]) -> String {
+                guard let text = backend.liveWidgets.first(where: { $0.value.properties.accessibilityIdentifier == name })?.key else { return "" }
+                return places.map { place in
+                    guard let color = backend.liveColor(of: text, x: place, y: 0.5) else { return "-" }
+                    let (r, g, b) = (color >> 16 & 255, color >> 8 & 255, color & 255)
+                    return g > 128 ? "g" : abs(r - b) < 60 ? "m" : r > b ? "r" : "b"
+                }.joined()
+            }
+            #expect(colors("part", [0.05, 0.28, 0.38, 0.67, 0.95]) == "ggrmb")
+            #expect(colors("around", [0.05, 0.38, 0.6, 0.95]) == "rggb")
+        }
+    }
+
+    @Test("Parts of an editor's text have the width and design of their fonts")
+    func liveEditorFonts() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        typealias FontAttribute = AttributeScopes.SwiftUIAttributes.FontAttribute
+        var narrow = AttributedString("narrow"), serif = AttributedString("serif")
+        narrow[FontAttribute.self] = .body.width(.condensed)
+        serif[FontAttribute.self] = .system(size: 20, design: .serif)
+        let text = AttributedString("a ") + narrow + serif
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(TextEditor(text: .constant(text), selection: .constant(AttributedTextSelection())).frame(width: 300, height: 100))
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 320, height: 200) {
+            for _ in 0..<15 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            guard let editor = backend.liveWidgets.first(where: { $0.value.kind == .textEditor })?.key,
+                  let view = tepui_text_editor_get_view(backend.nativePointers[editor]) else { Issue.record("no editor"); return }
+            func fonts(at place: Int32) -> String {
+                guard let dup = tepui_harness_text_font(view, place) else { return "" }
+                defer { g_free(dup) }
+                return String(cString: dup)
+            }
+            #expect([fonts(at: 0), fonts(at: 3), fonts(at: 9)] == ["- 4", "- 2", "serif 4"])
+        }
+    }
+
     @Test("Text fields are round, plain, or capsules")
     func liveFieldShapes() async throws {
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
@@ -1190,7 +1251,7 @@ extension GTK4LiveBackendTests {
         session.pump(ticks: 10)
         func height(_ text: String) throws -> Double {
             let handle = try #require(session.backend.liveWidgets.first { $0.value.properties.text == text }?.key)
-            return try #require(session.backend.liveSize(of: handle)).height
+            return session.backend.liveSize(of: handle).height
         }
         let line = try height("one")
         #expect(try abs(height("three") - 3 * line) <= 2 && abs(height("two") - 2 * line) <= 2 && abs(height("in") - 2 * line) <= 2, "\(line)")
@@ -1216,12 +1277,30 @@ extension GTK4LiveBackendTests {
         session.pump(ticks: 20)
         let heights = try (0...7).map { index in
             let handle = try #require(session.backend.liveWidgets.first { $0.value.properties.placeholder == "\(index)" }?.key)
-            return try #require(session.backend.liveSize(of: handle)).height
+            return session.backend.liveSize(of: handle).height
         }
         let one = heights[1], line = (heights[2] - one) / 2
         #expect(abs(heights[0] - one) <= 3 && line > 12 && line < 30, "\(heights)")
         #expect(abs(heights[3] - one - 3 * line) <= 2 && abs(heights[4] - one - line) <= 2, "\(heights)")
         #expect(heights[5] > one + 2 * line && heights[6] > one + 2 * line && heights[7] == heights[2], "\(heights)")
+    }
+
+    @Test("A plain text editor over a view is no higher than that, also with a greatest width")
+    @MainActor
+    func lowEditor() throws {
+        let session = GTK4HarnessSession(title: "EditorProbe", width: 300, height: 300)
+        defer { session.close() }
+        let backend = session.backend
+        guard backend.isLiveDisplayActive else { return }
+        session.mountAndPresent(VStack {
+            Color.red.frame(width: 200, height: 24).overlay { TextEditor(text: .constant("words")).textEditorStyle(.plain) }
+            List { Text(verbatim: "row") }.frame(maxWidth: 250)
+            Color.red.frame(width: 200, height: 24).overlay { TextEditor(text: .constant("more words")).textEditorStyle(.plain).frame(maxWidth: 150) }
+        })
+        session.pump(ticks: 10)
+        let editors = backend.liveWidgets.filter { $0.value.kind == .textEditor }.keys.sorted { $0.rawValue < $1.rawValue }
+        #expect(editors.map { backend.liveSize(of: $0).height } == [24, 24])
+        #expect(abs(backend.liveSize(of: try #require(editors.last)).width - 150) <= 1)
     }
 
     @Test("What reaches beyond a scroll view shows with .scrollClipDisabled(), and only then")
@@ -1242,22 +1321,6 @@ extension GTK4LiveBackendTests {
             let color = try #require(session.backend.liveColor(of: page, x: 0.5, y: 0.7))
             #expect((color & 0xFF00 < 0x8000) == shows, "\(shows): \(String(color, radix: 16))")
         }
-    }
-
-    @Test("A plain text editor over a view is no higher than that")
-    @MainActor
-    func lowEditor() throws {
-        let session = GTK4HarnessSession(title: "EditorProbe", width: 300, height: 200)
-        defer { session.close() }
-        let backend = session.backend
-        guard backend.isLiveDisplayActive else { return }
-        session.mountAndPresent(VStack {
-            Color.red.frame(width: 200, height: 24).accessibilityIdentifier("below")
-                .overlay { TextEditor(text: .constant("words")).textEditorStyle(.plain) }
-        })
-        session.pump(ticks: 10)
-        let editor = try #require(backend.liveWidgets.first { $0.value.kind == .textEditor }?.key)
-        #expect(backend.liveSize(of: editor).height == 24)
     }
 
     @Test("A stepper shows views as its label, until it is hidden")
@@ -1283,9 +1346,10 @@ extension GTK4LiveBackendTests {
         guard backend.isLiveDisplayActive else { return }
         session.mountAndPresent(Steppers())
         session.pump(ticks: 10)
-        func handle(_ matches: (WidgetDescriptor) -> Bool) throws -> WidgetHandle { try #require(backend.liveWidgets.first { matches($0.value) }?.key) }
+        func handle(_ matches: (WidgetDescriptor) -> Bool) throws -> WidgetHandle { try unwrapped(backend.liveWidgets.first { matches($0.value) }?.key) }
         func width(_ upper: Double) throws -> Double {
-            try backend.liveSize(of: handle { $0.kind == .stepper && $0.properties.rangeUpper == upper }).width
+            let stepper = try handle { $0.kind == .stepper && $0.properties.rangeUpper == upper }
+            return backend.liveSize(of: stepper).width
         }
         for text in ["Copies", "Pages", "On both sides"] {
             let size = try (backend.liveSize(of: handle { $0.properties.text == text }))
@@ -1333,6 +1397,185 @@ extension GTK4LiveBackendTests {
         let canvas = try handle { $0.accessibilityIdentifier == "canvas" }
         let drawn = try #require(backend.liveColor(of: canvas, x: 0.55, y: 0.5)), empty = try #require(backend.liveColor(of: canvas, x: 0.65, y: 0.5))
         #expect(drawn & 0xFF < 0x60 && empty & 0xFF > 0xC0, "\(String(drawn, radix: 16)) \(String(empty, radix: 16))")
+    }
+
+    @Test("What is in a field is in its font")
+    @MainActor
+    func fieldFonts() throws {
+        let session = GTK4HarnessSession(title: "FieldFontProbe", width: 600, height: 900)
+        defer { session.close() }
+        let backend = session.backend
+        guard backend.isLiveDisplayActive else { return }
+        func fields(_ font: Font?) -> some View {
+            VStack(alignment: .leading) {
+                TextField("field", text: .constant("abc"))
+                SecureField("secret", text: .constant("abc"))
+                TextField("tall", text: .constant("abc"), axis: .vertical)
+                TextEditor(text: .constant("abc")).frame(height: 100)
+            }
+            .font(font)
+        }
+        session.mountAndPresent(fields(nil))
+        session.pump(ticks: 20)
+        func heights() -> [String: Double] {
+            var all: [String: Double] = [:]
+            for (handle, widget) in backend.liveWidgets where [.textField, .secureField, .textEditor].contains(widget.kind) {
+                all["\(widget.kind) \(widget.properties.placeholder ?? "") \(widget.properties.title ?? "")"] = Double(backend.liveSize(of: handle).height)
+            }
+            return all
+        }
+        let usual = heights()
+        session.reconciler.update(fields(.system(size: 40)))
+        session.pump(ticks: 20)
+        let large = heights()
+        for field in usual.keys where field != "textEditor  " { // that one has a fixed height
+            #expect(large[field, default: 0] > usual[field, default: 0] + 10, "\(field): \(large)")
+        }
+        session.reconciler.update(fields(nil))
+        session.pump(ticks: 20)
+        #expect(usual.count == 4 && heights() == usual)
+    }
+
+    @Test("The cells of a grid line up by guides of the app's, in their column and row")
+    func liveGridGuides() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        let alignment = Alignment(horizontal: HorizontalAlignment(Mark.self), vertical: VerticalAlignment(Middle.self))
+        reconciler.mount(VStack {
+            Grid(alignment: alignment, horizontalSpacing: 10, verticalSpacing: 10) {
+                GridRow {
+                    Color.red.frame(width: 40, height: 20).accessibilityIdentifier("0")
+                    Color.blue.frame(width: 100, height: 60).accessibilityIdentifier("1")
+                }
+                GridRow {
+                    Color.red.frame(width: 80, height: 20).accessibilityIdentifier("2")
+                    Color.blue.frame(width: 60, height: 20).accessibilityIdentifier("3")
+                }
+            }
+        })
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 400, height: 300) {
+            for _ in 0..<60 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            let cells = (0..<4).compactMap { cell in
+                backend.liveWidgets.first { $0.value.properties.accessibilityIdentifier == "\(cell)" }.map { backend.livePlace(of: $0.key) }
+            }
+            guard cells.count == 4 else { Issue.record("\(cells.count) cells"); return }
+            let places = cells.map { [Int(($0.minX - cells[2].minX).rounded()), Int(($0.minY - cells[1].minY).rounded())] }
+            #expect(places == [[30, 20], [90, 0], [0, 70], [120, 70]])
+        }
+    }
+
+    @Test("Labels-hidden switch toggles keep natural switch width and align flush trailing beside spacers")
+    func liveLabelsHiddenTogglesAlignFlushTrailing() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(
+            VStack(spacing: 8) {
+                HStack {
+                    Text(verbatim: "One")
+                    Spacer()
+                    Toggle("", isOn: .constant(false)).labelsHidden().accessibilityIdentifier("t1")
+                }
+                HStack {
+                    Text(verbatim: "A much longer row title")
+                    Spacer()
+                    Toggle("", isOn: .constant(true)).labelsHidden().accessibilityIdentifier("t2")
+                }
+            }
+            .padding(16)
+            .frame(width: 340)
+        )
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 360, height: 180) {
+            for _ in 0..<40 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            let r1 = backend.liveWidgets.first { $0.value.properties.accessibilityIdentifier == "t1" }.map { backend.livePlace(of: $0.key) }
+            let r2 = backend.liveWidgets.first { $0.value.properties.accessibilityIdentifier == "t2" }.map { backend.livePlace(of: $0.key) }
+            guard let r1, let r2 else { Issue.record("missing toggles"); return }
+            #expect(abs(r1.minX - r2.minX) <= 2, "t1=\(r1) t2=\(r2)")
+            #expect(abs(r1.maxX - r2.maxX) <= 2, "t1=\(r1) t2=\(r2)")
+            #expect(r1.width < 80 && r2.width < 80, "expected compact switch width, got t1=\(r1) t2=\(r2)")
+        }
+    }
+
+    @Test("Custom layout top-anchored expanding ViewThatFits stays within container bounds")
+    func liveCustomLayoutExpandingChildStaysWithinBounds() async throws {
+        struct TopOverBar: Layout {
+            func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+                proposal.replacingUnspecifiedDimensions()
+            }
+            func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+                guard subviews.count == 2 else { return }
+                let wanted = subviews[1].sizeThatFits(.init(width: bounds.width, height: nil)).height
+                let barHeight = min(wanted, max(0, bounds.height - 260))
+                let topSize = subviews[0].sizeThatFits(.init(width: bounds.width, height: bounds.height - barHeight))
+                subviews[0].place(at: .init(x: bounds.midX, y: bounds.minY), anchor: .top, proposal: .init(topSize))
+                subviews[1].place(
+                    at: .init(x: bounds.midX, y: bounds.minY + topSize.height),
+                    anchor: .top,
+                    proposal: .init(width: bounds.width, height: barHeight)
+                )
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        let bar = VStack(spacing: 8) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 0) {
+                    Text(verbatim: "Left").accessibilityIdentifier("bar-left")
+                    Spacer(minLength: 8)
+                    Text(verbatim: "Middle")
+                    Spacer(minLength: 8)
+                    Text(verbatim: "Right").accessibilityIdentifier("bar-right")
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+            HStack {
+                Text(verbatim: "Status line")
+                Spacer()
+            }
+            .padding(.vertical, 6)
+            Text(verbatim: "Extra line to force scrolling")
+                .padding(.vertical, 6)
+        }
+        reconciler.mount(
+            HStack(spacing: 0) {
+                TopOverBar {
+                    Color.blue.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    ViewThatFits(in: .vertical) {
+                        bar
+                        ScrollView(.vertical) { bar }
+                    }
+                }
+                Color.gray.frame(width: 200)
+            }
+            .frame(width: 680, height: 320)
+        )
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 720, height: 360) {
+            for _ in 0..<60 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            let left = backend.liveWidgets.first { $0.value.properties.accessibilityIdentifier == "bar-left" }.map { backend.livePlace(of: $0.key) }
+            let right = backend.liveWidgets.first { $0.value.properties.accessibilityIdentifier == "bar-right" }.map { backend.livePlace(of: $0.key) }
+            guard let left, let right else { Issue.record("missing bar endpoints"); return }
+            #expect(left.minX < 80, "leading label shifted too far right: left=\(left) right=\(right)")
+            #expect(right.maxX <= 510, "trailing label overflowed container: left=\(left) right=\(right)")
+            #expect(right.minX > left.maxX + 200, "bar did not span container width: left=\(left) right=\(right)")
+        }
     }
 }
 #endif

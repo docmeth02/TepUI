@@ -270,7 +270,7 @@ final class SeveralViewsTests {
             ("accessibilityElement", count(view.accessibilityElement())), ("accessibilityAction", count(view.accessibilityAction {})),
             ("sensoryFeedback", count(view.sensoryFeedback(.success, trigger: 1))), ("badge", count(view.badge(1))),
             ("onExitCommand", count(view.onExitCommand {})), ("keyboardShortcut", count(view.keyboardShortcut("x"))),
-            ("dropDestination", count(view.dropDestination(for: String.self) { _, _ in true })),
+            ("dropDestination", count(view.dropDestination(for: String.self) { (_, _: CGPoint) in true })),
             ("popover", count(view.popover(isPresented: .constant(false)) { Text("p") })),
             ("effects", count(view.blur(radius: 1).rotationEffect(.degrees(3)).scaleEffect(1.1).shadow(radius: 1))),
             ("groups", count(view.contentTransition(.opacity).geometryGroup().compositingGroup().drawingGroup())),

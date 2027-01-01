@@ -9,14 +9,14 @@ public sealed class TepWinUIStoreTests
     public void ScrollIntoView_ReportsTheWidgetAndItsAnchor()
     {
         var store = new TepWinUIStore();
-        var asked = new List<(ulong, double?, double?)>();
-        store.ScrollRequested += (handle, x, y) => asked.Add((handle, x, y));
+        var asked = new List<(ulong, double?, double?, bool)>();
+        store.ScrollRequested += (handle, x, y, onlyClosest) => asked.Add((handle, x, y, onlyClosest));
         store.ApplyMutationBatchJson("""
             { "abiVersion": 1, "mutations": [
-                { "op": "scrollIntoView", "handle": 7, "anchorX": 0.5, "anchorY": 1 },
+                { "op": "scrollIntoView", "handle": 7, "anchorX": 0.5, "anchorY": 1, "onlyClosest": true },
                 { "op": "scrollIntoView", "handle": 8 }] }
             """);
-        Assert.Equal(new (ulong, double?, double?)[] { (7, 0.5, 1), (8, null, null) }, asked);
+        Assert.Equal(new (ulong, double?, double?, bool)[] { (7, 0.5, 1, true), (8, null, null, false) }, asked);
     }
 
     [Fact]
@@ -401,6 +401,22 @@ public sealed class TepWinUIStoreTests
     }
 
     [Fact]
+    public void AnImageKeepsItsDataWhenAnUpdateSaysSo()
+    {
+        var store = new TepWinUIStore();
+        void Apply(string op, string more) => store.ApplyMutationBatchJson(
+            """{"abiVersion":1,"mutations":[{"handle":7,""" + op + ""","widget":{"kind":"image","nativeControl":"Microsoft.UI.Xaml.Controls.Image" """ + more + "}}]}");
+
+        Apply("""  "op":"create" """, """,  "imageDataBase64":"AQID" """);
+        Apply("""  "op":"update","keepsImageData":true """, """,  "opacity":0.5 """);
+        Assert.Equal("AQID", store.Nodes[7].ImageDataBase64);
+        Assert.Equal(0.5, store.Nodes[7].Opacity);
+
+        Apply("""  "op":"update" """, "");
+        Assert.Null(store.Nodes[7].ImageDataBase64);
+    }
+
+    [Fact]
     public void ParsesTextLineSpacing()
     {
         var store = new TepWinUIStore();
@@ -416,7 +432,9 @@ public sealed class TepWinUIStoreTests
                 "nativeControl": "Microsoft.UI.Xaml.Controls.TextBlock",
                 "text": "Spaced Copy",
                 "fontSize": 16.0,
-                "lineSpacing": 8.0
+                "lineSpacing": 8.0,
+                "smallCaps": "small-caps",
+                "textRuns": [{ "text": "Spaced Copy", "smallCaps": "unicase", "language": "ja" }]
               }
             }
           ]
@@ -426,6 +444,8 @@ public sealed class TepWinUIStoreTests
         store.ApplyMutationBatchJson(batch);
 
         Assert.Equal(8.0, store.Nodes[30].LineSpacing);
+        Assert.Equal("small-caps", store.Nodes[30].SmallCaps);
+        Assert.Equal(("unicase", "ja"), (store.Nodes[30].TextRuns![0].SmallCaps, store.Nodes[30].TextRuns![0].Language));
     }
 
     [Fact]

@@ -33,7 +33,7 @@ private func _reducePreferences<K: PreferenceKey>(
     }
 }
 
-public struct PreferenceValueModifierView<Content: View, Key: PreferenceKey>: _BuiltinView {
+public struct _PreferenceValueModifierView<Content: View, Key: PreferenceKey>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -52,6 +52,7 @@ public struct PreferenceValueModifierView<Content: View, Key: PreferenceKey>: _B
         modifiers: ModifierContext
     ) {
         node.preferences[ObjectIdentifier(Key.self)] = value
+        if Key.self == PreferredColorSchemeKey.self { node.prefer(value as? ColorScheme, in: environment) }
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
             view: content,
@@ -65,7 +66,7 @@ public struct PreferenceValueModifierView<Content: View, Key: PreferenceKey>: _B
     }
 }
 
-public struct OnPreferenceChangeModifierView<Content: View, Key: PreferenceKey>: _BuiltinView where Key.Value: Equatable {
+public struct _OnPreferenceChangeModifierView<Content: View, Key: PreferenceKey>: _BuiltinView where Key.Value: Equatable {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -110,7 +111,7 @@ public struct OnPreferenceChangeModifierView<Content: View, Key: PreferenceKey>:
     }
 }
 
-public struct BackgroundPreferenceValueModifierView<Content: View, Key: PreferenceKey, Background: View>: _BuiltinView {
+public struct _BackgroundPreferenceValueModifierView<Content: View, Key: PreferenceKey, Background: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -168,7 +169,7 @@ public struct BackgroundPreferenceValueModifierView<Content: View, Key: Preferen
     }
 }
 
-public struct OverlayPreferenceValueModifierView<Content: View, Key: PreferenceKey, Overlay: View>: _BuiltinView {
+public struct _OverlayPreferenceValueModifierView<Content: View, Key: PreferenceKey, Overlay: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -256,6 +257,8 @@ public struct MenuBarExtra<Label: View, Content: View>: Scene {
     nonisolated(unsafe) public let content: Content
     /// Whether it is shown.
     var isInserted: Binding<Bool>?
+    /// Whether its content is any views, in a window of their own, and not the items of a menu.
+    private var isWindow = false
 
     @_disfavoredOverload
     nonisolated public init(
@@ -287,16 +290,31 @@ public struct MenuBarExtra<Label: View, Content: View>: Scene {
         @ViewBuilder label: () -> Label
     ) {
         self.isInserted = isInserted
-        self.title = "MenuBarExtra"
+        self.title = ""
         self.systemImage = nil
         self.label = label()
         self.content = content()
     }
 
     nonisolated public func menuBarExtraStyle<S: MenuBarExtraStyle>(_ style: S) -> Self {
-        _ = style
-        return self
+        var copy = self
+        copy.isWindow = style is WindowMenuBarExtraStyle
+        return copy
     }
+
+    @MainActor private var menuTitle: String {
+        for title in [title, _labelText(of: label), TepAppLauncher.appName] { if let title, !title.isEmpty { return title } }
+        return "Menu"
+    }
+}
+
+/// The item that opens what a `MenuBarExtra` shows in a window.
+private struct _ExtraWindowButton: View {
+    @Environment(\.openWindow) private var openWindow
+    let title: String
+    let id: String
+
+    var body: some View { Button(title) { openWindow(id: id) } }
 }
 
 extension MenuBarExtra: _SceneContentProvider, _SceneTitleProvider {
@@ -305,36 +323,32 @@ extension MenuBarExtra: _SceneContentProvider, _SceneTitleProvider {
     }
 
     func _extractPrimarySceneTitle() -> String? {
-        title.isEmpty ? nil : title
+        menuTitle
     }
 
     func _collectScenes(into collected: inout _CollectedScenes) {
+        if isInserted != nil { collected.canChange = true }
         guard isInserted?.wrappedValue != false else { return }
-        let menuTitle = title.isEmpty ? "MenuBarExtra" : title
-        let menuView = AnyView(content)
-        let entries = _extractEntries(from: content)
+        let menuTitle = menuTitle, sceneID = "menubar-extra-\(menuTitle)", view = AnyView(content)
+        let menuView = isWindow ? AnyView(_ExtraWindowButton(title: menuTitle, id: sceneID)) : view
+        let entries = isWindow ? [] : _extractEntries(from: content)
         let items = entries.compactMap { entry -> MenuCommandItem? in
             guard !entry.title.isEmpty else { return nil }
             return MenuCommandItem(title: entry.title)
         }
-        collected.primaryCommandMenus.append(
-            CommandMenuDescriptor(
-                title: menuTitle,
-                items: items,
-                placement: nil,
-                content: menuView
-            )
-        )
-        let sceneID = "menubar-extra-\(menuTitle)"
+        var menu = _CommandMenuDescriptor(title: menuTitle, items: items, placement: nil, content: menuView)
+        menu.extra = MenuBarExtraTraits(
+            systemImage: systemImage ?? (label as? any _LabelDescriptorProvider)?._extractLabel().systemImage, opensWindow: isWindow)
+        collected.primaryCommandMenus.append(menu)
         collected.auxiliaryByID[sceneID] = _AuxiliarySceneRegistration(
             id: sceneID,
             title: menuTitle,
             kind: "menuBarExtra",
             defaultWidth: 320,
             defaultHeight: 280,
-            makeView: { menuView }
+            makeView: { view }
         )
-        collected.offer(rank: 0) { menuView }
+        collected.offer(rank: 0) { view }
     }
 }
 
@@ -345,6 +359,17 @@ public struct OutlineGroup<Data, ID: Hashable, Leaf: View>: View {
     nonisolated(unsafe) private let getChildren: (Any) -> [Any]?
     nonisolated(unsafe) private let getID: (Any) -> ID
     private let makeLeaf: @MainActor (Any) -> Leaf
+    @Environment(\.outlinesAreRows) private var areRows
+
+    func outlineNodes() -> [_OutlineRows<ID, Leaf>.Node] { nodes(roots) }
+
+    private func nodes(_ items: [Any]) -> [_OutlineRows<ID, Leaf>.Node] {
+        items.map { item -> _OutlineRows<ID, Leaf>.Node in
+            var below: (@MainActor () -> [_OutlineRows<ID, Leaf>.Node])?
+            if let children = getChildren(item) { below = { nodes(children) } }
+            return _OutlineRows<ID, Leaf>.Node(id: getID(item), row: { makeLeaf(item) }, children: below)
+        }
+    }
 
     nonisolated public init<Element: Identifiable>(
         _ data: Data,
@@ -389,14 +414,18 @@ public struct OutlineGroup<Data, ID: Hashable, Leaf: View>: View {
         self.makeLeaf = { content($0 as! Element) }
     }
 
-    public var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            ForEach(roots.indices, id: \.self) { idx in
-                _OutlineNodeView(
-                    item: roots[idx],
-                    getChildren: getChildren,
-                    makeLeaf: makeLeaf
-                )
+    @ViewBuilder public var body: some View {
+        if areRows {
+            _OutlineRows { outlineNodes() }
+        } else {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(roots.indices, id: \.self) { idx in
+                    _OutlineNodeView(
+                        item: roots[idx],
+                        getChildren: getChildren,
+                        makeLeaf: makeLeaf
+                    )
+                }
             }
         }
     }
@@ -564,11 +593,11 @@ public extension EnvironmentValues {
 }
 
 public extension View {
-    func renameAction(_ action: @escaping @MainActor @Sendable () -> Void) -> EnvironmentModifierView<Self> {
+    func renameAction(_ action: @escaping @MainActor @Sendable () -> Void) -> _EnvironmentModifierView<Self> {
         environment(\.rename, RenameAction(action))
     }
 
-    nonisolated func renameAction(_ isFocused: FocusState<Bool>.Binding) -> EnvironmentModifierView<Self> {
+    nonisolated func renameAction(_ isFocused: FocusState<Bool>.Binding) -> _EnvironmentModifierView<Self> {
         environment(\.rename, RenameAction {
             isFocused.wrappedValue = true
         })

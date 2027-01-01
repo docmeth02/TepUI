@@ -15,12 +15,16 @@ struct WebViewTests {
         let backend = MockBackend(autoFlush: true)
         let reconciler = Reconciler(backend: backend)
 
-        let page = WebPage(url: URL(string: "https://example.com/start")!)
+        let page = WebPage()
+        page.load(URL(string: "https://example.com/start")!)
+        var configuration = WebPage.Configuration()
+        configuration.defaultNavigationPreferences.allowsContentJavaScript = false
+        let written = WebPage(configuration: configuration)
+        written.load(html: "<h1>Hello TepUI</h1>", baseURL: URL(string: "https://example.com")!)
         reconciler.mount(
             VStack {
                 WebView(url: URL(string: "https://swift.org")!)
-                    .webViewJavaScriptEnabled(false)
-                WebView(html: "<h1>Hello TepUI</h1>", baseURL: URL(string: "https://example.com")!)
+                WebView(written)
                 WebView(page)
             }
         )
@@ -29,11 +33,11 @@ struct WebViewTests {
         #expect(webWidgets.count == 3)
 
         let staticURLWidget = try #require(webWidgets.first { $0.descriptor.properties.urlString == "https://swift.org" })
-        #expect(staticURLWidget.descriptor.properties.webJavaScriptEnabled == false)
+        #expect(staticURLWidget.descriptor.properties.webJavaScriptEnabled == true)
 
         let htmlWidget = try #require(webWidgets.first { $0.descriptor.properties.webHTML == "<h1>Hello TepUI</h1>" })
         #expect(htmlWidget.descriptor.properties.webBaseURL == "https://example.com")
-        #expect(htmlWidget.descriptor.properties.webJavaScriptEnabled == true)
+        #expect(htmlWidget.descriptor.properties.webJavaScriptEnabled == false)
 
         let pageWidgetHandle = try #require(webWidgets.first { $0.descriptor.properties.urlString == "https://example.com/start" }?.handle)
 
@@ -48,7 +52,7 @@ struct WebViewTests {
 
     @Test("All three non-Apple backends map .webView natively and serialize HTML/URL wire payloads")
     @MainActor
-    func backendWebViewMappingsAndWirePayloads() {
+    func backendWebViewMappingsAndWirePayloads() throws {
         #expect(GTK4AdwaitaBackend.nativeWidgetName(for: .webView) == "WebKitWebView(WebKitGTK)")
         #expect(WinUI3Backend.nativeControlName(for: .webView) == "Microsoft.UI.Xaml.Controls.WebView2")
         #expect(ComposeBackend.nativeComposableName(for: .webView) == "android.webkit.WebView")
@@ -67,22 +71,11 @@ struct WebViewTests {
         #expect(winPayload.webBaseURL == "https://example.com")
         #expect(winPayload.webJavaScriptEnabled == false)
 
-        let androidPayload = WireWidgetPayload(descriptor: desc)
+        let androidPayload = try wired(desc)
         #expect(androidPayload.kind == "webView")
         #expect(androidPayload.urlString == "https://example.com/page")
         #expect(androidPayload.webHTML == "<p>Hi</p>")
         #expect(androidPayload.webBaseURL == "https://example.com")
         #expect(androidPayload.webJavaScriptEnabled == false)
-    }
-
-    @Test("TepWebKit exposes cross-platform TepWebPage & TepWebView")
-    @MainActor
-    func tepWebKitUmbrellaAPI() {
-        let page = TepWebPage(url: URL(string: "https://example.org")!)
-        #expect(page.url?.absoluteString == "https://example.org")
-        page.load(html: "<b>Bold</b>")
-        #expect(page.html == "<b>Bold</b>")
-        #expect(page.url == nil)
-        let _ = TepWebView(page)
     }
 }

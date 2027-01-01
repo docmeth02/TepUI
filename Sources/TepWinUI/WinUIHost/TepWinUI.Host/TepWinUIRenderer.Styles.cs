@@ -62,6 +62,8 @@ public sealed partial class TepWinUIRenderer
         {
             radios.ItemsSource = options.ToList();
         }
+        // .horizontalRadioGroupLayout: fewer beside each other where there isn't the room.
+        radios.MaxColumns = node.HasRadiosInRow ? Math.Max(1, options.Count) : 1;
         var selected = node.SelectedIndex < options.Count ? node.SelectedIndex : -1;
         radios.Tag = selected;
         radios.SelectedIndex = selected;
@@ -79,12 +81,13 @@ public sealed partial class TepWinUIRenderer
     /// .textFieldStyle(.plain): no box, no border, no focus underline (lightweight styling
     /// resources, set before the template applies). .roundedBorder / automatic: the Fluent box.
     /// </summary>
-    private static void ApplyTextFieldStyle(Control box, string? style, bool isField = false)
+    private static void ApplyTextFieldStyle(Control box, string? style, string? background, bool isField = false, bool hidesBackground = false)
     {
-        var plain = style == "plain";
+        var plain = style == "plain" || hidesBackground; // .scrollContentBackground(.hidden)
         foreach (var key in PlainTextBoxKeys)
         {
-            if (plain) box.Resources[key] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            // The app's own background stays under the pointer, and with the keyboard in it.
+            if (plain) box.Resources[key] = (key.Contains("Background") ? BrushFrom(background) : null) ?? new SolidColorBrush(Microsoft.UI.Colors.Transparent);
             else box.Resources.Remove(key);
         }
         if (plain)
@@ -182,6 +185,32 @@ public sealed partial class TepWinUIRenderer
     /// A Menu's button style. AccentButtonStyle has a push button's template, without the arrow, so a
     /// prominent one keeps its own and takes the accent colors, in each of its states.
     /// </summary>
+    /// <summary>
+    /// Changes only what differs between the first and the last that stay. In an open list WinUI then highlights the
+    /// selected one, so the one that was highlighted gets that back, if it is still there.
+    /// </summary>
+    private static void SetChoices(ComboBox combo, IReadOnlyList<string> choices)
+    {
+        var items = combo.Items;
+        if (items.Count == choices.Count && items.SequenceEqual(choices)) return;
+        ComboBoxItem? Row(int index) => combo.ContainerFromIndex(index) as ComboBoxItem;
+        var highlighted = combo.IsDropDownOpen ? Enumerable.Range(0, items.Count).Select(Row).FirstOrDefault(row => row is not null && row.FocusState != FocusState.Unfocused) : null;
+        var (state, text) = (highlighted?.FocusState ?? FocusState.Unfocused, highlighted?.Content as string);
+        var (start, end, newEnd) = (0, items.Count, choices.Count);
+        while (start < end && start < newEnd && items[start] as string == choices[start]) start++;
+        while (end > start && newEnd > start && items[end - 1] as string == choices[newEnd - 1]) (end, newEnd) = (end - 1, newEnd - 1);
+        while (end > start) items.RemoveAt(--end);
+        for (var i = start; i < newEnd; i++) items.Insert(i, choices[i]);
+        if (text is null || items.IndexOf(text) is not (>= 0 and var index)) return;
+        combo.UpdateLayout();
+        Row(index)?.Focus(state);
+    }
+
+    /// <summary>What a row is dragged by has to be large enough to take hold of.</summary>
+    private static readonly Thickness RowHandlePadding = new(8, 7, 8, 7);
+
+    private bool IsRowHandle(ulong handle) => _store.Nodes.GetValueOrDefault(handle) is { Kind: "group", GestureKind: "rowHandle" };
+
     private void ApplyMenuButtonStyle(DropDownButton button, TepWinUIWidgetNode node)
     {
         var plain = node.FluentButtonStyle == PlainButtonStyleKey;
@@ -190,6 +219,10 @@ public sealed partial class TepWinUIRenderer
             prominent ? ThemeBrush("AccentButton" + part) : plain && isFilled ? new SolidColorBrush(Microsoft.UI.Colors.Transparent) : null;
         SetOptional(button, Control.BackgroundProperty, Normal("Background", true));
         SetOptional(button, Control.BorderBrushProperty, Normal("BorderBrush", true));
+        // Only its label, like a plain button. The room of the edges would take that of its neighbors.
+        SetOptional(button, Control.PaddingProperty, plain ? IsRowHandle(_parentOf.GetValueOrDefault(node.Handle)) ? RowHandlePadding : new Thickness(0) : null);
+        SetOptional(button, Control.BorderThicknessProperty, plain ? new Thickness(0) : null);
+        SetOptional(button, FrameworkElement.MinWidthProperty, plain ? 0.0 : null);
         if (node.ForegroundHex is null) SetOptional(button, Control.ForegroundProperty, Normal("Foreground", false));
         foreach (var state in new[] { "", "PointerOver", "Pressed", "Disabled" })
         {
@@ -310,12 +343,18 @@ public sealed partial class TepWinUIRenderer
     /// </summary>
     private static void ApplyImageSource(Microsoft.UI.Xaml.Controls.Image img, TepWinUIWidgetNode node)
     {
-        img.Stretch = !node.ImageResizable ? Stretch.None : (node.ImageContentMode ?? node.AspectRatioContentMode) switch
+        img.Stretch = !node.ImageResizable ? Stretch.None : PictureModeOf(node) switch
         {
             "fit" => Stretch.Uniform,
             "fill" => Stretch.UniformToFill,
             _ => Stretch.Fill,
         };
+        if (node.IsTemplateImage)
+        {
+            TepTemplateImage.Show(img, PictureSourceOf(node), BrushFrom(node.ForegroundHex));
+            return;
+        }
+        TepTemplateImage.Stop(img);
         if (!string.IsNullOrEmpty(node.ImageDataBase64)) return; // decoded by the caller
         var location = ResolveImageLocation(node);
         if (location is null || string.Equals(img.Tag as string, location, StringComparison.Ordinal)) return;
@@ -325,6 +364,20 @@ public sealed partial class TepWinUIRenderer
             img.Tag = location;
         }
     }
+
+    /// <summary>
+    /// "fit", "fill" or null. An image has a mode of its own, but .scaledToFit() and .scaledToFill() are any view's. With a
+    /// ratio of the app's (see <see cref="WantsRatioBox"/>) the image is stretched to that.
+    /// </summary>
+    private static string? PictureModeOf(TepWinUIWidgetNode node) =>
+        WantsRatioBox(node) ? null : node.ImageContentMode ?? node.AspectRatioContentMode;
+
+    private static TepPictureSource PictureSourceOf(TepWinUIWidgetNode node) =>
+        string.IsNullOrEmpty(node.ImageDataBase64) ? new(ResolveImageLocation(node), null) : new(null, node.ImageDataBase64);
+
+    /// <summary>Whether WinUI's image can't show it. An SVG file has no pixels to draw with, so that is stretched.</summary>
+    private static bool IsDrawnPicture(TepWinUIWidgetNode node) =>
+        node.ImageResizable && (node.ImageResizing is not null || node.ImageIsSharp) && !PictureSourceOf(node).IsSvg;
 
     /// <summary>An animation shows many images of one size after the other, which all go into the same bitmap.</summary>
     private void ShowPixels(Microsoft.UI.Xaml.Controls.Image img, ulong handle, TepImagePixels pixels)
@@ -404,10 +457,28 @@ public sealed partial class TepWinUIRenderer
     // ---- Badges -----------------------------------------------------------------------------
 
     /// <summary>Its capsule doesn't grow with the size of text, so its number mustn't either.</summary>
-    private static InfoBadge MakeBadge(string text) => new()
+    private static InfoBadge MakeBadge(string text, string? prominence = null)
     {
-        Value = int.TryParse(text, out var n) ? n : -1, // -1: a dot
-        IsTextScaleFactorEnabled = false,
+        var badge = new InfoBadge
+        {
+            Value = int.TryParse(text, out var n) ? n : -1, // -1: a dot
+            IsTextScaleFactorEnabled = false,
+            Tag = prominence,
+        };
+        // .badgeProminence: WinUI's own looks, which follow the theme.
+        var look = prominence switch { "increased" => "Critical", "decreased" => "Informational", _ => null };
+        if (look is not null && Application.Current.Resources.TryGetValue($"{look}{(badge.Value < 0 ? "Dot" : "Value")}InfoBadgeStyle", out var style)) badge.Style = (Style)style;
+        return badge;
+    }
+
+    /// <summary>How the lines of a text lie; null for WinUI's way. <c>.writingDirectionBased</c>: at the side where its writing starts, which WinUI tells by the first letters of the whole text.</summary>
+    private static TextAlignment? AlignmentOfLines(TepWinUIWidgetNode node) => node.TextAlignment switch
+    {
+        "center" => TextAlignment.Center,
+        "trailing" => TextAlignment.Right,
+        _ when node.AlignsByWriting => TextAlignment.DetectFromContent,
+        null => null,
+        _ => TextAlignment.Left,
     };
 
     private static bool IsTabContent(TepWinUIWidgetNode? parent) => parent?.Kind == "tabView";

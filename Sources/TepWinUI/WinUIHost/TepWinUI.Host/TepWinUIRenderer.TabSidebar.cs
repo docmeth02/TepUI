@@ -18,6 +18,8 @@ public sealed partial class TepWinUIRenderer
         /// <summary>In the order of the node's <c>TabParts</c>.</summary>
         public IReadOnlyList<UIElement> Parts = Array.Empty<UIElement>();
         public List<(string Title, UIElement? Actions, NavigationViewItemBase Item)> Headers = new();
+        /// <summary>The unseen views that take what is dropped on a tab.</summary>
+        public readonly Dictionary<int, ulong> Drops = new();
         public readonly StackPanel Above = new() { Spacing = 8, Margin = new Thickness(16, 4, 12, 8) };
         public readonly StackPanel Below = new() { Spacing = 8, Margin = new Thickness(16, 8, 12, 12) };
     }
@@ -61,6 +63,8 @@ public sealed partial class TepWinUIRenderer
                 pane.Tabs.Add(tab);
             }
         }
+
+        SyncTabDrops(node, pane);
 
         // A tab bar has none of the rest. While the names and the views both change, one is still the old one.
         var isSidebar = nav.PaneDisplayMode == NavigationViewPaneDisplayMode.Left;
@@ -112,6 +116,31 @@ public sealed partial class TepWinUIRenderer
         nav.PaneCustomContent = above.Count > 0 ? pane.Above : null;
         nav.PaneFooter = below.Count > 0 ? pane.Below : null;
         FoldTabParts(nav);
+    }
+
+    /// <summary>
+    /// A tab takes what the view of its part "drop:3" takes, which isn't shown itself: a <c>dropDestination</c> of the
+    /// app's, or a button that selects the tab when something is held over it.
+    /// </summary>
+    private void SyncTabDrops(TepWinUIWidgetNode node, TabPane pane)
+    {
+        var names = node.TabParts ?? [];
+        var children = _store.Nodes.TryGetValue(node.Handle, out var current) ? current.SafeChildren : node.SafeChildren;
+        pane.Drops.Clear();
+        for (var i = 0; i < names.Count && i + 1 < children.Count; i++)
+            if (names[i].StartsWith("drop:", StringComparison.Ordinal) && int.TryParse(names[i].AsSpan(5), out var tab)) pane.Drops[tab] = children[i + 1];
+        foreach (var item in pane.Tabs)
+        {
+            var index = (int)item.Tag;
+            item.AllowDrop = pane.Drops.ContainsKey(index);
+            if (item.AllowDrop) TakeDrops(item, () => pane.Drops.TryGetValue(index, out var part) ? DropTargetIn(part) : 0);
+        }
+    }
+
+    private ulong DropTargetIn(ulong handle)
+    {
+        if (!_store.Nodes.TryGetValue(handle, out var node)) return 0;
+        return node.AcceptsDrop ? handle : node.SafeChildren.Select(DropTargetIn).FirstOrDefault(found => found != 0);
     }
 
     private void FoldTabParts(NavigationView nav)

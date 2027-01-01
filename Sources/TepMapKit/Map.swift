@@ -320,7 +320,7 @@ private struct _MapView: View {
                 ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
                     MapEntryView(
                         entry: entry, viewport: viewport, isSelected: entry.tag != nil && entry.tag == selection?.value,
-                        select: selection.flatMap { selection in entry.tag.map { tag in { selection.set(tag) } } })
+                        select: selection.flatMap { selection in entry.tag.map { tag in { @MainActor in selection.set(tag) } } })
                 }
             }
             .frame(width: size.width, height: size.height, alignment: .topLeading)

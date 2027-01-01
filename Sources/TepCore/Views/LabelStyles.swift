@@ -2,12 +2,12 @@
 
 public struct LabelStyleConfiguration {
     public struct Title: View {
-        nonisolated(unsafe) let content: AnyView
+        let content: AnyView
         public var body: some View { content }
     }
 
     public struct Icon: View {
-        nonisolated(unsafe) let content: AnyView
+        let content: AnyView
         public var body: some View { content }
     }
 
@@ -69,9 +69,9 @@ public extension Label where Title == LabelStyleConfiguration.Title, Icon == Lab
 
 public extension View {
     /// For the labels inside, and the buttons made with a title and an image.
-    nonisolated func labelStyle<S: LabelStyle>(_ style: S) -> EnvironmentModifierView<Self> {
+    nonisolated func labelStyle<S: LabelStyle>(_ style: S) -> _EnvironmentModifierView<Self> {
         nonisolated(unsafe) let style = style
-        return EnvironmentModifierView(content: self) { $0.inheritedStyles.labelStyle = _LabelStyleBox(style) }
+        return _EnvironmentModifierView(content: self, transform: { $0.inheritedStyles.labelStyle = _LabelStyleBox(style) }, isPureSetter: true)
     }
 }
 
@@ -129,11 +129,12 @@ extension EnvironmentValues {
         set { self[SecondaryActionsKey.self] = newValue }
     }
 
-    /// For what a menu or a sheet in a bar shows, or in a row of a form.
-    mutating func leaveBar() {
+    /// For what a menu, a sheet or the like shows: it isn't in the bar, scroll view or page that it was opened from.
+    mutating func enterPresentation() {
         if _barLabels == .iconsHere { _barLabels = .icons }
-        if isGroupedFormRow { isGroupedFormRow = false }
         if inheritedStyles.isInToolbar { inheritedStyles.isInToolbar = false }
+        if scrollContainer != nil { scrollContainer = nil }
+        if pageContainer != nil { pageContainer = nil }
     }
 
     /// The style of a label with this title and symbol. One without an icon here keeps its words.

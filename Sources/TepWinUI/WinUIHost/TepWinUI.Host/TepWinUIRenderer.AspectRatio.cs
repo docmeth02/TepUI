@@ -11,7 +11,7 @@ public sealed partial class TepWinUIRenderer
     // holds the view with its other wrappers.
     private readonly Dictionary<ulong, TepAspectRatioBox> _ratioBoxes = new();
 
-    /// <summary>Views whose size can be the ratio's to decide; an image fits its picture itself.</summary>
+    /// <summary>Views whose size can be the ratio's to decide, besides resizable images.</summary>
     private static readonly HashSet<string> RatioKinds = new()
     {
         "canvas", "color", "shape", "linearGradient", "radialGradient", "vStack", "hStack", "zStack", "group",
@@ -19,7 +19,7 @@ public sealed partial class TepWinUIRenderer
     };
 
     private static bool WantsRatioBox(TepWinUIWidgetNode node) =>
-        node.AspectRatio is > 0 && node.AspectRatioContentMode != "fill" && RatioKinds.Contains(node.Kind) &&
+        node.AspectRatio is > 0 && node.AspectRatioContentMode != "fill" && (RatioKinds.Contains(node.Kind) || node.ImageResizable) &&
         node.LazyRows is null && !node.MeasuresIdealHeight;
 
     private void SyncRatioBox(TepWinUIWidgetNode node, bool attached)
@@ -98,7 +98,7 @@ public sealed partial class TepWinUIRenderer
     /// <summary>Whether the node is a view that would take all the space, held to its aspect ratio.</summary>
     private bool TakesFittedSize(TepWinUIWidgetNode node, int depth) =>
         _ratioBoxes.ContainsKey(node.Handle) && WantsRatioBox(node) &&
-        (node.GestureKind == "geometry" ||
+        (node.GestureKind == "geometry" || node.Kind == "image" ||
          (node.FillMaxWidth || ContentIsGreedy(node, horizontal: true, depth)) &&
          (node.FillMaxHeight || ContentIsGreedy(node, horizontal: false, depth)));
 

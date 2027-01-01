@@ -4,7 +4,7 @@ import Foundation
 /// DEFLATE's fixed Huffman tables (RFC 1951 §3.2.6). It trades some ratio for simplicity, but
 /// rendered UI rasters (flat fills, repeated rows) shrink by one to two orders of magnitude,
 /// which keeps image payloads small on hosts that receive them as encoded bytes.
-public enum TepDeflate {
+package enum TepDeflate {
     private static let lengthBase: [Int] = [
         3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31,
         35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258,

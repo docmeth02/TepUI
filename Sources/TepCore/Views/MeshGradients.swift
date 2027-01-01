@@ -1,11 +1,11 @@
 import Foundation
 
 /// The colors of a mesh over its curved patches.
-public struct CanvasMesh: Equatable, Hashable, Sendable, Codable {
+package struct CanvasMesh: Equatable, Hashable, Sendable, Codable {
     /// How many colors there are in a row, and rows of them.
     public var columns: Int
     public var rows: Int
-    public var colors: [ColorValue]
+    public var colors: [_ColorValue]
     /// How many cells there are along each side of a patch.
     public var steps: Int
     /// Whether colors change slowly near their places.
@@ -22,7 +22,7 @@ public struct CanvasMesh: Equatable, Hashable, Sendable, Codable {
         var left: SIMD2<Double>, top: SIMD2<Double>, right: SIMD2<Double>, bottom: SIMD2<Double>
     }
 
-    init?(columns: Int, rows: Int, places: [Place], colors: [ColorValue], isSmooth: Bool, in size: CGSize, steps: Int = 8) {
+    init?(columns: Int, rows: Int, places: [Place], colors: [_ColorValue], isSmooth: Bool, in size: CGSize, steps: Int = 8) {
         guard columns >= 2, rows >= 2, places.count >= columns * rows, colors.count >= columns * rows else { return nil }
         (self.columns, self.rows, self.steps, self.isSmooth) = (columns, rows, steps, isSmooth)
         self.colors = Array(colors.prefix(columns * rows))
@@ -161,7 +161,7 @@ public struct MeshGradient: View, ShapeStyle, Hashable, Sendable {
         self.init(width: width, height: height, locations: .bezierPoints(bezierPoints), colors: .resolvedColors(resolvedColors), background: background, smoothsColors: smoothsColors, colorSpace: colorSpace)
     }
 
-    nonisolated private var colorValues: [ColorValue] {
+    nonisolated private var colorValues: [_ColorValue] {
         switch colors {
         case .colors(let colors): colors.map(\.value)
         case .resolvedColors(let colors):
@@ -183,7 +183,7 @@ public struct MeshGradient: View, ShapeStyle, Hashable, Sendable {
         }
     }
 
-    nonisolated public var resolvedColorValue: ColorValue? { colorValues.first ?? background.value }
+    nonisolated public var _resolvedColorValue: _ColorValue? { colorValues.first ?? background.value }
 
     public var body: some View {
         Canvas { context, size in
@@ -194,7 +194,7 @@ public struct MeshGradient: View, ShapeStyle, Hashable, Sendable {
     }
 
     /// Its points go from 0 to 1 across `frame`. The background has all of `area`.
-    func draw(in context: GraphicsContext, _ frame: CGRect, over area: CGRect) {
+    nonisolated func draw(in context: GraphicsContext, _ frame: CGRect, over area: CGRect) {
         var context = context
         if background.value.opacity > 0 { context.fill(Path(area), with: .color(background)) }
         guard let mesh = CanvasMesh(

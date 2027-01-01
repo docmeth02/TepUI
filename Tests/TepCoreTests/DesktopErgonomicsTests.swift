@@ -43,7 +43,7 @@ struct DesktopErgonomicsTests {
             let reconciler = Reconciler(backend: backend)
             reconciler.mount(Split(removes: removes))
             func split() throws -> MockBackend.WidgetRecord {
-                try #require(backend.widgets.values.first { $0.descriptor.kind == .navigationSplitView })
+                try unwrapped(backend.widgets.values.first { $0.descriptor.kind == .navigationSplitView })
             }
             func showsSidebar() -> Bool { backend.widgets.values.contains { $0.descriptor.properties.text == "Plants" } }
             #expect(try split().descriptor.properties.removesSidebarToggle == (removes ? true : nil))
@@ -72,6 +72,15 @@ struct DesktopErgonomicsTests {
         #expect(backend.findWidgets(where: { $0.descriptor.properties.text == "Sidebar Pane" }).isEmpty)
         #expect(backend.findWidgets(where: { $0.descriptor.properties.text == "Content List Pane" }).count == 1)
         #expect(backend.findWidgets(where: { $0.descriptor.properties.text == "Detail Inspector Pane" }).count == 1)
+
+        // The button of the platform hides the sidebar, and shows it again.
+        func texts() -> [Bool] { ["Sidebar Pane", "Content List Pane"].map { text in !backend.findWidgets { $0.descriptor.properties.text == text }.isEmpty } }
+        let split = backend.findWidgets { $0.descriptor.kind == .navigationSplitView }.first!.handle
+        for (isOn, expected) in [(true, [true, true]), (false, [false, true]), (false, [true, true]), (false, [false, true]), (true, [true, true])] {
+            backend.setToggle(split, isOn: isOn)
+            reconciler.flushIfNeeded()
+            #expect(texts() == expected)
+        }
 
         // Switch to .detailOnly -> only detail remains
         let detailBtn = backend.findWidgets(where: { $0.descriptor.properties.title == "Detail Only" }).first!
@@ -230,14 +239,12 @@ struct DesktopErgonomicsTests {
         ]
 
         @State private var selection: Set<String> = []
-        @State private var sortOrder: [TableSortDescriptor<TaskRow>] = [
-            TableSortDescriptor(\.name, columnTitle: "Name", order: .forward)
-        ]
+        @State private var sortOrder: [KeyPathComparator<TaskRow>] = [KeyPathComparator(\.name)]
 
         var body: some View {
             VStack {
                 Text("Picked: \(selection.sorted().joined(separator: ","))")
-                Table(rows, selection: $selection, sortOrder: $sortOrder) {
+                Table(rows.sorted(using: sortOrder), selection: $selection, sortOrder: $sortOrder) {
                     TableColumn("Name", value: \.name)
                     TableColumn("Priority", value: \.priority) { row in
                         Text("P\(row.priority)")

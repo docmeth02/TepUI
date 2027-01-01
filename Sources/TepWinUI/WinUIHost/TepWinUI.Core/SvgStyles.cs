@@ -14,20 +14,55 @@ public static partial class SvgStyles
     /// <summary>The same picture without a style sheet, or null when there is nothing to change.</summary>
     public static string? Inline(string svg)
     {
-        if (!svg.Contains("<style", StringComparison.Ordinal)) return null;
-        XDocument document;
+        return svg.Contains("<style", StringComparison.Ordinal) && Read(svg) is { } document && Inline(document)
+            ? document.ToString(SaveOptions.DisableFormatting) : null;
+    }
+
+    /// <summary>The same shapes in one color ("#RRGGBB"), however they were colored, or null if it can't be read.</summary>
+    public static string? Colored(string svg, string color, double opacity = 1)
+    {
+        if (Read(svg) is not { Root: { } root } document) return null;
+        Inline(document);
+        document.DocumentType?.Remove();
+        foreach (var element in root.DescendantsAndSelf())
+        {
+            // How light a mask is says how much shows, and an own style outranks attributes.
+            if (element.AncestorsAndSelf().Any(e => e.Name.LocalName == "mask")) continue;
+            foreach (var (property, value) in Declarations((string?)element.Attribute("style") ?? "")) element.SetAttributeValue(property, value);
+            element.Attribute("style")?.Remove();
+            foreach (var property in new[] { "fill", "stroke", "stop-color" })
+            {
+                if ((string?)element.Attribute(property) is { } value && value.Trim() is not ("none" or "transparent" or "inherit"))
+                    element.SetAttributeValue(property, color);
+            }
+        }
+        if (root.Attribute("fill") is null) root.SetAttributeValue("fill", color); // black otherwise
+        if (opacity < 1)
+        {
+            var group = new XElement(root.Name.Namespace + "g", new XAttribute("opacity", opacity.ToString(System.Globalization.CultureInfo.InvariantCulture)), root.Nodes());
+            root.ReplaceNodes(group);
+        }
+        return document.ToString(SaveOptions.DisableFormatting);
+    }
+
+    private static XDocument? Read(string svg)
+    {
         try
         {
             // Illustrator declares entities in a DOCTYPE; no external file is ever fetched.
             var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Parse, XmlResolver = null, MaxCharactersFromEntities = 1_000_000 };
             using var reader = XmlReader.Create(new StringReader(svg), settings);
-            document = XDocument.Load(reader, LoadOptions.PreserveWhitespace);
+            return XDocument.Load(reader, LoadOptions.PreserveWhitespace);
         }
         catch (XmlException)
         {
             return null;
         }
+    }
 
+    /// <summary>Whether there was anything to change.</summary>
+    private static bool Inline(XDocument document)
+    {
         var sheets = document.Descendants().Where(e => e.Name.LocalName == "style").ToList();
         var rules = new List<(string Tag, string Kind, string Name, int Weight, string Property, string Value)>();
         foreach (var sheet in sheets)
@@ -44,7 +79,7 @@ public static partial class SvgStyles
                 }
             }
         }
-        if (rules.Count == 0) return null;
+        if (rules.Count == 0) return false;
         rules = rules.OrderBy(r => r.Weight).ToList(); // stable: of equal weights the later rule wins
 
         foreach (var element in document.Descendants().Where(e => e.Name.LocalName != "style"))
@@ -64,7 +99,7 @@ public static partial class SvgStyles
         }
         foreach (var sheet in sheets) sheet.Remove();
         document.DocumentType?.Remove();
-        return document.ToString(SaveOptions.DisableFormatting);
+        return true;
     }
 
     private static IEnumerable<(string Property, string Value)> Declarations(string body)

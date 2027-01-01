@@ -66,16 +66,16 @@ public struct _ColorEffect: Equatable, Hashable, Sendable {
 }
 
 public extension View {
-    nonisolated private func colorEffect(_ kind: _ColorEffect.Kind, _ amount: Double) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.colorEffects = [_ColorEffect(kind: kind, amount: amount)] }
+    nonisolated private func colorEffect(_ kind: _ColorEffect.Kind, _ amount: Double) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.colorEffects = [_ColorEffect(kind: kind, amount: amount)] }
     }
 
-    nonisolated func grayscale(_ amount: Double) -> ModifierView<Self> { colorEffect(.saturation, 1 - min(max(amount, 0), 1)) }
-    nonisolated func brightness(_ amount: Double) -> ModifierView<Self> { colorEffect(.brightness, amount) }
-    nonisolated func contrast(_ amount: Double) -> ModifierView<Self> { colorEffect(.contrast, amount) }
-    nonisolated func saturation(_ amount: Double) -> ModifierView<Self> { colorEffect(.saturation, amount) }
-    nonisolated func colorInvert() -> ModifierView<Self> { colorEffect(.invert, 1) }
-    nonisolated func hueRotation(_ angle: Angle) -> ModifierView<Self> { colorEffect(.hueRotation, angle.degrees) }
+    nonisolated func grayscale(_ amount: Double) -> _ModifierView<Self> { colorEffect(.saturation, 1 - min(max(amount, 0), 1)) }
+    nonisolated func brightness(_ amount: Double) -> _ModifierView<Self> { colorEffect(.brightness, amount) }
+    nonisolated func contrast(_ amount: Double) -> _ModifierView<Self> { colorEffect(.contrast, amount) }
+    nonisolated func saturation(_ amount: Double) -> _ModifierView<Self> { colorEffect(.saturation, amount) }
+    nonisolated func colorInvert() -> _ModifierView<Self> { colorEffect(.invert, 1) }
+    nonisolated func hueRotation(_ angle: Angle) -> _ModifierView<Self> { colorEffect(.hueRotation, angle.degrees) }
 }
 
 // MARK: - Redaction
@@ -148,16 +148,16 @@ public extension View {
 
     // MARK: Grid cells
 
-    nonisolated private func gridCell(_ change: @escaping @MainActor (inout ModifierContext) -> Void) -> ModifierView<Self> {
-        return ModifierView(content: self, transform: change)
+    nonisolated private func gridCell(_ change: @escaping @MainActor (inout ModifierContext) -> Void) -> _ModifierView<Self> {
+        return _ModifierView(content: self, transform: change)
     }
 
     /// The alignment of the whole column this view is in.
-    nonisolated func gridColumnAlignment(_ guide: HorizontalAlignment) -> ModifierView<Self> { gridCell { $0.gridColumnAlignment = guide } }
-    nonisolated func gridCellColumns(_ count: Int) -> ModifierView<Self> { gridCell { $0.gridCellColumns = max(count, 1) } }
-    nonisolated func gridCellAnchor(_ anchor: UnitPoint) -> ModifierView<Self> { gridCell { $0.gridCellAnchor = anchor } }
+    nonisolated func gridColumnAlignment(_ guide: HorizontalAlignment) -> _ModifierView<Self> { gridCell { $0.gridColumnAlignment = guide } }
+    nonisolated func gridCellColumns(_ count: Int) -> _ModifierView<Self> { gridCell { $0.gridCellColumns = max(count, 1) } }
+    nonisolated func gridCellAnchor(_ anchor: UnitPoint) -> _ModifierView<Self> { gridCell { $0.gridCellAnchor = anchor } }
     /// The view gets the room there is in these directions, and doesn't ask for more.
-    nonisolated func gridCellUnsizedAxes(_ axes: Axis.Set) -> ModifierView<Self> { gridCell { $0.gridCellUnsizedAxes = axes } }
+    nonisolated func gridCellUnsizedAxes(_ axes: Axis.Set) -> _ModifierView<Self> { gridCell { $0.gridCellUnsizedAxes = axes } }
 }
 
 extension SymbolVariants {
@@ -198,7 +198,7 @@ extension _InheritedStyles {
             }
         }
         guard isRedacted else { return }
-        let bar = ColorValue.rgba(red: 0.5, green: 0.5, blue: 0.5, opacity: 0.3)
+        let bar = _ColorValue.rgba(red: 0.5, green: 0.5, blue: 0.5, opacity: 0.3)
         descriptor.properties.foregroundPaint = nil
         switch descriptor.kind {
         case .text:

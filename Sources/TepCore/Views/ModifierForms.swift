@@ -14,19 +14,19 @@ public struct _StyledBackground<Content: View, S: Shape, Style: ShapeStyle>: _Bu
     nonisolated(unsafe) let content: Content
     /// Nil for all of the view.
     nonisolated(unsafe) let shape: S?
-    nonisolated(unsafe) let style: Style
+    let style: Style
     var fillStyle = FillStyle()
 
     private var isColor: Bool {
-        guard style.gradientPaint == nil else { return false }
+        guard style.gradientPaint == nil, (style as? AnyShapeStyle)?.blend == nil else { return false }
         guard let shape else { return true }
-        return !fillStyle.isEOFilled && (shape.shapeCornerRadius != nil || shape.shapeKind == "rectangle")
+        return !fillStyle.isEOFilled && (shape._shapeCornerRadius != nil || shape._shapeKind == "rectangle")
     }
 
-    private var plain: ModifierView<Content> {
-        ModifierView(content: content) {
-            $0.backgroundColor = style.resolvedColorValue
-            if let radius = shape?.shapeCornerRadius { $0.cornerRadius = radius }
+    private var plain: _ModifierView<Content> {
+        _ModifierView(content: content) {
+            $0.backgroundColor = style._resolvedColorValue
+            if let radius = shape?._shapeCornerRadius { $0.cornerRadius = radius }
         }
     }
 
@@ -93,7 +93,7 @@ extension View {
     public nonisolated func foregroundStyle<S1: ShapeStyle, S2: ShapeStyle, S3: ShapeStyle>(
         _ primary: S1, _ secondary: S2, _ tertiary: S3
     ) -> some View {
-        foregroundStyle(levels: primary, [secondary.resolvedColorValue, tertiary.resolvedColorValue])
+        foregroundStyle(levels: primary, [secondary._resolvedColorValue, tertiary._resolvedColorValue])
     }
 
     /// The colors of the view, each part times that of `color`.
@@ -109,15 +109,15 @@ extension View {
     private nonisolated func colorLayer(_ effect: _ColorEffect) -> some View {
         #if os(Linux)
         // GTK can do this to what is in a widget, not to its background.
-        return ModifierView(content: ZStack { self }) { $0.colorEffects = [effect] }
+        return _ModifierView(content: ZStack { self }) { $0.colorEffects = [effect] }
         #else
-        return ModifierView(content: self) { $0.colorEffects = [effect] }
+        return _ModifierView(content: self) { $0.colorEffects = [effect] }
         #endif
     }
 
     /// For all the texts in the view that have none of their own.
     nonisolated public func baselineOffset(_ offset: CGFloat) -> some View {
-        ModifierView(content: self) { $0.baselineOffset = Double(offset) }
+        _ModifierView(content: self) { $0.baselineOffset = Double(offset) }
     }
 
     /// Hosts move a view with all that is in it already.
@@ -139,7 +139,7 @@ extension View {
     public func overlayPreferenceValue<K: PreferenceKey, V: View>(
         _ key: K.Type, alignment: Alignment, @ViewBuilder _ transform: @escaping @MainActor (K.Value) -> V
     ) -> some View {
-        var view = OverlayPreferenceValueModifierView<Self, K, V>(content: self, transform: transform)
+        var view = _OverlayPreferenceValueModifierView<Self, K, V>(content: self, transform: transform)
         view.alignment = alignment
         return view
     }
@@ -147,7 +147,7 @@ extension View {
     public func backgroundPreferenceValue<K: PreferenceKey, V: View>(
         _ key: K.Type, alignment: Alignment, @ViewBuilder _ transform: @escaping @MainActor (K.Value) -> V
     ) -> some View {
-        var view = BackgroundPreferenceValueModifierView<Self, K, V>(content: self, transform: transform)
+        var view = _BackgroundPreferenceValueModifierView<Self, K, V>(content: self, transform: transform)
         view.alignment = alignment
         return view
     }
@@ -156,10 +156,11 @@ extension View {
         topLeading: ScrollTransitionConfiguration, bottomTrailing: ScrollTransitionConfiguration, axis: Axis? = nil,
         transition: @escaping @Sendable (EmptyVisualEffect, ScrollTransitionPhase) -> some VisualEffect
     ) -> _VisualEffectModifierView<Self> {
-        let first = topLeading.name != "identity", last = bottomTrailing.name != "identity"
-        return scrollTransition(first ? topLeading : bottomTrailing, axis: axis) { content, phase in
-            transition(content, phase == .topLeading && !first || phase == .bottomTrailing && !last ? .identity : phase)
-        }
+        let effect: @Sendable (ScrollTransitionPhase) -> any VisualEffect = { transition(EmptyVisualEffect(), $0) }
+        return _VisualEffectModifierView(
+            content: self, evaluate: { _ in effect(.identity) },
+            scrollEffect: _ScrollEffect(effect: effect, topLeading: topLeading, bottomTrailing: bottomTrailing, axis: axis)
+        )
     }
 }
 
@@ -187,6 +188,7 @@ extension View {
     }
 
     /// The name is for debuggers.
+    @_disfavoredOverload
     public func task(
         name: String?, priority: TaskPriority = .userInitiated, _ action: @escaping @MainActor () async -> Void
     ) -> some View {
@@ -212,7 +214,7 @@ extension View {
     }
 
     /// Without `includeOptional`, SwiftUI's own lists don't look for the tag in a selection of optionals. Here they do.
-    public nonisolated func tag<V: Hashable>(_ tag: V, includeOptional: Bool) -> TaggedView<Self, V> { self.tag(tag) }
+    public nonisolated func tag<V: Hashable>(_ tag: V, includeOptional: Bool) -> _TaggedView<Self, V> { self.tag(tag) }
 
     /// The person can't arrange the toolbar.
     public func toolbar<Content: View>(id: String, @ViewBuilder content: () -> Content) -> some View { toolbar(content: content) }
@@ -222,12 +224,44 @@ extension View {
         focusedValue(\FocusedValues[object: _FocusedObjectKey<T>()], object)
     }
 
+    /// The same as `focusedValue`: what a window's views offer counts while it is in front.
+    public nonisolated func focusedSceneValue<T: AnyObject & Observable>(_ object: T?) -> some View { focusedValue(object) }
+
     /// Shortcuts are the same in every language.
     public nonisolated func keyboardShortcut(
         _ key: KeyEquivalent, modifiers: EventModifiers = .command, localization: KeyboardShortcut.Localization
     ) -> some View {
         keyboardShortcut(key, modifiers: modifiers)
     }
+}
+
+/// One modifier, then another.
+public struct _JoinedModifiers<First: ViewModifier, Second: ViewModifier>: ViewModifier {
+    nonisolated(unsafe) let first: First
+    nonisolated(unsafe) let second: Second
+    public func body(content: Content) -> some View { content.modifier(first).modifier(second) }
+}
+
+private struct ModifierInTransaction<Base: ViewModifier>: ViewModifier {
+    let base: Base
+    let transform: (inout Transaction) -> Void
+    func body(content: Content) -> some View { content.transaction(transform) { $0.modifier(base) } }
+}
+
+extension ViewModifier {
+    nonisolated public func concat<T: ViewModifier>(_ modifier: T) -> _JoinedModifiers<Self, T> { _JoinedModifiers(first: self, second: modifier) }
+
+    /// For what the modifier changes, not for its content.
+    public func animation(_ animation: Animation?) -> some ViewModifier { transaction { if !$0.disablesAnimations { $0.animation = animation } } }
+    public func transaction(_ transform: @escaping (inout Transaction) -> Void) -> some ViewModifier {
+        ModifierInTransaction(base: self, transform: transform)
+    }
+}
+
+extension View {
+    /// Moves a view away from what is in the corners of its container, such as the buttons of a window on iPadOS. Nothing
+    /// is over an app's views there on the other systems.
+    nonisolated public func containerCornerOffset(_ edges: Edge.Set, sizeToFit: Bool = false) -> some View { self }
 }
 
 extension FocusedValue where Value: AnyObject & Observable {
@@ -254,8 +288,8 @@ extension ToolbarItem {
     }
 }
 
-extension MenuStyle where Self == MenuStyleDescriptor {
-    nonisolated public static var borderedButton: MenuStyleDescriptor { .button }
+extension MenuStyle where Self == _MenuStyleDescriptor {
+    nonisolated public static var borderedButton: _MenuStyleDescriptor { _MenuStyleDescriptor(name: "button") }
 }
 
 private struct IsLuminanceReducedKey: EnvironmentKey {
@@ -438,7 +472,7 @@ extension View {
         _fileExporter(
             isPresented: isPresented, contentTypes: contentTypes, defaultFilename: defaultFilename,
             write: item.map { item in
-                nonisolated(unsafe) let item = item
+                let item = item
                 return { type, done in
                 #if canImport(Darwin)
                 done(.failure(CocoaError(.featureUnsupported))) // Apple's own Transferable, which SwiftUI exports
@@ -467,7 +501,7 @@ extension View {
         _filesExporter(
             isPresented: isPresented, contentTypes: contentTypes,
             files: items.map { item in
-                nonisolated(unsafe) let item = item
+                let item = item
                 return { type in
                     #if canImport(Darwin)
                     throw CocoaError(.featureUnsupported) // Apple's own Transferable, which SwiftUI exports
@@ -512,14 +546,14 @@ private struct _SearchTokens<C: RandomAccessCollection & RangeReplaceableCollect
 }
 
 extension View {
-    private nonisolated func _searchable(_ text: Binding<String>, _ prompt: String?, isPresented: Binding<Bool>? = nil) -> SearchableModifierView<Self> {
-        SearchableModifierView(content: self, text: text, prompt: prompt ?? "Search", isPresented: isPresented)
+    private nonisolated func _searchable(_ text: Binding<String>, _ prompt: String?, isPresented: Binding<Bool>? = nil) -> _SearchableModifierView<Self> {
+        _SearchableModifierView(content: self, text: text, prompt: prompt ?? "Search", isPresented: isPresented)
     }
 
     private func _searchable<C: RandomAccessCollection & RangeReplaceableCollection, T: View>(
         _ text: Binding<String>, _ prompt: String?, tokens: Binding<C>, suggested: Binding<C>? = nil,
         isPresented: Binding<Bool>? = nil, token: @escaping @MainActor (C.Element) -> T
-    ) -> SearchableModifierView<Self> where C.Element: Identifiable {
+    ) -> _SearchableModifierView<Self> where C.Element: Identifiable {
         var view = _searchable(text, prompt, isPresented: isPresented)
         view.tokens = AnyView(_SearchTokens(tokens: tokens, token: token))
         if let suggested {
@@ -548,7 +582,7 @@ extension View {
 
     public nonisolated func searchable(
         text: Binding<String>, placement: SearchFieldPlacement = .automatic, prompt: LocalizedStringKey
-    ) -> SearchableModifierView<Self> {
+    ) -> _SearchableModifierView<Self> {
         _searchable(text, prompt.stringValue)
     }
 
@@ -575,7 +609,7 @@ extension View {
 
     public nonisolated func searchable(
         text: Binding<String>, isPresented: Binding<Bool>, placement: SearchFieldPlacement = .automatic, prompt: LocalizedStringKey
-    ) -> SearchableModifierView<Self> {
+    ) -> _SearchableModifierView<Self> {
         _searchable(text, prompt.stringValue, isPresented: isPresented)
     }
 
@@ -608,7 +642,7 @@ extension View {
 
     public nonisolated func searchable(
         text: Binding<String>, placement: SearchFieldPlacement = .automatic, prompt: Text? = nil
-    ) -> SearchableModifierView<Self> {
+    ) -> _SearchableModifierView<Self> {
         _searchable(text, prompt?.content)
     }
 
@@ -635,7 +669,7 @@ extension View {
 
     public nonisolated func searchable(
         text: Binding<String>, isPresented: Binding<Bool>, placement: SearchFieldPlacement = .automatic, prompt: Text? = nil
-    ) -> SearchableModifierView<Self> {
+    ) -> _SearchableModifierView<Self> {
         _searchable(text, prompt?.content, isPresented: isPresented)
     }
 
@@ -669,7 +703,7 @@ extension View {
     @_disfavoredOverload
     public nonisolated func searchable<S: StringProtocol>(
         text: Binding<String>, placement: SearchFieldPlacement = .automatic, prompt: S
-    ) -> SearchableModifierView<Self> {
+    ) -> _SearchableModifierView<Self> {
         _searchable(text, String(prompt))
     }
 
@@ -700,7 +734,7 @@ extension View {
     @_disfavoredOverload
     public nonisolated func searchable<S: StringProtocol>(
         text: Binding<String>, isPresented: Binding<Bool>, placement: SearchFieldPlacement = .automatic, prompt: S
-    ) -> SearchableModifierView<Self> {
+    ) -> _SearchableModifierView<Self> {
         _searchable(text, String(prompt), isPresented: isPresented)
     }
 

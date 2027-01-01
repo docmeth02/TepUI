@@ -6,6 +6,9 @@ int gpu_window_width(void *window) { return ANativeWindow_getWidth(window); }
 int gpu_window_height(void *window) { return ANativeWindow_getHeight(window); }
 void gpu_window_release(void *window) { ANativeWindow_release(window); }
 void gpu_log(const char *text) { __android_log_print(ANDROID_LOG_INFO, "GPUView", "%s", text); }
+#elif defined(_WIN32)
+#include <stdio.h>
+void gpu_log(const char *text) { fprintf(stderr, "TepWebGPU: %s\n", text); }
 #elif defined(__linux__)
 #include <stdlib.h>
 // Of GTK 4, whose headers this small part doesn't need. The app links GTK through TepUI.

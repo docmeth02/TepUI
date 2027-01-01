@@ -41,9 +41,11 @@ struct WindowManagementTests {
         var mainLog: [String] { log.lines }
 
         /// What a window that was opened shows.
-        func content(_ index: Int) -> MockBackend {
+        func content(_ index: Int, in window: TepHostWindow? = nil) -> MockBackend {
             let backend = MockBackend(autoFlush: true)
-            let reconciler = Reconciler(backend: backend)
+            var environment = EnvironmentValues()
+            environment.hostWindow = window
+            let reconciler = Reconciler(backend: backend, environment: environment)
             reconciler.mount(requests[index].makeRootView())
             opened.append(reconciler)
             return backend
@@ -236,6 +238,7 @@ struct WindowManagementTests {
             WindowGroup { Main() }
                 .windowBackgroundDragBehavior(.enabled)
                 .windowLevel(.floating)
+                .windowStyle(.hiddenTitleBar)
         }
     }
 
@@ -245,6 +248,7 @@ struct WindowManagementTests {
         defer { host.end() }
         var expected = TepWindowTraits()
         expected.movesByBackground = true
+        expected.titleBar = .hidden
         expected.staysAboveMainWindow = true
         expected.canResize = false
         expected.canClose = false
@@ -255,6 +259,43 @@ struct WindowManagementTests {
         try tap("Leave", in: host.backend)
         expected.canResize = true
         #expect(host.window.traits == expected)
+    }
+
+    private struct PresentingApp: App {
+        struct Main: View {
+            var body: some View {
+                VStack { Opener(number: 1).presentedWindowStyle(.plain) }
+                Opener(number: 2)
+            }
+        }
+        struct Opener: View {
+            let number: Int
+            @Environment(\.openWindow) private var openWindow
+            var body: some View {
+                Button("Note \(number)") { openWindow(id: "note", value: number) }
+                Button("Own \(number)") { openWindow(id: "own", value: number) }
+            }
+        }
+        var body: some Scene {
+            WindowGroup { Main() }
+            WindowGroup(id: "note", for: Int.self) { _ in Text("note") }
+            WindowGroup(id: "own", for: Int.self) { _ in Text("own") }.windowStyle(.hiddenTitleBar)
+        }
+    }
+
+    @Test("A view gives the windows it opens a style, unless their scene has one")
+    func presentedStyle() throws {
+        let host = Host(PresentingApp())
+        defer { host.end() }
+        for title in ["Note 1", "Note 2", "Own 1", "Own 2"] { try tap(title, in: host.backend) }
+        #expect(host.requests.count == 4)
+        let bars = host.requests.indices.map { index in
+            let window = TepHostWindow(setTitle: { _ in }, present: {})
+            defer { window.didClose() }
+            _ = host.content(index, in: window)
+            return window.traits.titleBar
+        }
+        #expect(bars == [.absent, .shown, .hidden, .hidden])
     }
 
     private struct PlacedApp: App {
@@ -307,6 +348,27 @@ struct WindowManagementTests {
         let point = placed(other.window)
         other.end()
         #expect(point.size == CGSize(width: 200, height: 100) && point.x == 90 && point.y == nil)
+    }
+
+    private struct BesideApp: App {
+        var body: some Scene {
+            WindowGroup { Text("placed") }
+                .defaultWindowPlacement { _, context in WindowPlacement(context.windows.last.map { .below($0) }, width: 50, height: 60) }
+        }
+    }
+
+    @Test("A scene can name the window beside which its own goes, while that is open")
+    func beside() {
+        let other = TepHostWindow(setTitle: { _ in }, present: {})
+        let host = Host(BesideApp())
+        defer { host.end() }
+        let display = DisplayProxy(bounds: CGRect(x: 0, y: 0, width: 1000, height: 800), visibleRect: CGRect(x: 0, y: 0, width: 1000, height: 800))
+        let placed = host.window.placed(default: CGSize(width: 10, height: 10), frame: .zero, display: display) { _ in .zero }
+        #expect(placed.size == CGSize(width: 50, height: 60) && placed.x == nil && placed.y == nil)
+        #expect(host.window.placedBeside?.side == "below" && host.window.placedBeside?.window === other)
+        other.didClose()
+        _ = host.window.placed(default: CGSize(width: 10, height: 10), frame: .zero, display: display) { _ in .zero }
+        #expect(host.window.placedBeside?.window !== other)
     }
 
     @Test("onInteractiveResizeChange tells once when resizing starts, and once when it stops")
@@ -383,7 +445,7 @@ struct WindowManagementTests {
 
     private struct ShortcutsApp: App {
         var body: some Scene {
-            WindowGroup { Text("main") }
+            WindowGroup { Text("main") }.keyboardShortcut("n")
             WindowGroup("Note", id: "note") { Text("note") }.keyboardShortcut("n", modifiers: [.command, .shift])
             Window("Log", id: "log") { Text("log") }.keyboardShortcut("0").defaultSize(width: 300, height: 200)
             Window("Plain", id: "plain") { Text("plain") }
@@ -407,6 +469,13 @@ struct WindowManagementTests {
         for title in ["Log", "New Note Window", "New Note Window", "Plain", "Show Tools"] { try tap(title, in: host.backend) }
         #expect(host.requests.map(\.id) == ["log", "note", "note (2)", "plain", "tools"])
         #expect(host.requests.first?.defaultWidth == 300)
+        // A group needs no name for that, nor for the host's own way to ask.
+        #expect(try shortcut("New Window") == KeyboardShortcutDescriptor(key: "n", modifiers: .command))
+        try tap("New Window", in: host.backend)
+        host.window.openAnother?()
+        let another = host.requests.suffix(2)
+        #expect(Set(another.map(\.id)).count == 2 && another.allSatisfy { $0.kind == "windowGroup" })
+        #expect(texts(host.content(5)).contains("main"), "\(texts(host.content(5)))")
     }
 
     @Test("Links open settings and windows, and say whether a window is open")

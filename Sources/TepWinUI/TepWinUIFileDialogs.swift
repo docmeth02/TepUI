@@ -2,7 +2,7 @@ import Foundation
 import TepCore
 
 /// What the host should ask the person for. It answers with `tepui_winui_answer_files` and the same `id`.
-public struct WireWindowsFileRequest: Codable, Equatable, Sendable {
+package struct WireWindowsFileRequest: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable {
         case open, folder, save
     }

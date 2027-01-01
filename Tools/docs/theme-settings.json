@@ -1,0 +1,74 @@
+{
+  "theme": {
+    "color": {
+      "fill": {
+        "light": "#f4efe6",
+        "dark": "#111b24"
+      },
+      "fill-secondary": {
+        "light": "#efe3d0",
+        "dark": "#182633"
+      },
+      "fill-tertiary": {
+        "light": "#e7d8c0",
+        "dark": "#1f3040"
+      },
+      "fill-gray-quaternary": {
+        "light": "#ebe1d1",
+        "dark": "#182633"
+      },
+      "figure-gray": {
+        "light": "#16232e",
+        "dark": "#f3efe6"
+      },
+      "figure-gray-secondary": {
+        "light": "#4d616e",
+        "dark": "#b6c6d0"
+      },
+      "link": {
+        "light": "#b44d2e",
+        "dark": "#eab875"
+      },
+      "nav-background": {
+        "light": "rgba(244, 239, 230, 0.9)",
+        "dark": "rgba(17, 27, 36, 0.9)"
+      },
+      "nav-solid-background": {
+        "light": "#f4efe6",
+        "dark": "#111b24"
+      },
+      "nav-keyline": {
+        "light": "rgba(22, 35, 46, 0.14)",
+        "dark": "rgba(243, 239, 230, 0.14)"
+      },
+      "aside-note-background": {
+        "light": "#efe3d0",
+        "dark": "#182633"
+      },
+      "aside-note-border": {
+        "light": "#d4714e",
+        "dark": "#db805e"
+      },
+      "code-background": {
+        "light": "#111b24",
+        "dark": "#0d161e"
+      },
+      "code-plain": {
+        "light": "#dbe4ea",
+        "dark": "#dbe4ea"
+      },
+      "code-keyword": {
+        "light": "#eb9b7d",
+        "dark": "#eb9b7d"
+      },
+      "code-string": {
+        "light": "#efc784",
+        "dark": "#efc784"
+      },
+      "code-type-identifier": {
+        "light": "#8cc8dc",
+        "dark": "#8cc8dc"
+      }
+    }
+  }
+}

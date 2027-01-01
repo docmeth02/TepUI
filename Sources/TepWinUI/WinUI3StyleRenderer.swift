@@ -1,7 +1,7 @@
 import TepCore
 
 /// Maps `TepCore` styling, typography, and shortcuts onto Windows 11 Fluent Design / WinUI 3 conventions.
-public enum WinUI3StyleRenderer {
+package enum WinUI3StyleRenderer {
 
     /// Maps SwiftUI `Font.Design` to canonical Windows 11 typography families.
     public static func fluentFontFamily(for design: Font.Design) -> String {
@@ -12,9 +12,20 @@ public enum WinUI3StyleRenderer {
         }
     }
 
-    /// The families in which XAML looks for a character, one after the other.
-    static func fluentFontFamily(for font: Font) -> String {
-        [font.name, fluentFontFamily(for: font.design)].compactMap { $0 }.joined(separator: ", ")
+    /// The usual font has one width. Bahnschrift, which comes with Windows, has narrower ones; no font of the system has wider ones.
+    public static func fluentFontFamily(for design: Font.Design, width: Font.Width?) -> String {
+        guard let width, width.value < 0, design == .default || design == .rounded else { return fluentFontFamily(for: design) }
+        return "Bahnschrift"
+    }
+
+    /// Which of a font's widths, by WinUI's names. A font without it shows the one it has.
+    public static func fluentFontStretch(for width: Font.Width) -> String {
+        width.value <= -0.375 ? "Condensed" : width.value < 0 ? "SemiCondensed" : width.value > 0 ? "SemiExpanded" : "Normal"
+    }
+
+    /// The family of a font that the app names. For a file of the app's it is `path#family`, which the host completes.
+    public static func fluentFontFamily(for face: FontFace) -> String {
+        face.file.map { "\($0)#\(face.family)" } ?? face.family
     }
 
     /// The size a SwiftUI text style takes on Windows: the Fluent desktop type ramp (Body 14,
@@ -51,6 +62,20 @@ public enum WinUI3StyleRenderer {
         }
     }
 
+    /// The same for a font file's own weight, as in CSS.
+    public static func fluentFontWeight(css weight: Int) -> String {
+        switch weight {
+        case ..<250: return "Thin"
+        case ..<350: return "Light"
+        case ..<450: return "Normal"
+        case ..<550: return "Medium"
+        case ..<650: return "SemiBold"
+        case ..<750: return "Bold"
+        case ..<850: return "ExtraBold"
+        default: return "Black"
+        }
+    }
+
     /// Maps a SwiftUI button style to a WinUI 3 `ThemeResource` style key. A role only recolors
     /// the button (the host draws `.destructive` in the critical color), as in SwiftUI.
     /// Not a XAML resource: tells the host to draw a button without its Fluent background and border.
@@ -72,7 +97,7 @@ public enum WinUI3StyleRenderer {
     /// A color for the wire: `theme:<ResourceKey>` for styles that follow the light/dark theme
     /// (the host resolves the Fluent brush), `#AARRGGBB|#AARRGGBB` (light, dark) for the named
     /// system colors, otherwise `#AARRGGBB`.
-    public static func fluentColorSpec(_ color: ColorValue) -> String {
+    public static func fluentColorSpec(_ color: _ColorValue) -> String {
         if let key = fluentThemeBrushKey(color.semantic) {
             // `.secondary.opacity(0.1)` and the like: the theme brush carries the style's own
             // alpha, so send how much of it to keep ("theme:<Key>@0.1000").
@@ -88,8 +113,8 @@ public enum WinUI3StyleRenderer {
 
     /// `.blue`, `.purple` and the other named colors are brighter in Dark Mode, as in SwiftUI,
     /// where the light ones would sink into the background. Nil for any other color.
-    static func darkSystemColor(_ color: ColorValue) -> ColorValue? {
-        let light: ColorValue
+    static func darkSystemColor(_ color: _ColorValue) -> _ColorValue? {
+        let light: _ColorValue
         let dark: (red: Double, green: Double, blue: Double)
         switch color.semantic {
         case .red: (light, dark) = (.red, (255, 69, 58))
@@ -113,10 +138,10 @@ public enum WinUI3StyleRenderer {
 
     /// The opacity a theme-dependent style has before any `.opacity(_:)`: the theme brush
     /// stands for exactly that.
-    static func themeBaseOpacity(_ semantic: ColorValue.Semantic) -> Double {
+    static func themeBaseOpacity(_ semantic: _ColorValue.Semantic) -> Double {
         switch semantic {
-        case .secondary: return ColorValue.secondary.opacity
-        case .tertiary: return ColorValue.tertiary.opacity
+        case .secondary: return _ColorValue.secondary.opacity
+        case .tertiary: return _ColorValue.tertiary.opacity
         case .material: return 0.85
         case .separator: return 0.35
         default: return 1
@@ -124,7 +149,7 @@ public enum WinUI3StyleRenderer {
     }
 
     /// The Fluent theme brush for a theme-dependent semantic color, if it has one.
-    public static func fluentThemeBrushKey(_ semantic: ColorValue.Semantic) -> String? {
+    public static func fluentThemeBrushKey(_ semantic: _ColorValue.Semantic) -> String? {
         switch semantic {
         case .primary: return "TextFillColorPrimaryBrush"
         // The app's accent, as the native controls draw it (the host sets it from the
@@ -144,8 +169,8 @@ public enum WinUI3StyleRenderer {
         }
     }
 
-    /// Formats a `ColorValue` as `#AARRGGBB` for WinUI 3 `ColorHelper.FromArgb`.
-    public static func fluentColorHex(_ color: ColorValue) -> String {
+    /// Formats a `_ColorValue` as `#AARRGGBB` for WinUI 3 `ColorHelper.FromArgb`.
+    public static func fluentColorHex(_ color: _ColorValue) -> String {
         func byte(_ v: Double) -> Int {
             min(255, max(0, Int((v * 255.0).rounded())))
         }

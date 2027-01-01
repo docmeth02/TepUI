@@ -57,6 +57,8 @@ struct _GestureLeaf {
     var space = CoordinateSpace.local
     /// How long to press before this one can begin.
     var waits = 0.0
+    /// Whether it asks what touches the view, which a host doesn't say of its own taps and long presses.
+    var needsTouches = false
     /// Whether the drag goes on as one of the window.
     var movesWindow = false
 }
@@ -202,13 +204,22 @@ extension DragGesture: _Recognizer {
     var leaves: [_GestureLeaf] { [_GestureLeaf(kind: .drag, amount: Double(minimumDistance), space: coordinateSpace)] }
 
     func update(_ input: _GestureInput, _ memory: _GestureMemory) -> _GesturePhase<Value>? {
+        guard inputKinds.contains(input.event.pointerKind) else { return nil }
         let event = input.event
         func value() -> Value {
-            Value(
+            var value = Value(
                 location: input.point(event.x, event.y, in: coordinateSpace),
                 startLocation: input.point(event.startX, event.startY, in: coordinateSpace),
                 button: event.button, pointerKind: event.pointerKind
             )
+            value.velocity = (memory.held as? _DragSpeed)?.speed(at: memory.session.now()) ?? .zero
+            return value
+        }
+        if input.kind == .down { memory.held = nil }
+        if input.kind == .down || input.kind == .move {
+            var speed = memory.held as? _DragSpeed ?? _DragSpeed()
+            speed.moved(to: CGPoint(x: event.x, y: event.y), at: memory.session.now())
+            memory.held = speed
         }
         switch input.kind {
         case .down, .move:
@@ -227,9 +238,27 @@ extension DragGesture: _Recognizer {
     }
 }
 
+/// How fast something was dragged in the last tenth of a second.
+private struct _DragSpeed {
+    private var places: [(at: Double, point: CGPoint)] = []
+
+    mutating func moved(to point: CGPoint, at time: Double) {
+        places.removeAll { time - $0.at > 0.1 }
+        places.append((time, point))
+    }
+
+    /// None for a finger that rested before it was lifted.
+    func speed(at time: Double) -> CGSize {
+        guard let first = places.first, let last = places.last, last.at - first.at > 0.001, time - last.at < 0.1 else { return .zero }
+        let passed = CGFloat(last.at - first.at)
+        return CGSize(width: (last.point.x - first.point.x) / passed, height: (last.point.y - first.point.y) / passed)
+    }
+}
+
 /// Counts taps.
 @MainActor
-private func taps(_ count: Int, _ input: _GestureInput, _ memory: _GestureMemory) -> _GesturePhase<Void>? {
+private func taps(_ count: Int, _ kinds: GestureInputKinds, _ input: _GestureInput, _ memory: _GestureMemory) -> _GesturePhase<Void>? {
+    guard kinds.contains(input.event.pointerKind) else { return nil }
     /// Between two taps.
     let pause = 0.35
     let now = memory.session.now()
@@ -265,21 +294,22 @@ private func taps(_ count: Int, _ input: _GestureInput, _ memory: _GestureMemory
 }
 
 extension TapGesture: _Recognizer {
-    var leaves: [_GestureLeaf] { [_GestureLeaf(kind: .tap, amount: Double(count))] }
-    func update(_ input: _GestureInput, _ memory: _GestureMemory) -> _GesturePhase<Void>? { taps(count, input, memory) }
+    var leaves: [_GestureLeaf] { [_GestureLeaf(kind: .tap, amount: Double(count), needsTouches: inputKinds != .all)] }
+    func update(_ input: _GestureInput, _ memory: _GestureMemory) -> _GesturePhase<Void>? { taps(count, inputKinds, input, memory) }
 }
 
 extension SpatialTapGesture: _Recognizer {
-    var leaves: [_GestureLeaf] { [_GestureLeaf(kind: .tap, amount: Double(count), space: coordinateSpace)] }
+    var leaves: [_GestureLeaf] { [_GestureLeaf(kind: .tap, amount: Double(count), space: coordinateSpace, needsTouches: inputKinds != .all)] }
     func update(_ input: _GestureInput, _ memory: _GestureMemory) -> _GesturePhase<Value>? {
-        taps(count, input, memory)?.map { Value(location: input.point(input.event.x, input.event.y, in: coordinateSpace)) }
+        taps(count, inputKinds, input, memory)?.map { Value(location: input.point(input.event.x, input.event.y, in: coordinateSpace)) }
     }
 }
 
 extension LongPressGesture: _Recognizer {
-    var leaves: [_GestureLeaf] { [_GestureLeaf(kind: .longPress, amount: minimumDuration)] }
+    var leaves: [_GestureLeaf] { [_GestureLeaf(kind: .longPress, amount: minimumDuration, needsTouches: inputKinds != .all)] }
 
     func update(_ input: _GestureInput, _ memory: _GestureMemory) -> _GesturePhase<Bool>? {
+        guard inputKinds.contains(input.event.pointerKind) else { return nil }
         let now = memory.session.now()
         switch input.kind {
         case .longPress: return .ended(true)
@@ -370,7 +400,7 @@ extension RotationGesture: _Recognizer {
 
 // MARK: - Around another
 
-extension GestureCallbackWrapper: _Recognizer {
+extension _GestureCallbackWrapper: _Recognizer {
     var leaves: [_GestureLeaf] { base.allLeaves }
     func update(_ input: _GestureInput, _ memory: _GestureMemory) -> _GesturePhase<Value>? {
         let phase = base.recognize(input, memory)
@@ -432,6 +462,33 @@ public struct AnyGesture<Value>: Gesture {
 extension AnyGesture: _Recognizer {
     var leaves: [_GestureLeaf] { base.allLeaves }
     func update(_ input: _GestureInput, _ memory: _GestureMemory) -> _GesturePhase<Value>? { base.recognize(input, memory) }
+}
+
+/// A gesture that is only one while keys are held.
+public struct _ModifiersGesture<Content: Gesture>: Gesture {
+    public typealias Body = Never
+    public typealias Value = Content.Value
+    nonisolated(unsafe) let content: Content
+    let modifiers: EventModifiers
+}
+
+extension _ModifiersGesture: _Recognizer {
+    var leaves: [_GestureLeaf] { content.allLeaves }
+    func update(_ input: _GestureInput, _ memory: _GestureMemory) -> _GesturePhase<Value>? {
+        // The keys count when it starts.
+        if [.down, .tap, .longPress].contains(input.kind) || (input.kind == .pinch && memory.state == .idle) {
+            memory.isDropped = !_HeldModifierKeys.shared.keys.isSuperset(of: modifiers)
+        }
+        guard !memory.isDropped else { return nil }
+        let phase = content.recognize(input, memory.part(0))
+        if let phase { memory.state = phase.state }
+        return phase
+    }
+}
+
+extension Gesture {
+    /// Recognizes the gesture only while these keys are held.
+    nonisolated public func modifiers(_ modifiers: EventModifiers) -> _ModifiersGesture<Self> { _ModifiersGesture(content: self, modifiers: modifiers) }
 }
 
 // MARK: - Of two

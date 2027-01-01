@@ -92,7 +92,7 @@ private struct _TabEditor: View {
                 ForEach(groups) { group in
                     Section(group.title) {
                         ForEach(group.tabs) { tab in row(tab) }
-                            .onMove(perform: group.sectionID.map { id in { move(in: group, id, $0, $1) } })
+                            .onMove(perform: group.sectionID.map { id in { @MainActor in move(in: group, id, $0, $1) } })
                     }
                 }
             }

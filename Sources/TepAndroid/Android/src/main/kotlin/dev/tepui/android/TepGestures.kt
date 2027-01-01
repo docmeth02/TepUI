@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
@@ -114,14 +115,20 @@ internal fun Modifier.tepTap(handle: Long, count: Int, bridge: TepEventBridge, g
         .semantics { onClick { report(null); true } }
 }
 
-/** `.highPriorityGesture(LongPressGesture())`: what is inside loses the touch once it was long enough. */
-internal fun Modifier.tepFirstLongPress(handle: Long, bridge: TepEventBridge): Modifier =
-    pointerInput(handle) {
+/** Whether a long press takes another time than 0.5 s. That is the default, for which people choose the time in the settings. */
+internal fun tepHasOwnTime(seconds: Double) = seconds > 0 && seconds != 0.5
+
+/**
+ * A long press of `seconds`. With the `Initial` pass that of `.highPriorityGesture(LongPressGesture())`: what is inside
+ * loses the touch once it was long enough.
+ */
+internal fun Modifier.tepLongPress(handle: Long, seconds: Double, pass: PointerEventPass, bridge: TepEventBridge): Modifier =
+    pointerInput(handle, seconds, pass) {
         awaitEachGesture {
-            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            awaitFirstDown(requireUnconsumed = pass == PointerEventPass.Main, pass = pass)
             var ended = false
-            withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                waitForUpOrCancellation(PointerEventPass.Initial)
+            withTimeoutOrNull(if (tepHasOwnTime(seconds)) (seconds * 1000).toLong() else viewConfiguration.longPressTimeoutMillis) {
+                waitForUpOrCancellation(pass)
                 ended = true
             }
             if (ended) return@awaitEachGesture
@@ -133,10 +140,10 @@ internal fun Modifier.tepFirstLongPress(handle: Long, bridge: TepEventBridge): M
         }
     }.semantics { onLongClick { bridge.onLongPress(handle); true } }
 
-private fun pointerKindWireName(type: PointerType): String = when (type) {
-    PointerType.Mouse -> "mouse"
-    PointerType.Stylus -> "stylus"
-    PointerType.Eraser -> "eraser"
+private fun pointerKindWireName(event: PointerEvent, type: PointerType): String = when {
+    type == PointerType.Stylus -> "stylus"
+    type == PointerType.Eraser -> "eraser"
+    tepIsDesktopPointer(event) -> "mouse"
     else -> "touch"
 }
 
@@ -157,7 +164,7 @@ internal fun Modifier.tepDrag(handle: Long, minimumDistance: Float, bridge: TepE
                 it.pressed && (!fromTouchDown || !it.isConsumed)
             } ?: return@awaitEachGesture
             val start = down.position
-            val pointerKind = pointerKindWireName(down.type)
+            val pointerKind = pointerKindWireName(downEvent, down.type)
             val button = when {
                 downEvent.buttons.isSecondaryPressed -> "secondary"
                 downEvent.buttons.isTertiaryPressed -> "tertiary"
@@ -225,7 +232,7 @@ internal fun Modifier.tepSecondaryDrag(handle: Long, minimumDistance: Float, bri
             if (!isSecondaryOrBarrel) return@awaitEachGesture
             val down = downEvent.changes.firstOrNull { it.pressed } ?: return@awaitEachGesture
             val start = down.position
-            val pointerKind = pointerKindWireName(down.type)
+            val pointerKind = pointerKindWireName(downEvent, down.type)
             val button = if (downEvent.buttons.isTertiaryPressed) "tertiary" else "secondary"
             val thresholdPx = minimumDistance.coerceAtLeast(0f) * density
             var moved = Offset.Zero

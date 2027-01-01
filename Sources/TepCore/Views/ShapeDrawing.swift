@@ -3,17 +3,39 @@
 
 import Foundation
 
+extension StrokeStyle {
+    /// Whether a native box, whose border is inside of it, would show this line of `stroke` in a place that is off by more
+    /// than a point.
+    static func needsDrawing(_ lineWidth: Double, isInside: Bool) -> Bool { !isInside && lineWidth > 2 }
+}
+
+/// A shape that is filled or outlined.
+public protocol ShapeView<Content>: View {
+    associatedtype Content: Shape
+    nonisolated var shape: Content { get }
+}
+
+extension _FilledShapeView: ShapeView { public typealias Content = S }
+extension _StrokedShapeView: ShapeView { public typealias Content = S }
+
+// SwiftUI's names, for code that writes them out.
+public typealias FillShapeView<Content: Shape, Style: ShapeStyle, Background: View> = _FilledShapeView<Content>
+public typealias StrokeShapeView<Content: Shape, Style: ShapeStyle, Background: View> = _StrokedShapeView<Content>
+public typealias StrokeBorderShapeView<Content: Shape, Style: ShapeStyle, Background: View> = _StrokedShapeView<Content>
+
 /// The outline of a shape and how to paint it.
 struct _ShapeDrawing {
     var path: @MainActor (CGRect, GeometryProxy) -> Path
-    var fill: ColorValue?
+    var fill: _ColorValue?
     /// Instead of `fill`.
     var paint: _ShapePaint?
     var eoFill = false
-    var stroke: ColorValue?
+    var stroke: _ColorValue?
     /// Instead of `stroke`.
     var strokePaint: _ShapePaint?
     var lineWidth = 0.0
+    /// Of `strokeBorder`: the line lies inside of the shape. That of `stroke` is half outside.
+    var isInside = false
     var dash: [Double] = []
     var ends: StrokeEnds?
 
@@ -23,8 +45,11 @@ struct _ShapeDrawing {
     ) {
         var environment = environment
         if modifiers.allowsHitTesting == false { environment.inheritedStyles.allowsHitTesting = false }
-        GeometryReader { proxy in
-            let (commands, outside) = commands(in: proxy)
+        let isFromRight = environment.layoutDirection == .rightToLeft
+        var drawing = self
+        if isFromRight { (drawing.paint, drawing.strokePaint) = (paint?.mirrored, strokePaint?.mirrored) }
+        GeometryReader { [drawing] proxy in
+            let (commands, outside) = drawing.commands(in: proxy)
             if outside == EdgeInsets() {
                 _CommandsView(commands: commands).frame(width: proxy.size.width, height: proxy.size.height)
             } else {
@@ -34,20 +59,19 @@ struct _ShapeDrawing {
                         width: proxy.size.width + outside.leading + outside.trailing,
                         height: proxy.size.height + outside.top + outside.bottom
                     )
-                    .offset(x: -outside.leading, y: -outside.top)
+                    .offset(x: -(isFromRight ? outside.trailing : outside.leading), y: -outside.top)
             }
         }
         ._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
     }
 
-    /// The commands, and how far the outline is outside of the frame.
+    /// The commands, and how far the outline is outside of the frame, where leading is the left side.
     @MainActor
     private func commands(in proxy: GeometryProxy) -> ([CanvasDrawCommand], EdgeInsets) {
         let size = proxy.size
         guard size.width > 0, size.height > 0 else { return ([], EdgeInsets()) }
         let hasStroke = stroke != nil || strokePaint != nil
-        // The line of an outline along the frame lies inside of it. (Apple's is half outside.)
-        let edge = hasStroke ? min(lineWidth, Double(size.width), Double(size.height)) / 2 : 0
+        let edge = hasStroke && isInside ? min(lineWidth, Double(size.width), Double(size.height)) / 2 : 0
         let bounds = CGRect(x: edge, y: edge, width: Double(size.width) - 2 * edge, height: Double(size.height) - 2 * edge)
         let path = path(bounds, proxy), outline = path.elements
         guard !outline.isEmpty else { return ([], EdgeInsets()) }
@@ -61,7 +85,8 @@ struct _ShapeDrawing {
             let paint = strokePaint ?? _ShapePaint(color: stroke ?? .primary)
             result += paint.commands(outline, placed: paint.placed(in: size), stroke: CanvasStroke(lineWidth: lineWidth, dash: dash, ends: ends))
         }
-        let box = path.boundingRect.insetBy(dx: -CGFloat(edge), dy: -CGFloat(edge))
+        let half = hasStroke ? isInside ? edge : lineWidth / 2 : 0
+        let box = path.boundingRect.insetBy(dx: -CGFloat(half), dy: -CGFloat(half))
         func beyond(_ distance: CGFloat, _ reach: KeyPath<EdgeInsets, CGFloat>) -> CGFloat {
             let all = distance + max(paint?.reach[keyPath: reach] ?? 0, hasStroke ? strokePaint?.reach[keyPath: reach] ?? 0 : 0)
             return all > 0.5 ? all.rounded(.up) : 0
@@ -86,7 +111,7 @@ extension CanvasDrawCommand {
     }
 
     /// Itself in the real colors.
-    func resolved(tint: ColorValue?, _ scheme: ColorScheme, levels: [ColorValue] = []) -> CanvasDrawCommand {
+    func resolved(tint: _ColorValue?, _ scheme: ColorScheme, levels: [_ColorValue] = []) -> CanvasDrawCommand {
         switch self {
         case .fill(let path, let color): .fill(path: path, color: color.resolved(tint: tint, scheme, levels: levels))
         case .stroke(let path, let color, let lineWidth, let dash, let ends):
@@ -148,9 +173,9 @@ extension Shape {
     /// room that isn't square.
     nonisolated func isDrawn(in frame: FrameConstraints?, roundsCircles: Bool = true) -> Bool {
         if self is Path { return false } // It has a place and size of its own.
-        if shapeKind == "custom" || self is UnevenRoundedRectangle { return true }
+        if _shapeKind == "custom" || self is UnevenRoundedRectangle { return true }
         if let shape = self as? ContainerRelativeShape, shape.insetAmount != 0 { return true }
-        guard shapeKind == "circle" else { return false }
+        guard _shapeKind == "circle" else { return false }
         // Native circles are round boxes, which are pills unless they are square.
         guard let width = frame?.width, let height = frame?.height else { return !roundsCircles }
         return width != height
@@ -174,14 +199,14 @@ public struct _ClipShapeView<Content: View, S: Shape>: _BuiltinView, Animatable 
     func _reconcile(
         into node: ViewNode, reconciler: Reconciler, environment: EnvironmentValues, modifiers: ModifierContext
     ) {
-        let kind = shape.shapeKind
+        let kind = shape._shapeKind
         let isPath = shape is Path || shape.isDrawn(in: nil) || (kind == "circle" && !reconciler.backend.clipsToCircles)
         if isPath {
-            ModifierView(content: _PathClipView(content: content, shape: shape)) { $0.clipShapeKind = "custom" }
+            _ModifierView(content: _PathClipView(content: content, shape: shape)) { $0.clipShapeKind = "custom" }
                 ._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
         } else {
-            ModifierView(content: content) {
-                $0.cornerRadius = shape.shapeCornerRadius
+            _ModifierView(content: content) {
+                $0.cornerRadius = shape._shapeCornerRadius
                 if ["circle", "ellipse"].contains(kind) { $0.clipShapeKind = kind }
             }
             ._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
@@ -206,14 +231,17 @@ struct _PathClipView<Content: View, S: Shape>: _BuiltinView {
         own.clipShapeKind = nil
         own.applying(to: &props, environment: environment)
         // For hosts that don't clip to paths.
-        props.cornerRadius = shape.shapeCornerRadius
+        props.cornerRadius = shape._shapeCornerRadius
         if let size = node.laidOutSize {
             let source = node.positionSource ?? PositionSource()
             node.positionSource = source
             source.spaces = environment.coordinateSpaces
             source.onChange = { [weak node] in node?.markDirty() }
             source.isBuilding = true
-            props.clipPath = shape.outline(following: environment)(CGRect(origin: .zero, size: size), GeometryProxy(size: size, source: source)).elements
+            let isMirroredByHost = reconciler.backend.mirrorsTransforms && environment.layoutDirection == .rightToLeft
+            props.clipPath = shape.outline(following: environment, isMirroredByHost: isMirroredByHost)(
+                CGRect(origin: .zero, size: size), GeometryProxy(size: size, source: source)
+            ).elements
             source.isBuilding = false
             if source.isUsed { props.positionSources = (props.positionSources ?? []) + [source] }
         }
@@ -247,6 +275,7 @@ struct _PathClipView<Content: View, S: Shape>: _BuiltinView {
 
 /// Part of a shape's outline.
 public struct _TrimmedShape<Base: Shape>: Shape {
+    nonisolated public var layoutDirectionBehavior: LayoutDirectionBehavior { base.layoutDirectionBehavior }
     nonisolated(unsafe) var base: Base
     nonisolated(unsafe) var start: CGFloat
     nonisolated(unsafe) var end: CGFloat
@@ -264,6 +293,7 @@ public struct _TrimmedShape<Base: Shape>: Shape {
 
 /// A shape's outline, turned.
 public struct RotatedShape<Content: Shape>: Shape {
+    nonisolated public var layoutDirectionBehavior: LayoutDirectionBehavior { shape.layoutDirectionBehavior }
     nonisolated(unsafe) public var shape: Content
     nonisolated(unsafe) public var angle: Angle
     nonisolated(unsafe) public var anchor: UnitPoint
@@ -283,6 +313,18 @@ public struct RotatedShape<Content: Shape>: Shape {
         return shape.path(in: rect).applying(
             CGAffineTransform(translationX: x, y: y).rotated(by: CGFloat(angle.radians)).translatedBy(x: -x, y: -y)
         )
+    }
+}
+
+extension RotatedShape: InsettableShape where Content: InsettableShape {
+    nonisolated public func inset(by amount: CGFloat) -> RotatedShape<Content.InsetShape> {
+        RotatedShape<Content.InsetShape>(shape: shape.inset(by: amount), angle: angle, anchor: anchor)
+    }
+}
+
+extension OffsetShape: InsettableShape where Content: InsettableShape {
+    nonisolated public func inset(by amount: CGFloat) -> OffsetShape<Content.InsetShape> {
+        OffsetShape<Content.InsetShape>(shape: shape.inset(by: amount), offset: offset)
     }
 }
 

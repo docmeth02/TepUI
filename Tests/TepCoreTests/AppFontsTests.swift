@@ -1,4 +1,5 @@
 import Foundation
+import TepWinUI
 import Testing
 @testable import TepCore
 
@@ -58,5 +59,25 @@ struct AppFontsTests {
         Reconciler(backend: backend).mount(text)
         let runs = try #require(backend.findFirst(kind: .text)?.descriptor.properties.textRuns)
         #expect(runs.map { $0.face?.family } == [nil, "Georgia"])
+    }
+
+    @Test("Windows gets the file with its family, weight and italics")
+    func windows() throws {
+        AppFonts.files += try lora()
+        defer { AppFonts.files.removeAll { $0.family == "Lora" } }
+        func sent(_ font: Font) throws -> [String?] {
+            let backend = MockBackend(autoFlush: true)
+            Reconciler(backend: backend).mount(VStack { Text("whole").font(font); Text("a") + Text("part").font(font) })
+            let texts = backend.findWidgets(where: { $0.descriptor.kind == .text }).map { WinUIWidgetPayload(descriptor: $0.descriptor) }
+            let whole = try #require(texts.first { $0.text == "whole" }), part = try #require(texts.flatMap { $0.textRuns ?? [] }.first { $0.text == "part" })
+            #expect((part.fluentFontFamily ?? "Segoe UI Variable") == whole.fluentFontFamily && (part.fluentFontWeight ?? "Normal") == whole.fluentFontWeight && part.isItalic == whole.isItalic)
+            return [whole.fluentFontFamily, whole.fluentFontWeight, whole.isItalic.map { "\($0)" }]
+        }
+        #expect(try sent(.custom("Lora", size: 20)) == ["/Regular.ttf#Lora", "Normal", nil])
+        #expect(try sent(.custom("Lora", size: 20).bold()) == ["/Bold.ttf#Lora", "Bold", nil])
+        #expect(try sent(.custom("Lora-Bold", size: 20)) == ["/Bold.ttf#Lora", "Bold", nil], "bold by its name")
+        #expect(try sent(.custom("Lora-Italic", size: 20)) == ["/Italic.ttf#Lora", "Normal", "true"])
+        #expect(try sent(.custom("Georgia", size: 20)) == ["Georgia", "Normal", nil])
+        #expect(try sent(.body).first == "Segoe UI Variable")
     }
 }

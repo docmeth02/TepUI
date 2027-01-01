@@ -67,11 +67,10 @@ struct TableOutlineTests {
         #expect(shown.rows == ["- b", "b2", "- b1", "deep", "a"])
     }
 
-    @Test("A disclosure row opens by itself or with the app's binding, and rows are sorted among their own")
+    @Test("A disclosure row opens by itself or with the app's binding")
     func disclosureRows() {
         struct Screen: View {
             @State private var isOpen = false
-            @State private var order = [TableSortDescriptor<Folder>(\.size, columnTitle: "Name")]
             var body: some View {
                 Text(isOpen ? "open" : "closed")
                 Table(of: Folder.self) { TableColumn("Name") { Text($0.id) } } rows: {

@@ -67,21 +67,62 @@ public enum BadgeProminence: String, Equatable, Hashable, Sendable {
     case decreased
 }
 
-public enum SensoryFeedback: Equatable, Hashable, Sendable {
-    case success
-    case warning
-    case error
-    case selection
-    case increase
-    case decrease
-    case start
-    case stop
-    case alignment
-    case levelChange
-    case impact(weight: ImpactWeight = .medium, intensity: Double = 1.0)
+public struct SensoryFeedback: Hashable, Sendable {
+    package enum Kind: Hashable, Sendable {
+        case success, warning, error, selection, increase, decrease, start, stop, alignment, levelChange
+        case impact(ImpactWeight, intensity: Double)
+    }
+
+    package let kind: Kind
+
+    public static let success = SensoryFeedback(kind: .success)
+    public static let warning = SensoryFeedback(kind: .warning)
+    public static let error = SensoryFeedback(kind: .error)
+    public static let selection = SensoryFeedback(kind: .selection)
+    public static let increase = SensoryFeedback(kind: .increase)
+    public static let decrease = SensoryFeedback(kind: .decrease)
+    public static let start = SensoryFeedback(kind: .start)
+    public static let stop = SensoryFeedback(kind: .stop)
+    public static let alignment = SensoryFeedback(kind: .alignment)
+    public static let levelChange = SensoryFeedback(kind: .levelChange)
+    public static let pathComplete = SensoryFeedback(kind: .success)
+    public static let impact = SensoryFeedback.impact()
+
+    public static func impact(weight: ImpactWeight = .medium, intensity: Double = 1.0) -> SensoryFeedback {
+        SensoryFeedback(kind: .impact(weight, intensity: intensity))
+    }
+
+    /// Something was pressed, and hasn't been let go of yet.
+    public static func press(_ feedback: PressFeedback) -> SensoryFeedback { .impact(weight: feedback == .buttonIconOnly || feedback == .slider ? .light : .medium) }
+    public static func release(_ feedback: ReleaseFeedback) -> SensoryFeedback { .impact(weight: .light) }
+    public static func selection(_ feedback: SelectionFeedback) -> SensoryFeedback { .selection }
 
     public enum ImpactWeight: String, Equatable, Hashable, Sendable {
         case light, medium, heavy, soft, rigid
+    }
+
+    public typealias Weight = ImpactWeight
+
+    public struct PressFeedback: Hashable, Sendable {
+        private let name: String
+        public static let button = PressFeedback(name: "button")
+        public static let buttonIconOnly = PressFeedback(name: "buttonIconOnly")
+        public static let slider = PressFeedback(name: "slider")
+        public static let tab = PressFeedback(name: "tab")
+        public static let toggle = PressFeedback(name: "toggle")
+    }
+
+    public struct ReleaseFeedback: Hashable, Sendable {
+        private let name: String
+        public static let slider = ReleaseFeedback(name: "slider")
+    }
+
+    public struct SelectionFeedback: Hashable, Sendable {
+        private let name: String
+        public static let on = SelectionFeedback(name: "on")
+        public static let off = SelectionFeedback(name: "off")
+        public static let minimum = SelectionFeedback(name: "minimum")
+        public static let maximum = SelectionFeedback(name: "maximum")
     }
 }
 
@@ -155,11 +196,16 @@ public extension TableStyle where Self == BorderedTableStyle {
 }
 
 public protocol WindowStyle: Sendable {}
-public struct AutomaticWindowStyle: WindowStyle { nonisolated public init() {} }
+
+extension WindowStyle {
+    var titleBar: TepWindowTraits.TitleBar { self is PlainWindowStyle ? .absent : self is HiddenTitleBarWindowStyle ? .hidden : .shown }
+}
+
+public struct DefaultWindowStyle: WindowStyle { nonisolated public init() {} }
 public struct HiddenTitleBarWindowStyle: WindowStyle { nonisolated public init() {} }
 public struct PlainWindowStyle: WindowStyle { nonisolated public init() {} }
-public extension WindowStyle where Self == AutomaticWindowStyle {
-    static var automatic: AutomaticWindowStyle { AutomaticWindowStyle() }
+public extension WindowStyle where Self == DefaultWindowStyle {
+    static var automatic: DefaultWindowStyle { DefaultWindowStyle() }
 }
 public extension WindowStyle where Self == HiddenTitleBarWindowStyle {
     static var hiddenTitleBar: HiddenTitleBarWindowStyle { HiddenTitleBarWindowStyle() }
@@ -171,20 +217,20 @@ public extension WindowStyle where Self == PlainWindowStyle {
 // MARK: - View & Scene Modifiers
 
 public extension View {
-    nonisolated func keyboardType(_ type: UIKeyboardType) -> ModifierView<Self> {
-        ModifierView(content: self) {
+    nonisolated func keyboardType(_ type: UIKeyboardType) -> _ModifierView<Self> {
+        _ModifierView(content: self) {
             $0.keyboardType = type.rawValue
         }
     }
 
-    nonisolated func autocapitalization(_ style: UITextAutocapitalizationType) -> ModifierView<Self> {
-        ModifierView(content: self) {
+    nonisolated func autocapitalization(_ style: UITextAutocapitalizationType) -> _ModifierView<Self> {
+        _ModifierView(content: self) {
             $0.autocapitalization = style.wireName
         }
     }
 
-    nonisolated func rotationEffect(_ angle: Angle, anchor: UnitPoint = .center) -> ModifierView<Self> {
-        ModifierView(content: self) {
+    nonisolated func rotationEffect(_ angle: Angle, anchor: UnitPoint = .center) -> _ModifierView<Self> {
+        _ModifierView(content: self) {
             $0.rotationDegrees = angle.degrees
             $0.transformAnchor = anchor
         }
@@ -194,8 +240,8 @@ public extension View {
         isPresented: Binding<Bool>,
         onDismiss: (@MainActor () -> Void)? = nil,
         @ViewBuilder content: @escaping @MainActor () -> CoverContent
-    ) -> SheetPresentationView<Self, CoverContent> {
-        SheetPresentationView(
+    ) -> _SheetPresentationView<Self, CoverContent> {
+        _SheetPresentationView(
             content: self, isPresented: isPresented, onDismiss: onDismiss, sheetContent: content, coversWindow: true
         )
     }
@@ -204,25 +250,25 @@ public extension View {
         item: Binding<Item?>,
         onDismiss: (@MainActor () -> Void)? = nil,
         @ViewBuilder content: @escaping @MainActor (Item) -> CoverContent
-    ) -> SheetItemPresentationView<Self, Item, CoverContent> {
-        SheetItemPresentationView(content: self, item: item, onDismiss: onDismiss, sheetContent: content, coversWindow: true)
+    ) -> _SheetItemPresentationView<Self, Item, CoverContent> {
+        _SheetItemPresentationView(content: self, item: item, onDismiss: onDismiss, sheetContent: content, coversWindow: true)
     }
 
     /// The page has no Back button. The system's Back on Android, and Escape on Linux, still go back.
-    nonisolated func navigationBarBackButtonHidden(_ hidesBackButton: Bool = true) -> ModifierView<Self> {
-        return ModifierView(content: self) { $0.hidesBackButton = hidesBackButton }
+    nonisolated func navigationBarBackButtonHidden(_ hidesBackButton: Bool = true) -> _ModifierView<Self> {
+        return _ModifierView(content: self) { $0.hidesBackButton = hidesBackButton }
     }
 
-    nonisolated func navigationBarHidden(_ hidden: Bool) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.navigationBarHidden = hidden }
+    nonisolated func navigationBarHidden(_ hidden: Bool) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.navigationBarHidden = hidden }
     }
 
-    nonisolated func toolbarTitleDisplayMode(_ mode: ToolbarTitleDisplayMode) -> ModifierView<Self> {
-        ModifierView(content: self) { if mode != .automatic { $0.hasLargeTitle = mode == .large } }
+    nonisolated func toolbarTitleDisplayMode(_ mode: ToolbarTitleDisplayMode) -> _ModifierView<Self> {
+        _ModifierView(content: self) { if mode != .automatic { $0.hasLargeTitle = mode == .large } }
     }
 
-    nonisolated func layoutPriority(_ value: Double) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.layoutPriority = value }
+    nonisolated func layoutPriority(_ value: Double) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.layoutPriority = value }
     }
 
     nonisolated func tableColumnHeaders(_ visibility: Visibility) -> some View {
@@ -241,16 +287,18 @@ public extension View {
         return transformEnvironment(\.rowStyle) { $0.alternates = behavior.alternates }
     }
 
-    nonisolated func blur(radius: CGFloat, opaque: Bool = false) -> ModifierView<Self> {
+    nonisolated func blur(radius: CGFloat, opaque: Bool = false) -> _ModifierView<Self> {
         _ = opaque
-        return ModifierView(content: self) { $0.blurRadius = max(0, Double(radius)) }
+        return _ModifierView(content: self) { $0.blurRadius = max(0, Double(radius)) }
     }
 
+    /// Hosts give a view's opacity, blend mode and effects to all of it together already.
     nonisolated func compositingGroup() -> Self {
         self
     }
 
-    nonisolated func drawingGroup(opaque: Bool = false, colorMode: Int = 0) -> Self {
+    /// Changes how a view is drawn, not what it looks like. Hosts draw with the graphics processor already.
+    nonisolated func drawingGroup(opaque: Bool = false, colorMode: ColorRenderingMode = .nonLinear) -> Self {
         _ = (opaque, colorMode)
         return self
     }
@@ -275,18 +323,28 @@ public extension View {
         _SensoryFeedbackView(content: self, trigger: trigger, feedback: feedback)
     }
 
-    nonisolated func menuActionDismissBehavior(_ behavior: MenuActionDismissBehavior) -> Self {
-        _ = behavior
-        _hasNoEffectYet()
-        return self
+    func sensoryFeedback<T: Equatable>(trigger: T, _ feedback: @escaping @MainActor () -> SensoryFeedback?) -> some View {
+        _SensoryFeedbackView(content: self, trigger: trigger, feedback: { _, _ in feedback() })
+    }
+
+    /// `.disabled`: a menu stays open when one of these buttons or toggles in it is chosen.
+    nonisolated func menuActionDismissBehavior(_ behavior: MenuActionDismissBehavior) -> some View {
+        #if os(Linux)
+        if behavior == .disabled { _hasNoEffectYet() }
+        #endif
+        return transformEnvironment(\.inheritedStyles.keepsMenuOpen) { $0 = behavior == .disabled ? true : nil }
     }
 
     /// What `.background` as a style is in this view: of a gradient, its first color.
     nonisolated func backgroundStyle<S: ShapeStyle>(_ style: S) -> some View {
-        transformEnvironment(\.backgroundStyleColor) { $0 = style.resolvedColorValue }
+        transformEnvironment(\.backgroundStyleColor) { $0 = style._resolvedColorValue }
     }
 
     /// Outside of the file modifiers it is for. Android's dialogs always use their own words.
+    nonisolated func fileDialogConfirmationLabel(_ label: Text?) -> some View {
+        transformEnvironment(\.fileDialogLabels) { if let label { $0.confirmation = label.content } }
+    }
+
     @_disfavoredOverload
     nonisolated func fileDialogConfirmationLabel(_ label: String) -> some View {
         transformEnvironment(\.fileDialogLabels) { $0.confirmation = label }
@@ -298,23 +356,26 @@ public extension View {
         transformEnvironment(\.fileDialogLabels) { $0.message = message }
     }
 
+    nonisolated func fileDialogMessage(_ message: Text?) -> some View {
+        transformEnvironment(\.fileDialogLabels) { if let message { $0.message = message.content } }
+    }
+
     nonisolated func accessibilityInputLabels(_ inputLabels: [String]) -> Self {
         _ = inputLabels
         _hasNoEffectYet()
         return self
     }
 
-    nonisolated func focusSection() -> Self {
-        _hasNoEffectYet()
-        return self
-    }
-
-    /// How much the badges of rows stand out. Linux shows them as text after the row's own.
-    nonisolated func badgeProminence(_ prominence: BadgeProminence) -> some View {
-        #if os(Windows) || os(Linux)
+    nonisolated func focusSection() -> _ModifierView<Self> {
+        #if !os(Android)
         _hasNoEffectYet()
         #endif
-        return transformEnvironment(\.badgeProminence) { $0 = prominence }
+        return _ModifierView(content: self) { $0.isFocusSection = true }
+    }
+
+    /// How much the badges of rows stand out. On Windows an increased one is red, and a decreased one gray.
+    nonisolated func badgeProminence(_ prominence: BadgeProminence) -> some View {
+        transformEnvironment(\.badgeProminence) { $0 = prominence }
     }
 }
 
@@ -330,10 +391,14 @@ public extension EnvironmentValues {
 }
 
 public extension Scene {
-    nonisolated func windowStyle<S: WindowStyle>(_ style: S) -> Self {
-        _ = style
-        _hasNoEffectYet()
-        return self
+    /// `.hiddenTitleBar` lets the content use the title bar's room, below the window's buttons; `.plain` leaves
+    /// out both. A navigation's own bar stays, which on Linux has the window's buttons in it.
+    func windowStyle<S: WindowStyle>(_ style: S) -> some Scene {
+        let titleBar = style.titleBar
+        #if os(Android)
+        if titleBar != .shown { _hasNoEffectYet() }
+        #endif
+        return _EnvironmentScene(content: self) { $0.hostWindow?.sceneStyle.titleBar = titleBar }
     }
 }
 
@@ -344,7 +409,7 @@ struct _SensoryFeedbackView<Content: View, Trigger: Equatable>: View {
     @State private var latest: SensoryFeedbackRequest? = nil
 
     var body: some View {
-        ModifierView(content: content.onChange(of: trigger, initial: false) { old, new in
+        _ModifierView(content: content.onChange(of: trigger, initial: false) { old, new in
             guard let kind = feedback(old, new) else { return }
             latest = SensoryFeedbackRequest(kind: kind, number: (latest?.number ?? 0) + 1)
         }) { [latest] in
@@ -354,7 +419,7 @@ struct _SensoryFeedbackView<Content: View, Trigger: Equatable>: View {
 }
 
 /// A host performs the feedback when `number` changes.
-public struct SensoryFeedbackRequest: Equatable, Hashable, Sendable {
+package struct SensoryFeedbackRequest: Equatable, Hashable, Sendable {
     public var kind: SensoryFeedback
     public var number: Int
 }

@@ -14,9 +14,17 @@ public sealed partial class TepWinUIRenderer
     /// </summary>
     private static void SyncProjection(UIElement view, TepWinUIWidgetNode node)
     {
+        var isMirrored = TepPlaces.NeedsMirroredMoves(view, node);
         if (node.Projection is not { Count: 9 } m)
         {
-            SetOptional(view, UIElement.ProjectionProperty, null);
+            // .rotation3DEffect. WinUI turns the other way around, and always sees from the same distance.
+            SetOptional(view, UIElement.ProjectionProperty, node.RotationX is null or 0 && node.RotationY is null or 0 ? null : new PlaneProjection
+            {
+                RotationX = -(node.RotationX ?? 0),
+                RotationY = (node.RotationY ?? 0) * (isMirrored ? 1 : -1),
+                CenterOfRotationX = isMirrored ? 1 - (node.AnchorX ?? 0.5) : node.AnchorX ?? 0.5,
+                CenterOfRotationY = node.AnchorY ?? 0.5,
+            });
             return;
         }
         if (m[2] != 0 || m[5] != 0 || m[8] != 1)
@@ -28,17 +36,18 @@ public sealed partial class TepWinUIRenderer
             return;
         }
         SetOptional(view, UIElement.ProjectionProperty, null);
-        var (a, b, c, d) = (m[0], m[1], m[3], m[4]);
+        var way = isMirrored ? -1 : 1;
+        var (a, b, c, d) = (m[0], m[1] * way, m[3] * way, m[4]);
         var across = Math.Sqrt(a * a + b * b);
         var down = across == 0 ? 0 : (a * d - b * c) / across;
-        SetOptional(view, UIElement.RenderTransformOriginProperty, new Point(0, 0));
+        SetOptional(view, UIElement.RenderTransformOriginProperty, new Point(isMirrored ? 1 : 0, 0));
         SetOptional(view, UIElement.RenderTransformProperty, new CompositeTransform
         {
             ScaleX = across,
             ScaleY = down,
             SkewX = down == 0 ? 0 : Math.Atan2((a * c + b * d) / across, down) * 180 / Math.PI,
             Rotation = Math.Atan2(b, a) * 180 / Math.PI,
-            TranslateX = m[6] + (node.OffsetX ?? 0),
+            TranslateX = (m[6] + (node.OffsetX ?? 0)) * way,
             TranslateY = m[7] + (node.OffsetY ?? 0),
         });
     }

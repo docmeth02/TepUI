@@ -13,6 +13,16 @@ private final class Heard {
     }
 }
 
+/// Says whether a text has the focus.
+private struct Focusable: View {
+    let heard: Heard, interactions: FocusInteractions
+    @FocusState private var isFocused: Bool
+    var body: some View {
+        Text("Words").padding(20).focusable(interactions: interactions).focused($isFocused)
+            .onChange(of: isFocused) { _, now in heard.entries.append("focus \(now)") }
+    }
+}
+
 private struct Row: Identifiable { let id: String }
 
 /// One control that a person uses, and what the app hears of it.
@@ -62,6 +72,15 @@ private let controls: [Control] = [
     },
     Control("notes", "mousemove @textEditor \(click) key a key Return key b", hears: ["is a", "is a\n", "is a\nb"]) { heard in
         With("", heard) { TextField("Notes", text: $0, axis: .vertical) }
+    },
+    Control("focusable view", "mousemove @text \(click)", hears: ["focus true"]) { heard in
+        VStack { Button("First") {}; Focusable(heard: heard, interactions: .automatic) }
+    },
+    Control("view that is only activated", "mousemove @text \(click) key Tab sleep 0.1", hears: ["focus true"]) { heard in
+        VStack { Button("First") {}; Focusable(heard: heard, interactions: .activate) }
+    },
+    Control("button in a focusable view", "mousemove @button \(click)", hears: ["pressed"]) { heard in
+        VStack { HStack { Text("Words"); Button("Press") { heard.entries.append("pressed") } }.focusable() }
     },
     Control("menu", "mousemove @menu \(click) key Down key Return", hears: ["two"]) { heard in
         Menu("Menu") {
@@ -132,6 +151,15 @@ private let controls: [Control] = [
     },
     Control("long press", "mousemove @text sleep 0.1 mousedown 1 sleep 0.9 mouseup 1", hears: ["long"]) { heard in
         Text("Words").onLongPressGesture { heard.entries.append("long") }
+    },
+    Control("long press that takes a second", "mousemove @text sleep 0.1 mousedown 1 sleep 1.6 mouseup 1", hears: ["long"]) { heard in
+        Text("Words").onLongPressGesture(minimumDuration: 1.2) { heard.entries.append("long") }
+    },
+    Control("long press that ends too early", "mousemove @text sleep 0.1 mousedown 1 sleep 0.9 mouseup 1", hears: ["down", "up"]) { heard in
+        Text("Words").onLongPressGesture(minimumDuration: 1.5) { heard.entries.append("long") } onPressingChanged: { heard.entries.append($0 ? "down" : "up") }
+    },
+    Control("long press that moves away", "mousemove @text sleep 0.1 mousedown 1 sleep 0.8 mousemove_relative 14 0 sleep 0.8 mouseup 1", hears: ["down", "up"]) { heard in
+        Text("Words").onLongPressGesture(minimumDuration: 1.2) { heard.entries.append("long") } onPressingChanged: { heard.entries.append($0 ? "down" : "up") }
     },
     Control("pointer over a view", "mousemove 5 390 sleep 0.1 mousemove @text sleep 0.2 mousemove 5 390", hears: ["over true", "over false"]) { heard in
         // Alone it would be as large as the window, which the mouse doesn't leave.

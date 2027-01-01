@@ -52,7 +52,8 @@ struct _GuidedMargins<Content: View>: View {
 }
 
 public extension View {
-    /// Keeps the view inside the margins of `guide`. An alignment inside them has no effect yet.
+    /// Keeps the view inside the margins of `guide`. It gets the room for them, where Apple's lets a view that doesn't
+    /// fill the width hang over instead; so there is nothing to align.
     nonisolated func contentMargins(for guide: ContentMarginGuide, edges: Edge.Set = .all, alignment: Alignment? = nil) -> some View {
         if alignment != nil { _hasNoEffectYet() }
         return _GuidedMargins(content: self, guide: guide, edges: edges)

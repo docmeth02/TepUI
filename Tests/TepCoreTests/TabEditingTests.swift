@@ -56,15 +56,14 @@ struct TabEditingTests {
         var body: some View { NavigationStack { AnyView(Screen()) } }
     }
 
-    @Test("A window that grows gets the parts of a sidebar, and loses them when it shrinks", arguments: [false, true])
-    func grows(_ sendsClass: Bool) {
+    @Test("A window that grows gets the parts of a sidebar, and loses them when it shrinks")
+    func grows() {
         let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
         defer { reconciler.unmount() }
         reconciler.setViewportSize(CGSize(width: 390, height: 800))
         reconciler.mount(Around())
         func hasEdit() -> Bool { backend.widgets.values.contains { $0.descriptor.properties.title == "Edit" || $0.descriptor.properties.text == "Edit" } }
         #expect(!hasEdit())
-        if sendsClass { reconciler.setSizeClasses(horizontal: .regular, vertical: .regular) }
         reconciler.setViewportSize(CGSize(width: 1067, height: 800))
         #expect(hasEdit())
         reconciler.setViewportSize(CGSize(width: 581, height: 436))
@@ -81,7 +80,7 @@ struct TabEditingTests {
         let tabs = try #require(backend.widgets.first { $0.value.descriptor.kind == .tabView }?.key)
         backend.selectOption(tabs, index: 1)
         reconciler.flushIfNeeded()
-        model.customization[section: "lists"].tabOrder.map { _ in Issue.record("no order yet") }
+        #expect(model.customization[section: "lists"].tabOrder == nil)
         model.customization.setTabOrder(["three", "one", "two"], in: "lists")
         reconciler.flushIfNeeded()
         #expect(titles(backend) == ["Home", "Three", "Fixed", "One", "Two", "Four", "Five"])

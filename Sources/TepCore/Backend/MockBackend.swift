@@ -1,7 +1,7 @@
 /// Deterministic, in-memory `DesktopBackend` for cross-platform unit testing of the
 /// reconciler, state storage, `@Observable` invalidation, and minimal imperative patching.
 @MainActor
-public final class MockBackend: DesktopBackend {
+package final class MockBackend: DesktopBackend {
     public let backendName = "MockBackend"
 
     public struct MutationStats: Equatable, Sendable {
@@ -36,7 +36,7 @@ public final class MockBackend: DesktopBackend {
     private var rowsNeededHandlers: [WidgetHandle: @MainActor (Range<Int>) -> Void] = [:]
     private var longPressHandlers: [WidgetHandle: @MainActor () -> Void] = [:]
     private var textSelectionHandlers: [WidgetHandle: @MainActor (Range<Int>) -> Void] = [:]
-    private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPressEvent) -> KeyPressResult] = [:]
+    private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPress) -> KeyPress.Result] = [:]
     private var dropHandlers: [WidgetHandle: @MainActor ([String]) -> Bool] = [:]
     private var gestureHandlers: [WidgetHandle: @MainActor (GestureEvent) -> Void] = [:]
     public private(set) var nativeViews: [WidgetHandle: AnyObject] = [:]
@@ -54,9 +54,9 @@ public final class MockBackend: DesktopBackend {
     public var buildsColumnsLazily = false
     public var sectionRowsBuiltFirst: Int?
     /// Every `scrollIntoView` so far.
-    public private(set) var scrolls: [(handle: WidgetHandle, anchor: UnitPoint?)] = []
+    public private(set) var scrolls: [(handle: WidgetHandle, anchor: UnitPoint?, onlyClosest: Bool)] = []
 
-    public func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?) { scrolls.append((handle, anchor)) }
+    public func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?, onlyClosest: Bool) { scrolls.append((handle, anchor, onlyClosest)) }
 
     public init(autoFlush: Bool = true) {
         self.autoFlush = autoFlush
@@ -191,7 +191,7 @@ public final class MockBackend: DesktopBackend {
         longPressHandlers[handle] = action
     }
 
-    public func setKeyPress(_ handler: (@MainActor (KeyPressEvent) -> KeyPressResult)?, for handle: WidgetHandle) {
+    public func setKeyPress(_ handler: (@MainActor (KeyPress) -> KeyPress.Result)?, for handle: WidgetHandle) {
         keyPressHandlers[handle] = handler
     }
 
@@ -305,7 +305,7 @@ public final class MockBackend: DesktopBackend {
     }
 
     @discardableResult
-    public func sendKeyPress(_ handle: WidgetHandle, event: KeyPressEvent) -> KeyPressResult {
+    public func sendKeyPress(_ handle: WidgetHandle, event: KeyPress) -> KeyPress.Result {
         keyPressHandlers[handle]?(event) ?? .ignored
     }
 

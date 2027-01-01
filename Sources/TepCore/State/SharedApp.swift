@@ -24,7 +24,7 @@ public final class _SharedApp {
     }
 
     /// The scenes of the one app of this type, which is made if there is none yet.
-    public static func view<A: App>(of make: () -> A) -> AppSceneView<A> {
+    public static func view<A: App>(of make: () -> A) -> some View {
         if let (app, shared) = all[ObjectIdentifier(A.self)], let app = app as? A { return AppSceneView(app, shared: shared) }
         let app = make(), shared = _SharedApp()
         all[ObjectIdentifier(A.self)] = (app, shared)

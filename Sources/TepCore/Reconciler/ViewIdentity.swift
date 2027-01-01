@@ -4,15 +4,15 @@
 /// - Same structural path + same concrete view type → reuse node & preserve `@State` and native widget handle.
 /// - Different branch (`if`/`else`), different explicit `.id(...)`, or different `ForEach` element ID
 ///   → tear down old subtree and mount fresh state + widget.
-public enum IdentityComponent: Hashable, Sendable {
+package enum IdentityComponent: Hashable, Sendable {
     case root
     case slot(Int)
     case branch(Bool)
-    case explicit(AnyHashableSendable)
+    case explicit(_AnyHashableSendable)
 }
 
 /// Sendable type-erased wrapper for explicit `.id(...)` and `ForEach` element keys.
-public struct AnyHashableSendable: Hashable, @unchecked Sendable {
+public struct _AnyHashableSendable: Hashable, @unchecked Sendable {
     let base: AnyHashable
 
     public init<H: Hashable>(_ value: H) {
@@ -21,7 +21,7 @@ public struct AnyHashableSendable: Hashable, @unchecked Sendable {
 
     var description: String { String(describing: base.base) }
 
-    public static func == (lhs: AnyHashableSendable, rhs: AnyHashableSendable) -> Bool {
+    public static func == (lhs: _AnyHashableSendable, rhs: _AnyHashableSendable) -> Bool {
         lhs.base == rhs.base
     }
 
@@ -32,7 +32,7 @@ public struct AnyHashableSendable: Hashable, @unchecked Sendable {
 
 /// A path from the root. Paths share the part above them, and each knows its hash, so to add a
 /// component, to hash and to compare cost the same at any depth.
-public struct ViewIdentity: Hashable, Sendable {
+package struct ViewIdentity: Hashable, Sendable {
     private final class Step: Sendable {
         let component: IdentityComponent
         let parent: Step?

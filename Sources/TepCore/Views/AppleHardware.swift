@@ -65,6 +65,7 @@ extension View {
 
     /// For Assistive Access, a mode of iPhones and iPads.
     nonisolated public func assistiveAccessNavigationIcon(_ icon: Image) -> some View { self }
+    /// For Assistive Access, a mode of iPhones and iPads.
     nonisolated public func assistiveAccessNavigationIcon(systemImage: String) -> some View { self }
 }
 

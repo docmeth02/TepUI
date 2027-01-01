@@ -66,6 +66,9 @@ internal sealed class TepListRow : Grid
                 case VirtualKey.Up or VirtualKey.Down:
                     e.Handled = WentOn?.Invoke(e.Key == VirtualKey.Down, IsDown(VirtualKey.Control), IsDown(VirtualKey.Shift)) == true;
                     break;
+                case VirtualKey.Home or VirtualKey.End or VirtualKey.PageUp or VirtualKey.PageDown when !IsDown(VirtualKey.Menu):
+                    e.Handled = WentFar?.Invoke(e.Key, IsDown(VirtualKey.Control), IsDown(VirtualKey.Shift)) == true;
+                    break;
                 case VirtualKey.A when IsDown(VirtualKey.Control) && !IsDown(VirtualKey.Shift) && !IsDown(VirtualKey.Menu):
                     e.Handled = AllChosen?.Invoke() == true;
                     break;
@@ -90,6 +93,9 @@ internal sealed class TepListRow : Grid
     /// the focus goes there. False if there is none.
     /// </summary>
     public Func<bool, bool, bool, bool>? WentOn { get; set; }
+
+    /// <summary>The same for Home and End, to the list's first and last row, and for the page keys, as far as the list shows at once.</summary>
+    public Func<VirtualKey, bool, bool, bool>? WentFar { get; set; }
 
     /// <summary>
     /// A row that can't be chosen by itself, such as a text, but has a surface as the others do. A screen reader goes
@@ -123,6 +129,10 @@ internal sealed class TepListRow : Grid
             if (value is not null) Children.Add(value);
         }
     }
+
+    /// <summary>Counted from 1 through the whole list, with the rows that aren't built.</summary>
+    public int Position { get; set; }
+    public bool IsSelected => _isSelected;
 
     public void Show(bool isSelected, bool isEnabled)
     {
@@ -179,7 +189,7 @@ internal sealed class TepListRow : Grid
             if (at is UIElement { Visibility: Visibility.Collapsed } || AutomationProperties.GetAccessibilityView(at) == AccessibilityView.Raw) return [];
             var name = AutomationProperties.GetName(at);
             if (name.Length == 0 && at is TextBlock or RichTextBlock) name = CreatePeerForElement((UIElement)at)?.GetName() ?? "";
-            return name.Length > 0 ? [name]
+            return name.Length > 0 ? new[] { name }
                 : Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(at)).SelectMany(i => Texts(VisualTreeHelper.GetChild(at, i)));
         }
 
@@ -187,7 +197,10 @@ internal sealed class TepListRow : Grid
             pattern == PatternInterface.SelectionItem && !owner.IsPlain ? this : base.GetPatternCore(pattern);
 
         public bool IsSelected => owner._isSelected;
-        public IRawElementProviderSimple? SelectionContainer => null;
+        public IRawElementProviderSimple? SelectionContainer =>
+            TepListPanel.Around(owner) is { } list ? ProviderFromPeer(CreatePeerForElement(list)) : null;
+        protected override int GetPositionInSetCore() => owner.IsPlain || owner.Position == 0 ? base.GetPositionInSetCore() : owner.Position;
+        protected override int GetSizeOfSetCore() => owner.IsPlain || TepListPanel.Around(owner) is not { RowCount: > 0 } list ? base.GetSizeOfSetCore() : list.RowCount;
         public void Select() => owner.Choose(toggles: false, extends: false);
         public void AddToSelection() { if (!owner._isSelected) owner.Choose(toggles: true, extends: false); }
         public void RemoveFromSelection() { if (owner._isSelected) owner.Choose(toggles: true, extends: false); }

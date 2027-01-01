@@ -1,5 +1,5 @@
 /// Opaque handle identifying a live native widget managed by a `DesktopBackend`.
-public struct WidgetHandle: Hashable, Sendable, CustomStringConvertible {
+package struct WidgetHandle: Hashable, Sendable, CustomStringConvertible {
     public let rawValue: UInt64
 
     public init(rawValue: UInt64) {
@@ -10,7 +10,7 @@ public struct WidgetHandle: Hashable, Sendable, CustomStringConvertible {
 }
 
 /// Semantic kind of a native widget managed by a desktop or mobile backend.
-public enum WidgetKind: String, Equatable, Hashable, Sendable {
+package enum WidgetKind: String, Equatable, Hashable, Sendable {
     // Leaf controls
     case text
     case button
@@ -78,7 +78,7 @@ public enum WidgetKind: String, Equatable, Hashable, Sendable {
 }
 
 /// Keyboard shortcut descriptor attached to a widget or menu command.
-public struct KeyboardShortcutDescriptor: Equatable, Hashable, Sendable {
+package struct KeyboardShortcutDescriptor: Equatable, Hashable, Sendable {
     public var key: String
     public var modifiers: EventModifiers
 
@@ -97,7 +97,10 @@ public struct EventModifiers: OptionSet, Equatable, Hashable, Sendable {
     public static let control = EventModifiers(rawValue: 1 << 1)
     public static let option = EventModifiers(rawValue: 1 << 2)
     public static let command = EventModifiers(rawValue: 1 << 3)
-    public static let all: EventModifiers = [.shift, .control, .option, .command]
+    /// In the shortcuts of no other system.
+    public static let capsLock = EventModifiers(rawValue: 1 << 4)
+    public static let numericPad = EventModifiers(rawValue: 1 << 5)
+    public static let all: EventModifiers = [.shift, .control, .option, .command, .capsLock, .numericPad]
 }
 
 /// Equatable snapshot of a widget's visual and semantic properties.
@@ -110,7 +113,7 @@ public struct EventModifiers: OptionSet, Equatable, Hashable, Sendable {
 /// and copies are free until one is changed. Read and write the properties directly
 /// (`props.text = "Hi"`); `values` gives the whole value.
 @dynamicMemberLookup
-public struct WidgetProperties: Equatable, Hashable, Sendable {
+package struct WidgetProperties: Equatable, Hashable, Sendable {
     public struct Values: Equatable, Hashable, Sendable {
         public var text: String?
         /// The parts of `text`, if they differ in style or some are links.
@@ -136,7 +139,7 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var subtitle: String?
         public var shapeKind: String?
         public var cornerRadius: Double?
-        public var strokeColor: ColorValue?
+        public var strokeColor: _ColorValue?
         public var strokeWidth: Double?
         public var gradientStops: [GradientStop]?
         public var gradientStart: UnitPoint?
@@ -215,7 +218,7 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var verticalAlignment: VerticalAlignment?
         public var alignment: Alignment?
         public var scrollAxes: Axis.Set?
-        public var color: ColorValue?
+        public var color: _ColorValue?
         public var minLength: Double?
 
         // Modifier-applied properties
@@ -232,18 +235,20 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var hostsCommandMenus: Bool?
         /// A `.menu` that is one of the window's command menus (menu bar item), not a `Menu` view.
         public var isCommandMenu: Bool?
+        /// Of a command menu that is a `MenuBarExtra`: hosts show it in the system's bar where there is one.
+        public var menuBarExtra: MenuBarExtraTraits?
         public var frame: FrameConstraints?
         public var font: Font?
-        public var foregroundColor: ColorValue?
+        public var foregroundColor: _ColorValue?
         /// What a text or a symbol is painted with in place of `foregroundColor`, which is then its first color.
         public var foregroundPaint: ForegroundPaint?
         /// Of the style, for a text or a symbol, which show it as their shadow. Hosts never see it.
         var foregroundShadow: ShadowStyle?
-        public var backgroundColor: ColorValue?
-        public var tintColor: ColorValue?
-        public var borderColor: ColorValue?
+        public var backgroundColor: _ColorValue?
+        public var tintColor: _ColorValue?
+        public var borderColor: _ColorValue?
         public var borderWidth: Double?
-        public var shadowColor: ColorValue?
+        public var shadowColor: _ColorValue?
         public var shadowRadius: Double?
         public var shadowX: Double?
         public var shadowY: Double?
@@ -254,11 +259,16 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var blendMode: String?
         public var navigationSubtitle: String?
         /// The color of the navigation bar above this view, and of the sheet it is in.
-        public var barBackground: ColorValue?
-        public var sheetBackground: ColorValue?
+        public var barBackground: _ColorValue?
+        /// The color of that bar's title and buttons, and otherwise the scheme they are for, "dark" or "light".
+        public var barForeground: _ColorValue?
+        public var barColorScheme: String?
+        public var sheetBackground: _ColorValue?
         public var sheetCornerRadius: Double?
         /// How high a sheet can be for the page behind it to be used: a part of the screen if at most 1, or points.
         public var sheetOpenThrough: Double?
+        /// A popover around this stays one where there is little room.
+        public var keepsPopover: Bool?
         /// The height the sheet has now, in the same way.
         public var sheetDetent: Double?
         public var hidesSheetHandle: Bool?
@@ -337,9 +347,11 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var submitLabel: SubmitLabel?
         public var isTextSelectable: Bool?
         public var interactiveDismissDisabled: Bool?
+        /// On a `.sheet`: a `.dismissalConfirmationDialog` inside asks before user dismissal.
+        public var confirmsDismissal: Bool?
         public var scrollDismissesKeyboard: ScrollDismissesKeyboardMode?
         public var textContentType: String?
-        public var listRowBackground: ColorValue?
+        public var listRowBackground: _ColorValue?
         /// A row that is selected by its id: what its `List` calls it, and whether it is selected.
         public var listRowIndex: Int?
         public var listRowIsSelected: Bool?
@@ -387,6 +399,12 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var toggleStyleName: String?
         public var textFieldStyleName: String?
         public var pickerStyleName: String?
+        /// Radio buttons side by side.
+        public var hasRadiosInRow: Bool?
+        /// In a menu: the menu stays open when this is chosen.
+        public var keepsMenuOpen: Bool?
+        /// Of a date picker: its calendar is in place, without a button to open it.
+        public var showsCalendar: Bool?
         public var listStyleName: String?
         public var tabViewStyleName: String?
         /// Whether a dot for each page shows, where `tabViewStyleName` is "page": "never", "always" or
@@ -404,8 +422,15 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var tabBarMinimizes: String?
         /// When a phone's navigation bar goes away: "onScrollDown" or "onScrollUp".
         public var barMinimizes: String?
+        /// The same for the bar below a page.
+        public var bottomBarMinimizes: String?
         /// Where the title of the page is in its bar: "leading" or "center".
         public var titleAlignment: String?
+        /// The tab bar goes away while this view shows.
+        public var hidesTabBar: Bool?
+        public var hidesBottomBar: Bool?
+        /// A stack or column whose size something in it asks for (`setGeometryChanged`), for a host that reports only what it is told to.
+        public var reportsSize: Bool?
         /// A search field that is a button until it is used.
         public var isSearchMinimized: Bool?
         public var searchText: String?
@@ -489,8 +514,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         /// A `contextMenu` or `swipeActions` that has something in it, which is made when the host says that it opens.
         public var fillsWhenOpened: Bool?
         /// `.listRowSeparatorTint`: the color of the line above and below a List row.
-        public var separatorTintAbove: ColorValue?
-        public var separatorTintBelow: ColorValue?
+        public var separatorTintAbove: _ColorValue?
+        public var separatorTintBelow: _ColorValue?
         /// Of a section in a list: what stands for it in the index at the side.
         public var sectionIndexLabel: String?
         /// Of a list: whether it has no such index, though sections have labels.
@@ -529,6 +554,15 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var windowSceneID: String?
         /// Shared geometry transition group identifier from `.matchedGeometryEffect(id:in:)`.
         public var matchedGeometryID: String?
+        /// What a page with `.navigationTransition(.zoom)` grows out of: the source has the first, the page the second.
+        public var zoomSourceID: String?
+        public var zoomPageID: String?
+        /// The system's own gestures don't begin at the sides of this view.
+        public var keepsSideGestures: Bool?
+        /// The focus goes to the views in this one before those outside.
+        public var isFocusSection: Bool?
+        /// Of a text: each paragraph starts at the side where its own writing does.
+        public var alignsByWriting: Bool?
 
         public init() {}
     }
@@ -577,7 +611,7 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     public func hash(into hasher: inout Hasher) { hasher.combine(storage.values) }
 }
 
-public struct WidgetDescriptor: Equatable, Hashable, Sendable {
+package struct WidgetDescriptor: Equatable, Hashable, Sendable {
     public var kind: WidgetKind
     public var properties: WidgetProperties
 
@@ -589,7 +623,7 @@ public struct WidgetDescriptor: Equatable, Hashable, Sendable {
 
 /// Structured pointer/touch gesture event delivered by native backends (GTK4, WinUI 3, Android)
 /// for `DragGesture`, `MagnificationGesture`, `MagnifyGesture`, secondary-button drags, and scroll wheels.
-public struct GestureEvent: Equatable, Hashable, Sendable {
+package struct GestureEvent: Equatable, Hashable, Sendable {
     public enum Kind: String, Equatable, Hashable, Sendable {
         case drag
         case magnification
@@ -664,10 +698,17 @@ public struct GestureEvent: Equatable, Hashable, Sendable {
 /// Unified backend protocol implemented by `TepWinUI` (WinUI 3),
 /// `TepGTK` (GTK4 + libadwaita), `TepAndroid` (Jetpack Compose / Material 3),
 /// and `MockBackend` (headless test runner).
-public typealias TepBackend = DesktopBackend
+package typealias TepBackend = DesktopBackend
 
 /// When a backend needs a large image's `imageData`. Its point size is always sent at once.
-public enum LargeImageDataTiming: Sendable {
+package struct MenuBarExtraTraits: Hashable, Sendable {
+    /// The symbol of its label. Without one, hosts show the app's icon.
+    public var systemImage: String?
+    /// With `.menuBarExtraStyle(.window)`: the menu has only the button that opens the window, which a click on the icon presses.
+    public var opensWindow: Bool
+}
+
+package enum LargeImageDataTiming: Sendable {
     /// With the widget: the image is encoded on the main thread, before it shows.
     case immediately
     /// In an update that follows: the image is encoded off the main thread.
@@ -681,7 +722,7 @@ public enum LargeImageDataTiming: Sendable {
 /// Rows of a lazily built `ForEach` that have no widgets: the ones before or after the rows that
 /// do. The host gives the placeholder the height those rows would take and asks for the rows
 /// that scroll into view (`setRowsNeeded`).
-public struct LazyRowsSpan: Hashable, Sendable {
+package struct LazyRowsSpan: Hashable, Sendable {
     /// Identifies the `ForEach`: its placeholders before and after the built rows share it.
     public var group: UInt64
     /// The rows this placeholder stands for.
@@ -709,10 +750,12 @@ public struct LazyRowsSpan: Hashable, Sendable {
 }
 
 @MainActor
-public protocol DesktopBackend: AnyObject {
+package protocol DesktopBackend: AnyObject {
     var backendName: String { get }
     /// When an image widget needs the encoded data of a large image.
     var largeImageData: LargeImageDataTiming { get }
+    /// Whether the host itself mirrors the transforms of a view that goes from right to left. If not, they come mirrored.
+    var mirrorsTransforms: Bool { get }
     /// Whether the host calls the `setGeometryChanged` handler with laid-out sizes.
     var reportsLaidOutSizes: Bool { get }
     /// Whether the host calls the `setPositionChanged` handler of widgets with `positionSources`.
@@ -754,6 +797,8 @@ public protocol DesktopBackend: AnyObject {
     var showsProgressTitles: Bool { get }
     /// How far a label's icon is from its title in a row of a `List` or `Form`, unless the app says.
     var rowLabelSpacing: CGFloat? { get }
+    /// Whether the bar of a page says how many rows are selected while a list is edited. The list's `title` is what it says.
+    var showsSelectionInBar: Bool { get }
     /// Whether a stack in a frame needs a group around it that has the frame, as the host's stacks
     /// can't place all their children together in a larger room.
     var boxesFramedStacks: Bool { get }
@@ -791,13 +836,18 @@ public protocol DesktopBackend: AnyObject {
     func setSelectionChanged(_ handler: (@MainActor (Int) -> Void)?, for handle: WidgetHandle)
     func setHoverChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle)
     func setLongPress(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle)
-    func setKeyPress(_ handler: (@MainActor (KeyPressEvent) -> KeyPressResult)?, for handle: WidgetHandle)
+    func setKeyPress(_ handler: (@MainActor (KeyPress) -> KeyPress.Result)?, for handle: WidgetHandle)
     func setDropReceived(_ handler: (@MainActor ([String]) -> Bool)?, for handle: WidgetHandle)
     func setGestureEvent(_ handler: (@MainActor (GestureEvent) -> Void)?, for handle: WidgetHandle)
     /// The host reports the laid-out size of a `.onGeometryChange` host (gestureKind "geometry").
     func setGeometryChanged(_ handler: (@MainActor (CGSize) -> Void)?, for handle: WidgetHandle)
     /// For the slot of a custom `Layout`: called with one of its `askedSizes`, and the size the view has when offered that.
     func setSizeAnswered(_ handler: (@MainActor (AskedSize, CGSize) -> Void)?, for handle: WidgetHandle)
+    /// Whether a scroll view with "own" as its `scrollSnap` asks where to stop when it is let go, before it gets there.
+    var asksWhereScrollsEnd: Bool { get }
+    /// `handler` gets the offset at which the scroll view would stop, and its speed in points a second, and tells
+    /// another offset, or nil to go on.
+    func setScrollEnding(_ handler: (@MainActor (CGPoint, CGVector) -> CGPoint?)?, for handle: WidgetHandle)
     /// The host reports where a widget with `positionSources` is in its window, when that changes.
     func setPositionChanged(_ handler: (@MainActor (CGPoint) -> Void)?, for handle: WidgetHandle)
     /// A screen reader ran the action at this place in `accessibilityActions`. The flag is for
@@ -814,7 +864,7 @@ public protocol DesktopBackend: AnyObject {
     /// in this same update, so lay out first. With an anchor, that point of the widget goes to the
     /// same point of the visible area, as far as the content allows; without one, scroll as little
     /// as it takes. Animate if the update does.
-    func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?)
+    func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?, onlyClosest: Bool)
 
     func measureWidget(_ handle: WidgetHandle, proposal: ProposedViewSize) -> LayoutSize
     func scheduleFlush(_ callback: @escaping @MainActor () -> Void)
@@ -823,9 +873,10 @@ public protocol DesktopBackend: AnyObject {
     func wantsFrames(_ show: (@MainActor () -> Void)?) -> Bool
 }
 
-public extension DesktopBackend {
+package extension DesktopBackend {
     func wantsFrames(_ show: (@MainActor () -> Void)?) -> Bool { false }
     var largeImageData: LargeImageDataTiming { .immediately }
+    var mirrorsTransforms: Bool { false }
     var reportsLaidOutSizes: Bool { false }
     var reportsPositions: Bool { false }
     var eventLocation: CGPoint? { nil }
@@ -841,13 +892,14 @@ public extension DesktopBackend {
     var fillsMenusWhenOpened: Bool { false }
     var showsProgressTitles: Bool { true }
     var rowLabelSpacing: CGFloat? { nil }
+    var showsSelectionInBar: Bool { false }
     var boxesFramedStacks: Bool { false }
     var boxesFramedControls: Bool { false }
     var boxesFixedRatios: Bool { false }
     var boxesFramesOfRatios: Bool { false }
     func layout(_ text: CanvasText) -> CanvasTextLayout? { nil }
     func shownSize(of font: Font) -> Double { font.pointSize }
-    func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?) {}
+    func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?, onlyClosest: Bool) {}
     func setAction(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {}
     func setBoolChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {}
     func setTextChanged(_ handler: (@MainActor (String) -> Void)?, for handle: WidgetHandle) {}
@@ -858,11 +910,13 @@ public extension DesktopBackend {
     func setSelectionChanged(_ handler: (@MainActor (Int) -> Void)?, for handle: WidgetHandle) {}
     func setHoverChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {}
     func setLongPress(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {}
-    func setKeyPress(_ handler: (@MainActor (KeyPressEvent) -> KeyPressResult)?, for handle: WidgetHandle) {}
+    func setKeyPress(_ handler: (@MainActor (KeyPress) -> KeyPress.Result)?, for handle: WidgetHandle) {}
     func setDropReceived(_ handler: (@MainActor ([String]) -> Bool)?, for handle: WidgetHandle) {}
     func setGestureEvent(_ handler: (@MainActor (GestureEvent) -> Void)?, for handle: WidgetHandle) {}
     func setGeometryChanged(_ handler: (@MainActor (CGSize) -> Void)?, for handle: WidgetHandle) {}
     func setSizeAnswered(_ handler: (@MainActor (AskedSize, CGSize) -> Void)?, for handle: WidgetHandle) {}
+    var asksWhereScrollsEnd: Bool { false }
+    func setScrollEnding(_ handler: (@MainActor (CGPoint, CGVector) -> CGPoint?)?, for handle: WidgetHandle) {}
     func setPositionChanged(_ handler: (@MainActor (CGPoint) -> Void)?, for handle: WidgetHandle) {}
     func setAccessibilityAction(_ handler: (@MainActor (Int, Bool) -> Void)?, for handle: WidgetHandle) {}
     func setRowsNeeded(_ handler: (@MainActor (Range<Int>) -> Void)?, for handle: WidgetHandle) {}
@@ -872,7 +926,7 @@ public extension DesktopBackend {
 
 /// Baseline deterministic widget measurement estimator used by headless backends
 /// and before native platform font metrics are attached.
-public enum DefaultMetricEstimator {
+package enum DefaultMetricEstimator {
     public static func estimate(descriptor: WidgetDescriptor, proposal: ProposedViewSize, textScale: Double = 1) -> LayoutSize {
         var size = estimateContent(descriptor: descriptor, proposal: proposal, textScale: textScale)
         if let width = descriptor.properties.frame?.width, width.isFinite { size.width = width }
@@ -931,7 +985,7 @@ public enum DefaultMetricEstimator {
 
 /// `.accessibilityAction` or `.accessibilityAdjustableAction`. Equal if the host shows it the same
 /// way: the reconciler gives the host the newest handler at every update.
-public struct AccessibilityActionEntry: Hashable, @unchecked Sendable {
+package struct AccessibilityActionEntry: Hashable, @unchecked Sendable {
     public enum Kind: String, Hashable, Sendable { 
         case `default`, escape, magicTap, named, adjustable
         /// `.accessibilityScrollAction`: the flag says whether it goes forward.
@@ -963,7 +1017,7 @@ extension WidgetProperties {
     }
 }
 
-public extension WidgetDescriptor {
+package extension WidgetDescriptor {
     /// For hosts that show the title of every control: under `.labelsHidden()` it is moved to where
     /// only assistive technologies read it.
     var hidingLabel: WidgetDescriptor {
@@ -974,4 +1028,16 @@ public extension WidgetDescriptor {
         if properties.accessibilityLabel == nil { descriptor.properties.accessibilityLabel = title }
         return descriptor
     }
+}
+
+extension WidgetProperties.Values {
+    /// What there is between lines beyond their natural height, in points: `.lineSpacing` and the font's `leading`.
+    package var extraLineSpacing: Double? {
+        let points = max(0, lineSpacing ?? 0) + (font?.extraLeading ?? 0)
+        return points == 0 ? nil : points
+    }
+}
+
+extension WidgetProperties {
+    package var extraLineSpacing: Double? { storage.values.extraLineSpacing }
 }

@@ -84,7 +84,7 @@ struct UndoManagerTests {
         func titles(_ scene: some Scene) -> [String] {
             var collected = _CollectedScenes()
             (scene as? any _SceneContentProvider)?._collectScenes(into: &collected)
-            return CommandMenuDescriptor.resolved(collected.primaryCommandMenus + [_UndoMenuItems.descriptor]).flatMap { $0.items.map(\.title) }
+            return _CommandMenuDescriptor.resolved(collected.primaryCommandMenus + [_UndoMenuItems.descriptor]).flatMap { $0.items.map(\.title) }
         }
         let group = DocumentGroup(newDocument: Value()) { _ in Text("Page") }
         #expect(titles(group) == ["New", "Open...", "Save", "Save As...", "Undo", "Redo"])

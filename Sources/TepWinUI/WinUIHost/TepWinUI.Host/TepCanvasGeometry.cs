@@ -153,6 +153,19 @@ internal static class TepCanvasGeometry
         return (box, Math.Clamp(CornerRadius(rounded), 0, Math.Min(box.Width, box.Height) / 2));
     }
 
+    /// <summary>The boxes of a path of several rectangles and nothing else, unless they are so many that a view for each would be slow.</summary>
+    public static List<Rect>? RectsOf(JsonElement elements)
+    {
+        if (elements.GetArrayLength() is < 2 or > 500) return null;
+        var boxes = new List<Rect>();
+        foreach (var element in elements.EnumerateArray())
+        {
+            if (!element.TryGetProperty("rect", out var rect)) return null;
+            boxes.Add(RectIn(rect));
+        }
+        return boxes;
+    }
+
     private static double CornerRadius(JsonElement rounded) => rounded.TryGetProperty("cornerRadius", out var radius) ? radius.GetDouble() : 0;
 
     public static Point PointIn(JsonElement element, string name)

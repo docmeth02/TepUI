@@ -363,18 +363,18 @@ public struct TepShowcaseView: View {
 
                 Canvas { ctx, _ in
                     ctx.fill(
-                        Path(LayoutRect(x: 12, y: 12, width: 72, height: 44)),
+                        Path(CGRect(x: 12, y: 12, width: 72, height: 44)),
                         with: .color(.blue)
                     )
                     ctx.fill(
-                        Path(ellipseIn: LayoutRect(x: 104, y: 12, width: 44, height: 44)),
+                        Path(ellipseIn: CGRect(x: 104, y: 12, width: 44, height: 44)),
                         with: .color(.green)
                     )
                     var wave = Path()
-                    wave.move(to: LayoutPoint(x: 16, y: 84))
-                    wave.addLine(to: LayoutPoint(x: 72, y: 66))
-                    wave.addLine(to: LayoutPoint(x: 132, y: 92))
-                    wave.addLine(to: LayoutPoint(x: 196, y: 68))
+                    wave.move(to: CGPoint(x: 16, y: 84))
+                    wave.addLine(to: CGPoint(x: 72, y: 66))
+                    wave.addLine(to: CGPoint(x: 132, y: 92))
+                    wave.addLine(to: CGPoint(x: 196, y: 68))
                     ctx.stroke(wave, with: .color(.orange), lineWidth: 3)
                 }
                 .frame(maxWidth: .infinity, minHeight: 112, maxHeight: 112)
@@ -726,7 +726,7 @@ public struct TepGridDemoView: View {
     }
 
     @State private var selection: String?
-    @State private var sortOrder: [TableSortDescriptor<FileRow>] = []
+    @State private var sortOrder: [KeyPathComparator<FileRow>] = []
 
     private let files = [
         FileRow(id: "b", name: "beta.txt", kind: "Text"),
@@ -769,7 +769,7 @@ public struct TepGridDemoView: View {
 
             // grid.table.columns / grid.table.select / grid.table.sort
             Text("Selected: \(selection ?? "none")")
-            Table(files, selection: $selection, sortOrder: $sortOrder) {
+            Table(files.sorted(using: sortOrder), selection: $selection, sortOrder: $sortOrder) {
                 TableColumn("Name", value: \.name)
                 TableColumn("Kind", value: \.kind)
             }
@@ -963,11 +963,13 @@ public struct TepSplitViewDemoView: View {
 
     @State private var selection: Category?
     @State private var cartTaps = 0
+    @State private var columns = NavigationSplitViewVisibility.automatic
+    @State private var isHidden: Bool?
 
     public init() {}
 
     public var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columns) {
             Group {
                 List(Category.allCases, selection: $selection) { category in
                     NavigationLink(value: category) {
@@ -985,9 +987,13 @@ public struct TepSplitViewDemoView: View {
             if let selection {
                 TepSplitDetailDemoView(category: selection)
             } else {
-                Text("Pick a category")
+                VStack {
+                    Text("Pick a category")
+                    if let isHidden { Text(isHidden ? "Sidebar hidden" : "Sidebar shown") }
+                }
             }
         }
+        .onChange(of: columns) { isHidden = $1 == .detailOnly }
     }
 }
 
@@ -1334,6 +1340,8 @@ public func tepui_demo_create_android_navigation_session() -> UInt64 {
 /// styles, background levels, materials and the separator. Cases `theme.*` in
 /// docs/conformance/theme.md.
 public struct TepThemeDemoView: View {
+    @State private var sheet: String?
+
     public init() {}
 
     public var body: some View {
@@ -1360,7 +1368,14 @@ public struct TepThemeDemoView: View {
         VStack(alignment: .leading, spacing: 4) {
             Text("\(name) card")
             Text("\(name) details").foregroundStyle(.secondary)
-            Button("\(name) button") {}
+            Button("\(name) button") { sheet = name }
+                .sheet(isPresented: Binding { sheet == name } set: { sheet = $0 ? name : nil }) {
+                    VStack {
+                        Text("\(name) sheet")
+                        Button("Close \(name)") { sheet = nil }
+                    }
+                    .padding(24)
+                }
         }
         .padding(8)
         .background(.background)
@@ -1908,7 +1923,7 @@ struct TepTimersDemoView: View {
                     ticks += 1
                     guard ticks == 5 else { return }
                     box.timer?.invalidate()
-                    Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { _ in MainActor.assumeIsolated { isLaterDone = true } }
+                    _ = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { _ in MainActor.assumeIsolated { isLaterDone = true } }
                 }
             }
             box.timer = timer
@@ -1947,7 +1962,7 @@ private struct TepKeysDemoView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(verbatim: "Keys: inner \(inner), outer \(outer), cancelled \(cancelled), arrows \(arrows)")
             VStack { Button("Within") {} }
-                .onExitCommand(perform: isInnerOn ? { inner += 1 } : nil)
+                .onExitCommand(perform: isInnerOn ? { @MainActor in inner += 1 } : nil)
             Button("Inner off") { isInnerOn = false }
             Button("Outer off") { isOuterOn = false }
             Button("Give up") { cancelled += 1 }.keyboardShortcut(.cancelAction).disabled(isOuterOn)
@@ -1976,7 +1991,7 @@ private struct TepKeysDemoView: View {
             Text(verbatim: "Fields: \(typed), \(secret.count) secret")
             Text(verbatim: "Heard:\(heard)")
         }
-        .onExitCommand(perform: isOuterOn ? { outer += 1 } : nil)
+        .onExitCommand(perform: isOuterOn ? { @MainActor in outer += 1 } : nil)
         .sheet(isPresented: $showsSheet) {
             ScrollView {
                 VStack {
@@ -2739,6 +2754,7 @@ public struct TepControlsDemoView: View {
     @State private var expanded: Bool = false
     @State private var files = 0
     @State private var copies = 1
+    @State private var share = 0.5
     @State private var hidesCopies = false
     @State private var hasPages = true
 
@@ -2770,6 +2786,7 @@ public struct TepControlsDemoView: View {
 
                 HStack(spacing: 12) {
                     ProgressView(value: 0.4) { Text("Copying files") }.frame(width: 160)
+                    Menu("Sort", systemImage: "arrow.up.arrow.down") { Button("By name") {} }
                     ProgressView("Waiting for others")
                     ProgressView("On its way").progressViewStyle(.linear)
                 }
@@ -2829,6 +2846,7 @@ public struct TepControlsDemoView: View {
                         Text("On both sides")
                     }
                 }
+                Stepper("Share", value: $share, in: 0...1, step: 0.25, format: .percent)
                 Button("Hide copies") { hidesCopies.toggle() }
                 Button("Drop pages") { hasPages.toggle() }
             }
@@ -2870,9 +2888,9 @@ public struct TepDrawingDemoView: View {
                     context.fill(Path(roundedRect: rect, cornerRadius: 8), with: .color(.blue))
                     context.stroke(Path(ellipseIn: rect.insetBy(dx: 8, dy: 8)), with: .color(.white), lineWidth: 2)
                     var peak = Path()
-                    peak.move(to: LayoutPoint(x: 70, y: 44))
-                    peak.addLine(to: LayoutPoint(x: 90, y: 16))
-                    peak.addQuadCurve(to: LayoutPoint(x: 110, y: 44), control: LayoutPoint(x: 110, y: 24))
+                    peak.move(to: CGPoint(x: 70, y: 44))
+                    peak.addLine(to: CGPoint(x: 90, y: 16))
+                    peak.addQuadCurve(to: CGPoint(x: 110, y: 44), control: CGPoint(x: 110, y: 24))
                     peak.closeSubpath()
                     context.fill(peak, with: .color(.orange))
                 }
@@ -3464,6 +3482,10 @@ public struct TepLayoutHeightsDemoView: View {
                         VStack(spacing: 0) {
                             Text("Name 2")
                             Color.purple.aspectRatio(1, contentMode: .fit).accessibilityLabel("Square 2")
+                                // A gauge is drawn for the height that the square had, which says nothing about the least it can have.
+                                .overlay(alignment: .leading) {
+                                    GeometryReader { room in Color.yellow.frame(width: 6, height: room.size.height) }
+                                }
                         }
                         Text("Buttons 2")
                     }
@@ -3526,6 +3548,14 @@ public struct TepTightStackDemoView: View {
             HStack(spacing: 8) {
                 Text("Whole line")
                 Button {} label: { Text("Whole button").font(.title) }
+                Menu { Button("One") {} } label: { Text("Plain menu") }.buttonStyle(.plain)
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        Button {} label: { Label("Short", systemImage: "star").frame(maxWidth: .infinity) }.buttonStyle(.bordered)
+                        Button {} label: { Label("A longer button in a scrolled row", systemImage: "star").frame(maxWidth: .infinity) }.buttonStyle(.bordered)
+                    }
+                }
+                .frame(width: 150)
             }
             HStack(alignment: .top, spacing: 16) {
                 VStack(spacing: 4) {
@@ -3889,6 +3919,7 @@ public struct TepDialogOptionsDemoView: View {
         .dialogSuppressionToggle("Never ask again", isSuppressed: $isSuppressed)
         .background {
             Text("").alert("No symbol", isPresented: $isPlain) { Button("Fine") {} }
+                .dialogIcon(Image("Harness Logo"))
         }
         .dismissalConfirmationDialog("Close without saving?", shouldPresent: asks) {
             Button("Close Anyway", role: .destructive) {}
@@ -3915,6 +3946,7 @@ struct TepWindowsDemoApp: App {
                 Button("Open Tools") { openWindow(id: "tools") }
                 Button("Close Tools") { dismissWindow(id: "tools") }
                 Button("Open Placed") { openWindow(id: "placed") }
+                Button("Open Beside") { openWindow(id: "beside") }
             }
             .padding(20)
             .onInteractiveResizeChange { resizes += $0 ? ", starts" : ", stops" }
@@ -3950,6 +3982,10 @@ struct TepWindowsDemoApp: App {
                 let size = content.sizeThatFits(ProposedViewSize(width: 340, height: nil))
                 let area = context.defaultDisplay.visibleRect
                 return WindowPlacement(CGPoint(x: area.minX + 100, y: area.minY + 50), size: CGSize(width: size.width + 60, height: area.height / 2))
+            }
+        Window("Beside Window", id: "beside") { Text("Beside").frame(maxWidth: .infinity, maxHeight: .infinity) }
+            .defaultWindowPlacement { _, context in
+                WindowPlacement(context.windows.first { $0.id == "main" }.map { .trailing($0) }, width: 200, height: 150)
             }
     }
 }
@@ -4178,6 +4214,8 @@ public struct TepFormDemoView: View {
                 Button("Clear name") { name = "" }
                 LabeledContent("City") { TextField("The city", text: .constant("")) }
                 LabeledContent("Country of residence") { TextField("The country", text: .constant("")) }
+                TextField("Nickname", text: .constant("Bee"), prompt: Text("Short name"))
+                SecureField("Door code", text: .constant(""), prompt: Text("Six digits"))
             } header: {
                 Text("Details")
             } footer: {
@@ -4657,6 +4695,9 @@ public struct TepPaddedFramesDemoView: View {
                         .buttonStyle(.borderedProminent).padding(10).background(Color.gray)
                 }
                 .frame(width: 200)
+                // Its text alone would make it lower than the others.
+                Button { } label: { Text("Go small").font(.caption) }
+                    .buttonStyle(.borderedProminent).padding(10).background(Color.gray)
             }
         }
         .padding()
@@ -4927,10 +4968,12 @@ public struct TepWindowTabsDemoView: View {
     @State private var notes = ["Alpha", "Beta", "Gamma"]
     @State private var selected = "Alpha"
     @State private var hasTabs = true
+    @State private var tornOff = "nothing"
     public init() {}
 
     public var body: some View {
         let page = VStack(alignment: .leading, spacing: 12) {
+            Text("Tore off \(tornOff)")
             Text("Shows \(selected)")
             Text("Order \(notes.joined(separator: " "))")
             Button("Tabs") { hasTabs.toggle() }
@@ -4949,6 +4992,13 @@ public struct TepWindowTabsDemoView: View {
                 move: { note, index in
                     notes.removeAll { $0 == note }
                     notes.insert(note, at: min(index, notes.count))
+                },
+                // An app opens a window for it. This one keeps the pinned tab.
+                tearOff: { note in
+                    tornOff = note
+                    guard note != "Alpha" else { return }
+                    notes.removeAll { $0 == note }
+                    if selected == note { selected = notes.last! }
                 },
                 // Made anew each time, and nothing for one of them.
                 menu: { note in
@@ -5101,7 +5151,7 @@ private struct TepListKeysLongDemoView: View {
             List(selection: $many) {
                 section("A", rows: 30)
                 section("B", rows: 5)
-                section("C", rows: 400)
+                section("C", rows: 1000)
             }
             .frame(height: 320)
             Text(verbatim: "Many \(many.count), \(many.count == 1 ? many.first ?? "" : "")")
@@ -5336,6 +5386,7 @@ public struct TepPagesDemoView: View {
     @State private var bare = 1
     @State private var note = "A plain note"
     @State private var framed = "A framed note"
+    @State private var bared = "A bare note"
 
     public init() {}
 
@@ -5365,6 +5416,7 @@ public struct TepPagesDemoView: View {
             HStack {
                 TextEditor(text: $note).textEditorStyle(.plain)
                 TextEditor(text: $framed)
+                TextEditor(text: $bared).scrollContentBackground(page == 2 ? .visible : .hidden).background(Color.yellow.opacity(0.3))
             }
             .frame(height: 70)
         }
@@ -6039,6 +6091,10 @@ public struct TepMenusWhenOpenedDemoView: View {
                 Button("Row \(row)") {}.contextMenu { Items(name: "\(row) \(suffix)") { chosen = $0 } }
             }
             Button("Swiped") {}.swipeActions { Items(name: "swipe") { chosen = $0 } }
+            Button("Both") {}
+                .swipeActions(edge: .leading) { Items(name: "leading") { chosen = $0 } }
+                .contextMenu { Items(name: "menu") { chosen = $0 } }
+                .swipeActions { Items(name: "trailing") { chosen = $0 } }
             Button("Empty") {}.contextMenu { Nothing() }
             Button("Slides") {}.contextMenu { Slider(value: $level) }
         }
@@ -6326,10 +6382,23 @@ public struct TepScrollToDemoView: View {
                         }
                     }
                     .defaultScrollAnchor(.bottom)
+                    // A scroll view in another one.
+                    ScrollView {
+                        VStack(alignment: .leading) {
+                            ForEach(0..<20, id: \.self) { Text("Outer \($0)").id("outer-\($0)") }
+                            ScrollView {
+                                VStack(alignment: .leading) { ForEach(0..<40, id: \.self) { Text("Nested \($0)").id("nested-\($0)") } }
+                            }
+                            .frame(height: 100)
+                            ForEach(20..<60, id: \.self) { Text("Outer \($0)") }
+                        }
+                    }
                 }
             }
             .padding(12)
             .onAppear {
+                proxy.scrollTo("nested-30", anchor: .top)
+                proxy.scrollTo("outer-8", anchor: .top)
                 proxy.scrollTo("line-60", anchor: .top)
                 proxy.scrollTo("line-45", anchor: .top)
             }
@@ -6597,7 +6666,7 @@ public struct TepScenesAndMediaDemoView: View {
         let _ = Settings { Text("App Settings") }
         let docScene = DocumentGroup(newDocument: { TepConformanceTextDocument() }) { _ in Text("Doc Editor") }
         let menuExtra = MenuBarExtra("Status", systemImage: "star") { Text("Status Menu") }
-        let sidebarCmds = SidebarCommands().asCommandDescriptors()
+        let sidebarCmds = SidebarCommands()._asCommandDescriptors()
         let renderer = ImageRenderer(content: Text("Rendered Snapshot"))
         let assetResolved = TepAssetCatalog.resolveColor(named: "BrandAccent") != nil
 
@@ -6842,6 +6911,9 @@ struct TepViewPicturesDemoView: View {
         let renderer = ImageRenderer(content: red.frame(width: 20, height: 20))
         if let data = renderer.pngData, let image = UIImage(data: data) {
             check("an image", draw("an image", Image(uiImage: image).resizable().frame(width: 40, height: 40)), 40, 40, [(20, 20, isRed)])
+            let template = Image(uiImage: image).renderingMode(.template)
+            check("a template", draw("a template", template.foregroundStyle(Color(red: 0, green: 0, blue: 1))), 20, 20, [(10, 10, isBlue)])
+            check("tiles", draw("tiles", Image(uiImage: image).resizable(resizingMode: .tile).frame(width: 30, height: 30)), 30, 30, [(2, 2, isRed), (28, 28, isRed)])
         } else {
             wrong.append("no file")
         }

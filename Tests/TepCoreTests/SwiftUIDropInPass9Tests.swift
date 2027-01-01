@@ -87,7 +87,7 @@ struct SwiftUIDropInPass9Tests {
         #expect(backend.widgets.values.contains { $0.descriptor.kind == .text && $0.descriptor.properties.text == "Banner Live" })
     }
 
-    @Test("FilledShapeView.stroke and StrokedShapeView.fill emit both fill and stroke properties")
+    @Test("_FilledShapeView.stroke and _StrokedShapeView.fill emit both fill and stroke properties")
     @MainActor
     func chainedShapeFillAndStroke() {
         let backend = MockBackend(autoFlush: true)
@@ -98,7 +98,7 @@ struct SwiftUIDropInPass9Tests {
                 .fill(Color.blue)
                 .stroke(Color.white, lineWidth: 2)
             Circle()
-                .stroke(Color.red, lineWidth: 3)
+                .strokeBorder(Color.red, lineWidth: 3)
                 .fill(Color.yellow)
         })
 
@@ -191,7 +191,7 @@ struct SwiftUIDropInPass9Tests {
         #expect(abs(srgb.value.opacity - 0.8) < 0.001)
 
         let mixed = Color(red: 0, green: 0, blue: 0, opacity: 1)
-            .mix(with: Color(red: 1, green: 0.5, blue: 0, opacity: 1), by: 0.5)
+            .mix(with: Color(red: 1, green: 0.5, blue: 0, opacity: 1), by: 0.5, in: .device)
         #expect(abs(mixed.value.red - 0.5) < 0.001)
         #expect(abs(mixed.value.green - 0.25) < 0.001)
 
@@ -199,9 +199,9 @@ struct SwiftUIDropInPass9Tests {
         #expect(insetRect.shape.cornerRadius == 10)
 
         let shadowedStyle = Color.white.shadow(.drop(color: .black, radius: 4, x: 0, y: 2))
-        #expect(shadowedStyle.resolvedColorValue == Color.white.value)
+        #expect(shadowedStyle._resolvedColorValue == Color.white.value)
         let innerStyle = Color.orange.shadow(.inner(radius: 3))
-        #expect(innerStyle.resolvedColorValue == Color.orange.value)
+        #expect(innerStyle._resolvedColorValue == Color.orange.value)
 
         #expect(Alignment.leadingFirstTextBaseline.horizontal == .leading)
         #expect(Alignment.trailingLastTextBaseline.horizontal == .trailing)
@@ -629,7 +629,7 @@ struct SwiftUIDropInPass9Tests {
             bottomTrailingRadius: 8,
             topTrailingRadius: 12
         )
-        #expect(uneven.shapeCornerRadius == 16)
+        #expect(uneven._shapeCornerRadius == 16)
         let insetUneven = uneven.inset(by: 4)
         #expect(insetUneven.shape.cornerRadii == RectangleCornerRadii(
             topLeading: 12,
@@ -639,7 +639,7 @@ struct SwiftUIDropInPass9Tests {
         ))
 
         let angular = AngularGradient(colors: [.red, .blue, .green], center: .center, startAngle: .zero, endAngle: .degrees(360))
-        #expect(angular.resolvedColorValue == Color.red.value)
+        #expect(angular._resolvedColorValue == Color.red.value)
 
         let backend = MockBackend(autoFlush: true)
         let reconciler = Reconciler(backend: backend)

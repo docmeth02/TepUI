@@ -152,11 +152,37 @@ enum SameInputs {
             // These conform to nothing that is asked for here, but a class can.
             return kind == Kind.function || kind == Kind.tuple || kind == Kind.existential ? nil : type as? Conformance
         }
+        // `Optional` conditionally conforms to `Equatable` depending on `Wrapped`; never cache a negative
+        // conformance on the shared generic descriptor across different `Wrapped` types.
+        if unsafeBitCast(type, to: UnsafePointer<Int>.self).pointee == Kind.optional {
+            return type as? Conformance
+        }
         let missing = Missing(type: generic, conformance: ObjectIdentifier(conformance))
         if missingConformances.contains(missing) { return nil }
         if let found = type as? Conformance { return found }
         missingConformances.insert(missing)
         return nil
+    }
+
+    private static var builtinCache: [ObjectIdentifier: Bool] = [:]
+    private static var animatableCache: [ObjectIdentifier: Bool] = [:]
+
+    static func isBuiltin(_ type: Any.Type) -> Bool {
+        let key = ObjectIdentifier(type)
+        if let cached = builtinCache[key] { return cached }
+        let result = conforming(type, (any _BuiltinView.Type).self) != nil
+        builtinCache[key] = result
+        return result
+    }
+
+    /// Of an app's own generic views only some can be, so a no counts for all types made from the same one only with
+    /// the views of TepUI, which are most of what is on a screen.
+    static func isAnimatable(_ type: Any.Type) -> Bool {
+        let key = ObjectIdentifier(type)
+        if let cached = animatableCache[key] { return cached }
+        let result = isBuiltin(type) ? conforming(type, (any Animatable.Type).self) != nil : type is any Animatable.Type
+        animatableCache[key] = result
+        return result
     }
 
     /// The runtime's description of a struct or enum, which all types made from a generic one share.
@@ -177,9 +203,9 @@ enum SameInputs {
     private static func findComparison(of type: Any.Type) -> Comparison {
         // An array of what has a == is quicker to compare with that.
         if let own = conforming(type, (any _ComparedInput.Type).self), !(type is any _ArrayInput.Type && type is any Equatable.Type) { return comparison(ofOwn: own) }
-        // An app's own wrapper can read anything in its update().
-        // Missing one would leave a view out of date, so each type is asked, as a wrapper can conform for some values only.
-        if type is any DynamicProperty.Type { return .never }
+        // One of TepUI's own that doesn't say. An app's own wrapper is compared by its fields, as SwiftUI does: what update()
+        // or its value read elsewhere makes no view another one.
+        if type is any StatePropertyInstallable.Type || type is any EnvironmentPropertyInstallable.Type { return .never }
         if type is AnyObject.Type { return .bytes(MemoryLayout<UInt>.size) }
 
         let metadata = unsafeBitCast(type, to: UnsafeRawPointer.self)
@@ -210,7 +236,7 @@ enum SameInputs {
             if fields.isEmpty, fieldCount(type) == 0 { return size == 0 ? .nothing : isPlain ? .bytes(size) : .never }
             return fields.isEmpty ? .nothing : .fields(fields)
         case Kind.optional:
-            if isPlain { return .bytes(size) }
+            // Never raw-memcmp POD Optionals: `.none` leaves payload bytes uninitialized on the stack.
             return (type as? any _OptionalInput.Type)?.comparison ?? .never
         case Kind.tuple:
             // The number of elements, their names, and the type and offset of each.
@@ -230,8 +256,21 @@ enum SameInputs {
         case Kind.opaque:
             // A reference, for example to the elements of an array.
             return isPlain || size == MemoryLayout<UInt>.size ? .bytes(size) : .never
+        case Kind.enum where !isPlain:
+            func openEnum<T>(_ type: T.Type) -> Comparison { comparison(ofEnum: type) }
+            return _openExistential(type, do: openEnum)
         default:
             return isPlain ? .bytes(size) : .never
+        }
+    }
+
+    /// Enums without a `==` that hold values: by the case and what is in it.
+    private static func comparison<T>(ofEnum type: T.Type) -> Comparison {
+        .values { first, second in
+            let first = first.assumingMemoryBound(to: T.self).pointee, second = second.assumingMemoryBound(to: T.self).pointee
+            guard let name = enumCaseName(first), let other = enumCaseName(second), strcmp(name, other) == 0 else { return false }
+            guard let value = Mirror(reflecting: first).children.first?.value else { return true }
+            return Mirror(reflecting: second).children.first.map { areSame(anything: value, $0.value) } ?? false
         }
     }
 
@@ -298,6 +337,221 @@ extension Dictionary: _ComparedInput {
     }
 }
 
+// MARK: - Cached dynamic-property field layout
+
+/// Caches the dynamic-property fields (`@State`, `@Environment`, `DynamicProperty`, etc.)
+/// of each concrete view/modifier type by `ObjectIdentifier`, avoiding `Swift.Mirror` allocation
+/// and per-field dynamic casts on repeated evaluations.
+@MainActor
+enum DynamicPropertyLayout {
+    typealias FieldInstaller = @MainActor (
+        UnsafeRawPointer,
+        ViewNode,
+        inout Int,
+        EnvironmentValues,
+        inout [any EnvironmentPropertyInstallable]
+    ) -> Void
+
+    enum Plan {
+        case none
+        case fields([(offset: Int, install: FieldInstaller)])
+        case mirror
+    }
+
+    private enum Kind {
+        static let `struct` = 0x200
+        static let optional = 0x202
+        static let existential = 0x303
+    }
+
+    private static var plans: [ObjectIdentifier: Plan] = [:]
+
+    static func plan(of type: Any.Type) -> Plan {
+        let key = ObjectIdentifier(type)
+        if let known = plans[key] { return known }
+        let computed = computePlan(of: type)
+        plans[key] = computed
+        return computed
+    }
+
+    static func install<V>(
+        of value: V,
+        into node: ViewNode,
+        slot stateSlot: inout Int,
+        environment: EnvironmentValues,
+        found: inout [any EnvironmentPropertyInstallable]
+    ) {
+        switch plan(of: V.self) {
+        case .none:
+            return
+        case .fields(let fields):
+            withUnsafePointer(to: value) { pointer in
+                let raw = UnsafeRawPointer(pointer)
+                for field in fields {
+                    field.install(raw + field.offset, node, &stateSlot, environment, &found)
+                }
+            }
+        case .mirror:
+            install(in: Mirror(reflecting: value), into: node, slot: &stateSlot, environment: environment, found: &found)
+        }
+    }
+
+    static func install(
+        in mirror: Mirror,
+        into node: ViewNode,
+        slot stateSlot: inout Int,
+        environment: EnvironmentValues,
+        found: inout [any EnvironmentPropertyInstallable]
+    ) {
+        for child in mirror.children {
+            installDynamicValue(child.value, into: node, slot: &stateSlot, environment: environment, found: &found)
+        }
+    }
+
+    private static func computePlan(of type: Any.Type) -> Plan {
+        if type is any CustomReflectable.Type { return .mirror }
+        let kind = unsafeBitCast(type, to: UnsafePointer<Int>.self).pointee
+        guard kind == Kind.struct else { return .mirror }
+
+        let count = fieldCount(type)
+        guard count > 0 else { return .none }
+
+        var fields: [(offset: Int, install: FieldInstaller)] = []
+        for index in 0..<count {
+            var metadata = FieldMetadata()
+            let fType = fieldType(type, index: index, metadata: &metadata)
+            metadata.free?(metadata.name)
+
+            guard let installer = fieldInstaller(for: fType) else { continue }
+            // Weak/unowned references do not use strong-reference layout; fall back to Mirror if one
+            // could hold a dynamic property.
+            guard metadata.isStrong else { return .mirror }
+            fields.append((offset: fieldOffset(type, index: index), install: installer))
+        }
+        return fields.isEmpty ? .none : .fields(fields)
+    }
+
+    fileprivate static func fieldInstaller(for type: Any.Type) -> FieldInstaller? {
+        if let both = type as? any (EnvironmentPropertyInstallable & StatePropertyInstallable).Type {
+            return makeEnvAndState(both)
+        }
+        if let envOnly = type as? any EnvironmentPropertyInstallable.Type {
+            return makeEnvOnly(envOnly)
+        }
+        if let stateOnly = type as? any StatePropertyInstallable.Type {
+            return makeStateOnly(stateOnly)
+        }
+        if let custom = type as? any DynamicProperty.Type {
+            return makeCustomDynamic(custom)
+        }
+
+        let kind = unsafeBitCast(type, to: UnsafePointer<Int>.self).pointee
+        if kind == Kind.optional {
+            return (type as? any _OptionalDynamicProperty.Type)?.optionalFieldInstaller
+        }
+        if kind == Kind.existential {
+            func open<T>(_ existentialType: T.Type) -> FieldInstaller {
+                makeExistential(existentialType)
+            }
+            return _openExistential(type, do: open)
+        }
+        return nil
+    }
+
+    private static func makeEnvAndState<F: EnvironmentPropertyInstallable & StatePropertyInstallable>(_: F.Type) -> FieldInstaller {
+        { ptr, node, stateSlot, environment, found in
+            let value = ptr.assumingMemoryBound(to: F.self).pointee
+            value.installEnvironment(environment)
+            found.append(value)
+            value.installState(into: node, slot: stateSlot)
+            stateSlot += 1
+        }
+    }
+
+    private static func makeEnvOnly<F: EnvironmentPropertyInstallable>(_: F.Type) -> FieldInstaller {
+        { ptr, _, _, environment, found in
+            let value = ptr.assumingMemoryBound(to: F.self).pointee
+            value.installEnvironment(environment)
+            found.append(value)
+        }
+    }
+
+    private static func makeStateOnly<F: StatePropertyInstallable>(_: F.Type) -> FieldInstaller {
+        { ptr, node, stateSlot, _, _ in
+            let value = ptr.assumingMemoryBound(to: F.self).pointee
+            value.installState(into: node, slot: stateSlot)
+            stateSlot += 1
+        }
+    }
+
+    private static func makeCustomDynamic<F: DynamicProperty>(_: F.Type) -> FieldInstaller {
+        { ptr, node, stateSlot, environment, found in
+            var property = ptr.assumingMemoryBound(to: F.self).pointee
+            install(of: property, into: node, slot: &stateSlot, environment: environment, found: &found)
+            property.update()
+        }
+    }
+
+    private static func makeExistential<F>(_: F.Type) -> FieldInstaller {
+        { ptr, node, stateSlot, environment, found in
+            let value = ptr.assumingMemoryBound(to: F.self).pointee
+            installDynamicValue(value, into: node, slot: &stateSlot, environment: environment, found: &found)
+        }
+    }
+
+    private static func installDynamicValue(
+        _ value: Any,
+        into node: ViewNode,
+        slot stateSlot: inout Int,
+        environment: EnvironmentValues,
+        found: inout [any EnvironmentPropertyInstallable]
+    ) {
+        // Install environment first so wrappers like @EnvironmentObject and @AppStorage
+        // can resolve their environment-injected dependencies before subscribing state.
+        let environmentProperty = value as? any EnvironmentPropertyInstallable
+        if let environmentProperty {
+            environmentProperty.installEnvironment(environment)
+            found.append(environmentProperty)
+        }
+        if let stateProp = value as? any StatePropertyInstallable {
+            stateProp.installState(into: node, slot: stateSlot)
+            stateSlot += 1
+        } else if environmentProperty == nil, var property = value as? any DynamicProperty {
+            // An app's own wrapper, made of the ones above. Their storage is shared by reference,
+            // so updating this copy updates the view's.
+            installOpenedDynamic(property, into: node, slot: &stateSlot, environment: environment, found: &found)
+            property.update()
+        }
+    }
+
+    private static func installOpenedDynamic<T: DynamicProperty>(
+        _ property: T,
+        into node: ViewNode,
+        slot stateSlot: inout Int,
+        environment: EnvironmentValues,
+        found: inout [any EnvironmentPropertyInstallable]
+    ) {
+        install(of: property, into: node, slot: &stateSlot, environment: environment, found: &found)
+    }
+}
+
+@MainActor
+private protocol _OptionalDynamicProperty {
+    static var optionalFieldInstaller: DynamicPropertyLayout.FieldInstaller? { get }
+}
+
+extension Optional: _OptionalDynamicProperty {
+    fileprivate static var optionalFieldInstaller: DynamicPropertyLayout.FieldInstaller? {
+        guard let wrappedInstaller = DynamicPropertyLayout.fieldInstaller(for: Wrapped.self) else { return nil }
+        return { ptr, node, stateSlot, environment, found in
+            guard let value = ptr.assumingMemoryBound(to: Self.self).pointee else { return }
+            withUnsafePointer(to: value) { valuePtr in
+                wrappedInstaller(UnsafeRawPointer(valuePtr), node, &stateSlot, environment, &found)
+            }
+        }
+    }
+}
+
 // MARK: - The fields of a type, from the Swift runtime
 
 /// The runtime's `_FieldReflectionMetadata`.
@@ -307,6 +561,9 @@ private struct FieldMetadata {
     var isStrong = false
     var isVar = false
 }
+
+@_silgen_name("swift_EnumCaseName")
+private func enumCaseName<T>(_: T) -> UnsafePointer<CChar>?
 
 @_silgen_name("swift_reflectionMirror_recursiveCount")
 private func fieldCount(_: Any.Type) -> Int
@@ -344,6 +601,19 @@ extension Environment: _ComparedInput {
 }
 extension EnvironmentObject: _ComparedInput {
     func isSameInput(as other: Self) -> Bool { true }
+}
+extension ScaledMetric: _ComparedInput {
+    func isSameInput(as other: Self) -> Bool { value == other.value }
+}
+extension FocusedObject: _ComparedInput {
+    func isSameInput(as other: Self) -> Bool { true }
+}
+// Who reads one isn't told of a change that can't be seen.
+extension FocusedValue: _ComparedInput {
+    func isSameInput(as other: Self) -> Bool { keyPath == other.keyPath && Value.self is any Equatable.Type }
+}
+extension FocusedBinding: _ComparedInput {
+    func isSameInput(as other: Self) -> Bool { keyPath == other.keyPath && Value.self is any Equatable.Type }
 }
 extension ObservedObject: _ComparedInput {
     func isSameInput(as other: Self) -> Bool { wrappedValue === other.wrappedValue }
@@ -428,3 +698,41 @@ final class _EvaluatedInputs<V: View> {
         return properties.allSatisfy { $0.follow(environment) } && reads.allSatisfy { $0() }
     }
 }
+
+/// A view that always shows the same with the same properties, environment and modifiers, unless its node is marked as dirty.
+protocol _CacheableBuiltinView: _BuiltinView {}
+
+@MainActor
+class _AnyShownBuiltin {}
+
+/// The view that a node shows, to leave it and all in it alone while the next one is the same.
+@MainActor
+final class _ShownBuiltin<V: View>: _AnyShownBuiltin {
+    let view: V
+    init(_ view: V) { self.view = view }
+}
+
+extension EmptyView: _CacheableBuiltinView {}
+extension TupleView: _CacheableBuiltinView {}
+extension _ConditionalView: _CacheableBuiltinView {}
+extension _OptionalView: _CacheableBuiltinView {}
+extension Group: _CacheableBuiltinView {}
+extension VStack: _CacheableBuiltinView {}
+extension HStack: _CacheableBuiltinView {}
+extension ZStack: _CacheableBuiltinView {}
+extension ScrollView: _CacheableBuiltinView {}
+extension Grid: _CacheableBuiltinView {}
+extension GridRow: _CacheableBuiltinView {}
+extension _ModifierView: _CacheableBuiltinView {}
+extension _EnvironmentModifierView: _CacheableBuiltinView {}
+extension _ExplicitIDView: _CacheableBuiltinView {}
+extension Text: _CacheableBuiltinView {}
+extension Image: _CacheableBuiltinView {}
+extension Divider: _CacheableBuiltinView {}
+extension Spacer: _CacheableBuiltinView {}
+extension Color: _CacheableBuiltinView {}
+extension Rectangle: _CacheableBuiltinView {}
+extension RoundedRectangle: _CacheableBuiltinView {}
+extension Circle: _CacheableBuiltinView {}
+extension Capsule: _CacheableBuiltinView {}
+extension Ellipse: _CacheableBuiltinView {}

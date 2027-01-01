@@ -2,18 +2,18 @@ import Foundation
 import TepCore
 
 /// Batched mutation operation emitted by `WinUI3Backend` for live WinUI 3 visual tree reconciliation.
-public enum WinUIMutation: Equatable, Sendable {
+package enum WinUIMutation: Equatable, Sendable {
     case create(handle: WidgetHandle, descriptor: WidgetDescriptor)
     case update(handle: WidgetHandle, descriptor: WidgetDescriptor)
     case destroy(handle: WidgetHandle)
     case setChildren(parent: WidgetHandle, children: [WidgetHandle])
     case setRoot(handle: WidgetHandle?)
-    case scrollIntoView(handle: WidgetHandle, anchor: UnitPoint?)
+    case scrollIntoView(handle: WidgetHandle, anchor: UnitPoint?, onlyClosest: Bool)
     /// The window's, or the system's.
     case preferredColorScheme(ColorScheme?)
 }
 
-public struct WinUIInsetsPayload: Codable, Equatable, Sendable {
+package struct WinUIInsetsPayload: Codable, Equatable, Sendable {
     public let left: Double
     public let top: Double
     public let right: Double
@@ -29,7 +29,7 @@ public struct WinUIInsetsPayload: Codable, Equatable, Sendable {
 
 /// A part of a text with a style of its own; what is absent is as in the rest of the widget.
 /// A press on a `link` is sent back as `textChanged` with the link.
-public struct WinUITextRunPayload: Codable, Equatable, Sendable {
+package struct WinUITextRunPayload: Codable, Equatable, Sendable {
     public let text: String
     public let fontSize: Double?
     /// True if that stays when the person sets up larger text.
@@ -37,14 +37,21 @@ public struct WinUITextRunPayload: Codable, Equatable, Sendable {
     public let fluentFontWeight: String?
     public let isItalic: Bool?
     public let isMonospaced: Bool?
-    public let fontFamily: String?
+    /// Of a font that the app names, as `fluentFontFamily` of a widget.
+    public let fluentFontFamily: String?
+    public let fluentFontStretch: String?
+    public let smallCaps: String?
     public let foregroundHex: String?
+    /// A gradient in place of that color, over the box around all parts that have the same. Its colors are in `paintStops`.
+    public let paint: ForegroundPaint?
+    public let paintStops: [WinUIGradientStopPayload]?
     public let backgroundHex: String?
     public let isUnderlined: Bool?
     public let isStruckThrough: Bool?
     public let tracking: Double?
     public let baselineOffset: Double?
     public let link: String?
+    public let language: String?
     /// A symbol shown in place of `text`, as `fluentIcon` and `fluentGlyph` of a widget.
     public let fluentIcon: String?
     public let fluentGlyph: String?
@@ -60,10 +67,21 @@ public struct WinUITextRunPayload: Codable, Equatable, Sendable {
             WinUI3StyleRenderer.fluentFontSize(for: Font(style: run.textStyle, pointSize: $0))
         }
         fluentFontWeight = run.weight.map { WinUI3StyleRenderer.fluentFontWeight(for: $0) }
-        isItalic = run.isItalic
+            ?? run.face?.weight.map { WinUI3StyleRenderer.fluentFontWeight(css: $0) }
+        isItalic = run.isItalic ?? (run.face?.isItalic == true ? true : nil)
         isMonospaced = run.isMonospaced
-        fontFamily = run.face?.family
+        fluentFontFamily = run.face.map { WinUI3StyleRenderer.fluentFontFamily(for: $0) }
+            ?? (run.isMonospaced == true ? nil : run.fontWidth.map { WinUI3StyleRenderer.fluentFontFamily(for: run.isSerif == true ? .serif : .default, width: $0) })
+        fluentFontStretch = run.fontWidth.map { WinUI3StyleRenderer.fluentFontStretch(for: $0) }
+        smallCaps = run.smallCaps?.rawValue
+        language = run.language
         foregroundHex = run.foregroundColor.map { WinUI3StyleRenderer.fluentColorSpec($0) }
+        paintStops = run.paint?.paint.stops.map(WinUIGradientStopPayload.init)
+        paint = run.paint.map {
+            var paint = $0
+            paint.paint.stops = []
+            return paint
+        }
         backgroundHex = run.backgroundColor.map { WinUI3StyleRenderer.fluentColorSpec($0) }
         isUnderlined = run.isUnderlined
         isStruckThrough = run.isStruckThrough
@@ -85,7 +103,7 @@ public struct WinUITextRunPayload: Codable, Equatable, Sendable {
     }
 }
 
-public struct WinUIGradientStopPayload: Codable, Equatable, Sendable {
+package struct WinUIGradientStopPayload: Codable, Equatable, Sendable {
     public let colorHex: String
     public let location: Double
 
@@ -95,7 +113,7 @@ public struct WinUIGradientStopPayload: Codable, Equatable, Sendable {
     }
 }
 
-public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
+package struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let kind: String
     public let nativeControl: String
     public let text: String?
@@ -142,9 +160,12 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let minLength: Double?
     /// For `group`: "tap" | "longPress" | "refresh".
     public let gestureKind: String?
+    public let gestureGoesFirst: Bool?
     /// Of a menu or swipe actions: tell of opening it (`boolChanged`), and its content comes.
     public let fillsWhenOpened: Bool?
     public let measuresIdealHeight: Bool?
+    /// A GeometryReader, whose content says nothing about the size that it needs.
+    public let ignoresChildMinSize: Bool?
     public let placedHeight: Double?
     /// Width and height of each asked size, -1 for no width.
     public let askedSizes: [Double]?
@@ -169,8 +190,11 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let frameHorizontalAlignment: String?
     public let frameVerticalAlignment: String?
     public let toolbarPlacement: String?
-    /// "bar" for the stack hosting a window's `.commands`, "menu" for each of its menus.
+    /// "bar" for the stack hosting a window's `.commands`, "menu" for each of its menus, "extra" for a `MenuBarExtra`.
     public let commandMenuRole: String?
+    /// The symbol of a `MenuBarExtra`, and whether a click on it opens a window.
+    public let extraGlyph: String?
+    public let extraOpensWindow: Bool?
     /// .animation(_:value:) on this view, and its .transition (opacity, scale, slide, identity).
     public let animationName: String?
     public let transitionName: String?
@@ -201,11 +225,18 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     /// Image.resizable() and .aspectRatio(contentMode:) ("fit" / "fill").
     public let imageResizable: Bool?
     public let imageContentMode: String?
+    /// Caps and tiles, and with `interpolation(.none)` pixels with sharp edges.
+    public let imageResizing: ImageResizing?
+    public let imageIsSharp: Bool?
+    /// A shape in the foreground color.
+    public let isTemplateImage: Bool?
     public let aspectRatio: Double?
     public let aspectRatioContentMode: String?
     public let fixedSizeHorizontal: Bool?
     public let fixedSizeVertical: Bool?
     public let rotationDegrees: Double?
+    public let rotationX: Double?
+    public let rotationY: Double?
     public let scaleX: Double?
     public let scaleY: Double?
     public let anchorX: Double?
@@ -244,10 +275,31 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let gridCellUnsizedHorizontally: Bool?
     public let gridCellUnsizedVertically: Bool?
     public let imageScale: Double?
+    public let navigationSubtitle: String?
     public let hidesBackButton: Bool?
     public let barBackgroundHex: String?
+    /// "dark" or "light": what a bar with a color of its own is.
+    public let barColorScheme: String?
+    public let barForegroundHex: String?
+    public let hidesTabBar: Bool?
+    public let hidesBottomBar: Bool?
+    public let reportsSize: Bool?
+    public let scrollShowsOverflow: Bool?
+    public let keepsMenuOpen: Bool?
+    public let alignsByWriting: Bool?
+    public let badgeProminence: String?
+    public let hasRadiosInRow: Bool?
+    public let showsCalendar: Bool?
+    /// Only a text editor has a background of its own; lists and forms show what is behind them.
+    public let hidesScrollBackground: Bool?
     public let sheetBackgroundHex: String?
     public let sheetCornerRadius: Double?
+    /// The largest height that `.presentationDetents` names in points. Parts of the screen are for sheets that are pulled up.
+    public let sheetHeight: Double?
+    /// A sheet's width and height in points, as "840,760". What isn't there is as large as the content.
+    public let sheetSize: String?
+    /// The presentation this is in closes only when the app closes it.
+    public let interactiveDismissDisabled: Bool?
     public let buttonBorderShape: String?
     public let listRowBackgroundHex: String?
     public let alternatesRows: Bool?
@@ -261,6 +313,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let stackSizedBy: String?
     public let windowSceneID: String?
     public let matchedGeometryID: String?
+    public let zoomSourceID: String?
+    public let zoomPageID: String?
     public let width: Double?
     public let height: Double?
     public let minWidth: Double?
@@ -284,6 +338,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let fontSizeIsFixed: Bool?
     public let fluentFontWeight: String?
     public let fluentFontFamily: String?
+    public let fluentFontStretch: String?
+    public let smallCaps: String?
     public let isMonospacedDigit: Bool?
     public let isItalic: Bool?
     public let lineLimit: Int?
@@ -334,7 +390,6 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let tracksPresses: Bool?
     public let isSelected: Bool?
     public let navigationTitle: String?
-    public let navigationSubtitle: String?
     public let titleAlignment: String?
     public let isSearchMinimized: Bool?
     public let canGoBack: Bool?
@@ -383,6 +438,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let selectedIndex: Int?
     public let isPresented: Bool?
     public let coversWindow: Bool?
+    public let confirmsDismissal: Bool?
     public let isAboveSheets: Bool?
     public let preferredColorScheme: String?
     public let alertTitle: String?
@@ -402,7 +458,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.kind = descriptor.kind.rawValue
         self.nativeControl = WinUI3Backend.nativeControlName(for: descriptor.kind)
         self.text = p.text
-        self.textRuns = p.textRuns?.map(WinUITextRunPayload.init)
+        self.textRuns = (descriptor.kind == .text ? p.runsInTheirPaint : p.textRuns)?.map(WinUITextRunPayload.init)
         self.showsTextRuns = p.showsTextRuns ? true : nil
         self.textSelection = p.textSelection?.offsets
         self.title = p.title
@@ -441,8 +497,10 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.horizontalAlignment = (p.horizontalAlignment ?? p.alignment?.horizontal).map(Self.wireAlignment)
         self.verticalAlignment = (p.verticalAlignment ?? p.alignment?.vertical).map(Self.wireAlignment)
         self.gestureKind = p.gestureKind
+        self.gestureGoesFirst = p.gestureGoesFirst
         self.fillsWhenOpened = p.fillsWhenOpened
         self.measuresIdealHeight = p.measuresIdealHeight
+        self.ignoresChildMinSize = p.ignoresChildMinSize
         self.placedHeight = p.placedHeight
         self.askedSizes = p.askedSizes?.flatMap { [$0.width ?? -1, $0.height] }
         self.layoutHeights = p.layoutHeights.map {
@@ -471,6 +529,9 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         if case .named(let name)? = p.imageSource { self.imageName = name } else { self.imageName = nil }
         self.imageResizable = p.imageSource == nil ? nil : (p.isOn ?? false)
         self.imageContentMode = p.imageContentMode
+        self.imageResizing = p.imageResizing
+        self.imageIsSharp = p.imageInterpolation == "none" ? true : nil
+        self.isTemplateImage = p.isTemplateImage
         self.animationName = p.animationName
         self.transitionName = p.transitionName
         self.dragPayload = p.dragPayload
@@ -480,7 +541,9 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.listRowIndex = p.listRowIndex
         self.listRowIsSelected = p.listRowIsSelected
         self.selectsSeveral = p.selectedIndices == nil ? nil : true
-        self.commandMenuRole = p.hostsCommandMenus == true ? "bar" : (p.isCommandMenu == true ? "menu" : nil)
+        self.commandMenuRole = p.hostsCommandMenus == true ? "bar" : p.menuBarExtra != nil ? "extra" : (p.isCommandMenu == true ? "menu" : nil)
+        self.extraGlyph = p.menuBarExtra?.systemImage.map { SemanticSymbol.lookup($0).fluentGlyph }
+        self.extraOpensWindow = p.menuBarExtra?.opensWindow == true ? true : nil
         self.width = p.frame?.width.flatMap { $0.isFinite ? $0 : nil }
         self.height = p.frame?.height.flatMap { $0.isFinite ? $0 : nil }
         self.minWidth = p.frame?.minWidth.flatMap { $0.isFinite ? $0 : nil }
@@ -511,20 +574,26 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         }
         self.fontSizeIsFixed = p.font?.isFixedSize == true ? true : nil
         self.fontSize = p.font.map { WinUI3StyleRenderer.fluentFontSize(for: $0) }
+        let face = p.font?.face
         if p.isBold == true {
             self.fluentFontWeight = "Bold"
+        } else if p.font?.fontWeight == .regular, let weight = face?.weight {
+            self.fluentFontWeight = WinUI3StyleRenderer.fluentFontWeight(css: weight) // `Lora-Bold` is bold by itself
         } else {
             self.fluentFontWeight = p.font.map { WinUI3StyleRenderer.fluentFontWeight(for: $0.fontWeight) }
         }
-        self.fluentFontFamily = p.font.map { WinUI3StyleRenderer.fluentFontFamily(for: $0) }
+        self.fluentFontFamily = face.map { WinUI3StyleRenderer.fluentFontFamily(for: $0) }
+            ?? p.font.map { WinUI3StyleRenderer.fluentFontFamily(for: $0.design, width: $0.fontWidth) }
+        self.fluentFontStretch = p.font?.fontWidth.flatMap { $0 == .standard ? nil : WinUI3StyleRenderer.fluentFontStretch(for: $0) }
+        self.smallCaps = p.font?.capitals?.rawValue
         self.isMonospacedDigit = p.isMonospacedDigit
-        self.isItalic = p.isItalic ?? (p.font?.isItalic == true ? true : nil)
+        self.isItalic = p.isItalic ?? (p.font?.isItalic == true || face?.isItalic == true ? true : nil)
         self.lineLimit = p.lineLimit
         self.minLines = p.minLines.flatMap { $0 > 1 ? $0 : nil }
         self.isMultiline = p.isMultiline
         self.returnSubmits = p.returnSubmits
         self.minimumScaleFactor = p.minimumScaleFactor.flatMap { $0 > 0 && $0 < 1 ? $0 : nil }
-        self.lineSpacing = p.lineSpacing
+        self.lineSpacing = p.extraLineSpacing
         self.tracking = p.tracking
         self.labelsHidden = p.labelsHidden
         self.foregroundHex = p.foregroundColor.flatMap {
@@ -613,6 +682,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.selectedIndex = p.selectedIndex
         self.isPresented = p.isPresented
         self.coversWindow = p.coversWindow
+        self.confirmsDismissal = p.confirmsDismissal
         self.isAboveSheets = p.isAboveSheets
         self.preferredColorScheme = p.preferredColorScheme
         self.alertTitle = p.alertTitle
@@ -635,6 +705,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.fixedSizeHorizontal = p.fixedSizeHorizontal
         self.fixedSizeVertical = p.fixedSizeVertical
         self.rotationDegrees = p.rotationDegrees
+        self.rotationX = p.rotationX
+        self.rotationY = p.rotationY
         self.scaleX = p.scaleX
         self.scaleY = p.scaleY
         self.anchorX = p.transformAnchor.map { Double($0.x) }
@@ -673,9 +745,26 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.imageScale = p.imageScale
         self.navigationSubtitle = p.navigationSubtitle
         self.hidesBackButton = p.hidesBackButton
+        self.hidesScrollBackground = p.hidesScrollBackground == true ? true : nil
+        self.barColorScheme = p.barColorScheme
+        self.barForegroundHex = p.barForeground.map { WinUI3StyleRenderer.fluentColorSpec($0) }
+        self.hidesTabBar = p.hidesTabBar
+        self.hidesBottomBar = p.hidesBottomBar
+        self.reportsSize = p.reportsSize
+        self.scrollShowsOverflow = p.scrollShowsOverflow
+        self.keepsMenuOpen = p.keepsMenuOpen
+        self.alignsByWriting = p.alignsByWriting
+        self.badgeProminence = p.badgeProminence
+        self.hasRadiosInRow = p.hasRadiosInRow
+        self.showsCalendar = p.showsCalendar
         self.barBackgroundHex = p.barBackground.map { WinUI3StyleRenderer.fluentColorSpec($0) }
         self.sheetBackgroundHex = p.sheetBackground.map { WinUI3StyleRenderer.fluentColorSpec($0) }
         self.sheetCornerRadius = p.sheetCornerRadius
+        self.sheetHeight = p.presentationDetents?.compactMap(\.fixedHeight).max()
+        self.sheetSize = p.presentationSizing.map { size in
+            [size.width, size.height].map { $0.map { String($0) } ?? "" }.joined(separator: ",")
+        }
+        self.interactiveDismissDisabled = p.interactiveDismissDisabled == true ? true : nil
         self.buttonBorderShape = p.buttonBorderShape
         self.listRowBackgroundHex = p.listRowBackground.map { WinUI3StyleRenderer.fluentColorSpec($0) }
         self.alternatesRows = p.alternatesRows
@@ -689,9 +778,11 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.stackSizedBy = p.stackSizedBy
         self.windowSceneID = p.windowSceneID
         self.matchedGeometryID = p.matchedGeometryID
+        self.zoomSourceID = p.zoomSourceID
+        self.zoomPageID = p.zoomPageID
     }
 
-    private static func colors(of command: CanvasDrawCommand) -> [ColorValue] {
+    private static func colors(of command: CanvasDrawCommand) -> [_ColorValue] {
         switch command {
         case .fill(_, let color), .stroke(_, let color, _, _, _), .drawText(_, _, let color, _, _, _, _): [color]
         case .fillLinearGradient(_, let stops, _, _), .fillRadialGradient(_, let stops, _, _, _): stops.map(\.color)
@@ -720,7 +811,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     }
 }
 
-public struct WinUIMutationOp: Codable, Equatable, Sendable {
+package struct WinUIMutationOp: Codable, Equatable, Sendable {
     public let op: String
     public let handle: UInt64?
     public let widget: WinUIWidgetPayload?
@@ -728,8 +819,12 @@ public struct WinUIMutationOp: Codable, Equatable, Sendable {
     /// For `scrollIntoView`; absent to scroll as little as it takes.
     public var anchorX: Double?
     public var anchorY: Double?
+    /// For `scrollIntoView`: not the scroll views around the closest one.
+    public var onlyClosest: Bool?
     /// For `preferredColorScheme`, `dark` or `light`; absent for the system's.
     public var text: String?
+    /// For `update`: the image's data is the same as before, and isn't in `widget`.
+    public var keepsImageData: Bool?
 
     public init(mutation: WinUIMutation) {
         switch mutation {
@@ -758,8 +853,9 @@ public struct WinUIMutationOp: Codable, Equatable, Sendable {
             self.handle = handle?.rawValue
             self.widget = nil
             self.children = nil
-        case .scrollIntoView(let handle, let anchor):
+        case .scrollIntoView(let handle, let anchor, let onlyClosest):
             self.op = "scrollIntoView"
+            self.onlyClosest = onlyClosest ? true : nil
             self.handle = handle.rawValue
             self.widget = nil
             self.children = nil
@@ -775,7 +871,7 @@ public struct WinUIMutationOp: Codable, Equatable, Sendable {
     }
 }
 
-public struct WinUIMutationBatch: Codable, Equatable, Sendable {
+package struct WinUIMutationBatch: Codable, Equatable, Sendable {
     public let abiVersion: UInt32
     public let mutations: [WinUIMutationOp]
     /// The `withAnimation` animation these mutations came from, if any (Animation.name).
@@ -791,7 +887,7 @@ public struct WinUIMutationBatch: Codable, Equatable, Sendable {
     }
 }
 
-public struct WinUIInboundEvent: Codable, Equatable, Sendable {
+package struct WinUIInboundEvent: Codable, Equatable, Sendable {
     public enum EventType: String, Codable, Sendable {
         case click
         case boolChanged
@@ -857,7 +953,7 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
     public let pointerKind: String?
     /// Of a `keyPress`.
     public let isFromTextInput: Bool?
-    /// Of a `keyPress`, one of `KeyPressPhases`.
+    /// Of a `keyPress`, one of `KeyPress.Phases`.
     public let keyPhase: Int?
     public let deltaX: Double?
     public let deltaY: Double?

@@ -62,6 +62,59 @@ final class _RowDrops {
     }
 }
 
+/// What is dropped on a view that holds a `ForEach` without rows: that has nothing of its own to drop on.
+@MainActor
+final class _EmptyDrops {
+    typealias Taker = @MainActor ([String], CGPoint) -> Bool
+    private static let slot = 121, takerSlot = 122
+    private final class Entry {
+        weak var holder: ViewNode?
+        var take: Taker
+        init(_ holder: ViewNode?, _ take: @escaping Taker) { (self.holder, self.take) = (holder, take) }
+    }
+    private struct Weak { weak var entry: Entry? }
+    private var entries: [Weak] = []
+
+    static func on(_ node: ViewNode) -> _EmptyDrops? {
+        guard let drops = node.stateBackings[slot] as? _EmptyDrops else { return nil }
+        drops.entries.removeAll { $0.entry == nil }
+        return drops.entries.isEmpty ? nil : drops
+    }
+
+    func receive(_ items: [String], at point: CGPoint) -> Bool {
+        entries.contains { $0.entry?.take(items, point) ?? false }
+    }
+
+    /// `take` is nil once the `ForEach` of the node has rows, or takes nothing.
+    @inline(never)
+    static func set(_ take: Taker?, for node: ViewNode, on table: ViewNode? = nil) {
+        let old = node.stateBackings[takerSlot] as? Entry
+        guard let take else {
+            if let old {
+                node.stateBackings[takerSlot] = nil
+                if old.holder !== node { old.holder?.markDirty() }
+            }
+            return
+        }
+        if let old, old.holder != nil { return old.take = take }
+        var holder = table
+        if table == nil {
+            for view in sequence(first: node, next: \.parent).dropFirst() where view.widgetHandle != nil {
+                // A stack without views has no size, but there can be a frame around it.
+                guard holder == nil || view.lastDescriptor?.kind == .group else { break }
+                holder = view
+            }
+        }
+        let entry = Entry(holder, take)
+        node.stateBackings[takerSlot] = entry
+        guard let holder else { return }
+        let drops = holder.stateBackings[slot] as? _EmptyDrops ?? _EmptyDrops()
+        holder.stateBackings[slot] = drops
+        drops.entries.append(Weak(entry: entry))
+        if table == nil { holder.markDirty() }
+    }
+}
+
 private struct _RowInsertKey: EnvironmentKey { static var defaultValue: _RowInsert? { nil } }
 
 extension EnvironmentValues {
@@ -101,10 +154,16 @@ extension _InsertingRows: TableRowContent where Content: TableRowContent {
             return row
         }
     }
+
+    public var _firstDrop: _FirstTableDrop? {
+        let insert = _RowInsert()
+        insert.perform = perform
+        return _FirstTableDrop(insert: insert)
+    }
 }
 
 extension DynamicViewContent {
-    /// What is dropped between the rows, and at which place. Nothing can be dropped while there are no rows.
+    /// What is dropped between the rows, and at which place. While there are none, on the view that the `ForEach` is in.
     public func onInsert(
         of supportedContentTypes: [UTType], perform action: @escaping (Int, [NSItemProvider]) -> Void
     ) -> _InsertingRows<Self> {
@@ -126,8 +185,8 @@ extension DynamicViewContent {
         onInsert(of: acceptedTypeIdentifiers.compactMap { UTType($0) }, perform: action)
     }
 
-    /// Takes items of this type that are dropped between the rows, and tells at which place. Nothing can be dropped
-    /// while there are no rows.
+    /// Takes items of this type that are dropped between the rows, and tells at which place. While there
+    /// are none, on the view that the `ForEach` is in.
     public func dropDestination<T: Transferable>(
         for payloadType: T.Type = T.self, action: @escaping ([T], Int) -> Void
     ) -> _InsertingRows<Self> {
@@ -172,6 +231,8 @@ struct _TableRowExtras {
     var menu: (@MainActor (AnyView) -> AnyView)?
     var drop: _DropActions?
     var insert: (index: Int, insert: _RowInsert)?
+    var isSelectionDisabled = false
+    var hover: (@MainActor (Bool) -> Void)?
 
     @MainActor
     func apply(to modifiers: inout ModifierContext, node: ViewNode, environment: EnvironmentValues) {
@@ -190,6 +251,19 @@ struct _TableRowExtras {
     }
 }
 
+/// Whether the pointer is over a row. The cells tell, one by one.
+@MainActor
+final class _TableRowHover {
+    var action: (@MainActor (Bool) -> Void)?
+    private var cells = 0
+
+    func tell(_ isOver: Bool) {
+        let was = cells > 0
+        cells = max(0, cells + (isOver ? 1 : -1))
+        if was != (cells > 0) { action?(cells > 0) }
+    }
+}
+
 /// Rows with something said of all of them.
 public struct _ModifiedTableRows<Content: TableRowContent>: View, TableRowContent {
     nonisolated(unsafe) let content: Content
@@ -204,9 +278,41 @@ public struct _ModifiedTableRows<Content: TableRowContent>: View, TableRowConten
             return row
         }
     }
+    public var _firstDrop: _FirstTableDrop? { content._firstDrop }
 }
 
 extension TableRowContent {
+    /// The row can't be chosen by a click or a key. What the app itself selects stays selected.
+    public func selectionDisabled(_ isDisabled: Bool = true) -> _ModifiedTableRows<Self> {
+        _ModifiedTableRows(content: self) { $0.isSelectionDisabled = $0.isSelectionDisabled || isDisabled }
+    }
+
+    public func onHover(perform action: @escaping (Bool) -> Void) -> _ModifiedTableRows<Self> {
+        nonisolated(unsafe) let action = action
+        return _ModifiedTableRows(content: self) { $0.hover = { action($0) } }
+    }
+
+    public func contextMenu<M: View>(@ViewBuilder menuItems: () -> M) -> _ModifiedTableRows<Self> {
+        nonisolated(unsafe) let menu = menuItems()
+        return _ModifiedTableRows(content: self) { $0.menu = { cell in AnyView(cell.contextMenu { menu }) } }
+    }
+
+    public func contextMenu<M: View, P: View>(@ViewBuilder menuItems: () -> M, @ViewBuilder preview: () -> P) -> _ModifiedTableRows<Self> {
+        nonisolated(unsafe) let menu = menuItems(), preview = preview()
+        return _ModifiedTableRows(content: self) { $0.menu = { cell in AnyView(cell.contextMenu { menu } preview: { preview }) } }
+    }
+
+    /// The row can be dragged as the item.
+    public func draggable<T: Transferable>(_ payload: @autoclosure @escaping () -> T) -> _ModifiedTableRows<Self> {
+        nonisolated(unsafe) let payload = payload
+        return _ModifiedTableRows(content: self) { $0.item = { payload() } }
+    }
+
+    public func itemProvider(_ action: (() -> NSItemProvider?)?) -> _ModifiedTableRows<Self> {
+        nonisolated(unsafe) let action = action
+        return _ModifiedTableRows(content: self) { if let action { $0.item = { action() } } }
+    }
+
     /// Takes items of this type that are dropped on the row.
     public func dropDestination<T: Transferable>(
         for payloadType: T.Type = T.self, action: @escaping (_ items: [T]) -> Void
@@ -218,9 +324,9 @@ extension TableRowContent {
     }
 }
 
-// MARK: Buttons
+// MARK: Spring loading
 
-/// Presses a button when something has been held over it for a while.
+/// Presses a button, opens a group or shows a tab when something has been held over it for a while.
 @MainActor
 final class _SpringLoading {
     static let delay = 0.7
@@ -238,6 +344,30 @@ final class _SpringLoading {
             try? await Task.sleep(nanoseconds: UInt64(Self.delay * 1_000_000_000))
             if !Task.isCancelled { self?.action?() }
         }
+    }
+}
+
+extension EnvironmentValues {
+    /// What a view needs so that it does its action when something is held over it, if it should.
+    @MainActor @inline(never)
+    func springLoading(
+        on node: ViewNode, _ props: inout WidgetProperties, _ action: (@MainActor () -> Void)?
+    ) -> (heldOver: @MainActor (Bool) -> Void, dropped: @MainActor ([String]) -> Bool)? {
+        let old = node.stateBackings[112] as? _SpringLoading
+        guard springLoadingBehavior == .enabled, let action else {
+            // As a group that has just opened: what is in it can be dropped on.
+            if old?.action != nil { old?.hover(false) }
+            old?.action = nil
+            return nil
+        }
+        let spring = old ?? _SpringLoading()
+        node.stateBackings[112] = spring
+        spring.action = action
+        props.acceptsDrop = true
+        return ({ spring.hover($0) }, { _ in
+            _DragCenter.current?.operation = .cancel
+            return false
+        })
     }
 }
 

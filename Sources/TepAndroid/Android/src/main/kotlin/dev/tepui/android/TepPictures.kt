@@ -25,6 +25,8 @@ internal val LocalTepDrawsPicture = staticCompositionLocalOf { false }
 internal object TepPictures {
     /** The one that showed something last. Compose needs a window to compose in. */
     var activity: WeakReference<Activity>? = null
+    /** Whether a picture was wanted before there was a window. */
+    var isMissed = false
 
     private const val LONGEST = 32767.0
 

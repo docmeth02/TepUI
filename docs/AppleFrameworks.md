@@ -219,7 +219,7 @@ Keep a record of purchases on your own server if people should have them on ever
 | **AVKit** `VideoPlayer` | TepUI's stand-in for simple playback from a URL |
 | **AVFoundation** | a service for recording, editing or custom playback: Media3 and CameraX on Android, `MediaPlayer` and `MediaCapture` on Windows, GStreamer on Linux |
 | **PDFKit**, `UIGraphicsPDFRenderer` | show a PDF by opening it in the system's viewer. To make one, use a service: `PdfDocument` on Android, Cairo on Linux; on Windows use a library |
-| **Metal**, **MetalKit** | [TepWebGPU](../Packages/TepWebGPU/README.md), an optional package: a renderer in Swift and WGSL for all platforms but Windows (`strata-7rca`). A view of your own can host `GtkGLArea` on Linux, a `SurfaceView` or `TextureView` on Android and a `SwapChainPanel` on Windows, with a [`TepNativeViewRepresentable`](#uikit-and-appkit). Shaders in Metal's language have to be written again |
+| **Metal**, **MetalKit** | [TepWebGPU](../Packages/TepWebGPU/README.md), an optional package: a renderer in Swift and WGSL for all platforms. A view of your own can host `GtkGLArea` on Linux, a `SurfaceView` or `TextureView` on Android and a `SwapChainPanel` on Windows, with a [`TepNativeViewRepresentable`](#uikit-and-appkit). Shaders in Metal's language have to be written again |
 | **SwiftUI shaders** (`colorEffect`, `layerEffect`, `distortionEffect`) | not covered yet. `saturation`, `brightness`, `contrast`, `hueRotation`, `colorInvert`, gradients and `Canvas` need no shader |
 | **`TextRenderer`**, `Text.customAttribute` | work, also animated: the host says where the characters are, and a `Canvas` draws them. The context's filters, such as `blur`, have no effect |
 | **`TextEditor` for an `AttributedString`** | works, with selections, typing attributes and formatting definitions |
@@ -252,6 +252,7 @@ Linux. On Android an app in the background can't clear the clipboard: the text g
 | `UIImagePickerController` | `PhotosPicker` |
 | `SFSafariViewController` | `Link` or `@Environment(\.openURL)` |
 | `MFMailComposeViewController` | a `mailto:` link |
+| `NSApp.appearance`, `NSApp.effectiveAppearance` | work as they are: the look of all windows, and what is shown |
 | `UIApplicationDelegate`, `NSApplicationDelegate` | keep it with its adaptor, see below; links go to `.onOpenURL` |
 | `UIHostingController`, `NSHostingController`, `NSHostingView` | work inside a representable, which then shows their SwiftUI view. For a window of its own, use a scene and `openWindow` |
 | `UIHostingConfiguration`, `NSHostingMenu` | for cells and menus that UIKit and AppKit draw: a `List` or a `Menu` |
@@ -289,8 +290,7 @@ theme, if it is installed. `NSSound(contentsOf:byReference:)` plays a file. `pla
 play.
 
 `AVAudioPlayer` comes with `TepAVKit`. It plays, pauses, repeats, and tells its delegate of the end; it has no `duration` and
-no levels. On Linux the kinds of files depend on the GStreamer plug-ins of the computer. Windows plays WAV files, one at a
-time, without volume, repeats or an end that the delegate hears of (`strata-0vmi`).
+no levels. On Linux the kinds of files depend on the GStreamer plug-ins of the computer.
 
 **Pictures of views.** `ImageRenderer` draws on Linux and Android; on Windows its images are nil. On Android it needs a
 window of the app, and what loads later, such as `AsyncImage`, isn't in the picture. `render` draws pixels.
@@ -461,14 +461,17 @@ Call `Tips.configure()` when the app starts, as on Apple platforms; no tip shows
 - A document is one file. A folder that looks like a file, as `.pages` does, can't be saved.
 - Nothing is saved by itself. The menu has Save, and the app asks before changes are lost. It finds them by comparing what
   the document would write, so no undo actions are needed for that.
-- Android ends apps in the background without asking. Unsaved changes are kept in the app's own folder until its next start,
-  which shows them again, still unsaved.
+- Android ends apps in the background without asking, and Windows and a Linux desktop when the session ends. Unsaved changes are kept in
+  the app's own folder until its next start, which shows them again, still unsaved.
+- On Android each document has a window of its own where the screen has room for several, from 600 dp on; else there is one. The menu
+  bar needs a keyboard there, so an editor gets a bar with the file's name and New, Open, Save and Save As in its menu, or these in
+  the bar of its own `NavigationStack`.
 - Your own reader and writer get a file, and `previous` is always nil: each time the whole document is written.
 - `\.undoManager` belongs to its window, and in an editor to its document. Apps with `.commands` and document apps get
   Undo and Redo in the Edit menu of each window. An app without menus has to offer its own button. Sheets share the
   undo manager of their window
-- `DocumentGroupLaunchScene` has no effect. The app starts with a new document, or with a button to open one.
-  `DocumentLaunchView` shows its page.
+- An app with a `DocumentGroupLaunchScene` starts with its page, on every platform; without one, with a new document,
+  or with a button to open one. `DocumentLaunchView` shows such a page anywhere.
 
 ### `NSPredicate(format:)`
 
@@ -498,7 +501,7 @@ device, so your code has a condition around them already. Put `#if os(iOS)` or t
 
 | Left out | For | Instead |
 | --- | --- | --- |
-| `ImmersiveSpace` and its styles, actions and environment values, `RemoteImmersiveSpace`, `CompositorContent`, `ornament`, `Alignment3D`, `DepthAlignment`, `ViewDimensions3D`, `Viewpoint3D`, `SpatialEventGesture`, `preferredSurroundingsEffect`, `upperLimbVisibility`, `WorldTrackingLimitation` | Apple Vision Pro | a window. An ornament can be an `overlay` or a toolbar |
+| `HoverEffectContent`, `HoverEffectGroup`, `ImmersiveSpace` and its styles, actions and environment values, `RemoteImmersiveSpace`, `CompositorContent`, `ornament`, `Alignment3D`, `DepthAlignment`, `ViewDimensions3D`, `Viewpoint3D`, `SpatialEventGesture`, `preferredSurroundingsEffect`, `upperLimbVisibility`, `WorldTrackingLimitation` | Apple Vision Pro | a window. An ornament can be an `overlay` or a toolbar |
 | `digitalCrownRotation`, `digitalCrownAccessory`, `accessibilityQuickAction`, `listRowPlatterColor`, `CarouselListStyle`, `EllipticalListStyle`, `CarouselTabViewStyle`, `SnapshotData` | Apple Watch | a `Slider` or `Stepper` for the crown |
 | `onPlayPauseCommand`, `pageCommand`, `CardButtonStyle` | Apple TV | `onKeyPress` |
 | `touchBar` and its parts | older MacBook Pros | toolbars and commands |
@@ -518,8 +521,9 @@ only), `CoreLocation` (coordinates and distances), `CoreMedia` (`CMTime`), `TipK
 [Getting Started](GettingStarted.md#3-choosing-your-import-strategy) shows how to add them.
 
 The `Charts` stand-in draws bars, lines, areas, points, rules, rectangles and sectors, with stacks, axis marks, scales,
-legends, annotations, overlays and `ChartProxy`. Labels and annotations show the texts in their views, but no images or
-views of your own. `LinePlot`, `BarPlot` and the others draw a collection, and `LinePlot` and `AreaPlot` a function. Axes can
+legends, annotations, overlays and `ChartProxy`. Annotations and the symbols of points can be views of your own; the labels
+of an axis show only the texts in theirs. Marks can have gradients, offsets, shadows, shapes that cut them, but no `mask`.
+`LinePlot`, `BarPlot` and the others draw a collection, and `LinePlot` and `AreaPlot` a function. Axes can
 be logarithmic, bent or reversed. Numbers in `foregroundStyle(by:)` and `symbolSize(by:)` are scales, names take turns.
 A legend and axis titles can be views of your own, at any side of the chart. `chartPlotStyle` and the styles of the axes
 give the plot a size, a background and a border. All of it is drawn behind the marks, so an overlay there doesn't cover

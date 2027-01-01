@@ -115,11 +115,13 @@ WinUI 3 apps support two official deployment modes: **Unpackaged Self-Contained 
 library and TepUI's launcher, and adds Swift's runtime and the resources of the package. With `--format nsis` and
 [NSIS](https://nsis.sourceforge.io) 3.06 or newer on the PATH it makes an installer from that, which also adds the app to the Start menu and
 Windows' list of apps. CI makes one for a new app, installs it, opens the app and removes it
-([test](../Tests/WindowsPackages/test.ps1)).
+([test](../Tests/WindowsPackages/test.ps1)). The program is called after the app (`--app-name`) and says its version. Its icon is
+the `.ico` that `--icon` names, or else is made of the images up to 256 pixels wide in the package's `AppIcon`; without either it
+has TepUI's.
 
 On Linux or a Mac both formats can be made of parts that were built on Windows: `--swift-dll <path>` names the app's library, with
 Swift's runtime and the package's resources beside it, and `--host-pack <folder or zip>` a launcher of the same TepUI, as
-[this workflow](../.github/workflows/winui-host-pack.yml) builds it. Build the
+[this script](../Packaging/windows/host-pack.ps1) builds it. [All packages in CI](#5-all-packages-in-ci) has a workflow to copy. Build the
 library on Windows as well, for instance on a Windows machine of your CI: elsewhere it would need Microsoft's headers, whose terms
 don't say that they allow that.
 
@@ -185,11 +187,15 @@ tepui package --target android --arch universal --format aab \
 - **Size:** an app bundle gives a device only the libraries for its processor. Most of the size is Foundation, and most of that is the data for languages and regions (ICU).
 - **Crash reports:** the bundle has the names of native functions, which Google Play uses in its reports.
 
-A project made by an older TepUI needs `com.android.application` 8.13.2, `compileSdk` and `targetSdk` 36, and Gradle 8.14.9 (8.13+).
+A project made by an older TepUI needs these changes:
+
+- `gradle/wrapper/gradle-wrapper.properties`: Gradle 9.9.3 (9.6 or later).
+- `app/build.gradle.kts`, `plugins`: `id("com.android.application") version "9.5.3"` and `id("org.jetbrains.kotlin.android") version "2.4.21" apply false`.
+- `app/build.gradle.kts`, `android`: `compileSdk = 37`, `compileSdkMinor = 1`, `targetSdk = 36`, and no `kotlinOptions`. In its place, outside of `android`: `kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }`.
 
 ### In an existing Kotlin app
 
-1. Add TepUI's Android library to the app's `settings.gradle.kts`: `includeBuild("<TepUI>/Sources/TepAndroid/Android")`, and to the app module: `implementation("dev.tepui:tepui-android:0.1.0")`.
+1. Add TepUI's Android library to the app's `settings.gradle.kts`: `includeBuild("<TepUI>/Sources/TepAndroid/Android")`, and to the app module: `implementation("dev.tepui:tepui-android:0.1.0")`. The app needs the versions of the Android plugin, Gradle and Kotlin above.
 2. Build with `tepui package --target android --project <Gradle project> --product <library>`. It puts the Swift library, the Swift runtime libraries it needs and the resources into the `app` module, then runs Gradle.
 3. Start a screen that extends `TepActivity`, or show `TepComposeHost(store, bridge)` inside a screen of your own.
 
@@ -255,7 +261,99 @@ to the activity:
 On Android the app gets a copy in its cache, which stays for a day. When a `DocumentGroup` saves it, the changes go back to the other
 app's file, if that app allows it. Files that belong to your own app aren't opened this way.
 
-## 5. Release Verification Checklist
+## 5. All packages in CI
+
+Android, Linux and Windows packages can be made on one Linux machine. Only two things need another system: Apple's apps need a Mac,
+and the Swift library of the Windows app is built on Windows. This workflow does it for a tag, for a package called `MyApp` that
+`tepui init` has made.
+
+```yaml
+name: Packages
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  windows-library:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v5
+      - uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f
+        with:
+          swift-version: swift-6.4.2-release
+          swift-build: 6.4.2-RELEASE
+      - name: Build the library, with Swift's runtime and the package's resources beside it
+        shell: pwsh
+        run: |
+          swift build -c release --product MyAppBridge
+          $built = (swift build -c release --show-bin-path).Trim()
+          $runtime = Split-Path (where.exe swiftCore.dll | Select-Object -First 1)
+          New-Item -ItemType Directory library
+          Copy-Item "$built\MyAppBridge.dll", "$runtime\*.dll" library
+          Get-ChildItem $built -Directory | Where-Object Extension -in ".resources", ".bundle" | Copy-Item -Recurse -Destination library
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows-library
+          path: library
+
+  packages:
+    needs: windows-library
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
+        with:
+          name: windows-library
+          path: library
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Swift, its Android SDK, NSIS and tepui
+        run: |
+          sudo apt-get update && sudo apt-get install -y nsis unzip osslsigncode
+          mkdir "$HOME/swift"
+          curl -fsSL https://download.swift.org/swift-6.4.4-release/ubuntu2404/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE-ubuntu24.04.tar.gz |
+            tar -xz -C "$HOME/swift" --strip-components=1
+          export PATH="$HOME/swift/usr/bin:$PATH"
+          swift package resolve
+          swift build --package-path .build/checkouts/TepUI --scratch-path "$HOME/tepui" --product tepui
+          echo "$HOME/swift/usr/bin" >> "$GITHUB_PATH"
+          echo "$HOME/tepui/debug" >> "$GITHUB_PATH"
+          "$HOME/tepui/debug/tepui" sdk install android
+          export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          bash "$(find "$HOME/.swiftpm/swift-sdks" -name setup-android-sdk.sh | head -1)"
+      - name: Package
+        env:
+          TEPUI_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEYSTORE: ${{ secrets.KEYSTORE }}   # the file, as base64
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          base64 -d <<< "$KEYSTORE" > upload.jks
+          tepui package --target android --arch universal --format aab --version "$version" --build-number "$GITHUB_RUN_NUMBER" \
+            --keystore upload.jks --key-alias upload --out dist
+          for format in deb appimage; do
+            tepui package --target linux --arch x86_64 --format $format --container swift:6.4.2-noble --product MyApp \
+              --app-name MyApp --bundle-id org.example.myapp --version "$version" --out dist
+          done
+          tepui package --target windows --arch x86_64 --format nsis --product MyAppBridge --swift-dll library/MyAppBridge.dll \
+            --app-name MyApp --version "$version" --out dist
+      - uses: actions/upload-artifact@v6
+        with:
+          name: packages
+          path: |
+            dist/*.aab
+            dist/*.deb
+            dist/*.AppImage
+            dist/*-Setup.exe
+```
+
+The launcher for Windows comes from TepUI's release of the same version; `--host-pack` names another. To sign the installer, add
+`--sign-cert` and its password. TepUI's CI makes the installer of a new app in this way and opens the app on Windows
+([script](../Tests/WindowsPackages/linux.sh)).
+
+## 6. Release Verification Checklist
 
 Before cutting a release tag, confirm:
 - [ ] `swift test` passes on macOS, Linux (`xvfb-run -a swift test`), and Windows (`--scratch-path C:\tepui\build`).

@@ -80,7 +80,7 @@ public struct _TextSelectionLink: Equatable, Hashable, Sendable {
 @MainActor
 func _selectionLink(_ selection: Binding<TextSelection?>?, text: Binding<String>) -> _TextSelectionLink? {
     guard let selection else { return nil }
-    nonisolated(unsafe) let unsafeSelection = selection, unsafeText = text
+    let unsafeSelection = selection, unsafeText = text
     return _TextSelectionLink(selection.wrappedValue, in: text.wrappedValue) { offsets in
         let now = TextSelection(offsets: offsets, in: unsafeText.wrappedValue)
         if unsafeSelection.wrappedValue != now { unsafeSelection.wrappedValue = now }
@@ -178,11 +178,11 @@ private struct _TextSuggestionsView<Content: View, Suggestions: View>: View {
                 suggesting.text?.wrappedValue = completion
                 suggesting.shown.set(false)
             }
-        PopoverPresentationView(
+        _PopoverPresentationView(
             content: field, isPresented: Binding(get: { isOpen }, set: { if !$0 { suggesting.shown.set(false) } }), isSuggestions: true
         ) { list }
         .onAppear {
-            suggesting.shown.changed = { [weak suggesting] in isShown = suggesting?.shown.isShown ?? false }
+            suggesting.shown.changed = { [weak shown = suggesting] in isShown = shown?.shown.isShown ?? false }
         }
     }
 }
@@ -209,8 +209,8 @@ extension View {
     /// Choosing this suggestion puts `completion` in the text field.
     public func textInputCompletion(_ completion: String) -> some View { searchCompletion(completion) }
 
-    public nonisolated func textSelection<S: TextSelectability>(_ selectability: S) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.isTextSelectable = S.allowsSelection }
+    public nonisolated func textSelection<S: TextSelectability>(_ selectability: S) -> _ModifierView<Self> {
+        _ModifierView(content: self) { $0.isTextSelectable = S.allowsSelection }
     }
 
     /// Which end of a line the cursor is drawn at. The hosts choose.
@@ -260,6 +260,7 @@ extension View {
     /// The hosts have no Writing Tools.
     public nonisolated func writingToolsBehavior(_ behavior: WritingToolsBehavior) -> some View { environment(\.writingToolsBehavior, behavior) }
 
+    /// The hosts have no Writing Tools.
     public nonisolated func writingToolsAffordanceVisibility(_ visibility: Visibility) -> some View { self }
 
     /// The system's keyboard decides about dictation.
@@ -274,7 +275,7 @@ extension View {
 /// The color of a field's placeholder.
 public struct PlaceholderTextShapeStyle: ShapeStyle, Equatable, Hashable, Sendable {
     nonisolated public init() {}
-    public var resolvedColorValue: ColorValue? { HierarchicalShapeStyle.tertiary.resolvedColorValue }
+    public var _resolvedColorValue: _ColorValue? { HierarchicalShapeStyle.tertiary._resolvedColorValue }
 }
 
 extension ShapeStyle where Self == PlaceholderTextShapeStyle {
@@ -305,10 +306,11 @@ extension View {
         transformEnvironment(\.inheritedStyles.hasCapsuleFields) { $0 = shape.isCapsule }
     }
 
-    /// The hosts align lines by the layout's direction.
+    /// With `.writingDirectionBased` each paragraph starts where its own writing does, such as at the right for Arabic.
+    /// Linux always does that; Android and Windows otherwise go by the layout's direction.
+    /// Windows goes by how the whole text starts, not each paragraph.
     public nonisolated func multilineTextAlignment(strategy: Text.AlignmentStrategy) -> some View {
-        if strategy == .writingDirectionBased { _hasNoEffectYet() }
-        return self
+        transformEnvironment(\.inheritedStyles.alignsByWriting) { $0 = strategy == .writingDirectionBased ? true : nil }
     }
 }
 

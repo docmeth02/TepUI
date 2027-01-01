@@ -37,6 +37,26 @@ struct RowDropTests {
         return backend.deliverDrop(all[row], items: [text], at: CGPoint(x: 5, y: y))
     }
 
+    @Test("A tab takes what is dropped on its button, and a section that for its tabs", arguments: [AdaptableTabBarPlacement.tabBar, .sidebar])
+    func tabs(placement: AdaptableTabBarPlacement) throws {
+        let shelf = shelf
+        let reconciler = mount(TabView {
+            Tab("One", systemImage: "star") { Text("one") }
+            Tab("Two", systemImage: "star") { Text("two") }.dropDestination(for: String.self) { shelf.places.append("two \($0.joined())") }
+            TabSection("More") {
+                Tab("Three", systemImage: "star") { Text("three") }
+            }
+            .dropDestination(for: String.self) { shelf.places.append("more \($0.joined())") }
+        }
+        .defaultAdaptableTabBarPlacement(placement))
+        defer { reconciler.unmount() }
+        let tabs = try #require(backend.findFirst(kind: .tabView))
+        #expect(tabs.descriptor.properties.tabParts?.filter { $0.hasPrefix("drop") } == ["drop:1", "drop:2"])
+        #expect(targets().count == 2 && targets().allSatisfy(tabs.children.contains))
+        #expect(try drop("x", on: 0, y: 5) && drop("y", on: 1, y: 5))
+        #expect(Set(shelf.places) == ["two x", "more y"])
+    }
+
     @Test("What is dropped on the upper half of a row goes before it, and on the lower half after it")
     func between() throws {
         let shelf = shelf
@@ -136,6 +156,74 @@ struct RowDropTests {
         #expect(_DragCenter.picture(scale: 2) == nil)
         _DragCenter.ended(accepted: false)
         _ = shelf
+    }
+
+    @Test("While there are no rows, the list, section or table takes the drops")
+    func emptyRows() throws {
+        let shelf = shelf
+        shelf.names = []
+        func rows() -> some View {
+            ForEach(shelf.names, id: \.self) { Text($0) }
+                .onInsert(of: [.plainText]) { index, items in shelf.places.append("\(items.count) at \(index)") }
+        }
+        for view in [AnyView(List { rows() }), AnyView(List { Section("One") { Text("x") }; Section("Two") { rows() } })] {
+            let reconciler = mount(view)
+            backend.drainFlushes()
+            #expect(targets().count == 1)
+            #expect(try drop("x", on: 0, y: 30))
+            reconciler.unmount()
+        }
+        #expect(shelf.places == ["1 at 0", "1 at 0"])
+        let reconciler = mount(Table(of: ShelfBook.self) {
+            TableColumn("Name") { Text($0.id) }
+        } rows: {
+            ForEach(shelf.names.map(ShelfBook.init)) { TableRow($0) }
+                .dropDestination(for: String.self) { index, items in shelf.places.append("\(items.joined()) \(index)") }
+        })
+        defer { reconciler.unmount() }
+        backend.drainFlushes()
+        #expect(backend.widgets[try #require(targets().first)]?.descriptor.kind == .table)
+        #expect(try drop("y", on: 0, y: 30))
+        #expect(shelf.places.last == "y 0")
+    }
+
+    @Test("Held over a link, a closed group or a tab, something opens it")
+    func springLoadingElsewhere() async throws {
+        let reconciler = mount(TabView {
+            Tab("One", systemImage: "star") {
+                NavigationStack {
+                    DisclosureGroup("More") { Text("inside").dropDestination(for: String.self) { (_, _: CGPoint) in true } }
+                    NavigationLink("Go") { Text("there") }
+                }
+            }
+            Tab("Two", systemImage: "star") { Text("second") }
+        }
+        .springLoadingBehavior(.enabled))
+        defer { reconciler.unmount() }
+        backend.drainFlushes()
+        func target(_ kind: WidgetKind) throws -> WidgetHandle {
+            try #require(backend.findWidgets { $0.descriptor.kind == kind && $0.descriptor.properties.acceptsDrop == true }.first?.handle)
+        }
+        func hold(_ handle: WidgetHandle, until isDone: () -> Bool) async throws {
+            backend.setHover(handle, isHovering: true)
+            for _ in 0..<100 where !isDone() {
+                try await Task.sleep(for: .milliseconds(50))
+                backend.drainFlushes()
+            }
+            #expect(isDone())
+        }
+        func shows(_ text: String) -> Bool { !backend.findWidgets { $0.descriptor.properties.text == text }.isEmpty }
+        let group = try target(.disclosureGroup)
+        try await hold(group) { shows("inside") }
+        #expect(backend.widgets[group]?.descriptor.properties.acceptsDrop != true && !_DragCenter.isRefused, "what is in it takes drops now")
+        let link = try target(.navigationLink)
+        try await hold(link) { shows("there") }
+        backend.setHover(link, isHovering: false)
+        let tabs = try #require(backend.findFirst(kind: .tabView))
+        #expect(tabs.descriptor.properties.tabParts == ["drop:0", "drop:1"])
+        let second = try #require(tabs.children.last)
+        try await hold(second) { shows("second") }
+        backend.setHover(second, isHovering: false)
     }
 
     @Test("A button is pressed by holding something over it, but not by passing over it")

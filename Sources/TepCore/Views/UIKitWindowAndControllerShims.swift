@@ -14,7 +14,7 @@ import Foundation
 /// `UIWindow` / `NSWindow` shims to synchronize window title, bounds, fullscreen state,
 /// and close requests.
 @MainActor
-public final class TepPlatformWindowBridge {
+package final class TepPlatformWindowBridge {
     public static let shared = TepPlatformWindowBridge()
 
     public var title: String = "TepUI" {
@@ -343,7 +343,9 @@ open class UIWindow: UIView {
         }
     }
 
-    public override init(frame: CGRect = TepPlatformWindowBridge.shared.frame) {
+    public convenience init() { self.init(frame: TepPlatformWindowBridge.shared.frame) }
+
+    public override init(frame: CGRect) {
         super.init(frame: frame)
         self.window = self
     }

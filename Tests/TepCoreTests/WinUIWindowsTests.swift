@@ -212,6 +212,7 @@ struct WinUIWindowsTests {
     func sceneStorageFiles() {
         let file = { TepWinUISessionRegistry.sceneStorageFile(window: $0, application: "app.exe", environment: ["LOCALAPPDATA": "/data"]) }
         #expect(file("main").path.hasSuffix("/data/app.exe.scenes/main.json"))
+        #expect(TepWinUISessionRegistry.draftsFolder(application: "app.exe", environment: ["LOCALAPPDATA": "/data"]).path.hasSuffix("/data/app.exe.drafts"))
         let long = #"window note "/a folder/"# + String(repeating: "\u{e9}", count: 300)
         let names = ["main", "window main", #"window note "a/b:c""#, long, long + "2"].map { file($0).lastPathComponent }
         #expect(Set(names).count == 5)

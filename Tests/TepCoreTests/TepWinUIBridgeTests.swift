@@ -13,6 +13,8 @@ struct TepWinUIBridgeTests {
         #expect(WinUI3StyleRenderer.fluentFontFamily(for: .default) == "Segoe UI Variable")
         #expect(WinUI3StyleRenderer.fluentFontFamily(for: .monospaced) == "Cascadia Mono")
         #expect(WinUI3StyleRenderer.fluentFontFamily(for: .serif) == "Georgia")
+        #expect(WinUI3StyleRenderer.fluentFontFamily(for: .default, width: .condensed) == "Bahnschrift" && WinUI3StyleRenderer.fluentFontFamily(for: .serif, width: .condensed) == "Georgia")
+        #expect([Font.Width.compressed, .condensed, .standard, .expanded].map { WinUI3StyleRenderer.fluentFontStretch(for: $0) } == ["Condensed", "SemiCondensed", "Normal", "SemiExpanded"])
 
         #expect(WinUI3StyleRenderer.fluentFontWeight(for: .semibold) == "SemiBold")
         #expect(WinUI3StyleRenderer.fluentFontWeight(for: .bold) == "Bold")
@@ -27,12 +29,12 @@ struct TepWinUIBridgeTests {
         #expect(WinUI3StyleRenderer.fluentColorHex(.white) == "#FFFFFFFF")
         // Theme-dependent styles travel as Fluent theme brush keys (strata-637.15).
         #expect(WinUI3StyleRenderer.fluentColorSpec(.secondary) == "theme:TextFillColorSecondaryBrush")
-        #expect(WinUI3StyleRenderer.fluentColorSpec(BackgroundStyle().resolvedColorValue!) == "theme:SolidBackgroundFillColorTertiaryBrush")
-        #expect(WinUI3StyleRenderer.fluentColorSpec(Material.thinMaterial.resolvedColorValue!) == "theme:AcrylicInAppFillColorDefaultBrush")
+        #expect(WinUI3StyleRenderer.fluentColorSpec(BackgroundStyle()._resolvedColorValue!) == "theme:SolidBackgroundFillColorTertiaryBrush")
+        #expect(WinUI3StyleRenderer.fluentColorSpec(Material.thinMaterial._resolvedColorValue!) == "theme:AcrylicInAppFillColorDefaultBrush")
         // Named colors carry their Dark Mode form too, with the same opacity; others are fixed.
         #expect(WinUI3StyleRenderer.fluentColorSpec(.red) == WinUI3StyleRenderer.fluentColorHex(.red) + "|#FFFF453A")
         #expect(WinUI3StyleRenderer.fluentColorSpec(Color.blue.opacity(0.5).value) == "#801A73F2|#800A84FF")
-        #expect(WinUI3StyleRenderer.fluentColorSpec(ColorValue(semantic: .blue, red: 1)) == "#FFFF0000")
+        #expect(WinUI3StyleRenderer.fluentColorSpec(_ColorValue(semantic: .blue, red: 1)) == "#FFFF0000")
         #expect(WinUI3StyleRenderer.fluentColorSpec(.white) == "#FFFFFFFF")
         // A theme style made translucent keeps that fraction of the theme brush.
         #expect(WinUI3StyleRenderer.fluentColorSpec(Color.secondary.opacity(0.1).value) == "theme:TextFillColorSecondaryBrush@0.1000")
@@ -197,7 +199,7 @@ struct TepWinUIBridgeTests {
                             .fill(.blue)
                             .frame(width: 24, height: 24)
                         RoundedRectangle(cornerRadius: 12)
-                            .stroke(.green, lineWidth: 3)
+                            .strokeBorder(.green, lineWidth: 3)
                             .frame(width: 80, height: 40)
                         Image(data: pngData)
                             .frame(width: 48, height: 48)
@@ -394,7 +396,7 @@ struct TepWinUIBridgeTests {
             }
         }
         func drained(_ session: UInt64) throws -> String {
-            let batch = try #require(tepui_winui_drain_batch(session))
+            let batch = try unwrapped(tepui_winui_drain_batch(session))
             defer { tepui_winui_string_free(batch) }
             return String(cString: batch)
         }
@@ -425,7 +427,7 @@ struct TepWinUIBridgeTests {
         let sessionID = TepWinUISessionRegistry.shared.createSession { PhaseView() }
         defer { tepui_winui_destroy_session(sessionID) }
         func text(_ pointer: UnsafeMutablePointer<CChar>?) throws -> String {
-            let pointer = try #require(pointer)
+            let pointer = try unwrapped(pointer)
             defer { tepui_winui_string_free(pointer) }
             return String(cString: pointer)
         }

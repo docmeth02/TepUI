@@ -40,6 +40,9 @@ public struct SecureField: _ControlView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        var untitled = withoutFormLabel
+        untitled.promptTitle = nil
+        if _LabeledFields.showsTitle(formLabel, before: untitled, on: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
         let split = _FieldModifiers(modifiers)
         if reconciler.showsStyled(
             on: node, environment: environment, modifiers: split.rest,
@@ -49,6 +52,7 @@ public struct SecureField: _ControlView {
         props.placeholder = placeholder
         props.text = text.wrappedValue
         modifiers.applying(to: &props, environment: environment)
+        if props.accessibilityLabel == nil { props.accessibilityLabel = promptTitle.flatMap { $0.isEmpty ? nil : $0 } }
         _LabeledFields.limit(&props, of: node, in: environment)
         if let promptTitle, !promptTitle.isEmpty, props.accessibilityLabel == nil { props.accessibilityLabel = promptTitle }
         let binding = text
@@ -145,8 +149,8 @@ public struct Stepper<LabelView: View>: _ControlView {
     public let title: String
     private let getter: @MainActor () -> Double
     private let setter: @MainActor (Double) -> Void
-    public let rangeLower: Double?
-    public let rangeUpper: Double?
+    package let rangeLower: Double?
+    package let rangeUpper: Double?
     public let step: Double
     nonisolated(unsafe) private let customLabel: LabelView?
     var editingChanged: (@MainActor (Bool) -> Void)?
@@ -260,8 +264,13 @@ public struct Stepper<LabelView: View>: _ControlView {
         if let steps {
             reconciler.releaseWidget(of: node)
             let id = node.identity.appending(.slot(1))
+            var label = hidesLabel ? nil : customLabel
+            if hidesLabel, var field = customLabel as? any _StepperField {
+                field.hidesLabel = true
+                label = field as? LabelView
+            }
             let child = reconciler.reconcile(
-                view: _StepButtons(label: hidesLabel ? nil : customLabel, steps: steps),
+                view: _StepButtons(label: label, steps: steps),
                 existing: node.childrenByIdentity[id], identity: id,
                 environment: environment, modifiers: modifiers, parent: node
             )
@@ -440,7 +449,7 @@ public struct Menu<LabelView: View, Content: View>: _ControlView {
         )
         items.listen()
         var contentEnvironment = environment
-        contentEnvironment.leaveBar()
+        contentEnvironment.enterPresentation()
         var attached = items.nodes(of: content, at: node.identity.appending(.slot(0)), contentEnvironment)
         if let customLabel {
             let labelID = node.identity.appending(.slot(1))
@@ -509,7 +518,6 @@ public struct Form<Content: View>: _BuiltinView {
         )
         var environment = environment
         environment.isInGroupedForm = true
-        environment.isGroupedFormRow = true
         if let spacing = reconciler.backend.rowLabelSpacing, environment.labelIconToTitleSpacing == nil {
             environment.labelIconToTitleSpacing = spacing
         }
@@ -615,10 +623,14 @@ public struct DisclosureGroup<LabelView: View, Content: View>: _BuiltinView {
         props.title = title
         props.isExpanded = expanded
         modifiers.applying(to: &props, environment: environment)
+        let open: (@MainActor () -> Void)? = if expanded { nil } else { { @MainActor in boolHandler?(true) } }
+        let spring = environment.springLoading(on: node, &props, open)
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .disclosureGroup, properties: props),
-            boolChanged: boolHandler
+            boolChanged: boolHandler,
+            hoverChanged: spring?.heldOver,
+            dropReceived: spring?.dropped
         )
 
         var attached: [ViewNode] = []
@@ -848,8 +860,14 @@ public struct Grid<Content: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if alignment.isCustom, environment.gridGuides?.alignment != alignment {
+            return _GuidedGrid(grid: self).reconciled(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
+        }
         var props = WidgetProperties()
-        props.alignment = alignment
+        props.alignment = Alignment(
+            horizontal: alignment.horizontal.isCustom ? .leading : alignment.horizontal,
+            vertical: alignment.vertical.isCustom ? .top : alignment.vertical
+        )
         props.spacing = verticalSpacing ?? horizontalSpacing ?? 8
         props.gridHorizontalSpacing = horizontalSpacing ?? verticalSpacing ?? 8
         modifiers.applying(to: &props, environment: environment)
@@ -889,12 +907,22 @@ public struct GridRow<Content: View>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         var props = WidgetProperties()
-        props.verticalAlignment = alignment
+        let guides = environment.gridGuides
+        let ownGuide = (alignment ?? guides?.alignment.vertical).flatMap { $0.isCustom ? $0 : nil }
+        props.verticalAlignment = alignment?.isCustom == true ? .top : alignment
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .gridRow, properties: props)
         )
+        if ownGuide != nil || guides?.alignment.horizontal.isCustom == true {
+            let cellsID = node.identity.appending(.slot(1))
+            let cells = reconciler.reconcile(
+                view: _GuidedCells(content: content, vertical: ownGuide, grid: guides), existing: node.childrenByIdentity[cellsID],
+                identity: cellsID, environment: environment, modifiers: ModifierContext(), parent: node
+            )
+            return reconciler.attachChildren([cells], to: node)
+        }
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
             view: content,
@@ -911,12 +939,28 @@ public struct GridRow<Content: View>: _BuiltinView {
 // MARK: - Shapes
 
 public protocol Shape: View, Animatable {
-    nonisolated var shapeKind: String { get }
-    nonisolated var shapeCornerRadius: Double? { get }
+    nonisolated var _shapeKind: String { get }
+    nonisolated var _shapeCornerRadius: Double? { get }
     nonisolated func path(in rect: CGRect) -> Path
+    /// Whether the shape is mirrored from right to left.
+    nonisolated var layoutDirectionBehavior: LayoutDirectionBehavior { get }
 }
 
-public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
+extension Shape {
+    nonisolated public var layoutDirectionBehavior: LayoutDirectionBehavior { .mirrors }
+
+    /// All that is offered. A shape of the app's own isn't asked when views are laid out.
+    nonisolated public func sizeThatFits(_ proposal: ProposedViewSize) -> CGSize { proposal.replacingUnspecifiedDimensions() }
+}
+
+extension Circle {
+    nonisolated public func sizeThatFits(_ proposal: ProposedViewSize) -> CGSize {
+        let size = proposal.replacingUnspecifiedDimensions(), side = min(size.width, size.height)
+        return CGSize(width: side, height: side)
+    }
+}
+
+public struct _FilledShapeView<S: Shape>: _BuiltinView, Animatable {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -925,10 +969,10 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
         get { shape.animatableData }
         set { shape.animatableData = newValue }
     }
-    public let fillColor: ColorValue
-    public let strokeColor: ColorValue?
+    public let fillColor: _ColorValue
+    public let strokeColor: _ColorValue?
     public let strokeWidth: Double?
-    public let gradientStops: [GradientStop]?
+    package let gradientStops: [GradientStop]?
     public let gradientStart: UnitPoint?
     public let gradientEnd: UnitPoint?
     public let isRadialGradient: Bool
@@ -937,14 +981,17 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
     var strokePaint: _ShapePaint?
     /// A style that is a view.
     var viewStyle: (any _ViewPaintingStyle)?
+    var blend: String?
     var eoFill = false
     var dash: [Double] = []
     var ends: StrokeEnds?
+    /// Whether the line is that of `strokeBorder`.
+    var isInside = false
 
-    public init(
+    package init(
         shape: S,
-        fillColor: ColorValue,
-        strokeColor: ColorValue? = nil,
+        fillColor: _ColorValue,
+        strokeColor: _ColorValue? = nil,
         strokeWidth: Double? = nil,
         gradientStops: [GradientStop]? = nil,
         gradientStart: UnitPoint? = nil,
@@ -961,15 +1008,15 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
         self.isRadialGradient = isRadialGradient
     }
 
-    public func stroke<ST: ShapeStyle>(_ content: ST, lineWidth: CGFloat = 1, antialiased: Bool = true) -> FilledShapeView<S> {
+    public func stroke<ST: ShapeStyle>(_ content: ST, lineWidth: CGFloat = 1, antialiased: Bool = true) -> _FilledShapeView<S> {
         stroke(content, style: StrokeStyle(lineWidth: lineWidth))
     }
 
-    public func stroke<ST: ShapeStyle>(_ content: ST, style: StrokeStyle, antialiased: Bool = true) -> FilledShapeView<S> {
-        var view = FilledShapeView(
+    public func stroke<ST: ShapeStyle>(_ content: ST, style: StrokeStyle, antialiased: Bool = true) -> _FilledShapeView<S> {
+        var view = _FilledShapeView(
             shape: shape,
             fillColor: fillColor,
-            strokeColor: content.resolvedColorValue ?? .primary,
+            strokeColor: content._resolvedColorValue ?? .primary,
             strokeWidth: Double(style.lineWidth),
             gradientStops: gradientStops,
             gradientStart: gradientStart,
@@ -979,20 +1026,21 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
         view.paint = paint
         view.eoFill = eoFill
         view.viewStyle = viewStyle
+        view.blend = blend ?? (content as? AnyShapeStyle)?.blend
         view.strokePaint = (content as? any _PaintingStyle)?.paint
-        view.dash = style.dash
+        view.dash = style.dash.map { Double($0) }
         view.ends = StrokeEnds(style)
         return view
     }
 
-    public func strokeBorder<ST: ShapeStyle>(_ content: ST, lineWidth: CGFloat = 1, antialiased: Bool = true) -> FilledShapeView<S> {
-        _ = antialiased
-        return stroke(content, lineWidth: lineWidth)
+    public func strokeBorder<ST: ShapeStyle>(_ content: ST, lineWidth: CGFloat = 1, antialiased: Bool = true) -> _FilledShapeView<S> {
+        strokeBorder(content, style: StrokeStyle(lineWidth: lineWidth))
     }
 
-    public func strokeBorder<ST: ShapeStyle>(_ content: ST, style: StrokeStyle, antialiased: Bool = true) -> FilledShapeView<S> {
-        _ = antialiased
-        return stroke(content, style: style)
+    public func strokeBorder<ST: ShapeStyle>(_ content: ST, style: StrokeStyle, antialiased: Bool = true) -> _FilledShapeView<S> {
+        var view = stroke(content, style: style)
+        view.isInside = true
+        return view
     }
 
     /// The background is a rectangle, which one widget can't draw behind the shape too.
@@ -1014,17 +1062,19 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        if modifiers.backgroundColor != nil, shape.shapeKind != "rectangle" {
+        if modifiers.backgroundColor != nil, shape._shapeKind != "rectangle" {
             return showBeforeBackground(on: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
         }
         var modifiers = modifiers
+        if let blend, modifiers.blendMode == nil { modifiers.blendMode = blend }
         if viewStyle == nil, paint == nil, gradientStops == nil, fillColor.opacity == 0 { modifiers.letTouchesThrough() }
         if let painting = viewStyle?.painting {
             let outline = strokeColor.map { color in
-                var view = StrokedShapeView(shape: shape, strokeColor: color, lineWidth: strokeWidth ?? 1)
+                var view = _StrokedShapeView(shape: shape, strokeColor: color, lineWidth: strokeWidth ?? 1)
                 view.strokePaint = strokePaint
                 view.dash = dash
                 view.ends = ends
+                view.isInside = isInside
                 return view
             }
             let id = node.identity.appending(.slot(92))
@@ -1036,7 +1086,9 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
             return reconciler.replaceChildren(of: node, with: [child])
         }
         var props = WidgetProperties()
-        if let path = shape as? Path {
+        // Only a drawing at a known size can be mirrored.
+        let isMirroredPath = shape is Path && shape.isMirrored(in: environment)
+        if !isMirroredPath, let path = shape as? Path {
             // A path is its own outline, wherever that is: hosts draw it as a canvas. As a shape
             // it would be a rectangle filling the space offered.
             var commands: [CanvasDrawCommand] = []
@@ -1053,14 +1105,15 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
                     path.elements, placed: paint.placed(in: box), stroke: CanvasStroke(lineWidth: strokeWidth, dash: dash, ends: ends)
                 )
             }
-            props.shapeKind = path.shapeKind
+            props.shapeKind = path._shapeKind
             props.canvasCommands = commands
             modifiers.applying(to: &props, environment: environment)
             _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .canvas, properties: props))
             return
         }
         let followsContainer = shape is ContainerRelativeShape && environment.containerShape != nil
-        if shape.isDrawn(in: modifiers.frame, roundsCircles: reconciler.backend.clipsToCircles) || followsContainer || isRadialGradient || paint != nil || strokePaint != nil || eoFill || !dash.isEmpty {
+        if isMirroredPath || shape.isDrawn(in: modifiers.frame, roundsCircles: reconciler.backend.clipsToCircles) || followsContainer || isRadialGradient || paint != nil || strokePaint != nil || eoFill || !dash.isEmpty
+            || (strokeColor != nil && StrokeStyle.needsDrawing(strokeWidth ?? 1, isInside: isInside)) {
             let start = gradientStart ?? (isRadialGradient ? .center : .top)
             let stops = gradientStops.map {
                 isRadialGradient ? _ShapePaint(kind: .radial, stops: $0, start: start, to: 100)
@@ -1068,14 +1121,14 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
             }
             _ShapeDrawing(
                 path: shape.outline(following: environment), fill: fillColor, paint: paint ?? stops, eoFill: eoFill,
-                stroke: strokeColor, strokePaint: strokePaint, lineWidth: strokeWidth ?? 1, dash: dash, ends: ends
+                stroke: strokeColor, strokePaint: strokePaint, lineWidth: strokeWidth ?? 1, isInside: isInside, dash: dash, ends: ends
             )
             .reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
             return
         }
         let container = (shape as? ContainerRelativeShape)?.resolved(in: environment)
-        props.shapeKind = container?.kind ?? shape.shapeKind
-        props.cornerRadius = container == nil ? shape.shapeCornerRadius : container?.cornerRadius
+        props.shapeKind = container?.kind ?? shape._shapeKind
+        props.cornerRadius = container == nil ? shape._shapeCornerRadius : container?.cornerRadius
         if let stops = gradientStops, stops.count >= 2 {
             props.gradientStops = stops
             props.gradientStart = gradientStart
@@ -1095,26 +1148,26 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
 }
 
 public extension Shape {
-    nonisolated var shapeKind: String { "custom" }
-    nonisolated var shapeCornerRadius: Double? { nil }
+    nonisolated var _shapeKind: String { "custom" }
+    nonisolated var _shapeCornerRadius: Double? { nil }
 
     var body: _CustomShapeView<Self> {
         _CustomShapeView(shape: self)
     }
 
     /// With `eoFill`, parts of the path that lie in others are holes.
-    func fill(style: FillStyle) -> FilledShapeView<Self> { fill(Color.primary, style: style) }
+    func fill(style: FillStyle) -> _FilledShapeView<Self> { fill(Color.primary, style: style) }
 
-    func fill<S: ShapeStyle>(_ content: S, style: FillStyle) -> FilledShapeView<Self> {
+    func fill<S: ShapeStyle>(_ content: S, style: FillStyle) -> _FilledShapeView<Self> {
         var view = fill(content)
         view.eoFill = style.isEOFilled
         return view
     }
 
-    func fill<S: ShapeStyle>(_ content: S) -> FilledShapeView<Self> {
+    func fill<S: ShapeStyle>(_ content: S) -> _FilledShapeView<Self> {
         if let linear = content as? LinearGradient {
-            let stops = linear.gradient.stops
-            return FilledShapeView(
+            let stops = linear.gradient.mixedStops
+            return _FilledShapeView(
                 shape: self,
                 fillColor: stops.first?.color ?? .primary,
                 gradientStops: stops,
@@ -1124,8 +1177,8 @@ public extension Shape {
             )
         }
         if let radial = content as? RadialGradient {
-            let stops = radial.gradient.stops
-            var view = FilledShapeView(
+            let stops = radial.gradient.mixedStops
+            var view = _FilledShapeView(
                 shape: self,
                 fillColor: stops.first?.color ?? .primary,
                 gradientStops: stops,
@@ -1137,24 +1190,26 @@ public extension Shape {
             return view
         }
         if let paint = (content as? any _PaintingStyle)?.paint {
-            var view = FilledShapeView(shape: self, fillColor: content.resolvedColorValue ?? .primary)
+            var view = _FilledShapeView(shape: self, fillColor: content._resolvedColorValue ?? .primary)
             view.paint = paint
+            view.blend = (content as? AnyShapeStyle)?.blend
             return view
         }
-        var view = FilledShapeView(shape: self, fillColor: content.resolvedColorValue ?? .primary)
+        var view = _FilledShapeView(shape: self, fillColor: content._resolvedColorValue ?? .primary)
+        view.blend = (content as? AnyShapeStyle)?.blend
         view.viewStyle = content as? any _ViewPaintingStyle
         return view
     }
 
     nonisolated func path(in rect: CGRect) -> Path {
-        switch shapeKind {
+        switch _shapeKind {
         case "circle":
             let side = min(rect.width, rect.height)
             return Path(ellipseIn: CGRect(x: rect.midX - side / 2, y: rect.midY - side / 2, width: side, height: side))
         case "ellipse":
             return Path(ellipseIn: rect)
         case "roundedRectangle":
-            return Path(roundedRect: rect, cornerRadius: CGFloat(shapeCornerRadius ?? 0))
+            return Path(roundedRect: rect, cornerRadius: CGFloat(_shapeCornerRadius ?? 0))
         case "capsule":
             return Path(roundedRect: rect, cornerRadius: min(rect.size.width, rect.size.height) / 2.0)
         default:
@@ -1166,8 +1221,9 @@ public extension Shape {
 public struct Rectangle: Shape, _BuiltinView, Equatable, Sendable {
     public typealias Body = Never
     public var body: Never { fatalError() }
-    nonisolated public var shapeKind: String { "rectangle" }
-    nonisolated public var shapeCornerRadius: Double? { nil }
+    nonisolated public var layoutDirectionBehavior: LayoutDirectionBehavior { .fixed }
+    nonisolated public var _shapeKind: String { "rectangle" }
+    nonisolated public var _shapeCornerRadius: Double? { nil }
 
     nonisolated public init() {}
 
@@ -1179,7 +1235,7 @@ public struct Rectangle: Shape, _BuiltinView, Equatable, Sendable {
     ) {
         if reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
         var props = WidgetProperties()
-        props.shapeKind = shapeKind
+        props.shapeKind = _shapeKind
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
@@ -1191,10 +1247,12 @@ public struct Rectangle: Shape, _BuiltinView, Equatable, Sendable {
 public struct RoundedRectangle: Shape, _BuiltinView, Equatable, Sendable {
     public typealias Body = Never
     public var body: Never { fatalError() }
+    nonisolated public var layoutDirectionBehavior: LayoutDirectionBehavior { .fixed }
     nonisolated public let cornerRadius: Double
     nonisolated public let style: RoundedCornerStyle
-    nonisolated public var shapeKind: String { "roundedRectangle" }
-    nonisolated public var shapeCornerRadius: Double? { cornerRadius }
+    nonisolated public var cornerSize: CGSize { CGSize(width: cornerRadius, height: cornerRadius) }
+    nonisolated public var _shapeKind: String { "roundedRectangle" }
+    nonisolated public var _shapeCornerRadius: Double? { cornerRadius }
 
     nonisolated public init(cornerRadius: CGFloat, style: RoundedCornerStyle = .circular) {
         self.cornerRadius = Double(cornerRadius)
@@ -1209,7 +1267,7 @@ public struct RoundedRectangle: Shape, _BuiltinView, Equatable, Sendable {
     ) {
         if reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
         var props = WidgetProperties()
-        props.shapeKind = shapeKind
+        props.shapeKind = _shapeKind
         props.cornerRadius = cornerRadius
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
@@ -1222,8 +1280,9 @@ public struct RoundedRectangle: Shape, _BuiltinView, Equatable, Sendable {
 public struct Circle: Shape, _BuiltinView, Equatable, Sendable {
     public typealias Body = Never
     public var body: Never { fatalError() }
-    nonisolated public var shapeKind: String { "circle" }
-    nonisolated public var shapeCornerRadius: Double? { 9999 }
+    nonisolated public var layoutDirectionBehavior: LayoutDirectionBehavior { .fixed }
+    nonisolated public var _shapeKind: String { "circle" }
+    nonisolated public var _shapeCornerRadius: Double? { 9999 }
 
     nonisolated public init() {}
 
@@ -1239,8 +1298,8 @@ public struct Circle: Shape, _BuiltinView, Equatable, Sendable {
             return
         }
         var props = WidgetProperties()
-        props.shapeKind = shapeKind
-        props.cornerRadius = shapeCornerRadius
+        props.shapeKind = _shapeKind
+        props.cornerRadius = _shapeCornerRadius
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
@@ -1252,10 +1311,13 @@ public struct Circle: Shape, _BuiltinView, Equatable, Sendable {
 public struct Capsule: Shape, _BuiltinView, Equatable, Sendable {
     public typealias Body = Never
     public var body: Never { fatalError() }
-    nonisolated public var shapeKind: String { "capsule" }
-    nonisolated public var shapeCornerRadius: Double? { 9999 }
+    nonisolated public var layoutDirectionBehavior: LayoutDirectionBehavior { .fixed }
+    nonisolated public var _shapeKind: String { "capsule" }
+    nonisolated public var _shapeCornerRadius: Double? { 9999 }
+    /// Corners are round here in either style.
+    nonisolated public let style: RoundedCornerStyle
 
-    nonisolated public init() {}
+    nonisolated public init(style: RoundedCornerStyle = .continuous) { self.style = style }
 
     func _reconcile(
         into node: ViewNode,
@@ -1265,8 +1327,8 @@ public struct Capsule: Shape, _BuiltinView, Equatable, Sendable {
     ) {
         if reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
         var props = WidgetProperties()
-        props.shapeKind = shapeKind
-        props.cornerRadius = shapeCornerRadius
+        props.shapeKind = _shapeKind
+        props.cornerRadius = _shapeCornerRadius
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
@@ -1278,8 +1340,9 @@ public struct Capsule: Shape, _BuiltinView, Equatable, Sendable {
 public struct Ellipse: Shape, _BuiltinView, Equatable, Sendable {
     public typealias Body = Never
     public var body: Never { fatalError() }
-    nonisolated public var shapeKind: String { "ellipse" }
-    nonisolated public var shapeCornerRadius: Double? { 9999 }
+    nonisolated public var layoutDirectionBehavior: LayoutDirectionBehavior { .fixed }
+    nonisolated public var _shapeKind: String { "ellipse" }
+    nonisolated public var _shapeCornerRadius: Double? { 9999 }
 
     nonisolated public init() {}
 
@@ -1291,8 +1354,8 @@ public struct Ellipse: Shape, _BuiltinView, Equatable, Sendable {
     ) {
         if reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
         var props = WidgetProperties()
-        props.shapeKind = shapeKind
-        props.cornerRadius = shapeCornerRadius
+        props.shapeKind = _shapeKind
+        props.cornerRadius = _shapeCornerRadius
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
@@ -1313,7 +1376,7 @@ private struct ContainerShapeKey: EnvironmentKey {
 }
 
 private struct BackgroundStyleColorKey: EnvironmentKey {
-    static var defaultValue: ColorValue? { nil }
+    static var defaultValue: _ColorValue? { nil }
 }
 
 private struct HidesColumnHeadersKey: EnvironmentKey {
@@ -1326,7 +1389,7 @@ extension EnvironmentValues {
         set { self[ContainerShapeKey.self] = newValue }
     }
 
-    var backgroundStyleColor: ColorValue? {
+    var backgroundStyleColor: _ColorValue? {
         get { self[BackgroundStyleColorKey.self] }
         set { self[BackgroundStyleColorKey.self] = newValue }
     }
@@ -1340,8 +1403,8 @@ extension EnvironmentValues {
 public struct ContainerRelativeShape: Shape, _BuiltinView, Equatable, Sendable {
     public typealias Body = Never
     public var body: Never { fatalError() }
-    nonisolated public var shapeKind: String { "roundedRectangle" }
-    nonisolated public var shapeCornerRadius: Double? { 12 }
+    nonisolated public var _shapeKind: String { "roundedRectangle" }
+    nonisolated public var _shapeCornerRadius: Double? { 12 }
 
     var insetAmount = 0.0
 
@@ -1349,7 +1412,7 @@ public struct ContainerRelativeShape: Shape, _BuiltinView, Equatable, Sendable {
 
     /// The container's shape. An inset one has a smaller corner radius, which keeps the edges parallel.
     func resolved(in environment: EnvironmentValues) -> _ContainerShape {
-        var shape = environment.containerShape ?? _ContainerShape(kind: shapeKind, cornerRadius: shapeCornerRadius)
+        var shape = environment.containerShape ?? _ContainerShape(kind: _shapeKind, cornerRadius: _shapeCornerRadius)
         if shape.kind == "roundedRectangle", let radius = shape.cornerRadius { shape.cornerRadius = max(0, radius - insetAmount) }
         return shape
     }
@@ -1381,8 +1444,8 @@ public struct ContainerRelativeShape: Shape, _BuiltinView, Equatable, Sendable {
 public struct DefaultGlassEffectShape: Shape, _BuiltinView, Equatable, Sendable {
     public typealias Body = Never
     public var body: Never { fatalError() }
-    nonisolated public var shapeKind: String { "capsule" }
-    nonisolated public var shapeCornerRadius: Double? { 9999 }
+    nonisolated public var _shapeKind: String { "capsule" }
+    nonisolated public var _shapeCornerRadius: Double? { 9999 }
 
     nonisolated public init() {}
 
@@ -1394,8 +1457,8 @@ public struct DefaultGlassEffectShape: Shape, _BuiltinView, Equatable, Sendable 
     ) {
         if reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
         var props = WidgetProperties()
-        props.shapeKind = shapeKind
-        props.cornerRadius = shapeCornerRadius
+        props.shapeKind = _shapeKind
+        props.cornerRadius = _shapeCornerRadius
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
@@ -1441,8 +1504,8 @@ public struct ContentUnavailableView<Label: View, Description: View, Actions: Vi
 
     public let title: String
     public let systemImage: String
-    public let descriptionText: String?
-    nonisolated(unsafe) private let customLabel: AnyView?
+    package let descriptionText: String?
+    private let customLabel: AnyView?
     private let customDescription: AnyView?
     private let customActions: AnyView?
 
@@ -1569,7 +1632,7 @@ public struct GeometryProxy: Equatable, Sendable {
         self.size = size
     }
 
-    nonisolated public init(size: LayoutSize) {
+    nonisolated package init(size: LayoutSize) {
         self.size = CGSize(width: size.width, height: size.height)
     }
 
@@ -1580,15 +1643,11 @@ public struct GeometryProxy: Equatable, Sendable {
         return CGRect(origin: source?.origin(in: coordinateSpace) ?? .zero, size: size)
     }
 
-    /// The part of the scroll view around this view that is seen, from the view's own origin. Nil without one, and until
-    /// the host has laid it out. Spaces with a name of the app's have no size yet.
+    /// Where the space around this view is, from the view's own origin: for `.scrollView`, the part of it that is seen.
+    /// Nil without such a space, and until the host has laid it out.
     public func bounds(of coordinateSpace: NamedCoordinateSpace) -> CGRect? {
         guard let source, let space = source.spaces[coordinateSpace.name] else { return nil }
-        guard let sizeWanted = space.onSizeUse else {
-            _hasNoEffectYet()
-            return nil
-        }
-        MainActor.assumeIsolated { sizeWanted() }
+        MainActor.assumeIsolated { space.onSizeUse?() }
         let origin = source.origin(in: coordinateSpace.coordinateSpace)
         guard let size = space.size, source.isComplete else { return nil }
         return CGRect(origin: CGPoint(x: -origin.x, y: -origin.y), size: size)
@@ -1599,7 +1658,7 @@ public struct GeometryReader<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    nonisolated(unsafe) private let content: @MainActor (GeometryProxy) -> Content
+    private let content: @MainActor (GeometryProxy) -> Content
 
     nonisolated public init(@ViewBuilder content: @escaping @MainActor (GeometryProxy) -> Content) {
         self.content = content
@@ -1705,7 +1764,7 @@ public enum TepFoldPosture: String, Equatable, Hashable, Sendable {
     case tabletop
 }
 
-/// Active display folding feature geometry in logical points/dp relative to the window content area.
+/// Active display folding feature geometry in logical points/dp in the space of the window.
 public struct TepFoldingFeature: Equatable, Hashable, Sendable {
     public var posture: TepFoldPosture
     public var hingeStart: Double
@@ -1895,7 +1954,7 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
             probeReconciler.idealAxes = axes
             defer { probeReconciler.unmount() }
             // What the size comes from can change which candidate fits.
-            reconciler.tracked(node) { probeReconciler.mount(EnvironmentModifierView(content: candidate) { $0 = environment }) }
+            reconciler.tracked(node) { probeReconciler.mount(_EnvironmentModifierView(content: candidate) { $0 = environment }) }
             let ideal: LayoutSize
             if let rootHandle = probeBackend.rootHandle {
                 ideal = _estimateIdealTreeSize(handle: rootHandle, backend: probeBackend)

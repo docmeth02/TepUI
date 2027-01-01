@@ -151,14 +151,14 @@ struct ShapeDrawingTests {
     @Test("Rings, dashes and circles in wide frames keep their form")
     func builtIn() {
         let ring = commands(Circle().trim(from: 0, to: 0.25).stroke(.red, lineWidth: 10).frame(width: 100, height: 100))
-        guard case .stroke(let elements, _, 10, _, nil)? = ring.first else { Issue.record("no ring"); return }
+        guard case .stroke(let elements, _, 10, _, nil)? = ring.last else { Issue.record("no ring"); return }
         var arc = Path()
         for case .move(let p) in elements { arc.move(to: p) }
         for case .line(let p) in elements { arc.addLine(to: p) }
-        // The lower right quarter, with the line inside the frame.
+        // The lower right quarter, with the line on its edge.
         let box = arc.boundingRect
-        #expect(abs(box.minX - 50) < 0.3 && abs(box.maxX - 95) < 0.3 && abs(box.minY - 50) < 0.3 && abs(box.maxY - 95) < 0.3)
-        guard case .stroke(_, _, _, [4, 2], nil)? = commands(Circle().stroke(.red, style: StrokeStyle(lineWidth: 2, dash: [4, 2])).frame(width: 50, height: 50)).first
+        #expect(abs(box.minX - 50) < 0.3 && abs(box.maxX - 100) < 0.3 && abs(box.minY - 50) < 0.3 && abs(box.maxY - 100) < 0.3)
+        guard case .stroke(_, _, _, [4, 2], nil)? = commands(Circle().stroke(.red, style: StrokeStyle(lineWidth: 2, dash: [4, 2])).frame(width: 50, height: 50)).last
         else { Issue.record("no dashes"); return }
         guard case .fill(let circle, _)? = commands(Circle().fill(.red).frame(width: 60, height: 40)).first, case .ellipse(let r)? = circle.first
         else { Issue.record("no circle"); return }
@@ -186,8 +186,8 @@ struct ShapeDrawingTests {
         #expect(try host().properties.padding == nil && host().properties.backgroundColor == nil)
         #expect(backend.findWidgets(where: { $0.descriptor.properties.text == "t" }).first?.descriptor.properties.padding?.top == 3)
         #expect(backend.findWidgets(where: { $0.descriptor.properties.backgroundColor != nil }).first?.descriptor.properties.padding?.top == 5)
-        let json = String(decoding: try JSONEncoder().encode(WireWidgetPayload(descriptor: host())), as: UTF8.self)
-        #expect(json.contains(#""clipPath":["#))
+        let sent = try wired(host()).clipPath
+        #expect(try sent == host().properties.clipPath)
         withExtendedLifetime(reconciler) {}
     }
 

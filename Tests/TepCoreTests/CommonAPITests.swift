@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+@testable import TepAndroid
 @testable import TepCore
 
 private struct Places: PreferenceKey {
@@ -50,6 +51,38 @@ struct CommonAPITests {
         let frame = CGRect(x: 10, y: 10, width: 40, height: 20)
         #expect(Anchor<CGPoint>.Source.bottomTrailing.place(frame) == CGPoint(x: 50, y: 30))
         #expect(Anchor<CGPoint>.Source.point(CGPoint(x: 1, y: 2)).place(frame) == CGPoint(x: 11, y: 12))
+    }
+
+    @Test("A font around a List is for its search field and its rows")
+    func fontsAroundLists() throws {
+        struct Page: View {
+            @State var text = "abc"
+            var body: some View {
+                VStack {
+                    List {
+                        TextField("Outer", text: $text)
+                        SecureField("Secret", text: $text)
+                        TextField("Own", text: $text).font(.title)
+                        HStack { TextField("Row", text: $text) }.font(.caption)
+                        Text("Label")
+                    }
+                    .searchable(text: $text, prompt: "Search")
+                    TextField("Beside", text: $text)
+                }
+                .font(.system(size: 31))
+            }
+        }
+        let backend = MockBackend(autoFlush: true)
+        Reconciler(backend: backend).mount(Page())
+        func font(_ placeholder: String) -> Font? {
+            backend.findWidgets { $0.descriptor.properties.placeholder == placeholder || $0.descriptor.properties.searchPrompt == placeholder }.first?.descriptor.properties.font
+        }
+        #expect(font("Search") == .system(size: 31))
+        #expect(font("Beside") == .system(size: 31))
+        #expect(font("Outer") == .system(size: 31))
+        #expect(font("Secret") == .system(size: 31))
+        #expect(font("Own") == .title)
+        #expect(font("Row") == .caption)
     }
 
     @Test("transformPreference changes what is inside, and nothing beside it")
@@ -130,12 +163,7 @@ struct CommonAPITests {
         func draggable() -> Int { backend.findWidgets { $0.descriptor.properties.dragPayload != nil }.count }
         backend.drainFlushes()
         reconciler.flushIfNeeded()
-        #if os(Windows)
-        let up = "↑", down = "↓"
-        #else
-        let up = "Move Up", down = "Move Down"
-        #endif
-        #expect(count("Delete") == 2 && count(up) == 2 && count(down) == 2 && draggable() == 2)
+        #expect(count("Delete") == 2 && count("Move Up") == 2 && count("Move Down") == 2 && draggable() == 2)
         model.isLocked = false
         backend.drainFlushes()
         reconciler.flushIfNeeded()
@@ -143,6 +171,124 @@ struct CommonAPITests {
 
         let (list, _) = mounted(List(0..<3, id: \.self, selection: .constant(Set<Int>())) { Text(verbatim: "\($0)").selectionDisabled($0 == 1) })
         #expect(list.findWidgets { $0.descriptor.kind == .text }.map { $0.descriptor.properties.listRowIndex != nil } == [true, false, true])
+    }
+
+    @Test("A row or section keeps its own @State when a list starts and stops being edited")
+    func rowStateSurvivesEditMode() throws {
+        struct StatefulRow: View {
+            let name: String
+            @State private var taps = 0
+            var body: some View {
+                Button("\(name): \(taps)") { taps += 1 }
+            }
+        }
+        struct MultiRowItem: View {
+            let name: String
+            @State private var taps = 0
+            var body: some View {
+                Button("\(name)-first: \(taps)") { taps += 1 }
+                Text(verbatim: "\(name)-second: \(taps)")
+            }
+        }
+        struct StatefulSectionItem: View {
+            let title: String
+            let empty: Bool
+            @State private var isExpanded = true
+            @State private var sectionTaps = 0
+            var body: some View {
+                Section(title, isExpanded: $isExpanded) {
+                    if !empty {
+                        StatefulRow(name: "\(title)-inner")
+                        Button("\(title)-sec: \(sectionTaps)") { sectionTaps += 1 }
+                    }
+                }
+            }
+        }
+        struct Screen: View {
+            @State private var mode = EditMode.inactive
+            @State private var rows = ["A", "B"]
+            @State private var multi = ["M"]
+            @State private var groups = ["G1", "Empty"]
+            var body: some View {
+                VStack {
+                    Button("ToggleEdit") { mode = mode.isEditing ? .inactive : .active }
+                    List {
+                        ForEach(rows, id: \.self) { StatefulRow(name: $0) }
+                            .onDelete { rows.remove(atOffsets: $0) }
+                            .onMove { rows.move(fromOffsets: $0, toOffset: $1) }
+                    }
+                    List {
+                        ForEach(multi, id: \.self) { MultiRowItem(name: $0) }
+                            .onDelete { multi.remove(atOffsets: $0) }
+                    }
+                    List {
+                        ForEach(groups, id: \.self) { StatefulSectionItem(title: $0, empty: $0 == "Empty") }
+                            .onDelete { groups.remove(atOffsets: $0) }
+                    }
+                }
+                .environment(\.editMode, $mode)
+            }
+        }
+
+        let (backend, reconciler) = mounted(Screen())
+        func button(_ title: String) -> MockBackend.WidgetRecord? {
+            backend.findWidgets { $0.descriptor.kind == .button && $0.descriptor.properties.title == title }.first
+        }
+        func deleteCount() -> Int {
+            backend.findWidgets {
+                $0.descriptor.kind == .button && ($0.descriptor.properties.title ?? $0.descriptor.properties.accessibilityLabel) == "Delete"
+            }.count
+        }
+        func tap(_ title: String) throws {
+            backend.tap(try #require(button(title), "missing button \(title)").handle)
+            reconciler.flushIfNeeded()
+        }
+
+        // Not editing: rows are direct children of List (no HStack wrapper around Buttons) and no Delete buttons exist.
+        let lists = backend.findWidgets { $0.descriptor.kind == .list }
+        #expect(lists.count == 3)
+        #expect(lists[0].children.compactMap { backend.widgets[$0]?.descriptor.kind } == [.button, .button])
+        #expect(deleteCount() == 0)
+
+        // Mutate @State inside single row, multi-row item, section itself, and row inside section.
+        try tap("A: 0")
+        try tap("A: 1")
+        try tap("M-first: 0")
+        try tap("G1-inner: 0")
+        try tap("G1-sec: 0")
+        #expect(button("A: 2") != nil)
+        #expect(button("M-first: 1") != nil)
+        #expect(backend.findWidgets { $0.descriptor.kind == .text && $0.descriptor.properties.text == "M-second: 1" }.count == 1)
+        #expect(button("G1-inner: 1") != nil)
+        #expect(button("G1-sec: 1") != nil)
+
+        // Enter edit mode: ALL @State survives; only first row of each non-empty item/section gets Delete (2 + 1 + 1 = 4; Empty section gets 0).
+        try tap("ToggleEdit")
+        #expect(deleteCount() == 4)
+        #expect(button("A: 2") != nil)
+        #expect(button("M-first: 1") != nil)
+        #expect(backend.findWidgets { $0.descriptor.kind == .text && $0.descriptor.properties.text == "M-second: 1" }.count == 1)
+        #expect(button("G1-inner: 1") != nil)
+        #expect(button("G1-sec: 1") != nil)
+        // Multi-row list has HStack(M-first, Spacer, Delete) followed by plain sibling Text(M-second).
+        #expect(backend.widgets[lists[1].handle]?.children.compactMap { backend.widgets[$0]?.descriptor.kind } == [.hStack, .text])
+
+        // Mutate @State while editing, then exit edit mode: ALL @State survives and direct Button rows are restored.
+        try tap("A: 2")
+        try tap("G1-inner: 1")
+        try tap("ToggleEdit")
+        #expect(deleteCount() == 0)
+        #expect(button("A: 3") != nil)
+        #expect(button("M-first: 1") != nil)
+        #expect(button("G1-inner: 2") != nil)
+        #expect(button("G1-sec: 1") != nil)
+        #expect(backend.widgets[lists[0].handle]?.children.compactMap { backend.widgets[$0]?.descriptor.kind } == [.button, .button])
+
+        // Re-enter edit mode once more to verify repeated round-trips preserve @State.
+        try tap("ToggleEdit")
+        #expect(deleteCount() == 4)
+        #expect(button("A: 3") != nil)
+        #expect(button("G1-inner: 2") != nil)
     }
 
     @Test("All rows of sections that a ForEach makes can be selected, also with edits and a task around them")
@@ -199,7 +345,7 @@ struct CommonAPITests {
 
         // A mouse: a click selects its row alone, and one with Shift up to a row, which is told as -3 less its index.
         func index(_ text: String) throws -> Int {
-            try #require(backend.findWidgets { $0.descriptor.properties.text == text }.first?.descriptor.properties.listRowIndex)
+            try unwrapped(backend.findWidgets { $0.descriptor.properties.text == text }.first?.descriptor.properties.listRowIndex)
         }
         for index in try [-1, index("4"), -3 - index("0")] { backend.selectOption(list.handle, index: index) }
         #expect(chosen.several == [0, 2, 3, 4], "not the row that can't be selected")
@@ -210,6 +356,94 @@ struct CommonAPITests {
         single.selectOption(try #require(single.widgets.values.first { $0.descriptor.kind == .list }).handle, index: -2)
         #expect(chosen.one == 7, "a list with one selected row leaves it")
     }
+
+    /// A page that shows its name with its edit mode.
+    private struct EditedPage: View {
+        let name: String
+        @Environment(\.editMode) private var mode
+
+        var body: some View {
+            Text(verbatim: "\(name) \(mode?.wrappedValue.isEditing == true)")
+            EditButton()
+        }
+    }
+
+    private struct EditedPages: View {
+        let container: String
+        @State private var path: [Int] = []
+        @State private var tab = 0
+        @State private var sheet = false
+
+        var body: some View {
+            Button("Next") { (path, tab, sheet) = ([1], 1, true) }
+            Button("Back") { (path, tab, sheet) = ([], 0, false) }
+            switch container {
+            case "stack":
+                NavigationStack(path: $path) {
+                    VStack { EditedPage(name: "first") }.navigationDestination(for: Int.self) { _ in EditedPage(name: "second") }
+                }
+            case "tabs":
+                TabView(selection: $tab) {
+                    EditedPage(name: "first").tabItem { Text("1") }.tag(0)
+                    EditedPage(name: "second").tabItem { Text("2") }.tag(1)
+                }
+            default:
+                VStack { EditedPage(name: "first") }.sheet(isPresented: $sheet) { EditedPage(name: "second") }
+            }
+        }
+    }
+
+    @Test("Each page, tab and sheet has an edit mode of its own, and one that is opened again starts without", arguments: ["stack", "tabs", "sheet"])
+    func editModeOfPages(container: String) throws {
+        // As on iOS, a mode that is set around a stack or tabs isn't that of the pages.
+        let (backend, reconciler) = mounted(EditedPages(container: container).environment(\.editMode, container == "sheet" ? nil : .constant(.active)))
+        defer { reconciler.unmount() }
+        func shows(_ text: String) -> Bool { !backend.findWidgets { $0.descriptor.properties.text == text }.isEmpty }
+        func tap(_ title: String) throws {
+            let button = try #require(backend.findWidgets { $0.descriptor.kind == .button && $0.descriptor.properties.title == title }.last)
+            backend.tap(button.handle)
+            reconciler.flushIfNeeded()
+        }
+        #expect(shows("first false"))
+        try tap("Edit")
+        #expect(shows("first true"))
+        try tap("Next")
+        #expect(shows("second false"))
+        try tap("Edit")
+        #expect(shows("second true"))
+        try tap("Back")
+        #expect(shows("first true"))
+        try tap("Next")
+        #expect(shows(container == "tabs" ? "second true" : "second false"))
+    }
+
+    #if !os(Windows)
+    @Test("On Android a list that is edited says how many rows are selected, and its bar can let go of them")
+    func selectionInBar() throws {
+        final class Picks { var all: Set<Int> = [1, 2] }
+        struct Screen: View {
+            let picks: Picks
+            @State private var chosen: Set<Int>
+            init(_ picks: Picks) { self.picks = picks; _chosen = State(initialValue: picks.all) }
+            var body: some View {
+                let _ = picks.all = chosen
+                VStack { EditButton(); List(0..<5, id: \.self, selection: $chosen) { Text(verbatim: "row \($0)") } }
+            }
+        }
+        let backend = ComposeBackend(), reconciler = Reconciler(backend: backend), picks = Picks()
+        reconciler.mount(Screen(picks))
+        func title() -> String? { backend.liveWidgets.values.first { $0.kind == .list }?.properties.title }
+        #expect(title() == nil, "only in edit mode")
+        let button = try #require(backend.liveWidgets.first { $0.value.kind == .button }?.key)
+        backend.dispatchClick(handle: button)
+        reconciler.flushIfNeeded()
+        #expect(title() == "2 selected")
+        let list = try #require(backend.liveWidgets.first { $0.value.kind == .list }?.key)
+        backend.dispatchSelectionChange(handle: list, index: -1)
+        reconciler.flushIfNeeded()
+        #expect(title() == nil && picks.all.isEmpty)
+    }
+    #endif
 
     @Test("An item that makes several rows keeps them while it is edited, with one set of buttons")
     func editsItemsOfSeveralRows() throws {
@@ -346,6 +580,20 @@ struct CommonAPITests {
         #expect(backend.findWidgets { $0.descriptor.kind == .textField }.map { $0.descriptor.properties.isFocused == true } == [false, true])
     }
 
+    @Test("A shape, a background and a view in a style that blends are blended")
+    func blendedStyles() throws {
+        let red: AnyShapeStyle = Color.red.blendMode(.multiply)
+        let gradient: AnyShapeStyle = LinearGradient(colors: [.red, .blue], startPoint: .top, endPoint: .bottom).blendMode(.multiply)
+        let views = [
+            AnyView(Circle().fill(red)), AnyView(Circle().stroke(gradient)), AnyView(Rectangle().fill(.blue).stroke(red)),
+            AnyView(Image(systemName: "star").foregroundStyle(red)), AnyView(Text("A").padding().background(red)),
+        ]
+        for (index, view) in views.enumerated() {
+            let (backend, _) = mounted(view)
+            #expect(backend.findWidgets { $0.descriptor.properties.blendMode == "multiply" }.count == 1, "\(index)")
+        }
+    }
+
     @Test("Bars, sheets, lists and buttons are told their looks")
     func surfaces() throws {
         let (backend, _) = mounted(VStack {
@@ -356,6 +604,8 @@ struct CommonAPITests {
         let list = try #require(backend.findFirst(kind: .list)).descriptor.properties
         #expect(list.hidesScrollBackground == true && list.navigationSubtitle == "sub" && list.barBackground == Color.red.value)
         #expect(backend.findWidgets { $0.descriptor.kind == .button }.map(\.descriptor.properties.buttonBorderShape) == ["capsule", "roundedRectangle(3.0)"])
+        let (plain, _) = mounted(List { Text("row") }.toolbarBackground(.thinMaterial, for: .navigationBar))
+        #expect(plain.findFirst(kind: .list)?.descriptor.properties.barBackground == nil, "a bar of a material looks as it does there")
         let text = try #require(backend.findWidgets { $0.descriptor.properties.text == "c" }.first).descriptor.properties
         #expect(text.sheetBackground == Color.blue.value && text.sheetCornerRadius == 5 && text.rotationY == 40 && text.rotationX == 0)
     }

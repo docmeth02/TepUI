@@ -18,7 +18,7 @@ import CoreGraphics
 /// `UINotificationFeedbackGenerator`, `UISelectionFeedbackGenerator`, and
 /// `NSHapticFeedbackManager` so native hosts (Android Vibrator/Haptics, etc.)
 /// or unit tests can observe them in one place.
-public enum TepHapticEvent: Equatable, Hashable, Sendable {
+package enum TepHapticEvent: Equatable, Hashable, Sendable {
     public enum ImpactStyle: String, Equatable, Hashable, Sendable {
         case light
         case medium
@@ -42,7 +42,7 @@ public enum TepHapticEvent: Equatable, Hashable, Sendable {
 }
 
 @MainActor
-public enum TepPlatformHaptics {
+package enum TepPlatformHaptics {
     /// Optional host callback invoked whenever a UIKit/AppKit haptic shim fires.
     public static var handler: (@MainActor (TepHapticEvent) -> Void)?
 
@@ -52,7 +52,7 @@ public enum TepPlatformHaptics {
 }
 
 @MainActor
-public enum TepPlatformURLOpener {
+package enum TepPlatformURLOpener {
     /// Optional host callback invoked by `UIApplication.shared.open(_:)` and
     /// `NSWorkspace.shared.open(_:)`.
     public static var handler: (@MainActor (URL) -> Bool)?
@@ -73,7 +73,7 @@ public enum TepPlatformURLOpener {
 /// URLs arriving before the view tree mounts are buffered and drained as soon as the first
 /// `.onOpenURL` handler registers.
 @MainActor
-public final class TepPlatformIncomingURLCenter {
+package final class TepPlatformIncomingURLCenter {
     public static var shared: TepPlatformIncomingURLCenter { _OwnWindows.links ?? app }
     private static let app = TepPlatformIncomingURLCenter()
 
@@ -591,10 +591,10 @@ public extension Font {
 // MARK: - UIColor
 
 public final class UIColor: Equatable, Hashable, Sendable {
-    public let colorValue: ColorValue
-    fileprivate let darkColorValue: ColorValue?
+    package let colorValue: _ColorValue
+    fileprivate let darkColorValue: _ColorValue?
 
-    nonisolated public init(colorValue: ColorValue, darkColorValue: ColorValue? = nil) {
+    nonisolated public init(colorValue: _ColorValue, darkColorValue: _ColorValue? = nil) {
         self.colorValue = colorValue
         self.darkColorValue = darkColorValue
     }
@@ -707,22 +707,22 @@ public final class UIColor: Equatable, Hashable, Sendable {
     nonisolated public static let label = UIColor(colorValue: .primary)
     nonisolated public static let secondaryLabel = UIColor(colorValue: .secondary)
     nonisolated public static let tertiaryLabel = UIColor(colorValue: .tertiary)
-    nonisolated public static let quaternaryLabel = UIColor(colorValue: ColorValue(semantic: .tertiary, opacity: 0.18))
+    nonisolated public static let quaternaryLabel = UIColor(colorValue: _ColorValue(semantic: .tertiary, opacity: 0.18))
     nonisolated public static let placeholderText = UIColor(colorValue: .tertiary)
     nonisolated public static let link = UIColor(colorValue: .accentColor)
 
-    nonisolated public static let systemBackground = UIColor(colorValue: ColorValue(semantic: .background, red: 1.0, green: 1.0, blue: 1.0, opacity: 1.0))
-    nonisolated public static let secondarySystemBackground = UIColor(colorValue: ColorValue(semantic: .secondaryBackground, red: 0.95, green: 0.95, blue: 0.97, opacity: 1.0))
-    nonisolated public static let tertiarySystemBackground = UIColor(colorValue: ColorValue(semantic: .tertiaryBackground, red: 0.91, green: 0.91, blue: 0.94, opacity: 1.0))
-    nonisolated public static let systemGroupedBackground = UIColor(colorValue: ColorValue(semantic: .secondaryBackground, red: 0.95, green: 0.95, blue: 0.97, opacity: 1.0))
-    nonisolated public static let secondarySystemGroupedBackground = UIColor(colorValue: ColorValue(semantic: .background, red: 1.0, green: 1.0, blue: 1.0, opacity: 1.0))
-    nonisolated public static let tertiarySystemGroupedBackground = UIColor(colorValue: ColorValue(semantic: .tertiaryBackground, red: 0.92, green: 0.92, blue: 0.95, opacity: 1.0))
-    nonisolated public static let separator = UIColor(colorValue: ColorValue(semantic: .separator, red: 0.5, green: 0.5, blue: 0.52, opacity: 0.35))
-    nonisolated public static let opaqueSeparator = UIColor(colorValue: ColorValue(semantic: .separator, red: 0.78, green: 0.78, blue: 0.80, opacity: 1.0))
-    nonisolated public static let systemFill = UIColor(colorValue: ColorValue(semantic: .tertiaryBackground, red: 0.47, green: 0.47, blue: 0.50, opacity: 0.20))
-    nonisolated public static let secondarySystemFill = UIColor(colorValue: ColorValue(semantic: .tertiaryBackground, red: 0.47, green: 0.47, blue: 0.50, opacity: 0.16))
-    nonisolated public static let tertiarySystemFill = UIColor(colorValue: ColorValue(semantic: .tertiaryBackground, red: 0.46, green: 0.46, blue: 0.50, opacity: 0.12))
-    nonisolated public static let quaternarySystemFill = UIColor(colorValue: ColorValue(semantic: .tertiaryBackground, red: 0.45, green: 0.45, blue: 0.50, opacity: 0.08))
+    nonisolated public static let systemBackground = UIColor(colorValue: _ColorValue(semantic: .background, red: 1.0, green: 1.0, blue: 1.0, opacity: 1.0))
+    nonisolated public static let secondarySystemBackground = UIColor(colorValue: _ColorValue(semantic: .secondaryBackground, red: 0.95, green: 0.95, blue: 0.97, opacity: 1.0))
+    nonisolated public static let tertiarySystemBackground = UIColor(colorValue: _ColorValue(semantic: .tertiaryBackground, red: 0.91, green: 0.91, blue: 0.94, opacity: 1.0))
+    nonisolated public static let systemGroupedBackground = UIColor(colorValue: _ColorValue(semantic: .secondaryBackground, red: 0.95, green: 0.95, blue: 0.97, opacity: 1.0))
+    nonisolated public static let secondarySystemGroupedBackground = UIColor(colorValue: _ColorValue(semantic: .background, red: 1.0, green: 1.0, blue: 1.0, opacity: 1.0))
+    nonisolated public static let tertiarySystemGroupedBackground = UIColor(colorValue: _ColorValue(semantic: .tertiaryBackground, red: 0.92, green: 0.92, blue: 0.95, opacity: 1.0))
+    nonisolated public static let separator = UIColor(colorValue: _ColorValue(semantic: .separator, red: 0.5, green: 0.5, blue: 0.52, opacity: 0.35))
+    nonisolated public static let opaqueSeparator = UIColor(colorValue: _ColorValue(semantic: .separator, red: 0.78, green: 0.78, blue: 0.80, opacity: 1.0))
+    nonisolated public static let systemFill = UIColor(colorValue: _ColorValue(semantic: .tertiaryBackground, red: 0.47, green: 0.47, blue: 0.50, opacity: 0.20))
+    nonisolated public static let secondarySystemFill = UIColor(colorValue: _ColorValue(semantic: .tertiaryBackground, red: 0.47, green: 0.47, blue: 0.50, opacity: 0.16))
+    nonisolated public static let tertiarySystemFill = UIColor(colorValue: _ColorValue(semantic: .tertiaryBackground, red: 0.46, green: 0.46, blue: 0.50, opacity: 0.12))
+    nonisolated public static let quaternarySystemFill = UIColor(colorValue: _ColorValue(semantic: .tertiaryBackground, red: 0.45, green: 0.45, blue: 0.50, opacity: 0.08))
 
     // MARK: - Standard & System Palette Colors
 
@@ -758,8 +758,8 @@ public final class UIColor: Equatable, Hashable, Sendable {
     nonisolated public static let systemGray2 = UIColor(red: 0.68, green: 0.68, blue: 0.70, alpha: 1.0)
     nonisolated public static let systemGray3 = UIColor(red: 0.78, green: 0.78, blue: 0.80, alpha: 1.0)
     nonisolated public static let systemGray4 = UIColor(red: 0.82, green: 0.82, blue: 0.84, alpha: 1.0)
-    nonisolated public static let systemGray5 = UIColor(colorValue: ColorValue(semantic: .tertiaryBackground, red: 0.90, green: 0.90, blue: 0.92, opacity: 1.0))
-    nonisolated public static let systemGray6 = UIColor(colorValue: ColorValue(semantic: .secondaryBackground, red: 0.95, green: 0.95, blue: 0.97, opacity: 1.0))
+    nonisolated public static let systemGray5 = UIColor(colorValue: _ColorValue(semantic: .tertiaryBackground, red: 0.90, green: 0.90, blue: 0.92, opacity: 1.0))
+    nonisolated public static let systemGray6 = UIColor(colorValue: _ColorValue(semantic: .secondaryBackground, red: 0.95, green: 0.95, blue: 0.97, opacity: 1.0))
     nonisolated public static let tintColor = UIColor(colorValue: .accentColor)
 }
 
@@ -800,7 +800,7 @@ public final class UIImage: Equatable, Hashable, @unchecked Sendable {
     public let renderingMode: RenderingMode
     public let cgImage: CGImage?
     public let systemName: String?
-    public let assetName: String?
+    package let assetName: String?
     internal let encodedData: Data?
 
     private init(
@@ -1142,7 +1142,7 @@ public enum UIAccessibility {
     public static var isSwitchControlRunning: Bool = false
 
     /// Optional hook invoked by `UIAccessibility.post(notification:argument:)`.
-    public static var onPost: (@MainActor (Notification, Any?) -> Void)?
+    package static var onPost: (@MainActor (Notification, Any?) -> Void)?
 
     public static func post(notification: Notification, argument: Any?) {
         onPost?(notification, argument)
@@ -1161,9 +1161,10 @@ public final class UIApplication {
 
     public static let shared = UIApplication()
     public static let openSettingsURLString = "app-settings:"
+    public static let openNotificationSettingsURLString = "app-settings:notifications"
 
     /// Optional platform URL opener hook (overrides `TepPlatformURLOpener.handler` when set).
-    public var urlOpener: (@MainActor (URL) -> Bool)?
+    package var urlOpener: (@MainActor (URL) -> Bool)?
     public var delegate: (any UIApplicationDelegate)?
     /// Keeps the screen on while the app shows.
     public var isIdleTimerDisabled: Bool {
@@ -1204,29 +1205,29 @@ public final class UIPasteboard {
     public static let general = UIPasteboard()
 
     /// Optional native clipboard bridge hook invoked when `string` is written.
-    public var onWriteString: (@MainActor (String?) -> Void)?
+    package var onWriteString: (@MainActor (String?) -> Void)?
     /// Optional native clipboard bridge hook invoked when `string` is read.
-    public var onReadString: (@MainActor () -> String?)?
+    package var onReadString: (@MainActor () -> String?)?
     /// Writes a text that stays on this device and out of the clipboard's history. Without this hook it is written as any other.
-    public var onWriteLocalString: (@MainActor (String) -> Void)?
+    package var onWriteLocalString: (@MainActor (String) -> Void)?
     /// Tells whether there is text without reading it, where the system tells people of each read.
-    public var onCheckString: (@MainActor () -> Bool)?
+    package var onCheckString: (@MainActor () -> Bool)?
     /// The same for the contents of an image file, which is written together with a text.
-    public var onWriteImage: (@MainActor (Data, String?) -> Void)?
-    public var onReadImage: (@MainActor () -> Data?)?
-    public var onCheckImage: (@MainActor () -> Bool)?
+    package var onWriteImage: (@MainActor (Data, String?) -> Void)?
+    package var onReadImage: (@MainActor () -> Data?)?
+    package var onCheckImage: (@MainActor () -> Bool)?
     /// Reads the HTML that came with a text or an image, without what the system puts around it.
-    public var onReadHTML: (@MainActor () -> String?)?
+    package var onReadHTML: (@MainActor () -> String?)?
     /// Tells whether files were copied, as in a file manager, and reads where they are. Some systems only let an app
     /// into files that it has asked for, so this comes when someone pastes.
-    public var onCheckFiles: (@MainActor () -> Bool)?
-    public var onReadFiles: (@MainActor () async -> [URL])?
+    package var onCheckFiles: (@MainActor () -> Bool)?
+    package var onReadFiles: (@MainActor () async -> [URL])?
 
     private var storedURL: URL?
     private var typedValues: [String: Any] = [:]
     /// Has the host take away what was just copied at this time, if nothing else was copied since. Without this
     /// hook the text is read and compared, which a host that tells people of each read shouldn't do.
-    public var onExpire: (@MainActor (Date) -> Void)?
+    package var onExpire: (@MainActor (Date) -> Void)?
     private var expiry: Task<Void, Never>?
 
     init() {}

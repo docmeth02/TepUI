@@ -359,7 +359,7 @@ public struct BorderlessPullDownMenuButtonStyle: MenuButtonStyle {
 
 extension View {
     public func menuButtonStyle<S: MenuButtonStyle>(_ style: S) -> some View {
-        menuStyle(style._hasBorder ? MenuStyleDescriptor.automatic : .borderlessButton)
+        menuStyle(style._hasBorder ? _MenuStyleDescriptor.automatic : .borderlessButton)
     }
 }
 
@@ -411,7 +411,7 @@ extension GaugeStyle where Self == LinearGaugeStyle {
 /// The color of text.
 public struct ForegroundStyle: ShapeStyle, Hashable {
     nonisolated public init() {}
-    public var resolvedColorValue: ColorValue? { Color.primary.resolvedColorValue }
+    public var _resolvedColorValue: _ColorValue? { Color.primary._resolvedColorValue }
 }
 
 extension ShapeStyle where Self == ForegroundStyle {
@@ -422,7 +422,7 @@ public struct TableStyleConfiguration {}
 
 /// tvOS's tabs in groups: the host's own.
 public struct GroupedTabViewStyle: TabViewStyle, Hashable {
-    nonisolated public var tabViewStyleName: String { "automatic" }
+    nonisolated public var _tabViewStyleName: String { "automatic" }
     nonisolated public init() {}
 }
 
@@ -435,7 +435,7 @@ public struct VerticalPageTabViewStyle: TabViewStyle, Hashable {
         public static let identity = TransitionStyle(name: "identity")
     }
 
-    nonisolated public var tabViewStyleName: String { "page" }
+    nonisolated public var _tabViewStyleName: String { "page" }
     nonisolated public init() {}
     nonisolated public init(transitionStyle: TransitionStyle) {}
 }
@@ -452,8 +452,6 @@ extension TabViewStyle where Self == VerticalPageTabViewStyle {
 
 // MARK: Windows and their toolbars
 
-public typealias DefaultWindowStyle = AutomaticWindowStyle
-public typealias DefaultWindowToolbarStyle = AutomaticWindowToolbarStyle
 public struct TitleBarWindowStyle: WindowStyle { nonisolated public init() {} }
 
 extension WindowStyle where Self == TitleBarWindowStyle {
@@ -486,13 +484,25 @@ extension Scene {
 }
 
 extension View {
-    /// For the windows that this view opens. Hosts draw them as they draw the app's others.
-    nonisolated public func presentedWindowStyle<S: WindowStyle>(_ style: S) -> some View { withoutEffect() }
+    /// For the windows that this view opens, unless their scene has a `.windowStyle`.
+    nonisolated public func presentedWindowStyle<S: WindowStyle>(_ style: S) -> some View {
+        #if os(Android)
+        if style.titleBar != .shown { _hasNoEffectYet() }
+        #endif
+        return transformEnvironment(\.openWindow) { $0.titleBar = style.titleBar }
+    }
+
+    /// Hosts draw the bars of these windows as they draw those of the app's others.
     nonisolated public func presentedWindowToolbarStyle<S: WindowToolbarStyle>(_ style: S) -> some View { withoutEffect() }
-    /// Use `.tint` for what is in the bar.
-    nonisolated public func toolbarForegroundStyle<S: ShapeStyle>(_ style: S, for bars: ToolbarPlacement...) -> some View { withoutEffect() }
-    /// The choices are one below the other.
-    nonisolated public func horizontalRadioGroupLayout() -> some View { withoutEffect() }
+    /// The color of the navigation bar's title and buttons. Of other styles than colors, their main color.
+    nonisolated public func toolbarForegroundStyle<S: ShapeStyle>(_ style: S, for bars: ToolbarPlacement...) -> some View {
+        _ModifierView(content: self) { $0.barForeground = style._resolvedColorValue }
+    }
+
+    /// The choices of a `.radioGroup` or `.inline` picker are side by side.
+    nonisolated public func horizontalRadioGroupLayout() -> some View {
+        transformEnvironment(\.inheritedStyles.hasRadiosInRow) { $0 = true }
+    }
 
     nonisolated private func withoutEffect(_ name: StaticString = #function) -> Self {
         _hasNoEffectYet(name)

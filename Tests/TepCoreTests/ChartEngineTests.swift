@@ -9,18 +9,18 @@ import Testing
 struct ChartEngineTests {
     private let size = CGSize(width: 400, height: 300)
 
-    private func bar(_ x: TepChartAxisValue, _ y: TepChartAxisValue, _ group: String? = nil) -> TepChartMarkEntry {
-        TepChartMarkEntry(kind: .bar, x: x, y: y, foregroundGroup: group)
+    private func bar(_ x: _TepChartAxisValue, _ y: _TepChartAxisValue, _ group: String? = nil) -> _TepChartMarkEntry {
+        _TepChartMarkEntry(kind: .bar, x: x, y: y, foregroundGroup: group)
     }
 
-    private func layout(_ entries: [TepChartMarkEntry], _ edit: (inout TepChartConfiguration) -> Void = { _ in }) -> TepChartLayout {
-        var configuration = TepChartConfiguration()
+    private func layout(_ entries: [_TepChartMarkEntry], _ edit: (inout _TepChartConfiguration) -> Void = { _ in }) -> TepChartLayout {
+        var configuration = _TepChartConfiguration()
         edit(&configuration)
         return TepChartRenderer.layout(entries: entries, configuration: configuration, size: size)
     }
 
-    private func texts(_ entries: [TepChartMarkEntry], _ edit: (inout TepChartConfiguration) -> Void = { _ in }) -> [String] {
-        var configuration = TepChartConfiguration(), context = TepCore.GraphicsContext()
+    private func texts(_ entries: [_TepChartMarkEntry], _ edit: (inout _TepChartConfiguration) -> Void = { _ in }) -> [String] {
+        var configuration = _TepChartConfiguration(), context = TepCore.GraphicsContext()
         edit(&configuration)
         TepChartRenderer.render(entries: entries, configuration: configuration, into: &context, size: size)
         return context.commands.compactMap { if case .drawText(let text, _, _, _, _, _, _) = $0 { text } else { nil } }
@@ -65,7 +65,7 @@ struct ChartEngineTests {
         one.positionGroup = "1"; two.positionGroup = "2"
         let layout = layout([one, two])
         let left = try #require(layout.rect(ofBar: 0, one, gap: 1)), right = try #require(layout.rect(ofBar: 1, two, gap: 1))
-        #expect(abs(left.maxX - right.minX) < 0.01)
+        #expect(abs((right.minX - left.maxX) / left.width - 0.3 / 0.7) < 0.01)
         #expect(left.height == right.height)
     }
 
@@ -81,7 +81,7 @@ struct ChartEngineTests {
     @Test("A date with a unit has a bar as wide as that unit's part")
     func dayBars() throws {
         let day = Calendar.current.startOfDay(for: Date(timeIntervalSince1970: 1_700_000_000))
-        let entries = (0..<4).map { index -> TepChartMarkEntry in
+        let entries = (0..<4).map { index -> _TepChartMarkEntry in
             var entry = bar(.date(Calendar.current.date(byAdding: .day, value: index, to: day)!.addingTimeInterval(3600)), .numeric(1))
             entry.xUnit = .day
             return entry
@@ -95,14 +95,14 @@ struct ChartEngineTests {
     @Test("Axes have round numbers")
     func roundNumbers() {
         #expect(TepChartScale.step(from: 0, to: 97, count: 5) == 20)
-        let line = [TepChartMarkEntry(kind: .line, x: .numeric(0), y: .numeric(3)), TepChartMarkEntry(kind: .line, x: .numeric(1), y: .numeric(97))]
+        let line = [_TepChartMarkEntry(kind: .line, x: .numeric(0), y: .numeric(3)), _TepChartMarkEntry(kind: .line, x: .numeric(1), y: .numeric(97))]
         let drawn = texts(line)
         for label in ["0", "20", "40", "100", "0.2", "0.6"] { #expect(drawn.contains(label), "\(label) in \(drawn)") }
     }
 
     @Test("Axes of numbers begin at zero, unless the app doesn't want that")
     func beginsAtZero() {
-        let line = [TepChartMarkEntry(kind: .line, x: .numeric(50), y: .numeric(80)), TepChartMarkEntry(kind: .line, x: .numeric(60), y: .numeric(90))]
+        let line = [_TepChartMarkEntry(kind: .line, x: .numeric(50), y: .numeric(80)), _TepChartMarkEntry(kind: .line, x: .numeric(60), y: .numeric(90))]
         #expect(layout(line).y.domain.lowerBound == 0 && layout(line).x.domain.lowerBound == 0)
         #expect(layout(line) { $0.yIncludesZero = false }.y.domain.lowerBound == 80)
     }
@@ -123,8 +123,8 @@ struct ChartEngineTests {
     @Test("An app's marks decide about values, labels and sides")
     func ownMarks() {
         let entries = [bar(.categorical("A"), .numeric(10))]
-        let marks = TepChartAxisMarks(isOpposite: true, values: .explicit([.numeric(0), .numeric(5), .numeric(99)])) { tick in
-            var label = TepChartAxisLabel()
+        let marks = _TepChartAxisMarks(isOpposite: true, values: .explicit([.numeric(0), .numeric(5), .numeric(99)])) { tick in
+            var label = _TepChartAxisLabel()
             label.lines = [_DrawnText("no. \(tick.index)")]
             return [.label(label)]
         }
@@ -146,7 +146,7 @@ struct ChartEngineTests {
     @Test("Curves go through their points, and monotone ones never beyond them")
     func curves() {
         let points = [CGPoint(x: 0, y: 0), CGPoint(x: 10, y: 0), CGPoint(x: 20, y: 50), CGPoint(x: 30, y: 50)]
-        for method in [TepChartInterpolationMethod.monotone, .catmullRom, .cardinal, .stepStart, .stepCenter, .stepEnd] {
+        for method in [_TepChartInterpolationMethod.monotone, .catmullRom, .cardinal, .stepStart, .stepCenter, .stepEnd] {
             let curve = TepChartLayout.curve(points, method)
             for point in points { #expect(curve.contains { abs($0.x - point.x) < 0.01 && abs($0.y - point.y) < 0.01 }, "\(method)") }
         }
@@ -156,12 +156,145 @@ struct ChartEngineTests {
     @Test("An annotation is drawn above its bar")
     func annotation() throws {
         var entry = bar(.categorical("A"), .numeric(10))
-        entry.annotation = TepChartAnnotation(lines: [_DrawnText("ten")], place: .above, spacing: 3)
+        entry.annotations = [TepChartAnnotation(lines: [_DrawnText("ten")], place: .above, spacing: 3)]
         var context = TepCore.GraphicsContext()
         TepChartRenderer.render(entries: [entry], into: &context, size: size)
         let place = context.commands.compactMap { if case .drawText("ten", let place, _, _, _, _, _) = $0 { place } else { nil } }.first
         let rect = try #require(layout([entry]).rect(ofBar: 0, entry, gap: 1))
         #expect(try #require(place).y <= rect.minY)
+    }
+
+    @Test("An annotation that would not fit goes where the app says")
+    func annotationOverflow() throws {
+        func place(_ limits: TepChartAnnotation.Limits) throws -> (at: LayoutPoint, layout: TepChartLayout) {
+            var entry = bar(.categorical("A"), .numeric(10))
+            entry.annotations = [TepChartAnnotation(lines: [_DrawnText("a text longer than its bar")], place: .leading, spacing: 200, limitsX: limits)]
+            var context = TepCore.GraphicsContext()
+            TepChartRenderer.render(entries: [entry], into: &context, size: size)
+            let at = context.commands.compactMap { if case .drawText("a text longer than its bar", let at, _, _, _, _, _) = $0 { at } else { nil } }.first
+            return (try #require(at), layout([entry]))
+        }
+        let usual = try place(.chart), free = try place(.none), inPlot = try place(.plot)
+        #expect(free.at.x < usual.at.x)
+        #expect(inPlot.at.x > usual.at.x)
+        #expect(abs(inPlot.at.x - usual.at.x - inPlot.layout.plot.minX) < 0.01)
+        // One that may cover the marks takes no room above them.
+        func top(makesRoom: Bool) -> Double {
+            var entry = bar(.categorical("A"), .numeric(10))
+            entry.annotations = [TepChartAnnotation(lines: Array(repeating: _DrawnText("high"), count: 3), place: .above, spacing: 3, makesRoom: makesRoom)]
+            return layout([entry]).plot.minY
+        }
+        #expect(top(makesRoom: true) > top(makesRoom: false))
+    }
+
+    @Test("Only what is more than text becomes a picture")
+    func onlyText() {
+        #expect(_isOnlyText(TepCore.VStack { TepCore.Text("a").bold(); TepCore.Text("b") }))
+        #expect(!_isOnlyText(TepCore.VStack { TepCore.Text("a"); TepCore.Color.red }))
+        #expect(!_isOnlyText(TepCore.Text("a").padding().background(TepCore.Color.red)))
+    }
+
+    @Test("Offsets move the edges of marks as on Apple's platforms")
+    func offsets() throws {
+        var one = bar(.categorical("A"), .numeric(10))
+        let layout = layout([one]), usual = try #require(layout.rect(ofBar: 0, one, gap: 1))
+        one.details.offset = .init(xStart: -5, xEnd: 15, yStart: 20, yEnd: -10)
+        let moved = try #require(layout.rect(ofBar: 0, one, gap: 1))
+        // The bar stands at zero, so its length stays.
+        #expect(abs(moved.minX - usual.minX + 5) < 0.01 && abs(moved.maxX - usual.maxX - 15) < 0.01)
+        #expect(abs(moved.minY - usual.minY) < 0.01 && abs(moved.maxY - usual.maxY) < 0.01)
+        one.details.offset = .init(yStart: 7, yEnd: 7)
+        #expect(abs(try #require(layout.rect(ofBar: 0, one, gap: 1)).minY - usual.minY - 7) < 0.01)
+        // The start is the upper edge, though it has the higher value.
+        let places = TepChartMarkDetails.Offset(yStart: 20, yEnd: -10).vertical(160, 80)
+        #expect(places.0 == 150 && places.1 == 100)
+    }
+
+    /// The colors of the marks, in the order in which they are drawn.
+    private func order(_ entries: [_TepChartMarkEntry]) -> [_ColorValue] {
+        var context = TepCore.GraphicsContext()
+        TepChartRenderer.render(entries: entries, configuration: { var plain = _TepChartConfiguration(); (plain.showXAxis, plain.showYAxis) = (false, false); return plain }(), into: &context, size: size)
+        let colors = entries.compactMap { $0.color?.value }
+        return context.commands.compactMap { command in colors.first { "\(command)".contains("\($0)") } }
+    }
+
+    @Test("Marks are drawn in the app's order, and a line where its first mark is")
+    func orderOfMarks() {
+        let red = TepCore.Color(red: 1, green: 0, blue: 0), green = TepCore.Color(red: 0, green: 1, blue: 0), blue = TepCore.Color(red: 0, green: 0, blue: 1)
+        func mark(_ kind: TepChartMarkKind, _ x: Double, _ color: TepCore.Color, z: Double = 0) -> _TepChartMarkEntry {
+            var entry = _TepChartMarkEntry(kind: kind, x: .numeric(x), y: .numeric(5), color: color)
+            entry.details.zIndex = z
+            return entry
+        }
+        #expect(order([mark(.point, 1, red), mark(.line, 1, blue), mark(.rectangle, 2, green), mark(.line, 3, blue)]) == [red, blue, green].map(\.value))
+        #expect(order([mark(.line, 1, blue, z: 1), mark(.rectangle, 2, green), mark(.line, 3, blue)]) == [green, blue].map(\.value))
+        #expect(order([mark(.line, 1, blue), mark(.rectangle, 2, green), mark(.line, 3, blue, z: 1)]) == [blue, green].map(\.value))
+    }
+
+    @Test("Symbols have the sizes of Apple's")
+    func symbolSizes() {
+        func width(_ name: String) -> Double { TepChartShape(name).path(at: CGPoint(x: 200, y: 100), size: 40).boundingRect.width }
+        #expect(abs(width("square") - 40) < 0.01)
+        #expect(abs(width("circle") - 45.14) < 0.01)
+        #expect(TepChartShape("circle") == TepChartShape("circle") && TepChartShape("circle") != TepChartShape("square"))
+    }
+
+    @Test("Sectors have the insets, corners and places of Apple's")
+    func sectors() {
+        // Measured with Apple's in a chart of 400 by 200: the right half of a ring.
+        var half = TepChartSector(center: CGPoint(x: 200, y: 100), inner: 50, outer: 100, start: -.pi / 2, end: .pi / 2, inset: 4)
+        #expect(abs(half.path.boundingRect.minX - 204) < 0.01 && abs(half.path.boundingRect.maxX - 300) < 0.1)
+        #expect(!half.path.contains(CGPoint(x: 245, y: 100)) && half.path.contains(CGPoint(x: 255, y: 100)))
+        #expect(abs(half.middle.x - 281) < 0.2)
+        (half.inset, half.corner) = (0, 40)
+        for (y, isIn) in [(7.0, false), (8, true), (43.5, true), (44.5, false), (155.5, false), (156.5, true), (192.5, true), (193.5, false)] {
+            #expect(half.path.contains(CGPoint(x: 200.5, y: y)) == isIn, "\(y)")
+        }
+        var quarter = TepChartSector(center: CGPoint(x: 200, y: 100), inner: 0, outer: 100, start: -.pi / 2, end: 0, inset: 4)
+        #expect(abs(quarter.path.boundingRect.minX - 204) < 0.01 && abs(quarter.path.boundingRect.maxY - 96) < 0.01)
+        #expect(abs(quarter.middle.x - 243.75) < 0.2 && abs(quarter.middle.y - 56.25) < 0.2)
+        // One alone has no edges.
+        (quarter.end, quarter.inner) = (.pi * 1.5, 50)
+        #expect(quarter.path.contains(CGPoint(x: 220, y: 20)) && !quarter.path.contains(CGPoint(x: 200, y: 100)))
+        #expect(_TepChartMarkEntry.Thickness.inset(30).radius(of: 100, automatic: 0) == 70)
+    }
+
+    @Test("Bars with one value lie one after another, as thick as the plot")
+    func oneDimension() throws {
+        var entries = [3.0, 1].map { _TepChartMarkEntry(kind: .bar, x: .numeric($0)) }
+        entries[1].details.edges = .init(yStart: 10, yEnd: 30)
+        let layout = layout(entries), plot = layout.plot
+        let one = try #require(layout.rect(ofBar: 0, entries[0], gap: 1)), two = try #require(layout.rect(ofBar: 1, entries[1], gap: 1))
+        #expect(one.minX == plot.minX && one.minY == plot.minY && one.height == plot.height)
+        #expect(abs(two.minX - one.maxX) < 0.01 && abs(one.width - 3 * two.width) < 0.01)
+        #expect(two.minY == plot.minY + 10 && two.height == 20)
+        // There are no values to write beside it.
+        #expect(layout.yAxis.marks.isEmpty && !layout.xAxis.marks.isEmpty)
+        let upright = [_TepChartMarkEntry(kind: .bar, y: .numeric(2))]
+        #expect(self.layout(upright).rect(ofBar: 0, upright[0], gap: 1)?.width == self.layout(upright).plot.width)
+    }
+
+    @Test("An area can lie along y")
+    func areaAlongY() throws {
+        let red = TepCore.Color(red: 1, green: 0, blue: 0)
+        let entries = [0.0, 10].map { y in
+            var entry = _TepChartMarkEntry(kind: .area, xEnd: .numeric(6), y: .numeric(y), color: red)
+            entry.xStart = .numeric(2)
+            return entry
+        }
+        var context = TepCore.GraphicsContext()
+        TepChartRenderer.render(entries: entries, into: &context, size: size)
+        let layout = layout(entries)
+        let path = try #require(context.commands.compactMap { if case .fill(let path, red.value) = $0 { path } else { nil } }.first)
+        let points = path.compactMap { command -> LayoutPoint? in
+            switch command {
+            case .move(let point), .line(let point): point
+            default: nil
+            }
+        }
+        let frame = CGRect(x: points.map(\.x).min()!, y: points.map(\.y).min()!, width: points.map(\.x).max()! - points.map(\.x).min()!, height: points.map(\.y).max()! - points.map(\.y).min()!)
+        #expect(abs(frame.minX - layout.x.place(2)) < 0.01 && abs(frame.maxX - layout.x.place(6)) < 0.01)
+        #expect(abs(frame.height - abs(layout.y.place(10) - layout.y.place(0))) < 0.01)
     }
 
     @Test("Texts are found in the views of a label")
@@ -181,14 +314,14 @@ struct ChartEngineTests {
     func oddValues() {
         for values in [[], [Double.nan], [.infinity, 1], [0, 0], [1e300, -1e300], [-5, -5]] as [[Double]] {
             _ = texts(values.map { bar(.numeric($0), .numeric($0)) })
-            _ = texts(values.map { TepChartMarkEntry(kind: .line, x: .categorical("A"), y: .numeric($0)) })
+            _ = texts(values.map { _TepChartMarkEntry(kind: .line, x: .categorical("A"), y: .numeric($0)) })
         }
     }
 
     // MARK: Scrolling and selection. The numbers are those of Apple's charts for the same marks.
 
-    private func numbers(_ count: Int) -> [TepChartMarkEntry] {
-        (0..<count).map { TepChartMarkEntry(kind: .line, x: .numeric(Double($0)), y: .numeric(Double($0))) }
+    private func numbers(_ count: Int) -> [_TepChartMarkEntry] {
+        (0..<count).map { _TepChartMarkEntry(kind: .line, x: .numeric(Double($0)), y: .numeric(Double($0))) }
     }
 
     @Test("A chart that scrolls shows a third of its axis, or as much as the app says")
@@ -213,7 +346,7 @@ struct ChartEngineTests {
     @Test("Of a chart that scrolls, titles and the other axis stay, and a piece has only what shows in it")
     func scrollingParts() {
         let entries = (0..<40).map { bar(.categorical("n\($0)"), .numeric(50)) }
-        var configuration = TepChartConfiguration()
+        var configuration = _TepChartConfiguration()
         (configuration.scrollsX, configuration.xVisible, configuration.xAxisLabel) = (true, 5, "Title")
         let layout = TepChartRenderer.layout(entries: entries, configuration: configuration, size: size)
         func drawn(_ part: TepChartPart) -> (texts: [String], shapes: Int) {
@@ -233,16 +366,16 @@ struct ChartEngineTests {
 
     @Test("Axes can be logarithmic, bent, reversed, and end before the plot")
     func scaleTypes() throws {
-        let entries = [2.0, 50].map { TepChartMarkEntry(kind: .point, x: .numeric($0), y: .numeric($0)) }
+        let entries = [2.0, 50].map { _TepChartMarkEntry(kind: .point, x: .numeric($0), y: .numeric($0)) }
         func part(_ scale: TepChartScale, _ value: Double) -> Double { (scale.place(value) - scale.start) / (scale.end - scale.start) }
         let log = layout(entries) { $0.xScale.type = .log; $0.yScale.type = .log }
         #expect(log.x.domain == 1...100 && log.y.domain == 1...100)
         #expect(abs(part(log.x, 10) - 0.5) < 0.001 && log.x.value(at: log.x.place(10))?.numericValue.map { abs($0 - 10) < 0.001 } == true)
         #expect(log.y.ticks(.automatic(count: nil)).values == [.numeric(1), .numeric(10), .numeric(100)])
-        let wide = [-100.0, 100].map { TepChartMarkEntry(kind: .point, x: .numeric($0), y: .numeric($0)) }
+        let wide = [-100.0, 100].map { _TepChartMarkEntry(kind: .point, x: .numeric($0), y: .numeric($0)) }
         let bent = layout(wide) { $0.xScale.type = .symmetricLog; $0.yScale.type = .symmetricLog(slopeAtZero: 2) }
         #expect(abs(part(bent.x, 1) - (0.5 + 0.0751)) < 0.001 && abs(part(bent.y, 1) - (0.5 + 0.1036)) < 0.001)
-        let root = layout(entries + [TepChartMarkEntry(kind: .point, x: .numeric(100), y: .numeric(100))]) { $0.xScale.type = .squareRoot }
+        let root = layout(entries + [_TepChartMarkEntry(kind: .point, x: .numeric(100), y: .numeric(100))]) { $0.xScale.type = .squareRoot }
         #expect(abs(part(root.x, 10) - 0.316) < 0.001)
         let turned = layout(entries) { $0.xScale.isReversed = true; $0.xScale.startPadding = 10; $0.xScale.endPadding = 30 }
         #expect(abs(turned.x.place(0) - (turned.plot.maxX - 10)) < 0.01 && abs(turned.x.place(50) - (turned.plot.minX + 30)) < 0.01)
@@ -253,13 +386,13 @@ struct ChartEngineTests {
 
     @Test("Functions are drawn over the axis, end at gaps and poles, and don't stretch the chart by them")
     func functions() {
-        func function(_ domain: ClosedRange<Double>? = nil, _ body: @escaping @Sendable (Double) -> Double) -> TepChartMarkEntry {
-            var entry = TepChartMarkEntry(kind: .line)
+        func function(_ domain: ClosedRange<Double>? = nil, _ body: @escaping @Sendable (Double) -> Double) -> _TepChartMarkEntry {
+            var entry = _TepChartMarkEntry(kind: .line)
             entry.function = TepChartFunction(body: .line(body), domain: domain)
             return entry
         }
-        func axes(_ entries: [TepChartMarkEntry], x: ClosedRange<Double>? = nil) -> (x: ClosedRange<Double>, y: ClosedRange<Double>, parts: Int) {
-            var configuration = TepChartConfiguration()
+        func axes(_ entries: [_TepChartMarkEntry], x: ClosedRange<Double>? = nil) -> (x: ClosedRange<Double>, y: ClosedRange<Double>, parts: Int) {
+            var configuration = _TepChartConfiguration()
             configuration.xDomain = x
             let all = TepChartRenderer.expanded(entries, configuration)
             let layout = TepChartRenderer.layout(entries: all, configuration: configuration, size: size)
@@ -269,14 +402,14 @@ struct ChartEngineTests {
         #expect(square.x == -10...10 && square.y == 0...100 && square.parts == 1)
         #expect(axes([function(0...3) { $0 * $0 }]).x == 0...3)
         #expect(axes([function(0...3) { $0 * $0 }], x: -2...10).y == 0...10)
-        let points = [2.0, 7].map { TepChartMarkEntry(kind: .point, x: .numeric($0), y: .numeric($0)) }
+        let points = [2.0, 7].map { _TepChartMarkEntry(kind: .point, x: .numeric($0), y: .numeric($0)) }
         #expect(axes(points + [function { $0 * $0 }]).x == 0...7)
         let inverse = axes([function { 1 / $0 }], x: -2...2)
         #expect(inverse.parts == 2 && inverse.y.upperBound <= 6 && inverse.y.lowerBound >= -6, "\(inverse)")
         #expect(axes([function { tan($0) }], x: -2...2).parts == 3)
         #expect(axes([function { $0 > 5 && $0 < 5.2 ? 1000 : 1 }], x: 0...10).y == 0...1000)
         #expect(axes([function { sqrt($0) }], x: -4...4).y == 0...2)
-        var circle = TepChartMarkEntry(kind: .line)
+        var circle = _TepChartMarkEntry(kind: .line)
         circle.function = TepChartFunction(body: .curve { (cos($0), sin($0)) }, domain: 0...6.28)
         let round = axes([circle])
         #expect(abs(round.x.lowerBound + 1) < 0.001 && round.y == -1...1)
@@ -284,9 +417,9 @@ struct ChartEngineTests {
 
     @Test("Numbers have colors and sizes by how large they are, names in turn")
     func stylesByValue() {
-        func entries(_ values: [TepChartAxisValue]) -> [TepChartMarkEntry] {
+        func entries(_ values: [_TepChartAxisValue]) -> [_TepChartMarkEntry] {
             values.map { value in
-                var entry = TepChartMarkEntry(kind: .point, x: .numeric(1), y: .numeric(1))
+                var entry = _TepChartMarkEntry(kind: .point, x: .numeric(1), y: .numeric(1))
                 entry.setForeground(value)
                 entry.sizeKey = value
                 entry.lineStyleGroup = value.labelText
@@ -294,10 +427,10 @@ struct ChartEngineTests {
             }
         }
         let red = TepCore.Color(red: 1, green: 0, blue: 0), blue = TepCore.Color(red: 0, green: 0, blue: 1)
-        var configuration = TepChartConfiguration()
+        var configuration = _TepChartConfiguration()
         configuration.styles.colors = [red, blue]
         let numbers = entries((0..<5).map { .numeric(Double($0)) })
-        func colors(_ entries: [TepChartMarkEntry]) -> [TepCore.Color] {
+        func colors(_ entries: [_TepChartMarkEntry]) -> [TepCore.Color] {
             let colors = TepChartColors(entries, configuration)
             return entries.enumerated().map { colors.color($1, $0) }
         }
@@ -338,7 +471,7 @@ struct ChartEngineTests {
         all.xValue = [ChartSelection.value(binding(\.x)), ChartSelection.value(binding(\.whole)), ChartSelection.value(binding(\.name))]
         all.xRange = [ChartSelection.range(binding(\.range)), ChartSelection.range(binding(\.names))]
         all.angle = [ChartSelection.value(binding(\.angle))]
-        func proxy(_ entries: [TepChartMarkEntry]) -> ChartProxy { ChartProxy(layout(entries), entries, in: CGRect(origin: .zero, size: size), select: all) }
+        func proxy(_ entries: [_TepChartMarkEntry]) -> ChartProxy { ChartProxy(layout(entries), entries, in: CGRect(origin: .zero, size: size), select: all) }
 
         let line = proxy(numbers(11)), one = line.plotSize.width / 10
         line.selectXValue(at: one * 2.5)
@@ -360,7 +493,7 @@ struct ChartEngineTests {
         #expect(picked.names == nil && picked.range == nil)
         #expect(bars.positionRange(forX: "n1").map { abs($0.lowerBound - bars.plotSize.width / 4) < 0.01 } == true)
 
-        let pie = proxy([1, 2, 3].map { TepChartMarkEntry(kind: .sector, angle: $0) })
+        let pie = proxy([1, 2, 3].map { _TepChartMarkEntry(kind: .sector, angle: $0) })
         pie.selectAngleValue(at: .degrees(90))
         #expect(picked.angle == 1.5)
         let middle = CGPoint(x: pie.plotSize.width / 2, y: pie.plotSize.height / 2)

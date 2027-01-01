@@ -16,12 +16,12 @@ import CoreGraphics
 /// Resolves named images (`*.imageset/Contents.json` or flat files) and named colors
 /// (`*.colorset/Contents.json`) from Xcode `.xcassets` catalogs and `Assets/` directories on
 /// Linux, Windows, and Android.
-public enum TepAssetCatalog {
+package enum TepAssetCatalog {
     public struct AdaptiveColorSet: Equatable, Sendable {
-        public let light: ColorValue
-        public let dark: ColorValue
+        public let light: _ColorValue
+        public let dark: _ColorValue
 
-        nonisolated public init(light: ColorValue, dark: ColorValue) {
+        nonisolated public init(light: _ColorValue, dark: _ColorValue) {
             self.light = light
             self.dark = dark
         }
@@ -87,9 +87,9 @@ public enum TepAssetCatalog {
               let colors = json["colors"] as? [[String: Any]] else {
             return nil
         }
-        var lightColor: ColorValue?
-        var darkColor: ColorValue?
-        var fallbackColor: ColorValue?
+        var lightColor: _ColorValue?
+        var darkColor: _ColorValue?
+        var fallbackColor: _ColorValue?
 
         for entry in colors {
             guard let colorDict = entry["color"] as? [String: Any],
@@ -100,7 +100,7 @@ public enum TepAssetCatalog {
             let g = parseComponent(comps["green"]) ?? 0
             let b = parseComponent(comps["blue"]) ?? 0
             let a = parseComponent(comps["alpha"]) ?? 1
-            let parsed = ColorValue(semantic: .custom, red: r, green: g, blue: b, opacity: a)
+            let parsed = _ColorValue(semantic: .custom, red: r, green: g, blue: b, opacity: a)
             if fallbackColor == nil { fallbackColor = parsed }
 
             let appearances = entry["appearances"] as? [[String: Any]] ?? []
@@ -138,7 +138,7 @@ public enum TepAssetCatalog {
     /// catalog has the set; `dark` is nil when the set has a single color.
     nonisolated public static func resolveColorAppearances(
         named name: String, bundle: Bundle? = nil
-    ) -> (light: ColorValue, dark: ColorValue?)? {
+    ) -> (light: _ColorValue, dark: _ColorValue?)? {
         let fm = FileManager.default
         for root in candidateRoots(bundle: bundle) {
             guard let data = fm.contents(atPath: "\(root)/\(name).colorset/Contents.json"),
@@ -146,14 +146,14 @@ public enum TepAssetCatalog {
                   let colors = json["colors"] as? [[String: Any]] else {
                 continue
             }
-            var light: ColorValue?
-            var dark: ColorValue?
+            var light: _ColorValue?
+            var dark: _ColorValue?
             for entry in colors {
                 guard let colorDict = entry["color"] as? [String: Any],
                       let comps = colorDict["components"] as? [String: String] else {
                     continue
                 }
-                let value = ColorValue(
+                let value = _ColorValue(
                     semantic: .custom,
                     red: parseComponent(comps["red"]) ?? 0,
                     green: parseComponent(comps["green"]) ?? 0,
@@ -184,7 +184,7 @@ public enum TepAssetCatalog {
         named name: String,
         colorScheme: ColorScheme = .light,
         bundle: Bundle? = nil
-    ) -> ColorValue? {
+    ) -> _ColorValue? {
         guard let adaptive = resolveAdaptiveColor(named: name, bundle: bundle) else { return nil }
         return colorScheme == .dark ? adaptive.dark : adaptive.light
     }
@@ -211,12 +211,12 @@ public enum TepAssetCatalog {
 
 // MARK: - ImageSource & ContentMode
 
-public enum ContentMode: String, Equatable, Hashable, Sendable, Codable {
+public enum ContentMode: String, CaseIterable, Equatable, Hashable, Sendable, Codable {
     case fit
     case fill
 }
 
-public enum ImageSource: Equatable, Hashable, Sendable, Codable {
+package enum ImageSource: Equatable, Hashable, Sendable, Codable {
     case systemSymbol(String)
     case named(String)
     case filePath(String)
@@ -227,8 +227,8 @@ public enum ImageSource: Equatable, Hashable, Sendable, Codable {
 // MARK: - Image
 
 // Conforms to View in an extension, as in SwiftUI, so that apps can extend it outside the main actor.
-public struct Image: Sendable {
-    nonisolated public let source: ImageSource
+public struct Image: Equatable, Sendable {
+    nonisolated package let source: ImageSource
     /// The encoded image. For a large `CGImage` this encodes it if nothing has yet; showing the
     /// image does that off the main thread where the host allows (`_reconcile`).
     nonisolated public var rawData: Data? {
@@ -252,14 +252,22 @@ public struct Image: Sendable {
     nonisolated var templateMode: TemplateRenderingMode? = nil
     /// If the app draws it.
     nonisolated private(set) var drawing: Drawing? = nil
-    nonisolated public let accessibilityLabelText: String?
-    nonisolated public let isDecorative: Bool
-    nonisolated public var explicitAspectRatio: Double? = nil
+    nonisolated package let accessibilityLabelText: String?
+    nonisolated package let isDecorative: Bool
+    nonisolated package var explicitAspectRatio: Double? = nil
     /// Pixels per point of `rawData` (`Image(data:scale:)`, `Image(cgImage, scale:)`): a 3x
     /// raster is drawn at a third of its pixel size, as on Apple platforms.
-    nonisolated public var dataScale: Double = 1.0
+    nonisolated package var dataScale: Double = 1.0
     /// Sampling quality for raster images (`Image.interpolation(_:)` or `CGImage.shouldInterpolate`).
     nonisolated public var imageInterpolation: Interpolation? = nil
+
+    /// Pictures that an app draws are equal only if they are the same one.
+    nonisolated public static func == (a: Image, b: Image) -> Bool {
+        a.source == b.source && a.drawing === b.drawing && a.cgImage === b.cgImage && a.storedData == b.storedData && a.asset == b.asset
+            && a.isResizable == b.isResizable && a.contentMode == b.contentMode && a.resizing == b.resizing && a.templateMode == b.templateMode
+            && a.accessibilityLabelText == b.accessibilityLabelText && a.isDecorative == b.isDecorative
+            && a.explicitAspectRatio == b.explicitAspectRatio && a.dataScale == b.dataScale && a.imageInterpolation == b.imageInterpolation
+    }
 
     nonisolated public var systemName: String {
         if case .systemSymbol(let name) = source { return name }
@@ -386,7 +394,7 @@ public struct Image: Sendable {
     }
 
     #if (os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)) && canImport(CoreGraphics)
-    nonisolated public init(decorative cgImage: CGImage, scale: CGFloat, orientation: ImageOrientation = .up) {
+    nonisolated public init(decorative cgImage: CGImage, scale: CGFloat, orientation: Image.Orientation = .up) {
         _ = (scale, orientation)
         self.source = .data(byteCount: cgImage.width * cgImage.height * 4, checksum: cgImage.width ^ (cgImage.height << 16))
         self.storedData = nil
@@ -396,7 +404,7 @@ public struct Image: Sendable {
         self.isDecorative = true
     }
 
-    nonisolated public init(_ cgImage: CGImage, scale: CGFloat, orientation: ImageOrientation = .up, label: Text) {
+    nonisolated public init(_ cgImage: CGImage, scale: CGFloat, orientation: Image.Orientation = .up, label: Text) {
         _ = (scale, orientation)
         self.source = .data(byteCount: cgImage.width * cgImage.height * 4, checksum: cgImage.width ^ (cgImage.height << 16))
         self.storedData = nil
@@ -407,7 +415,7 @@ public struct Image: Sendable {
     }
     #else
     // The PNG is made once per CGImage (`encodingCache`), not each time a body builds the view.
-    nonisolated public init(decorative cgImage: CGImage, scale: CGFloat, orientation: ImageOrientation = .up) {
+    nonisolated public init(decorative cgImage: CGImage, scale: CGFloat, orientation: Image.Orientation = .up) {
         _ = orientation
         self.init(encoding: cgImage, scale: scale, label: nil)
         if !cgImage.shouldInterpolate {
@@ -428,7 +436,7 @@ public struct Image: Sendable {
         self.dataScale = Double(scale)
     }
 
-    nonisolated public init(_ cgImage: CGImage, scale: CGFloat, orientation: ImageOrientation = .up, label: Text) {
+    nonisolated public init(_ cgImage: CGImage, scale: CGFloat, orientation: Image.Orientation = .up, label: Text) {
         _ = orientation
         self.init(encoding: cgImage, scale: scale, label: label)
         if !cgImage.shouldInterpolate {
@@ -500,6 +508,7 @@ public struct Image: Sendable {
 
     nonisolated public func antialiased(_ isAntialiased: Bool) -> Image {
         _ = isAntialiased
+        _hasNoEffectYet()
         return self
     }
 
@@ -516,7 +525,7 @@ public struct Image: Sendable {
 }
 
 /// How an image fills a size that isn't its own.
-public struct ImageResizing: Equatable, Hashable, Sendable, Codable {
+package struct ImageResizing: Equatable, Hashable, Sendable, Codable {
     /// How much of the image, in points, keeps its size at each edge.
     public var top = 0.0, leading = 0.0, bottom = 0.0, trailing = 0.0
     /// Whether the rest repeats, from the top leading corner, and doesn't stretch.
@@ -551,7 +560,7 @@ public struct ImagePaint: ShapeStyle, _ViewPaintingStyle {
         self.scale = scale
     }
 
-    nonisolated public var resolvedColorValue: ColorValue? { nil }
+    nonisolated public var _resolvedColorValue: _ColorValue? { nil }
 
     var painting: AnyView? {
         var image = image.resizable(resizingMode: .tile)
@@ -600,9 +609,6 @@ extension Image: _BuiltinView, _LabelDescriptorProvider {
         if let file, file.scale != 1, let size = file.size { (props.imagePointWidth, props.imagePointHeight) = (size.width, size.height) }
         if case .systemSymbol = source {} else if templateMode.map({ $0 == .template }) ?? (asset?.isTemplate == true) {
             props.isTemplateImage = true
-            #if os(Windows)
-            _hasNoEffectYet("renderingMode")
-            #endif
         }
         let timing = reconciler.backend.largeImageData
         let storedData = storedData ?? ([.asPixels, .never].contains(timing) ? nil : smallCGImage.flatMap { _tepEncodeCGImageToPNG($0) })
@@ -633,9 +639,6 @@ extension Image: _BuiltinView, _LabelDescriptorProvider {
         props.imageContentMode = contentMode?.rawValue
         props.imageInterpolation = imageInterpolation?.rawValue
         props.imageResizing = resizing
-        #if os(Windows)
-        if resizing != nil { _hasNoEffectYet("resizable(capInsets:resizingMode:)") }
-        #endif
         if let explicitAspectRatio {
             props.aspectRatio = explicitAspectRatio
         }
@@ -709,7 +712,7 @@ final class _ImageEncodingState {
 /// dependencies (PNG row filters + `TepDeflate` + IEEE CRC32), enabling identical
 /// in-memory raster rendering across Android (`BitmapFactory`), WinUI 3 (`BitmapImage`),
 /// and GTK4 (`gdk_texture_new_from_bytes`).
-public enum TepRasterImageEncoder {
+package enum TepRasterImageEncoder {
     private static let crc32Table: [UInt32] = {
         (0..<256).map { n -> UInt32 in
             var c = UInt32(n)
@@ -967,7 +970,7 @@ public struct AsyncImage<Content: View>: _BuiltinView {
         request: URLRequest?, scale: CGFloat = 1,
         @ViewBuilder content: @escaping @MainActor (Image) -> I,
         @ViewBuilder placeholder: @escaping @MainActor () -> P
-    ) where Content == ConditionalView<I, P> {
+    ) where Content == _ConditionalView<I, P> {
         self.request = request
         self.scale = scale
         transaction = Transaction()
@@ -978,16 +981,16 @@ public struct AsyncImage<Content: View>: _BuiltinView {
         url: URL?, scale: CGFloat = 1,
         @ViewBuilder content: @escaping @MainActor (Image) -> I,
         @ViewBuilder placeholder: @escaping @MainActor () -> P
-    ) where Content == ConditionalView<I, P> {
+    ) where Content == _ConditionalView<I, P> {
         self.init(request: url.map { URLRequest(url: $0) }, scale: scale, content: content, placeholder: placeholder)
     }
 
     /// Empty until the image is there.
-    nonisolated public init(url: URL?, scale: CGFloat = 1) where Content == ConditionalView<Image, Color> {
+    nonisolated public init(url: URL?, scale: CGFloat = 1) where Content == _ConditionalView<Image, Color> {
         self.init(url: url, scale: scale) { $0 } placeholder: { Color.clear }
     }
 
-    nonisolated public init(request: URLRequest, scale: CGFloat = 1) where Content == ConditionalView<Image, Color> {
+    nonisolated public init(request: URLRequest, scale: CGFloat = 1) where Content == _ConditionalView<Image, Color> {
         self.init(request: request, scale: scale) { $0 } placeholder: { Color.clear }
     }
 

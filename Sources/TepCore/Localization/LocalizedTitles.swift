@@ -395,6 +395,31 @@ public extension View {
 
     nonisolated func accessibilityCustomContent(
         _ titleKey: LocalizedStringKey,
+        _ valueKey: LocalizedStringKey,
+        importance: AXCustomContent.Importance = .default
+    ) -> some View {
+        accessibilityCustomContent(titleKey.stringValue, valueKey.stringValue, importance: importance)
+    }
+
+    nonisolated func accessibilityCustomContent(
+        _ titleKey: LocalizedStringKey,
+        _ value: Text,
+        importance: AXCustomContent.Importance = .default
+    ) -> some View {
+        accessibilityCustomContent(Text(titleKey), value, importance: importance)
+    }
+
+    nonisolated func accessibilityCustomContent(
+        _ key: AccessibilityCustomContentKey,
+        _ valueKey: LocalizedStringKey,
+        importance: AXCustomContent.Importance = .default
+    ) -> some View {
+        accessibilityCustomContent(key, Text(valueKey), importance: importance)
+    }
+
+    @_disfavoredOverload
+    nonisolated func accessibilityCustomContent(
+        _ titleKey: LocalizedStringKey,
         _ value: String,
         importance: AXCustomContent.Importance = .default
     ) -> some View {
@@ -420,13 +445,13 @@ public extension View {
 
     nonisolated func badge(
         _ titleKey: LocalizedStringKey
-    ) -> ModifierView<Self> {
+    ) -> _ModifierView<Self> {
         badge(titleKey.stringValue)
     }
 
     nonisolated func help(
         _ titleKey: LocalizedStringKey
-    ) -> ModifierView<Self> {
+    ) -> _ModifierView<Self> {
         help(titleKey.stringValue)
     }
 
@@ -434,7 +459,7 @@ public extension View {
         _ titleKey: LocalizedStringKey,
         isPresented: Binding<Bool>,
         message: String? = nil
-    ) -> AlertPresentationView<Self, EmptyView, EmptyView> {
+    ) -> _AlertPresentationView<Self, EmptyView, EmptyView> {
         alert(titleKey.stringValue, isPresented: isPresented, message: message)
     }
 
@@ -442,7 +467,7 @@ public extension View {
         _ titleKey: LocalizedStringKey,
         isPresented: Binding<Bool>,
         @ViewBuilder actions: @escaping @MainActor () -> Actions
-    ) -> AlertPresentationView<Self, Actions, EmptyView> {
+    ) -> _AlertPresentationView<Self, Actions, EmptyView> {
         alert(titleKey.stringValue, isPresented: isPresented, actions: actions)
     }
 
@@ -451,7 +476,7 @@ public extension View {
         isPresented: Binding<Bool>,
         @ViewBuilder actions: @escaping @MainActor () -> Actions,
         @ViewBuilder message: @escaping @MainActor () -> Message
-    ) -> AlertPresentationView<Self, Actions, Message> {
+    ) -> _AlertPresentationView<Self, Actions, Message> {
         alert(titleKey.stringValue, isPresented: isPresented, actions: actions, message: message)
     }
 
@@ -460,7 +485,7 @@ public extension View {
         isPresented: Binding<Bool>,
         presenting data: T?,
         @ViewBuilder actions: @escaping @MainActor (T) -> Actions
-    ) -> AlertPresentationView<Self, OptionalView<Actions>, EmptyView> {
+    ) -> _AlertPresentationView<Self, _OptionalView<Actions>, EmptyView> {
         alert(titleKey.stringValue, isPresented: isPresented, presenting: data, actions: actions)
     }
 
@@ -470,7 +495,7 @@ public extension View {
         presenting data: T?,
         @ViewBuilder actions: @escaping @MainActor (T) -> Actions,
         @ViewBuilder message: @escaping @MainActor (T) -> Message
-    ) -> AlertPresentationView<Self, OptionalView<Actions>, OptionalView<Message>> {
+    ) -> _AlertPresentationView<Self, _OptionalView<Actions>, _OptionalView<Message>> {
         alert(titleKey.stringValue, isPresented: isPresented, presenting: data, actions: actions, message: message)
     }
 
@@ -479,7 +504,7 @@ public extension View {
         isPresented: Binding<Bool>,
         titleVisibility: Visibility = .automatic,
         @ViewBuilder actions: @escaping @MainActor () -> Actions
-    ) -> ConfirmationDialogPresentationView<Self, Actions, EmptyView> {
+    ) -> _ConfirmationDialogPresentationView<Self, Actions, EmptyView> {
         confirmationDialog(titleKey.stringValue, isPresented: isPresented, titleVisibility: titleVisibility, actions: actions)
     }
 
@@ -489,7 +514,7 @@ public extension View {
         titleVisibility: Visibility = .automatic,
         @ViewBuilder actions: @escaping @MainActor () -> Actions,
         @ViewBuilder message: @escaping @MainActor () -> Message
-    ) -> ConfirmationDialogPresentationView<Self, Actions, Message> {
+    ) -> _ConfirmationDialogPresentationView<Self, Actions, Message> {
         confirmationDialog(titleKey.stringValue, isPresented: isPresented, titleVisibility: titleVisibility, actions: actions, message: message)
     }
 
@@ -499,7 +524,7 @@ public extension View {
         titleVisibility: Visibility = .automatic,
         presenting data: T?,
         @ViewBuilder actions: @escaping @MainActor (T) -> Actions
-    ) -> ConfirmationDialogPresentationView<Self, OptionalView<Actions>, EmptyView> {
+    ) -> _ConfirmationDialogPresentationView<Self, _OptionalView<Actions>, EmptyView> {
         confirmationDialog(titleKey.stringValue, isPresented: isPresented, titleVisibility: titleVisibility, presenting: data, actions: actions)
     }
 
@@ -510,20 +535,20 @@ public extension View {
         presenting data: T?,
         @ViewBuilder actions: @escaping @MainActor (T) -> Actions,
         @ViewBuilder message: @escaping @MainActor (T) -> Message
-    ) -> ConfirmationDialogPresentationView<Self, OptionalView<Actions>, OptionalView<Message>> {
+    ) -> _ConfirmationDialogPresentationView<Self, _OptionalView<Actions>, _OptionalView<Message>> {
         confirmationDialog(titleKey.stringValue, isPresented: isPresented, titleVisibility: titleVisibility, presenting: data, actions: actions, message: message)
     }
 
     nonisolated func navigationBarTitle(
         _ titleKey: LocalizedStringKey
-    ) -> ModifierView<Self> {
+    ) -> _ModifierView<Self> {
         navigationBarTitle(titleKey.stringValue)
     }
 
     nonisolated func navigationBarTitle(
         _ titleKey: LocalizedStringKey,
         displayMode: NavigationBarItem.TitleDisplayMode
-    ) -> ModifierView<ModifierView<Self>> {
+    ) -> _ModifierView<_ModifierView<Self>> {
         navigationBarTitle(titleKey.stringValue, displayMode: displayMode)
     }
 }

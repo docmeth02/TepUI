@@ -113,4 +113,83 @@ struct DynamicPropertyTests {
         reconciler.flushIfNeeded()
         #expect(backend.findFirst(kind: .text)?.descriptor.properties.text == "over 2")
     }
+
+    private struct PlainView: View {
+        let title: String
+        let count: Int
+        let optionalLabel: String?
+        var body: some View { Text("\(title): \(count)") }
+    }
+
+    private final class EnvModel: TepCombine.ObservableObject {
+        @TepCombine.Published var label = "initial"
+    }
+
+    private struct NestedProperty: DynamicProperty {
+        @Counter var counter
+        @Environment(\.colorScheme) var scheme
+        @Updated var updated
+    }
+
+    private struct MixedDynamicView: View {
+        let prefix: String
+        @State private var local = 10
+        @Environment(\.colorScheme) private var scheme
+        @EnvironmentObject private var model: EnvModel
+        var nested = NestedProperty()
+        var optionalWrapper: Updated?
+        var existentialWrapper: any DynamicProperty
+
+        var body: some View {
+            VStack {
+                Text("\(prefix)|\(local)|\(scheme == .dark ? "dark" : "light")|\(model.label)|\(nested.counter)|\(nested.updated)|\(optionalWrapper?.wrappedValue ?? -1)")
+                Button("Inc") {
+                    local += 1
+                    nested.counter += 1
+                }
+            }
+        }
+    }
+
+    @Test("DynamicPropertyLayout caches zero-property views as .none and installs mixed/nested/optional/existential dynamic properties accurately")
+    func cachedDynamicPropertyLayoutParity() throws {
+        if case .none = DynamicPropertyLayout.plan(of: PlainView.self) {
+            // Expected fast path
+        } else {
+            Issue.record("Expected PlainView with zero dynamic properties to cache as .none")
+        }
+
+        if case .fields(let fields) = DynamicPropertyLayout.plan(of: MixedDynamicView.self) {
+            // local (@State), scheme (@Environment), model (@EnvironmentObject), nested, optionalWrapper, existentialWrapper
+            #expect(fields.count == 6)
+        } else {
+            Issue.record("Expected MixedDynamicView to cache as .fields")
+        }
+
+        let envModel = EnvModel()
+        let optUpdated = Updated()
+        let existentialUpdated = Updated()
+        let (reconciler, backend) = mount(
+            MixedDynamicView(
+                prefix: "A",
+                optionalWrapper: optUpdated,
+                existentialWrapper: existentialUpdated
+            )
+            .environment(\.colorScheme, .dark)
+            .environmentObject(envModel)
+        )
+        #expect(backend.findFirst(kind: .text)?.descriptor.properties.text == "A|10|dark|initial|0|1|1")
+        #expect(existentialUpdated.wrappedValue == 1)
+
+        // Tap button: updates both @State and nested @Counter (@State inside DynamicProperty)
+        backend.tap(try #require(backend.findFirst(kind: .button)).handle)
+        reconciler.flushIfNeeded()
+        #expect(backend.findFirst(kind: .text)?.descriptor.properties.text == "A|11|dark|initial|1|2|2")
+        #expect(existentialUpdated.wrappedValue == 2)
+
+        // EnvironmentObject mutation triggers re-evaluation and preserves state slots
+        envModel.label = "changed"
+        reconciler.flushIfNeeded()
+        #expect(backend.findFirst(kind: .text)?.descriptor.properties.text == "A|11|dark|changed|1|3|3")
+    }
 }

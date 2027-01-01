@@ -24,7 +24,19 @@ struct _DialogOptions {
         return icon == nil && severity == .critical ? "exclamationmark.triangle.fill" : nil
     }
 
-    @MainActor @ViewBuilder var suppressionToggle: some View {
+    /// For hosts whose dialogs show pictures: GNOME's have no icon.
+    var picture: Image? {
+        #if os(Linux)
+        return nil
+        #else
+        return symbolName == nil ? icon : nil
+        #endif
+    }
+
+    var hasExtras: Bool { suppression != nil || picture != nil }
+
+    @MainActor @ViewBuilder var extras: some View {
+        picture?.resizable().scaledToFit().frame(width: 48, height: 48).accessibilityHidden(true)
         if let suppression {
             Toggle(suppression.title.content, isOn: suppression.isSuppressed).toggleStyle(.checkbox)
         }
@@ -41,14 +53,9 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Outside of the dialog that it is for. Android and Windows show symbols; GNOME's dialogs have no icon.
+    /// Outside of the dialog that it is for. Windows shows it beside the title; GNOME's dialogs have no icon.
     public nonisolated func dialogIcon(_ icon: Image?) -> some View {
-        #if os(Windows)
-        if let icon {
-            if case .systemSymbol = icon.source {} else { _hasNoEffectYet("dialogIcon with a picture") }
-        }
-        #endif
-        return transformEnvironment(\.dialogOptions) { $0.icon = icon }
+        transformEnvironment(\.dialogOptions) { $0.icon = icon }
     }
 
     /// Outside of the dialog that it is for. A critical one has a warning sign, where dialogs have icons.
@@ -75,8 +82,14 @@ extension View {
     }
 
     /// Only a Mac waits for dialogs before it quits an app.
-    public nonisolated func dialogPreventsAppTermination(_ prevents: Bool?) -> some View { self }
-    public nonisolated func presentationPreventsAppTermination(_ prevents: Bool?) -> some View { self }
+    public nonisolated func dialogPreventsAppTermination(_ prevents: Bool?) -> some View {
+        _hasNoEffectYet()
+        return self
+    }
+    public nonisolated func presentationPreventsAppTermination(_ prevents: Bool?) -> some View {
+        _hasNoEffectYet()
+        return self
+    }
 }
 
 extension Scene {
@@ -135,7 +148,55 @@ extension View {
     }
 }
 
-// MARK: Asking before a window closes
+// MARK: Asking before a window or sheet closes
+
+/// What the content of a sheet wants to ask before the user closes it.
+@MainActor
+final class _SheetDismissGuard {
+    private var questions: [UUID: @MainActor (_ proceed: @escaping @MainActor () -> Void) -> Void] = [:]
+    fileprivate var onQuestionsChanged: (@MainActor () -> Void)?
+    var hasQuestions: Bool { !questions.isEmpty }
+
+    func setQuestion(_ question: (@MainActor (_ proceed: @escaping @MainActor () -> Void) -> Void)?, for id: UUID) {
+        let had = hasQuestions
+        questions[id] = question
+        if hasQuestions != had { onQuestionsChanged?() }
+    }
+
+    fileprivate func forgetQuestions() { questions.removeAll() }
+
+    /// Closes the sheet at once, or after all questions are answered.
+    func dismiss(_ close: @escaping @MainActor () -> Void) {
+        guard let question = questions.first?.value else { return close() }
+        question { self.dismiss(close) }
+    }
+}
+
+extension ViewNode {
+    /// That of the sheet of this node. The sheet is updated as the first question comes or the last one goes: hosts close a sheet
+    /// themselves only if there is none.
+    func dismissGuard(isPresented: Bool, in reconciler: Reconciler) -> _SheetDismissGuard {
+        let slot = 125
+        let found = stateBackings[slot] as? _SheetDismissGuard ?? _SheetDismissGuard()
+        stateBackings[slot] = found
+        if !isPresented { found.forgetQuestions() }
+        found.onQuestionsChanged = { [weak reconciler, weak self] in
+            if let self { reconciler?.scheduleDirtyNode(self) }
+        }
+        return found
+    }
+}
+
+private struct _SheetDismissGuardKey: EnvironmentKey {
+    static let defaultValue: _SheetDismissGuard? = nil
+}
+
+extension EnvironmentValues {
+    var sheetDismissGuard: _SheetDismissGuard? {
+        get { self[_SheetDismissGuardKey.self] }
+        set { self[_SheetDismissGuardKey.self] = newValue }
+    }
+}
 
 private struct _DismissalQuestion<Content: View, Actions: View, Message: View>: View {
     let content: Content
@@ -144,6 +205,7 @@ private struct _DismissalQuestion<Content: View, Actions: View, Message: View>: 
     let actions: Actions
     let message: Message
     @Environment(\.hostWindow) private var window
+    @Environment(\.sheetDismissGuard) private var sheetGuard
     @State private var id = UUID()
     @State private var isAsking = false
     @State private var proceed: (@MainActor () -> Void)?
@@ -153,12 +215,20 @@ private struct _DismissalQuestion<Content: View, Actions: View, Message: View>: 
         (self.actions, self.message) = (actions, message)
     }
 
+    private func setQuestion(_ question: (@MainActor (_ proceed: @escaping @MainActor () -> Void) -> Void)?) {
+        if let sheetGuard {
+            sheetGuard.setQuestion(question, for: id)
+        } else {
+            window?.closeQuestions[id] = question
+        }
+    }
+
     private func register() {
         guard shouldPresent else {
-            window?.closeQuestions[id] = nil
+            setQuestion(nil)
             return
         }
-        window?.closeQuestions[id] = { later in
+        setQuestion { later in
             proceed = later
             isAsking = true
         }
@@ -166,7 +236,7 @@ private struct _DismissalQuestion<Content: View, Actions: View, Message: View>: 
 
     private func choose(_ role: ButtonRole?) {
         guard role != .cancel else { return }
-        window?.closeQuestions[id] = nil
+        setQuestion(nil)
         proceed?()
     }
 
@@ -180,16 +250,16 @@ private struct _DismissalQuestion<Content: View, Actions: View, Message: View>: 
                 message
             }
             .onChange(of: shouldPresent, initial: true) { register() }
-            .onDisappear { window?.closeQuestions[id] = nil }
+            .onDisappear { setQuestion(nil) }
     }
 }
 
 extension View {
-    /// Asks before the window closes, if `shouldPresent`. A button that isn't for cancelling lets it close.
+    /// Asks before the sheet or window closes, if `shouldPresent`. A button that isn't for cancelling lets it close.
     public func dismissalConfirmationDialog<A: View, M: View>(
         _ title: Text, shouldPresent: Bool, @ViewBuilder actions: () -> A, @ViewBuilder message: () -> M
     ) -> some View {
-        #if !os(Linux)
+        #if os(Android)
         _hasNoEffectYet()
         #endif
         return _DismissalQuestion(content: self, title: title, shouldPresent: shouldPresent, actions: actions(), message: message())
@@ -298,13 +368,13 @@ extension PresentationSizing {
 }
 
 /// The size of a sheet; nil is that of the content.
-public struct PresentationSize: Equatable, Hashable, Sendable {
+package struct PresentationSize: Equatable, Hashable, Sendable {
     public var width: Double?
     public var height: Double?
 }
 
 /// A height that an app computes: `.custom(MyDetent.self)`.
-public protocol CustomPresentationDetent {
+public protocol CustomPresentationDetent: SendableMetatype {
     /// nil when the sheet can't have it now.
     @MainActor static func height(in context: Self.Context) -> CGFloat?
 }
@@ -321,7 +391,7 @@ extension PresentationDetent {
     }
 
     public static func custom<D: CustomPresentationDetent>(_ type: D.Type) -> PresentationDetent {
-        PresentationDetent(description: "custom(\(String(reflecting: type)))", compute: { type.height(in: $0) })
+        PresentationDetent(description: "custom(\(String(reflecting: type)))", compute: { D.height(in: $0) })
     }
 }
 
@@ -341,9 +411,11 @@ public struct PresentationPlacement: Hashable, Sendable {
 }
 
 extension View {
-    /// Android's sheets scroll their content first; elsewhere sheets aren't resized by dragging.
+    /// Android's sheets grow before their content scrolls, as `.resizes` says; elsewhere sheets aren't resized by dragging.
     public nonisolated func presentationContentInteraction(_ behavior: PresentationContentInteraction) -> some View {
-        if behavior == .resizes { _hasNoEffectYet() }
+        #if os(Android)
+        if behavior == .scrolls { _hasNoEffectYet() }
+        #endif
         return self
     }
 
@@ -364,12 +436,10 @@ public struct FileDialogBrowserOptions: OptionSet, Sendable {
 }
 
 extension View {
-    /// The folder that a dialog opens in, unless `fileDialogCustomizationID` remembers another. On Linux and Windows.
+    /// The folder that a dialog opens in, unless `fileDialogCustomizationID` remembers another. On Android it can be one
+    /// that the person chose before, one that a chosen file is from, or Downloads, Documents, Pictures, Movies or Music.
     public nonisolated func fileDialogDefaultDirectory(_ defaultDirectory: URL?) -> some View {
-        #if !os(Linux) && !os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return transformEnvironment(\.fileDialogLabels) { $0.directory = defaultDirectory }
+        transformEnvironment(\.fileDialogLabels) { $0.directory = defaultDirectory }
     }
 
     /// Dialogs with the same name open where the last one of them was left. On Linux and Windows; Android does that by itself.
@@ -393,10 +463,19 @@ extension View {
     }
 
     /// The hosts have words of their own beside the name.
-    public nonisolated func fileExporterFilenameLabel(_ label: Text?) -> some View { self }
-    public nonisolated func fileExporterFilenameLabel(_ labelKey: LocalizedStringKey) -> some View { self }
+    public nonisolated func fileExporterFilenameLabel(_ label: Text?) -> some View {
+        _hasNoEffectYet()
+        return self
+    }
+    public nonisolated func fileExporterFilenameLabel(_ labelKey: LocalizedStringKey) -> some View {
+        _hasNoEffectYet()
+        return self
+    }
     @_disfavoredOverload
-    public nonisolated func fileExporterFilenameLabel<S: StringProtocol>(_ label: S) -> some View { self }
+    public nonisolated func fileExporterFilenameLabel<S: StringProtocol>(_ label: S) -> some View {
+        _hasNoEffectYet()
+        return self
+    }
 
     /// Asks for a folder and moves the file there. On Android, asks for the new place of the file itself.
     public func fileMover(

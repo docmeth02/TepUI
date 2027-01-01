@@ -2,7 +2,7 @@
 
 public struct PrimitiveButtonStyleConfiguration {
     public struct Label: View {
-        nonisolated(unsafe) let content: AnyView
+        let content: AnyView
         public var body: some View { content }
     }
 
@@ -127,7 +127,7 @@ struct _CustomPrimitiveButtonStyle: _StyleInput {
 
 public extension View {
     @_disfavoredOverload
-    func buttonStyle<S: PrimitiveButtonStyle>(_ style: S) -> ModifierView<Self> {
+    func buttonStyle<S: PrimitiveButtonStyle>(_ style: S) -> _ModifierView<Self> {
         let name: String = switch style {
         case is PlainButtonStyle: "plain"
         case is BorderlessButtonStyle: "borderless"
@@ -137,7 +137,7 @@ public extension View {
         default: String(describing: S.self)
         }
         let custom = style is any _BuiltinControlStyle ? nil : _CustomPrimitiveButtonStyle(style)
-        return ModifierView(content: self) {
+        return _ModifierView(content: self) {
             $0.buttonStyleName = name
             $0.customPrimitiveButtonStyle = custom
         }

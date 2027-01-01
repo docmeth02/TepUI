@@ -296,7 +296,7 @@ struct OwnTransitionTests {
             }
         }
         let stage = Stage(Tabs())
-        func handle(_ text: String) throws -> WidgetHandle { try #require(stage.backend.findWidgets { $0.descriptor.properties.text == text }.first).handle }
+        func handle(_ text: String) throws -> WidgetHandle { try unwrapped(stage.backend.findWidgets { $0.descriptor.properties.text == text }.first?.handle) }
         stage.backend.places[try handle("one")] = CGRect(x: 10, y: 20, width: 40, height: 10)
         stage.tap("Other")
         // Until it was laid out nobody knows how far that is.
@@ -309,6 +309,50 @@ struct OwnTransitionTests {
         stage.wait(1)
         two = stage.text("two")
         #expect(two?.offsetX == nil && two?.scaleX == nil)
+    }
+
+    @Test("A page with a zoom starts at its source, as large as it, also without an animation; others are there at once")
+    func zoom() throws {
+        struct Pages: View {
+            @Namespace private var space
+            @State private var path: [String] = []
+            var body: some View {
+                NavigationStack(path: $path) {
+                    VStack {
+                        Text("photo").matchedTransitionSource(id: 1, in: space)
+                        Button("Open") { path = ["zooms"] }
+                        Button("Plain") { path = ["plain"] }
+                        Button("Fade") { path = ["fades"] }
+                    }
+                    .navigationDestination(for: String.self) { name in
+                        if name == "zooms" { Text(name).navigationTransition(.zoom(sourceID: 1, in: space)) }
+                        else if name == "fades" { Text(name).navigationTransition(.crossFade) }
+                        else { Text(name) }
+                    }
+                }
+            }
+        }
+        let stage = Stage(Pages())
+        func handle(_ text: String) throws -> WidgetHandle { try unwrapped(stage.backend.findWidgets { $0.descriptor.properties.text == text }.first?.handle) }
+        stage.backend.places[try handle("photo")] = CGRect(x: 10, y: 20, width: 40, height: 10)
+        stage.tap("Open")
+        #expect(stage.text("zooms")?.opacity == 0)
+        stage.backend.places[try handle("zooms")] = CGRect(x: 0, y: 0, width: 400, height: 200)
+        stage.wait(0.01)
+        let page = stage.text("zooms")
+        #expect((page?.scaleX ?? 1) < 0.2 && (page?.scaleY ?? 1) < 0.2 && page?.opacity == nil)
+        stage.wait(2)
+        #expect(stage.text("zooms")?.scaleX == nil && stage.text("zooms")?.offsetX == nil)
+        let other = Stage(Pages())
+        other.tap("Plain")
+        #expect(other.text("plain") != nil && other.text("plain")?.opacity == nil)
+        let fading = Stage(Pages())
+        fading.tap("Fade")
+        #expect(fading.text("fades")?.opacity == 0)
+        fading.wait(0.15)
+        #expect((0.05...0.95).contains(fading.text("fades")?.opacity ?? 1))
+        fading.wait(1)
+        #expect(fading.text("fades")?.opacity == nil)
     }
 
     @Test("Shear and perspective reach the host as a matrix, and are animated")

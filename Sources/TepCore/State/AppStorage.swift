@@ -144,7 +144,7 @@ public final class UserDefaultsPreferencesStore: PreferencesStore {
 
 /// How `UserDefaults` get to disk, for hosts whose Foundation cannot do it.
 @MainActor
-public enum TepDefaultsPersistence {
+package enum TepDefaultsPersistence {
     public enum Suite: Hashable {
         case standard
         case named(String)
@@ -328,7 +328,7 @@ public extension EnvironmentValues {
     }
 
     @MainActor
-    var sceneStorageStore: any PreferencesStore {
+    package var sceneStorageStore: any PreferencesStore {
         get { self[SceneStorageStoreKey.self] ?? InMemoryPreferencesStore.shared }
         set { self[SceneStorageStoreKey.self] = newValue }
     }
@@ -1177,4 +1177,30 @@ extension SceneStorage: StatePropertyInstallable, EnvironmentPropertyInstallable
 
     @MainActor
     func follow(_ values: EnvironmentValues) -> Bool { location.uses(values.sceneStorageStore) }
+}
+
+// MARK: - What people chose for a table
+
+extension TableColumnCustomization {
+    /// As the text that is stored.
+    fileprivate static func read(_ text: String?) -> Self? { text.flatMap { try? JSONDecoder().decode(Self.self, from: Data($0.utf8)) } }
+    fileprivate var stored: String { (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? "" }
+}
+
+extension AppStorage {
+    nonisolated public init<RowValue>(wrappedValue: Value = TableColumnCustomization<RowValue>(), _ key: String, store: UserDefaults? = nil)
+    where Value == TableColumnCustomization<RowValue>, RowValue: Identifiable {
+        hasExplicitStore = false
+        location = AppStorageLocation(
+            key: key, defaultValue: wrappedValue, store: nil, read: { .read($0.string(forKey: $1)) }, write: { $0.set($1.stored, forKey: $2) })
+        location.defaults = store
+    }
+}
+
+extension SceneStorage {
+    nonisolated public init<RowValue>(wrappedValue: Value = TableColumnCustomization<RowValue>(), _ key: String)
+    where Value == TableColumnCustomization<RowValue>, RowValue: Identifiable {
+        location = AppStorageLocation(
+            key: key, defaultValue: wrappedValue, store: nil, read: { .read($0.string(forKey: $1)) }, write: { $0.set($1.stored, forKey: $2) })
+    }
 }

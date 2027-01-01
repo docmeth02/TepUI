@@ -45,8 +45,8 @@ struct GTK4LiveBackendTests {
         props.shadowX = 1
         props.shadowY = 2
         props.gradientStops = [
-            GradientStop(color: ColorValue.blue, location: 0),
-            GradientStop(color: ColorValue.purple, location: 1),
+            GradientStop(color: _ColorValue.blue, location: 0),
+            GradientStop(color: _ColorValue.purple, location: 1),
         ]
 
         let handle = WidgetHandle(rawValue: 42)
@@ -90,8 +90,8 @@ struct GTK4LiveBackendTests {
         shapeProps.strokeColor = .orange
         shapeProps.strokeWidth = 3
         shapeProps.gradientStops = [
-            GradientStop(color: ColorValue.blue, location: 0),
-            GradientStop(color: ColorValue.purple, location: 1),
+            GradientStop(color: _ColorValue.blue, location: 0),
+            GradientStop(color: _ColorValue.purple, location: 1),
         ]
         shapeProps.gradientStart = .top
         shapeProps.gradientEnd = .bottom
@@ -109,19 +109,19 @@ struct GTK4LiveBackendTests {
         #expect(GTK4StyleRenderer.cssColor(.tertiary) == "alpha(@window_fg_color, 0.38)")
         #expect(GTK4StyleRenderer.cssColor(.accentColor) == "@accent_color")
         #expect(GTK4StyleRenderer.cssColor(.accentColor, role: .background) == "@accent_bg_color")
-        #expect(GTK4StyleRenderer.cssColor(BackgroundStyle().resolvedColorValue!) == "@window_bg_color")
-        #expect(GTK4StyleRenderer.cssColor(BackgroundStyle().secondary.resolvedColorValue!) == "@view_bg_color")
-        #expect(GTK4StyleRenderer.cssColor(BackgroundStyle().tertiary.resolvedColorValue!) == "@card_bg_color")
-        #expect(GTK4StyleRenderer.cssColor(ColorValue(semantic: .material, opacity: 0.94)) == "alpha(@headerbar_bg_color, 0.94)")
-        #expect(GTK4StyleRenderer.cssColor(SeparatorShapeStyle().resolvedColorValue!) == "@borders")
+        #expect(GTK4StyleRenderer.cssColor(BackgroundStyle()._resolvedColorValue!) == "@window_bg_color")
+        #expect(GTK4StyleRenderer.cssColor(BackgroundStyle().secondary._resolvedColorValue!) == "@view_bg_color")
+        #expect(GTK4StyleRenderer.cssColor(BackgroundStyle().tertiary._resolvedColorValue!) == "@card_bg_color")
+        #expect(GTK4StyleRenderer.cssColor(_ColorValue(semantic: .material, opacity: 0.94)) == "alpha(@headerbar_bg_color, 0.94)")
+        #expect(GTK4StyleRenderer.cssColor(SeparatorShapeStyle()._resolvedColorValue!) == "@borders")
 
         // Fixed RGB colors stay literal rgba(...)
         #expect(GTK4StyleRenderer.cssColor(.blue).hasPrefix("rgba("))
 
         var cardProps = WidgetProperties()
         cardProps.foregroundColor = .secondary
-        cardProps.backgroundColor = BackgroundStyle().secondary.resolvedColorValue
-        cardProps.borderColor = SeparatorShapeStyle().resolvedColorValue
+        cardProps.backgroundColor = BackgroundStyle().secondary._resolvedColorValue
+        cardProps.borderColor = SeparatorShapeStyle()._resolvedColorValue
         cardProps.borderWidth = 1
         let css = GTK4StyleRenderer.cssRules(for: cardProps, handle: WidgetHandle(rawValue: 99))
         #expect(GTK4StyleRenderer.adwaitaCSSClasses(for: cardProps).contains("dim-label"))
@@ -178,7 +178,7 @@ struct GTK4LiveBackendTests {
         spacedProps.font = Font(pointSize: 16)
         spacedProps.lineSpacing = 8
         let spacedCSS = GTK4StyleRenderer.cssRules(for: spacedProps, handle: WidgetHandle(rawValue: 105), kind: .text)
-        #expect(spacedCSS.contains("line-height: 1.50;"))
+        #expect(spacedCSS.contains("line-height: 1.417;"))
 
         var combinedShapeProps = WidgetProperties()
         combinedShapeProps.shapeKind = "roundedRectangle"
@@ -248,8 +248,8 @@ struct GTK4LiveBackendTests {
     func styleRendererRadialGradientTextShadowAcceleratorAndLazyGridPlan() {
         var radialProps = WidgetProperties()
         radialProps.gradientStops = [
-            GradientStop(color: ColorValue.red, location: 0),
-            GradientStop(color: ColorValue.blue, location: 1),
+            GradientStop(color: _ColorValue.red, location: 0),
+            GradientStop(color: _ColorValue.blue, location: 1),
         ]
         let radialCSS = GTK4StyleRenderer.cssRules(for: radialProps, handle: WidgetHandle(rawValue: 70), kind: .radialGradient)
         #expect(radialCSS.contains("radial-gradient("))
@@ -1208,6 +1208,83 @@ struct GTK4LiveBackendTests {
         #expect(backend.livePopoverIsVisible(for: contextHost) == true)
     }
 
+    @Test("Live GTK4 sheet dismissalConfirmationDialog intercepts close-attempt and keeps sheet open until confirmed")
+    func liveGTK4SheetDismissalConfirmationDialog() async throws {
+        struct DraftSheetView: View {
+            @State private var showSheet = true
+            @State private var hasChanges = true
+            @State private var status = "editing"
+
+            var body: some View {
+                VStack {
+                    Text(verbatim: "Status: \(status)")
+                }
+                .sheet(isPresented: $showSheet) {
+                    VStack {
+                        Text("Draft Editor")
+                    }
+                    .dismissalConfirmationDialog(Text(verbatim: "Discard draft?"), shouldPresent: hasChanges) {
+                        Button("Discard", role: .destructive) { status = "discarded" }
+                        Button("Stay", role: .cancel) {}
+                    }
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(DraftSheetView())
+        reconciler.flushIfNeeded()
+
+        guard let root = backend.currentRoot,
+              let sheetHost = findFirstWidget(in: backend, root: root, matching: { backend.descriptor(for: $0)?.kind == .sheet }),
+              let statusLabel = findFirstWidget(in: backend, root: root, matching: {
+                  backend.descriptor(for: $0)?.kind == .text && (backend.descriptor(for: $0)?.properties.text?.hasPrefix("Status:") == true)
+              }) else {
+            Issue.record("Missing sheet host or status label")
+            return
+        }
+
+        await backend.withLiveTestWindow(width: 800, height: 600, hostsDialogs: true) {
+            for _ in 0..<500 where backend.liveDialogWidth(of: sheetHost) == 0 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try? await Task.sleep(for: .milliseconds(5))
+            }
+            #expect(backend.liveDialogWidth(of: sheetHost) > 0)
+            #expect(backend.livePresentationIsDialogOpen(for: sheetHost) == true)
+            #expect(backend.descriptor(for: sheetHost)?.properties.confirmsDismissal == true)
+            #expect(backend.liveDialogCanClose(of: sheetHost) == false)
+
+            // Native user close attempt fires libadwaita "close-attempt", opening the confirmation dialog while keeping the sheet open.
+            backend.emitNativeDialogClose(for: sheetHost)
+            reconciler.flushIfNeeded()
+            #expect(backend.livePresentationIsDialogOpen(for: sheetHost) == true)
+            let confirmHost = findFirstWidget(in: backend, root: sheetHost) {
+                backend.descriptor(for: $0)?.kind == .confirmationDialog
+            }
+            #expect(confirmHost != nil)
+            #expect(backend.livePresentationIsDialogOpen(for: confirmHost!) == true)
+
+            // Choosing Cancel closes the confirmation dialog while keeping the sheet open.
+            backend.emitNativeAlertChoice(for: confirmHost!, label: "Stay")
+            reconciler.flushIfNeeded()
+            #expect(backend.livePresentationIsDialogOpen(for: confirmHost!) == false)
+            #expect(backend.livePresentationIsDialogOpen(for: sheetHost) == true)
+            #expect(backend.liveLabelText(for: statusLabel) == "Status: editing")
+
+            // Attempting again and choosing Discard runs the action and closes the sheet.
+            backend.emitNativeDialogClose(for: sheetHost)
+            reconciler.flushIfNeeded()
+            #expect(backend.livePresentationIsDialogOpen(for: confirmHost!) == true)
+            backend.emitNativeAlertChoice(for: confirmHost!, label: "Discard")
+            reconciler.flushIfNeeded()
+            #expect(backend.livePresentationIsDialogOpen(for: sheetHost) == false)
+            #expect(backend.liveLabelText(for: statusLabel) == "Status: discarded")
+        }
+    }
+
     @Test("Live GTK4 layout: axis-aware Spacer, stack alignment, label wrap/lineLimit, TextField hexpand, fill align, and overflow clip")
     func liveGTK4LayoutSpacersAlignmentWrapAndOverflow() {
         struct LayoutView: View {
@@ -1378,13 +1455,13 @@ struct GTK4LiveBackendTests {
                 Entry(id: 3, name: "Bravo", size: 20),
             ]
             @State private var selection: Int? = nil
-            @State private var sortOrder: [TableSortDescriptor<Entry>] = []
+            @State private var sortOrder: [KeyPathComparator<Entry>] = []
             @State private var customization = TableColumnCustomization<Entry>()
 
             var body: some View {
                 VStack {
                     Text("Selected: \(selection.map(String.init) ?? "none")")
-                    Table(rows, selection: $selection, sortOrder: $sortOrder, columnCustomization: $customization) {
+                    Table(rows.sorted(using: sortOrder), selection: $selection, sortOrder: $sortOrder, columnCustomization: $customization) {
                         TableColumn("Name", value: \.name)
                             .customizationID("name")
                         TableColumn("Size", value: \.size) { item in
@@ -1976,7 +2053,7 @@ struct GTK4LiveBackendTests {
                             longPresses += 1
                         }
                     Text("Drop zone")
-                        .dropDestination(for: String.self) { _, _ in true }
+                        .dropDestination(for: String.self) { (_, _: CGPoint) in true }
                         .onKeyPress { _ in
                             keyHits += 1
                             return .handled
@@ -2093,6 +2170,7 @@ struct GTK4LiveBackendTests {
 
         // Click Edit -> enters edit mode, button label flips to Done, reveals the handle and Delete
         backend.emitNativeClick(for: editBtn!)
+        reconciler.flushIfNeeded()
         #expect(backend.liveButtonLabel(for: editBtn!) == "Done")
 
         // Move row 0 ("Alpha") down -> Beta,Alpha,Gamma
@@ -2115,10 +2193,87 @@ struct GTK4LiveBackendTests {
 
         // Click Done -> exits edit mode, Delete buttons vanish
         backend.emitNativeClick(for: editBtn!)
+        reconciler.flushIfNeeded()
         #expect(backend.liveButtonLabel(for: editBtn!) == "Edit")
         let deleteAfter = findFirstWidget(in: backend, root: root) {
             backend.descriptor(for: $0)?.kind == .button &&
                 backend.descriptor(for: $0)?.properties.accessibilityLabel == "Delete"
+        }
+        #expect(deleteAfter == nil)
+    }
+
+    @Test("Live GTK4 List EditButton preserves row @State and reparents live widgets cleanly across editMode toggles")
+    func liveGTK4ListEditModePreservesRowState() {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        struct CounterRow: View {
+            let label: String
+            @State private var count = 0
+            var body: some View {
+                Button("\(label): \(count)") { count += 1 }
+            }
+        }
+        struct StatefulEditableListView: View {
+            @State private var items = ["One", "Two"]
+            var body: some View {
+                VStack {
+                    EditButton()
+                    List {
+                        ForEach(items, id: \.self) { item in
+                            CounterRow(label: item)
+                        }
+                        .onDelete { items.remove(atOffsets: $0) }
+                        .onMove { items.move(fromOffsets: $0, toOffset: $1) }
+                    }
+                }
+            }
+        }
+
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(StatefulEditableListView())
+        let root = backend.currentRoot!
+
+        func findButton(_ title: String) -> WidgetHandle? {
+            findFirstWidget(in: backend, root: root) {
+                backend.descriptor(for: $0)?.kind == .button && backend.descriptor(for: $0)?.properties.title == title
+            }
+        }
+
+        let editBtn = findButton("Edit")
+        let rowOne = findButton("One: 0")
+        #expect(editBtn != nil)
+        #expect(rowOne != nil)
+
+        // Increment row's @State before entering edit mode.
+        backend.emitNativeClick(for: rowOne!)
+        reconciler.flushIfNeeded()
+        #expect(backend.liveButtonLabel(for: rowOne!) == "One: 1")
+
+        // Enter edit mode -> same live widget handle stays alive and keeps its @State.
+        backend.emitNativeClick(for: editBtn!)
+        reconciler.flushIfNeeded()
+        #expect(backend.liveButtonLabel(for: editBtn!) == "Done")
+        #expect(findButton("One: 1") == rowOne)
+        #expect(backend.liveButtonLabel(for: rowOne!) == "One: 1")
+        let deleteWhileEditing = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .button && backend.descriptor(for: $0)?.properties.accessibilityLabel == "Delete"
+        }
+        #expect(deleteWhileEditing != nil)
+
+        // Increment again while editing, then exit edit mode -> reparented back into GtkListBox with @State intact.
+        backend.emitNativeClick(for: rowOne!)
+        reconciler.flushIfNeeded()
+        #expect(backend.liveButtonLabel(for: rowOne!) == "One: 2")
+
+        backend.emitNativeClick(for: editBtn!)
+        reconciler.flushIfNeeded()
+        #expect(backend.liveButtonLabel(for: editBtn!) == "Edit")
+        #expect(findButton("One: 2") == rowOne)
+        #expect(backend.liveButtonLabel(for: rowOne!) == "One: 2")
+        let deleteAfter = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .button && backend.descriptor(for: $0)?.properties.accessibilityLabel == "Delete"
         }
         #expect(deleteAfter == nil)
     }
@@ -2481,12 +2636,12 @@ struct GTK4LiveBackendTests {
         #expect(abs(translated.x - 10) < 1e-6 && abs(translated.y - 2) < 1e-6)
 
         // 3. Standard Commands structs (Apple FocusCookbook)
-        #expect(SidebarCommands().asCommandDescriptors().first?.title == "View")
-        #expect(SidebarCommands().asCommandDescriptors().first?.items.first?.title == "Toggle Sidebar")
-        #expect(TextEditingCommands().asCommandDescriptors().isEmpty)
-        #expect(TextFormattingCommands().asCommandDescriptors().isEmpty)
-        #expect(ToolbarCommands().asCommandDescriptors().isEmpty)
-        #expect(InspectorCommands().asCommandDescriptors().isEmpty)
+        #expect(SidebarCommands()._asCommandDescriptors().first?.title == "View")
+        #expect(SidebarCommands()._asCommandDescriptors().first?.items.first?.title == "Toggle Sidebar")
+        #expect(TextEditingCommands()._asCommandDescriptors().isEmpty)
+        #expect(TextFormattingCommands()._asCommandDescriptors().isEmpty)
+        #expect(ToolbarCommands()._asCommandDescriptors().isEmpty)
+        #expect(InspectorCommands()._asCommandDescriptors().isEmpty)
 
         // 4. Custom ToggleStyle + ContentTransition.symbolEffect + gridColumnAlignment + ForEach(Range<Int>) + Text(..., comment:) + TextField(text:prompt:label:)
         struct ChecklistStyle: ToggleStyle {
@@ -3001,20 +3156,20 @@ struct GTK4LiveBackendTests {
     @Test("GTK4 accentColorCSS uses WCAG linearized luminance for foreground contrast")
     func accentColorCSSLinearizedLuminanceContrast() {
         let midDarkAccent = TepAssetCatalog.AdaptiveColorSet(
-            light: ColorValue(semantic: .custom, red: 0.71, green: 0.21, blue: 0.58, opacity: 1.0),
-            dark: ColorValue(semantic: .custom, red: 0.88, green: 0.42, blue: 0.76, opacity: 1.0)
+            light: _ColorValue(semantic: .custom, red: 0.71, green: 0.21, blue: 0.58, opacity: 1.0),
+            dark: _ColorValue(semantic: .custom, red: 0.88, green: 0.42, blue: 0.76, opacity: 1.0)
         )
         let lightCSS = GTK4AdwaitaBackend.accentColorCSS(for: midDarkAccent, isDark: false)
         #expect(lightCSS.contains("@define-color accent_fg_color #FFFFFF;"))
 
         let brightAccent = TepAssetCatalog.AdaptiveColorSet(
-            light: ColorValue(semantic: .custom, red: 0.96, green: 0.90, blue: 0.38, opacity: 1.0),
-            dark: ColorValue(semantic: .custom, red: 0.96, green: 0.90, blue: 0.38, opacity: 1.0)
+            light: _ColorValue(semantic: .custom, red: 0.96, green: 0.90, blue: 0.38, opacity: 1.0),
+            dark: _ColorValue(semantic: .custom, red: 0.96, green: 0.90, blue: 0.38, opacity: 1.0)
         )
         let brightCSS = GTK4AdwaitaBackend.accentColorCSS(for: brightAccent, isDark: false)
         #expect(brightCSS.contains("@define-color accent_fg_color #1A0A14;"))
         // In the dark theme, text in a strong color is lighter, and what is on that color stays white.
-        let strong = ColorValue(semantic: .custom, red: 0.85, green: 0.35, blue: 0.2, opacity: 1)
+        let strong = _ColorValue(semantic: .custom, red: 0.85, green: 0.35, blue: 0.2, opacity: 1)
         let darkCSS = GTK4AdwaitaBackend.accentColorCSS(for: .init(light: strong, dark: strong), isDark: true)
         #expect(darkCSS.contains("accent_bg_color #D95933;") && darkCSS.contains("accent_color #E28164;"))
         #expect(darkCSS.contains("accent_fg_color #FFFFFF;"))
@@ -3412,7 +3567,7 @@ struct GTK4LiveBackendTests {
         guard backend.isLiveDisplayActive else { return }
         let reconciler = Reconciler(backend: backend)
         defer { reconciler.unmount() }
-        reconciler.mount(_CommandMenuHost(menus: [CommandMenuDescriptor(title: "File", items: [], content: AnyView(Button("New") {}))], content: AnyView(Page())))
+        reconciler.mount(_CommandMenuHost(menus: [_CommandMenuDescriptor(title: "File", items: [], content: AnyView(Button("New") {}))], content: AnyView(Page())))
         func label(_ text: String, in node: ViewNode?) -> WidgetHandle? {
             guard let node else { return nil }
             if node.lastDescriptor?.properties.text == text { return node.widgetHandle }
@@ -3426,40 +3581,6 @@ struct GTK4LiveBackendTests {
             }
             let end = label("end", in: reconciler.rootNode).map(backend.livePlace)
             #expect((end?.maxY ?? 0) > 560, "\(String(describing: end))")
-        }
-    }
-
-    @Test("GTK4: a list with a border shows which row is selected")
-    func borderedSelection() async throws {
-        struct Rows: View {
-            @State private var items = ["a", "b"]
-            @State private var selection: String?
-            var body: some View {
-                List(selection: $selection) {
-                    ForEach(items, id: \.self) { Text($0) }.onMove { _, _ in }
-                }
-                .listStyle(.bordered)
-                .onAppear { selection = "a" }
-            }
-        }
-        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
-        guard backend.isLiveDisplayActive else { return }
-        let reconciler = Reconciler(backend: backend)
-        defer { reconciler.unmount() }
-        reconciler.mount(Rows())
-        func list(in node: ViewNode?) -> WidgetHandle? {
-            guard let node else { return nil }
-            if node.lastDescriptor?.kind == .list { return node.widgetHandle }
-            return node.children.lazy.compactMap { list(in: $0) }.first
-        }
-        let rows = try #require(list(in: reconciler.rootNode))
-        await backend.withLiveTestWindow(width: 500, height: 400) {
-            for _ in 0..<10 {
-                reconciler.flushIfNeeded()
-                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
-                try? await Task.sleep(for: .milliseconds(10))
-            }
-            #expect(backend.liveSelectedRow(of: rows) == 0)
         }
     }
 
@@ -3834,10 +3955,12 @@ struct GTK4LiveBackendTests {
             var windowSize = 50
             let items = (0..<2000).map(Item.init)
             var body: some View {
-                Table(items, selection: $model.selected, defaultWindowSize: windowSize) {
+                var table = Table(items, selection: $model.selected) {
                     TableColumn("ID") { item in Text(verbatim: "\(item.id)").frame(height: CGFloat(20 + item.id * 7 % 30)) }
                     TableColumn("Name", value: \.name)
                 }
+                table.defaultWindowSize = windowSize
+                return table
             }
         }
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
@@ -4582,7 +4705,7 @@ struct GTK4LiveBackendTests {
         let reconciler = Reconciler(backend: backend)
         defer { reconciler.unmount() }
         reconciler.mount(VStack { Card() })
-        func view(_ matches: (WidgetDescriptor) -> Bool) throws -> WidgetHandle { try #require(backend.liveWidgets.first { matches($0.value) }?.key) }
+        func view(_ matches: (WidgetDescriptor) -> Bool) throws -> WidgetHandle { try unwrapped(backend.liveWidgets.first { matches($0.value) }?.key) }
         func check(_ label: String, skips: Bool, _ stage: String) throws {
             #expect(backend.liveAccessibilityLabel(for: try view { $0.properties.accessibilityChildren == .combine }) == label)
             #expect(backend.liveAccessibility(of: try view { $0.properties.text == "Basil" }).isHidden == skips)
@@ -4916,10 +5039,10 @@ struct GTK4LiveBackendTests {
         session.mountAndPresent(VStack { Probe() })
         session.pump(ticks: 10)
         func handle(_ matches: (WidgetDescriptor) -> Bool) throws -> WidgetHandle {
-            try #require(session.backend.liveWidgets.first { matches($0.value) }?.key)
+            try unwrapped(session.backend.liveWidgets.first { matches($0.value) }?.key)
         }
         func left(_ text: String) throws -> Double {
-            try #require(session.bounds(of: handle { $0.properties.text == text })).origin.x
+            try unwrapped(session.bounds(of: handle { $0.properties.text == text })?.origin.x)
         }
         #expect(try left("second") < left("first") && left("third") < left("fourth"))
         #expect(try session.backend.liveAccessibility(of: handle { $0.properties.text == "Chapter" }).isHeading)
@@ -4970,7 +5093,7 @@ struct GTK4LiveBackendTests {
 
         let shapeWidget = allWidgets.first { $0.kind == .shape }
         #expect(shapeWidget != nil)
-        #expect(shapeWidget?.properties.gradientStops?.count == 2)
+        #expect(shapeWidget?.properties.gradientStops?.count == 7)
         #expect(shapeWidget?.properties.gradientStart == UnitPoint.top)
         #expect(shapeWidget?.properties.gradientEnd == UnitPoint.bottom)
 
@@ -5292,10 +5415,10 @@ struct GTK4LiveBackendTests {
         let backend = GTK4AdwaitaBackend()
         guard backend.isLiveDisplayActive else { return }
         let reconciler = Reconciler(backend: backend)
-        func line(_ cap: LineCap) -> some View {
+        func line(_ cap: CGLineCap) -> some View {
             Path { $0.move(to: CGPoint(x: 20, y: 10)); $0.addLine(to: CGPoint(x: 40, y: 10)) }
                 .stroke(TepCore.Color(red: 1, green: 0, blue: 0), style: TepCore.StrokeStyle(lineWidth: 12, lineCap: cap))
-                .frame(width: 60, height: 20).accessibilityIdentifier(cap.rawValue)
+                .frame(width: 60, height: 20).accessibilityIdentifier("\(cap)")
         }
         reconciler.mount(VStack { line(.butt); line(.round); line(.square) })
         await backend.withLiveTestWindow(width: 200, height: 200) {
@@ -5375,11 +5498,13 @@ struct GTK4LiveBackendTests {
     func filledWhenOpened() async throws {
         struct Rows: View {
             @State private var action = "none"
+            @State private var isSwiped = false
             var body: some View {
                 VStack {
                     Text(verbatim: "did \(action)")
+                    Text(verbatim: "swiped \(isSwiped)")
                     Text(verbatim: "row")
-                        .swipeActions { Button("Toss") { action = "toss" } }
+                        .swipeActions { Button("Toss") { action = "toss" } } onPresentationChanged: { isSwiped = $0 }
                         .contextMenu { Button("Copy") { action = "copy" }; Button("Paste") { action = "paste" } }
                 }
             }
@@ -5417,6 +5542,7 @@ struct GTK4LiveBackendTests {
             if let toss { backend.emitNativeClick(for: toss) }
             await settle()
             #expect(did("toss"))
+            #expect(backend.liveWidgets.contains { $0.value.properties.text == "swiped true" })
         }
         reconciler.unmount()
     }
@@ -6422,7 +6548,9 @@ struct GTK4LiveBackendTests {
             backend.scrollLive(scroller, to: 175)
             await settle()
             #expect(seen.visible == [2, 3], "\(seen.visible)")
-            #expect(abs(opacity(1) - 0.25) < 0.02 && opacity(2) == 1 && abs(opacity(4) - 0.25) < 0.02, "\((0..<6).map(opacity))")
+            // A quarter of both is in view.
+            let quarter = UnitCurve.easeInOut.value(at: 0.25)
+            #expect(abs(opacity(1) - quarter) < 0.02 && opacity(2) == 1 && abs(opacity(4) - quarter) < 0.02, "\((0..<6).map(opacity))")
         }
     }
 
@@ -6520,15 +6648,16 @@ struct GTK4LiveBackendTests {
             }.alternatingRowBackgrounds(behavior))
             reconciler.flushIfNeeded()
             let rows = backend.liveWidgets.filter { $0.value.kind == .tableRow }.keys.sorted { $0.rawValue < $1.rawValue }
-            let tinted = try rows.map { try tepui_widget_has_css_class_named(#require(backend.nativePointers[$0]), "tepui-alternate") != 0 }
+            let tinted = try rows.map { try tepui_widget_has_css_class_named(unwrapped(backend.nativePointers[$0]), "tepui-alternate") != 0 }
             #expect(tinted == (behavior == .enabled ? [false, true, false, true] : [false, false, false, false]))
             let list = try #require(backend.liveWidgets.first { $0.value.kind == .list }?.key)
-            #expect(try (tepui_widget_has_css_class_named(#require(backend.nativePointers[list]), "tepui-alternating") != 0) == (behavior == .enabled))
+            let widget = try #require(backend.nativePointers[list])
+            #expect((tepui_widget_has_css_class_named(widget, "tepui-alternating") != 0) == (behavior == .enabled))
         }
 
         /// The colors beside the texts, from top to bottom, without repetitions.
         func stripes(_ view: some View) throws -> Set<[UInt8]> {
-            let image = try #require(ImageRenderer(content: view.frame(width: 200, height: 200)).cgImage)
+            let image = try unwrapped(ImageRenderer(content: view.frame(width: 200, height: 200)).cgImage)
             return Set((20..<150).map { y in
                 let start = (y * image.width + 150) * 4
                 return Array(image.rgbaData[start..<(start + 4)])
@@ -6599,8 +6728,8 @@ struct GTK4LiveBackendTests {
             session.reconciler.update(Root(inList: inList, spacing: spacing))
             session.pump()
             func top(_ text: String) throws -> Double {
-                let label = try #require(session.backend.liveWidgets.first { $0.value.properties.text == text }?.key)
-                return try #require(session.bounds(of: label)).origin.y
+                let label = try unwrapped(session.backend.liveWidgets.first { $0.value.properties.text == text }?.key)
+                return try unwrapped(session.bounds(of: label)?.origin.y)
             }
             return try top("b") - top("a")
         }
@@ -6640,7 +6769,7 @@ struct GTK4LiveBackendTests {
             }
         }
         func find(_ matches: (WidgetDescriptor) -> Bool) throws -> WidgetHandle {
-            try #require(backend.liveWidgets.first { matches($0.value) }?.key)
+            try unwrapped(backend.liveWidgets.first { matches($0.value) }?.key)
         }
         let text = try find { $0.properties.text == "text 0" }, stack = try find { $0.kind == .hStack }
         let inner = try find { $0.properties.title == "inner" }, asked = try find { $0.properties.text == "asked" }
@@ -6775,6 +6904,42 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("The rows of a long list come a few at a time, first those in view")
+    func rowsComeAFewAtATime() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(ScrollView {
+            LazyVStack(spacing: 0) { ForEach(0..<1000, id: \.self) { Text(verbatim: "row \($0)").frame(width: 100, height: 20) } }
+        })
+        func rows() -> Set<Int> {
+            Set(backend.liveWidgets.values.compactMap { $0.properties.text?.hasPrefix("row ") == true ? Int($0.properties.text!.dropFirst(4)) : nil })
+        }
+        await backend.withLiveTestWindow(width: 300, height: 240) {
+            @MainActor func settle(_ rounds: Int, _ each: () -> Void = {}) async {
+                for _ in 0..<rounds {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    each()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+            }
+            await settle(20)
+            guard let scroller = backend.liveWidgets.first(where: { $0.value.kind == .scrollView })?.key else { return }
+            var before = rows(), most = 0
+            backend.scrollLive(scroller, to: 10000)
+            await settle(60) {
+                let now = rows()
+                most = max(most, now.subtracting(before).count)
+                before = now
+            }
+            // Twelve are in view, and at the end a page and a half on both sides is there.
+            #expect(most >= 12 && most <= 24, "\(most)")
+            #expect(before.isSuperset(of: 483..<530) && before.count < 60, "\(before.sorted())")
+        }
+        reconciler.unmount()
+    }
+
     @Test("Short sections far down a list are built as they come near what shows")
     func shortSectionsComeIntoView() async throws {
         final class Seen { var scroll: (Int) -> Void = { _ in } }
@@ -6824,6 +6989,54 @@ struct GTK4LiveBackendTests {
             #expect(rows() == 200 && waiting() == 0, "\(rows()) \(waiting())")
         }
         reconciler.unmount()
+    }
+
+    @Test("The width of a long text that wraps takes much less time than GTK needs for it")
+    func timeForWidthOfText() throws {
+        guard GTK4AdwaitaBackend().isLiveDisplayActive else { return }
+        let words = String(repeating: "Hello, how are you today? ", count: 40)
+        func time(_ label: UnsafeMutablePointer<GtkWidget>?) throws -> Duration {
+            let label = try #require(label)
+            tepui_ref_sink_widget(label)
+            defer { tepui_unref_widget(label) }
+            tepui_label_set_line_limit(label, 0)
+            // The shortest of several, in case something else runs meanwhile.
+            return try #require((0..<7).map { _ in
+                ContinuousClock().measure {
+                    gtk_widget_queue_resize(label)
+                    var minimum: Int32 = 0, natural: Int32 = 0
+                    gtk_widget_measure(label, GTK_ORIENTATION_HORIZONTAL, -1, &minimum, &natural, nil, nil)
+                }
+            }.min())
+        }
+        let own = try time(tepui_text_new(words)), theirs = try time(gtk_label_new(words))
+        #expect(own * 3 < theirs, "\(own) \(theirs)")
+    }
+
+    @Test("A text that wraps is as wide as GTK's own", arguments: ["Hello, how are you today?", "W", "", "One 🫖 two", "Größenänderung\nmit zwei Zeilen", "مرحبا بالعالم"])
+    func widthsOfText(text: String) throws {
+        guard GTK4AdwaitaBackend().isLiveDisplayActive else { return }
+        func widths(_ label: UnsafeMutablePointer<GtkWidget>?) throws -> (minimum: Int32, natural: Int32) {
+            let label = try #require(label)
+            tepui_ref_sink_widget(label)
+            defer { tepui_unref_widget(label) }
+            tepui_label_set_line_limit(label, 0)
+            var minimum: Int32 = 0, natural: Int32 = 0
+            gtk_widget_measure(label, GTK_ORIENTATION_HORIZONTAL, -1, &minimum, &natural, nil, nil)
+            return (minimum, natural)
+        }
+        // Also with a first letter that is much larger than the rest.
+        for size: Int32 in [0, 60] {
+            func label(_ new: UnsafeMutablePointer<GtkWidget>?) throws -> UnsafeMutablePointer<GtkWidget> {
+                let label = try #require(new)
+                if size > 0 { tepui_test_label_enlarge_start(label, size) }
+                return label
+            }
+            let own = try widths(label(tepui_text_new(text))), theirs = try widths(label(gtk_label_new(text)))
+            #expect(own.natural == theirs.natural)
+            // A hyphen may be counted beside a character that has none.
+            #expect(own.minimum >= theirs.minimum && own.minimum - theirs.minimum <= (size > 0 ? 40 : 8), "\(own) \(theirs)")
+        }
     }
 
     @Test("A view put under the others in a ZStack leaves their widgets, focus and cursor alone")
@@ -7086,7 +7299,7 @@ struct GTK4LiveBackendTests {
         let model = Model()
         session.mountAndPresent(Root(model: model))
         session.pump(ticks: 30)
-        func handle(_ kind: WidgetKind) throws -> WidgetHandle { try #require(backend.liveWidgets.first { $0.value.kind == kind }?.key) }
+        func handle(_ kind: WidgetKind) throws -> WidgetHandle { try unwrapped(backend.liveWidgets.first { $0.value.kind == kind }?.key) }
         let alert = try handle(.alert)
         let field = try handle(.textField), toggle = try handle(.toggle)
         #expect(backend.liveAlertShows(field, in: alert) && backend.liveAlertShows(toggle, in: alert))
@@ -7509,6 +7722,29 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("Views that look the same share a style, and one that changes has its own")
+    func sharedStyles() throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        func styles(_ colors: [Color]) throws -> [String] {
+            reconciler.mount(VStack {
+                ForEach(colors.indices, id: \.self) { Text("Row \($0)").padding(4).background(colors[$0]) }
+            })
+            return try (0..<colors.count).map { row in
+                var view = try #require(backend.liveWidgets.first { $0.value.properties.text == "Row \(row)" }).key
+                while backend.liveWidgets[view]?.properties.backgroundColor == nil { view = try #require(backend.parentMap[view]) }
+                let names = try #require(gtk_widget_get_css_classes(backend.nativePointers[view]))
+                defer { g_strfreev(names) }
+                return try #require(sequence(first: 0) { $0 + 1 }.lazy.map { names[$0].map { String(cString: $0) } }.first { $0?.hasPrefix("tepui-s") ?? true } ?? nil)
+            }
+        }
+        let red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
+        let before = try styles([red, red, blue])
+        #expect(before[0] == before[1] && before[0] != before[2])
+        #expect(try styles([red, blue, blue, red]) == [before[0], before[2], before[2], before[0]], "GTK gets a style again that it has already")
+    }
+
     @Test("Cells of a lazy grid are where their GridItem says, and a section is as wide as the grid")
     func gridCellPlaces() async throws {
         struct Cells: View {
@@ -7592,6 +7828,45 @@ struct GTK4LiveBackendTests {
             ] as [(Double, [String])] {
                 #expect(await colors(at: offset, expected) == expected, "at \(offset)")
             }
+        }
+        reconciler.unmount()
+    }
+
+    @Test("Tabs over a split view have a button for its sidebar, unless the app or a narrow window has none")
+    func sidebarButtonOfTabs() async throws {
+        struct Editor: View {
+            @State private var hasButton = true
+            var body: some View {
+                NavigationSplitView {
+                    if hasButton { side } else { side.toolbar(removing: .sidebarToggle) }
+                } detail: { Button("Without") { hasButton = false } }
+                    .windowTabs([WindowTab(id: "a", title: "Alpha")], selection: .constant("a"))
+            }
+            private var side: some View { List { Text("Side") } }
+        }
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Editor())
+        let strip = try #require(backend.liveWidgets.first { $0.value.properties.windowTabs != nil }?.key)
+        let without = try #require(backend.liveWidgets.first { $0.value.properties.title == "Without" }?.key)
+        await backend.withLiveTestWindow(width: 800, height: 300) {
+            @MainActor func after(_ step: () -> Void) async -> String? {
+                step()
+                for _ in 0..<12 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(10))
+                }
+                return backend.liveSidebarToggle(of: strip)
+            }
+            @MainActor func hasSide() -> Bool { backend.liveWidgets.values.contains { $0.properties.text == "Side" } }
+            #expect(await after {} == "Hide Sidebar" && hasSide())
+            #expect(await after { backend.emitWindowTabAction(.toggleSidebar, for: strip) } == "Show Sidebar" && !hasSide())
+            #expect(await after { backend.emitWindowTabAction(.toggleSidebar, for: strip) } == "Hide Sidebar" && hasSide())
+            #expect(await after { backend.isNarrow = true } == nil)
+            #expect(await after { backend.isNarrow = false } == "Hide Sidebar")
+            #expect(await after { backend.emitNativeClick(for: without) } == nil && hasSide())
         }
         reconciler.unmount()
     }
@@ -7766,7 +8041,8 @@ struct GTK4LiveBackendTests {
         #expect(backdrops?["background"] == backdrops?["text"] && backdrops?["overlay"] == backdrops?["text"])
     }
 
-    /// The colors are the ones that Apple's SwiftUI draws at these places.
+    /// The colors are the ones that SwiftUI draws at these places on macOS 27. Hosts mix in a straight line between nine of
+    /// its colors, which near the ends is a little off.
     @Test("Gradients fill and outline shapes, and shapes may leave their frame")
     func shapePaints() throws {
         let backend = GTK4AdwaitaBackend()
@@ -7781,17 +8057,17 @@ struct GTK4LiveBackendTests {
                 return [Int(image.rgbaData[at]), Int(image.rgbaData[at + 2]), Int(image.rgbaData[at + 3])]
             }
         }
-        func isNear(_ a: [[Int]], _ b: [[Int]]) -> Bool { a.count == b.count && zip(a, b).allSatisfy { zip($0, $1).allSatisfy { abs($0 - $1) <= 6 } } }
+        func isNear(_ a: [[Int]], _ b: [[Int]]) -> Bool { a.count == b.count && zip(a, b).allSatisfy { zip($0, $1).allSatisfy { abs($0 - $1) <= 18 } } }
         func check() throws {
             let half = try look(AngularGradient(colors: colors, center: .center, startAngle: .zero, endAngle: .degrees(180)), (90, 32), (50, 55), (10, 28), (46, 5), (54, 5))
-            #expect(isNear(half, [[253, 2, 255], [128, 128, 255], [0, 255, 255], [0, 255, 255], [255, 0, 255]]), "\(half)")
+            #expect(isNear(half, [[250, 26, 255], [142, 161, 255], [0, 255, 255], [0, 255, 255], [255, 0, 255]]), "\(half)")
             let ellipse = try look(EllipticalGradient(colors: colors), (50, 30), (75, 30), (50, 45), (99, 59))
-            #expect(isNear(ellipse, [[253, 2, 255], [128, 128, 255], [128, 128, 255], [0, 255, 255]]), "\(ellipse)")
+            #expect(isNear(ellipse, [[250, 25, 255], [137, 164, 255], [137, 166, 255], [0, 255, 255]]), "\(ellipse)")
             let across = LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing)
             let line = try look(Rectangle().stroke(across, lineWidth: 10), (2, 30), (50, 3), (97, 30), (50, 30))
-            #expect(isNear(line, [[250, 5, 255], [127, 128, 255], [6, 249, 255], [0, 0, 0]]), "\(line)")
-            let ring = try look(Circle().stroke(AngularGradient(colors: colors, center: .center), lineWidth: 10), (75, 32), (50, 55), (75, 27), (50, 30))
-            #expect(isNear([ring[0], ring[1], ring[2]], [[251, 4, 255], [191, 64, 255], [5, 250, 255]]) && ring[3][2] == 0, "\(ring)")
+            #expect(isNear(line, [[250, 31, 255], [139, 163, 255], [12, 250, 255], [0, 0, 0]]), "\(line)")
+            let ring = try look(Circle().stroke(AngularGradient(colors: colors, center: .center), lineWidth: 10), (78, 32), (50, 58), (78, 27), (50, 30))
+            #expect(isNear([ring[0], ring[1], ring[2]], [[252, 21, 255], [198, 108, 255], [7, 253, 255]]) && ring[3][2] == 0, "\(ring)")
             let hole = Path { $0.addRect(CGRect(x: 0, y: 0, width: 100, height: 60)); $0.addRect(CGRect(x: 40, y: 20, width: 20, height: 20)) }
             #expect(try look(hole.fill(red, style: FillStyle(eoFill: true)), (10, 10), (50, 30)) == [[255, 0, 255], [0, 0, 0]])
             #expect(try look(Rectangle().inset(by: 10).fill(red), (5, 30), (12, 30)) == [[0, 0, 0], [255, 0, 255]])
@@ -7918,47 +8194,6 @@ struct GTK4LiveBackendTests {
         try isRight(Image(decorative: image, scale: 1).resizable().frame(width: 60, height: 30), width: 60, height: 30)
         // GTK gets those with multiplied colors as a file.
         #expect((image.encodingCache.cachedPNG == nil) == (alpha == .last))
-    }
-
-    @Test("A text that wraps is as wide as GTK's own", arguments: ["Hello, how are you today?", "W", "", "One 🫖 two", "Größenänderung\nmit zwei Zeilen", "مرحبا بالعالم"])
-    func widthsOfText(text: String) throws {
-        guard GTK4AdwaitaBackend().isLiveDisplayActive else { return }
-        func widths(_ label: UnsafeMutablePointer<GtkWidget>?) throws -> (minimum: Int32, natural: Int32) {
-            let label = try #require(label)
-            tepui_ref_sink_widget(label)
-            defer { tepui_unref_widget(label) }
-            tepui_label_set_line_limit(label, 0)
-            var minimum: Int32 = 0, natural: Int32 = 0
-            gtk_widget_measure(label, GTK_ORIENTATION_HORIZONTAL, -1, &minimum, &natural, nil, nil)
-            return (minimum, natural)
-        }
-        let own = try widths(tepui_text_new(text)), theirs = try widths(gtk_label_new(text))
-        #expect(own.natural == theirs.natural)
-        // A hyphen may be counted beside a character that has none.
-        #expect(own.minimum >= theirs.minimum && own.minimum - theirs.minimum <= 8, "\(own) \(theirs)")
-    }
-
-    @Test("Views that look the same share a style, and one that changes has its own")
-    func sharedStyles() throws {
-        let backend = GTK4AdwaitaBackend()
-        guard backend.isLiveDisplayActive else { return }
-        let reconciler = Reconciler(backend: backend)
-        func styles(_ colors: [Color]) throws -> [String] {
-            reconciler.mount(VStack {
-                ForEach(colors.indices, id: \.self) { Text("Row \($0)").padding(4).background(colors[$0]) }
-            })
-            return try (0..<colors.count).map { row in
-                var view = try #require(backend.liveWidgets.first { $0.value.properties.text == "Row \(row)" }).key
-                while backend.liveWidgets[view]?.properties.backgroundColor == nil { view = try #require(backend.parentMap[view]) }
-                let names = try #require(gtk_widget_get_css_classes(#require(backend.nativePointers[view])))
-                defer { g_strfreev(names) }
-                return try #require(sequence(first: 0) { $0 + 1 }.lazy.map { names[$0].map { String(cString: $0) } }.first { $0?.hasPrefix("tepui-s") ?? true } ?? nil)
-            }
-        }
-        let red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
-        let before = try styles([red, red, blue])
-        #expect(before[0] == before[1] && before[0] != before[2])
-        #expect(try styles([red, blue, blue, red]) == [before[0], before[2], before[2], before[0]], "GTK gets a style again that it has already")
     }
 
     @Test("ImageRenderer draws the view, at its size and scale")

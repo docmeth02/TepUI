@@ -54,7 +54,7 @@ xvfb-run -a swift test
 xvfb-run -a swift run GTK4Harness --scenario all --out /tmp/gtk4-harness
 ```
 
-**Android.** With JDK 17 or later, Gradle 8 and the Android SDK:
+**Android.** With JDK 17 or later, Gradle 9.6 or later and the Android SDK:
 
 ```bash
 gradle -p Sources/TepAndroid/Android testDebugUnitTest
@@ -65,6 +65,8 @@ gradle -p Sources/TepAndroid/Android testDebugUnitTest
 ```bash
 dotnet test Sources/TepWinUI/WinUIHost/TepWinUI.Core.Tests/TepWinUI.Core.Tests.csproj
 ```
+
+**Whole apps.** `Tests/Apps` has small apps, and the steps that a person would take in them. `make.sh` makes one; `use.py linux` or `use.py android` then uses it by the names that a screen reader gets.
 
 You don't need all of these. CI runs every platform for a pull request; for your first one, a maintainer has to start it.
 

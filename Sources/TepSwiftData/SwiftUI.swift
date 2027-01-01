@@ -29,9 +29,16 @@ public struct Query<Element: PersistentModel, Result>: DynamicProperty {
         var error: (any Error)?
     }
 
+    /// Makes no view another one: what was fetched follows from the rest.
+    private struct Fetched: Equatable {
+        let cache = Cache()
+        static func == (a: Self, b: Self) -> Bool { true }
+    }
+
     @Environment(\.modelContext) public var modelContext: ModelContext
     private let descriptor: FetchDescriptor<Element>
-    private let cache = Cache()
+    private let fetched = Fetched()
+    private var cache: Cache { fetched.cache }
 
     public var wrappedValue: Result {
         fetch()

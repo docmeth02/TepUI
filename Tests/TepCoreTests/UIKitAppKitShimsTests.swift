@@ -148,7 +148,7 @@ struct UIKitAppKitShimsTests {
         let blended = try #require(NSColor.black.blended(withFraction: 0.5, of: .white))
         #expect(abs(blended.redComponent - 0.5) < 0.001)
         let swiftColor = Color(nsColor: .controlAccentColor)
-        #expect(swiftColor.value == ColorValue.accentColor)
+        #expect(swiftColor.value == _ColorValue.accentColor)
 
         let rgba = Data(repeating: 0xAA, count: 6 * 4 * 4)
         let png = try #require(TepRasterImageEncoder.encodePNG(rgba: rgba, width: 6, height: 4))
@@ -188,6 +188,14 @@ struct UIKitAppKitShimsTests {
         let (prevRead, prevWrite) = (UIPasteboard.general.onReadString, UIPasteboard.general.onWriteString)
         (UIPasteboard.general.onReadString, UIPasteboard.general.onWriteString) = (nil, nil)
         defer { (UIPasteboard.general.onReadString, UIPasteboard.general.onWriteString) = (prevRead, prevWrite) }
+        let (prevReadImage, prevWriteImage) = (UIPasteboard.general.onReadImage, UIPasteboard.general.onWriteImage)
+        let (prevHTML, prevFiles) = (UIPasteboard.general.onReadHTML, UIPasteboard.general.onCheckFiles)
+        (UIPasteboard.general.onReadImage, UIPasteboard.general.onWriteImage) = (nil, nil)
+        (UIPasteboard.general.onReadHTML, UIPasteboard.general.onCheckFiles) = (nil, nil)
+        defer {
+            (UIPasteboard.general.onReadImage, UIPasteboard.general.onWriteImage) = (prevReadImage, prevWriteImage)
+            (UIPasteboard.general.onReadHTML, UIPasteboard.general.onCheckFiles) = (prevHTML, prevFiles)
+        }
         // An animation goes before the still picture of it, whichever comes first.
         let gif = Data("GIF89a".utf8), stillPNG = FocusAndCommandsTests.png
         for data in [[gif, stillPNG], [stillPNG, gif]] {
@@ -234,4 +242,15 @@ struct UIKitAppKitShimsTests {
         #expect(hasAppKit == false)
     }
     #endif
+
+    @MainActor
+    @Test("UIApplication exposes settings URL strings and SensoryFeedback exposes Weight and Flexibility")
+    func settingsURLsAndSensoryFeedbackNestedTypes() {
+        #expect(UIApplication.openSettingsURLString == "app-settings:")
+        #expect(UIApplication.openNotificationSettingsURLString == "app-settings:notifications")
+        let weight: SensoryFeedback.Weight = .heavy
+        let flexibility: SensoryFeedback.Flexibility = .rigid
+        #expect(SensoryFeedback.impact(weight: weight, intensity: 0.75) == .impact(weight: .heavy, intensity: 0.75))
+        #expect(SensoryFeedback.impact(flexibility: flexibility, intensity: 0.5) == .impact(weight: .rigid, intensity: 0.5))
+    }
 }

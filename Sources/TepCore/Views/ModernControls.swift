@@ -166,7 +166,7 @@ public struct DatePicker: _ControlView {
     nonisolated public init(_ configuration: DatePickerStyleConfiguration) {
         let range: ClosedRange<Date>? = configuration.minimumDate == nil && configuration.maximumDate == nil
             ? nil : (configuration.minimumDate ?? .distantPast)...(configuration.maximumDate ?? .distantFuture)
-        self.init(configuration.title, selection: configuration.$selection, in: range, displayedComponents: configuration.displayedComponents)
+        self.init(configuration.title, selection: configuration.date, in: range, displayedComponents: configuration.displayedComponents)
     }
 
     func _reconcile(
@@ -247,7 +247,7 @@ public struct ColorPicker: _ControlView {
             on: node,
             descriptor: WidgetDescriptor(kind: .colorPicker, properties: props),
             textChanged: { hex in
-                if var parsed = ColorValue.fromHex(hex) {
+                if var parsed = _ColorValue.fromHex(hex) {
                     if !allowOpacity {
                         parsed.opacity = 1.0
                     }
@@ -442,7 +442,7 @@ public struct LazyHGrid<Content: View>: _BuiltinView {
 // MARK: - ScrollViewReader & ScrollViewProxy
 
 @MainActor
-public final class ScrollRequestRecord {
+package final class ScrollRequestRecord {
     public var targetID: AnyHashable?
     public var anchor: UnitPoint?
     public var scrollCount: Int = 0
@@ -452,10 +452,10 @@ public final class ScrollRequestRecord {
 
 @MainActor
 public struct ScrollViewProxy {
-    public let record: ScrollRequestRecord
+    package let record: ScrollRequestRecord
     private let onScroll: (@MainActor (AnyHashable, UnitPoint?) -> Void)?
 
-    nonisolated public init(
+    nonisolated package init(
         record: ScrollRequestRecord = ScrollRequestRecord(),
         onScroll: (@MainActor (AnyHashable, UnitPoint?) -> Void)? = nil
     ) {
@@ -499,7 +499,7 @@ public struct ScrollViewReader<Content: View>: _BuiltinView {
 
         let proxy = ScrollViewProxy(record: record) { [weak reconciler, weak node] id, anchor in
             guard let node else { return }
-            reconciler?.scroll(to: .id(AnyHashableSendable(id)), anchor: anchor, in: node)
+            reconciler?.scroll(to: .id(_AnyHashableSendable(id)), anchor: anchor, in: node, onlyClosest: false)
         }
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(

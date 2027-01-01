@@ -82,7 +82,7 @@ extension Color.Resolved: ShapeStyle, CustomStringConvertible {
         set { blue = Float(Color.encoded(Double(newValue))) }
     }
 
-    nonisolated public var resolvedColorValue: ColorValue? { Color(self).value }
+    nonisolated public var _resolvedColorValue: _ColorValue? { Color(self).value }
 
     nonisolated public var description: String {
         "#" + [red, green, blue, opacity].map { part in
@@ -180,6 +180,20 @@ extension Spring {
             target: toValue.animatableData - fromValue.animatableData, initialVelocity: initialVelocity.animatableData, time: time
         )
         return result
+    }
+
+    nonisolated public func force<V: Animatable>(fromValue: V, toValue: V, position: V, velocity: V) -> V {
+        var result = fromValue
+        result.animatableData = force(
+            target: toValue.animatableData - fromValue.animatableData, position: position.animatableData, velocity: velocity.animatableData
+        )
+        return result
+    }
+
+    nonisolated public func settlingDuration<V: Animatable>(fromValue: V, toValue: V, initialVelocity: V, epsilon: Double) -> TimeInterval {
+        settlingDuration(
+            target: toValue.animatableData - fromValue.animatableData, initialVelocity: initialVelocity.animatableData, epsilon: epsilon
+        )
     }
 
     /// Until the value stays within `epsilon` of the target.
@@ -319,7 +333,7 @@ extension Font {
 // MARK: Texts that stay texts
 
 /// What a screen reader is told of a `Text` instead of what it shows.
-struct TextAccessibility: Sendable {
+struct TextAccessibility: Equatable, Sendable {
     var label: String?
     var heading: AccessibilityHeadingLevel?
 }
@@ -360,21 +374,97 @@ extension Text {
 
     nonisolated public func fontWidth(_ width: Font.Width?) -> Text {
         #if os(Windows)
-        if let width, width != .standard { _hasNoEffectYet() }
+        if let width, width.value > 0 { _hasNoEffectYet() }
         #endif
         var text = self
         text.style.width = text.style.width ?? width
         return text
     }
 
-    nonisolated public func typesettingLanguage(_ language: TypesettingLanguage, isEnabled: Bool = true) -> Text { self }
-    nonisolated public func typesettingLanguage(_ language: Locale.Language, isEnabled: Bool = true) -> Text { self }
+    nonisolated public func typesettingLanguage(_ language: TypesettingLanguage, isEnabled: Bool = true) -> Text {
+        guard isEnabled else { return self }
+        var text = self
+        text.style.language = text.style.language ?? language.identifier
+        return text
+    }
+    nonisolated public func typesettingLanguage(_ language: Locale.Language, isEnabled: Bool = true) -> Text {
+        typesettingLanguage(.explicit(language), isEnabled: isEnabled)
+    }
 }
 
-private extension VectorArithmetic {
-    nonisolated func scaled(by factor: Double) -> Self {
+extension VectorArithmetic {
+    nonisolated public func scaled(by factor: Double) -> Self {
         var copy = self
         copy.scale(by: factor)
         return copy
+    }
+
+    nonisolated public mutating func interpolate(towards other: Self, amount: Double) { self += (other - self).scaled(by: amount) }
+
+    nonisolated public func interpolated(towards other: Self, amount: Double) -> Self { self + (other - self).scaled(by: amount) }
+}
+
+extension Binding: @MainActor Identifiable where Value: Identifiable {
+    public var id: Value.ID { wrappedValue.id }
+}
+
+extension Color.Resolved {
+    nonisolated public var cgColor: CGColor { CGColor(srgbRed: CGFloat(red), green: CGFloat(green), blue: CGFloat(blue), alpha: CGFloat(opacity)) }
+}
+
+private func middle<S: Sequence>(_ values: S) -> CGFloat? where S.Element == CGFloat? {
+    let known = values.compactMap { $0 }
+    return known.isEmpty ? nil : known.reduce(0, +) / CGFloat(known.count)
+}
+
+/// The middle of the places that views inside give for a guide.
+extension HorizontalAlignment {
+    nonisolated public func combineExplicit<S: Sequence>(_ values: S) -> CGFloat? where S.Element == CGFloat? { middle(values) }
+}
+
+extension VerticalAlignment {
+    nonisolated public func combineExplicit<S: Sequence>(_ values: S) -> CGFloat? where S.Element == CGFloat? { middle(values) }
+}
+
+extension EnvironmentValues {
+    public var contentTransition: ContentTransition {
+        get { symbolReplacement ?? textTransition ?? .identity }
+        set {
+            symbolReplacement = newValue.replacesSymbols ? newValue : nil
+            textTransition = newValue.replacesSymbols || newValue == .identity ? nil : newValue
+        }
+    }
+
+    /// Of a gradient, its first color.
+    public var backgroundStyle: AnyShapeStyle? {
+        get { backgroundStyleColor.map { AnyShapeStyle(Color($0)) } }
+        set { backgroundStyleColor = newValue?._resolvedColorValue }
+    }
+
+    /// Nothing is shown in more than the standard range.
+    public var allowedDynamicRange: Image.DynamicRange? {
+        get { .standard }
+        set {}
+    }
+}
+
+extension Image {
+    nonisolated public func symbolRenderingMode(_ mode: SymbolRenderingMode?) -> Image {
+        _hasNoEffectYet()
+        return self
+    }
+}
+
+extension TabSection {
+    nonisolated public func defaultSectionExpansion(_ expansion: TabSectionExpansion) -> Self {
+        if expansion == .collapsed { _hasNoEffectYet() }
+        return self
+    }
+}
+
+extension View {
+    /// Of the texts inside.
+    nonisolated public func textScale(_ scale: Text.Scale, isEnabled: Bool = true) -> some View {
+        transformEnvironment(\.inheritedStyles) { if isEnabled { $0.isSecondaryTextScale = scale.isSecondary } }
     }
 }

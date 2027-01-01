@@ -5,8 +5,16 @@ import UniformTypeIdentifiers
 @_exported import TepUniformTypeIdentifiers
 #endif
 
+/// Whether what a closure is told comes at once, while its caller still runs.
+@MainActor
+private final class _Moment {
+    var isNow: Bool
+    init(isNow: Bool = true) { self.isNow = isNow }
+}
+
 /// A document kept as an object, for `DocumentGroup` and `.fileExporter`.
-public protocol ReferenceFileDocument: ObservableObject {
+@preconcurrency
+public protocol ReferenceFileDocument: ObservableObject, Sendable {
     associatedtype Snapshot
     typealias ReadConfiguration = FileDocumentReadConfiguration
     typealias WriteConfiguration = FileDocumentWriteConfiguration
@@ -52,6 +60,8 @@ public struct DocumentGroup<Document, Content: View>: Scene {
     private let isEditable: Bool
     private let canCreate: Bool
     private let makeRoot: @MainActor () -> AnyView
+    /// For a window beside the first one.
+    private let makeAnother: @MainActor () -> AnyView
 
     nonisolated public init(
         newDocument: @autoclosure @escaping @Sendable () -> Document,
@@ -122,7 +132,12 @@ public struct DocumentGroup<Document, Content: View>: Scene {
         title = String(describing: Document.self)
         isEditable = kind == "group"
         canCreate = access.make != nil
-        makeRoot = { [isEditable] in AnyView(_DocumentGroupHostView(isEditable: isEditable, access: access, editor: editor)) }
+        let scene = _AuxiliarySceneRegistration.unnamed + id
+        let make: @MainActor @Sendable (Bool) -> AnyView = { [isEditable] in
+            AnyView(_DocumentGroupHostView(isFirst: $0, scene: scene, isEditable: isEditable, access: access, editor: editor))
+        }
+        makeRoot = { make(true) }
+        makeAnother = { make(false) }
     }
 
     nonisolated private static func valueEditor(
@@ -138,7 +153,7 @@ public struct DocumentGroup<Document, Content: View>: Scene {
     }
 
     @MainActor
-    public func makeRootView() -> AnyView {
+    package func makeRootView() -> AnyView {
         makeRoot()
     }
 }
@@ -153,25 +168,44 @@ extension DocumentGroup: _SceneContentProvider, _PrimaryWindowScene, _SceneTitle
     }
 
     func _collectScenes(into collected: inout _CollectedScenes) {
-        collected.offer(rank: 2, title: title) { makeRoot() }
-        var items: [_DocumentMenuItems.Item] = [("Open...", "o", .command, { $0.onOpen?() })]
-        if canCreate { items.insert(("New", "n", .command, { $0.onNew?() }), at: 0) }
-        collected.primaryCommandMenus.append(_DocumentMenuItems(items: items).asDescriptor(.newItem))
-        guard isEditable else { return }
-        collected.primaryCommandMenus.append(_DocumentMenuItems(items: [
-            ("Save", "s", .command, { $0.onSave?() }), ("Save As...", "s", [.command, .shift], { $0.onSaveAs?() }),
-        ]).asDescriptor(.saveItem))
+        var menus = [_DocumentMenuItems(items: _DocumentMenuItems.opening(canCreate: canCreate)).asDescriptor(.newItem)]
+        if isEditable { menus.append(_DocumentMenuItems(items: _DocumentMenuItems.saving).asDescriptor(.saveItem)) }
+        guard TepPlatformWindowManager.shared.onOpenScene != nil else {
+            collected.offer(rank: 2, title: title) { makeRoot() }
+            collected.primaryCommandMenus += menus
+            return
+        }
+        // Another window has to find the scene.
+        let id = _AuxiliarySceneRegistration.unnamed + id
+        collected.offer(rank: 2, id: id, title: title) { makeRoot() }
+        collected.primaryCommandMenus += menus
+        collected.auxiliaryByID[id] = _AuxiliarySceneRegistration(
+            id: id, title: title, kind: "windowGroup", defaultWidth: nil, defaultHeight: nil, makeView: makeRoot, menus: menus,
+            valueType: _DocumentToShow.self,
+            makeViewForValue: { [makeAnother] in ($0.base as? _DocumentToShow)?.take() ?? makeAnother() },
+            isUnlisted: true
+        )
     }
 }
 
 /// Commands for the document of the window that the menu is in.
-private struct _DocumentMenuItems: View {
+struct _DocumentMenuItems: View {
     typealias Item = (title: String, key: Character, modifiers: EventModifiers, run: @MainActor (TepDocumentCommandBridge) -> Void)
     let items: [Item]
     @Environment(\.hostWindow) private var hostWindow
 
-    func asDescriptor(_ placement: CommandGroupPlacement) -> CommandMenuDescriptor {
-        CommandMenuDescriptor(
+    static func opening(canCreate: Bool) -> [Item] {
+        var items: [Item] = [("Open...", "o", .command, { $0.onOpen?() })]
+        if canCreate { items.insert(("New", "n", .command, { $0.onNew?() }), at: 0) }
+        return items
+    }
+
+    static var saving: [Item] {
+        [("Save", "s", .command, { $0.onSave?() }), ("Save As...", "s", [.command, .shift], { $0.onSaveAs?() })]
+    }
+
+    func asDescriptor(_ placement: CommandGroupPlacement) -> _CommandMenuDescriptor {
+        _CommandMenuDescriptor(
             title: placement.menuTitle,
             items: items.map {
                 MenuCommandItem(title: $0.title, shortcut: KeyboardShortcutDescriptor(key: String($0.key), modifiers: $0.modifiers))
@@ -194,11 +228,11 @@ private struct _DocumentMenuItems: View {
 struct _UndoMenuItems: View {
     @Environment(\.hostWindow) private var hostWindow
 
-    static var descriptor: CommandMenuDescriptor {
+    static var descriptor: _CommandMenuDescriptor {
         let items = [("Undo", EventModifiers.command), ("Redo", [.command, .shift])].map {
             MenuCommandItem(title: $0.0, shortcut: KeyboardShortcutDescriptor(key: "z", modifiers: $0.1))
         }
-        return CommandMenuDescriptor(
+        return _CommandMenuDescriptor(
             title: CommandGroupPlacement.undoRedo.menuTitle, items: items, placement: .undoRedo, content: AnyView(Self()), isStandard: true)
     }
 
@@ -315,6 +349,8 @@ private struct _DocumentGroupHostView<Document>: View {
         var next: (@MainActor () -> Void)?
         /// The first document is asked for once: making it can take a while, or be cancelled.
         var hasAsked = false
+        /// What the window's scene storage has, for when Android ends the app and shows the window again.
+        var kept: _DocumentDrafts.Window?
         /// Whether the document has changes from before the app was ended. Its place may not be there any more.
         var isRestored = false
         /// The name of this window's draft, once it can have one.
@@ -331,7 +367,16 @@ private struct _DocumentGroupHostView<Document>: View {
     @Environment(\.hostWindow) private var hostWindow
     @Environment(\.openDocumentWindow) private var openDocumentWindow
     @Environment(\._documentDrafts) private var drafts
+    @Environment(\.sceneStorageStore) private var sceneStorage
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.documentLaunchPage) private var launchPage
+    @Environment(\._documentsHaveBar) private var hasBar
+    /// Whether the app starts with this window. Others are opened for a document.
+    var isFirst = false
+    /// Whether the window is for changes that an earlier run of the app had to leave.
+    var isForDraft = false
+    /// The ID of its scene.
+    let scene: String
     /// The document to start with, instead of a new one.
     var opened: Placed?
     /// Where the wish for the first new document comes from.
@@ -342,13 +387,24 @@ private struct _DocumentGroupHostView<Document>: View {
 
     @ViewBuilder private var window: some View {
         if let document = session.document {
-            _UndoSettling(
+            let page = _UndoSettling(
                 undo: undo,
                 content: editor(Binding(get: { session.document ?? document }, set: { session.document = $0; version += 1 }), session.fileURL)
             )
                 .id(session.number)
                 .environment(\.undoManager, isEditable ? undo.manager : nil)
                 .environment(\.documentConfiguration, DocumentConfiguration(isEditable: isEditable, fileURL: session.fileURL))
+            if hasBar {
+                _DocumentPage(
+                    title: name,
+                    commands: _DocumentMenuItems.opening(canCreate: access.make != nil) + (isEditable ? _DocumentMenuItems.saving : []),
+                    editor: page
+                )
+            } else {
+                page
+            }
+        } else if let firstPage {
+            firstPage
         } else {
             ContentUnavailableView {
                 Label("No Document", systemImage: "doc")
@@ -358,20 +414,26 @@ private struct _DocumentGroupHostView<Document>: View {
         }
     }
 
+    private var firstPage: _DocumentLaunchPage? {
+        guard isFirst, var page = launchPage else { return nil }
+        page.open = { open() }
+        return page
+    }
+
     private func prepare() {
         _ = version
         guard session.document == nil, !session.hasAsked else { return }
         if let opened {
             start(opened)
-        } else if restoreDraft() {
-        } else if access.make != nil {
+        } else if restore() {
+        } else if access.make != nil, firstPage == nil {
             session.hasAsked = true
-            var isNow = true
+            let now = _Moment()
             make(source) {
                 start($0)
-                if !isNow { version += 1 }
+                if !now.isNow { version += 1 }
             }
-            isNow = false
+            now.isNow = false
         }
     }
 
@@ -381,13 +443,19 @@ private struct _DocumentGroupHostView<Document>: View {
             .onAppear { connect() }
             .onDisappear {
                 TepPlatformIncomingURLCenter.shared.removeDocumentWindow(ObjectIdentifier(session))
+                drafts?.remove(ObjectIdentifier(session))
                 if let id = session.draftID { drafts?.release(id) }
                 session.draftID = nil
             }
-            .onChange(of: scenePhase) { if scenePhase == .background { keepDraft() } }
+            // At once when the window is no longer in front: a slow device takes seconds until it says that the app is in the
+            // background, and the person can have ended it by then.
+            .onChange(of: scenePhase) { if scenePhase != .active, drafts?.keepsInBackground == true { keepDraft() } }
             .alert("Do you want to save the changes to this document?", isPresented: $asksToSave) {
                 Button("Save") { save(then: session.next ?? {}) }
-                Button("Don't Save", role: .destructive) { session.next?() }
+                Button("Don't Save", role: .destructive) {
+                    removeDraft()
+                    session.next?()
+                }
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("Your changes will be lost if you don't save them.")
@@ -399,47 +467,59 @@ private struct _DocumentGroupHostView<Document>: View {
             }
     }
 
-    /// Shows the changes that an earlier run of the app had to leave. Whether there are any.
-    private func restoreDraft() -> Bool {
-        guard isEditable, let (id, draft) = drafts?.take() else { return false }
-        session.draftID = id
+    /// Shows what the window had when an earlier run of the app ended, or else changes that such a run had to leave.
+    /// Whether there is anything.
+    private func restore() -> Bool {
+        guard let drafts else { return false }
+        let kept = drafts.keepsInBackground ? _DocumentDrafts.Window(in: sceneStorage) : nil
+        session.kept = kept
+        let draft = !isEditable || (kept == nil && !isFirst && !isForDraft) ? nil : drafts.take(kept?.draft, orLatest: kept == nil)
+        session.draftID = draft?.id
+        guard let place = draft?.draft.details.place ?? kept?.place, let content = draft?.draft.content ?? place.url else { return false }
         session.hasAsked = true
-        var isNow = true
-        access.read(draft.content, UTType(draft.details.type) ?? access.readable().first ?? .data) { result in
+        let now = _Moment()
+        let type = draft.map { UTType($0.draft.details.type) } ?? UTType(filenameExtension: content.pathExtension)
+        access.read(content, type ?? access.readable().first ?? .data) { result in
             do {
                 let new: Placed = try result.get()
-                let url = draft.details.path.map { URL(fileURLWithPath: $0) }
-                new.place.move(to: url)
-                if let url, let origin = draft.details.origin { dialogs?._setOrigin(origin, of: url) }
-                start(new, isRestored: true)
+                new.place.move(to: place.url)
+                if let url = place.url, let origin = place.origin { dialogs?._setOrigin(origin, of: url) }
+                start(new, isRestored: draft != nil)
             } catch {
                 // It would fail the next time too.
                 removeDraft()
                 if access.make != nil { make(nil) { start($0); version += 1 } }
                 Task { fail(error) }
             }
-            if !isNow { version += 1 }
+            if !now.isNow { version += 1 }
         }
-        isNow = false
+        now.isNow = false
         return true
     }
 
     /// Before the system may end the app.
     private func keepDraft() {
-        guard isEditable, let drafts, let document = session.document else { return }
+        guard let drafts else { return }
+        let url = session.fileURL
+        let place = _DocumentDrafts.Place(path: url?.path, origin: url.flatMap { dialogs?._origin(of: $0) })
+        if isEditable, session.document != nil, session.draftID == nil { session.draftID = drafts.newID() }
+        if drafts.keepsInBackground {
+            // Before the changes are looked for, which can take longer than the window's values wait.
+            let window = session.document == nil ? nil : _DocumentDrafts.Window(draft: session.draftID, place: place)
+            if window != session.kept { _DocumentDrafts.Window.keep(window, in: sceneStorage) }
+            session.kept = window
+        }
+        guard isEditable, let document = session.document else { return }
         session.draftNumber += 1
         let number = session.draftNumber
         checkChanges { hasChanges in
             guard number == session.draftNumber else { return }
             guard hasChanges else { return removeDraft() }
-            let url = session.fileURL, type = contentType(for: url)
+            let type = contentType(for: url)
             access.write(document, type, nil) { result in
-                guard number == session.draftNumber, let data = try? result.get() else { return }
-                let id = session.draftID ?? drafts.newID()
-                session.draftID = id
+                guard number == session.draftNumber, let data = try? result.get(), let id = session.draftID else { return }
                 try? drafts.keep(data, _DocumentDrafts.Details(
-                    name: url?.lastPathComponent ?? _suggestedFilename(nil, for: type), type: type.identifier,
-                    path: url?.path, origin: url.flatMap { dialogs?._origin(of: $0) }
+                    name: url?.lastPathComponent ?? _suggestedFilename(nil, for: type), type: type.identifier, place: place
                 ), as: id)
             }
         }
@@ -455,7 +535,7 @@ private struct _DocumentGroupHostView<Document>: View {
         let commands = window.documentCommands
         if access.make != nil {
             commands.onNew = { create(from: nil) }
-            window.onStartOver = { make(nil) { startOver(with: $0) } }
+            window.onStartOver = { if firstPage == nil { make(nil) { startOver(with: $0) } } else { startOver(with: nil) } }
         } else {
             commands.onNew = nil
             window.onStartOver = { startOver(with: nil) }
@@ -464,10 +544,16 @@ private struct _DocumentGroupHostView<Document>: View {
         commands.onSave = { save() }
         commands.onSaveAs = { save(elsewhere: true) }
         window.onCloses = { proceed in
-            var canClose = false, isNow = true
-            afterSaving { if isNow { canClose = true } else { proceed() } }
-            isNow = false
-            return canClose
+            let now = _Moment(), answer = _Moment(isNow: false)
+            afterSaving { if now.isNow { answer.isNow = true } else { proceed() } }
+            now.isNow = false
+            return answer.isNow
+        }
+        drafts?.add(ObjectIdentifier(session)) { keepDraft() }
+        // The app had several windows with changes. One that is shown again has its own, as have the others then.
+        if isFirst, session.kept == nil, let drafts, hasOwnWindows, drafts.countLeft > 0 {
+            // Once this one is there.
+            Task { for _ in 0..<drafts.countLeft { _ = showInOwnWindow(nil, isForDraft: true) } }
         }
         TepPlatformIncomingURLCenter.shared.setDocumentWindow(_DocumentWindow(
             id: ObjectIdentifier(session),
@@ -492,15 +578,15 @@ private struct _DocumentGroupHostView<Document>: View {
     private var hasOwnWindows: Bool { hostWindow != nil && openDocumentWindow != nil }
 
     /// Shows a document, or else a new one, in another window, if there can be more than one.
-    private func showInOwnWindow(_ opened: Placed?, source: DocumentCreationSource? = nil) -> Bool {
+    private func showInOwnWindow(_ opened: Placed?, source: DocumentCreationSource? = nil, isForDraft: Bool = false) -> Bool {
         guard hasOwnWindows, let openDocumentWindow else { return false }
         return openDocumentWindow(AnyView(_DocumentGroupHostView(
-            opened: opened, source: source, isEditable: isEditable, access: access, editor: editor
-        )))
+            isForDraft: isForDraft, scene: scene, opened: opened, source: source, isEditable: isEditable, access: access, editor: editor
+        )), of: scene)
     }
 
     private func create(from source: DocumentCreationSource?) {
-        if showInOwnWindow(nil, source: source) { return }
+        if session.document != nil, showInOwnWindow(nil, source: source) { return }
         afterSaving { make(source) { startOver(with: $0) } }
     }
 
@@ -528,9 +614,14 @@ private struct _DocumentGroupHostView<Document>: View {
 
     private func tellWindow() {
         guard let hostWindow, session.document != nil else { return }
-        hostWindow.documentURL = session.fileURL?.standardizedFileURL
-        hostWindow.title = session.fileURL?.lastPathComponent ?? "Untitled"
+        hostWindow.documentURL = session.fileURL.map(origin)
+        hostWindow.title = name
     }
+
+    private var name: String { session.fileURL?.lastPathComponent ?? "Untitled" }
+
+    /// Where a file is, also if the app has only a copy of it, which is another one each time.
+    private func origin(of url: URL) -> URL { dialogs?._origin(of: url).flatMap { URL(string: $0) } ?? url.standardizedFileURL }
 
     private var hasFailed: Binding<Bool> {
         Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })
@@ -593,7 +684,7 @@ private struct _DocumentGroupHostView<Document>: View {
     }
 
     private func show(_ url: URL) {
-        if let window = TepHostWindow.open.first(where: { $0.documentURL == url.standardizedFileURL }) {
+        if let window = TepHostWindow.open.first(where: { $0.documentURL == origin(of: url) }) {
             return window.present()
         }
         let contentType: UTType? = UTType(filenameExtension: url.pathExtension)

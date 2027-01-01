@@ -87,7 +87,7 @@ extension Chart {
 
 /// The same for the charts in any view.
 extension View {
-    private func styledCharts(_ edit: @escaping (inout ChartStyles) -> Void) -> EnvironmentModifierView<Self> {
+    private func styledCharts(_ edit: @escaping (inout ChartStyles) -> Void) -> _EnvironmentModifierView<Self> {
         nonisolated(unsafe) let edit = edit
         // Those further in come later here, and are the first to be put around the plot.
         return transformEnvironment(\.chartEdits) {
@@ -97,15 +97,15 @@ extension View {
         }
     }
 
-    public func chartPlotStyle<V: View>(@ViewBuilder content: @escaping (ChartPlotContent) -> V) -> EnvironmentModifierView<Self> {
+    public func chartPlotStyle<V: View>(@ViewBuilder content: @escaping (ChartPlotContent) -> V) -> _EnvironmentModifierView<Self> {
         styledCharts { $0.plot.append { AnyView(content($0)) } }
     }
 
-    public func chartXAxisStyle<V: View>(@ViewBuilder content: @escaping (ChartAxisStyleContent) -> V) -> EnvironmentModifierView<Self> {
+    public func chartXAxisStyle<V: View>(@ViewBuilder content: @escaping (ChartAxisStyleContent) -> V) -> _EnvironmentModifierView<Self> {
         styledCharts { $0.axes.append { AnyView(content($0)) } }
     }
 
-    public func chartYAxisStyle<V: View>(@ViewBuilder content: @escaping (ChartAxisStyleContent) -> V) -> EnvironmentModifierView<Self> {
+    public func chartYAxisStyle<V: View>(@ViewBuilder content: @escaping (ChartAxisStyleContent) -> V) -> _EnvironmentModifierView<Self> {
         styledCharts { $0.axes.append { AnyView(content($0)) } }
     }
 }

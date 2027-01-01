@@ -16,6 +16,8 @@ extension Shape {
         (self as? any _EnvironmentShape)?.path(in: rect, environment: environment) ?? path(in: rect)
     }
 
+    func isMirrored(in environment: EnvironmentValues) -> Bool { layoutDirectionBehavior == .mirrors(in: environment.layoutDirection) }
+
     nonisolated public static var role: ShapeRole { .fill }
 }
 
@@ -72,14 +74,15 @@ public struct AnyShape: Shape, _EnvironmentShape, @unchecked Sendable {
     }
 
     // A native box only shows what the shape says of itself.
-    nonisolated public var shapeKind: String { base is Path || base.isDrawn(in: nil) ? "custom" : base.shapeKind }
-    nonisolated public var shapeCornerRadius: Double? { base.shapeCornerRadius }
+    nonisolated public var _shapeKind: String { base is Path || base.isDrawn(in: nil) ? "custom" : base._shapeKind }
+    nonisolated public var _shapeCornerRadius: Double? { base._shapeCornerRadius }
     nonisolated public func path(in rect: CGRect) -> Path { base.path(in: rect) }
     func path(in rect: CGRect, environment: EnvironmentValues) -> Path { base.outline(in: rect, environment) }
     var followsContainer: Bool { (base as? any _EnvironmentShape)?.followsContainer == true }
 }
 
 public struct OffsetShape<Content: Shape>: Shape, _EnvironmentShape {
+    nonisolated public var layoutDirectionBehavior: LayoutDirectionBehavior { shape.layoutDirectionBehavior }
     nonisolated(unsafe) public var shape: Content
     nonisolated(unsafe) public var offset: CGSize
 
@@ -99,6 +102,7 @@ public struct OffsetShape<Content: Shape>: Shape, _EnvironmentShape {
 }
 
 public struct ScaledShape<Content: Shape>: Shape {
+    nonisolated public var layoutDirectionBehavior: LayoutDirectionBehavior { shape.layoutDirectionBehavior }
     nonisolated(unsafe) public var shape: Content
     nonisolated(unsafe) public var scale: CGSize
     nonisolated(unsafe) public var anchor: UnitPoint
@@ -120,6 +124,7 @@ public struct ScaledShape<Content: Shape>: Shape {
 }
 
 public struct TransformedShape<Content: Shape>: Shape {
+    nonisolated public var layoutDirectionBehavior: LayoutDirectionBehavior { shape.layoutDirectionBehavior }
     nonisolated(unsafe) public var shape: Content
     nonisolated(unsafe) public var transform: CGAffineTransform
 
@@ -135,6 +140,7 @@ public struct TransformedShape<Content: Shape>: Shape {
 
 /// A shape in a rectangle of its own size.
 public struct _SizedShape<Content: Shape>: Shape {
+    nonisolated public var layoutDirectionBehavior: LayoutDirectionBehavior { shape.layoutDirectionBehavior }
     nonisolated(unsafe) var shape: Content
     nonisolated(unsafe) var size: CGSize
     let anchor: UnitPoint
@@ -157,6 +163,7 @@ public struct _SizedShape<Content: Shape>: Shape {
 
 /// A shape in a smaller rectangle.
 public struct _InsetShape<Content: Shape>: InsettableShape {
+    nonisolated public var layoutDirectionBehavior: LayoutDirectionBehavior { shape.layoutDirectionBehavior }
     nonisolated(unsafe) var shape: Content
     nonisolated(unsafe) var amount: CGFloat
 
@@ -331,7 +338,35 @@ public struct ConcentricRectangle: RoundedRectangularShape, _EnvironmentShape {
         )
     }
 
-    nonisolated public var shapeKind: String { "custom" }
+    nonisolated public init(uniformTopCorners: Style = .concentric, bottomLeadingCorner: Style = .concentric, bottomTrailingCorner: Style = .concentric) {
+        self.init(
+            topLeadingCorner: uniformTopCorners, topTrailingCorner: uniformTopCorners,
+            bottomLeadingCorner: bottomLeadingCorner, bottomTrailingCorner: bottomTrailingCorner
+        )
+    }
+
+    nonisolated public init(uniformBottomCorners: Style = .concentric, topLeadingCorner: Style = .concentric, topTrailingCorner: Style = .concentric) {
+        self.init(
+            topLeadingCorner: topLeadingCorner, topTrailingCorner: topTrailingCorner,
+            bottomLeadingCorner: uniformBottomCorners, bottomTrailingCorner: uniformBottomCorners
+        )
+    }
+
+    nonisolated public init(uniformLeadingCorners: Style = .concentric, topTrailingCorner: Style = .concentric, bottomTrailingCorner: Style = .concentric) {
+        self.init(
+            topLeadingCorner: uniformLeadingCorners, topTrailingCorner: topTrailingCorner,
+            bottomLeadingCorner: uniformLeadingCorners, bottomTrailingCorner: bottomTrailingCorner
+        )
+    }
+
+    nonisolated public init(uniformTrailingCorners: Style = .concentric, topLeadingCorner: Style = .concentric, bottomLeadingCorner: Style = .concentric) {
+        self.init(
+            topLeadingCorner: topLeadingCorner, topTrailingCorner: uniformTrailingCorners,
+            bottomLeadingCorner: bottomLeadingCorner, bottomTrailingCorner: uniformTrailingCorners
+        )
+    }
+
+    nonisolated public var _shapeKind: String { "custom" }
     nonisolated public func corners(in size: CGSize?) -> Corners? { styles }
 
     nonisolated public func inset(by amount: CGFloat) -> ConcentricRectangle {
@@ -400,13 +435,13 @@ public struct RectangleCornerInsets: Hashable, Sendable {
 /// The color of links.
 public struct LinkShapeStyle: ShapeStyle, Hashable, Sendable {
     nonisolated public init() {}
-    public var resolvedColorValue: ColorValue? { Color.accentColor.value }
+    public var _resolvedColorValue: _ColorValue? { Color.accentColor.value }
 }
 
 /// The color behind small controls, such as the track of a slider.
 public struct FillShapeStyle: ShapeStyle, Hashable, Sendable {
     nonisolated public init() {}
-    public var resolvedColorValue: ColorValue? { HierarchicalShapeStyle.quaternary.resolvedColorValue }
+    public var _resolvedColorValue: _ColorValue? { HierarchicalShapeStyle.quaternary._resolvedColorValue }
 }
 
 extension ShapeStyle where Self == LinkShapeStyle { nonisolated public static var link: LinkShapeStyle { LinkShapeStyle() } }

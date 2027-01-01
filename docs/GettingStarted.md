@@ -13,7 +13,7 @@ This guide sets up a package that uses TepUI, and runs the app on macOS and iOS,
 | **macOS / iOS** | Xcode 16+ / Swift 6.2+ (tested on Swift 6.4). Zero third-party runtime dependencies. |
 | **Linux (Ubuntu 24.04 / Fedora)** | Swift 6.2+ (tested on 6.4.2), `pkg-config`, GTK4 & libadwaita dev headers:<br>`sudo apt-get install -y pkg-config libgtk-4-dev libadwaita-1-dev` (Ubuntu/Debian)<br>`sudo dnf install -y pkgconfig gtk4-devel libadwaita-devel` (Fedora) |
 | **Windows 10 / 11** | Official Swift 6.2+ Windows toolchain (tested on 6.4.2 and 6.4.3), Visual Studio 2022 Build Tools (C++ & Windows 10/11 SDK), and .NET 10 SDK for the `TepWinUI.Host` WinUI 3 host. See [Windows build tips](#windows-build-tips). |
-| **Android (API 28+)** | Swift 6.4.4 Linux/macOS toolchain + official Swift SDK for Android (`aarch64-unknown-linux-android28`), Android NDK r27+, JDK 17+, and Gradle 8.10+. |
+| **Android (API 28+)** | Swift 6.4.4 Linux/macOS toolchain + official Swift SDK for Android (`aarch64-unknown-linux-android28`), Android NDK r27+, JDK 17+, and any Gradle, which sets up the one that a project needs. |
 
 ---
 
@@ -166,7 +166,8 @@ the result. Not generated: the `UIColor`, `NSColor`, `UIImage` and `NSImage` var
 
 List the font files (`.ttf` or `.otf`) as resources of a target: `resources: [.process("Fonts")]`. TepUI finds them by
 the names in them, of the family (`Lora`) or of one font (`Lora-Bold`), and picks the file for a weight or for italics.
-The app needs no `UIAppFonts` for that, but Apple platforms still do. Windows shows its default font for now.
+The app needs no `UIAppFonts` for that, but Apple platforms still do. On Windows the files have to be in the app's
+folder, as resources are.
 
 ---
 
@@ -334,7 +335,7 @@ tepui package --target windows --format zip   # a portable release in dist\
 ```
 
 Both need Swift and the .NET 10 SDK (`winget install Microsoft.DotNet.SDK.10`). The ZIP has all that the app needs, so it runs
-on a PC without Swift or .NET: unpack it and start `TepWinUI.Launcher.exe`. `tepui` itself comes from a clone of this
+on a PC without Swift or .NET: unpack it and start `<app>.exe`. `tepui` itself comes from a clone of this
 repository: `swift build --product tepui` puts `tepui.exe` in `.build\debug`.
 
 To set up a package by hand, or to show TepUI in a WinUI app of your own:
@@ -382,6 +383,14 @@ export TEPUI_KEYSTORE_PASSWORD=...   # and TEPUI_KEY_PASSWORD, if the key has it
 tepui package --target android --format aab --keystore upload.jks --key-alias upload
 ```
 
+On a desktop, "New Window" opens another window of the app's first `WindowGroup`. The manifest says that the app can do
+that, in `android.window.PROPERTY_SUPPORTS_MULTI_INSTANCE_SYSTEM_UI`; leave it out if the app starts with a `Window`, which is
+the only one of its kind.
+
+On an Intel computer without a graphics card, such as in CI, start the emulator with `-gpu swangle`. With
+`-gpu swiftshader_indirect` the emulator itself can crash when an app shows a gradient of more than a few colors, which
+SwiftUI's gradients are.
+
 To try the app with windows, a mouse and a keyboard, use an emulator with one of the `android-desktop` system images of the
 Android SDK. [`Tests/AndroidDevice/emulator.sh`](../Tests/AndroidDevice/emulator.sh) starts one for a single command:
 
@@ -419,6 +428,10 @@ If either rule is broken, the C-ABI entry points return NULL (or 0 for session c
 - **Short scratch path.** CI builds with `swift build --scratch-path C:\tepui\build`. Building in a long or space-containing path (for example under `C:\Users\<First Last>\Documents`) works, but keeping `.build` short avoids `MAX_PATH` trouble in dependencies.
 - **Transient "permission denied" on first build.** A clean build can fail once with `failed file status check: could not access path ...\.build\out\v5\units\...: permission denied`. This is a file-locking race in the index store between parallel compile jobs, sometimes made worse by antivirus scanning. Re-run the build. If it recurs, exclude the scratch path from real-time scanning.
 - **`wchar_t` warning noise.** Swift 6.4.x on Windows prints `reference to type 'wchar_t' broken by a context change` warnings for `WinSDK`. They come from the toolchain and can be ignored.
+- **The compiler stops with `LocalDiscriminator is set multiple times`.** Swift 6.4.3's toolchain with assertions does so for a
+  closure inside one that takes a `$item`, as in `List($items) { $item in HStack { Text(item.name) } }`. It is a fault of the
+  compiler and needs no TepUI. Give the row a view of its own with a `@Binding`, or build with
+  `-Xswiftc -Xfrontend -Xswiftc -disable-ast-verifier`.
 
 ### Finding out why a view is updated
 

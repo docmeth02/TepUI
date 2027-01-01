@@ -32,7 +32,13 @@ SAVED = "/sdcard/Download/tepui-device-test.txt"
 
 def adb(*command, check=True, binary=False, timeout=120):
     full = [ADB] + (["-s", options.serial] if options.serial else []) + list(command)
-    result = subprocess.run(full, capture_output=True, timeout=timeout)
+    for _ in range(10):
+        result = subprocess.run(full, capture_output=True, timeout=timeout)
+        # adb loses a busy emulator for a while now and then. The command hasn't reached it then.
+        if not result.returncode or not re.search(rb"error: device (.*not found|offline)", result.stderr):
+            break
+        print("      (the device is away)", flush=True)
+        time.sleep(6)
     if check and result.returncode:
         raise RuntimeError(f"{' '.join(command)}: {result.stderr.decode()}{result.stdout.decode()}")
     return result.stdout if binary else result.stdout.decode(errors="replace").replace("\r", "")
@@ -130,8 +136,15 @@ def drag(x, y, to_x, to_y, duration=1500):
     if SDK < 30 or duration != 1500:
         return shell(f"input draganddrop {x} {y} {to_x} {to_y} {duration}")
     # draganddrop moves the moment that a hold begins to count, and one drag in ten then doesn't begin.
+    pull(x, y, to_x, to_y, hold=1.5)
+
+
+def pull(x, y, to_x, to_y, hold=0):
+    """To an exact place. While a frame takes long, `input swipe` sends no steps, and then lifts the finger far from the last one."""
+    if SDK < 30:
+        return shell(f"input swipe {x} {y} {to_x} {to_y} 900")
     moves = "; ".join(f"input motionevent MOVE {x + (to_x - x) * i // 4} {y + (to_y - y) * i // 4}" for i in range(1, 5))
-    shell(f"input motionevent DOWN {x} {y}; sleep 0.8; {moves}; input motionevent UP {to_x} {to_y}")
+    shell(f"input motionevent DOWN {x} {y}; sleep {hold}; {moves}; input motionevent UP {to_x} {to_y}")
 
 
 def carry(item, target, x=None):
@@ -449,10 +462,12 @@ def many_rows(kind):
     width, height = map(int, re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1])
     x, low, high = width * 3 // 4, height * 8 // 10, height * 4 // 10
     check(f"a {kind} of 25,000 rows shows its first", is_whole(rows()), rows())
-    for _ in range(12):
-        shell(f"input swipe {x} {low} {x} {high} 150")
-    stands_still()
-    after = rows()
+    for _ in range(3):  # How far a quick one goes depends on the device.
+        for _ in range(12):
+            shell(f"input swipe {x} {low} {x} {high} 150")
+        stands_still()
+        after = rows()
+        if after and min(after) > 40: break
     check(f"a {kind} builds rows as it scrolls", is_whole(after) and min(after) > 40, after)
     tap("Middle")
     time.sleep(1)
@@ -597,9 +612,9 @@ def screens_of_the_first_half():
     check("and again", find("Copy it", seconds=1) is None)
     _, top, _, bottom = bounds(find("Swipe me"))
     y = (top + bottom) // 2
-    shell(f"input swipe 900 {y} 60 {y} 300")
+    pull(900, y, 60, y)
     expect("a row that is swiped away does its action", "action tossed")
-    shell(f"input swipe 200 {y} 1020 {y} 300")
+    pull(200, y, 1020, y)
     expect("and the one of its other side", "action pinned")
     _, top, _, bottom = bounds(find("Swipe a bit"))
     shell(f"input swipe 900 {(top + bottom) // 2} 60 {(top + bottom) // 2} 300")
@@ -633,6 +648,23 @@ def screens_of_the_first_half():
     below = bounds(find("tree Elm"))
     shell(f"input swipe {x} {y} {x} {(below[1] + below[3]) // 2 + 20} 700")
     expect("the handle drags its row at once", "trees Elm,Ash")
+    tap("Done")
+
+    show("selectionBar", "Forest")
+    tap("tree Oak")
+    check("a page keeps its title while rows are selected outside of edit mode", find("Forest") is not None)
+    tap("Edit")
+    expect("in edit mode the bar says how many rows are selected", "1 selected")
+    tap("tree Ash")
+    expect("and counts another one", "2 selected")
+    tap("Fell")
+    expect("the app's own buttons stay in it, and the title comes back", "Forest")
+    check("they act on what was selected", find("tree Elm") is not None and find("tree Oak", seconds=1) is None)
+    tap("tree Elm")
+    expect("a row is selected again", "1 selected")
+    shell("input keyevent KEYCODE_BACK")
+    expect("Back lets go of the selection first", "Forest")
+    check("and stays on the page", find("tree Elm") is not None and find("Done") is not None)
     tap("Done")
 
     show("picks", "One")
@@ -777,6 +809,8 @@ def screens_of_the_first_half():
     expect("onKeyPress gets a key", "keys down")
     shell("input keyevent DPAD_DOWN")
     expect("a key that was handled doesn't move the focus", "keys down down")
+    shell("input keyevent K")
+    expect("the view around gets only the keys that weren't handled inside", "around k")
     shell("input keyevent TAB")
     shell("input keyevent DPAD_DOWN")
     expect("Tab goes to a view that is only focusable", "focusable alone down")
@@ -1077,6 +1111,7 @@ def screens_of_the_first_half():
     picture.shows("an angular gradient goes around", "angular", (0.95, 0.56, "red"), (0.95, 0.44, "blue"))
     picture.shows("a gradient colors an outline", "lineRing", (0.06, 0.5, "red"), (0.94, 0.5, "blue"), (0.5, 0.5, "white"))
     picture.shows("an angular gradient colors an outline", "sweepRing", (0.95, 0.56, "red"), (0.95, 0.44, "blue"), (0.5, 0.5, "white"))
+    picture.shows("half of an outline is outside of its shape", "edge", (-0.1, 0.5, "red"), (0.1, 0.5, "red"), (0.5, 0.5, "white"))
     picture.shows("an elliptical gradient is as wide as its view", "elliptical", (0.5, 0.5, "red"), (0.97, 0.5, "blue"), (0.5, 0.95, "blue"))
     picture.shows("half a sweep leaves its last and first colors", "halfSweep", (0.9, 0.55, "red"), (0.1, 0.45, "blue"), (0.45, 0.1, "blue"), (0.6, 0.1, "red"))
     picture.shows("an inset shape is smaller", "inset", (0.5, 0.5, "red"), (0.08, 0.5, "white"))
@@ -1138,6 +1173,19 @@ def screens_of_the_first_half():
     left, top, right, bottom = picture.places["fruits"]
     adb("shell", "input", "tap", str(int(left + (right - left) * 0.65)), str((top + bottom) // 2))
     check("a tap on a chart's overlay finds the value there", find("picked Pear", seconds=5) is not None, seen_on_screen("picked"))
+
+    show("chartMarks", "chart marks")
+    time.sleep(1.5)
+    picture = Picture()
+    picture.shows("marks have views in them, offsets and an order", "details", (0.12, 0.23, "green"), (0.8, 0.23, "red"), (0.73, 0.9, "green"), (0.4, 0.9, "blue"), (0.5, 0.88, "red"))
+    picture.shows("marks have gradients and shapes that cut them", "styles", (0.12, 0.6, "red"), (0.12, 0.88, "blue"), (0.31, 0.6, "blue"), (0.5, 0.55, "white"), (0.5, 0.75, "green"), (0.88, 0.38, "green"), (0.88, 0.65, "white"))
+    picture.shows("a ring has the size of its chart", "ring", (0.77, 0.23, "red"), (0.07, 0.5, "blue"), (0.5, 0.5, "white"), (0.905, 0.5, "white"))
+    # The first page of an app is made before there is a window to draw in. Without a look at its texts, which has
+    # Android turn on what screen readers use, and so all of it drawn again.
+    shell(f"am force-stop {PACKAGE}")
+    follow("tepuitest://screen/chartMarks")
+    time.sleep(8)
+    Picture(picture.places).shows("views in marks are there on the first page of an app", "details", (0.12, 0.23, "green"), (0.5, 0.88, "red"))
 
     show("chartTouch", "place 20")
     time.sleep(1)
@@ -1448,7 +1496,8 @@ def screens_of_the_second_half():
     # The list of apps shows what is shared from Android 10 on.
     check("an item of the app's own is shared as a file with its name",
           find("Shared report.csv", seconds=20) is not None if SDK >= 29 else re.search(r"CHOOSER.*clip=\{text/comma-separated-values U:content:", adb("logcat", "-d", check=False)) is not None)
-    check("which the list of apps may read", "Permission Denial" not in adb("logcat", "-d", check=False))
+    # Other apps are denied things as well.
+    check("which the list of apps may read", re.search(r"Permission Denial.*device_test", adb("logcat", "-d", check=False)) is None)
     shell("input keyevent BACK")
 
     show("dialogOptions", "Rename it")
@@ -1743,8 +1792,13 @@ def screens_of_the_second_half():
     time.sleep(1)
     found = lines("iiiii", "WWWWWWWWWW", "mm", "box", "last")
     check("an app's layout knows the sizes of several views in one", found.count("line") == 1 and all(g == "line" or abs(g - 10) <= 1 for g in found), found)
+    beside = lambda: [bounds(find(name))[0] / point for name in ("beside layout", "beside stack")]
+    found = beside()
+    check("in a row, an app's layout is as wide as its answer", abs(found[0] - found[1]) <= 2, found)
     tap("Longer")
     time.sleep(1)
+    found = beside()
+    check("and grows with its text", abs(found[0] - found[1]) <= 2, found)
     found = lines("i{20}", "WWWWWWWWWW", "mm", "box", "last")
     check("and a longer text's new size", all(g == "line" or abs(g - 10) <= 1 for g in found), found)
     tap("Show")
@@ -1899,7 +1953,7 @@ def screens_of_the_second_half():
     shell(f"input tap {x} {(letter[1] + letter[3]) // 2}")
     expect("a tap on a label scrolls to its section", "Names in M")
     first, last = bounds(find("M")), bounds(find("T"))
-    shell(f"input swipe {x} {(first[1] + first[3]) // 2} {x} {(last[1] + last[3]) // 2} 600")
+    pull(x, (first[1] + first[3]) // 2, x, (last[1] + last[3]) // 2)
     expect("and a drag to others", "Names in T")
     tap("Index")
     stop = time.time() + 10
@@ -1960,6 +2014,58 @@ def screens_of_the_second_half():
     check("the sheet's bar has no room for the status bar", title[1] < 150 * density, title)
     expect("what is at the sheet's bottom shows", "at the bottom")
     tap("Cancel")
+
+    show("besideTabs", "One")
+    page, floating = bounds(find("page")), bounds(find("floating"))
+    size, density = int(re.findall(r"\d+", shell("wm size"))[-1]), int(re.findall(r"\d+", shell("wm density"))[-1]) / 160
+    check("a view beside a tab view stays clear of the system's bar", floating[3] < size and page[0] == floating[0] == 0, (page, floating, size))
+    check("whose own bar is 64 points high above that", abs(floating[3] - page[3] - 64 * density) <= 3, (page, floating, density))
+
+    shell("settings put global animator_duration_scale 1")
+    show("zoom", "Open it slowly")
+    photo = bounds(find("photo"))
+    width = int(re.findall(r"\d+", shell("wm size"))[-2])
+    tap("Open it slowly")
+    time.sleep(2.5)
+    picture = Picture({"photo": photo, "screen": [0, 0, width, width]})
+    red = sum(picture.at("screen", (i + 0.5) / 40, 0.95) == "red" for i in range(40))
+    check("a page with a zoom grows out of its source", red < 30 and picture.at("photo", 0.3, 0.3) == "red", (red, photo))
+    shell("input keyevent BACK")
+    find("Open the photo")
+    tap("Open the photo")
+    expect("a page with a zoom arrives", "the page")
+    time.sleep(1)
+    picture = Picture({"screen": [0, 0, width, width]})
+    red = sum(picture.at("screen", (i + 0.5) / 40, 0.95) == "red" for i in range(40))
+    check("and has the whole width in the end", red >= 38, red)
+    shell("input keyevent BACK")
+    find("Open the photo")
+    time.sleep(1)
+    after = bounds(find("photo"))
+    check("the source is back in its place", all(abs(a - b) <= 2 for a, b in zip(photo, after)), (photo, after))
+    shell("settings put global animator_duration_scale 0")
+
+    show("barColors", "Open the page")
+    small, large = bounds(find("Small")), bounds(find("Large"))
+    check("radio buttons can be side by side", abs(small[1] - large[1]) <= 2 and large[0] > small[2], (small, large))
+    tap("Count")
+    tap("Add one")
+    tap("Add one")
+    tap("Finish")
+    expect("a menu can stay open after a choice", "count 2")
+    tap("Open the page")
+    find("Detail")
+    size, density = int(re.findall(r"\d+", shell("wm size"))[-1]), int(re.findall(r"\d+", shell("wm density"))[-1]) / 160
+    detail = bounds(find("detail"))
+    check("a page can hide the tab bar and gets its room", not any(n.get("text") == "Two" for n in nodes_at_rest()) and size - detail[3] < 60 * density, (detail, size))
+    shell("input keyevent BACK")
+    expect("the tab bar comes back with the page before", "Two")
+    title, scrolling = bounds(find("Colored")), bounds(find("scrolling"))
+    tap("Two")
+    second = bounds(find("second"))
+    check("a navigation's page reaches down to the tab bar", abs(scrolling[3] - second[3]) <= 2, (scrolling, second))
+    middle = ((title[1] + title[3]) / 2 - second[1]) / density
+    check("its title is right below the system's bar", abs(middle - 32) <= 4, (title, second, middle))
 
     show("back", "page 0")
     tap("Deeper")
@@ -2121,9 +2227,8 @@ def screens_of_the_second_half():
         tap("Clear 1 from 2")
         time.sleep(2)
         check("a window closes another", find("plot 1 has 1 seeds, raked 1", seconds=1) is None)
-        if SDK >= 29:  # Android 9 shows the home screen then.
-            tap("Leave 2")
-            expect("the last one leaves the first window", "real windows")
+        tap("Leave 2")
+        expect("the last one leaves the first window", "real windows")
     finally:
         shell(f"am force-stop {PACKAGE}; wm size reset; wm density reset")
         time.sleep(3)
@@ -2174,7 +2279,21 @@ def screens_of_the_second_half():
     check("the app's own picture is under the finger", most > 300, most)
     expect("a button is pressed by holding something over it", "presses 1 size 100 by 50")
 
+    show("emptyDrops", "got nothing")
+    def carry_to(item, duration=1500):
+        """From the green view to the middle of the item, without a finger that a busy emulator lifts too early."""
+        (left, top, right, bottom), (x1, y1, x2, y2) = bounds(find("carry me")), bounds(find(item))
+        drag((left + right) // 2, (top + bottom) // 2, (x1 + x2) // 2, (y1 + y2) // 2, duration)
+        latest.clear()
+    carry_to("Empty shelf")
+    expect("a section without rows takes a drop on its title", "got it on the shelf at 0")
+    carry_to("empty column")
+    expect("and a column without rows in its frame", "got it in the column at 0")
+    carry_to("Closed group", 9000)
+    expect("a group opens under what is held over it", "what was inside")
+
     show("arrangements", "Front")
+    expect("a view under the system's bar finds how high that is", "covered [1-9][0-9]*")
     room, behind = bounds(find("room")), bounds(find("back"))
     check("an arrangement gives a view the part that it asks for", abs((behind[1] - room[1]) - (room[3] - room[1]) * 0.25) < 4 and abs(behind[3] - room[3]) < 4, f"{room} {behind}")
     tap("Overlay")
@@ -2266,6 +2385,28 @@ def screens_of_the_second_half():
     picture.shows("a sheared view leans", "sheared", (0.2, 0.05, "red"), (0.2, 0.9, "white"), (1.8, 0.9, "red"), (1.8, 0.05, "white"))
     # Its right side is half as far away from the left as without it, and half as high.
     picture.shows("a view in perspective gets smaller with the distance", "far", (0.04, 0.9, "blue"), (0.46, 0.4, "blue"), (0.46, 0.65, "white"), (0.6, 0.1, "white"))
+
+    show("ownStops", "asked 0 place 0")
+    left, top, right, bottom = bounds(find("own tiles"))
+    y = (top + bottom) // 2
+    if SDK < 30:
+        shell(f"input swipe {right - 20} {y} {left + 20} {y} 300")
+    else:  # The finger rests on its way, which isn't the end.
+        half = (left + right) // 2
+        shell(f"input motionevent DOWN {right - 20} {y}; input motionevent MOVE {half + 60} {y}; input motionevent MOVE {half} {y}; "
+              f"sleep 0.6; input motionevent MOVE {half - 60} {y}; input motionevent MOVE {left + 20} {y}; input motionevent UP {left + 20} {y}")
+    time.sleep(1.5)
+    said = next((n.get("text") for n in nodes_at_rest() if (n.get("text") or "").startswith("asked ")), "")
+    numbers = [int(n) for n in re.findall(r"\d+", said)]
+    check("a scroll view stops where the app's own behavior says", len(numbers) == 2 and numbers[0] == 1 and numbers[1] > 0 and min(numbers[1] % 70, 70 - numbers[1] % 70) <= 1, said)
+
+    show("lowerScroll", "is 400 high")
+    for title, height in (("Lower", 200), ("Higher", 400), ("Slowly lower", 200)):
+        tap(title)
+        expect(f"a scroll view tells its height: {title}", f"is {height} high")
+        time.sleep(1.5)
+        latest.clear()
+        Picture().shows(f"a row goes to the middle as the scroll view changes: {title}", "view", (0.5, 0.46, "red"), (0.5, 0.54, "red"))
 
     show("scrollStops", "middle 0 single 0")
     left, top, right, bottom = bounds(find("middle tiles"))
@@ -2371,6 +2512,9 @@ def screens_of_the_second_half():
     check("a font that isn't there is the usual one", abs(right - left - widths["s"]) < widths["s"] * 0.05, (right - left, widths))
     picture = Picture()
     check("and in a canvas", picture.color("drawn blocks", 0.4, 0.5) != picture.color("drawn blocks", 0.9, 0.5))
+    # Five letters of 24 in a field of 200: solid up to 120. The middle of a letter in another font is mostly empty.
+    inside = {picture.color("field in blocks", 0.02 + 0.04 * step, 0.5) for step in range(14)}
+    check("and in a field", len(inside) == 1 and picture.color("field in blocks", 0.8, 0.5) not in inside, inside)
 
     show("textDetails", "selected nothing")
     tap("Select word")

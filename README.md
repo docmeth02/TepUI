@@ -33,7 +33,7 @@ Android now runs on large screens with windows, a mouse and a keyboard, and most
 - **The mouse**: right-click menus, tooltips from `.help`, the wheel, and dragging that starts at once instead of after a long press.
 - **The keyboard**: focus that you can see and move.
 
-[`desktop_test.py`](Tests/AndroidDevice/desktop_test.py) checks windows, menus, mouse and dragging with a release app and a real pointer. It passes on the emulator of Android 17's desktop image. It isn't part of CI yet, and we haven't tried a computer that runs Android.
+[`desktop_test.py`](Tests/AndroidDevice/desktop_test.py) checks windows, menus, mouse and dragging with a release app and a real pointer. It passes on the emulator of Android 17's desktop image, and the same scenarios (plus window tabs and Fieldbook) have been verified on a real Android laptop with mouse/trackpad, keyboard and multiple windows. It isn't part of CI yet.
 
 ## Start a new app
 
@@ -64,7 +64,7 @@ swift run tepui adopt ../MyApp               # a Package.swift and an Android pr
 - **The modules you import.** Off Apple platforms, TepUI provides `SwiftUI`, `SwiftData`, `Combine`, `Charts`, `PhotosUI`, `AVKit`, `MapKit`, `TipKit`, `UserNotifications`, `StoreKit`, `CoreLocation`, `CoreMedia`, `CoreGraphics`, `CoreTransferable`, `UniformTypeIdentifiers`, `Accessibility`, `OSLog` and `os`. Each covers part of the original. `TepWebKit`, `TepUIKit` and `TepAppKit` have names of their own. See [a screen that uses them](Examples/DropInSwiftUISample/DropInSampleView.swift).
 - **Native code where you want it.** A view, or a whole screen, can be written in Kotlin or C#, and get data from Swift and send some back ([`TepNativeViewRepresentable`](docs/conformance/scenes.md)). TepUI views can also be part of an existing Compose app.
 - **Layouts that adapt.** `TepAdaptive` has a few views, such as `AdaptiveShell` and `AdaptiveTable`, that suit a phone as well as a desktop without `#if os(...)`.
-- **Graphics on the GPU.** [`TepWebGPU`](Packages/TepWebGPU/README.md) is a package of its own for drawing with WebGPU, on every platform but Windows so far.
+- **Graphics on the GPU.** [`TepWebGPU`](Packages/TepWebGPU/README.md) is a package of its own for drawing with WebGPU, on every platform.
 - **One tool for building and packaging.** `tepui` installs the Swift SDKs, builds for the other platforms, and makes `.dmg`, `.apk`, `.aab`, `.deb`, AppImage, Flatpak, and Windows installers ([Packaging](docs/Packaging.md)).
 
 ## How it works
@@ -108,6 +108,16 @@ swift run GTK4Demo
 - **[Packaging](docs/Packaging.md)**: installers and store packages
 - **[Guide for coding agents](docs/AgentAdoptionGuide.md)**, and the [`tepui-adopt` skill](.agents/skills/tepui-adopt/SKILL.md)
 - **Inside TepUI**: [architecture](docs/RFC-0001-Architecture.md), [Android](Sources/TepAndroid/README.md) ([design](docs/RFC-0002-Android-Compose.md)), [Windows](Sources/TepWinUI/README.md), [Linux](Sources/TepGTK/README.md), and the [conformance cases](docs/conformance/README.md)
+
+## Show that your app uses TepUI
+
+[![Built with TepUI](Assets/built-with-tepui.svg)](https://github.com/vindhyadatascience/TepUI)
+
+If you like, put this badge in your app's README:
+
+```markdown
+[![Built with TepUI](https://raw.githubusercontent.com/vindhyadatascience/TepUI/main/Assets/built-with-tepui.svg)](https://github.com/vindhyadatascience/TepUI)
+```
 
 ## Contributing
 

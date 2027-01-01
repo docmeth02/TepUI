@@ -31,15 +31,15 @@ extension Section: _RowsWrapper {}
 extension Group: _RowsWrapper {}
 extension EmptyView: _RowsWrapper {}
 extension AnyView: _RowsWrapper {}
-extension OptionalView: _RowsWrapper {}
-extension ConditionalView: _RowsWrapper {}
+extension _OptionalView: _RowsWrapper {}
+extension _ConditionalView: _RowsWrapper {}
 extension Optional: _RowsWrapper where Wrapped: View {}
 /// In a list, its label and what is in it are rows.
 extension DisclosureGroup: _RowsWrapper {}
 /// The list looks for the tag of a row on its way to it.
-extension TaggedView: _RowsWrapper {}
+extension _TaggedView: _RowsWrapper {}
 
-extension ModifierView: _RowsWrapper {
+extension _ModifierView: _RowsWrapper {
     var _holdsRows: Bool { (content as? any _RowsWrapper)?._holdsRows == true }
     func _rowModifiers() -> ModifierContext {
         var own = (content as? any _RowsWrapper)?._rowModifiers() ?? ModifierContext()
@@ -48,7 +48,7 @@ extension ModifierView: _RowsWrapper {
     }
 }
 
-extension EnvironmentModifierView: _RowsWrapper {
+extension _EnvironmentModifierView: _RowsWrapper {
     var _holdsRows: Bool { (content as? any _RowsWrapper)?._holdsRows == true }
     func _rowModifiers() -> ModifierContext { (content as? any _RowsWrapper)?._rowModifiers() ?? ModifierContext() }
 }
