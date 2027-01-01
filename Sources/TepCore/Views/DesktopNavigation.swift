@@ -318,7 +318,11 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
         controller.hasMiddleColumn = hasMiddleColumn
         defer { controller.hasMounted = true }
         let goBack: @MainActor () -> Void = { [weak controller] in controller?.goBack() }
-        let showSidebarColumn: @MainActor (Bool) -> Void = { [weak controller] in controller?.setVisibility($0 ? .all : .detailOnly) }
+        // Hides the sidebar only, and the column beside it when it is first.
+        let showSidebarColumn: @MainActor (Bool) -> Void = { [weak controller, hasMiddleColumn] shows in
+            guard let controller else { return }
+            controller.setVisibility(shows ? .all : hasMiddleColumn && controller.currentVisibility != .doubleColumn ? .doubleColumn : .detailOnly)
+        }
         TepSidebarRegistry.shared.register(controller)
 
         let visibility = controller.currentVisibility

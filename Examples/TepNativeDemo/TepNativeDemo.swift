@@ -963,11 +963,13 @@ public struct TepSplitViewDemoView: View {
 
     @State private var selection: Category?
     @State private var cartTaps = 0
+    @State private var columns = NavigationSplitViewVisibility.automatic
+    @State private var isHidden: Bool?
 
     public init() {}
 
     public var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columns) {
             Group {
                 List(Category.allCases, selection: $selection) { category in
                     NavigationLink(value: category) {
@@ -985,9 +987,13 @@ public struct TepSplitViewDemoView: View {
             if let selection {
                 TepSplitDetailDemoView(category: selection)
             } else {
-                Text("Pick a category")
+                VStack {
+                    Text("Pick a category")
+                    if let isHidden { Text(isHidden ? "Sidebar hidden" : "Sidebar shown") }
+                }
             }
         }
+        .onChange(of: columns) { isHidden = $1 == .detailOnly }
     }
 }
 

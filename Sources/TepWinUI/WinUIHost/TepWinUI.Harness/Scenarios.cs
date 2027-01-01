@@ -907,7 +907,7 @@ public static class Scenarios
         ctx.Expect(!nav.IsPaneOpen, "split.sidebar-rail: a change of the detail should leave the pane folded");
         await ctx.SelectNavigationItemAsync("Inbox");
         await ctx.InvokeButtonAsync("Detail only");
-        ctx.Expect(nav.MenuItems.Count == 0 && !nav.IsPaneOpen && !nav.IsPaneToggleButtonVisible, "split.sidebar-rail: .detailOnly should hide the sidebar and its button");
+        ctx.Expect(nav.MenuItems.Count == 0 && !nav.IsPaneOpen && nav.IsPaneToggleButtonVisible, "split.sidebar-rail: .detailOnly should hide the sidebar, and leave the button that shows it");
         await ctx.InvokeButtonAsync("Detail only");
         await Task.Delay(400);
         ctx.Expect(Names(nav.MenuItems) == "Inbox,Archive" && nav.IsPaneToggleButtonVisible && !nav.IsPaneOpen, "split.sidebar-rail: the sidebar should come back folded");
@@ -1228,6 +1228,28 @@ public static class Scenarios
                 $"split.columns: a non-greedy detail view should be centered in its column (at {detail.Left:F0},{detail.Top:F0})");
         }
         await ctx.CaptureAsync("initial");
+
+        // split.sidebar-hides: a list of its own has no symbols to fold to, so the button hides it and tells the app.
+        var pane = ctx.Find<NavigationView>(_ => true)!;
+        Button? Toggle() => VisualTreeDump.Walk(pane).OfType<Button>().FirstOrDefault(b => b.Name == "TogglePaneButton" && b.ActualWidth > 0);
+        if (Toggle() is { } toggle)
+        {
+            var before = (Button: ctx.BoundsOf(toggle), Detail: ctx.BoundsOfText("Pick a category")!.Value.Left);
+            await ctx.InvokeAsync(toggle, "the sidebar's button");
+            await ctx.ExpectSoonAsync("Sidebar hidden", "split.sidebar-hides: the app should know that its sidebar is hidden");
+            await Task.Delay(400);
+            ctx.Expect(!ctx.HasText("Desserts") && !ctx.HasText("Cart (0)") && !pane.IsPaneOpen, "split.sidebar-hides: the sidebar should be gone");
+            ctx.Expect(ctx.BoundsOfText("Pick a category")!.Value.Left < before.Detail - 60, "split.sidebar-hides: the detail should get its room");
+            ctx.Expect(ctx.BoundsOfText("Pick a category")!.Value.Top > ctx.BoundsOf(ctx.Root).Height / 4, "split.sidebar-hides: the detail should still be centered");
+            ctx.Expect(Toggle() is { } still && Math.Abs(ctx.BoundsOf(still).Left - before.Button.Left) < 1.5 && Math.Abs(ctx.BoundsOf(still).Top - before.Button.Top) < 1.5,
+                "split.sidebar-hides: the button should stay where it was");
+            await ctx.CaptureAsync("hidden");
+            if (Toggle() is { } shows) await ctx.InvokeAsync(shows, "the sidebar's button");
+            await ctx.ExpectSoonAsync("Sidebar shown", "split.sidebar-hides: and that it is back");
+            await Task.Delay(400);
+            ctx.Expect(ctx.HasText("Desserts") && pane.IsPaneOpen && Math.Abs(ctx.BoundsOfText("Pick a category")!.Value.Left - before.Detail) < 1.5, "split.sidebar-hides: the sidebar should be back as it was");
+        }
+        else ctx.Expect(false, "split.sidebar-hides: the sidebar has no button");
 
         // split.select: choosing 'Drinks' updates the selection binding and the detail column.
         var drinks = ctx.TextBlockWith("Drinks");
