@@ -247,8 +247,6 @@ var packageTargets: [Target] = [
             "TepWinUI",
             "TepAndroid",
             .target(name: "TepCharts", condition: .when(platforms: [.windows])),
-            .target(name: "TepMapKit", condition: .when(platforms: [.windows])),
-            .target(name: "TepTipKit", condition: .when(platforms: [.windows])),
             .target(name: "DropInSwiftUISample", condition: .when(platforms: [.android, .windows, .linux])),
         ],
         path: "Examples/TepNativeDemo"
