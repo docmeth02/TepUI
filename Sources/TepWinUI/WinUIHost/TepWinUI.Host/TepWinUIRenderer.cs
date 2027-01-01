@@ -191,7 +191,14 @@ public sealed partial class TepWinUIRenderer
         {
             if (_elements.TryGetValue(childId, out var childEl))
             {
-                if (_parentOf.TryGetValue(childId, out var before) && before != parentHandle) TakeOut(childEl, before);
+                if (_parentOf.TryGetValue(childId, out var before) && before != parentHandle)
+                {
+                    if (_listRows.TryGetValue(childId, out var oldRow))
+                    {
+                        TakeOut(oldRow, before);
+                    }
+                    TakeOut(childEl, before);
+                }
                 _parentOf[childId] = parentHandle;
                 childElements.Add(AsListRow(childId, childEl, parentNode));
             }

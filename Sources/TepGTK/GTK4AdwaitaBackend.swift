@@ -8929,10 +8929,12 @@ package final class GTK4AdwaitaBackend: TepBackend {
                 // It isn't laid out yet, and would show in its place for a frame.
                 effectiveProps.opacity = 0
             } else {
-                effectiveProps.offsetX = (effectiveProps.offsetX ?? 0) + (gtk_widget_get_direction(ptr) == GTK_TEXT_DIR_RTL ? -x : x) * size.width
+                effectiveProps.offsetX = (effectiveProps.offsetX ?? 0) + x * size.width
                 effectiveProps.offsetY = (effectiveProps.offsetY ?? 0) + y * size.height
             }
         }
+        // Toward the trailing edge, where CSS always goes to the right.
+        if let x = effectiveProps.offsetX, gtk_widget_get_direction(ptr) == GTK_TEXT_DIR_RTL { effectiveProps.offsetX = -x }
 
         // Sync native libadwaita typography & semantic CSS classes cleanly (removing stale classes on update).
         let targetAdwaitaClasses = Set(GTK4StyleRenderer.adwaitaCSSClasses(for: effectiveProps, kind: descriptor.kind))

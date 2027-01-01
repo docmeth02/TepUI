@@ -75,6 +75,9 @@ package final class ViewNode {
     var transitionPhase: TransitionPhase?
     /// For a `TimelineView`.
     var timeline: _TimelineDates?
+    /// Whether this node's widget holds only the first widget of its first child (e.g. an edit-mode row wrapper).
+    var wrapsFirstChildOnly = false
+
     /// Whether this widget's children were attached before.
     var hasShownChildren = false
 
@@ -241,10 +244,14 @@ package final class ViewNode {
         }
     }
 
+    /// Whether this widget attaches only the first widget of its first child, leaving any remaining
+    /// widgets of that child beside this widget in the enclosing container.
+    var attachesFirstChildOnly: Bool { isAttachedPresentation || wrapsFirstChildOnly }
+
     /// `Group { A; B; C }.alert(…)`: the alert's widget holds A, and B and C stay beside it as
     /// ordinary views of whatever contains the group (a form's sections, a stack's rows).
     private var viewsBesideAttached: [ViewNode] {
-        guard isAttachedPresentation, let attached = children.first else { return [] }
+        guard attachesFirstChildOnly, let attached = children.first else { return [] }
         return Array(attached.collectWidgetNodes().dropFirst())
     }
 

@@ -893,9 +893,13 @@ public protocol Shape: View, Animatable {
     nonisolated var _shapeKind: String { get }
     nonisolated var _shapeCornerRadius: Double? { get }
     nonisolated func path(in rect: CGRect) -> Path
+    /// Whether the shape is mirrored from right to left.
+    nonisolated var layoutDirectionBehavior: LayoutDirectionBehavior { get }
 }
 
 extension Shape {
+    nonisolated public var layoutDirectionBehavior: LayoutDirectionBehavior { .mirrors }
+
     /// All that is offered. A shape of the app's own isn't asked when views are laid out.
     nonisolated public func sizeThatFits(_ proposal: ProposedViewSize) -> CGSize { proposal.replacingUnspecifiedDimensions() }
 }
@@ -1033,7 +1037,9 @@ public struct _FilledShapeView<S: Shape>: _BuiltinView, Animatable {
             return reconciler.replaceChildren(of: node, with: [child])
         }
         var props = WidgetProperties()
-        if let path = shape as? Path {
+        // Only a drawing at a known size can be mirrored.
+        let isMirroredPath = shape is Path && shape.isMirrored(in: environment)
+        if !isMirroredPath, let path = shape as? Path {
             // A path is its own outline, wherever that is: hosts draw it as a canvas. As a shape
             // it would be a rectangle filling the space offered.
             var commands: [CanvasDrawCommand] = []
@@ -1057,7 +1063,7 @@ public struct _FilledShapeView<S: Shape>: _BuiltinView, Animatable {
             return
         }
         let followsContainer = shape is ContainerRelativeShape && environment.containerShape != nil
-        if shape.isDrawn(in: modifiers.frame, roundsCircles: reconciler.backend.clipsToCircles) || followsContainer || isRadialGradient || paint != nil || strokePaint != nil || eoFill || !dash.isEmpty
+        if isMirroredPath || shape.isDrawn(in: modifiers.frame, roundsCircles: reconciler.backend.clipsToCircles) || followsContainer || isRadialGradient || paint != nil || strokePaint != nil || eoFill || !dash.isEmpty
             || (strokeColor != nil && StrokeStyle.needsDrawing(strokeWidth ?? 1, isInside: isInside)) {
             let start = gradientStart ?? (isRadialGradient ? .center : .top)
             let stops = gradientStops.map {
@@ -1166,6 +1172,7 @@ public extension Shape {
 public struct Rectangle: Shape, _BuiltinView, Equatable, Sendable {
     public typealias Body = Never
     public var body: Never { fatalError() }
+    nonisolated public var layoutDirectionBehavior: LayoutDirectionBehavior { .fixed }
     nonisolated public var _shapeKind: String { "rectangle" }
     nonisolated public var _shapeCornerRadius: Double? { nil }
 
@@ -1191,6 +1198,7 @@ public struct Rectangle: Shape, _BuiltinView, Equatable, Sendable {
 public struct RoundedRectangle: Shape, _BuiltinView, Equatable, Sendable {
     public typealias Body = Never
     public var body: Never { fatalError() }
+    nonisolated public var layoutDirectionBehavior: LayoutDirectionBehavior { .fixed }
     nonisolated public let cornerRadius: Double
     nonisolated public let style: RoundedCornerStyle
     nonisolated public var cornerSize: CGSize { CGSize(width: cornerRadius, height: cornerRadius) }
@@ -1223,6 +1231,7 @@ public struct RoundedRectangle: Shape, _BuiltinView, Equatable, Sendable {
 public struct Circle: Shape, _BuiltinView, Equatable, Sendable {
     public typealias Body = Never
     public var body: Never { fatalError() }
+    nonisolated public var layoutDirectionBehavior: LayoutDirectionBehavior { .fixed }
     nonisolated public var _shapeKind: String { "circle" }
     nonisolated public var _shapeCornerRadius: Double? { 9999 }
 
@@ -1253,6 +1262,7 @@ public struct Circle: Shape, _BuiltinView, Equatable, Sendable {
 public struct Capsule: Shape, _BuiltinView, Equatable, Sendable {
     public typealias Body = Never
     public var body: Never { fatalError() }
+    nonisolated public var layoutDirectionBehavior: LayoutDirectionBehavior { .fixed }
     nonisolated public var _shapeKind: String { "capsule" }
     nonisolated public var _shapeCornerRadius: Double? { 9999 }
     /// Corners are round here in either style.
@@ -1281,6 +1291,7 @@ public struct Capsule: Shape, _BuiltinView, Equatable, Sendable {
 public struct Ellipse: Shape, _BuiltinView, Equatable, Sendable {
     public typealias Body = Never
     public var body: Never { fatalError() }
+    nonisolated public var layoutDirectionBehavior: LayoutDirectionBehavior { .fixed }
     nonisolated public var _shapeKind: String { "ellipse" }
     nonisolated public var _shapeCornerRadius: Double? { 9999 }
 

@@ -222,8 +222,9 @@ public struct _StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
             _ShapePaint(kind: .linear, stops: $0, start: gradientStart ?? .top, end: gradientEnd ?? .bottom)
         }
         let followsContainer = shape is ContainerRelativeShape && environment.containerShape != nil
-        if !(shape is Path), shape.isDrawn(in: modifiers.frame, roundsCircles: reconciler.backend.clipsToCircles) || followsContainer || paint != nil || strokePaint != nil || !dash.isEmpty
-            || StrokeStyle.needsDrawing(lineWidth, isInside: isInside) {
+        let isMirroredPath = shape is Path && shape.isMirrored(in: environment) // drawn at a known size
+        if isMirroredPath || !(shape is Path) && (shape.isDrawn(in: modifiers.frame, roundsCircles: reconciler.backend.clipsToCircles) || followsContainer || paint != nil || strokePaint != nil || !dash.isEmpty
+            || StrokeStyle.needsDrawing(lineWidth, isInside: isInside)) {
             _ShapeDrawing(
                 path: shape.outline(following: environment), fill: fillColor, paint: fillPaint,
                 stroke: strokeColor, strokePaint: strokePaint, lineWidth: lineWidth, isInside: isInside, dash: dash, ends: ends

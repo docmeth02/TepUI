@@ -1189,6 +1189,7 @@ package final class Reconciler {
             descriptor.properties.minLines = LineLimit.least(limit)
         }
         if let direction = node.environment.ownLayoutDirection { descriptor.properties.layoutDirection = direction }
+        if mirrorsDrawing(in: node.environment) { descriptor.properties.mirror() }
         if descriptor.kind != .sheet, let scheme = node.environment.ownColorScheme, node.widgetAround?.environment.ownColorScheme != scheme {
             descriptor.properties.preferredColorScheme = scheme.rawValue
         }
@@ -1458,7 +1459,7 @@ package final class Reconciler {
             if index >= several { return handlesAsOne(of: child) }
             let handles = child.collectWidgetHandles()
             // Only the first view is inside it; the others are beside it (ViewNode).
-            return index == 0 && containerNode.isAttachedPresentation ? Array(handles.prefix(1)) : handles
+            return index == 0 && containerNode.attachesFirstChildOnly ? Array(handles.prefix(1)) : handles
         }
         // An overlay or background stack is sized by a child's place in it.
         if let stack = containerNode.lastDescriptor, stack.kind == .zStack, stack.properties.stackSizedBy == nil {
@@ -1480,7 +1481,7 @@ package final class Reconciler {
             if current.widgetHandle != nil {
                 syncNativeChildren(of: current)
                 // A view added beside an attached one belongs to the container further up.
-                if !current.isAttachedPresentation { return }
+                if !current.attachesFirstChildOnly { return }
             }
             cursor = current.parent
         }
@@ -1597,6 +1598,39 @@ package final class Reconciler {
         dirtyNodes.removeValue(forKey: node.nodeID)
         dirtyTransactions.removeValue(forKey: node.nodeID)
         nodesByID.removeValue(forKey: node.nodeID)
+    }
+}
+
+extension Reconciler {
+    /// Whether the host is to get turns and gradients mirrored, from right to left. What is drawn on a canvas, as shapes are,
+    /// is mirrored here for all hosts.
+    func mirrorsDrawing(in environment: EnvironmentValues) -> Bool {
+        !backend.mirrorsTransforms && environment.layoutDirection == .rightToLeft
+    }
+}
+
+extension WidgetProperties {
+    /// As iOS does from right to left: a view turns the other way, about the place on the other side. Offsets are
+    /// toward the trailing edge anyway.
+    @inline(never)
+    mutating func mirror() {
+        if let start = self.gradientStart { self.gradientStart = UnitPoint(x: 1 - start.x, y: start.y) }
+        if let end = self.gradientEnd { self.gradientEnd = UnitPoint(x: 1 - end.x, y: end.y) }
+        if let paint = self.foregroundPaint { self.foregroundPaint = paint.mirrored }
+        if let runs = self.textRuns, runs.contains(where: { $0.paint != nil }) {
+            self.textRuns = runs.map { run in
+                var run = run
+                run.paint = run.paint?.mirrored
+                return run
+            }
+        }
+        if let angle = self.rotationDegrees { self.rotationDegrees = -angle }
+        if let angle = self.rotationY { self.rotationY = -angle }
+        if let anchor = self.transformAnchor { self.transformAnchor = UnitPoint(x: 1 - anchor.x, y: anchor.y) }
+        if var matrix = self.projection {
+            (matrix.m12, matrix.m13, matrix.m21, matrix.m31) = (-matrix.m12, -matrix.m13, -matrix.m21, -matrix.m31)
+            self.projection = matrix
+        }
     }
 }
 

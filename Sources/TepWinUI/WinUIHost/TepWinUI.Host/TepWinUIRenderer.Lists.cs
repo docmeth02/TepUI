@@ -380,7 +380,8 @@ public sealed partial class TepWinUIRenderer
 
     private UIElement AsListRow(ulong handle, UIElement element, TepWinUIWidgetNode parent)
     {
-        var wants = _store.Nodes.TryGetValue(handle, out var node) && (WantsListRow(node, parent) || _plainRows.Contains(handle));
+        var wants = _store.Nodes.TryGetValue(handle, out var node) &&
+            (WantsListRow(node, parent) || (parent.Kind is "list" or "section" && _plainRows.Contains(handle)));
         if (!_listRows.TryGetValue(handle, out var row))
         {
             if (!wants) return element;

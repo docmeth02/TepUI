@@ -149,6 +149,13 @@ package struct ForegroundPaint: Equatable, Hashable, Sendable, Codable {
         isElliptical = style.kind == .elliptical
     }
 
+    /// As from right to left.
+    var mirrored: ForegroundPaint {
+        var copy = self
+        (copy.paint.start.x, copy.paint.end.x) = (1 - paint.start.x, 1 - paint.end.x)
+        return copy
+    }
+
     func resolved(tint: _ColorValue?, _ scheme: ColorScheme, levels: [_ColorValue]) -> ForegroundPaint {
         var copy = self
         for index in paint.stops.indices { copy.paint.stops[index].color = paint.stops[index].color.resolved(tint: tint, scheme, levels: levels) }
@@ -217,6 +224,13 @@ struct _ShapePaint: Hashable, Sendable {
     var shadows: [ShadowStyle] = []
     /// Lighter at the top, for a color that only the host knows.
     var hasSheen = false
+
+    /// As from right to left. Angles go on with the clock, as on iOS.
+    nonisolated var mirrored: _ShapePaint {
+        var paint = self
+        (paint.start.x, paint.end.x) = (1 - start.x, 1 - end.x)
+        return paint
+    }
 
     nonisolated func placed(in size: CGSize) -> CanvasPaint {
         let width = Double(size.width), height = Double(size.height)
