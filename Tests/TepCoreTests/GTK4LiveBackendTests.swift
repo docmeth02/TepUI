@@ -5601,7 +5601,7 @@ struct GTK4LiveBackendTests {
         }
         guard GTK4AdwaitaBackend().isLiveDisplayActive else { return }
         let plain = await places(hasMenu: false), withMenu = await places(hasMenu: true)
-        #expect(plain.count == 2 && plain.allSatisfy { $0.width > 0 })
+        #expect(plain.count == 2 && withMenu.count == 2 && plain.allSatisfy { $0.width > 0 })
         #expect(zip(plain, withMenu).allSatisfy { abs($0.minX - $1.minX) < 1 && abs($0.minY - $1.minY) < 1 }, "\(plain) \(withMenu)")
     }
 
