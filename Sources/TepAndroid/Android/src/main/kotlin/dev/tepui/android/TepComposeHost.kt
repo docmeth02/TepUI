@@ -1019,17 +1019,20 @@ internal fun TepRenderNode(
             } else {
                 null
             }
-            val baseTextStyle = LocalTepTextStyle.current?.takeIf { node.fontTextStyle == null }
-                ?: resolveMaterialTypography(node.fontTextStyle, MaterialTheme.typography)
             val useExplicitSp = node.fontTextStyle == null && node.fontSizeSp != null
+            val usualTextStyle = LocalTepTextStyle.current?.takeIf { node.fontTextStyle == null }
+                ?: resolveMaterialTypography(node.fontTextStyle, MaterialTheme.typography)
+            // The height of lines and the room between letters are for the size of that style. (`Text` takes none of its own as the style's.)
+            val baseTextStyle = if (!useExplicitSp) usualTextStyle
+                else usualTextStyle.copy(lineHeight = TextUnit.Unspecified, letterSpacing = TextUnit.Unspecified)
             val isFixedSize = handle in store.fixedFonts
             val resolvedFontSize = if (useExplicitSp) density.tepSp(node.fontSizeSp, isFixedSize).sp else baseTextStyle.fontSize
             val letterSpacing = (node.trackingSp ?: baseTextStyle.letterSpacing.takeIf { it.isSp }?.value)?.let { density.tepSp(it, isFixedSize).sp }
             val resolvedLineHeight = node.lineSpacingSp?.let { spacingSp ->
-                val usual = baseTextStyle.lineHeight.takeIf { it.isSp && !useExplicitSp }?.value
+                val usual = baseTextStyle.lineHeight.takeIf { it.isSp }?.value
                 // The height of Roboto's lines is 1.17 times its size.
                 ((usual ?: (1.17f * if (resolvedFontSize.isSp) resolvedFontSize.value else 16f)) + spacingSp).sp
-            } ?: if (useExplicitSp) TextUnit.Unspecified else baseTextStyle.lineHeight
+            } ?: baseTextStyle.lineHeight
             val resolvedWeight = resolveComposeFontWeight(node.fontWeightName, node.isBold)
                 ?: if (node.fontTextStyle != null) baseTextStyle.fontWeight else null
             val composedStyle = baseTextStyle.merge(
@@ -5668,7 +5671,7 @@ private fun TepSupporting(content: @Composable () -> Unit) = CompositionLocalPro
 private fun tepControlStyle(node: TepWidgetNode, usual: TextStyle): TextStyle {
     val own = when {
         node.fontTextStyle != null -> resolveMaterialTypography(node.fontTextStyle, MaterialTheme.typography)
-        node.fontSizeSp != null -> usual.copy(fontSize = node.fontSizeSp.sp, lineHeight = TextUnit.Unspecified)
+        node.fontSizeSp != null -> usual.copy(fontSize = node.fontSizeSp.sp, lineHeight = TextUnit.Unspecified, letterSpacing = TextUnit.Unspecified)
         else -> return if (node.isItalic) usual.copy(fontStyle = FontStyle.Italic) else usual
     }
     return own.copy(

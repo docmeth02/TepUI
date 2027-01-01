@@ -6696,6 +6696,21 @@ class TepComposeConformanceTest {
         composeRule.onNodeWithText("Row A: 2").assertIsDisplayed()
         composeRule.onNodeWithText("Delete").assertDoesNotExist()
     }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theLinesOfATextAreAsHighAsItsOwnFontMakesThem() {
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "small", "fontSize": 9 } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "text", "text": "large\nsecond", "fontSize": 40 } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun height(text: String) = composeRule.onNodeWithText(text, substring = true).getUnclippedBoundsInRoot().let { (it.bottom - it.top).value }
+        assertEquals(10.5f, height("small"), 1.5f)
+        assertEquals(94f, height("large"), 3f)
+    }
 }
 
 /** The app's own overflow menu. */
