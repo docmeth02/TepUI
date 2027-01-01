@@ -1783,8 +1783,8 @@ public sealed partial class TepWinUIRenderer
                         if (!_isApplyingProperties) _events.SendTap(handle, at.X, at.Y);
                         return tapHost.Count > 1; // then it is no click for a view around this one
                     }
-                    tapHost.Tapped += (_, e) => e.Handled |= Click(e.OriginalSource, e.GetPosition(tapHost), isDoubleTap: false);
-                    tapHost.DoubleTapped += (_, e) => e.Handled |= Click(e.OriginalSource, e.GetPosition(tapHost), isDoubleTap: true);
+                    tapHost.Tapped += (_, e) => e.Handled |= Click(e.OriginalSource, tapHost.FromLeft(e.GetPosition(tapHost)), isDoubleTap: false);
+                    tapHost.DoubleTapped += (_, e) => e.Handled |= Click(e.OriginalSource, tapHost.FromLeft(e.GetPosition(tapHost)), isDoubleTap: true);
                     return tapHost;
                 }
                 if (node.GestureKind == "hover")
@@ -1795,7 +1795,7 @@ public sealed partial class TepWinUIRenderer
                         // Only .onContinuousHover wants to know where the pointer is.
                         if (_store.Nodes.TryGetValue(handle, out var n) && n.DoubleValue == 1)
                         {
-                            var at = e.GetCurrentPoint(hoverHost).Position;
+                            var at = hoverHost.FromLeft(e.GetCurrentPoint(hoverHost).Position);
                             _events.SendPointerMoved(handle, at.X, at.Y);
                         }
                         else if (entered) _events.SendHoverChanged(handle, true);
@@ -1821,7 +1821,7 @@ public sealed partial class TepWinUIRenderer
                     {
                         if (!_isApplyingProperties) _events.SendMagnification(handle, phase, start.X, start.Y, sum.Scale, sum.Rotation);
                     }
-                    zoomHost.ManipulationStarted += (_, e) => start = e.Position;
+                    zoomHost.ManipulationStarted += (_, e) => start = zoomHost.FromLeft(e.Position);
                     zoomHost.ManipulationDelta += (_, e) => Report("changed", e.Cumulative);
                     zoomHost.ManipulationCompleted += (_, e) => Report("ended", e.Cumulative);
                     return zoomHost;
@@ -2028,14 +2028,15 @@ public sealed partial class TepWinUIRenderer
                 }
                 var transformed = node.RotationDegrees is not null || node.ScaleX is not null || node.ScaleY is not null || node.OffsetX is not null || node.OffsetY is not null
                     || node.ShiftX is not null || node.ShiftY is not null;
-                SetOptional(whole, UIElement.RenderTransformOriginProperty, transformed ? new Point(node.AnchorX ?? 0.5, node.AnchorY ?? 0.5) : null);
+                var (anchorX, way) = TepPlaces.NeedsMirroredMoves(whole, node) ? (1 - (node.AnchorX ?? 0.5), -1) : (node.AnchorX ?? 0.5, 1);
+                SetOptional(whole, UIElement.RenderTransformOriginProperty, transformed ? new Point(anchorX, node.AnchorY ?? 0.5) : null);
                 SetOptional(whole, UIElement.RenderTransformProperty, !transformed ? null : new CompositeTransform
                 {
-                    // With the clock in both directions, though WinUI mirrors all else from right to left.
-                    Rotation = (node.RotationDegrees ?? 0) * (node.LayoutDirection == "rightToLeft" ? -1 : 1),
+                    // WinUI mirrors this from right to left, and the way it turns too, as SwiftUI does.
+                    Rotation = (node.RotationDegrees ?? 0) * way,
                     ScaleX = node.ScaleX ?? 1,
                     ScaleY = node.ScaleY ?? 1,
-                    TranslateX = node.OffsetX ?? 0,
+                    TranslateX = (node.OffsetX ?? 0) * way,
                     TranslateY = node.OffsetY ?? 0,
                 });
                 SyncPointerStyle(whole, node);
@@ -2061,8 +2062,9 @@ public sealed partial class TepWinUIRenderer
                 SetOptional(fe, AutomationProperties.HeadingLevelProperty, !node.IsHeading ? null
                     : node.HeadingLevel is >= 1 and <= 6 ? (Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel)node.HeadingLevel.Value
                     : Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
-                // From right to left WinUI would show a picture as in a mirror.
-                if (fe is not (Microsoft.UI.Xaml.Controls.Image or TepDrawnPicture)) SetOptional(fe, FrameworkElement.FlowDirectionProperty, node.LayoutDirection is null ? null
+                // From right to left WinUI would show a picture, and what is drawn in a canvas, as in a mirror.
+                SetOptional(fe, FrameworkElement.FlowDirectionProperty, TepPlaces.IsNeverMirrored(fe, node) ? FlowDirection.LeftToRight
+                    : node.LayoutDirection is null ? null
                     : node.LayoutDirection == "rightToLeft" ? FlowDirection.RightToLeft : FlowDirection.LeftToRight);
             }
 

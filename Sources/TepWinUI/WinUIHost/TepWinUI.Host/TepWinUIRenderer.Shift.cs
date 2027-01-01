@@ -28,7 +28,8 @@ public sealed partial class TepWinUIRenderer
             _shifts.Add(element, shift = new Shift());
             element.SizeChanged += (_, _) => Place(element, shift);
         }
-        (shift.OffsetX, shift.OffsetY, shift.ShareX, shift.ShareY) = (node.OffsetX ?? 0, node.OffsetY ?? 0, node.ShiftX ?? 0, node.ShiftY ?? 0);
+        var way = TepPlaces.NeedsMirroredMoves(view, node) ? -1 : 1;
+        (shift.OffsetX, shift.OffsetY, shift.ShareX, shift.ShareY) = ((node.OffsetX ?? 0) * way, node.OffsetY ?? 0, (node.ShiftX ?? 0) * way, node.ShiftY ?? 0);
         Place(element, shift);
 
         static void Place(FrameworkElement element, Shift shift)

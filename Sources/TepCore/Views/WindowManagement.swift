@@ -163,6 +163,8 @@ public struct WindowProxy {
     /// Of the scene.
     public let id: String?
     public let phase: ScenePhase
+    /// The one it stands for, as scenes needn't have an ID and can have several windows.
+    weak var window: TepHostWindow?
 }
 
 public struct WindowPlacementContext {
@@ -178,18 +180,21 @@ public struct WindowLayoutRoot {
 }
 
 /// The size counts wherever windows have one, and a point or `UnitPoint` on Windows: on Linux the
-/// desktop decides where a window goes. A place beside another window has no effect yet.
+/// desktop decides where a window goes. So does a place beside another window, but not `.utilityPanel`, which
+/// is near the person.
 public struct WindowPlacement: Equatable {
     public struct Position: Equatable {
         let name: String
-        let window: String?
+        weak var window: TepHostWindow?
+
+        public static func == (a: Position, b: Position) -> Bool { a.name == b.name && a.window === b.window }
 
         public static var utilityPanel: Position { Position(name: "utilityPanel", window: nil) }
-        public static func leading(_ relativeWindow: WindowProxy) -> Position { Position(name: "leading", window: relativeWindow.id) }
-        public static func trailing(_ relativeWindow: WindowProxy) -> Position { Position(name: "trailing", window: relativeWindow.id) }
-        public static func above(_ relativeWindow: WindowProxy) -> Position { Position(name: "above", window: relativeWindow.id) }
-        public static func below(_ relativeWindow: WindowProxy) -> Position { Position(name: "below", window: relativeWindow.id) }
-        public static func replacing(_ relativeWindow: WindowProxy) -> Position { Position(name: "replacing", window: relativeWindow.id) }
+        public static func leading(_ relativeWindow: WindowProxy) -> Position { Position(name: "leading", window: relativeWindow.window) }
+        public static func trailing(_ relativeWindow: WindowProxy) -> Position { Position(name: "trailing", window: relativeWindow.window) }
+        public static func above(_ relativeWindow: WindowProxy) -> Position { Position(name: "above", window: relativeWindow.window) }
+        public static func below(_ relativeWindow: WindowProxy) -> Position { Position(name: "below", window: relativeWindow.window) }
+        public static func replacing(_ relativeWindow: WindowProxy) -> Position { Position(name: "replacing", window: relativeWindow.window) }
     }
 
     enum Place: Equatable {

@@ -404,6 +404,7 @@ public static class Scenarios
         ["framedcontrols"] = new Scenario("framedcontrols", tepui_demo_create_winui_framedcontrols_session, CheckFramedControlsAsync),
         ["turns"] = new Scenario("turns", tepui_demo_create_winui_turns_session, CheckTurnsAsync),
         ["loneextra"] = new Scenario("loneextra", tepui_demo_create_winui_lone_extra_session, CheckLoneExtraAsync),
+        ["windowbackground"] = new Scenario("windowbackground", tepui_demo_create_winui_window_background_session, CheckWindowBackgroundAsync),
         ["fieldfonts"] = new Scenario("fieldfonts", tepui_demo_create_winui_field_fonts_session, CheckFieldFontsAsync),
         ["fonts"] = new Scenario("fonts", tepui_demo_create_winui_fonts_session, CheckFontsAsync),
         ["paths"] = new Scenario("paths", tepui_demo_create_winui_paths_session, CheckPathsAsync),
@@ -1852,6 +1853,55 @@ public static class Scenarios
         ctx.Expect(pour is not null, "commands.menu-extra: the extra that is back should have its button");
         pour?.Choose?.Invoke();
         await ctx.ExpectSoonAsync("Poured 1", "commands.menu-extra: the button of an extra that is back should act");
+    }
+
+    [DllImport("TepApp")]
+    private static extern ulong tepui_demo_create_winui_window_background_session();
+
+    /// <summary>WindowBackgroundDemoApp: the window moves with its background, and not with a button.</summary>
+    private static async Task CheckWindowBackgroundAsync(HarnessContext ctx)
+    {
+        using var mouse = ctx.TakeMouse();
+        if (mouse is null)
+        {
+            ctx.Expect(false, "scenes.window-background: the harness window is not in the foreground, so the mouse was not used");
+            return;
+        }
+        var window = ctx.Window.AppWindow;
+        string? Report() => (ctx.Window as TepWinUIWindow)?.MoveReport;
+        async Task DragByAsync(Windows.Foundation.Point start, Func<Task>? atEnd = null)
+        {
+            var was = window.Position;
+            await mouse.MoveAsync(start);
+            await mouse.LeftAsync(down: true);
+            for (var i = 1; i <= 4; i++)
+            {
+                // The point is one of the window, which moves along.
+                var scale = ctx.Window.Content.XamlRoot.RasterizationScale;
+                await mouse.MoveAsync(new(start.X + 8 * i - (window.Position.X - was.X) / scale, start.Y + 8 * i - (window.Position.Y - was.Y) / scale));
+            }
+            await Task.Delay(100);
+            if (atEnd is not null) await atEnd();
+            await mouse.LeftAsync(down: false);
+            await Task.Delay(200);
+        }
+        var button = ctx.BoundsOfText("Press")!.Value;
+        var background = new Windows.Foundation.Point(button.Left + button.Width / 2, button.Bottom + 80);
+        var from = window.Position;
+        await DragByAsync(background);
+        ctx.Expect(window.Position.X > from.X + 10 && window.Position.Y > from.Y + 10, $"scenes.window-background: the window should move with its background ({Report()})");
+
+        from = window.Position;
+        await DragByAsync(new(button.Left + button.Width / 2, button.Top + button.Height / 2));
+        ctx.Expect(window.Position == from, $"scenes.window-background: a button doesn't move the window ({Report()})");
+
+        await DragByAsync(background, async () =>
+        {
+            ctx.Expect(window.Position != from, $"scenes.window-background: it should have moved before Escape ({Report()})");
+            await ctx.HoldKeyAsync(Windows.System.VirtualKey.Escape, () => Task.Delay(150));
+            ctx.Expect(window.Position == from, $"scenes.window-background: Escape should put the window back ({Report()})");
+        });
+        ctx.Expect(window.Position == from, $"scenes.window-background: after Escape it stays ({Report()})");
     }
 
     /// <summary>FieldFontsDemoView: text fields and editors with a font of their own, or of a view around them.</summary>
@@ -6487,6 +6537,16 @@ public static class Scenarios
             $"scenes.window-position: the scene's point is 100,50 in the work area, not {(placedFrame.Left - work.X) / scale:F0},{(placedFrame.Top - work.Y) / scale:F0}");
         await PressCloseAsync(placed);
 
+        // scenes.window-beside: at a side of another window. A narrow one, so that there is room on any display.
+        main.AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(work.X + 20, work.Y + 20, work.Width / 2, work.Height - 60));
+        await Task.Delay(300);
+        var beside = await OpenAsync("Open Beside", "Beside Window");
+        var (its, besideFrame) = (main.AppWindow, TepWindows.Bounds(beside));
+        ctx.Expect(Math.Abs(besideFrame.Left - its.Position.X - its.Size.Width) <= 2 &&
+            Math.Abs((besideFrame.Top + besideFrame.Bottom) / 2.0 - its.Position.Y - its.Size.Height / 2.0) <= 2,
+            $"scenes.window-beside: it should be in the middle of the trailing side ({besideFrame.Left},{besideFrame.Top}-{besideFrame.Bottom} beside {its.Position.X}+{its.Size.Width},{its.Position.Y}+{its.Size.Height})");
+        await PressCloseAsync(beside);
+
         // What Windows sends as a person resizes: no mouse is used.
         TepWindows.Resize(main, sizing: false);
         await Task.Delay(300);
@@ -10259,6 +10319,12 @@ public static class Scenarios
             var (red, blue) = (At(x + 8, y), At(x + 32, y));
             ctx.Expect(red.R > 200 && red.B < 60 && blue.B > 200 && blue.R < 60, $"layout.direction: the picture of '{name}' should have red at the left and blue at the right ({red}, {blue})");
         }
+        foreach (var name in new[] { "L", "R" })
+        {
+            var canvas = ctx.BoundsOf(Identified(ctx, $"{name} canvas")!);
+            var (first, rest) = (At(canvas.Left + 4, canvas.Top + 15), At(canvas.Right - 4, canvas.Top + 15));
+            ctx.Expect(first.R > 200 && rest.R < 100, $"layout.direction: what the canvas of '{name}' draws at 0 should be at its left ({first}, {rest})");
+        }
         // Where the ink of a symbol is, as its columns: '>' has more of it at the left, as its two ends are there and only the tip at the right.
         double Lean(double x, double y)
         {
@@ -10279,12 +10345,28 @@ public static class Scenarios
         ctx.Expect(leans[0] < -0.3 && leans[1] < -0.3 && leans[2] > 0.3 && leans[3] < -0.3,
             $"layout.direction: only chevron.forward from right to left should point to the left ({string.Join(", ", leans.Select(l => l.ToString("F1")))})");
 
-        // Turned with the clock in both: its right end is lower.
-        foreach (var (name, x) in new[] { ("L", Of("L turned").Right + 40), ("R", Of("R turned").Left - 40) })
+        // The shape that clips a view, and a gradient in a text.
+        foreach (var name in new[] { "L", "R" })
         {
-            var y = (Of($"{name} turned").Top + Of($"{name} turned").Bottom) / 2;
-            var (with, against) = (At(x + 12, y + 7), At(x + 12, y - 7));
-            ctx.Expect(with.R > 200 && against.R < 60, $"layout.direction: the turned view of '{name}' should be turned with the clock ({with}, {against})");
+            var text = Of($"{name} padded");
+            var y = (text.Top + text.Bottom) / 2;
+            (int B, int R, int A) Past(double fromText, double below = 0) => At(name == "L" ? text.Right + fromText : text.Left - fromText, y + below);
+            ctx.Expect(Past(24, -4) is { R: > 200, A: > 200 } && Past(56, 5) is { R: > 200, A: > 200 } && Past(54, -5).A < 100,
+                $"layout.direction: the shape that clips a view of '{name}' should be as its other shapes ({Past(24, -4)}, {Past(56, 5)}, {Past(54, -5)})");
+            var inked = Enumerable.Range(65, 70).Select(x => (X: x, Is: Past(x))).Where(p => p.Is.A > 200 && p.Is.R + p.Is.B > 150).ToList();
+            ctx.Expect(inked.Count > 10 && inked[0].Is.R > inked[0].Is.B + 80 && inked[^1].Is.B > inked[^1].Is.R + 80,
+                $"layout.direction: the gradient in a text of '{name}' should start where the text does ({(inked.Count == 0 ? "none" : $"{inked[0]} to {inked[^1]}")})");
+        }
+        // Mirrored with all else, as in SwiftUI: what turns with the clock turns against it from right to left.
+        foreach (var name in new[] { "L", "R" })
+        {
+            var text = Of($"{name} turned");
+            var y = (text.Top + text.Bottom) / 2;
+            bool Painted(double fromText, double below = 0) => At(name == "L" ? text.Right + fromText : text.Left - fromText, y + below) is { R: > 200, A: > 200 };
+            ctx.Expect(Painted(52, 7) && !Painted(52, -7), $"layout.direction: .rotationEffect of '{name}' should turn its far end down");
+            ctx.Expect(Painted(144) && !Painted(124), $"layout.direction: .transformEffect of '{name}' should move away from the text");
+            ctx.Expect(Painted(199.7, 9.3) && !Painted(199.7, -9.3), $"layout.direction: .transformEffect of '{name}' should turn about the corner at the start, and its far end down");
+            ctx.Expect(Painted(233) && !Painted(266), $"layout.direction: .rotation3DEffect of '{name}' should keep its edge at the start");
         }
 
         await ctx.InvokeButtonAsync("R opens");
@@ -10294,6 +10376,19 @@ public static class Scenarios
             .SelectMany(p => VisualTreeDump.Walk(p.Child)).OfType<TextBlock>().FirstOrDefault(t => t.Text == text) is { } found
             ? found.TransformToVisual(null).TransformBounds(new(0, 0, found.ActualWidth, found.ActualHeight)).Left : null;
         ctx.Expect(InSheet("R two") < InSheet("R one"), $"layout.direction: a sheet goes the way of the view that opens it ({InSheet("R one"):F0}, {InSheet("R two"):F0})");
+        // A view turned in depth: from right to left its right edge is the nearer one.
+        if (VisualTreeHelper.GetOpenPopupsForXamlRoot(ctx.Root.XamlRoot).Select(p => p.Child).FirstOrDefault(c => c is not null && VisualTreeDump.Walk(c).OfType<TextBlock>().Any(t => t.Text == "R one")) is { } sheet)
+        {
+            var shot = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+            await shot.RenderAsync(sheet);
+            var inSheet = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(await shot.GetPixelsAsync());
+            var columns = Enumerable.Range(0, shot.PixelWidth).Select(x => Enumerable.Range(0, shot.PixelHeight)
+                .Count(row => (row * shot.PixelWidth + x) * 4 is var at && inSheet[at] < 60 && inSheet[at + 1] > 200 && inSheet[at + 2] < 60)).ToList();
+            var (first, last) = (columns.FindIndex(c => c > 0), columns.FindLastIndex(c => c > 0));
+            ctx.Expect(first >= 0 && last - first > 20 && columns[last - 3] > columns[first + 3] + 5,
+                $"layout.direction: .rotation3DEffect from right to left should bring the right edge nearer ({(first < 0 ? 0 : columns[first + 3])} high at the left, {(first < 0 ? 0 : columns[last - 3])} at the right)");
+        }
+        else ctx.Expect(false, "layout.direction: the sheet to look at wasn't found");
         await ctx.InvokePopupButtonAsync("R closes");
         await Task.Delay(600);
 
@@ -10315,8 +10410,9 @@ public static class Scenarios
         await mouse.LeftAsync(down: true);
         await mouse.LeftAsync(down: false);
         await Task.Delay(500);
-        var tapped = ctx.Find<TextBlock>(t => t.Text.StartsWith("R tap ", StringComparison.Ordinal))?.Text;
-        ctx.Expect(tapped is "R tap 49" or "R tap 50" or "R tap 51", $"layout.direction: a place in a view counts from where it starts: 50, not '{tapped}'");
+        var tapped = ctx.Find<TextBlock>(t => t.Text.StartsWith("R tap ", StringComparison.Ordinal))?.Text.Split(' ') ?? [];
+        ctx.Expect(tapped is [_, _, "149" or "150" or "151", _, _], $"layout.direction: a place in a view counts from its left: 150, not '{string.Join(' ', tapped)}'");
+        ctx.Expect(tapped is [.., var left] && double.TryParse(left, out var at) && Math.Abs(at - touch.Left) <= 1.5, $"layout.direction: and so does the view's own in the window: {touch.Left:F0}, not '{string.Join(' ', tapped)}'");
     }
 
     /// <summary>KeptWindowsDemoApp: scenes.kept-frame.</summary>

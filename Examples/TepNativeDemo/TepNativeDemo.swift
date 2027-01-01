@@ -3946,6 +3946,7 @@ struct TepWindowsDemoApp: App {
                 Button("Open Tools") { openWindow(id: "tools") }
                 Button("Close Tools") { dismissWindow(id: "tools") }
                 Button("Open Placed") { openWindow(id: "placed") }
+                Button("Open Beside") { openWindow(id: "beside") }
             }
             .padding(20)
             .onInteractiveResizeChange { resizes += $0 ? ", starts" : ", stops" }
@@ -3981,6 +3982,10 @@ struct TepWindowsDemoApp: App {
                 let size = content.sizeThatFits(ProposedViewSize(width: 340, height: nil))
                 let area = context.defaultDisplay.visibleRect
                 return WindowPlacement(CGPoint(x: area.minX + 100, y: area.minY + 50), size: CGSize(width: size.width + 60, height: area.height / 2))
+            }
+        Window("Beside Window", id: "beside") { Text("Beside").frame(maxWidth: .infinity, maxHeight: .infinity) }
+            .defaultWindowPlacement { _, context in
+                WindowPlacement(context.windows.first { $0.id == "main" }.map { .trailing($0) }, width: 200, height: 150)
             }
     }
 }

@@ -574,6 +574,14 @@ public final class TepWinUISessionRegistry {
         sessions[sessionID]?.hostWindow.placed(default: size, frame: frame, display: display, measure: measure) ?? (nil, nil, nil)
     }
 
+    /// The session of the window beside which the scene wants this one, and the side, after `placed`.
+    package func placedBeside(sessionID: UInt64) -> (side: Int, sessionID: UInt64)? {
+        guard let beside = sessions[sessionID]?.hostWindow.placedBeside,
+              let side = ["leading", "trailing", "above", "below", "replacing"].firstIndex(of: beside.side),
+              let other = sessions.first(where: { $0.value.hostWindow === beside.window })?.key else { return nil }
+        return (side, other)
+    }
+
     /// Whether a window that the person is closing can go. If not, the app is asking about it in the
     /// window, and a `close` command follows if they let it go, or a `hide` command comes in its place.
     package func canClose(sessionID: UInt64) -> Bool {
@@ -1028,7 +1036,8 @@ public func tepui_winui_set_resizing(_ sessionID: UInt64, _ isResizing: Int32) {
 /// Asks the window's scene how large the window starts, and where. `values` has the usual width and
 /// height, the display's, the work area's x, y, width and height, and how much wider and higher the
 /// window is than its content. The answer goes into the first four: width, height, x and y, each NaN if
-/// the scene doesn't say. `measure` changes the width and height it is given, where a negative one
+/// the scene doesn't say. Then come the side of another window where it goes and the session of that one: 0 leading,
+/// 1 trailing, 2 above, 3 below, 4 in its place. `measure` changes the width and height it is given, where a negative one
 /// means any, to those that the content takes.
 @_cdecl("tepui_winui_place")
 public func tepui_winui_place(
@@ -1049,6 +1058,8 @@ public func tepui_winui_place(
         for (index, value) in [placed.size?.width, placed.size?.height, placed.x, placed.y].enumerated() {
             values[index] = value.map { Double($0) } ?? .nan
         }
+        let beside = TepWinUISessionRegistry.shared.placedBeside(sessionID: sessionID)
+        (values[4], values[5]) = (beside.map { Double($0.side) } ?? .nan, beside.map { Double($0.sessionID) } ?? .nan)
     }
 }
 

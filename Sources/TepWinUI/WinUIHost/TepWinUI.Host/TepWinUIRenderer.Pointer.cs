@@ -42,7 +42,7 @@ public sealed partial class TepWinUIRenderer
         }
         Point Way(PointerRoutedEventArgs e)
         {
-            var at = e.GetCurrentPoint(host).Position;
+            var at = host.FromLeft(e.GetCurrentPoint(host).Position);
             return scrolls ? new Point(at.X - start.X, at.Y - start.Y) : new Point();
         }
         void Finish(PointerRoutedEventArgs e, string phase)
@@ -59,7 +59,7 @@ public sealed partial class TepWinUIRenderer
             // Below zero it isn't a distance.
             if (!_store.Nodes.TryGetValue(handle, out var node) || node.DoubleValue > 0) return;
             pressed = e.Pointer.PointerId;
-            start = at.Position;
+            start = host.FromLeft(at.Position);
             Report("changed", new Point());
         };
         host.PointerMoved += (_, e) =>
@@ -84,16 +84,14 @@ public sealed partial class TepWinUIRenderer
         host.ManipulationStarted += (_, e) =>
         {
             (isDragging, pressed) = (true, null);
-            start = e.Position;
+            start = host.FromLeft(e.Position);
         };
         // WinUI counts it to the right also from right to left, unlike a place in the view.
-        Point Moved(Microsoft.UI.Input.ManipulationDelta sum) =>
-            new(host.FlowDirection == FlowDirection.RightToLeft ? -sum.Translation.X : sum.Translation.X, sum.Translation.Y);
-        host.ManipulationDelta += (_, e) => Report("changed", Moved(e.Cumulative));
+        host.ManipulationDelta += (_, e) => Report("changed", e.Cumulative.Translation);
         host.ManipulationCompleted += (_, e) =>
         {
             isDragging = false;
-            Report("ended", Moved(e.Cumulative));
+            Report("ended", e.Cumulative.Translation);
         };
         return host;
     }
@@ -111,6 +109,7 @@ public sealed partial class TepWinUIRenderer
                 first.Tapped = at =>
                 {
                     if (!tap.Completes(isDoubleTap: false)) return false;
+                    at = tap.FromLeft(at);
                     if (!_isApplyingProperties) _events.SendTap(handle, at.X, at.Y);
                     return true;
                 };
@@ -122,6 +121,7 @@ public sealed partial class TepWinUIRenderer
                 first.DragDistance = () => _store.Nodes.TryGetValue(handle, out var its) ? Math.Max(its.DoubleValue, 0) : null;
                 first.Dragged = (phase, from, to) =>
                 {
+                    (from, to) = (host.FromLeft(from), host.FromLeft(to));
                     if (!_isApplyingProperties) _events.SendDrag(handle, phase, from.X, from.Y, to.X, to.Y);
                 };
                 // Else WinUI would begin a manipulation as well. Without a drag among the gestures a finger still scrolls.
@@ -163,14 +163,14 @@ public sealed partial class TepWinUIRenderer
             var isMiddle = at.Properties.IsMiddleButtonPressed;
             if (pointer is not null || !(isMiddle || at.Properties.IsRightButtonPressed || at.Properties.IsBarrelButtonPressed)) return;
             pointer = e.Pointer.PointerId;
-            start = last = at.Position;
+            start = last = host.FromLeft(at.Position);
             button = isMiddle ? "tertiary" : "secondary";
             kind = PointerKindName(at);
         }), handledEventsToo: true);
         host.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((_, e) =>
         {
             if (pointer != e.Pointer.PointerId) return;
-            var at = e.GetCurrentPoint(host).Position;
+            var at = host.FromLeft(e.GetCurrentPoint(host).Position);
             if (at == last) return;
             last = at;
             if (!isDragging)
@@ -186,7 +186,7 @@ public sealed partial class TepWinUIRenderer
         host.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, e) =>
         {
             if (pointer != e.Pointer.PointerId) return;
-            if (isDragging) last = e.GetCurrentPoint(host).Position;
+            if (isDragging) last = host.FromLeft(e.GetCurrentPoint(host).Position);
             Finish("ended");
             host.ReleasePointerCapture(e.Pointer);
         }), handledEventsToo: true);
@@ -225,8 +225,9 @@ public sealed partial class TepWinUIRenderer
             if (Math.Sqrt(Math.Pow(at.Position.X - start.X, 2) + Math.Pow(at.Position.Y - start.Y, 2)) < least) return;
             // The app asks for the window to move with the first, and hears no more of this drag.
             pressed = null;
-            _events.SendDrag(handle, "changed", start.X, start.Y, at.Position.X, at.Position.Y);
-            _events.SendDrag(handle, "ended", start.X, start.Y, at.Position.X, at.Position.Y);
+            var (from, to) = (host.FromLeft(start), host.FromLeft(at.Position));
+            _events.SendDrag(handle, "changed", from.X, from.Y, to.X, to.Y);
+            _events.SendDrag(handle, "ended", from.X, from.Y, to.X, to.Y);
         }
         host.PointerMoved += Moved;
         host.PointerExited += Moved; // a quick mouse is out of a small view at once
@@ -244,7 +245,8 @@ public sealed partial class TepWinUIRenderer
             var notches = at.Properties.MouseWheelDelta / 120.0;
             if (notches == 0) return;
             var (x, y) = at.Properties.IsHorizontalMouseWheel ? (notches, 0.0) : (0.0, -notches);
-            _events.SendScrollWheel(handle, x, y, at.Position.X, at.Position.Y);
+            var place = host.FromLeft(at.Position);
+            _events.SendScrollWheel(handle, x, y, place.X, place.Y);
             e.Handled = true;
         };
         return host;
