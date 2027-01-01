@@ -6538,10 +6538,10 @@ public static class Scenarios
         await PressCloseAsync(placed);
 
         // scenes.window-beside: at a side of another window. A narrow one, so that there is room on any display.
-        main.AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(work.X + 20, work.Y + 20, work.Width / 2, work.Height - 60));
+        ctx.Window.AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(work.X + 20, work.Y + 20, work.Width / 2, work.Height - 60));
         await Task.Delay(300);
         var beside = await OpenAsync("Open Beside", "Beside Window");
-        var (its, besideFrame) = (main.AppWindow, TepWindows.Bounds(beside));
+        var (its, besideFrame) = (ctx.Window.AppWindow, TepWindows.Bounds(beside));
         ctx.Expect(Math.Abs(besideFrame.Left - its.Position.X - its.Size.Width) <= 2 &&
             Math.Abs((besideFrame.Top + besideFrame.Bottom) / 2.0 - its.Position.Y - its.Size.Height / 2.0) <= 2,
             $"scenes.window-beside: it should be in the middle of the trailing side ({besideFrame.Left},{besideFrame.Top}-{besideFrame.Bottom} beside {its.Position.X}+{its.Size.Width},{its.Position.Y}+{its.Size.Height})");
@@ -10351,8 +10351,8 @@ public static class Scenarios
             var text = Of($"{name} padded");
             var y = (text.Top + text.Bottom) / 2;
             (int B, int R, int A) Past(double fromText, double below = 0) => At(name == "L" ? text.Right + fromText : text.Left - fromText, y + below);
-            ctx.Expect(Past(24, -4) is { R: > 200, A: > 200 } && Past(56, 5) is { R: > 200, A: > 200 } && Past(54, -5).A < 100,
-                $"layout.direction: the shape that clips a view of '{name}' should be as its other shapes ({Past(24, -4)}, {Past(56, 5)}, {Past(54, -5)})");
+            ctx.Expect(Past(24, -4) is { R: > 200, A: > 200 } && Past(50, 6) is { R: > 200, A: > 200 } && Past(54, -5).A < 100,
+                $"layout.direction: the shape that clips a view of '{name}' should be as its other shapes ({Past(24, -4)}, {Past(50, 6)}, {Past(54, -5)})");
             var inked = Enumerable.Range(65, 70).Select(x => (X: x, Is: Past(x))).Where(p => p.Is.A > 200 && p.Is.R + p.Is.B > 150).ToList();
             ctx.Expect(inked.Count > 10 && inked[0].Is.R > inked[0].Is.B + 80 && inked[^1].Is.B > inked[^1].Is.R + 80,
                 $"layout.direction: the gradient in a text of '{name}' should start where the text does ({(inked.Count == 0 ? "none" : $"{inked[0]} to {inked[^1]}")})");
@@ -10405,14 +10405,15 @@ public static class Scenarios
         await Task.Delay(300);
         // WinUI leaves out the few points before it takes a movement for a drag.
         ctx.Expect(Math.Abs(Middle() - (from - 60)) <= 5, $"layout.direction: a view that is dragged should stay under the pointer (by {Middle() - from:F0}, not -60)");
-        var touch = ctx.BoundsOf(ctx.TepElements().OfType<FrameworkElement>().First(e => AutomationProperties.GetName(e) == "R touch"));
+        var touched = ctx.TepElements().OfType<FrameworkElement>().First(e => AutomationProperties.GetName(e) == "R touch");
+        var (touch, inWindow) = (ctx.BoundsOf(touched), touched.TransformToVisual(null).TransformBounds(new(0, 0, touched.ActualWidth, touched.ActualHeight)).Left);
         await mouse.MoveAsync(new(touch.Right - 50, touch.Top + 10));
         await mouse.LeftAsync(down: true);
         await mouse.LeftAsync(down: false);
         await Task.Delay(500);
         var tapped = ctx.Find<TextBlock>(t => t.Text.StartsWith("R tap ", StringComparison.Ordinal))?.Text.Split(' ') ?? [];
         ctx.Expect(tapped is [_, _, "149" or "150" or "151", _, _], $"layout.direction: a place in a view counts from its left: 150, not '{string.Join(' ', tapped)}'");
-        ctx.Expect(tapped is [.., var left] && double.TryParse(left, out var at) && Math.Abs(at - touch.Left) <= 1.5, $"layout.direction: and so does the view's own in the window: {touch.Left:F0}, not '{string.Join(' ', tapped)}'");
+        ctx.Expect(tapped is [.., var left] && double.TryParse(left, out var at) && Math.Abs(at - inWindow) <= 1.5, $"layout.direction: and so does the view's own in the window: {inWindow:F0}, not '{string.Join(' ', tapped)}'");
     }
 
     /// <summary>KeptWindowsDemoApp: scenes.kept-frame.</summary>

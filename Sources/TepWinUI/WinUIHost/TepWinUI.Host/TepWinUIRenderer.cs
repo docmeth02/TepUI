@@ -1871,7 +1871,7 @@ public sealed partial class TepWinUIRenderer
                 }
                 if (node.GestureKind == "geometry")
                 {
-                    Grid geometryHost = node.MeasuresIdealHeight ? new TepIdealHeightHost() : new TepReaderHost();
+                    Grid geometryHost = node.MeasuresIdealHeight ? new TepIdealHeightHost() : new TepReaderHost { HasFreeContent = node.IgnoresChildMinSize };
                     ReportLaidOutSize(geometryHost, handle);
                     return geometryHost;
                 }

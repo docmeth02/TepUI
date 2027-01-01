@@ -163,6 +163,8 @@ package struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     /// Of a menu or swipe actions: tell of opening it (`boolChanged`), and its content comes.
     public let fillsWhenOpened: Bool?
     public let measuresIdealHeight: Bool?
+    /// A GeometryReader, whose content says nothing about the size that it needs.
+    public let ignoresChildMinSize: Bool?
     public let placedHeight: Double?
     /// Width and height of each asked size, -1 for no width.
     public let askedSizes: [Double]?
@@ -455,7 +457,7 @@ package struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.kind = descriptor.kind.rawValue
         self.nativeControl = WinUI3Backend.nativeControlName(for: descriptor.kind)
         self.text = p.text
-        self.textRuns = p.textRuns?.map(WinUITextRunPayload.init)
+        self.textRuns = (descriptor.kind == .text ? p.runsInTheirPaint : p.textRuns)?.map(WinUITextRunPayload.init)
         self.showsTextRuns = p.showsTextRuns ? true : nil
         self.textSelection = p.textSelection?.offsets
         self.title = p.title
@@ -496,6 +498,7 @@ package struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.gestureGoesFirst = p.gestureGoesFirst
         self.fillsWhenOpened = p.fillsWhenOpened
         self.measuresIdealHeight = p.measuresIdealHeight
+        self.ignoresChildMinSize = p.ignoresChildMinSize
         self.placedHeight = p.placedHeight
         self.askedSizes = p.askedSizes?.flatMap { [$0.width ?? -1, $0.height] }
         self.layoutHeights = p.layoutHeights.map {
