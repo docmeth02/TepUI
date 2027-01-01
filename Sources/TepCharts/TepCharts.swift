@@ -419,6 +419,20 @@ public struct PointMark: _PrimitiveChartContent, Sendable {
     nonisolated public init<X: Plottable, Y: Plottable>(x: PlottableValue<X>, y: PlottableValue<Y>) {
         _tepChartEntries = [.mark(.point, x: x, y: y)]
     }
+
+    /// `y` is in points from the upper edge of the plot; without one the points are in its middle.
+    nonisolated public init<X: Plottable>(x: PlottableValue<X>, y: CGFloat? = nil) {
+        var entry = _TepChartMarkEntry.mark(.point, x: x, y: nil as PlottableValue<Double>?)
+        entry.details.edges = .init(yStart: y)
+        _tepChartEntries = [entry]
+    }
+
+    /// `x` is in points from the left edge of the plot; without one the points are in its middle.
+    nonisolated public init<Y: Plottable>(x: CGFloat? = nil, y: PlottableValue<Y>) {
+        var entry = _TepChartMarkEntry.mark(.point, x: nil as PlottableValue<Double>?, y: y)
+        entry.details.edges = .init(xStart: x)
+        _tepChartEntries = [entry]
+    }
 }
 
 public struct RuleMark: _PrimitiveChartContent, Sendable {

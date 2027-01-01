@@ -343,10 +343,16 @@ public extension View {
         _ValueAnimationModifierView(content: self, animation: animation, value: value)
     }
 
+    nonisolated func accessibilityHint(_ hintKey: LocalizedStringKey) -> _ModifierView<Self> { accessibilityHint(hintKey.stringValue) }
+
+    @_disfavoredOverload
     nonisolated func accessibilityHint(_ hint: String) -> _ModifierView<Self> {
         _ModifierView(content: self) { $0.accessibilityHint = hint }
     }
 
+    nonisolated func accessibilityValue(_ valueKey: LocalizedStringKey) -> _ModifierView<Self> { accessibilityValue(valueKey.stringValue) }
+
+    @_disfavoredOverload
     nonisolated func accessibilityValue(_ value: String) -> _ModifierView<Self> {
         _ModifierView(content: self) { $0.accessibilityValue = value }
     }

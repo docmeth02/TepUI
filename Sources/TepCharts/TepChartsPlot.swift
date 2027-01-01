@@ -212,7 +212,11 @@ struct TepChartLayout {
     }
 
     func point(_ entry: _TepChartMarkEntry) -> CGPoint? {
-        guard let x = place(entry.x, entry.xUnit, on: x), let y = place(entry.y, entry.yUnit, on: y) else { return nil }
+        // Without a value on one axis it is where the mark says in points, or in the middle.
+        guard entry.x != nil || entry.y != nil else { return nil }
+        let edges = entry.details.edges
+        guard let x = entry.x == nil ? edges?.xStart.map({ plot.minX + $0 }) ?? plot.midX : place(entry.x, entry.xUnit, on: x),
+              let y = entry.y == nil ? edges?.yStart.map({ plot.minY + $0 }) ?? plot.midY : place(entry.y, entry.yUnit, on: y) else { return nil }
         return CGPoint(x: x + entry.details.offset.xStart, y: y + entry.details.offset.yStart)
     }
 

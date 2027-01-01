@@ -109,6 +109,8 @@ public extension View {
         return self
     }
 
+    nonisolated func typeSelectEquivalent(_ stringKey: LocalizedStringKey) -> Self { typeSelectEquivalent(Text(stringKey)) }
+
     @_disfavoredOverload
     nonisolated func typeSelectEquivalent<S: StringProtocol>(_ string: S) -> Self { typeSelectEquivalent(Text(verbatim: String(string))) }
 

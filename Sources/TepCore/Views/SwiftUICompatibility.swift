@@ -1845,8 +1845,13 @@ public extension View {
     }
 
     /// A screen reader offers the action by name. On Android and Linux.
-    func accessibilityAction(named name: String, _ handler: @escaping @MainActor () -> Void) -> _ModifierView<Self> {
-        _accessibilityAction(.named, name: name) { _ in handler() }
+    func accessibilityAction(named nameKey: LocalizedStringKey, _ handler: @escaping @MainActor () -> Void) -> _ModifierView<Self> {
+        _accessibilityAction(.named, name: nameKey.stringValue) { _ in handler() }
+    }
+
+    @_disfavoredOverload
+    func accessibilityAction<S: StringProtocol>(named name: S, _ handler: @escaping @MainActor () -> Void) -> _ModifierView<Self> {
+        _accessibilityAction(.named, name: String(name)) { _ in handler() }
     }
 
     func accessibilityAction(named name: Text, _ handler: @escaping @MainActor () -> Void) -> _ModifierView<Self> {

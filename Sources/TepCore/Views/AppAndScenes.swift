@@ -120,6 +120,8 @@ public struct CommandMenu<Content: View> {
         self.content = content()
     }
 
+    nonisolated public init(_ name: Text, @ViewBuilder content: () -> Content) { self.init(name.content, content: content) }
+
     package func asDescriptor() -> _CommandMenuDescriptor {
         let entries = _extractEntries(from: content)
         let items = entries.compactMap { entry -> MenuCommandItem? in
@@ -427,6 +429,10 @@ public struct Window<Content: View>: Scene {
         self.commandMenus = []
         self.defaultWindowWidth = nil
         self.defaultWindowHeight = nil
+    }
+
+    nonisolated public init(_ title: Text, id: String, @ViewBuilder content: @escaping @MainActor () -> Content) {
+        self.init(title.content, id: id, content: content)
     }
 
     public func commands(_ menus: [_CommandMenuDescriptor]) -> Window<Content> {

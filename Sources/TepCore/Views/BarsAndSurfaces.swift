@@ -187,6 +187,9 @@ public extension View {
         _ModifierView(content: self) { if visibility == .hidden { $0.barBackground = nil } }
     }
 
+    nonisolated func navigationSubtitle(_ subtitleKey: LocalizedStringKey) -> _ModifierView<Self> { navigationSubtitle(subtitleKey.stringValue) }
+
+    @_disfavoredOverload
     nonisolated func navigationSubtitle<S: StringProtocol>(_ subtitle: S) -> _ModifierView<Self> {
         let text = String(subtitle)
         return _ModifierView(content: self) { $0.navigationSubtitle = text }

@@ -893,6 +893,13 @@ public struct ProgressView: _ControlView {
     private var currentValueLabel: AnyView?
     /// Where the value comes from, if from the time.
     var timer: ProgressTimer?
+    /// Foundation's progress tells nobody of its changes on other systems, so it is asked until it is finished.
+    private var progress: Progress?
+
+    nonisolated public init(_ progress: Progress) {
+        self.init()
+        self.progress = progress
+    }
 
     nonisolated public init<L: View, C: View>(
         value: Double?, total: Double = 1.0, @ViewBuilder label: () -> L, @ViewBuilder currentValueLabel: () -> C
@@ -949,8 +956,9 @@ public struct ProgressView: _ControlView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        let now = Date(), value = timer?.value(at: now) ?? value
-        node.refresh(at: timer?.nextChange(after: now))
+        let now = Date()
+        let value = timer?.value(at: now) ?? progress.map { $0.isIndeterminate ? nil : $0.fractionCompleted } ?? value
+        node.refresh(at: progress.map { $0.isFinished || $0.isCancelled ? nil : now.addingTimeInterval(0.1) } ?? timer?.nextChange(after: now))
         let label = customLabel.map { _StyleContent($0) } ?? title.map { _StyleContent(Text(verbatim: $0)) }
         let fraction = value.map { min(max($0 / (total ?? 1), 0), 1) }
         if reconciler.showsStyled(on: node, environment: environment, modifiers: modifiers, configuration: ProgressViewStyleConfiguration(

@@ -76,8 +76,8 @@ extension ShapeStyle {
 }
 
 extension AnyGradient {
-    /// With the colors as a canvas mixes them.
-    nonisolated var inCanvas: Gradient {
+    /// Its colors without a direction.
+    nonisolated var plain: Gradient {
         if let gradient { return gradient }
         return Gradient(stops: (paint?.stops ?? []).map { Gradient.Stop(color: Color($0.color), location: CGFloat($0.location)) })
     }

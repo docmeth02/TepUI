@@ -903,13 +903,13 @@ public struct GraphicsContext: Sendable {
         nonisolated public static func linearGradient(
             _ gradient: AnyGradient, startPoint: CGPoint, endPoint: CGPoint, options: GradientOptions = GradientOptions()
         ) -> Shading {
-            linearGradient(gradient.inCanvas, startPoint: startPoint, endPoint: endPoint, options: options)
+            linearGradient(gradient.plain, startPoint: startPoint, endPoint: endPoint, options: options)
         }
 
         nonisolated public static func radialGradient(
             _ gradient: AnyGradient, center: CGPoint, startRadius: CGFloat, endRadius: CGFloat, options: GradientOptions = GradientOptions()
         ) -> Shading {
-            radialGradient(gradient.inCanvas, center: center, startRadius: startRadius, endRadius: endRadius, options: options)
+            radialGradient(gradient.plain, center: center, startRadius: startRadius, endRadius: endRadius, options: options)
         }
 
         nonisolated public static func radialGradient(
@@ -917,14 +917,14 @@ public struct GraphicsContext: Sendable {
             options: GradientOptions = GradientOptions()
         ) -> Shading {
             radialGradient(
-                gradient.inCanvas, startCenter: startCenter, startRadius: startRadius, endCenter: endCenter, endRadius: endRadius, options: options
+                gradient.plain, startCenter: startCenter, startRadius: startRadius, endCenter: endCenter, endRadius: endRadius, options: options
             )
         }
 
         nonisolated public static func conicGradient(
             _ gradient: AnyGradient, center: CGPoint, angle: Angle = .zero, options: GradientOptions = GradientOptions()
         ) -> Shading {
-            conicGradient(gradient.inCanvas, center: center, angle: angle, options: options)
+            conicGradient(gradient.plain, center: center, angle: angle, options: options)
         }
     }
 
@@ -1057,6 +1057,9 @@ public struct GraphicsContext: Sendable {
         let stroke = CanvasStroke(lineWidth: Double(style.lineWidth), dash: style.dash.map { Double($0) }, ends: StrokeEnds(style))
         emit(painting(path, with: shading, stroke: stroke))
     }
+
+    /// Colors are already the ones of the view that the canvas is in.
+    public func resolve(_ shading: Shading) -> Shading { shading }
 
     public func resolve(_ image: Image) -> ResolvedImage {
         ResolvedImage(image: image, size: image.naturalSize ?? CGSize(width: 24, height: 24))

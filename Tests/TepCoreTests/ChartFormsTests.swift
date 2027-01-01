@@ -156,5 +156,16 @@ struct ChartFormsTests {
         #expect(label(Chart { bars() }) == ["Fruit: Pear, Weight: 3; Fruit: Apple, Weight: 5"])
         #expect(label(Chart { bars() }.accessibilityLabel("Fruit by weight")) == ["Fruit by weight"])
     }
+
+    @Test("A point without a value on one axis is in the middle there, or where the app says")
+    func pointsOnOneAxis() throws {
+        func place(_ mark: PointMark, _ at: (TepChartLayout, CGPoint) -> Bool) throws -> Bool {
+            let layout = TepChartLayout(entries: mark._tepChartEntries, configuration: _TepChartConfiguration(), size: CGSize(width: 400, height: 300), legend: 0)
+            return at(layout, try #require(layout.point(mark._tepChartEntries[0])))
+        }
+        #expect(try place(PointMark(x: .value("x", 3))) { $1.y == $0.plot.midY })
+        #expect(try place(PointMark(x: .value("x", 3), y: 20)) { $1.y == $0.plot.minY + 20 })
+        #expect(try place(PointMark(y: .value("y", 3))) { $1.x == $0.plot.midX })
+    }
 }
 #endif

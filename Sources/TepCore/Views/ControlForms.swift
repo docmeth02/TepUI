@@ -711,6 +711,28 @@ extension ShareLink where LabelView == Text {
         self.init(titleKey.stringValue, [shared(item)], message, nil)
     }
 
+    nonisolated public init<I: Transferable>(_ title: Text, item: I, subject: Text? = nil, message: Text? = nil) {
+        self.init(title.content, [shared(item)], message, nil)
+    }
+
+    nonisolated public init<I: Transferable, PreviewImage, PreviewIcon>(
+        _ title: Text, item: I, subject: Text? = nil, message: Text? = nil, preview: SharePreview<PreviewImage, PreviewIcon>
+    ) {
+        self.init(title.content, [shared(item)], message, nil)
+    }
+
+    nonisolated public init<D: RandomAccessCollection>(
+        _ title: Text, items: D, subject: Text? = nil, message: Text? = nil
+    ) where D.Element: Transferable {
+        self.init(title.content, items.map { shared($0) }, message, nil)
+    }
+
+    nonisolated public init<D: RandomAccessCollection, PreviewImage, PreviewIcon>(
+        _ title: Text, items: D, subject: Text? = nil, message: Text? = nil, preview: (D.Element) -> SharePreview<PreviewImage, PreviewIcon>
+    ) where D.Element: Transferable {
+        self.init(title.content, items.map { shared($0) }, message, nil)
+    }
+
     @_disfavoredOverload
     nonisolated public init<S: StringProtocol, I: Transferable>(_ title: S, item: I, subject: Text? = nil, message: Text? = nil) {
         self.init(String(title), [shared(item)], message, nil)

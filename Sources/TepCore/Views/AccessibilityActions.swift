@@ -233,6 +233,8 @@ public extension View {
     func accessibilityRotor<C: AccessibilityRotorContent>(_ systemRotor: AccessibilitySystemRotor, @AccessibilityRotorContentBuilder entries: @escaping () -> C) -> some View { withoutRotor() }
     nonisolated func accessibilityRotor<EntryModel: Identifiable>(_ systemRotor: AccessibilitySystemRotor, entries: [EntryModel], entryLabel: KeyPath<EntryModel, String>) -> some View { withoutRotor() }
     nonisolated func accessibilityRotor<EntryModel, ID: Hashable>(_ systemRotor: AccessibilitySystemRotor, entries: [EntryModel], entryID: KeyPath<EntryModel, ID>, entryLabel: KeyPath<EntryModel, String>) -> some View { withoutRotor() }
+    nonisolated func accessibilityRotor<EntryModel, ID: Hashable>(_ label: Text, entries: [EntryModel], entryID: KeyPath<EntryModel, ID>, entryLabel: KeyPath<EntryModel, String>) -> some View { withoutRotor() }
+    nonisolated func accessibilityRotor<EntryModel: Identifiable>(_ label: Text, entries: [EntryModel], entryLabel: KeyPath<EntryModel, String>) -> some View { withoutRotor() }
     nonisolated func accessibilityRotor(_ label: Text, textRanges: [Range<String.Index>]) -> some View { withoutRotor() }
     nonisolated func accessibilityRotor(_ labelKey: LocalizedStringKey, textRanges: [Range<String.Index>]) -> some View { withoutRotor() }
     nonisolated func accessibilityRotor(_ systemRotor: AccessibilitySystemRotor, textRanges: [Range<String.Index>]) -> some View { withoutRotor() }

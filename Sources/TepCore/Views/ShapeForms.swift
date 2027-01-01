@@ -214,6 +214,9 @@ extension ShapeStyle where Self == LinearGradient {
     nonisolated public static func linearGradient(stops: [Gradient.Stop], startPoint: UnitPoint, endPoint: UnitPoint) -> LinearGradient {
         linearGradient(Gradient(stops: stops), startPoint: startPoint, endPoint: endPoint)
     }
+    nonisolated public static func linearGradient(_ gradient: AnyGradient, startPoint: UnitPoint, endPoint: UnitPoint) -> LinearGradient {
+        linearGradient(gradient.plain, startPoint: startPoint, endPoint: endPoint)
+    }
 }
 
 extension ShapeStyle where Self == RadialGradient {
@@ -225,6 +228,9 @@ extension ShapeStyle where Self == RadialGradient {
     }
     nonisolated public static func radialGradient(stops: [Gradient.Stop], center: UnitPoint = .center, startRadius: CGFloat, endRadius: CGFloat) -> RadialGradient {
         radialGradient(Gradient(stops: stops), center: center, startRadius: startRadius, endRadius: endRadius)
+    }
+    nonisolated public static func radialGradient(_ gradient: AnyGradient, center: UnitPoint = .center, startRadius: CGFloat = 0, endRadius: CGFloat) -> RadialGradient {
+        radialGradient(gradient.plain, center: center, startRadius: startRadius, endRadius: endRadius)
     }
 }
 
@@ -243,6 +249,11 @@ extension ShapeStyle where Self == EllipticalGradient {
         stops: [Gradient.Stop], center: UnitPoint = .center, startRadiusFraction: CGFloat = 0, endRadiusFraction: CGFloat = 0.5
     ) -> EllipticalGradient {
         ellipticalGradient(Gradient(stops: stops), center: center, startRadiusFraction: startRadiusFraction, endRadiusFraction: endRadiusFraction)
+    }
+    nonisolated public static func ellipticalGradient(
+        _ gradient: AnyGradient, center: UnitPoint = .center, startRadiusFraction: CGFloat = 0, endRadiusFraction: CGFloat = 0.5
+    ) -> EllipticalGradient {
+        ellipticalGradient(gradient.plain, center: center, startRadiusFraction: startRadiusFraction, endRadiusFraction: endRadiusFraction)
     }
 }
 
@@ -264,5 +275,11 @@ extension ShapeStyle where Self == AngularGradient {
     }
     nonisolated public static func conicGradient(stops: [Gradient.Stop], center: UnitPoint, angle: Angle = Angle(radians: 0)) -> AngularGradient {
         conicGradient(Gradient(stops: stops), center: center, angle: angle)
+    }
+    nonisolated public static func angularGradient(_ gradient: AnyGradient, center: UnitPoint = .center, startAngle: Angle, endAngle: Angle) -> AngularGradient {
+        angularGradient(gradient.plain, center: center, startAngle: startAngle, endAngle: endAngle)
+    }
+    nonisolated public static func conicGradient(_ gradient: AnyGradient, center: UnitPoint = .center, angle: Angle = Angle(radians: 0)) -> AngularGradient {
+        conicGradient(gradient.plain, center: center, angle: angle)
     }
 }

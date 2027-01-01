@@ -633,6 +633,8 @@ public extension View {
         accessibilityLabel(labelKey.stringValue)
     }
 
+    nonisolated func help(_ text: Text) -> _ModifierView<Self> { help(text.content) }
+
     @_disfavoredOverload
     nonisolated func help(_ text: String) -> _ModifierView<Self> {
         _ModifierView(content: self) { $0.helpText = text }

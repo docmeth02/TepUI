@@ -857,9 +857,18 @@ public struct AccessibilityCustomContentKey: Hashable, Sendable {
     public let label: String
     public let id: String
 
+    @_disfavoredOverload
     nonisolated public init(_ label: String, id: String? = nil) {
         self.label = label
         self.id = id ?? label
+    }
+
+    nonisolated public init(_ labelKey: LocalizedStringKey, id: String) {
+        self.init(Text(labelKey), id: id)
+    }
+
+    nonisolated public init(_ labelKey: LocalizedStringKey) {
+        self.init(Text(labelKey))
     }
 
     nonisolated public init(_ label: Text, id: String? = nil) {
@@ -2242,6 +2251,15 @@ public extension Label where Title == Text, Icon == Image {
     @_disfavoredOverload
     nonisolated init(_ title: LocalizedStringResource, systemImage: String) {
         self.init(String(localized: title), systemImage: systemImage)
+    }
+
+    nonisolated init(_ titleKey: LocalizedStringKey, image: String) {
+        self.init(title: { Text(titleKey) }, icon: { Image(image) })
+    }
+
+    @_disfavoredOverload
+    nonisolated init<S: StringProtocol>(_ title: S, image: String) {
+        self.init(title: { Text(title) }, icon: { Image(image) })
     }
 
     @_disfavoredOverload

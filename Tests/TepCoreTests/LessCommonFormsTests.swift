@@ -155,4 +155,52 @@ struct LessCommonFormsTests {
         #expect(AnyTransition(OpacityTransition().animation(.linear)) == AnyTransition.opacity.animation(.linear))
         #expect(AnyTransition(OpacityTransition().animation(.linear)) != AnyTransition.opacity)
     }
+
+    @Test("Values and hints for screen readers are keys, as their labels are")
+    func spokenKeys() throws {
+        struct Counted: TepCore.View {
+            var body: some TepCore.View {
+                TepCore.Text(verbatim: "a").opacity(0.5).accessibilityLabel("\(1234) a").accessibilityValue("\(2345) b").accessibilityHint("\(3456) c")
+                    .help("\(4567) d").navigationSubtitle("\(5678) e")
+            }
+        }
+        let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
+        reconciler.mount(Counted().environment(\.locale, Locale(identifier: "de")))
+        let all = backend.findWidgets { _ in true }.map(\.descriptor.properties)
+        #expect(all.contains { $0.accessibilityLabel == "1.234 a" && $0.accessibilityValue == "2.345 b" && $0.accessibilityHint == "3.456 c" })
+        #expect(all.contains { $0.helpText == "4.567 d" } && all.contains { $0.navigationSubtitle == "5.678 e" })
+        withExtendedLifetime(reconciler) {}
+    }
+
+    @Test("What people chose for a table's columns is stored")
+    func storedColumns() throws {
+        let name = "columns-\(UUID().uuidString)", store = try #require(UserDefaults(suiteName: name))
+        defer { store.removePersistentDomain(forName: name) }
+        @AppStorage("columns", store: store) var chosen: TableColumnCustomization<Row>
+        #expect(chosen == TableColumnCustomization<Row>())
+        chosen[visibility: "size"] = .hidden
+        @AppStorage("columns", store: store) var again: TableColumnCustomization<Row>
+        #expect(again[visibility: "size"] == .hidden && again[visibility: "name"] == .automatic)
+    }
+
+    @Test("A bar follows Foundation's progress until it is finished")
+    func progress() async throws {
+        let progress = Progress(totalUnitCount: 4)
+        let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
+        reconciler.mount(ProgressView(progress))
+        func shown() -> Double? { backend.findFirst(kind: .progress)?.descriptor.properties.doubleValue }
+        #expect(shown() == 0)
+        progress.completedUnitCount = 1
+        for _ in 0..<100 where shown() != 0.25 {
+            try await Task.sleep(for: .milliseconds(30))
+            reconciler.flushIfNeeded()
+        }
+        #expect(shown() == 0.25)
+        progress.completedUnitCount = 4
+        for _ in 0..<100 where shown() != 1 {
+            try await Task.sleep(for: .milliseconds(30))
+            reconciler.flushIfNeeded()
+        }
+        #expect(shown() == 1)
+    }
 }

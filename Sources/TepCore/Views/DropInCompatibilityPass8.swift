@@ -298,7 +298,7 @@ public extension View {
     }
 
     /// Changes how a view is drawn, not what it looks like. Hosts draw with the graphics processor already.
-    nonisolated func drawingGroup(opaque: Bool = false, colorMode: Int = 0) -> Self {
+    nonisolated func drawingGroup(opaque: Bool = false, colorMode: ColorRenderingMode = .nonLinear) -> Self {
         _ = (opaque, colorMode)
         return self
     }
@@ -337,6 +337,10 @@ public extension View {
     }
 
     /// Outside of the file modifiers it is for. Android's dialogs always use their own words.
+    nonisolated func fileDialogConfirmationLabel(_ label: Text?) -> some View {
+        transformEnvironment(\.fileDialogLabels) { if let label { $0.confirmation = label.content } }
+    }
+
     @_disfavoredOverload
     nonisolated func fileDialogConfirmationLabel(_ label: String) -> some View {
         transformEnvironment(\.fileDialogLabels) { $0.confirmation = label }
@@ -346,6 +350,10 @@ public extension View {
     @_disfavoredOverload
     nonisolated func fileDialogMessage(_ message: String) -> some View {
         transformEnvironment(\.fileDialogLabels) { $0.message = message }
+    }
+
+    nonisolated func fileDialogMessage(_ message: Text?) -> some View {
+        transformEnvironment(\.fileDialogLabels) { if let message { $0.message = message.content } }
     }
 
     nonisolated func accessibilityInputLabels(_ inputLabels: [String]) -> Self {
