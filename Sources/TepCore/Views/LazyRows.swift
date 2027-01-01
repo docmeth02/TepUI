@@ -139,6 +139,7 @@ enum _LazyRows {
                 others.append(row)
                 continue
             }
+            node.childrenByIdentity[row.identity] = nil
             let views = reconciler.unmountKeepingState(row)
             if !views.isEmpty { window.waiting[id, default: []] += views }
         }

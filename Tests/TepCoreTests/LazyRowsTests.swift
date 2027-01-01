@@ -135,6 +135,20 @@ struct LazyRowsTests {
         #expect(rows(backend) == Array(0..<33) + [100])
     }
 
+    @Test("Rows that were left out when fewer were needed are made anew")
+    func rowsComeBack() throws {
+        let (backend, reconciler) = mount(LongList())
+        defer { reconciler.unmount() }
+        func need(_ range: Range<Int>) throws { backend.needRows(try #require(placeholders(backend).first).handle, range) }
+        for range in [500..<560, 520..<540, 500..<560, 940..<1000, 960..<1000, 940..<1000] {
+            try need(range)
+            #expect(rows(backend) == Array(range))
+            let list = try #require(backend.findFirst(kind: .list))
+            let shown = list.children.filter { backend.widgets[$0]?.descriptor.properties.text != nil }
+            #expect(shown.count == range.count, "\(range): \(shown.count)")
+        }
+    }
+
     @Test("The rows the host asks for replace the others, and rows in both stay")
     func buildsNeededRows() throws {
         let (backend, reconciler) = mount(LongList())
