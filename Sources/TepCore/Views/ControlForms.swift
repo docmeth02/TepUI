@@ -912,7 +912,7 @@ public struct _LabelAndField<LabelView: View>: View, _StepperField {
                 label
                 Spacer(minLength: 8)
             }
-            let name = _labelText(of: label) ?? ""
+            let name = _labelText(of: label)
             field.frame(width: 72).multilineTextAlignment(.trailing).accessibilityLabel(Text(verbatim: name), isEnabled: !name.isEmpty)
         }
     }
