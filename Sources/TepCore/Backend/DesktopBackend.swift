@@ -347,6 +347,8 @@ package struct WidgetProperties: Equatable, Hashable, Sendable {
         public var submitLabel: SubmitLabel?
         public var isTextSelectable: Bool?
         public var interactiveDismissDisabled: Bool?
+        /// On a `.sheet`: a `.dismissalConfirmationDialog` inside asks before user dismissal.
+        public var confirmsDismissal: Bool?
         public var scrollDismissesKeyboard: ScrollDismissesKeyboardMode?
         public var textContentType: String?
         public var listRowBackground: _ColorValue?

@@ -1208,6 +1208,83 @@ struct GTK4LiveBackendTests {
         #expect(backend.livePopoverIsVisible(for: contextHost) == true)
     }
 
+    @Test("Live GTK4 sheet dismissalConfirmationDialog intercepts close-attempt and keeps sheet open until confirmed")
+    func liveGTK4SheetDismissalConfirmationDialog() async throws {
+        struct DraftSheetView: View {
+            @State private var showSheet = true
+            @State private var hasChanges = true
+            @State private var status = "editing"
+
+            var body: some View {
+                VStack {
+                    Text(verbatim: "Status: \(status)")
+                }
+                .sheet(isPresented: $showSheet) {
+                    VStack {
+                        Text("Draft Editor")
+                    }
+                    .dismissalConfirmationDialog(Text(verbatim: "Discard draft?"), shouldPresent: hasChanges) {
+                        Button("Discard", role: .destructive) { status = "discarded" }
+                        Button("Stay", role: .cancel) {}
+                    }
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(DraftSheetView())
+        reconciler.flushIfNeeded()
+
+        guard let root = backend.currentRoot,
+              let sheetHost = findFirstWidget(in: backend, root: root, matching: { backend.descriptor(for: $0)?.kind == .sheet }),
+              let statusLabel = findFirstWidget(in: backend, root: root, matching: {
+                  backend.descriptor(for: $0)?.kind == .text && (backend.descriptor(for: $0)?.properties.text?.hasPrefix("Status:") == true)
+              }) else {
+            Issue.record("Missing sheet host or status label")
+            return
+        }
+
+        await backend.withLiveTestWindow(width: 800, height: 600, hostsDialogs: true) {
+            for _ in 0..<500 where backend.liveDialogWidth(of: sheetHost) == 0 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try? await Task.sleep(for: .milliseconds(5))
+            }
+            #expect(backend.liveDialogWidth(of: sheetHost) > 0)
+            #expect(backend.livePresentationIsDialogOpen(for: sheetHost) == true)
+            #expect(backend.descriptor(for: sheetHost)?.properties.confirmsDismissal == true)
+            #expect(backend.liveDialogCanClose(of: sheetHost) == false)
+
+            // Native user close attempt fires libadwaita "close-attempt", opening the confirmation dialog while keeping the sheet open.
+            backend.emitNativeDialogClose(for: sheetHost)
+            reconciler.flushIfNeeded()
+            #expect(backend.livePresentationIsDialogOpen(for: sheetHost) == true)
+            let confirmHost = findFirstWidget(in: backend, root: sheetHost) {
+                backend.descriptor(for: $0)?.kind == .confirmationDialog
+            }
+            #expect(confirmHost != nil)
+            #expect(backend.livePresentationIsDialogOpen(for: confirmHost!) == true)
+
+            // Choosing Cancel closes the confirmation dialog while keeping the sheet open.
+            backend.emitNativeAlertChoice(for: confirmHost!, label: "Stay")
+            reconciler.flushIfNeeded()
+            #expect(backend.livePresentationIsDialogOpen(for: confirmHost!) == false)
+            #expect(backend.livePresentationIsDialogOpen(for: sheetHost) == true)
+            #expect(backend.liveLabelText(for: statusLabel) == "Status: editing")
+
+            // Attempting again and choosing Discard runs the action and closes the sheet.
+            backend.emitNativeDialogClose(for: sheetHost)
+            reconciler.flushIfNeeded()
+            #expect(backend.livePresentationIsDialogOpen(for: confirmHost!) == true)
+            backend.emitNativeAlertChoice(for: confirmHost!, label: "Discard")
+            reconciler.flushIfNeeded()
+            #expect(backend.livePresentationIsDialogOpen(for: sheetHost) == false)
+            #expect(backend.liveLabelText(for: statusLabel) == "Status: discarded")
+        }
+    }
+
     @Test("Live GTK4 layout: axis-aware Spacer, stack alignment, label wrap/lineLimit, TextField hexpand, fill align, and overflow clip")
     func liveGTK4LayoutSpacersAlignmentWrapAndOverflow() {
         struct LayoutView: View {

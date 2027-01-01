@@ -29,10 +29,12 @@ public struct _SheetPresentationView<Content: View, SheetContent: View>: _Builti
         let nowPresented = isPresented.wrappedValue
         let wasPresented = (node.previousObservedValue as? Bool) ?? false
         node.previousObservedValue = nowPresented
+        let dismissGuard = node.dismissGuard(isPresented: nowPresented, in: reconciler)
 
         var props = WidgetProperties()
         props.isPresented = nowPresented
         if coversWindow { props.coversWindow = true }
+        if dismissGuard.hasQuestions { props.confirmsDismissal = true }
         var sheetEnv = environment
         props.preferredColorScheme = node.presentedColorScheme(&sheetEnv)?.rawValue
         modifiers.applying(to: &props, environment: environment)
@@ -40,8 +42,8 @@ public struct _SheetPresentationView<Content: View, SheetContent: View>: _Builti
             on: node,
             descriptor: WidgetDescriptor(kind: .sheet, properties: props),
             // A native dismissal (Escape, click outside, swipe down) clicks the
-            // presentation itself, which turns it off as SwiftUI does.
-            action: { [isPresented] in isPresented.wrappedValue = false }
+            // presentation itself, which asks any dismissalConfirmationDialog first.
+            action: { [isPresented, dismissGuard] in dismissGuard.dismiss { isPresented.wrappedValue = false } }
         )
 
         var children: [ViewNode] = []
@@ -59,6 +61,7 @@ public struct _SheetPresentationView<Content: View, SheetContent: View>: _Builti
         if nowPresented {
             let binding = isPresented
             sheetEnv.enterPresentation()
+            sheetEnv.sheetDismissGuard = dismissGuard
             sheetEnv.dismiss = node.cachedDismiss {
                 binding.wrappedValue = false
             }
@@ -101,10 +104,12 @@ public struct _SheetItemPresentationView<Content: View, Item: Identifiable, Shee
         let wasPresented = (node.previousObservedValue as? Bool) ?? false
         let nowPresented = currentItem != nil
         node.previousObservedValue = nowPresented
+        let dismissGuard = node.dismissGuard(isPresented: nowPresented, in: reconciler)
 
         var props = WidgetProperties()
         props.isPresented = nowPresented
         if coversWindow { props.coversWindow = true }
+        if dismissGuard.hasQuestions { props.confirmsDismissal = true }
         var sheetEnv = environment
         props.preferredColorScheme = node.presentedColorScheme(&sheetEnv)?.rawValue
         modifiers.applying(to: &props, environment: environment)
@@ -112,8 +117,8 @@ public struct _SheetItemPresentationView<Content: View, Item: Identifiable, Shee
             on: node,
             descriptor: WidgetDescriptor(kind: .sheet, properties: props),
             // A native dismissal (Escape, click outside, swipe down) clicks the
-            // presentation itself, which turns it off as SwiftUI does.
-            action: { [item] in item.wrappedValue = nil }
+            // presentation itself, which asks any dismissalConfirmationDialog first.
+            action: { [item, dismissGuard] in dismissGuard.dismiss { item.wrappedValue = nil } }
         )
 
         var children: [ViewNode] = []
@@ -131,6 +136,7 @@ public struct _SheetItemPresentationView<Content: View, Item: Identifiable, Shee
         if let currentItem {
             let binding = item
             sheetEnv.enterPresentation()
+            sheetEnv.sheetDismissGuard = dismissGuard
             sheetEnv.dismiss = node.cachedDismiss {
                 binding.wrappedValue = nil
             }

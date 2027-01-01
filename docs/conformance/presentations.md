@@ -29,6 +29,7 @@ All cases live in `TepPresentationDemoView` (`Examples/TepNativeDemo/TepNativeDe
 | `present.sheet.words-only` | `.sheet(…) { Text("Only words here") }` | Escape closes it, though nothing in it takes the keyboard. |
 | `present.real-presses` | A tab view, a list, pickers, a switch, a stepper, dialogs, a popover and a menu, used with the real mouse and keyboard | Each click writes one value, and once. A click on the tab that is shown writes nothing. |
 | `present.close-question` | `.dismissalConfirmationDialog("Close without saving?", shouldPresent: true) { Close Anyway; Stay(role: .cancel) }` | Closing the window asks first. It stays with the cancel button, asks again the next time, and goes with the other button. |
+| `present.sheet-question` | `.sheet { … .dismissalConfirmationDialog("Discard the draft?", shouldPresent: true) { Discard; Keep editing(role: .cancel) } }` | Closing the sheet as a user (Escape, Back, a swipe, the close button) asks first. The cancel button keeps the sheet; with the other one it closes. |
 | `present.popover.anchor` | `.popover(isPresented:) { Text("Popover body") }` | The body shows in a popover anchored to its button, and "Popover: open" is shown. A light dismiss closes it and "Popover: closed" is shown. |
 
 Per-form-factor expectations, where SwiftUI itself differs:
@@ -61,6 +62,7 @@ Per-form-factor expectations, where SwiftUI itself differs:
 | `present.sheet.words-only` | pass (`realpresses`) | not checked | not checked | not checked | not checked |
 | `present.real-presses` | pass (`realpresses`) | not checked | not checked | not checked | not checked |
 | `present.close-question` | pass (`dialogs`) | shared core test | not asked | not asked | not asked |
+| `present.sheet-question` | `heldsheets` | live test | Compose test | Compose test | Compose test |
 | `present.popover.anchor` | pass | pass (`GtkPopover`, light-dismiss → `closed`) | pass (device + Robolectric `w360dp`; bottom sheet + Esc) | pass (verified at 832dp + Robolectric `w860dp`; anchored popup + Esc) | pass (Robolectric `w1280dp`; anchored popup <= 420dp + Esc) |
 
 Notes for Android:

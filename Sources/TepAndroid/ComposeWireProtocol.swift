@@ -236,6 +236,7 @@ package struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let selectedIndex: Int?
     public let isPresented: Bool?
     public let coversWindow: Bool?
+    public let confirmsDismissal: Bool?
     public let preferredColorScheme: String?
     public let alertTitle: String?
     public let alertMessage: String?

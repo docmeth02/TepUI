@@ -148,7 +148,55 @@ extension View {
     }
 }
 
-// MARK: Asking before a window closes
+// MARK: Asking before a window or sheet closes
+
+/// What the content of a sheet wants to ask before the user closes it.
+@MainActor
+final class _SheetDismissGuard {
+    private var questions: [UUID: @MainActor (_ proceed: @escaping @MainActor () -> Void) -> Void] = [:]
+    fileprivate var onQuestionsChanged: (@MainActor () -> Void)?
+    var hasQuestions: Bool { !questions.isEmpty }
+
+    func setQuestion(_ question: (@MainActor (_ proceed: @escaping @MainActor () -> Void) -> Void)?, for id: UUID) {
+        let had = hasQuestions
+        questions[id] = question
+        if hasQuestions != had { onQuestionsChanged?() }
+    }
+
+    fileprivate func forgetQuestions() { questions.removeAll() }
+
+    /// Closes the sheet at once, or after all questions are answered.
+    func dismiss(_ close: @escaping @MainActor () -> Void) {
+        guard let question = questions.first?.value else { return close() }
+        question { self.dismiss(close) }
+    }
+}
+
+extension ViewNode {
+    /// That of the sheet of this node. The sheet is updated as the first question comes or the last one goes: hosts close a sheet
+    /// themselves only if there is none.
+    func dismissGuard(isPresented: Bool, in reconciler: Reconciler) -> _SheetDismissGuard {
+        let slot = 125
+        let found = stateBackings[slot] as? _SheetDismissGuard ?? _SheetDismissGuard()
+        stateBackings[slot] = found
+        if !isPresented { found.forgetQuestions() }
+        found.onQuestionsChanged = { [weak reconciler, weak self] in
+            if let self { reconciler?.scheduleDirtyNode(self) }
+        }
+        return found
+    }
+}
+
+private struct _SheetDismissGuardKey: EnvironmentKey {
+    static let defaultValue: _SheetDismissGuard? = nil
+}
+
+extension EnvironmentValues {
+    var sheetDismissGuard: _SheetDismissGuard? {
+        get { self[_SheetDismissGuardKey.self] }
+        set { self[_SheetDismissGuardKey.self] = newValue }
+    }
+}
 
 private struct _DismissalQuestion<Content: View, Actions: View, Message: View>: View {
     let content: Content
@@ -157,6 +205,7 @@ private struct _DismissalQuestion<Content: View, Actions: View, Message: View>: 
     let actions: Actions
     let message: Message
     @Environment(\.hostWindow) private var window
+    @Environment(\.sheetDismissGuard) private var sheetGuard
     @State private var id = UUID()
     @State private var isAsking = false
     @State private var proceed: (@MainActor () -> Void)?
@@ -166,12 +215,20 @@ private struct _DismissalQuestion<Content: View, Actions: View, Message: View>: 
         (self.actions, self.message) = (actions, message)
     }
 
+    private func setQuestion(_ question: (@MainActor (_ proceed: @escaping @MainActor () -> Void) -> Void)?) {
+        if let sheetGuard {
+            sheetGuard.setQuestion(question, for: id)
+        } else {
+            window?.closeQuestions[id] = question
+        }
+    }
+
     private func register() {
         guard shouldPresent else {
-            window?.closeQuestions[id] = nil
+            setQuestion(nil)
             return
         }
-        window?.closeQuestions[id] = { later in
+        setQuestion { later in
             proceed = later
             isAsking = true
         }
@@ -179,7 +236,7 @@ private struct _DismissalQuestion<Content: View, Actions: View, Message: View>: 
 
     private func choose(_ role: ButtonRole?) {
         guard role != .cancel else { return }
-        window?.closeQuestions[id] = nil
+        setQuestion(nil)
         proceed?()
     }
 
@@ -193,12 +250,12 @@ private struct _DismissalQuestion<Content: View, Actions: View, Message: View>: 
                 message
             }
             .onChange(of: shouldPresent, initial: true) { register() }
-            .onDisappear { window?.closeQuestions[id] = nil }
+            .onDisappear { setQuestion(nil) }
     }
 }
 
 extension View {
-    /// Asks before the window closes, if `shouldPresent`. A button that isn't for cancelling lets it close.
+    /// Asks before the sheet or window closes, if `shouldPresent`. A button that isn't for cancelling lets it close.
     public func dismissalConfirmationDialog<A: View, M: View>(
         _ title: Text, shouldPresent: Bool, @ViewBuilder actions: () -> A, @ViewBuilder message: () -> M
     ) -> some View {

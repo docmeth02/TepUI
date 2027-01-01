@@ -259,6 +259,7 @@ public sealed record TepWinUIWidgetNode(
     int SelectedIndex = 0,
     bool IsPresented = false,
     bool CoversWindow = false,
+    bool ConfirmsDismissal = false,
     /// <summary>An alert that code showed, not a view: it doesn't wait for an open sheet.</summary>
     bool IsAboveSheets = false,
     /// <summary>What the views of a sheet ask for, <c>dark</c> or <c>light</c>.</summary>
@@ -822,6 +823,7 @@ public sealed class TepWinUIStore
             SelectedIndex: GetInt(el, "selectedIndex") ?? (GetString(el, "pickerStyle") == "inline" ? -1 : 0),
             IsPresented: GetBool(el, "isPresented") ?? false,
             CoversWindow: GetBool(el, "coversWindow") ?? false,
+            ConfirmsDismissal: GetBool(el, "confirmsDismissal") ?? false,
             IsAboveSheets: GetBool(el, "isAboveSheets") ?? false,
             PreferredColorScheme: GetString(el, "preferredColorScheme"),
             AlertTitle: GetString(el, "alertTitle"),

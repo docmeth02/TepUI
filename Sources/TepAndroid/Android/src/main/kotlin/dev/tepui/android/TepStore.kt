@@ -461,6 +461,9 @@ class TepStore {
     /** The sheets that fill their window and that only the app closes (`.fullScreenCover`). */
     internal val windowCovers = mutableStateMapOf<Long, Unit>()
 
+    /** The sheets with an active `.dismissalConfirmationDialog` that asks before user dismissal. */
+    internal val sheetDismissConfirmers = mutableStateMapOf<Long, Unit>()
+
     /** `dark` or `light` for the sheets whose content asks for it, and for parts of the window with their own. */
     internal val sheetSchemes = mutableStateMapOf<Long, String>()
 
@@ -528,6 +531,7 @@ class TepStore {
         tabBarHiders.remove(handle)
         sidebarToggleRemovers.remove(handle)
         windowCovers.remove(handle)
+        sheetDismissConfirmers.remove(handle)
         fixedFonts.remove(handle)
         tapFocusTakers.remove(handle)
         sheetHandleHiders.remove(handle)
@@ -1076,6 +1080,7 @@ class TepStore {
         var hidesTabBarFlag = false
         var removesSidebarToggle = false
         var coversWindow = false
+        var confirmsDismissal = false
         var fontSizeIsFixed = false
         var takesFocusOnClick = false
         var hidesSheetHandle = false
@@ -1395,6 +1400,7 @@ class TepStore {
                 "hidesWindowToolbar" -> hidesWindowToolbar = obj.optBoolean(key, false)
                 "removesSidebarToggle" -> removesSidebarToggle = obj.optBoolean(key, false)
                 "coversWindow" -> coversWindow = obj.optBoolean(key, false)
+                "confirmsDismissal" -> confirmsDismissal = obj.optBoolean(key, false)
                 "fontSizeIsFixed" -> fontSizeIsFixed = obj.optBoolean(key, false)
                 "takesFocusOnClick" -> takesFocusOnClick = obj.optBoolean(key, false)
                 "hidesSheetHandle" -> hidesSheetHandle = obj.optBoolean(key, false)
@@ -1409,7 +1415,7 @@ class TepStore {
         }
         val hasAnyFlag = nativeControl != null || preferredScheme != null || layoutHeightsArr != null ||
             computedSlotHeights != null || !sheetDetent.isNaN() || hiddenSystemBars > 0 || minLinesVal > 1 ||
-            hidesWindowToolbar || hidesTabBarFlag || removesSidebarToggle || coversWindow || fontSizeIsFixed ||
+            hidesWindowToolbar || hidesTabBarFlag || removesSidebarToggle || coversWindow || confirmsDismissal || fontSizeIsFixed ||
             takesFocusOnClick || hidesSheetHandle
         if (hasAnyFlag || handle in flaggedHandles) {
             fun <T> syncValue(map: MutableMap<Long, T>, value: T?) {
@@ -1437,6 +1443,7 @@ class TepStore {
             syncFlag(tabBarHiders, hidesTabBarFlag)
             syncFlag(sidebarToggleRemovers, removesSidebarToggle)
             syncFlag(windowCovers, coversWindow)
+            syncFlag(sheetDismissConfirmers, confirmsDismissal)
             syncFlag(fixedFonts, fontSizeIsFixed)
             syncFlag(tapFocusTakers, takesFocusOnClick)
             syncFlag(sheetHandleHiders, hidesSheetHandle)

@@ -81,6 +81,7 @@ internal fun TepOpenSheet(
     heights: List<Float>,
     openThrough: Float,
     isLocked: Boolean,
+    confirmsDismissal: Boolean = false,
     hasHandle: Boolean,
     shape: Shape,
     color: Color,
@@ -97,6 +98,8 @@ internal fun TepOpenSheet(
     var room by remember { mutableIntStateOf(0) }
     var isUp by remember { mutableStateOf(false) }
     val close by rememberUpdatedState(onDismiss)
+    val confirms by rememberUpdatedState(confirmsDismissal)
+    val restoreDetent by rememberUpdatedState(detent?.plus(1) ?: 1)
     // As for other sheets, a detent is the height of the content.
     val more = (if (hasHandle) 18.dp else 0.dp) + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     fun pixels(detent: Int) = with(density) { (heights[(detent - 1).coerceIn(heights.indices)].dp + more).toPx() }
@@ -122,7 +125,12 @@ internal fun TepOpenSheet(
         snapshotFlow { if (isUp) state.settledValue else 0 }.collect { if (it > 0) tellDetent(it - 1) }
     }
     LaunchedEffect(state) {
-        snapshotFlow { isUp && state.settledValue == 0 }.collect { if (it) close() }
+        snapshotFlow { isUp && state.settledValue == 0 }.collect {
+            if (it) {
+                close()
+                if (confirms) state.animateTo(restoreDetent)
+            }
+        }
     }
     var backProgress by remember { mutableFloatStateOf(0f) }
     TepOpenSheetBackHandlers(
@@ -131,7 +139,7 @@ internal fun TepOpenSheet(
         onCancel = { backProgress = 0f },
         onCommit = {
             backProgress = 0f
-            scope.launch { state.animateTo(0) }
+            if (confirms) close() else scope.launch { state.animateTo(0) }
         },
     )
 
@@ -167,7 +175,11 @@ internal fun TepOpenSheet(
                 Modifier.fillMaxSize().background(BottomSheetDefaults.ScrimColor).pointerInput(isLocked, heights, openThrough) {
                     detectTapGestures {
                         val open = heights.indexOfLast { it <= openThrough + 1 } + 1
-                        if (open > 0 || !isLocked) scope.launch { state.animateTo(open) }
+                        if (open > 0) {
+                            scope.launch { state.animateTo(open) }
+                        } else if (!isLocked) {
+                            if (confirms) close() else scope.launch { state.animateTo(0) }
+                        }
                     }
                 },
             )

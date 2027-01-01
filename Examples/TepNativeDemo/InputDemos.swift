@@ -322,6 +322,7 @@ public func tepui_demo_create_winui_picture_modes_session() -> UInt64 {
 private struct HeldSheetsDemoView: View {
     @State private var showsSheet = false
     @State private var showsPopover = false
+    @State private var showsAskingSheet = false
     @State private var isHeld = true
     @State private var dismissals = 0
 
@@ -337,6 +338,15 @@ private struct HeldSheetsDemoView: View {
                     }
                     .padding()
                     .interactiveDismissDisabled(isHeld)
+                }
+            Button("Open asking sheet") { showsAskingSheet = true }
+                .sheet(isPresented: $showsAskingSheet, onDismiss: { dismissals += 1 }) {
+                    Text("Asking sheet")
+                        .padding()
+                        .dismissalConfirmationDialog("Discard the draft?", shouldPresent: true) {
+                            Button("Discard", role: .destructive) {}
+                            Button("Keep editing", role: .cancel) {}
+                        }
                 }
             Button("Open held popover") { isHeld = true; showsPopover = true }
                 .popover(isPresented: $showsPopover) {

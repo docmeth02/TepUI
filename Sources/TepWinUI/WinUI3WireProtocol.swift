@@ -435,6 +435,7 @@ package struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let selectedIndex: Int?
     public let isPresented: Bool?
     public let coversWindow: Bool?
+    public let confirmsDismissal: Bool?
     public let isAboveSheets: Bool?
     public let preferredColorScheme: String?
     public let alertTitle: String?
@@ -676,6 +677,7 @@ package struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.selectedIndex = p.selectedIndex
         self.isPresented = p.isPresented
         self.coversWindow = p.coversWindow
+        self.confirmsDismissal = p.confirmsDismissal
         self.isAboveSheets = p.isAboveSheets
         self.preferredColorScheme = p.preferredColorScheme
         self.alertTitle = p.alertTitle

@@ -1703,6 +1703,19 @@ public static class Scenarios
         await ctx.InvokePopupButtonAsync("Close it");
         await Task.Delay(600);
         ctx.Expect(!Shows("Held sheet") && Shows("Dismissed 2"), "present.held: the app should be able to close a held sheet");
+
+        // present.sheet-question: Escape asks first, and only the answer closes the sheet.
+        await ctx.InvokeButtonAsync("Open asking sheet");
+        await Task.Delay(500);
+        foreach (var (answer, closes) in new[] { ("Keep editing", false), ("Discard", true) })
+        {
+            await EscapeAsync();
+            ctx.Expect(Shows("Asking sheet"), $"present.sheet-question: Escape should not close the sheet before the answer {answer}");
+            await ctx.InvokePopupButtonAsync(answer);
+            await Task.Delay(600);
+            ctx.Expect(Shows("Asking sheet") != closes, $"present.sheet-question: {answer} should {(closes ? "close" : "keep")} the sheet");
+        }
+        ctx.Expect(Shows("Dismissed 3"), "present.sheet-question: onDismiss should have run once more");
         if (ctx.OpenDialog() is { } left) left.Hide();
     }
 

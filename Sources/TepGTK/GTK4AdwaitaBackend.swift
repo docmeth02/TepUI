@@ -1392,6 +1392,7 @@ package final class GTK4AdwaitaBackend: TepBackend {
     private var dressedTabs: Set<WidgetHandle> = []
     private var presentedDialogs: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var presentedDialogClosedSignals: [WidgetHandle: gulong] = [:]
+    private var presentedDialogCloseAttemptSignals: [WidgetHandle: gulong] = [:]
     private var presentedAlertResponseSignals: [WidgetHandle: gulong] = [:]
     private var presentedAlertButtonMap: [WidgetHandle: [String: WidgetHandle]] = [:]
     private var presentedAlertOrderedLabels: [WidgetHandle: [(id: String, label: String)]] = [:]
@@ -4377,17 +4378,20 @@ package final class GTK4AdwaitaBackend: TepBackend {
     /// Simulates native user dismissal (Escape / close) of an active `AdwDialog` (`.sheet`).
     public func emitNativeDialogClose(for handle: WidgetHandle) {
         guard let dialog = presentedDialogs[handle] else { return }
-        tepui_adw_dialog_simulate_close(dialog)
-        if let stillOpen = presentedDialogs[handle],
-           let hostPtr = nativePointers[handle],
-           tepui_widget_has_realized_root(hostPtr) == 0 {
+        if let hostPtr = nativePointers[handle], tepui_widget_has_realized_root(hostPtr) == 0 {
+            if tepui_adw_dialog_can_close(dialog) == 0 {
+                handleNativeSheetCloseAttempt(handle)
+                return
+            }
             // Headless libadwaita 1.5 floating dialogs (no realized parent window) do not run a
             // frame clock; force-close and fire the native close callback synchronously.
-            tepui_adw_dialog_force_close(stillOpen)
+            tepui_adw_dialog_force_close(dialog)
             if presentedDialogs[handle] != nil {
                 finishNativePresentationClosed(handle)
             }
+            return
         }
+        tepui_adw_dialog_simulate_close(dialog)
     }
 
     /// Returns whether a `.popover` or `.contextMenu`'s `GtkPopover` is currently visible.
@@ -5576,15 +5580,29 @@ package final class GTK4AdwaitaBackend: TepBackend {
         "frameResize": "nwse-resize", "zoomIn": "zoom-in", "zoomOut": "zoom-out", "rectSelection": "crosshair",
     ]
 
-    /// Whether Escape and the close button close a sheet: not with `.interactiveDismissDisabled`, nor a `.fullScreenCover`.
+    private func sheetIsLocked(_ sheet: WidgetHandle) -> Bool {
+        guard let content = childMap[sheet]?.dropFirst().first else { return false }
+        return liveWidgets[sheet]?.properties.coversWindow == true
+            || properties(inside: content) { $0.interactiveDismissDisabled == true } != nil
+    }
+
+    /// Whether Escape and the close button close a sheet: not with `.interactiveDismissDisabled`,
+    /// `.fullScreenCover`, or an active `.dismissalConfirmationDialog` (which intercepts `close-attempt`).
     private func syncSheetClosing(for sheet: WidgetHandle) {
         guard let dialog = presentedDialogs[sheet], let content = childMap[sheet]?.dropFirst().first else { return }
-        let isLocked = liveWidgets[sheet]?.properties.coversWindow == true
-            || properties(inside: content) { $0.interactiveDismissDisabled == true } != nil
-        tepui_adw_dialog_set_can_close(dialog, isLocked ? 0 : 1)
+        let isLocked = sheetIsLocked(sheet)
+        let confirms = liveWidgets[sheet]?.properties.confirmsDismissal == true
+        tepui_adw_dialog_set_can_close(dialog, (isLocked || confirms) ? 0 : 1)
         setSurfaceClass(
             self.handle(inside: content) { $0.sheetBackground != nil || $0.sheetCornerRadius != nil }, "sheet", on: dialog, of: sheet
         )
+    }
+
+    private func handleNativeSheetCloseAttempt(_ handle: WidgetHandle) {
+        guard !programmaticallyClosingPresentations.contains(handle),
+              liveWidgets[handle]?.properties.confirmsDismissal == true,
+              !sheetIsLocked(handle) else { return }
+        actions[handle]?()
     }
 
     /// What a row's view says of the row is in the view's CSS, for the row's class. The line above
@@ -6428,6 +6446,9 @@ package final class GTK4AdwaitaBackend: TepBackend {
     private func finishNativePresentationClosed(_ handle: WidgetHandle) {
         if let dialog = presentedDialogs.removeValue(forKey: handle) {
             if let sig = presentedDialogClosedSignals.removeValue(forKey: handle) {
+                tepui_disconnect_handler(dialog, sig)
+            }
+            if let sig = presentedDialogCloseAttemptSignals.removeValue(forKey: handle) {
                 tepui_disconnect_handler(dialog, sig)
             }
             if let sig = presentedAlertResponseSignals.removeValue(forKey: handle) {
@@ -7392,6 +7413,9 @@ package final class GTK4AdwaitaBackend: TepBackend {
         if let sig = presentedDialogClosedSignals.removeValue(forKey: handle) {
             tepui_disconnect_handler(dialog, sig)
         }
+        if let sig = presentedDialogCloseAttemptSignals.removeValue(forKey: handle) {
+            tepui_disconnect_handler(dialog, sig)
+        }
         if let sig = presentedAlertResponseSignals.removeValue(forKey: handle) {
             tepui_disconnect_handler(dialog, sig)
         }
@@ -7454,6 +7478,14 @@ package final class GTK4AdwaitaBackend: TepBackend {
                     }
                 }, rawCtx)
                 presentedDialogClosedSignals[handle] = closedSig
+                let attemptSig = tepui_adw_dialog_connect_close_attempt(dialog, { raw in
+                    guard let raw else { return }
+                    let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                    MainActor.assumeIsolated {
+                        box.backend?.handleNativeSheetCloseAttempt(box.handle)
+                    }
+                }, rawCtx)
+                presentedDialogCloseAttemptSignals[handle] = attemptSig
             }
             presentedDialogs[handle] = dialog
             syncSheetClosing(for: handle)

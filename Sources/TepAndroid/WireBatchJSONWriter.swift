@@ -422,6 +422,7 @@ struct WireBatchJSONWriter {
         if let v = p.selectedIndex { appendIntField("selectedIndex", v) }
         if let v = p.isPresented { appendBoolField("isPresented", v) }
         if let v = p.coversWindow { appendBoolField("coversWindow", v) }
+        if let v = p.confirmsDismissal { appendBoolField("confirmsDismissal", v) }
         if let v = p.preferredColorScheme { appendStringField("preferredColorScheme", v) }
         if let v = p.alertTitle { appendStringField("alertTitle", v) }
         if let v = p.alertMessage { appendStringField("alertMessage", v) }

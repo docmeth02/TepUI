@@ -218,7 +218,15 @@ public sealed partial class TepWinUIRenderer
         }
         else if (node.Kind == "sheet")
         {
-            dialog.Closing += (_, args) => args.Cancel = !state.ClosingFromSwift && !state.ClosedByButton && StaysOpen(handle);
+            dialog.Closing += (_, args) =>
+            {
+                if (state.ClosingFromSwift || state.ClosedByButton) return;
+                args.Cancel = StaysOpen(handle);
+                // A question in the sheet (.dismissalConfirmationDialog) comes first. With the answer, the app closes the sheet.
+                if (args.Cancel || _store.Nodes.GetValueOrDefault(handle) is not { ConfirmsDismissal: true }) return;
+                args.Cancel = true;
+                _events.SendClick(handle);
+            };
         }
         FillDialog(node, state, dialog);
         HideFocusFrameUntilUsed(dialog);
