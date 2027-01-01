@@ -188,6 +188,19 @@ extension WidgetProperties {
     }
 }
 
+extension WidgetProperties {
+    /// For hosts that paint the parts of a text only: one in a gradient is one part, if it has none.
+    package var runsInTheirPaint: [TextRun]? {
+        guard let paint = self.foregroundPaint, let text = self.text, !text.isEmpty else { return self.textRuns }
+        return (self.textRuns ?? [TextRun(TextPiece(text: text))]).map { run in
+            guard run.paint == nil, run.foregroundColor == nil, run.link == nil, run.image == nil else { return run }
+            var run = run
+            run.paint = paint
+            return run
+        }
+    }
+}
+
 extension ShapeStyle {
     nonisolated var gradientPaint: _ShapePaint? { (self as? any _PaintingStyle)?.paint }
 }

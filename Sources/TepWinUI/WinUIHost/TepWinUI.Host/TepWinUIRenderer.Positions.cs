@@ -71,7 +71,7 @@ public sealed partial class TepWinUIRenderer
         {
             if (!_elements.TryGetValue(handle, out var element) || element is not FrameworkElement { IsLoaded: true } view) continue;
             if (sent is null) FollowScrolling(view);
-            var place = view.TransformToVisual(null).TransformPoint(default);
+            var place = view.TransformToVisual(null).TransformPoint(view.FromLeft(default));
             if (sent is { } old && Math.Abs(old.X - place.X) < 0.25 && Math.Abs(old.Y - place.Y) < 0.25) continue;
             moved.Add((handle, place.X, place.Y));
         }

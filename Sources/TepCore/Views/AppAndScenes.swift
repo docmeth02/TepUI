@@ -766,10 +766,11 @@ package final class TepHostWindow {
     ) -> (size: CGSize?, x: CGFloat?, y: CGFloat?) {
         let size = defaultSize ?? size
         let placement = makePlacement.map { makePlacement in
-            let windows = Self.open.filter { $0 !== self && !$0.isShut }.map { WindowProxy(id: $0.sceneID, phase: .active) }
+            let windows = Self.open.filter { $0 !== self && !$0.isShut }.map { WindowProxy(id: $0.sceneID, phase: .active, window: $0) }
             return makePlacement(WindowLayoutRoot(measure: measure), WindowPlacementContext(defaultDisplay: display, windows: windows))
         }
         let own = placement.map { CGSize(width: $0.width ?? size.width, height: $0.height ?? size.height) } ?? defaultSize
+        placedBeside = nil
         switch placement?.place ?? defaultPosition.map({ .unit($0) }) {
         case .point(let x, let y): return (own, x, y)
         case .unit(let point):
@@ -779,9 +780,15 @@ package final class TepHostWindow {
                 area.minX + max(0, area.width - content.width - frame.width) * CGFloat(point.x),
                 area.minY + max(0, area.height - content.height - frame.height) * CGFloat(point.y)
             )
-        case .beside, nil: return (own, nil, nil)
+        case .beside(let position):
+            if let other = position.window, !other.isShut { placedBeside = (position.name, other) }
+            return (own, nil, nil)
+        case nil: return (own, nil, nil)
         }
     }
+
+    /// The window beside which the scene wants this one, after `placed`, and on which side: the host knows where that is.
+    package private(set) var placedBeside: (side: String, window: TepHostWindow)?
 
     /// For the window's scene, if it has an ID.
     package internal(set) var sceneID: String?

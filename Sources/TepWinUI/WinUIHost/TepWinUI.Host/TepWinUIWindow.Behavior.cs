@@ -326,6 +326,18 @@ public sealed partial class TepWinUIWindow
             ((work.X - display.X) / scale, (work.Y - display.Y) / scale, work.Width / scale, work.Height / scale),
             ((outer.Width - size.Width) / scale, (outer.Height - size.Height) / scale + RoomForTitleBar), Measure);
         if (takesSize && placed is { Width: > 0, Height: > 0 }) ResizeClient(Math.Min(placed.Width.Value, 10_000), Math.Min(placed.Height.Value, 10_000));
+        if (placed.Beside is var (side, session) && TepWinUIApplication.WindowOf(session) is { } other)
+        {
+            var (at, its) = (other.AppWindow.Position, other.AppWindow.Size);
+            var there = DisplayArea.GetFromWindowId(other.AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
+            var room = (there.X, there.Y, there.Width, there.Height);
+            var (left, top) = WindowPlacement.Beside(
+                (at.X, at.Y, its.Width, its.Height), side, (AppWindow.Size.Width, AppWindow.Size.Height), room,
+                other.RootHost.FlowDirection == FlowDirection.RightToLeft);
+            (left, top, _, _) = WindowPlacement.Fit((left, top, AppWindow.Size.Width, AppWindow.Size.Height), room);
+            AppWindow.Move(new Windows.Graphics.PointInt32(left, top));
+            return;
+        }
         if (placed is { X: null, Y: null }) return;
         int Pixels(double? points, int start, int now) => points is { } p ? start + (int)Math.Round(Math.Clamp(p, -100_000, 100_000) * scale) : now;
         var (x, y, _, _) = WindowPlacement.Fit(

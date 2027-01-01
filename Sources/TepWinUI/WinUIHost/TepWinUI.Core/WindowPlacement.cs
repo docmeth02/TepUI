@@ -1,5 +1,8 @@
 namespace TepWinUI.Core;
 
+/// <summary>As in <c>tepui_winui_place</c>.</summary>
+public enum WindowSide { Leading, Trailing, Above, Below, InPlace }
+
 /// <summary>Where a window goes so that all of it is on its display.</summary>
 public static class WindowPlacement
 {
@@ -14,6 +17,25 @@ public static class WindowPlacement
         var height = Math.Min(frame.Height, workArea.Height);
         return (Math.Clamp(frame.X, workArea.X, workArea.X + workArea.Width - width),
                 Math.Clamp(frame.Y, workArea.Y, workArea.Y + workArea.Height - height), width, height);
+    }
+
+    /// <summary>
+    /// The top left corner of a window beside another one, in the middle of that side. Where there is no room, and there
+    /// is on the other side, it goes there. All in pixels.
+    /// </summary>
+    public static (int X, int Y) Beside(
+        (int X, int Y, int Width, int Height) other, WindowSide side, (int Width, int Height) size,
+        (int X, int Y, int Width, int Height) workArea, bool isRightToLeft)
+    {
+        if (side == WindowSide.InPlace) return (other.X, other.Y);
+        var isAcross = side is WindowSide.Leading or WindowSide.Trailing;
+        var (start, length, own, from, room) = isAcross
+            ? (other.X, other.Width, size.Width, workArea.X, workArea.Width) : (other.Y, other.Height, size.Height, workArea.Y, workArea.Height);
+        var (before, after) = (start - own, start + length);
+        var isBefore = side == WindowSide.Above || isAcross && side == WindowSide.Leading != isRightToLeft;
+        var (fitsBefore, fitsAfter) = (before >= from, after + own <= from + room);
+        var at = (isBefore ? fitsBefore || !fitsAfter : !fitsAfter && fitsBefore) ? before : after;
+        return isAcross ? (at, other.Y + (other.Height - size.Height) / 2) : (other.X + (other.Width - size.Width) / 2, at);
     }
 
     /// <summary>

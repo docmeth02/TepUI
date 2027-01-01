@@ -32,6 +32,8 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
     private static readonly Dictionary<string, TepWinUIWindow> AuxiliaryWindows = new();
     private static readonly Dictionary<ulong, TepWinUIWindow> SessionWindows = new();
 
+    internal static TepWinUIWindow? WindowOf(ulong session) => SessionWindows.GetValueOrDefault(session);
+
     // Created on first lookup, as XAML-generated apps do: a field initializer would run before the
     // Application base constructor and create a WinUI object before the Application exists.
     private XamlControlsXamlMetaDataProvider? _xamlMetadata;

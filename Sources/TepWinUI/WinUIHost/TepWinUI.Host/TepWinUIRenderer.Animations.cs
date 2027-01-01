@@ -149,7 +149,7 @@ public sealed partial class TepWinUIRenderer
             {
                 if (_store.Nodes.TryGetValue(handle, out var n) && n.DragPayload is { } payload)
                 {
-                    var from = args.GetPosition(element);
+                    var from = element.FromLeft(args.GetPosition(element));
                     if (_events.BeginDrag(payload, from.X, from.Y) is not { } text)
                     {
                         args.Cancel = true;
@@ -185,14 +185,14 @@ public sealed partial class TepWinUIRenderer
         Windows.Foundation.Point over = default;
         element.DragEnter += (_, args) =>
         {
-            over = args.GetPosition(element);
+            over = element.FromLeft(args.GetPosition(element));
             _events.SendPointerMoved(its(), over.X, over.Y);
             ShowDropPlace(element, its(), Accept(args), over.Y);
         };
         element.DragOver += (_, args) =>
         {
             // It comes again and again while the pointer rests.
-            var at = args.GetPosition(element);
+            var at = element.FromLeft(args.GetPosition(element));
             if (at != over) _events.SendDropMoved(its(), at.X, at.Y);
             over = at;
             ShowDropPlace(element, its(), Accept(args), at.Y);
@@ -205,7 +205,7 @@ public sealed partial class TepWinUIRenderer
         element.Drop += async (_, args) =>
         {
             HideDropPlace(element);
-            var at = args.GetPosition(element);
+            var at = element.FromLeft(args.GetPosition(element));
             var deferral = args.GetDeferral();
             try
             {

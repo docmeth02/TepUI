@@ -529,6 +529,7 @@ private struct FieldFontsDemoView: View {
             .font(hasFonts ? .system(size: 20, weight: .semibold).italic() : nil)
             TextField("Blocks", text: $text).font(hasFonts ? .custom("Tep Blocks", size: 20) : nil).accessibilityIdentifier("blocks")
             TextField("Usual", text: $text).accessibilityIdentifier("usual")
+            TextField("Aligned", text: $text).multilineTextAlignment(.trailing).accessibilityIdentifier("aligned")
             List { TextField("Row", text: $text).accessibilityIdentifier("row") }
                 .frame(height: 60)
                 .searchable(text: $text, prompt: "Search")
@@ -632,6 +633,7 @@ private struct DirectionsDemoView: View {
     private struct Half: View {
         let name: String
         @State private var tap = "none"
+        @State private var left = CGFloat(0)
         @State private var isOn = true
         @State private var amount = 0.25
         @State private var shift = 0.0
@@ -647,7 +649,12 @@ private struct DirectionsDemoView: View {
                 Text("\(name) \(direction == .rightToLeft ? "right to left" : "left to right")")
                 HStack { Text("\(name) first"); Text("\(name) second") }
                 Text("\(name) end").frame(maxWidth: .infinity, alignment: .trailing)
-                Text("\(name) padded").padding(.leading, 40)
+                Text("\(name) padded")
+                    .overlay(alignment: .trailing) { Color.pink.frame(width: 40, height: 16).clipShape(Wedge()).offset(x: 60) }
+                    .overlay(alignment: .trailing) {
+                        Text(verbatim: "■■■■").fixedSize().foregroundStyle(LinearGradient(colors: [.red, .blue], startPoint: .leading, endPoint: .trailing)).offset(x: 130)
+                    }
+                    .padding(.leading, 40)
                 Text("\(name) offset").offset(x: 30)
                 Color.gray.frame(width: 200, height: 40).overlay(alignment: .topLeading) { Text("\(name) over") }
                 ZStack { Color.gray; Text("\(name) placed").position(x: 60, y: 20) }.frame(width: 200, height: 40)
@@ -656,7 +663,7 @@ private struct DirectionsDemoView: View {
                     Canvas { context, size in
                         context.fill(Path(CGRect(x: 0, y: 0, width: size.width / 4, height: size.height)), with: .color(.red))
                     }
-                    .frame(width: 40, height: 30).background(Color.green)
+                    .frame(width: 40, height: 30).background(Color.green).accessibilityIdentifier("\(name) canvas")
                     Canvas { context, size in
                         context.draw(Text("\(name)F"), at: CGPoint(x: size.width / 4, y: size.height / 2))
                     }
@@ -674,19 +681,27 @@ private struct DirectionsDemoView: View {
                     Image(systemName: "chevron.forward").frame(width: 40, height: 20)
                     Image(systemName: "chevron.right").frame(width: 40, height: 20)
                 }
-                Text("\(name) tap \(tap)")
+                Text("\(name) tap \(tap) at \(Int(left.rounded()))")
                 Color.orange.frame(width: 200, height: 30).accessibilityLabel("\(name) touch").onTapGesture { tap = "\(Int($0.x))" }
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { left = $0 }
                 Color.purple.frame(width: 40, height: 30).accessibilityLabel("\(name) drag").offset(x: shift)
                     .gesture(DragGesture().onChanged {
-                        shift = $0.translation.width
+                        // An offset is mirrored, and how far a pointer moves isn't.
+                        shift = $0.translation.width * (direction == .rightToLeft ? -1 : 1)
                         from = Int($0.startLocation.x)
                     })
                 Text("\(name) from \(from)")
                 Text("\(name) turned").overlay(alignment: .trailing) { Color.pink.frame(width: 40, height: 6).rotationEffect(.degrees(30)).offset(x: 60) }
+                    .overlay(alignment: .trailing) { Color.pink.frame(width: 12, height: 12).transformEffect(CGAffineTransform(translationX: 20, y: 0)).offset(x: 130) }
+                    .overlay(alignment: .trailing) { Color.pink.frame(width: 40, height: 6).transformEffect(CGAffineTransform(rotationAngle: 0.3)).offset(x: 210) }
+                    .overlay(alignment: .trailing) {
+                        Color.pink.frame(width: 40, height: 12).rotation3DEffect(.degrees(40), axis: (x: 0, y: 1, z: 0), anchor: .leading).offset(x: 270)
+                    }
                 Button("\(name) opens") { isShown = true }
                     .sheet(isPresented: $isShown) {
                         VStack(alignment: .leading) {
                             HStack { Text("\(name) one"); Text("\(name) two") }
+                            Color(red: 0, green: 1, blue: 0).frame(width: 200, height: 150).rotation3DEffect(.degrees(40), axis: (x: 0, y: 1, z: 0))
                             Button("\(name) closes") { isShown = false }
                         }
                         .frame(width: 300)
@@ -1717,4 +1732,17 @@ private struct TepEditRowsDemoView: View {
 @_cdecl("tepui_demo_create_winui_editrows_session")
 public func tepui_demo_create_winui_editrows_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepEditRowsDemoView() } } ?? 0
+}
+
+/// A window that people move by what is between its views (`scenes.window-background`).
+private struct WindowBackgroundDemoApp: App {
+    var body: some Scene {
+        WindowGroup("Background") { Button("Press") {}.padding(60).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top) }
+            .windowBackgroundDragBehavior(.enabled)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_window_background_session")
+public func tepui_demo_create_winui_window_background_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createAppSession(WindowBackgroundDemoApp()) } ?? 0
 }

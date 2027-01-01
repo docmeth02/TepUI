@@ -462,7 +462,7 @@ public sealed partial class TepWinUIRenderer
     }
 
     // A List scrolls its rows itself, as in SwiftUI. Inside a ScrollView it is as tall as its rows.
-    private static ScrollViewer CreateList() => new() { Content = new StackPanel { Orientation = Orientation.Vertical } };
+    private static ScrollViewer CreateList() => new() { Content = new TepListPanel { Orientation = Orientation.Vertical } };
 
     private static StackPanel ListRowsOf(ScrollViewer list) => (StackPanel)list.Content;
 
@@ -610,7 +610,9 @@ public sealed partial class TepWinUIRenderer
                 ApplyListStyle(node, ListRowsOf(scroller));
                 HoldScroll(scroller, null, node.ScrollAnchorY, null, node.ScrollSizeAnchorY);
             }
-            StyleListRows(node, node.Handle, depth: 0, new(node.AlternatesRows, node.MinListRowHeight) { Spacing = node.ListRowSpacing, Around = _elements.TryGetValue(node.Handle, out var shown) ? RowLook.SpacingOf(ContentElementOf(node.Handle, shown), 0) : 0, SectionSpacing = node.ListSectionSpacing });
+            var look = new RowLook(node.AlternatesRows, node.MinListRowHeight) { Spacing = node.ListRowSpacing, Around = _elements.TryGetValue(node.Handle, out var shown) ? RowLook.SpacingOf(ContentElementOf(node.Handle, shown), 0) : 0, SectionSpacing = node.ListSectionSpacing };
+            StyleListRows(node, node.Handle, depth: 0, look);
+            if (shown is not null && ContentElementOf(node.Handle, shown) is ScrollViewer { Content: TepListPanel rows }) (rows.RowCount, rows.SelectsSeveral) = (look.Rows, node.SelectsSeveral);
         }
     }
 
@@ -710,6 +712,7 @@ public sealed partial class TepWinUIRenderer
                 selectable.Margin = new Thickness(4, 1, 4, 1 + look.Below);
                 SetMinHeight(selectable, look.MinHeight);
                 selectable.List = list;
+                selectable.Position = look.Rows;
                 selectable.Chosen = (toggles, extends) => ChooseListRow(childHandle, list, toggles, extends);
                 selectable.Opened = child is { Kind: "contextMenu", GestureKind: "tap" } ? () => _events.SendClick(childHandle) : null;
                 selectable.AllChosen = () => ChooseAllListRows(list);

@@ -350,6 +350,27 @@ struct WindowManagementTests {
         #expect(point.size == CGSize(width: 200, height: 100) && point.x == 90 && point.y == nil)
     }
 
+    private struct BesideApp: App {
+        var body: some Scene {
+            WindowGroup { Text("placed") }
+                .defaultWindowPlacement { _, context in WindowPlacement(context.windows.last.map { .below($0) }, width: 50, height: 60) }
+        }
+    }
+
+    @Test("A scene can name the window beside which its own goes, while that is open")
+    func beside() {
+        let other = TepHostWindow(setTitle: { _ in }, present: {})
+        let host = Host(BesideApp())
+        defer { host.end() }
+        let display = DisplayProxy(bounds: CGRect(x: 0, y: 0, width: 1000, height: 800), visibleRect: CGRect(x: 0, y: 0, width: 1000, height: 800))
+        let placed = host.window.placed(default: CGSize(width: 10, height: 10), frame: .zero, display: display) { _ in .zero }
+        #expect(placed.size == CGSize(width: 50, height: 60) && placed.x == nil && placed.y == nil)
+        #expect(host.window.placedBeside?.side == "below" && host.window.placedBeside?.window === other)
+        other.didClose()
+        _ = host.window.placed(default: CGSize(width: 10, height: 10), frame: .zero, display: display) { _ in .zero }
+        #expect(host.window.placedBeside?.window !== other)
+    }
+
     @Test("onInteractiveResizeChange tells once when resizing starts, and once when it stops")
     func resizing() async throws {
         let window = TepHostWindow(setTitle: { _ in }, present: {})

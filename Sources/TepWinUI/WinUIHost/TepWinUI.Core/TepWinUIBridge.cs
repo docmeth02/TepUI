@@ -324,10 +324,10 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
 
     /// <summary>
     /// How large the window's scene wants it at first and where on the display its top left corner goes, each null if
-    /// it doesn't say. <paramref name="frame"/> is how much larger the window is than its content, and
+    /// it doesn't say, or the window beside which it goes. <paramref name="frame"/> is how much larger the window is than its content, and
     /// <paramref name="measure"/> gives the size that the content takes of one that is offered; null in it means any.
     /// </summary>
-    public (double? Width, double? Height, double? X, double? Y) Place(
+    public (double? Width, double? Height, double? X, double? Y, (WindowSide Side, ulong SessionId)? Beside) Place(
         (double Width, double Height) size, (double Width, double Height) display,
         (double X, double Y, double Width, double Height) workArea, (double Width, double Height) frame,
         Func<double?, double?, (double Width, double Height)> measure)
@@ -339,7 +339,7 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
             (width, height) = measure(width < 0 ? null : width, height < 0 ? null : height);
         tepui_winui_place(_sessionId, values, Measure);
         double? Said(int index) => double.IsFinite(values[index]) ? values[index] : null;
-        return (Said(0), Said(1), Said(2), Said(3));
+        return (Said(0), Said(1), Said(2), Said(3), Said(4) is { } side && Said(5) is { } other ? ((WindowSide)(int)side, (ulong)other) : null);
     }
 
     /// <summary>How the person left the window: its place in pixels and its size, with its frame, in points.</summary>
