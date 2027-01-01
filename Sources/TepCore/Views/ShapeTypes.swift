@@ -16,6 +16,8 @@ extension Shape {
         (self as? any _EnvironmentShape)?.path(in: rect, environment: environment) ?? path(in: rect)
     }
 
+    func isMirrored(in environment: EnvironmentValues) -> Bool { layoutDirectionBehavior == .mirrors(in: environment.layoutDirection) }
+
     nonisolated public static var role: ShapeRole { .fill }
 }
 
@@ -80,6 +82,7 @@ public struct AnyShape: Shape, _EnvironmentShape, @unchecked Sendable {
 }
 
 public struct OffsetShape<Content: Shape>: Shape, _EnvironmentShape {
+    nonisolated public var layoutDirectionBehavior: LayoutDirectionBehavior { shape.layoutDirectionBehavior }
     nonisolated(unsafe) public var shape: Content
     nonisolated(unsafe) public var offset: CGSize
 
@@ -99,6 +102,7 @@ public struct OffsetShape<Content: Shape>: Shape, _EnvironmentShape {
 }
 
 public struct ScaledShape<Content: Shape>: Shape {
+    nonisolated public var layoutDirectionBehavior: LayoutDirectionBehavior { shape.layoutDirectionBehavior }
     nonisolated(unsafe) public var shape: Content
     nonisolated(unsafe) public var scale: CGSize
     nonisolated(unsafe) public var anchor: UnitPoint
@@ -120,6 +124,7 @@ public struct ScaledShape<Content: Shape>: Shape {
 }
 
 public struct TransformedShape<Content: Shape>: Shape {
+    nonisolated public var layoutDirectionBehavior: LayoutDirectionBehavior { shape.layoutDirectionBehavior }
     nonisolated(unsafe) public var shape: Content
     nonisolated(unsafe) public var transform: CGAffineTransform
 
@@ -135,6 +140,7 @@ public struct TransformedShape<Content: Shape>: Shape {
 
 /// A shape in a rectangle of its own size.
 public struct _SizedShape<Content: Shape>: Shape {
+    nonisolated public var layoutDirectionBehavior: LayoutDirectionBehavior { shape.layoutDirectionBehavior }
     nonisolated(unsafe) var shape: Content
     nonisolated(unsafe) var size: CGSize
     let anchor: UnitPoint
@@ -157,6 +163,7 @@ public struct _SizedShape<Content: Shape>: Shape {
 
 /// A shape in a smaller rectangle.
 public struct _InsetShape<Content: Shape>: InsettableShape {
+    nonisolated public var layoutDirectionBehavior: LayoutDirectionBehavior { shape.layoutDirectionBehavior }
     nonisolated(unsafe) var shape: Content
     nonisolated(unsafe) var amount: CGFloat
 

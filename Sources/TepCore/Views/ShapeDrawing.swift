@@ -45,8 +45,11 @@ struct _ShapeDrawing {
     ) {
         var environment = environment
         if modifiers.allowsHitTesting == false { environment.inheritedStyles.allowsHitTesting = false }
-        GeometryReader { proxy in
-            let (commands, outside) = commands(in: proxy)
+        let isFromRight = environment.layoutDirection == .rightToLeft
+        var drawing = self
+        if isFromRight { (drawing.paint, drawing.strokePaint) = (paint?.mirrored, strokePaint?.mirrored) }
+        GeometryReader { [drawing] proxy in
+            let (commands, outside) = drawing.commands(in: proxy)
             if outside == EdgeInsets() {
                 _CommandsView(commands: commands).frame(width: proxy.size.width, height: proxy.size.height)
             } else {
@@ -56,13 +59,13 @@ struct _ShapeDrawing {
                         width: proxy.size.width + outside.leading + outside.trailing,
                         height: proxy.size.height + outside.top + outside.bottom
                     )
-                    .offset(x: -outside.leading, y: -outside.top)
+                    .offset(x: -(isFromRight ? outside.trailing : outside.leading), y: -outside.top)
             }
         }
         ._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
     }
 
-    /// The commands, and how far the outline is outside of the frame.
+    /// The commands, and how far the outline is outside of the frame, where leading is the left side.
     @MainActor
     private func commands(in proxy: GeometryProxy) -> ([CanvasDrawCommand], EdgeInsets) {
         let size = proxy.size
@@ -235,7 +238,10 @@ struct _PathClipView<Content: View, S: Shape>: _BuiltinView {
             source.spaces = environment.coordinateSpaces
             source.onChange = { [weak node] in node?.markDirty() }
             source.isBuilding = true
-            props.clipPath = shape.outline(following: environment)(CGRect(origin: .zero, size: size), GeometryProxy(size: size, source: source)).elements
+            let isMirroredByHost = reconciler.backend.mirrorsTransforms && environment.layoutDirection == .rightToLeft
+            props.clipPath = shape.outline(following: environment, isMirroredByHost: isMirroredByHost)(
+                CGRect(origin: .zero, size: size), GeometryProxy(size: size, source: source)
+            ).elements
             source.isBuilding = false
             if source.isUsed { props.positionSources = (props.positionSources ?? []) + [source] }
         }
@@ -269,6 +275,7 @@ struct _PathClipView<Content: View, S: Shape>: _BuiltinView {
 
 /// Part of a shape's outline.
 public struct _TrimmedShape<Base: Shape>: Shape {
+    nonisolated public var layoutDirectionBehavior: LayoutDirectionBehavior { base.layoutDirectionBehavior }
     nonisolated(unsafe) var base: Base
     nonisolated(unsafe) var start: CGFloat
     nonisolated(unsafe) var end: CGFloat
@@ -286,6 +293,7 @@ public struct _TrimmedShape<Base: Shape>: Shape {
 
 /// A shape's outline, turned.
 public struct RotatedShape<Content: Shape>: Shape {
+    nonisolated public var layoutDirectionBehavior: LayoutDirectionBehavior { shape.layoutDirectionBehavior }
     nonisolated(unsafe) public var shape: Content
     nonisolated(unsafe) public var angle: Angle
     nonisolated(unsafe) public var anchor: UnitPoint

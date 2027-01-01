@@ -93,6 +93,7 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
 
     public var _shapeKind: String { "path" }
     public var _shapeCornerRadius: Double? { nil }
+    nonisolated public func path(in rect: CGRect) -> Path { self }
 
     package enum Command: Equatable, Hashable, Sendable, Codable {
         case move(to: LayoutPoint)
@@ -518,9 +519,12 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
         modifiers: ModifierContext
     ) {
         if reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
+        let fillColor = modifiers.foregroundColor ?? environment.foregroundColor ?? .primary
+        if isMirrored(in: environment) {
+            return _FilledShapeView(shape: self, fillColor: fillColor)._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
+        }
         var props = WidgetProperties()
         props.shapeKind = _shapeKind
-        let fillColor = modifiers.foregroundColor ?? environment.foregroundColor ?? .primary
         props.canvasCommands = [.fill(path: elements, color: fillColor)]
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
