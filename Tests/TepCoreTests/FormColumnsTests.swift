@@ -87,6 +87,27 @@ struct FormColumnsTests {
         #expect(widths(Form { Fields() }) == ["alone": nil, "secret": nil, "own": 60, "inside": nil, "no label": nil])
     }
 
+    @Test("A field with something behind or over it is still a row of a grouped form")
+    func layeredFields() {
+        func texts(_ view: some View) -> [String] {
+            let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
+            reconciler.mount(view)
+            defer { reconciler.unmount() }
+            return backend.widgets.values.compactMap(\.descriptor.properties.text).filter { !$0.isEmpty }.sorted()
+        }
+        let usual = _LabeledFields.width
+        defer { _LabeledFields.width = usual }
+        _LabeledFields.width = 200
+        let field = TextField("Mail", text: .constant(""), prompt: Text(verbatim: "you@example.com"))
+        let other = TextField("Other", text: .constant(""), prompt: Text(verbatim: "none"))
+        #expect(texts(Form { field.background { EmptyView() } }) == ["Mail"])
+        #expect(texts(Form { Section { field.overlay { EmptyView() } } }) == ["Mail"])
+        #expect(texts(Form { field.background { other }.overlay { other } }) == ["Mail"])
+        #expect(texts(Form { HStack { field }.background { EmptyView() } }) == [])
+        #expect(texts(Form { ZStack { field } }) == [])
+        #expect(texts(VStack { field.background { EmptyView() } }) == [])
+    }
+
     @Test("The title of a field without a prompt goes before it as a row of a grouped form, where it would be in the field")
     func titlesOfFieldsWithoutPrompts() {
         /// The texts, the prompts in the fields and the names of those.

@@ -125,8 +125,12 @@ extension _LabeledFields {
     }
 
     private static func isRow(_ node: ViewNode) -> Bool {
-        let around = node.parent?.nearestWidgetNode?.lastDescriptor?.kind
-        return around == .form || around == .section
+        guard let around = node.parent?.nearestWidgetNode, let descriptor = around.lastDescriptor else { return false }
+        if descriptor.kind == .form || descriptor.kind == .section { return true }
+        // With a background or an overlay it is still the row. What is behind or over it isn't.
+        guard descriptor.kind == .zStack, let sizedBy = descriptor.properties.stackSizedBy else { return false }
+        let path = node.identity.components.dropFirst(around.identity.depth + 1)
+        return path.first == .slot(sizedBy == "first" ? 0 : 1) && isRow(around)
     }
 }
 
