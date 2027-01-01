@@ -203,6 +203,36 @@ struct UnchangedViewsTests {
         #expect(texts(test.backend).filter { $0.hasPrefix("row") }.count == 20)
     }
 
+    @Test("Nor the rows of a list that can be edited, until it is")
+    func editableRows() throws {
+        struct Screen: View {
+            @State private var mode = EditMode.inactive
+            @State private var width = 100.0
+            var body: some View {
+                VStack {
+                    Button("wider") { width += 1 }
+                    Button("edit") { mode = mode.isEditing ? .inactive : .active }
+                    List {
+                        ForEach(0..<5, id: \.self) { row in HStack { Text(verbatim: "a"); Text(verbatim: "b"); Leaf(name: "row \(row)") } }.onDelete { _ in }.onMove { _, _ in }
+                        ForEach(0..<2, id: \.self) { number in Section("S") { Leaf(name: "in section \(number)") } }.onDelete { _ in }
+                    }
+                    .frame(width: width)
+                }
+                .environment(\.editMode, $mode)
+            }
+        }
+        let test = mounted(Screen())
+        try press("wider", test)
+        #expect(bodies.values.allSatisfy { $0 == 1 } && bodies.count == 7, "\(bodies)")
+        try press("edit", test)
+        try press("edit", test)
+        bodies = [:]
+        let before = test.reconciler.evaluationCount
+        try press("wider", test)
+        #expect(bodies.isEmpty, "\(bodies)")
+        #expect(test.reconciler.evaluationCount - before < 50, " \(test.reconciler.evaluationCount - before)")
+    }
+
     @Test("Nor when a modifier around it changes by itself")
     func modifierWithState() throws {
         let test = mounted(VStack { VStack { ForEach(0..<20, id: \.self) { Text(verbatim: "row \($0)") } }.modifier(Switching()) })

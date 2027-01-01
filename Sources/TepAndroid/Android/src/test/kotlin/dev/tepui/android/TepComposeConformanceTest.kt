@@ -6657,6 +6657,45 @@ class TepComposeConformanceTest {
         assertFalse(store.sheetDismissConfirmers.containsKey(1L))
     }
 
+    @Test
+    @Config(sdk = [34], qualifiers = "w800dp-h800dp-mdpi")
+    fun listRowWidgetReparentsBetweenListAndEditHStackAcrossEditModeToggle() {
+        val (store, _) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "list" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "button", "title": "Row A: 2" } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        composeRule.onNodeWithText("Row A: 2").assertIsDisplayed()
+
+        // Enter edit mode: reparent live row widget 2 into edit HStack 10 alongside Delete button 12.
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [
+              { "op": "create", "handle": 10, "widget": { "kind": "hStack", "spacing": 8 } },
+              { "op": "create", "handle": 11, "widget": { "kind": "spacer" } },
+              { "op": "create", "handle": 12, "widget": { "kind": "button", "title": "Delete", "buttonRole": "destructive" } },
+              { "op": "setChildren", "handle": 10, "children": [2, 11, 12] },
+              { "op": "setChildren", "handle": 1, "children": [10] }
+            ] }""",
+        )
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Row A: 2").assertIsDisplayed()
+        composeRule.onNodeWithText("Delete").assertIsDisplayed()
+
+        // Exit edit mode: detach row 2 from HStack 10, destroy edit chrome, and reattach row 2 directly to List 1.
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [
+              { "op": "setChildren", "handle": 10, "children": [] },
+              { "op": "destroy", "handle": 10 },
+              { "op": "destroy", "handle": 11 },
+              { "op": "destroy", "handle": 12 },
+              { "op": "setChildren", "handle": 1, "children": [2] }
+            ] }""",
+        )
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Row A: 2").assertIsDisplayed()
+        composeRule.onNodeWithText("Delete").assertDoesNotExist()
+    }
 }
 
 /** The app's own overflow menu. */

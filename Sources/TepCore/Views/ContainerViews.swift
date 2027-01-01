@@ -938,17 +938,47 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
             )
             attached.append(headerNode)
         }
+        let sectionEdit: _SectionRowEdit?
+        if let pending = environment.sectionRowEdit, pending.claimedBy == nil || pending.claimedBy === node {
+            pending.claimedBy = node
+            sectionEdit = pending
+        } else {
+            sectionEdit = nil
+        }
+        environment.sectionRowEdit = nil
         if isExpanded {
             let childIdentity = node.identity.appending(.slot(0))
             let existing = node.childrenByIdentity[childIdentity]
-            let childNode = reconciler.reconcile(
-                view: content,
-                existing: existing,
-                identity: childIdentity,
-                environment: environment,
-                modifiers: ModifierContext(),
-                parent: node
-            )
+            let childNode: ViewNode
+            if let sectionEdit {
+                childNode = reconciler.reconcile(
+                    view: _EditableRowHost(
+                        content: content,
+                        isEditing: sectionEdit.isEditing,
+                        index: sectionEdit.index,
+                        count: sectionEdit.count,
+                        onDelete: sectionEdit.onDelete,
+                        onMove: sectionEdit.onMove,
+                        movable: sectionEdit.movable,
+                        sharedEditing: sectionEdit.editing,
+                        delegatesToSection: false
+                    ),
+                    existing: existing,
+                    identity: childIdentity,
+                    environment: environment,
+                    modifiers: ModifierContext(),
+                    parent: node
+                )
+            } else {
+                childNode = reconciler.reconcile(
+                    view: content,
+                    existing: existing,
+                    identity: childIdentity,
+                    environment: environment,
+                    modifiers: ModifierContext(),
+                    parent: node
+                )
+            }
             attached.append(childNode)
         }
         if let footerView {
