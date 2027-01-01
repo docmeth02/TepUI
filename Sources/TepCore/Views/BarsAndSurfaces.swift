@@ -74,13 +74,14 @@ struct _RowsBeingEdited<Content: View>: View {
 
     private func row(_ content: some View) -> some View {
         // The item is moved by its first row. That others are dropped on it doesn't depend on whether it can be moved.
-        _ModifierView(content: HStack(spacing: 8) {
+        let payload = editing.isMoveDisabled ? nil : movable?.payload
+        return _ModifierView(content: HStack(spacing: 8) {
             content
             Spacer()
             buttons
         }) {
             $0.movableRow = movable
-            $0.dragPayload = editing.isMoveDisabled ? nil : movable?.payload
+            $0.dragPayload = payload
         }
     }
 }

@@ -52,7 +52,8 @@ public struct _SheetPresentationView<Content: View, SheetContent: View>: _Builti
             identity: baseID,
             environment: environment,
             modifiers: ModifierContext(),
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         children.append(baseNode)
 
@@ -124,7 +125,8 @@ public struct _SheetItemPresentationView<Content: View, Item: Identifiable, Shee
             identity: baseID,
             environment: environment,
             modifiers: ModifierContext(),
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         children.append(baseNode)
 
@@ -192,7 +194,8 @@ public struct _PopoverPresentationView<Content: View, PopoverContent: View>: _Bu
             identity: baseID,
             environment: environment,
             modifiers: ModifierContext(),
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         children.append(baseNode)
 
@@ -255,7 +258,8 @@ public struct _PopoverItemPresentationView<Content: View, Item: Identifiable, Po
             identity: baseID,
             environment: environment,
             modifiers: ModifierContext(),
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         children.append(baseNode)
 
@@ -339,7 +343,8 @@ public struct _AlertPresentationView<Content: View, Actions: View, Message: View
             identity: baseID,
             environment: environment,
             modifiers: ModifierContext(),
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         children.append(baseNode)
 
@@ -443,7 +448,8 @@ public struct _ConfirmationDialogPresentationView<Content: View, Actions: View, 
             identity: baseID,
             environment: environment,
             modifiers: ModifierContext(),
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         children.append(baseNode)
 

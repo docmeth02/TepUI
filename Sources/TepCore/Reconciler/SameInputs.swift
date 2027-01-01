@@ -106,7 +106,8 @@ enum SameInputs {
                 // An optimized one that captures only an object has that instead, so a new one looks the same though
                 // what it returns has changed. The first word of a box leads to the number of its kind.
                 let kind = captured.load(as: UInt.self)
-                return kind & 1 == 0 && UnsafeRawPointer(bitPattern: kind)?.load(as: Int.self) == Kind.box
+                guard kind & 1 == 0, let metaKind = UnsafeRawPointer(bitPattern: kind)?.load(as: Int.self) else { return false }
+                return metaKind == Kind.box || metaKind == Kind.genericBox
             case .values(let areSame):
                 return areSame(first, second)
             case .fields(let fields):
@@ -197,7 +198,7 @@ enum SameInputs {
     private enum Kind {
         static let `struct` = 0x200, `enum` = 0x201, optional = 0x202
         static let opaque = 0x300, tuple = 0x301, function = 0x302, existential = 0x303
-        static let box = 0x400
+        static let box = 0x400, genericBox = 0x401
     }
 
     private static func findComparison(of type: Any.Type) -> Comparison {
@@ -698,3 +699,49 @@ final class _EvaluatedInputs<V: View> {
         return properties.allSatisfy { $0.follow(environment) } && reads.allSatisfy { $0() }
     }
 }
+
+/// Pure builtin views whose rendered widgets and children depend solely on `(self, environment, modifiers)`
+/// plus tracked state/observation/window-size reads (which mark the node dirty).
+protocol _CacheableBuiltinView: _BuiltinView {}
+
+/// Marker for `_EvaluatedBuiltin<V>` so `Reconciler.reconcile` can check builtin caches without extra stack locals.
+@MainActor
+class _AnyEvaluatedBuiltin {}
+
+/// Cached inputs for a pure `_CacheableBuiltinView` so unchanged builtin subtrees (e.g. stacks,
+/// modifiers, text/image leaves, and `ForEach` rows) short-circuit without walking descendants.
+@MainActor
+final class _EvaluatedBuiltin<V: View>: _AnyEvaluatedBuiltin {
+    let view: V
+    let modifiers: ModifierContext
+
+    init(view: V, modifiers: ModifierContext) {
+        self.view = view
+        self.modifiers = modifiers
+    }
+}
+
+extension EmptyView: _CacheableBuiltinView {}
+extension TupleView: _CacheableBuiltinView {}
+extension _ConditionalView: _CacheableBuiltinView {}
+extension _OptionalView: _CacheableBuiltinView {}
+extension Group: _CacheableBuiltinView {}
+extension VStack: _CacheableBuiltinView {}
+extension HStack: _CacheableBuiltinView {}
+extension ZStack: _CacheableBuiltinView {}
+extension ScrollView: _CacheableBuiltinView {}
+extension Grid: _CacheableBuiltinView {}
+extension GridRow: _CacheableBuiltinView {}
+extension _ModifierView: _CacheableBuiltinView {}
+extension _EnvironmentModifierView: _CacheableBuiltinView {}
+extension _ExplicitIDView: _CacheableBuiltinView {}
+extension Text: _CacheableBuiltinView {}
+extension Image: _CacheableBuiltinView {}
+extension Divider: _CacheableBuiltinView {}
+extension Spacer: _CacheableBuiltinView {}
+extension Color: _CacheableBuiltinView {}
+extension Rectangle: _CacheableBuiltinView {}
+extension RoundedRectangle: _CacheableBuiltinView {}
+extension Circle: _CacheableBuiltinView {}
+extension Capsule: _CacheableBuiltinView {}
+extension Ellipse: _CacheableBuiltinView {}

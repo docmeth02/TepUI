@@ -457,10 +457,10 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
         }
 
         var childEnv = environment
-        childEnv.listOnDelete = nil
-        childEnv.listOnMove = nil
-        childEnv.reorderCollection = nil // for the items of this one
-        childEnv.rowInsert = nil
+        if childEnv.listOnDelete != nil { childEnv.listOnDelete = nil }
+        if childEnv.listOnMove != nil { childEnv.listOnMove = nil }
+        if childEnv.reorderCollection != nil { childEnv.reorderCollection = nil } // for the items of this one
+        if childEnv.rowInsert != nil { childEnv.rowInsert = nil }
 
         let total = data.count
         let built = _LazyRows.builtRows(of: total, in: node, reconciler: reconciler)
@@ -544,6 +544,15 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
             if !visibility.isEmpty { childEnv.scrollTargets.visibilityForRows = [] }
             let menu = environment.rowMenu?(AnyHashable(id))
             if menu != nil { childEnv.rowMenu = nil }
+            if let existing {
+                if childEnv.isUnchanged(from: existing.environment)
+                    || SameInputs.areSame(childEnv, existing.environment) {
+                    childEnv = existing.environment
+                }
+                if let lastMods = existing.shownModifiers, modifiers.isSame(as: lastMods) {
+                    modifiers = lastMods
+                }
+            }
             if isEditing && hasEditActions {
                 let rowIdx = idx
                 let editing = _RowEditing()
@@ -597,7 +606,10 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
             node.keptRows = _KeptRows(self, ids: ids)
             return reconciler.replaceChildren(of: node, in: old, with: newChildren)
         }
-        node.keptRows = isPlain ? _KeptRows(self, ids: timesSeen.count == rows.count ? rows.map(\.id) : nil) : nil
+        let canKeepWhole = movable == nil && drops == nil && environment.rowMenu == nil
+        node.keptRows = isPlain
+            ? _KeptRows(self, ids: timesSeen.count == rows.count ? rows.map(\.id) : nil)
+            : (canKeepWhole ? _KeptRows(self, ids: nil) : nil)
         _LazyRows.unmountRows(
             notIn: newChildren,
             of: node,
@@ -652,7 +664,8 @@ public struct AnyView: _BuiltinView, _ComparedInput {
                 identity: childIdentity,
                 environment: environment,
                 modifiers: modifiers,
-                parent: parentNode
+                parent: parentNode,
+                storedIn: AnyView.self
             )
         }
     }

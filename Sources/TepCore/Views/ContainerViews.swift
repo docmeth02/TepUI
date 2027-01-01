@@ -52,6 +52,20 @@ public struct VStack<Content: View>: _BuiltinView {
         return true
     }
 
+    @inline(never)
+    private func childEnvironment(from environment: EnvironmentValues, existing: ViewNode?) -> EnvironmentValues {
+        var next = environment
+        let currentAlignment = next.stackAlignment
+        if currentAlignment.horizontal != alignment || currentAlignment.vertical != nil {
+            next.stackAlignment = (alignment, nil)
+        }
+        if let existing,
+           next.isUnchanged(from: existing.environment) || SameInputs.areSame(next, existing.environment) {
+            return existing.environment
+        }
+        return next
+    }
+
     func _reconcile(
         into node: ViewNode,
         reconciler: Reconciler,
@@ -59,15 +73,13 @@ public struct VStack<Content: View>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         guard showStack(on: node, reconciler: reconciler, environment: environment, modifiers: modifiers) else { return }
-        var environment = environment
-        environment.stackAlignment = (alignment, nil)
         let childIdentity = node.identity.appending(.slot(0))
         let existing = node.childrenByIdentity[childIdentity]
         let childNode = reconciler.reconcile(
             view: content,
             existing: existing,
             identity: childIdentity,
-            environment: environment,
+            environment: childEnvironment(from: environment, existing: existing),
             modifiers: ModifierContext(),
             parent: node,
             storedIn: Self.self
@@ -124,6 +136,20 @@ public struct HStack<Content: View>: _BuiltinView {
         return true
     }
 
+    @inline(never)
+    private func childEnvironment(from environment: EnvironmentValues, existing: ViewNode?) -> EnvironmentValues {
+        var next = environment
+        let currentAlignment = next.stackAlignment
+        if currentAlignment.horizontal != nil || currentAlignment.vertical != alignment {
+            next.stackAlignment = (nil, alignment)
+        }
+        if let existing,
+           next.isUnchanged(from: existing.environment) || SameInputs.areSame(next, existing.environment) {
+            return existing.environment
+        }
+        return next
+    }
+
     func _reconcile(
         into node: ViewNode,
         reconciler: Reconciler,
@@ -131,15 +157,13 @@ public struct HStack<Content: View>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         guard showStack(on: node, reconciler: reconciler, environment: environment, modifiers: modifiers) else { return }
-        var environment = environment
-        environment.stackAlignment = (nil, alignment)
         let childIdentity = node.identity.appending(.slot(0))
         let existing = node.childrenByIdentity[childIdentity]
         let childNode = reconciler.reconcile(
             view: content,
             existing: existing,
             identity: childIdentity,
-            environment: environment,
+            environment: childEnvironment(from: environment, existing: existing),
             modifiers: ModifierContext(),
             parent: node,
             storedIn: Self.self
@@ -198,9 +222,16 @@ public struct ZStack<Content: View>: _BuiltinView {
             descriptor: WidgetDescriptor(kind: .zStack, properties: props)
         )
         var environment = environment
-        environment.stackAlignment = (alignment.horizontal, alignment.vertical)
+        let currentAlignment = environment.stackAlignment
+        if currentAlignment.horizontal != alignment.horizontal || currentAlignment.vertical != alignment.vertical {
+            environment.stackAlignment = (alignment.horizontal, alignment.vertical)
+        }
         let childIdentity = node.identity.appending(.slot(0))
         let existing = node.childrenByIdentity[childIdentity]
+        if let existing,
+           environment.isUnchanged(from: existing.environment) || SameInputs.areSame(environment, existing.environment) {
+            environment = existing.environment
+        }
         let childNode = reconciler.reconcile(
             view: content,
             existing: existing,
@@ -308,6 +339,15 @@ public struct ScrollView<Content: View>: _BuiltinView {
         }
         let childIdentity = node.identity.appending(.slot(0))
         let existing = node.childrenByIdentity[childIdentity]
+        if let existing {
+            if environment.isUnchanged(from: existing.environment)
+                || SameInputs.areSame(environment, existing.environment) {
+                environment = existing.environment
+            }
+            if let lastMods = existing.shownModifiers, contentModifiers.isSame(as: lastMods) {
+                contentModifiers = lastMods
+            }
+        }
         let childNode = reconciler.reconcile(
             view: content,
             existing: existing,
@@ -499,7 +539,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         }
         rowEnvironment.listOfRows = rowEnvironment.listSelection
         rowEnvironment.listOfSectionRows = rowEnvironment.listSelection
-        rowEnvironment.listSectionMargins = nil // for sections, not for what they are in
+        if rowEnvironment.listSectionMargins != nil { rowEnvironment.listSectionMargins = nil } // for sections, not for what they are in
         if let spacing = reconciler.backend.rowLabelSpacing, rowEnvironment.labelIconToTitleSpacing == nil {
             rowEnvironment.labelIconToTitleSpacing = spacing
         }
@@ -603,13 +643,19 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         node.laysOutRowsLazily = true
         let childIdentity = node.identity.appending(.slot(0))
         let existing = node.childrenByIdentity[childIdentity]
+        if let existing,
+           rowEnvironment.isUnchanged(from: existing.environment)
+               || SameInputs.areSame(rowEnvironment, existing.environment) {
+            rowEnvironment = existing.environment
+        }
         let childNode = reconciler.reconcile(
             view: content,
             existing: existing,
             identity: childIdentity,
             environment: rowEnvironment,
             modifiers: ModifierContext(),
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         reconciler.attachChildren([childNode], to: node)
     }

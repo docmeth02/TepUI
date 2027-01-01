@@ -1885,9 +1885,15 @@ package struct AppSceneView<A: App>: _BuiltinView {
         }
 
         let childID = node.identity.appending(.slot(0))
+        let existing = node.childrenByIdentity[childID]
+        if let existing,
+           sceneEnv.isUnchanged(from: existing.environment)
+               || SameInputs.areSame(sceneEnv, existing.environment) {
+            sceneEnv = existing.environment
+        }
         let childNode = reconciler.reconcile(
             view: rootView,
-            existing: node.childrenByIdentity[childID],
+            existing: existing,
             identity: childID,
             environment: sceneEnv,
             modifiers: modifiers,

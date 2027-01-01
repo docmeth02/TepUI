@@ -442,15 +442,18 @@ fun TepComposeHost(
     val isDark = isSystemInDarkTheme()
     val hostContext = LocalContext.current
     val catalogAccent = remember(hostContext) { tepResolveAssetCatalogAccentColors(hostContext) }
-    val activeColorScheme = if (catalogAccent != null) {
-        tepAccentColorScheme(
-            base = MaterialTheme.colorScheme,
-            lightAccent = catalogAccent.first,
-            darkAccent = catalogAccent.second,
-            isDark = isDark,
-        )
-    } else {
-        MaterialTheme.colorScheme
+    val baseColorScheme = MaterialTheme.colorScheme
+    val activeColorScheme = remember(baseColorScheme, catalogAccent, isDark) {
+        if (catalogAccent != null) {
+            tepAccentColorScheme(
+                base = baseColorScheme,
+                lightAccent = catalogAccent.first,
+                darkAccent = catalogAccent.second,
+                isDark = isDark,
+            )
+        } else {
+            baseColorScheme
+        }
     }
     MaterialTheme(colorScheme = tepPreferredColors(store.preferredColorScheme, activeColorScheme)) {
     val textInputFocused = remember { mutableStateOf(false) }
@@ -480,11 +483,7 @@ fun TepComposeHost(
     }
     val hostView = LocalView.current
     TepOcclusions(hostView, bridge)
-    val keepsScreenOn = store.keepsScreenOn
-    DisposableEffect(hostView, keepsScreenOn) {
-        hostView.keepScreenOn = keepsScreenOn
-        onDispose { hostView.keepScreenOn = false }
-    }
+    TepKeepScreenOnEffect(hostView, store)
     DisposableEffect(hostContext) {
         hostContext.findActivity()?.let { TepPictures.activity = WeakReference(it) }
         // Not while this is composed: pictures are composed too.
@@ -585,6 +584,16 @@ fun TepComposeHost(
             }
         }
     }
+    }
+}
+
+/** Isolates [TepStore.keepsScreenOn] reads so toggling it never recomposes the host tree. */
+@Composable
+private fun TepKeepScreenOnEffect(hostView: View, store: TepStore) {
+    val keepsScreenOn = store.keepsScreenOn
+    DisposableEffect(hostView, keepsScreenOn) {
+        hostView.keepScreenOn = keepsScreenOn
+        onDispose { hostView.keepScreenOn = false }
     }
 }
 
@@ -967,24 +976,20 @@ internal fun TepRenderNode(
         baseModifier = baseModifier.tepDismissesKeyboardOnScroll()
     }
     val context = LocalContext.current
-    val hoverSource = remember(handle) { MutableInteractionSource() }
-    val isHovered by hoverSource.collectIsHoveredAsState()
-    var hasDispatchedHover by remember(handle) { mutableStateOf(false) }
-    LaunchedEffect(handle, isHovered) {
-        if (isHovered) {
-            hasDispatchedHover = true
-            // Continuous hover reports entering itself, with the place.
-            val isTracked = node.gestureKind == "hover" && node.doubleValue == 1.0
-            if (!isTracked) bridge.onHoverChanged(handle, true)
-        } else if (hasDispatchedHover) {
-            bridge.onHoverChanged(handle, false)
+    if (node.allowsHitTesting && node.gestureKind == "hover" && node.doubleValue != 1.0) {
+        val hoverSource = remember(handle) { MutableInteractionSource() }
+        val isHovered by hoverSource.collectIsHoveredAsState()
+        var hasDispatchedHover by remember(handle) { mutableStateOf(false) }
+        LaunchedEffect(handle, isHovered) {
+            if (isHovered) {
+                hasDispatchedHover = true
+                bridge.onHoverChanged(handle, true)
+            } else if (hasDispatchedHover) {
+                bridge.onHoverChanged(handle, false)
+            }
         }
+        baseModifier = baseModifier.hoverable(hoverSource)
     }
-    // Either of these alone would keep touches from what is behind.
-    // Nor does the empty room of a stack, unless it has a background.
-    val isEmptyRoom = node.kind in setOf("vStack", "hStack", "zStack", "group", "spacer", "grid", "gridRow") &&
-        node.gestureKind != "hover" && node.backgroundColor == null
-    if (node.allowsHitTesting && !isEmptyRoom) baseModifier = baseModifier.hoverable(hoverSource)
     if (!node.isDisabled && node.allowsHitTesting) {
         val hoverCursor = tepPointerIcon(node.pointerStyle) ?: when (node.kind) {
             "button", "link", "toggle", "picker", "menu", "navigationLink", "disclosureGroup", "datePicker" -> PointerIcon.Hand

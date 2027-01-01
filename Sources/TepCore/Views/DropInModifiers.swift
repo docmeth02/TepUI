@@ -203,7 +203,8 @@ public struct _ToolbarModifierView<Content: View, ToolbarContent: View>: _Builti
             identity: contentID,
             environment: environment,
             modifiers: ModifierContext(),
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         // Views placed directly in .toolbar { } (not in a ToolbarItem) are .automatic items.
         var barModifiers = ModifierContext()
@@ -215,7 +216,8 @@ public struct _ToolbarModifierView<Content: View, ToolbarContent: View>: _Builti
             identity: barID,
             environment: environment,
             modifiers: barModifiers,
-            parent: node
+            parent: node,
+            storedIn: Self.self
         )
         reconciler.attachChildren([contentNode, barNode], to: node)
     }
