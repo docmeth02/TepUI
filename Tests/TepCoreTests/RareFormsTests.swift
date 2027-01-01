@@ -249,6 +249,18 @@ struct RareFormsTests {
         #expect(shown.rows == ["first", "- b", "b1", "+ b2", "a"])
     }
 
+    @Test("A tap anywhere on a branch opens it, except in a list where a tap chooses the row")
+    func outlineTap() throws {
+        func targets(_ shown: Shown) -> [WidgetHandle] { shown.backend.findWidgets { $0.descriptor.properties.gestureKind == "tap" }.map(\.handle) }
+        let shown = Shown(List { OutlineGroup(Self.trees, children: \.children) { Text($0.id) } })
+        let all = targets(shown)
+        #expect(all.count == 1, "only what can be opened")
+        shown.backend.tap(try #require(all.first))
+        shown.reconciler.flushIfNeeded()
+        #expect(shown.rows == ["- b", "b1", "+ b2", "a"])
+        #expect(targets(Shown(List(Self.trees, children: \.children, selection: .constant(String?.none)) { Text($0.id) })) == [])
+    }
+
     @Test("The rows of a tree can change what is in it, and be chosen")
     func outlineBinding() {
         struct Page: View {
