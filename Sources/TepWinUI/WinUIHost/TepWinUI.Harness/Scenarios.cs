@@ -4674,6 +4674,27 @@ public static class Scenarios
         await Task.Delay(300);
         Is(Copies(), "Copies: 4", "Copies: 4");
 
+        // controls.stepper-format: one field that shows the value as the format writes it, and two buttons for steps.
+        TextBox? Share() => ctx.Find<TextBox>(b => b.Text.EndsWith('%'));
+        async Task ShareIs(string text, string after)
+        {
+            for (var wait = 0; wait < 20 && Share()?.Text != text; wait++) await Task.Delay(50);
+            ctx.Expect(Share()?.Text == text, $"controls.stepper-format: the field should show {text} {after}, not '{Share()?.Text}'");
+        }
+        await ShareIs("50%", "at first");
+        Share()?.StartBringIntoView(new() { AnimationDesired = false, VerticalAlignmentRatio = 0.5 });
+        await Task.Delay(300);
+        await ctx.CaptureAsync("stepper");
+        Button Step(string name) => ctx.Find<Button>(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == name)!;
+        ctx.Expect(Share() is { } one && VisualTreeDump.Walk(ctx.Root).OfType<NumberBox>().All(box => !VisualTreeDump.Walk(box).Contains(one)),
+            "controls.stepper-format: the field should not be that of a NumberBox, which knows no formats");
+        foreach (var (name, text) in new[] { ("Increment", "75%"), ("Increment", "100%"), ("Decrement", "75%"), ("Increment", "100%") })
+        {
+            await ctx.InvokeAsync(Step(name), name);
+            await ShareIs(text, $"after {name}");
+        }
+        ctx.Expect(!Step("Increment").IsEnabled && Step("Decrement").IsEnabled, "controls.stepper-format: at the end of its range only the way back should be open");
+
         // Several views are all shown, and a label can go and come back.
         NumberBox Pages() => ctx.Find<NumberBox>(b => b.Maximum == 8)!;
         Is(Pages(), "Pages: 4 / On both sides", "Pages: 4, On both sides");

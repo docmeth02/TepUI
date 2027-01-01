@@ -74,15 +74,15 @@ struct CommonAPITests {
         }
         let backend = MockBackend(autoFlush: true)
         Reconciler(backend: backend).mount(Page())
-        func font(_ placeholder: String) throws -> Font? {
-            try #require(backend.findWidgets { $0.descriptor.properties.placeholder == placeholder || $0.descriptor.properties.searchPrompt == placeholder }.first).descriptor.properties.font
+        func font(_ placeholder: String) -> Font? {
+            backend.findWidgets { $0.descriptor.properties.placeholder == placeholder || $0.descriptor.properties.searchPrompt == placeholder }.first?.descriptor.properties.font
         }
-        #expect(try font("Search") == .system(size: 31))
-        #expect(try font("Beside") == .system(size: 31))
-        #expect(try font("Outer") == .system(size: 31))
-        #expect(try font("Secret") == .system(size: 31))
-        #expect(try font("Own") == .title)
-        #expect(try font("Row") == .caption)
+        #expect(font("Search") == .system(size: 31))
+        #expect(font("Beside") == .system(size: 31))
+        #expect(font("Outer") == .system(size: 31))
+        #expect(font("Secret") == .system(size: 31))
+        #expect(font("Own") == .title)
+        #expect(font("Row") == .caption)
     }
 
     @Test("transformPreference changes what is inside, and nothing beside it")
