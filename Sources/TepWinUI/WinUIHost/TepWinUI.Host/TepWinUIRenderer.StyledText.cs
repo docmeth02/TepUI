@@ -54,7 +54,7 @@ public sealed partial class TepWinUIRenderer
         block.TextTrimming = node.FixedSizeHorizontal ? TextTrimming.None : TextTrimming.CharacterEllipsis;
         SetOptional(block, RichTextBlock.MaxLinesProperty, node.LineLimit);
         // Lines are at least this high, and higher with a tall image in them.
-        SetOptional(block, RichTextBlock.LineHeightProperty, TepFonts.LineHeight(block.FontSize, node.LineSpacing));
+        SetOptional(block, RichTextBlock.LineHeightProperty, TepFonts.LineHeight(block.FontSize, node.FluentFontFamily, node.LineSpacing));
         block.CharacterSpacing = node.Tracking is double tracking && block.FontSize > 0 ? (int)Math.Round(tracking / block.FontSize * 1000) : 0;
         SetOptional(block, RichTextBlock.TextAlignmentProperty, AlignmentOfLines(node));
         SetOptional(block, RichTextBlock.ForegroundProperty, BrushFrom(node.ForegroundHex));
