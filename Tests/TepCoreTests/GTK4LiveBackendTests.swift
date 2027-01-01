@@ -471,10 +471,9 @@ struct GTK4LiveBackendTests {
 
             var body: some View {
                 VStack {
-                    Text(isSaving ? "Saving" : "Saved")
-                    Toggle("Allow", isOn: Binding(get: { false }, set: { told.switched.append($0); isSaving.toggle() }))
+                    Toggle(isSaving ? "Saving" : "Allow", isOn: Binding(get: { false }, set: { told.switched.append($0); isSaving.toggle() }))
                         .toggleStyle(.switch)
-                    Picker("Env", selection: Binding(get: { "dev" }, set: { told.picked.append($0); isSaving.toggle() })) {
+                    Picker(isSaving ? "Saving" : "Env", selection: Binding(get: { "dev" }, set: { told.picked.append($0); isSaving.toggle() })) {
                         Text("Dev").tag("dev")
                         Text("Prod").tag("prod")
                     }
@@ -490,12 +489,12 @@ struct GTK4LiveBackendTests {
         let controls = backend.children(of: try #require(backend.currentRoot))
 
         for round in 1...3 {
-            backend.emitNativeSwitchToggle(for: controls[1], isOn: true)
+            backend.emitNativeSwitchToggle(for: controls[0], isOn: true)
             #expect(told.switched == Array(repeating: true, count: round))
-            #expect(backend.liveSwitchIsActive(for: controls[1]) == false)
-            backend.emitNativeDropDownSelect(for: controls[2], index: 1)
+            #expect(backend.liveSwitchIsActive(for: controls[0]) == false)
+            backend.emitNativeDropDownSelect(for: controls[1], index: 1)
             #expect(told.picked == Array(repeating: "prod", count: round))
-            #expect(backend.liveDropDownSelected(for: controls[2]) == 0)
+            #expect(backend.liveDropDownSelected(for: controls[1]) == 0)
         }
     }
 
