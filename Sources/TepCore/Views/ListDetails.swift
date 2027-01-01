@@ -10,10 +10,6 @@ private struct SidebarRowSizeKey: EnvironmentKey { static var defaultValue: Side
 
 public enum SidebarRowSize: Hashable, Sendable { case small, medium, large }
 
-private struct FontAroundListKey: EnvironmentKey {
-    static let defaultValue: Font? = nil
-}
-
 public extension EnvironmentValues {
     internal(set) var listRowSpacing: CGFloat? {
         get { self[ListRowSpacingKey.self] }
@@ -23,11 +19,6 @@ public extension EnvironmentValues {
     var defaultMinListHeaderHeight: CGFloat? {
         get { self[MinListHeaderHeightKey.self] }
         set { self[MinListHeaderHeightKey.self] = newValue }
-    }
-    /// The font from outside of the List that the view is in.
-    internal var fontAroundList: Font? {
-        get { self[FontAroundListKey.self] }
-        set { self[FontAroundListKey.self] = newValue }
     }
     /// The space around the sections of a list, beside what they have in any case.
     internal var listSectionMargins: EdgeInsets? {

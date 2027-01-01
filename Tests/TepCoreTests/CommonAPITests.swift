@@ -53,7 +53,7 @@ struct CommonAPITests {
         #expect(Anchor<CGPoint>.Source.point(CGPoint(x: 1, y: 2)).place(frame) == CGPoint(x: 11, y: 12))
     }
 
-    @Test("A font around a List is for its search field, and not for a text field in a row")
+    @Test("A font around a List is for its search field and its rows")
     func fontsAroundLists() throws {
         struct Page: View {
             @State var text = "abc"
@@ -79,8 +79,8 @@ struct CommonAPITests {
         }
         #expect(try font("Search") == .system(size: 31))
         #expect(try font("Beside") == .system(size: 31))
-        #expect(try font("Outer") == nil)
-        #expect(try font("Secret") == nil)
+        #expect(try font("Outer") == .system(size: 31))
+        #expect(try font("Secret") == .system(size: 31))
         #expect(try font("Own") == .title)
         #expect(try font("Row") == .caption)
     }

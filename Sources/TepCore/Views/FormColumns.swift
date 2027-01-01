@@ -47,12 +47,6 @@ extension EnvironmentValues {
 /// there they have one width, at the end of the row, and less if there isn't room for it.
 @MainActor
 enum _LabeledFields {
-    /// Measured on macOS: a field in a row of a List has a font from the row, but none from outside of the List.
-    @MainActor static func leaveFontAroundList(_ props: inout WidgetProperties, _ modifiers: ModifierContext, _ environment: EnvironmentValues) {
-        guard modifiers.font == nil, let outer = environment.fontAroundList, environment.font == outer else { return }
-        props.font = nil
-    }
-
     static var width: Double? = {
         #if os(Windows) || os(Linux)
         240

@@ -1870,7 +1870,7 @@ public static class Scenarios
             Has("secret", "24 600 Normal Segoe UI Variable");
             foreach (var id in new[] { "inside", "editor", "styled" }) Has(id, "20 600 Italic Segoe UI Variable");
             SearchHas("20 600 Italic Segoe UI Variable");
-            Has("row", usual); // none from outside of the list
+            Has("row", "20 600 Italic Segoe UI Variable");
             // What is drawn: the letters of the app's own font are as wide as they are high.
             if (Identified(ctx, "blocks") is TextBox blocks)
                 ctx.Expect(Math.Abs(blocks.GetRectFromCharacterIndex(3, true).X - blocks.GetRectFromCharacterIndex(0, false).X - 80) < 2,
