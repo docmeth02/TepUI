@@ -4678,6 +4678,7 @@ private fun TepWindowTabsHost(
                                             },
                                         )
                                         .pointerSecondaryClick(enabled = hasMenus) { openMenu(tab.key) }
+                                        .pointerHoverIcon(PointerIcon.Hand)
                                         .height(48.dp)
                                         .widthIn(min = 84.dp)
                                         .drawBehind {
@@ -4705,6 +4706,7 @@ private fun TepWindowTabsHost(
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxHeight()
+                                                .widthIn(min = 48.dp)
                                                 .selectable(
                                                     selected = isSelected,
                                                     enabled = !node.isDisabled,
@@ -4732,50 +4734,82 @@ private fun TepWindowTabsHost(
                                             )
                                         }
                                         if (tab.isClosable) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(48.dp)
-                                                    .clip(CircleShape)
-                                                    .semantics {
-                                                        role = Role.Button
-                                                        contentDescription = "Close ${tab.title}"
-                                                    }
-                                                    .clickable(enabled = !node.isDisabled) {
-                                                        bridge.onTextChanged(handle, "close ${tab.key}")
-                                                    },
-                                                contentAlignment = Alignment.Center,
+                                            val closeTooltip = rememberTooltipState()
+                                            TooltipBox(
+                                                positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                                                tooltip = { PlainTooltip { Text("Close tab") } },
+                                                state = closeTooltip,
                                             ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.Close,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(14.dp),
-                                                )
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(48.dp)
+                                                        .clip(CircleShape)
+                                                        .pointerHoverIcon(PointerIcon.Hand)
+                                                        .semantics {
+                                                            role = Role.Button
+                                                            contentDescription = "Close ${tab.title}"
+                                                        }
+                                                        .clickable(enabled = !node.isDisabled) {
+                                                            bridge.onTextChanged(handle, "close ${tab.key}")
+                                                        },
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Close,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(14.dp),
+                                                    )
+                                                }
                                             }
                                         }
                                     }
                                     val items = menu?.let { store.nodes[it]?.children?.drop(1) }.orEmpty()
                                     if (menuShown == tab.key && windowTabs.menuOf == tab.key && items.isNotEmpty()) {
                                         DropdownMenu(expanded = true, onDismissRequest = { menuShown = null }) {
-                                            TepMenuItems(itemHandles = items, store = store, bridge = bridge, onDismiss = { menuShown = null })
+                                            val menuFocus = remember(tab.key) { FocusRequester() }
+                                            LaunchedEffect(tab.key) { runCatching { menuFocus.requestFocus() } }
+                                            Column(
+                                                modifier = Modifier
+                                                    .focusRequester(menuFocus)
+                                                    .focusable()
+                                                    .onPreviewKeyEvent { keyEvent ->
+                                                        if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.Escape) {
+                                                            menuShown = null
+                                                            true
+                                                        } else {
+                                                            false
+                                                        }
+                                                    },
+                                            ) {
+                                                TepMenuItems(itemHandles = items, store = store, bridge = bridge, onDismiss = { menuShown = null })
+                                            }
                                         }
                                     }
                                 }
                             }
                         } }
                         if (windowTabs.canAdd) {
-                            IconButton(
-                                onClick = { if (!node.isDisabled) bridge.onClick(handle) },
-                                enabled = !node.isDisabled,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .semantics { contentDescription = "New Tab" },
+                            val addTooltip = rememberTooltipState()
+                            TooltipBox(
+                                positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                                tooltip = { PlainTooltip { Text("New tab") } },
+                                state = addTooltip,
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Add,
-                                    contentDescription = null,
-                                    tint = colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
-                                )
+                                IconButton(
+                                    onClick = { if (!node.isDisabled) bridge.onClick(handle) },
+                                    enabled = !node.isDisabled,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .pointerHoverIcon(PointerIcon.Hand)
+                                        .semantics { contentDescription = "New Tab" },
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Add,
+                                        contentDescription = null,
+                                        tint = colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -8479,7 +8513,23 @@ private fun TepListRowBody(
         }
     if (takesFocus) DisposableEffect(handle) { onDispose { if (store.focusedRow == handle) store.focusedRow = null } }
     val selects = if (opensOnTap) {
-        focuses.selectable(selected = isSelectedRow, enabled = !rowNode.isDisabled) { bridge.onClick(handle) }
+        if (rowIndex != null) {
+            focuses.tepNotesMouse(keys).selectable(selected = isSelectedRow, enabled = !rowNode.isDisabled) {
+                val mouse = keys?.mouse
+                keys?.mouse = null
+                if (mouse?.isShiftPressed == true) {
+                    bridge.onSelectionChanged(list, -3 - rowIndex)
+                    return@selectable
+                }
+                if (mouse?.isCtrlPressed == true || mouse?.isMetaPressed == true) {
+                    bridge.onSelectionChanged(list, rowIndex)
+                    return@selectable
+                }
+                bridge.onClick(handle)
+            }
+        } else {
+            focuses.selectable(selected = isSelectedRow, enabled = !rowNode.isDisabled) { bridge.onClick(handle) }
+        }
     } else if (rowIndex == null) {
         Modifier
     } else {

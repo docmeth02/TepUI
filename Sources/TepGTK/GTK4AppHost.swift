@@ -172,12 +172,19 @@ private final class GTK4WindowManners {
 
     /// Where the size is kept that the person gave the window: Linux tells no place that could be kept too.
     private let store: any PreferencesStore
+    private let restoresFrame: Bool
     private static let frameKey = "tepui.window.frame"
     private var isMaximized = false
 
     /// `main` is what it can stay above.
-    init(_ window: UnsafeMutablePointer<GtkWidget>, of host: TepHostWindow, store: any PreferencesStore, main: @escaping @MainActor () -> UnsafeMutablePointer<GtkWidget>?) {
-        (self.window, self.store) = (window, store)
+    init(
+        _ window: UnsafeMutablePointer<GtkWidget>,
+        of host: TepHostWindow,
+        store: any PreferencesStore,
+        restoresFrame: Bool = true,
+        main: @escaping @MainActor () -> UnsafeMutablePointer<GtkWidget>?
+    ) {
+        (self.window, self.store, self.restoresFrame) = (window, store, restoresFrame)
         host.setFitsContent = { [weak self] in self?.fitsContent = $0 }
         host.setHidden = { hidden in
             if hidden { gtk_widget_set_visible(window, 0) } else { tepui_window_present(window) }
@@ -202,7 +209,7 @@ private final class GTK4WindowManners {
         let isByPerson = tepui_window_is_resized_by_person(window) != 0
         if isByPerson { host.isResized() }
         var width: Int32 = 0, height: Int32 = 0, isMaximized: Int32 = 0
-        guard host.keepsFrame, tepui_window_get_frame(window, &width, &height, &isMaximized) != 0,
+        guard restoresFrame, host.keepsFrame, tepui_window_get_frame(window, &width, &height, &isMaximized) != 0,
               isByPerson || (isMaximized == 1) != self.isMaximized else { return }
         self.isMaximized = isMaximized == 1
         store.set("\(width) \(height) \(isMaximized)", forKey: Self.frameKey)
@@ -214,7 +221,9 @@ private final class GTK4WindowManners {
         tepui_display_size(&width, &height)
         let bounds = CGRect(x: 0, y: 0, width: Int(width), height: Int(height))
         // As the person left it, in this launch of the app or an earlier one.
-        let kept = host.keepsFrame ? store.string(forKey: Self.frameKey)?.split(separator: " ").compactMap { Int32($0) } : nil
+        let kept = (restoresFrame && host.keepsFrame)
+            ? store.string(forKey: Self.frameKey)?.split(separator: " ").compactMap { Int32($0) }
+            : nil
         if let kept, kept.count == 3, kept[0] > 0, kept[1] > 0 {
             tepui_window_set_default_size(window, min(kept[0], width), min(kept[1], height))
             isMaximized = kept[2] == 1
@@ -378,6 +387,9 @@ public final class GTK4AppHost {
     public let title: String
     public let defaultWidth: Int
     public let defaultHeight: Int
+    /// Whether the main window restores and persists its frame across launches.
+    /// Set to `false` when the host launcher received an explicit one-shot `--size` override.
+    public let restoresFrame: Bool
     #if os(Linux) && canImport(CGTK4Adwaita)
     private var mainBackend: GTK4AdwaitaBackend?
     private var otherWindows: GTK4AuxiliaryWindowStore?
@@ -430,12 +442,14 @@ public final class GTK4AppHost {
         applicationID: String = "dev.tepui.app",
         title: String = "TepUI",
         defaultWidth: Int = 960,
-        defaultHeight: Int = 640
+        defaultHeight: Int = 640,
+        restoresFrame: Bool = true
     ) {
         self.applicationID = applicationID
         self.title = title
         self.defaultWidth = defaultWidth
         self.defaultHeight = defaultHeight
+        self.restoresFrame = restoresFrame
     }
 
     /// What the desktop knows this app by. Starting an app whose ID is running brings that one
@@ -637,7 +651,15 @@ public final class GTK4AppHost {
             )
             mainHostWindow = hostWindow
             initialEnv.hostWindow = hostWindow
-            let manners = window.map { GTK4WindowManners($0, of: hostWindow, store: initialEnv.sceneStorageStore, main: { nil }) }
+            let manners = window.map {
+                GTK4WindowManners(
+                    $0,
+                    of: hostWindow,
+                    store: initialEnv.sceneStorageStore,
+                    restoresFrame: self.restoresFrame,
+                    main: { nil }
+                )
+            }
             hostWindow.close = { withoutAsking in
                 if withoutAsking { closesWithoutAsking = true }
                 tepui_window_close(window)
